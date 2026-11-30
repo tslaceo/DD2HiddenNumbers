@@ -1212,6 +1212,53 @@ test("an enemy keeps the time of the latest hit on it by the party or an ally", 
     eq(early.enemies[GOB.key].last_hit, 3, "a snapshot already taken keeps its time")
 end)
 
+test("the fight keeps the time of the latest hit it counted on an enemy or by one: not a held one, a mirror, a heal",
+    function()
+    local f = Fight.new(0)
+    eq(f.last_hit, nil, "none before a hit")
+    f:add_hit(hit(PL, GOB, { t = 3 }))
+    eq(f.last_hit, 3, "the party's blow")
+    -- after the party's last blow: a burn tick nobody applied, an ally's blow, the goblin's blow on an ally
+    f:add_hit({ t = 4, victim = GOB, skill = { status = "burn" }, final = 10, hp0 = 900, hp1 = 890, status = "burn" })
+    eq(f.last_hit, 4, "a status tick")
+    f:add_hit(hit(ALLY, GOB, { t = 5, hp0 = 890, hp1 = 850 }))
+    eq(f.last_hit, 5, "an ally's blow")
+    f:add_hit(hit(GOB, ALLY, { t = 6, hp0 = 1500, hp1 = 1400 }))
+    eq(f.last_hit, 6, "the enemy's blow on an ally")
+    -- not counted: a hit on an enemy the party never fought (held), a mirror; a heal is no hit
+    f:add_hit(hit(ALLY2, GOB2, { t = 7, hp0 = 500, hp1 = 450 }))
+    eq(f.last_hit, 6, "a held hit is not counted yet")
+    f:add_hit({ t = 8, victim = GOB, skill = {}, final = 5, hp0 = 850, hp1 = 845, mirror = true, frame = 1 })
+    eq(f.last_hit, 6, "a mirror is never counted")
+    f:add_heal({ t = 9, target = PL, healer = P0, amount = 100, effective = 100, source = { kind = "skill" } })
+    eq(f.last_hit, 6, "a heal")
+    -- counted, but with no enemy on either side: the player's fall, friendly fire, a poison tick on the player, a blow
+    -- on a barrel
+    near(f:add_hit({ t = 9.1, victim = PL, skill = {}, final = 50, hp0 = 2400, hp1 = 2350, own = "self" }), 50, 1e-9,
+        "the fall is counted")
+    eq(f.last_hit, 6, "the player's own damage")
+    near(f:add_hit(hit(PL, P0, { t = 9.2, hp0 = 2500, hp1 = 2490 })), 10, 1e-9, "friendly fire is counted")
+    eq(f.last_hit, 6, "friendly fire")
+    near(f:add_hit({ t = 9.3, victim = PL, skill = { status = "poison" }, final = 10, hp0 = 2350, hp1 = 2340,
+        status = "poison" }), 10, 1e-9, "the poison tick is counted")
+    eq(f.last_hit, 6, "a status tick on a party member")
+    near(f:add_hit(hit(PL, BARREL, { t = 9.4, hp0 = 200, hp1 = 150 })), 50, 1e-9, "the barrel's damage is counted")
+    eq(f.last_hit, 6, "a blow on an object")
+    -- the goblin is the fight's enemy, whoever hits it: a neutral's blow (no ally yet), the minotaur's that kills it
+    local traveller = actor("ch111005_00", "Traveller", "other", "ch111005_00", 1200)
+    near(f:add_hit(hit(traveller, GOB, { t = 9.5, hp0 = 850, hp1 = 840 })), 10, 1e-9, "the neutral's blow is counted")
+    eq(f.last_hit, 9.5, "a neutral's blow on an enemy")
+    near(f:add_hit(hit(MINO, GOB, { t = 9.6, hp0 = 840, hp1 = 0 })), 840, 1e-9, "the minotaur's blow is counted")
+    eq(f.last_hit, 9.6, "an enemy's blow on an enemy")
+    eq(f.enemies[GOB.key].killer, MINO.key, "the minotaur's kill")
+    near(f.enemies[GOB.key].killed_at, f.last_hit - f.t0, 1e-9, "not after the fight's last hit")
+    -- the party engages the goblin of the held hit: both are counted, the latest of them stays
+    f:add_hit(hit(P0, GOB2, { t = 10, hp0 = 450, hp1 = 400 }))
+    eq(f.last_hit, 10, "the engaging blow, the held one counted before it")
+    f:add_hit(hit(PL, GOB, { t = 2, hp0 = 845, hp1 = 840 }))       -- one timed before the latest
+    eq(f.last_hit, 10, "the latest stays")
+end)
+
 test("a held hit that kills is timed by its own moment", function()
     local f = Fight.new(0)
     f:add_hit(hit(ALLY, GOB, { t = 4, hp0 = 50, hp1 = 0 }))      -- held: the party has not fought it yet

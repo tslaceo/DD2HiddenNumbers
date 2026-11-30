@@ -11,14 +11,18 @@
 --              settings window and the settings key's button (ui/menu.lua).
 -- Hits and heals reach only the open fight, which counts the ones that involve the party or an enemy the party fought
 -- (fight.lua); a fight ends 3 s after the game's battle mode drops, and a battle that comes back inside that time, or
--- a party hit on one of its enemies, keeps it going; a hit on any other enemy starts a new fight (clock.lua).
--- A new fight that opens at most RETURN_WINDOW (30) s after the last kept fight ended may be that fight going on
--- (the game can end a battle when the player falls and is put back, and make the enemy anew): its first friend's blow
--- on a living enemy decides, if it lands inside those 30 s. When that enemy has the CharaID of an enemy the kept fight
--- left alive after a counted hit on it, and an HP before the blow at most RETURN_HP_BELOW (2 %) of that enemy's max HP
--- below the HP that hit left (not the HP its bar showed later: an enemy only seen at full HP is none) and at most
--- RETURN_HP_ABOVE (0.1 %, at least 1 HP) above it (an enemy does not come back healed, but it can come back a
--- little lower: damage after the finish, DoT ticks), the kept fight goes on in place of the new one:
+-- a party hit on one of its enemies, keeps it going; a hit on any other enemy starts a new fight (clock.lua). A fight
+-- that a party hit started and the battle mode never confirmed ends at its last hit (the last hit between the party
+-- and an enemy, or a later hit with an enemy in it that the fight counted: a status tick, an ally's blow); that end is
+-- decided 10 s after the last hit between the party and an enemy, and those 10 s are not in its length.
+-- A new fight that opens at most RETURN_WINDOW (30) s after the last kept fight ended (for one the battle mode never
+-- confirmed, after its end was decided) may be that fight going on (the game can end a battle when the player falls
+-- and is put back, and make the enemy anew): its first friend's blow on a living enemy decides, if it lands inside
+-- those 30 s. When that enemy has the CharaID of an enemy the kept fight left alive after a counted hit on it, and an
+-- HP before the blow at most RETURN_HP_BELOW (2 %) of that enemy's max HP below the HP that hit left (not the HP its
+-- bar showed later: an enemy only seen at full HP is none) and at most RETURN_HP_ABOVE (0.1 %, at least 1 HP) above
+-- it (an enemy does not come back healed, but it can come back a little lower: damage after the finish, DoT ticks),
+-- the kept fight goes on in place of the new one:
 -- the new object counts as that enemy (fight.lua's alias), the hits and heals the new fight took before the blow (at
 -- most RETURN_KEEP) are counted in it, the time from its end to the new fight's start is no fighting time, and when
 -- it ends again its snapshot takes its own history entry's place (the journal stays on what it showed; history.json
@@ -234,7 +238,8 @@ local PLATE_LINGER = 3           -- seconds the enemy plate stays after the last
                                  -- last kinds it listed while it lists none
 local PLATE_DATA_EVERY = 1       -- seconds between two of the plate's tries at a kind's enemy data from a character:
                                  -- a failed one spends one of the 3 game/enemies.lua gives a CharaID, the hits' too
-local RETURN_WINDOW = 30         -- seconds after a kept fight ended in which a returning enemy continues it
+local RETURN_WINDOW = 30         -- seconds after a kept fight ended in which a returning enemy continues it; for a
+                                 -- fight the battle mode never confirmed, after its end was decided (S.last_kept)
 local RETURN_HP_BELOW = 0.02     -- how far below the HP it was left with a returning enemy may come back, and
 local RETURN_HP_ABOVE = 0.001    -- how far above (at least 1 HP), each a share of its max HP
 local RETURN_KEEP = 1000         -- the most hits and heals a new fight keeps while it may still continue one
@@ -309,6 +314,8 @@ for k, v in pairs({ frame = 0, t = now(), mode = "idle", hidden = false, paused 
     if S[k] == nil then S[k] = v end
 end
 S.clock = S.clock or Clock.new()
+-- an older load kept its last fight without the time its return window counts from: its end, as it was then
+if type(S.last_kept) == "table" and S.last_kept.since == nil then S.last_kept.since = S.last_kept.t1 end
 S.history = S.history or History.new(settings.values.history_size)
 S.history:resize(settings.values.history_size)
 S.attrib = S.attrib or Attrib.new()
@@ -614,10 +621,12 @@ local function own_heal(h)
 end
 
 -- A returning enemy continues the fight --------------------------------------------------------------
--- S.last_kept = { fight, snap, t1 }: the newest kept fight (its Fight, its history entry, its end), only while it left
--- an enemy alive that can come back (returnable). S.returning: the open fight may still be that one going on; it keeps
--- what the open fight took so far (R[1..n] = { item = Hit or Heal, heal = true | nil }). S.continued: the history
--- entry the open fight, a continued one, replaces when it ends.
+-- S.last_kept = { fight, snap, t1, since }: the newest kept fight (its Fight, its history entry, its end, and the time
+-- RETURN_WINDOW counts from: its end, or for a fight the battle mode never confirmed, which ends at its last hit, the
+-- moment that end was decided, 10 s after the last hit between the party and an enemy, so that such a fight keeps the
+-- whole 30 s), only while it left an enemy alive that can come back (returnable). S.returning: the open fight may
+-- still be that one going on; it keeps what the open fight took so far (R[1..n] = { item = Hit or Heal, heal = true |
+-- nil }). S.continued: the history entry the open fight, a continued one, replaces when it ends.
 
 -- An enemy a returning one can be: left alive, with a CharaID and an HP a counted hit on it left (hit_hp: the HP its
 -- bar's numbers read, Fight:note_hp, is not taken, so an enemy only seen at full HP is none).
@@ -659,11 +668,11 @@ local function returning_enemy(fight, h)
     return best
 end
 
--- Whether the open fight may still be the last kept one at `t` (RETURN_WINDOW after it ended); when not, it is a
+-- Whether the open fight may still be the last kept one at `t` (RETURN_WINDOW after `since`); when not, it is a
 -- fight of its own from now on.
 local function still_returning(t)
     local last = S.last_kept
-    if last ~= nil and type(t) == "number" and t - last.t1 <= RETURN_WINDOW then return true end
+    if last ~= nil and type(t) == "number" and t - last.since <= RETURN_WINDOW then return true end
     S.returning = nil
     return false
 end
@@ -711,9 +720,9 @@ local function returning_hit(h)
 end
 
 local function start_fight(t)
-    -- opened at most RETURN_WINDOW s after the last kept fight ended, it may be that one going on
+    -- opened at most RETURN_WINDOW s after the last kept fight ended (its `since`), it may be that one going on
     local last = S.last_kept
-    if last ~= nil and t - last.t1 > RETURN_WINDOW then S.last_kept, last = nil, nil end
+    if last ~= nil and t - last.since > RETURN_WINDOW then S.last_kept, last = nil, nil end
     S.returning = last ~= nil and { n = 0 } or nil
     S.fight, S.fight_real, S.hit_resume_logged = Fight.new(t), false, nil
     S.attrib:new_fight(S.frame)       -- heals in this fight go to no heal area of the one before
@@ -741,9 +750,14 @@ local function finish_fight(ev)
     S.fight = nil                     -- from here on hits and heals have nowhere to go
     S.continued, S.returning = nil, nil
     if fight == nil then return end
-    fight:finish(ev.t, ev.outcome)
+    -- a fight the battle mode never confirmed (ev.at: when its end was decided) ends at its last hit: the last hit
+    -- between the party and an enemy (ev.t), or a later hit with an enemy in it that the fight counted (fight.last_hit:
+    -- a status tick, an ally's blow)
+    local t1 = ev.t
+    if ev.at ~= nil and fight.last_hit ~= nil and fight.last_hit > t1 then t1 = fight.last_hit end
+    fight:finish(t1, ev.outcome)
     -- the full snapshot (with the journal's detail) costs a deep copy: only a kept fight gets one, and only here
-    local snap = fight:snapshot(ev.t, S.fight_real == true)
+    local snap = fight:snapshot(t1, S.fight_real == true)
     S.live_model = nil
     drop_details()
     if not S.fight_real then
@@ -765,7 +779,7 @@ local function finish_fight(ev)
         journal_fight_kept()
     end
     S.history_index = 1
-    S.last_kept = continuable(fight) and { fight = fight, snap = snap, t1 = ev.t } or nil
+    S.last_kept = continuable(fight) and { fight = fight, snap = snap, t1 = t1, since = ev.at or t1 } or nil
     S.mode, S.summary_at = "summary", S.t
     log_line(fight_line("fight", snap, fight:held()))
     log_plate_cost()

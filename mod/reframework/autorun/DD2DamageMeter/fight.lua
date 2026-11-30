@@ -53,6 +53,12 @@
 --          { key, name, max_hp } when only `full` kept it out (see the function)
 --   fight.enemies[key].hit_hp: the HP the last counted hit on that enemy left (nil before one; note_hp never sets
 --          it), what a returning enemy is matched against (DD2DamageMeter.lua); not in a snapshot
+--   fight.last_hit: the t of the latest hit the fight counted on an enemy, whoever's (a status tick, an ally's blow,
+--          another enemy's or a neutral's: no kill falls after it), or by an enemy on a friend, nil before one; a hit
+--          with no enemy in it (a member's fall, friendly fire, a tick on a member, a blow on an object) does not move
+--          it, a held hit does once it is counted, a mirror never, a heal is no hit. A fight the battle mode never
+--          confirmed ends there when it is later than the last hit between the party and an enemy
+--          (DD2DamageMeter.lua); not in a snapshot
 --   fight:held(), fight:snapshot(now, full) -> { t0, t1, outcome, duration, paused, actors, enemies, types, detail }
 --     duration = (t1 or now) - t0 - paused; paused: the seconds it stood still (reopen), nil when none
 --     enemies[key] = { actor, max_hp, hp (the HP left after the last counted hit on it or note_hp, whichever came
@@ -152,6 +158,7 @@ function Fight.new(t0)
         aliases = {},                    -- key of a returning enemy's new object -> the Actor of the enemy it
                                          -- continues
         paused = 0,                      -- seconds the fight stood still between a finish and a reopen
+        last_hit = nil,                  -- t of the latest hit it counted on an enemy, or by one on a friend
     }, Fight)
 end
 
@@ -234,6 +241,13 @@ local function count_one(self, hit)
         enemy = enemy and enemy.key, kind = enemy and Fight.kind_key(enemy),
         by = (env and ENV.key) or (source and victim.key) or nil,
     })
+    -- a hit on an enemy, whoever's (so that no kill falls after the fight's end), or an enemy's on a friend keeps the
+    -- fight going (last_hit); one with no enemy in it (a member's fall, friendly fire, a tick on a member, a blow on
+    -- an object) does not
+    if (enemy or victim.kind == "enemy") and type(hit.t) == "number"
+            and (self.last_hit == nil or hit.t > self.last_hit) then
+        self.last_hit = hit.t
+    end
 
     if not attacker then
         -- No known attacker on an enemy: its own damage (a fall) is ENV's, any other (a DoT tick nobody applied) is

@@ -14,6 +14,15 @@ local function expect(ev, kind, t, outcome, what)
     eq(ev.outcome, outcome, what .. " outcome")
 end
 
+-- A hit-started fight the mode never confirmed ends at its last party hit `t`, an "end"; `at` is when that end was
+-- decided (the idle timeout after it). Every other finish has no `at`: it is decided at its own time.
+local function expect_idle_end(ev, t, at, what)
+    what = what or "idle end"
+    expect(ev, "finish", t, "end", what)
+    if ev.at == nil then error(what .. ": expected the time the end was decided, got nil", 2) end
+    near(ev.at, at, 1e-9, what .. " at")
+end
+
 test("mode 2 starts, mode 0 finishes after the grace", function()
     local c = Clock.new()
     eq(c:fighting(), false, "idle at the start")
@@ -85,7 +94,7 @@ test("ending seen before a fight does not leak into it", function()
     expect(c:tick(24), "finish", 21, "end")
 end)
 
-test("hit-started fight without mode 2 times out after 10 s", function()
+test("hit-started fight without mode 2: the end is decided 10 s after its last hit and is at that hit", function()
     local c = Clock.new()
     expect(c:on_party_hit(100), "start", 100)
     -- The mode keeps reporting 0 every frame: that is not the end of a fight it never joined.
@@ -93,7 +102,7 @@ test("hit-started fight without mode 2 times out after 10 s", function()
     eq(c:on_mode(105, 0, false), nil, "mode 0 again")
     eq(c:tick(109.9), nil, "9.9 s without hits")
     eq(c:fighting(), true, "still fighting at 9.9 s")
-    expect(c:tick(110), "finish", 110, "end")
+    expect_idle_end(c:tick(110), 100, 110)
     eq(c:fighting(), false, "idle after the timeout")
     eq(c:tick(120), nil, "no second finish")
 end)
@@ -104,14 +113,14 @@ test("party hits push the idle timeout back", function()
     eq(c:on_party_hit(105), nil, "later hit is not a start")
     eq(c:tick(110), nil, "10 s after the first hit, 5 s after the last")
     eq(c:tick(114.9), nil, "9.9 s after the last hit")
-    expect(c:tick(115), "finish", 115, "end")
+    expect_idle_end(c:tick(115), 105, 115)
 end)
 
 test("idle_timeout option", function()
     local c = Clock.new({ idle_timeout = 3 })
     c:on_party_hit(10)
     eq(c:tick(12.9), nil, "2.9 s")
-    expect(c:tick(13), "finish", 13, "end")
+    expect_idle_end(c:tick(13), 10, 13)
 end)
 
 test("reset abandons an open fight", function()
@@ -300,7 +309,7 @@ test("a party hit on a new enemy in the grace ends the old fight and starts anot
     eq(c:on_mode(595.5, 0, false), nil, "mode 0 starts no grace for it")
     eq(c:tick(600), nil, "4.6 s without a hit")
     eq(c:tick(605.3), nil, "9.9 s")
-    expect(c:tick(606), "finish", 606, "end")
+    expect_idle_end(c:tick(606), 595.4, 606)
 end)
 
 test("a party hit on an enemy of the fight in the grace resumes it", function()
@@ -323,7 +332,7 @@ test("a party hit on a new enemy changes nothing without a pending end", functio
     expect(c:on_party_hit(30, false), "start", 30) -- idle: starts
     eq(c:on_party_hit(31, false), nil, "and a new enemy in a hit-started fight changes nothing")
     eq(c:tick(40.9), nil, "the idle timeout counts from the last hit")
-    expect(c:tick(41), "finish", 41, "end")
+    expect_idle_end(c:tick(41), 31, 41)
 end)
 
 test("mode 2 in the grace resumes the fight whatever the enemy", function()
@@ -370,13 +379,39 @@ test("a hit-started fight ends by the idle timeout, not by the grace", function(
     eq(c:on_mode(101, 0, false), nil, "mode 0 starts no grace")
     eq(c:tick(105), nil, "the grace would be over")
     eq(c:tick(109.9), nil, "9.9 s")
-    expect(c:tick(110), "finish", 110, "end")
+    expect_idle_end(c:tick(110), 100, 110)
     -- joined by mode 2 later: the mode decides its end, with the grace
     c:on_party_hit(200)
     c:on_mode(201, 2, false)
     c:on_mode(205, 0, false)
     eq(c:tick(205.9), nil, "0.9 s")
     expect(c:tick(206), "finish", 205, "end")
+end)
+
+test("a hit-started fight's length is its last hit minus its first: five hits over 4 s are 4 s", function()
+    local c = Clock.new()
+    local started = c:on_party_hit(200)
+    for t = 201, 204 do eq(c:on_party_hit(t), nil, "hit at " .. t) end
+    eq(c:tick(213.9), nil, "9.9 s after the last hit")
+    local ended = c:tick(214)
+    expect_idle_end(ended, 204, 214)
+    near(ended.t - started.t, 4, 1e-9, "4 s, not 14")
+end)
+
+test("only the idle end carries the time it was decided", function()
+    local c = Clock.new()
+    c:on_mode(10, 2, false)
+    c:on_mode(20, 0, false)
+    eq(c:tick(23).at, nil, "the mode's end: at its mode 0")
+    c:on_party_hit(30)
+    eq(c:reset(31).at, nil, "abandoned")
+    c:on_mode(40, 2, false)
+    c:on_mode(41, 0, false)
+    eq(c:reset(42).at, nil, "a new world in the grace")
+    c:on_mode(50, 2, false)
+    c:on_mode(51, 0, false)
+    local finished = c:on_party_hit(55, true)
+    eq(finished.at, nil, "a hit after the grace")
 end)
 
 T.finish()

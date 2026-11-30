@@ -1213,6 +1213,22 @@ test("reload does not install hooks twice", function()
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("a reload keeps the last kept fight's return window when an older load kept no time for the window to count from",
+    function()
+    world()
+    local M = load()
+    frame()
+    fight(strike)
+    local last = { fight = M.state.history:get(1), snap = M.state.history:get(1), t1 = M.state.t - 3.1 }
+    M.state.last_kept = last                      -- as an older load kept it: no `since`
+    M = load()
+    eq(M.state.last_kept, last, "kept")
+    hit(W.player, W.goblin, 10, W.goblin.hp - 10) -- a new fight opens inside the window
+    eq(M.info().errors, 0, "no error caught")
+    eq(M.state.fight ~= nil, true, "it opens")
+    eq(last.since, last.t1, "the window counts from its end, as it did")
+end)
+
 test("a missing method shows a one-line notice in the window, the rest keeps working", function()
     world()
     R.undeclare(CDC)
@@ -2242,6 +2258,135 @@ test("at most 30 s: a blow 30 s after the end still continues the fight", functi
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("a fight the battle mode never confirmed ends at its last blow: five blows over 4 s last 4 s, not 14", function()
+    world({ settings = { debug = true, summary_autohide = 5 } })
+    local M = load()
+    local actors = mod("game/actors")
+    frame()
+    -- no battle music: the player's five blows on the goblin from 200 to 204, the last one kills it
+    for i = 0, 4 do
+        frame_at(200 + i)
+        hit(W.player, W.goblin, 500, i < 4 and W.goblin.hp - 500 or 0)
+    end
+    frame_at(213.9)
+    eq(M.info().fighting, true, "9.9 s after the last blow: still open")
+    frame_at(214)
+    eq(M.info().fighting, false, "10 s after it: the end is decided")
+    eq(M.info().history, 1, "and the fight kept")
+    local snap = M.state.history:get(1)
+    eq(snap.outcome, "end", "an end")
+    eq(snap.t0, 200, "from the first blow"); eq(snap.t1, 204, "to the last")
+    near(snap.duration, 4, 1e-9, "4 s")
+    near(snap.enemies[actors.of(W.goblin).key].killed_at, 4, 1e-9, "the kill at its end")
+    eq(lines_with(R.files[LOG_FILE], "fight end 4.0s"), 1, "the debug line with its length")
+    -- the summary comes when the end is decided, and its auto-hide counts from then
+    eq(M.state.mode, "summary", "the summary")
+    eq(M.state.summary_model.time, mod("i18n").time(4), "with the fight's time")
+    frame_at(218.9)
+    eq(shown(), true, "4.9 s after it came")
+    frame_at(219.1)
+    eq(shown(), false, "5.1 s after: hidden")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a fight the battle mode never confirmed: a later status tick is in its length; the player's fall, a heal not",
+    function()
+    world()
+    local M = load()
+    frame()
+    frame_at(200)
+    hit(W.player, W.goblin, 500, W.goblin.hp - 500)
+    frame_at(202)
+    hit(W.player, W.goblin, 500, W.goblin.hp - 500)  -- the party's last blow
+    W.burning[FIRE_SPREAD] = W.casca.chara_id
+    frame_at(205)
+    dot_tick(W.goblin, 30, W.goblin.hp - 30)          -- Casca's fire burns on
+    W.burning = {}
+    frame_at(207)
+    use_item(38, W.player, 100, W.player.hp + 100)    -- the player drinks a potion
+    frame_at(209)
+    own_tick(W.player, 5)                             -- and drops off a ledge
+    frame_at(211.9)
+    eq(M.info().fighting, true, "the end is still decided 10 s after the party's last blow...")
+    frame_at(212)
+    eq(M.info().fighting, false, "...not after the burn tick")
+    local snap = M.state.history:get(1)
+    eq(snap.t1, 205, "it ends at the burn tick")
+    near(snap.duration, 5, 1e-9, "5 s")
+    local guts = snap.actors[mod("game/actors").of(W.player).key]
+    near(guts.heal_received, 100, 1e-6, "the potion is counted")
+    near(guts.taken_from["self:self"], 5, 1e-6, "and the fall")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a fight the battle mode confirmed ends at its mode 0, whatever the fight counts in the end grace", function()
+    world()
+    local M = load()
+    frame()
+    W.mode = 2
+    frame_at(300)
+    strike()                                          -- Casca's blow on the goblin
+    W.mode = 0
+    frame_at(305)                                     -- the battle ends: the grace opens
+    W.burning[FIRE_SPREAD] = W.casca.chara_id
+    frame_at(306)
+    dot_tick(W.goblin, 30, W.goblin.hp - 30)          -- her fire burns on in the grace
+    W.burning = {}
+    frame_at(308.1)
+    eq(M.info().fighting, false, "it ended")
+    local snap = M.state.history:get(1)
+    near(party_dealt(snap), 40, 1e-6, "the burn tick is counted")
+    eq(snap.t1, 305, "at its mode 0, not at the burn tick")
+    near(snap.duration, 5, 1e-9, "5 s")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a fight the battle mode never confirmed: a returning enemy has 30 s from when its end was decided", function()
+    -- fight A with no battle music: the player's blows on the demon at 50 and 54, the end decided at 64. Gives the
+    -- mod and the demon.
+    local function fight_a()
+        world({ settings = { debug = true } })
+        local M = load()
+        frame()
+        local d = demon()
+        frame_at(50)
+        hit(W.player, d, 200000, 60000)
+        frame_at(54)
+        hit(W.player, d, 37388, 22612)
+        frame_at(63.9)
+        eq(M.info().fighting, true, "A still open")
+        frame_at(64)
+        eq(M.info().fighting, false, "A ended")
+        local a = M.state.history:get(1)
+        eq(a.t1, 54, "at its last blow"); near(a.duration, 4, 1e-9, "4 s")
+        return M
+    end
+    -- back 30 s after the end was decided (40 s after its last blow): A goes on
+    local M = fight_a()
+    local d2 = demon(22612)
+    frame_at(94)
+    hit(W.player, d2, 1000, 21612)
+    local open = M.state.fight:snapshot(M.state.t)
+    eq(open.t0, 50, "A goes on")
+    near(open.duration, 4, 1e-6, "the 40 s from its last blow to the new fight are no fighting time")
+    eq(lines_with(R.files[LOG_FILE], "fight continued after 40.0s by a returning Lesser demon"), 1, "the debug line")
+    frame_at(96)
+    hit(W.player, d2, 1000, 20612)
+    frame_at(106)
+    eq(M.info().fighting, false, "it ended again")
+    eq(M.info().history, 1, "kept once")
+    local snap = M.state.history:get(1)
+    eq(snap.t1, 96, "at its last blow")
+    near(snap.duration, 4 + 2, 1e-6, "4 s, then 2"); near(snap.paused, 40, 1e-6, "the gap")
+    -- back 30.1 s after it: a fight of its own
+    M = fight_a()
+    frame_at(94.1)
+    hit(W.player, demon(22612), 1000, 21612)
+    eq(M.state.fight:snapshot(M.state.t).t0, 94.1, "a new fight")
+    eq(lines_with(R.files[LOG_FILE], "fight continued"), 0, "no debug line")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("two kept fights in a row: only the newest can be continued", function()
     world({ settings = { debug = true } })
     local M = load()
@@ -2280,13 +2425,13 @@ test("two kept fights in a row: only the newest can be continued", function()
     hit(W.player, demon(22612), 1000, 21612)
     frame(10.5)
     eq(M.info().history, 2, "the goblin's fight and the demon's")
-    eq(M.state.history:get(1).t1, 126, "it ended by the idle timeout at 126")
+    eq(M.state.history:get(1).t1, 115.5, "it ended at its last blow, 115.5; the idle timeout decided that at 126")
     frame_at(130)
-    hit(W.player, demon(21612), 1000, 20612)      -- back again, 4 s after the continued fight ended
+    hit(W.player, demon(21612), 1000, 20612)      -- back again, 4 s after the continued fight's end was decided
     eq(M.state.fight:snapshot(M.state.t).t0, 50, "the demon's fight goes on again")
     frame(10.5)
     eq(M.info().history, 2, "still two")
-    near(M.state.history:get(1).paused, 15.5 + 4, 1e-6, "both gaps")
+    near(M.state.history:get(1).paused, 15.5 + 14.5, 1e-6, "both gaps, each from the end to the next start")
     eq(lines_with(R.files[LOG_FILE], "fight continued"), 2, "two debug lines")
     eq(M.info().errors, 0, "no error caught")
 end)

@@ -329,7 +329,7 @@ Under the table:
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Summary hides after | `summary_autohide` | `0` (never) | The summary hides itself this many seconds after the fight ends or after you last used it (0 to 600); it waits while REFramework's menu, the journal or the settings window is open |
+| Summary hides after | `summary_autohide` | `0` (never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu, the journal or the settings window is open |
 
 Damage numbers (Show, Style, Size), Health numbers (At the boss, Over enemies, My health and stamina, Status buildup,
 Size) and Enemy plate (Show, Size) are described at the top of this page. Health numbers name what they show: off,
@@ -485,7 +485,9 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 - The summary appears 3 seconds after the battle music stops, since a fight ends 3 seconds after the game's battle
   does. Those 3 seconds are not in the fight's length.
 - A fight that started with a hit, and that the battle mode never confirmed, ends after 10 seconds without a hit
-  between your party and an enemy (burn, poison and other status ticks do not count as hits).
+  between your party and an enemy (burn, poison and other status ticks do not count as hits). Those 10 seconds are
+  not in the fight's length: it ends at its last hit, or later if an enemy was still taking damage (a status tick, an
+  ally's or another enemy's blow) or still hitting an ally.
 - A creature with less than 100 health, such as a chicken, is never an enemy, even when the game calls it hostile:
   hitting it starts no fight and it is not listed (a deer, 250 health, is an enemy).
 - The journal leaves out rows of 0 (a blocked blow, a grab), except a damage type or skill the enemy fully absorbed
