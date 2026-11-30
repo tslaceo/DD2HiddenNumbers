@@ -10,6 +10,7 @@ local ENTRY = "mod/reframework/autorun/DD2DamageMeter.lua"
 local SETTINGS_FILE = "DD2DamageMeter/settings.json"
 local LOG_FILE = "DD2DamageMeter/debug.log"
 local HISTORY_FILE = "DD2DamageMeter/history.json"
+local UNREADABLE_FILE = "DD2DamageMeter/history.unreadable.json"
 local LOG_MAX = 5 * 1024 * 1024
 local STATIC = { static = true }
 local F6, F8 = 0x75, 0x77
@@ -2575,9 +2576,13 @@ local function saved_fights(n)
 end
 
 -- What the mod does to history.json from now on: seen.reads (json.load_file calls), seen.opens (the modes of io.open
--- calls); seen.fail makes opening it fail, seen.broken makes reading it raise.
+-- calls that write it), seen.peeks (the modes of those that read its bytes), seen.copies (the modes of io.open calls on
+-- history.unreadable.json); seen.fail makes opening history.json fail, seen.broken makes reading it raise,
+-- seen.copy_fail makes opening the copy fail. seen.refused[mode] = "raises" or "nil": opening history.json for reading,
+-- or the copy, in that mode raises or gives nil (a sandbox that refuses the mode); seen.bad_read = "raises" or "nil":
+-- history.json opens for reading, but its read raises or gives nil.
 local function watch_history_file()
-    local seen = { reads = 0, opens = {} }
+    local seen = { reads = 0, opens = {}, peeks = {}, copies = {}, refused = {} }
     local load_file, open = json.load_file, io.open
     json.load_file = function(path, ...)
         if path == HISTORY_FILE then
@@ -2586,14 +2591,55 @@ local function watch_history_file()
         end
         return load_file(path, ...)
     end
+    local function refusal(mode)
+        local how = seen.refused[mode]
+        if how == "raises" then error("mode " .. mode .. " refused") end
+        return how == "nil"
+    end
     io.open = function(path, mode, ...)
         if path == HISTORY_FILE then
-            seen.opens[#seen.opens + 1] = mode or "r"
+            local writes = (mode or "r"):find("[wa]") ~= nil
+            local list = writes and seen.opens or seen.peeks
+            list[#list + 1] = mode or "r"
             if seen.fail then return nil end
+            if not writes then
+                if refusal(mode or "r") then return nil end
+                if seen.bad_read then
+                    local f = open(path, mode, ...)
+                    if f == nil then return nil end
+                    return {
+                        read = function()
+                            if seen.bad_read == "raises" then error("read failed") end
+                            return nil, "read failed", 5
+                        end,
+                        close = function() return f:close() end,
+                    }
+                end
+            end
+        elseif path == UNREADABLE_FILE then
+            seen.copies[#seen.copies + 1] = mode or "r"
+            if seen.copy_fail or refusal(mode or "r") then return nil end
         end
         return open(path, mode, ...)
     end
     return seen
+end
+
+-- history.json as one file on the disk: its bytes for io.open, and what REFramework's reader gives back for them (nil
+-- for text that is not JSON).
+local function history_on_disk(text)
+    R.files[HISTORY_FILE] = text
+    local ok, decoded = pcall(json_decode, text)
+    R.json_files[HISTORY_FILE] = ok and decoded or nil
+end
+
+-- The lines of REFramework's log that hold `needle`.
+local function logged(needle)
+    local n = 0
+    for _, line in ipairs(R.logs) do
+        if line:find(needle, 1, true) then n = n + 1 end
+    end
+    return n
 end
 
 test("history_file off: nothing read or written", function()
@@ -2613,6 +2659,7 @@ test("history_file off: nothing read or written", function()
     frame()
     eq(seen.reads, 0, "never read")
     eq(#seen.opens, 0, "never opened")
+    eq(#seen.peeks, 0, "nor its bytes read")
     eq(R.files[HISTORY_FILE], "an earlier session's file", "the file is left alone")
     window_set("history_file", false)
     eq(#seen.opens, 0, "and switching it off writes nothing")
@@ -2696,37 +2743,292 @@ test("the fights of the file are made into text at the load, not in the frame of
     eq(#json_decode(R.files[HISTORY_FILE]), 2, "yet it is in the file")
 end)
 
-test("a broken history.json is ignored", function()
-    local junk = { "garbage", 42, true, { "x", 1, { v = 1 } }, { v = 2, actors = {}, enemies = {}, duration = 1 },
-        { { v = 2, actors = {}, enemies = {} } } }
-    for i, content in ipairs(junk) do
-        world({ settings = { history_file = true } })
-        R.json_files[HISTORY_FILE] = content
-        local M = load()
-        eq(M.info().history, 0, "junk " .. i .. ": no history")
-        eq(M.info().errors, 0, "junk " .. i .. ": no error")
-        frame()
-        fight(strike)
-        eq(M.info().history, 1, "junk " .. i .. ": the mod works")
-        eq(R.files[HISTORY_FILE]:sub(1, 2), "[{", "junk " .. i .. ": the file is made afresh")
-    end
-
-    world({ settings = { history_file = true, debug = true } })
-    local seen = watch_history_file()
-    seen.broken = true
-    local M = load()
-    eq(seen.reads, 1, "a reader that raises was tried")
-    eq(M.info().history, 0, "no history")
-    eq(M.info().errors, 0, "and no error")
-    frame()
-    fight(strike)
-    eq(M.info().history, 1, "the mod works")
-
+-- (A file with no usable fight at all, a cut one or one of another format, is kept aside: the tests after this one.)
+test("a history.json with broken entries loads its valid fights", function()
     world({ settings = { history_file = true } })
-    R.json_files[HISTORY_FILE] = { saved_fight(2), "junk", saved_fight(1) }
-    M = load()
+    history_on_disk(mod("history_file").encode({ saved_fight(2), "junk", saved_fight(1) }))
+    local M = load()
     eq(M.info().history, 2, "the valid fights of a half-broken file")
     eq(M.state.history:get(1).duration, 2, "in their order")
+    eq(R.files[UNREADABLE_FILE], nil, "no copy: it is a history")
+end)
+
+-- The history.json an earlier game session wrote with 3 fights.
+local function earlier_history_text()
+    world({ settings = { history_file = true } })
+    load()
+    frame()
+    for _ = 1, 3 do fight(strike) end
+    return R.files[HISTORY_FILE]
+end
+
+test("a history.json cut off in the middle is kept as history.unreadable.json", function()
+    -- the game stopped while a write was half done: the first half, then zeros the disk had not written yet
+    local whole = earlier_history_text()
+    local cut = whole:sub(1, #whole // 2) .. string.rep("\0", 16)
+
+    world({ settings = { history_file = true, debug = true } })
+    history_on_disk(cut)
+    eq(R.json_files[HISTORY_FILE], nil, "(the reader gives nothing back for it)")
+    local seen = watch_history_file()
+    local M = load()
+    eq(R.files[UNREADABLE_FILE], cut, "its bytes kept as they were")
+    eq(table.concat(seen.peeks, ","), "rb", "read as bytes")
+    eq(table.concat(seen.copies, ","), "wb", "and written as bytes")
+    eq(#seen.opens, 0, "history.json not written at the load")
+    eq(M.info().history, 0, "no fight loaded")
+    eq(lines_with(R.files[LOG_FILE], "history.json could not be read"), 1, "one debug line")
+    eq(logged("[DD2DamageMeter] history.json could not be read"), 1, "and one line in REFramework's log")
+    frame()
+    fight(strike)
+    eq(#json_decode(R.files[HISTORY_FILE]), 1, "the next kept fight writes a new history.json")
+    eq(R.files[UNREADABLE_FILE], cut, "the copy stays as it was")
+    fight(strike)
+    eq(#json_decode(R.files[HISTORY_FILE]), 2, "and the history goes on from there")
+    eq(table.concat(seen.copies, ","), "wb", "copied once")
+    eq(lines_with(R.files[LOG_FILE], "history.json could not be read"), 1, "said once")
+    eq(M.info().errors, 0, "no error caught")
+
+    -- a reader that raises on it: the same; without Debug only REFramework's log says it
+    world({ settings = { history_file = true } })
+    history_on_disk(cut)
+    seen = watch_history_file()
+    seen.broken = true
+    M = load()
+    eq(seen.reads, 1, "a reader that raises was tried")
+    eq(M.info().history, 0, "no fight loaded")
+    eq(R.files[UNREADABLE_FILE], cut, "a reader that raises: kept too")
+    eq(R.files[LOG_FILE], nil, "Debug off: no debug.log")
+    eq(logged("history.json could not be read"), 1, "REFramework's log says it")
+    frame()
+    fight(strike)
+    eq(#json_decode(R.files[HISTORY_FILE]), 1, "a new history.json")
+    eq(M.info().errors, 0, "no error caught")
+
+    -- switched on in the middle of a game session: kept before the write of the switch
+    world()
+    history_on_disk(cut)
+    M = load()
+    frame()
+    fight(strike)
+    eq(R.files[UNREADABLE_FILE], nil, "off: not read, not kept")
+    ui.drawing_ui = true
+    frame()
+    window_set("history_file", true)
+    eq(R.files[UNREADABLE_FILE], cut, "switched on: kept before the write")
+    eq(#json_decode(R.files[HISTORY_FILE]), 1, "and history.json holds this session's fight")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a missing or an empty history.json is not copied", function()
+    for _, case in ipairs({ { what = "missing" }, { what = "empty", text = "" } }) do
+        local what = case.what
+        world({ settings = { history_file = true, debug = true } })
+        if case.text then history_on_disk(case.text) end
+        local M = load()
+        eq(R.files[UNREADABLE_FILE], nil, what .. ": no copy")
+        eq(lines_with(R.files[LOG_FILE], "history.json"), 0, what .. ": no debug line")
+        eq(logged("history.json"), 0, what .. ": nothing in REFramework's log")
+        frame()
+        fight(strike)
+        eq(#json_decode(R.files[HISTORY_FILE]), 1, what .. ": the next kept fight writes history.json")
+        eq(R.files[UNREADABLE_FILE], nil, what .. ": still no copy")
+        eq(M.info().errors, 0, what .. ": no error caught")
+    end
+end)
+
+test("a readable history.json loads and is not copied", function()
+    local cases = {
+        { what = "as the mod wrote it", text = earlier_history_text(), loaded = 3 },
+        { what = "an empty history", text = "[]", loaded = 0 },
+        { what = "fights not all usable", text = '[{"v":2,"duration":1,"actors":{},"enemies":{}},"junk"]', loaded = 1 },
+    }
+    for _, case in ipairs(cases) do
+        local what = case.what
+        world({ settings = { history_file = true, debug = true } })
+        history_on_disk(case.text)
+        local seen = watch_history_file()
+        local M = load()
+        eq(M.info().history, case.loaded, what .. ": its fights loaded")
+        eq(R.files[UNREADABLE_FILE], nil, what .. ": no copy")
+        eq(#seen.peeks, 0, what .. ": its bytes not even read")
+        eq(lines_with(R.files[LOG_FILE], "history.json"), 0, what .. ": no debug line")
+        eq(logged("history.json"), 0, what .. ": nothing in REFramework's log")
+        frame()
+        fight(strike)
+        eq(#json_decode(R.files[HISTORY_FILE]), case.loaded + 1, what .. ": written back with the new fight")
+        eq(M.info().errors, 0, what .. ": no error caught")
+    end
+end)
+
+test("a history.json of another format is kept as history.unreadable.json", function()
+    local others = {
+        { what = "a newer version's fights", text = '[{"v":3,"duration":1,"actors":{},"enemies":{}}]' },
+        { what = "an array without a fight", text = '["x",1,{"v":1}]' },
+        { what = "fights without a duration", text = '[{"v":2,"actors":{},"enemies":{}}]' },
+        { what = "one fight not in an array", text = '{"v":2,"duration":1,"actors":{},"enemies":{}}' },
+        { what = "an object", text = '{"fights":[]}' },
+        { what = "a string", text = '"history"' },
+        { what = "a number", text = "42" },
+        { what = "true", text = "true" },
+        { what = "null", text = "null" },
+    }
+    for _, case in ipairs(others) do
+        local what = case.what
+        world({ settings = { history_file = true, debug = true } })
+        history_on_disk(case.text)
+        R.files[UNREADABLE_FILE] = "an older copy"
+        local M = load()
+        eq(M.info().history, 0, what .. ": nothing loaded")
+        eq(R.files[UNREADABLE_FILE], case.text, what .. ": kept, in place of the older copy")
+        eq(lines_with(R.files[LOG_FILE], "history.json could not be read"), 1, what .. ": said in debug.log")
+        eq(logged("history.json could not be read"), 1, what .. ": and in REFramework's log")
+        frame()
+        fight(strike)
+        eq(#json_decode(R.files[HISTORY_FILE]), 1, what .. ": the next kept fight writes a new history.json")
+        eq(M.info().errors, 0, what .. ": no error caught")
+    end
+end)
+
+test("binary modes refused: the unreadable history.json is copied in the text modes", function()
+    local cut = '[{"v":2,"t0":1,"dur'
+    local cases = {
+        { what = "rb raises", refused = { rb = "raises" }, peeks = "rb,r", copies = "wb" },
+        { what = "rb gives nil", refused = { rb = "nil" }, peeks = "rb,r", copies = "wb" },
+        { what = "wb raises", refused = { wb = "raises" }, peeks = "rb", copies = "wb,w" },
+        { what = "wb gives nil", refused = { wb = "nil" }, peeks = "rb", copies = "wb,w" },
+        { what = "both raise", refused = { rb = "raises", wb = "raises" }, peeks = "rb,r", copies = "wb,w" },
+    }
+    for _, case in ipairs(cases) do
+        local what = case.what
+        world({ settings = { history_file = true, debug = true } })
+        history_on_disk(cut)
+        local seen = watch_history_file()
+        seen.refused = case.refused
+        local M = load()
+        eq(table.concat(seen.peeks, ","), case.peeks, what .. ": read in these modes")
+        eq(table.concat(seen.copies, ","), case.copies, what .. ": copied in these modes")
+        eq(R.files[UNREADABLE_FILE], cut, what .. ": the copy made")
+        eq(lines_with(R.files[LOG_FILE], "kept as history.unreadable.json"), 1, what .. ": said so")
+        frame()
+        fight(strike)
+        eq(#json_decode(R.files[HISTORY_FILE]), 1, what .. ": the next kept fight writes a new history.json")
+        eq(M.info().errors, 0, what .. ": no error caught")
+    end
+
+    -- a missing file that "rb" does not open is tried once more in "r", and is still none
+    world({ settings = { history_file = true, debug = true } })
+    local seen = watch_history_file()
+    local M = load()
+    eq(table.concat(seen.peeks, ","), "rb,r", "missing: both modes tried")
+    eq(#seen.copies, 0, "missing: no copy")
+    eq(lines_with(R.files[LOG_FILE], "history.json"), 0, "missing: nothing said")
+    frame()
+    fight(strike)
+    eq(#json_decode(R.files[HISTORY_FILE]), 1, "missing: the next kept fight writes history.json")
+    eq(M.info().errors, 0, "missing: no error caught")
+end)
+
+test("an unreadable history.json that cannot be copied is not written over in this game session", function()
+    local cut = '[{"v":2,"t0":1,"dur'
+    world({ settings = { history_file = true, debug = true } })
+    history_on_disk(cut)
+    local seen = watch_history_file()
+    seen.copy_fail = true
+    local M = load()
+    eq(table.concat(seen.copies, ","), "wb,w", "the copy was tried in the binary mode, then in the text mode")
+    eq(R.files[UNREADABLE_FILE], nil, "and could not be made")
+    eq(lines_with(R.files[LOG_FILE], "history.json could not be read nor copied"), 1, "one debug line")
+    eq(logged("[DD2DamageMeter] history.json could not be read nor copied"), 1, "and one in REFramework's log")
+    eq(lines_with(R.files[LOG_FILE], "move or delete history.json to start a new one"), 1,
+        "the debug line tells what to do")
+    eq(logged("move or delete history.json to start a new one"), 1, "and so does REFramework's log")
+    frame()
+    fight(strike)
+    fight(strike)
+    eq(M.info().history, 2, "the fights are kept in the game session")
+    eq(#seen.opens, 0, "history.json is not written")
+    eq(R.files[HISTORY_FILE], cut, "it stays as it was")
+    ui.drawing_ui = true
+    frame()
+    window_set("history_file", false)
+    window_set("history_file", true)
+    eq(#seen.opens, 0, "nor when the setting is switched off and on")
+    ui.drawing_ui = false
+    load()
+    frame()
+    fight(strike)
+    eq(#seen.opens, 0, "nor after a reload of the script (the same game session)")
+    eq(R.files[HISTORY_FILE], cut, "still as it was")
+    eq(table.concat(seen.copies, ","), "wb,w", "the copy not tried again")
+    eq(lines_with(R.files[LOG_FILE], "could not be read"), 1, "said once")
+    eq(M.info().errors, 0, "no error caught")
+
+    -- the copy refused in both modes by a sandbox that raises: the same
+    world({ settings = { history_file = true } })
+    history_on_disk(cut)
+    seen = watch_history_file()
+    seen.refused = { wb = "raises", w = "raises" }
+    M = load()
+    frame()
+    fight(strike)
+    eq(table.concat(seen.copies, ","), "wb,w", "both modes refused: both tried")
+    eq(R.files[HISTORY_FILE], cut, "both modes refused: history.json stays as it was")
+    eq(logged("history.json could not be read nor copied"), 1, "both modes refused: REFramework's log says it")
+    eq(M.info().errors, 0, "both modes refused: no error caught")
+
+    -- history.json opens but its bytes cannot be read: there is a file and nothing to copy from, so the same
+    for _, bad in ipairs({ "raises", "nil" }) do
+        world({ settings = { history_file = true } })
+        history_on_disk(cut)
+        seen = watch_history_file()
+        seen.bad_read = bad
+        M = load()
+        frame()
+        fight(strike)
+        eq(#seen.copies, 0, "its read " .. bad .. ": no copy tried")
+        eq(#seen.opens, 0, "its read " .. bad .. ": history.json not written")
+        eq(R.files[HISTORY_FILE], cut, "its read " .. bad .. ": it stays as it was")
+        eq(logged("history.json could not be read nor copied"), 1, "its read " .. bad .. ": REFramework's log says it")
+        eq(M.info().errors, 0, "its read " .. bad .. ": no error caught")
+    end
+
+    -- a copy that opens but whose bytes cannot be written (a full disk), at its write or at its close: the same
+    for _, broken in ipairs({ "write", "close" }) do
+        world({ settings = { history_file = true } })
+        history_on_disk(cut)
+        local open = io.open
+        io.open = function(path, mode)
+            local f = open(path, mode)
+            if path ~= UNREADABLE_FILE or f == nil then return f end
+            return {
+                write = function(self, ...)
+                    if broken == "write" then return nil, "No space left on device", 28 end
+                    f:write(...)
+                    return self
+                end,
+                close = function()
+                    if broken == "close" then return nil, "No space left on device", 28 end
+                    return f:close()
+                end,
+            }
+        end
+        M = load()
+        frame()
+        fight(strike)
+        eq(R.files[HISTORY_FILE], cut, broken .. " fails: history.json stays as it was")
+        eq(logged("history.json could not be read nor copied"), 1, broken .. " fails: REFramework's log says it")
+        eq(M.info().errors, 0, broken .. " fails: no error caught")
+    end
+
+    -- the next game session that can copy it does, and starts a new history.json
+    world({ settings = { history_file = true } })
+    history_on_disk(cut)
+    M = load()
+    frame()
+    fight(strike)
+    eq(R.files[UNREADABLE_FILE], cut, "the next game session keeps it")
+    eq(#json_decode(R.files[HISTORY_FILE]), 1, "and writes a new history.json")
 end)
 
 test("switching history_file on writes at once", function()

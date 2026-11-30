@@ -407,9 +407,9 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   short break of the battle; once a game session, each screen whose panel was placed at a spot measured beforehand
   because a part of the game's layout could not be read, and augments that cannot be read for `collect.jsonl`; when
   the player character goes or comes back and when the scene changes (a load, a return to the title); a file the mod
-  could not write; and the errors it caught (a handler that fails again and again is reported now and then, not every
-  time). It starts afresh in each game session (each start of the game, or REFramework's "Reset Scripts"), replacing
-  the previous session's log, and stops growing at 5 MB.
+  could not write, and a `history.json` it could not read; and the errors it caught (a handler that fails again and
+  again is reported now and then, not every time). It starts afresh in each game session (each start of the game, or
+  REFramework's "Reset Scripts"), replacing the previous session's log, and stops growing at 5 MB.
 - `collect.jsonl` - only with Debug on, and never while the game is paused: what the mod meets in the game, so that
   the developer can check the enemy plate, the damage figures and the hidden stats against it. One line of JSON for
   each new thing: each kind of enemy's damage table in each of its states, each weapon in each hand and every change
@@ -423,8 +423,14 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   journal shows. It is written again after every kept fight and when you switch the setting on, and read once per
   game session (when the game starts, or when you switch the setting on); its fights come after the ones of this
   session, as many as "Fights kept" allows. It never grows past 4 MB: the oldest fights that do not fit are left out.
-  A file that is broken or of another format is ignored (the next kept fight writes a new one). With the setting off
-  the mod never reads, writes or deletes it.
+  A file that cannot be read (cut off because the game stopped in the middle of a write, or of another format) is
+  kept as `history.unreadable.json`, and the mod starts a new `history.json`; REFramework's log says so. If that copy
+  cannot be written either, the mod leaves `history.json` as it is and saves no fights to it in that game session;
+  the next game session tries again. If it keeps happening, move or delete `history.json` yourself, and the next kept
+  fight starts a new one. With the setting off the mod never reads, writes or deletes it.
+- `history.unreadable.json` - only after a `history.json` could not be read: that file as it was, kept before the mod
+  started a new one. A later unreadable `history.json` replaces it. The mod never reads it; you can delete it at any
+  time.
 
 ## Known limits
 

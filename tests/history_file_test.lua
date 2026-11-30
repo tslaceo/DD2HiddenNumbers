@@ -302,6 +302,28 @@ test("unpack drops foreign entries", function()
     eq(#HistoryFile.unpack(setmetatable({}, { __len = function() error("boom") end })), 0, "a table that raises")
 end)
 
+-- The second result says whether the decoded value is a history at all: the entry file keeps a copy of one that is not
+-- before it writes the file again.
+test("unpack tells a history from anything else", function()
+    local fight = { v = 2, actors = {}, enemies = {}, duration = 1 }
+    local function readable(decoded)
+        return select(2, HistoryFile.unpack(decoded))
+    end
+    eq(readable({ fight }), true, "a history with a fight")
+    eq(readable({}), true, "an empty history ([], as written with no fight kept)")
+    eq(readable({ "junk", { v = 2, actors = {}, enemies = {}, duration = 2 } }), true,
+        "a history whose fights are not all usable: the usable ones load")
+    eq(readable(nil), false, "nothing read (a file cut off, or none at all)")
+    eq(readable("x"), false, "a string")
+    eq(readable(42), false, "a number")
+    eq(readable(false), false, "false")
+    eq(readable({ { v = 3, actors = {}, enemies = {}, duration = 1 } }), false, "fights of another version only")
+    eq(readable({ "x", 1 }), false, "an array without a fight")
+    eq(readable(fight), false, "one fight that is not in an array")
+    eq(readable({ fights = {} }), false, "an object")
+    eq(readable(setmetatable({}, { __len = function() error("boom") end })), false, "a table that raises")
+end)
+
 -- A fight kept before the self-effects were told apart (Blood Pact's cost, the heals with no source and an
 -- enemy's fall under «Прочее») loads as it was written; nothing of it moves to a member or to «Падения и среда».
 test("an old fight's «Прочее» loads unchanged", function()

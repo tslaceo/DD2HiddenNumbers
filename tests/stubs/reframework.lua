@@ -297,6 +297,14 @@ function File:seek(whence, offset)
     if whence ~= "end" then return nil, "only seek(\"end\") is faked" end
     return #(W.files[self.path] or "") + (offset or 0)
 end
+-- Only read("a") is faked: the rest of the file from where the handle is, "" at its end (as Lua's io gives).
+function File:read(format)
+    if format ~= "a" and format ~= "*a" then error("only read(\"a\") is faked") end
+    local text = W.files[self.path] or ""
+    local rest = text:sub(self.at or 1)
+    self.at = #text + 1
+    return rest
+end
 
 local function install()
     sdk = {
@@ -381,7 +389,8 @@ local function install()
              end }
 end
 
--- A fresh world. `opts.io` also replaces io.open with the in-memory data folder.
+-- A fresh world. `opts.io` also replaces io.open with the in-memory data folder (a handle writes, reads the whole file
+-- and seeks to its end; "b" in the mode changes nothing, the strings are bytes either way).
 function R.new(opts)
     W = { types = {}, singletons = {}, natives = {}, hooks = {}, frame_fns = {}, draw_ui_fns = {}, entry_fns = {},
           files = {}, json_files = {}, logs = {}, calls = {}, storage = {}, entered = {}, bad = {},

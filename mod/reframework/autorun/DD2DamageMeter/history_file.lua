@@ -17,9 +17,13 @@
 --   HistoryFile.pack(snaps_newest_first, max_bytes) -> string, kept
 --                                               the file's text and how many fights it holds; stops before the fight
 --                                               that would pass max_bytes (MAX_BYTES when nil)
---   HistoryFile.unpack(decoded) -> { Snapshot }
+--   HistoryFile.unpack(decoded) -> { Snapshot }, readable
 --     the fights of a decoded file, newest first: tables with v == 2, table actors and enemies and a number duration;
---     anything else is dropped. Never raises; not an array, or not a table: {}.
+--     anything else is dropped. Never raises; not an array, or not a table: {}. readable: whether `decoded` is a
+--     history of this format at all, that is an empty one ([], as written with no fight kept) or one with at least one
+--     fight among its items; false for nothing (a file that did not decode), a value that is not a table, and a
+--     non-empty table with no fight in it (another format, a newer version's fights): the entry file keeps a copy of
+--     such a file before it writes history.json again.
 local HistoryFile = {}
 
 HistoryFile.FORMAT = 2
@@ -180,10 +184,13 @@ local function whole_chara_ids(snap)
 end
 
 function HistoryFile.unpack(decoded)
-    local out = {}
-    if type(decoded) ~= "table" then return out end
+    local out, empty = {}, false
+    if type(decoded) ~= "table" then return out, false end
     pcall(function()
-        for i = 1, #decoded do
+        local n = #decoded
+        -- a table whose length raises is not called empty: the length comes first
+        empty = n == 0 and next(decoded) == nil
+        for i = 1, n do
             local item = decoded[i]
             if is_fight(item) then
                 item.v = nil -- a snapshot in memory has no version: encode_fight adds it
@@ -192,7 +199,7 @@ function HistoryFile.unpack(decoded)
             end
         end
     end)
-    return out
+    return out, empty or #out > 0
 end
 
 return HistoryFile
