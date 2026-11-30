@@ -1,9 +1,15 @@
 # Hidden Numbers - Changelog
 
-## Unreleased
+## 1.0.2
+
+Released 2026-11-30.
 
 - New setting "Meter opens in a fight" under "What to show", on by default. Off, a new fight no longer brings the
   meter back: F6 shows it until the next fight, and the data are collected either way.
+- The enemy plate's "you:" line now shows your weapon's enchant, such as "Fire (enchant)", before your first hit.
+  The mod could not read it from the game, so it only appeared once a hit carried it.
+- Your health and stamina numbers no longer show on the black screen when you wake up after a rest: they stay
+  hidden while the screen is black or fading and come back with the game's bars.
 - A fight that started with a hit, and that the game never treated as a battle, no longer counts the 10 seconds the
   mod waits after the last hit: five hits over 4 seconds now make a fight of 0:04, not 0:14, and its DPS is right.
 - With "Save between sessions" on, a `history.json` that can't be read (for example, the game closed while writing
