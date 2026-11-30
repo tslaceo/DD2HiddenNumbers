@@ -5837,7 +5837,7 @@ test("a PauseManager that is missing, raises or gives no answer counts as not pa
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("the pause costs one game call a frame, none while the journal is open", function()
+test("the pause costs one game call a frame, the journal open or not", function()
     world()
     pause_manager()
     local lookups = 0
@@ -5861,13 +5861,13 @@ test("the pause costs one game call a frame, none while the journal is open", fu
     eq(lookups - looked, 10, "paused: looked up each frame")
     W.paused = false
     frame()
-    -- the journal open: not read
+    -- the journal open: read as well (a pause stops the debug collector, the journal open or not)
     press(F7)
     eq(M.info().journal, true, "the journal is open")
     at_start, looked = reads(), lookups
     for _ = 1, 5 do frame() end
-    eq(reads(), at_start, "the journal open: not read")
-    eq(lookups, looked, "the journal open: not looked up")
+    eq(reads() - at_start, 5, "the journal open: one isPausedAny a frame")
+    eq(lookups - looked, 5, "the journal open: looked up each frame")
     press(F7)
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -8195,6 +8195,65 @@ test("hidden-stats evidence: a ring changed on the paused equipment screen is on
     eq(r.job, 10, "the Warfarer")
     for _ = 1, 5 do frame(1) end
     eq(#collected("stat_check"), 1, "the same snapshot after it: no more")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the journal open in a pause: no weapon look and no evidence snapshot in it, the snapshot 1 s after its end; "
+    .. "the journal drawn, the meter as before", function()
+    world({ settings = { debug = true } })
+    pause_manager()
+    local M = load()
+    stat_snapshots()
+    armed("wp01_000_00")
+    frame()
+    fight(strike)
+    eq(overlay_shown(), true, "the summary")
+    eq(#collected("weapon"), 1, "the sword seen")
+    -- the pause menu, the journal opened in it, a bow taken meanwhile
+    W.paused = true
+    frame()
+    local snaps = W.snaps
+    press(F7)
+    eq(journal_shown(), true, "the journal opens in the pause")
+    eq(M.state.paused, true, "the pause read with the journal open")
+    armed("wp02_000_00")
+    for _ = 1, 5 do frame(1) end
+    eq(W.snaps, snaps, "no snapshot in the pause")
+    eq(#collected("weapon"), 1, "no weapon look in the pause")
+    eq(journal_shown(), true, "the journal drawn all along")
+    press(PGDN)
+    eq(M.state.journal.tab, "skills", "its keys work")
+    eq(overlay_shown(), false, "no meter with the journal open")
+    eq(M.state.hidden, false, "its hidden state untouched")
+    -- the pause ends with the journal open (quitting to the title ends it as the world starts going): none in the
+    -- second after it, one then
+    W.paused = false
+    frame()
+    eq(M.state.paused, false, "the pause's end read with the journal open")
+    eq(W.snaps, snaps, "none at the first frame after the pause")
+    eq(#collected("weapon"), 2, "the bow seen")
+    frame(0.5)
+    eq(W.snaps, snaps, "none 0.5 s after it")
+    frame(0.6)
+    eq(W.snaps, snaps + 1, "one 1 s after it")
+    eq(journal_shown(), true, "the journal still drawn")
+    -- the journal open first, then the pause menu: none in it either; closed in the pause, no meter until it ends
+    frame(2)
+    W.paused = true
+    frame()
+    snaps = W.snaps
+    for _ = 1, 5 do frame(1) end
+    eq(W.snaps, snaps, "paused with the journal open: none")
+    press(F7)
+    eq(journal_shown(), false, "the journal closed in the pause")
+    eq(overlay_shown(), false, "still paused: no meter")
+    W.paused = false
+    frame()
+    eq(overlay_shown(), true, "the pause over: the summary")
+    frame(0.5)
+    eq(W.snaps, snaps, "none 0.5 s after the pause's end")
+    frame(0.6)
+    eq(W.snaps, snaps + 1, "one 1 s after it")
     eq(M.info().errors, 0, "no error caught")
 end)
 

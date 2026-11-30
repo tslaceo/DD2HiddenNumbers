@@ -5,7 +5,7 @@
 --              listed in DD2DM.info().missing and in a one-line notice, and everything else keeps working;
 --   each frame battle mode -> fight clock -> Fight -> history, the party's HP poll, the overlay and the toggle key,
 --              the journal's key, the settings window's key, the game's pause and the hidden-stats panel; while the
---              journal is open, its keys, models and window instead of the overlay (and no pause read, no panel);
+--              journal is open, its keys, models and window instead of the overlay (and no panel; the pause is read);
 --              while the settings window is open, its keys, model and window by the overlay;
 --   menu       in REFramework's own window a line that says where the settings are, a button that opens the
 --              settings window and the settings key's button (ui/menu.lua).
@@ -141,8 +141,8 @@
 -- language changed; drawn after the damage numbers, under the settings window and the meter. Off, nothing of it is
 -- read or drawn, and the panel and the screens found are forgotten (also when the world is new, with the game's
 -- numbers read).
--- While the game is paused in a menu (game/pause.lua: the pause menu, the map...; read once per frame while the
--- journal is closed), the meter is hidden unless the settings window is open, and the enemy HP numbers, the buildup
+-- While the game is paused in a menu (game/pause.lua: the pause menu, the map...; read once per frame, the journal
+-- open or not), the meter is hidden unless the settings window is open, and the enemy HP numbers, the buildup
 -- bars, the player's numbers, the enemy plate and the damage numbers are neither read nor drawn (the hidden-stats
 -- panel is); the journal and the settings window work as before, the hidden state of the toggle key and the fight go
 -- on unchanged, and the summary's auto-hide counts from the pause's end.
@@ -446,7 +446,8 @@ local function write_collect(text)
     S.collect_bytes = bytes + #text
 end
 
--- The debug collector works only with `debug` on and never while the game is paused in a menu.
+-- The debug collector works only with `debug` on and never while the game is paused in a menu, the journal open or
+-- not (the pause is read in each frame).
 local function collecting()
     return settings.values.debug == true and not S.paused
 end
@@ -1998,8 +1999,11 @@ local function window_frame(t)
     local journal, setup = J.open, SW.open
     -- the player character there this frame (world_frame); without him nothing kept is read
     local world = S.world == true
-    -- the game paused in a menu; not read while the journal is open, which a pause does not hide
-    local paused = not journal and pause.paused()
+    -- the game paused in a menu, read with the journal open too: a pause stops the debug collector and gives the
+    -- evidence its second after it (set_paused) whatever window is open, or a snapshot could be taken in the pause menu
+    -- or as quitting from it starts tearing the world down. A pause does not hide the journal; what it hides below (the
+    -- meter, the numbers, the bars, the plate) is not drawn while the journal is open anyway
+    local paused = pause.paused()
     set_paused(t, paused)
     -- the debug collector's look at the player's weapons (at most once a second) and the hidden-stats evidence (every
     -- 2 s, and 1 s after a pause's end), after this frame's pause read; none while the world is not there
