@@ -1,5 +1,15 @@
 # Hidden Numbers - Changelog
 
+## Unreleased
+
+- New setting "Meter opens in a fight" under "What to show", on by default. Off, a new fight no longer brings the
+  meter back: F6 shows it until the next fight, and the data are collected either way.
+- A fight that started with a hit, and that the game never treated as a battle, no longer counts the 10 seconds the
+  mod waits after the last hit: five hits over 4 seconds now make a fight of 0:04, not 0:14, and its DPS is right.
+- With "Save between sessions" on, a `history.json` that can't be read (for example, the game closed while writing
+  it) is kept as `history.unreadable.json` instead of being written over by the next fight.
+- A hit the game reports in two parts is no longer lost when the damage of the second part can't be read.
+
 ## 1.0.1
 
 Released 2026-11-08.
