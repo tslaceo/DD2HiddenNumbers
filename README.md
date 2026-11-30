@@ -55,7 +55,8 @@ How a fight is counted:
 - Your own health and stamina: above the right end of your health bar at the bottom of the screen (where the whole
   bar ends, so the numbers stay put while it empties), your health and its max ("3 031 / 3 031"); while damage has cut
   the max, the full max follows in brackets ("3 031 / 3 031 (3 100)"). The same for your stamina under the right end
-  of its bar ("1 202 / 1 300"). Only yours, not your pawns', and only while the game shows its own bars.
+  of its bar ("1 202 / 1 300"). Only yours, not your pawns', and only while the game shows its own bars. They are
+  hidden while the screen is black or fading (when you wake up after sleeping, for one) and fade in with the bars.
   `player_numbers` switches them off; `enemy_hp_size` sets their size.
 
 ### Weaknesses and buildup

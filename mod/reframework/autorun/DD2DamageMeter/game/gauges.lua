@@ -33,19 +33,24 @@
 --     MAX_DEPTH levels down) the first time the bar is drawn, and kept while the looks find the same GameObject; one
 --     not found is looked for again after the next look. A boss bar no longer valid or whose reading raises is
 --     dropped until the next look, as a bar over a head.
---   gauges.player(t) -> { hp = { x, y, width, height } | nil, sp = { ... } | nil } | nil   the player's HUD while it
---     is drawn, found by the same look (the scene's first one) and taken by the looks only once gauges.player was
---     called since the last reset, as the boss bar. hp: the HP bar's background, sp: the stamina bar's; x, y its
+--   gauges.player(t) -> { hp = { x, y, width, height } | nil, sp = { ... } | nil, alpha } | nil   the player's HUD
+--     while it is drawn, found by the same look (the scene's first one) and taken by the looks only once gauges.player
+--     was called since the last reset, as the boss bar. hp: the HP bar's background, sp: the stamina bar's; x, y its
 --     left end and top in GUI space, width and height its size in its own units (on screen a height's scale:
 --     × H / 1080), read anew each call; nil when its element is not found or does not give a finite position and size,
---     with a width, this call. Each background is found by its parent chain: PNL_Playergauge/PNL_All once for both,
+--     with a width, this call. alpha: how far the HUD is faded in, its view's get_ColorScale().w read each call (1 in
+--     play; the game fades the HUD in with it: the probe saw 0.48 on the black of a wake-up), clamped to 0..1; 1 when
+--     it cannot be read (no view, no ColorScale, not a finite number).
+--     Each background is found by its parent chain: PNL_Playergauge/PNL_All once for both,
 --     then PNL_Hp/PNL_Hpbg/PNL_Mhpbg/s9g_Base and PNL_Sp/PNL_Spbg/PNL_Mspbg/s9g_Base under it, each name the first of
 --     its name met depth first under the element found for the name before it (first child, next sibling: at most
 --     MAX_HUD_ELEMENTS elements, MAX_DEPTH levels down, each time; the first name under the view). So an element of
 --     one of these names outside the chain above it (a PNL_Hp outside PNL_Playergauge/PNL_All, an s9g_Base outside
---     PNL_Hpbg/PNL_Mhpbg) is never taken. PNL_All and the two backgrounds are looked for the first time the HUD is
---     drawn and kept while the looks find the same GameObject; one not found is looked for again after the next look.
---     A HUD no longer valid or whose reading raises is dropped until the next look, as a bar over a head.
+--     PNL_Hpbg/PNL_Mhpbg) is never taken. The view (the GUI's get_View), PNL_All and the two backgrounds are looked
+--     for the first time the HUD is drawn and kept while the looks find the same GameObject; one not found is looked
+--     for again after the next look. A HUD no longer valid or whose reading raises is dropped until the next look, as
+--     a bar over a head; but a get_ColorScale that raises drops only the view until the next look (alpha 1 till
+--     then), the HUD and its bars kept: an alpha that cannot be read must not hide the texts.
 --   gauges.gone() -> the number of kept bars dropped because a game call on them raised, since the mod was loaded
 --   gauges.invalid() -> the number of kept bars dropped because their GameObject's get_Valid gave false, since the
 --     mod was loaded
@@ -83,8 +88,8 @@ local bars = {}          -- { go, comp } of each bar found at the last look
 local boss = nil         -- { go, comp, addr, base } of the boss bar; base: its element, false when not found, nil
                          -- when not looked for yet
 local boss_wanted = false -- gauges.boss was called since the last reset: the looks take the boss bar
-local player = nil       -- { gui, go, addr, all, hp, sp } of the player's HUD; all: its PNL_All, hp, sp: its
-                         -- bars' backgrounds, each as base above
+local player = nil       -- { gui, go, addr, view, all, hp, sp } of the player's HUD; view: its GUI's view, all: its
+                         -- PNL_All, hp, sp: its bars' backgrounds, each as base above
 local player_wanted = false -- gauges.player was called since the last reset: the looks take the player's HUD
 local looked_at = nil    -- t of the last look
 local gone = 0           -- kept objects dropped because a game call on them raised
@@ -265,18 +270,34 @@ local function read_boss(b)
     return shown
 end
 
+local function w_of(v) return v.w end
+
+-- How far the HUD is faded in now: its view's ColorScale w (a via.Float4; the game draws the HUD again on the black
+-- of a wake-up with it at 0.48, and brings it up to 1), clamped to 0..1. Unlike the HUD's other reads, what cannot
+-- be read is 1, so that the texts are drawn as they were before the alpha was read; a get_ColorScale that raises
+-- drops the kept view alone (p.view false: not called again before the next look looks for it anew), the HUD kept.
+local function alpha_of(p)
+    local ok, scale = pcall(m_call, p.view, "get_ColorScale")
+    if not ok then
+        p.view = false
+        return 1
+    end
+    local w = scale ~= nil and Safe.try(w_of, scale) or nil
+    if not finite(w) then return 1 end
+    return math.max(0, math.min(1, w))
+end
+
 -- The player's HUD as shown now (see Gauges.player), nil when it is not drawn.
 local function read_player(p)
     if not drawn(p.go) then return nil end
+    if p.view == nil then p.view = get(p.gui, "get_View") or false end
     if p.hp == nil or p.sp == nil then
-        if p.all == nil then
-            local view = get(p.gui, "get_View")
-            p.all = view ~= nil and find_path(view, ALL_PATH) or false
-        end
+        if p.all == nil then p.all = p.view and find_path(p.view, ALL_PATH) or false end
         if p.hp == nil then p.hp = p.all and find_path(p.all, HP_PATH) or false end
         if p.sp == nil then p.sp = p.all and find_path(p.all, SP_PATH) or false end
     end
-    return { hp = p.hp and place(p.hp) or nil, sp = p.sp and place(p.sp) or nil }
+    return { hp = p.hp and place(p.hp) or nil, sp = p.sp and place(p.sp) or nil,
+             alpha = p.view and alpha_of(p) or 1 }
 end
 
 -- What a look found (`found`), or the object kept (`kept`) when the look found its GameObject again; then the kept
@@ -299,7 +320,7 @@ local function refresh(t)
     local found, b, p = look()
     bars = found
     boss = keep(b, kept_boss, { "base" })
-    player = keep(p, kept_player, { "all", "hp", "sp" })
+    player = keep(p, kept_player, { "view", "all", "hp", "sp" })
 end
 
 -- A kept object whose read raised: no longer valid, gone since the look, or the mod's own error (counted).

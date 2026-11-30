@@ -12,8 +12,10 @@
 --   PlayerNumbers.text(now, max, full) -> text | nil   "now / max", then " (full)" while max and full differ once
 --     rounded (i18n.num gives them apart): «3 031 / 3 031 (3 100)», «3 100 / 3 100», «-120 / 1 300» (the sign as
 --     i18n.num shows it); nil when one of the three is not a finite number
---   PlayerNumbers.draw(bars, vitals, settings) -> err   bars = gauges.player's answer ({ hp, sp }, each bar's
---     { x, y, width, height } or nil), vitals = PlayerVitals.read's answer. A bar whose place is not all finite
+--   PlayerNumbers.draw(bars, vitals, settings) -> err   bars = gauges.player's answer ({ hp, sp, alpha }, each bar's
+--     { x, y, width, height } or nil), vitals = PlayerVitals.read's answer. The texts fade in with the HUD: their
+--     colour, outline and shadow × alpha, how far the game has faded its HUD in (taken as 1 when it is missing, not a
+--     finite number or above 1); at 0 or below nothing, not even an imgui call. A bar whose place is not all finite
 --     numbers, or whose numbers give no text, gets none; nothing, not even an imgui call, when neither has. Never
 --     raises, whatever it is given: everything runs under one pcall and the font size pushed is popped again;
 --     err = nil or the message of the error caught
@@ -88,8 +90,17 @@ local function surface()
     return bg, dw, dh
 end
 
+-- The HUD's alpha as the texts take it: 1 for anything that is not a finite number, at most 1.
+local function alpha_of(bars)
+    local a = bars.alpha
+    if not finite(a) then return 1 end
+    return math.min(1, a)
+end
+
 local function draw_texts(started, bars, vitals, settings)
     if type(bars) ~= "table" or type(vitals) ~= "table" then return end
+    local alpha = alpha_of(bars)
+    if alpha <= 0 then return end
     local hp = text_of(bars.hp, vitals.hp, vitals.hp_max, vitals.hp_full)
     local sp = text_of(bars.sp, vitals.sp, vitals.sp_max, vitals.sp_full)
     if hp == nil and sp == nil then return end
@@ -104,12 +115,12 @@ local function draw_texts(started, bars, vitals, settings)
     if hp then
         local w, h = SceneText.size(hp, px)
         local right, top = ends(bars.hp, dw, dh)
-        SceneText.draw(bg, round(right - w), round(top - gap - h), hp, C.text, px)
+        SceneText.draw(bg, round(right - w), round(top - gap - h), hp, C.text, px, alpha)
     end
     if sp then
         local w = SceneText.size(sp, px)
         local right, _, bottom = ends(bars.sp, dw, dh)
-        SceneText.draw(bg, round(right - w), round(bottom + gap), sp, C.text, px)
+        SceneText.draw(bg, round(right - w), round(bottom + gap), sp, C.text, px, alpha)
     end
 end
 

@@ -126,9 +126,11 @@
 -- the bottom of the screen (gauges.player: each bar's full length, not its fill), the HP now / its max as cut by
 -- damage (the full max in brackets while it is cut) above the HP bar's right end, the same for the stamina under its
 -- bar's right end; only the player's own character, no pawn's. The
--- player's numbers are read only in a frame the game draws its HUD, and drawn after the buildup bars and before the
--- enemy plate; none while the journal is open. Off, neither the HUD nor the numbers are read, nothing is drawn, and
--- the bars found are forgotten.
+-- player's numbers are read only in a frame the game draws its HUD and its screen fade is not up (game/fade.lua:
+-- app.GuiManager, looked up by name in each such frame, as the pause manager; on waking from a sleep the HUD is drawn
+-- again on the black), and drawn at the HUD's alpha (its view's, gauges.player), so that they fade in with its bars;
+-- after the buildup bars and before the enemy plate; none while the journal is open. Off, neither the HUD, the fade
+-- nor the numbers are read, nothing is drawn, and the bars found are forgotten.
 -- The hidden-stats panel (ui/hidden_stats.lua; its model hidden_stats_model.lua, its meanings hidden_stats_data.lua,
 -- its reads game/hidden_screens.lua and game/hidden_stats.lua; the settings `hidden_stats` and `hidden_stats_size`):
 -- on the guild's augments screen, the item screen and the equipment screen, by the game's description, what the
@@ -149,7 +151,8 @@
 -- No game object kept from one frame to a later one is used once a scene change may have destroyed it (a game
 -- method called on such an object can fault inside the game and leave it hung). The objects kept are the
 -- hidden-stats panel's screens with their elements and the game's bars (the overhead ones, the boss bar, the player's
--- HUD); the pause manager is looked up by name in each frame it is read. Each frame first reads the party listing anew
+-- HUD with its view); the pause manager and the GUI manager (the screen fade) are looked up by name in each frame
+-- they are read and never kept into the next one. Each frame first reads the party listing anew
 -- (world_frame: the player character and the pawns, once a frame for everything that needs it): without a player
 -- character (a title screen, a load, a save being quit) the world is going, the objects kept are dropped in the first
 -- such frame, and while it lasts neither screens nor bars are read (nor the debug evidence taken); with him back they
@@ -1406,10 +1409,20 @@ local function buildup_frame(t, bar)
 end
 
 -- The player's own HP and stamina by the HUD bars the game draws now (gauges.player), read from the player's
--- character.
-local function player_numbers_frame(bars)
-    local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings)
-    if err then Hook.fail("player numbers", err) end
+-- character; none while the game's screen fade is up (game/fade.lua): on waking from a sleep the game draws its HUD
+-- again while the screen is still black, and the numbers would stand alone on the black. Drawn at the HUD's alpha, so
+-- that they come in with its bars once the fade is over.
+-- The fade reader's local lives in this block, not at the top with the others: this file's main chunk holds Lua's
+-- most, 200 locals at once, and one more there does not load.
+local player_numbers_frame
+do
+    local fade = require("DD2DamageMeter/game/fade")
+
+    function player_numbers_frame(bars)
+        if fade.up() then return end
+        local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings)
+        if err then Hook.fail("player numbers", err) end
+    end
 end
 
 -- Enemy plate ---------------------------------------------------------------------------------------

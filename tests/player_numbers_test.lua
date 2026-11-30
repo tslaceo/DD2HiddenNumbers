@@ -195,6 +195,48 @@ test("a bar without its element or its numbers gets no text; nothing at all when
     end
 end)
 
+test("faded in with the HUD: the bars' alpha on the text, its outline and its shadow; at 0 nothing at all", function()
+    local s = fresh()
+    -- the frame as drawn: each add_text's place, text, size and (unless no_col) colour
+    local function frame_of(alpha, no_col)
+        local bars = hud()
+        bars.alpha = alpha
+        draw(bars, vitals(), s)
+        local out = {}
+        for _, c in ipairs(ui.calls_of("add_text")) do
+            out[#out + 1] = string.format("%s,%s,%s,%s", c.x, c.y, c.text, c.px)
+                .. (no_col and "" or string.format(",%x", c.col))
+        end
+        return table.concat(out, "|")
+    end
+    local full = frame_of(nil)
+    -- half way in: every colour at half its alpha, in the same places
+    local bars = hud()
+    bars.alpha = 0.5
+    draw(bars, vitals(), s)
+    local calls = ui.calls_of("add_text")
+    eq(#calls, 20, "both texts, each with its shadow and outline copies")
+    for k = 0, 1 do
+        eq(calls[k * 10 + 10].col, 0x80B2DBEA, "the beige at half its alpha")
+        eq(calls[k * 10 + 1].col, 0x56000000, "the shadow at half its 0xAB")
+        for i = 2, 9 do eq(calls[k * 10 + i].col, 0x80000000, "the outline at half") end
+    end
+    eq(frame_of(0.5, true), frame_of(nil, true), "the same places, texts and sizes")
+    -- the probe's 0.484949 on the black of a wake-up: 124 of 255
+    frame_of(0.484949)
+    eq(texts()[1] == nil, true, "not in the full beige")
+    eq(ui.calls_of("add_text")[10].col, 0x7CB2DBEA, "the beige at 0x7C")
+    -- 1, and an alpha that is not a number between 0 and 1: as without one
+    for _, a in ipairs({ 1, 1.5, "0.5", 0 / 0, {} }) do
+        eq(frame_of(a), full, "alpha " .. tostring(a) .. ": as drawn without one")
+    end
+    -- 0 or below: nothing, not even an imgui call
+    for _, a in ipairs({ 0, -0.3 }) do
+        frame_of(a)
+        eq(#ui.calls, 0, "alpha " .. a .. ": no imgui call")
+    end
+end)
+
 test("draw never raises and stays balanced; a missing imgui call is named, not tried again until reset", function()
     local s = fresh()
     local add_text = ui.draw_list.add_text

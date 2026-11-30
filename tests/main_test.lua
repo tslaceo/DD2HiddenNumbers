@@ -6069,11 +6069,12 @@ end)
 -- PNL_Sp/PNL_Spline/PNL_Mspline/rec_Line, 710.6 × 2), then its full-length background, the one the numbers go by:
 -- PNL_Hp/PNL_Hpbg/PNL_Mhpbg/s9g_Base (669.8, 1010, 780 × 7 in GUI space) and
 -- PNL_Sp/PNL_Spbg/PNL_Mspbg/s9g_Base (669.8, 1026.6, 780 × 6). Drawn unless o.drawn is false (h.drawn changes it
--- later). The player's get_Hit and get_StaminaManager give h.hc and h.sm, which answer with h.v's numbers (a test
--- changes them). h.lines: the view and its elements; h.numbers: h.hc and h.sm (for calls_on).
+-- later). Its view's get_ColorScale gives h.scale, (1, 1, 1, 1) as in play. The player's get_Hit and
+-- get_StaminaManager give h.hc and h.sm, which answer with h.v's numbers (a test changes them). h.lines: the view and
+-- its elements; h.numbers: h.hc and h.sm (for calls_on).
 local function player_hud(o)
     o = o or {}
-    local h = { drawn = o.drawn ~= false, lines = {} }
+    local h = { drawn = o.drawn ~= false, lines = {}, scale = { x = 1, y = 1, z = 1, w = 1 } }
     h.v = { hp = 3030.84, hp_max = 3030.84, hp_full = 3100, sp = 1202, sp_max = 1300, sp_full = 1300 }
     local function el(name, children, pos, size)
         local e = R.object("via.gui.Control", {}, {
@@ -6098,7 +6099,10 @@ local function player_hud(o)
         el("PNL_Spbg", { el("PNL_Mspbg", { el("s9g_Base", nil, { 669.8, 1026.6 }, { 780, 6 }) }) }),
     })
     local root = el("PNL_Playergauge", { el("PNL_All", { sp, hp }, { 671.3, 1010 }) })
-    h.view = R.object("via.gui.View", {}, { get_Child = function() return root end })
+    h.view = R.object("via.gui.View", {}, {
+        get_Child = function() return root end,
+        get_ColorScale = function() return h.scale end,
+    })
     h.lines[#h.lines + 1] = h.view
     h.go = R.object("via.GameObject", {}, {
         get_Name = function() return "ui020901" end,
@@ -6267,6 +6271,163 @@ test("a HUD or a reader that raises does not break the frame", function()
     gauges.player = player
     frame()
     eq(player_numbers(), "3 031 / 3 031 (3 100)|1 202 / 1 300", "and the numbers again")
+end)
+
+-- app.GuiManager as the probe read it through a sleep at an inn, the game's singleton (W.gui, whose
+-- OnChangeSceneType is hooked): isFadeDispAny() gives W.fade_any, isFadeDispExAny() W.fade_ex, isFadeMove()
+-- W.fade_move; all false in play. Gives the manager.
+local function gui_manager()
+    W.fade_any, W.fade_ex, W.fade_move = false, false, false
+    R.method(GM, "isFadeDispAny()", function() return W.fade_any end)
+    R.method(GM, "isFadeDispExAny()", function() return W.fade_ex end)
+    R.method(GM, "isFadeMove()", function() return W.fade_move end)
+    R.singleton(GM, W.gui)
+    return W.gui
+end
+
+-- The player's numbers' own copies drawn this frame (their beige at any alpha, at the bottom of the screen), in order.
+local function player_calls()
+    local beige, list = mod("ui/enemy_bars").COLORS.text & 0xFFFFFF, {}
+    for _, c in ipairs(ui.calls_of("add_text")) do
+        if c.layer == "background" and c.col & 0xFFFFFF == beige and c.y > 900 then list[#list + 1] = c end
+    end
+    return list
+end
+
+local BOTH = "3 031 / 3 031 (3 100)|1 202 / 1 300"
+
+test("the player's numbers: none while the game's screen fade is up, then faded in with the HUD", function()
+    world()
+    bars_scene()
+    gui_manager()
+    local M = load()
+    local h = player_hud()
+    frame()
+    eq(player_numbers(), BOTH, "in play: shown")
+    -- falling asleep (the probe's sleep_01): the screen fades to black, the game stops drawing its HUD
+    W.fade_any, W.fade_ex = true, true
+    h.drawn = false
+    frame()
+    eq(player_numbers(), "", "asleep: none")
+    -- waking (sleep_09): the HUD drawn again while the screen is still black, its view at 0.484949; of the fade's
+    -- calls isFadeDispExAny and isFadeMove answer true
+    W.fade_any, W.fade_ex, W.fade_move = false, true, true
+    h.drawn = true
+    h.scale = { x = 1, y = 1, z = 1, w = 0.484949 }
+    local on_numbers = calls_on(h.numbers)
+    for _ = 1, 3 do frame() end
+    eq(#player_calls(), 0, "on the black: none, at any alpha")
+    eq(on_numbers(), 0, "the player's numbers not read")
+    -- the fade over while the HUD still fades in: the numbers at its alpha (124 of 255), read each frame
+    W.fade_ex = false
+    frame()
+    local list = player_calls()
+    eq(#list, 2, "both"); eq(list[1].text, "3 031 / 3 031 (3 100)", "the HP")
+    eq(list[1].col, 0x7CB2DBEA, "at the HUD's alpha"); eq(list[2].col, 0x7CB2DBEA, "the stamina too")
+    h.scale = { x = 1, y = 1, z = 1, w = 0.5 }
+    frame()
+    eq(player_calls()[1].col, 0x80B2DBEA, "half")
+    -- the picture back (sleep_10): isFadeMove alone still true, the HUD in full
+    h.scale = { x = 1, y = 1, z = 1, w = 1 }
+    frame()
+    eq(player_numbers(), BOTH, "in full, isFadeMove alone")
+    eq(#R.calls_of("isFadeMove()"), 0, "isFadeMove never asked")
+    -- isFadeDispAny alone hides them too
+    W.fade_any = true
+    frame()
+    eq(#player_calls(), 0, "isFadeDispAny: none")
+    W.fade_any = false
+    frame()
+    eq(player_numbers(), BOTH, "back")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the screen fade is read only while the player's numbers are on and the HUD drawn: a lookup, at most two calls",
+    function()
+    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
+        buildup_bars = false } })
+    bars_scene()
+    pause_manager()
+    gui_manager()
+    local lookups = 0
+    local lookup = sdk.get_managed_singleton
+    sdk.get_managed_singleton = function(name)
+        if name == GM then lookups = lookups + 1 end
+        return lookup(name)
+    end
+    load()
+    local h = player_hud()
+    frame()
+    local function reads() return #R.calls_of("isFadeDispAny()") + #R.calls_of("isFadeDispExAny()") end
+    local function costs(what, n_reads, n_lookups)
+        local r, l = reads(), lookups
+        for _ = 1, 10 do frame(0.05) end
+        eq(reads() - r, n_reads, what .. ": the calls")
+        eq(lookups - l, n_lookups, what .. ": the lookups")
+    end
+    costs("in play", 20, 10)
+    W.fade_ex = true
+    costs("isFadeDispExAny up", 10, 10)
+    W.fade_ex = false
+    h.drawn = false
+    costs("the HUD not drawn", 0, 0)
+    h.drawn = true
+    W.paused = true
+    costs("paused", 0, 0)
+    W.paused = false
+    press(F7)
+    costs("the journal open", 0, 0)
+    press(F7)
+    window_set("player_numbers", false)
+    press(F8)
+    ui.drawing_ui = false
+    costs("the setting off", 0, 0)
+    window_set("player_numbers", true)
+    press(F8)
+    ui.drawing_ui = false
+    costs("on again", 20, 10)
+    eq(player_numbers(), BOTH, "shown")
+end)
+
+test("a GuiManager that is missing, raises or gives no answer: the player's numbers as before", function()
+    world()
+    bars_scene()
+    local M = load()
+    local h = player_hud()
+    frame()
+    eq(player_numbers(), BOTH, "no GuiManager")
+    local manager = gui_manager()
+    W.fade_any, W.fade_ex = true, true
+    manager.poison = true
+    frame()
+    eq(player_numbers(), BOTH, "its calls raise")
+    manager.poison = false
+    for _, odd in ipairs({ 1, "true" }) do
+        W.fade_any, W.fade_ex = odd, odd
+        frame()
+        eq(player_numbers(), BOTH, "answers of " .. tostring(odd))
+    end
+    W.fade_any, W.fade_ex = nil, nil
+    frame()
+    eq(player_numbers(), BOTH, "no answers")
+    local lookup = sdk.get_managed_singleton
+    sdk.get_managed_singleton = function(name)
+        if name == GM then error("no singleton") end
+        return lookup(name)
+    end
+    W.fade_ex = true
+    frame()
+    eq(player_numbers(), BOTH, "its lookup raises")
+    sdk.get_managed_singleton = lookup
+    frame()
+    eq(player_numbers(), "", "it answers again: hidden")
+    -- the view's ColorScale that cannot be read: in full
+    W.fade_ex = false
+    h.view.methods.get_ColorScale = function() error("Invoke threw an exception") end
+    frame()
+    eq(player_numbers(), BOTH, "a ColorScale that raises: in full")
+    eq(mod("game/gauges").gone(), 0, "the HUD kept")
+    eq(M.info().errors, 0, "no error caught")
 end)
 
 -- The enemy plate ------------------------------------------------------------------------------------------

@@ -681,7 +681,9 @@ end
 -- PNL_Sp/PNL_Spline/PNL_Mspline/rec_Line, 710.6); the s9g_Base under PNL_Whiteline (the cut max) and PNL_TempBg. The
 -- returned h has h.gui, h.go, h.view, h.hp and h.sp (the two backgrounds' specs: h.hp.size = ... resizes it),
 -- h.sp_panel (PNL_Sp's spec: its name is read live, o.sp_name gives it another at first), h.lines (every element of
--- the tree), and o's values live.
+-- the tree), and o's values live. The view's get_ColorScale gives o.scale, by default (1, 1, 1, 1) as in play
+-- (the probe saw (1, 1, 1, 0.484949) on the black of a wake-up's fade-in); a function is called (it may raise), false
+-- gives nil.
 local function hud(o)
     o = o or {}
     if o.drawn == nil then o.drawn = true end
@@ -733,7 +735,15 @@ local function hud(o)
         end
     end
     collect(tree)
-    h.view = R.object("via.gui.View", {}, { get_Child = function() return first end })
+    h.view = R.object("via.gui.View", {}, {
+        get_Child = function() return first end,
+        get_ColorScale = function()
+            local s = o.scale
+            if s == nil then return { x = 1, y = 1, z = 1, w = 1 } end
+            if type(s) == "function" then return s() end
+            return s or nil
+        end,
+    })
     h.go = R.object("via.GameObject", {}, {
         get_Name = function() return o.name or "ui020901" end,
         get_DrawSelf = function() return o.drawn end,
@@ -865,10 +875,11 @@ test("the HUD not drawn: nil; its bars are looked for once, when first drawn, an
     eq(walks(), walked, "not on every frame")
     h.sp_panel.name = "PNL_Sp"
     eq(gauges.player(4.6).sp, nil, "not before the next look")
+    -- the walk's calls on the view (its alpha is read each call, the walk's are what is counted)
     local function view_calls()
         local n = 0
         for _, c in ipairs(R.calls) do
-            if c.this == h.view then n = n + 1 end
+            if c.this == h.view and c.sig ~= "get_ColorScale" then n = n + 1 end
         end
         return n
     end
@@ -1182,6 +1193,92 @@ test("the boss bar and the HUD: get_Valid false drops them until the next look w
     eq(gauges.gone(), 2, "both counted as gone"); eq(gauges.invalid(), 2, "not as no longer valid")
     eq(calls_on(b2.go, "get_DrawSelf") + calls_on(h2.go, "get_DrawSelf"), 2, "only the first read's get_DrawSelf")
     eq(Hook.info().errors, 0, "never an error")
+end)
+
+-- The HUD's alpha ----------------------------------------------------------------------------------------------------
+
+test("the HUD's alpha: its view's ColorScale w, read each call and clamped to 0..1; 1 when it cannot be read",
+    function()
+    local gauges, Hook = fresh()
+    local h = hud()
+    local p = gauges.player(1)
+    eq(p.alpha, 1, "in play: 1")
+    -- on the black of a wake-up's fade-in the game draws the HUD again, its view at the probe's 0.484949
+    h.o.scale = { x = 1, y = 1, z = 1, w = 0.484949 }
+    p = gauges.player(1.02)
+    near(p.alpha, 0.484949, 1e-9, "fading in")
+    eq(p.hp.width, 780, "the bars as before"); eq(p.sp.width, 780, "both")
+    h.o.scale = { x = 1, y = 1, z = 1, w = 0 }
+    eq(gauges.player(1.04).alpha, 0, "0")
+    for _, case in ipairs({ { 1.5, 1, "above 1: 1" }, { -0.2, 0, "below 0: 0" } }) do
+        h.o.scale = { x = 1, y = 1, z = 1, w = case[1] }
+        eq(gauges.player(1.06).alpha, case[2], case[3])
+    end
+    -- what cannot be read gives 1, the HUD kept and its bars read (a call that raises: the test below)
+    local function no_w() return setmetatable({}, { __index = function() error("no w here") end }) end
+    for _, case in ipairs({ { false, "no ColorScale" }, { { x = 1, y = 1, z = 1 }, "no w" },
+                            { { w = 0 / 0 }, "w not a number" }, { { w = math.huge }, "w infinite" },
+                            { { w = "0.5" }, "w a string" }, { 0.5, "not a vector" },
+                            { no_w, "a w that cannot be read" } }) do
+        h.o.scale = case[1]
+        p = gauges.player(1.1)
+        eq(p ~= nil, true, case[2] .. ": the HUD"); eq(p.alpha, 1, case[2] .. ": 1")
+        eq(p.hp.width, 780, case[2] .. ": its bars")
+    end
+    eq(gauges.gone(), 0, "never dropped"); eq(Hook.info().errors, 0, "never an error")
+    -- a view without get_ColorScale (an unknown method gives nil): 1
+    h.view.methods.get_ColorScale = nil
+    eq(gauges.player(1.12).alpha, 1, "no such method")
+    -- a GUI with no view: 1, no bars
+    G.guis = {}
+    hud({ no_view = true })
+    p = gauges.player(3)
+    eq(p.alpha, 1, "no view: 1"); eq(p.hp, nil, "no bars")
+end)
+
+test("the view is taken once with the HUD and kept; its alpha is one call a read, none while the HUD is not drawn",
+    function()
+    local gauges = fresh()
+    local h = hud()
+    for i = 0, 5 do gauges.player(1 + i * 0.02) end
+    eq(calls_on(h.gui, "get_View"), 1, "the view taken once")
+    eq(calls_on(h.view, "get_ColorScale"), 6, "its ColorScale once a read")
+    h.o.drawn = false
+    for i = 1, 5 do gauges.player(1.2 + i * 0.02) end
+    eq(calls_on(h.view, "get_ColorScale"), 6, "not drawn: not read")
+    h.o.drawn = true
+    eq(gauges.player(2.5) ~= nil, true, "the next look finds the same HUD")
+    eq(calls_on(h.gui, "get_View"), 1, "its view kept")
+    -- a GUI that gave no view: asked again after the next look, not before
+    G.guis = {}
+    local h2 = hud({ no_view = true })
+    eq(gauges.player(4).alpha, 1, "no view")
+    eq(calls_on(h2.gui, "get_View"), 1, "asked")
+    h2.o.no_view = false
+    h2.o.scale = { x = 1, y = 1, z = 1, w = 0.25 }
+    for i = 1, 5 do gauges.player(4 + i * 0.02) end
+    eq(calls_on(h2.gui, "get_View"), 1, "not asked again before the next look")
+    local p = gauges.player(5)
+    eq(calls_on(h2.gui, "get_View"), 2, "asked again at the next look")
+    eq(p.alpha, 0.25, "its alpha"); eq(p.hp.width, 780, "its bars")
+end)
+
+test("a ColorScale that raises: alpha 1, the view dropped until the next look; the HUD and its bars kept", function()
+    local gauges, Hook = fresh()
+    local h = hud()
+    eq(gauges.player(1).alpha, 1, "read")
+    h.o.scale = function() error("Invoke threw an exception") end
+    local p = gauges.player(1.02)
+    eq(p.alpha, 1, "a call that raises: 1"); eq(p.hp.width, 780, "the bars kept"); eq(p.sp.width, 780, "both")
+    local asked = calls_on(h.view, "get_ColorScale")
+    h.o.scale = { x = 1, y = 1, z = 1, w = 0.5 }
+    for i = 1, 10 do eq(gauges.player(1.02 + i * 0.02).alpha, 1, "1 until the next look") end
+    eq(calls_on(h.view, "get_ColorScale"), asked, "the view not called again before the next look")
+    eq(calls_on(h.gui, "get_View"), 1, "nor looked for")
+    p = gauges.player(2.5)
+    eq(calls_on(h.gui, "get_View"), 2, "looked for again at the next look")
+    eq(p.alpha, 0.5, "read again"); eq(p.hp.width, 780, "the bars")
+    eq(gauges.gone(), 0, "the HUD not dropped"); eq(Hook.info().errors, 0, "no error")
 end)
 
 T.finish()
