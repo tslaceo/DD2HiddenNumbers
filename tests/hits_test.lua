@@ -1970,6 +1970,35 @@ test("two updateDamage calls in one damageProc are one hit", function()
     near(s.hits[1].hp1, 2900, 1e-9, "HP after the last part")
 end)
 
+test("a second updateDamage whose damage cannot be read adds nothing; the first part's damage stays", function()
+    world()
+    local s = new_sink()
+    hits.install(s)
+    W.goblin.hp = 3000
+    -- the second part's Single is no number (NaN)
+    run({ attacker = W.player, victim = W.goblin, aud = aud("N_軽"), final = 0 / 0, hp1 = 2900,
+        inside = function(di)
+            R.enter(hook(HC, "updateDamage"), { R.CTX, slot(W.goblin.hc), slot(di), R.int_slot(0), R.f32_slot(40),
+                R.int_slot(0) })
+            W.goblin.hp = 2960
+            R.leave(nil)
+        end })
+    eq(#s.hits, 1, "the hit is kept")
+    near(s.hits[1].final, 40, 1e-9, "the first part's damage only")
+    near(s.hits[1].hp0, 3000, 1e-9, "HP before the first part")
+    near(s.hits[1].hp1, 2900, 1e-9, "HP after the last part: the HP taken is read apart from the damage")
+    -- the first part's damage cannot be read: no hit, as before
+    W.goblin.hp = 3000
+    run({ attacker = W.player, victim = W.goblin, aud = aud("N_軽"), final = 100, hp1 = 2860,
+        inside = function(di)
+            R.enter(hook(HC, "updateDamage"), { R.CTX, slot(W.goblin.hc), slot(di), R.int_slot(0), R.f32_slot(0 / 0),
+                R.int_slot(0) })
+            W.goblin.hp = 2960
+            R.leave(nil)
+        end })
+    eq(#s.hits, 1, "a first part without its damage: no hit")
+end)
+
 test("a second updateDamage on another hit controller is not merged", function()
     world()
     local s = new_sink()

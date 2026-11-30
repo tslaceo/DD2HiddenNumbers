@@ -463,6 +463,56 @@ test("hits: a knock record per knocking attack and enemy kind, no sourceless one
     eq(#R.calls, 0, "nothing read from the game")
 end)
 
+-- The entry file calls the collector under a guard that catches what it raises; a record is noted as written only
+-- once it was written.
+test("an enemy record whose reading raised is read again at the kind's next look, then written once", function()
+    world()
+    local c, actor = ghoul()
+    local peek = EnemyTable.peek
+    EnemyTable.peek = function() error("boom") end
+    local ok = pcall(Collector.enemy, c, actor, 10)
+    EnemyTable.peek = peek
+    eq(ok, false, "the reading raised")
+    eq(#records("enemy"), 0, "no record")
+    Collector.enemy(c, actor, 11)
+    eq(#records("enemy"), 1, "a second later: its record")
+    Collector.enemy(c, actor, 12)
+    eq(#records("enemy"), 1, "then no more")
+end)
+
+test("a weapon record whose reading raised is read when the hand's weapon is looked at anew, then written once",
+    function()
+    world()
+    local o = { right = weapon{ id = "wp04_002_00", blunt = false, element = NONE, job = 4 },
+                infos = { info(LEFT, NONE), info(RIGHT, NONE) } }
+    local p = player(o)
+    local function who() return p end
+    local peek = Weapon.peek
+    Weapon.peek = function() error("boom") end
+    local ok = pcall(Collector.weapons, 10, who)
+    Weapon.peek = peek
+    eq(ok, false, "the reading raised")
+    eq(#records("weapon"), 0, "no record")
+    o.right = weapon{ id = "wp04_002_00", blunt = false, element = NONE, job = 4 }
+    Collector.weapons(11, who)
+    eq(#records("weapon"), 1, "the same weapon as a new object: its record")
+    o.right = weapon{ id = "wp04_002_00", blunt = false, element = NONE, job = 4 }
+    Collector.weapons(12, who)
+    eq(#records("weapon"), 1, "then no more")
+end)
+
+test("a hit's record whose writing raised is written by the next hit with its key, then once", function()
+    world()
+    Collector.output(function() error("disk") end)
+    local ok = pcall(Collector.hit, blow())
+    Collector.output(function(text) W.lines[#W.lines + 1] = text end)
+    eq(ok, false, "the writing raised")
+    Collector.hit(blow())
+    eq(#records("bonus"), 1, "the next hit: the record")
+    Collector.hit(blow())
+    eq(#records("bonus"), 1, "then no more")
+end)
+
 test("party_join: every time, with the member and his old and new address", function()
     world()
     Collector.party_join(PAWN, 0x2A0000100, 0x2A0000900)

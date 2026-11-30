@@ -253,6 +253,46 @@ test("item: nil when the game has no such item or a call fails", function()
     eq(lookup.item(38, "ru"), nil, "raises")
 end)
 
+-- getItemName answering in the game's language, as the game does; item 38 has no English message.
+local function no_english_message(W)
+    local by_language = { [6] = "Фруктовые пилюли", [1] = "Fruit Roborant", [0] = "フルーツ錠" }
+    R.method("app.GUIBase", "getItemName(System.Int32)", function(id)
+        return id == 38 and by_language[W.language] or nil
+    end, STATIC)
+    W.messages["item_name_38/1"] = nil
+end
+
+test("item: the game's own name standing in for a missing message is kept until reset", function()
+    local W = world()
+    no_english_message(W)
+    local lookup = names_game.lookup()
+    eq(lookup.item(38, "en"), "Фруктовые пилюли", "the game's own name stands in")
+    local before, items = #R.calls, #R.calls_of("getItemName(System.Int32)")
+    for _ = 1, 3 do eq(lookup.item(38, "en"), "Фруктовые пилюли", "again") end
+    eq(#R.calls - before, 3, "kept: only the game's language is read, once a lookup")
+    eq(#R.calls_of("getItemName(System.Int32)"), items, "the item not asked again")
+    -- a message readable later shows after the reset that comes with a load
+    W.messages["item_name_38/1"] = "Fruit Roborant"
+    eq(lookup.item(38, "en"), "Фруктовые пилюли", "still the kept name")
+    names_game.reset()
+    eq(lookup.item(38, "en"), "Fruit Roborant", "the message after a reset")
+end)
+
+test("item: a stand-in is kept per game language: a change of the game's language asks again", function()
+    local W = world()
+    no_english_message(W)
+    local lookup = names_game.lookup()
+    eq(lookup.item(38, "en"), "Фруктовые пилюли", "the game in Russian")
+    W.language = 0
+    eq(lookup.item(38, "en"), "フルーツ錠", "the game in Japanese: its name stands in now")
+    W.language = 6
+    local items = #R.calls_of("getItemName(System.Int32)")
+    eq(lookup.item(38, "en"), "Фруктовые пилюли", "back in Russian")
+    eq(#R.calls_of("getItemName(System.Int32)"), items, "the Russian stand-in kept")
+    W.language = 1
+    eq(lookup.item(38, "en"), "Fruit Roborant", "the game in English: its own name is the UI's")
+end)
+
 test("message in the asked language", function()
     world()
     local lookup = names_game.lookup()
@@ -660,6 +700,25 @@ test("attack_skill: read once until reset, and never raises", function()
     R.undeclare("app.HumanCustomSkillID")
     names_game.reset()
     eq(names_game.attack_skill("CS_09_x", 5), nil, "no enum")
+end)
+
+test("attack_skill: a lookup that raised is no answer: asked again, not kept as no skill", function()
+    world()
+    vocations()
+    -- a read outside the game calls' own guards raises (a fault in the lookup itself)
+    local Safe = require("DD2DamageMeter/game/safe")
+    local field = Safe.field
+    Safe.field = function(o, name)
+        if name == "_SkillName" then error("boom") end
+        return field(o, name)
+    end
+    local ok, name = pcall(names_game.attack_skill, "魔人斬り", 5)
+    local ok_cs, name_cs = pcall(names_game.attack_skill, "CS_09_x", 5)
+    Safe.field = field
+    eq(ok, true, "it does not raise"); eq(name, nil, "no answer")
+    eq(ok_cs, true, "CS: it does not raise"); eq(name_cs, nil, "CS: no answer")
+    eq((names_game.attack_skill("魔人斬り", 5)), "Job05_IndomitableLash", "asked again without a reset")
+    eq((names_game.attack_skill("CS_09_x", 5)), "Job05_IndomitableLash", "CS asked again too")
 end)
 
 test("names lookup returns nil instead of raising when a game call fails", function()

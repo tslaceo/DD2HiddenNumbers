@@ -633,10 +633,12 @@ local function update_post(_, st)
     local hp1 = number(Safe.call(u.hc, "get_Hp"))
     if ctx.updated then
         -- a second updateDamage of the same hit on the same victim: still one hit, its damage summed; one on another
-        -- hit controller is not this hit's, the first stays
+        -- hit controller is not this hit's, the first stays. A second damage that cannot be read adds nothing: the
+        -- hit keeps the first one's (dropping it would lose the whole hit); the HP after it is read all the same, so
+        -- the HP taken (and a kill) stays the game's
         local addr = Safe.address(u.hc)
         if addr ~= nil and addr == Safe.address(ctx.hc) then
-            ctx.final = ctx.final and u.final and ctx.final + u.final
+            if ctx.final and u.final then ctx.final = ctx.final + u.final end
             ctx.hp1 = hp1
         end
     else

@@ -155,19 +155,26 @@ local function skill_guid(value, level, by_id)
     return Safe.field(entry(entry(by_id, value), level), "_SkillName")
 end
 
+-- An item's name: the game's own (GUIBase.getItemName) in the game's language, else the message item_name_<id> in
+-- `lang`, and without that message the game's own name stands in for it. A text found and a miss are remembered until
+-- reset. A stand-in is remembered too (the live window asks for its items 10 times a second), but for the game's
+-- language it was read in: a change of the game's language asks again, and the game's own name may then be in `lang`.
 local function item_name(item_id, lang)
     if math.type(item_id) ~= "integer" then return nil end
     local key = "item|" .. item_id .. "|" .. tostring(lang)
     if memo[key] then return memo[key] end
     if failed[key] then return nil end
-    if lang and LANG_ID[lang] and lang ~= NamesGame.language() then
+    local game = Safe.static("via.gui.GUISystem", "get_MessageLanguage")
+    if lang and LANG_ID[lang] and lang ~= LANG_CODE[game] then
+        local stand_in = key .. "|" .. tostring(Safe.enum(game))
+        if memo[stand_in] then return memo[stand_in] end
         local text = message_text("item_name_" .. item_id, LANG_ID[lang])
         if text then
             memo[key] = text
             return text
         end
         text = text_of(Safe.static("app.GUIBase", "getItemName(System.Int32)", item_id))
-        if not text then failed[key] = true end
+        if text then memo[stand_in] = text else failed[key] = true end
         return text
     end
     local text = text_of(Safe.static("app.GUIBase", "getItemName(System.Int32)", item_id))
@@ -371,7 +378,9 @@ function NamesGame.attack_skill(attack, job)
     local found = attacks[key]
     if found == nil then
         local ok, entry_found = pcall(attack_entry, attack, job)
-        found = ok and entry_found
+        -- a lookup that raised says nothing about the attack: no answer this time, nothing kept
+        if not ok then return nil end
+        found = entry_found
         if found ~= nil then
             if n_attacks >= MAX_ATTACKS then attacks, n_attacks = {}, 0 end
             attacks[key] = found

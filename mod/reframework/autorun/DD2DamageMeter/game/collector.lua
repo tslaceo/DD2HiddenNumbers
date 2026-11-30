@@ -110,24 +110,28 @@ local function due(last, t, every)
     return last == nil or t < last or t - last >= every
 end
 
--- true the first time `key` of the record kind `kind` comes, and it is noted.
+-- true while no record of the kind `kind` was put for `key` (put notes it).
 local function first(kind, key)
+    local keys = seen[kind]
+    return keys == nil or not keys[key]
+end
+
+-- The record as one line, its time and kind first. With a `key`, that key of the kind counts as seen from now on: only
+-- once the record was put, so that one whose reading raised (the entry file's guard catches it) is read again the next
+-- time its key comes instead of never.
+local function put(kind, record, key)
+    if out ~= nil then
+        local rest = HistoryFile.encode(record)
+        local head = string.format('{"t":"%s","kind":"%s"', os.date("%Y-%m-%dT%H:%M:%S"), kind)
+        out(head .. (rest == "{}" and "}" or "," .. rest:sub(2)) .. "\n")
+    end
+    if key == nil then return end
     local keys = seen[kind]
     if keys == nil then
         keys = {}
         seen[kind] = keys
     end
-    if keys[key] then return false end
     keys[key] = true
-    return true
-end
-
--- The record as one line, its time and kind first.
-local function put(kind, record)
-    if out == nil then return end
-    local rest = HistoryFile.encode(record)
-    local head = string.format('{"t":"%s","kind":"%s"', os.date("%Y-%m-%dT%H:%M:%S"), kind)
-    out(head .. (rest == "{}" and "}" or "," .. rest:sub(2)) .. "\n")
 end
 
 -- Enemies ------------------------------------------------------------------------------------------
@@ -176,7 +180,7 @@ local function has_body(states, state)
     return nil
 end
 
-local function read_enemy(character, actor, rsc, state)
+local function read_enemy(character, actor, rsc, state, key)
     local states, numbers = states_of(rsc)
     local active = {}
     for i, no in ipairs(numbers) do
@@ -188,7 +192,7 @@ local function read_enemy(character, actor, rsc, state)
         states = states, active = active, has_body = has_body(states, state),
         table = state and EnemyTable.peek(character, actor.chara_id) or nil,
         data = enemies.data(nil, actor),
-    })
+    }, key)
 end
 
 function Collector.enemy(character, actor, t)
@@ -199,7 +203,8 @@ function Collector.enemy(character, actor, t)
     if not due(state_at[id], t, STATE_EVERY) then return end
     state_at[id] = t
     local rsc, state = control_of(character)
-    if first("enemy", id .. "|" .. (state or "")) then read_enemy(character, actor, rsc, state) end
+    local key = id .. "|" .. (state or "")
+    if first("enemy", key) then read_enemy(character, actor, rsc, state, key) end
 end
 
 -- Weapons ------------------------------------------------------------------------------------------
@@ -210,12 +215,13 @@ local function weapon_seen(character, weapon, hand)
     local blunt = Safe.field(weapon, "IsBlunt")
     if type(blunt) ~= "boolean" then blunt = nil end
     local id = Safe.go_name(weapon)
-    local key = string.format("%s/%s/%s/%s", tostring(id), tostring(job), tostring(blunt), tostring(element))
-    if not first("weapon", key .. "|" .. hand.name) then return end
+    local key = string.format("%s/%s/%s/%s|%s", tostring(id), tostring(job), tostring(blunt), tostring(element),
+        hand.name)
+    if not first("weapon", key) then return end
     put("weapon", {
         hand = hand.name, id = id, job = job, blunt = blunt, element_type = element,
         original_element = Safe.enum(Safe.call(weapon, "get_OriginalElementType")), answer = Weapon.peek(character),
-    })
+    }, key)
 end
 
 function Collector.weapons(t, player)
@@ -254,30 +260,31 @@ function Collector.hit(h)
     local attacker = type(h.attacker) == "table" and h.attacker or nil
     local skill = type(h.skill) == "table" and h.skill or {}
     local bonus = finite(h.target_bonus)
-    local cents = bonus and math.floor(bonus * 100 + 0.5)
-    if bonus and bonus > BONUS_MIN and first("bonus", tostring(skill.attack) .. "|" .. cents) then
+    local key = bonus and bonus > BONUS_MIN and tostring(skill.attack) .. "|" .. math.floor(bonus * 100 + 0.5)
+    if key and first("bonus", key) then
         local rate = finite(h.target_rate)
         put("bonus", {
             attack = skill.attack, skill = skill.id, attacker_kind = attacker and attacker.kind,
             attacker = attacker and attacker.name, before = finite(h.before), after = finite(h.after),
             rate_before = rate, rate_after = rate and rate + bonus, bonus = bonus,
             victim = victim.name, base_id = victim.base_id, chara_id = victim.chara_id,
-        })
+        }, key)
     end
-    if h.attacker == nil and first("sourceless", tostring(h.damage_type) .. "|" .. tostring(h.flag)) then
+    key = h.attacker == nil and tostring(h.damage_type) .. "|" .. tostring(h.flag)
+    if key and first("sourceless", key) then
         put("sourceless", {
             damage_type = h.damage_type, flag = h.flag, victim = victim.name, base_id = victim.base_id,
             chara_id = victim.chara_id, damage = finite(h.final), removed = removed(h), dot = h.status ~= nil,
             status = h.status, mirror = h.mirror == true, own = h.own,
-        })
+        }, key)
     end
-    if h.knock == true and attacker
-        and first("knock", tostring(skill.attack) .. "|" .. tostring(victim.chara_id or victim.base_id)) then
+    key = h.knock == true and attacker and tostring(skill.attack) .. "|" .. tostring(victim.chara_id or victim.base_id)
+    if key and first("knock", key) then
         put("knock", {
             attack = skill.attack, skill = skill.id, attacker_kind = attacker.kind, attacker = attacker.name,
             gap = finite(h.knock_gap), damage = finite(h.final), removed = removed(h), damage_type = h.damage_type,
             flag = h.flag, victim = victim.name, base_id = victim.base_id, chara_id = victim.chara_id,
-        })
+        }, key)
     end
 end
 
