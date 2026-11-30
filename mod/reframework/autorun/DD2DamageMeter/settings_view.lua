@@ -53,7 +53,7 @@ SettingsView.GROUPS = {
     { id = "look", keys = { "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px", "window_x",
         "window_y" } },
     { id = "show", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
-        "section_armor", "section_allies", "section_other", "summary_autohide" } },
+        "section_armor", "section_allies", "section_other", "meter_in_fight", "summary_autohide" } },
     { id = "damage_numbers", keys = { "damage_numbers", "damage_numbers_style", "damage_numbers_size" } },
     { id = "hp_numbers", keys = { "boss_hp_numbers", "enemy_hp_numbers", "player_numbers", "buildup_bars",
         "enemy_hp_size" } },

@@ -94,8 +94,8 @@ sets its size.
   your health and stamina numbers, the enemy plate and the damage numbers are hidden until it closes. The journal
   (F7) and the settings window (F8) still work, and the window shows while the settings window is open.
 - Each part has a switch and a size in the settings window (F8). F6 hides the meter window (a new fight brings it
-  back), and each block of it during a fight and of the summary has its own switch: a block that is off is not built
-  or drawn, and the data are still collected for the journal.
+  back, unless "Meter opens in a fight" is off), and each block of it during a fight and of the summary has its own
+  switch: a block that is off is not built or drawn, and the data are still collected for the journal.
 - English and Russian, following the game's language by default.
 
 ## Requirements
@@ -130,7 +130,7 @@ The mod has not been tested together with Better Better Item Description or Clea
 
 | Key | What it does |
 |---|---|
-| F6 | Show / hide the window (the key can be changed, see Settings) |
+| F6 | Show / hide the window; a new fight brings it back unless "Meter opens in a fight" is off (the key can be changed, see Settings) |
 | F7 | Open / close the fight journal (the key can be changed, see Settings); its own keys are under "The journal" |
 | F8 | Open / close the settings window (the key can be changed in it); its own keys are under "Settings" |
 | Insert | REFramework's own menu; while it is open the mod's windows take the mouse |
@@ -140,7 +140,8 @@ does the window react to the mouse:
 
 - click a character's name or bar: that character's details; the ‹ at the top left goes back;
 - the arrows ‹ › in the summary's header page through the last fights (they show once there are two);
-- the × at the top right hides the window (F6 shows it again; a new fight brings it back by itself);
+- the × at the top right hides the window (F6 shows it again; a new fight brings it back by itself unless "Meter
+  opens in a fight" is off);
 - drag the window to move it; the place is saved.
 
 ## The journal
@@ -329,6 +330,7 @@ Under the table:
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
+| Meter opens in a fight | `meter_in_fight` | `true` | A new fight shows the window. Off: a fight starts with the window hidden, and its summary stays hidden unless you showed the window with F6 during that fight; F6 shows it until the next fight, and the settings window shows it while it is open. Switching it off hides the window at once. The data are collected either way |
 | Summary hides after | `summary_autohide` | `0` (never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu, the journal or the settings window is open |
 
 Damage numbers (Show, Style, Size), Health numbers (At the boss, Over enemies, My health and stamina, Status buildup,

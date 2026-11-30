@@ -4844,6 +4844,201 @@ test("the meter is shown while the settings window is open; the hidden state com
     eq(M.info().errors, 0, "no error caught")
 end)
 
+-- Meter opens in a fight (meter_in_fight) off: a fight does not show the meter; F6 shows it until the next fight.
+
+-- Battle music and a blow in it: a fight is open, and will be kept.
+local function fight_open()
+    W.mode = 2
+    frame()
+    strike()
+    frame(0.2)
+end
+
+test("Meter opens in a fight off: each fight starts hidden, F6 shows it until the next one", function()
+    world({ settings = { meter_in_fight = false } })
+    local M = load()
+    frame()
+    fight_open()
+    eq(M.state.mode, "live", "the window goes to its fight mode")
+    eq(M.state.hidden, true, "hidden")
+    eq(overlay_shown(), false, "the fight does not show the meter")
+    press(F6)
+    eq(overlay_shown(), true, "F6 shows the live window")
+    press(F6)
+    eq(overlay_shown(), false, "and hides it again")
+    end_battle()
+    eq(M.info().history, 1, "the fight is kept: its data were collected")
+    eq(M.state.mode, "summary", "the summary")
+    eq(overlay_shown(), false, "it stays hidden")
+    frame(600)
+    eq(overlay_shown(), false, "and does not come by itself")
+    press(F6)
+    eq(overlay_shown(), true, "F6 shows the summary")
+    -- the next fight starts hidden again; the summary of a fight F6 showed stays shown
+    fight_open()
+    eq(overlay_shown(), false, "the next fight starts hidden again")
+    press(F6)
+    eq(overlay_shown(), true, "F6 shows it")
+    end_battle()
+    eq(M.info().history, 2, "kept")
+    eq(overlay_shown(), true, "its summary stays as F6 left it")
+    -- the journal as before
+    press(F7)
+    eq(M.info().journal, true, "the journal opens")
+    eq(journal_shown(), true, "and is drawn")
+    press(F7)
+    eq(M.info().journal, false, "and closes")
+    fight_open()
+    eq(overlay_shown(), false, "the fight after it starts hidden again")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("Meter opens in a fight off: the auto-hide, the × and a fight not kept never show the meter by themselves",
+    function()
+    world({ settings = { meter_in_fight = false, summary_autohide = 5 } })
+    local M = load()
+    frame()
+    fight(strike)
+    eq(M.info().history, 1, "kept")
+    eq(overlay_shown(), false, "the summary hidden")
+    -- battle music with no blow: not kept, the window goes back to what it was: hidden
+    fight()
+    eq(M.info().history, 1, "not kept")
+    eq(M.state.mode, "summary", "the summary's mode again")
+    eq(overlay_shown(), false, "still hidden")
+    frame(10)
+    eq(overlay_shown(), false, "and stays so")
+    -- shown by F6, the summary hides itself after 5 s, and stays hidden
+    press(F6)
+    eq(overlay_shown(), true, "F6 shows it")
+    frame(5.1)
+    eq(overlay_shown(), false, "the auto-hide hides it")
+    frame(60)
+    eq(overlay_shown(), false, "for good")
+    -- shown by F6 before a fight that is not kept: after it, as F6 left it
+    press(F6)
+    fight()
+    eq(M.state.mode, "summary", "the summary's mode again")
+    eq(overlay_shown(), true, "what F6 showed before the fight is back")
+    -- the × hides the live window F6 showed; the summary after it stays hidden
+    fight_open()
+    eq(overlay_shown(), false, "hidden at the start")
+    press(F6)
+    eq(overlay_shown(), true, "F6 shows it")
+    ui.drawing_ui = true
+    ui.press("hide")
+    frame()
+    frame()
+    eq(overlay_shown(), false, "× hides it")
+    ui.drawing_ui = false
+    end_battle()
+    eq(M.info().history, 2, "kept")
+    eq(overlay_shown(), false, "its summary stays hidden")
+    frame(10)
+    eq(overlay_shown(), false, "and stays so")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("Meter opens in a fight: switched off it hides the meter at once; switched on, it waits for a fight or F6",
+    function()
+    world()
+    local M = load()
+    frame()
+    fight(strike)
+    eq(overlay_shown(), true, "on: the summary")
+    W.mode = 2
+    frame()
+    eq(overlay_shown(), true, "on: a fight shows the live window")
+    -- switched off in the settings window: shown while it is open, hidden once it closes
+    window_click("dd2dm_srow:meter_in_fight")
+    eq(M.state.settings.values.meter_in_fight, false, "switched off")
+    eq(M.state.hidden, true, "hidden at once")
+    eq(overlay_shown(), true, "the settings window still shows it")
+    ui.drawing_ui = false
+    press(F8)
+    eq(overlay_shown(), false, "closed: hidden")
+    -- the fight had no blow: not kept, and the summary it opened over does not come back by itself
+    end_battle()
+    eq(M.info().history, 1, "not kept")
+    eq(M.state.mode, "summary", "the summary's mode again")
+    eq(overlay_shown(), false, "still hidden")
+    -- switched on again: nothing changes until F6 or the next fight
+    window_click("dd2dm_srow:meter_in_fight")
+    eq(M.state.settings.values.meter_in_fight, true, "switched on")
+    ui.drawing_ui = false
+    press(F8)
+    eq(overlay_shown(), false, "still hidden")
+    frame(10)
+    eq(overlay_shown(), false, "and stays so")
+    fight_open()
+    eq(overlay_shown(), true, "the next fight shows it")
+    end_battle()
+    eq(overlay_shown(), true, "on: its summary")
+    -- switched off with the summary shown: hidden at once too, F6 shows it
+    window_click("dd2dm_srow:meter_in_fight")
+    ui.drawing_ui = false
+    press(F8)
+    eq(overlay_shown(), false, "switched off: hidden")
+    press(F6)
+    eq(overlay_shown(), true, "F6 shows it")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("Meter opens in a fight off: the settings window shows the meter while open; a reload keeps it as it was",
+    function()
+    world({ settings = { meter_in_fight = false } })
+    local M = load()
+    frame()
+    fight_open()
+    eq(overlay_shown(), false, "hidden")
+    press(F8)
+    eq(overlay_shown(), true, "the settings window shows the live window")
+    eq(M.state.live_model ~= nil, true, "built")
+    press(F8)
+    eq(overlay_shown(), false, "closed: hidden again")
+    -- a reload of the script in the fight: still hidden, the fight goes on
+    M = load()
+    frame()
+    eq(M.info().fighting, true, "the fight goes on")
+    eq(overlay_shown(), false, "still hidden after the reload")
+    frame(10)
+    eq(overlay_shown(), false, "and stays so")
+    press(F6)
+    eq(overlay_shown(), true, "F6 shows it")
+    -- shown by F6, a reload keeps it shown
+    M = load()
+    frame()
+    eq(overlay_shown(), true, "shown after the reload too")
+    end_battle()
+    eq(M.info().history, 1, "the fight kept")
+    eq(overlay_shown(), true, "its summary, as F6 left it")
+    press(F6)
+    eq(overlay_shown(), false, "hidden")
+    press(F8)
+    eq(overlay_shown(), true, "the settings window shows the summary")
+    press(F8)
+    eq(overlay_shown(), false, "closed: hidden again")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("Meter opens in a fight: settings kept from an older version's load, without the key, count as on", function()
+    world()
+    local M = load()
+    frame()
+    -- an update loaded over 1.0.1 in the same Lua state keeps its settings: no such key in them
+    M.state.settings.values.meter_in_fight = nil
+    M = load()
+    frame()
+    fight_open()
+    eq(M.state.hidden, false, "not hidden")
+    eq(overlay_shown(), true, "the fight shows the meter, as before")
+    end_battle()
+    eq(overlay_shown(), true, "and its summary")
+    fight_open()
+    eq(overlay_shown(), true, "the next fight too")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("with no fight of this session the settings window shows the last fight of history.json", function()
     world({ settings = { history_file = true } })
     R.json_files[HISTORY_FILE] = saved_fights(2)
@@ -4965,9 +5160,11 @@ test("the settings window's table: Left/Right between cells, past a «—»; Ent
     press(ENTER)
     eq(v.summary_heal, false, "the summary's healing")
     eq(v.live_heal, true, "not the fight's")
-    -- the other rows of the table, then the auto-hide under it
+    -- the other rows of the table, then Meter opens in a fight under it, then the auto-hide
     for _ = 1, 4 do press(DOWN) end
-    eq(SW.sel, row_index("summary_autohide"), "under the table: the auto-hide")
+    eq(SW.sel, row_index("meter_in_fight"), "under the table: Meter opens in a fight")
+    press(DOWN)
+    eq(SW.sel, row_index("summary_autohide"), "then the auto-hide")
     press(RIGHT)
     eq(v.summary_autohide, 1, "Right steps it: 1 s")
     eq(M.info().errors, 0, "no error caught")
@@ -5134,7 +5331,7 @@ test("window closed: one more key read a frame; open: its model only when someth
     press(DOWN)
     press(LEFT) -- the table: from the summary cell to the fight cell
     eq(built, 1, "nor a move between groups or between a table row's cells")
-    for _ = 1, 6 do press(DOWN) end
+    for _ = 1, 7 do press(DOWN) end -- past the table and Meter opens in a fight
     press(RIGHT) -- summary_autohide 0 -> 1
     eq(M.state.settings.values.summary_autohide, 1, "a change")
     eq(built, 2, "builds it again")

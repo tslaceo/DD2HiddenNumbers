@@ -15,7 +15,7 @@ end
 local WANT = {
     { "look", { "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px", "window_x", "window_y" } },
     { "show", { "section_enemies", "section_damage", "section_taken", "section_heal", "section_armor",
-        "section_allies", "section_other", "summary_autohide" } },
+        "section_allies", "section_other", "meter_in_fight", "summary_autohide" } },
     { "damage_numbers", { "damage_numbers", "damage_numbers_style", "damage_numbers_size" } },
     { "hp_numbers", { "boss_hp_numbers", "enemy_hp_numbers", "player_numbers", "buildup_bars", "enemy_hp_size" } },
     { "enemy_plate", { "enemy_plate", "enemy_plate_size" } },
@@ -114,7 +114,7 @@ test("groups and rows in order, every setting once: a row or a cell of the table
         eq(kinds[key], "number", key)
     end
     for _, key in ipairs({ "debug", "outline", "halo", "journal", "history_file", "damage_numbers", "enemy_plate",
-                           "player_numbers", "hidden_stats" }) do
+                           "player_numbers", "hidden_stats", "meter_in_fight" }) do
         eq(kinds[key], "switch", key)
     end
 end)
@@ -137,7 +137,8 @@ test("the model: headings, short labels, the table's columns and cells, the valu
         return m
     end
     labels("ru", "Вид метра: Стиль, Размер, Фон, Тень, Обводка, Ореол, Полосы, Позиция X, Позиция Y"
-        .. " | Что показывать: Враги, Нанесено, Получено, Лечение, Броня, Союзники, Прочее, Сводка гаснет через"
+        .. " | Что показывать: Враги, Нанесено, Получено, Лечение, Броня, Союзники, Прочее, Метр открывается в бою, "
+        .. "Сводка гаснет через"
         .. " | Цифры урона: Показывать, Вид, Размер"
         .. " | Цифры здоровья: У босса, Над врагами, Моё здоровье и выносливость, Накопление статусов, Размер"
         .. " | Плашка врагов: Показывать, Размер"
@@ -146,7 +147,8 @@ test("the model: headings, short labels, the table's columns and cells, the valu
         .. " | Клавиши: Метр, Журнал, Настройки"
         .. " | Прочее: Язык, Отладка")
     local m = labels("en", "Meter look: Style, Size, Background, Shadow, Outline, Halo, Bars, Position X, Position Y"
-        .. " | What to show: Enemies, Dealt, Taken, Healing, Armor, Allies, Other, Summary hides after"
+        .. " | What to show: Enemies, Dealt, Taken, Healing, Armor, Allies, Other, Meter opens in a fight, "
+        .. "Summary hides after"
         .. " | Damage numbers: Show, Style, Size"
         .. " | Health numbers: At the boss, Over enemies, My health and stamina, Status buildup, Size"
         .. " | Enemy plate: Show, Size"
@@ -270,6 +272,41 @@ test("the model: headings, short labels, the table's columns and cells, the valu
     eq(row_of(SettingsView.build(s, i18n), "style").value, "No panel", "No panel")
 end)
 
+test("Meter opens in a fight: a plain switch in What to show, under the table and over the auto-hide", function()
+    local at = index_of("meter_in_fight")
+    local row = SettingsView.ROWS[at]
+    eq(row.kind, "switch", "a switch")
+    eq(row.cells, nil, "no cells: a row of its own, not a line of the table")
+    eq(SettingsView.GROUPS[row.group].id, "show", "in What to show")
+    eq(SettingsView.ROWS[at - 1].key, "section_other", "after the table's last line")
+    eq(SettingsView.ROWS[at + 1].key, "summary_autohide", "before the summary's auto-hide")
+    local s = make_settings()
+    eq(SettingsView.shown(s, at), true, "always shown")
+    eq(SettingsView.target(at, 2), "meter_in_fight", "its own setting, whatever the column")
+    eq(select(2, SettingsView.target(at, 2)), "switch", "a switch Left/Right flip")
+    eq(SettingsView.step(s, "meter_in_fight", 1), false, "Right: off")
+    -- Down from the table's last line lands on it, then the auto-hide
+    eq(SettingsView.move(s, at - 1, 2, { select_step = 1 }), at, "Down from Other")
+    eq(SettingsView.move(s, at, 1, { select_step = 1 }), at + 1, "then the auto-hide")
+    eq(select(2, SettingsView.move(s, at - 1, 2, { select_step = 1 })), 2, "the column is kept for the table")
+    for _, case in ipairs({ { "ru", "Метр открывается в бою", "вкл", "выкл",
+                              "Выкл. — бой сам не открывает метр, показать его можно клавишей «Метр»." },
+                            { "en", "Meter opens in a fight", "on", "off",
+                              "Off: a fight does not open the meter. The “Meter” key shows it." } }) do
+        i18n.set(case[1])
+        s:set("meter_in_fight", true)
+        local r = row_of(SettingsView.build(s, i18n), "meter_in_fight")
+        eq(r.label, case[2], "the label in " .. case[1])
+        eq(r.value, case[3], "on in " .. case[1]); eq(r.on, true, "on")
+        eq(r.help, case[5], "the help in " .. case[1])
+        s:set("meter_in_fight", false)
+        r = row_of(SettingsView.build(s, i18n), "meter_in_fight")
+        eq(r.value, case[4], "off in " .. case[1]); eq(r.on, false, "off")
+        -- the help names the key row as the window shows it
+        eq(r.help:find(i18n.t("setting_toggle_key"), 1, true) ~= nil, true, "names the Meter key in " .. case[1])
+    end
+end)
+
 test("the halo and the bars: rows only without the panel, built and selected so", function()
     local s = make_settings()
     eq(s.values.style, "frameless", "the default: no panel")
@@ -372,7 +409,7 @@ test("the help line of every row, in both languages", function()
                                "window_y", "summary_autohide", "damage_numbers", "damage_numbers_style",
                                "damage_numbers_size", "enemy_hp_size", "player_numbers", "enemy_plate",
                                "enemy_plate_size", "hidden_stats", "hidden_stats_size", "history_file", "language",
-                               "debug" }) do
+                               "debug", "meter_in_fight" }) do
             eq(row_of(m, key).help, i18n.t("setting_help_" .. key), key .. " in " .. lang)
         end
         -- the table's rows: one text naming the row; the Other row also says it covers «Падения и среда»

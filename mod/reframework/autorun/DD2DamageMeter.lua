@@ -43,6 +43,10 @@
 -- character is gone at a scene change, or when a party read finds another player character (a loaded save).
 -- The window's models are built with the switches in the settings (live_*, show_allies, summary_*): a block that is
 -- off is not built, and a change in the settings window rebuilds them at once.
+-- Each new fight shows the window, unless the setting `meter_in_fight` is off: then the fight starts with it hidden
+-- (the data are collected all the same), the toggle key shows it (and the settings window while it is open), and the
+-- summary after the fight stays as the key left it. Switched off, the setting hides the window at once; switched on,
+-- it waits for the next fight.
 -- With the setting `debug` on, reframework/data/DD2DamageMeter/debug.log gets one line per finished fight (and after
 -- it one with the enemy plate's cost since the last such line), per resume after a short break of the battle, per
 -- fight continued by a returning enemy and per caught error; it starts afresh in each game session and stops at
@@ -782,7 +786,10 @@ local function start_fight(t)
     S.fight, S.fight_real, S.hit_resume_logged = Fight.new(t), false, nil
     S.attrib:new_fight(S.frame)       -- heals in this fight go to no heal area of the one before
     S.before_fight = { mode = S.mode, hidden = S.hidden }  -- what the window goes back to if the fight is not kept
-    S.mode, S.hidden = "live", false  -- the window comes back with every new fight
+    -- the window comes back with every new fight, unless the player keeps it out of fights (meter_in_fight off):
+    -- then the fight starts hidden and only the toggle key (or the open settings window) shows it. Only false is
+    -- off: an update loaded in the same Lua state keeps the older load's settings, which have no such key
+    S.mode, S.hidden = "live", settings.values.meter_in_fight == false
     S.live_model, S.live_at = nil, nil
     drop_details()
     S.refresh_due = true              -- the party is read again at once (or on the next frame from a hook)
@@ -1832,6 +1839,13 @@ local function apply_changes(changed)
             if not settings.values.hidden_stats then
                 HiddenScreens.reset()
                 forget_hidden()
+            end
+        elseif key == "meter_in_fight" then
+            -- off: the window hides at once, and so does what a fight that is not kept goes back to (else a summary
+            -- shown before the fight would come back by itself); on: nothing until the next fight or the toggle key
+            if settings.values.meter_in_fight == false then
+                S.hidden = true
+                if S.before_fight ~= nil then S.before_fight.hidden = true end
             end
         elseif key == "damage_numbers" or key == "damage_numbers_style" then
             S.numbers:clear()

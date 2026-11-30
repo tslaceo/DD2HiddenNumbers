@@ -8,6 +8,7 @@ Settings.DEFAULTS = {
     language = "auto",      -- "auto" follows the game's language
     toggle_key = 0x75,      -- virtual-key code, F6
     summary_autohide = 0,   -- seconds, 0 = never
+    meter_in_fight = true,  -- a new fight shows the meter window; off: it starts hidden, the toggle key shows it
     history_size = 10,      -- finished fights kept
     window_x = 40,
     window_y = 300,

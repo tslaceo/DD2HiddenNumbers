@@ -19,15 +19,15 @@ local NO_MOUSE_INPUTS, NO_NAV, ALWAYS_AUTO_RESIZE, COND_ALWAYS = 512, 196608, 64
 -- At scale 1 and a 1920 × DISPLAY_H display, once measured: the meter at x 40 is 340 + 2 × 8 px wide, the window
 -- 12 px to its right, 320 px wide (its widest row at the stub's 7 px a character, the key prompt beside «Настройки»,
 -- takes 63 + 210 + 3 × 8 and the margins 2 × 10: 317, and 320 is the least). Its height: 6 + 32 above the bronze line
--- (1 px), 6, nine headings (24), the table's line of column names (16) and 37 rows (20; 35 with the panel: no halo,
+-- (1 px), 6, nine headings (24), the table's line of column names (16) and 38 rows (20; 36 with the panel: no halo,
 -- no bars), 8, a thin line (1), 4, the help's lines (16; three: the longest help at 300 px), 4, three hint lines (16)
--- and 6 under them: 1136 px. Before it is measured: 360 px wide, the help two lines high. DISPLAY_H is 1200: on the
+-- and 6 under them: 1156 px. Before it is measured: 360 px wide, the help two lines high. DISPLAY_H is 1200: on the
 -- stub's 1080 (1048 px for the window) the rows page since the buildup bars' row (tested apart).
 local DISPLAY_H = 1200
 local function fixed_h(help_n, hint_n)
     return 6 + 32 + 1 + 6 + 8 + 1 + 4 + help_n * 16 + 4 + hint_n * 16 + 6
 end
-local BODY_H = 9 * 24 + 16 + 37 * 20
+local BODY_H = 9 * 24 + 16 + 38 * 20
 local CONTENT_H = fixed_h(3, 3) + BODY_H
 local W = 320
 
@@ -178,10 +178,10 @@ test("a panel beside the meter, on the side with more room, inside the display",
     eq(#rects_of(C.border) >= 4, true, "the edge")
     eq(#rects_of(C.bronze) >= 1, true, "the bronze line")
 
-    -- a meter high up (with room under it for the window's 1136 px): the window's top is the meter's
-    s:set("window_y", 30)
+    -- a meter high up (with room under it for the window's 1156 px): the window's top is the meter's
+    s:set("window_y", 20)
     draw(state(s), s)
-    eq(ui.find("set_next_window_pos").y, 30, "at the meter's top")
+    eq(ui.find("set_next_window_pos").y, 20, "at the meter's top")
     -- a meter on the right half: the window goes to its left
     s:set("window_x", 1500)
     draw(state(s), s)
@@ -202,13 +202,13 @@ test("a panel beside the meter, on the side with more room, inside the display",
     eq(pos.y, 16, "inside it")
 end)
 
-test("on 1920 × 1080 the window's 37 rows page: two pages, Debug on the second, drawn when selected", function()
+test("on 1920 × 1080 the window's 38 rows page: two pages, Debug on the second, drawn when selected", function()
     local s = fresh()
     ui.display = { x = 1920, y = 1080 }
     settle(s)
     ui.drawing_ui = true
     draw(state(s, 1), s)
-    eq(ui.find("set_next_window_size").h, 1080 - 32, "as tall as the display allows (the content is 1136 px)")
+    eq(ui.find("set_next_window_size").h, 1080 - 32, "as tall as the display allows (the content is 1156 px)")
     eq(text_call(i18n.t("jpage", 1, 2)) ~= nil, true, "page 1 of 2 in the title")
     eq(text_call("Отладка"), nil, "Debug not on the first page")
     draw(state(s, index_of("debug")), s)
@@ -282,6 +282,7 @@ test("the width: the widest row as the font measures it, in the language shown",
     -- Cyrillic letters wider than Latin ones (9 px against 7): the Russian window is wider, the English one is not
     with_font(function(cp) return cyrillic(cp) and 9 or 7 end, function()
         local s = fresh()
+        ui.display = { x = 1920, y = 1240 } -- room for the whole height (1172 px): 1200 px would page the rows
         draw(state(s), s)
         -- «Настройки» 9 × 9, the prompt 20 × 9 + 10 × 7, the gaps 3 × 8, the margins 2 × 10
         eq(ui.find("set_next_window_size").w, 81 + 250 + 24 + 20, "375 px in Russian")
@@ -397,7 +398,7 @@ test("the help and the hint wrap to the measured width; the window's height foll
     -- every letter 9 px: English 341 px wide (the settings key's row: 8 × 9 + 25 × 9 + 3 × 8, the margins)
     with_font(function() return 9 end, function()
         local s = fresh(nil, "en")
-        ui.display = { x = 1920, y = 1200 } -- room for the whole height: 1080 px would page the rows
+        ui.display = { x = 1920, y = 1240 } -- room for the whole height (1188 px): 1200 px would page the rows
         local st = state(s, 1)
         draw(st, s)
         local size, pos = ui.find("set_next_window_size"), ui.find("set_next_window_pos")
@@ -637,7 +638,7 @@ test("the halo and the bars: not drawn with the panel, and the window is shorter
     local s = fresh()
     draw(state(s), s)
     eq(text_call("Ореол") ~= nil and text_call("Полосы") ~= nil, true, "without the panel: both rows")
-    eq(ui.find("set_next_window_size").h, CONTENT_H, "37 rows")
+    eq(ui.find("set_next_window_size").h, CONTENT_H, "38 rows")
     s:set("style", "panel")
     ui.drawing_ui = true
     draw(state(s), s)
@@ -691,8 +692,8 @@ test("the mouse: a row selects, a switch or a cell flips, a key row waits, ‹ �
         seen[id] = true
         n = n + 1
     end
-    -- 37 rows, 11 cells, the arrows of 5 choices and 12 numbers, ×
-    eq(n, 37 + 11 + 2 * 17 + 1, "no button for a «—»")
+    -- 38 rows, 11 cells, the arrows of 5 choices and 12 numbers, ×
+    eq(n, 38 + 11 + 2 * 17 + 1, "no button for a «—»")
     -- the buttons do not overlap: a row's button ends where its ‹ starts, a table row's where its cells start
     local row, prev, nxt = button("##dd2dm_srow:scale"), button("##dd2dm_sprev:scale"), button("##dd2dm_snext:scale")
     eq(row.x + row.w <= prev.x, true, "row button left of ‹")

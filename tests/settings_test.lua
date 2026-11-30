@@ -15,6 +15,7 @@ local KEYS = {
     "damage_numbers", "damage_numbers_style", "damage_numbers_size",
     "enemy_plate", "enemy_plate_size",
     "hidden_stats", "hidden_stats_size",
+    "meter_in_fight",
 }
 
 -- In-memory store; `data` is what the "file" holds, `writes` every table handed to write.
@@ -499,6 +500,22 @@ test("player_numbers: on by default, a switch", function()
     eq(s:set("player_numbers", "no"), false, "a text refused")
     eq(Settings.load(memory_store({ player_numbers = false })).values.player_numbers, false, "off loads")
     eq(Settings.load(memory_store({ player_numbers = 1 })).values.player_numbers, true,
+        "a number in the file falls back")
+end)
+
+test("meter_in_fight: on by default, a switch, saved and read back", function()
+    eq(Settings.DEFAULTS.meter_in_fight, true, "the default: a fight opens the meter, as before")
+    local store = memory_store(nil)
+    local s = Settings.load(store)
+    eq(s.values.meter_in_fight, true, "loaded without a file")
+    eq(Settings.LIMITS.meter_in_fight, nil, "no range")
+    eq(s:set("meter_in_fight", "no"), false, "a text refused")
+    eq(s:set("meter_in_fight", 0), false, "a number refused")
+    eq(s:set("meter_in_fight", false), true, "off"); eq(s.values.meter_in_fight, false, "kept")
+    eq(s:flush(), true, "written")
+    eq(store.data.meter_in_fight, false, "in the file")
+    eq(Settings.load(store).values.meter_in_fight, false, "read back off")
+    eq(Settings.load(memory_store({ meter_in_fight = 1 })).values.meter_in_fight, true,
         "a number in the file falls back")
 end)
 

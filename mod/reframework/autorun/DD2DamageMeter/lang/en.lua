@@ -80,6 +80,7 @@ return {
     setting_section_armor = "Armor",
     setting_section_allies = "Allies",
     setting_section_other = "Other",
+    setting_meter_in_fight = "Meter opens in a fight", -- under the table: whether a new fight shows the meter by itself
     setting_summary_autohide = "Summary hides after",
     setting_damage_numbers = "Show",
     setting_damage_numbers_style = "Style",
@@ -173,6 +174,7 @@ return {
     setting_help_section = "“%s”: whether the meter shows this section in a fight and in the summary after it. — "
         .. "means none there.",
     setting_help_section_other = "It also covers “Falls and environment”.", -- after setting_help_section on that row
+    setting_help_meter_in_fight = "Off: a fight does not open the meter. The “Meter” key shows it.",
     setting_help_summary_autohide = "How many seconds after a fight the summary hides. 0: never.",
     setting_help_damage_numbers = "Damage numbers where a hit lands on an enemy, in the fighter's color.",
     setting_help_damage_numbers_style = "Plates stand in place. Rise: they float up and fade.",

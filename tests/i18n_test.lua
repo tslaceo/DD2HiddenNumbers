@@ -127,6 +127,7 @@ local SETTINGS_TEXTS = {
     setting_section_armor = { "Броня", "Armor" },
     setting_section_allies = { "Союзники", "Allies" },
     setting_section_other = { "Прочее", "Other" },
+    setting_meter_in_fight = { "Метр открывается в бою", "Meter opens in a fight" },
     setting_summary_autohide = { "Сводка гаснет через", "Summary hides after" },
     setting_damage_numbers = { "Показывать", "Show" },
     setting_damage_numbers_style = { "Вид", "Style" },
@@ -202,6 +203,8 @@ local SETTINGS_TEXTS = {
     setting_help_section = {
         "„%s“ — показывать ли раздел в метре во время боя и в сводке после боя. — значит, такого раздела там нет.",
         "“%s”: whether the meter shows this section in a fight and in the summary after it. — means none there." },
+    setting_help_meter_in_fight = { "Выкл. — бой сам не открывает метр, показать его можно клавишей «Метр».",
+        "Off: a fight does not open the meter. The “Meter” key shows it." },
     setting_help_summary_autohide = { "Через сколько секунд после боя прятать сводку. 0 — никогда не прятать.",
         "How many seconds after a fight the summary hides. 0: never." },
     setting_help_damage_numbers = { "Числа урона в точке удара по врагу, в цвете бойца.",

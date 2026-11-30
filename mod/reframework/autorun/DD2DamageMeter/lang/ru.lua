@@ -77,6 +77,7 @@ return {
     setting_section_armor = "Броня",
     setting_section_allies = "Союзники",
     setting_section_other = "Прочее",
+    setting_meter_in_fight = "Метр открывается в бою",
     setting_summary_autohide = "Сводка гаснет через",
     setting_damage_numbers = "Показывать",
     setting_damage_numbers_style = "Вид",
@@ -166,6 +167,7 @@ return {
     setting_help_section = "„%s“ — показывать ли раздел в метре во время боя и в сводке после боя. — значит, такого "
         .. "раздела там нет.",
     setting_help_section_other = "Сюда же входят «Падения и среда».",
+    setting_help_meter_in_fight = "Выкл. — бой сам не открывает метр, показать его можно клавишей «Метр».",
     setting_help_summary_autohide = "Через сколько секунд после боя прятать сводку. 0 — никогда не прятать.",
     setting_help_damage_numbers = "Числа урона в точке удара по врагу, в цвете бойца.",
     setting_help_damage_numbers_style = "Плашки — стоят на месте. Взлетают — поднимаются и тают.",
