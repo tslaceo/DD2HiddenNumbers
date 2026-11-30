@@ -6938,7 +6938,8 @@ local function region_table(c)
     return o
 end
 
--- The player holds a weapon (a GameObject named `id`) in his right hand; NowElementType of that hand is o.now.
+-- The player holds a weapon (a GameObject named `id`) in his right hand; NowElementType of that hand is o.now. The
+-- WeaponElementInfos array is a game array: get_Count answers, get_Item gives nil, get_elements gives the entry.
 local function armed(id, o)
     o = o or { now = -1 }
     local go = R.object("via.GameObject", {}, { get_Name = function() return id end })
@@ -6946,13 +6947,35 @@ local function armed(id, o)
         { get_GameObject = function() return go end })
     W.player.methods.get_RightWeapon = function() return weapon end
     W.player.methods.get_WeaponElementController = function()
-        local arr = R.object("app.WeaponElementControllerBase.WeaponElementInfo[]", {}, {})
-        arr.items = { R.object("app.WeaponElementControllerBase.WeaponElementInfo",
-            { ["<WeaponType>k__BackingField"] = 1, NowElementType = o.now }, {}) }
+        local arr = R.array({ R.object("app.WeaponElementControllerBase.WeaponElementInfo",
+            { ["<WeaponType>k__BackingField"] = 1, NowElementType = o.now }, {}) },
+            "app.WeaponElementControllerBase.WeaponElementInfo[]")
         return R.object("app.WeaponElementController", { WeaponElementInfos = arr }, {})
     end
     return o
 end
+
+test("the plate's \"you\" line before the first hit: the weapon's type and the enchant read from its array", function()
+    world()
+    bars_scene()
+    local M = load()
+    local ogre = foe("ch221004_00_01", "Ogre", 1202)
+    region_table(ogre)
+    gauge(ogre)
+    local hand = armed("wp01_000_00", { now = -1 })
+    frame()
+    eq(plate_text():match("you: .*$"), "you: Slash ×0.8", "no enchant: the weapon's type, the ogre's body value")
+    -- fire on the blades (NowElementType 1), still no hit: the enchant on the line, as after hits
+    hand.now = 1
+    frame(1)
+    eq(#M.state.plate.hits, 0, "no hit yet")
+    eq(plate_text():match("you: .*$"), "you: Slash ×0.8 · Fire (enchant) ×0.8", "the fire enchant from the weapon")
+    -- the enchant over: off the line at the next read
+    hand.now = -1
+    frame(1)
+    eq(plate_text():match("you: .*$"), "you: Slash ×0.8", "the enchant over")
+    eq(M.info().errors, 0, "no error caught")
+end)
 
 -- A hit with no attacker on `victim` whose DamageInfo has this DamageType and Flag (a slam: Falls and environment).
 local function slam(victim, final, damage_type, flag)

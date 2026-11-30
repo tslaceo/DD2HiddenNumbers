@@ -285,14 +285,14 @@ local function info(hand, now)
         { isLeft = function() return hand == LEFT end })
 end
 
--- The player's character: o.right, o.left its weapons, o.infos its WeaponElementInfos (read again at each call).
+-- The player's character: o.right, o.left its weapons, o.infos its WeaponElementInfos (read again at each call; a
+-- game array, as in game: get_Count answers, get_Item gives nil, get_elements gives the entries).
 local function player(o)
     local c = R.character{ go = "ch000000_00" }
     c.methods.get_RightWeapon = function() return o.right end
     c.methods.get_LeftWeapon = function() return o.left end
     c.methods.get_WeaponElementController = function()
-        local arr = R.object("app.WeaponElementControllerBase.WeaponElementInfo[]", {}, {})
-        arr.items = o.infos
+        local arr = R.array(o.infos, "app.WeaponElementControllerBase.WeaponElementInfo[]")
         return R.object("app.WeaponElementController", { WeaponElementInfos = arr }, {})
     end
     return c

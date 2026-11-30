@@ -12,19 +12,21 @@ local HEAD, BODY, OTHER = 0, 1, 2   -- app.IntermediateRegionParam.RegionTypeEnu
 local WEAK = 256                    -- IntermediateRegionParam.AttributeFlags.WeakRegion_SE_Effect_Ability
 
 local function world()
-    R.new()
+    R.new({ containers = true })
     EnemyTable.reset()
 end
 
--- A Single[] field as the game gives it: an array whose elements are boxed, their ToString the number (the fields
--- were read so in the game).
+-- A boxed System.Single, its ToString the number.
+local function boxed(v)
+    return R.object("System.Single", {}, { ToString = function() return tostring(v) end })
+end
+
+-- A Single[] field as the game gives it: a game array (get_Count answers, get_Item gives nil, get_elements gives the
+-- entries) whose elements are boxed, their ToString the number (the fields were read so in the game).
 local function singles(values)
-    local arr = R.object("System.Single[]", {}, {})
-    arr.items = {}
-    for i, v in ipairs(values) do
-        arr.items[i] = R.object("System.Single", {}, { ToString = function() return tostring(v) end })
-    end
-    return arr
+    local items = {}
+    for i, v in ipairs(values) do items[i] = boxed(v) end
+    return R.array(items, "System.Single[]")
 end
 
 -- A part (app.IntermediateRegionParam): o.no, o.type, o.attr, o.pys { Slash, Blow, Shoot }, o.mgc { Magic, Fire, Ice,
@@ -570,6 +572,40 @@ test("the field arrays when the getters give nothing; no number is left out", fu
     eq(t.body.Blow, 0.75, "the rest is read")
     eq(t.body.Light, nil, "an infinite value")
     eq(t.body.Thunder, 0.5, "the other elements")
+end)
+
+test("the getters' fallback reads the game's Single[] arrays: get_Count answers, get_Item gives nil", function()
+    world()
+    -- an ogre's part as read in game on 2026-11-30, the getters left out: _DamageAdjustRatePys 0.7 0.7 0.7,
+    -- _DamageAdjustRateMgc 0.7 0.5 1 0 0.7 (Magic Fire Ice Thunder Light)
+    local p = part{ no = 0, type = BODY, fields_only = true, pys = { 0.7, 0.7, 0.7 }, mgc = { 0.7, 0.5, 1, 0, 0.7 } }
+    local arr = p.fields._DamageAdjustRateMgc
+    eq(arr:call("get_Count"), 5, "the array answers get_Count")
+    eq(arr:call("get_Item", 0), nil, "and gives nil from get_Item, as the game's arrays do")
+    local t = EnemyTable.read(enemy(1202, normal({ p })), 1202, 10)
+    eq(t ~= nil, true, "a Table from the fields alone")
+    eq(t.body.Slash, 0.7, "Slash"); eq(t.body.Blow, 0.7, "Blow"); eq(t.body.Shoot, 0.7, "Shoot")
+    eq(t.body.Magic, 0.7, "Magic"); eq(t.body.Fire, 0.5, "Fire"); eq(t.body.Ice, 1, "Ice")
+    eq(t.body.Thunder, 0, "Thunder: 0 is a number, kept")
+    eq(t.body.Light, 0.7, "Light")
+    plain(t, "Table")
+    -- one getter that fails: that type alone from the array, the rest from the getters
+    world()
+    p = part{ no = 0, type = BODY, pys = { 0.75, 0.75, 0.6 }, mgc = WIGHT_MGC }
+    p.fields._DamageAdjustRateMgc = singles({ 0.7, 0.7, 0.7, 0.4, 1.5 })
+    p.methods[MGC] = function(_, i) if i == 3 then return nil end return WIGHT_MGC[i + 1] end
+    t = EnemyTable.read(enemy(2270, normal({ p })), 2270, 10)
+    eq(t.body.Thunder, 0.4, "Thunder from the array")
+    eq(t.body.Fire, 0.7, "Fire from the getter"); eq(t.body.Light, 1.5, "Light from the getter")
+    -- elements the game might give unboxed: plain numbers read the same
+    world()
+    p = part{ no = 0, type = BODY, fields_only = true, pys = { 0.7, 0.7, 0.7 }, mgc = WIGHT_MGC }
+    p.fields._DamageAdjustRatePys = R.array({ 1.25, 0.5, 0 }, "System.Single[]")
+    t = EnemyTable.read(enemy(2270, normal({ p })), 2270, 10)
+    eq(t.body.Slash, 1.25, "a plain number"); eq(t.body.Blow, 0.5, "another"); eq(t.body.Shoot, 0, "and 0")
+    -- EnemyTable.part, the debug collector's read, takes the same path
+    p = EnemyTable.part(part{ no = 4, type = OTHER, fields_only = true, pys = { 2, 1, 1 }, mgc = same_mgc(1) })
+    eq(p.mult.Slash, 2, "EnemyTable.part from the array")
 end)
 
 test("no CharaID, no character or no time: nothing is read", function()

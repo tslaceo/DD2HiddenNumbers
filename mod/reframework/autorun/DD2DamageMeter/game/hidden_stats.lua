@@ -42,8 +42,8 @@
 --           panel shows); and nil unless each step spans more than one point, where it ends is found, and the curve
 --           reaches the next value within 0.25 of there (the game's steps end in ramps of 0.008 to
 --           0.094). Live on 2026-11-07: Brawn 20 to 10, 10 to 20; Proximity 30 to 5, 20 to 10, 10 to 15.
---     The tables' arrays (T[]) are read by get_elements: in the game their get_Count answers but get_Item gives nil,
---     so Safe.list does not read them (checked live on 2026-11-06).
+--     The tables' arrays (T[]) are read by get_elements: in the game their get_Count answers but get_Item gives nil
+--     (checked live on 2026-11-06).
 --   HiddenStatsGame.reset()  forgets everything read (a new game session)
 --
 -- Kept for the session: an augment by name, a ring by (id, job), each the same table on later calls (not to be

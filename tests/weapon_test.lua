@@ -9,7 +9,7 @@ local LEFT, RIGHT = 0, 1   -- WeaponElementInfo.<WeaponType>k__BackingField
 local NONE = -1            -- app.AttackUserData.ElementType of a weapon without an element
 
 local function world()
-    R.new()
+    R.new({ containers = true })
     Weapon.reset()
 end
 
@@ -32,14 +32,13 @@ local function info(hand, now, no_type)
 end
 
 -- The player's app.Character: get_RightWeapon gives o.right, get_LeftWeapon o.left; get_WeaponElementController a
--- controller whose WeaponElementInfos array holds o.infos (as in game: the left hand's entry first); none without
--- o.infos.
+-- controller whose WeaponElementInfos array holds o.infos (as in game: the left hand's entry first, and a game array:
+-- get_Count answers, get_Item gives nil, get_elements gives the entries); none without o.infos.
 local function player(o)
     local c = R.character{ go = "ch000000_00" }
     local ctrl = nil
     if o.infos then
-        local arr = R.object("app.WeaponElementControllerBase.WeaponElementInfo[]", {}, {})
-        arr.items = o.infos
+        local arr = R.array(o.infos, "app.WeaponElementControllerBase.WeaponElementInfo[]")
         ctrl = R.object("app.WeaponElementController", { WeaponElementInfos = arr }, {})
     end
     c.methods.get_RightWeapon = function() return o.right end
@@ -162,6 +161,21 @@ test("an active enchant", function()
     c = player{ right = weapon{ blunt = false, element = NONE },
                 infos = { info(LEFT, 4, true), info(RIGHT, 2, true) } }
     is(Weapon.read(c, 10), { phys = "Slash", enchant = "Ice" }, "by isLeft()")
+end)
+
+test("the enchant from the game's WeaponElementInfos array: its entries by get_elements, get_Item gives nil", function()
+    world()
+    -- as read in game on 2026-11-30: fire on the blades, both hands' entries NowElementType 1, the left one first
+    local c = player{ right = weapon{ blunt = false, element = NONE }, infos = { info(LEFT, 1), info(RIGHT, 1) } }
+    local arr = c:call("get_WeaponElementController"):get_field("WeaponElementInfos")
+    eq(arr:call("get_Count"), 2, "the array answers get_Count")
+    eq(arr:call("get_Item", 0), nil, "and gives nil from get_Item, as the game's arrays do")
+    is(Weapon.read(c, 10), { phys = "Slash", enchant = "Fire" }, "the fire enchant")
+    eq(Weapon.now_element(c, RIGHT), 1, "the right hand's NowElementType")
+    eq(Weapon.now_element(c, LEFT), 1, "the left's")
+    world()
+    c = player{ right = weapon{ blunt = false, element = NONE }, infos = { info(LEFT, NONE), info(RIGHT, 3) } }
+    is(Weapon.peek(c), { phys = "Slash", enchant = "Thunder" }, "Weapon.peek reads it too")
 end)
 
 test("the Spearhand", function()

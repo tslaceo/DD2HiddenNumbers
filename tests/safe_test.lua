@@ -53,6 +53,74 @@ test("list: an array without get_Count is read from its elements container", fun
     eq(joined(Safe.list(R.list({ "p1", "p2" }))), "p1 p2", "a List still by get_Count/get_Item")
 end)
 
+test("list: a game array (T[]) by its elements: get_Count answers, get_Item gives nil, as in the game", function()
+    R.new({ containers = true })
+    local a, b = R.object("app.WeaponElementControllerBase.WeaponElementInfo"),
+        R.object("app.WeaponElementControllerBase.WeaponElementInfo")
+    local arr = R.array({ a, b }, "app.WeaponElementControllerBase.WeaponElementInfo[]")
+    local got = Safe.list(arr)
+    eq(rawlen(got), 2, "both entries"); eq(got[1], a, "the first"); eq(got[2], b, "the second")
+    eq(getmetatable(got), nil, "a plain Lua table")
+    eq(rawlen(Safe.list(arr, 1)), 1, "at most max")
+    -- value-type elements: numbers, 0 among them
+    eq(joined(Safe.list(R.array({ 0.7, 0.5, 1, 0, 0.7 }, "System.Single[]"))), "0.7 0.5 1 0 0.7", "numbers")
+    -- a null entry keeps its place
+    eq(joined(Safe.list(R.array({ "x", nil, "z" }, "System.Object[]"))), "x false z", "null keeps its place")
+    -- get_elements as a plain Lua table (the stub without containers) reads the same
+    R.new()
+    eq(joined(Safe.list(R.array({ "p", "q" }, "System.Object[]"))), "p q", "a plain table of elements")
+    eq(#Safe.list(R.array({}, "System.Object[]")), 0, "an empty array")
+end)
+
+test("list: an array whose elements cannot be had keeps get_Item's places; one whose get_Item answers is read by it",
+    function()
+    R.new({ containers = true })
+    local arr = R.array({ "a", "b" }, "System.Object[]")
+    arr.get_elements = function() error("get_elements raised") end
+    eq(joined(Safe.list(arr)), "false false", "get_elements raises: two null entries, as before")
+    arr.get_elements = function() return R.container({}) end
+    eq(joined(Safe.list(arr)), "false false", "no elements: the same")
+    -- an array whose type cannot be read is not taken for one
+    arr = R.array({ "a", "b" }, "System.Object[]")
+    arr.get_type_definition = function() error("boom") end
+    eq(joined(Safe.list(arr)), "false false", "no type: as before")
+    -- get_Item that answers (a later REFramework): by get_Item, get_elements never asked
+    local asked = 0
+    arr = R.object("System.Object[]", {}, {
+        get_Count = function() return 2 end,
+        get_Item = function(_, i) return "i" .. i end,
+    })
+    arr.get_elements = function() asked = asked + 1 return R.container({ "e1", "e2" }) end
+    eq(joined(Safe.list(arr)), "i0 i1", "by get_Item")
+    eq(asked, 0, "its elements not asked")
+end)
+
+test("list: a List as before, by get_Count and get_Item; never by its elements", function()
+    R.new({ containers = true })
+    local asked = 0
+    local function elements() asked = asked + 1 return R.container({ "e1", "e2" }) end
+    local list = R.list({ "p1", "p2", "p3" }, "System.Collections.Generic.List`1<app.Character>")
+    list.get_elements = elements
+    local typed = 0
+    list.get_type_definition = function(self)
+        typed = typed + 1
+        return self.td
+    end
+    eq(joined(Safe.list(list)), "p1 p2 p3", "by get_Item")
+    eq(joined(Safe.list(list, 2)), "p1 p2", "at most max")
+    eq(#R.calls_of("get_Item"), 5, "one get_Item an entry")
+    eq(typed, 0, "its type never read: no cost beyond get_Count and get_Item")
+    -- every entry null: null entries as before, not read by its elements (a List is no array)
+    local empty = R.object("System.Collections.Generic.List`1<app.Character>", {}, {
+        get_Count = function() return 2 end,
+        get_Item = function() return nil end,
+    })
+    empty.get_elements = elements
+    eq(joined(Safe.list(empty)), "false false", "two null entries")
+    eq(asked, 0, "get_elements never asked of a List")
+    eq(#Safe.list(R.list({})), 0, "an empty List")
+end)
+
 test("enum: a number, or the value__ of a boxed enum, as an integer", function()
     R.new()
     eq(Safe.enum(3), 3, "a number")

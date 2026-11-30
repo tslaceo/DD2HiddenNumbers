@@ -120,16 +120,36 @@ function Safe.items(c, max)
     return out
 end
 
--- Items of a List (get_Count, get_Item) as a Lua sequence, else of what get_elements gives; a null entry is `false` so
--- that positions hold. At most `max` items. Not for the game's arrays (T[]): they answer get_Count but give nil from
--- get_Item, so read them with Safe.items(arr:get_elements()) (game/hidden_stats.lua, checked live on 2026-11-06).
+local function t_name(obj) return obj:get_type_definition():get_full_name() end
+
+-- Whether `obj` is one of the game's arrays (T[]): its type's full name ends in "[]" ("System.Single[]"), as the game
+-- names them. False when the type cannot be read.
+local function is_array(obj)
+    local name = Safe.try(t_name, obj)
+    return type(name) == "string" and name:sub(-2) == "[]"
+end
+
+-- Items of a List (get_Count, get_Item) or of a game array as a Lua sequence; a null entry is `false` so that positions
+-- hold. At most `max` items. The game's arrays (T[]) answer get_Count but give nil from get_Item for every index
+-- (checked live on 2026-11-06 on game/hidden_stats.lua's table arrays, and on 2026-11-30 on WeaponElementInfo[] and
+-- Single[]), so when every entry asked comes back nil and the object is an array, its entries are what get_elements
+-- gives; value-type entries come boxed, e.g. a System.Single. Only then is the type asked and get_elements called: a
+-- List whose get_Item answers is read as it always was, and a List of null entries is never taken for an array. When
+-- get_elements gives nothing, the null entries stay. Without an integer get_Count, what get_elements gives.
 function Safe.list(list, max)
     if list == nil then return {} end
     max = max or 256
     local n = Safe.call(list, "get_Count")
     if math.type(n) == "integer" then
-        local out = {}
-        for i = 0, math.min(n, max) - 1 do out[i + 1] = Safe.call(list, "get_Item", i) or false end
+        local out, any = {}, false
+        for i = 0, math.min(n, max) - 1 do
+            local v = Safe.call(list, "get_Item", i)
+            if v ~= nil then any = true end
+            out[i + 1] = v or false
+        end
+        if any or #out == 0 or not is_array(list) then return out end
+        local elements = Safe.items(Safe.try(m_elements, list), max)
+        if #elements > 0 then return elements end
         return out
     end
     return Safe.items(Safe.try(m_elements, list), max)
