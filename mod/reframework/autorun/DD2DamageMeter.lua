@@ -9,6 +9,12 @@
 --              while the settings window is open, its keys, model and window by the overlay;
 --   menu       in REFramework's own window a line that says where the settings are, a button that opens the
 --              settings window and the settings key's button (ui/menu.lua).
+-- Some of this file's own code is in main/, each part given this file's state and settings at load (its init):
+-- debug_log.lua (debug.log, collect.jsonl), history_json.lua (history.json), bars_frame.lua (the numbers by the game's
+-- bars), plate_frame.lua (the enemy plate), hidden_frame.lua (the hidden-stats panel), journal_window.lua (the
+-- journal). Lua compiles a chunk with at most 200 local variables active at once, and each top-level local here keeps
+-- its place to the end of the file: 131 are used (tests/main_locals_test.lua fails past 160), so new code goes into a
+-- part rather than into more top-level locals.
 -- Hits and heals reach only the open fight, which counts the ones that involve the party or an enemy the party fought
 -- (fight.lua); a fight ends 3 s after the game's battle mode drops, and a battle that comes back inside that time, or
 -- a party hit on one of its enemies, keeps it going; a hit on any other enemy starts a new fight (clock.lua). A fight
@@ -49,22 +55,23 @@
 -- it waits for the next fight.
 -- With the setting `debug` on, reframework/data/DD2DamageMeter/debug.log gets one line per finished fight (and after it
 -- one with the enemy plate's cost since the last such line), per resume after a short break of the battle, per fight
--- continued by a returning enemy, per caught error and per address the game gave to another character (tell_reuse, at
--- most 20 of each kind a game session); it starts afresh in each game session and stops at 5 MB. With it on, and never
--- while the game is paused in a menu, the debug collector (game/collector.lua) also writes what the mod meets in the
--- game to reframework/data/DD2DamageMeter/collect.jsonl: each enemy kind's table in each state, the first time the
--- plate (a kind in sight, met after the plate's frame) or a hit on a living one meets it; the player's weapons and
--- enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on enemies and the knock hits, from
--- the hit sink (game/hits.lua reads their fields only then); a party member's new character object (game/actors.lua);
--- and the hidden-stats evidence: a snapshot of the player's numbers and equipment (game/stat_check.lua) every 2 s and
--- 1 s after a pause's end, a record each time his augments or gear changed together with his numbers (a new world, or
--- what changed while `debug` was off, is no change). The file is appended to, kept across game sessions, and stops at
--- 200 MB with one debug.log line; debug.log also gets its size at the session's first record, after each fight's plate
--- line one with the cost of the meets and of the evidence's snapshots, and once a game session one when the player's
--- augments cannot be read for the evidence (stat_sample). Each time the hidden-stats panel stops being shown (nothing
--- hovered on its screens any more), debug.log gets one line with its cost since the last such line (log_hidden_cost);
--- the first time in a game session it is placed on a screen by an anchor with a part that fell back to its measured
--- place, one line naming the parts (tell_anchor).
+-- continued by a returning enemy, per caught error and per address the game gave to another character (tell_reuse in
+-- main/debug_log.lua, at most 20 of each kind a game session); it starts afresh in each game session and stops at
+-- 5 MB. With it on, and never while the game is paused in a menu, the debug collector (game/collector.lua) also writes
+-- what the mod meets in the game to reframework/data/DD2DamageMeter/collect.jsonl: each enemy kind's table in each
+-- state, the first time the plate (a kind in sight, met after the plate's frame) or a hit on a living one meets it; the
+-- player's weapons and enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on enemies and
+-- the knock hits, from the hit sink (game/hits.lua reads their fields only then); a party member's new character
+-- object (game/actors.lua); and the hidden-stats evidence: a snapshot of the player's numbers and equipment
+-- (game/stat_check.lua) every 2 s and 1 s after a pause's end, a record each time his augments or gear changed
+-- together with his numbers (a new world, or what changed while `debug` was off, is no change). The file is appended
+-- to, kept across game sessions, and stops at 200 MB with one debug.log line; debug.log also gets its size at the
+-- session's first record, after each fight's plate line one with the cost of the meets and of the evidence's
+-- snapshots, and once a game session one when the player's augments cannot be read for the evidence (stat_sample in
+-- main/debug_log.lua). Each time the hidden-stats panel stops being shown (nothing hovered on its screens any more),
+-- debug.log gets one line with its cost since the last such line (log_hidden_cost in main/hidden_frame.lua); the first
+-- time in a game session it is placed on a screen by an anchor with a part that fell back to its measured place, one
+-- line naming the parts (tell_anchor, there too).
 -- With the setting `history_file` on, the kept fights (with their detail) are read from reframework/data/DD2DamageMeter/
 -- history.json once per Lua state (when it first loads this file, or else when the setting is switched on), and the
 -- whole history is written there (history_file.lua, at most 4 MB) after each kept fight, in the frame callback (a
@@ -95,7 +102,7 @@
 -- settings window are in front; none while the journal is open. Each one off is neither read nor drawn, and a
 -- setting switched off forgets the bars found. The HP they read in a frame is also the open fight's enemy's under
 -- that bar (Fight:note_hp) and, when the live window's enemy line is about that enemy, that line's in the same frame
--- (meter_hp); with both off the line goes by the counted hits alone, built every LIVE_EVERY s.
+-- (meter_hp in main/bars_frame.lua); with both off the line goes by the counted hits alone, built every LIVE_EVERY s.
 -- The damage numbers (damage_numbers.lua, ui/damage_numbers.lua; the settings `damage_numbers`,
 -- `damage_numbers_style`, `damage_numbers_size`): each hit on an enemy that the open fight counts becomes the HP it
 -- counted, at the hit's point (read by game/hits.lua only while they are on, the journal is closed, the game is not
@@ -112,8 +119,9 @@
 -- statuses come from game/enemies.lua (tried from a character at most once a second a kind: the tries are the hits'
 -- too), the player's weapon from game/weapon.lua, and the player's own hits on enemies (not DoT ticks nor knock hits)
 -- feed the model from the hit sink. Shown while a fight is open or a hostile bar is drawn and PLATE_LINGER s after;
--- built at most every PLATE_EVERY s, drawn after the enemy HP numbers and before the damage numbers, none while the
--- journal is open. Off, nothing of it is read or drawn, and what it held is forgotten (also when the world is new).
+-- built at most every PLATE_EVERY s (both in main/plate_frame.lua), drawn after the enemy HP numbers and before the
+-- damage numbers, none while the journal is open. Off, nothing of it is read or drawn, and what it held is forgotten
+-- (also when the world is new).
 -- The status buildup bars (ui/buildup_bars.lua, their reader game/buildup.lua; the setting `buildup_bars`, sized by
 -- `enemy_hp_size`): under the boss bar the game draws now, how far its boss is from a stagger and from a knock-down
 -- (from the bar's hit controller), and for each status building on it how far it is from setting the status off;
@@ -162,11 +170,16 @@
 -- guard, its get_Valid or get_DrawSelf raises and it is dropped. The party's HP poll and skill states read the
 -- characters of that frame's listing, never ones kept from an earlier one (game/actors.lua, game/heals.lua); a party
 -- read without a player reads no pawn. With `debug` on, debug.log tells each of these by frame (world_frame,
--- on_scene_change, note_gone, note_bars_gone), so that an exit to the title shows which came first.
+-- on_scene_change, and note_gone, note_bars_gone in main/debug_log.lua), so that an exit to the title shows which came
+-- first.
 --
 -- Reload-safe: the state lives in the global DD2DM (DD2DM.state) and survives a
 -- reload of this file; every method is hooked once per Lua state (game/hook.lua), the frame and menu callbacks are
--- registered once, from BeginRendering, and all of them find the handlers of the latest load at call time.
+-- registered once, from BeginRendering, and all of them find the handlers of the latest load at call time. The parts
+-- in main/ keep nothing of their own from one load to the next: each load's init gives them its state and settings
+-- anew and starts what they hold per load afresh. Their code is kept in package.loaded like every other module's, so a
+-- reload of this file in the same Lua state does not load an edited main/*.lua again; a new Lua state (Reset scripts)
+-- does.
 --
 --   DD2DM.info() -> { version, hooks, missing = { "Type.method(...)" }, draw_missing = { "add_quad"... }, fighting,
 --                     history, frame, loads, errors, last_error, language, journal, journal_missing = { name },
@@ -184,16 +197,11 @@ local VERSION = "1.0.2"
 local Fight = require("DD2DamageMeter/fight")
 local Clock = require("DD2DamageMeter/clock")
 local History = require("DD2DamageMeter/history")
-local HistoryFile = require("DD2DamageMeter/history_file")
 local Attrib = require("DD2DamageMeter/attrib")
 local i18n = require("DD2DamageMeter/i18n")
 local Names = require("DD2DamageMeter/names")
 local View = require("DD2DamageMeter/view")
-local Journal = require("DD2DamageMeter/journal")
-local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local Settings = require("DD2DamageMeter/settings")
-local Ledger = require("DD2DamageMeter/ledger")
-local PlateModel = require("DD2DamageMeter/plate_model")
 local Safe = require("DD2DamageMeter/game/safe")
 local Hook = require("DD2DamageMeter/game/hook")
 local actors = require("DD2DamageMeter/game/actors")
@@ -207,7 +215,6 @@ local pause = require("DD2DamageMeter/game/pause")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 local Weapon = require("DD2DamageMeter/game/weapon")
 local Buildup = require("DD2DamageMeter/game/buildup")
-local PlayerVitals = require("DD2DamageMeter/game/player_vitals")
 local Overlay = require("DD2DamageMeter/ui/overlay")
 local JournalUI = require("DD2DamageMeter/ui/journal")
 local Menu = require("DD2DamageMeter/ui/menu")
@@ -220,40 +227,28 @@ local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local Collector = require("DD2DamageMeter/game/collector")
-local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
-local HiddenStatsModel = require("DD2DamageMeter/hidden_stats_model")
 local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
-local StatCheck = require("DD2DamageMeter/game/stat_check")
+-- This file's own parts (main/): each takes its state and settings at load (its init, below).
+local DebugLog = require("DD2DamageMeter/main/debug_log")
+local HistoryJson = require("DD2DamageMeter/main/history_json")
+local BarsFrame = require("DD2DamageMeter/main/bars_frame")
+local PlateFrame = require("DD2DamageMeter/main/plate_frame")
+local HiddenFrame = require("DD2DamageMeter/main/hidden_frame")
+local JournalWindow = require("DD2DamageMeter/main/journal_window")
 
 local DATA = "DD2DamageMeter/"   -- relative to reframework/data
 local SETTINGS_FILE = DATA .. "settings.json"
-local LOG_FILE = DATA .. "debug.log"
-local HISTORY_FILE = DATA .. "history.json"
-local UNREADABLE_FILE = DATA .. "history.unreadable.json"  -- the bytes of a history.json that gave no history
-local LOG_MAX = 5 * 1024 * 1024  -- debug.log never grows past this in one game session
-local LOG_FULL = "debug.log reached 5 MB: nothing more is written in this game session\n"
-local COLLECT_FILE = DATA .. "collect.jsonl"
-local COLLECT_MAX = 200 * 1024 * 1024  -- collect.jsonl never grows past this, whatever the game sessions
-local COLLECT_FULL = "collect.jsonl reached 200 MB: nothing more is written to it"
 local LIVE_EVERY = 0.1           -- seconds between two builds of the live window (each build looks names up)
 local REFRESH_EVERY = 1          -- seconds between two reads of the party (the game flips pawn names)
 local LANGUAGE_EVERY = 2         -- seconds between two asks for the game's language while the setting is "auto"
 local FLUSH_EVERY = 5            -- seconds between two settings saves while the menu or settings window is open
-local PLATE_EVERY = 0.1          -- seconds between two builds of the enemy plate (each build looks its kinds up)
-local PLATE_LINGER = 3           -- seconds the enemy plate stays after the last fight or hostile bar, and keeps the
-                                 -- last kinds it listed while it lists none
-local PLATE_DATA_EVERY = 1       -- seconds between two of the plate's tries at a kind's enemy data from a character:
-                                 -- a failed one spends one of the 3 game/enemies.lua gives a CharaID, the hits' too
 local RETURN_WINDOW = 30         -- seconds after a kept fight ended in which a returning enemy continues it; for a
                                  -- fight the battle mode never confirmed, after its end was decided (S.last_kept)
 local RETURN_HP_BELOW = 0.02     -- how far below the HP it was left with a returning enemy may come back, and
 local RETURN_HP_ABOVE = 0.001    -- how far above (at least 1 HP), each a share of its max HP
 local RETURN_KEEP = 1000         -- the most hits and heals a new fight keeps while it may still continue one
-local FULL_TOLD_MAX = 256        -- enemies kept as told by tell_full; past it the list starts afresh
-local REUSE_TOLD_MAX = 20        -- debug.log lines a game session about reused addresses, of each kind (tell_reuse)
-local STAT_EVERY = 2             -- seconds between two snapshots of the hidden-stats evidence
 local STAT_AFTER_PAUSE = 1       -- seconds after a pause's end before its snapshot (none in between)
 local SCENE_TYPE, SCENE_METHOD = "app.GuiManager", "OnChangeSceneType"  -- by name: its parameters are not read
 local BATTLE_TYPE, BATTLE_METHOD = "app.BattleManager", "get_BattleMode"
@@ -276,13 +271,6 @@ for _, key in ipairs({ "live_damage", "live_taken", "live_heal", "show_allies", 
                        "summary_damage", "summary_armor", "summary_heal", "summary_allies", "summary_other" }) do
     SWITCHES[key] = true
 end
--- The journal's tabs whose model has a selection (sel), each with the rows of its body the selection picks from (the
--- enemy list's rows, the Skills choices, the chart's bars); the others take no select action.
-local SELECTS = {
-    enemies = function(body) return type(body.list) == "table" and body.list.rows or nil end,
-    skills = function(body) return body.choices end,
-    chart = function(body) return body.bars end,
-}
 
 -- State ---------------------------------------------------------------------------------------------
 
@@ -346,116 +334,25 @@ for k, v in pairs({ open = false, sel = 1, col = 1, dirty = true, keys = {} }) d
 end
 -- The damage numbers live: made anew by each load (they last a second or so).
 S.numbers = DamageNumbers.new()
--- The enemy plate's model: the player's recent hits, made anew by each load (they last 10 s).
-S.plate = PlateModel.new()
-
--- What the enemy plate shows (plate_frame); forget_plate starts it afresh. near_at: the last time a fight was open or a
--- hostile bar drawn; order: each kind's (CharaID's) place by when it was first seen since the plate appeared, seen: the
--- kinds counted so far; plate: the model's last build, the one drawn (nil: none), built_at: its time, listed_at: the
--- last build that listed a kind; boss: the Actor of the boss bar's boss at the last build that read the bar, boss_at:
--- the last frame the bar was read (the boss held EnemyPlate.HOLD s after, plate_kinds); data_at: each kind's last try
--- at its enemy data from a character (plate_build).
-local function forget_plate()
-    S.plate_view = { order = {}, seen = 0, data_at = {} }
-end
-forget_plate()
--- The hidden-stats panel kept (hidden_stats_frame): what it was built from (kind; id: the augment's name or the ring's
--- id; lang; who; raw: the game's numbers as read, the same table while they are; base: the base read, nil without
--- one; total: hidden_total's, nil without a total line) and panel, the Panel built (nil: none for it); empty while
--- nothing is hovered. forget_hidden starts it afresh.
-local function forget_hidden()
-    S.hidden_view = {}
-end
-forget_hidden()
--- With `debug` on, the enemy plate's cost since it was last logged (log_plate_cost).
-S.plate_cost = { frames = 0, builds = 0, ms = 0, max = 0 }
--- With `debug` on, the hidden-stats panel's cost since it was last logged (log_hidden_cost).
-local function hidden_cost()
-    return { frames = 0, builds = 0, ms = 0, max = 0, idle = 0, idle_ms = 0, idle_max = 0 }
-end
-S.hidden_cost = hidden_cost()
--- With `debug` on, the screens whose fallen-back anchor debug.log has told in this game session (tell_anchor).
-S.anchor_told = S.anchor_told or {}
--- HiddenScreens.gone() and .invalid() as debug.log last told them (note_gone), and gauges.gone() and .invalid()
--- (note_bars_gone). Taken anew at each load: a load that loads those modules anew starts their counts at 0 (an old
--- baseline would give a negative count, or hide the drops until the counts caught up with it), and a load that keeps
--- them has nothing untold (each frame tells what it dropped).
-S.hidden_gone, S.hidden_invalid = HiddenScreens.gone(), HiddenScreens.invalid()
-S.bars_gone, S.bars_invalid = gauges.gone(), gauges.invalid()
--- With `debug` on, the enemies (keys) whose bar tell_full told, and how many.
-S.full_told, S.full_told_n = S.full_told or {}, S.full_told_n or 0
--- With `debug` on, the lines tell_reuse wrote in this game session, of each kind (a reload keeps them).
-S.reuse_told = S.reuse_told or { enemy = 0, other = 0 }
--- With `debug` on, the debug collector's meets and the hidden-stats evidence's snapshots, and their time, since they
--- were last logged (log_collect_cost).
-local function collect_cost()
-    return { calls = 0, ms = 0, max = 0, samples = 0, sample_ms = 0, sample_max = 0 }
-end
-S.collect_cost = collect_cost()
+-- The enemy plate's model and what it shows (S.plate, S.plate_view), the hidden-stats panel kept (S.hidden_view), the
+-- costs debug.log tells (S.plate_cost, S.hidden_cost, S.collect_cost) and what it has told (S.anchor_told,
+-- S.full_told, S.reuse_told, the drop counts): set up at each load by the parts that use them (their init, below).
 
 local ctx = { names = Names.new(names_game.lookup()), i18n = i18n }
 
 -- Debug log -----------------------------------------------------------------------------------------
 
-local function write_log(text)
-    if not settings.values.debug or S.log_full then return end
-    local line = os.date("%Y-%m-%d %H:%M:%S ") .. (tostring(text):gsub("[\r\n]+", " ")) .. "\n"
-    -- the first line of a game session (a reload is the same session) replaces an earlier session's log
-    local f = io.open(LOG_FILE, S.log_bytes == nil and "w" or "a")
-    if f == nil then return end
-    local bytes = S.log_bytes or 0
-    if bytes + #line + #LOG_FULL > LOG_MAX then
-        line = LOG_FULL
-        S.log_full = true
-    end
-    f:write(line)
-    f:close()
-    S.log_bytes = bytes + #line
+local function guard(where, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then Hook.fail(where, err) end
 end
 
-local function log_line(text)
-    pcall(write_log, text)
-end
+-- debug.log and collect.jsonl, the debug collector's meets and the hidden-stats evidence's snapshots, and the
+-- debug.log lines of each frame (main/debug_log.lua).
+DebugLog.init({ S = S, settings = settings, guard = guard, data = DATA, stat_after_pause = STAT_AFTER_PAUSE })
+local log_line, collecting = DebugLog.log_line, DebugLog.collecting
 
--- collect.jsonl --------------------------------------------------------------------------------------
-
--- A record of the debug collector, appended: the file is kept across game sessions. Its size is the file's at the
--- session's first record (seek("end") of the handle; 0 when that gives no number), told in debug.log once
--- ("collect.jsonl: 1234 bytes at start"), then counted. A record that would take it past COLLECT_MAX is not written,
--- nor any after it in this game session, and debug.log says so once.
-local function write_collect(text)
-    if S.collect_full then return end
-    local f = io.open(COLLECT_FILE, "a")
-    if f == nil then return end
-    local bytes = S.collect_bytes
-    if bytes == nil then
-        local ok, size = pcall(f.seek, f, "end")
-        if ok and math.type(size) == "integer" then
-            bytes = size
-            log_line(string.format("collect.jsonl: %d bytes at start", size))
-        else
-            bytes = 0
-            log_line("collect.jsonl: no size at start (seek gave none), counted from 0")
-        end
-    end
-    if bytes + #text > COLLECT_MAX then
-        f:close()
-        S.collect_full, S.collect_bytes = true, bytes
-        log_line(COLLECT_FULL)
-        return
-    end
-    f:write(text)
-    f:close()
-    S.collect_bytes = bytes + #text
-end
-
--- The debug collector works only with `debug` on and never while the game is paused in a menu, the journal open or
--- not (the pause is read in each frame).
-local function collecting()
-    return settings.values.debug == true and not S.paused
-end
-
-Collector.output(write_collect)
+Collector.output(DebugLog.write_collect)
 
 -- Every caught error comes here through Hook.fail: the first ones of each place, then every 1000th.
 Hook.on_error(function(where, err, count)
@@ -463,11 +360,6 @@ Hook.on_error(function(where, err, count)
     if type(count) == "number" and count > 1 then text = text .. " (" .. count .. " so far)" end
     log_line(text)
 end)
-
-local function guard(where, fn, ...)
-    local ok, err = pcall(fn, ...)
-    if not ok then Hook.fail(where, err) end
-end
 
 -- "fight end 12.3s dealt=..." for a kept fight, "dropped end ..." for one that was not kept; held = hits that waited
 -- for an enemy the party never fought and were not counted.
@@ -491,175 +383,10 @@ local function fight_line(word, snap, held)
         word, tostring(snap.outcome), snap.duration, dealt, taken, healed, ally_dealt, hit_count, n_enemies, killed, held)
 end
 
--- "plate frames=812 builds=81 avg=0.042ms max=1.300ms": the frames the enemy plate was shown since the last such line,
--- the builds among them, and plate_frame's average and largest time by os.clock; measured only with `debug` on (see
--- measured_plate_frame), written after each fight's line, none when it was not shown.
-local function log_plate_cost()
-    local c = S.plate_cost
-    if c.frames == 0 then return end
-    log_line(string.format("plate frames=%d builds=%d avg=%.3fms max=%.3fms", c.frames, c.builds, c.ms / c.frames,
-        c.max))
-    S.plate_cost = { frames = 0, builds = 0, ms = 0, max = 0 }
-end
-
--- "hidden stats frames=212 builds=3 avg=0.041ms max=0.300ms idle=31000 idle_avg=0.004ms idle_max=1.200ms": the
--- frames something was hovered on the panel's screens since the last such line, the panel's builds among them, and
--- hidden_stats_frame's average and largest time on them by os.clock (HiddenScreens.current's included); then the
--- frames before with the setting on and nothing hovered, and their average and largest time (HiddenScreens.current's
--- alone: in play its look through the scene's GUIs every 0.5 s; on one of the screens its reads with
--- nothing to show, such as a sword under the cursor on the item screen). Measured only with `debug` on (see
--- measured_hidden_stats_frame); there are no fights in the menus, so it is written in the first frame nothing is
--- hovered after one or more that had something.
-local function log_hidden_cost()
-    local c = S.hidden_cost
-    local idle_avg = c.idle > 0 and c.idle_ms / c.idle or 0
-    log_line(string.format("hidden stats frames=%d builds=%d avg=%.3fms max=%.3fms idle=%d idle_avg=%.3fms "
-        .. "idle_max=%.3fms", c.frames, c.builds, c.ms / c.frames, c.max, c.idle, idle_avg, c.idle_max))
-    S.hidden_cost = hidden_cost()
-end
-
--- A meet of the debug collector (a kind in sight after the plate's frame, or a hit's living enemy), timed by os.clock
--- for log_collect_cost.
-local function collector_meet(character, actor, t)
-    local c0 = os.clock()
-    guard("collector", Collector.enemy, character, actor, t)
-    local ms, c = (os.clock() - c0) * 1000, S.collect_cost
-    c.calls, c.ms, c.max = c.calls + 1, c.ms + ms, math.max(c.max, ms)
-end
-
--- "collect calls=95 avg=0.004ms max=2.100ms samples=12 sample_avg=0.310ms sample_max=1.200ms": the debug
--- collector's meets since the last such line and their average and largest time, then the hidden-stats evidence's
--- snapshots taken since (stat_sample) and theirs, written after each fight's plate line, none when there was neither.
-local function log_collect_cost()
-    local c = S.collect_cost
-    if c.calls == 0 and c.samples == 0 then return end
-    local avg = c.calls > 0 and c.ms / c.calls or 0
-    local sample_avg = c.samples > 0 and c.sample_ms / c.samples or 0
-    log_line(string.format("collect calls=%d avg=%.3fms max=%.3fms samples=%d sample_avg=%.3fms sample_max=%.3fms",
-        c.calls, avg, c.max, c.samples, sample_avg, c.sample_max))
-    S.collect_cost = collect_cost()
-end
-
--- The hidden-stats evidence, while the debug collector collects: a snapshot of the player's numbers and equipment
--- (game/stat_check.lua) for Collector.stat_check, at most every STAT_EVERY s, and STAT_AFTER_PAUSE s after a pause's
--- end (S.stat_due, its time, set by set_paused): the equipment is changed in the game's paused menus. None in
--- that second, whatever the 2 s say (quitting from the pause menu ends a pause just as the world starts going, and a
--- snapshot then would read status calculators being torn down); at its end it is taken only with the player character
--- there in that frame (stat_sample runs only in a frame world_frame found him, read anew), else in the first frame
--- after with him there. Likewise STAT_AFTER_PAUSE s after he comes back (world_frame sets S.stat_due). A
--- snapshot that is nil because no augment slot can be read is told in debug.log once a game session
--- (S.stat_augments_told): without the augments no change of them can make a record. Each snapshot with its record is
--- timed by os.clock for log_collect_cost.
-local function stat_sample(t)
-    local due, last = S.stat_due, S.stat_at
-    if type(due) == "number" then
-        -- the second after a pause (a clock that went back does not hold it longer)
-        if t < due and due - t <= STAT_AFTER_PAUSE then return end
-    elseif last ~= nil and t >= last and t - last < STAT_EVERY then
-        return
-    end
-    S.stat_at, S.stat_due = t, nil
-    local c0 = os.clock()
-    local snapshot, why = StatCheck.snapshot()
-    if why == "augments" and not S.stat_augments_told then
-        S.stat_augments_told = true
-        log_line("stat_check: the augment slots cannot be read (getAbility gave nothing for all 7): no snapshot, "
-            .. "so no stat_check record")
-    end
-    Collector.stat_check(t, snapshot)
-    local ms, c = (os.clock() - c0) * 1000, S.collect_cost
-    c.samples, c.sample_ms, c.sample_max = c.samples + 1, c.sample_ms + ms, math.max(c.sample_max, ms)
-end
-
 -- history.json ---------------------------------------------------------------------------------------
 
--- A line about history.json in debug.log (only with `debug` on) and in REFramework's log, which a player can read.
-local function tell_history(text)
-    log_line(text)
-    if log then pcall(log.warn, "[DD2DamageMeter] " .. text) end
-end
-
--- `path` opened in the binary mode, else in the text mode; nil when neither opens. The mod's other files are opened
--- only in "w" and "a", so a sandbox that raised on or refused a binary mode must not keep the copy from being made.
-local function open_binary_or_text(path, binary, text)
-    for _, mode in ipairs({ binary, text }) do
-        local ok, f = pcall(io.open, path, mode)
-        if ok and f ~= nil then return f end
-    end
-    return nil
-end
-
--- A history.json that is there and not empty but gives no history (cut off by a game that stopped in the middle of a
--- write, or of another format) would be written over by the next kept fight and its fights lost for good, so its
--- bytes are first copied as they are to history.unreadable.json, in place of an older copy. Binary modes, so that no
--- line end is changed; when one is refused, the text mode ("r", "w"), and then the copy is not sure to be byte for
--- byte: on Windows a text read turns "\r\n" into "\n" and may stop at a 0x1A byte, a text write turns "\n" into "\r\n".
--- The mod's own files have neither (the encoder escapes every control byte), so they come through whole. Only
--- io.open: os.rename and os.remove are not counted on in REFramework's sandbox. A file that does not open for reading
--- counts as none, the usual case (no copy, nothing said). When it opens but cannot be read, or the copy cannot be
--- made, history.json is not written again in this Lua state (S.history_locked, write_history), so it is not lost
--- either; the line says how the player gets a new one.
-local function keep_unreadable()
-    local f = open_binary_or_text(HISTORY_FILE, "rb", "r")
-    if f == nil then return end
-    local read, bytes = pcall(f.read, f, "a")
-    pcall(f.close, f)
-    if read and bytes == "" then return end
-    local copied = read and type(bytes) == "string" and pcall(function()
-        local out = open_binary_or_text(UNREADABLE_FILE, "wb", "w")
-        if out == nil then error("cannot open " .. UNREADABLE_FILE) end
-        local written = out:write(bytes)
-        -- a full disk may show only when the last bytes go out, at the close
-        local closed = out:close()
-        if written == nil or not closed then error("cannot write " .. UNREADABLE_FILE) end
-    end)
-    if copied then
-        tell_history(string.format("history.json could not be read (%d bytes): kept as history.unreadable.json, "
-            .. "a new history.json is started", #bytes))
-    else
-        S.history_locked = true
-        tell_history("history.json could not be read nor copied to history.unreadable.json: it is left as it is "
-            .. "and not written in this game session (move or delete history.json to start a new one)")
-    end
-end
-
--- Read once per Lua state, before anything is written there. The file's fights are older than those kept in this Lua
--- state, so they go after them, newest first, history_size in all. Their text is made now (the first kept fight of
--- the session writes them all again, and that must not wait for a frame). A file that gives no history is kept aside
--- first (keep_unreadable).
-local function load_history()
-    S.history_read = true
-    local ok, decoded = pcall(json.load_file, HISTORY_FILE)
-    local snaps, readable = HistoryFile.unpack(ok and decoded or nil)
-    if not readable then keep_unreadable() end
-    local size = settings.values.history_size
-    local merged = History.new(size)
-    for i = math.min(#snaps, math.max(0, size - S.history:count())), 1, -1 do
-        merged:push(snaps[i])
-        HistoryFile.encode_fight(snaps[i])
-    end
-    for i = S.history:count(), 1, -1 do merged:push(S.history:get(i)) end
-    S.history = merged
-    S.models_dirty, S.journal.dirty = true, true
-end
-
--- The whole history, newest first, as far as MAX_BYTES holds. Each fight was made into text once, when it was kept.
--- Nothing in a Lua state whose unreadable history.json could not be copied (keep_unreadable told it once).
-local function write_history()
-    S.history_write_due = nil
-    if S.history_locked then return end
-    local ok = pcall(function()
-        local snaps = {}
-        for i = 1, S.history:count() do snaps[i] = S.history:get(i) end
-        local text = HistoryFile.pack(snaps, HistoryFile.MAX_BYTES)
-        local f = io.open(HISTORY_FILE, "w")
-        if f == nil then error("cannot open " .. HISTORY_FILE) end
-        local written = f:write(text)
-        f:close()
-        if written == nil then error("cannot write " .. HISTORY_FILE) end
-    end)
-    if not ok then log_line("history: could not write " .. HISTORY_FILE) end
-end
+-- Read once per Lua state, and written after each kept fight (main/history_json.lua).
+HistoryJson.init({ S = S, settings = settings, log_line = log_line, data = DATA })
 
 -- Fights --------------------------------------------------------------------------------------------
 
@@ -835,8 +562,8 @@ local function finish_fight(ev)
         local before = S.before_fight or {}
         S.mode, S.hidden, S.summary_at = before.mode or "idle", before.hidden == true, S.t
         log_line(fight_line("dropped", snap, fight:held()))
-        log_plate_cost()
-        log_collect_cost()
+        PlateFrame.log_plate_cost()
+        DebugLog.log_collect_cost()
         return
     end
     if continued ~= nil and S.history:get(1) == continued then
@@ -851,8 +578,8 @@ local function finish_fight(ev)
     S.last_kept = continuable(fight) and { fight = fight, snap = snap, t1 = t1, since = ev.at or t1 } or nil
     S.mode, S.summary_at = "summary", S.t
     log_line(fight_line("fight", snap, fight:held()))
-    log_plate_cost()
-    log_collect_cost()
+    PlateFrame.log_plate_cost()
+    DebugLog.log_collect_cost()
     -- written by the next frame callback: a fight can end inside a hook (a party hit on a new enemy in the end grace),
     -- and the file is up to 4 MB written at once
     if settings.values.history_file then S.history_write_due = true end
@@ -902,14 +629,6 @@ local function add_number(h, amount)
     S.numbers:add(h, amount, h.t or S.t, party_shade)
 end
 
--- The enemy plate's model takes the player's hits on enemies, a fight open or not; not a DoT tick nor a knock hit
--- (the enemy's own damage after his blow), no attack of his.
-local function feed_plate(h)
-    local a, v = h.attacker, h.victim
-    if h.status ~= nil or h.knock or a == nil or v == nil or a.kind ~= "player" or v.kind ~= "enemy" then return end
-    S.plate:add_hit(h.t, Ledger.split(h))
-end
-
 local hit_sink = {
     now = frame_time, frame = frame_no,
     -- the damage numbers' reads of a hit on an enemy: only while they are on, the journal is closed, the game is not
@@ -920,11 +639,11 @@ local hit_sink = {
     -- the debug collector's reads of a hit on an enemy, and the enemy it meets
     debug = collecting,
     met = function(character, actor, t)
-        if collecting() then collector_meet(character, actor, t) end
+        if collecting() then DebugLog.collector_meet(character, actor, t) end
     end,
     hit = function(h)
         if collecting() then guard("collector", Collector.hit, h) end
-        if settings.values.enemy_plate then guard("enemy plate", feed_plate, h) end
+        if settings.values.enemy_plate then guard("enemy plate", PlateFrame.feed_plate, h) end
         if S.fight == nil then return end
         -- it may make the open fight the last kept one, going on
         if S.returning then guard("returning enemy", returning_hit, h) end
@@ -984,11 +703,11 @@ local function reset_world()
     Buildup.reset()
     S.numbers:clear()
     S.plate:clear()
-    forget_plate()
+    PlateFrame.forget_plate()
     HiddenScreens.reset()
     HiddenStatsGame.reset()
     HiddenStatsUI.reset()
-    forget_hidden()
+    HiddenFrame.forget_hidden()
     -- a loaded save's equipment is no change of the player's (the hidden-stats evidence)
     Collector.stat_forget()
     S.full_told, S.full_told_n = {}, 0
@@ -1051,42 +770,6 @@ local function world_frame(t)
         log_line(string.format("world: player character back at frame %d", S.frame))
     else
         log_line(string.format("world: no player character at frame %d: the screens and bars kept dropped", S.frame))
-    end
-end
-
--- A hidden-stats screen kept that the game destroyed under the mod is one debug.log line, with the frame, told apart
--- by how it was caught: its get_Valid gave false (HiddenScreens.invalid), with how many in that frame as the bars'
--- line: "hidden screens: N kept no longer valid at frame F: dropped"; its get_Valid or get_DrawSelf raised (the last
--- guard, HiddenScreens.gone): "hidden screens: a kept screen raised at frame N (the game destroyed it): dropped". Two
--- numbers compared a frame.
-local function note_gone()
-    local invalid = HiddenScreens.invalid()
-    if invalid ~= S.hidden_invalid then
-        log_line(string.format("hidden screens: %d kept no longer valid at frame %d: dropped",
-            invalid - S.hidden_invalid, S.frame))
-        S.hidden_invalid = invalid
-    end
-    local n = HiddenScreens.gone()
-    if n == S.hidden_gone then return end
-    S.hidden_gone = n
-    log_line(string.format("hidden screens: a kept screen raised at frame %d (the game destroyed it): dropped",
-        S.frame))
-end
-
--- The game's bars kept (over heads, the boss's, the player's HUD) that the game destroyed under the mod, told the same
--- way, with how many in that frame: "game bars: N kept no longer valid at frame F: dropped" (gauges.invalid) and
--- "game bars: N kept raised at frame F (the game destroyed them): dropped" (gauges.gone). Two numbers compared a frame.
-local function note_bars_gone()
-    local invalid, n = gauges.invalid(), gauges.gone()
-    if invalid ~= S.bars_invalid then
-        log_line(string.format("game bars: %d kept no longer valid at frame %d: dropped", invalid - S.bars_invalid,
-            S.frame))
-        S.bars_invalid = invalid
-    end
-    if n ~= S.bars_gone then
-        log_line(string.format("game bars: %d kept raised at frame %d (the game destroyed them): dropped",
-            n - S.bars_gone, S.frame))
-        S.bars_gone = n
     end
 end
 
@@ -1264,7 +947,7 @@ end
 
 -- The game paused in a menu, or no longer: the damage numbers live are forgotten, so that none comes back stale (and
 -- none is made while it lasts: see hit_sink.points); the summary's auto-hide counts from its end, and the hidden-stats
--- evidence takes its snapshot STAT_AFTER_PAUSE s after it (stat_sample).
+-- evidence takes its snapshot STAT_AFTER_PAUSE s after it (stat_sample in main/debug_log.lua).
 local function set_paused(t, paused)
     if paused == S.paused then return end
     S.paused = paused
@@ -1275,299 +958,18 @@ local function set_paused(t, paused)
     end
 end
 
--- A draw call the overlay found missing (it draws plain rectangles instead): one debug line the first time.
-local function note_draw_missing()
-    for _, name in ipairs(Overlay.missing()) do
-        if not S.draw_logged[name] then
-            S.draw_logged[name] = true
-            log_line("draw call missing: " .. name .. " (plain rectangles drawn instead)")
-        end
-    end
-end
-
 -- Enemy HP numbers ----------------------------------------------------------------------------------
 
--- One frame's read of the game's bars (gauges.shown or gauges.boss), for the HP numbers and the enemy plate alike; one
--- that raises is counted at `where` and gives none.
-local function read_gauge(where, read, t)
-    local ok, v = pcall(read, t)
-    if ok then return v end
-    Hook.fail(where, v)
-    return nil
-end
-
--- The bars the game draws now over hostile characters (gauges.shown), each with its character's HP; a bar whose HP
--- cannot be read gets no numbers.
-local function enemy_bars_frame(bars)
-    local list = {}
-    for _, bar in ipairs(bars) do
-        local hp, full = actors.health(bar.character)
-        if hp then
-            bar.hp, bar.full = hp, full
-            list[#list + 1] = bar
-        end
-    end
-    local err = EnemyBars.draw(list, settings)
-    if err then Hook.fail("enemy bars", err) end
-end
-
--- The boss bar the game draws now at the top of the screen (gauges.boss), with its target's HP; no numbers when that
--- HP cannot be read.
-local function boss_bar_frame(bar)
-    local hp, full = actors.health(bar.character)
-    if hp == nil then return end
-    bar.hp, bar.full = hp, full
-    local err = EnemyBars.draw_boss(bar, settings)
-    if err then Hook.fail("boss bar", err) end
-end
-
--- With `debug` on, the first time the bar over an enemy of the open fight is left out for its full HP alone
--- (Fight:note_hp's `refused`), one debug.log line with both full HPs, so that an in-game check tells why: another
--- character at a reused address, an HP above the full one (actors.health then gives that HP as the full one), a full
--- HP that changed since the Actor was made, a linked body of another full HP. One line an enemy key since the world
--- was new (S.full_told; past FULL_TOLD_MAX keys the list starts afresh).
-local function tell_full(refused, full)
-    if not settings.values.debug then return end
-    local told = S.full_told
-    if told[refused.key] then return end
-    if S.full_told_n >= FULL_TOLD_MAX then
-        told = {}
-        S.full_told, S.full_told_n = told, 0
-    end
-    told[refused.key], S.full_told_n = true, S.full_told_n + 1
-    log_line(string.format("enemy line: the bar over %s (%s) left out at frame %d: its full HP %.2f, the fight's %.2f",
-        tostring(refused.name), tostring(refused.key), S.frame, full, refused.max_hp))
-end
-
--- With `debug` on, an address the game gave to another character (actors.on_reuse): the new Actor has the old one's
--- key, so an open fight that has that key as an enemy counts the newcomer as that enemy (its damage on it, no second
--- kill). Told to measure how often that happens before anything is changed: the key, both GameObject names (with the
--- Actors' names) and what the old key is to the open fight, e.g. "address reused at frame 812: a65792 was
--- ch220003_00_15 (Goblin), now ch230005_00_7 (Wolf); open fight: its enemy, killed". A key the fight counts as one of
--- its enemies (a linked body folded into the body kept, a returning enemy's new object) is that enemy's: the newcomer
--- merges into it all the same. At most REUSE_TOLD_MAX lines a game session about an enemy of the open fight and as
--- many about anything else (a busy area must not use up the fights' lines), then one line each that says more are not
--- logged.
-local function tell_reuse(old, new, old_go, new_go)
-    if not settings.values.debug then return end
-    local fight = S.fight
-    local e = fight and fight.enemies[old.key]
-    if fight and not e then
-        local kept = fight.links[old.key] or fight.aliases[old.key]
-        e = kept and fight.enemies[kept.key]
-    end
-    local kind = e and "enemy" or "other"
-    local told = S.reuse_told
-    if told[kind] > REUSE_TOLD_MAX then return end
-    told[kind] = told[kind] + 1
-    if told[kind] > REUSE_TOLD_MAX then
-        log_line(string.format("address reused: %d lines about %s told, more not logged in this game session",
-            REUSE_TOLD_MAX, e and "an enemy of the open fight" or "anything else"))
-        return
-    end
-    local where = "no fight open"
-    if e then
-        where = "open fight: its enemy, " .. (e.killed and "killed" or "alive")
-    elseif fight then
-        where = "open fight: not its enemy"
-    end
-    log_line(string.format("address reused at frame %d: %s was %s (%s), now %s (%s); %s", S.frame, tostring(old.key),
-        tostring(old_go), tostring(old.name), tostring(new_go), tostring(new.name), where))
-end
-
--- The HP the HP numbers read this frame (bar.hp, bar.full of the bars over heads, then of the boss bar; a bar without
--- them was not read) goes to the open fight's enemy under the bar (Fight:note_hp), and to the live window's enemy line
--- when it is about that enemy: that line is built every LIVE_EVERY s from the HP the counted hits left, and so lagged
--- the numbers by a hit or by HP the game took away outside them. No game call of its own: the bar's character is
--- matched to the Actor the hits made by its address (actors.cached), and a bar whose full HP is not the full HP the
--- fight's Actor of that enemy has is another character at a reused address: Fight:note_hp leaves it out (checked
--- there, on the fight's own Actor: the enemy plate's actors.of may have cached the newcomer under the same key; with
--- `debug` on, tell_full says so once an enemy). An HP of 0 or less is left out too (a kill is a counted hit's), and
--- the HP a returning enemy is matched against stays the counted hits' (returnable).
-local function meter_hp(bars, boss)
-    local fight = S.fight
-    local header = S.live_model and S.live_model.header
-    local function take(bar)
-        local actor = bar.hp ~= nil and actors.cached(bar.character) or nil
-        if actor == nil then return end
-        local key, got = fight:note_hp(actor.key, bar.hp, bar.full)
-        if key == nil then
-            if got ~= nil then tell_full(got, bar.full) end
-        elseif header ~= nil and header.key == key then
-            header.hp_text = View.header_hp(got, i18n)
-        end
-    end
-    for _, bar in ipairs(bars or {}) do take(bar) end
-    if boss then take(boss) end
-end
-
--- The poise and the status buildup under the boss bar the game draws now (gauges.boss), read from its boss and its
--- hit controller at most every Buildup.READ_EVERY s; a status in effect drains at the frame's t in between.
-local function buildup_frame(t, bar)
-    local err = BuildupBars.draw(bar, Buildup.read(bar.character, t, bar.hc), settings, t)
-    if err then Hook.fail("buildup bars", err) end
-end
-
--- The player's own HP and stamina by the HUD bars the game draws now (gauges.player), read from the player's
--- character; none while the game's screen fade is up (game/fade.lua): on waking from a sleep the game draws its HUD
--- again while the screen is still black, and the numbers would stand alone on the black. Drawn at the HUD's alpha, so
--- that they come in with its bars once the fade is over.
--- The fade reader's local lives in this block, not at the top with the others: this file's main chunk holds Lua's
--- most, 200 locals at once, and one more there does not load.
-local player_numbers_frame
-do
-    local fade = require("DD2DamageMeter/game/fade")
-
-    function player_numbers_frame(bars)
-        if fade.up() then return end
-        local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings)
-        if err then Hook.fail("player numbers", err) end
-    end
-end
+-- The enemy HP numbers, the boss bar's, the HP they read to the open fight, the buildup bars and the player's numbers,
+-- by the game's bars as read once a frame (main/bars_frame.lua).
+BarsFrame.init({ S = S, settings = settings, log_line = log_line, player_character = player_character })
 
 -- Enemy plate ---------------------------------------------------------------------------------------
 
--- The kinds in sight (each { character, actor }) that the last plate build listed while the debug collector collects,
--- for meet_in_sight in the same frame; nil when none.
-local in_sight = nil
-
--- The kinds near the player, in the plate's order (see forget_plate): the boss bar's boss, the characters under the
--- hostile bars and the open fight's living enemies, each enemy once (its Actor's key), one entry per CharaID:
--- { chara_id, name (its first enemy's), count, actor, character (one in sight, nil when none is) }. Only enemies
--- (Actor kind "enemy": no party member, NPC or critter, game/actors.lua) with a CharaID are listed, none the fight has
--- as killed. Also the boss's CharaID when it is listed. While no boss bar is read and the last one was read at most
--- EnemyPlate.HOLD s ago (V.boss_at), its boss's Actor as of the last build that read it is listed first, with no
--- character (its last table, nothing of a game object that may be gone), and is still the boss: the plate's content
--- holds with its place (ui/enemy_plate.lua) when the bar blinks off.
-local function plate_kinds(t, bars, boss)
-    local V, fight = S.plate_view, S.fight
-    local aliases = fight and fight.aliases
-    local list, by_id, counted = {}, {}, {}
-    local function add(actor, character)
-        if actor == nil or actor.kind ~= "enemy" or math.type(actor.chara_id) ~= "integer" then return nil end
-        -- a returning enemy's new object is the fight's enemy it continues, counted once with it
-        local alias = aliases and aliases[actor.key]
-        local key = alias and alias.key or actor.key
-        if counted[key] then return nil end
-        local e = fight and fight.enemies[key]
-        if e and e.killed then return nil end
-        counted[key] = true
-        local id = actor.chara_id
-        local kind = by_id[id]
-        if kind == nil then
-            kind = { chara_id = id, name = actor.name, count = 0, actor = actor }
-            by_id[id], list[#list + 1] = kind, kind
-            if V.order[id] == nil then
-                V.seen = V.seen + 1
-                V.order[id] = V.seen
-            end
-        end
-        kind.count = kind.count + 1
-        if kind.character == nil and character ~= nil then kind.character, kind.actor = character, actor end
-        return id
-    end
-    local boss_id
-    if boss ~= nil then
-        V.boss = actors.of(boss.character)
-        boss_id = add(V.boss, boss.character)
-    elseif V.boss ~= nil and V.boss_at ~= nil and t - V.boss_at <= EnemyPlate.HOLD then
-        boss_id = add(V.boss, nil)
-    else
-        V.boss = nil
-    end
-    for _, bar in ipairs(bars or {}) do add(actors.of(bar.character), bar.character) end
-    if fight then
-        -- by key: the order the fight's enemies are first seen in must not hang on pairs()
-        local keys = {}
-        for key, e in pairs(fight.enemies) do
-            if not e.killed then keys[#keys + 1] = key end
-        end
-        table.sort(keys)
-        for _, key in ipairs(keys) do add(fight.enemies[key].actor, nil) end
-    end
-    table.sort(list, function(a, b) return V.order[a.chara_id] < V.order[b.chara_id] end)
-    return list, boss_id
-end
-
--- The plate's model built for the kinds near the player: each with its table in use, read from a character in sight
--- (at most once a second a kind, game/enemy_table.lua), else the kind's last one, and the statuses that work on it
--- (game/enemies.lua: tried from a character in sight at most every PLATE_DATA_EVERY s a kind, else the kind's record,
--- which spends no try); the player's weapon; the boss. nil when no kind is listed. While the debug collector collects,
--- the kinds in sight are noted for it (in_sight).
-local function plate_build(t, bars, boss)
-    local list, boss_id = plate_kinds(t, bars, boss)
-    if #list == 0 then return nil end
-    local kinds, data_at, sight = {}, S.plate_view.data_at, collecting() and {} or nil
-    for i, k in ipairs(list) do
-        local id, tbl = k.chara_id, nil
-        if k.character ~= nil then tbl = EnemyTable.read(k.character, id, t) else tbl = EnemyTable.cached(id) end
-        local character = k.character
-        if character ~= nil then
-            if data_at[id] == nil or t - data_at[id] >= PLATE_DATA_EVERY then data_at[id] = t else character = nil end
-        end
-        local data = enemies.data(character, k.actor)
-        if sight and k.character ~= nil then sight[#sight + 1] = { character = k.character, actor = k.actor } end
-        kinds[i] = { chara_id = id, name = k.name, count = k.count, table = tbl, enabled = data and data.enabled }
-    end
-    in_sight = sight
-    return S.plate:build(t, kinds, Weapon.read(player_character(), t), boss_id)
-end
-
--- The enemy plate this frame (`bars`, `boss`: the game's bars as read for this frame, nil when not read). Shown while
--- a fight is open or a hostile bar is drawn (over a head or the boss's), and PLATE_LINGER s after neither; then its
--- kinds' order is forgotten. While one holds it is built at most every PLATE_EVERY s (at once when it appears); a
--- build that lists no kind keeps the last plate for PLATE_LINGER s after the last one that did, then none. Drawn
--- every frame it is shown. Each frame with a boss bar is noted for the boss's hold (plate_kinds). Gives whether it was
--- shown and whether it was built.
-local function plate_frame(t, bars, boss)
-    local V = S.plate_view
-    if boss ~= nil then V.boss_at = t end
-    local near = S.fight ~= nil or (bars ~= nil and #bars > 0) or boss ~= nil
-    if near then V.near_at = t end
-    if V.near_at == nil then return false, false end
-    if t - V.near_at >= PLATE_LINGER then
-        forget_plate()
-        return false, false
-    end
-    local built = false
-    if near and (V.built_at == nil or t - V.built_at >= PLATE_EVERY) then
-        V.built_at, built = t, true -- noted first: a build that raises is not tried again on every frame
-        local plate = plate_build(t, bars, boss)
-        if plate ~= nil then
-            V.plate, V.listed_at = plate, t
-        elseif V.listed_at == nil or t - V.listed_at >= PLATE_LINGER then
-            V.plate = nil
-        end
-    end
-    if V.plate ~= nil then
-        local err = EnemyPlate.draw(V.plate, settings, boss, t)
-        if err then Hook.fail("enemy plate", err) end
-    end
-    return true, built
-end
-
--- The kinds in sight that this frame's plate build listed, met by the debug collector after the plate's frame, so that
--- the plate's time is its own; forgotten once met (no character is kept past its frame).
-local function meet_in_sight(t)
-    local list = in_sight
-    in_sight = nil
-    if list == nil or not collecting() then return end
-    for _, k in ipairs(list) do collector_meet(k.character, k.actor, t) end
-end
-
--- plate_frame; with `debug` on, its time by os.clock over the frames it is shown, for log_plate_cost.
-local function measured_plate_frame(t, bars, boss)
-    if not settings.values.debug then
-        plate_frame(t, bars, boss)
-        return
-    end
-    local c0 = os.clock()
-    local shown, built = plate_frame(t, bars, boss)
-    if not shown then return end
-    local ms, c = (os.clock() - c0) * 1000, S.plate_cost
-    c.frames, c.ms, c.max = c.frames + 1, c.ms + ms, math.max(c.max, ms)
-    if built then c.builds = c.builds + 1 end
-end
+-- Its kinds, model and drawing, the player's hits it takes and the kinds in sight it gives the debug collector
+-- (main/plate_frame.lua).
+PlateFrame.init({ S = S, settings = settings, log_line = log_line, collecting = collecting,
+    collector_meet = DebugLog.collector_meet, player_character = player_character })
 
 -- Damage numbers ------------------------------------------------------------------------------------
 
@@ -1578,273 +980,13 @@ end
 
 -- Hidden stats --------------------------------------------------------------------------------------
 
--- Whether the Entry has a line with a personal number.
-local function wants_base(entry)
-    if type(entry) ~= "table" or type(entry.lines) ~= "table" then return false end
-    for _, line in ipairs(entry.lines) do
-        if line.base ~= nil then return true end
-    end
-    return false
-end
-
-local BASE_KEYS = { "who", "phys_defence", "magic_defence", "strength", "magic" }
-local TOTAL_KEYS = { "phys", "magic", "equipped", "who" }
-
--- Whether two tables (or nils) hold the same values at `keys`.
-local function same_values(a, b, keys)
-    if a == nil or b == nil then return a == b end
-    for _, key in ipairs(keys) do
-        if a[key] ~= b[key] then return false end
-    end
-    return true
-end
-
--- Whether the Entry has a line followed by a total line.
-local function wants_total(entry)
-    if type(entry) ~= "table" or type(entry.lines) ~= "table" then return false end
-    for _, line in ipairs(entry.lines) do
-        if line.total ~= nil then return true end
-    end
-    return false
-end
-
--- What the total lines need, HiddenStatsModel.panel's `total`: the shown character's totals
--- (HiddenScreens.totals(chara_id)), whether the hovered augment or ring is on that character (by
--- HiddenScreens.equipped(chara_id): unknown when that part cannot be read) and whose; nil when the totals cannot be
--- read (what is on is not read then).
-local function hidden_total(hover)
-    local sums = HiddenScreens.totals(hover.chara_id)
-    if type(sums) ~= "table" then return nil end
-    local on = HiddenScreens.equipped(hover.chara_id)
-    local set, key = nil, nil
-    if type(on) == "table" then
-        if hover.kind == "augment" then set, key = on.augments, hover.name else set, key = on.items, hover.id end
-    end
-    local equipped = nil
-    if type(set) == "table" then equipped = set[key] == true end
-    return { phys = sums.phys, magic = sums.magic, equipped = equipped, who = hover.who }
-end
-
--- With `debug` on, the first time in a game session a screen's panel is placed by an anchor with a part that fell back
--- to its measured place (Hover.anchor.read), one debug.log line names the parts and the place taken:
--- "hidden stats: items anchor fell back: width (x=1212 y=423 width=470)". Once per screen (S.anchor_told); with
--- `debug` off nothing is written or noted.
-local ANCHOR_PARTS = { "x", "y", "width" }
-local function tell_anchor(hover)
-    local anchor = hover.anchor
-    local read = type(anchor) == "table" and anchor.read or nil
-    local screen = tostring(hover.screen)
-    if not settings.values.debug or type(read) ~= "table" or S.anchor_told[screen] then return end
-    local parts = {}
-    for _, part in ipairs(ANCHOR_PARTS) do
-        if read[part] == false then parts[#parts + 1] = part end
-    end
-    if #parts == 0 then return end
-    S.anchor_told[screen] = true
-    local function g(v) return type(v) == "number" and string.format("%g", v) or tostring(v) end
-    log_line(string.format("hidden stats: %s anchor fell back: %s (x=%s y=%s width=%s)", screen,
-        table.concat(parts, ", "), g(anchor.x), g(anchor.y), g(anchor.width)))
-end
-
--- The hidden-stats panel this frame, paused or not: what is hovered on the guild's augments screen, the item screen or
--- the equipment screen (HiddenScreens.current), its meaning (HiddenStatsData), the game's numbers for it
--- (HiddenStatsGame; a ring's by the vocation of the character the screen shows, by none on the item screen while
--- whose it is is unknown) and, for an entry with a personal number, that character's base
--- (HiddenScreens.base(chara_id), only whose when it cannot be read; none while whose it is is unknown); for an entry
--- with a total line, that character's totals and whether the thing is on them (hidden_total; not read for the
--- others). The Panel is built again only when one of them (the base and the totals by their numbers) or the language
--- changed, and drawn every frame by the game's description (Hover.anchor).
--- Gives whether something was hovered and whether the panel was built.
-local function hidden_stats_frame(t)
-    local hover = HiddenScreens.current(t)
-    if hover == nil then
-        if next(S.hidden_view) ~= nil then forget_hidden() end
-        return false, false
-    end
-    local kind, id, entry, raw = hover.kind, nil, nil, nil
-    if kind == "augment" then
-        id = hover.name
-        entry = HiddenStatsData.augment(id)
-        if entry and entry.lines then raw = HiddenStatsGame.augment(id) end
-    elseif kind == "ring" then
-        id = hover.id
-        entry = HiddenStatsData.ring(id)
-        if entry and entry.lines then
-            -- a ring of no one known on the item screen gets no vocation: its per-vocation lines are left out
-            -- rather than the player's shown, and a ring whose only line hangs on the vocation (Special 58, ring
-            -- 10232) then shows no panel at all. Elsewhere an unknown character still falls back to his, as before;
-            -- and a character known whose vocation cannot be read (its calculator has no Human) falls back to his
-            -- through HiddenScreens.job on every screen, the item screen now too (older behaviour, left as it is)
-            local job = nil
-            if hover.chara_id ~= nil or hover.screen ~= "items" then job = HiddenScreens.job(hover.chara_id) end
-            raw = HiddenStatsGame.ring(id, job)
-        end
-    end
-    local who, base, total = hover.who, nil, nil
-    -- a base that cannot be read still says whose it is (a pawn's line of a ring without pawns gets no hint)
-    if who ~= nil and wants_base(entry) then base = HiddenScreens.base(hover.chara_id) or { who = who } end
-    if wants_total(entry) then total = hidden_total(hover) end
-    local lang = i18n.lang()
-    local V, built = S.hidden_view, false
-    if V.kind ~= kind or V.id ~= id or V.lang ~= lang or V.who ~= who or V.raw ~= raw
-            or not same_values(V.base, base, BASE_KEYS) or not same_values(V.total, total, TOTAL_KEYS) then
-        -- noted first: a build that raises is not tried again on every frame
-        V = { kind = kind, id = id, lang = lang, who = who, raw = raw, base = base, total = total }
-        S.hidden_view, built = V, true
-        V.panel = HiddenStatsModel.panel(entry, raw, base, total)
-    end
-    if V.panel ~= nil then
-        local err = HiddenStatsUI.draw(V.panel, hover.anchor, settings)
-        if err then Hook.fail("hidden stats", err) end
-        tell_anchor(hover)
-    end
-    return true, built
-end
-
--- hidden_stats_frame; with `debug` on, its time by os.clock in every frame, for log_hidden_cost: on the frames
--- something is hovered, else on the idle ones; the first idle frame after one or more hovered ones writes the line.
-local function measured_hidden_stats_frame(t)
-    if not settings.values.debug then
-        hidden_stats_frame(t)
-        return
-    end
-    local c0 = os.clock()
-    local shown, built = hidden_stats_frame(t)
-    local ms, c = (os.clock() - c0) * 1000, S.hidden_cost
-    if shown then
-        c.frames, c.ms, c.max = c.frames + 1, c.ms + ms, math.max(c.max, ms)
-        if built then c.builds = c.builds + 1 end
-        return
-    end
-    if c.frames > 0 then
-        log_hidden_cost()
-        c = S.hidden_cost
-    end
-    c.idle, c.idle_ms, c.idle_max = c.idle + 1, c.idle_ms + ms, math.max(c.idle_max, ms)
-end
+-- The panel by the game's description on its screens (main/hidden_frame.lua).
+HiddenFrame.init({ S = S, settings = settings, log_line = log_line })
 
 -- Journal -------------------------------------------------------------------------------------------
 
--- On the fight the summary shows (the selections and pages of another fight are forgotten); the settings window closes,
--- the damage numbers live are forgotten.
-local function open_journal()
-    if S.settings_window.open then close_settings(S.t) end
-    S.numbers:clear()
-    local J = S.journal
-    if J.index ~= S.history_index then J.sel, J.page = {}, {} end
-    J.open, J.index, J.dirty, J.keys = true, S.history_index, true, {}
-end
-
-local function close_journal(t)
-    local J = S.journal
-    J.open, J.keys = false, {}
-    S.summary_at = t                          -- the summary's auto-hide counts from here
-end
-
--- The current tab's model of `snap` (nil without a fight).
-local function journal_body(tab, snap, sel)
-    if snap == nil then return nil end
-    if tab == "summary" then return View.summary(snap, ctx) end
-    if tab == "enemies" then return Journal.enemies(snap, ctx, sel) end
-    local build = JournalTabs[tab]
-    if type(build) == "function" then return build(snap, ctx, sel) end
-    return nil
-end
-
--- How many rows the selection of a tab's body can take (SELECTS); nil for a tab without a selection or a body without
--- its rows.
-local function selectable(tab, body)
-    local rows_of = SELECTS[tab]
-    if rows_of == nil or type(body) ~= "table" then return nil end
-    local rows = rows_of(body)
-    if type(rows) ~= "table" then return nil end
-    return #rows
-end
-
--- The models of the open journal. Noted as built first, so a build that raises is not tried again on every frame
--- (the window then shows its tabs over an empty header and body).
-local function build_journal()
-    local J = S.journal
-    J.dirty, J.model, J.rows = false, nil, nil
-    local count = S.history:count()
-    J.index = math.max(1, math.min(J.index, count))
-    local snap = S.history:get(J.index)
-    local tab = J.tab
-    local body = journal_body(tab, snap, J.sel[tab])
-    -- the selection as the model clamped it, so that presses past the last row do not build up
-    if type(body) == "table" and math.type(body.sel) == "integer" then J.sel[tab] = body.sel end
-    local n = selectable(tab, body)
-    if n then J.rows = { tab = tab, index = J.index, n = n } end
-    J.model = {
-        header = Journal.header(snap, ctx, J.index, count),
-        body = body,
-        hint = i18n.t("journal_hint", Menu.key_name(settings.values.journal_key)),
-    }
-end
-
--- The actions of the journal's window or keys (ui/journal.lua); pages = the pages its body took. A new selection is
--- clamped to the rows of the last built body of this tab and fight first, so that Down on the last row changes nothing
--- (a body not built yet clamps it itself). A page change only redraws: no model reads the page.
-local function apply_journal(a, pages, t)
-    local J = S.journal
-    local changed = false
-    local tab = J.tab
-    if a.tab ~= nil then
-        tab = a.tab
-    elseif a.tab_step ~= nil and a.tab_step ~= 0 then
-        local tabs, at = Journal.TABS, 1
-        for i, id in ipairs(tabs) do
-            if id == J.tab then at = i end
-        end
-        tab = tabs[(at - 1 + a.tab_step) % #tabs + 1]
-    end
-    if tab ~= J.tab then J.tab, J.page[tab], changed = tab, 1, true end
-    if a.history ~= nil and a.history ~= 0 then
-        local index = math.max(1, math.min(S.history:count(), J.index + a.history))
-        if index ~= J.index then J.index, J.page, changed = index, {}, true end
-    end
-    tab = J.tab
-    if SELECTS[tab] then
-        local old = J.sel[tab] or 1
-        local sel = math.tointeger(a.select) or old
-        if a.select_step ~= nil and a.select_step ~= 0 then sel = sel + a.select_step end
-        local rows = J.rows
-        local n = rows and rows.tab == tab and rows.index == J.index and rows.n or math.huge
-        sel = math.max(1, math.min(sel, n))
-        if sel ~= old then J.sel[tab], J.page[tab], changed = sel, 1, true end
-    end
-    if a.page ~= nil and a.page ~= 0 then
-        local old = J.page[tab] or 1
-        J.page[tab] = math.max(1, math.min(pages, old + a.page))
-    end
-    if changed then J.dirty = true end
-    if a.close then close_journal(t) end
-end
-
--- The open journal in place of the overlay: its keys on their press edges (a key held when it opened counts once it
--- was seen up; none while a key wait holds them back), its models when something changed, its window.
-local function journal_frame(t)
-    local J = S.journal
-    local pressed = {}
-    for vk in pairs(JournalUI.KEYS) do
-        local down = reframework:is_key_down(vk) == true
-        if down and J.keys[vk] == false then pressed[vk] = true end
-        J.keys[vk] = down
-    end
-    if Menu.capturing() then pressed = {} end
-
-    if J.dirty then guard("journal models", build_journal) end
-    local m = J.model or {}
-    local actions, err = JournalUI.draw({ tab = J.tab, header = m.header, body = m.body, page = J.page[J.tab] or 1,
-        hint = m.hint }, settings)
-    if err then Hook.fail("journal", err) end
-    if type(actions) ~= "table" then actions = {} end
-    if not err then J.pages = math.max(1, math.tointeger(actions.pages) or 1) end
-    -- a smaller window or a larger scale can leave fewer pages than the one kept
-    if (J.page[J.tab] or 1) > J.pages then J.page[J.tab] = J.pages end
-    apply_journal(actions, J.pages, t)
-    apply_journal(JournalUI.key_actions(pressed), J.pages, t)
-end
+-- Its opening and closing, keys, models and window (main/journal_window.lua).
+JournalWindow.init({ S = S, settings = settings, ctx = ctx, guard = guard, close_settings = close_settings })
 
 -- Settings window -----------------------------------------------------------------------------------
 
@@ -1866,8 +1008,8 @@ local function apply_changes(changed)
             if settings.values.history_file then
                 save_settings()           -- first: the data folder is made by the settings file, not by io.open
                 -- off at the start: the file is read now, or the write would drop its fights
-                if not S.history_read then guard("history", load_history) end
-                write_history()
+                if not S.history_read then guard("history", HistoryJson.load_history) end
+                HistoryJson.write_history()
             end
         elseif key == "enemy_hp_numbers" or key == "boss_hp_numbers" then
             if settings.values[key] == "off" then gauges.reset() end
@@ -1875,7 +1017,7 @@ local function apply_changes(changed)
             -- off: its hits and what it showed are forgotten, and the bars found, as when the HP numbers go off
             if not settings.values.enemy_plate then
                 S.plate:clear()
-                forget_plate()
+                PlateFrame.forget_plate()
                 gauges.reset()
             end
         elseif key == "buildup_bars" then
@@ -1891,7 +1033,7 @@ local function apply_changes(changed)
             -- off: the panel kept and the screens found are forgotten
             if not settings.values.hidden_stats then
                 HiddenScreens.reset()
-                forget_hidden()
+                HiddenFrame.forget_hidden()
             end
         elseif key == "meter_in_fight" then
             -- off: the window hides at once, and so does what a fight that is not kept goes back to (else a summary
@@ -1914,7 +1056,7 @@ end
 -- The journal closes; the meter's models are built again (it can show a summary it did not show).
 local function open_settings()
     local SW = S.settings_window
-    if S.journal.open then close_journal(S.t) end
+    if S.journal.open then JournalWindow.close_journal(S.t) end
     SW.open, SW.dirty, SW.keys = true, true, {}
     S.models_dirty = true
 end
@@ -1994,11 +1136,11 @@ local function window_frame(t)
         local jdown = reframework:is_key_down(jk) == true
         if jdown and not S.journal_key_down and jk == S.journal_key_vk and not waiting
                 and not (setup_was and SettingsUI.KEYS[jk]) then
-            if J.open then close_journal(t) else open_journal() end
+            if J.open then JournalWindow.close_journal(t) else JournalWindow.open_journal() end
         end
         S.journal_key_vk, S.journal_key_down = jk, jdown
     else
-        if J.open then close_journal(t) end
+        if J.open then JournalWindow.close_journal(t) end
         S.journal_key_vk, S.journal_key_down = nil, nil
     end
     -- the settings key, on the press edge as well, also with the journal off
@@ -2022,7 +1164,7 @@ local function window_frame(t)
     -- 2 s, and 1 s after a pause's end), after this frame's pause read; none while the world is not there
     if collecting() and world then
         guard("collector", Collector.weapons, t, player_character)
-        guard("collector", stat_sample, t)
+        guard("collector", DebugLog.stat_sample, t)
     end
 
     -- the toggle key, on the press edge; not while a key wait holds the keys back, and not for the press that chose
@@ -2043,7 +1185,7 @@ local function window_frame(t)
     end
 
     if journal then
-        guard("journal", journal_frame, t)
+        guard("journal", JournalWindow.journal_frame, t)
     else
         -- the enemy numbers before both, then the buildup bars, then the player's numbers, then the enemy plate,
         -- then the damage numbers over them: the background list draws in call order, so the settings window's panel
@@ -2054,30 +1196,30 @@ local function window_frame(t)
             local v = settings.values
             local over, at_boss, plate = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off", v.enemy_plate
             local buildup = v.buildup_bars
-            local bars = (over or plate) and read_gauge("enemy bars", gauges.shown, t) or nil
-            local boss = (at_boss or plate or buildup) and read_gauge("boss bar", gauges.boss, t) or nil
-            local hud = v.player_numbers and read_gauge("player bars", gauges.player, t) or nil
-            note_bars_gone()
-            if over and bars then guard("enemy bars", enemy_bars_frame, bars) end
-            if at_boss and boss then guard("boss bar", boss_bar_frame, boss) end
+            local bars = (over or plate) and BarsFrame.read_gauge("enemy bars", gauges.shown, t) or nil
+            local boss = (at_boss or plate or buildup) and BarsFrame.read_gauge("boss bar", gauges.boss, t) or nil
+            local hud = v.player_numbers and BarsFrame.read_gauge("player bars", gauges.player, t) or nil
+            DebugLog.note_bars_gone()
+            if over and bars then guard("enemy bars", BarsFrame.enemy_bars_frame, bars) end
+            if at_boss and boss then guard("boss bar", BarsFrame.boss_bar_frame, boss) end
             -- the HP those numbers read, to the open fight and the meter's enemy line (built below)
             if S.fight ~= nil and ((over and bars) or (at_boss and boss)) then
-                guard("meter hp", meter_hp, over and bars or nil, at_boss and boss or nil)
+                guard("meter hp", BarsFrame.meter_hp, over and bars or nil, at_boss and boss or nil)
             end
-            if buildup and boss then guard("buildup bars", buildup_frame, t, boss) end
-            if hud then guard("player numbers", player_numbers_frame, hud) end
-            if plate then guard("enemy plate", measured_plate_frame, t, bars, boss) end
-            if in_sight then guard("collector", meet_in_sight, t) end
+            if buildup and boss then guard("buildup bars", BarsFrame.buildup_frame, t, boss) end
+            if hud then guard("player numbers", BarsFrame.player_numbers_frame, hud) end
+            if plate then guard("enemy plate", PlateFrame.measured_plate_frame, t, bars, boss) end
+            if PlateFrame.in_sight() then guard("collector", PlateFrame.meet_in_sight, t) end
             if v.damage_numbers then guard("damage numbers", damage_numbers_frame, t) end
         end
         -- the hidden-stats panel, paused or not (the item and equipment screens pause the game): over those, under
         -- the settings window's panel and the meter's; while the world is not there, nothing
         if settings.values.hidden_stats then
             if world then
-                guard("hidden stats", measured_hidden_stats_frame, t)
-                note_gone()
+                guard("hidden stats", HiddenFrame.measured_hidden_stats_frame, t)
+                DebugLog.note_gone()
             elseif next(S.hidden_view) ~= nil then
-                forget_hidden()
+                HiddenFrame.forget_hidden()
             end
         end
         -- the settings window first: a change it makes is in the meter of the same frame
@@ -2088,7 +1230,7 @@ local function window_frame(t)
         if err then Hook.fail("overlay", err) end
         if type(actions) == "table" then apply_actions(actions, t) end
     end
-    note_draw_missing()
+    DebugLog.note_draw_missing()
     save_while_editing(t, open or SW.open)
 end
 
@@ -2128,7 +1270,7 @@ local function game_frame(t)
     guard("prune", S.attrib.prune, S.attrib, S.frame, t)
     -- the fights kept since the last frame, also inside a hook (off since then: not written)
     if S.history_write_due then
-        if settings.values.history_file then write_history() else S.history_write_due = nil end
+        if settings.values.history_file then HistoryJson.write_history() else S.history_write_due = nil end
     end
 end
 
@@ -2161,7 +1303,7 @@ end)
 
 -- An address the game gave to another character (actors.on_reuse), for debug.log.
 actors.on_reuse(function(old, new, old_go, new_go)
-    guard("reuse", tell_reuse, old, new, old_go, new_go)
+    guard("reuse", DebugLog.tell_reuse, old, new, old_go, new_go)
 end)
 
 function M.info()
@@ -2185,7 +1327,7 @@ M.version = VERSION
 
 guard("install", install)
 guard("language", apply_language)
-if S.loads == 1 and settings.values.history_file then guard("history", load_history) end
+if S.loads == 1 and settings.values.history_file then guard("history", HistoryJson.load_history) end
 
 -- The callbacks of the first load call the handlers of the latest one.
 local function run(name)

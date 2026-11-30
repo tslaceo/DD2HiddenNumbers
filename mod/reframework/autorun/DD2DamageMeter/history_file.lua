@@ -1,5 +1,6 @@
--- The optional history.json: the kept fights as JSON text and back. Pure Lua, no file access (the entry file reads and
--- writes the file); the text is made by this module's own encoder, so what is written does not depend on REFramework.
+-- The optional history.json: the kept fights as JSON text and back. Pure Lua, no file access (main/history_json.lua
+-- reads and writes the file); the text is made by this module's own encoder, so what is written does not depend on
+-- REFramework.
 --
 -- JSON written: a table whose keys are exactly 1..n is an array, any other table an object ({} for an empty one);
 -- integers as %d, other numbers as %.10g with a decimal point, non-finite numbers as 0; strings escape " and \ and the
@@ -22,8 +23,8 @@
 --     anything else is dropped. Never raises; not an array, or not a table: {}. readable: whether `decoded` is a
 --     history of this format at all, that is an empty one ([], as written with no fight kept) or one with at least one
 --     fight among its items; false for nothing (a file that did not decode), a value that is not a table, and a
---     non-empty table with no fight in it (another format, a newer version's fights): the entry file keeps a copy of
---     such a file before it writes history.json again.
+--     non-empty table with no fight in it (another format, a newer version's fights): main/history_json.lua keeps a
+--     copy of such a file before it writes history.json again.
 local HistoryFile = {}
 
 HistoryFile.FORMAT = 2

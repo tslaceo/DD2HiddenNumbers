@@ -1,0 +1,207 @@
+-- The hidden-stats panel's frame, a part of the entry file (DD2DamageMeter.lua, whose header tells what the panel
+-- shows and when): what is hovered on the panel's screens, its meaning and the game's numbers for it, the panel built
+-- (hidden_stats_model.lua) and drawn (ui/hidden_stats.lua), and with `debug` on its cost and the line about an anchor
+-- that fell back. The functions work on the entry file's state S and settings, and what they keep is kept in S
+-- (S.hidden_view, S.hidden_cost, S.anchor_told), as when they were in that file.
+--
+--   HiddenFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S,
+--     settings, log_line (the entry file's debug.log line) }. Starts the panel kept and its cost afresh.
+--   HiddenFrame.forget_hidden(), HiddenFrame.measured_hidden_stats_frame(t)   below
+local i18n = require("DD2DamageMeter/i18n")
+local Hook = require("DD2DamageMeter/game/hook")
+local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
+local HiddenStatsModel = require("DD2DamageMeter/hidden_stats_model")
+local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
+local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
+local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
+
+local HiddenFrame = {}
+
+-- The entry file's, set by HiddenFrame.init: its state, its settings and its debug.log line.
+local S, settings, log_line
+
+-- The hidden-stats panel kept (hidden_stats_frame): what it was built from (kind; id: the augment's name or the ring's
+-- id; lang; who; raw: the game's numbers as read, the same table while they are; base: the base read, nil without
+-- one; total: hidden_total's, nil without a total line) and panel, the Panel built (nil: none for it); empty while
+-- nothing is hovered. forget_hidden starts it afresh.
+local function forget_hidden()
+    S.hidden_view = {}
+end
+
+-- With `debug` on, the hidden-stats panel's cost since it was last logged (log_hidden_cost).
+local function hidden_cost()
+    return { frames = 0, builds = 0, ms = 0, max = 0, idle = 0, idle_ms = 0, idle_max = 0 }
+end
+
+-- "hidden stats frames=212 builds=3 avg=0.041ms max=0.300ms idle=31000 idle_avg=0.004ms idle_max=1.200ms": the
+-- frames something was hovered on the panel's screens since the last such line, the panel's builds among them, and
+-- hidden_stats_frame's average and largest time on them by os.clock (HiddenScreens.current's included); then the
+-- frames before with the setting on and nothing hovered, and their average and largest time (HiddenScreens.current's
+-- alone: in play its look through the scene's GUIs every 0.5 s; on one of the screens its reads with
+-- nothing to show, such as a sword under the cursor on the item screen). Measured only with `debug` on (see
+-- measured_hidden_stats_frame); there are no fights in the menus, so it is written in the first frame nothing is
+-- hovered after one or more that had something.
+local function log_hidden_cost()
+    local c = S.hidden_cost
+    local idle_avg = c.idle > 0 and c.idle_ms / c.idle or 0
+    log_line(string.format("hidden stats frames=%d builds=%d avg=%.3fms max=%.3fms idle=%d idle_avg=%.3fms "
+        .. "idle_max=%.3fms", c.frames, c.builds, c.ms / c.frames, c.max, c.idle, idle_avg, c.idle_max))
+    S.hidden_cost = hidden_cost()
+end
+
+-- Whether the Entry has a line with a personal number.
+local function wants_base(entry)
+    if type(entry) ~= "table" or type(entry.lines) ~= "table" then return false end
+    for _, line in ipairs(entry.lines) do
+        if line.base ~= nil then return true end
+    end
+    return false
+end
+
+local BASE_KEYS = { "who", "phys_defence", "magic_defence", "strength", "magic" }
+local TOTAL_KEYS = { "phys", "magic", "equipped", "who" }
+
+-- Whether two tables (or nils) hold the same values at `keys`.
+local function same_values(a, b, keys)
+    if a == nil or b == nil then return a == b end
+    for _, key in ipairs(keys) do
+        if a[key] ~= b[key] then return false end
+    end
+    return true
+end
+
+-- Whether the Entry has a line followed by a total line.
+local function wants_total(entry)
+    if type(entry) ~= "table" or type(entry.lines) ~= "table" then return false end
+    for _, line in ipairs(entry.lines) do
+        if line.total ~= nil then return true end
+    end
+    return false
+end
+
+-- What the total lines need, HiddenStatsModel.panel's `total`: the shown character's totals
+-- (HiddenScreens.totals(chara_id)), whether the hovered augment or ring is on that character (by
+-- HiddenScreens.equipped(chara_id): unknown when that part cannot be read) and whose; nil when the totals cannot be
+-- read (what is on is not read then).
+local function hidden_total(hover)
+    local sums = HiddenScreens.totals(hover.chara_id)
+    if type(sums) ~= "table" then return nil end
+    local on = HiddenScreens.equipped(hover.chara_id)
+    local set, key = nil, nil
+    if type(on) == "table" then
+        if hover.kind == "augment" then set, key = on.augments, hover.name else set, key = on.items, hover.id end
+    end
+    local equipped = nil
+    if type(set) == "table" then equipped = set[key] == true end
+    return { phys = sums.phys, magic = sums.magic, equipped = equipped, who = hover.who }
+end
+
+-- With `debug` on, the first time in a game session a screen's panel is placed by an anchor with a part that fell back
+-- to its measured place (Hover.anchor.read), one debug.log line names the parts and the place taken:
+-- "hidden stats: items anchor fell back: width (x=1212 y=423 width=470)". Once per screen (S.anchor_told); with
+-- `debug` off nothing is written or noted.
+local ANCHOR_PARTS = { "x", "y", "width" }
+local function tell_anchor(hover)
+    local anchor = hover.anchor
+    local read = type(anchor) == "table" and anchor.read or nil
+    local screen = tostring(hover.screen)
+    if not settings.values.debug or type(read) ~= "table" or S.anchor_told[screen] then return end
+    local parts = {}
+    for _, part in ipairs(ANCHOR_PARTS) do
+        if read[part] == false then parts[#parts + 1] = part end
+    end
+    if #parts == 0 then return end
+    S.anchor_told[screen] = true
+    local function g(v) return type(v) == "number" and string.format("%g", v) or tostring(v) end
+    log_line(string.format("hidden stats: %s anchor fell back: %s (x=%s y=%s width=%s)", screen,
+        table.concat(parts, ", "), g(anchor.x), g(anchor.y), g(anchor.width)))
+end
+
+-- The hidden-stats panel this frame, paused or not: what is hovered on the guild's augments screen, the item screen or
+-- the equipment screen (HiddenScreens.current), its meaning (HiddenStatsData), the game's numbers for it
+-- (HiddenStatsGame; a ring's by the vocation of the character the screen shows, by none on the item screen while
+-- whose it is is unknown) and, for an entry with a personal number, that character's base
+-- (HiddenScreens.base(chara_id), only whose when it cannot be read; none while whose it is is unknown); for an entry
+-- with a total line, that character's totals and whether the thing is on them (hidden_total; not read for the
+-- others). The Panel is built again only when one of them (the base and the totals by their numbers) or the language
+-- changed, and drawn every frame by the game's description (Hover.anchor).
+-- Gives whether something was hovered and whether the panel was built.
+local function hidden_stats_frame(t)
+    local hover = HiddenScreens.current(t)
+    if hover == nil then
+        if next(S.hidden_view) ~= nil then forget_hidden() end
+        return false, false
+    end
+    local kind, id, entry, raw = hover.kind, nil, nil, nil
+    if kind == "augment" then
+        id = hover.name
+        entry = HiddenStatsData.augment(id)
+        if entry and entry.lines then raw = HiddenStatsGame.augment(id) end
+    elseif kind == "ring" then
+        id = hover.id
+        entry = HiddenStatsData.ring(id)
+        if entry and entry.lines then
+            -- a ring of no one known on the item screen gets no vocation: its per-vocation lines are left out
+            -- rather than the player's shown, and a ring whose only line hangs on the vocation (Special 58, ring
+            -- 10232) then shows no panel at all. Elsewhere an unknown character still falls back to his, as before;
+            -- and a character known whose vocation cannot be read (its calculator has no Human) falls back to his
+            -- through HiddenScreens.job on every screen, the item screen now too (older behaviour, left as it is)
+            local job = nil
+            if hover.chara_id ~= nil or hover.screen ~= "items" then job = HiddenScreens.job(hover.chara_id) end
+            raw = HiddenStatsGame.ring(id, job)
+        end
+    end
+    local who, base, total = hover.who, nil, nil
+    -- a base that cannot be read still says whose it is (a pawn's line of a ring without pawns gets no hint)
+    if who ~= nil and wants_base(entry) then base = HiddenScreens.base(hover.chara_id) or { who = who } end
+    if wants_total(entry) then total = hidden_total(hover) end
+    local lang = i18n.lang()
+    local V, built = S.hidden_view, false
+    if V.kind ~= kind or V.id ~= id or V.lang ~= lang or V.who ~= who or V.raw ~= raw
+            or not same_values(V.base, base, BASE_KEYS) or not same_values(V.total, total, TOTAL_KEYS) then
+        -- noted first: a build that raises is not tried again on every frame
+        V = { kind = kind, id = id, lang = lang, who = who, raw = raw, base = base, total = total }
+        S.hidden_view, built = V, true
+        V.panel = HiddenStatsModel.panel(entry, raw, base, total)
+    end
+    if V.panel ~= nil then
+        local err = HiddenStatsUI.draw(V.panel, hover.anchor, settings)
+        if err then Hook.fail("hidden stats", err) end
+        tell_anchor(hover)
+    end
+    return true, built
+end
+
+-- hidden_stats_frame; with `debug` on, its time by os.clock in every frame, for log_hidden_cost: on the frames
+-- something is hovered, else on the idle ones; the first idle frame after one or more hovered ones writes the line.
+local function measured_hidden_stats_frame(t)
+    if not settings.values.debug then
+        hidden_stats_frame(t)
+        return
+    end
+    local c0 = os.clock()
+    local shown, built = hidden_stats_frame(t)
+    local ms, c = (os.clock() - c0) * 1000, S.hidden_cost
+    if shown then
+        c.frames, c.ms, c.max = c.frames + 1, c.ms + ms, math.max(c.max, ms)
+        if built then c.builds = c.builds + 1 end
+        return
+    end
+    if c.frames > 0 then
+        log_hidden_cost()
+        c = S.hidden_cost
+    end
+    c.idle, c.idle_ms, c.idle_max = c.idle + 1, c.idle_ms + ms, math.max(c.idle_max, ms)
+end
+
+function HiddenFrame.init(env)
+    S, settings, log_line = env.S, env.settings, env.log_line
+    forget_hidden()
+    S.hidden_cost = hidden_cost()
+    -- With `debug` on, the screens whose fallen-back anchor debug.log has told in this game session (tell_anchor).
+    S.anchor_told = S.anchor_told or {}
+end
+
+HiddenFrame.forget_hidden, HiddenFrame.measured_hidden_stats_frame = forget_hidden, measured_hidden_stats_frame
+
+return HiddenFrame

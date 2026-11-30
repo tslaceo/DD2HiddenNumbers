@@ -11,7 +11,7 @@
 -- one), hp_text that enemy's View.header_hp.
 --   View.header_hp(e, i18n) -> "31 200 / 80 000" | nil   a snapshot's (or the fight's) enemy entry { max_hp, hp,
 --     killed }: its HP left (0 once killed, its full HP while not known) / its full HP; nil without a full HP
---     (DD2DamageMeter.lua puts the HP its HP numbers read into the header between two builds of the live window)
+--     (main/bars_frame.lua puts the HP its HP numbers read into the header between two builds of the live window)
 -- Shared with the journal (journal.lua):
 --   View.actor_name(actor, ctx) -> string
 --   View.own_name(key, i18n) -> string | nil   the name of a member's own source ("self:blood_pact", "self:self",

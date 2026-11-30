@@ -1,8 +1,9 @@
 -- The debug collector: what the mod meets in the game, as records for reframework/data/DD2DamageMeter/collect.jsonl,
 -- to check the enemy plate and the hit paths against the game before a release, and the hidden stats' readings
 -- against the player's own numbers. Read-only, every game
--- access under Safe, no hook of its own. The entry file calls it only while the setting `debug` is on and the game is
--- not paused in a menu, and writes the file (Collector.output). Each record is written once per game session (a Lua
+-- access under Safe, no hook of its own. The entry file and its parts main/debug_log.lua and main/plate_frame.lua call
+-- it only while the setting `debug` is on and the game is not paused in a menu, and main/debug_log.lua writes the file
+-- (Collector.output). Each record is written once per game session (a Lua
 -- state) and key, except enchant, party_join and stat_check. A record is one line of JSON (HistoryFile.encode) that
 -- starts with "t" (os.date's local time, "2026-11-04T21:07:33") and "kind"; plain numbers, strings and booleans after
 -- them, a value the game did not give left out.

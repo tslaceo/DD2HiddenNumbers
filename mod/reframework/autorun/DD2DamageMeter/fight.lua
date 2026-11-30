@@ -584,7 +584,7 @@ local function finite(x)
     return type(x) == "number" and x == x and x ~= math.huge and x ~= -math.huge
 end
 
--- The HP character `key` has now, as the game shows it, read outside the hits (DD2DamageMeter.lua: the HP numbers'
+-- The HP character `key` has now, as the game shows it, read outside the hits (main/bars_frame.lua: the HP numbers'
 -- read of a frame): the HP the game takes away (or gives back) where no counted hit sees it, and the HP of a hit
 -- before the live window's next build. The fight's enemy it counts as (itself, the body kept for a linked body, the
 -- enemy a returning enemy's new object continues) takes `hp` as its HP left and `full` as its full HP when that is
