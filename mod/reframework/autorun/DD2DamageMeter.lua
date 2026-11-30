@@ -47,24 +47,24 @@
 -- (the data are collected all the same), the toggle key shows it (and the settings window while it is open), and the
 -- summary after the fight stays as the key left it. Switched off, the setting hides the window at once; switched on,
 -- it waits for the next fight.
--- With the setting `debug` on, reframework/data/DD2DamageMeter/debug.log gets one line per finished fight (and after
--- it one with the enemy plate's cost since the last such line), per resume after a short break of the battle, per
--- fight continued by a returning enemy and per caught error; it starts afresh in each game session and stops at
--- 5 MB. With it on, and never while the game is paused in a menu, the debug collector (game/collector.lua) also
--- writes what the mod meets in the game to reframework/data/DD2DamageMeter/collect.jsonl: each enemy kind's table in
--- each state, the first time the plate (a kind in sight, met after the plate's frame) or a hit on a living one meets
--- it; the player's weapons and enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on
--- enemies and the knock hits, from the hit sink (game/hits.lua reads their fields only then); a party member's
--- new character object (game/actors.lua); and the hidden-stats evidence: a snapshot of the player's
--- numbers and equipment (game/stat_check.lua) every 2 s and 1 s after a pause's end, a record each time his
--- augments or gear changed together with his numbers (a new world, or what changed while `debug` was off, is no
--- change). The file is appended to, kept across game sessions, and stops at 200 MB with one debug.log line; debug.log
--- also gets its size at the session's first record, after each fight's plate line one with the cost of the meets and
--- of the evidence's snapshots, and once a game session one when the player's augments cannot be read for the
--- evidence (stat_sample). Each time the hidden-stats panel stops being shown (nothing hovered on its screens any
--- more), debug.log gets one line with its cost since the last such line (log_hidden_cost); the first time in a game
--- session it is placed on a screen by an anchor with a part that fell back to its measured place, one line naming
--- the parts (tell_anchor).
+-- With the setting `debug` on, reframework/data/DD2DamageMeter/debug.log gets one line per finished fight (and after it
+-- one with the enemy plate's cost since the last such line), per resume after a short break of the battle, per fight
+-- continued by a returning enemy, per caught error and per address the game gave to another character (tell_reuse, at
+-- most 20 of each kind a game session); it starts afresh in each game session and stops at 5 MB. With it on, and never
+-- while the game is paused in a menu, the debug collector (game/collector.lua) also writes what the mod meets in the
+-- game to reframework/data/DD2DamageMeter/collect.jsonl: each enemy kind's table in each state, the first time the
+-- plate (a kind in sight, met after the plate's frame) or a hit on a living one meets it; the player's weapons and
+-- enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on enemies and the knock hits, from
+-- the hit sink (game/hits.lua reads their fields only then); a party member's new character object (game/actors.lua);
+-- and the hidden-stats evidence: a snapshot of the player's numbers and equipment (game/stat_check.lua) every 2 s and
+-- 1 s after a pause's end, a record each time his augments or gear changed together with his numbers (a new world, or
+-- what changed while `debug` was off, is no change). The file is appended to, kept across game sessions, and stops at
+-- 200 MB with one debug.log line; debug.log also gets its size at the session's first record, after each fight's plate
+-- line one with the cost of the meets and of the evidence's snapshots, and once a game session one when the player's
+-- augments cannot be read for the evidence (stat_sample). Each time the hidden-stats panel stops being shown (nothing
+-- hovered on its screens any more), debug.log gets one line with its cost since the last such line (log_hidden_cost);
+-- the first time in a game session it is placed on a screen by an anchor with a part that fell back to its measured
+-- place, one line naming the parts (tell_anchor).
 -- With the setting `history_file` on, the kept fights (with their detail) are read from reframework/data/DD2DamageMeter/
 -- history.json once per Lua state (when it first loads this file, or else when the setting is switched on), and the
 -- whole history is written there (history_file.lua, at most 4 MB) after each kept fight, in the frame callback (a
@@ -249,6 +249,7 @@ local RETURN_HP_BELOW = 0.02     -- how far below the HP it was left with a retu
 local RETURN_HP_ABOVE = 0.001    -- how far above (at least 1 HP), each a share of its max HP
 local RETURN_KEEP = 1000         -- the most hits and heals a new fight keeps while it may still continue one
 local FULL_TOLD_MAX = 256        -- enemies kept as told by tell_full; past it the list starts afresh
+local REUSE_TOLD_MAX = 20        -- debug.log lines a game session about reused addresses, of each kind (tell_reuse)
 local STAT_EVERY = 2             -- seconds between two snapshots of the hidden-stats evidence
 local STAT_AFTER_PAUSE = 1       -- seconds after a pause's end before its snapshot (none in between)
 local SCENE_TYPE, SCENE_METHOD = "app.GuiManager", "OnChangeSceneType"  -- by name: its parameters are not read
@@ -380,6 +381,8 @@ S.hidden_gone, S.hidden_invalid = HiddenScreens.gone(), HiddenScreens.invalid()
 S.bars_gone, S.bars_invalid = gauges.gone(), gauges.invalid()
 -- With `debug` on, the enemies (keys) whose bar tell_full told, and how many.
 S.full_told, S.full_told_n = S.full_told or {}, S.full_told_n or 0
+-- With `debug` on, the lines tell_reuse wrote in this game session, of each kind (a reload keeps them).
+S.reuse_told = S.reuse_told or { enemy = 0, other = 0 }
 -- With `debug` on, the debug collector's meets and the hidden-stats evidence's snapshots, and their time, since they
 -- were last logged (log_collect_cost).
 local function collect_cost()
@@ -1332,6 +1335,42 @@ local function tell_full(refused, full)
         tostring(refused.name), tostring(refused.key), S.frame, full, refused.max_hp))
 end
 
+-- With `debug` on, an address the game gave to another character (actors.on_reuse): the new Actor has the old one's
+-- key, so an open fight that has that key as an enemy counts the newcomer as that enemy (its damage on it, no second
+-- kill). Told to measure how often that happens before anything is changed: the key, both GameObject names (with the
+-- Actors' names) and what the old key is to the open fight, e.g. "address reused at frame 812: a65792 was
+-- ch220003_00_15 (Goblin), now ch230005_00_7 (Wolf); open fight: its enemy, killed". A key the fight counts as one of
+-- its enemies (a linked body folded into the body kept, a returning enemy's new object) is that enemy's: the newcomer
+-- merges into it all the same. At most REUSE_TOLD_MAX lines a game session about an enemy of the open fight and as
+-- many about anything else (a busy area must not use up the fights' lines), then one line each that says more are not
+-- logged.
+local function tell_reuse(old, new, old_go, new_go)
+    if not settings.values.debug then return end
+    local fight = S.fight
+    local e = fight and fight.enemies[old.key]
+    if fight and not e then
+        local kept = fight.links[old.key] or fight.aliases[old.key]
+        e = kept and fight.enemies[kept.key]
+    end
+    local kind = e and "enemy" or "other"
+    local told = S.reuse_told
+    if told[kind] > REUSE_TOLD_MAX then return end
+    told[kind] = told[kind] + 1
+    if told[kind] > REUSE_TOLD_MAX then
+        log_line(string.format("address reused: %d lines about %s told, more not logged in this game session",
+            REUSE_TOLD_MAX, e and "an enemy of the open fight" or "anything else"))
+        return
+    end
+    local where = "no fight open"
+    if e then
+        where = "open fight: its enemy, " .. (e.killed and "killed" or "alive")
+    elseif fight then
+        where = "open fight: not its enemy"
+    end
+    log_line(string.format("address reused at frame %d: %s was %s (%s), now %s (%s); %s", S.frame, tostring(old.key),
+        tostring(old_go), tostring(old.name), tostring(new_go), tostring(new.name), where))
+end
+
 -- The HP the HP numbers read this frame (bar.hp, bar.full of the bars over heads, then of the boss bar; a bar without
 -- them was not read) goes to the open fight's enemy under the bar (Fight:note_hp), and to the live window's enemy line
 -- when it is about that enemy: that line is built every LIVE_EVERY s from the HP the counted hits left, and so lagged
@@ -2101,6 +2140,11 @@ end
 -- A party member's new character object joining his actor (actors.on_join), for the debug collector.
 actors.on_join(function(actor, old, new)
     if collecting() then guard("collector", Collector.party_join, actor, old, new) end
+end)
+
+-- An address the game gave to another character (actors.on_reuse), for debug.log.
+actors.on_reuse(function(old, new, old_go, new_go)
+    guard("reuse", tell_reuse, old, new, old_go, new_go)
 end)
 
 function M.info()

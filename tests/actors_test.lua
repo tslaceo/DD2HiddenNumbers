@@ -1071,6 +1071,70 @@ test("each join of a new object is reported: the member's actor, the address he 
     eq(actors.of(W.pawns[3]), yves, "no watcher: joined as before")
 end)
 
+test("an address given to another character is reported: the old actor, the new one and both game object names",
+    function()
+    world()
+    local told = {}
+    actors.on_reuse(function(old, new, old_go, new_go)
+        told[#told + 1] = { old = old, new = new, old_go = old_go, new_go = new_go }
+    end)
+    actors.refresh()
+    eq(#told, 0, "the party's first read: nothing")
+    local c = char("ch220003_00_15", { name = "Живодёр", hostile = true })
+    local a = actors.of(c)
+    eq(#told, 0, "a new address: nothing")
+    eq(actors.of(c), a, "cached"); eq(#told, 0, "the same character again: nothing")
+    -- the game freed the goblin and put a chimera at the same address
+    c.go.methods.get_Name = function() return "ch254000_00_207" end
+    W.names[c] = "Химера"
+    local b = actors.of(c)
+    eq(#told, 1, "reported once")
+    eq(told[1].old, a, "the goblin's actor"); eq(told[1].new, b, "the chimera's")
+    eq(told[1].old_go, "ch220003_00_15", "the old name"); eq(told[1].new_go, "ch254000_00_207", "the new one")
+    eq(b.key, a.key, "the same key: the key is the address")
+    eq(actors.of(c), b, "the chimera cached"); eq(#told, 1, "nothing more")
+    -- a name that cannot be read is no other character
+    c.go.methods.get_Name = function() return nil end
+    eq(actors.of(c), b, "the chimera still"); eq(#told, 1, "nothing")
+    -- a roster member at an address of somebody else's (no member's CharaID): his new actor is reported too
+    local imp = char("ch220003_00_16", { name = "Imp", hostile = true })
+    local i = actors.of(imp)
+    local merc = char("ch111010", { name = "Mercedes", chara_id = 5551 })
+    merc.addr = imp.addr
+    W.pawns[2] = merc
+    actors.refresh()
+    local m = actors.of(merc)
+    eq(m.kind, "pawn", "a pawn"); assert(m ~= i, "a new actor")
+    eq(#told, 2, "reported"); eq(told[2].old, i, "the imp's actor"); eq(told[2].new, m, "the pawn's")
+    eq(told[2].old_go, "ch220003_00_16", "its name"); eq(told[2].new_go, "ch111010", "hers")
+    -- a party member's new object at an enemy's cached address joins his actor: no new actor, nothing (Actors.on_join
+    -- tells it), and the enemy's key is not his
+    W.player.chara_id = 2891076981
+    actors.refresh()
+    local guts = actors.of(W.player)
+    local wolf = char("ch230005_00_7", { name = "Wolf", hostile = true })
+    local w = actors.of(wolf)
+    local new = anew(W.player)
+    new.addr = wolf.addr
+    W.player = new
+    actors.refresh()
+    eq(actors.of(new), guts, "joined"); eq(actors.cached(new), guts, "the address is his now")
+    assert(guts.key ~= w.key, "his key, not the wolf's"); eq(#told, 2, "nothing")
+    -- the watcher stays through a reset; one that raises changes nothing
+    actors.reset()
+    local d = char("ch220003_00_17", { hostile = true })
+    local da = actors.of(d)
+    d.go.methods.get_Name = function() return "ch255000_00_1" end
+    eq(actors.of(d) ~= da, true, "a new actor after a reset"); eq(#told, 3, "reported after a reset")
+    actors.on_reuse(function() error("boom") end)
+    d.go.methods.get_Name = function() return "ch255000_00_2" end
+    local dr = actors.of(d)
+    eq(dr.base_id, "ch255000_00", "made all the same"); eq(actors.of(d), dr, "and cached")
+    actors.on_reuse(nil)
+    d.go.methods.get_Name = function() return "ch255000_00_3" end
+    eq(actors.of(d).base_id, "ch255000_00", "no watcher: made as before"); eq(#told, 3, "nothing told")
+end)
+
 test("the cache stays bounded and keeps the party", function()
     world()
     actors.refresh()

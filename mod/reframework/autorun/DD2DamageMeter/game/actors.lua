@@ -30,6 +30,7 @@ local party_actors = {}   -- Actors of the roster, same order
 local members = {}        -- Actor -> true: the cached actors of party members, now or before
 local homes = setmetatable({}, { __mode = "k" })  -- a party member's Actor -> his address at the last party read
 local joined = nil        -- Actors.on_join's watcher, nil when none
+local reused = nil        -- Actors.on_reuse's watcher, nil when none
 local refreshed = false
 local pawns_read = false  -- the last refresh could read the pawn list (else the roster says nothing about pawns)
 
@@ -47,6 +48,15 @@ end
 -- none) and the new one; a raising fn is ignored. Kept through Actors.reset; nil: none.
 function Actors.on_join(fn)
     joined = fn
+end
+
+-- An address the game gave to another character, for debug.log (DD2DamageMeter.lua): fn(old, new, old_go, new_go)
+-- each time an Actor is made for an address whose cached one was made for another GameObject name: that Actor, the
+-- new one and both names. Both Actors have the same key (the key is the address), so an open fight that has the old
+-- one counts the new one as it: told to measure how often that happens. A raising fn is ignored. Kept through
+-- Actors.reset; nil: none.
+function Actors.on_reuse(fn)
+    reused = fn
 end
 
 -- ch220003_00_15 -> ch220003_00: the trailing spawn index is not part of the kind.
@@ -143,8 +153,15 @@ local function build(character, addr, go, kind, order, id)
     if kind == "enemy" and critter(actor) then actor.kind = "other" end
     if actor.kind == "enemy" then remember(actor, real) end
     if is_party(kind) then members[actor], homes[actor] = true, addr end
-    if not cache[addr] then cached = cached + 1 end
+    local before = cache[addr]
+    if not before then cached = cached + 1 end
     cache[addr] = { actor = actor, go = go }
+    -- another character at a cached address (a name that could not be read is none). An address the cache no longer
+    -- holds, dropped by any prune or reset before, is not seen here: the character there now gets the old key all the
+    -- same, untold
+    if reused and before and before.go and go and before.go ~= go then
+        pcall(reused, before.actor, actor, before.go, go)
+    end
     return actor
 end
 

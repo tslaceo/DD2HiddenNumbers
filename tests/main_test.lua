@@ -4265,6 +4265,154 @@ test("the meter's enemy line: a bar over another character at a reused address, 
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("with debug on, an address the game gives to another character is told in debug.log: the key, both names and "
+    .. "the open fight's enemy; at most 20 lines a game session about a fight's enemy and 20 about anything else",
+    function()
+    world()
+    local M = load()
+    local actors = mod("game/actors")
+    frame()
+    -- debug off: nothing told, and nothing counted
+    local npc = char("ch300100_00_1", { name = "Villager" })
+    actors.of(npc)
+    npc.go.methods.get_Name = function() return "ch300100_00_2" end
+    actors.of(npc)
+    eq(R.files[LOG_FILE], nil, "no debug.log")
+    M.state.settings:set("debug", true)
+    -- Casca kills the goblin; the game gives its address to a wolf, which bites her
+    W.mode = 2
+    frame()
+    hit(W.casca, W.goblin, 3053.035, 0)
+    local key = actors.of(W.goblin).key
+    local wolf = char("ch230005_00_7", { name = "Wolf", hostile = true, hp = 900, max_hp = 900 })
+    wolf.addr = W.goblin.addr
+    hit(wolf, W.casca, 50, W.casca.hp - 50)
+    local told = string.format("address reused at frame %d: %s was ch220003_00_15 (Goblin), now ch230005_00_7 (Wolf); "
+        .. "open fight: its enemy, killed", M.state.frame, key)
+    eq(lines_with(R.files[LOG_FILE], told), 1, "told: " .. tostring(R.files[LOG_FILE]))
+    hit(wolf, W.casca, 50, W.casca.hp - 50)
+    eq(lines_with(R.files[LOG_FILE], "address reused"), 1, "the wolf again: nothing more")
+    -- an enemy of the fight still alive, its address given to a deer
+    local imp = char("ch220003_00_16", { name = "Imp", hostile = true, hp = 500, max_hp = 500 })
+    hit(W.casca, imp, 100, 400)
+    local deer = char("ch250000_00_3", { name = "Deer", hp = 250, max_hp = 250 })
+    deer.addr = imp.addr
+    actors.of(deer)
+    told = string.format("address reused at frame %d: a%d was ch220003_00_16 (Imp), now ch250000_00_3 (Deer); "
+        .. "open fight: its enemy, alive", M.state.frame, imp.addr)
+    eq(lines_with(R.files[LOG_FILE], told), 1, "an enemy alive: " .. tostring(R.files[LOG_FILE]))
+    -- a character the fight has no enemy at
+    npc.go.methods.get_Name = function() return "ch300100_00_3" end
+    actors.of(npc)
+    told = string.format("address reused at frame %d: a%d was ch300100_00_2 (Villager), now ch300100_00_3 (Villager); "
+        .. "open fight: not its enemy", M.state.frame, npc.addr)
+    eq(lines_with(R.files[LOG_FILE], told), 1, "no enemy of the fight: " .. tostring(R.files[LOG_FILE]))
+    -- no fight open
+    end_battle()
+    eq(M.state.fight, nil, "the fight ended")
+    npc.go.methods.get_Name = function() return "ch300100_00_4" end
+    actors.of(npc)
+    told = string.format("address reused at frame %d: a%d was ch300100_00_3 (Villager), now ch300100_00_4 (Villager); "
+        .. "no fight open", M.state.frame, npc.addr)
+    eq(lines_with(R.files[LOG_FILE], told), 1, "no fight: " .. tostring(R.files[LOG_FILE]))
+    -- the lines about anything else stop at 20 a game session, with one line that says so; a reload keeps the count
+    for i = 5, 30 do
+        npc.go.methods.get_Name = function() return "ch300100_00_" .. i end
+        actors.of(npc)
+    end
+    local OTHER_FULL = "address reused: 20 lines about anything else told, more not logged in this game session"
+    local ENEMY_FULL = "address reused: 20 lines about an enemy of the open fight told, more not logged in this game "
+        .. "session"
+    local function count()
+        local log = R.files[LOG_FILE]
+        local enemy = lines_with(log, "open fight: its enemy")
+        return enemy, lines_with(log, "address reused at frame") - enemy
+    end
+    local enemy, other = count()
+    eq(enemy, 2, "the fight's enemies: the goblin and the imp"); eq(other, 20, "anything else: 20")
+    eq(lines_with(R.files[LOG_FILE], OTHER_FULL), 1, "then one line that says so")
+    eq(lines_with(R.files[LOG_FILE], "more not logged"), 1, "that one only")
+    load()
+    frame()
+    npc.go.methods.get_Name = function() return "ch300100_00_31" end
+    actors.of(npc)
+    enemy, other = count()
+    eq(other, 20, "a reload: still none")
+    -- the fight's enemies have lines of their own, as many
+    W.mode = 2
+    frame()
+    local ogre = char("ch230001_00_1", { name = "Ogre", hostile = true, hp = 8000, max_hp = 9000 })
+    hit(W.casca, ogre, 10, 7990)
+    for i = 2, 30 do
+        ogre.go.methods.get_Name = function() return "ch230001_00_" .. i end
+        actors.of(ogre)
+    end
+    enemy, other = count()
+    eq(enemy, 20, "the fight's enemies: 20"); eq(other, 20, "anything else as it was")
+    eq(lines_with(R.files[LOG_FILE], ENEMY_FULL), 1, "then one line that says so")
+    eq(lines_with(R.files[LOG_FILE], "more not logged"), 2, "one of each")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("with debug on, a reused address of a linked body or of a returning enemy's new object is told as the open "
+    .. "fight's enemy it counts as", function()
+    world({ settings = { debug = true } })
+    local M = load()
+    local actors = mod("game/actors")
+    frame()
+    -- the Evil Eye's two bodies: Casca's hit on one is mirrored on the other (a sourceless hit, Flag bit 39), which is
+    -- folded into the body hit
+    local function eye()
+        return char("ch270000_00", { name = "Evil Eye", chara_id = 469873306, hostile = true, hp = 650000,
+            max_hp = 650000 })
+    end
+    local eye_a, eye_b = eye(), eye()
+    W.mode = 2
+    frame()
+    hit(W.casca, eye_a, 1000, eye_a.hp - 1000)
+    local di = R.object(DI, { ["<DamageHitController>k__BackingField"] = eye_b.hc, Flag = 566935691817 }, {})
+    R.enter(hook(HC, "damageProc"), { R.CTX, slot(eye_b.hc), slot(di) })
+    R.enter(hook(HC, "updateDamage"), { R.CTX, slot(eye_b.hc), slot(di), R.int_slot(0xFFFFFFFF), R.f32_slot(1000),
+        R.int_slot(0) })
+    eye_b.hp = eye_b.hp - 1000
+    R.leave(nil)
+    R.leave(true)
+    local b = actors.of(eye_b).key
+    eq(M.state.fight.enemies[b], nil, "the other body is no enemy of its own")
+    eq(M.state.fight.links[b], actors.of(eye_a), "it counts as the body hit")
+    -- the game gives the other body's address to a wolf
+    eye_b.go.methods.get_Name = function() return "ch230005_00_7" end
+    W.names[eye_b] = "Wolf"
+    actors.of(eye_b)
+    local told = string.format("address reused at frame %d: %s was ch270000_00 (Evil Eye), now ch230005_00_7 (Wolf); "
+        .. "open fight: its enemy, alive", M.state.frame, b)
+    eq(lines_with(R.files[LOG_FILE], told), 1, "a linked body: " .. tostring(R.files[LOG_FILE]))
+    -- a returning demon's new object continues the last fight; Casca kills it
+    world({ settings = { debug = true } })
+    M = load()
+    actors = mod("game/actors")
+    frame()
+    local d1 = demon_fight()
+    local d2 = demon(22612)
+    frame_at(115.5)
+    hit(W.player, d2, 1000, 21612)
+    local k1, k2 = actors.of(d1).key, actors.of(d2).key
+    eq(M.state.fight.enemies[k2], nil, "the new object is no enemy of its own")
+    eq(M.state.fight.aliases[k2], actors.of(d1), "it counts as the demon")
+    W.mode = 2
+    frame_at(116)
+    hit(W.casca, d2, 21612, 0)
+    eq(M.state.fight.enemies[k1].killed, true, "the demon killed")
+    -- the game gives the new object's address to a wolf
+    d2.go.methods.get_Name = function() return "ch230005_00_8" end
+    W.names[d2] = "Wolf"
+    actors.of(d2)
+    told = string.format("address reused at frame %d: %s was ch255000_00 (Lesser demon), now ch230005_00_8 (Wolf); "
+        .. "open fight: its enemy, killed", M.state.frame, k2)
+    eq(lines_with(R.files[LOG_FILE], told), 1, "a returning enemy's new object: " .. tostring(R.files[LOG_FILE]))
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("the meter's enemy line and the numbers over heads: the enemy the line is about takes their HP", function()
     world({ settings = { boss_hp_numbers = "off", enemy_plate = false, buildup_bars = false } })
     bars_scene()
