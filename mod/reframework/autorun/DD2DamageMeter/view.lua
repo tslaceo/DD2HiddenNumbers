@@ -7,6 +7,7 @@
 -- that have them.
 --   View.live:    damage, taken, heal, allies, other
 --   View.summary: enemies, damage, allies, other, heal, armor
+-- The summary's title: "Victory" when the fight's biggest enemy was killed (Fight.victory), else "Fight over".
 -- The live window's header = { title, time, key, hp_text }: key is the actor key of the enemy it is about (nil without
 -- one), hp_text that enemy's View.header_hp.
 --   View.header_hp(e, i18n) -> "31 200 / 80 000" | nil   a snapshot's (or the fight's) enemy entry { max_hp, hp,
@@ -577,7 +578,7 @@ end
 -- block (the allies, then the Other row) is left out when neither of its kinds of row is wanted.
 function View.summary(snap, ctx, show)
     local i18n = ctx.i18n
-    local m = { title = i18n.t(snap.outcome == "win" and "victory" or "fight_over"), time = i18n.time(duration_of(snap)) }
+    local m = { title = i18n.t(Fight.victory(snap) and "victory" or "fight_over"), time = i18n.time(duration_of(snap)) }
     if wanted(show, "enemies") then m.enemies = enemy_rows(snap, ctx) end
     local grey_wanted = wanted(show, "allies") or wanted(show, "other")
     if wanted(show, "damage") or grey_wanted then

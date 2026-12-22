@@ -79,6 +79,20 @@ test("header: a fight that just ended, at most three kinds, the share the enemy 
     eq(Journal.header(f:snapshot(40), ctx("en"), 1, 1).line, "Fight over · 0:30 · b5, b4, b3, 2 more", "English")
 end)
 
+test("header: a victory when the biggest enemy was killed, whatever the game's flag said", function()
+    local function line(outcome, ogre_left)
+        local f = Fight.new(0)
+        F.hit(f, 1, F.GUTS, F.LIZ1, 7600, 0)
+        F.hit(f, 2, F.GUTS, F.OGRE, 75000, ogre_left)
+        f:finish(30, outcome)
+        return Journal.header(f:snapshot(30, true), F.ctx("en"), 1, 1).line
+    end
+    eq(line("win", 9000), "Fight over · 0:30 · Огр, Ящер", "the ogre left alive under the flag")
+    eq(line("win", 0), "Victory · 0:30 · Огр, Ящер", "the ogre killed")
+    eq(line("end", 0), "Victory · 0:30 · Огр, Ящер", "killed without the flag")
+    eq(line("abandoned", 0), "Fight over · 0:30 · Огр, Ящер", "cut by a load")
+end)
+
 test("header and list: on equal full HP the kind the party hit last comes first", function()
     local ogre = { key = "e1", name = "ch230000_00", kind = "enemy", base_id = "ch230000_00", chara_id = 2300,
                    max_hp = 7600 }
@@ -694,7 +708,7 @@ test("enemies the game has no name for are «Безымянный враг», ea
     eq(m.list.rows[2].id, "k:c2722", "the worms' kind row"); eq(m.list.rows[5].id, "e:a22", "the other kind")
     eq(m.card.title, "Безымянный враг ×2", "the kind card")
     eq(m.card.deaths[1].label, "Безымянный враг", "a member in the card")
-    eq(Journal.header(snap, ctx, 1, 1).line, "Победа · 0:10 · Огр, Безымянный враг ×2, Безымянный враг", "header")
+    eq(Journal.header(snap, ctx, 1, 1).line, "Бой окончен · 0:10 · Огр, Безымянный враг ×2, Безымянный враг", "header")
     local summary = View.summary(snap, ctx)
     eq(summary.enemies[2].label, "Безымянный враг ×2", "the window's summary row")
     eq(View.live(snap, 10, ctx).taken.rows[1].label, "Безымянный враг → Guts", "who hit whom in the window")

@@ -1161,7 +1161,7 @@ test("a corpse hit after the end opens no fight", function()
     eq(M.info().history, 1, "no phantom fight")
     eq(M.state.history:get(1), real, "the real fight is still the newest")
     eq(M.state.mode, "summary", "its summary stays")
-    eq(ui.has_text(mod("i18n").t("fight_over")), true, "the summary title")
+    eq(ui.has_text(mod("i18n").t("victory")), true, "the summary title: the goblin was killed")
 
     -- battle music with only corpse hits in it is not kept either
     fight(function() hit(W.player, W.goblin, 500, 0) end)

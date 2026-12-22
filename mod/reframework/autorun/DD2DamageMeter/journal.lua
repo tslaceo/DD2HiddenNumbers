@@ -18,10 +18,10 @@
 --   Journal.type_counts(types|nil, i18n) -> string   "Дробящий ×5, Огонь ×1": hits per type (jt -> n), the most first,
 --     then in Ledger.TYPES order; a count that is not a number above 0 is left out ("" without one)
 --   Journal.header(snap|nil, ctx, index, count) -> { line, fight|nil, numbers = { { label, value, block|nil } } }
---     line "Победа · 4:15 · Огр, Ящер ×2" (at most 3 kinds, then jmore_kinds); fight = jfight_of(index, count) when
---     count > 0; numbers: dealt ("damage"), per second, taken ("enemies"), healed ("heal"), the share the enemy
---     defence took ("—" without a defence step); block = whose colour the number takes. nil snap: line jno_fights,
---     no numbers.
+--     line "Победа · 4:15 · Огр, Ящер ×2" (at most 3 kinds, then jmore_kinds), its first word as the summary's title
+--     (Fight.victory: the biggest enemy killed, else fight_over); fight = jfight_of(index, count) when count > 0;
+--     numbers: dealt ("damage"), per second, taken ("enemies"), healed ("heal"), the share the enemy defence took
+--     ("—" without a defence step); block = whose colour the number takes. nil snap: line jno_fights, no numbers.
 --   Journal.enemies(snap|nil, ctx, sel) -> { list = { title, rows }, sel, card|nil }
 --     rows: the kinds (Fight.kind_key) by largest full HP, on equal full HP the one the party's side hit last first;
 --     a kind of one enemy is one row, a kind of several a kind row followed by its members (Journal.by_death)
@@ -278,7 +278,7 @@ function Journal.header(snap, ctx, index, count)
         return h
     end
     local duration = snap.duration or 0
-    local parts = { i18n.t(snap.outcome == "win" and "victory" or "fight_over"), i18n.time(duration) }
+    local parts = { i18n.t(Fight.victory(snap) and "victory" or "fight_over"), i18n.time(duration) }
     local kinds, names = enemy_kinds(snap), {}
     for i, kind in ipairs(kinds) do
         if i > MAX_KINDS then

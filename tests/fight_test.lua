@@ -1355,6 +1355,40 @@ test("kind key prefers the CharaID", function()
     eq(Fight.kind_key({ chara_id = 0, key = "a9" }), "c0", "a zero CharaID is still one")
 end)
 
+test("victory: the biggest enemy was killed, whatever the game's flag said", function()
+    -- a snapshot of enemies given as { max_hp, killed }
+    local function won(outcome, ...)
+        local enemies = {}
+        for i, e in ipairs({ ... }) do enemies["e" .. i] = { actor = GOB, max_hp = e[1], killed = e[2] } end
+        return Fight.victory({ outcome = outcome, enemies = enemies })
+    end
+    eq(won("win", { 80000, true }, { 3700, false }), true, "the biggest killed, a small one left")
+    eq(won("win", { 80000, false }, { 3700, true }), false, "the biggest left alive, though the flag says win")
+    eq(won("end", { 80000, true }), true, "killed without the flag")
+    eq(won(nil, { 80000, true }), true, "killed, no outcome kept")
+    eq(won("abandoned", { 80000, true }), false, "a fight cut by a load is never one")
+    for _, outcome in ipairs({ "win", "end" }) do
+        eq(won(outcome, { 3700, false }, { 3700, true }, { 3700, false }), true, "one of the biggest is enough")
+        eq(won(outcome, { 3700, false }, { 3700, false }, { 500, true }), false, "none of the biggest")
+        eq(won(outcome), false, "no enemy")
+        eq(won(outcome, { nil, true }), false, "no full HP")
+        eq(won(outcome, { 0, true }, { -1, true }), false, "a full HP of 0 or less")
+        eq(won(outcome, { "80000", true }, { 0 / 0, true }), false, "a full HP that is no number")
+        eq(won(outcome, { nil, false }, { 3700, true }), true, "one without a full HP is not the biggest")
+    end
+    eq(Fight.victory({ outcome = "win" }), false, "no enemies kept")
+    -- through a fight
+    local f = Fight.new(0)
+    f:add_hit(hit(PL, MINO, { hp0 = 55000, hp1 = 54000 }))
+    f:add_hit(hit(PL, GOB, { hp0 = 3700, hp1 = 0 }))
+    f:finish(5, "win")
+    eq(Fight.victory(f:snapshot(5)), false, "the minotaur left")
+    f:reopen(6)
+    f:add_hit(hit(P0, MINO, { t = 7, hp0 = 54000, hp1 = 0 }))
+    f:finish(8, "end")
+    eq(Fight.victory(f:snapshot(8)), true, "the minotaur killed")
+end)
+
 test("add_hit gives the HP it counted for the hit now, nil for a hit held or dropped", function()
     local f = Fight.new(0)
     near(f:add_hit(hit(P0, GOB, { hp0 = 1000, hp1 = 880 })), 120, 1e-9, "a party hit: the HP removed")

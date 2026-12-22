@@ -14,6 +14,8 @@
 - Hiding the meter with F6 or × during battle music now lasts: it used to come back when the music ended without a hit.
 - The journal's enemy list no longer loses a line at some values of Size (0.95, 1.15, 1.20 and others).
 - An enemy of two bodies (the Evil Eye) is one enemy on the enemy plate.
+- "Victory" now means that the biggest enemy of the fight was killed. A boss that left alive used to count as one, and a
+  kill the game did not mark as a won battle did not. Fights saved before get the right title too.
 - A fight that started with a hit and was cut short by a load or a return to the title ends at its last hit.
 - Debug: errors that keep happening are written to `debug.log` even if they began before Debug was switched on, and
   nothing is lost when Debug is the first setting you ever change.

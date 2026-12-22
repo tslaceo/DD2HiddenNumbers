@@ -728,9 +728,10 @@ end)
 
 test("summary: title, time, shares and no per-second values", function()
     local snap = party_snap({ stats(GUARD, { dealt = 908, hits = 4 }) })
+    snap.enemies = { [CHIMERA.key] = foe(CHIMERA, { killed = true, hp = 0 }), [goblin(1).key] = foe(goblin(1)) }
     snap.outcome = "win"; snap.t1 = 318.5
     local s = View.summary(snap, ctx())
-    eq(s.title, "Victory", "win"); eq(s.time, "5:18", "time")
+    eq(s.title, "Victory", "the biggest enemy killed"); eq(s.time, "5:18", "time")
     eq(s.damage.title, "Dealt", "damage title")
     eq(names_of(s.damage.rows), "Guts,Torinald,Casca,Yves", "order")
     eq(s.damage.rows[1].share, "43%", "share"); eq(s.damage.rows[1].value, "44 463", "value")
@@ -738,11 +739,16 @@ test("summary: title, time, shares and no per-second values", function()
     eq(s.damage.rows[1].per_sec, nil, "the summary shows no rate")
     eq(s.allies.title, "Allies", "allies title")
     snap.outcome = "end"
-    eq(View.summary(snap, ctx()).title, "Fight over", "end")
+    eq(View.summary(snap, ctx()).title, "Victory", "killed without the game's flag")
+    snap.enemies = { [CHIMERA.key] = foe(CHIMERA), [goblin(1).key] = foe(goblin(1), { killed = true, hp = 0 }) }
+    eq(View.summary(snap, ctx()).title, "Fight over", "the biggest alive")
+    snap.outcome = "win"
+    eq(View.summary(snap, ctx()).title, "Fight over", "the biggest alive under the game's flag")
+    snap.enemies[CHIMERA.key].killed = true
     snap.outcome = "abandoned"
     eq(View.summary(snap, ctx("ru")).title, i18n.t("fight_over"), "abandoned, Russian")
-    snap.outcome = nil
-    eq(View.summary(snap, ctx()).title, "Fight over", "unfinished")
+    snap.outcome, snap.enemies = nil, {}
+    eq(View.summary(snap, ctx()).title, "Fight over", "no enemy")
 end)
 
 test("summary heal rows carry shares", function()
