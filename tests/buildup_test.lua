@@ -347,7 +347,8 @@ test("the status ends: back to the building row while its buildup is above 0, el
     local rows = Buildup.read(c, 1.4)
     eq(text(rows), "Faint 300/1400 4", "over, its buildup 300: the building row (a rise of 300 from the 0 read)")
     local r = rows[1]
-    eq(r.active, nil, "inactive: active nil"); eq(r.remain, nil, "no remain"); eq(r.duration, nil, "no duration")
+    eq(r.active, nil, "inactive: active nil"); eq(r.remain, nil, "no remain")
+    eq(r.duration, 8, "how long it lasts once set off is told of a building one too")
     eq(r.at, nil, "no at")
     o.value = 0
     eq(text(Buildup.read(c, 1.6)), "", "over at 0: no row")
@@ -361,7 +362,9 @@ test("the duration is ActiveTimerMaxFrame of the first param that has one above 
         eq(rows[1].duration, 10, "600 frames on param " .. n .. ": 10 s")
         -- the threshold, from the same pass, once the status is over
         o.active, o.remain, o.value = false, -1, 300
-        eq(Buildup.read(boss({ o }, "ch250001_00"), 1)[1].max, 1400, "param " .. n .. ": EnduranceMax still found")
+        local building = Buildup.read(boss({ o }, "ch250001_00"), 1)[1]
+        eq(building.max, 1400, "param " .. n .. ": EnduranceMax still found")
+        eq(building.duration, 10, "param " .. n .. ": the duration of one that builds")
     end
     world()
     local rows = Buildup.read(boss({ { id = 3, value = 0, max = 1400, active = true, remain = 100 } }), 1)

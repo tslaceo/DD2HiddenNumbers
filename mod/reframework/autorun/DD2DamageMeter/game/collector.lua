@@ -1,5 +1,6 @@
 -- The debug collector: what the mod meets in the game, as records for reframework/data/DD2DamageMeter/collect.jsonl,
--- to check the enemy plate and the hit paths against the game before a release, and the hidden stats' readings
+-- to check the enemy plate and the hit paths against the game before a release, to learn where the bosses' weak parts
+-- are (the game has no names for them), and to check the hidden stats' readings
 -- against the player's own numbers. Read-only, every game
 -- access under Safe, no hook of its own. The entry file and its parts main/debug_log.lua and main/plate_frame.lua call
 -- it only while the setting `debug` is on and the game is not paused in a menu, and main/debug_log.lua writes the file
@@ -45,6 +46,12 @@
 --       enemy's own damage credited to the friend whose hit came just before; it has an attacker, so no "sourceless"
 --       record): attack, skill (the knocking hit's), attacker_kind, attacker (his name), gap (Hit.knock_gap, s since
 --       that hit), damage, removed, damage_type, flag, victim, base_id, chara_id.
+--   Collector.landed(character, actor, no, di)   where a weak part is on the body: a party member's blow on the part
+--     `no` of a living enemy, inside the hook (the character and the DamageInfo are not kept). Once per (base_id,
+--     state, part, bone), only for a part with the weak flag or of the type Head; each part is read once per state,
+--     and for another one nothing more:
+--     kind "weak_bone": name, base_id, chara_id, state, no, type, weak, bone (the name of the DamageInfo's
+--       DamageJointA, the joint the hit met).
 --   Collector.party_join(actor, old, new)
 --     kind "party_join" every time a member's new object takes his actor (game/actors.lua): name, member_kind,
 --     chara_id, old, new (the addresses in hex, "0x2A0000100"; none when not known).
@@ -77,7 +84,7 @@ local MAX_REGIONS = 128  -- parts of a state looked through: twice the plate's
 local BONUS_MIN = 0.001  -- an enemy-step bonus above this is one
 local MAX_STAT_CHECKS = 300  -- stat_check records written in a session at most
 local ACTIVE = "getActiveRegionParam(System.Int32)"
-local BODY = 1           -- app.IntermediateRegionParam.RegionTypeEnum
+local HEAD, BODY = 0, 1  -- app.IntermediateRegionParam.RegionTypeEnum
 local HANDS = {          -- WeaponElementInfo.<WeaponType>k__BackingField: 1 right, 0 left
     { name = "right", no = 1, getter = "get_RightWeapon" },
     { name = "left", no = 0, getter = "get_LeftWeapon" },
@@ -86,6 +93,7 @@ local HANDS = {          -- WeaponElementInfo.<WeaponType>k__BackingField: 1 rig
 local out = nil          -- Collector.output's fn
 local seen = {}          -- record kind -> key -> true
 local state_at = {}      -- chara_id -> t of the last read of its state
+local parts = {}         -- kind|state|part -> { type, weak } of a part worth its bone, false of another
 local weapons_at = nil   -- t of the last look at the weapons
 local held = {}          -- hand -> the address of the weapon object last looked at in it (false: one without)
 local values = {}        -- hand -> the NowElementType last written for it
@@ -98,7 +106,7 @@ end
 
 function Collector.reset()
     seen, state_at, weapons_at, held, values = {}, {}, nil, {}, {}
-    stat_last, stat_count = nil, 0
+    parts, stat_last, stat_count = {}, nil, 0
 end
 
 local function finite(x)
@@ -287,6 +295,31 @@ function Collector.hit(h)
             flag = h.flag, victim = victim.name, base_id = victim.base_id, chara_id = victim.chara_id,
         }, key)
     end
+end
+
+-- The part `no` of the kind and state in `key`, read from its RegionStatusCtrl the first time it can be: { type, weak }
+-- when it is a weak part or a head, else false.
+local function part_worth(rsc, key, no)
+    local known = parts[key]
+    if known ~= nil then return known end
+    local p = EnemyTable.part(Safe.call(rsc, ACTIVE, no), no)
+    if p == nil then return false end
+    parts[key] = (p.weak or p.type == HEAD) and { type = p.type, weak = p.weak } or false
+    return parts[key]
+end
+
+function Collector.landed(character, actor, no, di)
+    if character == nil or di == nil or type(actor) ~= "table" or math.type(no) ~= "integer" then return end
+    local rsc, state = control_of(character)
+    local key = string.format("%s|%s|%d", tostring(actor.base_id or actor.chara_id), state or "", no)
+    local p = part_worth(rsc, key, no)
+    if not p then return end
+    local bone = Safe.call(Safe.field(di, "<DamageJointA>k__BackingField"), "get_Name")
+    if type(bone) ~= "string" then bone = nil end
+    key = key .. "|" .. (bone or "")
+    if not first("weak_bone", key) then return end
+    put("weak_bone", { name = actor.name, base_id = actor.base_id, chara_id = actor.chara_id, state = state, no = no,
+        type = p.type, weak = p.weak, bone = bone }, key)
 end
 
 -- The party ----------------------------------------------------------------------------------------

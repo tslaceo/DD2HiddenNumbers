@@ -17,7 +17,7 @@
 --     is shown. None either for a status the boss is immune to: its bit 1 << id is clear in the controller's
 --     EnableStatusConditionFlag (read once a read, by Safe.enum, as game/enemies.lua does for the plate); an unreadable
 --     flag hides nothing, and an id outside 0..62 has no bit and is shown. Neither kind keeps rises. A building row is
---     { id, name, value, max, hits, resistance, immunity }, its active, remain, duration and at nil:
+--     { id, name, value, max, hits, duration, resistance, immunity }, its active, remain and at nil:
 --       id: its app.StatusConditionDef.StatusConditionEnum value (get_StatusConditionId); name: that value's member
 --         name (names_game.enum_name: "Faint", "FireSpread"...), nil when the enum has none;
 --       value: getEnduranceValue(), the buildup now (0 at rest; it decays about 6 a second);
@@ -25,6 +25,7 @@
 --         _ActionParamList), nil without one;
 --       hits: about how many more hits set it off, ceil((max - value) / the average of the last INCREMENTS rises),
 --         nil before its first rise, without a threshold and once value reaches it;
+--       duration: how long the status lasts once it is set off, as an active row's below;
 --       resistance, immunity: get_ResistanceRate() and get_ImmunityLevel(), what earlier triggers raised (0.2, 0.5,
 --         0.8 at levels 1, 2, 3); nil when unreadable.
 --     An active row is { id, name, active = true, remain, duration, at, resistance, immunity }, no value, max or hits
@@ -181,8 +182,9 @@ local function status_row(info, statuses, t, enabled)
     local rises = value and rises_of(statuses, id, value, row and row.immunity)
     if row == nil then return nil, true end
     local max, frames = params(info)
+    row.duration = frames and frames / 60
     if left then
-        row.active, row.remain, row.duration, row.at = true, left / 60, frames and frames / 60, t
+        row.active, row.remain, row.at = true, left / 60, t
     else
         row.value, row.max, row.hits = value, max, hits_left(max, value, rises)
     end

@@ -202,8 +202,9 @@ return {
     setting_help_player_numbers = "Numbers by your health and stamina bars: now / max, with the full max in brackets "
         .. "when it is cut.",
     setting_help_enemy_info = "Signs: one row under the boss's bar. Details: the enemy plate and the status buildup.",
-    setting_help_signs_weak = "What the boss is weakest to: at most two signs.",
-    setting_help_signs_resist = "What hardly works on the boss: at most two signs.",
+    setting_help_signs_weak = "The boss's weak part and how many times more a melee hit does there than on the body. "
+        .. "Green: the elements and weapons that work best on him.",
+    setting_help_signs_resist = "Red: the elements and weapons that work worst on the boss.",
     setting_help_signs_status = "The status in effect on the boss, or the one closest to setting off, once it is about "
         .. "a third of the way there.",
     setting_help_enemy_plate = "In a fight: what the enemies near you are weak to, what does not work on them and how "
@@ -304,10 +305,11 @@ return {
     buildup_left = "%s s left",
     buildup_resist = "resistance %s%%",
 
-    -- the row of signs under the boss bar (ui/boss_signs.lua): after the sign or the name of a damage type that the
-    -- boss's weak part takes better than its body; after one that is wasted on the boss
-    signs_spot = "on the weak spot",
-    signs_resisted = "resisted",
+    -- the row of signs under the boss bar (ui/boss_signs.lua): the boss's weak part, before how many times as much a
+    -- hit there does ("Head ×1.5"): a head, the open heart of a dragon, any other part
+    signs_place_head = "Head",
+    signs_place_heart = "Heart",
+    signs_place_spot = "Weak spot",
 
     -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua): the line of a thing with no
     -- number in the game, the legend of the marks (≈ not confirmed by other mods, ? a guess); after a % of a

@@ -216,6 +216,31 @@ test("a boss first and the boss's row apart", function()
     eq(plate.more, 0, "nothing left out")
 end)
 
+test("the boss's row has his weak parts one by one, rounded, all columns; the other rows have none", function()
+    local parts = {
+        { no = 2, part = "head", mult = { Slash = 1.100000024, Blow = 1, Shoot = 3, Fire = 0.25 } },
+        { no = 30, part = "other", mult = { Slash = 2 } },
+    }
+    local function table_of(id)
+        local t = tbl(id, { Slash = 0.75, Blow = 1 })
+        t.weak = parts
+        return t
+    end
+    local kinds = { kind(1, { table = table_of(1) }), kind(2, { table = table_of(2) }) }
+    local plate = PlateModel.new():build(1, kinds, nil, 2)
+    local weak = plate.boss.weak
+    eq(#weak, 2, "both"); eq(weak[1].part, "head", "a head"); eq(weak[2].part, "other", "another part")
+    eq(weak[1].mult.Slash, 1.1, "rounded"); eq(weak[1].mult.Blow, 1, "as the body: there all the same")
+    eq(weak[1].mult.Shoot, 3, "Shoot too"); eq(weak[1].mult.Fire, 0.25, "Fire"); eq(weak[1].mult.Ice, nil, "no Ice")
+    eq(plate.rows[1].weak, nil, "not for a row that is no boss's")
+    for _, odd in ipairs({ kind(2), kind(2, { table = tbl(2, { Slash = 1 }) }), kind(2, { table = tbl(2, {}) }),
+        kind(2, { table = { body = { Slash = 1 }, weak = { 5, {}, { mult = 3 }, { mult = { Slash = "x" } } } } }) }) do
+        for _, p in ipairs(PlateModel.new():build(1, { odd }, nil, 2).boss.weak) do
+            eq(next(p.mult), nil, "nothing readable, nothing given")
+        end
+    end
+end)
+
 test("no boss row without a boss", function()
     local plate = PlateModel.new():build(1, { kind(1), kind(2) }, nil, nil)
     eq(plate.boss, nil, "no boss"); eq(#plate.rows, 2, "two rows")

@@ -56,9 +56,10 @@ Settings.DEFAULTS = {
     damage_numbers = true,
     damage_numbers_style = "rise",
     damage_numbers_size = 1.0,
-    -- what a fight says of the enemies: "signs", one row under the game's boss bar (its weaknesses, what it resists,
-    -- the status next to set off, each with a switch); "full", the enemy plate (what the enemies near you are weak to
-    -- and resist) and the status buildup bars under the boss bar, each with a switch; "off", neither
+    -- what a fight says of the enemies: "signs", one row under the game's boss bar (its weak part and what works best
+    -- on it; what works worst; the status in effect or next to set off, each with a switch); "full", the enemy plate
+    -- (what the enemies near you are weak to and resist) and the status buildup bars under the boss bar, each with a
+    -- switch; "off", neither
     enemy_info = "signs",
     signs_weak = true,
     signs_resist = true,

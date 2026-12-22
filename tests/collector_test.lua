@@ -463,6 +463,82 @@ test("hits: a knock record per knocking attack and enemy kind, no sourceless one
     eq(#R.calls, 0, "nothing read from the game")
 end)
 
+-- A DamageInfo whose hit met the bone `name` (nil: none; false: one without a name).
+local function on_bone(name)
+    local joint = name ~= nil and R.object("via.Joint", {}, { get_Name = function() return name or nil end }) or nil
+    return R.object("app.HitController.DamageInfo", { ["<DamageJointA>k__BackingField"] = joint }, {})
+end
+
+test("weak_bone: a blow on a weak part or a head: once per kind, state, part and bone", function()
+    world()
+    local o = { prio = "Normal", states = {
+        { id = "Normal", parts = {
+            part{ no = 0, type = BODY, pys = { 1, 1, 1 }, mgc = same_mgc(1) },
+            part{ no = 1, type = HEAD, pys = { 1, 1, 1 }, mgc = same_mgc(1) },
+            part{ no = 2, type = OTHER, attr = WEAK, pys = { 2, 2, 2 }, mgc = same_mgc(2) },
+        } },
+        { id = "HeartExposure", parts = {
+            part{ no = 2, type = OTHER, attr = WEAK, pys = { 5, 5, 5 }, mgc = same_mgc(5) },
+        } },
+    } }
+    local c, actor = enemy(2580, control(o), { name = "Дракон" })
+    Collector.landed(c, actor, 2, on_bone("Spine_2"))
+    local list = records("weak_bone")
+    eq(#list, 1, "a weak part")
+    local r = list[1]
+    eq(r.name, "Дракон", "the name"); eq(r.base_id, "ch231000_00", "the base id"); eq(r.chara_id, 2580, "the CharaID")
+    eq(r.state, "Normal", "the state"); eq(r.no, 2, "the part"); eq(r.type, OTHER, "its type"); eq(r.weak, true, "weak")
+    eq(r.bone, "Spine_2", "the bone")
+    Collector.landed(c, actor, 2, on_bone("Spine_2"))
+    eq(#records("weak_bone"), 1, "the same again: none")
+    Collector.landed(c, actor, 2, on_bone("Chest"))
+    Collector.landed(c, actor, 1, on_bone("Head_0"))
+    o.prio = "HeartExposure"
+    Collector.landed(c, actor, 2, on_bone("Spine_2"))
+    list = records("weak_bone")
+    eq(#list, 4, "another bone, another part, another state")
+    eq(list[3].type, HEAD, "a head"); eq(list[3].weak, false, "without the flag")
+    eq(list[4].state, "HeartExposure", "the other state")
+    -- a part that is neither
+    o.prio = "Normal"
+    Collector.landed(c, actor, 0, on_bone("Hips"))
+    eq(#records("weak_bone"), 4, "the body: none")
+end)
+
+test("weak_bone: a part is read once; for one that is no weak spot not even the bone", function()
+    world()
+    local c, actor = enemy(2270, control{ prio = "Normal", states = wight_states() })
+    Collector.landed(c, actor, 1, on_bone("Head_0"))
+    Collector.landed(c, actor, 0, on_bone("Hips"))
+    eq(#R.calls_of(ACTIVE), 2, "each part read"); eq(#R.calls_of("get_Name"), 1, "the head's bone alone")
+    for _ = 1, 5 do
+        Collector.landed(c, actor, 1, on_bone("Head_0"))
+        Collector.landed(c, actor, 0, on_bone("Hips"))
+    end
+    eq(#R.calls_of(ACTIVE), 2, "not again"); eq(#records("weak_bone"), 1, "one record")
+    Collector.reset()
+    Collector.landed(c, actor, 1, on_bone("Head_0"))
+    eq(#records("weak_bone"), 2, "after a reset anew")
+end)
+
+test("weak_bone: what the game does not give is left out; a name that is no UTF-8 is still one line of JSON", function()
+    world()
+    local c, actor = enemy(2270, control{ prio = "Normal", states = wight_states() })
+    Collector.landed(c, actor, 1, on_bone(nil))
+    Collector.landed(c, actor, 1, on_bone(false))
+    local list = records("weak_bone")
+    eq(#list, 1, "no bone and one without a name: once"); eq(list[1].bone, nil, "left out")
+    Collector.landed(c, actor, 1, on_bone("\x8b\xff\n"))
+    eq(#records("weak_bone"), 2, "decodes"); eq(utf8.len(W.lines[2]) ~= nil, true, "a line of UTF-8")
+    -- no such part, no state, no character, no DamageInfo, no Actor
+    Collector.landed(c, actor, 77, on_bone("Head_0"))
+    Collector.landed(c, actor, nil, on_bone("Head_0"))
+    Collector.landed(nil, actor, 1, on_bone("Head_0"))
+    Collector.landed(c, nil, 1, on_bone("Head_0"))
+    Collector.landed(c, actor, 1, nil)
+    eq(#records("weak_bone"), 2, "nothing written")
+end)
+
 -- The entry file calls the collector under a guard that catches what it raises; a record is noted as written only
 -- once it was written.
 test("an enemy record whose reading raised is read again at the kind's next look, then written once", function()

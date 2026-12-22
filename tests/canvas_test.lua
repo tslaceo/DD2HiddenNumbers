@@ -166,7 +166,8 @@ test("a text: its font size, its place for the same digits' middle, room around 
     eq(#host.log, 1, "one"); eq(host.log[1][2], "Raster", "the glyphs' size, by that height")
 end)
 
-test("a text's glyphs are made at its size at 1080 over the scene, at twice that on leather, as the game's", function()
+test("a text's glyphs are made at twice its size at 1080, as those of the game's menus and control hints",
+    function()
     world()
     local px, rest, style = 0, nil, "scene"
     local function draw(dl) dl:text(100, 50, WHITE, "12", px / K, style, 1, rest and rest / K) end
@@ -175,22 +176,27 @@ test("a text's glyphs are made at its size at 1080 over the scene, at twice that
         frame(draw, h)
         return seen("Text")[1].p.Raster[1]
     end
-    -- the pawns' speech: 28 at 1080, made at 28
-    eq(raster(28, 1080), 28, "1080"); eq(raster(28 * 4 / 3, 1440), 28, "1440"); eq(raster(56, 2160), 28, "2160")
+    -- a text of 28 at 1080, made at 56
+    eq(raster(28, 1080), 56, "1080"); eq(raster(28 * 4 / 3, 1440), 56, "1440"); eq(raster(56, 2160), 56, "2160")
     frame(draw, 2160)
     eq(#host.log, 0, "not written again")
-    eq(raster(57, 2160), 28, "a little larger: the same")
+    eq(raster(57, 2160), 56, "a little larger: the same")
     for _, w in ipairs(host.log) do eq(w[2] ~= "Raster", true, "not written again for that") end
     -- the menus' texts: 18 at 1080, made at 36
     eq(raster(18, 1080, "menu"), 36, "leather, 1080"); eq(raster(24, 1440, "menu"), 36, "leather, 1440")
-    near(raster(80, 1440), 60, 1, "a large one"); eq(raster(2, 1440), 8, "never below 8")
-    -- over the scene the nearest even size, or the letters of a row and its smaller numbers were not equally soft
-    for s, want in pairs({ scene = { 1, off = 1 }, menu = { 2, off = 2 } }) do
+    eq(raster(80, 1440), 120, "a large one"); eq(raster(2, 1440), 8, "never below 8")
+    -- no display draws a glyph larger than it was made: up to 2160 lines the game only ever makes it smaller
+    for size = 8, 60, 0.25 do
+        eq(raster(size * 4 / 3, 1440) >= size * 4 / 3 - 2, true, "1440, " .. size)
+        eq(raster(size * 2, 2160) >= size * 2 - 2, true, "2160, " .. size)
+    end
+    -- few different ones, over the scene and on leather
+    for _, s in ipairs({ "scene", "menu" }) do
         local sizes, n = {}, 0
         for size = 12, 60, 0.25 do
             local r = raster(size, 1440, s)
             eq(math.type(r), "integer", "a whole number")
-            near(r, want[1] * 0.75 * size, want.off, s .. ": its size at 1080 times " .. want[1])
+            near(r, 2 * 0.75 * size, 2, s .. ": twice its size at 1080")
             if not sizes[r] then sizes[r], n = true, n + 1 end
         end
         eq(n <= 21, true, s .. ": few different ones: " .. n)
@@ -205,24 +211,24 @@ test("a text's glyphs are made at its size at 1080 over the scene, at twice that
     -- a size that is animated keeps the one of the size it comes to rest at
     rest = 28 * 4 / 3
     raster(50, 1440)
-    for _, size in ipairs({ 48, 42, 39, 37.5 }) do eq(raster(size, 1440), 28, "on the way at " .. size) end
+    for _, size in ipairs({ 48, 42, 39, 37.5 }) do eq(raster(size, 1440), 56, "on the way at " .. size) end
 end)
 
 test("a text is as wide as its glyphs come out at the size they are made at: over the scene, on leather, at rest",
     function()
     world()
-    local STRETCH = { [18] = 1.02, [28] = 1.01, [36] = 1.005 }
+    local STRETCH = { [36] = 1.02, [56] = 1.01 }
     canvas = Canvas.new({ px = function() return px end, epoch = function() return epoch end,
         width = function(s) return (utf8.len(s) or #s) * 0.5 end,
         stretch = function(raster) return STRETCH[raster] or error("no such size: " .. raster) end })
     canvas:begin(1440)
     local size = 24 / K
     near(canvas:text_width("12", size, "scene"), 24 * 1.02, 1e-9, "over the scene")
-    near(canvas:text_width("12", size, "menu"), 24 * 1.005, 1e-9, "on leather")
-    near(canvas:text_width("12", size), 24 * 1.005, 1e-9, "on leather unless told, as it is drawn")
+    near(canvas:text_width("12", size, "menu"), 24 * 1.02, 1e-9, "on leather")
+    near(canvas:text_width("12", size), 24 * 1.02, 1e-9, "on leather unless told, as it is drawn")
     near(canvas:text_width("12", 40 / K, "scene", 28 * 4 / 3 / K), 40 * 1.01, 1e-9, "one that comes to rest at 28")
     near(canvas:number_width("1 2", size, "scene"), 36 * 1.02, 1e-9, "a number")
-    near(canvas:number_width("1 2", size), 36 * 1.005, 1e-9, "a number on leather")
+    near(canvas:number_width("1 2", size), 36 * 1.02, 1e-9, "a number on leather")
     near(canvas:number_width("<1", size, "scene"), 24 * 1.02, 1e-9, "one that is drawn as a text")
 end)
 
@@ -476,7 +482,7 @@ test("the order of the calls is the order of drawing, the background list under 
     eq(table.concat(got, " "), "b 3 1 a 2 Panel", "order")
 end)
 
-test("the priorities rise with the calls through any changes, within 16 bits, and one more piece moves few", function()
+test("the priorities rise with the calls through any changes, and one more piece moves few", function()
     world()
     math.randomseed(7)
     local function draw(ids)
@@ -510,7 +516,7 @@ test("the priorities rise with the calls through any changes, within 16 bits, an
             eq(el.p.Position[1], ids[i], "the " .. i .. "th in order")
             eq(i == 1 or el.p.Priority[1] > list[i - 1].p.Priority[1], true, "no two alike")
         end
-        eq(list[#list].p.Priority[1] <= 65535, true, "16 bits")
+        eq(list[#list].p.Priority[1] <= 8191, true, "as many as the game tells apart")
     end
     -- a rectangle added in front of a hundred of the same kind
     world()
@@ -528,6 +534,125 @@ test("the priorities rise with the calls through any changes, within 16 bits, an
         if w[2] == "Priority" then moved = moved + 1 end
     end
     eq(moved <= 2, true, "priorities written: " .. moved)
+end)
+
+-- The game lays our elements over each other by their priority modulo 8192: all of them have to be below that, those of
+-- the background list (the first n_back) below those of the window list.
+local function check_order(what, n_back)
+    local list, last = seen(), -1
+    for i, el in ipairs(list) do
+        local n = el.p.Priority[1]
+        local lo, hi = 0, 4095
+        if i > n_back then lo, hi = 4096, 8191 end
+        if math.type(n) ~= "integer" or n < lo or n > hi then
+            error(string.format("%s: the %dth of %d, %d back, has the priority %s", what, i, #list, n_back, n), 2)
+        end
+        if n <= last then error(what .. ": two alike or falling at " .. i, 2) end
+        last = n
+    end
+    return list, last
+end
+
+-- A stage of two lists of pieces (rectangles, texts and crests mixed; each knows its own x): piece() makes one, show
+-- draws them all, looks at the order of what is seen and gives the priorities written in the last call.
+local function stage()
+    local st, next_id = { back = {}, window = {} }, 0
+    local function draw_list(list, pieces)
+        for _, p in ipairs(pieces) do
+            if p.kind == 1 then
+                list:add_rect_filled({ p.id, 0 }, { p.id + 5, 5 }, WHITE)
+            elseif p.kind == 2 then
+                list:text(p.id, 0, WHITE, "t", 20, "scene")
+            else
+                list:crest(1, p.id, 0, 20)
+            end
+        end
+    end
+    local function draw(dl, back)
+        draw_list(back, st.back)
+        draw_list(dl, st.window)
+    end
+    function st.piece()
+        next_id = next_id + 1
+        return { id = next_id, kind = math.random(3) }
+    end
+    function st.show(what)
+        while not frame(draw) do end
+        local n = #st.back
+        local list = check_order(what, n)
+        eq(#list, n + #st.window, what .. ": all of them")
+        for i, el in ipairs(list) do
+            local p = i <= n and st.back[i] or st.window[i - n]
+            if el.p.Position[1] ~= p.id then error(what .. ": another one is the " .. i .. "th") end
+        end
+    end
+    return st
+end
+
+test("the priorities are below 8192, the back list's below the window's: long lists, many pieces put in between",
+    function()
+    math.randomseed(11)
+    -- as many as the host makes at most (1500): in both lists, nearly all in the one, nearly all in the other
+    for _, n in ipairs({ { 750, 750 }, { 20, 1480 }, { 1480, 20 } }) do
+        world()
+        host.limit = 5000      -- the kinds change by chance, and what is left over of one is kept
+        local st = stage()
+        for i = 1, n[1] do st.back[i] = st.piece() end
+        for i = 1, n[2] do st.window[i] = st.piece() end
+        local what = n[1] .. " and " .. n[2]
+        st.show(what)
+        -- pieces put in at one place again and again, at the front and all over; as many taken away
+        for round = 1, 150 do
+            for _, name in ipairs({ "back", "window" }) do
+                local pieces, before = st[name], #st[name]
+                for _ = 1, 5 do table.insert(pieces, math.min(500, #pieces // 2) + 1, st.piece()) end
+                table.insert(pieces, 1, st.piece())
+                for _ = 1, 3 do table.insert(pieces, math.random(#pieces + 1), st.piece()) end
+                while #pieces > before do table.remove(pieces, math.random(#pieces)) end
+            end
+            st.show(what .. ", round " .. round)
+        end
+    end
+end)
+
+test("the priorities are below 8192 when a list has gone through all of its own and starts anew", function()
+    world()
+    local n, front = 600, false
+    local function draw_list(list)
+        if front then list:text(0, 0, WHITE, "t", 20, "scene") end
+        for i = 1, n do list:add_rect_filled({ i, 0 }, { i + 5, 5 }, WHITE) end
+        if not front then list:text(0, 0, WHITE, "t", 20, "scene") end
+    end
+    -- the text now before all the others, now after them: each time they climb over it
+    local highest, anew = 0, 0
+    for round = 1, 24 do
+        while not frame(function(dl, back)
+            draw_list(back)
+            draw_list(dl)
+        end) do end
+        local list, last = check_order("round " .. round, n + 1)
+        eq(#list, 2 * (n + 1), "all of them")
+        eq(list[front and 1 or n + 1].kind, "Text", "the text in its place")
+        if last < highest then anew = anew + 1 end
+        highest, front = last, not front
+    end
+    eq(anew > 0, true, "it did start anew")
+end)
+
+test("more pieces than a list has priorities for: the last ones are left out, and the host is told", function()
+    world()
+    host.limit = 100000
+    local function draw(dl, back)
+        for i = 1, 4200 do back:add_rect_filled({ i, 0 }, { i + 5, 5 }, WHITE) end
+        for i = 1, 30 do dl:add_rect_filled({ 10000 + i, 0 }, { 10005 + i, 5 }, WHITE) end
+    end
+    while not frame(draw) do end
+    local list = seen()
+    local n = #list - 30
+    check_order("too many", n)
+    eq(n >= 1500 and n <= 4096, true, "no fewer than the host makes in all: " .. n)
+    for i = 1, n do eq(list[i].p.Position[1], i, "the first ones") end
+    eq(list[#list].p.Position[1], 10030, "the window's are all there"); eq(host.was_full, true, "told")
 end)
 
 test("what is left over is hidden, not destroyed, and comes back", function()
@@ -613,7 +738,7 @@ test("what one list leaves over serves the other, and neither moves the other's 
         for i, el in ipairs(list) do
             eq(el.p.Position[1], i <= n_back and i or 100 + i - n_back, "the " .. i .. "th in order")
             eq(i == 1 or el.p.Priority[1] > list[i - 1].p.Priority[1], true, "no two alike")
-            eq(el.p.Priority[1] < 32000, i <= n_back, "in its layer")
+            eq(el.p.Priority[1] < 4096, i <= n_back, "in its layer")
         end
     end
     frame(draw(30, 0)); check(30, 0)

@@ -1,10 +1,11 @@
--- An enemy kind's part table in use, for the enemy plate: the multiplier per damage type of its main body and of its
--- head and weak-spot parts, in the state the enemy is in now. The
+-- An enemy kind's part table in use, for the enemy plate and the signs at the boss: the multiplier per damage type of
+-- its main body and of its head and weak-spot parts, in the state the enemy is in now. The
 -- kind is the CharaID (Actor.chara_id), never the game object's name. Read-only, every game access under Safe.
 --
 --   EnemyTable.read(character, chara_id, t) -> Table | nil
 --     Table = { chara_id: integer, state: string | nil, body: { [jt] = number },
---               parts: { { kind: "weak" | "head", mult: { [jt] = number } } } }
+--               parts: { { kind: "weak" | "head", mult: { [jt] = number } } },
+--               weak: { { no: integer, part: "head" | "body" | "other" | nil, mult: { [jt] = number } } } }
 --     t: seconds. The game is read when the kind's last read, good or not, is READ_EVERY old (or later than t: a clock
 --     that went back); in between, and when the read fails, the last good Table of the kind is given, nil when there
 --     is none. Without a CharaID, nil and nothing is read; without a character or a time, the last good Table and
@@ -26,6 +27,8 @@
 --     parts: one entry per kind, "weak" then "head", each the largest value per type of its parts. "weak" is a part
 --     with the WeakRegion flag (_Attr bit 256) whatever its type, "head" a Head part without it; a Body or Other part
 --     with the flag is also a body candidate, Other parts without it are left out.
+--     weak: the parts with the WeakRegion flag one by one, in the table's order, each with its RegionNo, its type and
+--     its own values (a kind may have several that differ: the Cyclops's head and its three others).
 --     A read counts when at least one part gives a number. Plain numbers and strings only.
 --   EnemyTable.cached(chara_id) -> Table | nil   the last good Table of the kind, reading nothing
 --   EnemyTable.peek(character, chara_id) -> Table | nil
@@ -53,6 +56,7 @@ local MAGIC = { [0] = "Magic", "Fire", "Ice", "Thunder", "Light" }      -- Eleme
 local HEAD, BODY, OTHER = 0, 1, 2   -- app.IntermediateRegionParam.RegionTypeEnum
 local WEAK_REGION = 256   -- IntermediateRegionParam.AttributeFlags.WeakRegion_SE_Effect_Ability
 local KINDS = { "weak", "head" }
+local PART = { [HEAD] = "head", [BODY] = "body", [OTHER] = "other" }
 
 local tables = {}    -- chara_id -> the last good Table
 local read_at = {}   -- chara_id -> t of the last read, good or not
@@ -183,7 +187,7 @@ local function read(character, id)
     if type(state) ~= "string" or state == "" then return nil end
     local numbers = region_numbers(rsc, state)
     if numbers == nil then return nil end
-    local body, rank, by_kind, found = nil, nil, {}, false
+    local body, rank, by_kind, weak, found = nil, nil, {}, {}, false
     for _, no in ipairs(numbers) do
         local p = read_part(rsc, no)
         if p ~= nil then
@@ -192,6 +196,7 @@ local function read(character, id)
             if r ~= nil and (body == nil or r < rank or (r == rank and p.no < body.no)) then body, rank = p, r end
             if p.weak then
                 merge(by_kind, "weak", p.mult)
+                weak[#weak + 1] = { no = p.no, part = PART[p.type], mult = p.mult }
             elseif p.type == HEAD then
                 merge(by_kind, "head", p.mult)
             end
@@ -202,7 +207,7 @@ local function read(character, id)
     for _, kind in ipairs(KINDS) do
         if by_kind[kind] then parts[#parts + 1] = { kind = kind, mult = by_kind[kind] } end
     end
-    return { chara_id = id, state = state, body = body and body.mult or {}, parts = parts }
+    return { chara_id = id, state = state, body = body and body.mult or {}, parts = parts, weak = weak }
 end
 
 function EnemyTable.read(character, chara_id, t)

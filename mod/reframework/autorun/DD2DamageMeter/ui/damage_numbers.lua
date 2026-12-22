@@ -50,15 +50,15 @@ local PLATE_GAP = 2                               -- px between a moved plate an
 local FADE = 0.4                                  -- s: the end of a life, fading out (the rise's last 40 %)
 local CRIT, DOT = 1.4, 0.8                        -- size factors
 local POP, POP_S = 1.35, 0.25
-local DIAMOND_R, DIAMOND_GAP = 0.28, 0.22         -- × the font size: half the diamond's height, its gap to the number
+local DIAMOND_GAP = 0.22                          -- × the font size: from the diamond to the number
 local GOLD_RGB = 0xE6B84C
 local BORDER, CRIT_BORDER = 1, 2                  -- px
 local SHOWN = 0.5                                 -- the least amount i18n.num does not show as 0
 -- When the game draws: how bright a party member's colour is made (its largest channel), and how far it goes from there
--- towards white; the diamond against the game's larger digits; × the size asked, the line's top under the text's, its
+-- towards white; the diamond's gap to the number; × the size asked, the line's top under the text's, its
 -- height, and how far it reaches past the text at both ends.
 local BRIGHT, LIFT = 0.94, 0.16
-local NATIVE_DIAMOND_R, NATIVE_DIAMOND_GAP = 0.336, 0.165
+local NATIVE_DIAMOND_GAP = 0.165
 local LINE_TOP, LINE_H, LINE_OUT = 0.951, 0.158, 0.19
 -- Where a plate goes when it would overlap: up one plate height, down, left, right, the diagonals, two up, two down.
 local SPOTS = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 0, -2 },
@@ -171,24 +171,11 @@ local function text_of(n, mark)
     return n.text
 end
 
-local P, Q, R, S = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } -- positions handed to the draw list (the binding copies)
+local P, Q = { 0, 0 }, { 0, 0 } -- positions handed to the draw list (the binding copies)
 
 local function rect(dl, x0, y0, x1, y1, color)
     P[1], P[2], Q[1], Q[2] = x0, y0, x1, y1
     dl:add_rect_filled(P, Q, color)
-end
-
--- A diamond centred at (cx, cy), r from its centre to each corner; a square when imgui's quads are missing. When the
--- game draws, an error goes to the caller: the native look is given up for it.
-local function diamond(dl, cx, cy, r, color)
-    if not missing.add_quad_filled then
-        P[1], P[2], Q[1], Q[2], R[1], R[2], S[1], S[2] = cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy
-        if Gfx.native() then return dl:add_quad_filled(P, Q, R, S, color) end
-        if pcall(dl.add_quad_filled, dl, P, Q, R, S, color) then return end
-        missing.add_quad_filled = true
-    end
-    local h = r * 0.75
-    rect(dl, cx - h, cy - h, cx + h, cy + h, color)
 end
 
 local function size_factor(n)
@@ -201,8 +188,8 @@ end
 local function diamond_room(n, px)
     local native = Gfx.native()
     if not n.weak and not (native and n.crit) then return 0, 0 end
-    if native then return NATIVE_DIAMOND_R * px, (2 * NATIVE_DIAMOND_R + NATIVE_DIAMOND_GAP) * px end
-    return DIAMOND_R * px, 2 * (DIAMOND_R * px) + DIAMOND_GAP * px
+    local r = SceneText.diamond_r(px)
+    return r, 2 * r + (native and NATIVE_DIAMOND_GAP or DIAMOND_GAP) * px
 end
 
 local function push(px, started)
@@ -230,8 +217,8 @@ local function draw_rise(dl, n, x, y, t, unit, started)
     local color = color_of(n)
     if n.weak then
         local edge = math.max(1, round(px / RISE_FONT))
-        diamond(dl, left + r, top + h / 2, r + edge, SceneText.faded(SceneText.COLORS.outline, alpha))
-        diamond(dl, left + r, top + h / 2, r, SceneText.faded(color, alpha))
+        Kit.diamond(missing, dl, left + r, top + h / 2, r + edge, SceneText.faded(SceneText.COLORS.outline, alpha))
+        Kit.diamond(missing, dl, left + r, top + h / 2, r, SceneText.faded(color, alpha))
     end
     SceneText.draw(dl, left + round(lead), top, text, color, px, alpha)
     pop(started)
@@ -269,7 +256,8 @@ local function draw_native(dl, n, x, y, t, unit, started, by_line)
     x0, y0 = round(x0 + (bw - w) / 2), round(y0 + (bh - px) / 2)
     local ink, white = DamageNumbersUI.ink(n), SceneText.HUD.text
     if r > 0 then
-        diamond(dl, x0 + r, y0 + SceneText.MIDDLE * px, r, SceneText.faded(n.crit and GOLD or white, alpha))
+        local color = SceneText.faded(n.crit and GOLD or white, alpha)
+        Kit.diamond(missing, dl, x0 + r, y0 + SceneText.MIDDLE * px, r, color)
     end
     if by_line then
         local out, top = LINE_OUT * px, round(y0 + LINE_TOP * px)
@@ -310,7 +298,7 @@ local function draw_plate(dl, n, x, y, t, unit, started)
         border(dl, x0, y0, x1, y1, BORDER, SceneText.faded(C.shadow, 0.9 * alpha))
     end
     local ink = SceneText.faded(C.text, alpha)
-    if n.weak then diamond(dl, tx + r, y0 + ph / 2, r, ink) end
+    if n.weak then Kit.diamond(missing, dl, tx + r, y0 + ph / 2, r, ink) end
     tx = tx + round(lead)
     P[1], P[2] = tx + 1, ty + 1
     dl:add_text(P, SceneText.faded(C.shadow, 0.8 * alpha), text)

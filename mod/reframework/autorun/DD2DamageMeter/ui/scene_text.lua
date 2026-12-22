@@ -25,6 +25,8 @@
 --     its pawns' speech, then two steps dimmer; the beige of its labels, and that beige faint, for a table's headings
 --   SceneText.NUMBERS_OPACITY   how opaque the numbers by the bars are when the game draws: 1; its hints have 0.6
 --   SceneText.MIDDLE   where the middle of the digits is in a native text, × the size asked, from the y asked
+--   SceneText.diamond_r(px) -> px   half the height of the small diamond that stands for a weak part beside a text of
+--     the font size px (Kit.diamond draws it): larger when the game draws, as its digits are
 --   SceneText.reset()   forgets the sizes measured
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local imgui = Gfx.imgui
@@ -42,6 +44,7 @@ SceneText.HUD = { text = 0xFFF3FBFF, dim = 0xB3F0FBFF, faint = 0x99F0FBFF, label
 SceneText.NUMBERS_OPACITY = 1
 SceneText.MIDDLE = 0.485
 local STYLE = "scene"      -- of a native text unless it is given
+local DIAMOND_R, NATIVE_DIAMOND_R = 0.28, 0.336 -- × the font size
 local FONT_K = 1.2         -- the native lists' (ui/gfx.lua): a text asked at px has the game's font at px × this
 
 -- The outline's eight directions.
@@ -91,6 +94,10 @@ function SceneText.size(text, px, style, rest)
         n_sizes = n_sizes + 1
     end
     return s[1], s[2]
+end
+
+function SceneText.diamond_r(px)
+    return (Gfx.native() and NATIVE_DIAMOND_R or DIAMOND_R) * px
 end
 
 local P = { 0, 0 } -- positions handed to the draw list: filled anew for each call (the binding copies them)

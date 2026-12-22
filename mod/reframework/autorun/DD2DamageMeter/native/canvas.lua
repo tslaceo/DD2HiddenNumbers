@@ -21,7 +21,8 @@
 --   canvas:has_frame()     whether there is one
 --   canvas:apply(host) -> whole     shows it. At most MAKE_A_TICK elements are made a call: a frame that needs more is
 --                          completed by the next calls (whole: false until then). A frame shown whole costs nothing.
---                          What the host has no room for is left out, and the host is told (host:full)
+--                          What the host has no room for, or a list no priorities (MOST), is left out, and the host
+--                          is told (host:full)
 --   canvas:clear()         no frame is there to be shown any more (another renderer draws)
 --   canvas:forget()        the elements are gone: the next apply makes them anew
 --
@@ -61,9 +62,14 @@ Canvas.__index = Canvas
 local MAKE_A_TICK = 60
 local DISPLAY_H = 1080         -- the height the skin's sizes are for, and the display's until it is known
 local LAYERS = { "back", "window" }
-local FIRST = { back = 0, window = 32000 }  -- priorities (16 bits): the background list's are all below the window's
-local LAST = { back = 31999, window = 65000 }
-local ORDER_GAP = 8            -- between two neighbours, so that one more in between seldom moves the rest
+-- The priorities. The game orders the elements of our screen by them modulo 8192: one above 8191 would lie under what
+-- was drawn before it (a text under the window it is in). So both lists are below that, all of the background list's
+-- under the window's.
+local FIRST = { back = 0, window = 4096 }
+local LAST = { back = 4095, window = 8191 }
+local ORDER_GAP = 2            -- between two neighbours, so that one more in between seldom moves the rest
+-- The most elements a list shows: so many have priorities of their own at that gap. More than the host makes in all.
+local MOST = 4095 // ORDER_GAP
 local MAX_NUMBERS = 1500       -- number texts kept (Canvas:padded)
 local REGION_STEP = 64         -- a text's box grows in these steps, so that a new number seldom changes it
 
@@ -853,6 +859,10 @@ local function show_layer(self, host, layer)
     local pools, buf, list = self.pools[layer], self.shown[layer], self.line_up
     local shown = 0
     for i = 1, buf.n do
+        if shown == MOST then
+            host:full()
+            break
+        end
         local c = buf[i]
         local pool = pools[c.kind]
         local kind, n = KINDS[c.kind], pool.used + 1

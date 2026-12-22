@@ -17,7 +17,8 @@
 --       enabled = EnemyData.enabled (game/enemies.lua); the rows keep this order, so the caller keeps it stable
 --     weapon = Weapon.read's answer (game/weapon.lua) | nil;  boss_id = the boss bar's chara_id | nil
 --   Plate = { boss = Row | nil, rows = { Row }, more = integer, you = You | nil }
---     boss: the row of the first kind of chara_id boss_id, kept out of rows; rows: the other kinds' rows, merged
+--     boss: the row of the first kind of chara_id boss_id, kept out of rows, with his weak parts (Row.weak, for the
+--     signs at him, signs_model.lua); rows: the other kinds' rows, merged
 --     (see below), then at most ROWS, or BOSS_ROWS while there is a boss_id (the plate sits left of the boss bar);
 --     more: the rows left out
 --     The rows of kinds with the same name and state that show the same (known, types, parts, body, part_rows,
@@ -25,7 +26,8 @@
 --     one's place and with its chara_id, the counts summed (a count that is not a number counts 1); any number shown
 --     differently, or another state, keeps them apart. The boss's row never merges.
 --   Row = { chara_id, name, count, state, known, types = { { jt, mult } }, parts = { { kind, jt, mult } },
---           body = { [jt] = mult } | nil, part_rows = { { kind, mult = { [jt] = mult } } }, immune = { name } }
+--           body = { [jt] = mult } | nil, part_rows = { { kind, mult = { [jt] = mult } } }, immune = { name },
+--           weak = { { part, mult = { [jt] = mult } } } | nil }
 --     state: the kind's Table.state in use when it is a string other than "Normal" ("Angry", "Injured"...), else nil
 --       (the plate names it after the kind's name; its table's values change with it)
 --     known: true when the kind's table has a body (not an empty one), else false; body is nil without one
@@ -40,6 +42,8 @@
 --       types whose value differs from the body's once rounded (a type absent is "as the body"), never Shoot
 --     A kind with no table, or a table with no body (no Body part), has no types, no parts, no body and no part
 --     rows.
+--     weak (the boss's row alone): his table's weak parts one by one (Table.weak), in its order: part "head", "body"
+--       or "other", and the part's value of each of the 8 columns; empty without a known body
 --     immune: the names of the Journal.STATUSES entries (lang key status_<name>) whose bit is not set in enabled, in
 --       that order; none when enabled is nil
 --   You = { source = "hits" | "weapon", types = { { jt, by_kind = { [chara_id] = mult }, enchant = true | nil } } }
@@ -238,6 +242,21 @@ local function row_of(k)
     return row
 end
 
+-- The kind's weak parts, each with its own values.
+local function weak_parts(k)
+    local out, weak = {}, body_of(k) and k.table.weak
+    for _, p in ipairs(type(weak) == "table" and weak or {}) do
+        if type(p) == "table" then
+            local mult, from = {}, type(p.mult) == "table" and p.mult or {}
+            for _, jt in ipairs(COLUMNS) do
+                if finite(from[jt]) then mult[jt] = Ledger.round_mult(from[jt]) end
+            end
+            out[#out + 1] = { part = p.part, mult = mult }
+        end
+    end
+    return out
+end
+
 -- The "you" line's types from the recent hits: { { jt } }, nil with none.
 local function hit_types(hits)
     local sums = {}
@@ -364,6 +383,7 @@ function PlateModel:build(t, kinds, weapon, boss_id)
     for _, k in ipairs(valid) do
         local row = row_of(k)
         if boss_id ~= nil and plate.boss == nil and k.chara_id == boss_id then
+            row.weak = weak_parts(k)
             plate.boss = row
         else
             local into = nil

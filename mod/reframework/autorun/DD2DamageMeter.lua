@@ -69,9 +69,10 @@
 -- 5 MB. With it on, and never while the game is paused in a menu, the debug collector (game/collector.lua) also writes
 -- what the mod meets in the game to reframework/data/DD2DamageMeter/collect.jsonl: each enemy kind's table in each
 -- state, the first time the plate (a kind in sight, met after the plate's frame) or a hit on a living one meets it; the
--- player's weapons and enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on enemies and
--- the knock hits, from the hit sink (game/hits.lua reads their fields only then); a party member's new character
--- object (game/actors.lua); and the hidden-stats evidence: a snapshot of the player's numbers and equipment
+-- player's weapons and enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on enemies,
+-- the knock hits and the bones a party member's blows on a weak part or a head land on, from the hit sink
+-- (game/hits.lua reads their fields only then); a party member's new character object (game/actors.lua); and the
+-- hidden-stats evidence: a snapshot of the player's numbers and equipment
 -- (game/stat_check.lua) every 2 s and 1 s after a pause's end, a record each time his augments or gear changed
 -- together with his numbers (a new world, or what changed while `debug` was off, is no change). The file is appended
 -- to, kept across game sessions, and stops at 200 MB with one debug.log line; debug.log also gets its size at the
@@ -125,12 +126,12 @@
 -- "signs", the row of signs under the boss bar; "full", the enemy plate and the status buildup bars; "off", none of
 -- the three. What is not shown is neither read nor built, and what it held is forgotten when the setting changes.
 -- The signs (ui/boss_signs.lua, their model signs_model.lua; the settings `signs_weak`, `signs_resist`,
--- `signs_status`, sized by `enemy_plate_size`): what the boss of the boss bar is weakest to and what is wasted on it,
--- from its row of the plate's model, built as for the plate but for him alone, and the one status in effect on him or
--- nearest to setting off, read as for the buildup bars. Drawn while that bar is drawn and EnemyPlate.HOLD s after, in
--- the plate's place in the order, none while the journal is open. The model is not built with both `signs_weak` and
--- `signs_resist` off, the statuses not read with `signs_status` off. With `debug` on it is built for all the kinds
--- the plate would list, so that the debug collector meets them.
+-- `signs_status`, sized by `enemy_plate_size`): the weak part of the boss of the boss bar, what works best and worst
+-- on him, from its row of the plate's model, built as for the plate but for him alone, and the one status in effect on
+-- him or nearest to setting off, read as for the buildup bars. Drawn while that bar is drawn and EnemyPlate.HOLD s
+-- after, in the plate's place in the order, none while the journal is open. The model is not built with both
+-- `signs_weak` and `signs_resist` off, the statuses not read with `signs_status` off. With `debug` on it is built for
+-- all the kinds the plate would list, so that the debug collector meets them.
 -- The enemy plate (ui/enemy_plate.lua, its model plate_model.lua; the settings `enemy_plate` and `enemy_plate_size`):
 -- what the enemy kinds near the player are weak to and shrug off, and what his own attack gets. Its kinds are the boss
 -- bar's boss (still the boss EnemyPlate.HOLD s after its bar went, as the plate's place holds), the enemies under the
@@ -671,10 +672,13 @@ local hit_sink = {
     points = function()
         return settings.values.damage_numbers == true and not S.journal.open and not S.paused and S.fight ~= nil
     end,
-    -- the debug collector's reads of a hit on an enemy, and the enemy it meets
+    -- the debug collector's reads of a hit on an enemy, the enemy it meets and the part a party member's blow lands on
     debug = collecting,
     met = function(character, actor, t)
         if collecting() then DebugLog.collector_meet(character, actor, t) end
+    end,
+    landed = function(character, actor, no, di)
+        if collecting() then guard("collector", Collector.landed, character, actor, no, di) end
     end,
     hit = function(h)
         if collecting() then guard("collector", Collector.hit, h) end

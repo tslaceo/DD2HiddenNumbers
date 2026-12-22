@@ -133,8 +133,8 @@ local HEADS = { { x = 700, y = 420, hp = 12340, full = 18000 }, { x = 1200, y = 
 local HUD = { hp = { x = 570, y = 1010, width = 780, height = 7 },
     sp = { x = 570, y = 1026.6, width = 780, height = 6 } }
 local VITALS = { hp = 3030.84, hp_max = 3030.84, hp_full = 3100, sp = 1202, sp_max = 1300, sp_full = 1300 }
-local SIGNS = { weak = { { jt = "Slash", mult = 2, spot = true }, { jt = "Fire", mult = 1.5 } },
-    resist = { { jt = "Ice", mult = 0.4 } }, status = { id = 3, name = "Faint", share = 0.82 } }
+local SIGNS = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = { "Thunder" },
+    status = { id = 3, name = "Faint", share = 0.82 } }
 
 local function scene_cases()
     return {
@@ -376,7 +376,7 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
                 local left, right = EnemyBars.boss_left(BOSS, d[1], d[2]), EnemyBars.boss_anchor(BOSS, d[1], d[2])
                 for _, name in ipairs(LONG) do
                     local where = string.format("%s %s %s %dx%d", name, look, lang, d[1], d[2])
-                    local signs = { weak = SIGNS.weak, resist = SIGNS.resist,
+                    local signs = { place = SIGNS.place, weak = SIGNS.weak, resist = SIGNS.resist,
                         status = { id = 7, name = name, share = 0.5 } }
                     local building = { id = 7, name = name, value = 11800, max = 15000, hits = 17, resistance = 0.5,
                         immunity = 2 }

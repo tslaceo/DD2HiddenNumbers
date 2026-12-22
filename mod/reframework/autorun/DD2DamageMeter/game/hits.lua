@@ -30,8 +30,9 @@
 -- IsWeakDamage); a hit on an enemy with no attacker at its end (its own, a DoT tick nobody known caused, a mirror),
 -- or a knock hit (below), carries Hit.damage_type and Hit.flag, the DamageInfo's DamageType and Flag as integers
 -- (Flag read as for a mirror), and a knock hit Hit.knock_gap, the seconds since the friend's hit that knocked; and
--- sink.met hands over the victim of each hit on an enemy that still had HP. With sink.debug() and sink.points() both
--- off none of them is read (but the DamageType the DoT check asks of a hit with no attacker and no AttackUserData).
+-- sink.met hands over the victim of each hit on an enemy that still had HP, sink.landed a party member's blow with the
+-- part it landed on. With sink.debug() and sink.points() both off none of them is read (but the DamageType the DoT
+-- check asks of a hit with no attacker and no AttackUserData).
 -- Hit.own says the victim did it to himself: a hit that is no status hit, with no attacker or one that resolves to
 -- the victim; on an enemy ("self": a fall, a slam after being blown away, a part breaking off; seen in game: no
 -- attacker and no AttackGameObject) unless it is a knock hit (below), on a party member when the DamageInfo names his
@@ -68,6 +69,10 @@
 --     sink.debug() -> true to read the debug collector's fields of a hit on an enemy (none: never);
 --     sink.met(character, actor, t), while sink.debug() says so, for each hit on an enemy that still had HP (not on a
 --     corpse), before its sink.hit: the victim's character (only for the call: not kept) and Actor, the hit's time;
+--     sink.landed(character, actor, no, di), while sink.debug() says so, for each blow of a party member on an enemy
+--     that still had HP (no status hit, mirror or knock hit) whose part is known, before its sink.hit: the victim's
+--     character and Actor, the part's RegionStatusNo, the DamageInfo (it and the character only for the call: not
+--     kept);
 --     attrib: optional Attrib, asked for a DoT's source only where the game cannot tell
 --   hits.reset()  forgets open contexts, the skills learned for shell attacks, the Blood Pact checks and the friends'
 --                 hits kept for knocks (scene change)
@@ -519,7 +524,13 @@ local function finish_hit(ctx)
     end
     local collect = victim.kind == "enemy" and debug_wanted()
     -- a live enemy only, as for a party hit: not a blow or a tick on a corpse
-    if collect and hp0 > 0 then emit("met", victim_char, victim, t) end
+    if collect and hp0 > 0 then
+        emit("met", victim_char, victim, t)
+        local no = ctx.region and ctx.region.no
+        if no ~= nil and attacker and PARTY[attacker.kind] and status == nil and not mirror and not knock then
+            emit("landed", victim_char, victim, no, di)
+        end
+    end
     local hit = {
         t = t, attacker = attacker, victim = victim, skill = skill, element = element,
         final = final, hp0 = hp0, hp1 = hp1, before = ctx.before, after = ctx.after, types = ctx.types,

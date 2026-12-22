@@ -240,8 +240,8 @@ local slot = R.obj_slot
 -- One melee hit in the game's call order: damageProc > updateDamage, the victim's HP changes inside updateDamage.
 -- `fields`: more fields of the DamageInfo (its Position, IsWeakDamage, DamageRate...); a metatable of theirs serves
 -- the fields the DamageInfo lacks. `defence`: the enemy calculator's defence step runs first and sets these fields
--- (none: no such step).
-local function hit(attacker, victim, final, hp1, fields, defence)
+-- (none: no such step). `region`: the region step runs next and leaves this part's number (none: no such step).
+local function hit(attacker, victim, final, hp1, fields, defence, region)
     local aud = R.object("app.AttackUserData", { _ElementType = -1 }, { get_Name = function() return "弱攻撃" end })
     local di = R.object(DI, {
         ["<DamageHitController>k__BackingField"] = victim.hc,
@@ -254,6 +254,11 @@ local function hit(attacker, victim, final, hp1, fields, defence)
     if defence then
         R.enter(hook(EDC, "calcDamageValueDefence"), { R.CTX, slot(R.object(EDC)), slot(di) })
         for k, v in pairs(defence) do di.fields[k] = v end
+        R.leave(nil)
+    end
+    if region then
+        R.enter(hook(HC, "calcRegionDamageRate"), { R.CTX, slot(victim.hc), slot(di) })
+        di.fields.RegionStatusNo = region
         R.leave(nil)
     end
     R.enter(hook(HC, "updateDamage"), { R.CTX, slot(victim.hc), slot(di), R.int_slot(0xFFFFFFFF), R.f32_slot(final),
@@ -7366,7 +7371,18 @@ end)
 
 -- The signs at the boss: the clean view ------------------------------------------------------------------------
 
--- A griffin under the boss bar, weak to fire, to lightning at its weak part, ice wasted on it, Faint building, its
+-- A table as game/enemy_table.lua gives it: a body and a weak head twice as easy to cut, ×1 but for `over`.
+local function weak_head(id, over)
+    local body, head = {}, {}
+    for _, jt in ipairs({ "Slash", "Blow", "Shoot", "Fire", "Ice", "Thunder", "Light", "Magic" }) do
+        body[jt] = over[jt] or 1
+        head[jt] = body[jt] * 2
+    end
+    return { chara_id = id, state = "Normal", body = body, parts = { { kind = "weak", mult = head } },
+        weak = { { no = 1, part = "head", mult = head } } }
+end
+
+-- A griffin under the boss bar, its head its weak part, fire good against it and ice wasted on it, Faint building, its
 -- poise up; a goblin under a bar over its head. o = the settings, faint = the Faint of another kind. Returns the mod
 -- and w: the griffin, the goblin, b (the boss bar), n (the reads of the tables, the weapon and the enemy data by
 -- name).
@@ -7388,8 +7404,7 @@ local function signs_scene(o, faint)
             local what = f[1]:match("[%w_]+$") .. "." .. f[2] .. (type(id) == "number" and " " .. id or "")
             w.n[what] = (w.n[what] or 0) + 1
             if what == "enemy_table.read 1303" then
-                return { chara_id = 1303, state = "Normal", body = { Slash = 1, Fire = 1.5, Ice = 0.4 },
-                    parts = { { kind = "weak", mult = { Thunder = 2 } } } }
+                return weak_head(1303, { Fire = 1.5, Ice = 0.4 })
             end
             return fn(c, id, ...)
         end
@@ -7421,7 +7436,7 @@ local function on_plate()
     return table.concat(out, ", ")
 end
 
-local ROW = "Lightning on the weak spot Fire Ice resisted Unconscious"
+local ROW = "Head ×2 Fire Ice Unconscious"
 
 test("signs, the default: one row under the boss bar, no plate, no buildup rows; only the boss read", function()
     local M, w = signs_scene({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false })
@@ -7453,9 +7468,9 @@ test("signs: a kind of sign switched off costs no reading that only it needs", f
         return buildup_text(), read_in(w, 5), M
     end
     local row, read = scene({ signs_status = false })
-    eq(row, "Lightning on the weak spot Fire Ice resisted", "no status"); eq(read, "enemy_table.read 1303, bars", "")
+    eq(row, "Head ×2 Fire Ice", "no status"); eq(read, "enemy_table.read 1303, bars", "")
     row, read = scene({ signs_weak = false })
-    eq(row, "Ice resisted Unconscious", "no weakness"); eq(read, "enemy_table.read 1303, statuses, bars", "")
+    eq(row, "Ice Unconscious", "no place, nothing green"); eq(read, "enemy_table.read 1303, statuses, bars", "")
     row, read = scene({ signs_weak = false, signs_resist = false })
     eq(row, "Unconscious", "the status alone"); eq(read, "statuses, bars", "no table")
     local M
@@ -7496,12 +7511,12 @@ end)
 test("signs: the row holds its place HOLD (1 s) after the bar went, without reading the boss; then it goes", function()
     local M, w = signs_scene({ player_numbers = false })
     frame()
-    local x = number_call("resisted").x
+    local x = number_call("Head ×2").x
     w.b.drawn = false
     local on_him = calls_on(table.move(w.griffin.status_objects, 1, #w.griffin.status_objects, 2, { w.griffin }))
     w.n = {}
     frame(0.5)
-    eq(buildup_text(), ROW, "0.5 s: the same row"); eq(number_call("resisted").x, x, "in the same place")
+    eq(buildup_text(), ROW, "0.5 s: the same row"); eq(number_call("Head ×2").x, x, "in the same place")
     frame(0.45)
     eq(buildup_text(), ROW, "0.95 s")
     frame(0.1)
@@ -7719,7 +7734,7 @@ test("the view switched in the settings window: each shows its own at once, what
     -- a sign switched off and on in the window
     window_set("signs_resist", false)
     frame(0.2)
-    eq(buildup_text(), "Lightning on the weak spot Fire Unconscious", "no resistance at once")
+    eq(buildup_text(), "Head ×2 Fire Unconscious", "no resistance at once")
     window_set("signs_resist", true)
     frame(0.2)
     eq(buildup_text(), ROW, "and back")
@@ -7841,6 +7856,35 @@ test("collect.jsonl: with debug on, what the plate and the hits meet, each once;
     slam(imp, 10, 8, 1)
     eq(counts(), "enemy=4 weapon=2 enchant=3 bonus=2 sourceless=2 party_join=1", "all of it now")
     eq(M.info().errors, 0, "no error caught")
+end)
+
+test("collect.jsonl: with debug on, the bone of a blow on a weak part or a head; with debug off nothing of it is read",
+    function()
+    local M, w
+    local function blow(who)
+        local joint = R.object("via.Joint", {}, { get_Name = function()
+            w.names = w.names + 1
+            return "Head_0"
+        end })
+        hit(who, w.ogre, 10, w.ogre.hp - 10, { ["<DamageJointA>k__BackingField"] = joint }, nil, 1)
+    end
+    for _, debug in ipairs({ false, true }) do
+        world({ settings = { debug = debug } })
+        bars_scene()
+        M, w = load(), { names = 0 }
+        w.ogre = foe("ch221004_00_01", "Ogre", 1202)
+        region_table(w.ogre)
+        W.mode = 2
+        frame()
+        blow(W.casca)
+        blow(W.player)
+        eq(#collected("weak_bone"), debug and 1 or 0, "debug " .. tostring(debug) .. ": the ogre's head, once")
+        eq(w.names > 0, debug, "its bone read")
+        eq(M.info().errors, 0, "no error caught")
+    end
+    local r = collected("weak_bone")[1]
+    eq(r.name, "Ogre", "the ogre"); eq(r.state, "Normal", "its state"); eq(r.no, 1, "the part"); eq(r.type, 0, "a head")
+    eq(r.bone, "Head_0", "the bone")
 end)
 
 test("collect.jsonl: a slam within 3 s of a friend's hit is a knock record, once per attack and kind, no sourceless one",
@@ -9762,13 +9806,13 @@ test("an error of any part's drawing gives the game's look up, by that part's na
     end
 end)
 
--- A boss under its bar with one weakness, the settings those of a new install but for `over`.
+-- A boss under its bar with a weak head, fire good against it, arrows and ice wasted on it, the settings those of a
+-- new install but for `over`.
 local function boss_with_signs(over)
     local E = gui_world({ settings = over })
     local M = load()
     mod("game/enemy_table").read = function()
-        return { chara_id = 1303, state = "Normal", body = { Slash = 1, Fire = 1, Ice = 0.4 },
-            parts = { { kind = "weak", mult = { Fire = 2, Slash = 1.5 } } } }
+        return weak_head(1303, { Fire = 2, Ice = 0.4, Shoot = 0.4 })
     end
     local bar = { character = foe("ch250000_00", "Griffin", 1303), x = 564, y = 109.5, width = 776 }
     mod("game/gauges").boss = function() return bar end
@@ -9792,15 +9836,14 @@ test("the signs under the boss bar drawn by the game: its own signs, a word for 
     for _, name in ipairs({ "Fire", "Ice" }) do want[#want + 1] = ("%d:%d"):format(Skin.icon(name)) end
     table.sort(want)
     eq(table.concat(signs, " "), table.concat(want, " "), "fire and ice")
-    eq(game_shows(E, "Slash"), true, "a slash has no sign"); eq(game_shows(E, "Fire"), false, "fire has")
-    eq(game_shows(E, "on the weak spot"), true, "the words"); eq(game_shows(E, "resisted"), true, "and these")
-    eq(ui.has_text("resisted"), false, "nothing of it by imgui")
+    eq(game_shows(E, "Ranged"), true, "an arrow has no sign"); eq(game_shows(E, "Fire"), false, "fire has")
+    eq(game_shows(E, "Head ×2"), true, "the place"); eq(ui.has_text("Head ×2"), false, "nothing of it by imgui")
     eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
 end)
 
 test("with every part drawn by the game at once each text stands once: no copies behind it, no other part over it",
     function()
-    for info, words in pairs({ signs = { "Casca", "on the weak spot" }, full = { "Casca", "Stagger" } }) do
+    for info, words in pairs({ signs = { "Casca", "Head ×2" }, full = { "Casca", "Stagger" } }) do
         local E, M = boss_with_signs({ enemy_info = info, player_numbers = true, boss_hp_numbers = "all",
             enemy_hp_numbers = "all", outline = true, shadow = 1 })
         local gauges = mod("game/gauges")
@@ -9852,7 +9895,7 @@ test("an error of the signs' drawing gives the game's look up, by their name; im
     eq(M.info().last_error, "boss signs: boom", "reported too"); eq(M.info().errors, 1, "once")
     mod("ui/boss_signs").draw = draw
     game_frame(E)
-    eq(ui.has_text("Fire") and ui.has_text("on the weak spot") and ui.has_text("Ice"), true, "imgui's words")
+    eq(ui.has_text("Fire") and ui.has_text("Head ×2") and ui.has_text("Ice"), true, "imgui's words")
 end)
 
 test("a read or a model that raises is told, but the game goes on drawing; the same part's drawing ends it", function()

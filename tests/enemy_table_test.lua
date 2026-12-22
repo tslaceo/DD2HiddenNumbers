@@ -208,6 +208,33 @@ test("parts of one kind merge by the largest value per type", function()
     eq(t.body.Slash, 1, "the body is not merged in")
 end)
 
+-- "2 other 1.5/1.5/1.1 0.8, 13 head ..." : number, type, Slash/Blow/Shoot and Fire of each part of Table.weak.
+local function weak_text(t)
+    local out = {}
+    for _, p in ipairs(t.weak) do
+        out[#out + 1] = string.format("%d %s %g/%g/%g %g", p.no, p.part, p.mult.Slash, p.mult.Blow, p.mult.Shoot,
+            p.mult.Fire)
+    end
+    return table.concat(out, ", ")
+end
+
+test("weak: every part with the weak flag by itself, in the table's order, with its type", function()
+    world()
+    local t = EnemyTable.read(enemy(2530, normal({
+        part{ no = 0, type = OTHER, pys = { 0.6, 0.6, 0.5 }, mgc = same_mgc(0.6) },
+        part{ no = 13, type = HEAD, attr = 384, pys = { 1.2, 1.3, 1 }, mgc = same_mgc(0.7) },
+        part{ no = 2, type = OTHER, attr = WEAK, pys = { 1.5, 1.5, 1.1 }, mgc = same_mgc(0.8) },
+        part{ no = 1, type = HEAD, pys = { 9, 9, 9 }, mgc = same_mgc(9) },
+        part{ no = 5, type = BODY, attr = WEAK, pys = { 0.5, 0.5, 0.5 }, mgc = same_mgc(1) },
+    })), 2530, 10)
+    eq(weak_text(t), "13 head 1.2/1.3/1 0.7, 2 other 1.5/1.5/1.1 0.8, 5 body 0.5/0.5/0.5 1",
+        "each its own values, not the largest of all; the head without the flag is none")
+    eq(t.parts[1].mult.Slash, 1.5, "the plate's line has the largest ones as before")
+    plain(t, "Table")
+    world()
+    eq(#EnemyTable.read(enemy(2270, normal(wight_parts())), 2270, 10).weak, 0, "no such part: empty")
+end)
+
 test("Other parts without the weak flag are left out", function()
     world()
     local c = enemy(2530, normal({

@@ -5,8 +5,9 @@
 -- It keeps the rules measured in the game: a parent refuses a child whose name equals a sibling's (the name is the
 -- pointer at 0x10 of the element, every new element has the same empty one); src:copyProperties(dst) writes into dst;
 -- a method of a type is found on its children too. And it raises where the game would misbehave: a whole number for a
--- float argument (the binding hands over its bits) or a fraction for a whole one, a call on a destroyed object, and
--- any write while E.writable is false (the game's GUI may be written only from LateUpdateBehavior).
+-- float argument (the binding hands over its bits) or a fraction for a whole one, a priority above 8191 (the game
+-- orders the elements of a screen by it modulo 8192), a call on a destroyed object, and any write while E.writable is
+-- false (the game's GUI may be written only from LateUpdateBehavior).
 --
 --   E.writable           whether the GUI may be written now (E.late(fn, ...) runs fn with it true; set_DrawSelf is
 --                        always allowed: a script reset hides)
@@ -41,12 +42,12 @@
 --   E.refused, E.copies  children refused, copyProperties calls
 local M = {}
 
-local SINGLE, WHOLE, BOOL, STRING, SIZE, COLOR, VEC3, FLOAT4, OBJECT = "single", "whole", "bool", "string", "size",
-    "color", "vec3", "float4", "object"
+local SINGLE, WHOLE, ORDER, BOOL, STRING, SIZE, COLOR, VEC3, FLOAT4, OBJECT = "single", "whole", "order", "bool",
+    "string", "size", "color", "vec3", "float4", "object"
 
 -- class -> its parent type and its properties with their argument types.
 local CLASSES = {
-    ["via.gui.PlayObject"] = { props = { Visible = BOOL, Priority = WHOLE } },
+    ["via.gui.PlayObject"] = { props = { Visible = BOOL, Priority = ORDER } },
     ["via.gui.TransformObject"] = { parent = "via.gui.PlayObject", props = { Position = VEC3, Rotation = VEC3 } },
     ["via.gui.Control"] = { parent = "via.gui.TransformObject", props = { ColorScale = FLOAT4, Saturation = SINGLE } },
     ["via.gui.Panel"] = { parent = "via.gui.Control", props = {} },
@@ -79,6 +80,10 @@ local TAKE = {
     end,
     [WHOLE] = function(v)
         assert(math.type(v) == "integer" and v >= 0 and v <= 65535, "not a whole number 0..65535: " .. tostring(v))
+        return v
+    end,
+    [ORDER] = function(v)
+        assert(math.type(v) == "integer" and v >= 0 and v <= 8191, "not a priority 0..8191: " .. tostring(v))
         return v
     end,
     [BOOL] = function(v)

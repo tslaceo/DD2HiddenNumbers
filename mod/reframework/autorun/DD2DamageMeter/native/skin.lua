@@ -32,17 +32,17 @@ Skin.UNKNOWN_EM = 0.5
 Skin.GLYPH_RANGES = { { 32, 126 }, { 0x400, 0x45F } }
 Skin.GLYPHS = "õäöüšžÕÄÖÜŠŽ·×≈→◆‹›…–—?°²“”„«»"
 
--- Text styles. "scene" is every text straight over the scene, the one of the game's pawns' speech, to the number: a
--- soft shade under it and no rim; "menu" is a text on the menus' leather, without a shade. `size`: the font size the
+-- Text styles. "scene" is every text straight over the scene, with the shade of the game's pawns' speech, to the
+-- number: a soft one and no rim; "menu" is a text on the menus' leather, without a shade. `size`: the font size the
 -- shadow's blur and distance belong to: a text of another size has them larger or smaller as it is itself, or the shade
 -- of a small line would grey the line above it. `raster`: the game makes a text's glyphs at one size and scales them to
--- the font size; it is so many times the size the text has at 1080, once for the game's speech, twice for its menus. At
--- another one (it is 64 unless told) the letters' edges are harder. `step`: the game keeps the glyphs of every size
--- they were made at, so there are few such sizes, one every `step`; at the scene's small ones a step of 4 is seen: a
--- name and the smaller numbers beside it were not equally soft.
+-- the font size; it is so many times the size the text has at 1080, twice, as for the game's menus and its control
+-- hints. The speech has it once, but it is a large text: small numbers made at once their size are enlarged on every
+-- display higher than 1080 and blurred by it. At another one (it is 64 unless told) the letters' edges are harder.
+-- `step`: the game keeps the glyphs of every size they were made at, so there are few such sizes, one every `step`.
 Skin.STYLES = {
     scene = {
-        raster = 1, step = 2, size = 28,
+        raster = 2, step = 4, size = 28,
         shadow = { blur = 8, strength = 5.0, rotation = 45.0, distance = 0.0, color = 0xA8000000 },
     },
     menu = { raster = 2, step = 4 },

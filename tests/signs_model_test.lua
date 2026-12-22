@@ -3,7 +3,9 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local SignsModel = require("DD2DamageMeter/signs_model")
+local R = require("stubs/reframework")
 local PlateModel = require("DD2DamageMeter/plate_model")
+local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 
 -- The settings with every sign on, `over` in their place.
 local function settings(over)
@@ -13,32 +15,36 @@ local function settings(over)
 end
 local ON = settings()
 
--- The boss's row as the plate's model makes it of a table with this body and this "weak" (and "head") part.
-local function row(body, weak, head)
-    local parts = {}
-    if weak then parts[#parts + 1] = { kind = "weak", mult = weak } end
-    if head then parts[#parts + 1] = { kind = "head", mult = head } end
-    local kind = { chara_id = 7, name = "Griffin", count = 1, table = { chara_id = 7, state = "Normal", body = body,
-        parts = parts } }
-    return PlateModel.new():build(1, { kind }, nil, 7).boss
-end
-
 -- The eight columns at ×1, `over` in their place.
-local function body(over)
+local function values(over)
     local b = { Slash = 1, Blow = 1, Shoot = 1, Fire = 1, Ice = 1, Thunder = 1, Light = 1, Magic = 1 }
     for jt, v in pairs(over or {}) do b[jt] = v end
     return b
 end
 
--- "Fire 1.5, Ice 2.0 spot"
-local function told(list)
-    local out = {}
-    for _, s in ipairs(list) do out[#out + 1] = s.jt .. " " .. s.mult .. (s.spot and " spot" or "") end
-    return table.concat(out, ", ")
+-- A weak part of the table: its type ("head", "other"...) and its values, ×1 but for `over`.
+local function weak(part, over) return { no = 1, part = part, mult = values(over) } end
+
+-- The boss's row as the plate's model makes it of a table with this body and these weak parts.
+local function row(body, parts, state)
+    local kind = { chara_id = 7, name = "Griffin", count = 1, table = { chara_id = 7, state = state or "Normal",
+        body = values(body), parts = {}, weak = parts or {} } }
+    return PlateModel.new():build(1, { kind }, nil, 7).boss
 end
 
-local function weak(r, s) return told((SignsModel.build(r, nil, 0, s or ON) or { weak = {} }).weak) end
-local function resist(r, s) return told((SignsModel.build(r, nil, 0, s or ON) or { resist = {} }).resist) end
+-- What the row says but for the status: "head 1.5 +Blow +Light -Fire -Shoot", nil for nothing.
+local function told(signs)
+    if signs == nil then return nil end
+    local out = {}
+    if signs.place then out[1] = signs.place.kind .. " " .. string.format("%g", signs.place.times) end
+    if signs.weak_weapon then out[#out + 1] = "+" .. signs.weak_weapon end
+    for _, jt in ipairs(signs.weak) do out[#out + 1] = "+" .. jt end
+    for _, jt in ipairs(signs.resist) do out[#out + 1] = "-" .. jt end
+    if signs.resist_weapon then out[#out + 1] = "-" .. signs.resist_weapon end
+    return table.concat(out, " ")
+end
+
+local function said(r, s) return told(SignsModel.build(r, nil, 0, s or ON)) end
 
 local function status(rows, t, s)
     local signs = SignsModel.build(nil, rows, t, s or ON)
@@ -51,55 +57,225 @@ local function active(id, name, remain, duration, at)
     return { id = id, name = name, active = true, remain = remain, duration = duration, at = at }
 end
 
--- weak ------------------------------------------------------------------------------------------------------
+-- the place ------------------------------------------------------------------------------------------------------
 
-test("weak: the types with the largest value above ×1, at most two, the largest first", function()
-    eq(weak(row(body({ Fire = 1.2, Ice = 1.5, Thunder = 2, Slash = 0.8 }))), "Thunder 2.0, Ice 1.5", "two of three")
-    eq(weak(row(body({ Light = 1.1 }))), "Light 1.1", "one")
-    eq(weak(row(body())), "", "×1 everywhere: none")
+-- The place alone.
+local function placed(r)
+    local signs = SignsModel.build(r, nil, 0, ON)
+    return signs and signs.place and told({ place = signs.place, weak = {}, resist = {} })
+end
+
+test("place: how many times as much a melee hit does on the weak part as on the body, the smaller of the two types",
+    function()
+    eq(placed(row(nil, { weak("other", { Slash = 2.5, Blow = 2.5 }) })), "spot 2.5", "both alike")
+    eq(placed(row({ Slash = 0.5 }, { weak("other", { Slash = 2, Blow = 1.5 }) })), "spot 1.5", "4 and 1.5")
+    eq(placed(row({ Blow = 0.5 }, { weak("other", { Slash = 1.3, Blow = 2 }) })), "spot 1.3", "1.3 and 4")
+    eq(placed(row(nil, { weak("other", { Slash = 3, Blow = 1 }) })), nil, "nothing more for a blunt weapon: none")
 end)
 
-test("weak: equal values in the order of Ledger.TYPES", function()
-    eq(weak(row(body({ Magic = 1.5, Light = 1.5, Blow = 1.5 }))), "Blow 1.5, Light 1.5", "Blow, Light, then Magic")
+test("place: from 1.2 on, to one decimal, whole from 10 on", function()
+    local function times(v, body)
+        return placed(row({ Slash = body, Blow = body }, { weak("other", { Slash = v, Blow = v }) }))
+    end
+    eq(times(1.2, 1), "spot 1.2", "1.2"); eq(times(1.18, 1), nil, "less")
+    eq(times(1.1, 0.75), "spot 1.5", "1.4667"); eq(times(1.5, 0.8), "spot 1.9", "1.875")
+    eq(times(0.29, 0.04), "spot 7.3", "7.25: a half up, whatever the floats")
+    eq(times(1.25, 1), "spot 1.3", "1.25"); eq(times(2, 1), "spot 2", "whole")
+    eq(times(9.94, 1), "spot 9.9", "under 10"); eq(times(9.96, 1), "spot 10", "10 as shown")
+    eq(times(10.4, 1), "spot 10", "whole"); eq(times(3, 0.2), "spot 15", "15")
 end)
 
-test("weak: a type the weak part takes better than the body counts with that value, marked", function()
-    eq(weak(row(body({ Fire = 1.3 }), { Ice = 2, Fire = 1.3 })), "Ice 2.0 spot, Fire 1.3", "ice at the weak part")
-    eq(weak(row(body({ Fire = 1.3 }), { Fire = 1.8 })), "Fire 1.8 spot", "fire, better there than its 1.3")
-    eq(weak(row(body({ Fire = 1.5 }), { Fire = 1.1 })), "Fire 1.5", "worse there: the body's, not marked")
-    eq(weak(row(body({ Slash = 0.4 }), { Slash = 0.9 })), "", "better there, but not above ×1")
+test("place: the numbers the game keeps as floats count as what they are", function()
+    local function float(v) return (string.unpack("f", string.pack("f", v))) end
+    eq(placed(row({ Slash = float(0.8), Blow = float(0.8) }, { weak("other", { Slash = float(0.96),
+        Blow = float(0.96) }) })), "spot 1.2", "0.96 / 0.8")
 end)
 
-test("weak: Shoot never from a part, only from the body; the head is no weak part", function()
-    local r = row(body(), { Slash = 1.5 })
-    r.part_rows[1].mult.Shoot = 3 -- the plate's model leaves it out; so does this one
-    eq(weak(r), "Slash 1.5 spot", "not the part's Shoot")
-    eq(weak(row(body({ Shoot = 1.4 }))), "Shoot 1.4", "the body's Shoot counts")
-    eq(weak(row(body(), nil, { Slash = 1.5, Fire = 1.5 })), "", "a head alone gives none")
+test("place: of several weak parts the one with the most, on a tie a head; its word", function()
+    local function part(kind, v) return weak(kind, { Slash = v, Blow = v }) end
+    eq(placed(row(nil, { part("head", 1.3), part("other", 1.6) })), "spot 1.6", "the most")
+    eq(placed(row(nil, { part("other", 1.6), part("head", 1.6) })), "head 1.6", "a tie: the head")
+    eq(placed(row(nil, { part("head", 1.6), part("other", 1.6) })), "head 1.6", "in any order")
+    eq(placed(row(nil, { part("body", 1.6) })), "spot 1.6", "another part")
+    eq(placed(row(nil, { part("other", 10) }, "HeartExposure")), "heart 10", "the open heart")
+    eq(placed(row(nil, { part("head", 1.6) }, "HeartExposure")), "head 1.6", "a head is a head in any state")
 end)
 
--- resist ----------------------------------------------------------------------------------------------------
-
-test("resist: the types the body takes at ×0.5 or less, at most two, the smallest first", function()
-    eq(resist(row(body({ Fire = 0.5, Ice = 0.1, Slash = 0.51, Magic = 0 }))), "Magic 0.0, Ice 0.1", "two of three")
-    eq(resist(row(body({ Fire = 0.5, Slash = 0.51 }))), "Fire 0.5", "0.5 is in, 0.51 is not")
-    eq(resist(row(body({ Light = 0.3, Slash = 0.3, Ice = 0.3 }))), "Slash 0.3, Ice 0.3", "equal ones in type order")
+test("place: several weak parts of one word: the smallest number of those worth telling, so that it holds for each",
+    function()
+    local function part(kind, v, over)
+        local p = weak(kind, { Slash = v, Blow = v })
+        for jt, x in pairs(over or {}) do p.mult[jt] = x end
+        return p
+    end
+    eq(placed(row(nil, { part("head", 3), part("head", 15), part("head", 7.5) })), "head 3", "three heads")
+    eq(placed(row(nil, { part("head", 2), part("head", 1.1) })), "head 2", "a head under 1.2 is not worth telling")
+    eq(placed(row(nil, { part("head", 2), part("head", 1.2) })), "head 1.2", "one at 1.2 is")
+    eq(placed(row(nil, { part("head", 2), part("other", 1.5) })), "head 2", "a part of another word does not count")
+    eq(placed(row(nil, { part("other", 2), part("head", 1.3), part("body", 1.5) })), "spot 1.5",
+        "all but the heads have one word")
+    eq(placed(row(nil, { part("other", 10), part("head", 2), part("other", 5) }, "HeartExposure")), "heart 5",
+        "the heart too")
+    -- which part it is, and so the signs, goes by the largest as ever
+    eq(said(row(nil, { part("head", 2, { Fire = 2 }), part("head", 3, { Ice = 2, Shoot = 3 }) })), "head 2 +Ice",
+        "the signs of the best one, the number of the least")
 end)
 
-test("resist: none that is in weak, also with the weak signs switched off", function()
-    local r = row(body({ Fire = 0.2, Ice = 0.4 }), { Fire = 2 })
-    eq(weak(r), "Fire 2.0 spot", "fire, at the weak part"); eq(resist(r), "Ice 0.4", "so not told as wasted")
-    eq(resist(r, settings({ signs_weak = false })), "Ice 0.4", "another switch does not make it wasted")
+test("place: none without a weak part or without its or the body's melee values", function()
+    eq(placed(row({ Slash = 0.5 })), nil, "no weak part")
+    local r = row(nil, { weak("head", { Slash = 2, Blow = 2 }) })
+    r.weak[1].mult.Blow = nil
+    eq(placed(r), nil, "the part's Blow not read")
+    eq(placed(row({ Slash = 0, Blow = 0 }, { weak("head") })), nil, "a body that takes nothing: no such number")
 end)
 
-test("resist: none the weak part takes above ×1, also past the two shown as weak; Shoot is by the body", function()
-    local r = row(body({ Slash = 0.2, Blow = 0.2, Fire = 0.2, Ice = 0.4, Thunder = 0.4, Shoot = 0.5 }),
-        { Slash = 3, Blow = 2.5, Fire = 2, Ice = 1, Thunder = 1.2 })
-    eq(weak(r), "Slash 3.0 spot, Blow 2.5 spot", "the two shown")
-    eq(resist(r), "Ice 0.4, Shoot 0.5", "not the fire, nor the thunder: worth it at the weak part")
-    r.part_rows[1].mult.Shoot = 3
-    eq(resist(r), "Ice 0.4, Shoot 0.5", "arrows at the part are not counted")
-    eq(resist(r, settings({ signs_weak = false })), "Ice 0.4, Shoot 0.5", "the same without the weak signs")
+-- elements --------------------------------------------------------------------------------------------------------
+
+test("elements: against the four's median, not against ×1", function()
+    eq(said(row({ Fire = 0.5, Ice = 0.4, Thunder = 0.4, Light = 0.4 })), "+Fire", "0.5 is the best this boss offers")
+    eq(said(row({ Fire = 1.5, Ice = 1.5, Thunder = 1.5, Light = 1.5 })), nil, "×1.5 of all four: none stands out")
+    eq(said(row({ Fire = 1.2, Ice = 1, Thunder = 0.75, Light = 1 })), "+Fire -Thunder", "1.2 and 0.75 are in")
+    eq(said(row({ Fire = 1.18, Ice = 1, Thunder = 0.77, Light = 1 })), nil, "1.18 and 0.77 are not")
+    eq(said(row({ Fire = 1, Ice = 0.8, Thunder = 0.6, Light = 0.4 })), "+Fire -Light",
+        "the mean of the middle two: 0.7")
+end)
+
+test("elements: at most two of each, the furthest first, equal ones in one order", function()
+    eq(said(row({ Fire = 2, Ice = 3, Thunder = 0.5, Light = 0.1 })), "+Ice +Fire -Light -Thunder", "median 1.25")
+    eq(said(row({ Fire = 2, Ice = 1, Thunder = 1, Light = 2 })), "+Fire +Light -Ice -Thunder", "equal: as listed")
+    eq(said(row({ Fire = 0, Ice = 0, Thunder = 0, Light = 1 })), nil, "a median of 0: nothing to compare with")
+end)
+
+test("elements: the weak part has its say: good there or on the body and no worse than usual on the other", function()
+    local function at(body, part) return said(row(body, { weak("other", part) })) end
+    local hard = { Slash = 2, Blow = 2, Shoot = 2 }
+    local function part(over)
+        for jt, v in pairs(hard) do over[jt] = v end
+        return over
+    end
+    eq(at({}, part({ Ice = 1.5 })), "spot 2 +Ice", "good there, usual on the body")
+    eq(at({ Ice = 1.5 }, part({})), "spot 2 +Ice", "the other way round")
+    eq(at({ Ice = 0.8 }, part({ Ice = 1.5 })), "spot 2", "good there, bad on the body")
+    eq(at({ Fire = 0.4 }, part({})), "spot 2 -Fire", "bad on the body, usual there")
+    eq(at({ Fire = 0.4 }, part({ Fire = 1.1 })), "spot 2", "bad on the body, better than usual there: not wasted")
+    -- a weak part that is no place is not looked at: nobody is sent there
+    eq(said(row({}, { weak("other", { Ice = 1.5 }) })), nil, "no place, the body alone")
+end)
+
+test("elements: none while one of the four is not known", function()
+    local r = row({ Fire = 2 })
+    r.body.Ice = nil
+    eq(said(r), nil, "nothing to compare with")
+end)
+
+-- weapon types ------------------------------------------------------------------------------------------------------
+
+test("weapon types: only one that stands out, by the three's median, at most one of each", function()
+    eq(said(row({ Slash = 0.8, Blow = 1.5, Shoot = 0.8 })), "+Blow", "1.875 times the median")
+    eq(said(row({ Slash = 1, Blow = 1.4, Shoot = 0.5 })), "+Blow -Shoot", "1.4 and 0.5 are in")
+    eq(said(row({ Slash = 1, Blow = 1.38, Shoot = 0.52 })), nil, "1.38 and 0.52 are not")
+    eq(said(row({ Slash = 0.5, Blow = 0.75, Shoot = 0.5 }, { weak("head", { Slash = 1, Blow = 0.9, Shoot = 1 }) })),
+        "head 1.2", "blunt is the worse one on the head: not told")
+end)
+
+test("weapon types: an arrow does ×1.0 on a head whatever its table says: none is green for a head's value", function()
+    local arrows = { Slash = 1.25, Blow = 1.25, Shoot = 2 }
+    eq(said(row(nil, { weak("head", arrows) })), "head 1.3", "a head: 2 is not what arrows do there")
+    eq(said(row(nil, { weak("other", arrows) })), "spot 1.3 +Shoot", "another part: they do")
+    -- the body easy to shoot: the head with its real ×1.0 is worse than usual for them
+    eq(said(row({ Shoot = 1.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 3 }) })), "head 2", "nor for the body's")
+    -- the red side goes by the table as before
+    eq(said(row({ Shoot = 0.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 2 }) })), "head 2 -Shoot", "red")
+    eq(said(row(nil, { weak("head", { Slash = 2, Blow = 2, Shoot = 0.5 }) })), "head 2 -Shoot", "by the head's value")
+    -- the other types stay
+    eq(said(row(nil, { weak("head", { Slash = 2, Blow = 3, Shoot = 2 }) })), "head 2 +Blow", "blunt on a head")
+end)
+
+-- the real ones -----------------------------------------------------------------------------------------------------
+
+local COLUMNS = { "Slash", "Blow", "Shoot", "Fire", "Ice", "Thunder", "Light", "Magic" }
+local TYPE_NO = { head = 0, body = 1, other = 2 }
+
+-- What is said of a boss of boss_tables.lua in `state`: read by game/enemy_table.lua from a character whose table in
+-- use it is, through the plate's model.
+local function boss_row(boss, state)
+    R.new()
+    EnemyTable.reset()
+    local list, by_no = {}, {}
+    for _, p in ipairs(boss.parts) do
+        for _, no in ipairs(p.no) do
+            local param = R.object("app.IntermediateRegionParam",
+                { _RegionNo = no, _RegionType = TYPE_NO[p.part], _Attr = p.weak and 256 or 0 }, {
+                get_RegionNo = function() return no end,
+                get_RegionType = function() return TYPE_NO[p.part] end,
+                ["getDamageAdjustRatePys(app.AttackUserData.AttrPhysicsEnum)"] = function(_, i) return p[i + 1] end,
+                ["getDamageAdjustRateMgc(app.AttackUserData.ElementType)"] = function(_, i)
+                    return p[i == 0 and 8 or i + 3]
+                end,
+            })
+            list[#list + 1], by_no[no] = param, param
+        end
+    end
+    local params = R.list(list, "System.Collections.Generic.List`1<app.IntermediateRegionParam>")
+    local states = R.list({ R.object("app.IntermediateRegionStatusParam", {}, {
+        get_StatusId = function() return state end,
+        get_IntermediateRegionParams = function() return params end,
+    }) }, "System.Collections.Generic.List`1<app.IntermediateRegionStatusParam>")
+    local data = R.object("app.IntermediateRegionStatusData", {},
+        { get_IntermediateRegionStatusParams = function() return states end })
+    local rsc = R.object("app.RegionStatusCtrl", {}, {
+        get_PrioStatusId = function() return state end,
+        get_RegionStatusDataProp = function() return data end,
+        ["getActiveRegionParam(System.Int32)"] = function(_, no) return by_no[no] end,
+    })
+    local calc = R.object("app.ExceptPlayerDamageCalculator", {}, { get_RegionStatusCtrl = function() return rsc end })
+    local c = R.character{ go = "ch250000_00_1", chara_id = 7 }
+    c.methods.get_DamageCalculator = function() return calc end
+    local tbl = EnemyTable.read(c, 7, 1)
+    for jt, v in pairs(tbl.body) do eq(type(v), "number", jt) end
+    return PlateModel.new():build(1, { { chara_id = 7, name = boss.name, count = 1, table = tbl } }, nil, 7).boss
+end
+
+test("the bosses of the game, each by its own table", function()
+    local SAID = {
+        ["ch222005_00 Normal"] = "head 4 +Thunder -Shoot",
+        ["Skeleton Lord Normal"] = "+Blow +Light",
+        ["Barbatos Normal"] = "nothing",
+        ["Dullahan Normal"] = "head 2 +Light",
+        ["Dullahan GhostWrapped"] = "head 2 +Light",
+        ["Cyclops Normal"] = "head 1.3 +Blow +Thunder",
+        ["Cyclops Angry"] = "spot 1.5 +Blow +Thunder +Light -Fire -Ice -Shoot",
+        ["Norgan Giant Normal"] = "head 1.9 +Fire -Ice",
+        ["Norgan Giant Angry"] = "head 1.9 +Fire -Ice",
+        ["Blemmyae Normal"] = "spot 2.5 +Thunder -Fire",
+        ["Blemmyae Angry"] = "spot 2.5 +Thunder -Fire",
+        ["Snowfoot Normal"] = "head 1.7 +Thunder -Fire",
+        ["Snowfoot Angry"] = "head 1.7 +Thunder -Fire",
+        ["Griffin Normal"] = "head 3 +Fire -Thunder -Shoot",
+        ["Gagana Normal"] = "head 1.3 +Ice -Fire",
+        ["Gagana Angry"] = "head 1.3 +Ice -Fire",
+        ["Gorechimera Normal"] = "head 1.3 +Light -Thunder",
+        ["Minotaur Normal"] = "head 1.6",
+        ["Goreminotaur Normal"] = "head 1.2",
+        ["Fimbul Normal"] = "head 1.6 +Fire -Ice",
+        ["Fimbul HeartExposure"] = "heart 2.4 +Fire -Ice",
+        ["Fallen Dragon Normal"] = "nothing",
+        ["Fallen Dragon HeartExposure"] = "heart 10 +Light -Shoot",
+        ["ch258002_20 HeartExposure"] = "heart 5 +Light",
+        ["ch261000_00 Normal"] = "head 1.5 +Ice -Fire",
+        ["ch261000_01 Normal"] = "head 1.5 +Fire -Ice",
+        ["ch261000_02 Normal"] = "head 1.5 +Light -Thunder",
+        ["ch261000_02 Rampage"] = "head 1.3 +Light -Thunder",
+    }
+    local met = 0
+    for _, boss in ipairs(require("boss_tables")) do
+        for _, state in ipairs(boss.states) do
+            local want = SAID[boss.kinds .. " " .. state] or SAID[boss.name .. " " .. state]
+            eq(said(boss_row(boss, state)) or "nothing", want, boss.name .. " " .. boss.kinds .. " " .. state)
+            met = met + 1
+        end
+    end
+    eq(met, 29, "all of them")
 end)
 
 -- status ----------------------------------------------------------------------------------------------------
@@ -127,6 +303,18 @@ test("status: one that builds shows from 30 % of its threshold on, one in effect
     eq(status({ building(1, "Poison", 20, 100), building(3, "Faint", 29, 100) }), nil, "none of them yet")
     eq(status({ active(3, "Faint", 1, 10, 50) }, 50).name, "Faint", "in effect, a tenth of its time left")
     eq(SignsModel.build(nil, { building(3, "Faint", 29, 100) }, 0, ON), nil, "no row for it")
+end)
+
+test("status: one that lasts less than a second is a jolt, not a state: the next one stands there", function()
+    local jolt = active(13, "Electric", 0.4, 0.5, 50)
+    eq(status({ active(5, "FireSpread", 9, 15, 50), jolt }, 50).name, "FireSpread", "the burning stays")
+    eq(status({ building(1, "Poison", 40, 100), jolt }, 50).name, "Poison", "or the one that builds")
+    eq(status({ jolt }, 50), nil, "alone: none")
+    local loading = building(13, "Electric", 0.9, 1)
+    loading.duration = 0.5
+    eq(status({ loading, building(1, "Poison", 40, 100) }).name, "Poison", "nor while it builds")
+    eq(status({ active(3, "Faint", 0.4, 1, 50) }, 50).name, "Faint", "a second is enough, however little is left")
+    eq(status({ active(3, "Faint", 0.4, nil, 50) }, 50).name, "Faint", "one whose duration is not known is shown")
 end)
 
 test("status: one in effect goes before any that builds, the one with the least time left first", function()
@@ -166,35 +354,39 @@ end)
 
 -- the whole -------------------------------------------------------------------------------------------------
 
-test("no table known: weak and resist empty, nothing invented", function()
+test("no table known: no place, weak and resist empty, nothing invented", function()
     local unknown = PlateModel.new():build(1, { { chara_id = 7, name = "Griffin", count = 1 } }, nil, 7).boss
     eq(unknown.known, false, "the plate's row of a kind with no table")
     local signs = SignsModel.build(unknown, { building(3, "Faint", 5, 10) }, 0, ON)
-    eq(#signs.weak, 0, "no weakness"); eq(#signs.resist, 0, "no resistance"); eq(signs.status.name, "Faint", "status")
+    eq(told(signs), "", "nothing of it"); eq(signs.status.name, "Faint", "the status")
 end)
 
 test("nil when nothing is left to say", function()
     eq(SignsModel.build(nil, nil, 0, ON), nil, "nothing known")
-    eq(SignsModel.build(row(body()), {}, 0, ON), nil, "×1 everywhere, no status")
+    eq(SignsModel.build(row(), {}, 0, ON), nil, "×1 everywhere, no status")
 end)
 
-test("each kind of sign by its own switch", function()
-    local r, rows = row(body({ Fire = 1.5, Ice = 0.5 })), { building(3, "Faint", 5, 10) }
-    local function said(over)
+test("each kind of sign by its own switch: the place and the green, the red, the status", function()
+    local rows = { building(3, "Faint", 5, 10) }
+    local r = row({ Fire = 1.5, Ice = 0.5, Blow = 1.5, Shoot = 0.5 }, { weak("head", { Slash = 2, Blow = 3,
+        Shoot = 1 }) })
+    local function all(over)
         local s = SignsModel.build(r, rows, 0, settings(over))
-        if s == nil then return "nil" end
-        return told(s.weak) .. "|" .. told(s.resist) .. "|" .. (s.status and s.status.name or "")
+        return s == nil and "nil" or told(s) .. "|" .. (s.status and s.status.name or "")
     end
-    eq(said(), "Fire 1.5|Ice 0.5|Faint", "all")
-    eq(said({ signs_weak = false }), "|Ice 0.5|Faint", "no weak")
-    eq(said({ signs_resist = false }), "Fire 1.5||Faint", "no resist")
-    eq(said({ signs_status = false }), "Fire 1.5|Ice 0.5|", "no status")
-    eq(said({ signs_weak = false, signs_resist = false, signs_status = false }), "nil", "none")
+    eq(all(), "head 2 +Blow +Fire -Ice -Shoot|Faint", "all")
+    eq(all({ signs_weak = false }), "-Ice -Shoot|Faint", "the red alone")
+    eq(all({ signs_resist = false }), "head 2 +Blow +Fire|Faint", "no red")
+    eq(all({ signs_status = false }), "head 2 +Blow +Fire -Ice -Shoot|", "no status")
+    eq(all({ signs_weak = false, signs_resist = false, signs_status = false }), "nil", "none")
+    -- a switch changes what is shown, not what is true: what is wasted is judged with the weak part all the same
+    r = row({ Fire = 0.4 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 2, Fire = 1.1 }) })
+    eq(all({ signs_weak = false }), "|Faint", "fire is worth it on the head")
 end)
 
 test("odd rows and buildups raise nothing", function()
-    for _, r in ipairs({ {}, { body = 5 }, { body = {}, part_rows = 3 }, { body = { Fire = "x", Ice = 0 / 0 },
-        part_rows = { 5, { kind = "weak" }, { kind = "weak", mult = { Fire = math.huge, Slash = "a" } } } }, 7 }) do
+    for _, r in ipairs({ {}, { body = 5 }, { body = {}, weak = 3 }, { body = { Fire = "x", Ice = 0 / 0, Slash = 1,
+        Blow = 1 }, weak = { 5, {}, { mult = 7 }, { part = {}, mult = { Slash = math.huge, Blow = "a" } } } }, 7 }) do
         for _, b in ipairs({ {}, { 5, {}, { active = true }, { value = 0 / 0, max = 1 }, { value = 1, max = "x" },
             { active = true, remain = 1 / 0 } }, "x" }) do
             eq(SignsModel.build(r, b, 0, ON), nil, "nothing to say")

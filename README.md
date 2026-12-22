@@ -65,21 +65,28 @@ How a fight is counted:
 
 ### Weaknesses and buildup
 
-By default a boss fight shows one row of signs under the boss's health bar:
+By default a boss fight shows one row of signs under the boss's health bar. From the left:
 
-- on the left, in green, what the boss is weakest to: at most two damage types, the strongest first. "on the weak
-  spot" after a sign means that the boss takes it best there, not anywhere on its body;
-- then, in red, what is wasted on it, "resisted": at most two types that do half their damage to its body or less;
+- where to hit it: a white diamond (the one a weak-point hit has in the damage numbers), a word and a number. "Head
+  ×1.5" means that a melee hit on its head does one and a half times the damage of the same hit on its body. The word is
+  Head, Heart (the open heart of a dragon) or Weak spot: the game marks such a part but has no name for it, so the mod
+  cannot tell you where it is. If slash and blunt differ, the number is the smaller one. With several such parts under
+  one word, the number is the smallest of them. A boss without a part worth at least ×1.2 has none of this;
+- green swords: the elements that work best on it, at most two. Red swords: the elements that work worst, at most two.
+  Fire, ice, lightning and holy are compared with each other, on its body and on that weak part: against a boss that
+  takes all four alike there are no swords;
+- Slash, Blunt or Ranged in green or red, only when that weapon type does far more or far less than the other two;
 - on the right, one status with a small bar: the one in effect on the boss (the bar drains until it is over), or else
-  the one closest to setting off (the bar fills up), from 30 % on: one that has only begun to build is not shown.
+  the one closest to setting off (the bar fills up), from 30 % on: one that has only begun to build is not shown. A
+  status that lasts less than a second in all, such as Shock, is left out.
 
-The signs are the game's own. Fire, ice, lightning and holy are a sword with the element beside it: the sword is green
-or red as above, and the element has its own colour. A type or status the game has no sign for (slash, blunt, ranged,
-magic, Tarred, Blind...) is written as a word, and with the old look (Drawn by: REFramework) all of them are words. When
-the bar is too narrow for the whole row, the words after the signs go first, then the second signs, then what is
-resisted. The row shows only with the boss's health bar, so ordinary enemies have none, and a boss whose table the mod
-could not read shows only its status. `signs_weak`, `signs_resist` and `signs_status` switch each part off,
-`enemy_plate_size` sets the size.
+The signs are the game's own: a sword with the element beside it in the element's own colour. A status the game has no
+sign for (Tarred, Blind...) is written as a word, and with the old look (Drawn by: REFramework) the swords are words
+too. When the bar is too narrow for the whole row, the second swords of each colour go first, then the weapon types,
+then the red ones; the weak part goes last. A status that comes or goes does not change the rest of the row. The row
+shows only with the boss's health bar, so ordinary enemies have none, and a boss whose table the mod could not read
+shows only its status. `signs_weak` switches off the weak part and what is green, `signs_resist` what is red and
+`signs_status` the status; `enemy_plate_size` sets the size.
 
 For the whole tables, set Show under Enemy in a fight (F8) to Details (`enemy_info`). In place of the row you then get
 two parts:
@@ -382,8 +389,8 @@ Enemy in a fight, what the mod tells about the enemies while you fight them:
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
 | Show | `enemy_info` | `signs` | `signs` (Signs): one row under the boss's health bar; `full` (Details): the enemy plate and the status buildup, see "Weaknesses and buildup" above; `off` (Nothing): neither, and nothing of it is read from the game |
-| Weaknesses | `signs_weak` | `true` | In the row of signs, what the boss is weakest to, at most two; shown only with Signs |
-| Resistances | `signs_resist` | `true` | What hardly works on the boss, at most two; shown only with Signs |
+| Weaknesses | `signs_weak` | `true` | In the row of signs, the boss's weak part and how many times more a melee hit does there, and in green what works best on it; shown only with Signs |
+| Resistances | `signs_resist` | `true` | In red, what works worst on the boss; shown only with Signs |
 | Status | `signs_status` | `true` | The status in effect on the boss, or the one closest to setting off, from 30 % on; shown only with Signs |
 | Enemy plate | `enemy_plate` | `true` | The plate; shown only with Details |
 | Status buildup | `buildup_bars` | `true` | The rows under the boss's health bar; shown only with Details. Their size is the one under Health numbers |
@@ -482,7 +489,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   the developer can check the enemy plate, the damage figures and the hidden stats against it. One line of JSON for
   each new thing: each kind of enemy's damage table in each of its states, each weapon in each hand and every change
   of its enchant, each attack that got the game's bonus for the enemy's state, each kind of hit on an enemy that had
-  no source (a fall, a slam, a burn nobody can be blamed for), every time the game recreates a party member's
+  no source (a fall, a slam, a burn nobody can be blamed for), each bone of a weak part or a head your party hit (the
+  game has no names for the weak parts), every time the game recreates a party member's
   character, and every change of your augments or equipment that changed your numbers (a `stat_check` line, at most
   300 a game session; see "Help check the hidden stats"). A thing already written comes again only in a later game
   session. It is kept across game sessions: new lines go at the end, and it stops growing at 200 MB (`debug.log` then

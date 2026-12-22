@@ -193,8 +193,9 @@ return {
     setting_help_player_numbers = "Числа у твоих полос здоровья и выносливости: сейчас / предел, в скобках полный "
         .. "предел, когда он урезан.",
     setting_help_enemy_info = "Знаки — одна строка под полосой босса. Подробно — плашка врагов и накопление статусов.",
-    setting_help_signs_weak = "К чему босс уязвимее всего: не больше двух знаков.",
-    setting_help_signs_resist = "Что босса почти не берёт: не больше двух знаков.",
+    setting_help_signs_weak = "Слабое место босса и во сколько раз удар в ближнем бою туда сильнее, чем по телу. "
+        .. "Зелёные — стихии и оружие, которые бьют по боссу лучше прочих.",
+    setting_help_signs_resist = "Красные — стихии и оружие, которые бьют по боссу заметно хуже прочих.",
     setting_help_signs_status = "Статус, который действует на босса или скоро сработает: накопился примерно на треть "
         .. "и больше.",
     setting_help_enemy_plate = "В бою: к чему уязвимы враги рядом, что их не берёт и как по ним проходит твой урон.",
@@ -292,10 +293,11 @@ return {
     buildup_left = "ещё %s с",
     buildup_resist = "сопротивление %s %%",
 
-    -- the row of signs under the boss bar (ui/boss_signs.lua): after the sign or the name of a damage type that the
-    -- boss's weak part takes better than its body; after one that is wasted on the boss
-    signs_spot = "в слабое место",
-    signs_resisted = "не берёт",
+    -- the row of signs under the boss bar (ui/boss_signs.lua): the boss's weak part, before how many times as much a
+    -- hit there does ("Голова ×1,5"): a head, the open heart of a dragon, any other part
+    signs_place_head = "Голова",
+    signs_place_heart = "Сердце",
+    signs_place_spot = "Слабое место",
 
     -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua): the line of a thing with no
     -- number in the game, the legend of the marks (≈ not confirmed by other mods, ? a guess); after a % of a

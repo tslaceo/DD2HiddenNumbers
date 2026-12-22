@@ -337,6 +337,21 @@ test("the widths are right a frame before it is ready", function()
     near(last, 1, 1e-9, "the last frame before it is the one shown first")
 end)
 
+test("a priority the game would fold back (it orders by it modulo 8192) is an error in the tests' engine", function()
+    world()
+    ready()
+    local el = E.late(host.add, host, "Rect")
+    for _, n in ipairs({ 0, 8191 }) do
+        E.late(host.set, host, el, "Priority", n)
+        eq(el.obj.props.Priority, n, "taken")
+    end
+    for _, n in ipairs({ 8192, 32000, 65535, -1, 7.5 }) do
+        local ok, err = pcall(E.late, host.set, host, el, "Priority", n)
+        eq(ok, false, "refused: " .. n)
+        eq(tostring(err):find("priority", 1, true) ~= nil, true, tostring(err))
+    end
+end)
+
 test("the elements have names of their own, and one gone astray stops it before anything is added", function()
     world()
     ready()

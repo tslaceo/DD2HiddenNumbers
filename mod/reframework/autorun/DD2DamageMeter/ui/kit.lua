@@ -24,6 +24,9 @@
 --   Kit.try(missing, name, ...) -> ok, result   imgui[name](...) under pcall; false when it is missing or fails,
 --                and then noted in `missing` (a set) and not tried again
 --   Kit.display_size(missing) -> w, h | nil   the display's size (get_display_size through Kit.try)
+--   Kit.diamond(missing, dl, cx, cy, r, color)   a filled diamond centred at (cx, cy) on the draw list dl, r from its
+--                centre to each corner; a square when imgui's quads are missing (noted in `missing` as
+--                add_quad_filled). native: an error goes to the caller, the look is given up for it
 --   Kit.round(v) -> the nearest whole number
 --
 --   Kit.COLORS   Overlay.COLORS plus panel, card, tab, tab_on, border, ok, bad, mid, ink,
@@ -883,6 +886,22 @@ function Kit.display_size(missing)
         if type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then return w, h end
     end
     return nil
+end
+
+-- The corners handed to the draw list: filled anew for each call (the binding copies them).
+local TOP, RIGHT, BOTTOM, LEFT = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }
+
+function Kit.diamond(missing, dl, cx, cy, r, color)
+    if not missing.add_quad_filled then
+        TOP[1], TOP[2], RIGHT[1], RIGHT[2] = cx, cy - r, cx + r, cy
+        BOTTOM[1], BOTTOM[2], LEFT[1], LEFT[2] = cx, cy + r, cx - r, cy
+        if Gfx.native() then return dl:add_quad_filled(TOP, RIGHT, BOTTOM, LEFT, color) end
+        if pcall(dl.add_quad_filled, dl, TOP, RIGHT, BOTTOM, LEFT, color) then return end
+        missing.add_quad_filled = true
+    end
+    local h = r * 0.75
+    TOP[1], TOP[2], BOTTOM[1], BOTTOM[2] = cx - h, cy - h, cx + h, cy + h
+    dl:add_rect_filled(TOP, BOTTOM, color)
 end
 
 -- The imgui part of a frame. Notes in `started` what it has begun (`placed`: the place and size given, `fonts`: the

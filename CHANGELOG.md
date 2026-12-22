@@ -15,11 +15,12 @@
   instead of the "!" after it, a weak-point hit a white one.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
   fight went on.
-- A cleaner fight. By default a boss now has one row of signs under its health bar: what it is weakest to, what is
-  wasted on it, and the status in effect or closest to setting off (from 30 % on). In the signs of fire, ice, lightning
-  and holy the sword is green or red and the element beside it has its own colour. The enemy plate and the status
-  buildup rows are no longer shown by default: set "Show" under "Enemy in a fight" to "Details" to get them back. This
-  also applies if you update from an earlier version.
+- A cleaner fight. By default a boss now has one row of signs under its health bar. A white diamond with "Head ×1.5"
+  says where to hit it and how many times more a melee hit does there than on the body. A green sword is an element that
+  works best on it, a red sword one that works worst; the sign beside the sword is the element. At the right end is the
+  status in effect or closest to setting off (from 30 % on). The enemy plate and the status buildup rows are no longer
+  shown by default: set "Show" under "Enemy in a fight" to "Details" to get them back. This also applies if you update
+  from an earlier version.
 - New settings under "Enemy in a fight": "Show" (Signs, Details, Nothing) and a switch for each part of the row
   (Weaknesses, Resistances, Status). "Enemy plate" and "Status buildup" moved there; "Size" there now sets the signs
   too.

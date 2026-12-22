@@ -245,10 +245,13 @@ local SETTINGS_TEXTS = {
     setting_help_enemy_info = {
         "Знаки — одна строка под полосой босса. Подробно — плашка врагов и накопление статусов.",
         "Signs: one row under the boss's bar. Details: the enemy plate and the status buildup." },
-    setting_help_signs_weak = { "К чему босс уязвимее всего: не больше двух знаков.",
-        "What the boss is weakest to: at most two signs." },
-    setting_help_signs_resist = { "Что босса почти не берёт: не больше двух знаков.",
-        "What hardly works on the boss: at most two signs." },
+    setting_help_signs_weak = {
+        "Слабое место босса и во сколько раз удар в ближнем бою туда сильнее, чем по телу. Зелёные — стихии и оружие, "
+        .. "которые бьют по боссу лучше прочих.",
+        "The boss's weak part and how many times more a melee hit does there than on the body. Green: the elements "
+        .. "and weapons that work best on him." },
+    setting_help_signs_resist = { "Красные — стихии и оружие, которые бьют по боссу заметно хуже прочих.",
+        "Red: the elements and weapons that work worst on the boss." },
     setting_help_signs_status = { "Статус, который действует на босса или скоро сработает: накопился примерно на "
         .. "треть и больше.",
         "The status in effect on the boss, or the one closest to setting off, once it is about a third of the way "

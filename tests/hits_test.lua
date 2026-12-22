@@ -2502,6 +2502,52 @@ test("with sink.debug, a hit on an enemy hands its victim's character to sink.me
     eq(#s.hits, n + 1, "the hit still comes")
 end)
 
+test("with sink.debug, a party member's blow on a part of a living enemy goes to sink.landed, its DamageInfo alive",
+    function()
+    world()
+    local s = new_sink()
+    local debug, landed = false, {}
+    s.debug = function() return debug end
+    s.landed = function(c, actor, no, di)
+        landed[#landed + 1] = { c = c, actor = actor, no = no, bone = di.fields["<DamageJointA>k__BackingField"] }
+        s.order[#s.order + 1] = "landed"
+    end
+    hits.install(s, Attrib.new())
+    local PART = { after = { SlashDamage = 300 }, no = 3 }
+    local function blow(o)
+        o.victim, o.final = o.victim or W.goblin, o.final or 10
+        o.hp1, o.region = o.hp1 or o.victim.hp - 10, o.region or PART
+        o.inside = function(di) di.fields["<DamageJointA>k__BackingField"] = "Head_0" end
+        run(o)
+    end
+    blow({ attacker = W.casca, aud = aud("N_軽") })
+    eq(#landed, 0, "debug off: none")
+    debug, s.order = true, {}
+    blow({ attacker = W.casca, aud = aud("N_軽") })
+    eq(#landed, 1, "a pawn's"); eq(landed[1].c, W.goblin, "the enemy's character")
+    eq(landed[1].actor, actors.of(W.goblin), "its Actor"); eq(landed[1].no, 3, "the part")
+    eq(landed[1].bone, "Head_0", "the DamageInfo as the hit ends")
+    eq(table.concat(s.order, " "), "party_hit landed hit", "before the hit")
+    blow({ attacker = W.player, aud = aud("N_軽") })
+    eq(#landed, 2, "the player's")
+    -- none of these: no part known, a corpse, a burn tick, a slam of his own, a hit on the party
+    blow({ attacker = W.casca, aud = aud("N_軽"), region = { after = { SlashDamage = 5 } } })
+    W.goblin.hp = 0
+    blow({ attacker = W.casca, aud = aud("N_軽"), hp1 = 0 })
+    W.goblin.hp = 3000
+    W.goblin.status[5] = W.player.chara_id
+    blow({})
+    W.goblin.status = {}
+    blow({})
+    blow({ attacker = W.goblin, victim = W.casca, aud = aud("x") })
+    eq(#landed, 2, "none of the others")
+    -- one that raises costs nothing but itself
+    s.landed = function() error("boom") end
+    local n = #s.hits
+    blow({ attacker = W.casca, aud = aud("N_軽") })
+    eq(#s.hits, n + 1, "the hit still comes")
+end)
+
 test("many hits whose damageProc never ends keep memory bounded", function()
     world()
     local s = new_sink()
