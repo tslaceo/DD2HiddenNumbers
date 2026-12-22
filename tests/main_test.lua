@@ -8106,6 +8106,36 @@ test("what the signs say of an enemy is kept with its fight while the journal is
     eq(snap.detail.signs, nil, "the journal off: nothing kept"); eq(reads, 0, "nothing read")
 end)
 
+test("the signs kept are the usual state's, also of an enemy down at its first hits; debug tells the read's time",
+    function()
+    for _, debug in ipairs({ true, false }) do
+        world({ settings = { enemy_info = "off", debug = debug } })
+        local M = load()
+        local goblin = foe("ch220003_00_20", "Goblin", 1101)
+        local tbl = region_table(goblin)
+        tbl.states[1].parts[2].fields._Attr = 256 -- the head: a weak part
+        tbl.prio = "Down"
+        frame()
+        W.mode = 2
+        frame()
+        for i = 1, 8 do
+            if i == 7 then tbl.prio = "Normal" end
+            hit(W.casca, goblin, 10, goblin.hp - 10)
+            frame(1.1)
+        end
+        end_battle()
+        frame()
+        local signs = M.state.history:get(1).detail.signs
+        eq(signs and signs.c1101.place.kind, "head", "the weak part it has when it stands")
+        local log = R.files[LOG_FILE] or ""
+        eq(lines_with(log, "enemy table: "), debug and 1 or 0, "one line for the kind, with debug on alone")
+        if debug then
+            eq(log:match("enemy table: 1101 read in %d+%.%d%d%dms, state (%a+)"), "Down", "its first read")
+        end
+        eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+    end
+end)
+
 -- The plate's cost line is the plate's alone; the collector's meets have their own.
 test("with debug on, the collector's meets are timed apart from the plate, in a line of their own after each fight",
     function()

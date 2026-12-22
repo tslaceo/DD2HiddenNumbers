@@ -42,6 +42,12 @@ test("a badge without a picture and an enemy without a badge are nil, and not as
         eq(Badges.number(id), nil, "nor the second time")
     end
     eq(asked.n, 5, "asked once each")
+    -- the game's numbers with an empty place in the sheet: goblins, saurians, wolves, slimes, skeletons, bandits, the
+    -- lich (1..19), the dullahan and the like (35, 39)
+    local by = { [135] = 35, [139] = 39 }
+    for n = 1, 19 do by[100 + n] = n end
+    world(by)
+    for id, n in pairs(by) do eq(Badges.number(id), nil, "no picture for the badge " .. n) end
 end)
 
 test("the pictures the sheet has", function()

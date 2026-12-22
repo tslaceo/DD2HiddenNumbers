@@ -12,6 +12,8 @@
 --   DebugLog.log_line(text)   a line in debug.log, only with `debug` on; never raises
 --   DebugLog.write_collect(text)   a record of the debug collector appended to collect.jsonl (Collector.output)
 --   DebugLog.collecting() -> boolean   whether the debug collector works now
+--   DebugLog.table_read(chara_id, ms, tbl)   the first read of an enemy kind's table for the journal
+--     (EnemyTable.learn's note): "enemy table: 2270 read in 1.000ms, state Normal"
 --   DebugLog.collector_meet(character, actor, t), DebugLog.stat_sample(t), DebugLog.log_collect_cost(),
 --   DebugLog.note_gone(), DebugLog.note_bars_gone(), DebugLog.tell_reuse(old, new, old_go, new_go),
 --   DebugLog.note_draw_missing(), DebugLog.note_renderer(), DebugLog.log_elements(),
@@ -109,6 +111,12 @@ local function collector_meet(character, actor, t)
     guard("collector", Collector.enemy, character, actor, t)
     local ms, c = (os.clock() - c0) * 1000, S.collect_cost
     c.calls, c.ms, c.max = c.calls + 1, c.ms + ms, math.max(c.max, ms)
+end
+
+-- os.clock steps by whole milliseconds on Windows: the average over the kinds says more than one line.
+local function table_read(chara_id, ms, tbl)
+    log_line(string.format("enemy table: %d read in %.3fms, %s", chara_id, ms,
+        tbl and "state " .. tbl.state or "nothing found"))
 end
 
 -- "collect calls=95 avg=0.004ms max=2.100ms samples=12 sample_avg=0.310ms sample_max=1.200ms": the debug
@@ -309,6 +317,6 @@ DebugLog.log_line, DebugLog.write_collect, DebugLog.collecting = log_line, write
 DebugLog.collector_meet, DebugLog.stat_sample, DebugLog.log_collect_cost = collector_meet, stat_sample, log_collect_cost
 DebugLog.note_gone, DebugLog.note_bars_gone, DebugLog.tell_reuse = note_gone, note_bars_gone, tell_reuse
 DebugLog.note_draw_missing, DebugLog.note_renderer, DebugLog.tell_afresh = note_draw_missing, note_renderer, tell_afresh
-DebugLog.log_elements = log_elements
+DebugLog.log_elements, DebugLog.table_read = log_elements, table_read
 
 return DebugLog

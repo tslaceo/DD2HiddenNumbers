@@ -47,7 +47,7 @@
 --       (n >= 1)
 --     Line = { name, hits, value, share, avg|nil, max|nil }
 --     others: the allies (one by name, several in one line), Falls and environment, Other (also the health gone unseen,
---       from a hundredth on), other enemies
+--       from half a percent on), other enemies
 --     attacks: what they did to each friend, the most first; nil when nothing
 --     empty: the one line in place of bar and table: no_data without the detail, jno_hits when nothing hit it,
 --       jno_damage when hits did but took nothing

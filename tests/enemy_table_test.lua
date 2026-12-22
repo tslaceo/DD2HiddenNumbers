@@ -743,13 +743,74 @@ test("learn: a kind is read until its usual table is known, a few times at most"
     for t = 11, 40 do EnemyTable.learn(enemy(2270, rsc("Normal")), 2270, t) end
     eq(reads(), 1, "known: never again")
     world()
-    for t = 10, 40 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, t) end
-    eq(reads(), 3, "always enraged: three tries"); eq(EnemyTable.usual(2270).state, "Angry", "what there is")
+    for t = 10, 40 do EnemyTable.learn(enemy(2270, nil), 2270, t) end
+    eq(reads(), 3, "nothing to read: three tries"); eq(EnemyTable.usual(2270), nil, "nothing known")
     world()
     for _ = 1, 9 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, 10) end
     eq(reads(), 1, "one hit after another: no more often than a read is made")
     EnemyTable.learn(nil, 2270, 20); EnemyTable.learn(enemy(2270, rsc("Normal")), nil, 20)
     eq(reads(), 1, "nobody, no kind: nothing")
+end)
+
+-- A boss can be enraged at its first hits and for long after them.
+test("learn: a kind met in another state is only looked at until it is in its usual one, for two minutes", function()
+    local function rsc(prio)
+        return control({ prio = prio, states = {
+            { id = "Normal", parts = wight_parts() }, { id = "Angry", parts = wight_parts() },
+        } })
+    end
+    local function parts_read() return #R.calls_of(PYS) end
+    world()
+    EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, 10)
+    local first = parts_read()
+    eq(first > 0, true, "read once"); eq(EnemyTable.usual(2270).state, "Angry", "better than none")
+    for t = 11, 60 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, t) end
+    eq(parts_read(), first, "no part read again while it is enraged"); eq(reads(), 51, "only its state, each second")
+    for _ = 1, 9 do EnemyTable.learn(enemy(2270, rsc("Normal")), 2270, 60.5) end
+    eq(reads(), 51, "no sooner than a second after the last look")
+    EnemyTable.learn(enemy(2270, rsc("Normal")), 2270, 61)
+    eq(EnemyTable.usual(2270).state, "Normal", "calm again: its usual table"); eq(parts_read(), 2 * first, "read")
+    local n = reads()
+    for t = 62, 90 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, t) end
+    eq(reads(), n, "known: never again")
+    -- never calm: given up
+    world()
+    for t = 10, 400 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, t) end
+    eq(reads(), 121, "one read and 120 looks"); eq(EnemyTable.usual(2270).state, "Angry", "what there is")
+    -- the plate read it enraged: the looks begin at once
+    world()
+    local angry = EnemyTable.read(enemy(2270, rsc("Angry")), 2270, 10)
+    first = parts_read()
+    EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, 11)
+    eq(parts_read(), first, "only looked at"); eq(EnemyTable.usual(2270), angry, "the plate's")
+end)
+
+test("learn: with a note, the time of a kind's first read, once", function()
+    local clock, now = os.clock, 0
+    local notes = {}
+    local function note(chara_id, ms, tbl)
+        notes[#notes + 1] = string.format("%d %.3f %s", chara_id, ms, tbl and tbl.state or "nothing")
+    end
+    -- os.clock stands still but for each control asked for, which takes 2 ms
+    os.clock = function() return now end
+    local function slow(id, rsc)
+        local c = enemy(id, rsc)
+        local of = c.methods.get_DamageCalculator
+        c.methods.get_DamageCalculator = function(...)
+            now = now + 0.002
+            return of(...)
+        end
+        return c
+    end
+    world()
+    local function angry() return control({ prio = "Angry", states = { { id = "Angry", parts = wight_parts() } } }) end
+    for t = 10, 20 do
+        EnemyTable.learn(slow(2270, normal(wight_parts())), 2270, t, note)
+        EnemyTable.learn(slow(2271, angry()), 2271, t, note)
+        EnemyTable.learn(slow(2272, nil), 2272, t, note)
+    end
+    os.clock = clock
+    eq(table.concat(notes, ", "), "2270 2.000 Normal, 2271 2.000 Angry, 2272 2.000 nothing", "one a kind")
 end)
 
 test("reset forgets", function()

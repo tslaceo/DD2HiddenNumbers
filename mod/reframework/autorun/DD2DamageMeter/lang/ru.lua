@@ -214,6 +214,7 @@ return {
     setting_help_debug = "Записывать отладочный лог для разработчика. Обычно не нужно.",
     settings_hint = "Вверх/Вниз — выбор · Влево/Вправо — изменить\nEnter — вкл/выкл · PgUp/PgDn — группы\n"
         .. "%s — закрыть · мышь — с меню REFramework",
+    jpage = "стр. %d из %d",
     -- REFramework's menu
     settings_in_window = "Настройки — в окне мода, клавиша %s",
     open_settings = "Открыть окно настроек",

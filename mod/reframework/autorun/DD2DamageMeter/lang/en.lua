@@ -224,6 +224,7 @@ return {
     setting_help_debug = "Write a debug log for the developer. Usually not needed.",
     settings_hint = "Up/Down — select · Left/Right — change\nEnter — on/off · PgUp/PgDn — groups\n"
         .. "%s — close · mouse — with the REFramework menu",
+    jpage = "page %d of %d", -- the settings window's pages
     -- REFramework's menu: where the settings are (%s: the settings key's name), the button that opens the window, the
     -- label of the settings key's button
     settings_in_window = "The settings are in the mod's own window, key %s",

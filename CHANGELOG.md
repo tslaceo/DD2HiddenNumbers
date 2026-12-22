@@ -21,7 +21,7 @@
     works on it and what does not. Fights saved before do not have the signs.
   - Defense brings damage taken and healing together for each party member. Damage to party, Healing, Chart and Record
     are gone as tabs.
-  - Many enemies have a picture: the badge your pawns earn for fighting them.
+  - Most large enemies have a picture, taken from the game's pawn badges; the others have none.
 - The journal has new keys: Left and Right for the tabs, Up and Down to choose in the list, PgUp and PgDn for a newer or
   an older fight. Home and End do nothing there any more. The window shows the keys as the game draws them.
 - In the game's own menus F7 and F8 no longer open anything, and an open journal or settings window is hidden until

@@ -198,8 +198,8 @@ The tabs:
 1. Summary - for each party member the damage dealt, its share, the damage per second, the damage taken and the
    healing done, with a bar against the best of you, and the party's totals above. Below on the left the enemies, the
    largest first: their health and when each was killed. Below on the right the highlights: the strongest hit, the
-   skill with the most damage, the most damage one of you took from one kind of enemy, and how much your armor and the
-   enemies' defense took off.
+   skill with the most damage, the most damage one of you took from one kind of enemy (or from yourself: Blood Pact
+   counts too), and how much your armor and the enemies' defense took off.
 2. Enemies - on the left the fight's enemies, one row each; enemies of one kind and health share a row ("Goblin ×5"). On
    the right the chosen one:
    - when it was killed and by whom, or how much health it had left;
@@ -217,11 +217,12 @@ The tabs:
 3. Skills - the skills of the whole party, or of the member you choose on the left: hits, damage, share, average and
    largest hit, with a bar against the best one.
 4. Defense - for each of you, the one who took the most first: on the left what your armor took off, the damage taken
-   and from which enemies; on the right the healing received, by what, and with the crest of who healed.
+   and from which enemies, with what a character did to itself (Blood Pact) as a line of its own; on the right the
+   healing received, by what, and with the crest of who healed.
 
-The small pictures beside some enemies are the game's own: the badges your pawns earn for fighting them. An enemy the
-game has no badge for has no picture. A long list on the left goes along with your choice; any other that does not fit
-ends in a line such as "5 more", with the rest added up.
+Most large enemies have a picture, taken from the game's pawn badges; the others have none. A long list on the left
+goes along with your choice; any other that does not fit ends in a line such as "5 more", with the rest added up. When
+an enemy's page has room for only one skill of a party member, it shows the strongest one, without such a line.
 
 Keys while the journal is open (the game receives them too: the journal does not take the keyboard):
 
@@ -475,7 +476,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 - `debug.log` - only with Debug on: notes for the developer. A line for every finished or dropped fight, followed by
   the cost of the enemy plate, or of the boss's table for the signs (frames, builds, average and largest time per
   frame in ms), and the time the reads for
-  `collect.jsonl` took; the hidden stats panel's cost each time it stops being shown; a fight that goes on after a
+  `collect.jsonl` took; once for each kind of enemy, how long reading its table for the journal took; the hidden
+  stats panel's cost each time it stops being shown; a fight that goes on after a
   short break of the battle; once a game session, each screen whose panel was placed at a spot measured beforehand
   because a part of the game's layout could not be read, and augments that cannot be read for `collect.jsonl`; when
   the player character goes or comes back and when the scene changes (a load, a return to the title); who draws the
@@ -604,8 +606,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 ## Build from source
 
 - Tests: Lua 5.4 - `for f in tests/*_test.lua; do lua "$f" || exit 1; done` (Git Bash, from the repository root).
-- Deploy into the game: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy.ps1 -GameDir "<game
-  folder>"` (keeps your settings).
+- Deploy into the game: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy.ps1 -GameDir "<game folder>"`
+  (keeps your settings).
 - Release archive: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1` ->
   `out\HiddenNumbers-<version>.zip`.
 

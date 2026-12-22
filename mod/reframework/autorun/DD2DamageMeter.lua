@@ -83,7 +83,8 @@
 -- hidden-stats panel stops being shown (nothing hovered on its screens any more), debug.log gets one line with its cost
 -- since the last such line (log_hidden_cost in main/hidden_frame.lua); the first time in a game session it is placed on
 -- a screen by an anchor with a part that fell back to its measured place, one line naming the parts (tell_anchor, there
--- too).
+-- too). The first read of an enemy kind's table for the journal is one line with its time (table_read in
+-- main/debug_log.lua).
 -- With the setting `history_file` on, the kept fights (with their detail) are read from reframework/data/DD2DamageMeter/
 -- history.json once per Lua state (when it first loads this file, or else when the setting is switched on), and the
 -- whole history is written there (history_file.lua, at most 4 MB) after each kept fight, in the frame callback (a
@@ -99,7 +100,8 @@
 -- selections stay.
 -- What the row of signs under the boss bar says of a kind of enemy is kept with the fight for the journal
 -- (fight_signs.lua): with the setting `journal` on, a kind's table is read when an enemy of it is hit, until its usual
--- one is known (EnemyTable.learn: a few reads a kind at most; none of a kind the plate's model has read by then).
+-- one is known (EnemyTable.learn: a few reads a kind at most, and a look at its state now and then while it is in
+-- another one than usual; nothing of a kind the plate's model has read in its usual state by then).
 -- The settings window (ui/settings_window.lua, its model settings_view.lua) holds every setting. It opens and closes
 -- on the press of `settings_key` (also with the journal off; not while a key wait holds the keys back, nor in the
 -- game's own menus) or with the menu's button (in a menu of the game it comes up after it). It and the journal never
@@ -170,10 +172,11 @@
 -- its reads game/hidden_screens.lua and game/hidden_stats.lua; the settings `hidden_stats` and `hidden_stats_size`):
 -- on the guild's augments screen, the item screen and the equipment screen, by the game's description, what the
 -- hovered augment or ring gives in the game's own numbers, each line marked by how sure its reading is. Read and drawn
--- in each frame the setting is on, the journal is closed and the player character is there, paused or not (the
--- item and equipment screens pause the game); its screens are looked for at most every 0.5 s while none of them is
--- drawn. A ring's numbers are read by the vocation of the character the screen shows (by none on the item screen
--- while whose it is is unknown), a personal number by that character's base (none while whose it is is unknown).
+-- in each frame the setting is on, the journal is not drawn (closed, or open and waiting for a pause's end) and the
+-- player character is there, paused or not (the item and equipment screens pause the game); its screens are looked for
+-- at most every 0.5 s while none of them is drawn. A ring's numbers are read by the vocation of the character the
+-- screen shows (by none on the item screen while whose it is is unknown), a personal number by that character's base
+-- (none while whose it is is unknown).
 -- The panel is built again only when the thing hovered, whose it is, the game's numbers, the base's numbers or the
 -- language changed; drawn after the damage numbers, under the settings window and the meter. Off, nothing of it is
 -- read or drawn, and the panel and the screens found are forgotten (also when the world is new, with the game's
@@ -688,7 +691,9 @@ local hit_sink = {
     end,
     -- what the journal tells of an enemy after the fight is known only while the enemy is there
     enemy = function(character, actor, t)
-        if settings.values.journal then guard("enemy table", EnemyTable.learn, character, actor.chara_id, t) end
+        if not settings.values.journal then return end
+        local note = settings.values.debug and DebugLog.table_read or nil
+        guard("enemy table", EnemyTable.learn, character, actor.chara_id, t, note)
     end,
     landed = function(character, actor, no, di)
         if collecting() then guard("collector", Collector.landed, character, actor, no, di) end

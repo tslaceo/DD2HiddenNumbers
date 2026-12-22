@@ -635,9 +635,22 @@ test("enemies: the card's title, how it ended, its medallion", function()
         if c.size == 136 then large[#large + 1] = c.number end
     end
     eq(T.str(large), tostring(m.card.badge), "one large medallion, its number")
-    local none = draw({ tab = "enemies" })
-    eq(#of(none, "badge"), 0, "no picture of it: none")
-    near(text(none, "Огр", 2).x, title.x, 0.01, "the text's column stays")
+    near(title.x, L + 546, 0.01, "the name beside it")
+end)
+
+test("enemies: a card without a picture has its texts at its left edge, the list keeps its column", function()
+    for _, o in ipairs({ { look = "native", badge = 21, x = L + 546 }, { look = "native", x = L + 400 },
+                         { look = "imgui", badge = 21, x = L + 400 }, { look = "imgui", x = L + 400 } }) do
+        local st = state({ tab = "enemies", snap = F.crowd(4), ctx = F.crowd_ctx })
+        for _, r in ipairs({ st.body.rows[1], st.body.card }) do r.name, r.badge = "Скелет", o.badge end
+        local shot = draw({ look = o.look, st = st })
+        local what = o.look .. (o.badge and ", with a badge: " or ", without: ")
+        near(text(shot, "Скелет", 1).x, L + 70, 0.01, what .. "its row in the list")
+        near(text(shot, "Скелет", 2).x, o.x, 0.01, what .. "the name")
+        near(text(shot, "Голова ×1,9").x, o.x + 28, 0.01, what .. "the signs, behind the diamond")
+        near(text(shot, "Не действует").x, o.x, 0.01, what .. "what does nothing")
+        near(text(shot, st.body.card.mults[1].label, 1).x, o.x, 0.01, what .. "the multipliers")
+    end
 end)
 
 local function signs_shot(o)

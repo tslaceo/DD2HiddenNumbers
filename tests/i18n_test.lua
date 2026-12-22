@@ -480,6 +480,110 @@ test("every required key is in both language files", function()
     end
 end)
 
+-- Every module of the mod by its name, without its comments: from the entry file along the requires.
+local function sources()
+    local found, queue = {}, { "DD2DamageMeter" }
+    while #queue > 0 do
+        local name = table.remove(queue)
+        if found[name] == nil then
+            local f = assert(io.open("mod/reframework/autorun/" .. name .. ".lua", "rb"), name)
+            local text = f:read("a")
+            f:close()
+            found[name] = ("\n" .. text):gsub("\n%s*%-%-[^\n]*", "\n"):gsub("%s%-%- [^\n]*", "")
+            for other in found[name]:gmatch('require%("(DD2DamageMeter/[%w_/]+)"%)') do queue[#queue + 1] = other end
+        end
+    end
+    return found
+end
+
+-- The first argument of a call, `args` with its brackets.
+local function first_arg(args)
+    local depth, quoted = 0, false
+    for i = 2, #args - 1 do
+        local c = args:sub(i, i)
+        if c == '"' then quoted = not quoted end
+        if not quoted then
+            if c == "(" or c == "{" or c == "[" then depth = depth + 1 end
+            if c == ")" or c == "}" or c == "]" then depth = depth - 1 end
+            if c == "," and depth == 0 then return args:sub(2, i - 1) end
+        end
+    end
+    return args:sub(2, -2)
+end
+
+-- The families of keys the code puts together from a prefix and a name, by the prefix: the names there are.
+local function families()
+    local SettingsView = require("DD2DamageMeter/settings_view")
+    local Journal = require("DD2DamageMeter/journal")
+    local rows, helped, groups, statuses = {}, {}, {}, { "WetElectric" }
+    for _, row in ipairs(SettingsView.ROWS) do
+        rows[#rows + 1] = row.key
+        -- the table's rows have one help line for all, the health numbers' rows another
+        if row.kind ~= "pair" and not row.key:find("_hp_numbers$") then helped[#helped + 1] = row.key end
+    end
+    for _, g in ipairs(SettingsView.GROUPS) do groups[#groups + 1] = g.id end
+    for _, s in ipairs(Journal.STATUSES) do statuses[#statuses + 1] = s.name end
+    return {
+        dot_ = { "burn", "poison", "shock", "frost" },
+        element_ = { "Fire", "Ice", "Thunder", "Light", "Dark" },
+        type_ = { "Slash", "Blow", "Shoot", "Magic" },
+        hpnum_ = { "off", "current", "current_max", "percent", "current_percent", "all" },
+        hs_damage_ = { "phys_yours", "phys_pawns", "magic_yours", "magic_pawns" },
+        job_ = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" },
+        jtab_ = Journal.TABS,
+        plate_col_ = require("DD2DamageMeter/ui/enemy_plate").COLUMNS,
+        -- a state or a status without a text is shown by the game's id: those known
+        plate_state_ = { "Angry", "Injured", "Down", "Flight", "HeartExposure", "Rampage", "Possess", "GhostWrapped" },
+        status_ = statuses,
+        setting_ = rows, setting_help_ = helped, sgroup_ = groups,
+        signs_place_ = { "head", "heart", "spot" },
+    }
+end
+
+-- Keys that reach i18n.t in a variable, from a table or a parameter: all the texts in quotes that begin so.
+local HELD = { "jcol_", "jtop_", "own_", "hpfmt_", "lang_", "style_", "renderer_", "enemy_info_", "dnum_", "hs_" }
+
+test("every text the code asks for is there in both languages", function()
+    local asked, prefixes, n = {}, {}, 0
+    for name, text in pairs(sources()) do
+        if not name:find("/lang/", 1, true) then
+            for fn, args in text:gmatch("[iI]18n%.(tn?)(%b())") do
+                for key, after in first_arg(args):gmatch('"(%l[%w_]*)"%s*(%.?%.?)') do
+                    if after == ".." then
+                        prefixes[key] = name
+                    elseif fn == "tn" then
+                        for _, form in ipairs({ "_one", "_few", "_many", "_other" }) do asked[key .. form] = name end
+                    else
+                        asked[key] = name
+                    end
+                end
+            end
+            for key in text:gmatch('"(%l[%w_]*)"') do
+                for _, start in ipairs(HELD) do
+                    if key:sub(1, #start) == start and key:sub(-1) ~= "_" then asked[key] = asked[key] or name end
+                end
+            end
+        end
+    end
+    local listed = families()
+    for prefix, name in pairs(prefixes) do
+        eq(type(listed[prefix]), "table", name .. ' puts "' .. prefix .. '" before a name: list its names above')
+        for _, ending in ipairs(listed[prefix] or {}) do asked[prefix .. ending] = name end
+    end
+    local missing = {}
+    for key, name in pairs(asked) do
+        n = n + 1
+        if type(en[key]) ~= "string" or type(ru[key]) ~= "string" then
+            missing[#missing + 1] = key .. " (" .. name .. ")"
+        end
+    end
+    table.sort(missing)
+    eq(table.concat(missing, ", "), "", "no text for")
+    -- the code was read: a key of a call, of a count, of a family and of a table are among them
+    eq(asked.no_data and asked.jmore_skills_few and asked.setting_help_debug and asked.jtop_hit and n > 200, true,
+        "keys found: " .. n)
+end)
+
 test("the 0.2 settings texts, word for word", function()
     for key, text in pairs(SETTINGS_TEXTS) do
         eq(ru[key], text[1], "ru." .. key)

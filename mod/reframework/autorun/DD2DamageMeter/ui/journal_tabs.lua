@@ -165,8 +165,8 @@ local function signs_of(s)
     return list
 end
 
-local function signs_line(p, s, y)
-    local x, list = B, signs_of(s)
+local function signs_line(p, s, x, y)
+    local list = signs_of(s)
     if s.place then
         p:diamond(x, y + 6, 16)
         x = p:text(x + 28, y, i18n.t("signs_place_" .. s.place.kind) .. " ×" .. i18n.dec(s.place.times), 22, C.white)
@@ -194,8 +194,8 @@ local function signs_line(p, s, y)
 end
 
 -- What does nothing to it; the names that have no room are counted.
-local function immune_line(p, names, y)
-    local x = p:text(B, y, i18n.t("jimmune"), TEXT_PX, C.sand)
+local function immune_line(p, names, x, y)
+    x = p:text(x, y, i18n.t("jimmune"), TEXT_PX, C.sand)
     for i, name in ipairs(names) do
         local more = i < #names and 18 + p:width(i18n.t("jmore_kinds", #names - i), TEXT_PX) or 0
         if x + 18 + p:width(name, TEXT_PX) + more > R then
@@ -208,8 +208,7 @@ end
 
 local TONES = { bad = C.bad, good = C.good }
 
-local function mults_line(p, mults, y)
-    local x = B
+local function mults_line(p, mults, x, y)
     for i, m in ipairs(mults) do
         local from = i > 1 and x + 20 or x
         if from + p:width(m.label, TEXT_PX) + 7 + p:width(m.mult, TEXT_PX) > R then return end
@@ -218,20 +217,21 @@ local function mults_line(p, mults, y)
     end
 end
 
+-- Without a picture (none of this enemy, or the old look) the texts start at the card's left edge.
 local function card_top(p, c)
-    if c.badge then p:badge(c.badge, A - 8, TOP - 10, MEDAL) end
+    local x = c.badge and p:badge(c.badge, A - 8, TOP - 10, MEDAL) and B or A
     local left = p:right(R, TOP + 4, c.status, TEXT_PX, C.sand, (R - B) * 0.6)
-    counted(p, B, TOP - 2, c.name, c.times, 26, C.white, left - 2 * GAP - B)
+    counted(p, x, TOP - 2, c.name, c.times, 26, C.white, left - 2 * GAP - x)
     local y = TOP + 48
     if c.signs then
-        signs_line(p, c.signs, y)
+        signs_line(p, c.signs, x, y)
         y = y + 42
     end
     if c.immune then
-        immune_line(p, c.immune, y)
+        immune_line(p, c.immune, x, y)
         y = y + 31
     end
-    mults_line(p, c.mults, y)
+    mults_line(p, c.mults, x, y)
 end
 
 -- The enemy's health by who took it; what is left of it stays dark.
