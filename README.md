@@ -181,8 +181,10 @@ party's damage the enemies' defence took off. The tabs:
 5. Healing - who healed whom and with what (the skill, the item by its name), and "Other".
 6. Chart - a column for each party member, split into pieces by skill in shades of the member's colour: that
    member's own four largest skills and "Rest"; beside the columns, the selected member's skills.
-7. Record - the fight's hits and heals in order: time, who, whom, with what, how much (the latest 2000 of a fight;
-   the line at the top says how many earlier ones were not kept).
+7. Record - the fight's hits and heals in order: time, who, whom, with what, how much. Healing, status damage and a
+   character's own health cost can come many times a second, so they are added up into about one line a second; a
+   direct hit always has its own line. The latest 2000 lines of a fight are kept; the line at the top says how many
+   earlier ones were not.
 
 Keys while the journal is open (the game receives them too: the journal does not take the keyboard):
 
@@ -284,7 +286,8 @@ window is as wide as its widest row needs in the language shown (320 to 480 px t
 While it is open the fight window is shown even if you hid it (the fight going on, else the last fight's summary),
 so each change is seen at once; it is hidden again when the settings window closes, if it was. Changes apply at
 once and are saved to `reframework\data\DD2DamageMeter\settings.json` when the settings window closes (and
-REFramework's menu, if it is open), or every 5 seconds while it is open.
+REFramework's menu, if it is open), or every 5 seconds while it is open; switching on Debug or "Save between
+sessions" saves them at once.
 
 | Key | What it does |
 |---|---|
@@ -411,8 +414,9 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   because a part of the game's layout could not be read, and augments that cannot be read for `collect.jsonl`; when
   the player character goes or comes back and when the scene changes (a load, a return to the title); a file the mod
   could not write, and a `history.json` it could not read; and the errors it caught (a handler that fails again and
-  again is reported now and then, not every time). It starts afresh in each game session (each start of the game, or
-  REFramework's "Reset Scripts"), replacing the previous session's log, and stops growing at 5 MB.
+  again is reported now and then, not every time; switching Debug on starts that count again). It starts afresh in
+  each game session (each start of the game, or REFramework's "Reset Scripts"), replacing the previous session's log,
+  and stops growing at 5 MB.
 - `collect.jsonl` - only with Debug on, and never while the game is paused: what the mod meets in the game, so that
   the developer can check the enemy plate, the damage figures and the hidden stats against it. One line of JSON for
   each new thing: each kind of enemy's damage table in each of its states, each weapon in each hand and every change
@@ -425,7 +429,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 - `history.json` - only with "Save between sessions" on: the kept fights, newest first, with everything the
   journal shows. It is written again after every kept fight and when you switch the setting on, and read once per
   game session (when the game starts, or when you switch the setting on); its fights come after the ones of this
-  session, as many as "Fights kept" allows. It never grows past 4 MB: the oldest fights that do not fit are left out.
+  session, as many as "Fights kept" allows. It never grows past 4 MB: the oldest fights that do not fit are left out,
+  and so is a fight larger than that by itself.
   A file that cannot be read (cut off because the game stopped in the middle of a write, or of another format) is
   kept as `history.unreadable.json`, and the mod starts a new `history.json`; REFramework's log says so. If that copy
   cannot be written either, the mod leaves `history.json` as it is and saves no fights to it in that game session;
@@ -477,7 +482,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 - "Enemy defence absorbed", "Party armor absorbed" and (in a character's details) "Armor absorbed" show the
   percentage the game's calculation took off, and the health it saved is recalculated from it, hence the "≈". They
   cover armor and defence only, not the body-part multiplier or a shield block (the shield has its own line in the
-  details, "Blocked by shield").
+  details, "Blocked by shield"). A hit that took no health although the armor let some of it through (Blood Pact, a
+  block) is left out of them.
 - Enemy names come in the game's language, not the mod's. Skill and item names follow the mod's language, whatever
   language the game runs in (the game has them in every language).
 - An enemy the game has no name for shows as "Unnamed enemy".
@@ -486,10 +492,10 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   the window during a fight (and under the summary), and always in the mod's part of REFramework's menu; the mod
   keeps doing what it still can. REFramework's log (`re2_framework_log.txt` in the game folder) lists the missing
   methods.
-- REFramework's log can now and then show an "Internal game exception" error that names get_DrawSelf when a menu
-  closes or an enemy dies or disappears. That is the game reporting that a screen or health bar the mod was watching
-  is gone. The mod checks for that before it looks, so the line should be rare; when it does show up, the mod catches
-  it and goes on, and it does no harm.
+- REFramework's log can now and then show an "Internal game exception" error that names get_DrawSelf or
+  get_GameObject when a menu closes or an enemy dies or disappears. That is the game reporting that a screen or
+  health bar the mod was watching is gone. The mod checks for that before it looks, so the line should be rare; when
+  it does show up, the mod catches it and goes on, and it does no harm.
 - Loading a save ends the fight in progress.
 - The summary appears 3 seconds after the battle music stops, since a fight ends 3 seconds after the game's battle
   does. Those 3 seconds are not in the fight's length.

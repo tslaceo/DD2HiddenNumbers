@@ -1,5 +1,23 @@
 # Hidden Numbers - Changelog
 
+## Unreleased
+
+- The journal's Record is readable again in long fights. Blood Pact's cost, regeneration and healing areas tick many
+  times a second and pushed the hits out: a 10-minute fight kept only its last 17 seconds. Now such ticks are added up
+  into about one line a second, and every direct hit keeps its own. Saved fights also take much less room in
+  `history.json`, so more of them fit. Fights saved before keep their old Record.
+- A slam or a part breaking off an enemy that burns, is poisoned or frozen goes to whoever hit it last, as it should,
+  and no longer to whoever set the status.
+- A burning enemy that only touches a pawn no longer starts a fight of 0:00.
+- "Armor absorbed" no longer shows "≈ 0" with a large percentage for a character whose hits all ended at 0 for another
+  reason, such as Blood Pact.
+- Hiding the meter with F6 or × during battle music now lasts: it used to come back when the music ended without a hit.
+- The journal's enemy list no longer loses a line at some values of Size (0.95, 1.15, 1.20 and others).
+- An enemy of two bodies (the Evil Eye) is one enemy on the enemy plate.
+- A fight that started with a hit and was cut short by a load or a return to the title ends at its last hit.
+- Debug: errors that keep happening are written to `debug.log` even if they began before Debug was switched on, and
+  nothing is lost when Debug is the first setting you ever change.
+
 ## 1.0.2
 
 Released 2026-11-30.
