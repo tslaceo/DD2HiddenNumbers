@@ -78,6 +78,10 @@ test("a method that only makes it look better may be missing", function()
     local el = E.late(host.add, host, "Rect")
     E.late(host.set, host, el, "MaskType", 2)
     eq(el.obj.props.MaskType, nil, "not written")
+    eq(host:has("Texture", "status"), true, "the signs are there"); eq(host:has("Mask", "status"), false, "no masks")
+    world()
+    ready()
+    eq(host:has("Mask", "status"), true, "masks"); eq(host:has("Mask", "none"), false, "of a sheet that is there")
 end)
 
 test("it opens over several ticks: hidden, over every menu, its units the display's pixels", function()
@@ -96,6 +100,7 @@ test("it opens over several ticks: hidden, over every menu, its units the displa
     eq(go.drawn, false, "still hidden: nothing was shown yet")
     E.late(host.show, host, true)
     eq(go.drawn, true, "shown")
+    tick(60 * 11)       -- in its first seconds it looks whether the font stays the same
     local writes = E.writes
     E.late(host.show, host, true)
     tick(5)
@@ -123,6 +128,174 @@ test("glyphs are measured, at most 60 a tick, and widths are sums of them", func
     near(host:em("a\xFFb"), 1.2, 1e-9, "nor has a broken byte")
     for _, s in ipairs({ "ABCxyz019~ ", "АЯаяЁёІі", "õäöüšžÕÄÖÜŠŽ", "·×≈→◆‹›…–—?°²“”„«»" }) do host:em(s) end
     eq(#host.wanted, 0, "all of these are known at the start")
+end)
+
+-- The face the title has in the font's slot and the world's: these signs differ, as in the game.
+local TITLE = { ["0"] = 0.61, ["1"] = 0.61, ["4"] = 0.61, ["7"] = 0.61, [" "] = 0.31, ["Ж"] = 0.9 }
+local WORLD = { ["0"] = 0.598, ["1"] = 0.504, ["4"] = 0.497, ["7"] = 0.6, [" "] = 0.328, ["Ж"] = 0.8 }
+
+local function face(widths)
+    for ch, w in pairs(widths) do E.widths[ch] = w end
+end
+
+test("the world has another face than the title: after a scene change all glyphs are measured again", function()
+    world()
+    face(TITLE)
+    ready()
+    host:em("漢")
+    tick()
+    near(host:em("10 4漢"), 3 * 0.61 + 0.31 + 0.6, 1e-9, "the title's")
+    local generation, made, epoch, go = host.generation, host.elements, host.epoch, screen()
+    face(WORLD)
+    E.widths["漢"] = 1.5
+    host:scene_changed()
+    local ticks = 0
+    for i = 1, 60 do
+        tick()
+        eq(host.state, "ready", "it goes on showing")
+        local done = host.epoch > epoch
+        if done then ticks = ticks + 1 end
+        -- a text not asked before: the old widths until all are known, never some of both
+        near(host:em(("1"):rep(i) .. "4 "), done and i * 0.504 + 0.497 + 0.328 or (i + 1) * 0.61 + 0.31, 1e-9,
+            "after " .. i .. " ticks")
+    end
+    near(host:em("10 4漢"), 0.504 + 0.598 + 0.328 + 0.497 + 1.5, 1e-9, "the world's, the one learned late too")
+    eq(ticks > 40, true, "within a second"); eq(host.epoch, epoch + 1, "texts are laid out anew once")
+    eq(host.generation, generation, "nothing is made anew"); eq(host.elements, made, "no element more")
+    eq(screen(), go, "the same screen")
+end)
+
+test("a face that comes some seconds after the scene change is noticed within a second", function()
+    world()
+    face(TITLE)
+    ready()
+    tick(60 * 20)
+    host:scene_changed()
+    tick(60 * 5)
+    local epoch = host.epoch
+    near(host:em("1"), 0.61, 1e-9, "still the title's")
+    face(WORLD)
+    tick(60)
+    near(host:em("1"), 0.504, 1e-9, "the world's"); eq(host.epoch, epoch + 1, "laid out anew once")
+    tick(60 * 20)
+    eq(host.epoch, epoch + 1, "nor is anything changed later")
+end)
+
+test("a face that comes long after (another language chosen) is noticed: a few signs are asked every 5 s", function()
+    world()
+    face(TITLE)
+    ready()
+    tick(60 * 60)
+    local asked, epoch = #R.calls_of("get_DisplaySize()"), host.epoch
+    tick(3125)                    -- 50 s
+    local n = #R.calls_of("get_DisplaySize()") - asked
+    eq(n >= 9 * 6 and n <= 11 * 6, true, "two for the pair and four signs each time: " .. n)
+    eq(host.epoch, epoch, "nothing is laid out anew")
+    face(WORLD)
+    tick(60 * 7)
+    near(host:em("1"), 0.504, 1e-9, "the other face's"); eq(host.epoch, epoch + 1, "laid out anew once")
+end)
+
+test("measuring that raises while it is ready costs no look: the widths known stay, and it is tried again", function()
+    world()
+    face(TITLE)
+    ready()
+    E.bad_font = true
+    host:scene_changed()
+    local asked = #R.calls_of("get_DisplaySize()")
+    tick(120)
+    eq(host.state, "ready", "still the game's look"); near(host:em("1"), 0.61, 1e-9, "the widths known")
+    local n = #R.calls_of("get_DisplaySize()") - asked
+    eq(n > 1 and n < 12, true, "tried again now and then, not on every tick: " .. n)
+    E.bad_font = false
+    face(WORLD)
+    tick(60)
+    near(host:em("1"), 0.504, 1e-9, "the other face's when it can be measured")
+
+    -- in the middle of the measuring, and for a sign asked for just then
+    face(TITLE)
+    E.widths["漢"] = 1.5
+    host:scene_changed()
+    for i = 1, 60 do
+        tick()
+        if #host.queue > 0 then break end
+        eq(i < 60, true, "it measures")
+    end
+    local epoch = host.epoch
+    E.bad_font = true
+    near(host:em("漢"), 0.5, 1e-9, "a guess")
+    tick(120)
+    eq(host.state, "ready", "still"); eq(host.epoch, epoch, "nothing half done")
+    near(host:em("4 "), 0.825, 1e-9, "the widths known")
+    E.bad_font = false
+    tick(60)
+    near(host:em("10 4漢"), 3 * 0.61 + 0.31 + 1.5, 1e-9, "all of them, the one that raised too")
+end)
+
+test("while there is no scene (a load) a ready host makes, asks and counts nothing", function()
+    for _, seconds in ipairs({ 0.5, 5, 30 }) do
+        world()
+        face(TITLE)
+        E.missing[BASE], E.missing[Skin.SHEETS.job] = true, true
+        ready()
+        tick(700)
+        eq(#host.lost, 2, "lost at the title")
+        E.missing = {}
+        host:scene_changed()
+        local scene, resources, objects = E.scene, T.str(E.resources), #E.objects
+        local asked, writes = #R.calls_of("get_DisplaySize()"), E.writes
+        E.scene = nil
+        host:em("漢")
+        host:display(1920, 1080)
+        local epoch = host.epoch
+        tick(math.floor(seconds / TICK))
+        eq(host.state, "ready", "ready"); eq(T.str(E.resources), resources, "no file asked for")
+        eq(#E.objects, objects, "nothing made"); eq(E.writes, writes, "nothing written")
+        eq(#R.calls_of("get_DisplaySize()"), asked, "nothing measured"); eq(host.epoch, epoch, "nothing learned")
+        E.scene = scene
+        tick(60 * 5)              -- the world's face comes some seconds later: they count from here
+        face(WORLD)
+        tick(60)
+        eq(table.concat(host.lost, ","), "", "found after a load of " .. seconds .. " s")
+        near(host:em("1"), 0.504, 1e-9, "the world's face")
+        eq(screen().gui.view.props.ScreenSize.w, 1920, "the display")
+    end
+end)
+
+test("a face that comes only after the opening is noticed too", function()
+    world()
+    face(TITLE)
+    ready()
+    tick(30)
+    face(WORLD)
+    tick(60)
+    near(host:em("1"), 0.504, 1e-9, "the world's")
+end)
+
+test("the same face after a scene change: a few signs are asked now and then, nothing is laid out anew", function()
+    world()
+    ready()
+    tick(60 * 20)
+    local epoch, asked = host.epoch, #R.calls_of("get_DisplaySize()")
+    host:scene_changed()
+    tick(60 * 10)
+    local n = #R.calls_of("get_DisplaySize()") - asked
+    eq(n > 0, true, "asked"); eq(n <= 60 * 10 / 2, true, "seldom: " .. n)
+    eq(host.epoch, epoch, "the epoch"); eq(#host.queue, 0, "nothing to learn")
+end)
+
+test("while the game measures nothing (a font on its way) the widths known stay", function()
+    world()
+    face(TITLE)
+    ready()
+    E.no_font = true
+    host:scene_changed()
+    tick(120)
+    near(host:em("1"), 0.61, 1e-9, "as before")
+    E.no_font = false
+    face(WORLD)
+    tick(60)
+    near(host:em("1"), 0.504, 1e-9, "the world's when it is there")
 end)
 
 test("a glyph not known counts half, is learned in the next tick, and then the epoch grows", function()
@@ -513,7 +686,7 @@ test("an empty screen that is not there yet is waited for, and nothing is made t
     host:start()
     tick(650)
     eq(host.state, "failed", "ten seconds")
-    eq(host.error, "not ready after 10 s: the game has no " .. Skin.SCREEN, "why")
+    eq(host.error, "not ready after 10 s: the game has no " .. Skin.SCREEN .. " (no file)", "why")
     E.missing[Skin.SCREEN] = nil
     host:scene_changed()
     ready()
@@ -578,11 +751,161 @@ test("what was lost is tried again by the next opening", function()
     eq(#host.lost, 2, "lost")
     E.missing = {}
     tick(100)
-    eq(host:has("Texture", "job") or host:has("Copy", "glow"), false, "given up in this opening")
+    eq(host:has("Texture", "job") or host:has("Copy", "glow"), false, "not asked for again at once")
     for _, go in ipairs(E.live(NAME)) do E.kill(go) end
     tick(70)
     ready()
     eq(#host.lost, 0, "none lost"); eq(host:has("Texture", "job") and host:has("Copy", "glow"), true, "there now")
+end)
+
+test("what was lost is tried again after a scene change, on the same screen", function()
+    world()
+    E.missing[BASE], E.ready[GLOW], E.missing[Skin.SHEETS.job] = true, false, true
+    ready()
+    tick(650)
+    eq(#host.lost, 3, "lost at the title")
+    local go, generation, made = screen(), host.generation, #E.objects
+    E.missing, E.ready = {}, {}
+    host:scene_changed()          -- not inside a tick: nothing may be written there
+    eq(#host.lost, 3, "told as lost till it is found: no line in the log for a try")
+    tick()
+    eq(#E.live(NAME), 2, "the one that was no use is destroyed"); eq(#E.objects, made, "and none made in that tick")
+    tick(60)
+    eq(#host.lost, 0, "found: " .. table.concat(host.lost, ","))
+    eq(host:has("Copy", "base") and host:has("Copy", "glow") and host:has("Texture", "job"), true, "all there")
+    eq(screen(), go, "the same screen"); eq(host.generation, generation, "its elements stay")
+    eq(host.state, "ready", "ready all the time")
+    eq(#E.objects, made + 2, "two donors made"); eq(#E.live(NAME), 4, "the one that was no use is destroyed")
+    local loads = E.resources[Skin.SHEETS.job]
+    host:scene_changed()
+    tick(100)
+    eq(E.resources[Skin.SHEETS.job], loads, "nothing lost: nothing tried"); eq(#E.objects, made + 2, "nor made")
+end)
+
+test("what was lost is tried again without a scene change too, every five seconds, on the same screen", function()
+    world()
+    E.missing[BASE], E.ready[GLOW], E.missing[Skin.SHEETS.job], E.raising[LEATHER] = true, false, true, true
+    ready()
+    tick(60 * 60)
+    eq(#host.lost, 4, "lost")
+    local generation, objects, asked = host.generation, #E.objects, E.resources[BASE]
+    tick(3125)                    -- 50 s
+    local n = E.resources[BASE] - asked
+    eq(n >= 9 and n <= 11, true, "asked again every 5 s: " .. n)
+    eq(#E.objects, objects, "a screen that is there and not ready is asked again, not made again")
+    E.missing, E.ready, E.raising = {}, {}, {}
+    tick(60 * 13)                 -- one try makes a donor's screen, the next finds its look
+    eq(table.concat(host.lost, ","), "", "found")
+    for art in pairs(Skin.DONORS) do eq(host:has("Copy", art), true, art) end
+    eq(host:has("Texture", "job"), true, "the crests")
+    eq(host.generation, generation, "the same screen"); eq(#E.objects, objects + 2, "one for each that had none")
+end)
+
+test("what stays lost is tried sixty times more after an opening or a scene change, then no more", function()
+    world()
+    E.missing[BASE] = true
+    ready()
+    tick(44, 0.25)                -- the ten seconds of trying often
+    for _, after in ipairs({ "the opening", "a scene change" }) do
+        local asked = E.resources[BASE]
+        tick(1600, 0.25)
+        eq(E.resources[BASE] - asked, 60, "after " .. after)
+        host:scene_changed()
+        tick(44, 0.25)
+    end
+end)
+
+test("what stays lost is told once, however many scene changes there are, and is not asked for all the time", function()
+    world()
+    E.missing[BASE], E.raising[LEATHER], E.missing[Skin.SHEETS.job] = true, true, true
+    ready()
+    tick(650)
+    local told = table.concat(host.lost, ",")
+    for i = 1, 3 do
+        local asked = E.resources[BASE]
+        host:scene_changed()
+        for _ = 1, 700 do
+            tick()
+            eq(table.concat(host.lost, ","), told, "the same list, change " .. i)
+        end
+        eq(E.resources[BASE] > asked, true, "asked again")
+        asked = E.resources[BASE] + E.resources[Skin.SHEETS.job]
+        tick(200)
+        eq(E.resources[BASE] + E.resources[Skin.SHEETS.job], asked, "often for ten seconds only")
+    end
+end)
+
+test("a donor whose look is on the mod's elements stays as long as they do, also lost and tried again", function()
+    world()
+    ready()
+    local lender = E.late(host.add, host, "Copy", "glow").obj.copied_from
+    local function lose_glow()
+        E.hollow[GLOW] = true
+        eq(E.late(host.add, host, "Copy", "glow"), nil, "gone")
+        tick(700)
+        eq(table.concat(host.lost, ","), "glow", "lost")
+    end
+    lose_glow()
+    eq(lender.dead, nil, "it stays")
+    tick(60 * 10)
+    eq(lender.dead, nil, "tried again in vain: it stays")
+    E.hollow[GLOW] = nil
+    host:scene_changed()
+    tick(60)
+    eq(lender.dead, nil, "after a scene change too"); eq(host:has("Copy", "glow"), true, "and has its look again")
+    eq(#E.live(NAME), 4, "no other was made for it")
+    -- the game takes it while it is lost: what is drawn with it has nothing under it, so all is opened anew
+    lose_glow()
+    local generation = host.generation
+    for _, go in ipairs(E.live(NAME)) do
+        if go.gui.path == GLOW then E.kill(go) end
+    end
+    tick()
+    eq(host.generation, generation + 1, "opened anew")
+end)
+
+test("what is lost is told with why", function()
+    world()
+    local sheets = Skin.SHEETS
+    E.missing[BASE], E.no_holder[sheets.job], E.bad_holder[sheets.hud] = true, true, "other"
+    E.ready[GLOW], E.bad_holder[sheets.soft], E.raising[sheets.line] = false, "mute", true
+    E.screens[LEATHER] = { { "Texture", "tex_Other", parent = "PNL_Bg00" } }
+    ready()
+    tick(650)
+    eq(#host.lost, 7, "all lost")
+    local why = host.reasons
+    eq(why.base, "no file", "the file is not there"); eq(why.job, "no holder", "the file gives no holder")
+    eq(why.hud, "holds something else", "another file"); eq(why.soft, "holds something else", "one that cannot tell")
+    eq(tostring(why.line):find("loading raised", 1, true) ~= nil, true, "a raise: " .. tostring(why.line))
+    eq(why.glow, "its screen is not ready", "a screen that never is")
+    eq(why.leather, "no " .. Skin.DONORS.leather.name .. " on its screen", "a screen without it")
+end)
+
+test("the object of a lost donor taken by the game does not open everything anew, tried again or not", function()
+    world()
+    E.ready[GLOW] = false
+    ready()
+    tick(650)
+    for _, go in ipairs(E.live(NAME)) do
+        if go.gui.path == GLOW then E.kill(go) end
+    end
+    local generation = host.generation
+    tick(3)
+    host:scene_changed()
+    tick(3)
+    eq(host.generation, generation, "the same screen"); eq(host.state, "ready", "ready")
+end)
+
+test("a scene change before the ten seconds are over gives what is waited for ten more", function()
+    world()
+    E.missing[BASE] = true
+    ready()
+    tick(500)
+    host:scene_changed()
+    tick(500)
+    eq(#host.lost, 0, "still waited for")
+    tick(200)
+    eq(table.concat(host.lost, ","), "base", "and given up")
 end)
 
 test("a picture sheet or a donor whose loading raises loses only what is drawn with it", function()
@@ -592,6 +915,149 @@ test("a picture sheet or a donor whose loading raises loses only what is drawn w
     table.sort(host.lost)
     eq(table.concat(host.lost, ","), "job,leather", "lost at once")
     eq(host:has("Texture", "job"), false, "no crests"); eq(host:has("Texture", "hud"), true, "the others are there")
+end)
+
+test("a picture needs no holder kept from before: each one takes its sheet anew, the resource is held once", function()
+    world()
+    ready()
+    for _, holder in ipairs(E.holders) do holder.dead = true end
+    for i = 1, 20 do
+        local pic = E.late(host.add, host, "Texture", "status")
+        eq(pic.obj.props.UVSequence.path, Skin.SHEETS.status, "its sheet, picture " .. i)
+        for _, holder in ipairs(E.holders) do holder.dead = true end
+    end
+    for art, path in pairs(Skin.SHEETS) do
+        eq(E.refs[path], 1, art .. ": one reference, not one a picture")
+        eq(host.sheets[art], true, art .. ": only known to be there")
+    end
+    for _, go in ipairs(E.live(NAME)) do E.kill(go) end
+    tick(70)
+    ready()
+    for path, n in pairs(E.refs) do eq(n, 1, path .. ": nor one an opening") end
+end)
+
+test("a sheet that is gone when a picture wants it: no picture, no failure, and it is tried again", function()
+    for what, switch in pairs({ ["no resource"] = "missing", ["no holder"] = "no_holder",
+            ["a holder of something else"] = "bad_holder" }) do
+        world()
+        ready()
+        tick(700)                 -- long after the opening
+        local made, used = #E.elements, host.elements
+        E[switch][Skin.SHEETS.job] = switch == "bad_holder" and "other" or true
+        eq(E.late(host.add, host, "Texture", "job"), nil, what .. ": none made")
+        eq(#E.elements, made, what .. ": nothing was put on the screen")
+        eq(host.elements, used, what .. ": nor counted")
+        eq(host:has("Texture", "job"), false, what .. ": not there"); eq(host.state, "ready", what .. ": still ready")
+        tick(100)
+        eq(#host.lost, 0, what .. ": waited for as in an opening")
+        E[switch][Skin.SHEETS.job] = nil
+        tick(20)
+        eq(host:has("Texture", "job"), true, what .. ": there again")
+        eq(E.late(host.add, host, "Texture", "job") ~= nil, true, what .. ": and drawn")
+    end
+    -- one whose loading raises is no reason to fail either
+    world()
+    ready()
+    E.raising[Skin.SHEETS.job] = true
+    eq(E.late(host.add, host, "Texture", "job"), nil, "none made"); eq(host.state, "ready", "still ready")
+end)
+
+test("a holder that does not hold the file just found is never handed over, nor one that cannot tell", function()
+    for _, bad in ipairs({ "other", "mute" }) do
+        world()
+        for _, path in pairs(Skin.SHEETS) do E.bad_holder[path] = bad end
+        E.bad_holder[LEATHER] = bad
+        ready()                   -- the engine fake raises when it is given one
+        for art in pairs(Skin.SHEETS) do
+            eq(host:has("Texture", art), false, bad .. ": not there: " .. art)
+            eq(E.late(host.add, host, "Texture", art), nil, bad .. ": no picture without its sheet")
+        end
+        eq(host:has("Copy", "leather"), false, bad .. ": nor the donor's screen"); eq(#host.lost, 0, "waited for")
+        eq(#E.live(NAME), 3, bad .. ": and no object for it")
+        E.bad_holder = {}
+        tick(100)
+        eq(host:has("Texture", "job") and host:has("Copy", "leather"), true, bad .. ": there with a sound one")
+    end
+    world()
+    E.bad_holder[Skin.SCREEN] = "other"
+    host:start()
+    tick(100)
+    eq(#E.objects, 0, "no screen of it either"); eq(host.state, "opening", "waited for")
+    E.bad_holder = {}
+    ready()
+end)
+
+test("the mod's own objects are kept for good: made at the title, they are used in the world", function()
+    world()
+    ready()
+    for _, go in ipairs(E.live(NAME)) do
+        eq(go.permanent, true, "the object: " .. go.gui.path); eq(go.gui.permanent, true, "its GUI: " .. go.gui.path)
+    end
+    E.late(host.add, host, "Copy", "leather")
+    for _, el in ipairs(children()) do eq(el.permanent, true, "an element") end
+end)
+
+test("a look is taken from the donor's screen when it is needed, never from a copy kept from the title", function()
+    world()
+    ready()
+    eq(E.copies, 0, "none taken before one is needed")
+    local made = #E.elements
+    E.late(host.add, host, "Copy", "base")
+    eq(E.copies, 1, "straight from the donor"); eq(#E.elements, made + 1, "the element and nothing beside it")
+    -- a donor that has it no more: as a sheet that is gone
+    E.hollow[BASE] = true
+    made = #E.elements
+    eq(E.late(host.add, host, "Copy", "base"), nil, "none made"); eq(#E.elements, made, "nothing on the screen")
+    eq(host:has("Copy", "base"), false, "not there"); eq(host.state, "ready", "still ready")
+    tick(100)
+    eq(#host.lost, 0, "waited for")
+    E.hollow[BASE] = nil
+    tick(20)
+    eq(E.late(host.add, host, "Copy", "base") ~= nil, true, "there again")
+end)
+
+test("the shades of the texts are the game's own: its control hints', its XP popup's", function()
+    world()
+    ready()
+    local hint = E.late(host.add, host, "Text")
+    E.late(host.set, host, hint, "Style", "hud", 1)
+    local p = hint.obj.props
+    eq(p.ShadowEnable, true, "a shadow"); eq(p.ShadowBlurSize.w, 20, "blur"); eq(p.ShadowStrength, 8.0, "strength")
+    eq(p.ShadowDistance, 2.0, "distance"); eq(p.ShadowColor, 0x8C000000, "colour")
+    eq(p.GlowEnable, true, "a glow"); eq(p.GlowBlurSize.w, 2, "blur"); eq(p.GlowStrength, 1.0, "strength")
+    eq(p.GlowColor, 0x29E4FF31, "colour: no second dark rim")
+    local popup = E.late(host.add, host, "Text")
+    E.late(host.set, host, popup, "Style", "plate", 1)
+    p = popup.obj.props
+    eq(p.ShadowBlurSize.w, 15, "blur"); eq(p.ShadowStrength, 5.0, "strength"); eq(p.ShadowDistance, 0.0, "distance")
+    eq(p.ShadowColor, 0xDC000000, "colour"); eq(p.GlowEnable, nil, "no glow")
+    -- a text half as large: the blurs and the distance with it, how strong they are as before
+    E.late(host.set, host, hint, "Style", "hud", 0.5)
+    p = hint.obj.props
+    eq(p.ShadowBlurSize.w, 10, "half the blur"); eq(p.ShadowBlurSize.h, 10, "both ways")
+    eq(p.ShadowDistance, 1.0, "half the distance"); eq(p.GlowBlurSize.w, 1, "half the glow's")
+    eq(p.ShadowStrength, 8.0, "strength"); eq(p.GlowStrength, 1.0, "the glow's")
+end)
+
+test("a text's glyphs are made at a size of their own; a game that has no such setting only draws harder edges",
+    function()
+    world()
+    ready()
+    local text = E.late(host.add, host, "Text")
+    E.late(host.set, host, text, "Raster", 36)
+    eq(text.obj.props.RasterSize.w, 36, "across"); eq(text.obj.props.RasterSize.h, 36, "down")
+    eq(host.ruler.obj.props.RasterSize.w, 60, "the ruler's 40 px by the same rule")
+
+    world()
+    local methods = sdk.find_type_definition("via.gui.Text").methods
+    for i = #methods, 1, -1 do
+        if methods[i].name == "set_RasterSize" then table.remove(methods, i) end
+    end
+    ready()
+    text = E.late(host.add, host, "Text")
+    E.late(host.set, host, text, "Raster", 36)
+    E.late(host.set, host, text, "FontSize", 24)
+    eq(text.obj.props.RasterSize, nil, "not written"); eq(text.obj.props.FontSize.w, 24, "the rest is")
 end)
 
 test("a screen that could not be asked whether it is there is found by its name and destroyed", function()
@@ -711,11 +1177,17 @@ test("every property is written with the kind of number the game takes", functio
     world()
     ready()
     local text = E.late(host.add, host, "Text")
-    for _, style in ipairs({ "hud", "menu", "number" }) do E.late(host.set, host, text, "Style", style, 1440) end
     local p = text.obj.props
-    near(p.ShadowBlurSize.w, 10 * 1440 / 1080, 1e-9, "the blur grows with the display")
+    for _, style in ipairs({ "menu", "plate", "hud", "number" }) do
+        E.late(host.set, host, text, "Style", style, 4 / 3)
+    end
+    near(p.ShadowBlurSize.w, 20 * 4 / 3, 1e-9, "the blur")
     eq(p.GlowColor, 0xFF000000, "the last style's glow"); eq(p.FontSlot, 0, "face")
-    eq(p.DisableMessageTag, true, "tags")
+    eq(p.DisableMessageTag, true, "a \"<\" is a letter")
+    E.late(host.set, host, text, "Tags", true)
+    eq(p.DisableMessageTag, false, "or begins a tag")
+    E.late(host.set, host, text, "Tags", false)
+    eq(p.DisableMessageTag, true, "and is a letter again")
     local rect = E.late(host.add, host, "Rect")
     E.late(host.set, host, rect, "Across", 0xFF0000FF, 0x000000FF)
     eq(rect.obj.props.ColorType, 2, "left to right"); eq(rect.obj.props.ColorRight, 0x000000FF, "its right end")
@@ -725,7 +1197,6 @@ test("every property is written with the kind of number the game takes", functio
     eq(rect.obj.props.Rotation.z, 45, "in degrees")
     local panel = E.late(host.add, host, "Panel")
     E.late(host.set, host, panel, "Fade", 1)
-    E.late(host.set, host, panel, "Saturation", 0.0)
     eq(panel.obj.props.ColorScale.w, 1, "alpha")
     local pic = E.late(host.add, host, "Texture", "status", panel)
     E.late(host.set, host, pic, "Pattern", 1, 3)

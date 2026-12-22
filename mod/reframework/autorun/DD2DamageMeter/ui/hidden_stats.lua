@@ -217,7 +217,7 @@ local function draw_panel(started, panel, anchor, settings)
     local lines = lines_of(panel)
     if not lines or not placed(anchor) then return end
     local v = settings.values
-    local scale = v.scale
+    local scale = Gfx.scale(v)
     local size = v.hidden_stats_size
     if not finite(size) then size = 1 end
     local px = FONT_SIZE * scale * size

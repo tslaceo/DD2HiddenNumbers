@@ -4,7 +4,7 @@
 -- draw list with REFramework's binding; no game logic and no texts of its own.
 -- Two looks: REFramework's imgui, and the game's own menus when the game draws the mod (ui/gfx.lua, k.native): leather
 -- with vines in two corners in place of the panel, plain text with bronze lines in place of bands and boxes, the
--- vocations' crests, the boss's bar for a share, the menu's light for a selection. The same calls draw both; what is
+-- vocations' crests, the game's bar for a share, the menu's light for a selection. The same calls draw both; what is
 -- said below of a look is of imgui's unless it names the game's ("native:"). The native lists do not clip, so nothing
 -- may be drawn outside of the window there.
 --
@@ -73,7 +73,7 @@
 --   k:selected(x0, y0, x1, y1, mark, alpha)   what is selected: lighter, a 3 px mark of the colour `mark` at its left;
 --                        native: the menu's light, at `alpha` (0..1, default 1)
 --   k:bar(x, y, w, h, color, share, alpha, bright)   a dark track and its coloured part share (0..1), at least 2 px of
---                        it; native: the boss's bar in `color`, at `alpha` (0..1, default 1), `bright` as
+--                        it; native: the game's bar in `color`, at `alpha` (0..1, default 1), `bright` as
 --                        Kit.bar_bright gives it (default 1)
 --   k:filled(x, y, w, h, color, share, bright)   a row's share: `color` faint over share (0..1) of w (at least the
 --                        mark), a 3 px mark of it in full at the left, both 1 px off the top and bottom; nothing for 0.

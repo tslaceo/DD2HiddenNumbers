@@ -9,9 +9,11 @@
 -- both. What was written last is kept on the element, and a setter runs only for what differs. The order of drawing is
 -- the order of the calls, the whole background list under the window list.
 --
---   Canvas.new({ px, width }) -> canvas    px() -> the current font size; width(s) -> the width of `s` in font sizes
+--   Canvas.new({ px, width, epoch }) -> canvas    px() -> the current font size; width(s) -> the width of `s` in font
+--                          sizes; epoch() grows when a width asked before may be wrong
 --   canvas.window, canvas.back             the lists; list.native is true
 --   canvas:text_width(s, px) -> number     the width of a text asked at `px`
+--   canvas:number_width(s, px) -> number   the same drawn by list:number (to within half a pixel)
 --   canvas:begin(h)        a frame begins on a display `h` px high: the lists are empty
 --   canvas:publish()       the frame is whole: it is the one apply shows from now on. What is drawn after it, until the
 --                          next begin, is not shown
@@ -29,7 +31,13 @@
 --   or top to bottom), add_quad_filled(a, b, c, d, color) and add_quad(..., thickness) for diamonds (a square on its
 --   corner), add_line(p, q, color, thickness).
 --   Only here:
---     text(x, y, color, s, px, style, alpha)    style "hud" | "menu" (default) | "number"; px: default the current size
+--     text(x, y, color, s, px, style, alpha, rest)    style "hud" | "menu" (default) | "number" | "plate"; px: default
+--                                               the current size; rest: the size a text whose size is animated comes to
+--                                               rest at (default px)
+--     number(x, y, color, s, px, style, alpha)  a text whose digits do not move when others change: each is in the
+--                                               middle of a cell as wide as the widest digit. It is one text (one a
+--                                               digit would lay each one's shade over its neighbours): what a digit
+--                                               lacks is spaces made small by the game's tag <SIZE n>
 --     back(x0, y0, x1, y1, alpha)               the soft dark backing, its soft edge reaching a little outside
 --     leather(x0, y0, x1, y1, alpha)            the menus' leather over a soft dark edge
 --     corners(x0, y0, x1, y1, size, alpha)      vines at the top left and the bottom right
@@ -38,20 +46,24 @@
 --     select(x0, y0, x1, y1, alpha)             the menus' light on what is selected
 --     crest(job, x, y, size, alpha)             a vocation's shield; the "?" for no or an unknown one
 --     gauge(x, y, w, h, share, color, alpha, bright)    the bar; h: the height of a plain bar here, whose middle it
---                                               keeps. Any colour is made as bright as the bar goes, × bright (0..1,
---                                               nil: 1): the canvas cannot tell a darker shade from a dark colour
---     icon(name, x, y, size, color, alpha) -> boolean    the sign of a damage type or a status; false: there is none
+--                                               keeps (Skin.GAUGE has how high its dark base is then). Any colour is
+--                                               made as bright as the bar goes, × bright (0..1, nil: 1): the canvas
+--                                               cannot tell a darker shade from a dark colour
+--     icon(name, x, y, size, color, alpha) -> boolean    the sign of a damage type or a status; false: there is none.
+--                                               An element's has a second colour of its own in its corner
+--                                               (Skin.CORNER), where the game can do that
 local Skin = require("DD2DamageMeter/native/skin")
 
 local Canvas = {}
 Canvas.__index = Canvas
 
 local MAKE_A_TICK = 60
-local DISPLAY_H = 1080         -- until the display is known
+local DISPLAY_H = 1080         -- the height the skin's sizes are for, and the display's until it is known
 local LAYERS = { "back", "window" }
 local FIRST = { back = 0, window = 32000 }  -- priorities (16 bits): the background list's are all below the window's
 local LAST = { back = 31999, window = 65000 }
 local ORDER_GAP = 8            -- between two neighbours, so that one more in between seldom moves the rest
+local MAX_NUMBERS = 1500       -- number texts kept (Canvas:padded)
 local REGION_STEP = 64         -- a text's box grows in these steps, so that a new number seldom changes it
 
 local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
@@ -114,21 +126,40 @@ local function xy(p)
     return p[1] or p.x, p[2] or p.y
 end
 
-local TEXT_KIND = { hud = "text_hud", menu = "text_menu", number = "text_number" }
+-- Style -> the kind of a text of it, and of a number of it: an element whose tags are read never serves a text.
+local TEXT_KIND = { hud = "text_hud", menu = "text_menu", number = "text_number", plate = "text_plate" }
+local CELLS_KIND = { hud = "cells_hud", menu = "cells_menu", number = "cells_number", plate = "cells_plate" }
 
-function List:text(x, y, color, s, px, style, alpha)
-    local kind = TEXT_KIND[style or "menu"]
-    if kind == nil then error("no text style " .. tostring(style), 2) end
-    if type(s) ~= "string" then error("a text expected, got " .. tostring(s), 2) end
+local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
+    style = style or "menu"
+    local kind, canvas = kinds[style], list.canvas
+    if kind == nil then error("no text style " .. tostring(style), 3) end
+    if type(s) ~= "string" then error("a text expected, got " .. tostring(s), 3) end
     color = faded(color, alpha)
     if s == "" or color >> 24 == 0 then return end
-    local canvas = self.canvas
     px = px or canvas.px()
-    local size = px * FONT_K
+    local size, resting = px * FONT_K, (rest or px) * FONT_K
     local tx, ty = round(x), round(y - px * TEXT_TOP)
-    local room = ceil((canvas.width(s) * size + 2 * px) / REGION_STEP) * REGION_STEP
-    local c = add(self, kind)
-    c.x, c.y, c.color, c.s, c.size, c.w, c.h = tx, ty, color, s, size, room, ceil(1.6 * size)
+    local message, width = s, nil
+    if kinds == CELLS_KIND then
+        message, width = canvas:padded(s, size), canvas:number_width(s, px)
+    else
+        width = canvas:text_width(s, px)
+    end
+    local c = add(list, kind)
+    c.x, c.y, c.color, c.s, c.size = tx, ty, color, message, size
+    c.w, c.h = ceil((width + 2 * px) / REGION_STEP) * REGION_STEP, ceil(1.6 * size)
+    c.raster, c.shade = Skin.raster(resting, canvas.h), Skin.shade(style, resting, canvas.h)
+end
+
+function List:text(...)
+    add_message(self, TEXT_KIND, ...)
+end
+
+function List:number(x, y, color, s, ...)
+    -- a "<" of its own could begin a tag: such a number is a text as any other
+    local letter = type(s) == "string" and s:find("<", 1, true)
+    add_message(self, letter and TEXT_KIND or CELLS_KIND, x, y, color, s, ...)
 end
 
 function List:add_text(p, color, s)
@@ -239,45 +270,45 @@ local function nine(list, kind, x0, y0, x1, y1, border, color, alpha)
     c.border, c.alpha = b, a
 end
 
-local function at_1440(list, v)
-    return v * list.canvas.h / 1440
+local function at_1080(list, v)
+    return v * list.canvas.h / DISPLAY_H
 end
 
 local WHITE = 0xFFFFFFFF
 
 function List:back(x0, y0, x1, y1, alpha)
-    local b = min(at_1440(self, Skin.BACK.border), (x1 - x0) / 3, (y1 - y0) / 3)
+    local b = min(at_1080(self, Skin.BACK.border), (x1 - x0) / 3, (y1 - y0) / 3)
     nine(self, "soft", x0 - b / 2, y0 - b / 2, x1 + b / 2, y1 + b / 2, b, Skin.BACK.color, alpha)
 end
 
 function List:leather(x0, y0, x1, y1, alpha)
     local L = Skin.LEATHER
-    local out = at_1440(self, L.edge)
-    nine(self, "soft", x0 - out, y0 - out, x1 + out, y1 + out, at_1440(self, L.border), L.color, alpha)
+    local out = at_1080(self, L.edge)
+    nine(self, "soft", x0 - out, y0 - out, x1 + out, y1 + out, at_1080(self, L.border), L.color, alpha)
     picture(self, "leather", 0, 0, x0, y0, x1 - x0, y1 - y0, faded(WHITE, alpha))
 end
 
 function List:corners(x0, y0, x1, y1, size, alpha)
     local V = Skin.CORNERS
-    size = size or at_1440(self, V.size)
-    local out, color = at_1440(self, V.out), faded(WHITE, alpha)
+    size = size or at_1080(self, V.size)
+    local out, color = at_1080(self, V.out), faded(WHITE, alpha)
     picture(self, "line", 0, V.top_left, x0 - out, y0 - out, size, size, color)
     picture(self, "line", 0, V.bottom_right, x1 + out - size, y1 + out - size, size, size, color)
 end
 
 function List:rule(x0, x1, y, h, alpha)
-    h = h or at_1440(self, Skin.RULE.h)
+    h = h or at_1080(self, Skin.RULE.h)
     picture(self, "line", 0, Skin.RULE.pattern, x0, y - h / 2, x1 - x0, h, faded(WHITE, alpha))
 end
 
 function List:line(x0, x1, y, alpha)
-    local h = max(1, round(at_1440(self, Skin.LINE.h)))
+    local h = max(1, round(at_1080(self, Skin.LINE.h)))
     y = round(y)
     rect(self, x0, y, x1, y + h, faded(Skin.LINE.color, alpha))
 end
 
 function List:select(x0, y0, x1, y1, alpha)
-    nine(self, "select", x0, y0, x1, y1, min(at_1440(self, Skin.SELECT.border), (y1 - y0) / 3, (x1 - x0) / 3), WHITE,
+    nine(self, "select", x0, y0, x1, y1, min(at_1080(self, Skin.SELECT.border), (y1 - y0) / 3, (x1 - x0) / 3), WHITE,
         alpha)
 end
 
@@ -289,9 +320,11 @@ function List:crest(job, x, y, size, alpha)
 end
 
 function List:icon(name, x, y, size, color, alpha)
-    local seq, pat = Skin.icon(name)
+    local seq, pat, tint = Skin.icon(name)
     if seq == nil or self.canvas.no_signs then return false end
-    picture(self, "status", seq, pat, x, y, size, size, faded(color, alpha))
+    color = faded(color, alpha)
+    picture(self, "status", seq, pat, x, y, size, size, color)
+    if tint then picture(self, "corner", seq, pat, x, y, size, size, tint & 0xFFFFFF | color & 0xFF000000) end
     return true
 end
 
@@ -299,7 +332,7 @@ function List:gauge(x, y, w, h, share, color, alpha, bright)
     local a = share_of(alpha) * ((color >> 24) & 0xFF) / 255
     if a == 0 or not (w > 0) then return end
     local u = max(G.MIN_U, h / G.HEIGHT)
-    local gx, gy, gw = round(x), round(y + h / 2 - G.FILL * u / 2), max(1, round(w))
+    local gx, gy, gw = round(x), round(y + h / 2 - G.base.h * u / 2), max(1, round(w))
     local fill = 0
     if share > 0 then fill = min(gw, max(round(G.MIN_FILL * u), round(gw * min(1, share)))) end
     local c = add(self, "gauge")
@@ -362,26 +395,38 @@ local function write_box(host, el, c)
     paint(host, el, c.color)
 end
 
-local function write_picture(host, el, c)
-    if el.seq ~= c.seq or el.pat ~= c.pat then
-        el.seq, el.pat = c.seq, c.pat
-        host:set(el, "Pattern", c.seq, c.pat)
+local function pattern(host, el, seq, pat)
+    if el.seq ~= seq or el.pat ~= pat then
+        el.seq, el.pat = seq, pat
+        host:set(el, "Pattern", seq, pat)
     end
+end
+
+local function write_picture(host, el, c)
+    pattern(host, el, c.seq, c.pat)
     write_box(host, el, c)
 end
 
-local function text_kind(style)
+local function text_kind(style, tags)
     return {
         parts = 1,
-        make = function(host) return host:add("Text") end,
-        write = function(host, el, c, canvas)
-            if el.style_h ~= canvas.h then
-                el.style_h = canvas.h
-                host:set(el, "Style", style, canvas.h)
+        make = function(host)
+            local el = host:add("Text")
+            if tags then host:set(el, "Tags", true) end
+            return el
+        end,
+        write = function(host, el, c)
+            if el.shade ~= c.shade then
+                el.shade = c.shade
+                host:set(el, "Style", style, c.shade)
             end
             if el.size ~= c.size then
                 el.size = c.size
                 host:set(el, "FontSize", c.size)
+            end
+            if el.raster ~= c.raster then
+                el.raster = c.raster
+                host:set(el, "Raster", c.raster)
             end
             if el.w ~= c.w or el.h ~= c.h then
                 el.w, el.h = c.w, c.h
@@ -422,18 +467,31 @@ end
 -- Nine pictures on a panel: moving, fading or hiding the frame writes the panel alone.
 local function nine_kind(name)
     local patterns = Skin.NINE[name]
+    -- The pieces the panel does not have yet, as far as the host makes them. True when one was added.
+    local function add_pieces(host, panel)
+        local added, whole = false, true
+        for i = 1, 9 do
+            if panel[i] == nil and host:has("Texture", name) and host:room() > 0 then
+                local piece = host:add("Texture", name, panel)
+                if piece then
+                    host:set(piece, "Pattern", 0, patterns[i])
+                    panel[i], added = piece, true
+                end
+            end
+            whole = whole and panel[i] ~= nil
+        end
+        panel.whole = whole
+        return added
+    end
     return {
         parts = 10, kind = "Texture", art = name,
         make = function(host)
             local panel = host:add("Panel")
-            for i = 1, 9 do
-                local piece = host:add("Texture", name, panel)
-                host:set(piece, "Pattern", 0, patterns[i])
-                panel[i] = piece
-            end
+            add_pieces(host, panel)
             return panel
         end,
         write = function(host, panel, c)
+            if not panel.whole and add_pieces(host, panel) then panel.w, panel.tint = nil, nil end
             place(host, panel, c.x, c.y)
             fade(host, panel, c.alpha)
             if panel.w ~= c.w or panel.h ~= c.h or panel.border ~= c.border then
@@ -442,94 +500,87 @@ local function nine_kind(name)
                 local mid_w, mid_h = c.w - 2 * b, c.h - 2 * b
                 for i = 1, 9 do
                     local col, row = (i - 1) % 3, (i - 1) // 3
-                    box(host, panel[i], col == 0 and 0 or col == 1 and b or b + mid_w,
-                        row == 0 and 0 or row == 1 and b or b + mid_h, col == 1 and mid_w or b, row == 1 and mid_h or b)
+                    if panel[i] then
+                        box(host, panel[i], col == 0 and 0 or col == 1 and b or b + mid_w,
+                            row == 0 and 0 or row == 1 and b or b + mid_h,
+                            col == 1 and mid_w or b, row == 1 and mid_h or b)
+                    end
                 end
             end
             if panel.tint ~= c.color then
                 panel.tint = c.color
-                for i = 1, 9 do paint(host, panel[i], c.color) end
+                for i = 1, 9 do
+                    if panel[i] then paint(host, panel[i], c.color) end
+                end
             end
         end,
     }
 end
 
--- The bar's colour (0xBBGGRR) with its largest channel at `bright` (0..1), and an alpha.
+-- The bar's colour (0xBBGGRR) with its largest channel at `bright` (0..1; past 1 the channels are cut there, and the
+-- others catch up), and an alpha.
 local function lit(color, bright, alpha)
     local r, g, b = color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF
     local top = max(r, g, b)
     if top == 0 then r, g, b, top = 1, 1, 1, 1 end
     local k = bright * 255 / top
-    return (alpha << 24) | (floor(b * k + 0.5) << 16) | (floor(g * k + 0.5) << 8) | floor(r * k + 0.5)
+    local function channel(v) return min(255, floor(v * k + 0.5)) end
+    return (alpha << 24) | (channel(b) << 16) | (channel(g) << 8) | channel(r)
 end
 
--- The boss's bar of the game: a panel with the dark base and the end mark; over them, cut to the filled part by a
--- mask, grey sparks under a layer of the bar's colour; a glow behind and a light at the end of the fill.
-local GAUGE = { parts = 13 }
+-- The bar by a pawn's name in the game: on a panel the dark base, over it the colour as far as the bar is filled, a
+-- white line along its middle, a light where the fill ends and a mark at each end.
+local GAUGE = { parts = 7 }
+local MARKS = { "mark", "mark2" }
 
-local function gauge_part(host, panel, kind, art, priority, mask)
+local function gauge_part(host, panel, kind, art, priority)
     if not host:has(kind, art) or host:room() < 1 then return nil end
     local el = host:add(kind, art, panel)
+    if el == nil then return nil end
     order(host, el, priority)
-    if mask then host:set(el, "MaskType", mask) end
+    host:set(el, "MaskType", 1)       -- cut by nothing: the look of a part of the game's bar may be one that is
     return el
 end
 
-local function gauge_picture(host, panel, part, priority, mask)
-    local el = gauge_part(host, panel, "Texture", "hud", priority, mask)
-    if el then
-        host:set(el, "Pattern", 0, part.pattern)
-        paint(host, el, part.color or WHITE)
-    end
+local function gauge_picture(host, panel, part, priority)
+    local el = gauge_part(host, panel, "Texture", "hud", priority)
+    if el then host:set(el, "Pattern", 0, part.pattern) end
     return el
 end
 
 function GAUGE.make(host)
     local p = host:add("Panel")
-    local grey = gauge_part(host, p, "Panel", nil, 50)
-    host:set(grey, "Saturation", 0.0)
-    p.grey = grey
-    p.mask = gauge_part(host, grey, "Rect", nil, 50, 2)
-    paint(host, p.mask, WHITE)
-    p.lights = gauge_part(host, grey, "Panel", nil, 40)
-    p.core = gauge_part(host, p.lights, "Rect", nil, 5)
-    paint(host, p.core, G.core.color)
-    host:set(p.core, "BlendType", 1)
-    p.tint = gauge_part(host, p, "Rect", nil, 60, 1)
+    p.line = gauge_part(host, p, "Rect", nil, 20)
+    paint(host, p.line, G.line.color)
     return p
 end
 
 -- What the bar has of the game's: the two frames lent by its bars and the pictures. One that comes late joins the bars
 -- already made. True when one was added.
 local function gauge_looks(host, p)
-    if p.base and p.glow and p.tick and p.sparks and p.light then return false end
+    if p.base and p.glow and p.light and p.mark and p.mark2 then return false end
     local added = false
     if p.base == nil then
-        p.base = gauge_part(host, p, "Copy", "base", 0, 1)
+        p.base = gauge_part(host, p, "Copy", "base", 0)
         if p.base then paint(host, p.base, G.base.color) end
         added = p.base ~= nil
     end
     if p.glow == nil then
-        p.glow = gauge_part(host, p, "Copy", "glow", 20, 1)
+        p.glow = gauge_part(host, p, "Copy", "glow", 10)
         added = added or p.glow ~= nil
     end
-    if p.tick == nil then
-        p.tick = gauge_picture(host, p, G.tick, 1, 1)
-        added = added or p.tick ~= nil
-    end
-    if p.sparks == nil then
-        p.sparks = gauge_picture(host, p.lights, G.sparks, 0, 0)
-        added = added or p.sparks ~= nil
-    end
     if p.light == nil then
-        p.light = gauge_picture(host, p, G.light, 100, 1)
+        p.light = gauge_picture(host, p, G.light, 30)
         added = added or p.light ~= nil
     end
+    for i, name in ipairs(MARKS) do
+        if p[name] == nil then
+            p[name] = gauge_picture(host, p, G.mark, 40 + i)
+            if p[name] then paint(host, p[name], G.mark.color) end
+            added = added or p[name] ~= nil
+        end
+    end
     return added
-end
-
-local function see_part(host, el, on)
-    if el then see(host, el, on) end
 end
 
 function GAUGE.write(host, p, c)
@@ -539,37 +590,53 @@ function GAUGE.write(host, p, c)
     local u, w, fill = c.u, c.w, c.fill
     if p.u == u and p.w == w and p.fill == fill and p.tinted == c.color and p.bright == c.bright then return end
     p.u, p.w, p.fill, p.tinted, p.bright = u, w, fill, c.color, c.bright
-    if p.base then box(host, p.base, -G.base.out * u, -G.base.out * u, w + 2 * G.base.out * u, G.base.h * u) end
-    if p.tick then box(host, p.tick, w + G.tick.x * u, G.tick.y * u, G.tick.w * u, G.tick.h * u) end
-    local filled = fill > 0
-    see_part(host, p.glow, filled)
-    see_part(host, p.grey, filled)
-    see_part(host, p.tint, filled)
-    see_part(host, p.light, filled)
-    if not filled then return end
-    local h = G.FILL * u
+    local h, line_h = G.base.h * u, G.line.h * u
+    box(host, p.line, 0, (h - line_h) / 2, w, line_h)
+    if p.base then box(host, p.base, 0, 0, w, h) end
+    if p.mark then box(host, p.mark, 0, 0, G.mark.w * u, h) end
+    if p.mark2 then box(host, p.mark2, w - G.mark.w * u, 0, G.mark.w * u, h) end
     if p.glow then
-        box(host, p.glow, -G.glow.out * u, (h - G.glow.h * u) / 2, fill + 2 * G.glow.out * u, G.glow.h * u)
-        paint(host, p.glow, lit(c.color, G.glow.bright * c.bright, G.glow.alpha))
-    end
-    box(host, p.mask, 0, 0, fill, h)
-    if p.sparks then
-        local S = G.sparks
-        box(host, p.sparks, S.x * u, S.y * u, S.w * u, S.h * u)
-        local long = w > S.reach * u
-        if long and p.sparks2 == nil then p.sparks2 = gauge_picture(host, p.lights, S, 0, 0) end
-        if p.sparks2 then
-            see(host, p.sparks2, long)
-            if long then box(host, p.sparks2, (S.x + S.w) * u, S.y * u, S.w * u, S.h * u) end
+        see(host, p.glow, fill > 0)
+        if fill > 0 then
+            box(host, p.glow, 0, (h - G.glow.h * u) / 2, fill, G.glow.h * u)
+            paint(host, p.glow, lit(c.color, G.glow.bright * c.bright, G.glow.alpha))
         end
     end
-    box(host, p.core, 0, G.core.y * u, fill, G.core.h * u)
-    box(host, p.tint, 0, 0, fill, h)
-    paint(host, p.tint, lit(c.color, c.bright, G.tint.alpha))
     if p.light then
-        local lw = min(G.light.w * u, fill)
-        box(host, p.light, fill - lw, 0, lw, h)
+        see(host, p.light, fill > 0)
+        if fill > 0 then
+            local lw, lh = min(G.light.w * u, fill), G.light.h * u
+            box(host, p.light, fill - lw, (h - lh) / 2, lw, lh)
+            paint(host, p.light, lit(c.color, G.light.bright * c.bright, G.light.alpha))
+        end
     end
+end
+
+-- The corner of a sign in a colour of its own: on a panel over the sign a copy of it, and a mask that lets only the
+-- corner be seen. Without either (its sheet is gone, no room) nothing is there, and the sign has the one colour.
+local CORNER = { parts = 3, kind = "Mask", art = "status" }
+
+function CORNER.make(host)
+    return host:add("Panel")
+end
+
+function CORNER.write(host, p, c)
+    place(host, p, c.x, c.y)
+    if p.copy == nil then
+        if not host:has("Mask", "status") or host:room() < 2 then return end
+        p.copy = host:add("Texture", "status", p)
+        if p.copy == nil then return end
+        order(host, p.copy, 40)
+        host:set(p.copy, "MaskType", 0)
+        p.mask = host:add("Rect", nil, p)
+        order(host, p.mask, 50)
+        host:set(p.mask, "MaskType", 2)
+        paint(host, p.mask, 0xFFFFFFFF)
+    end
+    box(host, p.mask, 0, 0, c.w * Skin.CORNER.w, c.h * Skin.CORNER.h)
+    pattern(host, p.copy, c.seq, c.pat)
+    box(host, p.copy, 0, 0, c.w, c.h)
+    paint(host, p.copy, c.color)
 end
 
 local KINDS = {
@@ -591,7 +658,6 @@ local KINDS = {
             write_box(host, el, c)
         end,
     },
-    text_hud = text_kind("hud"), text_menu = text_kind("menu"), text_number = text_kind("number"),
     job = picture_kind("job"), line = picture_kind("line"), status = picture_kind("status"),
     soft = nine_kind("soft"), select = nine_kind("select"),
     leather = {
@@ -599,13 +665,16 @@ local KINDS = {
         make = function(host) return host:add("Copy", "leather") end,
         write = write_box,
     },
-    gauge = GAUGE,
+    gauge = GAUGE, corner = CORNER,
 }
+for style, kind in pairs(TEXT_KIND) do KINDS[kind] = text_kind(style) end
+for style, kind in pairs(CELLS_KIND) do KINDS[kind] = text_kind(style, true) end
 
 -- The canvas ----------------------------------------------------------------------------------------
 
 function Canvas.new(o)
-    local self = setmetatable({ px = o.px, width = o.width, h = DISPLAY_H, pools = {}, line_up = {} }, Canvas)
+    local self = setmetatable({ px = o.px, width = o.width, epoch = o.epoch, h = DISPLAY_H, pools = {}, line_up = {},
+        numbers = {}, n_numbers = 0 }, Canvas)
     self.taking = { back = { n = 0 }, window = { n = 0 } }
     self.shown = { back = { n = 0 }, window = { n = 0 } }
     for _, layer in ipairs(LAYERS) do
@@ -619,8 +688,67 @@ function Canvas:text_width(s, px)
     return self.width(s) * px * FONT_K
 end
 
+-- What is known of a number `s`, until the widths change: { em = its width in font sizes, [font size] = its text
+-- there }. Most numbers on the screen are the same as a frame before.
+local function number_of(self, s)
+    local number = self.numbers[s]
+    if number == nil then
+        number = {}
+        self.numbers[s] = number
+    end
+    return number
+end
+
+-- The width of the widest digit in font sizes.
+function Canvas:cell()
+    if self.cell_em == nil then
+        local em = 0
+        for digit = 0, 9 do em = max(em, self.width(tostring(digit))) end
+        self.cell_em = em
+    end
+    return self.cell_em
+end
+
+-- A space as wide as one of the font size n (a whole number: the game takes no other).
+local function small_space(n)
+    return n > 0 and "<SIZE " .. n .. "> </SIZE>" or ""
+end
+
+-- A number's text at the font size `size`, with small spaces on both sides of each digit that is narrower than the
+-- widest one. What a digit gets too much or too little by the whole numbers goes to the next one: so each stands within
+-- one such space of the middle of its cell, however long the number is, and all of it is as wide as number_width says.
+function Canvas:padded(s, size)
+    local number = number_of(self, s)
+    if number[size] then return number[size] end
+    local cell, space, owed, message = self:cell(), self.width(" "), 0, s
+    if space > 0 then
+        message = s:gsub("%d", function(digit)
+            local lacks = (cell - self.width(digit)) * size / space + owed
+            local n = floor(lacks + 0.5)
+            owed = lacks - n
+            return small_space(n // 2) .. digit .. small_space(n - n // 2)
+        end)
+    end
+    number[size], self.n_numbers = message, self.n_numbers + 1
+    return message
+end
+
+function Canvas:number_width(s, px)
+    if s:find("<", 1, true) then return self:text_width(s, px) end
+    local number = number_of(self, s)
+    if number.em == nil then
+        local signs, digits = s:gsub("%d", "")
+        number.em, self.n_numbers = self.width(signs) + digits * self:cell(), self.n_numbers + 1
+    end
+    return number.em * px * FONT_K
+end
+
 function Canvas:begin(h)
     self.h = h or self.h
+    local epoch = self.epoch()
+    if epoch ~= self.known_at or self.n_numbers >= MAX_NUMBERS then
+        self.known_at, self.cell_em, self.numbers, self.n_numbers = epoch, nil, {}, 0
+    end
     for _, layer in ipairs(LAYERS) do
         local buf = self.taking[layer]
         buf.n = 0
@@ -671,6 +799,7 @@ local function make(self, host, pool, kind, n)
     end
     self.left = self.left - kind.parts
     local el = kind.make(host)
+    if el == nil then return nil end         -- its sheet is gone; the frames to come ask again
     el.seen = true
     pool[n] = el
     return el

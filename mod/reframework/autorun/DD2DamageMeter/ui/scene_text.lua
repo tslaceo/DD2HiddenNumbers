@@ -5,9 +5,14 @@
 -- texts of its own. When the game draws the mod (ui/gfx.lua) the text is drawn once, in a style of the game's own
 -- HUD, which has its shadow and glow in it.
 --
---   SceneText.draw(dl, x, y, text, color, px, alpha, style)   the shadow, the outline copies and the text in `color`,
---     its top left at (x, y), on the draw list dl; px is the font size the caller pushed; alpha (0..1, default 1)
---     fades the three alike. On a native list the one text, in `style` ("hud" unless given, "menu", "number")
+--   SceneText.draw(dl, x, y, text, color, px, alpha, style, rest)   the shadow, the outline copies and the text in
+--     `color`, its top left at (x, y), on the draw list dl; px is the font size the caller pushed; alpha (0..1, default
+--     1) fades the three alike. On a native list the one text, in `style` ("hud" unless given, "menu", "number",
+--     "plate"); rest: the size one whose size is animated comes to rest at
+--   SceneText.number(dl, x, y, text, color, px, alpha)   a number by one of the game's bars: as draw; on a native list
+--     in the white and the shade of the game's control hints, SceneText.NUMBERS_OPACITY opaque, and its digits stay
+--     where they are when others change
+--   SceneText.number_size(text, px) -> w, h   its size
 --   SceneText.size(text, px) -> w, h   the size of `text` at the font size px (pushed by the caller), measured once
 --     per text and size (at most MAX_SIZES remembered, then measured afresh, as when Gfx.epoch() has grown)
 --   SceneText.reach(px) -> outline, shadow   how far the copies reach past the text at the font size px, in px: the
@@ -16,9 +21,10 @@
 --     draws, the size its font comes out px high at (the native lists draw a text FONT_K × the size asked)
 --   SceneText.faded(color, alpha) -> ImU32   color with its own alpha × alpha (0..1)
 --   SceneText.COLORS = { shadow, outline }   ImU32
---   SceneText.HUD = { text, value, dim, faint, label, heading }   ImU32, the game's own HUD texts: its warm white, a
---     little dimmer for the numbers beside a name, then two steps dimmer; the beige of its labels, and that beige
---     faint, for a table's headings
+--   SceneText.HUD = { text, number, dim, faint, label, heading }   ImU32, the game's own HUD texts: its warm white, the
+--     one of its control hints for the numbers by its bars, then two steps dimmer; the beige of its labels, and that
+--     beige faint, for a table's headings
+--   SceneText.NUMBERS_OPACITY   how opaque the numbers by the bars are when the game draws: 1; its hints have 0.6
 --   SceneText.MIDDLE   where the middle of the digits is in a native text, × the size asked, from the y asked
 --   SceneText.reset()   forgets the sizes measured
 local Gfx = require("DD2DamageMeter/ui/gfx")
@@ -33,8 +39,9 @@ local MAX_SIZES = 256
 
 SceneText.COLORS = { shadow = SHADOW_ALPHA << 24, outline = 0xFF000000 }
 local C = SceneText.COLORS
-SceneText.HUD = { text = 0xFFF0FBFF, value = 0xE6F0FBFF, dim = 0xB3F0FBFF, faint = 0x99F0FBFF, label = 0xFFB6D6EC,
+SceneText.HUD = { text = 0xFFF0FBFF, number = 0xFFF3FBFF, dim = 0xB3F0FBFF, faint = 0x99F0FBFF, label = 0xFFB6D6EC,
     heading = 0x99B6D6EC }
+SceneText.NUMBERS_OPACITY = 1
 SceneText.MIDDLE = 0.485
 local FONT_K = 1.2         -- the native lists' (ui/gfx.lua): a text asked at px has the game's font at px × this
 
@@ -88,9 +95,9 @@ end
 
 local P = { 0, 0 } -- positions handed to the draw list: filled anew for each call (the binding copies them)
 
-function SceneText.draw(dl, x, y, text, color, px, alpha, style)
+function SceneText.draw(dl, x, y, text, color, px, alpha, style, rest)
     if Gfx.native() then
-        dl:text(x, y, color, text, px, style or "hud", alpha)
+        dl:text(x, y, color, text, px, style or "hud", alpha, rest)
         return
     end
     local o, s = SceneText.reach(px)
@@ -103,6 +110,16 @@ function SceneText.draw(dl, x, y, text, color, px, alpha, style)
     end
     P[1], P[2] = x, y
     dl:add_text(P, SceneText.faded(color, alpha), text)
+end
+
+function SceneText.number(dl, x, y, text, color, px, alpha)
+    if not Gfx.native() then return SceneText.draw(dl, x, y, text, color, px, alpha) end
+    dl:number(x, y, SceneText.HUD.number, text, px, "hud", (alpha or 1) * SceneText.NUMBERS_OPACITY)
+end
+
+function SceneText.number_size(text, px)
+    if not Gfx.native() then return SceneText.size(text, px) end
+    return Gfx.number_width(text, px), px
 end
 
 return SceneText

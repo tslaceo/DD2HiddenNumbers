@@ -22,13 +22,22 @@
 -- When the game draws the mod (ui/gfx.lua) the window, its rows and their buttons stay, and the look is the game's
 -- own: its font, each text once (NATIVE has the sizes); under the header its ornamental rule; a block's title in the
 -- block's colour, without a band; a party member's row starts with the crest of their vocation, as high as the row, and
--- its bar is the boss's bar in the vocation's colour; the other rows have no crest and keep to the same line. `halo` is
--- the game's soft dark backing. `panel`: the leather of the game's menus, the rows tinted over their whole height.
+-- its bar is the one by a pawn's name in the vocation's colour; the other rows have no crest and keep to the same line.
+-- Numbers that change do not move: their digits have cells of one width, and a block's total, rate and percent stand in
+-- three columns, each as wide as its widest number in this fight, the rate's with room for four digits from the start;
+-- one whose numbers have been narrower for SHRINK_AFTER s becomes as wide as they were in that time. The rate and the
+-- percent are shown anew at most every SLOW_EVERY s, the total and the bar at once. `halo` is the game's soft dark
+-- backing. `panel`: the leather of the game's menus, the rows tinted over their whole height.
+--
+-- The window stands at window_x, window_y. When the display's size gets known or changes and part of the window would
+-- be off the display there, it is put where all of it is seen (as far as it fits); the settings keep the place, and on
+-- a display that has room for it the window is back there. Where the player drags or sets it, it stays.
 --
 -- Overlay.draw(state, settings) -> actions, err
---   state   = { mode = "live"|"summary"|"hidden", live, summary, details, history_index, history_count, notice }
---             (history_index 1 = the newest fight; notice: nil or a text drawn as one dim line under the view,
---             e.g. the self-check's missing game methods)
+--   state   = { mode = "live"|"summary"|"hidden", live, fight, summary, details, history_index, history_count,
+--             notice }  (fight: any value that tells the fight of `live` from the one before; history_index 1 = the
+--             newest fight; notice: nil or a text drawn as one dim line under the view, e.g. the self-check's missing
+--             game methods)
 --   actions = { select_actor = key|nil, history = -1|0|1, hide = boolean, back = boolean,
 --               moved = { x = number, y = number }|nil }
 --             history is the change of history_index (-1 towards the newest); back asks to leave the
@@ -38,11 +47,13 @@
 --             actions gathered up to the failure are returned.
 -- Overlay.WIDTH: the width of the window's content at scale 1 (imgui's padding comes on each side; the details of a
 -- character can be wider).
+-- Overlay.OPACITY: how opaque the names and the numbers are when the game draws (0..1).
 -- Overlay.missing() -> { name }: the draw-list calls found missing, in order, not tried again until Gfx.epoch() grows
 -- or Overlay.reset().
 local i18n = require("DD2DamageMeter/i18n")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
+local GAUGE = require("DD2DamageMeter/native/skin").GAUGE
 local imgui = Gfx.imgui
 
 local Overlay = {}
@@ -75,6 +86,7 @@ local CLICK_THROUGH_FLAGS = WIN_NO_MOUSE_INPUTS | WIN_NO_NAV
 local FONT_SIZE = 14
 local WIDTH = 340
 Overlay.WIDTH = WIDTH
+Overlay.OPACITY = 1
 local ROW_HEIGHT = 20       -- the panel's header and bars
 local PADDING = 6
 local MIN_LABEL_WIDTH = 170 -- skill name column of the details table
@@ -102,7 +114,8 @@ local NATIVE = {
     FIRST = 11.4, ABOVE = 13.9, BELOW = 13.9, -- from a block title's middle up (the first block's, another's) and down
     NAME = 9.4,                 -- from a row's top down to the middle of its name
     BAR_TOP = 20, ROW_END = 4.2, -- from a row's top to its bar, and under the bar
-    BAR = 1.53, BAR_MIN = 4.4,  -- the bar's height: the setting's × BAR, at least BAR_MIN px
+    BAR = 7.5,                  -- the height of the bar's dark base, × the setting bar_size: about as an ally's bar
+                                -- in the game (8)
     CREST_OUT = 1 / 9,          -- of the crest's size: the empty edge of its picture, left of the rows
     LEAD = 56 / 54,             -- of a row's height: where its name and bar start
     PANEL_LEAD = 1.1,           -- the same on the panel, where the tinted part starts
@@ -112,6 +125,9 @@ local NATIVE = {
     ENEMY_INDENT = 13,
     HALO = 10,                  -- how far the backing goes past the rows
 }
+local SLOW_EVERY = 0.5          -- s: the same, how often a rate and a percent are shown anew
+local SHRINK_AFTER = 10         -- s: the same, how long a column's numbers are narrower before it is
+local SEPARATOR = " · "         -- between two numbers
 
 -- ImU32 colours are 0xAABBGGRR; `abgr` takes the usual 0xRRGGBB and an alpha of 0..255.
 local function abgr(rgb, alpha)
@@ -218,10 +234,11 @@ local function row_color(row)
     return C.enemy
 end
 
--- The texts' colours by what draws them: the main one, a dimmer one, the numbers', a table's headings'.
-local INK = { text = TEXT, dim = DIM, value = TEXT, heading = DIM }
+-- The texts' colours by what draws them: the main one, a dimmer one, the numbers', the enemies' names', a table's
+-- headings'. The game's look has them as opaque as Overlay.OPACITY (native_look).
+local INK = { text = TEXT, dim = DIM, value = TEXT, enemy = C.enemy_label, heading = DIM }
 local HUD = SceneText.HUD
-local NATIVE_INK = { text = HUD.text, dim = HUD.dim, value = HUD.value, heading = HUD.heading }
+local NATIVE_INK = { dim = HUD.dim, heading = HUD.heading }
 
 -- What the controls of the header do.
 local CLICK = {
@@ -233,24 +250,26 @@ local CLICK = {
 local HIDE = { id = "hide", glyph = "×" }
 local BACK = { id = "back", glyph = "‹" }
 
--- Where the window is (as last agreed with the settings) and whether a drag is under way; the shadow and outline
--- copies of the last shadow strength; what was measured of each model drawn (weak keys, so a model that is gone
--- takes its widths with it); the draw-list calls that failed; Gfx.epoch() as of these two.
+-- Where the window is, for which place of the settings, and whether a drag is under way (place_window, follow_drag,
+-- keep_inside); the shadow and outline copies of the last shadow strength; what was measured of each model drawn (weak
+-- keys, so a model that is gone takes its widths with it); the draw-list calls that failed; what the game's look keeps
+-- of a view from one frame to the next (keep_view); Gfx.epoch() as of these three.
 local st
 local copies
 local measured
 local missing
+local kept
 local epoch
 
 -- Another renderer, a glyph's width learned late: what was measured and what was missing may be wrong now.
 local function forget_epoch()
     measured = setmetatable({}, { __mode = "k" })
-    missing = {}
+    missing, kept = {}, {}
     epoch = Gfx.epoch()
 end
 
 function Overlay.reset()
-    st = { x = nil, y = nil, dragging = false }
+    st = { x = nil, y = nil, dragging = false, look = false }
     copies = {}
     forget_epoch()
 end
@@ -294,7 +313,7 @@ local function measure_at(model, px)
     end
     local m = sizes[px]
     if not m then
-        m = { w = {}, text_h = imgui.calc_text_size("Ag").y }
+        m = { w = {}, numbers = {}, text_h = imgui.calc_text_size("Ag").y }
         sizes[px] = m
     end
     return m
@@ -306,6 +325,17 @@ local function text_width(c, text)
     if not w then
         w = imgui.calc_text_size(text).x
         c.widths[text] = w
+    end
+    return w
+end
+
+-- The width of a number (as `put` draws one) at the rows' font size.
+local function number_width(c, text)
+    if not c.native then return text_width(c, text) end
+    local w = c.memo.numbers[text]
+    if not w then
+        w = Gfx.number_width(text, c.px)
+        c.memo.numbers[text] = w
     end
     return w
 end
@@ -362,14 +392,15 @@ end
 
 -- Draw-list text at (x, y) over its shadow (for a `number` with the outline on, the copies of the shadow and the
 -- outline together); nothing for an empty or missing text. When the game draws: the text alone, in the game's style,
--- `k` (1 by default) × the rows' size, level with a text of that size at y.
+-- `k` (1 by default) × the rows' size, level with a text of that size at y; a number's digits in cells of one width.
 local function put(c, x, y, color, text, number, k)
     if not text or text == "" then return end
     local dl = c.dl
     if c.native then
         k = k or 1
-        dl:text(x, y + SceneText.MIDDLE * c.px * (1 - k), color, text, c.px * k, c.text_style)
-        return
+        y = y + SceneText.MIDDLE * c.px * (1 - k)
+        if number then return dl:number(x, y, color, text, c.px * k, c.text_style) end
+        return dl:text(x, y, color, text, c.px * k, c.text_style)
     end
     for _, t in ipairs((number and c.outline) and c.outlined or c.taps) do
         P[1], P[2] = x + t[1], y + t[2]
@@ -401,11 +432,101 @@ local function join(...)
         local part = select(i, ...)
         if part and part ~= "" then parts[#parts + 1] = part end
     end
-    return table.concat(parts, " · ")
+    return table.concat(parts, SEPARATOR)
 end
 
 local function numbers_of(row)
     return join(row.value, row.per_sec, row.share)
+end
+
+-- Columns when the game draws: a block's total, rate and percent.
+
+-- Before a frame of the live view or a summary, whose numbers are those `of` a fight or a model: another one's widths
+-- are forgotten, and of the live view the rates and percents shown, SLOW_EVERY s after they were taken.
+local function keep_view(c, of)
+    local now = Gfx.clock()
+    if kept.of ~= of or kept.px ~= c.px then
+        kept = { of = of, px = c.px, widths = {}, slow = {}, taken_at = now }
+    elseif now - kept.taken_at >= SLOW_EVERY or now < kept.taken_at then
+        kept.slow, kept.taken_at = {}, now
+    end
+end
+
+local CELLS = {} -- the three texts of a row, "" for one it has not: filled anew for each
+
+local function cells_of(c, id, row)
+    local slow = row
+    if c.live then
+        local rows, key = kept.slow[id], row.key or row.kind or id
+        if not rows then
+            rows = {}
+            kept.slow[id] = rows
+        end
+        slow = rows[key]
+        if not slow then
+            slow = { per_sec = row.per_sec, share = row.share }
+            rows[key] = slow
+        end
+    end
+    CELLS[1], CELLS[2], CELLS[3] = row.value or "", slow.per_sec or "", slow.share or ""
+    return CELLS
+end
+
+local WIDEST = {} -- the widest number of each of the three columns: filled anew for each block
+local RATE = 2
+
+-- The width of a rate of four digits, the least a column of rates has: a rate gains and loses digits all the time, and
+-- each would move the totals beside it.
+local function rate_width(c)
+    if c.memo.rate == nil then c.memo.rate = Gfx.number_width(i18n.num(1000) .. i18n.t("per_sec"), c.px) end
+    return c.memo.rate
+end
+
+-- The widths of the columns of the rows `id`, 0 for one that nobody has a number for. A column grows with its numbers
+-- at once. When they have all been narrower for SHRINK_AFTER s (cols.at: since when) it shrinks in one step, to the
+-- widest they were in that time (cols.since): an opening blow's huge rate does not take the names' room for a whole
+-- fight.
+local function columns(c, id, rows)
+    local cols, now = kept.widths[id], Gfx.clock()
+    if not cols then
+        cols = { 0, 0, 0, at = { now, now, now }, since = { 0, 0, 0 } }
+        kept.widths[id] = cols
+    end
+    WIDEST[1], WIDEST[2], WIDEST[3] = 0, 0, 0
+    for _, row in ipairs(rows) do
+        for i, text in ipairs(cells_of(c, id, row)) do WIDEST[i] = math.max(WIDEST[i], number_width(c, text)) end
+    end
+    if WIDEST[RATE] > 0 then WIDEST[RATE] = math.max(WIDEST[RATE], rate_width(c)) end
+    local at, since = cols.at, cols.since
+    for i, w in ipairs(WIDEST) do
+        since[i], at[i] = math.max(since[i], w), math.min(at[i], now)
+        if w >= cols[i] or now - at[i] >= SHRINK_AFTER then cols[i], at[i], since[i] = since[i], now, 0 end
+    end
+    return cols
+end
+
+local function columns_width(c, cols)
+    local w, n = 0, 0
+    for _, col in ipairs(cols) do
+        if col > 0 then w, n = w + col, n + 1 end
+    end
+    return w + math.max(0, n - 1) * text_width(c, SEPARATOR)
+end
+
+-- The numbers `cells`, each at the right of its column, the last column ending at `right`; the separator between two.
+local function put_columns(c, right, y, cells, cols, color, k)
+    local x, before = right - columns_width(c, cols) * k, nil
+    for i, w in ipairs(cols) do
+        if w > 0 then
+            if before then
+                if before ~= "" and cells[i] ~= "" then put(c, x + text_width(c, " ") * k, y, color, "·", false, k) end
+                x = x + text_width(c, SEPARATOR) * k
+            end
+            x = x + w * k
+            put(c, x - number_width(c, cells[i]) * k, y, color, cells[i], true, k)
+            before = cells[i]
+        end
+    end
 end
 
 -- Panel: a thin dark bronze line in the gap under a row that ends at `y` (the cursor is already on the next row).
@@ -460,9 +581,10 @@ local function band(c, x, y, mark)
 end
 
 -- A row with a bar as the game draws it, in the box (x, y) - (x1, y + h): under the mouse the menus' selection light;
--- the crest of a party `member` (a row of the model); the name, the numbers, a little smaller; under them the boss's
--- bar in the row's colour, or on the panel the coloured part over the whole height, behind the texts.
-local function native_bar(c, x, y, x1, h, hovered, color, share, left, right, label_color, member)
+-- the crest of a party `member` (a row of the model); the name, the numbers, a little smaller; under them the game's
+-- bar in the row's colour, or on the panel the coloured part over the whole height, behind the texts. The numbers:
+-- `cells` in the columns `cols`.
+local function native_bar(c, x, y, x1, h, hovered, color, share, left, cells, cols, label_color, member)
     local dl = c.dl
     local ty = y + (h - c.text_h) / 2
     if c.frameless then
@@ -477,13 +599,12 @@ local function native_bar(c, x, y, x1, h, hovered, color, share, left, right, la
     if hovered then dl:select(x, y, x1, y + h, NATIVE.LIT) end
     if member then dl:crest(member.job, x - c.crest_out, y, h) end
     local k = NATIVE.NUMBERS
-    local rw = right ~= "" and text_width(c, right) * k or 0
+    local rw = columns_width(c, cols) * k
     put(c, x + c.lead, ty, label_color or c.ink.text, fit(c, left, x1 - x - rw - c.lead - c.inset - c.pad))
-    put(c, x1 - c.inset - rw, ty, c.ink.value, right, true, k)
+    put_columns(c, x1 - c.inset, ty, cells, cols, c.ink.value, k)
     if c.frameless then
-        -- the bar's dark base reaches 2 of its units past it on both sides: the base is what spans the row
-        local u = c.bar_u
-        dl:gauge(x + c.lead + 2 * u, y + NATIVE.BAR_TOP * c.scale + 0.75 * u, math.max(0, x1 - x - c.lead - 4 * u),
+        -- its dark base, about the middle of the height asked, is what stands under the name
+        dl:gauge(x + c.lead, y + NATIVE.BAR_TOP * c.scale + (c.base_h - c.gauge_h) / 2, math.max(0, x1 - x - c.lead),
             c.gauge_h, share, color, nil, member and Overlay.brightness(member.shade))
     end
 end
@@ -491,8 +612,8 @@ end
 -- One row with a bar: `left` (in `label_color`, light by default) and, right-aligned, the numbers `right`; the
 -- coloured part is `fill` (0..1) of the bar. With an `id` and the REFramework menu open the row is a button (all
 -- of it, the bar too); returns true when it was clicked. `member`: the row of a party member, whose crest the game's
--- look shows.
-local function bar(c, id, color, fill, left, right, label_color, member)
+-- look shows. When the game draws, `right` is the row's cells (cells_of) and `cols` the columns they stand in.
+local function bar(c, id, color, fill, left, right, label_color, member, cols)
     left, right = left or "", right or ""
     local p = imgui.get_cursor_screen_pos()
     local h = c.frameless and c.bar_row_h or c.row_h
@@ -506,7 +627,7 @@ local function bar(c, id, color, fill, left, right, label_color, member)
     end
     local share = math.max(0, math.min(1, fill or 0))
     if c.native then
-        native_bar(c, p.x, p.y, x1, h, hovered, color, share, left, right, label_color, member)
+        native_bar(c, p.x, p.y, x1, h, hovered, color, share, left, right, cols, label_color, member)
         c.bottom = p.y + h
         return clicked
     end
@@ -549,34 +670,43 @@ end
 -- Rows of characters (damage, healing). A click on a row selects that character; the Other row has nobody
 -- behind it, so it is no button.
 local function actor_bars(c, block, rows, allies, other)
-    for _, row in ipairs(shown_rows(rows, allies, other)) do
+    local list = shown_rows(rows, allies, other)
+    local cols = c.native and columns(c, block, list) or nil
+    for _, row in ipairs(list) do
         local id = row.key and row.kind ~= "other" and (block .. ":" .. row.key)
-        if bar(c, id, row_color(row), row.fill, row.name, numbers_of(row), nil, PARTY[row.kind] and row or nil) then
+        local numbers = cols and cells_of(c, block, row) or numbers_of(row)
+        if bar(c, id, row_color(row), row.fill, row.name, numbers, nil, PARTY[row.kind] and row or nil, cols) then
             c.actions.select_actor = row.key
         end
     end
 end
 
--- A block's title as the game draws it: in the block's colour, its total at the right.
-local function native_section(c, block, title, total)
+local HEAD = {}
+local HEADS = { HEAD }
+
+-- A block's title as the game draws it: in the block's colour, its total and its rate at the right.
+local function native_section(c, block, title, total, per_sec)
     local p = imgui.get_cursor_screen_pos()
     local above = (c.first_band and NATIVE.FIRST or NATIVE.ABOVE) * c.scale
     c.first_band = false
     local h = above + NATIVE.BELOW * c.scale
     imgui.item_size({ p.x, p.y }, { p.x + c.w, p.y + h })
     local ty = p.y + above - SceneText.MIDDLE * c.px
-    local rw = total and total ~= "" and text_width(c, total) or 0
+    local id = block .. " title"
+    HEAD.value, HEAD.per_sec = total, per_sec
+    local cols = columns(c, id, HEADS)
     local color = block == "other" and HUD.label or C.block[block].title
-    put(c, p.x + c.inset, ty, color, fit(c, title, c.w - rw - 2 * c.inset - c.pad))
-    put(c, p.x + c.w - c.inset - rw, ty, c.ink.text, total, true)
+    put(c, p.x + c.inset, ty, color, fit(c, title, c.w - columns_width(c, cols) - 2 * c.inset - c.pad))
+    put_columns(c, p.x + c.w - c.inset, ty, cells_of(c, id, HEAD), cols, c.ink.value, 1)
     c.bottom = p.y + h
 end
 
--- The title over a block (`block`: a key of C.block) with its `total`. On the panel a dim line, "Dealt · 103 428";
--- without a background a band with the block's mark, its title in the block's colour and the total at the right.
--- Without a block (the notice, a gap) a plain dim line.
-local function section(c, block, title, total)
-    if c.native and block then return native_section(c, block, title, total) end
+-- The title over a block (`block`: a key of C.block) with its `total` and `per_sec`, the rate after it. On the panel a
+-- dim line, "Dealt · 103 428"; without a background a band with the block's mark, its title in the block's colour and
+-- the total at the right. Without a block (the notice, a gap) a plain dim line.
+local function section(c, block, title, total, per_sec)
+    if c.native and block then return native_section(c, block, title, total, per_sec) end
+    if per_sec then total = join(total, per_sec) end
     local p = imgui.get_cursor_screen_pos()
     if not (c.frameless and block) then
         local h = c.section_gap + c.text_h
@@ -603,7 +733,7 @@ local function text_row(c, left, right)
     local p = imgui.get_cursor_screen_pos()
     imgui.item_size({ p.x, p.y }, { p.x + c.w, p.y + c.line_h })
     local ty = p.y + (c.line_h - c.text_h) / 2
-    local rw = right and text_width(c, right) * c.number_k or 0
+    local rw = right and number_width(c, right) * c.number_k or 0
     put(c, p.x + c.text_lead, ty, c.ink.text, fit(c, left, c.w - rw - c.text_lead - c.inset - c.pad))
     put(c, p.x + c.w - c.inset - rw, ty, c.ink.value, right, true, c.number_k)
     if not c.frameless then row_line(c, p.x, p.y + c.line_h) end
@@ -654,9 +784,9 @@ local function enemy_row(c, e)
     local r = DIAMOND * c.scale
     diamond(c, p.x + c.indent + r, p.y + c.line_h / 2, r, e.killed == true)
     local ty = p.y + (c.line_h - c.text_h) / 2
-    local rw = e.hp_text and text_width(c, e.hp_text) * c.number_k or 0
+    local rw = e.hp_text and number_width(c, e.hp_text) * c.number_k or 0
     local lx = p.x + c.enemy_indent
-    put(c, lx, ty, e.killed and c.ink.dim or C.enemy_label, fit(c, e.label, x1 - rw - lx - c.pad))
+    put(c, lx, ty, e.killed and c.ink.dim or c.ink.enemy, fit(c, e.label, x1 - rw - lx - c.pad))
     put(c, x1 - rw, ty, c.ink.dim, e.hp_text, true, c.number_k)
     c.bottom = p.y + c.line_h
 end
@@ -715,7 +845,7 @@ local function header(c, o)
     for i = #o.ctls, 1, -1 do
         local ctl = o.ctls[i]
         if ctl.text then
-            right = right - text_width(c, ctl.text) * c.time_k
+            right = right - number_width(c, ctl.text) * c.time_k
             put(c, right, ty, c.ink.dim, ctl.text, true, c.time_k)
             right = right - c.gap
         elseif c.interactive then
@@ -724,7 +854,7 @@ local function header(c, o)
         end
     end
     if o.time then
-        right = right - text_width(c, o.time) * c.time_k
+        right = right - number_width(c, o.time) * c.time_k
         put(c, right, ty, c.native and c.ink.dim or TEXT, o.time, true, c.time_k)
         right = right - c.gap
     end
@@ -739,7 +869,7 @@ local function header(c, o)
     end
     local title, sub = o.title, o.sub
     local room = right - left
-    local sub_w = sub and sub ~= "" and text_width(c, sub) * c.sub_k or nil
+    local sub_w = sub and sub ~= "" and number_width(c, sub) * c.sub_k or nil
     local larger = c.title_px ~= c.px
     local tk = c.title_k
     local th = larger and push_font(c, c.title_px) or c.text_h
@@ -776,17 +906,19 @@ end
 local function live_view(c, m, v)
     header(c, { title = m.header.title, sub = m.header.hp_text, time = m.header.time, ctls = { HIDE } })
     if m.damage and on(v.live_damage) then
-        section(c, "damage", m.damage.title, join(m.damage.total, m.damage.per_sec))
+        section(c, "damage", m.damage.title, m.damage.total, m.damage.per_sec)
         actor_bars(c, "damage", m.damage.rows, v.show_allies, v.live_other)
     end
     if m.taken and on(v.live_taken) then
         section(c, "enemies", m.taken.title, m.taken.total)
+        local cols = c.native and columns(c, "taken", m.taken.rows) or nil
         for _, row in ipairs(m.taken.rows) do
-            bar(c, nil, C.enemy, row.fill, row.label, row.value, c.frameless and C.enemy_label or nil)
+            local value = cols and cells_of(c, "taken", row) or row.value
+            bar(c, nil, C.enemy, row.fill, row.label, value, c.frameless and c.ink.enemy or nil, nil, cols)
         end
     end
     if m.heal and on(v.live_heal) then
-        section(c, "heal", m.heal.title, join(m.heal.total, m.heal.per_sec))
+        section(c, "heal", m.heal.title, m.heal.total, m.heal.per_sec)
         actor_bars(c, "heal", m.heal.rows, true, v.live_other)
     end
 end
@@ -840,7 +972,7 @@ local function detail_columns(c, d)
             local cell = row[field]
             if cell and cell ~= "" then
                 used = true
-                width = math.max(width, text_width(c, cell))
+                width = math.max(width, number_width(c, cell))
             end
         end
         if used or field ~= "perfect" then cols[#cols + 1] = { head = heads[i], field = field, width = width } end
@@ -866,7 +998,7 @@ local function table_row(c, cols, label, cells, color, numbers, back)
     local k = numbers and c.number_k or c.head_k
     for i = #cols, 1, -1 do
         local cell = cells[i] or ""
-        put(c, right - text_width(c, cell) * k, ty, color, cell, numbers, k)
+        put(c, right - (numbers and number_width or text_width)(c, cell) * k, ty, color, cell, numbers, k)
         right = right - cols[i].width - c.col_gap
     end
     local lx = p.x + c.text_lead
@@ -886,7 +1018,7 @@ local function details_view(c, d)
     local numeric = 0
     for _, col in ipairs(cols) do numeric = numeric + col.width + c.col_gap end
     c.w = math.max(c.w, MIN_LABEL_WIDTH * c.scale + numeric)
-    -- the line under the name in the character's colour, as thick as a bar
+    -- the line under the name in the character's colour, as thick as a bar (the game's look has its rule there)
     local known = PARTY[d.kind] or d.kind == "ally" or d.kind == "other"
     header(c, { lead = BACK, title = d.name, ctls = { HIDE }, line = known and row_color(d) or nil,
         line_t = known and (c.frameless and c.bar_t or 2 * c.line_t) or nil, member = PARTY[d.kind] and d or nil })
@@ -951,16 +1083,19 @@ end
 -- What the look of the game changes in a view's measures `c`.
 local function native_look(c, v)
     local s = c.scale
-    c.ink, c.text_style = NATIVE_INK, c.frameless and "hud" or "menu"
+    local ink = NATIVE_INK
+    ink.text = SceneText.faded(HUD.text, Overlay.OPACITY)
+    ink.value, ink.enemy = ink.text, SceneText.faded(C.enemy_label, Overlay.OPACITY)
+    c.ink, c.text_style = ink, c.frameless and "hud" or "menu"
     c.number_k, c.time_k, c.sub_k = NATIVE.NUMBERS, NATIVE.TIME, NATIVE.SUB
     c.title_k, c.head_k = NATIVE.TITLE, NATIVE.HEADS
     c.header_h, c.title_px, c.gap = NATIVE.HEADER * s, c.px, NATIVE.HEADER_GAP * s
     c.line_h, c.indent, c.enemy_indent, c.text_lead = NATIVE.LINE * s, 0, NATIVE.ENEMY_INDENT * s, c.inset
     c.rule_out = c.frameless and NATIVE.RULE_OUT * s or 0
-    c.gauge_h = math.max(NATIVE.BAR_MIN, v.bar_px * s * NATIVE.BAR)
-    c.bar_u = c.gauge_h / 5.5 -- the bar's unit (dl:gauge): the coloured part is 3 of them high, its dark base 7
+    c.base_h = math.max(GAUGE.MIN_U * GAUGE.base.h, NATIVE.BAR * s * (v.bar_size or 1)) -- nil: an older load's
+    c.gauge_h = c.base_h / GAUGE.base.h * GAUGE.HEIGHT
     if c.frameless then
-        c.bar_row_h = (NATIVE.BAR_TOP + NATIVE.ROW_END) * s + 7 * c.bar_u
+        c.bar_row_h = (NATIVE.BAR_TOP + NATIVE.ROW_END) * s + c.base_h
         c.lead, c.crest_out = c.bar_row_h * NATIVE.LEAD, c.bar_row_h * NATIVE.CREST_OUT
     else
         c.bar_x, c.crest_out = c.row_h * NATIVE.PANEL_LEAD, 0
@@ -968,8 +1103,9 @@ local function native_look(c, v)
     end
 end
 
+-- Returns the window's right and lower end: what is drawn and imgui's padding.
 local function draw_view(view, state, v, interactive, actions, wp, started)
-    local scale = v.scale
+    local scale = Gfx.scale(v)
     local frameless = v.style ~= "panel"
     local px = SceneText.hud_px(FONT_SIZE * scale)
     local step = math.max(1, round(px / 16))
@@ -993,7 +1129,7 @@ local function draw_view(view, state, v, interactive, actions, wp, started)
         line_t = math.max(1, round(scale)), line_gap = round(3 * scale),
         bar_t = math.max(1, round(v.bar_px * scale)), bar_gap = math.max(1, round(2 * scale)),
         band_h = BAND_HEIGHT * scale, mark_w = math.max(1, round(MARK_WIDTH * scale)), first_band = true,
-        bottom = origin.y, native = Gfx.native(), ink = INK, enemy_indent = ENEMY_INDENT * scale,
+        bottom = origin.y, native = Gfx.native(), live = view == "live", ink = INK, enemy_indent = ENEMY_INDENT * scale,
         number_k = 1, time_k = 1, sub_k = 1, title_k = 1, head_k = 1, -- text sizes against the rows' (native_look)
     }
     c.text_lead = c.lead
@@ -1004,7 +1140,10 @@ local function draw_view(view, state, v, interactive, actions, wp, started)
         return a >= 1 and abgr(SHADOW_RGB, a) or nil
     end
     c.track_shadow, c.line_shadow = shadow_color(0.6), shadow_color(0.8)
-    if c.native then native_look(c, v) end
+    if c.native then
+        native_look(c, v)
+        if view ~= "details" then keep_view(c, c.live and (state.fight or "live") or model) end
+    end
 
     if view == "details" then
         details_view(c, state.details)
@@ -1015,22 +1154,51 @@ local function draw_view(view, state, v, interactive, actions, wp, started)
     end
     if type(state.notice) == "string" and state.notice ~= "" then section(c, nil, state.notice) end
     backdrop(c, v, origin, wp)
+    return origin.x + c.w + math.max(origin.x - wp.x, c.rule_out or 0), c.bottom + origin.y - wp.y
 end
 
--- Follows the window between the settings and the player's drag. The settings are put on the
--- window only when they differ from what both sides last agreed on (first frame, a change in
--- the menu, a drag the settings refused); a drag is reported once, when the button goes up.
--- Returns the window's position.
+-- Puts the window, before it begins, where the settings say when they say another place than it was last put or left at
+-- for them (first frame, a change in the menu, a drag the settings refused), or where keep_inside wants it.
+local function place_window(v)
+    local x, y = st.to_x, st.to_y
+    st.to_x, st.to_y = nil, nil
+    if st.for_x ~= v.window_x or st.for_y ~= v.window_y then
+        st.for_x, st.for_y = v.window_x, v.window_y
+        x, y = v.window_x, v.window_y
+    end
+    if x == nil then return end
+    imgui.set_next_window_pos({ x, y }, COND_ALWAYS, { 0, 0 })
+    st.x, st.y, st.dragging = x, y, false
+end
+
+-- The settings' place is looked at once when the display's size gets known and whenever it changes, as soon as the
+-- window is drawn (`w`, `h`: its size) and no drag goes on: the next frame has it where all of it is on the display.
+local function keep_inside(v, w, h, held)
+    local dw, dh = Gfx.display()
+    if dw ~= nil and (dw ~= st.display_w or dh ~= st.display_h) then
+        st.display_w, st.display_h, st.look = dw, dh, true
+    end
+    if not st.look or dw == nil or held or st.dragging then return end
+    st.look = false
+    local x = math.max(0, math.min(v.window_x, math.floor(dw - w)))
+    local y = math.max(0, math.min(v.window_y, math.floor(dh - h)))
+    if x ~= st.x or y ~= st.y then st.to_x, st.to_y = x, y end
+end
+
+-- Follows the player's drag, reported once, when the button goes up; the place he leaves the window at is not looked at
+-- (keep_inside). Returns the window's position and whether the button is held.
 local function follow_drag(actions, interactive)
     local wp = imgui.get_window_pos()
-    if interactive and imgui.is_mouse_down(0) then
+    local held = interactive and imgui.is_mouse_down(0)
+    if held then
         if math.abs(wp.x - st.x) >= 1 or math.abs(wp.y - st.y) >= 1 then st.dragging = true end
     elseif st.dragging then
-        st.dragging = false
+        st.dragging, st.look = false, false
         st.x, st.y = math.floor(wp.x + 0.5), math.floor(wp.y + 0.5)
+        st.for_x, st.for_y = st.x, st.y
         actions.moved = { x = st.x, y = st.y }
     end
-    return wp
+    return wp, held
 end
 
 -- The imgui part of a frame. Notes in `started` what it has begun (`fonts`: the font sizes pushed), so the caller
@@ -1042,10 +1210,7 @@ local function draw_window(state, settings, actions, started)
     local interactive = reframework:is_drawing_ui()
     if epoch ~= Gfx.epoch() then forget_epoch() end
 
-    if st.x ~= v.window_x or st.y ~= v.window_y then
-        imgui.set_next_window_pos({ v.window_x, v.window_y }, COND_ALWAYS, { 0, 0 })
-        st.x, st.y, st.dragging = v.window_x, v.window_y, false
-    end
+    place_window(v)
     -- no border either; Begin reads the colour, so it can be popped right after it
     imgui.push_style_color(COL_BORDER, 0)
     started.colour = true
@@ -1053,10 +1218,11 @@ local function draw_window(state, settings, actions, started)
     started.window = true
     imgui.pop_style_color(1)
     started.colour = false
-    local wp = follow_drag(actions, interactive)
-    imgui.push_font_size(SceneText.hud_px(FONT_SIZE * v.scale))
+    local wp, held = follow_drag(actions, interactive)
+    imgui.push_font_size(SceneText.hud_px(FONT_SIZE * Gfx.scale(v)))
     started.fonts = 1
-    draw_view(view, state, v, interactive, actions, wp, started)
+    local right, bottom = draw_view(view, state, v, interactive, actions, wp, started)
+    keep_inside(v, right - wp.x, bottom - wp.y, held)
 end
 
 function Overlay.draw(state, settings)

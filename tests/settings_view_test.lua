@@ -13,8 +13,8 @@ end
 
 -- The groups and their rows, as the settings window shows them.
 local WANT = {
-    { "look", { "renderer", "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px", "window_x",
-        "window_y" } },
+    { "look", { "renderer", "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px", "bar_size",
+        "window_x", "window_y" } },
     { "show", { "section_enemies", "section_damage", "section_taken", "section_heal", "section_armor",
         "section_allies", "section_other", "meter_in_fight", "summary_autohide" } },
     { "damage_numbers", { "damage_numbers", "damage_numbers_style", "damage_numbers_size" } },
@@ -101,7 +101,7 @@ test("groups and rows in order, every setting once: a row or a cell of the table
     end
     for key in pairs(Settings.DEFAULTS) do
         total = total + 1
-        eq(seen[key], true, key .. " is in the window")
+        eq(seen[key], key ~= "scale_by_display" or nil, key .. " is in the window") -- a mark, nothing to choose
     end
     -- the kind of each row
     local kinds = {}
@@ -111,8 +111,8 @@ test("groups and rows in order, every setting once: a row or a cell of the table
         eq(kinds[key], "choice", key)
     end
     for _, key in ipairs({ "toggle_key", "journal_key", "settings_key" }) do eq(kinds[key], "key", key) end
-    for _, key in ipairs({ "summary_autohide", "scale", "opacity", "shadow", "bar_px", "window_x", "window_y",
-                           "history_size", "enemy_hp_size", "damage_numbers_size", "enemy_plate_size",
+    for _, key in ipairs({ "summary_autohide", "scale", "opacity", "shadow", "bar_px", "bar_size", "window_x",
+                           "window_y", "history_size", "enemy_hp_size", "damage_numbers_size", "enemy_plate_size",
                            "hidden_stats_size" }) do
         eq(kinds[key], "number", key)
     end
@@ -124,7 +124,7 @@ test("groups and rows in order, every setting once: a row or a cell of the table
 end)
 
 test("the model: headings, short labels, the table's columns and cells, the values with their units", function()
-    -- drawn by imgui and with the enemies in full: all rows but the signs'
+    -- drawn by imgui and with the enemies in full: all rows but the signs' and the bars' size in the game's look
     local s = make_settings({ language = "ru", opacity = 0.78, window_x = 40, halo = false, scale = 1.18,
         renderer = "imgui", enemy_info = "full" })
     local function labels(lang, want)
@@ -331,7 +331,7 @@ test("the halo and the bars: rows only without the panel, built and selected so"
     s:set("style", "panel")
     eq(SettingsView.shown(s, halo), false, "the halo hidden"); eq(SettingsView.shown(s, bars), false, "the bars hidden")
     for i, row in ipairs(SettingsView.ROWS) do
-        if row.key ~= "halo" and row.key ~= "bar_px" and row.key:sub(1, 6) ~= "signs_" then
+        if row.key ~= "halo" and row.key:sub(1, 4) ~= "bar_" and row.key:sub(1, 6) ~= "signs_" then
             eq(SettingsView.shown(s, i), true, row.key .. " shown")
         end
     end
@@ -367,7 +367,7 @@ end
 
 test("who draws: the first row; the outline and the shadow are settings of the old look alone", function()
     eq(SettingsView.ROWS[1].key, "renderer", "the first row of all")
-    eq(group_keys(nil, "look"), "renderer style scale opacity halo bar_px window_x window_y", "drawn by the game")
+    eq(group_keys(nil, "look"), "renderer style scale opacity halo bar_size window_x window_y", "drawn by the game")
     eq(group_keys({ renderer = "imgui" }, "look"), "renderer style scale opacity shadow outline halo bar_px window_x "
         .. "window_y", "by REFramework")
     eq(group_keys({ style = "panel" }, "look"), "renderer style scale opacity window_x window_y", "with the panel")
@@ -385,6 +385,38 @@ test("who draws: the first row; the outline and the shadow are settings of the o
         eq(r.help, i18n.t("setting_help_renderer"), "its help")
         s:set("renderer", "imgui")
         eq(row_of(SettingsView.build(s, i18n), "renderer").value, case[4], "the old look in " .. case[1])
+    end
+end)
+
+test("the bars: pixels for REFramework's look, a percent for the game's, never both", function()
+    i18n.set("ru")
+    local s = make_settings({ bar_px = 6 })
+    local px, size = index_of("bar_px"), index_of("bar_size")
+    s.drawn_by = "imgui"
+    eq(SettingsView.shown(s, px) and not SettingsView.shown(s, size), true, "the game's look failed: the other's")
+    s.drawn_by = nil
+    eq(size, px + 1, "side by side")
+    local m = SettingsView.build(s, i18n)
+    eq(row_of(m, "bar_px"), nil, "drawn by the game: no pixels"); eq(row_of(m, "bar_size").value, "100 %", "a percent")
+    s:set("bar_size", 1.5)
+    eq(row_of(SettingsView.build(s, i18n), "bar_size").value, "150 %", "150 %")
+    eq(SettingsView.move(s, px, 1, {}), index_of("halo"), "left on the hidden one: the row above")
+    s:set("renderer", "imgui")
+    m = SettingsView.build(s, i18n)
+    eq(row_of(m, "bar_size"), nil, "by REFramework: no percent"); eq(row_of(m, "bar_px").value, "6 px", "its pixels")
+    eq(SettingsView.move(s, size, 1, {}), px, "left on the hidden one: the row above")
+    -- the panel has no bars of the kind in either look
+    s:set("style", "panel")
+    for _, renderer in ipairs({ "native", "imgui" }) do
+        s:set("renderer", renderer)
+        eq(SettingsView.shown(s, px) or SettingsView.shown(s, size), false, "none with the panel: " .. renderer)
+    end
+    s = make_settings()
+    for _, case in ipairs({ { "ru", "Полосы" }, { "en", "Bars" } }) do
+        i18n.set(case[1])
+        local r = row_of(SettingsView.build(s, i18n), "bar_size")
+        eq(r.label, case[2], "the label in " .. case[1])
+        eq(r.help, i18n.t("setting_help_bar_size"), "the help in " .. case[1])
     end
 end)
 
@@ -485,7 +517,7 @@ test("the help line of every row, in both languages", function()
                     r.key .. ": formatted in " .. lang .. ": " .. r.help)
             end
         end
-        eq(n, #SettingsView.ROWS - 3, "every row has one")
+        eq(n, #SettingsView.ROWS - 4, "every row has one")
         -- the rows' own texts
         for _, key in ipairs({ "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px", "window_x",
                                "window_y", "summary_autohide", "damage_numbers", "damage_numbers_style",
@@ -596,8 +628,8 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     eq(step(s, "style", 1), "panel", "frameless -> panel"); eq(step(s, "style", -1), "panel", "and round")
     -- numbers: the step of each, from the defaults
     local want = { summary_autohide = 1, history_size = 1, window_x = 10, window_y = 10, opacity = 0.05, scale = 0.05,
-        shadow = 0.1, bar_px = 1, enemy_hp_size = 0.1, damage_numbers_size = 0.1, enemy_plate_size = 0.1,
-        hidden_stats_size = 0.1 }
+        shadow = 0.1, bar_px = 1, bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1,
+        enemy_plate_size = 0.1, hidden_stats_size = 0.1 }
     for key, by in pairs(want) do near(SettingsView.STEPS[key], by, 1e-12, "the step of " .. key) end
     for key in pairs(SettingsView.STEPS) do eq(want[key] ~= nil, true, key .. " is a number with a step") end
     for _, row in ipairs(SettingsView.ROWS) do
@@ -632,7 +664,8 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
         end
     end
     -- the sizes: 10 % a step, from 50 % to 300 %, no float dust
-    for _, key in ipairs({ "enemy_hp_size", "damage_numbers_size", "enemy_plate_size", "hidden_stats_size" }) do
+    for _, key in ipairs({ "enemy_hp_size", "damage_numbers_size", "enemy_plate_size", "hidden_stats_size",
+                           "bar_size" }) do
         eq(step(s, key, 1), 1.1, key .. ": 1 + 0.1"); eq(step(s, key, -1), 0.9, "1 - 0.1")
         s:set(key, 1.1); eq(step(s, key, 1), 1.2, "1.1 + 0.1 is exactly 1.2")
         s:set(key, 2.95); eq(step(s, key, 1), 3, "a step past the end stops at it")
@@ -669,7 +702,7 @@ test("the selection: Up/Down stop at the ends, PgUp/PgDn jump between groups", f
     eq(move(1, { select_step = -1 }), 1, "Up on the first row")
     eq(move(1, { select_step = 1 }), 2, "Down")
     eq(move(n, { select_step = 1 }), n, "Down on the last row")
-    eq(move(5, { select = 9 }), 9, "a row clicked")
+    eq(move(5, { select = index_of("window_x") }), index_of("window_x"), "a row clicked")
     eq(move(5, { select = 99 }), n, "clamped")
     eq(move(5, { select = 0 }), 1, "clamped to the first")
     eq(move(99, {}), n, "a selection past the end is clamped")

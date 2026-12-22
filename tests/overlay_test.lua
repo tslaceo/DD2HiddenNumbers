@@ -1720,6 +1720,118 @@ test("a click without a move, or a move without the menu, is not a drag", functi
     eq(draw(state, s).moved, nil, "and none after")
 end)
 
+-- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
+local function natively(style, fn, over)
+    local s = fresh(style)
+    for k, v in pairs(over or {}) do s.values[k] = v end
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(fn, rec, s)
+    rec.remove()
+    if not ok then error(style .. ": " .. err, 0) end
+end
+
+test("a saved place that is off the display: the window goes where all of it is seen, the setting stays", function()
+    local function both(fn)
+        for _, style in ipairs(STYLES) do
+            local s = fresh(style)
+            fn(s, style .. ", imgui")
+            natively(style, function(_, settings) fn(settings, style .. ", native") end)
+        end
+    end
+    -- what the window covers: its texts and buttons with imgui's padding around them
+    local function bottom()
+        local y = 0
+        for _, it in ipairs(ui.items) do y = math.max(y, it.y + it.h) end
+        return y
+    end
+    both(function(s, look)
+        ui.display = { x = 1920, y = 1080 }
+        s.values.window_x, s.values.window_y = 2900, 800
+        local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
+        draw(state, s)
+        eq(draw(state, s).moved, nil, look .. ": no drag of the player's")
+        local set = ui.calls_of("set_next_window_pos")
+        eq(#set, 1, look .. ": put anew once its size is known")
+        local x, y = ui.window_pos.x, ui.window_pos.y
+        eq(x + 340 + 16 <= 1920 and x > 1920 - 340 - 60, true, look .. ": at the right edge: " .. x)
+        eq(bottom() <= 1080 - 8 and bottom() > 1080 - 40, true, look .. ": at the lower one: " .. bottom())
+        eq(math.type(x) == "integer" and math.type(y) == "integer", true, look .. ": whole pixels")
+        for _ = 1, 5 do
+            eq(draw(state, s).moved, nil, look .. ": nothing to save")
+            eq(#ui.calls_of("set_next_window_pos"), 0, look .. ": then it rests")
+        end
+        eq(s.values.window_x, 2900, look .. ": the saved place stays")
+
+        -- a display as large as the one it was saved on: back to the saved place
+        ui.display = { x = 3440, y = 1440 }
+        draw(state, s); draw(state, s); draw(state, s)
+        eq(ui.window_pos.x, 2900, look .. ": back on the wide display"); eq(ui.window_pos.y, 800, look .. ": y too")
+        -- a window higher than the display: from its upper edge on
+        local high = live_model()
+        for i = 1, 60 do
+            high.damage.rows[i] = { key = "a" .. i, name = "Guard", kind = "ally", value = "9", fill = 1 }
+        end
+        ui.display = { x = 1920, y = 1080 }
+        for _ = 1, 3 do draw({ mode = "live", live = high, history_index = 1, history_count = 0 }, s) end
+        eq(ui.window_pos.y, 0, look .. ": as far as it fits")
+
+        -- a minimized game has no size: nothing moves
+        ui.display = { x = 0, y = 0 }
+        for _ = 1, 3 do
+            draw(state, s)
+            eq(#ui.calls_of("set_next_window_pos"), 0, look .. ": no size, no move")
+        end
+        ui.display = { x = 1920, y = 1080 }
+        draw(state, s); draw(state, s)
+
+        -- a place chosen now is the player's, wherever it is
+        s:set("window_x", 1800)
+        for _ = 1, 3 do draw(state, s) end
+        eq(ui.window_pos.x, 1800, look .. ": as the settings say")
+        -- one that fits is left alone, on a start and on another display
+        Overlay.reset()
+        s.values.window_x, s.values.window_y = 100, 200
+        for _ = 1, 3 do draw(state, s) end
+        ui.display = { x = 2560, y = 1440 }
+        for _ = 1, 3 do draw(state, s) end
+        eq(ui.window_pos.x, 100, look .. ": left alone"); eq(ui.window_pos.y, 200, look .. ": y too")
+    end)
+end)
+
+test("the window is not put anywhere while the player drags it, and where he leaves it is its place", function()
+    local s = fresh()
+    ui.drawing_ui = true
+    local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
+    draw(state, s)
+    draw(state, s)
+    ui.mouse_down = true
+    ui.window_pos = { x = 1700, y = 320 }
+    draw(state, s)
+    ui.display = { x = 1280, y = 720 }
+    for _ = 1, 5 do
+        draw(state, s)
+        eq(#ui.calls_of("set_next_window_pos"), 0, "the display changed: still the player's")
+    end
+    ui.window_pos = { x = 1100, y = 330 }
+    draw(state, s)
+    ui.mouse_down = false
+    local moved = draw(state, s).moved
+    eq(moved.x, 1100, "reported")
+    s:set("window_x", moved.x); s:set("window_y", moved.y)
+    for _ = 1, 3 do draw(state, s) end
+    eq(ui.window_pos.x, 1100, "left where he put it")
+    -- a window that was put inside is dragged from there
+    ui.display = { x = 800, y = 600 }
+    for _ = 1, 3 do draw(state, s) end
+    local x = ui.window_pos.x
+    eq(x < 1100, true, "put inside"); eq(s.values.window_x, 1100, "the setting stays")
+    ui.mouse_down = true
+    ui.window_pos = { x = x - 50, y = 330 }
+    draw(state, s)
+    ui.mouse_down = false
+    eq(draw(state, s).moved.x, x - 50, "reported from there")
+end)
+
 test("a drag ending when the menu closes is still reported", function()
     local s = fresh()
     ui.drawing_ui = true
@@ -1923,17 +2035,8 @@ end)
 -- When the game draws the mod ---------------------------------------------------------------------------
 
 local Gfx = require("DD2DamageMeter/ui/gfx")
-local WARM, DIMMER, FAINT, VALUE = 0xFFF0FBFF, 0xB3F0FBFF, 0x99F0FBFF, 0xE6F0FBFF
-
--- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
-local function natively(style, fn, over)
-    local s = fresh(style)
-    for k, v in pairs(over or {}) do s.values[k] = v end
-    local rec = require("stubs/native").install()
-    local ok, err = pcall(fn, rec, s)
-    rec.remove()
-    if not ok then error(style .. ": " .. err, 0) end
-end
+local WARM, DIMMER, FAINT = 0xFFF0FBFF, 0xB3F0FBFF, 0x99F0FBFF
+local VALUE = WARM
 
 -- One frame; a drawing error fails the test, the stacks must balance.
 local function draw_native(rec, state, s)
@@ -1968,16 +2071,20 @@ test("native: the live window's texts, each once, with the game's font as high a
         natively(style, function(rec, s)
             draw_native(rec, LIVE, s)
             eq(table.concat(rec.texts(), "|"), table.concat({ "5:18", "Chimera", "31 200 / 80 000",
-                "Damage to enemies", "130 642 · 410/s", "Guts", "52 898 · 166/s · 40%", "Torinald",
-                "44 176 · 139/s · 34%", "Casca", "24 963 · 78/s · 19%", "Yves", "8 604 · 27/s · 7%", "Guard",
-                "908 · 3/s", "Damage to party", "6 844", "Chimera → Guts", "3 817", "Chimera → Casca", "3 027",
-                "Healing", "8 243 · 26/s", "Yves", "7 012 · 22/s · 85%" }, "|"), "the texts, in order")
-            for _, c in ipairs(rec.calls_of("text")) do
-                eq(c.layer, "window", "on the window's list: " .. c.text)
-                eq(c.style, style == "panel" and "menu" or "hud", "the style: " .. c.text)
+                "Damage to enemies", "130 642", "·", "410/s", "Guts", "52 898", "·", "166/s", "·", "40%",
+                "Torinald", "44 176", "·", "139/s", "·", "34%", "Casca", "24 963", "·", "78/s", "·", "19%",
+                "Yves", "8 604", "·", "27/s", "·", "7%", "Guard", "908", "·", "3/s", "Damage to party", "6 844",
+                "Chimera → Guts", "3 817", "Chimera → Casca", "3 027", "Healing", "8 243", "·", "26/s", "Yves",
+                "7 012", "·", "22/s", "·", "85%" }, "|"), "the texts, in order")
+            for _, c in ipairs(rec.calls) do
+                if c.text then
+                    eq(c.layer, "window", "on the window's list: " .. c.text)
+                    eq(c.style, style == "panel" and "menu" or "hud", "the style: " .. c.text)
+                    eq(c.fn, c.text:find("^%d") and "number" or "text", "a number's digits in cells: " .. c.text)
+                end
             end
             eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
-            local name, numbers = rec.find_text("Guts"), rec.find_text("52 898 · 166/s · 40%")
+            local name, numbers = rec.find_text("Guts"), rec.find_text("52 898")
             near(name.px * 1.2, 14, 1e-9, "14 px high at scale 1")
             eq(numbers.px < name.px, true, "the numbers a little smaller")
             near(middle_of(name), middle_of(numbers), 1e-6, "on one line")
@@ -1993,7 +2100,7 @@ test("native: the live window's texts, each once, with the game's font as high a
     end
 end)
 
-test("native, frameless: a row is the crest, the name, the numbers and the boss's bar in the row's colour", function()
+test("native, frameless: a row is the crest, the name, the numbers and the game's bar in the row's colour", function()
     natively("frameless", function(rec, s)
         draw_native(rec, LIVE, s)
         -- the rule under the header, wider than the rows; no bands, no marks, no flat rectangles at all
@@ -2009,14 +2116,15 @@ test("native, frameless: a row is the crest, the name, the numbers and the boss'
         eq(table.concat(jobs, " "), table.concat({ WARRIOR, FIGHTER, MAGE, MAGE, MAGE }, " "), "the vocations' crests")
         eq(crests[1].y, row.y, "from the row's top"); near(crests[1].size, row.h, 1e-6, "as high as the row")
         -- bars: one a row, under the name, their dark base from the name's edge to the row's
-        local gauges = rec.calls_of("gauge")
+        local gauges, G = rec.calls_of("gauge"), require("DD2DamageMeter/native/skin").GAUGE
         eq(#gauges, 5 + 2 + 1, "a bar a row")
         local name = rec.find_text("Guts")
         for i, g in ipairs(gauges) do
-            local it, u = item_at(g.y), g.h / 5.5
-            near(g.x - 2 * u, name.x, 1e-6, "aligned, a crest or not: " .. i)
-            near(g.x + g.w + 2 * u, it.x + it.w, 1e-6, "to the row's end")
-            eq(g.y >= it.y and g.y + g.h + u <= it.y + it.h, true, "inside the row")
+            local it, base = item_at(g.y), g.h / G.HEIGHT * G.base.h
+            near(g.x, name.x, 1e-6, "aligned, a crest or not: " .. i)
+            near(g.x + g.w, it.x + it.w, 1e-6, "to the row's end")
+            local middle = g.y + g.h / 2
+            eq(middle - base / 2 >= it.y and middle + base / 2 <= it.y + it.h, true, "inside the row")
         end
         eq(gauges[1].share, 1, "the first by damage full"); eq(gauges[2].share, 0.84, "the next by its share")
         eq(gauges[1].color, C.vocation[WARRIOR], "in the vocation's colour")
@@ -2025,8 +2133,11 @@ test("native, frameless: a row is the crest, the name, the numbers and the boss'
         eq(gauges[6].color, C.enemy, "damage to the party: the enemies' purple")
         eq(rec.find_text("Guard").x, name.x, "a name without a crest keeps to the line")
         eq(rec.find_text("Chimera → Guts").x, name.x, "who hit whom too")
-        for _, c in ipairs(rec.calls_of("text")) do
-            eq(c.x >= row.x - 1e-6 and right_of(c) <= row.x + row.w + 1e-6, true, "inside the rows' width: " .. c.text)
+        for _, c in ipairs(rec.calls) do
+            if c.text then
+                eq(c.x >= row.x - 1e-6 and right_of(c) <= row.x + row.w + 1e-6, true,
+                    "inside the rows' width: " .. c.text)
+            end
         end
         -- nothing behind it but with `halo`
         eq(#rec.calls_of("back"), 0, "no backing")
@@ -2040,6 +2151,284 @@ test("native, frameless: a row is the crest, the name, the numbers and the boss'
     end)
 end)
 
+test("native: each text is one call, whatever the outline and the shadow of REFramework's look are set to", function()
+    for _, style in ipairs(STYLES) do
+        natively(style, function(rec, s)
+            local views = { LIVE, { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 },
+                { mode = "live", live = live_model(), details = details_model() } }
+            for i, state in ipairs(views) do
+                s.values.outline, s.values.shadow = false, 0
+                draw_native(rec, state, s)
+                local plain = table.concat(rec.texts(), "|")
+                s.values.outline, s.values.shadow = true, 1
+                draw_native(rec, state, s)
+                eq(table.concat(rec.texts(), "|"), plain, "view " .. i .. ": no copies")
+                -- and nothing over it: two texts that are alike stand apart
+                local at = {}
+                for _, c in ipairs(rec.calls) do
+                    for _, other in ipairs(c.text and at[c.text] or {}) do
+                        eq(math.abs(c.x - other.x) + math.abs(c.y - other.y) > c.px / 2, true, "twice: " .. c.text)
+                    end
+                    if c.text then
+                        at[c.text] = at[c.text] or {}
+                        table.insert(at[c.text], c)
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+-- The widths of the game's digits (em), so that a number is as wide as it is there.
+local DIGITS = { ["0"] = 0.598, ["1"] = 0.504, ["2"] = 0.551, ["3"] = 0.520, ["4"] = 0.497, ["5"] = 0.581,
+    ["6"] = 0.589, ["7"] = 0.600, ["8"] = 0.552, ["9"] = 0.573, [" "] = 0.25, ["/"] = 0.35 }
+
+local function game_width(s, px)
+    local w = 0
+    for ch in s:gmatch(utf8.charpattern) do w = w + (DIGITS[ch] or 0.55) end
+    return w * px
+end
+
+-- fn(rec, settings, clock) with the game's widths and a clock of the test's: clock.t.
+local function timed(fn)
+    natively("frameless", function(rec, s)
+        rec.width = game_width
+        Gfx.fake(rec)
+        local clock, real = { t = 100 }, Gfx.clock
+        Gfx.clock = function() return clock.t end
+        local ok, err = pcall(fn, rec, s, clock)
+        Gfx.clock = real
+        if not ok then error(err, 0) end
+    end)
+end
+
+local function rows_model(...)
+    local m = live_model()
+    m.damage.rows = {}
+    for i, r in ipairs({ ... }) do
+        m.damage.rows[i] = { key = "ch" .. i, name = "Name " .. i, kind = "pawn", order = i, job = MAGE, shade = i,
+            value = r[1], per_sec = r[2], share = r[3], fill = 1 / i }
+    end
+    m.taken, m.heal = nil, nil
+    return m
+end
+
+-- The right edge of a number drawn natively, by its cells.
+local function edge(rec, text)
+    local c = rec.find_text(text)
+    if c == nil then error("not drawn: " .. text, 2) end
+    local signs, n = text:gsub("%d", "")
+    return c.x + game_width(signs, c.px) + n * 0.6 * c.px
+end
+
+test("native: the total, the rate and the percent stand in three columns", function()
+    timed(function(rec, s)
+        draw_native(rec, { mode = "live", live = rows_model({ "152 898", "1 166/s", "60%" },
+            { "44 171", "139/s", "34%" }, { "7", "4/s", "6%" }, { "908", "3/s" }) }, s)
+        local totals, rates, shares = edge(rec, "152 898"), edge(rec, "1 166/s"), edge(rec, "60%")
+        for _, t in ipairs({ "44 171", "7", "908" }) do near(edge(rec, t), totals, 1e-6, "a total: " .. t) end
+        for _, t in ipairs({ "139/s", "4/s", "3/s" }) do near(edge(rec, t), rates, 1e-6, "a rate: " .. t) end
+        for _, t in ipairs({ "34%", "6%" }) do near(edge(rec, t), shares, 1e-6, "a percent: " .. t) end
+        local row = item_at(rec.find_text("Name 1").y)
+        near(shares, row.x + row.w, 1e-6, "the last one to the row's end")
+        eq(totals < rec.find_text("1 166/s").x and rates < rec.find_text("60%").x, true, "one after another")
+        eq(#rec.calls_of("text") - 1 - 1 - 4, 1 + 2 + 2 + 2 + 1, "a separator between two numbers, none beside a gap")
+    end)
+end)
+
+test("native: numbers that change do not move the ones beside them, nor themselves", function()
+    timed(function(rec, s, clock)
+        local function show(...)
+            clock.t = clock.t + 1
+            draw_native(rec, { mode = "live", fight = 1, live = rows_model(...) }, s)
+        end
+        show({ "52 898", "166/s", "40%" }, { "44 176", "139/s", "34%" })
+        local total, rate = rec.find_text("52 898"), rec.find_text("166/s")
+        local x, rx = total.x, rate.x
+        show({ "52 911", "171/s", "41%" }, { "44 176", "139/s", "33%" })
+        eq(rec.find_text("52 911").x, x, "the total: other digits, the same place")
+        eq(rec.find_text("171/s").x, rx, "the rate too")
+        show({ "53 000", "99/s", "41%" }, { "44 176", "99/s", "33%" })
+        eq(rec.find_text("53 000").x, x, "a rate with a digit less moves nothing: the column stays as wide")
+        near(edge(rec, "99/s"), rx + game_width("/s", rate.px) + 3 * 0.6 * rate.px, 1e-6, "it only starts later")
+        show({ "53 000", "1 171/s", "41%" }, { "44 176", "139/s", "33%" })
+        eq(rec.find_text("53 000").x, x, "nor one of four digits: there is room for it from the start")
+        show({ "53 000", "11 171/s", "41%" }, { "44 176", "139/s", "33%" })
+        eq(rec.find_text("53 000").x < x, true, "one that no longer fits widens it")
+        local wide = rec.find_text("53 000").x
+        show({ "53 000", "99/s", "41%" }, { "44 176", "99/s", "33%" })
+        eq(rec.find_text("53 000").x, wide, "and it stays as wide")
+        -- a look at a character's details is no new fight
+        draw_native(rec, { mode = "live", fight = 1, live = rows_model({ "53 000", "99/s", "41%" }),
+            details = details_model() }, s)
+        show({ "53 000", "99/s", "41%" }, { "44 176", "99/s", "33%" })
+        eq(rec.find_text("53 000").x, wide, "nor are the details")
+        clock.t = clock.t + 1
+        draw_native(rec, { mode = "live", fight = 2, live = rows_model({ "53 000", "99/s", "41%" }) }, s)
+        eq(rec.find_text("53 000").x, x, "another fight starts with its own widths")
+        -- the title's two and the header's
+        for _, t in ipairs({ { "130 642", "410/s", "31 200 / 80 000", "5:18" }, { "130 711", "444/s", "31 177 / 80 000",
+                "5:19" } }) do
+            local m = rows_model({ "1", "1/s", "1%" })
+            m.damage.total, m.damage.per_sec, m.header.hp_text, m.header.time = t[1], t[2], t[3], t[4]
+            clock.t = clock.t + 1
+            draw_native(rec, { mode = "live", fight = 2, live = m }, s)
+            local xs = {}
+            for i, text in ipairs(t) do xs[i] = rec.find_text(text).x end
+            t.xs = xs
+            if t[4] == "5:19" then x = xs else rx = xs end
+        end
+        for i = 1, 4 do eq(x[i], rx[i], "the block's total and rate, the HP and the time: " .. i) end
+    end)
+end)
+
+test("native: a column whose numbers have been narrower for ten seconds shrinks, in one step", function()
+    timed(function(rec, s, clock)
+        local function show(...)
+            clock.t = clock.t + 1
+            draw_native(rec, { mode = "live", fight = 1, live = rows_model(...) }, s)
+            return rec.find_text((...)[1]).x
+        end
+        local first = show({ "14 513", "14 503/s", "100%" })     -- an opening blow
+        for i = 1, 5 do eq(show({ "14 600", (10 - i) .. " 100/s", "52%" }), first, "second " .. i) end
+        for i = 1, 4 do eq(show({ "14 600", 900 - i .. "/s", "51%" }), first, "second " .. 5 + i) end
+        local after = show({ "14 600", "801/s", "50%" })
+        eq(after > first, true, "narrower since ten seconds: the names have more room")
+        for i = 1, 15 do eq(show({ "14 600", 700 - i .. "/s", "9%" }) >= after, true, "nor back") end
+        -- numbers that are as wide now and then keep it
+        local x = show({ "14 600", "11 000/s", "9%" })
+        for i = 1, 40 do eq(show({ "14 600", i % 7 == 0 and "12 000/s" or "99/s", "9%" }), x, "in between: " .. i) end
+        -- a clock that goes back (another game session's) shrinks nothing at once
+        clock.t = 1
+        eq(show({ "14 600", "99/s", "9%" }), x, "the clock back")
+    end)
+end)
+
+test("native: a rate has room for four digits from the first one on, a block without rates none", function()
+    timed(function(rec, s, clock)
+        local m = rows_model({ "10", "1/s", "40%" })
+        m.damage.total, m.damage.per_sec = "10", "1/s"
+        m.taken = live_model().taken
+        draw_native(rec, { mode = "live", fight = 1, live = m }, s)
+        local title = rec.calls_of("number")
+        local x = {}
+        for i, c in ipairs(title) do x[i] = c.x end
+        m = rows_model({ "10", "9 999/s", "40%" })
+        m.damage.total, m.damage.per_sec, m.taken = "10", "9 999/s", live_model().taken
+        clock.t = clock.t + 1
+        draw_native(rec, { mode = "live", fight = 1, live = m }, s)
+        for i, c in ipairs(rec.calls_of("number")) do
+            if not c.text:find("/s", 1, true) then eq(c.x, x[i], "nothing moved: " .. c.text) end
+        end
+        local taken = rec.find_text("3 817")
+        local row = item_at(taken.y)
+        near(edge(rec, "3 817"), row.x + row.w, 1e-6, "no room kept where there are no rates")
+    end)
+end)
+
+test("native: settings without the bars' size (kept by an older load) draw them as large as ever", function()
+    natively("frameless", function(rec, s)
+        draw_native(rec, LIVE, s)
+        local h = rec.calls_of("gauge")[1].h
+        s.values.bar_size = nil
+        draw_native(rec, LIVE, s)
+        eq(rec.calls_of("gauge")[1].h, h, "as at 100 %")
+    end)
+end)
+
+test("native: the total and the bar at once, the rate and the percent at most twice a second", function()
+    timed(function(rec, s, clock)
+        local function show(total, rate, share, fill)
+            local m = rows_model({ total, rate, share })
+            m.damage.rows[1].fill, m.damage.per_sec, m.damage.total = fill, rate:gsub("/", "0/"), "9 " .. total
+            draw_native(rec, { mode = "live", fight = 1, live = m }, s)
+            eq(rec.find_text(total) ~= nil and rec.find_text("9 " .. total) ~= nil, true,
+                "the totals at once: " .. total)
+            eq(rec.calls_of("gauge")[1].share, fill, "the bar at once")
+        end
+        local function shows(rate, share, what)
+            eq(rec.find_text(rate .. "/s") ~= nil and rec.find_text(share) ~= nil, true, what)
+            eq(rec.find_text(rate .. "0/s") ~= nil, true, what .. ": the block's rate with them")
+        end
+        show("100", "10/s", "50%", 0.5)
+        shows("10", "50%", "the first ones at once")
+        local changes, last = 0, "10"
+        for i = 1, 100 do                             -- 5 s, a new model at every frame of 20 a second
+            clock.t = clock.t + 0.05
+            show(tostring(100 + i), (10 + i) .. "/s", (i % 90 + 1) .. "%", i / 100)
+            if not rec.find_text(last .. "/s") then
+                changes, last = changes + 1, tostring(10 + i)
+                shows(last, (i % 90 + 1) .. "%", "both anew together")
+            end
+        end
+        eq(changes >= 9 and changes <= 10, true, "in five seconds: " .. changes)
+        -- a row that comes new has its own at once, and a summary is never late
+        local m = rows_model({ "1", "11/s", "1%" }, { "2", "22/s", "2%" })
+        draw_native(rec, { mode = "live", fight = 1, live = m }, s)
+        eq(rec.find_text("22/s") ~= nil, true, "a new row's")
+        for i = 1, 3 do
+            local sum = summary_model()
+            sum.damage.rows[1].share = (40 + i) .. "%"
+            draw_native(rec, { mode = "summary", summary = sum, history_index = 1, history_count = 1 }, s)
+            eq(rec.find_text((40 + i) .. "%") ~= nil, true, "the summary's")
+        end
+    end)
+end)
+
+test("native: a full meter and ten enemies' numbers stay far under the elements that the game's screen may have",
+    function()
+    natively("frameless", function(_, s)
+        local canvas = require("DD2DamageMeter/native/canvas").new({ px = Gfx.px, epoch = function() return 0 end,
+            width = function(text) return game_width(text, 1) end })
+        local host = { generation = 1, made = 0 }
+        function host:room() return 1500 - self.made end
+        function host:has() return true end
+        function host:set() end
+        function host:add()
+            self.made = self.made + 1
+            return {}
+        end
+        Gfx.fake({ window = canvas.window, back = canvas.back, width = game_width })
+        local rows = {}
+        for i = 1, 6 do rows[i] = { "152 898", "1 166/s", "40%" } end
+        local bars = {}
+        for i = 1, 10 do bars[i] = { x = 960, y = 50 * i, hp = 12340, full = 18000 } end
+        local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
+        local function show(with_bars)
+            canvas:begin(1440)
+            local _, err = draw({ mode = "live", live = rows_model(table.unpack(rows)) }, s)
+            eq(err, nil, "the meter")
+            if with_bars then eq(EnemyBars.draw(bars, s), nil, "the enemies'") end
+            canvas:publish()
+            for _ = 1, 10 do canvas:apply(host) end       -- sixty new ones a tick at most
+            return host.made
+        end
+        local meter = show(false)
+        local all = show(true)
+        eq(meter > 6 * 5 and meter <= 120, true, "the meter: " .. meter)
+        eq(all <= 140, true, "with the enemies: " .. all)
+    end)
+end)
+
+test("native: the names and the numbers as opaque as the one constant says", function()
+    local full = Overlay.OPACITY
+    eq(full, 1, "opaque for now")
+    for _, opacity in ipairs({ 1, 0.85 }) do
+        Overlay.OPACITY = opacity
+        local ok, err = pcall(natively, "frameless", function(rec, s)
+            draw_native(rec, LIVE, s)
+            local alpha = opacity == 1 and 0xFF or 0xD9
+            for _, t in ipairs({ "Guts", "52 898", "166/s", "40%", "130 642", "Chimera", "Chimera → Guts", "3 817" }) do
+                eq(rec.find_text(t).color >> 24, alpha, t .. " at " .. opacity)
+            end
+            eq(rec.find_text("Damage to enemies").color, C.block.damage.title, "a title has its own")
+            eq(rec.find_text("5:18").color, DIMMER, "and so has the time")
+        end)
+        Overlay.OPACITY = full
+        if not ok then error(err, 0) end
+    end
+end)
+
 test("native: the bar of a third member of a vocation is the darker one, as his shade", function()
     natively("frameless", function(rec, s)
         local model = live_model()
@@ -2051,20 +2440,38 @@ test("native: the bar of a third member of a vocation is the darker one, as his 
     end)
 end)
 
-test("native: the bar grows with the setting, and the row and its crest with it", function()
+test("native: the bar is as thick as an ally's, whatever bar_px is; the row and its crest follow it", function()
     natively("frameless", function(rec, s)
-        draw_native(rec, LIVE, s)
-        local thin, crest = rec.calls_of("gauge")[1], rec.calls_of("crest")[1]
-        s.values.bar_px = 8
-        draw_native(rec, LIVE, s)
-        local thick = rec.calls_of("gauge")[1]
-        near(thick.h / thin.h, 8 / 3, 1e-6, "in proportion")
-        eq(rec.calls_of("crest")[1].size > crest.size, true, "a higher row, a larger crest")
-        local it = item_at(thick.y)
-        eq(thick.y + thick.h + thick.h / 5.5 <= it.y + it.h, true, "still inside it")
-        s.values.bar_px, s.values.scale = 1, 0.6
-        draw_native(rec, LIVE, s)
-        eq(rec.calls_of("gauge")[1].h >= 4.4, true, "never thinner than the bar can be")
+        local G = require("DD2DamageMeter/native/skin").GAUGE
+        local function show(scale, size)
+            s.values.scale, s.values.bar_size = scale, size
+            draw_native(rec, LIVE, s)
+            local g = rec.calls_of("gauge")[1]
+            return g.h / G.HEIGHT * G.base.h, item_at(g.y), g, rec.calls_of("crest")[1].size
+        end
+        local base, row, _, crest = show(1, 1)
+        near(base, 7.5, 1e-6, "7.5 px at scale 1")
+        for _, bar_px in ipairs({ 1, 6, 8 }) do
+            s.values.bar_px = bar_px
+            local same, it = show(1, 1)
+            near(same, base, 1e-9, "the pixels of the other look change nothing: " .. bar_px)
+            near(it.h, row.h, 1e-9, "nor the row")
+        end
+        base, row = show(1.43, 1)
+        near(base, 8 * 1440 / 1080, 0.1, "at scale 1.43 as an ally's on a 1440 px high display")
+        eq(row.h <= 51, true, "a row no higher than it was: " .. row.h)
+        local thick, it, g, larger = show(1, 2)
+        near(thick, 15, 1e-6, "twice as thick at 200 %")
+        eq(larger > crest, true, "a higher row, a larger crest")
+        eq(g.y + g.h / 2 + thick / 2 <= it.y + it.h, true, "still inside it")
+        near((show(0.6, 0.5)), G.MIN_U * G.base.h, 1e-9, "never thinner than the bar can be")
+        -- on other displays: in proportion, an ally's bar being 8 px at 1080
+        for _, d in ipairs({ { 3440, 1440, 1.05, 8 * 4 / 3 }, { 3840, 2160, 1, 16 }, { 1920, 1080, 1, 8 } }) do
+            ui.display = { x = d[1], y = d[2] }
+            near((show(d[3], 1)) / d[4], 1, 0.07, "about an ally's on " .. d[1] .. "x" .. d[2])
+        end
+        ui.display = { x = 1280, y = 720 }
+        near((show(1, 1)), G.MIN_U * G.base.h, 1e-9, "as thin as it can be on 1280x720")
     end)
 end)
 
@@ -2145,7 +2552,7 @@ test("native: the summary: diamonds without an edge, hollow once killed; the arm
         for _, t in ipairs(rec.texts()) do
             local n = 0
             for _, other in ipairs(rec.texts()) do if other == t then n = n + 1 end end
-            eq(n, 1, "drawn once: " .. t)
+            eq(n == 1 or t == "·", true, "drawn once: " .. t)
         end
     end)
 end)
@@ -2165,6 +2572,19 @@ test("native: the details: the crest by the name, the headings over a bronze lin
             local line = rec.calls_of("line")[1]
             eq(line.y > head.y and line.y < rec.find_text("Normal attacks").y, true, "a line under the headings")
             eq(#rec.calls_of("add_rect_filled"), 0, "no bands")
+            local function places()
+                local out = {}
+                for i, c in ipairs(rec.calls) do
+                    out[i] = c.fn .. " " .. table.concat({ c.x or c.x0 or 0, c.y or c.y0 or 0, c.h or 0 }, " ")
+                end
+                return table.concat(out, ", ")
+            end
+            local before = places()
+            for _, bar_px in ipairs({ 1, 8 }) do
+                s.values.bar_px = bar_px
+                draw_native(rec, { mode = "live", live = live_model(), details = details_model() }, s)
+                eq(places(), before, "the rule under the name has nothing of the other look's bars: " .. bar_px)
+            end
             local other = details_model()
             other.kind, other.job = "ally", nil
             draw_native(rec, { mode = "live", live = live_model(), details = other }, s)
@@ -2197,7 +2617,7 @@ test("native: a party member without a vocation has the unknown crest; empty blo
             local empty = { title = "x", enemies = {}, damage = { title = "", rows = {} } }
             draw_native(rec, { mode = "summary", summary = empty }, s)
             draw_native(rec, { mode = "live", live = m, details = { name = "?", rows = {}, extra = {} } }, s)
-            for _, scale in ipairs({ 0.6, 2 }) do
+            for _, scale in ipairs({ 0.5, 2 }) do
                 s.values.scale = scale
                 draw_native(rec, LIVE, s)
             end
@@ -2237,22 +2657,22 @@ end)
 test("native: a row has the room that the bar takes by the skin's numbers", function()
     natively("frameless", function(rec, s)
         local G = require("DD2DamageMeter/native/skin").GAUGE
-        for _, bar_px in ipairs({ 1, 3, 8 }) do
-            for _, scale in ipairs({ 0.6, 1, 1.8 }) do
-                s.values.bar_px, s.values.scale = bar_px, scale
+        for _, size in ipairs({ 0.5, 1, 3 }) do
+            for _, scale in ipairs({ 0.5, 1, 1.8 }) do
+                s.values.bar_size, s.values.scale = size, scale
                 draw_native(rec, LIVE, s)
                 local g, name = rec.calls_of("gauge")[1], rec.find_text("Guts")
                 local row, u = item_at(g.y), g.h / G.HEIGHT
                 eq(u >= G.MIN_U - 1e-9, true, "never thinner than the bar can be")
-                -- the dark base as the canvas places it: around the coloured part, which keeps the middle of g.h
-                local top = g.y + g.h / 2 - G.FILL * u / 2 - G.base.out * u
+                -- the dark base as the canvas places it: about the middle of g.h
+                local top = g.y + g.h / 2 - G.base.h * u / 2
                 near(top, row.y + 20 * scale, 1e-6, "from under the name")
                 near(top + G.base.h * u, row.y + row.h - 4.2 * scale, 1e-6, "to the row's lower edge")
-                near(g.x - G.base.out * u, name.x, 1e-6, "from the name's left edge")
-                near(g.x + g.w + G.base.out * u, row.x + row.w, 1e-6, "to the row's end")
+                near(g.x, name.x, 1e-6, "from the name's left edge")
+                near(g.x + g.w, row.x + row.w, 1e-6, "to the row's end")
             end
         end
-        s.values.bar_px, s.values.scale = 1, 0.6
+        s.values.bar_size, s.values.scale = 0.5, 0.6
         draw_native(rec, LIVE, s)
         near(rec.calls_of("gauge")[1].h, G.MIN_U * G.HEIGHT, 1e-9, "the thinnest is the skin's thinnest")
     end)

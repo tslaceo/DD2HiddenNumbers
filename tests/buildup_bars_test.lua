@@ -73,7 +73,7 @@ test("the texts: the status word; value / threshold and ≈ hits, the plural for
     eq(BuildupBars.numbers({ value = 313.4, max = 1400 }), "313 / 1 400", "before the first rise: no hits")
     eq(BuildupBars.numbers({ value = 313 }), "313", "no threshold: the value alone")
     i18n.set("en")
-    eq(BuildupBars.label(FAINT), "Faint", "en")
+    eq(BuildupBars.label(FAINT), "Unconscious", "en")
     eq(BuildupBars.numbers({ value = 10, max = 100, hits = 1 }), "10 / 100 · ≈ 1 hit", "en 1")
     eq(BuildupBars.numbers({ value = 10, max = 100, hits = 2 }), "10 / 100 · ≈ 2 hits", "en 2")
     eq(BuildupBars.label({ id = 14, name = "WetElectric" }), "Shock (wet)", "WetElectric's word in English")
@@ -90,7 +90,7 @@ test("Blind's row: its word with « ?» after it, in both languages; another sta
     eq(BuildupBars.label(FAINT), "Обморок", "Faint unmarked")
     i18n.set("en")
     eq(BuildupBars.label(BLIND), "Blindness ?", "en")
-    eq(BuildupBars.label(FAINT), "Faint", "Faint unmarked in English")
+    eq(BuildupBars.label(FAINT), "Unconscious", "Faint unmarked in English")
     i18n.set("ru")
 end)
 
@@ -106,7 +106,7 @@ test("the colour of each status, any other grey", function()
     local s = fresh()
     draw(FULL_HD, { FAINT, FIRE }, s)
     eq(texts_in(abgr(0xD8D070))[1].text, "Обморок", "Faint's word in its colour")
-    eq(texts_in(abgr(0xF0A050))[1].text, "Горение", "burning's")
+    eq(texts_in(abgr(0xF0A050))[1].text, "Воспламенение", "burning's")
     eq(texts_in(BEIGE)[1].text, "313 / 1 400 · ≈ 11 ударов", "the numbers beige")
     eq(#rects_in(abgr(0xD8D070)), 1, "Faint's fill"); eq(#rects_in(abgr(0xF0A050)), 1, "burning's fill")
 end)
@@ -255,7 +255,8 @@ test("the first row's text, its outline included, starts below the bar's segment
         local top = math.huge
         for _, c in ipairs(ui.calls_of("add_text")) do top = math.min(top, c.y) end
         eq(top > marks, true, dw .. " × " .. dh .. ": the texts from " .. top .. ", the marks to " .. marks)
-        eq(texts_in(abgr(0xD8D070))[1].y, math.floor(marks + 6 + 0.5), dw .. " × " .. dh .. ": 6 px under them")
+        eq(texts_in(abgr(0xD8D070))[1].y, math.floor(marks + 6 * dh / 1080 + 0.5), dw .. " × " .. dh
+            .. ": 6 px under them, more on a higher display")
     end
     ui.display = { x = 1920, y = 1080 }
 end)
@@ -446,11 +447,38 @@ test("native: a row is its word, its numbers and the boss's bar in the status's 
         eq(gauge.x, 564, "as wide as the boss's"); eq(gauge.w, 776, "")
         near(gauge.share, 313 / 1400, 1e-9, "its share")
         eq(gauge.y > word.y + word.px, true, "under the texts")
+        eq(word.fn, "text", "a word"); eq(numbers.fn, "number", "digits that stay where they are")
         near(gauge.h, 3.5, 1e-9, "thinner than the meter's")
         eq(rec.calls[4].y > gauge.y + gauge.h, true, "the next row under it")
         eq(rec.calls[6].color, abgr(0xF0A050), "")
         eq(word.y > 109.5 + 18, true, "below the segment marks")
         eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
+    end)
+end)
+
+test("native: the bar has the room it takes, also where it is as thin as it can be; the numbers' cells fit", function()
+    local G = require("DD2DamageMeter/native/skin").GAUGE
+    for _, scale in ipairs({ 0.5, 1, 1.4, 2 }) do
+        natively({ scale = scale }, function(rec, s)
+            draw(FULL_HD, { FAINT, FIRE }, s)
+            local word, gauge, below = rec.calls[1], rec.calls[3], rec.calls[4]
+            local base, middle = G.base.h * math.max(G.MIN_U, gauge.h / G.HEIGHT), gauge.y + gauge.h / 2
+            near(middle - base / 2, word.y + word.px + 5.4 * scale, 1e-6, "under the text at " .. scale)
+            near(below.y, middle + base / 2 + 11.6 * scale, 1e-6, "above the next row at " .. scale)
+        end)
+    end
+    -- digits of different widths: each has a cell of the widest
+    natively(nil, function(rec, s)
+        rec.width = function(text, px)
+            local w = 0
+            for ch in text:gmatch(utf8.charpattern) do w = w + (ch == "1" and 0.3 or 0.6) end
+            return w * px
+        end
+        require("DD2DamageMeter/ui/gfx").fake(rec)
+        draw(FULL_HD, { { id = 3, name = "Faint", value = 111, max = 1111 } }, s)
+        local n = rec.calls[2]
+        eq(n.text, "111 / 1 111", "the numbers")
+        near(n.x + 11 * 0.6 * n.px, 1340, 1e-6, "to the bar's right end by their cells")
     end)
 end)
 
@@ -469,8 +497,9 @@ test("native: too long texts are cut to the room; empty, odd and huge rows raise
         local long = { id = 5, name = "FireSpread", value = 123456, max = 500000, hits = 777, immunity = 2,
             resistance = 0.2 }
         draw(narrow, { long }, s)
-        for _, c in ipairs(rec.calls_of("text")) do
-            eq(c.x >= 564 - 1e-6 and c.x + text_width(c) <= 714 + 1e-6, true, "inside the ends: " .. c.text)
+        for _, c in ipairs(rec.calls) do
+            eq(c.fn == "gauge" or c.x >= 564 - 1e-6 and c.x + text_width(c) <= 714 + 1e-6, true, "inside the ends: "
+                .. tostring(c.text))
         end
         for _, rows in ipairs({ {}, { {} }, { 5 }, { { value = 0, max = 0 } },
             { { value = 1e18, max = 1e-9, hits = 1e18 } },

@@ -10,10 +10,10 @@
 --             one) moves to the first free one of SPOTS around the point, else stays; that offset, in screen px from
 --             the point, is kept for its life
 --   in both a weak-point number has a small diamond before it: in its colour (rise), in the text's (plates).
--- When the game draws the mod (ui/gfx.lua) the numbers are in the game's own font with its dark glow, each drawn once:
--- a rising one in its attacker's colour made as bright as his bar in the meter and LIFT of the way to white; a plate is
--- the game's soft dark backing with a warm white number and a thin line of that colour under it, a thicker one under a
--- crit's. In both a crit's number is gold.
+-- When the game draws the mod (ui/gfx.lua) the numbers are in the game's own font, each drawn once, with a dark glow,
+-- on the plates with the softer shade of the game's XP popup: a rising one in its attacker's colour made as bright as
+-- his bar in the meter and LIFT of the way to white; a plate is the game's soft dark backing with a warm white number
+-- and a thin line of that colour under it, a thicker one under a crit's. In both a crit's number is gold.
 -- Sizes in px are × the meter's scale × `damage_numbers_size`; the colours are the meter's (Kit.actor_color). It keeps
 -- on each number what it worked out for it: its colour, its text, its plate's offset. No game access but the
 -- projection, no texts of its own (the number from i18n).
@@ -217,7 +217,8 @@ local function draw_rise(dl, n, x, y, t, unit, started)
     local age = math.max(0, t - n.t)
     local alpha = DamageNumbersUI.alpha(age, RISE_LIFE)
     if alpha <= 0 then return end
-    local px = RISE_FONT * unit * size_factor(n)
+    local rest = RISE_FONT * unit * size_factor(n)
+    local px = rest
     if n.crit then px = px * DamageNumbersUI.pop(t - (n.crit_t or n.t)) end
     local text = text_of(n, n.crit)
     push(px, started)
@@ -234,7 +235,7 @@ local function draw_rise(dl, n, x, y, t, unit, started)
         diamond(dl, left + r, top + h / 2, r + edge, SceneText.faded(SceneText.COLORS.outline, alpha))
         diamond(dl, left + r, top + h / 2, r, SceneText.faded(color, alpha))
     end
-    SceneText.draw(dl, left + round(lead), top, text, color, px, alpha, "number")
+    SceneText.draw(dl, left + round(lead), top, text, color, px, alpha, "number", rest)
     pop(started)
 end
 
@@ -254,7 +255,7 @@ local function native_plate(dl, n, x0, y0, x1, y1, text, tx, ty, lead, r, f, px,
     rect(dl, x0, y1 - line, x1, y1, SceneText.faded(DamageNumbersUI.ink(n), alpha))
     local ink = n.crit and CRIT_INK or SceneText.HUD.text
     if n.weak then diamond(dl, tx + r, ty + SceneText.MIDDLE * px, r, SceneText.faded(ink, alpha)) end
-    SceneText.draw(dl, tx + round(lead), ty, text, ink, px, alpha, "number")
+    SceneText.draw(dl, tx + round(lead), ty, text, ink, px, alpha, "plate")
 end
 
 local function draw_plate(dl, n, x, y, t, unit, started)
@@ -330,7 +331,7 @@ local function draw_all(list, settings, t, started)
     if not dw then return nil end
     local ok, dl = Kit.try(missing, "get_background_draw_list")
     if not ok or dl == nil then return nil end
-    local unit = v.scale * v.damage_numbers_size
+    local unit = Gfx.scale(v) * v.damage_numbers_size
     taken.n = 0
     local first_err
     for _, n in ipairs(items) do

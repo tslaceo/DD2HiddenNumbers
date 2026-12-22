@@ -31,9 +31,11 @@ local BODY_H = 9 * 24 + 16 + 40 * 20
 local CONTENT_H = fixed_h(3, 3) + BODY_H
 local W = 320
 
--- Drawn by imgui, and the enemies told of in full: every row is shown but the three signs'.
+-- Drawn by imgui, and the enemies told of in full: every row is shown but the three signs' and the bars' percent. The
+-- scale is one in pixels, as an older file's: a low display makes a low window here. How the sizes follow the display:
+-- displays_test.lua.
 local function make_settings(over)
-    local saved = { renderer = "imgui", enemy_info = "full" }
+    local saved = { renderer = "imgui", enemy_info = "full", scale = 1 }
     for k, v in pairs(over or {}) do saved[k] = v end
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
@@ -1117,7 +1119,7 @@ test("native: nothing outside of the leather or over the vines, at any size, lan
         ui.drawing_ui = true
         for _, d in ipairs({ { 1920, 1080 }, { 3440, 1440 }, { 1280, 720 }, { 3840, 2160 } }) do
             ui.display = { x = d[1], y = d[2] }
-            for _, scale in ipairs({ 0.6, 1, 1.45, 2 }) do
+            for _, scale in ipairs({ 0.5, 1, 1.45, 2 }) do
                 s:set("scale", scale)
                 for _, info in ipairs({ "signs", "full", "off" }) do
                     s:set("enemy_info", info)
@@ -1141,7 +1143,7 @@ test("native: every text whole: the title beside the page and the ×, each row, 
         local seen, titles = {}, 0
         for _, d in ipairs({ { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } }) do
             ui.display = { x = d[1], y = d[2] }
-            for _, scale in ipairs({ 0.6, 0.85, 1, 1.18, 1.45, 1.8, 2 }) do
+            for _, scale in ipairs({ 0.5, 0.85, 1, 1.18, 1.45, 1.8, 2 }) do
                 s:set("scale", scale)
                 for _, info in ipairs({ "signs", "full" }) do
                     s:set("enemy_info", info)

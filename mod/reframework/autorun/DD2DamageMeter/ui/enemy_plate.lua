@@ -718,7 +718,7 @@ local function draw_plate(started, plate, settings, boss, t)
     local trows, blines = table_rows(plate), below(plate)
     if #trows == 0 and #blines == 0 then return end
     local v = settings.values
-    local scale = v.scale
+    local scale = Gfx.scale(v)
     local size = v.enemy_plate_size
     if not finite(size) then size = 1 end
     local px = SceneText.hud_px(FONT_SIZE * scale * size)

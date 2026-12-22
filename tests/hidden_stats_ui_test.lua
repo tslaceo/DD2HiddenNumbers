@@ -331,7 +331,7 @@ test("an anchor at y 1070 keeps the panel's bottom on screen: the panel moves up
         near(back.x0, 1212 * dw / 1920, 0.5, "still left-aligned with the anchor at " .. what)
         for _, c in ipairs(texts()) do eq(c.y + c.px <= dh, true, "every text on screen at " .. what) end
         -- the texts keep their place in the panel
-        near(texts()[1].y, back.y0 + EnemyPlate.PAD_Y, 0.5, "the first line at the panel's top at " .. what)
+        near(texts()[1].y, back.y0 + EnemyPlate.PAD_Y * dh / 1080, 0.5, "the first line at the panel's top at " .. what)
     end
     -- a panel taller than the screen: its top at the top
     local s = fresh()

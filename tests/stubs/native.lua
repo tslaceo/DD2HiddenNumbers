@@ -7,7 +7,7 @@
 --   rec.calls                 every call on the two lists, in order: { fn = "gauge", layer = "window" | "back", ... },
 --                             the arguments under the names of the contract (see CALLS) and by position (r[1]...)
 --   rec.calls_of(fn[, layer]) -> { call }   the ones of one kind (of one list)
---   rec.texts() -> { string } every text drawn, in order (add_text and text)
+--   rec.texts() -> { string } every text drawn, in order (add_text, text and number)
 --   rec.find_text(s) -> call | nil   the first text drawn that is `s`
 --   rec.clear()               forgets the calls
 --   rec.width = function(s, px) -> number   another text width than half the font size a character
@@ -45,7 +45,7 @@ local function maybe(v, what)
     return v
 end
 
-local STYLES = { hud = true, menu = true, number = true }
+local STYLES = { hud = true, menu = true, number = true, plate = true }
 
 local function box(r, x0, y0, x1, y1)
     r.x0, r.y0, r.x1, r.y1 = num(x0, "x0"), num(y0, "y0"), num(x1, "x1"), num(y1, "y1")
@@ -64,6 +64,13 @@ local function quad(r, a, b, c, d, color)
     end
     if #r.points ~= 4 then error("four points expected", 4) end
     r.color = int(color, "color")
+end
+
+local function text(r, rec, x, y, color, s, px, style, alpha)
+    r.x, r.y, r.color, r.text = num(x, "x"), num(y, "y"), int(color, "color"), str(s, "text")
+    r.px = maybe(px, "px") or rec.px()
+    r.style, r.alpha = style, maybe(alpha, "alpha")
+    if style ~= nil and not STYLES[style] then error("no text style " .. tostring(style), 4) end
 end
 
 -- name -> function(record, rec, arguments...) that takes the arguments under their names.
@@ -95,12 +102,11 @@ local CALLS = {
         r.color, r.thickness = int(color, "color"), thickness
     end,
     -- native only
-    text = function(r, rec, x, y, color, s, px, style, alpha)
-        r.x, r.y, r.color, r.text = num(x, "x"), num(y, "y"), int(color, "color"), str(s, "text")
-        r.px = maybe(px, "px") or rec.px()
-        r.style, r.alpha = style, maybe(alpha, "alpha")
-        if style ~= nil and not STYLES[style] then error("no text style " .. tostring(style), 3) end
+    text = function(r, rec, x, y, color, s, px, style, alpha, rest)
+        text(r, rec, x, y, color, s, px, style, alpha)
+        r.rest = maybe(rest, "rest")
     end,
+    number = function(r, rec, ...) text(r, rec, ...) end,
     back = function(r, _, x0, y0, x1, y1, alpha)
         box(r, x0, y0, x1, y1)
         r.alpha = maybe(alpha, "alpha")

@@ -98,8 +98,8 @@ test("a point of the bars' GUI space on the display", function()
 end)
 
 test("above the bar: the text's right edge at the bar's right edge, its bottom 3 px above the bar's top", function()
-    for _, display in ipairs({ { 1920, 1080 }, { 3440, 1440 } }) do
-        local s = fresh()
+    for _, display in ipairs({ { 1920, 1080, 1 }, { 3440, 1440, 4 / 3 } }) do
+        local s, f = fresh(), display[3] -- the sizes follow the display
         ui.display = { x = display[1], y = display[2] }
         draw({ { x = 960, y = 400, hp = 12340, full = 18000 }, { x = 300, y = 700, hp = 50, full = 100 } }, s)
         local list = texts()
@@ -109,12 +109,13 @@ test("above the bar: the text's right edge at the bar's right edge, its bottom 3
         for i, bar in ipairs({ { 960, 400 }, { 300, 700 } }) do
             local right, top = EnemyBars.anchor(bar[1], bar[2], display[1], display[2])
             local c = list[i]
-            local w = width(c.text)
+            local w = width(c.text, 15 * f)
             near(c.x + w, right, 0.5, "the right edge at the bar's at " .. display[1])
-            near(c.y + 15, top - 3, 0.5, "the bottom 3 px above the bar's top at " .. display[1])
+            near(c.y + 15 * f, top - 3 * f, 0.5, "the bottom 3 px × the display's factor above the bar's top at "
+                .. display[1])
             eq(c.x, math.floor(c.x), "a whole pixel"); eq(c.y, math.floor(c.y), "a whole pixel")
             eq(c.layer, "background", "on the background list: under every window")
-            eq(c.px, 15, "15 px at scale 1 and size 1")
+            eq(c.px, 15 * f, "15 px × the display's factor at scale 1 and size 1")
         end
     end
 end)
@@ -474,8 +475,8 @@ test("native: a bar's numbers once, in the game's HUD style, by the bar's right 
         draw({ { x = 960, y = 540, hp = 12340, full = 18000 } }, s)
         eq(#rec.calls, 1, "one call a text")
         local c = rec.calls[1]
-        eq(c.fn, "text", "a native text"); eq(c.layer, "back", "on the background list"); eq(c.style, "hud", "style")
-        eq(c.color, 0xE6F0FBFF, "the HUD's warm white, a little dimmer")
+        eq(c.fn, "number", "its digits in cells"); eq(c.layer, "back", "on the background list")
+        eq(c.style, "hud", "style"); eq(c.color, 0xFFF3FBFF, "the hints' warm white")
         near(c.px, 15 * 2 / 1.2, 1e-9, "the game's font comes out 15 px × the scale high")
         local w = utf8.len(c.text) * c.px / 2
         near(c.x + w, 960 + 62, 0.5, "its right edge at the bar's")
@@ -490,7 +491,8 @@ test("native: the boss's numbers in full warm white, past the bar's end, their m
         eq(EnemyBars.draw_boss({ x = 564, y = 109.5, width = 776, hp = 170638, full = 240000 }, s), nil, "no error")
         eq(#rec.calls, 1, "one call")
         local c = rec.calls[1]
-        eq(c.color, 0xFFF0FBFF, "warm white"); eq(c.style, "hud", "style"); near(c.px, 15, 1e-9, "18 px / 1.2")
+        eq(c.fn, "number", "its digits in cells"); eq(c.color, 0xFFF3FBFF, "warm white"); eq(c.style, "hud", "style")
+        near(c.px, 15, 1e-9, "18 px / 1.2")
         eq(c.x, 1340 + 13, "13 px after the bar's right end"); eq(c.y, 102, "centred on the bar's middle")
         eq(ui.balanced(), true, "balanced")
         rec.clear()

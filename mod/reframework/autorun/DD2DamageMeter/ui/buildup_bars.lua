@@ -12,8 +12,8 @@
 -- first, then the resistance, then the numbers are cut with "…"; the word gets what the numbers leave, WORD_GAP px ×
 -- the scale away, and goes when no letter of it fits). No game access; the texts from i18n.
 -- When the game draws the mod (ui/gfx.lua): each text once in the game's own font, the word warm white, the numbers a
--- little smaller and dimmer; the bar is the boss's own, thinner, in the status's colour; the rows stand further apart
--- (NATIVE), and nothing but the bar's glow reaches past the ends.
+-- little smaller and dimmer, their digits staying where they are while they change; the bar is the one by a pawn's name
+-- (Skin.GAUGE), in the status's colour, with room for its dark base; the rows stand further apart (NATIVE).
 --
 -- An active row is Buildup.read's row of a status in effect: active = true and a remain (s) above 0, with its
 -- duration (s, may be nil) and at (the read's t); any other row is a building one.
@@ -50,6 +50,7 @@ local Kit = require("DD2DamageMeter/ui/kit")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
+local GAUGE = require("DD2DamageMeter/native/skin").GAUGE
 local imgui = Gfx.imgui
 
 local BuildupBars = {}
@@ -207,32 +208,33 @@ local function rect(dl, x0, y0, x1, y1, color)
     dl:add_rect_filled(P, Q, color, 0, 0)
 end
 
--- `s` cut to at most max_w px with ELLIPSIS after it (the ELLIPSIS alone when nothing more fits).
-local function cut(s, max_w, px)
+-- `s` cut to at most max_w px, measured by `size` (SceneText.size or number_size), with ELLIPSIS after it (the ELLIPSIS
+-- alone when nothing more fits).
+local function cut(s, max_w, px, size)
     local n = utf8.len(s)
     if not n then return s end
     local function at(keep) return s:sub(1, utf8.offset(s, keep + 1) - 1) .. ELLIPSIS end
     local lo, hi = 0, n - 1
     while lo < hi do
         local mid = (lo + hi + 1) // 2
-        if SceneText.size(at(mid), px) <= max_w then lo = mid else hi = mid - 1 end
+        if size(at(mid), px) <= max_w then lo = mid else hi = mid - 1 end
     end
     return at(lo)
 end
 
 -- The row's numbers at t within `room` px: whole, else without the hits, else without the resistance too, else cut.
 local function fit_numbers(row, room, px, t)
-    local text = BuildupBars.numbers(row, t)
-    if SceneText.size(text, px) > room then text = BuildupBars.numbers(row, t, true) end
-    if SceneText.size(text, px) > room then text = BuildupBars.numbers(row, t, true, true) end
-    if SceneText.size(text, px) > room then text = cut(text, room, px) end
+    local text, size = BuildupBars.numbers(row, t), SceneText.number_size
+    if size(text, px) > room then text = BuildupBars.numbers(row, t, true) end
+    if size(text, px) > room then text = BuildupBars.numbers(row, t, true, true) end
+    if size(text, px) > room then text = cut(text, room, px, size) end
     return text
 end
 
 -- The status word within `room` px, cut when it is longer; nil when not one letter of it fits.
 local function fit_word(word, room, px)
     if SceneText.size(word, px) <= room then return word end
-    word = cut(word, room, px)
+    word = cut(word, room, px, SceneText.size)
     if word == ELLIPSIS or SceneText.size(word, px) > room then return nil end
     return word
 end
@@ -241,16 +243,18 @@ end
 local function draw_native(bg, list, x0, x1, y, px, scale, t)
     local HUD, small = SceneText.HUD, NATIVE.NUMBERS
     local w, h = math.max(0, x1 - x0), NATIVE.BAR_PX * scale
+    -- how high the bar's dark base is, a little more than h, and no less than the bar can be
+    local base = GAUGE.base.h * math.max(GAUGE.MIN_U, h / GAUGE.HEIGHT)
     for _, r in ipairs(list) do
         -- a text's width goes with its font size: the numbers are measured at the word's
         local numbers = fit_numbers(r, w / small, px, t)
-        local nw = SceneText.size(numbers, px) * small
+        local nw = SceneText.number_size(numbers, px) * small
         local word = fit_word(BuildupBars.label(r), w - nw - WORD_GAP * scale, px)
         if word then SceneText.draw(bg, x0, y, word, HUD.text, px) end
-        SceneText.draw(bg, x1 - nw, y + SceneText.MIDDLE * px * (1 - small), numbers, HUD.dim, px * small)
+        bg:number(x1 - nw, y + SceneText.MIDDLE * px * (1 - small), HUD.dim, numbers, px * small, "hud")
         y = y + px + NATIVE.TEXT_GAP * scale
-        bg:gauge(x0, y, w, h, share(r, t) or 0, BuildupBars.color_of(r.name or r.id))
-        y = y + h + NATIVE.ROW_GAP * scale
+        bg:gauge(x0, y + (base - h) / 2, w, h, share(r, t) or 0, BuildupBars.color_of(r.name or r.id))
+        y = y + base + NATIVE.ROW_GAP * scale
     end
 end
 
@@ -263,7 +267,7 @@ local function draw_rows(started, bar, rows, settings, t)
     end
     if #list == 0 then return end
     local v = settings.values
-    local scale = v.scale
+    local scale = Gfx.scale(v)
     local px = SceneText.hud_px(FONT_SIZE * scale * v.enemy_hp_size)
     local bg, dw, dh = surface()
     if not bg then return end

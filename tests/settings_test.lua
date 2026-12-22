@@ -6,8 +6,8 @@ local Settings = require("DD2DamageMeter/settings")
 
 local KEYS = {
     "language", "toggle_key", "summary_autohide", "history_size", "window_x", "window_y",
-    "opacity", "scale", "show_allies", "debug",
-    "style", "halo", "bar_px", "outline", "shadow",
+    "opacity", "scale", "scale_by_display", "show_allies", "debug",
+    "style", "halo", "bar_px", "bar_size", "outline", "shadow",
     "live_damage", "live_taken", "live_heal", "live_other",
     "summary_enemies", "summary_damage", "summary_armor", "summary_heal", "summary_allies", "summary_other",
     "journal", "journal_key", "history_file", "settings_key",
@@ -114,7 +114,7 @@ test("numbers clamped", function()
         window_x = -50, window_y = -1,
     })
     near(lo.opacity, 0.2, 1e-12, "opacity min")
-    near(lo.scale, 0.6, 1e-12, "scale min")
+    near(lo.scale, 0.5, 1e-12, "scale min")
     eq(lo.history_size, 1, "history_size min")
     eq(lo.summary_autohide, 0, "summary_autohide min")
     eq(lo.window_x, 0, "window_x min")
@@ -326,7 +326,7 @@ test("LIMITS exports the numeric ranges read-only", function()
     near(L.opacity.min, 0.2, 1e-12, "opacity min")
     near(L.opacity.max, 1, 1e-12, "opacity max")
     eq(L.opacity.integer, nil, "opacity is not integer")
-    near(L.scale.min, 0.6, 1e-12, "scale min")
+    near(L.scale.min, 0.5, 1e-12, "scale min")
     near(L.scale.max, 2, 1e-12, "scale max")
     eq(L.history_size.min, 1, "history_size min")
     eq(L.history_size.max, 32, "history_size max")
@@ -361,7 +361,7 @@ test("LIMITS exports the numeric ranges read-only", function()
     -- every key can be walked
     local n = 0
     for _ in pairs(L) do n = n + 1 end
-    eq(n, 15, "fifteen numeric settings (hidden_stats_size the fifteenth)")
+    eq(n, 16, "sixteen numeric settings (bar_size the sixteenth)")
 end)
 
 test("the look of the window: style, halo, bar thickness, outline, shadow", function()
@@ -537,6 +537,25 @@ test("enemy_hp_size: 1 by default, a factor from 0.5 to 3, clamped", function()
     eq(s:set("enemy_hp_size", 9), true, "clamped, not refused"); near(s.values.enemy_hp_size, 3, 1e-12, "to 3")
     eq(s:set("enemy_hp_size", true), false, "a switch value refused")
     near(s.values.enemy_hp_size, 3, 1e-12, "the last good value stays")
+end)
+
+test("bar_size: 1 by default, a factor from 0.5 to 3, clamped, whatever bar_px is", function()
+    local function load(t) return Settings.load(memory_store(t)).values.bar_size end
+    eq(Settings.DEFAULTS.bar_size, 1.0, "the default")
+    eq(load(nil), 1.0, "loaded without a file")
+    eq(load({ bar_px = 6, scale = 1.43 }), 1.0, "a file from before it: its pixels do not count here")
+    local L = Settings.LIMITS.bar_size
+    near(L.min, 0.5, 1e-12, "min 0.5"); near(L.max, 3, 1e-12, "max 3")
+    eq(L.integer, nil, "not a whole number"); eq(L.code, nil, "a quantity")
+    near(load({ bar_size = 0.1 }), 0.5, 1e-12, "below: the least")
+    near(load({ bar_size = 7 }), 3, 1e-12, "above: the most")
+    near(load({ bar_size = 1.5 }), 1.5, 1e-12, "inside: kept")
+    eq(load({ bar_size = "2" }), 1.0, "a text falls back")
+    eq(load({ bar_size = 0 / 0 }), 1.0, "nan falls back")
+    local s = Settings.load(memory_store(nil))
+    eq(s:set("bar_size", 2.5), true, "set"); near(s.values.bar_size, 2.5, 1e-12, "kept")
+    eq(s.values.bar_px, 3, "the other look's bars keep theirs")
+    eq(s:set("bar_size", true), false, "a switch value refused")
 end)
 
 test("damage numbers: on, rising, 100 % by default; the style one of two, the size 0.5 to 3", function()
@@ -822,6 +841,124 @@ test("the three keys never match", function()
     local st = memory_store({ toggle_key = 0x77 })
     local loaded = Settings.load(st)
     eq(#st.writes, 0, "loading does not write"); eq(loaded:flush(), false, "and leaves nothing dirty")
+end)
+
+-- A display's factor as ui/gfx.lua has it: the smaller of the width to 1920 and the height to 1080.
+local function factor(w, h)
+    return math.min(w / 1920, h / 1080)
+end
+
+test("a scale saved in pixels becomes one of the display once: the same size within a step", function()
+    local function turned(scale, w, h)
+        local store = memory_store({ scale = scale, window_x = 40, window_y = 300 })
+        local s = Settings.load(store)
+        eq(s.values.scale, scale, "as saved until the display is known")
+        eq(s.values.scale_by_display, false, "and said to be in pixels")
+        eq(s:follow_display(factor(w, h)), true, "turned")
+        eq(s.values.scale_by_display, true, "said so")
+        eq(s:flush(), true, "and there is something to save")
+        eq(store.data.scale, s.values.scale, "the scale saved")
+        eq(store.data.scale_by_display, true, "with its mark")
+        eq(s.values.window_x, 40, "a saved place stays"); eq(s.values.window_y, 300, "in pixels")
+        return s.values.scale, store
+    end
+    near(turned(1.43, 3440, 1440), 1.05, 1e-12, "1.43 at 3440x1440")
+    near(turned(1.0, 1920, 1080), 1.0, 1e-12, "1 at 1080 stays")
+    near(turned(2, 3840, 2160), 1.0, 1e-12, "2 at 4K")
+    near(turned(1.0, 1280, 720), 1.5, 1e-12, "1 at 720")
+    near(turned(1.0, 1920, 1200), 1.0, 1e-12, "a higher display than 16:9: the width says it")
+    near(turned(1.0, 3840, 2160), 0.5, 1e-12, "the old default at 4K")
+    near(turned(1.3, 1280, 720), 1.95, 1e-12, "1.3 at 720")
+    -- kept in the range: the only sizes that change
+    near(turned(2, 1280, 720), 2, 1e-12, "2 at 720 would be 3")
+    near(turned(0.6, 3840, 2160), 0.5, 1e-12, "the old least at 4K would be 0.3")
+
+    -- a second start, on another display: nothing is turned again
+    local _, store = turned(1.43, 3440, 1440)
+    local again = Settings.load(store)
+    eq(again.values.scale_by_display, true, "the mark is read")
+    eq(again:follow_display(factor(1920, 1080)), false, "not twice")
+    near(again.values.scale, 1.05, 1e-12, "the scale stays")
+    eq(again:flush(), false, "nothing to save")
+    -- nor in the same session after the resolution changed
+    local s = Settings.load(memory_store({ scale = 1.43 }))
+    s:follow_display(factor(3440, 1440))
+    eq(s:follow_display(factor(1280, 720)), false, "not twice in a session")
+    near(s.values.scale, 1.05, 1e-12, "the scale stays in it")
+end)
+
+test("no scale saved, or one that cannot be read: 100 % of the display, nothing to turn", function()
+    for name, data in pairs({ ["no file"] = false, ["no scale"] = { opacity = 0.5 }, ["a text"] = { scale = "big" },
+        ["nan"] = { scale = 0 / 0 }, ["a table"] = { scale = {} },
+        ["a broken mark"] = { scale = 1, scale_by_display = 7 } }) do
+        local store = memory_store(data or nil)
+        local s = Settings.load(store)
+        eq(#store.writes, 0, name .. ": loading does not write")
+        eq(s:follow_display(factor(1920, 1080)), name == "a broken mark", name .. ": is there anything to save")
+        near(s.values.scale, 1, 1e-12, name .. ": the default")
+        eq(s.values.scale_by_display, true, name .. ": of the display")
+    end
+    -- what is no factor turns nothing and is asked again
+    local s = Settings.load(memory_store({ scale = 1.43 }))
+    for _, f in ipairs({ 0, -1, 0 / 0, math.huge }) do
+        eq(s:follow_display(f), false, "a factor of " .. tostring(f))
+        near(s.values.scale, 1.43, 1e-12, "nothing changed")
+    end
+    eq(s:follow_display(factor(3440, 1440)), true, "the next one is good")
+    -- a file that cannot be read or written raises nothing
+    local broken = Settings.load({ read = function() error("no file") end, write = function() error("read-only") end })
+    eq(pcall(broken.follow_display, broken, 2), true, "a store that fails")
+    eq(broken:flush(), false, "not written")
+end)
+
+test("a new install on a display smaller than 1920 x 1080 starts with texts as large as there, once", function()
+    for _, d in ipairs({ { 1280, 720, 1.5 }, { 1280, 800, 1.5 }, { 1366, 768, 1.4 }, { 1600, 900, 1.2 },
+        { 640, 480, 2 }, { 1920, 1080, 1 }, { 1920, 1200, 1 }, { 2560, 1440, 1 }, { 3440, 1440, 1 },
+        { 3840, 2160, 1 } }) do
+        local where = d[1] .. "x" .. d[2]
+        local store = memory_store(nil)
+        local s = Settings.load(store)
+        s:follow_display(factor(d[1], d[2]))
+        near(s.values.scale, d[3], 1e-12, where); eq(s.values.scale_by_display, true, where .. ": of the display")
+        if d[3] ~= 1 then
+            eq(s:flush(), true, where .. ": something to save")
+            eq(store.data.scale_by_display, true, where .. ": the mark")
+            local again = Settings.load(store)
+            again:follow_display(factor(3840, 2160))
+            near(again.values.scale, d[3], 1e-12, where .. ": once, whatever the next start's display is")
+        end
+    end
+    -- a size chosen before the display is known is the player's
+    local s = Settings.load(memory_store(nil))
+    s:set("scale", 0.8)
+    s:follow_display(factor(1280, 720))
+    near(s.values.scale, 0.8, 1e-12, "chosen: it stays")
+    -- a file of before the sizes followed the display is no new install
+    s = Settings.load(memory_store({ scale = 1.0 }))
+    s:follow_display(factor(3840, 2160))
+    near(s.values.scale, 0.5, 1e-12, "turned as ever")
+end)
+
+test("the meter's place: the default one is of the display too, a saved or a chosen one stays", function()
+    local store = memory_store(nil)
+    local s = Settings.load(store)
+    eq(s:follow_display(factor(3840, 2160)), true, "something to save")
+    eq(s.values.window_x, 80, "x at 4K"); eq(s.values.window_y, 600, "y at 4K")
+    eq(math.type(s.values.window_y), "integer", "whole pixels")
+    s:flush()
+    local again = Settings.load(store)
+    eq(again:follow_display(factor(1920, 1080)), false, "once")
+    eq(again.values.window_y, 600, "saved by now: it stays")
+    s = Settings.load(memory_store(nil))
+    s:follow_display(factor(1280, 720))
+    eq(s.values.window_x, 27, "x at 720"); eq(s.values.window_y, 200, "y at 720")
+    s = Settings.load(memory_store({ window_x = 900 }))
+    s:follow_display(factor(3840, 2160))
+    eq(s.values.window_x, 900, "a saved one stays"); eq(s.values.window_y, 300, "whole")
+    s = Settings.load(memory_store(nil))
+    s:set("window_y", 310)
+    s:follow_display(factor(3840, 2160))
+    eq(s.values.window_x, 40, "one chosen before the display is known"); eq(s.values.window_y, 310, "stays")
 end)
 
 T.finish()

@@ -6,14 +6,31 @@
   window and every number over the scene. The look before is one setting away: "Drawn by" under "Meter look" in the
   settings (F8). If the game's look cannot start, for example after a game update, the mod goes back to the old one by
   itself.
+- In the game's look the numbers stay in place while they change: totals, damage per second and percent stand in
+  columns, and the last two are updated twice a second (totals and bars at once).
 - A cleaner fight. By default a boss now has one row of signs under its health bar: what it is weakest to, what is
-  wasted on it, and the status in effect or closest to setting off. The enemy plate and the status buildup rows are no
+  wasted on it, and the status in effect or closest to setting off. In the signs of fire, ice, lightning and holy the
+  sword is green or red and the element beside it has its own colour. The enemy plate and the status buildup rows are no
   longer shown by default: set "Show" under "Enemy in a fight" to "Details" to get them back. This also applies if you
   update from an earlier version.
 - New settings under "Enemy in a fight": "Show" (Signs, Details, Nothing) and a switch for each part of the row
   (Weaknesses, Resistances, Status). "Enemy plate" and "Status buildup" moved there; "Size" there now sets the signs
   too.
+- Debilitations are called what the game calls them, everywhere: Caught Fire, Torched, Tarred, Blighted, Unconscious,
+  Ice-Bound and so on. The status buildup and the enemy plate had words of the mod's own for them.
 - "Shadow" and "Outline" are listed only when REFramework draws the mod: the game's own text does not use them.
+- "Bars" under "Meter look" is now a percent in the game's look (50 to 300 %, 100 % to start with). The thickness in
+  pixels you may have set before counts only when REFramework draws.
+- The size of everything the mod draws now goes with the screen, so that 100 % looks the same at 720p, 1080p, 1440p and
+  4K; until now the text was small at 1440p and tiny at 4K. The "Size" you have set is converted once, the next time you
+  load into the world: nothing gets larger or smaller for you, only the number in the settings changes (for example,
+  145 % at 1440p becomes 110 %). The exceptions are sizes outside of what the setting now holds, 50 to 200 %: a very
+  large one on a screen smaller than 1080p (at 720p more than 130 %) becomes 200 % and is smaller than it was, a small
+  one at 4K (less than 100 %) or 1440p (less than 65 %) becomes 50 % and is larger.
+- A new install on a screen smaller than 1080p starts with a larger "Size" (150 % at 720p), so that the text is as large
+  there as at 1080p.
+- If the place you gave the meter is off the screen, for example after a switch to a smaller resolution, the meter is
+  now shown at the edge. The place is kept: back on the larger screen the meter is where it was.
 - The journal's Record is readable again in long fights. Blood Pact's cost, regeneration and healing areas tick many
   times a second and pushed the hits out: a 10-minute fight kept only its last 17 seconds. Now such ticks are added up
   into about one line a second, and every direct hit keeps its own. Saved fights also take much less room in

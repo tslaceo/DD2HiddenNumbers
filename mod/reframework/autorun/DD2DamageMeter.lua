@@ -208,7 +208,7 @@
 --                     settings_missing = { name }, enemy_bars_missing = { name }, damage_numbers_missing = { name },
 --                     enemy_plate_missing = { name }, buildup_bars_missing = { name }, boss_signs_missing = { name },
 --                     player_numbers_missing = { name }, hidden_stats_missing = { name },
---                     renderer = { state = "off" | "opening" | "ready" | "failed", error, elements, lost } }
+--                     renderer = { state = "off" | "opening" | "ready" | "failed", error, elements, lost, reasons } }
 --                   (draw_missing: draw-list calls the overlay found missing and drew plain rectangles for instead;
 --                   journal: open or not; journal_missing, settings_missing, enemy_bars_missing,
 --                   damage_numbers_missing, enemy_plate_missing, buildup_bars_missing, boss_signs_missing,
@@ -914,8 +914,9 @@ end
 local function overlay_state(mode, hidden)
     if hidden or (mode ~= "live" and mode ~= "summary") then mode = "hidden" end
     return {
-        mode = mode, live = S.live_model, summary = S.summary_model, details = S.details_model,
-        history_index = S.history_index, history_count = S.history:count(), notice = S.notice,
+        mode = mode, live = S.live_model, fight = S.fight and S.fight.t0, summary = S.summary_model,
+        details = S.details_model, history_index = S.history_index, history_count = S.history:count(),
+        notice = S.notice,
     }
 end
 
@@ -950,6 +951,23 @@ end
 
 local function save_settings()
     if settings.dirty and not settings:flush() then log_line("settings: could not write " .. SETTINGS_FILE) end
+end
+
+-- What was saved in pixels is turned to this display once (Settings.follow_display), in the first frame that the player
+-- stands in the world with the display's size known: before that the game may still be setting its window up.
+local function follow_display()
+    if settings.followed or S.world ~= true then return end
+    local f, known = Gfx.factor()
+    if known and settings:follow_display(f) then
+        save_settings()
+        S.settings_window.dirty = true -- it shows the size and the position
+    end
+end
+
+-- Who draws this frame, for the settings window: it offers what the look that draws now has (SettingsView.shown).
+local function note_drawn_by()
+    local by = Gfx.native() and "native" or "imgui"
+    if settings.drawn_by ~= by then settings.drawn_by, S.settings_window.dirty = by, true end
 end
 
 -- Saved when the REFramework menu and the settings window are both closed again, and at most every FLUSH_EVERY
@@ -1332,7 +1350,9 @@ function M.on_frame()
     if settings.values.language == "auto" and t - (S.language_at or -math.huge) >= LANGUAGE_EVERY then
         guard("language", apply_language)
     end
+    guard("display", follow_display)
     guard("renderer", Gfx.begin_frame, settings)
+    note_drawn_by()
     local ok, err = pcall(window_frame, t)
     if not ok then draw_failed("window", err) end -- one that no part caught
     guard("renderer", Gfx.end_frame) -- also after an error: the frame as far as it came

@@ -11,8 +11,9 @@
 --                       (false: that window has no such section). A row's index here is its index everywhere.
 --   SettingsView.STEPS = { [key] = step }   what one Left/Right adds to a number
 --   SettingsView.shown(settings, index) -> boolean   whether the row is shown: some are only while other settings have
---                       the values they belong to (the halo and the bars: the style without the panel; the outline and
---                       the shadow: imgui draws; the signs, the plate: what is told of the enemies)
+--                       the values they belong to (the halo and the bars: the style without the panel; the outline,
+--                       the shadow and the bars in pixels: imgui draws, the bars' size: the game does; the signs, the
+--                       plate: what is told of the enemies)
 --   SettingsView.build(settings, i18n) -> { title, groups = { { heading, columns = { fight, summary } (a table
 --                       group), rows = { { index, key, kind, label, help, value, on, cells } } } }, hint }
 --                       the shown rows only; value: the value as text; on: whether a switch is on; help: the row's
@@ -52,7 +53,7 @@ local PAIRS = {
 
 SettingsView.GROUPS = {
     { id = "look", keys = { "renderer", "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px",
-        "window_x", "window_y" } },
+        "bar_size", "window_x", "window_y" } },
     { id = "show", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
         "section_armor", "section_allies", "section_other", "meter_in_fight", "summary_autohide" } },
     { id = "damage_numbers", keys = { "damage_numbers", "damage_numbers_style", "damage_numbers_size" } },
@@ -66,13 +67,20 @@ SettingsView.GROUPS = {
 }
 
 -- Rows shown only while other settings have certain values: a list of conditions, all to be met, each a setting and
--- the values it may have. The halo and the bars belong to the look without the panel; the game's own text styles have
--- no outline or shadow to set; the enemies' rows belong to one of the two views, their size to both.
+-- the values it may have. The halo and the bars belong to the look without the panel, whose bars are lines of some
+-- pixels when imgui draws and the game's own, larger or smaller, when the game does; the game's own text styles have no
+-- outline or shadow to set; the enemies' rows belong to one of the two views, their size to both.
+-- drawn_by is no setting: who draws now ("native" | "imgui", kept in settings.drawn_by by the entry file), also when
+-- the game's look has failed and the setting `renderer`, which stands in while that is nil, still says "native". Of the
+-- bars' two rows one takes the other's place then; the outline's and the shadow's follow the setting alone, so that the
+-- window does not get longer and shorter by itself.
 local FRAMELESS = { style = { frameless = true } }
 local BY_IMGUI = { renderer = { imgui = true } }
 local SIGNS, FULL = { enemy_info = { signs = true } }, { enemy_info = { full = true } }
 local SHOWN_WHEN = {
-    halo = FRAMELESS, bar_px = FRAMELESS,
+    halo = FRAMELESS,
+    bar_px = { style = { frameless = true }, drawn_by = { imgui = true } },
+    bar_size = { style = { frameless = true }, drawn_by = { native = true } },
     outline = BY_IMGUI, shadow = BY_IMGUI,
     signs_weak = SIGNS, signs_resist = SIGNS, signs_status = SIGNS,
     enemy_plate = FULL, buildup_bars = FULL,
@@ -101,14 +109,15 @@ local CHOICES = {
 SettingsView.STEPS = {
     summary_autohide = 1, history_size = 1, bar_px = 1, -- seconds, fights, pixels
     window_x = 10, window_y = 10,                       -- pixels
-    opacity = 0.05, scale = 0.05, shadow = 0.1,
-    enemy_hp_size = 0.1, damage_numbers_size = 0.1, enemy_plate_size = 0.1, hidden_stats_size = 0.1, -- 10 %
+    opacity = 0.05, scale = Settings.SCALE_STEP, shadow = 0.1,
+    bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1, enemy_plate_size = 0.1, -- 10 %
+    hidden_stats_size = 0.1,
 }
 
 -- The unit of a number's text: a factor as a percent, pixels, seconds (0: never); any other a whole number alone.
 local UNITS = {
-    scale = "pct", opacity = "pct", shadow = "pct", enemy_hp_size = "pct", damage_numbers_size = "pct",
-    enemy_plate_size = "pct", hidden_stats_size = "pct",
+    scale = "pct", opacity = "pct", shadow = "pct", bar_size = "pct", enemy_hp_size = "pct",
+    damage_numbers_size = "pct", enemy_plate_size = "pct", hidden_stats_size = "pct",
     bar_px = "px", window_x = "px", window_y = "px",
     summary_autohide = "sec",
 }
@@ -137,7 +146,9 @@ function SettingsView.shown(settings, index)
     local conditions = SHOWN_WHEN[row.key]
     if conditions ~= nil then
         for key, allowed in pairs(conditions) do
-            if not allowed[settings.values[key]] then return false end
+            local value = settings.values[key]
+            if key == "drawn_by" then value = settings.drawn_by or settings.values.renderer end
+            if not allowed[value] then return false end
         end
     end
     return true

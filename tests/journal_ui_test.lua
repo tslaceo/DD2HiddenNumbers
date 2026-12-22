@@ -25,8 +25,11 @@ local NO_MOUSE_INPUTS, NO_NAV, ALWAYS_AUTO_RESIZE, COND_ALWAYS = 512, 196608, 64
 local WX, WY, WW, MAX_H = 400, 81, 1120, 918
 local BX, BW = WX + 10, WW - 20
 
+-- The scale is one in pixels, as an older file's: a small display makes a narrow window here. How the sizes follow the
+-- display: displays_test.lua.
 local function make_settings(over)
     local saved = over or {}
+    saved.scale = saved.scale or 1
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
 
@@ -175,14 +178,14 @@ test("a window 80 base font sizes wide, centred, its top edge where the largest 
     eq(ui.find("set_next_window_size").w, 1888, "at most the display minus 32")
     eq(ui.find("set_next_window_pos").x, 16, "16 px from each side")
     eq(ui.find("set_next_window_pos").y, WY, "the top does not move with the scale")
-    -- a small screen: at most the display minus 32 px either way
+    -- a small screen: at most the display minus 32 px × 100 / 1080 across, 85 % of it down
     s:set("scale", 1)
     ui.display = { x = 200, y = 100 }
     draw(state("enemies", enemies_body()), s)
     size = ui.find("set_next_window_size")
-    eq(size.w, 168, "small width"); eq(size.h, 68, "small height")
+    eq(size.w, 197, "small width"); eq(size.h, 85, "small height")
     pos = ui.find("set_next_window_pos")
-    eq(pos.x, 16, "small x"); eq(pos.y, 16, "small y")
+    eq(pos.x, 2, "small x"); eq(pos.y, 8, "small y")
 end)
 
 test("the window's height follows what it holds, one frame late, at least the header's, at most 85 %", function()
@@ -703,7 +706,7 @@ end)
 
 test("a narrow main column puts the game's block above the types", function()
     local s = fresh()
-    ui.display = { x = 780, y = 1080 } -- a window of 748, its main column 586 px: under 600
+    ui.display = { x = 760, y = 1080 } -- a window of 747, its main column 586 px: under 600
     draw(state("enemies", enemies_body(1)), s)
     local game, types = text_call("Что говорит игра"), text_call("Чем его били")
     eq(game.x, types.x, "one column")
@@ -868,7 +871,7 @@ test("the card's numbers stay inside the body at any display and scale", functio
     end
     -- one column, and the whole range of the scale on a large and a small screen: nothing past the body
     for _, d in ipairs({ { 1920, 1080 }, { 1280, 720 }, { 1024, 768 } }) do
-        for _, scale in ipairs({ 0.6, 1, 1.25, 1.5, 1.8, 2 }) do
+        for _, scale in ipairs({ 0.5, 1, 1.25, 1.5, 1.8, 2 }) do
             local _, past = card_pages(d[1], d[2], scale)
             eq(T.str(past), "", string.format("%dx%d at %.2f: texts past the body", d[1], d[2], scale))
         end
@@ -1271,7 +1274,8 @@ test("chart: the rest the darkest; the columns stay in their area on a small scr
                     { key = "a5", name = "Pawn Three", kind = "pawn", order = 3, job = 5 } }
     for i, who in ipairs(party) do F.hit(f, i, who, F.OGRE, 75000 - i * 100, 74900 - i * 100, { skill = F.NORMAL }) end
     draw(state("chart", JournalTabs.chart(f:snapshot(10), F.ctx("ru"), 1)), s)
-    local wx, ww = (800 - 768) / 2, 768
+    local wx, ww = ui.find("set_next_window_pos").x, ui.find("set_next_window_size").w
+    eq(ww, 787, "800 less 32 px × 800 / 1920")
     local body_x0, body_x1 = wx + 20, wx + ww - 20
     local columns = 0
     for _, who in ipairs(party) do
@@ -1317,14 +1321,14 @@ test("chart: the gaps 2 px × scale out of the parts, the columns still in propo
     end
 end)
 
-test("chart: four columns 112 px × scale wide, 12 apart, and the list beside them fit at scale 1 and at 0.6", function()
+test("chart: four columns 112 px × scale wide, 12 apart, and the list beside them fit at scale 1 and at 0.5", function()
     local f = Fight.new(0)
     local party = { F.GUTS, F.TORI,
                     { key = "a4", name = "Pawn Two", kind = "pawn", order = 2, job = 3 },
                     { key = "a5", name = "Pawn Three", kind = "pawn", order = 3, job = 5 } }
     for i, who in ipairs(party) do F.hit(f, i, who, F.OGRE, 75000 - i * 100, 74900 - i * 100, { skill = F.NORMAL }) end
     local model = JournalTabs.chart(f:snapshot(10), F.ctx("ru"), 1)
-    for _, scale in ipairs({ 1, 0.6 }) do -- 0.6: the smallest scale the settings allow
+    for _, scale in ipairs({ 1, 0.5 }) do -- 0.5: the smallest scale the settings allow
         local s = fresh()
         s:set("scale", scale)
         draw(state("chart", model), s)
@@ -2074,7 +2078,7 @@ test("native: nothing outside of the leather or over the vines, in any tab, size
         ui.drawing_ui = true
         for _, d in ipairs(displays) do
             ui.display = { x = d[1], y = d[2] }
-            for _, scale in ipairs({ 0.6, 0.85, 1, 1.45, 2 }) do
+            for _, scale in ipairs({ 0.5, 0.85, 1, 1.45, 2 }) do
                 s:set("scale", scale)
                 for _, lang in ipairs({ "ru", "en" }) do
                     for which, snap in ipairs(fights) do
@@ -2108,7 +2112,7 @@ test("native: no text is cut for a rounding error; the card's title and its kill
         local big = big_fight(20, 3)
         for _, d in ipairs({ { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 } }) do
             ui.display = { x = d[1], y = d[2] }
-            for _, scale in ipairs({ 0.6, 0.8, 1, 1.2, 1.45, 1.8, 2 }) do
+            for _, scale in ipairs({ 0.5, 0.8, 1, 1.2, 1.45, 1.8, 2 }) do
                 s:set("scale", scale)
                 for _, lang in ipairs({ "ru", "en" }) do
                     for which, snap in ipairs({ F.snap, big }) do
@@ -2181,7 +2185,7 @@ test("native: when room is short only names and labels are shortened, never a nu
             rec.width = function(text, px) return Bounds.width(text, px) * font end
             for _, d in ipairs({ { 1920, 1080 }, { 3440, 1440 }, { 1280, 720 } }) do
                 ui.display = { x = d[1], y = d[2] }
-                for _, scale in ipairs({ 0.6, 1, 1.45, 2 }) do
+                for _, scale in ipairs({ 0.5, 1, 1.45, 2 }) do
                     s:set("scale", scale)
                     for _, lang in ipairs({ "ru", "en" }) do
                         for which, snap in ipairs(fights) do
@@ -2324,7 +2328,7 @@ test("native: an empty journal says so on the leather, in every tab; nothing rai
         for _, lang in ipairs({ "ru", "en" }) do
             i18n.set(lang)
             for _, tab in ipairs(Journal.TABS) do
-                for _, scale in ipairs({ 0.6, 1, 2 }) do
+                for _, scale in ipairs({ 0.5, 1, 2 }) do
                     s:set("scale", scale)
                     local st = { tab = tab, header = Journal.header(nil, F.ctx(lang), 1, 0), page = 1, hint = "F7" }
                     draw_native(rec, st, s)

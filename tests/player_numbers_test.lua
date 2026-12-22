@@ -123,14 +123,15 @@ test("HP above its bar's right end, stamina below its bar's right end, on 1920 Ã
     ui.display = { x = 2560, y = 1440 }
     draw(hud(), vitals(), s)
     local hp = texts()[1]
-    near(hp.x + width(hp.text, 15), 669.8 * 2560 / 1920 + 1040, 0.5, "the right end at 893 + 1040 px")
-    near(hp.y + 15, 1010 * 1440 / 1080 - 3, 0.5, "the bottom 3 px over the bar's top, 1344 px")
+    eq(hp.px, 20, "15 px Ã— 1440 / 1080: the size follows the display")
+    near(hp.x + width(hp.text, 20), 669.8 * 2560 / 1920 + 1040, 0.5, "the right end at 893 + 1040 px")
+    near(hp.y + 20, 1010 * 1440 / 1080 - 4, 0.5, "the bottom 4 px over the bar's top, 1343 px")
     -- the size read each frame: a longer HP bar (a higher max HP) moves the HP text, not the stamina's
     local bars = hud()
     bars.hp.width = 806
     local sp_x = texts()[2].x
     draw(bars, vitals(), s)
-    near(texts()[1].x + width(texts()[1].text, 15), 669.8 * 2560 / 1920 + 806 * 1440 / 1080, 0.5, "the new end")
+    near(texts()[1].x + width(texts()[1].text, 20), 669.8 * 2560 / 1920 + 806 * 1440 / 1080, 0.5, "the new end")
     eq(texts()[2].x, sp_x, "the stamina text stays")
 end)
 
@@ -287,8 +288,9 @@ test("native: both numbers once, in the game's HUD style, by their bars, faded w
         local hp, sp = rec.calls[1], rec.calls[2]
         eq(hp.text, "3 031 / 3 031 (3 100)", "the HP"); eq(sp.text, "1 202 / 1 300", "the stamina")
         for _, c in ipairs(rec.calls) do
-            eq(c.fn, "text", "a native text"); eq(c.style, "hud", "style"); eq(c.layer, "back", "the background list")
-            eq(c.color, 0xE6F0FBFF, "warm white, a little dimmer"); eq(c.alpha, 0.5, "faded with the HUD")
+            eq(c.fn, "number", "its digits in cells"); eq(c.style, "hud", "style")
+            eq(c.layer, "back", "the background list")
+            eq(c.color, 0xFFF3FBFF, "the hints' warm white"); eq(c.alpha, 0.5, "faded with the HUD")
             near(c.px * 1.2, 22, 0.1, "22 px high in the game's font at scale 1.8")
             local right = 669.8 * 3440 / 1920 + 780 * 1440 / 1080
             near(c.x + utf8.len(c.text) * c.px / 2, right, 0.5, "its right edge at the bar's right end")

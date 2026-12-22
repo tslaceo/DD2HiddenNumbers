@@ -41,6 +41,43 @@ test("native: one text in the game's own style, faded by alpha", function()
     end)
 end)
 
+test("a number by a bar: imgui draws it as any text; the game each digit in a cell, in its hints' white", function()
+    ui.reset()
+    SceneText.reset()
+    ui.char_w = 9
+    local dl = Gfx.imgui.get_background_draw_list()
+    SceneText.number(dl, 100, 50, "1 234", 0xFFB2DBEA, 15, 0.5)
+    eq(#ui.calls_of("add_text"), 10, "imgui: the shadow, the outline, the text")
+    eq(SceneText.number_size("1 234", 15), SceneText.size("1 234", 15), "imgui: as wide")
+    natively(function(rec)
+        rec.width = function(s, px)
+            local w = 0
+            for ch in s:gmatch(".") do w = w + (ch == "1" and 0.4 or ch == "7" and 0.6 or 0.5) end
+            return w * px
+        end
+        near(SceneText.number_size("11 1", 10), 3 * 6 + 5, 1e-9, "three cells and a space")
+        near(SceneText.number_size("77 7", 10), 3 * 6 + 5, 1e-9, "whatever the digits")
+        eq(select(2, SceneText.number_size("77 7", 10)), 10, "as high as its size")
+        local full = SceneText.NUMBERS_OPACITY
+        for _, opacity in ipairs({ 1, 0.6 }) do
+            rec.clear()
+            SceneText.NUMBERS_OPACITY = opacity
+            local ok, err = pcall(function()
+                SceneText.number(rec.back, 100, 50, "1 234", 0xFFB2DBEA, 15, 0.5)
+                SceneText.number(rec.back, 100, 50, "1 234", 0xFFB2DBEA, 15)
+            end)
+            SceneText.NUMBERS_OPACITY = full
+            if not ok then error(err, 0) end
+            eq(#rec.calls, 2, "one call a number")
+            local c = rec.calls[1]
+            eq(c.fn, "number", "in cells"); eq(c.style, "hud", "in the hints' shade")
+            eq(c.color, 0xFFF3FBFF, "in the hints' white"); near(c.alpha, 0.5 * opacity, 1e-9, "faded, at " .. opacity)
+            near(rec.calls[2].alpha, opacity, 1e-9, "no alpha given, at " .. opacity)
+        end
+        eq(full, 1, "opaque for now")
+    end)
+end)
+
 test("native: no copies to reach past the text; over the scene the game's font comes out the size asked", function()
     natively(function()
         local outline, shadow = SceneText.reach(30)

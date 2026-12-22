@@ -3,14 +3,15 @@
 -- off, with a small gauge at the bar's right end. One line under the segment marks the game draws under the bar, on
 -- the background list (under every window). No game access; the texts from i18n and the journal's names of the types.
 --
--- When the game draws the mod (ui/gfx.lua) a damage type and a status are the game's own signs, tinted; one the game
--- has no sign for (a slash, a blow, an arrow, plain magic, some statuses) is its word in the same colour. When imgui
--- draws there are no signs: the words stand in their places, in the look of the numbers over the scene
--- (ui/scene_text.lua: outline and shadow), and the gauge is a thin bar on a dark track.
+-- When the game draws the mod (ui/gfx.lua) a damage type and a status are the game's own signs, tinted; an element's
+-- has a sword of that tint and the element beside it in its own colour (native/skin.lua). One the game has no sign for
+-- (a slash, a blow, an arrow, plain magic, some statuses) is its word in the same colour. When imgui draws there are
+-- no signs: the words stand in their places, in the look of the numbers over the scene (ui/scene_text.lua: outline and
+-- shadow), and the gauge is a thin bar on a dark track.
 --
 -- After what is weak at the boss's weak part alone stand the words signs_spot («в слабое место»), after what is
 -- wasted signs_resisted («не берёт»). Signs of one meaning stand side by side and share the words, others stand apart.
--- Sizes are those at SCREEN_H, × the display's height / SCREEN_H × the setting `enemy_plate_size` (the bar itself
+-- Sizes are GUI units, as the bar's: × the display's height / GUI_H × the setting `enemy_plate_size` (the bar itself
 -- grows with the height alone, and so do the row's distance from it and its ends).
 -- Everything stays between the bar's two ends, and nothing meets the status: when there is no room the words go
 -- first, then the second sign of each kind, then what is wasted; then the status's word is cut with "…", and when
@@ -36,20 +37,19 @@ local BossSigns = {}
 
 local GUI_H = 1080       -- the bars' GUI space's height: a GUI unit is the display's height / GUI_H px
 local END = 2            -- GUI units: how far the boss bar's base reaches past the ends of its light
-local SCREEN_H = 1440    -- the display's height the sizes below are for
-local TOP_GAP = 17       -- px between the segment marks (BuildupBars.MARKS_BELOW) and the signs' top
-local SIGN = 50          -- px: a sign's picture, a square
-local SIGN_EDGE = 6      -- px: its empty edge, which may lie outside the bar's left end
-local TEXT = 26          -- px: the words, and those in place of a sign
-local WORD_GAP = 6       -- px between a sign and the words after it (its empty edge comes on top)
-local SPACE = 9          -- px between a word in place of a sign and the words after it
-local MIXED_GAP = 12     -- px between a sign and a word in place of a sign, of one meaning
-local GROUP_GAP = 34     -- px between signs of two meanings, and at least before the status
-local STATUS_GAP = 12    -- px between the status and its gauge
-local GAUGE_W = 226      -- px
+local TOP_GAP = 12.75    -- between the segment marks (BuildupBars.MARKS_BELOW) and the signs' top
+local SIGN = 37.5        -- a sign's picture, a square
+local SIGN_EDGE = 4.5    -- its empty edge, which may lie outside the bar's left end
+local TEXT = 19.5        -- the words, and those in place of a sign
+local WORD_GAP = 4.5     -- between a sign and the words after it (its empty edge comes on top)
+local SPACE = 6.75       -- between a word in place of a sign and the words after it
+local MIXED_GAP = 9      -- between a sign and a word in place of a sign, of one meaning
+local GROUP_GAP = 25.5   -- between signs of two meanings, and at least before the status
+local STATUS_GAP = 9     -- between the status and its gauge
+local GAUGE_W = 169.5
 local GAUGE_SHARE = 1 / 3
-local GAUGE_H = 8.25     -- px: the gauge's height as dl:gauge takes it
-local BAR_H = 5          -- px: the same bar when imgui draws
+local GAUGE_H = 6.1875   -- the gauge's height as dl:gauge takes it
+local BAR_H = 3.75       -- the same bar when imgui draws
 local LIFT = 0.35        -- a status's sign is its colour this much towards white, to read over the scene
 local SEP = " · "        -- between two words of one meaning
 local ELLIPSIS = "…"
@@ -247,7 +247,7 @@ end
 
 -- The frame's measures: k the px of a size, x0 and x1 the row's ends, middle its height on the screen.
 local function measure(bar, bg, dw, dh, size, px)
-    F.bg, F.native, F.k, F.px = bg, Gfx.native(), dh / SCREEN_H * size, px
+    F.bg, F.native, F.k, F.px = bg, Gfx.native(), dh / GUI_H * size, px
     F.sign = SIGN * F.k
     local left, middle = EnemyBars.boss_left(bar, dw, dh)
     local right = EnemyBars.boss_anchor(bar, dw, dh)
@@ -255,7 +255,7 @@ local function measure(bar, bg, dw, dh, size, px)
     local outline, shadow = SceneText.reach(px)
     F.shadow = shadow
     F.x0, F.x1 = left + END * unit + outline, right - END * unit
-    F.middle = middle + BuildupBars.MARKS_BELOW * unit + TOP_GAP * dh / SCREEN_H + F.sign / 2
+    F.middle = middle + (BuildupBars.MARKS_BELOW + TOP_GAP) * unit + F.sign / 2
     if F.native then
         F.weak, F.resist, F.dim = WEAK_INK, RESIST_INK, SceneText.HUD.dim
     else
@@ -272,7 +272,7 @@ local function draw_row(started, signs, bar, settings)
     if not finite(size) then size = 1 end
     local bg, dw, dh = surface()
     if not bg then return end
-    local px = SceneText.hud_px(TEXT * dh / SCREEN_H * size)
+    local px = SceneText.hud_px(TEXT * dh / GUI_H * size)
     imgui.push_font_size(px)
     started.fonts = started.fonts + 1
     if not measure(bar, bg, dw, dh, size, px) then return end

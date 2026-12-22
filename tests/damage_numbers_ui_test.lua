@@ -518,6 +518,21 @@ test("native, rise: each number once in the number style, centred, rising and fa
     end)
 end)
 
+test("native, rise: a crit that pops keeps its glyphs at the size it comes to rest at", function()
+    natively(nil, function(rec, s)
+        local list = DamageNumbers.new()
+        list:add(hit(CASCA, GOB), 100, 0, 1)
+        list.items[1].crit = true
+        for _, t in ipairs({ 0, 0.05, 0.1, 0.24, 0.5 }) do
+            rec.clear()
+            draw(list, s, t)
+            local c = rec.calls_of("text")[1]
+            eq(c.px > 18 * 1.4, t < 0.25, "larger while it pops, at " .. t)
+            near(c.rest, 18 * 1.4, 1e-9, "its resting size, at " .. t)
+        end
+    end)
+end)
+
 test("native, plates: the soft backing, a thin line of the attacker's colour, a warm white number; a crit's gold",
     function()
     natively({ damage_numbers_style = "plates" }, function(rec, s)
@@ -530,7 +545,7 @@ test("native, plates: the soft backing, a thin line of the attacker's colour, a 
         eq(t.fn, "text", "the number")
         eq(line.color, UI.ink(list.items[1]), "in the attacker's colour")
         eq(line.x0, back.x0, "as wide as the plate"); eq(line.x1, back.x1, ""); eq(line.y1, back.y1, "at its bottom")
-        eq(line.y1 - line.y0, 1, "thin"); eq(t.color, 0xFFF0FBFF, "warm white"); eq(t.style, "number", "style")
+        eq(line.y1 - line.y0, 1, "thin"); eq(t.color, 0xFFF0FBFF, "warm white"); eq(t.style, "plate", "a softer shade")
         near((back.x0 + back.x1) / 2, 400, 0.5, "on the point")
         eq(t.x >= back.x0 and t.x + 5 * 7 <= back.x1, true, "the number inside")
         rec.clear()

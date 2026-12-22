@@ -70,11 +70,13 @@ By default a boss fight shows one row of signs under the boss's health bar:
 - on the right, one status with a small bar: the one in effect on the boss (the bar drains until it is over), or else
   the one closest to setting off (the bar fills up).
 
-The signs are the game's own. A type or status the game has no sign for (slash, blunt, ranged, magic, Blind...) is
-written as a word, and with the old look (Drawn by: REFramework) all of them are words. When the bar is too narrow for
-the whole row, the words after the signs go first, then the second signs, then what is resisted. The row shows only
-with the boss's health bar, so ordinary enemies have none, and a boss whose table the mod could not read shows only
-its status. `signs_weak`, `signs_resist` and `signs_status` switch each part off, `enemy_plate_size` sets the size.
+The signs are the game's own. Fire, ice, lightning and holy are a sword with the element beside it: the sword is green
+or red as above, and the element has its own colour. A type or status the game has no sign for (slash, blunt, ranged,
+magic, Tarred, Blind...) is written as a word, and with the old look (Drawn by: REFramework) all of them are words. When
+the bar is too narrow for the whole row, the words after the signs go first, then the second signs, then what is
+resisted. The row shows only with the boss's health bar, so ordinary enemies have none, and a boss whose table the mod
+could not read shows only its status. `signs_weak`, `signs_resist` and `signs_status` switch each part off,
+`enemy_plate_size` sets the size.
 
 For the whole tables, set Show under Enemy in a fight (F8) to Details (`enemy_info`). In place of the row you then get
 two parts:
@@ -92,13 +94,13 @@ two parts:
   is drawn, and for 3 seconds after.
   `enemy_plate` switches it off, `enemy_plate_size` sets its size (50 to 300 %).
 - Status buildup at the boss. Under the boss's health bar, first how far the boss is from a stagger and from a
-  knock-down (Stagger "41 841 / 65 000", Knock down), then a row for each status building on it (poison, burning,
-  stun...; not an enemy's own elemental aura, nor a status it is immune to): its name, how far it is ("1 800 / 5 000")
-  and about how many more hits set it off ("≈ 7 hits", from its last rises), over a thin bar in its colour as wide as
-  the boss's bar. Once a status sets off, its row shows how long it still lasts ("8 s left") on a bar that drains.
-  Each trigger makes the boss resist that status more, and its row then says how much ("resistance 20%", then 50% and
-  80%); the hits estimate starts anew. A row goes when it is back to 0 (the boss staggered, the status worn off or
-  over). `buildup_bars` switches them off; `enemy_hp_size` sets their size.
+  knock-down (Stagger "41 841 / 65 000", Knock down), then a row for each status building on it (Blighted, Caught Fire,
+  Unconscious...; not an enemy's own elemental aura, nor a status it is immune to): its name, the one the game uses, how
+  far it is ("1 800 / 5 000") and about how many more hits set it off ("≈ 7 hits", from its last rises), over a thin bar
+  in its colour as wide as the boss's bar. Once a status sets off, its row shows how long it still lasts ("8 s left") on
+  a bar that drains. Each trigger makes the boss resist that status more, and its row then says how much ("resistance
+  20%", then 50% and 80%); the hits estimate starts anew. A row goes when it is back to 0 (the boss staggered, the
+  status worn off or over). `buildup_bars` switches them off; `enemy_hp_size` sets their size.
 
 Show set to Nothing hides all of these: the row of signs, the enemy plate and the status buildup. The meter, the damage
 numbers and the health numbers stay; the health numbers have switches of their own (Health numbers in F8).
@@ -169,11 +171,11 @@ does the window react to the mouse:
 
 ## The journal
 
-F7 opens a large dark window in the middle of the screen (1120 px times Size wide, at most 85 % of the screen's height
-tall) on the fight the summary shows, and F7 closes it again. While it is open the fight window and the summary are not
-drawn; they come back when it closes. A fight that starts or ends while it is open does not close it: the journal stays
-on the fight it shows, or, if it showed the newest fight, goes on to the one just finished. It shows finished fights
-only; with no finished fight yet it says "No fights yet".
+F7 opens a large dark window in the middle of the screen (at 100 % a little over half of a 16:9 screen wide, at most 85
+% of its height tall) on the fight the summary shows, and F7 closes it again. While it is open the fight window and the
+summary are not drawn; they come back when it closes. A fight that starts or ends while it is open does not close it:
+the journal stays on the fight it shows, or, if it showed the newest fight, goes on to the one just finished. It shows
+finished fights only; with no finished fight yet it says "No fights yet".
 
 At the top: the tabs, the fight's line ("Victory · 4:15 · Ogre, Saurian ×2") with ‹ fight 2 of 10 › to page through
 the last fights, and five numbers: damage dealt, damage per second, damage taken, healing, and the share of the
@@ -308,8 +310,7 @@ boss's bar, tell me.
 F8 opens the mod's settings window beside the fight window, on the side with more room, and F8 closes it; it and
 the journal are never open together. Its groups: Meter look, What to show, Damage numbers, Health numbers, Enemy in
 a fight, Hidden stats, Journal, Keys, Other. Under the settings a few lines tell what the selected one does. The
-window is as wide as its widest row needs in the language shown (420 to 660 px times Size, or 320 to 480 when
-REFramework draws the mod).
+window is as wide as its widest row needs in the language shown.
 While it is open the fight window is shown even if you hid it (the fight going on, else the last fight's summary),
 so each change is seen at once; it is hidden again when the settings window closes, if it was. Changes apply at
 once and are saved to `reframework\data\DD2DamageMeter\settings.json` when the settings window closes (and
@@ -319,7 +320,7 @@ sessions" saves them at once.
 | Key | What it does |
 |---|---|
 | Up / Down | Select a setting |
-| Left / Right | Change it: a switch flips, a choice goes to the previous / next one, a number goes down / up by a step (1 for whole numbers, 10 px for the position, 5 % for the size and the background, 10 % for the shadow and the sizes of the numbers, of the enemy plate and of the hidden stats panel). In the table of What to show: the Fight / Summary cell |
+| Left / Right | Change it: a switch flips, a choice goes to the previous / next one, a number goes down / up by a step (1 for whole numbers, 10 px for the position, 5 % for the size and the background, 10 % for the shadow, the bars and the sizes of the numbers, of the enemy plate and of the hidden stats panel). In the table of What to show: the Fight / Summary cell |
 | Enter | Flip a switch or the selected cell of the table; on a key, wait for the key you press next (Esc cancels, so does opening or closing REFramework's menu; a key another setting has is not taken) |
 | PgUp / PgDn | The previous / next group |
 | F8 | Close the window |
@@ -335,14 +336,19 @@ Meter look (more in "The look of the window" below):
 |---|---|---|---|
 | Drawn by | `renderer` | `native` | `native` (The game): the game itself draws the mod, with its own font and frames; `imgui` (REFramework): the look before 2.0. It covers the whole mod, not only the meter |
 | Style | `style` | `frameless` | `frameless` (No panel): text and bars straight over the scene; `panel` (Panel): a dark panel |
-| Size | `scale` | `1.0` | Size of the window, the journal and their text (60 to 200 %) |
+| Size | `scale` | `1.0` | Size of everything the mod draws, except the signs at the boss (50 to 200 %). It goes with the screen: 100 % looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p a new install starts with more (150 % at 720p), so that the text is as large as at 1080p |
 | Background | `opacity` | `0.78` | How dark the panel, or without the panel the soft halo, is (20 to 100 %) |
 | Shadow | `shadow` | `0.8` | How strong the dark shadow under the text is (0 = none, up to 100 %); shown only when REFramework draws |
 | Outline | `outline` | `true` | A thin dark outline around the numbers; shown only when REFramework draws |
 | Halo | `halo` | `false` | A dark patch behind the text that fades out at its edges, as dark as Background; shown only without the panel |
-| Bars | `bar_px` | `3` | How thick the bars are (1 to 8 px; Size makes them thicker too); shown only without the panel |
-| Position X | `window_x` | `40` | Pixels from the left edge of the screen |
-| Position Y | `window_y` | `300` | Pixels from the top edge of the screen |
+| Bars | `bar_size` | `1.0` | How thick the meter's bars are in the game's look (50 to 300 %; Size makes them thicker too). The game's bar has a least thickness, so low values may look the same; shown only without the panel, when the game draws |
+| Bars | `bar_px` | `3` | The same in REFramework's look, in pixels (1 to 8 px; Size makes them thicker too); shown only without the panel, when REFramework draws |
+| Position X | `window_x` | `40` | Pixels from the left edge of the screen (to start with, 40 at 1920x1080 and in proportion at other resolutions) |
+| Position Y | `window_y` | `300` | Pixels from the top edge of the screen (300 at 1920x1080, the same way) |
+
+A place that is off the screen, for example after you switch to a smaller resolution, is kept, but the window is shown
+at the edge until you move it or go back to the larger one. `scale_by_display` in the file is not a setting: it marks
+that `scale` already goes with the screen, so that a size from an older version is converted only once.
 
 What to show: a table with a row per block of the window and two cells, Fight (the window during a fight) and
 Summary; a "—" cell means that window has no such block. A block or rows that are off are not built or drawn; the
@@ -413,6 +419,10 @@ The game itself draws the mod: the texts are in the game's own font, and the cre
 of its own menus and HUD, read from your game files. If that cannot start, for example after a game update, REFramework
 draws the mod the way it did before 2.0 (with Debug on, `debug.log` says why). You can also choose that look yourself:
 Drawn by, under Meter look in the settings.
+
+In the game's look a row's bar is the one the game draws by a pawn's name, in the colour of the character's vocation.
+Numbers stay in place while they change: in each block of the meter the totals, the damage per second and the percent
+stand in columns. The per-second numbers and the percent are updated twice a second, the totals and the bars at once.
 
 What follows describes the look REFramework draws. The window is drawn in the colours of the game's own menus and
 HUD, in one of two looks (Style under Meter look in the settings):

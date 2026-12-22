@@ -3735,12 +3735,74 @@ test("a page change draws the next page and builds no model", function()
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("a scale saved in pixels is turned into one of the display once, in the world, and saved at once", function()
+    local function start(saved, w, h, player)
+        world({ settings = saved })
+        ui.display = { x = w, y = h }
+        local me = W.player
+        if player == false then W.player = nil end
+        local M = load()
+        frame()
+        return M, M.state.settings.values, me
+    end
+    -- at the title nothing is turned: the game may still be setting its window up
+    local M, v, me = start({ scale = 1.43, window_x = 2900, window_y = 850 }, 1280, 720, false)
+    eq(v.scale_by_display, false, "pixels at the title"); near(v.scale, 1.43, 1e-12, "as saved")
+    eq(R.json_files[SETTINGS_FILE].scale_by_display, nil, "the file as it was")
+    ui.display = { x = 3440, y = 1440 }
+    W.player = me
+    frame()
+    near(v.scale, 1.05, 1e-12, "in the world: the same size on this display")
+    local file = R.json_files[SETTINGS_FILE]
+    near(file.scale, 1.05, 1e-12, "saved in that frame"); eq(file.scale_by_display, true, "with the mark")
+    eq(file.window_x, 2900, "the window where it was"); eq(file.window_y, 850, "in pixels")
+    eq(M.info().errors, 0, "no error caught")
+    -- another resolution in the same session, then a second start on a third one
+    ui.display = { x = 1920, y = 1080 }
+    frame()
+    near(v.scale, 1.05, 1e-12, "not turned again")
+    M, v = start(file, 3840, 2160)
+    near(v.scale, 1.05, 1e-12, "nor at the next start"); eq(v.window_x, 2900, "nor the place")
+    eq(M.info().errors, 0, "no error caught")
+
+    -- no file on 1920 x 1080: nothing to turn, nothing written; on a larger display the window's place is
+    start(nil, 1920, 1080)
+    eq(R.json_files[SETTINGS_FILE], nil, "no file made")
+    M, v = start(nil, 3840, 2160)
+    near(v.scale, 1, 1e-12, "100 %"); eq(v.window_x, 80, "x"); eq(v.window_y, 600, "y")
+    eq(R.json_files[SETTINGS_FILE].window_y, 600, "saved")
+    -- a file with a broken value, and a display that cannot be asked
+    M, v = start({ scale = "big", window_x = {} }, 3440, 1440)
+    near(v.scale, 1, 1e-12, "the default for what cannot be read")
+    M, v = start({ scale = 1.43 }, 0, 0)
+    near(v.scale, 1.43, 1e-12, "no size yet: it waits")
+    ui.display = { x = 3440, y = 1440 }
+    frame()
+    near(v.scale, 1.05, 1e-12, "turned when there is one")
+    eq(M.info().errors, 0, "no error caught")
+    -- a game minimized while it loads: the size known from the title is not the display's now
+    M, v, me = start({ scale = 1.43 }, 1280, 720, false)
+    eq(mod("ui/gfx").factor(), 2 / 3, "known at the title")
+    ui.display = { x = 0, y = 0 }
+    W.player = me
+    frame(); frame()
+    eq(v.scale_by_display, false, "nothing is turned by it"); near(v.scale, 1.43, 1e-12, "as saved")
+    ui.display = { x = 3440, y = 1440 }
+    frame()
+    near(v.scale, 1.05, 1e-12, "turned when the display's is there")
+    -- a new install on a small display
+    M, v = start(nil, 1280, 720)
+    near(v.scale, 1.5, 1e-12, "as large as at 1920 x 1080"); eq(R.json_files[SETTINGS_FILE].scale, 1.5, "saved")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("Down on the last row changes nothing: the card keeps its page, no model is built", function()
     world()
     ui.display = LOW_SCREEN
     local M = load()
     local built, restore = count_builds()
     frame()
+    M.state.settings.values.scale_by_display = false -- pixels: the text does not get small with the screen
     fight(strike) -- one enemy: one row
     press(F7)
     local J = M.state.journal
@@ -3840,6 +3902,7 @@ test("a kept fight that changes the fight the journal shows starts its selection
     ui.display = LOW_SCREEN
     local M = load()
     frame()
+    M.state.settings.values.scale_by_display = false -- pixels: the text does not get small with the screen
     fight(strike)
     press(F7)
     local J = M.state.journal
@@ -6045,15 +6108,15 @@ test("the poise rows: stagger and knock-down from the boss bar's TargetHitCtrl, 
     local griffin = building_boss({ { id = 3, value = 313, max = 1400 } }, poise)
     local b = boss_bar(griffin)
     frame()
-    eq(buildup_text(), "Stagger 41 841 / 65 000 | Knock down 41 841 / 195 000 | Faint 313 / 1 400",
+    eq(buildup_text(), "Stagger 41 841 / 65 000 | Knock down 41 841 / 195 000 | Unconscious 313 / 1 400",
         "the poise first, then the statuses")
     poise.lean, poise.blown = 42841, 42841
     frame(0.15)
-    eq(buildup_text(), "Stagger 42 841 / 65 000 · ≈ 23 hits | Knock down 42 841 / 195 000 | Faint 313 / 1 400",
+    eq(buildup_text(), "Stagger 42 841 / 65 000 · ≈ 23 hits | Knock down 42 841 / 195 000 | Unconscious 313 / 1 400",
         "a rise of 1 000 on both: the stagger ceil(22 159 / 1 000), the knock-down no estimate")
     poise.lean, poise.blown = 0, 0
     frame(0.15)
-    eq(buildup_text(), "Faint 313 / 1 400", "staggered and reset: the poise rows gone")
+    eq(buildup_text(), "Unconscious 313 / 1 400", "staggered and reset: the poise rows gone")
     -- no boss bar: nothing of it read
     b.drawn = false
     local reads = poise_reads()
@@ -6071,7 +6134,7 @@ test("the buildup bars: under the boss bar while it is drawn, from the frame's o
     local griffin = building_boss({ faint, { id = 5, value = 0, max = 5000 } })
     local b = boss_bar(griffin)
     frame()
-    eq(buildup_text(), "Faint 313 / 1 400", "the status building, under the bar; the burning at 0 has no row")
+    eq(buildup_text(), "Unconscious 313 / 1 400", "the status building, under the bar; the burning at 0 has no row")
     -- one boss read a frame for the HP numbers, the plate and the buildup bars together
     local sizes = #R.calls_of("get_Size")
     frame()
@@ -6081,13 +6144,13 @@ test("the buildup bars: under the boss bar while it is drawn, from the frame's o
     for _ = 1, 50 do frame(0.02) end
     local n = buildup_reads(2) - reads
     eq(n >= 8 and n <= 10, true, "a second of 50 frames: " .. n .. " reads")
-    eq(buildup_text(), "Faint 313 / 1 400", "drawn every frame")
+    eq(buildup_text(), "Unconscious 313 / 1 400", "drawn every frame")
     -- the party's hits raise it: the hits left from the rises
     for _, v in ipairs({ 413, 513 }) do
         faint.value = v
         frame(0.15)
     end
-    eq(buildup_text(), "Faint 513 / 1 400 · ≈ 9 hits", "two rises of 100: ceil(887 / 100)")
+    eq(buildup_text(), "Unconscious 513 / 1 400 · ≈ 9 hits", "two rises of 100: ceil(887 / 100)")
     -- the bar gone: nothing read, nothing drawn
     b.drawn = false
     reads = buildup_reads(2)
@@ -6105,11 +6168,11 @@ test("a status set off drains every frame, between the reads: the frame's t reac
     -- Faint set off: 420.6 frames (7.01 s) left of its 480
     boss_bar(building_boss({ { id = 3, value = 0, max = 1400, active = true, remain = 420.6, frames = 480 } }))
     frame()
-    eq(buildup_text(), "Faint 8 s left", "read: 7.01 s, 8 whole seconds rounded up")
+    eq(buildup_text(), "Unconscious 8 s left", "read: 7.01 s, 8 whole seconds rounded up")
     local reads = buildup_reads(1)
     frame(0.05)
     eq(buildup_reads(1), reads, "0.05 s later: not read again")
-    eq(buildup_text(), "Faint 7 s left", "but drawn at the frame's t: 6.96 s")
+    eq(buildup_text(), "Unconscious 7 s left", "but drawn at the frame's t: 6.96 s")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -6123,7 +6186,7 @@ test("nothing is read for the buildup bars while paused, with the journal open, 
     local griffin = building_boss({ { id = 3, value = 313, max = 1400 } }, { lean = 0, blown = 0 })
     boss_bar(griffin)
     frame()
-    eq(buildup_text(), "Faint 313 / 1 400", "on: shown")
+    eq(buildup_text(), "Unconscious 313 / 1 400", "on: shown")
     eq(poise_reads() > 0, true, "the poise read too")
     local function none(what)
         local before, on_them, poised = bar_reads(), calls_on(griffin.status_objects), poise_reads()
@@ -6137,12 +6200,12 @@ test("nothing is read for the buildup bars while paused, with the journal open, 
     none("paused")
     W.paused = false
     frame()
-    eq(buildup_text(), "Faint 313 / 1 400", "the pause over: back")
+    eq(buildup_text(), "Unconscious 313 / 1 400", "the pause over: back")
     press(F7)
     eq(M.info().journal, true, "the journal is open")
     none("the journal open")
     press(F7)
-    eq(buildup_text(), "Faint 313 / 1 400", "closed: back")
+    eq(buildup_text(), "Unconscious 313 / 1 400", "closed: back")
     -- switched off: the bars found forgotten, the boss bar read no more
     window_set("buildup_bars", false)
     eq(M.state.settings.values.buildup_bars, false, "off")
@@ -6153,7 +6216,7 @@ test("nothing is read for the buildup bars while paused, with the journal open, 
     window_set("buildup_bars", true)
     press(F8)
     ui.drawing_ui = false
-    eq(buildup_text(), "Faint 313 / 1 400", "on again: read and drawn")
+    eq(buildup_text(), "Unconscious 313 / 1 400", "on again: read and drawn")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -7332,7 +7395,7 @@ local function on_plate()
     return table.concat(out, ", ")
 end
 
-local ROW = "Lightning on the weak spot Fire Ice resisted Faint"
+local ROW = "Lightning on the weak spot Fire Ice resisted Unconscious"
 
 test("signs, the default: one row under the boss bar, no plate, no buildup rows; only the boss read", function()
     local M, w = signs_scene({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false })
@@ -7366,9 +7429,9 @@ test("signs: a kind of sign switched off costs no reading that only it needs", f
     local row, read = scene({ signs_status = false })
     eq(row, "Lightning on the weak spot Fire Ice resisted", "no status"); eq(read, "enemy_table.read 1303, bars", "")
     row, read = scene({ signs_weak = false })
-    eq(row, "Ice resisted Faint", "no weakness"); eq(read, "enemy_table.read 1303, statuses, bars", "")
+    eq(row, "Ice resisted Unconscious", "no weakness"); eq(read, "enemy_table.read 1303, statuses, bars", "")
     row, read = scene({ signs_weak = false, signs_resist = false })
-    eq(row, "Faint", "the status alone"); eq(read, "statuses, bars", "no table")
+    eq(row, "Unconscious", "the status alone"); eq(read, "statuses, bars", "no table")
     local M
     row, read, M = scene({ signs_weak = false, signs_resist = false, signs_status = false })
     eq(row, "", "none"); eq(read, "", "nothing, not even the boss bar")
@@ -7569,10 +7632,10 @@ test("signs: a status whose time is over while the bar blinks off makes room for
     local _, w = signs_scene({ signs_weak = false, signs_resist = false, player_numbers = false },
         { id = 3, value = 0, max = 1400, active = true, remain = 30, frames = 240 }) -- half a second left
     frame()
-    eq(buildup_text(), "Faint", "in effect")
+    eq(buildup_text(), "Unconscious", "in effect")
     w.b.drawn = false
     frame(0.4)
-    eq(buildup_text(), "Faint", "0.1 s left")
+    eq(buildup_text(), "Unconscious", "0.1 s left")
     frame(0.2)
     eq(buildup_text(), "", "over")
 end)
@@ -7615,7 +7678,8 @@ test("the view switched in the settings window: each shows its own at once, what
     end
     to("full")
     eq(on_plate(), "Griffin, Goblin", "the plate")
-    eq(buildup_text():match("^Stagger.*Knock down.*Faint 700 / 1 400") ~= nil, true, "the rows: " .. buildup_text())
+    eq(buildup_text():match("^Stagger.*Knock down.*Unconscious 700 / 1 400") ~= nil, true,
+        "the rows: " .. buildup_text())
     W.mode = 2
     frame()
     hit(W.player, w.griffin, 10, w.griffin.hp - 10, nil, { SlashDamage = 10 })
@@ -7629,7 +7693,7 @@ test("the view switched in the settings window: each shows its own at once, what
     -- a sign switched off and on in the window
     window_set("signs_resist", false)
     frame(0.2)
-    eq(buildup_text(), "Lightning on the weak spot Fire Faint", "no resistance at once")
+    eq(buildup_text(), "Lightning on the weak spot Fire Unconscious", "no resistance at once")
     window_set("signs_resist", true)
     frame(0.2)
     eq(buildup_text(), ROW, "and back")
@@ -9546,6 +9610,20 @@ test("with debug on, how many elements the game holds for the mod is told after 
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("with debug on, what the game did not have is told once, with why", function()
+    local E = gui_world({ settings = { debug = true } })
+    local Skin = mod("native/skin")
+    E.missing[Skin.DONORS.base.path], E.bad_holder[Skin.SHEETS.job] = true, "other"
+    local M = load()
+    until_ready(E, M)
+    for _ = 1, 1600 do game_frame(E) end
+    local last
+    for line in (R.files[LOG_FILE] or ""):gmatch("renderer: ready; not found: ([^\n]+)") do last = line end
+    eq(last == "base (no file), job (holds something else)" or last == "job (holds something else), base (no file)",
+        true, "so worded when both are given up: " .. tostring(last))
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("with debug on, no room for more elements is told apart from what the game did not have", function()
     local E = gui_world({ settings = { debug = true } })
     local M = load()
@@ -9585,6 +9663,28 @@ test("a part that raises while the game draws: one debug line, and imgui goes on
     scene_change()
     game_frame(E)
     eq(M.info().renderer.state, "failed", "a scene change does not try it again")
+end)
+
+test("the settings window offers what the look that draws now has, also after the game's look has failed", function()
+    local E = gui_world()
+    local M = load()
+    until_ready(E, M)
+    press(F8)
+    game_frame(E)
+    local function has(key)
+        for _, g in ipairs(M.state.settings_window.model.groups) do
+            for _, r in ipairs(g.rows) do
+                if r.key == key then return true end
+            end
+        end
+        return false
+    end
+    eq(has("bar_size") and not has("bar_px"), true, "the game draws: the bars in percent")
+    mod("ui/gfx").begin_frame(M.state.settings)
+    mod("ui/gfx").fail("boom")
+    game_frame(E); game_frame(E); game_frame(E)
+    eq(M.info().renderer.state, "failed", "failed"); eq(M.state.settings.values.renderer, "native", "the setting stays")
+    eq(has("bar_px") and not has("bar_size"), true, "REFramework draws: in pixels")
 end)
 
 local function boom() return "boom" end
@@ -9663,13 +9763,58 @@ test("the signs under the boss bar drawn by the game: its own signs, a word for 
     end
     table.sort(signs)
     local Skin, want = mod("native/skin"), {}
-    for _, name in ipairs({ "Fire", "Ice" }) do want[#want + 1] = table.concat({ Skin.icon(name) }, ":") end
+    for _, name in ipairs({ "Fire", "Ice" }) do want[#want + 1] = ("%d:%d"):format(Skin.icon(name)) end
     table.sort(want)
     eq(table.concat(signs, " "), table.concat(want, " "), "fire and ice")
     eq(game_shows(E, "Slash"), true, "a slash has no sign"); eq(game_shows(E, "Fire"), false, "fire has")
     eq(game_shows(E, "on the weak spot"), true, "the words"); eq(game_shows(E, "resisted"), true, "and these")
     eq(ui.has_text("resisted"), false, "nothing of it by imgui")
     eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+end)
+
+test("with every part drawn by the game at once each text stands once: no copies behind it, no other part over it",
+    function()
+    for info, words in pairs({ signs = { "Casca", "on the weak spot" }, full = { "Casca", "Stagger" } }) do
+        local E, M = boss_with_signs({ enemy_info = info, player_numbers = true, boss_hp_numbers = "all",
+            enemy_hp_numbers = "all", outline = true, shadow = 1 })
+        local gauges = mod("game/gauges")
+        local boss, ogre = gauges.boss().character, foe("ch221004_00_01", "Ogre", 1202)
+        gauges.shown = function() return { { character = ogre, x = 960, y = 540 } } end
+        gauges.player = function()
+            return { hp = { x = 400, y = 1000, width = 400, height = 7 },
+                sp = { x = 400, y = 1012, width = 400, height = 7 }, alpha = 1 }
+        end
+        W.guis = W.guis or {}
+        player_hud()
+        mod("game/buildup").read = function() return { { id = "lean", value = 1800, max = 5000, hits = 7 } } end
+        W.mode = 2
+        game_frame(E)
+        hit(W.casca, boss, 43, boss.hp - 43, nil, { SlashDamage = 43 })
+        hit(W.casca, ogre, 157, ogre.hp - 157, nil, { SlashDamage = 157 })
+        for _ = 1, 5 do game_frame(E, 0.1) end
+        eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+        eq(M.info().renderer.state, "ready", "the game draws")
+        local at, numbers, pairs_of = {}, 0, 0
+        for _, el in ipairs(gui_screen(E).gui.view.children) do
+            local p = el.props
+            if el.class == "Text" and p.Visible ~= false and p.Message then
+                local s, x, y = tostring(p.Message), p.Position.x, p.Position.y
+                at[s] = at[s] or {}
+                for _, o in ipairs(at[s]) do
+                    eq(math.abs(x - o.x) + math.abs(y - o.y) > p.FontSize.w / 4, true, "drawn twice: " .. s)
+                end
+                table.insert(at[s], { x = x, y = y })
+                if p.DisableMessageTag == false then       -- a number: its digits have cells of one width
+                    numbers = numbers + 1
+                    if s:find(" / ", 1, true) then pairs_of = pairs_of + 1 end
+                end
+            end
+        end
+        for _, word in ipairs(words) do eq(at[word] ~= nil, true, info .. ": " .. word) end
+        eq(pairs_of, info == "full" and 6 or 5,
+            info .. ": the boss's HP by his bar and in the meter, the ogre's, the player's two, and the poise row's")
+        eq(numbers > 5, true, info .. ": the numbers: " .. numbers)
+    end
 end)
 
 test("an error of the signs' drawing gives the game's look up, by their name; imgui draws the words", function()

@@ -10,10 +10,12 @@ Settings.DEFAULTS = {
     summary_autohide = 0,   -- seconds, 0 = never
     meter_in_fight = true,  -- a new fight shows the meter window; off: it starts hidden, the toggle key shows it
     history_size = 10,      -- finished fights kept
-    window_x = 40,
+    window_x = 40,          -- pixels; the default place is the one on 1920 x 1080, see follow_display
     window_y = 300,
     opacity = 0.78,
-    scale = 1.0,
+    scale = 1.0,            -- the size of everything; what is "px" below is × scale × Gfx.factor(), the display's
+    scale_by_display = true, -- a mark, not a choice: false while `scale` is one from before the sizes followed the
+                            -- display, a factor of pixels alone (Gfx.scale); see follow_display
     show_allies = true,     -- the fight window's allies
     debug = false,
     -- the blocks of the fight window and of the summary; a block that is off is not built or drawn
@@ -38,7 +40,8 @@ Settings.DEFAULTS = {
     -- the look of the window
     style = "frameless",    -- "frameless": text and thin bars straight over the scene; "panel": on a dark panel
     halo = false,           -- frameless: a soft dark halo behind the text (as dark as `opacity`)
-    bar_px = 3,             -- frameless: bar thickness, pixels at scale 1
+    bar_px = 3,             -- imgui, frameless: bar thickness, pixels at scale 1
+    bar_size = 1.0,         -- native, frameless: the same, a factor of the bars' 7.5 px × scale
     outline = true,         -- imgui: a thin dark outline around the numbers
     shadow = 0.8,           -- imgui: strength of the text shadow, 0 = none
     -- the numbers over the game's HP bar above an enemy's head: "off", "current", "current_max", "percent",
@@ -74,6 +77,8 @@ Settings.DEFAULTS = {
 local HP_FORMATS = { values = { off = true, current = true, current_max = true, percent = true, current_percent = true,
     all = true } }
 
+Settings.SCALE_STEP = 0.05  -- of the settings window, and what a turned scale is rounded to
+
 -- Limits per key: numbers are clamped to [min, max], `integer` ones are rounded too;
 -- a `code` is an identifier, not a quantity: anything outside [min, max] or not a whole number
 -- is refused, never clamped (0 must not turn into 1, the left mouse button);
@@ -88,10 +93,11 @@ local RULES = {
     window_x = { min = 0, max = 16384, integer = true },
     window_y = { min = 0, max = 16384, integer = true },
     opacity = { min = 0.2, max = 1 },
-    scale = { min = 0.6, max = 2 },
+    scale = { min = 0.5, max = 2 },
     renderer = { values = { native = true, imgui = true } },
     style = { values = { frameless = true, panel = true } },
     bar_px = { min = 1, max = 8, integer = true },
+    bar_size = { min = 0.5, max = 3 },
     shadow = { min = 0, max = 1 },
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
@@ -162,9 +168,10 @@ local SPARE_FIRST, SPARE_LAST = 0x76, 0x7B -- F7..F12, tried in turn when a key 
 -- `store.read()` returns the saved table or nil; `store.write(table)` saves the whole table.
 -- A store that fails never breaks the mod: an unreadable file counts as missing, a failed
 -- write leaves the new value live (and the settings dirty, to be written by a later flush).
--- Two things are mended while loading, without writing: a file from before the summary had its own
--- allies switch gives it the saved show_allies, and a journal key equal to the toggle key, or a settings key
--- equal to either of them, moves to the first of F7..F12 that no other key has.
+-- Three things are mended while loading, without writing: a file from before the summary had its own
+-- allies switch gives it the saved show_allies; a journal key equal to the toggle key, or a settings key
+-- equal to either of them, moves to the first of F7..F12 that no other key has; a saved scale without its mark is
+-- one in pixels, until follow_display turns it.
 function Settings.load(store)
     local ok, saved = pcall(store.read)
     if not ok or type(saved) ~= "table" then saved = {} end
@@ -178,6 +185,9 @@ function Settings.load(store)
         local shown = normalize("show_allies", saved.show_allies)
         if shown ~= nil then values.summary_allies = shown end
     end
+    local fresh = normalize("scale", saved.scale) == nil
+    values.scale_by_display = saved.scale_by_display == true or fresh
+    local placed = normalize("window_x", saved.window_x) ~= nil or normalize("window_y", saved.window_y) ~= nil
     local taken = {}
     for _, key in ipairs(KEYS) do
         if taken[values[key]] then
@@ -190,7 +200,36 @@ function Settings.load(store)
         end
         taken[values[key]] = true
     end
-    return setmetatable({ values = values, store = store, dirty = false }, Settings)
+    return setmetatable({ values = values, store = store, dirty = false, fresh = fresh, placed = placed,
+        followed = false }, Settings)
+end
+
+-- A scale to the nearest step, as the settings window rounds.
+local function to_step(scale)
+    return math.floor(math.floor(scale / Settings.SCALE_STEP + 0.5) * Settings.SCALE_STEP * 100 + 0.5) / 100
+end
+
+-- Once in the life of these settings, when the display is known; `f` is its factor (Gfx.factor). A scale in pixels
+-- becomes the one that gives the same size on this display, to the nearest step and within its range. Without a saved
+-- scale (a new install) a display smaller than the one the sizes are given for gets the one that makes the texts as
+-- large as there: in proportion they would be too small to read. A meter that was never moved gets its default place in
+-- proportion to the display. Later changes of the display turn nothing: the sizes follow it by themselves, a place
+-- stays where it is. true when there is something to save.
+function Settings:follow_display(f)
+    if self.followed or not (f > 0 and f < math.huge) then return false end
+    self.followed = true
+    local v, D = self.values, Settings.DEFAULTS
+    if not self.placed and v.window_x == D.window_x and v.window_y == D.window_y then
+        self:set("window_x", D.window_x * f)
+        self:set("window_y", D.window_y * f)
+    end
+    if not v.scale_by_display then
+        self:set("scale", to_step(v.scale / f))
+        self:set("scale_by_display", true)
+    elseif self.fresh and v.scale == D.scale and f < 1 then
+        self:set("scale", to_step(v.scale / f))
+    end
+    return self.dirty
 end
 
 -- true when the value was accepted (quantities are clamped, not refused), false when it was not

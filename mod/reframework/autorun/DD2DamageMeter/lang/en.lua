@@ -65,12 +65,13 @@ return {
     -- the settings window: the names of its rows, short (the group's heading says what they are about)
     setting_renderer = "Drawn by", -- who draws the mod: the game itself or REFramework
     setting_style = "Style",
-    setting_scale = "Size", -- of the whole meter, a percent
+    setting_scale = "Size", -- of everything the mod draws, a percent
     setting_opacity = "Background", -- how dark the panel (or the halo) is, a percent
     setting_shadow = "Shadow",
     setting_outline = "Outline",
     setting_halo = "Halo",
-    setting_bar_px = "Bars", -- their thickness in px
+    setting_bar_px = "Bars", -- their thickness in px, when REFramework draws
+    setting_bar_size = "Bars", -- their thickness as a percent, when the game draws
     setting_window_x = "Position X",
     setting_window_y = "Position Y",
     -- the rows of the table "What to show": a section of the meter, its cells the fight window's and the summary's
@@ -175,12 +176,15 @@ return {
     setting_help_renderer = "The game: its own font and frames. REFramework: the look before 2.0, also used if the "
         .. "game's cannot start.",
     setting_help_style = "Panel: a dark backing under the meter. No panel: only the text and the bars.",
-    setting_help_scale = "The size of the whole meter: text, bars and spacing.",
+    setting_help_scale = "The size of everything the mod draws except the signs at the boss. Looks the same at any "
+        .. "resolution.",
     setting_help_opacity = "How dark the backing is: more is darker. Without the panel, how dense the halo is.",
     setting_help_shadow = "A shadow under the text and the numbers.",
     setting_help_outline = "A dark outline around the numbers, so they read on a bright background.",
     setting_help_halo = "A soft dark patch behind the text. Only without the panel.",
     setting_help_bar_px = "How thick the damage bars are. Only without the panel.",
+    setting_help_bar_size = "How thick the meter's bars are. The game's bar gets no thinner than a certain limit, so "
+        .. "low values may look the same. Only without the panel.",
     setting_help_window_x = "The meter's left edge from the left of the screen.",
     setting_help_window_y = "The meter's top edge from the top of the screen.",
     setting_help_section = "“%s”: whether the meter shows this section in a fight and in the summary after it. — "
@@ -239,19 +243,20 @@ return {
     weak_magic_all = "All magick",
     weak_physics_all = "All physical",
 
-    -- the journal: status names when the game's message is missing (with a capital, as the game's are shown); the
-    -- buildup bars name the statuses so too, WetElectric (a wet enemy's shock) theirs alone
-    status_Poison = "Poison",
-    status_VirulentPoison = "Virulent poison",
+    -- the statuses in the row of signs, the buildup bars and the enemy plate, and in the journal when the game's
+    -- message is missing: the game's own words, as the titles of its tutorial pages have them. It has none for
+    -- Electric, Blind and WetElectric (a wet enemy's shock, the buildup bars' alone)
+    status_Poison = "Blighted",
+    status_VirulentPoison = "Fulminant Poison",
     status_Sleep = "Sleep",
-    status_Faint = "Faint",
+    status_Faint = "Unconscious",
     status_Frostbite = "Frostbite",
-    status_Freeze = "Freeze",
+    status_Freeze = "Ice-Bound",
     status_Electric = "Shock",
-    status_Wet = "Wet",
-    status_Oil = "Tar",
-    status_FireSpread = "Burning",
-    status_OilSpread = "Burning tar",
+    status_Wet = "Drenched",
+    status_Oil = "Tarred",
+    status_FireSpread = "Caught Fire",
+    status_OilSpread = "Torched",
     status_Silence = "Silence",
     status_Stone = "Petrification",
     status_Blind = "Blindness",

@@ -35,8 +35,8 @@ local Tabs = require("DD2DamageMeter/ui/journal_tabs")
 local JournalUI = {}
 
 -- The window: WIDTH_EM times the base font size (Kit.FONT_SIZE) wide, 1 120 px at scale 1; the largest one SHARE of
--- the display's height; each at most the display minus EDGE_ROOM. The display's size when it cannot be read:
--- FALLBACK_W x _H.
+-- the display's height; each at most the display minus EDGE_ROOM (px × Gfx.factor()). The display's size when it
+-- cannot be read: FALLBACK_W x _H.
 local WIDTH_EM = 80
 local SHARE, EDGE_ROOM = 0.85, 32
 local FALLBACK_W, FALLBACK_H = 1280, 720
@@ -158,9 +158,10 @@ end
 local function geometry(s)
     local dw, dh = Kit.display_size(missing)
     if not dw then dw, dh = FALLBACK_W, FALLBACK_H end
-    local max_h = math.max(1, math.min(round(dh * SHARE), round(dh - EDGE_ROOM)))
-    if Z == NATIVE then s = math.min(s, max_h / N_LEAST_H, math.max(1, dw - EDGE_ROOM) / N_LEAST_W) end
-    local w = math.max(1, math.min(round(WIDTH_EM * Kit.FONT_SIZE * s), round(dw - EDGE_ROOM)))
+    local room = EDGE_ROOM * Gfx.factor()
+    local max_h = math.max(1, math.min(round(dh * SHARE), round(dh - room)))
+    if Z == NATIVE then s = math.min(s, max_h / N_LEAST_H, math.max(1, dw - room) / N_LEAST_W) end
+    local w = math.max(1, math.min(round(WIDTH_EM * Kit.FONT_SIZE * s), round(dw - room)))
     local h = math.max(1, math.min(max_h, math.max(least_h(s), last_h or max_h)))
     return round((dw - w) / 2), round((dh - max_h) / 2), w, h, s, max_h
 end
@@ -754,7 +755,7 @@ function JournalUI.draw(state, settings)
         name = "DD2DamageMeter journal", missing = missing, actions = actions, vine = N_VINES,
         place = function()
             local x, y, w, h, scale
-            x, y, w, h, scale, max_h = geometry(settings.values.scale)
+            x, y, w, h, scale, max_h = geometry(Gfx.scale(settings.values))
             return x, y, w, h, scale
         end,
         fill = function(k, frame) return fill(k, frame, state, actions, max_h) end,

@@ -25,9 +25,17 @@
 --                        measured another text
 --   E.no_permanent = true     objects without add_ref_permanent, as an older REFramework gives them
 --   E.unsure = true      get_Valid raises
---   E.widths[char] = em  the width of a glyph (default 0.6; "H" 0.7)
+--   E.bad_font = true    asking a text for its size raises (now)
+--   E.widths[char] = em  the width of a glyph (default 0.6; "H" 0.7). In a text whose DisableMessageTag is false
+--                        "<SIZE n> </SIZE>" is a space as wide as one of the font size n, whatever the text's own; for
+--                        an n that is no whole number it is nothing
 --   E.screens[path] = { { class, name, parent = name } }   the elements a screen holds
 --   E.resources          { [path] = times loaded }
+--   E.refs               { [path] = references a script took on it }
+--   E.holders            every resource holder made: { path, dead }; the game raises on a dead one
+--   E.no_holder[path] = true  the resource gives no holder (now)
+--   E.bad_holder[path] = "other" | "mute"   its holders hold something else, or cannot be read (now): the game would
+--                        take what is there for a file and crash later, so handing one over is an error
 --   E.refused, E.copies  children refused, copyProperties calls
 local M = {}
 
@@ -51,6 +59,7 @@ local CLASSES = {
         Size = SIZE, ControlPoint = WHOLE, Color = COLOR } },
     ["via.gui.Text"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
         RegionSize = SIZE, ControlPoint = WHOLE, Message = STRING, FontSlot = WHOLE, FontSize = SIZE, Color = COLOR,
+        RasterSize = SIZE,
         DisableMessageTag = BOOL, GlowEnable = BOOL, GlowBlurSize = SIZE, GlowStrength = SINGLE, GlowColor = COLOR,
         ShadowEnable = BOOL, ShadowBlurSize = SIZE, ShadowStrength = SINGLE, ShadowRotation = SINGLE,
         ShadowDistance = SINGLE, ShadowColor = COLOR } },
@@ -97,13 +106,16 @@ local TAKE = {
     end,
     [OBJECT] = function(v)
         assert(v ~= nil, "no object")
+        assert(not v.dead, "a dead holder")
+        assert(not v.bad, "a holder of something else")
         return v
     end,
 }
 
 function M.install(R)
     local E = { writable = false, objects = {}, writes = 0, elements = {}, ready = {}, missing = {}, widths = {},
-        resources = {}, strings = {}, refused = 0, copies = 0, raising = {}, hollow = {} }
+        resources = {}, strings = {}, refused = 0, copies = 0, raising = {}, hollow = {}, refs = {}, holders = {},
+        no_holder = {}, bad_holder = {} }
     E.screens = {
         ["Gui/ui01/Common/Dummy.gui"] = {},
         ["Gui/ui03/ui0301/ui030102.gui"] = { { "Texture", "tex_", parent = "PNL_Other" },
@@ -120,6 +132,11 @@ function M.install(R)
     local function write()
         assert(E.writable, "the game's GUI written outside LateUpdateBehavior")
         E.writes = E.writes + 1
+    end
+
+    local function permanent(o)
+        o.permanent = true
+        return o
     end
 
     -- Elements ----------------------------------------------------------------------------------------
@@ -141,12 +158,7 @@ function M.install(R)
             assert(at == 0x10, "only the name is written")
             self.name_at = v
         end
-        if not E.no_permanent then
-            o.add_ref_permanent = function(self)
-                self.permanent = true
-                return self
-            end
-        end
+        if not E.no_permanent then o.add_ref_permanent = permanent end
         o.add_ref = function(self) return self end
         E.elements[#E.elements + 1] = o
         return o
@@ -185,14 +197,21 @@ function M.install(R)
         return true
     end)
     R.method("via.gui.Text", "get_DisplaySize()", function(o)
+        if E.bad_font then error("get_DisplaySize raised") end
         local text, px = o.props.Message or "", o.props.FontSize.w
         if o.measured ~= text or o.measured_px ~= px then
-            local em = 0
-            for ch in text:gmatch(utf8.charpattern) do
-                em = em + (E.widths[ch] or (ch == "H" and 0.7 or 0.6))
+            local em, spaces, letters = 0, 0, text
+            local function wide(ch) return E.widths[ch] or (ch == "H" and 0.7 or 0.6) end
+            if o.props.DisableMessageTag == false then
+                letters = text:gsub("<SIZE ([^>]*)> </SIZE>", function(n)
+                    spaces = spaces + (math.tointeger(tonumber(n)) or 0) * wide(" ")
+                    return ""
+                end)
+                assert(not letters:find("[<>]"), "a tag the mod does not know: " .. text)
             end
+            for ch in letters:gmatch(utf8.charpattern) do em = em + wide(ch) end
             o.measured, o.measured_px = text, px
-            o.size = E.no_font and { w = 0, h = 0 } or { w = em * px, h = 1.5 * px }
+            o.size = E.no_font and { w = 0, h = 0 } or { w = em * px + spaces, h = 1.5 * px }
         end
         return { w = o.size.w, h = o.size.h }
     end)
@@ -203,6 +222,7 @@ function M.install(R)
         local gui = R.object("via.gui.GUI")
         gui.go, gui.asks = go, 0
         gui.add_ref = function(self) return self end
+        gui.add_ref_permanent = permanent
         go.gui = gui
         return gui
     end
@@ -212,6 +232,7 @@ function M.install(R)
         local go = R.object("via.GameObject")
         go.go_name, go.drawn = name, true
         go.add_ref = function(self) return self end
+        go.add_ref_permanent = permanent
         E.objects[#E.objects + 1] = go
         return go
     end, { static = true })
@@ -253,7 +274,7 @@ function M.install(R)
     R.method("via.Component", "get_GameObject()", function(c) return alive(c).go end)
     R.method("via.gui.GUI", "set_Asset(via.gui.GUIResourceHolder)", function(gui, holder)
         write()
-        gui.path = holder.path
+        gui.path = TAKE[OBJECT](holder).path
     end)
     for _, prop in ipairs({ "RenderOutputID", "Segment" }) do
         R.method("via.gui.GUI", "set_" .. prop .. "(System.UInt32)", function(gui, v)
@@ -314,16 +335,37 @@ function M.install(R)
             return v
         end,
     }
+    local addresses, n_addresses = {}, 0
+    local function address_of(path)
+        if addresses[path] == nil then
+            n_addresses = n_addresses + 1
+            addresses[path] = 0x20000000 + n_addresses * 0x1000
+        end
+        return addresses[path]
+    end
     sdk.create_resource = function(kind, path)
         E.resources[path] = (E.resources[path] or 0) + 1
         if E.raising[path] then error("loading raised") end
         if E.missing[path] then return nil end
         assert(kind == "via.gui.GUIResource" or kind == "via.uvsequence.UVSequenceResource", kind)
         return {
-            add_ref = function(self) return self end,
-            create_holder = function(_, holder)
-                assert(holder == kind .. "Holder", holder)
-                return { path = path, add_ref = function(self) return self end }
+            get_address = function() return address_of(path) end,
+            add_ref = function(self)
+                E.refs[path] = (E.refs[path] or 0) + 1
+                return self
+            end,
+            create_holder = function(_, name)
+                assert(name == kind .. "Holder", name)
+                if E.no_holder[path] then return nil end
+                local holder = { path = path, bad = E.bad_holder[path] }
+                holder.add_ref = function(self) return self end
+                holder.read_qword = function(self, at)
+                    assert(at == 0x10, "a holder keeps its file at 0x10")
+                    assert(self.bad ~= "mute", "the holder cannot be read")
+                    return self.bad and 0x7FF700001234 or address_of(path)
+                end
+                E.holders[#E.holders + 1] = holder
+                return holder
             end,
         }
     end
@@ -335,12 +377,7 @@ function M.install(R)
         local s = R.object("System.String")
         s.addr = 0x10000000 + #E.strings * 0x100000
         s.text = text
-        if not E.no_permanent then
-            s.add_ref_permanent = function(self)
-                self.permanent = true
-                return self
-            end
-        end
+        if not E.no_permanent then s.add_ref_permanent = permanent end
         s.add_ref = function(self) return self end
         E.strings[#E.strings + 1] = s
         return s

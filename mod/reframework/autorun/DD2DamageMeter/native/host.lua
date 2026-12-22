@@ -9,10 +9,11 @@
 --   Host.new({ clock }) -> host      clock() -> seconds
 --   host.state = "off" | "opening" | "ready" | "failed";  host.error = why it failed, else nil
 --   host.elements    elements on the screen, never fewer until it is opened anew;  host.lost = { name }: the donor
---                    looks and picture sheets the game did not have (only what is drawn with them is missing)
+--                    looks and picture sheets the game did not have (only what is drawn with them is missing). One
+--                    that is looked for again stays here till it is found;  host.reasons[name] = why ("no file")
 --   host.limit       nil, or the most elements there can be once there was no room for one more
---   host.epoch       grows when a text width asked before may be wrong (a glyph learned late, another display size)
---                    and when it gets ready
+--   host.epoch       grows when a text width asked before may be wrong (a glyph learned late, another face in the
+--                    font's slot, another display size) and when it gets ready
 --   host.generation  grows when the elements made so far are gone: whoever keeps them forgets them
 --   host.h           the display's height in px (nil before host:display)
 --   host:check() -> nil | reason     whether the game and REFramework have what this stands on; asked once (that an
@@ -22,11 +23,16 @@
 --   host:step()          one tick: goes on opening (sweeps, makes the objects, takes the donors' looks, loads the
 --                        pictures, measures glyphs), finds out that the game destroyed the screen, learns glyphs
 --                        asked for, clears up after a failure. What is not there yet (the host opens at the first
---                        scene, before the title) is asked for again until OPEN_LIMIT
+--                        scene, before the title) is asked for again until OPEN_LIMIT, later seldom. A tick without a
+--                        scene (a load) does nothing and does not count
 --   host:close()         destroys everything -> off
 --   host:fail(err)       -> failed; what was made is destroyed by the next step or close
---   host:scene_changed() the game changed its scene type: a host that was not ready in time opens again, and the
---                        reopenings so far do not count (a change of the world takes the screen, and that is all right)
+--   host:scene_changed() the game changed its scene type: a host that was not ready in time opens again, one that is
+--                        ready looks again, often for OPEN_LIMIT s and seldom after that, for what was lost and
+--                        whether the font still has the widths measured (the world's face is another than the
+--                        title's, a language's than another's): if not, all are measured again while the old ones
+--                        serve. The reopenings so far do not count (a change of the world takes the screen, and that
+--                        is all right)
 --   host:sweep()         destroys, by their name, the GameObjects an earlier script state left, and the ones of its own
 --                        that it could not tell were there: once an opening, when there is a scene
 --   host:hide(), host:show(on)   the whole screen drawn or not
@@ -34,10 +40,11 @@
 --   host:em(s) -> number         the width of `s` in font sizes; a glyph not known yet counts UNKNOWN_EM and is
 --                                measured in the next step
 --   host:room() -> integer       how many more elements it takes;  host:full(): there was none for one more
---   host:has(kind, art) -> boolean   whether elements of that art can be made
+--   host:has(kind, art) -> boolean   whether elements of that art can be made; kind "Mask": whether a picture of that
+--                                sheet can be made and be cut by a mask (MaskType 2: the mask, 0: cut by it)
 --   host:add(kind, art, parent) -> element | nil   a new element, seen, on `parent` (nil: on the screen): kind "Text",
 --                                "Rect", "Panel", "Texture" (art: a key of Skin.SHEETS) or "Copy" (art: a key of
---                                Skin.DONORS). nil when that art is not there
+--                                Skin.DONORS). nil when that art is not there, or not any more: it is waited for again
 --   host:set(element, name, a, b)    writes one property (SET below); writes each time: the caller keeps what it wrote
 local Skin = require("DD2DamageMeter/native/skin")
 local Safe = require("DD2DamageMeter/game/safe")
@@ -49,7 +56,10 @@ local OPEN_LIMIT = 10     -- seconds with a scene in which it must be ready
 local PATIENCE = 2        -- seconds of opening with a scene in which nothing else draws for it
 local ART_PATIENCE = 1    -- seconds the opening waits for the donors and the pictures; they can still come later, until
                           -- OPEN_LIMIT
-local RETRY_EVERY = 0.25  -- seconds between two tries at a donor or a picture that is not there
+local RETRY_EVERY = 0.25  -- seconds between two tries at a donor or a picture that is not there, and between two looks
+                          -- at the font, until OPEN_LIMIT;
+local LATER_EVERY = 5     -- the same after that:
+local LATER_TRIES = 60    -- so many more at what is lost (a try can leave an object behind), the font for good
 local REOPEN_AFTER = 1    -- seconds after the game destroyed the screen; each opening leaves its elements' memory
 local REOPEN_SOON = 3     -- behind (they are kept for good), so after this many reopenings
 local REOPEN_WITHIN = 60  -- within so many seconds
@@ -61,8 +71,11 @@ local NAMES = MAX_ELEMENTS + 100
 local MAX_WIDTHS = 4000   -- texts whose widths are kept
 local MAX_GUIS = 4000     -- GUIs of the scene looked at by the sweep
 local RULER_PX = 40       -- the font size glyphs are measured at (a width is exactly linear in it)
+local FACE_SIGNS = { "0", "4", "H", "Ж" } -- by their widths a face is told from another,
+local SAME_WIDTH = 0.001  -- in font sizes: no less is another width
 local NAME_AT = 0x10      -- where an element keeps the pointer to its name
 local CHARS_AT = 0x14     -- where a managed string keeps its characters
+local HELD_AT = 0x10      -- where a resource holder keeps the address of its resource
 
 -- What it cannot do without, by type: the methods as they are looked up.
 local NEEDS = {
@@ -80,17 +93,16 @@ local NEEDS = {
     ["via.gui.Scale9Grid"] = { "set_Position", "set_Size", "set_Color", "set_Priority", "set_Visible", "set_Rotation",
         "set_ControlPoint", "copyProperties", "get_Name", "get_Parent" },
     ["via.gui.Text"] = { "set_Position", "set_Color", "set_Priority", "set_Visible", "set_Message", "set_FontSize",
-        "set_RegionSize", "get_DisplaySize", "get_Name" },
+        "set_RegionSize", "get_DisplaySize", "get_Name", "set_DisableMessageTag" },
 }
 -- What only makes it look better: a missing one is not written.
 local WISHES = {
-    ["via.gui.Panel"] = { "set_Saturation" },
-    ["via.gui.Rect"] = { "set_MaskType", "set_BlendType" },
-    ["via.gui.Texture"] = { "set_MaskType", "set_BlendType" },
+    ["via.gui.Rect"] = { "set_MaskType" },
+    ["via.gui.Texture"] = { "set_MaskType" },
     ["via.gui.Scale9Grid"] = { "set_MaskType" },
-    ["via.gui.Text"] = { "set_FontSlot", "set_DisableMessageTag", "set_GlowEnable", "set_GlowBlurSize",
-        "set_GlowStrength", "set_GlowColor", "set_ShadowEnable", "set_ShadowBlurSize", "set_ShadowStrength",
-        "set_ShadowRotation", "set_ShadowDistance", "set_ShadowColor" },
+    ["via.gui.Text"] = { "set_FontSlot", "set_RasterSize", "set_GlowEnable", "set_GlowBlurSize", "set_GlowStrength",
+        "set_GlowColor", "set_ShadowEnable", "set_ShadowBlurSize",
+        "set_ShadowStrength", "set_ShadowRotation", "set_ShadowDistance", "set_ShadowColor" },
 }
 local SDK = { "find_type_definition", "typeof", "create_resource", "create_instance", "create_managed_string",
     "get_native_singleton", "call_native_func" }
@@ -99,10 +111,10 @@ local SCENE_MANAGER = "via.SceneManager"
 
 function Host.new(o)
     return setmetatable({
-        clock = o.clock, state = "off", error = nil, epoch = 0, generation = 0, elements = 0, lost = {},
-        adv = {}, fresh = {}, ems = {}, n_ems = 0, wanted = {}, queue = nil, asked = false,
-        sheets = {}, sheet_at = {}, donors = {}, templates = {}, used = 0, reopened = {},
-        waited = 0, age = 0, sweep_at = 0, open_at = 0,
+        clock = o.clock, state = "off", error = nil, epoch = 0, generation = 0, elements = 0, lost = {}, reasons = {},
+        adv = {}, fresh = {}, ems = {}, n_ems = 0, wanted = {}, queue = {}, face_at = 0, measure_at = 0,
+        sheets = {}, sheet_at = {}, held = {}, donors = {}, used = 0, reopened = {},
+        waited = 0, age = 0, give_up = OPEN_LIMIT, later_at = 0, tries = 0, sweep_at = 0, open_at = 0,
     }, Host)
 end
 
@@ -190,8 +202,6 @@ local SET = {
     Rotation = function(_, el, degrees) write(el, "set_Rotation", Vector3f.new(0, 0, degrees)) end,
     ControlPoint = function(_, el, n) write(el, "set_ControlPoint", n) end,   -- 0: left top, 5: the middle
     MaskType = function(_, el, n) write(el, "set_MaskType", n) end,           -- 2: the mask, 0: cut by it, 1: not
-    BlendType = function(_, el, n) write(el, "set_BlendType", n) end,         -- 1: adds its light
-    Saturation = function(_, el, v) write(el, "set_Saturation", v) end,       -- a panel's; 0.0: grey
     Fade = function(self, el, alpha)                                          -- a panel's, with all that is on it
         local v = self.float4_v
         v.x, v.y, v.z, v.w = 1.0, 1.0, 1.0, alpha + 0.0
@@ -214,17 +224,19 @@ local SET = {
     end,
     Message = function(_, el, s) write(el, "set_Message", s) end,
     FontSize = function(self, el, px) write(el, "set_FontSize", size(self, px, px)) end,
+    Raster = function(self, el, px) write(el, "set_RasterSize", size(self, px + 0.0, px + 0.0)) end, -- Skin.raster
     Region = function(self, el, w, h) write(el, "set_RegionSize", size(self, w, h)) end,
-    -- a text's style (Skin.STYLES) on a display `h` px high
-    Style = function(self, el, name, h)
-        local style, k = Skin.STYLES[name], h / 1080
+    Tags = function(_, el, on) write(el, "set_DisableMessageTag", not on) end,
+    -- a text's style (Skin.STYLES), its shade `k` times as large as there (Skin.shade)
+    Style = function(self, el, name, k)
+        local style = Skin.STYLES[name]
         local shadow, glow = style.shadow, style.glow
         if shadow then
             write(el, "set_ShadowEnable", true)
             write(el, "set_ShadowBlurSize", size(self, shadow.blur * k, shadow.blur * k))
             write(el, "set_ShadowStrength", shadow.strength)
             write(el, "set_ShadowRotation", shadow.rotation)
-            write(el, "set_ShadowDistance", shadow.distance)
+            write(el, "set_ShadowDistance", shadow.distance * k)
             write(el, "set_ShadowColor", color(self, shadow.color))
         end
         if glow then
@@ -304,20 +316,56 @@ local function make(self, class, parent)
     return el
 end
 
--- The holder of a picture sheet, nil when the game has none (yet).
-local function load_sheet(path)
-    local res = sdk.create_resource("via.uvsequence.UVSequenceResource", path)
-    if res == nil then return nil end
-    res:add_ref()
-    local holder = res:create_holder("via.uvsequence.UVSequenceResourceHolder")
-    if holder ~= nil then holder:add_ref() end
+local function holds(holder, res)
+    local at = res:get_address()
+    return at ~= nil and at ~= 0 and holder:read_qword(HELD_AT) == at
+end
+
+-- A holder of a file of the game's; nil and why when the game has no such file (yet). It is made for one use, in the
+-- same call, and never kept: ones made at the title of a game just started were dead some minutes later, and the game
+-- takes from a dead one whatever lies there for the file, and crashes when it draws it. So one is given only when what
+-- it holds is the file just found. The file itself gets one reference, the first time: it stays loaded.
+local function holder_of(self, kind, path)
+    local res = sdk.create_resource(kind, path)
+    if res == nil then return nil, "no file" end
+    if not self.held[path] then
+        res:add_ref()
+        self.held[path] = true
+    end
+    local holder = res:create_holder(kind .. "Holder")
+    if holder == nil then return nil, "no holder" end
+    holder:add_ref()
+    if not Safe.try(holds, holder, res) then return nil, "holds something else" end
     return holder
 end
 
--- Loads the picture sheets, one file a tick, each once: self.sheets[name] is its holder, nil while it is waited for,
--- false when it is lost (its loading raised, or it was not there for OPEN_LIMIT s; the next opening tries it again).
--- The one tried longest ago comes first, so that the missing ones do not take every turn. "loaded" when one was in this
--- tick, "waiting" when some are not there, nil when none is waited for.
+local function sheet_holder(self, name)
+    return holder_of(self, "via.uvsequence.UVSequenceResource", Skin.SHEETS[name])
+end
+
+-- host.lost: what is lost is told once, also when it is looked for again and again in vain; `why` as of the last try.
+local function add_lost(self, name, why)
+    self.reasons[name] = tostring(why)
+    for _, other in ipairs(self.lost) do
+        if other == name then return end
+    end
+    self.lost[#self.lost + 1] = name
+end
+
+local function not_lost(self, name)
+    for i, other in ipairs(self.lost) do
+        if other == name then
+            table.remove(self.lost, i)
+            self.reasons[name] = nil
+            return
+        end
+    end
+end
+
+-- Loads the picture sheets, one file a tick, each once: self.sheets[name] is true when it is there, nil while it is
+-- waited for, false when it is lost (its loading raised, or it was not there until self.give_up; try_lost, the next
+-- opening or scene change try it again). The one tried longest ago comes first, so that the missing ones do not take
+-- every turn. "loaded" when one was in this tick, "waiting" when some are not there, nil when none is waited for.
 local function load_sheets(self)
     local name, at = nil, nil
     for other in pairs(Skin.SHEETS) do
@@ -328,45 +376,19 @@ local function load_sheets(self)
     end
     if name == nil then return nil end
     if self.age < at then return "waiting" end
-    local ok, holder = pcall(load_sheet, Skin.SHEETS[name])
+    local ok, holder, why = pcall(sheet_holder, self, name)
     if ok and holder ~= nil then
-        self.sheets[name] = holder
+        self.sheets[name] = true
+        not_lost(self, name)
         return "loaded"
     end
-    if not ok or self.age > OPEN_LIMIT then
+    if not ok or self.age > self.give_up then
         self.sheets[name] = false
-        self.lost[#self.lost + 1] = name
+        add_lost(self, name, ok and why or holder)
     else
         self.sheet_at[name] = self.age + RETRY_EVERY
     end
     return "waiting"
-end
-
-function Host:has(kind, art)
-    if kind == "Texture" then return (self.sheets[art] or false) ~= false end
-    if kind == "Copy" then return self.templates[art] ~= nil end
-    return true
-end
-
-function Host:add(kind, art, parent)
-    if not self:has(kind, art) then return nil end
-    if kind == "Copy" then
-        local spec = Skin.DONORS[art]
-        local el = make(self, spec.kind, parent)
-        el.m.copyProperties:call(self.templates[art], el.obj)
-        SET.ControlPoint(self, el, 0)
-        SET.Rotation(self, el, 0)
-        SET.Visible(self, el, true)
-        return el
-    end
-    local el = make(self, kind, parent)
-    if kind == "Texture" then
-        write(el, "set_UVSequence", self.sheets[art])
-    elseif kind == "Text" then
-        write(el, "set_FontSlot", 0)               -- the game's main face
-        write(el, "set_DisableMessageTag", true)   -- a "<" in a name is a letter
-    end
-    return el
 end
 
 -- Text widths ---------------------------------------------------------------------------------------
@@ -383,7 +405,6 @@ function Host:em(s)
                 a = 0                              -- a line feed and its like
             else
                 a = Skin.UNKNOWN_EM
-                self.asked = true
                 if self.wanted[ch] == nil then
                     self.wanted[ch] = true
                     self.wanted[#self.wanted + 1] = ch
@@ -404,14 +425,14 @@ local function width_of(self, s)
 end
 
 -- A glyph's own width: between two H, as a text's ends are its glyphs' ink.
-local function learn(self, ch)
+local function glyph_width(self, ch)
     local w = (width_of(self, "H" .. ch .. "H") - self.pair) / RULER_PX
-    if w ~= w or w < 0 or w > 10 then w = Skin.UNKNOWN_EM end
-    self.adv[ch], self.fresh[ch] = w, true
+    if w ~= w or w < 0 or w > 10 then return Skin.UNKNOWN_EM end
+    return w
 end
 
--- What an opening measures: the skin's glyphs and every other one known. All of them each time, as another face may be
--- in the font's slot by now (the title's, another language's); until then the old widths are the better guess.
+-- What is measured for a face: the skin's glyphs and every other one known. All of them each time, as another face may
+-- be in the font's slot by now (the title's, the world's, another language's).
 local function glyphs_to_learn(self)
     local list, listed = {}, {}
     local function add(ch)
@@ -425,41 +446,74 @@ local function glyphs_to_learn(self)
     return list
 end
 
--- The widths asked before are dropped: texts are measured again.
-local function drop_widths(self)
-    self.asked, self.ems, self.n_ems = false, {}, 0
-    self.epoch = self.epoch + 1
+-- Measures the two H that the glyphs are measured between; false when the game measures nothing (no font yet).
+local function measure_pair(self)
+    width_of(self, "H")     -- another text in between: the same one again may keep the size it was measured with
+    local pair = width_of(self, "HH")
+    if not (pair > 0) then return false end
+    self.pair = pair
+    return true
 end
 
--- Measures up to LEARN_A_TICK glyphs: the ones a text asked for first, then the opening's. Texts measured with a guess
--- are measured again.
+-- Has the face measured by the next ticks. Until the last glyph is, the old widths are the better guess: a frame is
+-- never laid out with some of both.
+local function measure_face(self)
+    self.fresh, self.queue = {}, glyphs_to_learn(self)
+end
+
+-- Measures up to LEARN_A_TICK glyphs: the ones a text asked for first, which serve at once, then the face's, which
+-- serve when all of them are there. With either the widths asked before are dropped: texts are measured again. A glyph
+-- whose measuring raises stays to be measured.
 local function learn_some(self)
-    local left = LEARN_A_TICK
-    local wanted = self.wanted
-    if #wanted > 0 then
-        local rest = {}
-        for _, ch in ipairs(wanted) do
-            if self.adv[ch] == nil then
-                if left > 0 then
-                    learn(self, ch)
-                    left = left - 1
-                else
-                    rest[ch] = true
-                    rest[#rest + 1] = ch
-                end
-            end
-        end
-        self.wanted = rest
-    end
-    local queue = self.queue
-    while left > 0 and #queue > 0 do
-        local ch = table.remove(queue)
-        if not self.fresh[ch] then
-            learn(self, ch)
+    local wanted, queue, fresh = self.wanted, self.queue, self.fresh
+    if #wanted == 0 and #queue == 0 then return end
+    local left, learned, rest = LEARN_A_TICK, false, {}
+    for _, ch in ipairs(wanted) do
+        if left > 0 then
+            self.adv[ch], learned = glyph_width(self, ch), true
             left = left - 1
+        else
+            rest[ch] = true
+            rest[#rest + 1] = ch
         end
     end
-    if self.asked and left < LEARN_A_TICK then drop_widths(self) end
+    self.wanted = rest
+    while left > 0 and #queue > 0 do
+        local ch = queue[#queue]
+        fresh[ch] = glyph_width(self, ch)
+        queue[#queue] = nil
+        left = left - 1
+        if #queue == 0 then
+            for known, w in pairs(fresh) do self.adv[known] = w end
+            learned = true
+        end
+    end
+    if learned then
+        self.ems, self.n_ems = {}, 0
+        self.epoch = self.epoch + 1
+    end
+end
+
+-- Whether the font's slot still has the face that was measured, as far as a few signs tell; if not, all is measured
+-- again.
+local function check_face(self)
+    if #self.queue > 0 or self.age < self.face_at then return end
+    self.face_at = self.age + (self.age > self.give_up and LATER_EVERY or RETRY_EVERY)
+    if not measure_pair(self) then return end
+    for _, ch in ipairs(FACE_SIGNS) do
+        if math.abs(glyph_width(self, ch) - self.adv[ch]) >= SAME_WIDTH then return measure_face(self) end
+    end
+end
+
+local function measure(self)
+    check_face(self)
+    learn_some(self)
+end
+
+-- The measuring of a tick once it is ready. A raise in it is no reason to give up the game's look: the widths known
+-- serve, and it is tried again a little later.
+local function keep_widths(self)
+    if self.age >= self.measure_at and not pcall(measure, self) then self.measure_at = self.age + RETRY_EVERY end
 end
 
 -- Objects -------------------------------------------------------------------------------------------
@@ -477,106 +531,92 @@ local function valid(self, go)
     return ok and v ~= false
 end
 
--- A GameObject with a GUI on the screen `path`, nil (and nothing made) when the game has no such screen (yet).
-local function make_object(self, path)
-    local res = sdk.create_resource("via.gui.GUIResource", path)
-    if res == nil then return nil end
-    res:add_ref()
-    local holder = res:create_holder("via.gui.GUIResourceHolder")
-    if holder == nil then return nil end
-    holder:add_ref()
-    local object, gui_m = self.m["via.GameObject"], self.m["via.gui.GUI"]
+-- Gives `of` (the host or a donor) a hidden GameObject of the mod's own with a GUI on the screen `path`, all in one
+-- call; false and why, and nothing made, when the game has no such screen (yet). The two are kept for good, as the
+-- elements: what is asked of them after the game has destroyed them is asked of what they were.
+local function make_object(self, path, of)
+    local holder, why = holder_of(self, "via.gui.GUIResource", path)
+    if holder == nil then return false, why end
+    local object = self.m["via.GameObject"]
     local go = object.create:call(nil, Skin.OBJECT_NAME)
     if go == nil then error("no GameObject was made") end
-    go:add_ref()
-    return go, function(hidden)
-        if hidden then object.set_DrawSelf:call(go, false) end
-        local gui = object.createComponent:call(go, sdk.typeof("via.gui.GUI"))
-        if gui == nil then error("no GUI was made") end
-        gui:add_ref()
-        gui_m.set_Asset:call(gui, holder)
-        return gui
-    end
-end
-
--- False when the game has no such screen yet.
-local function open_screen(self)
-    local go, finish = make_object(self, Skin.SCREEN)
-    if go == nil then return false end
-    self.go, self.shown = go, false            -- first of all: whatever fails from here on, it is destroyed
-    self.gui = finish(true)                    -- unseen until the first frame is on it
-    local gui_m = self.m["via.gui.GUI"]
-    gui_m.set_RenderOutputID:call(self.gui, Skin.OUTPUT)
-    gui_m.set_Segment:call(self.gui, Skin.SEGMENT)
-    self.seen = valid(self, go)                -- the game may take it before the next tick
+    of.go = keep(go)                           -- first of all: whatever fails from here on, it is destroyed
+    object.set_DrawSelf:call(go, false)
+    local gui = object.createComponent:call(go, sdk.typeof("via.gui.GUI"))
+    if gui == nil then error("no GUI was made") end
+    self.m["via.gui.GUI"].set_Asset:call(keep(gui), holder)
+    of.gui = gui
+    of.seen = valid(self, go)                  -- the game may take it before the next tick
     return true
 end
 
-local function lose(self, name)
-    self.donors[name].state = "lost" -- its object, if there is one, stays hidden until the screen closes
-    self.lost[#self.lost + 1] = name
+-- False and why when the game has no such screen yet.
+local function open_screen(self)
+    self.shown = false                         -- unseen until the first frame is on it
+    local made, why = make_object(self, Skin.SCREEN, self)
+    if not made then return false, why end
+    local gui_m = self.m["via.gui.GUI"]
+    gui_m.set_RenderOutputID:call(self.gui, Skin.OUTPUT)
+    gui_m.set_Segment:call(self.gui, Skin.SEGMENT)
+    return true
+end
+
+local function lose(self, name, why)
+    self.donors[name].state = "lost" -- its object, if there is one, stays, hidden
+    add_lost(self, name, why)
 end
 
 local function elements_of(array)
     return Safe.items(array:get_elements(), MAX_GUIS)
 end
 
-local function take_look(self, name, donor)
+-- The element on a donor's screen that lends its look, nil when it is not there (yet).
+local function find_look(self, name)
     local spec = Skin.DONORS[name]
     local type_name = "via.gui." .. spec.kind
-    local m = self.m[type_name]
-    for _, o in ipairs(elements_of(self.m["via.gui.GUI"].findObjects:call(donor.gui, sdk.typeof(type_name)))) do
+    local m, gui = self.m[type_name], self.donors[name].gui
+    for _, o in ipairs(elements_of(self.m["via.gui.GUI"].findObjects:call(gui, sdk.typeof(type_name)))) do
         if o and m.get_Name:call(o) == spec.name then
-            local fits = spec.parent == nil
-            if not fits then
-                local parent = m.get_Parent:call(o)
-                local parent_name = parent ~= nil and parent:call("get_Name") or ""
-                fits = parent_name:sub(1, #spec.parent) == spec.parent
-            end
-            if fits then
-                local template = keep(sdk.create_instance(type_name))
-                m.copyProperties:call(o, template)     -- from the receiver into the argument
-                self.templates[name] = template
-                return true
-            end
+            if spec.parent == nil then return o end
+            local parent = m.get_Parent:call(o)
+            local parent_name = parent ~= nil and parent:call("get_Name") or ""
+            if parent_name:sub(1, #spec.parent) == spec.parent then return o end
         end
     end
-    return false
+    return nil
 end
 
--- One try at a donor's look: its screen in a hidden object of the mod's own, then the element on it. True: taken;
--- false: not there yet.
+-- One try at a donor: its screen in a hidden object of the mod's own, then the element on it. True: it is there; false
+-- and why: not yet.
 local function try_donor(self, name, donor)
     local gui_m = self.m["via.gui.GUI"]
     if donor.gui == nil then
-        local go, finish = make_object(self, Skin.DONORS[name].path)
-        if go == nil then
-            donor.at = self.age + RETRY_EVERY
-            return false
-        end
-        donor.go = go
-        donor.gui = finish(true)
-        donor.seen = valid(self, go)
-        return false
+        local made, why = make_object(self, Skin.DONORS[name].path, donor)
+        if made then return false, "its screen is not ready" end
+        donor.at = self.age + RETRY_EVERY
+        return false, why
     end
-    if gui_m.get_Ready:call(donor.gui) ~= true or gui_m.get_View:call(donor.gui) == nil then return false end
-    if take_look(self, name, donor) then return true end
+    if gui_m.get_Ready:call(donor.gui) ~= true or gui_m.get_View:call(donor.gui) == nil then
+        return false, "its screen is not ready"
+    end
+    if find_look(self, name) ~= nil then return true end
     donor.at = self.age + RETRY_EVERY
-    return false
+    return false, "no " .. Skin.DONORS[name].name .. " on its screen"
 end
 
--- Looks after the donors still waited for: one that raises, or was not there for OPEN_LIMIT s, is lost. The objects of
--- the others stay: they hold the pictures. True when none is waited for.
+-- Looks after the donors still waited for: one that raises, or is not there in a try after self.give_up, is lost. The
+-- objects of the others stay: they hold the pictures. True when none is waited for.
 local function poll_donors(self)
     local settled = true
     for name, donor in pairs(self.donors) do
         if donor.state == "waiting" then
-            local ok, done = true, false
-            if self.age >= donor.at then ok, done = pcall(try_donor, self, name, donor) end
-            if not ok or (not done and self.age > OPEN_LIMIT) then
-                lose(self, name)
+            local tried, ok, done, why = self.age >= donor.at, true, false, nil
+            if tried then ok, done, why = pcall(try_donor, self, name, donor) end
+            if not ok or (tried and not done and self.age > self.give_up) then
+                lose(self, name, ok and why or done)
             elseif done then
                 donor.state = "done"
+                not_lost(self, name)
             else
                 settled = false
             end
@@ -588,6 +628,57 @@ end
 local function open_donors(self)
     for name in pairs(Skin.DONORS) do self.donors[name] = { state = "waiting", at = 0 } end
     poll_donors(self)
+end
+
+function Host:has(kind, art)
+    if kind == "Texture" then return self.sheets[art] == true end
+    if kind == "Mask" then
+        return self.sheets[art] == true and self.m["via.gui.Rect"].set_MaskType ~= nil
+            and self.m["via.gui.Texture"].set_MaskType ~= nil
+    end
+    if kind == "Copy" then
+        local donor = self.donors[art]
+        return donor ~= nil and donor.state == "done"
+    end
+    return true
+end
+
+-- What was there is not any more: it is waited for again, as in an opening.
+local function wait_again(self, kind, art)
+    local at = self.age + RETRY_EVERY
+    self.give_up = self.age + OPEN_LIMIT
+    if kind == "Texture" then
+        self.sheets[art], self.sheet_at[art] = nil, at
+    else
+        self.donors[art].state, self.donors[art].at = "waiting", at
+    end
+end
+
+function Host:add(kind, art, parent)
+    if not self:has(kind, art) then return nil end
+    -- what the element is to show, taken anew each time and before anything is on the screen
+    local from
+    if kind == "Texture" or kind == "Copy" then
+        from = Safe.try(kind == "Texture" and sheet_holder or find_look, self, art)
+        if from == nil then return wait_again(self, kind, art) end
+    end
+    if kind == "Copy" then
+        local el = make(self, Skin.DONORS[art].kind, parent)
+        self.donors[art].lent = true               -- its object holds what the element shows from now on
+        el.m.copyProperties:call(from, el.obj)     -- from the receiver into the argument
+        SET.ControlPoint(self, el, 0)
+        SET.Rotation(self, el, 0)
+        SET.Visible(self, el, true)
+        return el
+    end
+    local el = make(self, kind, parent)
+    if kind == "Texture" then
+        write(el, "set_UVSequence", from)
+    elseif kind == "Text" then
+        write(el, "set_FontSlot", 0)               -- the game's main face
+        SET.Tags(self, el, false)                  -- a "<" in a name is a letter
+    end
+    return el
 end
 
 function Host:show(on)
@@ -607,7 +698,7 @@ end
 -- Everything made on the screen is gone or not to be touched any more; the pictures loaded stay loaded.
 local function forget(self)
     self.go, self.gui, self.view, self.ruler, self.shown, self.seen = nil, nil, nil, nil, false, nil
-    self.donors, self.templates = {}, {}
+    self.donors = {}
     self.used, self.elements, self.limit = 0, 0, nil
     self.generation = self.generation + 1
 end
@@ -666,16 +757,24 @@ end
 
 -- Opening -------------------------------------------------------------------------------------------
 
+-- From now on what is not there is tried often for OPEN_LIMIT s, and after that what is lost LATER_TRIES times more.
+local function try_often(self)
+    self.give_up = self.age + OPEN_LIMIT
+    self.later_at, self.tries = self.give_up + LATER_EVERY, LATER_TRIES
+end
+
 -- `wait`: seconds until anything is made. `waited` counts the seconds with a scene since now, `age` the ones since
 -- `wait` was over, also when it is ready.
 local function begin_opening(self, wait)
     local now = self.clock()
     self.state, self.error, self.phase, self.why = "opening", nil, "objects", nil
     self.waited, self.age, self.last, self.timed_out = 0, 0, nil, false
+    self.look_again, self.face_at, self.measure_at = false, 0, 0
+    try_often(self)
     self.sweep_at, self.open_at, self.swept = now + math.min(wait, REOPEN_AFTER), now + wait, false
-    self.lost, self.limit, self.sheet_at = {}, nil, {}
-    for name, holder in pairs(self.sheets) do
-        if holder == false then self.sheets[name] = nil end
+    self.lost, self.reasons, self.limit, self.sheet_at = {}, {}, nil, {}
+    for name, there in pairs(self.sheets) do
+        if not there then self.sheets[name] = nil end
     end
 end
 
@@ -698,8 +797,43 @@ function Host:fail(err)
     self.state, self.error, self.broken = "failed", tostring(err), true
 end
 
+-- Waits anew for what is lost; in self.lost it stays till it is found. A donor gets another object, unless its own is
+-- to be `kept`; one whose look is on the mod's elements keeps it always (they show what it holds).
+local function wait_for_lost(self, kept)
+    local at = self.age + RETRY_EVERY               -- not in the tick that destroys
+    for name, donor in pairs(self.donors) do
+        if donor.state == "lost" then
+            if donor.lent or (kept and donor.gui ~= nil and valid(self, donor.go)) then
+                donor.state, donor.at = "waiting", at
+            else
+                if donor.go ~= nil then remove(self, donor.go) end
+                self.donors[name] = { state = "waiting", at = at }
+            end
+        end
+    end
+    for name, there in pairs(self.sheets) do
+        if not there then self.sheets[name] = nil end
+    end
+end
+
+-- What was lost before a scene change may be there now (a screen of the world is not at the title), and the font may
+-- have another face.
+local function look_again(self)
+    self.look_again, self.face_at = false, self.age
+    try_often(self)
+    wait_for_lost(self, false)
+end
+
+-- What is lost may still come without a scene change: a try at each now and then, over within the next ticks.
+local function try_lost(self)
+    if #self.lost == 0 or self.tries == 0 or self.age <= self.give_up or self.age < self.later_at then return end
+    self.later_at, self.tries = self.age + LATER_EVERY, self.tries - 1
+    wait_for_lost(self, true)
+end
+
 function Host:scene_changed()
     self.reopened = {}
+    self.look_again = true                          -- by the next step that is ready
     if self.state == "failed" and self.timed_out then self:start() end
 end
 
@@ -720,7 +854,8 @@ end
 -- again in the next tick.
 local PHASES = {
     objects = function(self)
-        if not open_screen(self) then return "the game has no " .. Skin.SCREEN end
+        local opened, why = open_screen(self)
+        if not opened then return "the game has no " .. Skin.SCREEN .. " (" .. why .. ")" end
         open_donors(self)
         self.phase = "view"
     end,
@@ -736,13 +871,11 @@ local PHASES = {
             self.ruler = self:add("Text")
             SET.Visible(self, self.ruler, false)
             SET.FontSize(self, self.ruler, RULER_PX)
+            SET.Raster(self, self.ruler, Skin.raster(RULER_PX, self.h))
             SET.Region(self, self.ruler, 1600, RULER_PX * 1.6)
-        else
-            width_of(self, "H") -- another text in between: the same one again may keep the size it was measured with
         end
-        self.pair = width_of(self, "HH")
-        if not (self.pair > 0) then return "the game does not measure texts" end -- the font is not loaded yet
-        self.fresh, self.queue = {}, glyphs_to_learn(self)
+        if not measure_pair(self) then return "the game does not measure texts" end
+        measure_face(self)
         self.phase = "learn"
     end,
     learn = function(self)
@@ -755,7 +888,6 @@ local PHASES = {
                 if donor.state == "waiting" then return "a donor is not there" end
             end
         end
-        drop_widths(self)
         self.phase = "last"
     end,
     -- a tick after the last glyph: the frame drawn in between is measured with the widths learned
@@ -781,7 +913,7 @@ end
 local function gone(self)
     if taken(self, self) then return true end
     for _, donor in pairs(self.donors) do
-        if donor.state ~= "lost" and taken(self, donor) then return true end
+        if (donor.lent or donor.state ~= "lost") and taken(self, donor) then return true end
     end
     return false
 end
@@ -811,20 +943,22 @@ function Host:step()
     end
     if self.state ~= "opening" and self.state ~= "ready" then return self:sweep() end
     if gone(self) then return reopen(self) end
-    local now = self.clock()
-    if self.state == "ready" then
-        self.age = self.age + tick_time(self, now)
-        fit_display(self)
-        poll_donors(self)
-        load_sheets(self)
-        if #self.wanted > 0 then learn_some(self) end
-        return
-    end
     if current_scene() == nil then
         self.last = nil                             -- no scene (a start, a load): this time does not count
         return
     end
+    local now = self.clock()
     local dt = tick_time(self, now)
+    if self.state == "ready" then
+        self.age = self.age + dt
+        fit_display(self)
+        if self.look_again then look_again(self) end
+        try_lost(self)
+        poll_donors(self)
+        load_sheets(self)
+        keep_widths(self)
+        return
+    end
     self.waited = self.waited + dt
     if now < self.sweep_at then return end
     self:sweep()

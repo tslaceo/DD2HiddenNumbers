@@ -176,8 +176,8 @@ test("status and defence names: the game's messages, else the lang texts", funct
     local bare = { names = Names.new({ enemy = function() return "Огр" end }), i18n = i18n }
     i18n.set("ru")
     local g = Journal.enemies(F.snap, bare, 1).card.game
-    eq(table.concat(g.immune, ", "), "Отравление, Сильный яд, Сон, Обморок, Обморожение, Заморозка, Электричество",
-        "fallback names")
+    eq(table.concat(g.immune, ", "), "Отравление, Быстродействующий яд, Сон, Обморок, Обморожение, "
+        .. "Ледяные оковы, Электричество", "fallback names")
     eq(g.defence, "Защита 250 · Маг. защита 180", "fallback labels")
     g = card(F.snap, 1, "en").game
     eq(table.concat(g.immune, ", "), "Blighted, Fulminant Poison, Sleep, Unconscious, Frostbite, Ice-Bound, Shock",
@@ -198,7 +198,7 @@ test("a status name from the game starts with a capital letter", function()
     local _, snap = F.build()
     snap.detail.kinds.c2300.enabled = 8395888 - 1024 -- Oil off too
     eq(table.concat(Journal.enemies(snap, ctx, 1).card.game.immune, ", "),
-        "Ёжик, Быстродействующий яд, Sleep, «обморок», Обморожение, Заморозка, Электричество, Осмоление",
+        "Ёжик, Быстродействующий яд, Sleep, «обморок», Обморожение, Ледяные оковы, Электричество, Осмоление",
         "the game's messages and the lang texts, each with a capital; another first character as it is")
 end)
 

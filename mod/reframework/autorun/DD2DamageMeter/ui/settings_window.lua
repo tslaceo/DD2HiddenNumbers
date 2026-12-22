@@ -151,7 +151,7 @@ end
 
 -- x and w of the window and the display's height (nil when unknown): beside the meter on the side with more room.
 local function place_x(v)
-    local s = v.scale
+    local s = Gfx.scale(v)
     local mx = v.window_x
     local mw = Overlay.WIDTH * s + 2 * METER_PAD
     local gap, w = GAP * s, width_at(s)
@@ -405,7 +405,7 @@ end
 -- window at most what the display allows; the help is as high as the longest help of any row, so that the window
 -- keeps its height whichever row is selected.
 local function measure(state, v)
-    local s = v.scale
+    local s = Gfx.scale(v)
     local m = state.model
     local L = { line = math.max(1, round(s)) }
     L.help_n = help_fit and help_fit.n or HELP_LINES
@@ -478,7 +478,7 @@ function SettingsUI.draw(state, settings)
         name = "DD2DamageMeter settings", missing = missing, actions = actions, vine = N_VINES,
         place = function()
             L = measure(state, settings.values)
-            return L.x, L.y, L.w, L.h, settings.values.scale
+            return L.x, L.y, L.w, L.h, Gfx.scale(settings.values)
         end,
         fill = function(k, frame) fill(k, frame, state, L) end,
     })

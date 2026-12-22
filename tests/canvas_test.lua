@@ -12,10 +12,14 @@ local K = Skin.FONT_K
 local function new_host()
     local host = { made = {}, log = {}, generation = 1, limit = 1500, lacks = {} }
     function host:room() return self.limit - #self.made end
-    function host:has(_, art) return art == nil or not self.lacks[art] end
+    function host:has(kind, art) return not self.lacks[kind] and (art == nil or not self.lacks[art]) end
     function host:full() self.was_full = true end
     function host:add(kind, art, parent)
         assert(self:has(kind, art), "made without its art")
+        if self.fails and self.fails(kind, art) then
+            self.lacks[art] = true    -- as the host: not there any more, till it is found again
+            return nil
+        end
         local el = { kind = kind, art = art, parent = parent, p = { Visible = { true } }, n = #self.made + 1 }
         self.made[el.n] = el
         return el
@@ -29,11 +33,22 @@ local function new_host()
 end
 
 local host, canvas, px
+local epoch = 0                    -- of the widths: a test that changes them raises it, as the host does
+
+-- The n-th picture asked for from now on is not made: its sheet is gone.
+local function fail_at(n)
+    host.fails = function(kind)
+        if kind ~= "Texture" then return false end
+        n = n - 1
+        return n == 0
+    end
+end
 
 local function world(h)
     px = 20
     host = new_host()
-    canvas = Canvas.new({ px = function() return px end, width = function(s) return (utf8.len(s) or #s) * 0.5 end })
+    canvas = Canvas.new({ px = function() return px end, epoch = function() return epoch end,
+        width = function(s) return (utf8.len(s) or #s) * 0.5 end })
     canvas:begin(h or 1440)
 end
 
@@ -142,13 +157,255 @@ test("a text: its font size, its place for the same digits' middle, room around 
     eq(t.p.Color[1], 0x40FFFFFF, "its alpha halved")
     eq(t.p.Region[1] >= 8 * 0.5 * 30 * K + 2 * 30, true, "room for it: " .. t.p.Region[1])
     eq(t.p.Region[2] >= 1.6 * 30 * K, true, "and its height")
-    eq(t.p.Style[1], "number", "style"); eq(t.p.Style[2], 1440, "for this display")
+    eq(t.p.Style[1], "number", "style"); near(t.p.Style[2], 1440 / 1080, 1e-9, "for this display")
     frame(function(dl) dl:text(100, 50, WHITE, "9", 30, "number") end)
     eq(t.p.Style[1], "number", "the same element"); eq(t.p.Message[1], "9", "its new text")
     for _, w in ipairs(host.log) do eq(w[2] ~= "Style", true, "the style is not written again") end
     -- on another display it is
     frame(function(dl) dl:text(100, 50, WHITE, "9", 30, "number") end, 1080)
-    eq(#host.log, 1, "one"); eq(host.log[1][2], "Style", "the style"); eq(t.p.Style[2], 1080, "for the new height")
+    eq(#host.log, 2, "two"); eq(host.log[1][2], "Style", "the style"); eq(t.p.Style[2], 1, "for the new height")
+    eq(host.log[2][2], "Raster", "and the glyphs' size, by that height too")
+end)
+
+test("a text's glyphs are made at twice its size at 1080, as the game's, and near sizes share one", function()
+    world()
+    local px, rest = 0, nil
+    local function draw(dl) dl:text(100, 50, WHITE, "12", px / K, "hud", 1, rest and rest / K) end
+    local function raster(size, h)
+        px = size
+        frame(draw, h)
+        return seen("Text")[1].p.Raster[1]
+    end
+    -- the game's control hints: 18 at 1080, made at 36
+    eq(raster(18, 1080), 36, "1080"); eq(raster(24, 1440), 36, "1440"); eq(raster(36, 2160), 36, "2160")
+    frame(draw, 2160)
+    eq(#host.log, 0, "not written again")
+    eq(raster(37, 2160), 36, "a little larger: the same")
+    for _, w in ipairs(host.log) do eq(w[2] ~= "Raster", true, "not written again for that") end
+    eq(raster(17.5, 1440), raster(18, 1440), "near sizes share one")
+    near(raster(60, 1440), 90, 2, "a large one"); eq(raster(2, 1440), 8, "never below 8")
+    local sizes, n = {}, 0
+    for size = 10, 60, 0.25 do
+        local r = raster(size, 1440)
+        eq(math.type(r), "integer", "a whole number"); near(r, 1.5 * size, 2, "twice the size at 1080")
+        if not sizes[r] then sizes[r], n = true, n + 1 end
+    end
+    eq(n <= 20, true, "few different ones: " .. n)
+    -- a size that is animated keeps the one of the size it comes to rest at
+    rest = 24
+    frame(draw)
+    for _, size in ipairs({ 34, 31, 28, 25, 24 }) do eq(raster(size, 1440), 36, "on the way at " .. size) end
+end)
+
+-- The canvas with a face whose signs differ in width.
+local EM = { ["1"] = 0.4, ["7"] = 0.6, [" "] = 0.25, ["%"] = 0.8, ["/"] = 0.3 }
+local asked = 0                    -- how many widths were
+local function uneven()
+    world()
+    canvas = Canvas.new({ px = function() return px end, epoch = function() return epoch end, width = function(s)
+        asked = asked + 1
+        local w = 0
+        for ch in s:gmatch(utf8.charpattern) do w = w + (EM[ch] or 0.5) end
+        return w
+    end })
+    canvas:begin(1440)
+end
+
+-- Where the signs of a number's text come out: { { sign, left edge, width } } and the width of all, in px, for a face
+-- of the widths EM and the size k. "<SIZE n> </SIZE>" is a space of the size n.
+local function laid_out(message, k)
+    local out, x, at = {}, 0, 1
+    while at <= #message do
+        local n, stop = message:match("^<SIZE (%d+)> </SIZE>()", at)
+        if n then
+            x, at = x + tonumber(n) * EM[" "], stop
+        else
+            local ch = message:match("^" .. utf8.charpattern, at)
+            local w = (EM[ch] or 0.5) * k
+            out[#out + 1] = { ch, x, w }
+            x, at = x + w, at + #ch
+        end
+    end
+    return out, x
+end
+
+local function plain(message)
+    return (message:gsub("<SIZE %d+> </SIZE>", ""))
+end
+
+test("a number is one text: small spaces make each digit as wide as the widest, other signs are as wide as they are",
+    function()
+    uneven()
+    frame(function(dl) dl:number(100, 50, 0x80FFFFFF, "17 1%", 20, "hud", 0.5) end)
+    local t, k = seen("Text"), 20 * K
+    eq(#t, 1, "one element"); t = t[1]
+    -- a 1 lacks 0.2 em of 24 px: 19 of the spaces that are 0.25 px wide
+    eq(t.p.Message[1], "<SIZE 9> </SIZE>1<SIZE 10> </SIZE>7 <SIZE 9> </SIZE>1<SIZE 10> </SIZE>%", "its text")
+    eq(t.p.Tags[1], true, "its tags are read"); eq(t.p.Style[1], "hud", "its style")
+    eq(t.p.Color[1], 0x40FFFFFF, "its alpha"); near(t.p.FontSize[1], k, 1e-9, "its size")
+    at(t, 100, math.floor(50 + 20 * (0.485 - 0.822 * K) + 0.5))
+    local w = canvas:number_width("17 1%", 20)
+    near(w, (3 * 0.6 + 0.25 + 0.8) * k, 1e-9, "its width: three cells, the space and the sign")
+    local _, real = laid_out(t.p.Message[1], k)
+    near(real, w, 0.5 * EM[" "], "as wide as it says")
+    eq(t.p.Region[1] >= w + 2 * 20, true, "room for it, not for its tags: " .. t.p.Region[1])
+    eq(t.p.Region[1] <= w + 2 * 20 + 64, true, "and no more")
+    local dl = canvas.window
+    eq(pcall(dl.number, dl, 1, 2, WHITE, nil), false, "no text"); eq(dl.buf.n, 0, "nothing taken down")
+end)
+
+test("the digits of numbers of one shape stand under each other, whatever they are, at any size", function()
+    uneven()
+    for _, px in ipairs({ 9.3, 12, 14, 20, 31.5 }) do
+        local first, k = nil, px * K
+        for _, s in ipairs({ "94 844 / 288 000 · 1 210 · 50%", "11 111 / 111 111 · 1 111 · 11%",
+            "77 777 / 777 777 · 7 777 · 77%", "17 171 / 717 171 · 7 171 · 17%" }) do
+            frame(function(dl) dl:number(0, 50, WHITE, s, px, "hud") end)
+            local message = seen("Text")[1].p.Message[1]
+            eq(plain(message), s, "its signs")
+            local signs, w = laid_out(message, k)
+            near(w, canvas:number_width(s, px), 0.5 * EM[" "], "the width of " .. s .. " at " .. px)
+            first = first or signs
+            for i, sign in ipairs(signs) do
+                near(sign[2] + sign[3] / 2, first[i][2] + first[i][3] / 2, 2 * EM[" "],
+                    "the middle of sign " .. i .. " of " .. s .. " at " .. px)
+            end
+        end
+    end
+end)
+
+test("a number that changes is one message, and nothing moves", function()
+    uneven()
+    local s = "12 340 / 18 000 · 69%"
+    local function draw(dl) dl:number(100, 50, WHITE, s, 20, "hud") end
+    frame(draw)
+    local made, w = #host.made, canvas:number_width(s, 20)
+    for _, now in ipairs({ "12 347 / 18 000 · 69%", "11 111 / 18 000 · 61%" }) do
+        s = now
+        frame(draw)
+        eq(#host.log, 1, "one property"); eq(host.log[1][2], "Message", "its text")
+        eq(plain(host.log[1][3]), s, "the new one")
+        eq(canvas:number_width(s, 20), w, "as wide as before")
+    end
+    eq(#host.made, made, "none made")
+    frame(draw)
+    eq(#host.log, 0, "nothing for the same number")
+end)
+
+test("the tags of a number are never read in another text, and a \"<\" of its own is a letter", function()
+    uneven()
+    local name = "<COLOR ff0000>Guts"
+    local function names(dl) for i = 1, 3 do dl:text(1, i, WHITE, name, 20, "hud") end end
+    local function numbers(dl) for i = 1, 3 do dl:number(1, i, WHITE, "11", 20, "hud") end end
+    for _, draw in ipairs({ names, numbers, names, function(dl) numbers(dl); names(dl) end, numbers }) do
+        frame(draw)
+        for _, el in ipairs(seen("Text")) do
+            local tags = el.p.Tags ~= nil and el.p.Tags[1]
+            eq(tags, el.p.Message[1] ~= name, "tags of " .. el.p.Message[1])
+        end
+    end
+    -- a number with a "<" of its own is drawn as any text is
+    frame(function(dl) dl:number(1, 2, WHITE, "<1%", 20, "hud") end)
+    local t = seen("Text")
+    eq(#t, 1, "one"); eq(t[1].p.Message[1], "<1%", "as it is"); eq(t[1].p.Tags, nil, "without tags")
+    eq(canvas:number_width("<1%", 20), canvas:text_width("<1%", 20), "its width is that text's")
+end)
+
+test("a number that does not change is made once: no width is asked for it again, nothing is left behind", function()
+    uneven()
+    local texts = {}
+    for i = 1, 30 do texts[i] = ("%d 844 / 288 000 · %d%%"):format(90 + i, i) end
+    local function draw(dl)
+        for i = 1, 30 do
+            dl:number(10, 10 * i, WHITE, texts[i], 18, "hud")
+            dl:number(400, 10 * i, WHITE, texts[i], 14, "hud") -- the same at another size
+            canvas:number_width(texts[i], 18)
+        end
+    end
+    for _ = 1, 3 do frame(draw) end
+    local first = seen("Text")[1].p.Message[1]
+    local before = asked
+    collectgarbage(); collectgarbage("stop")
+    local kb = collectgarbage("count")
+    for _ = 1, 50 do canvas:begin(1440); draw(canvas.window); canvas:publish() end
+    kb = collectgarbage("count") - kb
+    collectgarbage("restart")
+    eq(asked, before, "no width asked"); eq(kb < 1, true, "nothing made: " .. kb .. " KB in 50 frames")
+    frame(draw)
+    eq(#host.log, 0, "nor written"); eq(seen("Text")[1].p.Message[1], first, "the same text")
+end)
+
+test("the numbers kept are not kept for ever: many that change, at many sizes, take no more room", function()
+    uneven()
+    local function many(from)
+        for f = from, from + 40 do
+            frame(function(dl)
+                for i = 1, 200 do dl:number(1, i, WHITE, tostring(f * 1000 + i), 20 + (f % 7) / 10, "hud") end
+            end)
+        end
+    end
+    many(1)
+    collectgarbage(); collectgarbage()
+    local kb = collectgarbage("count")
+    for i = 1, 5 do many(i * 100) end
+    collectgarbage(); collectgarbage()
+    eq(collectgarbage("count") - kb < 400, true, "KB more: " .. collectgarbage("count") - kb)
+end)
+
+test("another face: the small spaces are made anew by its widths", function()
+    uneven()
+    local function draw(dl) dl:number(100, 50, WHITE, "11", 20, "hud") end
+    frame(draw)
+    local before = seen("Text")[1].p.Message[1]
+    local one, space = EM["1"], EM[" "]
+    EM["1"], epoch = 0.5, epoch + 1
+    frame(draw)
+    local after = seen("Text")[1].p.Message[1]
+    eq(after ~= before, true, "a wider 1 lacks less")
+    near(select(2, laid_out(after, 20 * K)), 1.2 * 20 * K, 0.13, "as wide")
+    EM[" "], epoch = 0.5, epoch + 1
+    frame(draw)
+    eq(seen("Text")[1].p.Message[1] ~= after, true, "a wider space: fewer of them")
+    near(select(2, laid_out(seen("Text")[1].p.Message[1], 20 * K)), 1.2 * 20 * K, 0.25, "as wide")
+    -- as long as no width is known all of them are the same guess
+    EM[" "], epoch = 0, epoch + 1
+    frame(draw)
+    eq(seen("Text")[1].p.Message[1], "11", "a face whose space has no width: the plain digits")
+    EM["1"], EM[" "] = one, space
+end)
+
+test("a text's shade is as large as the text: the style's sizes belong to its font size, the display's to the rest",
+    function()
+    world()
+    local px, rest, style = 0, nil, "hud"
+    local function draw(dl) dl:text(100, 50, WHITE, "12", px / K, style, 1, rest and rest / K) end
+    local function shade(size, h, s)
+        px, style = size, s or "hud"
+        frame(draw, h)
+        return seen("Text")[1].p.Style
+    end
+    for _, c in ipairs({ { 18, 1080, 1 }, { 24, 1440, 24 / 18 }, { 9, 1080, 0.5 }, { 14.4, 1440, 0.8 } }) do
+        local p = shade(c[1], c[2])
+        eq(p[1], "hud", "style"); near(p[2], c[3], 1e-9, "the hint's shade at " .. c[1] .. " px")
+    end
+    frame(draw, 1440)
+    eq(#host.log, 0, "not written again")
+    near(shade(26, 1080, "plate")[2], 1, 1e-9, "the popup's at its own size")
+    near(shade(13, 1080, "plate")[2], 0.5, 1e-9, "and at half of it")
+    -- the damage numbers' rim is the same at every size
+    near(shade(40, 1440, "number")[2], 1440 / 1080, 1e-9, "by the display alone")
+    near(shade(20, 1440, "number")[2], 1440 / 1080, 1e-9, "whatever the size")
+    for _, w in ipairs(host.log) do eq(w[2] ~= "Style", true, "not written again for it") end
+    -- a size that is animated has the shade of the size it comes to rest at
+    rest = 24
+    shade(34, 1440)
+    for _, size in ipairs({ 31, 28, 25, 24 }) do
+        near(shade(size, 1440)[2], 24 / 18, 1e-9, "on the way at " .. size)
+        for _, w in ipairs(host.log) do eq(w[2] ~= "Style", true, "not written again on the way") end
+    end
+    -- a number's is the same
+    frame(function(dl) dl:number(1, 2, WHITE, "7", 9 / K, "hud") end, 1080)
+    near(seen("Text")[1].p.Style[2], 0.5, 1e-9, "a number's")
 end)
 
 test("add_text draws in the menu's style at the current size, and each style has its own elements", function()
@@ -284,13 +541,13 @@ test("at most sixty elements a call: a big frame is completed by the next ones",
     -- pieces of many parts are made whole or not at all
     world()
     local function bars(dl)
-        for i = 1, 6 do dl:gauge(0, i * 20, 100, 5, 1, RED, 1) end
+        for i = 1, 12 do dl:gauge(0, i * 20, 100, 5, 1, RED, 1) end
     end
     frame(bars)
     eq(#host.made <= 60, true, "made: " .. #host.made)
     local first = #host.made
     canvas:apply(host)
-    eq(#seen("Panel"), 6, "six bars after two calls"); eq(#host.made > first, true, "completed")
+    eq(#seen("Panel"), 12, "twelve bars after two calls"); eq(#host.made > first, true, "completed")
 end)
 
 test("a full host takes no more, and the frame counts as shown", function()
@@ -508,118 +765,222 @@ test("signs: true and a picture for a name the skin has, false for one it has no
     eq(answers[1], false, "a game without that sheet: the caller writes the word")
 end)
 
--- A gauge's parts by what they are.
+local WEAK, RESIST = 0xFF8ADB9F, 0xFF7C86E8
+local ELEMENTS = { { "Fire", 0, 22, 0xFF288CFF }, { "Ice", 0, 23, 0xFFFFC878 }, { "Thunder", 0, 24, 0xFF46DCFF },
+    { "Light", 1, 3, 0xFFB4F0FF } }
+
+-- The two on a coloured corner's panel: the mask and the copy of the sign.
+local function corner_parts(panel)
+    local p = parts(panel)
+    eq(#p, 2, "a mask and a copy")
+    if p[1].kind == "Rect" then return p[1], p[2] end
+    return p[2], p[1]
+end
+
+test("an element's sign has two colours: the caller's, and over it in the corner the element's own", function()
+    world()
+    for _, ink in ipairs({ WEAK, RESIST }) do
+        for h, size in pairs({ [1080] = 38, [1440] = 50 }) do    -- a boss's sign: 37.5 on a display 1080 px high
+            frame(function(dl)
+                for i, e in ipairs(ELEMENTS) do dl:icon(e[1], 100 * i, 7, 37.5 * h / 1080, ink) end
+            end, h)
+            local signs, corners = seen("Texture"), seen("Panel")
+            eq(#signs, 4, "four signs"); eq(#corners, 4, "four corners")
+            for i, e in ipairs(ELEMENTS) do
+                local sign, corner = signs[i], corners[i]
+                eq(sign.p.Color[1], ink, e[1] .. ": the sword says what it means"); at(sign, 100 * i, 7, size, size)
+                eq(corner.p.Priority[1] > sign.p.Priority[1], true, "over it")
+                eq(i == 4 or corner.p.Priority[1] < signs[i + 1].p.Priority[1], true, "under the next one")
+                at(corner, 100 * i, 7)
+                local mask, copy = corner_parts(corner)
+                eq(mask.p.MaskType[1], 2, "the mask"); at(mask, 0, 0, 0.45 * size, 0.5 * size, "the corner")
+                eq(copy.art, "status", "a copy"); eq(copy.p.MaskType[1], 0, "cut by it"); at(copy, 0, 0, size, size)
+                eq(copy.p.Pattern[1], e[2], e[1] .. ": of the same picture"); eq(copy.p.Pattern[2], e[3], "pattern")
+                eq(copy.p.Color[1], e[4], e[1] .. ": in its own colour")
+                eq(mask.p.Priority[1] > copy.p.Priority[1], true, "the mask before what it cuts")
+            end
+        end
+    end
+    local function row(dl) for i, e in ipairs(ELEMENTS) do dl:icon(e[1], 100 * i, 7, 50, RESIST) end end
+    frame(row, 1440)
+    frame(row)
+    eq(#host.log, 0, "nothing is written again")
+    frame(function(dl) dl:icon("Fire", 0, 0, 50, 0x80FFFFFF & WEAK, 0.5) end)
+    eq(seen("Texture")[1].p.Color[1] >> 24, 0x40, "faded")
+    local _, copy = corner_parts(seen("Panel")[1])
+    eq(copy.p.Color[1], 0x40288CFF, "and its corner as much")
+    frame(function(dl) eq(dl:icon("Fire", 0, 0, 50, 0), true, "asked only") end)
+    eq(#seen(), 0, "nothing is drawn")
+end)
+
+test("a sign that is no element's has one colour, also where an element's was", function()
+    world()
+    local name = "Fire"
+    local function draw(dl) dl:icon(name, 5, 6, 40, WEAK) end
+    frame(draw)
+    eq(#host.made, 4, "an element's sign: its picture, a panel, a mask and a copy")
+    name = "Faint"
+    frame(draw)
+    eq(#seen("Texture"), 1, "a status"); eq(seen("Texture")[1].p.Pattern[2], 4, "its picture")
+    eq(#seen("Panel"), 0, "no coloured corner")
+    name = "Ice"
+    frame(draw)
+    local _, copy = corner_parts(seen("Panel")[1])
+    eq(copy.p.Pattern[2], 23, "another element: its picture"); eq(copy.p.Color[1], 0xFFFFC878, "its colour")
+    eq(#host.made, 4, "all of them were there")
+    frame(function() end)
+    eq(#seen(), 0, "hidden together")
+end)
+
+test("a sign whose corner cannot be made has one colour, and the row goes on", function()
+    local function row(dl)
+        for i, name in ipairs({ "Fire", "Faint", "Ice" }) do eq(dl:icon(name, 50 * i, 6, 40, WEAK), true, name) end
+        dl:text(1, 2, WHITE, "after", 20, "hud")
+    end
+    world()
+    host.lacks.Mask = true
+    eq(frame(row), true, "a game without masks: whole all the same")
+    eq(#seen("Texture"), 3, "the signs"); eq(#seen("Panel"), 0, "no corners"); eq(#seen("Text"), 1, "what is after")
+
+    world()
+    host.limit = 6
+    frame(row)
+    eq(#seen("Texture"), 3, "no room for the second corner: the signs"); eq(host.was_full, true, "it is told")
+
+    -- the sheet goes between the sign and the copy for its corner, and comes back
+    world()
+    fail_at(2)
+    frame(row)
+    eq(seen("Texture")[1].p.Color[1], WEAK, "the first sign")
+    for _, panel in ipairs(seen("Panel")) do eq(#parts(panel), 0, "no mask without what it cuts") end
+    host.fails, host.lacks = nil, {}
+    frame(row)
+    eq(#seen("Texture"), 3, "the signs"); eq(#seen("Panel"), 2, "the elements' corners")
+    for i, color in ipairs({ 0xFF288CFF, 0xFFFFC878 }) do
+        local mask, copy = corner_parts(seen("Panel")[i])
+        eq(copy.p.Color[1], color, "in its colour"); at(mask, 0, 0, 18, 20, "the corner")
+        at(copy, 0, 0, 40, 40)
+    end
+end)
+
+-- A gauge's parts by what they are: marks = the marks at its ends, from the left.
 local function gauge_parts(p)
-    local g = {}
+    local g = { marks = {} }
     for _, el in ipairs(parts(p)) do
         if el.kind == "Copy" then
             g[el.art] = el
-        elseif el.kind == "Panel" then
-            g.grey = el
         elseif el.kind == "Rect" then
-            g.tint = el
+            g.line = el
+        elseif el.p.Pattern[2] == 30 then
+            g.marks[#g.marks + 1] = el
         else
-            g[el.p.Pattern[2] == 30 and "tick" or "light"] = el
+            g.light = el
         end
     end
-    for _, el in ipairs(parts(g.grey)) do g[el.kind == "Rect" and "mask" or "lights"] = el end
-    for _, el in ipairs(parts(g.lights)) do
-        if el.kind == "Rect" then g.core = el elseif g.sparks then g.sparks2 = el else g.sparks = el end
-    end
+    table.sort(g.marks, function(a, b) return a.p.Position[1] < b.p.Position[1] end)
     return g
 end
 
-test("the bar is the boss's bar in another colour: every part by the unit", function()
+local H = 2 * Skin.GAUGE.HEIGHT -- a bar whose unit is 2 px
+
+test("the bar is the one by a pawn's name in another colour: every part by the unit", function()
     world()
-    frame(function(dl) dl:gauge(100, 50, 400, 11, 0.5, 0xFF4080FF, 1) end) -- u = 2; r 255, g 128, b 64
+    frame(function(dl) dl:gauge(100, 50, 400, H, 0.5, 0xFF4080FF, 1) end) -- r 255, g 128, b 64
     local p = seen("Panel")[1]
-    at(p, 100, 53)                                     -- the middle of a plain bar 11 px high: 55.5, of 6 px: 53 + 3
+    at(p, 100, math.floor(50 + H / 2 - 8 + 0.5))       -- the middle of a plain bar H px high
     local g = gauge_parts(p)
-    at(g.base, -4, -4, 408, 14, "base"); eq(g.base.p.Color[1], 0xCC2C2C2C, "base")
-    eq(g.base.p.Priority[1], 0, "lowest")
-    at(g.tick, 398, -3, 4, 12, "tick"); eq(g.tick.p.Priority[1], 1, "over the base")
-    at(g.glow, -6, 3 - 24, 212, 48, "glow"); eq(g.glow.p.Priority[1], 20, "glow")
-    eq(g.glow.p.Color[1], 0xE63A73E6, "the largest channel at 0.9")
-    eq(g.grey.p.Saturation[1], 0.0, "grey"); eq(math.type(g.grey.p.Saturation[1]), "float", "a float")
-    eq(g.grey.p.Priority[1], 50, "grey")
-    at(g.mask, 0, 0, 200, 6, "mask"); eq(g.mask.p.MaskType[1], 2, "the mask"); eq(g.lights.p.Priority[1], 40, "lights")
-    at(g.sparks, -620, -107, 2400, 400, "sparks"); eq(g.sparks.p.MaskType[1], 0, "the mask cuts them by the panel")
-    at(g.core, 0, 2, 200, 2, "core"); eq(g.core.p.BlendType[1], 1, "adds"); eq(g.core.p.Color[1], 0x59FFFFFF, "core")
-    at(g.tint, 0, 0, 200, 6, "tint"); eq(g.tint.p.Color[1], 0x804080FF, "tint"); eq(g.tint.p.Priority[1], 60, "tint")
-    at(g.light, 110, 0, 90, 6, "light at the end of the fill"); eq(g.light.p.Priority[1], 100, "on top")
-    for _, name in ipairs({ "base", "tick", "glow", "tint", "light" }) do eq(g[name].p.MaskType[1], 1, name) end
-    eq(g.sparks2, nil, "one row of sparks is enough")
+    at(g.base, 0, 0, 400, 16, "base"); eq(g.base.p.Color[1], 0xE61B1B1B, "dark")
+    at(g.glow, 0, -16, 200, 48, "the colour, to the end of the fill")
+    eq(g.glow.p.Color[1], 0x4D3A73E6, "the largest channel at 0.9, as see-through as the game's")
+    at(g.line, 0, 6, 400, 4, "the white line, all along the bar"); eq(g.line.p.Color[1], 0x40FFFFFF, "faint")
+    eq(#g.marks, 2, "a mark at each end")
+    at(g.marks[1], 0, 0, 4, 16, "left"); at(g.marks[2], 396, 0, 4, 16, "right")
+    eq(g.marks[1].p.Color[1], 0xCCFFFFFF, "white"); eq(g.marks[2].p.Color[1], 0xCCFFFFFF, "both")
+    at(g.light, 164, 4, 36, 8, "the light at the end of the fill"); eq(g.light.p.Pattern[2], 28, "its picture")
+    eq(g.light.p.Color[1], 0x4D5AB3FF, "in the bar's colour, paler")
+    local last = -1
+    for i, el in ipairs({ g.base, g.glow, g.line, g.light, g.marks[1], g.marks[2] }) do
+        eq(el.p.Priority[1] > last, true, "one over the other: " .. i)
+        last = el.p.Priority[1]
+        eq(el.p.MaskType[1], 1, "cut by nothing: " .. i)
+    end
+    eq(#parts(p), 6, "and nothing else: no sparks, no white core")
     near(p.p.Fade[1], 1, 1e-9, "seen")
+end)
+
+test("a pawn's own colour gives the pawn's own bar", function()
+    world()
+    frame(function(dl) dl:gauge(0, 50, 400, H, 0.5, 0xFF30E7A2, 1) end)
+    local g = gauge_parts(seen("Panel")[1])
+    local function close(color, r, gr, b, what)
+        near(color & 0xFF, r, 8, what .. " r"); near((color >> 8) & 0xFF, gr, 8, what .. " g")
+        near((color >> 16) & 0xFF, b, 8, what .. " b"); eq(color >> 24, 0x4D, what .. " alpha")
+    end
+    close(g.glow.p.Color[1], 0xA2, 0xE7, 0x30, "the colour")
+    close(g.light.p.Color[1], 0xF7, 0xFF, 0x4D, "the light")
 end)
 
 test("a bar's share: nothing filled leaves the base, a little is never less than four units, more is all", function()
     world()
     local share, w = 0, 400
-    local function draw(dl) dl:gauge(100, 50, w, 11, share, RED, 1) end
+    local function draw(dl) dl:gauge(100, 50, w, H, share, RED, 1) end
     frame(draw)
     local g = gauge_parts(seen("Panel")[1])
-    for _, name in ipairs({ "glow", "grey", "tint", "light" }) do eq(g[name].p.Visible[1], false, name .. " hidden") end
-    eq(g.base.p.Visible[1], true, "the base stays")
+    eq(g.glow.p.Visible[1], false, "no colour"); eq(g.light.p.Visible[1], false, "no light")
+    for _, el in ipairs({ g.base, g.line, g.marks[1], g.marks[2] }) do eq(el.p.Visible[1], true, "the rest stays") end
     share = 0.001
     frame(draw)
-    eq(g.mask.p.Size[1], 8, "four units"); eq(g.light.p.Size[1], 8, "its light no longer")
-    eq(g.tint.p.Visible[1], true, "seen")
+    eq(g.glow.p.Size[1], 8, "four units"); eq(g.light.p.Size[1], 8, "its light no longer")
+    eq(g.glow.p.Visible[1], true, "seen")
     share = 7
     frame(draw)
-    eq(g.mask.p.Size[1], 400, "no more than the bar")
+    eq(g.glow.p.Size[1], 400, "no more than the bar")
     share = 0 / 0
     frame(draw)
-    eq(g.grey.p.Visible[1], false, "no number: nothing filled")
+    eq(g.glow.p.Visible[1], false, "no number: nothing filled")
     share, w = 1, 5
     frame(draw)
-    eq(g.mask.p.Size[1], 5, "a bar shorter than four units")
-    share, w = 1, 2000
-    frame(draw)
-    g = gauge_parts(seen("Panel")[1])
-    at(g.sparks2, 890 * 2, -107, 2400, 400, "a long bar has sparks to its end")
-    w = 100
-    frame(draw)
-    eq(g.sparks2.p.Visible[1], false, "a short one again has not")
+    eq(g.glow.p.Size[1], 5, "a bar shorter than four units"); at(g.marks[2], 1, 0, 4, 16, "its right mark")
 end)
 
 test("a thin bar keeps the smallest unit, and its alpha fades all of it", function()
     world()
     frame(function(dl) dl:gauge(0, 100, 50, 3, 1, 0x80FFFFFF, 0.5) end)
     local p = seen("Panel")[1]
-    near(gauge_parts(p).mask.p.Size[2], 3 * 0.8, 1e-9, "0.8 px a unit")
+    near(gauge_parts(p).base.p.Size[2], 8 * 0.8, 1e-9, "0.8 px a unit")
     near(p.p.Fade[1], 0.25, 0.01, "the colour's alpha and the piece's")
     frame(function(dl) dl:gauge(0, 100, 50, 3, 1, WHITE, 0) end)
     eq(#seen(), 0, "clear: none")
 end)
 
-test("a darker bar of the same colour: its fill and its glow by its brightness, full when none is given", function()
+test("a darker bar of the same colour: its colour and its light by its brightness, full when none is given", function()
     world()
     local bright
-    local function draw(dl) dl:gauge(100, 50, 400, 11, 0.5, 0xFF4080FF, 1, bright) end
+    local function draw(dl) dl:gauge(100, 50, 400, H, 0.5, 0xFF4080FF, 1, bright) end
     frame(draw)
     local g = gauge_parts(seen("Panel")[1])
-    eq(g.tint.p.Color[1], 0x804080FF, "as bright as it goes"); eq(g.glow.p.Color[1], 0xE63A73E6, "the glow")
+    eq(g.glow.p.Color[1], 0x4D3A73E6, "as bright as it goes"); eq(g.light.p.Color[1], 0x4D5AB3FF, "the light")
     bright = 0.7
     frame(draw)
-    eq(g.tint.p.Color[1], 0x802D5AB3, "0.7 of it"); eq(g.glow.p.Color[1], 0xE62851A1, "the glow too")
+    eq(g.glow.p.Color[1], 0x4D2851A1, "0.7 of it"); eq(g.light.p.Color[1], 0x4D3F7DFA, "the light too")
     frame(draw)
     eq(#host.log, 0, "written once")
     bright = 1
     frame(draw)
-    eq(g.tint.p.Color[1], 0x804080FF, "back"); eq(g.glow.p.Color[1], 0xE63A73E6, "the glow")
+    eq(g.glow.p.Color[1], 0x4D3A73E6, "back")
 end)
 
 test("a bar made without its frames gets them when they come", function()
     world()
     host.lacks.base, host.lacks.glow = true, true
-    local function draw(dl) dl:gauge(100, 50, 400, 11, 0.5, RED, 1) end
+    local function draw(dl) dl:gauge(100, 50, 400, H, 0.5, RED, 1) end
     frame(draw)
     local p = seen("Panel")[1]
     eq(gauge_parts(p).base, nil, "no base")
     host.lacks = {}
     frame(draw)
     local g = gauge_parts(p)
-    at(g.base, -4, -4, 408, 14, "base"); at(g.glow, -6, -21, 212, 48, "glow")
+    at(g.base, 0, 0, 400, 16, "base"); at(g.glow, 0, -16, 200, 48, "glow")
     frame(draw)
     eq(#host.log, 0, "and then nothing more")
 end)
@@ -627,18 +988,17 @@ end)
 test("a bar made before its pictures gets them when they come", function()
     world()
     host.lacks.hud = true
-    local function draw(dl) dl:gauge(100, 50, 2000, 11, 0.5, RED, 1) end
+    local function draw(dl) dl:gauge(100, 50, 2000, H, 0.5, RED, 1) end
     frame(draw)
     local p = seen("Panel")[1]
-    eq(gauge_parts(p).tick, nil, "no end mark"); eq(gauge_parts(p).sparks, nil, "no sparks")
+    eq(#gauge_parts(p).marks, 0, "no marks"); eq(gauge_parts(p).light, nil, "no light")
     frame(draw)
     eq(#host.log, 0, "nothing is written while they are missing")
     host.lacks = {}
     frame(draw)
     local g = gauge_parts(p)
-    at(g.tick, 1998, -3, 4, 12, "tick"); at(g.sparks, -620, -107, 2400, 400, "sparks")
-    at(g.sparks2, 890 * 2, -107, 2400, 400, "the second sparks"); at(g.light, 910, 0, 90, 6, "light")
-    eq(g.tick.p.Priority[1], 1, "over the base"); eq(g.light.p.Priority[1], 100, "on top")
+    at(g.marks[1], 0, 0, 4, 16, "left"); at(g.marks[2], 1996, 0, 4, 16, "right"); at(g.light, 964, 4, 36, 8, "light")
+    eq(g.light.p.Priority[1] > g.line.p.Priority[1], true, "over the line")
     frame(draw)
     eq(#host.log, 0, "and then nothing more")
     -- a full host gives a late part no more room than any other
@@ -648,6 +1008,36 @@ test("a bar made before its pictures gets them when they come", function()
     host.lacks, host.limit = {}, #host.made
     frame(draw)
     eq(#host.made, host.limit, "none made")
+end)
+
+test("pictures whose sheet is gone in the middle of it are left out, and come when it is there again", function()
+    local function draw(dl, back)
+        back:back(100, 200, 1000, 800, 1)
+        dl:crest(3, 5, 5, 40, 1)
+        dl:gauge(100, 50, 400, 11, 0.5, RED, 1)
+        dl:text(1, 2, WHITE, "a", 20, "hud")
+    end
+    world()
+    frame(draw)
+    local all = #host.made
+    for n = 1, 13 do              -- nine pieces of the backing, the crest, the three of the bar
+        world()
+        fail_at(n)
+        eq(frame(draw), true, n .. ": shown as far as it goes")
+        eq(#seen("Text"), 1, n .. ": the rest is there")
+        host.lacks = {}
+        frame(draw)
+        eq(#host.made, all, n .. ": all made, none twice")
+        local soft = parts(seen("Panel")[1])
+        eq(#soft, 9, n .. ": the backing is whole")
+        table.sort(soft, function(a, b) return a.p.Pattern[2] < b.p.Pattern[2] end)
+        for i, el in ipairs(soft) do
+            eq(el.p.Pattern[2], i - 1, n .. ": each pattern once"); eq(el.p.Color[1], 0xA611110F, n .. ": its tint")
+            eq(el.p.Size ~= nil and el.p.Position ~= nil, true, n .. ": its place")
+        end
+        frame(draw)
+        eq(#host.log, 0, n .. ": and then nothing more")
+    end
 end)
 
 test("a text's width is that of the font size it is drawn at", function()

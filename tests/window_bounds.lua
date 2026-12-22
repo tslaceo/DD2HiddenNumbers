@@ -6,7 +6,7 @@
 --   Bounds.cuts(Kit) -> list, stop   notes every text the kit cuts to fit until stop() is called: { text, shown, miss }
 --                                   (miss: by how many pixels the whole one was too wide)
 --   Bounds.box(call) -> x0, y0, x1, y1   what a call of stubs/native.lua covers (a text: its glyphs with descenders; a
---                                   bar: with its frame, without its glow)
+--                                   bar: its dark base, without its glow)
 --   Bounds.leather(rec) -> call     the window's leather; raises unless there is exactly one, on the back list
 --   Bounds.problems(rec, display_h[, buttons]) -> { string }   what is outside of the leather or over a vine: the calls
 --                                   of the window list and the buttons ({ id, x, y, w, h }: the light of the mouse is
@@ -54,8 +54,8 @@ function Bounds.box(c, width)
         local middle, size = c.y + c.px * 0.485, c.px * FONT_K
         return c.x, middle - 0.47 * size, c.x + (width or Bounds.width)(c.text, c.px), middle + 0.55 * size
     elseif c.fn == "gauge" then
-        local u, middle = math.max(0.8, c.h / 5.5), c.y + c.h / 2
-        return c.x - 2 * u, middle - 3.5 * u, c.x + c.w + 2 * u, middle + 3.5 * u
+        local u, middle = math.max(0.8, c.h / 6.1875), c.y + c.h / 2
+        return c.x, middle - 4 * u, c.x + c.w, middle + 4 * u
     elseif c.fn == "crest" or c.fn == "icon" then
         return c.x, c.y, c.x + c.size, c.y + c.size
     elseif c.fn == "rule" then

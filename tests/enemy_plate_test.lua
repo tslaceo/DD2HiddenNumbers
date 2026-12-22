@@ -206,7 +206,7 @@ test("an all-×1 row (Нёккен): every cell 1,0 plain, none underlined, no p
     eq(row_text(rows[2]), "Нёккен | 1,0 1,0 1,0 1,0 1,0 1,0 1,0 1,0", "every column ×1,0")
     eq(colors_of(rows[2]), "pppppppp", "plain"); eq(best_of(rows[2]), "", "none underlined")
     local lines = EnemyPlate.lines(plate)
-    eq(text_of(lines[1]), "Нёккен: не действует Обморожение, Заморозка, Ослепление ?", "its immunities below")
+    eq(text_of(lines[1]), "Нёккен: не действует Обморожение, Ледяные оковы, Ослепление ?", "its immunities below")
     eq(text_of(lines[2]), "ты: Режущий ×1,0", "you: its number")
 end)
 
@@ -888,15 +888,15 @@ end)
 
 test("wrap: a list's comma stays at the end of the line broken, no line wider than the room", function()
     local plate = no_table({ "Poison", "Sleep", "Freeze" })
-    -- "Гигант: не действует Отравление, Сон" is 252 px; with its "," 259, with ", Заморозка" 329
+    -- "Гигант: не действует Отравление, Сон" is 252 px; with its "," 259, with ", Ледяные оковы" 357
     local lines = EnemyPlate.wrap(plate, 260, 14, measure)
-    eq(shapes(lines), "Гигант: не действует Отравление, Сон,|Заморозка (indented)", "the comma kept")
+    eq(shapes(lines), "Гигант: не действует Отравление, Сон,|Ледяные оковы (indented)", "the comma kept")
     eq(#lines[1], 1, "one segment: the list and its comma in one colour")
     eq(lines[1][1][2], "immune", "the list grey, its comma too")
     eq(lines[2][1][2], "immune", "the piece moved down grey too")
     -- the comma goes when it would make the line wider than the room: no line is ever wider
     lines = EnemyPlate.wrap(plate, 252, 14, measure)
-    eq(shapes(lines), "Гигант: не действует Отравление, Сон|Заморозка (indented)", "252 px: the comma would be 259")
+    eq(shapes(lines), "Гигант: не действует Отравление, Сон|Ледяные оковы (indented)", "252 px: the comma would be 259")
     plate = no_table(every_status(), BLUNT_FIRE)
     for w = 60, 400, 7 do
         for i, line in ipairs(EnemyPlate.wrap(plate, w, 14, measure)) do
@@ -1110,12 +1110,13 @@ test("never off screen without a boss: 1280 × 720 at size 3, a crowd with long 
     local plate = crowd_plate()
     plate.rows[2].immune = every_status()
     draw(plate, s, nil, 1)
-    local back = backing()
-    eq(back.x0 >= 8, true, "the left edge past the margin"); eq(back.x1 <= 1280 - 8, true, "the right edge before it")
+    local back, f = backing(), 720 / 1080 -- the sizes follow the display
+    eq(back.x0 >= 8 * f, true, "the left edge past the margin")
+    eq(back.x1 <= 1280 - 8 * f, true, "the right edge before it")
     near((back.x0 + back.x1) / 2, 640, 1, "centred")
     eq(#line_tops() > 5 + 3, true, "the immunity line wrapped")
     for _, c in ipairs(texts()) do
-        eq(c.x + width(c.text, c.px) <= back.x1 - 10 + 0.5, true, "a text inside the plate: " .. c.text)
+        eq(c.x + width(c.text, c.px) <= back.x1 - 10 * f + 1, true, "a text inside the plate: " .. c.text)
     end
     ui.display = { x = 1920, y = 1080 }
 end)

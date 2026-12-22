@@ -155,6 +155,44 @@ test("text widths are the game font's, at the size pushed last", function()
     frame(function() eq(Gfx.px(), 16, "forgotten by the next frame") end)
 end)
 
+test("a number is as wide in the game as asked, with the face of the title and then with the world's", function()
+    world()
+    local function face(one, four, space) E.widths["1"], E.widths["4"], E.widths[" "] = one, four, space end
+    face(0.61, 0.61, 0.31)
+    ready()
+    local epoch, asked = nil, {}
+    -- as the ui files: a width is kept until the epoch grows
+    local function width(s)
+        if epoch ~= Gfx.epoch() then epoch, asked = Gfx.epoch(), {} end
+        asked[s] = asked[s] or Gfx.number_width(s, 20)
+        return asked[s]
+    end
+    local function draw()
+        for i, s in ipairs({ "11 414 / 11 111", "44 444 / 40 404" }) do
+            imgui.get_window_draw_list():number(500 - width(s), 30 * i, WHITE, s, 20, "hud")
+        end
+    end
+    local display_size = sdk.find_type_definition("via.gui.Text"):get_method("get_DisplaySize()")
+    local function check(what)
+        local widths = {}
+        for _, o in ipairs(screen().gui.view.children) do
+            if o.class == "Text" and o.props.Visible ~= false then
+                o.measured = nil        -- as wide as it is drawn now, in the face of this moment
+                widths[#widths + 1] = display_size:call(o).w
+                near(o.props.Position.x + widths[#widths], 500, 0.7, what .. ": the right edge")
+            end
+        end
+        eq(#widths, 2, what .. ": two texts"); near(widths[1], widths[2], 0.33, what .. ": of one width")
+    end
+    frames(3, draw)
+    check("the title's")
+    face(0.504, 0.497, 0.328)
+    Gfx.scene_changed()
+    frames(60, draw)
+    eq(Gfx.state(), "ready", "it went on")
+    check("the world's")
+end)
+
 test("when no frame comes for thirty ticks everything is hidden, and the next frame brings it back", function()
     world()
     ready()
@@ -195,10 +233,12 @@ end)
 test("a write that raises fails the host once: all is destroyed and imgui draws the next frame", function()
     world()
     ready()
-    E.widths = setmetatable({}, { __index = function() error("no width") end })
+    local method = sdk.find_type_definition("via.gui.Text"):get_method("set_Message")
+    local call = method.call
+    rawset(method, "call", function() error("no message") end)
     frame(function() imgui.get_window_draw_list():text(1, 2, WHITE, "漢", 20, "hud") end)
     local state, err = Gfx.state()
-    eq(state, "failed", "failed"); eq(tostring(err):find("no width", 1, true) ~= nil, true, tostring(err))
+    eq(state, "failed", "failed"); eq(tostring(err):find("no message", 1, true) ~= nil, true, tostring(err))
     eq(#E.live(), 0, "nothing left")
     local objects = #E.objects
     local epoch = Gfx.epoch()
@@ -212,7 +252,7 @@ test("a write that raises fails the host once: all is destroyed and imgui draws 
     frames(50)
     eq(#E.objects, objects, "never tried again by itself")
     eq(select(2, Gfx.state()), err, "the first error is kept")
-    E.widths = {}
+    rawset(method, "call", call)
     settings.values.renderer = "imgui"
     frame()
     settings.values.renderer = "native"
@@ -354,6 +394,47 @@ test("another display size grows the epoch", function()
     eq(screen().gui.view.props.ScreenSize.h, 1080, "the screen follows")
 end)
 
+local DISPLAYS = { { 1280, 720, 2 / 3 }, { 1280, 800, 2 / 3 }, { 1600, 900, 5 / 6 }, { 1920, 1080, 1 },
+    { 1920, 1200, 1 }, { 2560, 1440, 4 / 3 }, { 3440, 1440, 4 / 3 }, { 3840, 2160, 2 }, { 5120, 1440, 4 / 3 } }
+
+test("the sizes follow the display, by its width or its height, whichever leaves less room", function()
+    world()
+    for _, look in ipairs({ "native", "imgui" }) do
+        settings.values.renderer = look
+        frame()
+        for _, d in ipairs(DISPLAYS) do
+            ui.display = { x = d[1], y = d[2] }
+            local f, known = Gfx.factor()
+            near(f, d[3], 1e-12, look .. " " .. d[1] .. "x" .. d[2]); eq(known, true, "known")
+            near(Gfx.scale({ scale = 1.5, scale_by_display = true }), 1.5 * d[3], 1e-12, "the setting times it")
+            near(Gfx.scale({ scale = 1.5 }), 1.5 * d[3], 1e-12, "settings of an older load too")
+            eq(Gfx.scale({ scale = 1.5, scale_by_display = false }), 1.5, "a scale still in pixels alone")
+        end
+    end
+    ui.display = { x = 1920, y = 1080 }
+    eq(Gfx.scale({ scale = 0.85, scale_by_display = true }), 0.85, "at 1920x1080 exactly the setting")
+end)
+
+test("a display that cannot be asked or is no size (a minimized game): the last one known, before that 1", function()
+    world()
+    local real = _G.imgui.get_display_size
+    _G.imgui.get_display_size = nil
+    local f, known = Gfx.factor()
+    _G.imgui.get_display_size = real
+    eq(f, 1, "without the call"); eq(known, false, "not known")
+    ui.display = { x = 0, y = 0 }
+    f, known = Gfx.factor()
+    eq(f, 1, "no size"); eq(known, false, "not known either")
+    ui.display = { x = 3840, y = 2160 }
+    eq(Gfx.factor(), 2, "4K")
+    for _, bad in ipairs({ { 0, 0 }, { 0 / 0, 1080 }, { 1920, 0 / 0 }, { math.huge, math.huge }, { -5, 20 },
+        { "a", "b" } }) do
+        ui.display = { x = bad[1], y = bad[2] }
+        f, known = Gfx.factor()
+        eq(f, 2, "kept at " .. tostring(bad[1]) .. "x" .. tostring(bad[2])); eq(known, false, "but not known now")
+    end
+end)
+
 test("imgui's look clears away once what an earlier script state left", function()
     world({ renderer = "imgui" })
     local left = E.other(NAME)
@@ -417,7 +498,8 @@ test("the lists of the fake have exactly the calls of the canvas's", function()
     world({ engine = false })
     local rec = Native.install()
     local Canvas = require("DD2DamageMeter/native/canvas")
-    local canvas = Canvas.new({ px = function() return 20 end, width = function() return 1 end })
+    local canvas = Canvas.new({ px = function() return 20 end, width = function() return 1 end,
+        epoch = function() return 0 end })
     local real, faked = {}, {}
     for name, v in pairs(getmetatable(canvas.window).__index) do
         if type(v) == "function" then real[#real + 1] = name end

@@ -6,7 +6,8 @@
 -- middle on the bar's, at BOSS_FONT_SIZE px × the meter's scale × `enemy_hp_size`. On imgui's background draw list
 -- (under every window), in one fixed look, the one of the pawns' names over their heads, whatever the meter's look
 -- settings (ui/scene_text.lua), in their beige. No game access and no texts of its own: the numbers come from i18n.
--- When the game draws the mod (ui/gfx.lua): in the game's own font, each text once, in the warm white of its HUD.
+-- When the game draws the mod (ui/gfx.lua): in the game's own font, each text once, in the warm white and the shade of
+-- its control hints, the digits in cells of one width: one that changes does not move the others.
 --
 --   EnemyBars.text(format, hp, full) -> text | nil   the numbers of one bar: "current" «12 340», "current_max"
 --     «12 340 / 18 000», "percent" «69%», "current_percent" «12 340 · 69%», "all" «12 340 / 18 000 · 69%»;
@@ -169,17 +170,16 @@ local function draw_all(started, bars, settings)
         end
     end
     if #list == 0 then return end
-    local scale = v.scale
+    local scale = Gfx.scale(v)
     local px = SceneText.hud_px(FONT_SIZE * scale * v.enemy_hp_size)
-    local color = Gfx.native() and SceneText.HUD.value or C.text
     local bg, dw, dh = surface()
     if not bg then return end
     push_font(px, started)
     for _, item in ipairs(list) do
         local text, bar = item[1], item[2]
-        local w, h = SceneText.size(text, px)
+        local w, h = SceneText.number_size(text, px)
         local right, top = EnemyBars.anchor(bar.x, bar.y, dw, dh)
-        SceneText.draw(bg, round(right - w), round(top - TEXT_GAP * scale - h), text, color, px)
+        SceneText.number(bg, round(right - w), round(top - TEXT_GAP * scale - h), text, C.text, px)
     end
 end
 
@@ -188,16 +188,15 @@ local function draw_boss(started, bar, settings)
     local v = settings.values
     local text = EnemyBars.text(v.boss_hp_numbers, bar.hp, bar.full)
     if text == nil then return end
-    local scale = v.scale
+    local scale = Gfx.scale(v)
     local px = SceneText.hud_px(BOSS_FONT_SIZE * scale * v.enemy_hp_size)
-    local color, gap = C.text, BOSS_GAP
-    if Gfx.native() then color, gap = SceneText.HUD.text, NATIVE_BOSS_GAP end
+    local gap = Gfx.native() and NATIVE_BOSS_GAP or BOSS_GAP
     local bg, dw, dh = surface()
     if not bg then return end
     push_font(px, started)
-    local _, h = SceneText.size(text, px)
+    local _, h = SceneText.number_size(text, px)
     local right, middle = EnemyBars.boss_anchor(bar, dw, dh)
-    SceneText.draw(bg, round(right + gap * scale), round(middle - h / 2), text, color, px)
+    SceneText.number(bg, round(right + gap * scale), round(middle - h / 2), text, C.text, px)
 end
 
 -- fn(started, ...) under one pcall; the font sizes it pushed are popped again.

@@ -14,9 +14,20 @@
 --                   mouse.
 --   Gfx.native() -> boolean   whether this frame is drawn by the game; the same all through a frame
 --   Gfx.epoch() -> integer    grows when a text width measured before may be wrong or a call found missing may be
---                   there now (native switched on or off, a glyph's width learned, another display size): a file that
---                   keeps either drops it when this differs from the epoch it kept it with
+--                   there now (native switched on or off, a glyph's or a face's widths learned, another display
+--                   size): a file that keeps either drops it when this differs from the epoch it kept it with
+--   Gfx.number_width(s, px) -> number   while Gfx.native(): the width of a number drawn by the native lists' `number`
+--                   (its digits in cells of one width), at the font size `px` (default Gfx.px())
 --   Gfx.px() -> number        the font size pushed last (native lists draw with it when none is given)
+--   Gfx.display() -> w, h | nil   the display's size in px; nil while it cannot be asked or is none (a minimized game)
+--   Gfx.factor() -> f, known  how large the display is against the one the sizes in px are given for (1920 x 1080), by
+--                   its width or its height, whichever leaves less room; asked anew each time, so that the sizes follow
+--                   a changed display at once. While Gfx.display() is nil (known: false) f is the last one known,
+--                   before that 1
+--   Gfx.scale(values) -> number   what every size in px is drawn times, in both looks (the "scale" and "the meter's
+--                   scale" of the ui files' comments): the setting `scale` × that factor; the setting alone while it is
+--                   still one in pixels (Settings.follow_display). Whatever is placed or sized by the display's height
+--                   already (what goes with the game's own bars) does not take it
 --
 -- For the entry file:
 --   Gfx.begin_frame(settings)   before the frame's drawing: decides what this frame is drawn by. The first time it is
@@ -29,12 +40,14 @@
 --                   IDLE_TICKS ticks; destroys the host when the setting is "imgui". Never raises
 --   Gfx.fail(err)               a drawing part raised in this frame: when the game draws it, the host fails, and the
 --                   next frame is imgui's
---   Gfx.scene_changed()         the game changed its scene type: a host that did not get ready in time is tried again
+--   Gfx.scene_changed()         the game changed its scene type: a host that did not get ready in time is tried again,
+--                               one that is ready looks again for what it did not find and at the widths of the
+--                               font (the world has another face than the title)
 --   Gfx.on_reset()              a script reset: hides what the game shows of the mod
---   Gfx.status() -> { state = "off" | "opening" | "ready" | "failed", error, elements, lost = { name }, limit }
---                   elements: how many the game holds for the mod, never fewer until its screen is opened anew; lost:
---                   the pictures and looks of the game that were not found; limit: nil, or the most elements there can
---                   be once a frame needed more
+--   Gfx.status() -> { state = "off" | "opening" | "ready" | "failed", error, elements, lost = { name }, reasons,
+--                   limit }      elements: how many the game holds for the mod, never fewer until its screen is opened
+--                   anew; lost: the pictures and looks of the game that were not found, reasons[name]: why; limit: nil,
+--                   or the most elements there can be once a frame needed more
 --   Gfx.state() -> state, error, n, limit   the same without a table, for each frame; n: how many names lost has
 --   Gfx.available() -> boolean    whether the game and REFramework have what the native look stands on (asked once);
 --                   without it Gfx.tick has nothing to do
@@ -50,6 +63,7 @@ local Canvas = require("DD2DamageMeter/native/canvas")
 
 local IDLE_TICKS = 30
 local UNTICKED_FRAMES = 120 -- frames without a tick after which an opening host is not waited for
+local BASE_W, BASE_H = 1920, 1080 -- the display the sizes in px are given for
 local FONT_PX = 16 -- the current size when nothing is pushed and imgui does not tell its own
 
 Gfx.clock = os.clock -- tests replace it
@@ -59,6 +73,7 @@ local fake = nil
 local native_on, in_frame = false, false
 local wanted = nil              -- the setting as of the last frame: true: the game draws
 local own_epoch = 0
+local factor = nil              -- the last one known
 local idle, unticked = 0, 0
 local fonts, n_fonts = {}, 0
 
@@ -81,7 +96,22 @@ function Gfx.px()
     return FONT_PX
 end
 
-local canvas = Canvas.new({ px = Gfx.px, width = function(s) return host:em(s) end })
+local canvas = Canvas.new({ px = Gfx.px, width = function(s) return host:em(s) end,
+    epoch = function() return host.epoch end })
+
+local function fake_width(s, px)
+    if fake.width then return fake.width(s, px) end
+    return (utf8.len(s) or #s) * px * 0.5
+end
+
+function Gfx.number_width(s, px)
+    px = px or Gfx.px()
+    if fake == nil then return canvas:number_width(s, px) end
+    local cell = 0
+    for digit = 0, 9 do cell = math.max(cell, fake_width(tostring(digit), px)) end
+    local signs, digits = s:gsub("%d", "")
+    return fake_width(signs, px) + digits * cell
+end
 
 -- imgui ---------------------------------------------------------------------------------------------
 
@@ -104,8 +134,7 @@ local NATIVE = {
     calc_text_size = function(s)
         local px = Gfx.px()
         if fake == nil then return { x = canvas:text_width(s, px), y = px } end
-        if fake.width then return { x = fake.width(s, px), y = px } end
-        return { x = (utf8.len(s) or #s) * px * 0.5, y = px }
+        return { x = fake_width(s, px), y = px }
     end,
     get_window_draw_list = function()
         if fake then return fake.window end
@@ -129,12 +158,32 @@ Gfx.imgui = setmetatable({}, {
     __newindex = function() error("Gfx.imgui is read-only", 2) end,
 })
 
--- A frame -------------------------------------------------------------------------------------------
+-- The display ---------------------------------------------------------------------------------------
 
 local function display_size()
     local size = imgui.get_display_size()
     return size.x, size.y
 end
+
+function Gfx.display()
+    local ok, w, h = pcall(display_size)
+    if not ok or type(w) ~= "number" or type(h) ~= "number" then return nil end
+    if w > 0 and h > 0 and w < math.huge and h < math.huge then return w, h end
+    return nil
+end
+
+function Gfx.factor()
+    local w, h = Gfx.display()
+    if w ~= nil then factor = math.min(w / BASE_W, h / BASE_H) end
+    return factor or 1, w ~= nil
+end
+
+function Gfx.scale(values)
+    if values.scale_by_display == false then return values.scale end
+    return values.scale * (Gfx.factor())
+end
+
+-- A frame -------------------------------------------------------------------------------------------
 
 -- Whether this frame is the game's to draw.
 local function decide(want)
@@ -233,7 +282,7 @@ end
 
 function Gfx.status()
     return { state = host.state, error = host.error, elements = host.elements, limit = host.limit,
-        lost = table.move(host.lost, 1, #host.lost, 1, {}) }
+        lost = table.move(host.lost, 1, #host.lost, 1, {}), reasons = host.reasons }
 end
 
 function Gfx.fake(t)

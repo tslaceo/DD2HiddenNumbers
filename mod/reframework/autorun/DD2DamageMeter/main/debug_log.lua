@@ -251,10 +251,11 @@ local function log_elements()
 end
 
 -- With `debug` on, who draws the mod (ui/gfx.lua), one line each time that changes: "renderer: opening", "renderer:
--- ready" (with "; not found: leather, job": what the game did not have, only what is drawn with it is missing; and with
--- "; no room for more than 1500 elements": a frame needed more, what it drew last is missing), "renderer: failed
--- (<why>), imgui draws", "renderer: imgui" (the setting switched to it; nothing is told when it was that from the
--- start). A few values compared a frame. Also log_elements, each time the journal or the settings window has closed.
+-- ready" (with "; not found: leather (no file), job (no holder)": what the game did not have and why, only what is
+-- drawn with it is missing; and with "; no room for more than 1500 elements": a frame needed more, what it drew last is
+-- missing), "renderer: failed (<why>), imgui draws", "renderer: imgui" (the setting switched to it; nothing is told
+-- when it was that from the start). A few values compared a frame. Also log_elements, each time the journal or the
+-- settings window has closed.
 local function note_renderer()
     if not settings.values.debug then return end
     local open = S.journal.open or S.settings_window.open
@@ -271,7 +272,11 @@ local function note_renderer()
     elseif state == "failed" then
         text = "failed (" .. tostring(err) .. "), imgui draws"
     elseif state == "ready" then
-        if lost > 0 then text = text .. "; not found: " .. table.concat(Gfx.status().lost, ", ") end
+        if lost > 0 then
+            local status, names = Gfx.status(), {}
+            for i, name in ipairs(status.lost) do names[i] = name .. " (" .. tostring(status.reasons[name]) .. ")" end
+            text = text .. "; not found: " .. table.concat(names, ", ")
+        end
         if limit then text = text .. "; no room for more than " .. limit .. " elements" end
     end
     log_line("renderer: " .. text)

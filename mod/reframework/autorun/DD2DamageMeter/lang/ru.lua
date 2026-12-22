@@ -69,6 +69,7 @@ return {
     setting_outline = "Обводка",
     setting_halo = "Ореол",
     setting_bar_px = "Полосы",
+    setting_bar_size = "Полосы",
     setting_window_x = "Позиция X",
     setting_window_y = "Позиция Y",
     setting_section_enemies = "Враги",
@@ -167,12 +168,14 @@ return {
     scol_summary = "Сводка",
     setting_help_renderer = "Игра рисует мод своим шрифтом и рамками. REFramework — прежний вид, он же запасной.",
     setting_help_style = "Панель — тёмная подложка под метром. Без панели — только текст и полосы.",
-    setting_help_scale = "Размер всего метра: текста, полос и отступов.",
+    setting_help_scale = "Размер всего, что рисует мод, кроме знаков у босса. На любом экране выглядит одинаково.",
     setting_help_opacity = "Насколько тёмная подложка: больше — темнее. Без панели — плотность ореола.",
     setting_help_shadow = "Тень под текстом и цифрами.",
     setting_help_outline = "Тёмная обводка вокруг цифр, чтобы читались на светлом фоне.",
     setting_help_halo = "Мягкое тёмное пятно за текстом. Работает только без панели.",
     setting_help_bar_px = "Толщина полос урона. Работает только без панели.",
+    setting_help_bar_size = "Толщина полос в метре. Тоньше некоторого предела полоса игры не бывает, поэтому малые "
+        .. "значения могут выглядеть одинаково. Работает только без панели.",
     setting_help_window_x = "Левый край метра от левого края экрана.",
     setting_help_window_y = "Верхний край метра от верха экрана.",
     setting_help_section = "„%s“ — показывать ли раздел в метре во время боя и в сводке после боя. — значит, такого "
@@ -228,19 +231,20 @@ return {
     weak_magic_all = "Вся магия",
     weak_physics_all = "Вся физика",
 
-    -- the journal: status names when the game's message is missing (with a capital, as the game's are shown); the
-    -- buildup bars name the statuses so too, WetElectric (a wet enemy's shock) theirs alone
+    -- the statuses in the row of signs, the buildup bars and the enemy plate, and in the journal when the game's
+    -- message is missing: the game's own words, as the titles of its tutorial pages have them. It has none for
+    -- Electric, Blind and WetElectric (a wet enemy's shock, the buildup bars' alone)
     status_Poison = "Отравление",
-    status_VirulentPoison = "Сильный яд",
+    status_VirulentPoison = "Быстродействующий яд",
     status_Sleep = "Сон",
     status_Faint = "Обморок",
     status_Frostbite = "Обморожение",
-    status_Freeze = "Заморозка",
+    status_Freeze = "Ледяные оковы",
     status_Electric = "Электричество",
     status_Wet = "Намокание",
-    status_Oil = "Смола",
-    status_FireSpread = "Горение",
-    status_OilSpread = "Горящая смола",
+    status_Oil = "Осмоление",
+    status_FireSpread = "Воспламенение",
+    status_OilSpread = "Сожжение",
     status_Silence = "Немота",
     status_Stone = "Окаменение",
     status_Blind = "Ослепление",

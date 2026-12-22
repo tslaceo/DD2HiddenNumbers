@@ -22,7 +22,7 @@ local KEYS = {
     -- DoT rows in the character details
     "dot_burn", "dot_poison", "dot_shock", "dot_frost", "dot",
     -- the look of the window: its settings and the names of the styles
-    "setting_style", "setting_halo", "setting_bar_px", "setting_outline", "setting_shadow",
+    "setting_style", "setting_halo", "setting_bar_px", "setting_bar_size", "setting_outline", "setting_shadow",
     "style_frameless", "style_panel",
     -- 0.2: the block switches and the journal's settings; the settings window and the menu's line about it
     "settings_title", "sgroup_journal",
@@ -122,6 +122,7 @@ local SETTINGS_TEXTS = {
     setting_outline = { "Обводка", "Outline" },
     setting_halo = { "Ореол", "Halo" },
     setting_bar_px = { "Полосы", "Bars" },
+    setting_bar_size = { "Полосы", "Bars" },
     setting_window_x = { "Позиция X", "Position X" },
     setting_window_y = { "Позиция Y", "Position Y" },
     scol_live = { "Бой", "Fight" },
@@ -203,8 +204,8 @@ local SETTINGS_TEXTS = {
         "The game: its own font and frames. REFramework: the look before 2.0, also used if the game's cannot start." },
     setting_help_style = { "Панель — тёмная подложка под метром. Без панели — только текст и полосы.",
         "Panel: a dark backing under the meter. No panel: only the text and the bars." },
-    setting_help_scale = { "Размер всего метра: текста, полос и отступов.",
-        "The size of the whole meter: text, bars and spacing." },
+    setting_help_scale = { "Размер всего, что рисует мод, кроме знаков у босса. На любом экране выглядит одинаково.",
+        "The size of everything the mod draws except the signs at the boss. Looks the same at any resolution." },
     setting_help_opacity = { "Насколько тёмная подложка: больше — темнее. Без панели — плотность ореола.",
         "How dark the backing is: more is darker. Without the panel, how dense the halo is." },
     setting_help_shadow = { "Тень под текстом и цифрами.", "A shadow under the text and the numbers." },
@@ -214,6 +215,10 @@ local SETTINGS_TEXTS = {
         "A soft dark patch behind the text. Only without the panel." },
     setting_help_bar_px = { "Толщина полос урона. Работает только без панели.",
         "How thick the damage bars are. Only without the panel." },
+    setting_help_bar_size = { "Толщина полос в метре. Тоньше некоторого предела полоса игры не бывает, поэтому малые "
+        .. "значения могут выглядеть одинаково. Работает только без панели.",
+        "How thick the meter's bars are. The game's bar gets no thinner than a certain limit, so low values may look "
+        .. "the same. Only without the panel." },
     setting_help_window_x = { "Левый край метра от левого края экрана.",
         "The meter's left edge from the left of the screen." },
     setting_help_window_y = { "Верхний край метра от верха экрана.", "The meter's top edge from the top of the screen." },
@@ -280,12 +285,14 @@ local JOURNAL_TEXTS = {
     element_Fire = { "Огонь", "Fire" }, element_Ice = { "Лёд", "Ice" }, element_Thunder = { "Молния", "Lightning" },
     element_Light = { "Свет", "Holy" }, element_Dark = { "Тьма", "Dark" },
     weak_magic_all = { "Вся магия", "All magick" }, weak_physics_all = { "Вся физика", "All physical" },
-    status_Poison = { "Отравление", "Poison" }, status_VirulentPoison = { "Сильный яд", "Virulent poison" },
-    status_Sleep = { "Сон", "Sleep" }, status_Faint = { "Обморок", "Faint" },
-    status_Frostbite = { "Обморожение", "Frostbite" }, status_Freeze = { "Заморозка", "Freeze" },
-    status_Electric = { "Электричество", "Shock" }, status_Wet = { "Намокание", "Wet" },
-    status_Oil = { "Смола", "Tar" }, status_FireSpread = { "Горение", "Burning" },
-    status_OilSpread = { "Горящая смола", "Burning tar" }, status_Silence = { "Немота", "Silence" },
+    -- (the statuses by the game's own words; it has none for a shock and Blind)
+    status_Poison = { "Отравление", "Blighted" },
+    status_VirulentPoison = { "Быстродействующий яд", "Fulminant Poison" },
+    status_Sleep = { "Сон", "Sleep" }, status_Faint = { "Обморок", "Unconscious" },
+    status_Frostbite = { "Обморожение", "Frostbite" }, status_Freeze = { "Ледяные оковы", "Ice-Bound" },
+    status_Electric = { "Электричество", "Shock" }, status_Wet = { "Намокание", "Drenched" },
+    status_Oil = { "Осмоление", "Tarred" }, status_FireSpread = { "Воспламенение", "Caught Fire" },
+    status_OilSpread = { "Сожжение", "Torched" }, status_Silence = { "Немота", "Silence" },
     status_Stone = { "Окаменение", "Petrification" }, status_Blind = { "Ослепление", "Blindness" },
     job_1 = { "Боец", "Fighter" }, job_2 = { "Лучник", "Archer" }, job_3 = { "Маг", "Mage" },
     job_4 = { "Вор", "Thief" }, job_5 = { "Воин", "Warrior" }, job_6 = { "Чародей", "Sorcerer" },
@@ -475,11 +482,12 @@ test("the 0.2 settings texts, word for word", function()
     for _, key in ipairs({ "sgroup_general", "sgroup_window", "sgroup_live", "sgroup_summary", "sgroup_enemy_bars" }) do
         eq(ru[key], nil, "ru." .. key .. " gone"); eq(en[key], nil, "en." .. key .. " gone")
     end
-    -- a label for every setting of the file
+    -- a label for every setting of the file but the mark that is no choice
     local Settings = require("DD2DamageMeter/settings")
     for key in pairs(Settings.DEFAULTS) do
-        eq(type(en["setting_" .. key]), "string", "en.setting_" .. key)
-        eq(type(ru["setting_" .. key]), "string", "ru.setting_" .. key)
+        local want = key ~= "scale_by_display" and "string" or "nil"
+        eq(type(en["setting_" .. key]), want, "en.setting_" .. key)
+        eq(type(ru["setting_" .. key]), want, "ru.setting_" .. key)
     end
 end)
 
