@@ -437,10 +437,10 @@ test("native: a row is its word, its numbers and the boss's bar in the status's 
         eq(#rec.calls, 6, "three calls a row")
         local word, numbers, gauge = rec.calls[1], rec.calls[2], rec.calls[3]
         for _, c in ipairs(rec.calls) do eq(c.layer, "back", "on the background list") end
-        eq(word.text, "Обморок", "the word"); eq(word.color, 0xFFF0FBFF, "warm white"); eq(word.style, "hud", "style")
+        eq(word.text, "Обморок", "the word"); eq(word.color, 0xFFF3FBFF, "warm white"); eq(word.style, "scene", "style")
         near(word.px, 14 / 1.2, 1e-9, "the game's font 14 px high"); eq(word.x, 564, "from the bar's left end")
         eq(numbers.text, "313 / 1 400 · ≈ 11 ударов", "the numbers"); eq(numbers.color, 0xB3F0FBFF, "dimmer")
-        eq(numbers.px < word.px, true, "a little smaller"); eq(numbers.style, "hud", "style")
+        eq(numbers.px < word.px, true, "a little smaller"); eq(numbers.style, "scene", "style")
         near(numbers.x + text_width(numbers), 1340, 1e-6, "to the bar's right end")
         near(numbers.y + 0.485 * numbers.px, word.y + 0.485 * word.px, 1e-6, "level with the word")
         eq(gauge.fn, "gauge", "the bar"); eq(gauge.color, abgr(0xD8D070), "in the status's colour")
@@ -453,6 +453,17 @@ test("native: a row is its word, its numbers and the boss's bar in the status's 
         eq(rec.calls[6].color, abgr(0xF0A050), "")
         eq(word.y > 109.5 + 18, true, "below the segment marks")
         eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
+    end)
+end)
+
+test("native: the numbers end at the bar's right end, also where small letters are wider for their size", function()
+    natively(nil, function(rec, s)
+        -- of these 14 and 12 px letters the smaller are a tenth wider than their size says
+        local function wide(text, px) return utf8.len(text) * px / 2 * (px < 14 / 1.2 - 0.01 and 1.1 or 1) end
+        rec.width = wide
+        draw(FULL_HD, { FAINT }, s)
+        local numbers = rec.calls[2]
+        near(numbers.x + wide(numbers.text, numbers.px), 1340, 1e-6, "to the bar's right end")
     end)
 end)
 

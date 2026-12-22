@@ -29,6 +29,8 @@
 --   E.widths[char] = em  the width of a glyph (default 0.6; "H" 0.7). In a text whose DisableMessageTag is false
 --                        "<SIZE n> </SIZE>" is a space as wide as one of the font size n, whatever the text's own; for
 --                        an n that is no whole number it is nothing
+--   E.stretch[raster] = k   texts are k times as wide with their glyphs made at that RasterSize (default 1). As the
+--                        size, it shows only once the element has measured another text
 --   E.screens[path] = { { class, name, parent = name } }   the elements a screen holds
 --   E.resources          { [path] = times loaded }
 --   E.refs               { [path] = references a script took on it }
@@ -114,8 +116,8 @@ local TAKE = {
 
 function M.install(R)
     local E = { writable = false, objects = {}, writes = 0, elements = {}, ready = {}, missing = {}, widths = {},
-        resources = {}, strings = {}, refused = 0, copies = 0, raising = {}, hollow = {}, refs = {}, holders = {},
-        no_holder = {}, bad_holder = {} }
+        stretch = {}, resources = {}, strings = {}, refused = 0, copies = 0, raising = {}, hollow = {}, refs = {},
+        holders = {}, no_holder = {}, bad_holder = {} }
     E.screens = {
         ["Gui/ui01/Common/Dummy.gui"] = {},
         ["Gui/ui03/ui0301/ui030102.gui"] = { { "Texture", "tex_", parent = "PNL_Other" },
@@ -211,7 +213,8 @@ function M.install(R)
             end
             for ch in letters:gmatch(utf8.charpattern) do em = em + wide(ch) end
             o.measured, o.measured_px = text, px
-            o.size = E.no_font and { w = 0, h = 0 } or { w = em * px + spaces, h = 1.5 * px }
+            local k = o.props.RasterSize and E.stretch[o.props.RasterSize.w] or 1
+            o.size = E.no_font and { w = 0, h = 0 } or { w = (em * px + spaces) * k, h = 1.5 * px }
         end
         return { w = o.size.w, h = o.size.h }
     end)

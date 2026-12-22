@@ -276,7 +276,7 @@ end)
 
 -- When the game draws the mod ---------------------------------------------------------------------------
 
-test("native: both numbers once, in the game's HUD style, by their bars, faded with the HUD", function()
+test("native: both numbers once, as all texts over the scene, by their bars, faded with the HUD", function()
     local s = fresh({ scale = 1.8 })
     local rec = require("stubs/native").install()
     local ok, err = pcall(function()
@@ -288,9 +288,9 @@ test("native: both numbers once, in the game's HUD style, by their bars, faded w
         local hp, sp = rec.calls[1], rec.calls[2]
         eq(hp.text, "3 031 / 3 031 (3 100)", "the HP"); eq(sp.text, "1 202 / 1 300", "the stamina")
         for _, c in ipairs(rec.calls) do
-            eq(c.fn, "number", "its digits in cells"); eq(c.style, "hud", "style")
+            eq(c.fn, "number", "its digits in cells"); eq(c.style, "scene", "style")
             eq(c.layer, "back", "the background list")
-            eq(c.color, 0xFFF3FBFF, "the hints' warm white"); eq(c.alpha, 0.5, "faded with the HUD")
+            eq(c.color, 0xFFF3FBFF, "warm white"); eq(c.alpha, 0.5, "faded with the HUD")
             near(c.px * 1.2, 22, 0.1, "22 px high in the game's font at scale 1.8")
             local right = 669.8 * 3440 / 1920 + 780 * 1440 / 1080
             near(c.x + utf8.len(c.text) * c.px / 2, right, 0.5, "its right edge at the bar's right end")

@@ -7,12 +7,19 @@
   settings (F8). If the game's look cannot start, for example after a game update, the mod goes back to the old one by
   itself.
 - In the game's look the numbers stay in place while they change: totals, damage per second and percent stand in
-  columns, and the last two are updated twice a second (totals and bars at once).
+  columns, and the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are
+  orange for damage to enemies, light purple for damage to the party and green for healing.
+- In the game's look a damage number stays where the hit landed instead of rising. "Style" under "Damage numbers" is a
+  choice of Numbers, in the attacker's colour, or Plates, white with a line of that colour under them. The one you have
+  set stays: Numbers used to be called Rise. A hit with a bonus for the enemy's state has a gold diamond before it
+  instead of the "!" after it, a weak-point hit a white one.
+- The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
+  fight went on.
 - A cleaner fight. By default a boss now has one row of signs under its health bar: what it is weakest to, what is
-  wasted on it, and the status in effect or closest to setting off. In the signs of fire, ice, lightning and holy the
-  sword is green or red and the element beside it has its own colour. The enemy plate and the status buildup rows are no
-  longer shown by default: set "Show" under "Enemy in a fight" to "Details" to get them back. This also applies if you
-  update from an earlier version.
+  wasted on it, and the status in effect or closest to setting off (from 30 % on). In the signs of fire, ice, lightning
+  and holy the sword is green or red and the element beside it has its own colour. The enemy plate and the status
+  buildup rows are no longer shown by default: set "Show" under "Enemy in a fight" to "Details" to get them back. This
+  also applies if you update from an earlier version.
 - New settings under "Enemy in a fight": "Show" (Signs, Details, Nothing) and a switch for each part of the row
   (Weaknesses, Resistances, Status). "Enemy plate" and "Status buildup" moved there; "Size" there now sets the signs
   too.

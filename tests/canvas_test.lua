@@ -48,7 +48,7 @@ local function world(h)
     px = 20
     host = new_host()
     canvas = Canvas.new({ px = function() return px end, epoch = function() return epoch end,
-        width = function(s) return (utf8.len(s) or #s) * 0.5 end })
+        width = function(s) return (utf8.len(s) or #s) * 0.5 end, stretch = function(raster) return 1 end })
     canvas:begin(h or 1440)
 end
 
@@ -129,7 +129,7 @@ test("an unchanged frame writes nothing; a change writes only what differs", fun
     local x, s = 100, "Guts"
     local function draw(dl, back)
         back:back(0, 0, 400, 200, 1)
-        dl:text(x, 40, WHITE, s, 20, "hud")
+        dl:text(x, 40, WHITE, s, 20, "scene")
         dl:gauge(10, 80, 300, 6, 0.5, RED, 1)
         dl:crest(3, 5, 5, 40, 1)
     end
@@ -150,51 +150,80 @@ end)
 
 test("a text: its font size, its place for the same digits' middle, room around it, its style once", function()
     world()
-    frame(function(dl) dl:text(100, 50, 0x80FFFFFF, "12345678", 30, "number", 0.5) end)
+    frame(function(dl) dl:text(100, 50, 0x80FFFFFF, "12345678", 30, "scene", 0.5) end)
     local t = seen("Text")[1]
     near(t.p.FontSize[1], 30 * K, 1e-9, "size")
     at(t, 100, math.floor(50 + 30 * (0.485 - 0.822 * K) + 0.5))
     eq(t.p.Color[1], 0x40FFFFFF, "its alpha halved")
     eq(t.p.Region[1] >= 8 * 0.5 * 30 * K + 2 * 30, true, "room for it: " .. t.p.Region[1])
     eq(t.p.Region[2] >= 1.6 * 30 * K, true, "and its height")
-    eq(t.p.Style[1], "number", "style"); near(t.p.Style[2], 1440 / 1080, 1e-9, "for this display")
-    frame(function(dl) dl:text(100, 50, WHITE, "9", 30, "number") end)
-    eq(t.p.Style[1], "number", "the same element"); eq(t.p.Message[1], "9", "its new text")
+    eq(t.p.Style[1], "scene", "style"); near(t.p.Style[2], 30 * K / 28, 1e-9, "its shade as large as the text")
+    frame(function(dl) dl:text(100, 50, WHITE, "9", 30, "scene") end)
+    eq(t.p.Style[1], "scene", "the same element"); eq(t.p.Message[1], "9", "its new text")
     for _, w in ipairs(host.log) do eq(w[2] ~= "Style", true, "the style is not written again") end
-    -- on another display it is
-    frame(function(dl) dl:text(100, 50, WHITE, "9", 30, "number") end, 1080)
-    eq(#host.log, 2, "two"); eq(host.log[1][2], "Style", "the style"); eq(t.p.Style[2], 1, "for the new height")
-    eq(host.log[2][2], "Raster", "and the glyphs' size, by that height too")
+    -- on another display only the glyphs are made at another size
+    frame(function(dl) dl:text(100, 50, WHITE, "9", 30, "scene") end, 1080)
+    eq(#host.log, 1, "one"); eq(host.log[1][2], "Raster", "the glyphs' size, by that height")
 end)
 
-test("a text's glyphs are made at twice its size at 1080, as the game's, and near sizes share one", function()
+test("a text's glyphs are made at its size at 1080 over the scene, at twice that on leather, as the game's", function()
     world()
-    local px, rest = 0, nil
-    local function draw(dl) dl:text(100, 50, WHITE, "12", px / K, "hud", 1, rest and rest / K) end
-    local function raster(size, h)
-        px = size
+    local px, rest, style = 0, nil, "scene"
+    local function draw(dl) dl:text(100, 50, WHITE, "12", px / K, style, 1, rest and rest / K) end
+    local function raster(size, h, s)
+        px, style = size, s or "scene"
         frame(draw, h)
         return seen("Text")[1].p.Raster[1]
     end
-    -- the game's control hints: 18 at 1080, made at 36
-    eq(raster(18, 1080), 36, "1080"); eq(raster(24, 1440), 36, "1440"); eq(raster(36, 2160), 36, "2160")
+    -- the pawns' speech: 28 at 1080, made at 28
+    eq(raster(28, 1080), 28, "1080"); eq(raster(28 * 4 / 3, 1440), 28, "1440"); eq(raster(56, 2160), 28, "2160")
     frame(draw, 2160)
     eq(#host.log, 0, "not written again")
-    eq(raster(37, 2160), 36, "a little larger: the same")
+    eq(raster(57, 2160), 28, "a little larger: the same")
     for _, w in ipairs(host.log) do eq(w[2] ~= "Raster", true, "not written again for that") end
-    eq(raster(17.5, 1440), raster(18, 1440), "near sizes share one")
-    near(raster(60, 1440), 90, 2, "a large one"); eq(raster(2, 1440), 8, "never below 8")
+    -- the menus' texts: 18 at 1080, made at 36
+    eq(raster(18, 1080, "menu"), 36, "leather, 1080"); eq(raster(24, 1440, "menu"), 36, "leather, 1440")
+    near(raster(80, 1440), 60, 1, "a large one"); eq(raster(2, 1440), 8, "never below 8")
+    -- over the scene the nearest even size, or the letters of a row and its smaller numbers were not equally soft
+    for s, want in pairs({ scene = { 1, off = 1 }, menu = { 2, off = 2 } }) do
+        local sizes, n = {}, 0
+        for size = 12, 60, 0.25 do
+            local r = raster(size, 1440, s)
+            eq(math.type(r), "integer", "a whole number")
+            near(r, want[1] * 0.75 * size, want.off, s .. ": its size at 1080 times " .. want[1])
+            if not sizes[r] then sizes[r], n = true, n + 1 end
+        end
+        eq(n <= 21, true, s .. ": few different ones: " .. n)
+    end
+    -- the game keeps them all: up to the largest a setting makes (a crit's 18 px × 1.4, both sizes at their most)
     local sizes, n = {}, 0
-    for size = 10, 60, 0.25 do
-        local r = raster(size, 1440)
-        eq(math.type(r), "integer", "a whole number"); near(r, 1.5 * size, 2, "twice the size at 1080")
+    for size = 1, 18 * 1.4 * 2 * 3 * K, 0.25 do
+        local r = Skin.raster("scene", size, 1080)
         if not sizes[r] then sizes[r], n = true, n + 1 end
     end
-    eq(n <= 20, true, "few different ones: " .. n)
+    eq(n <= 90, true, "whatever the settings go through: " .. n)
     -- a size that is animated keeps the one of the size it comes to rest at
-    rest = 24
-    frame(draw)
-    for _, size in ipairs({ 34, 31, 28, 25, 24 }) do eq(raster(size, 1440), 36, "on the way at " .. size) end
+    rest = 28 * 4 / 3
+    raster(50, 1440)
+    for _, size in ipairs({ 48, 42, 39, 37.5 }) do eq(raster(size, 1440), 28, "on the way at " .. size) end
+end)
+
+test("a text is as wide as its glyphs come out at the size they are made at: over the scene, on leather, at rest",
+    function()
+    world()
+    local STRETCH = { [18] = 1.02, [28] = 1.01, [36] = 1.005 }
+    canvas = Canvas.new({ px = function() return px end, epoch = function() return epoch end,
+        width = function(s) return (utf8.len(s) or #s) * 0.5 end,
+        stretch = function(raster) return STRETCH[raster] or error("no such size: " .. raster) end })
+    canvas:begin(1440)
+    local size = 24 / K
+    near(canvas:text_width("12", size, "scene"), 24 * 1.02, 1e-9, "over the scene")
+    near(canvas:text_width("12", size, "menu"), 24 * 1.005, 1e-9, "on leather")
+    near(canvas:text_width("12", size), 24 * 1.005, 1e-9, "on leather unless told, as it is drawn")
+    near(canvas:text_width("12", 40 / K, "scene", 28 * 4 / 3 / K), 40 * 1.01, 1e-9, "one that comes to rest at 28")
+    near(canvas:number_width("1 2", size, "scene"), 36 * 1.02, 1e-9, "a number")
+    near(canvas:number_width("1 2", size), 36 * 1.005, 1e-9, "a number on leather")
+    near(canvas:number_width("<1", size, "scene"), 24 * 1.02, 1e-9, "one that is drawn as a text")
 end)
 
 -- The canvas with a face whose signs differ in width.
@@ -207,7 +236,7 @@ local function uneven()
         local w = 0
         for ch in s:gmatch(utf8.charpattern) do w = w + (EM[ch] or 0.5) end
         return w
-    end })
+    end, stretch = function(raster) return 1 end })
     canvas:begin(1440)
 end
 
@@ -236,12 +265,12 @@ end
 test("a number is one text: small spaces make each digit as wide as the widest, other signs are as wide as they are",
     function()
     uneven()
-    frame(function(dl) dl:number(100, 50, 0x80FFFFFF, "17 1%", 20, "hud", 0.5) end)
+    frame(function(dl) dl:number(100, 50, 0x80FFFFFF, "17 1%", 20, "scene", 0.5) end)
     local t, k = seen("Text"), 20 * K
     eq(#t, 1, "one element"); t = t[1]
     -- a 1 lacks 0.2 em of 24 px: 19 of the spaces that are 0.25 px wide
     eq(t.p.Message[1], "<SIZE 9> </SIZE>1<SIZE 10> </SIZE>7 <SIZE 9> </SIZE>1<SIZE 10> </SIZE>%", "its text")
-    eq(t.p.Tags[1], true, "its tags are read"); eq(t.p.Style[1], "hud", "its style")
+    eq(t.p.Tags[1], true, "its tags are read"); eq(t.p.Style[1], "scene", "its style")
     eq(t.p.Color[1], 0x40FFFFFF, "its alpha"); near(t.p.FontSize[1], k, 1e-9, "its size")
     at(t, 100, math.floor(50 + 20 * (0.485 - 0.822 * K) + 0.5))
     local w = canvas:number_width("17 1%", 20)
@@ -260,7 +289,7 @@ test("the digits of numbers of one shape stand under each other, whatever they a
         local first, k = nil, px * K
         for _, s in ipairs({ "94 844 / 288 000 · 1 210 · 50%", "11 111 / 111 111 · 1 111 · 11%",
             "77 777 / 777 777 · 7 777 · 77%", "17 171 / 717 171 · 7 171 · 17%" }) do
-            frame(function(dl) dl:number(0, 50, WHITE, s, px, "hud") end)
+            frame(function(dl) dl:number(0, 50, WHITE, s, px, "scene") end)
             local message = seen("Text")[1].p.Message[1]
             eq(plain(message), s, "its signs")
             local signs, w = laid_out(message, k)
@@ -277,7 +306,7 @@ end)
 test("a number that changes is one message, and nothing moves", function()
     uneven()
     local s = "12 340 / 18 000 · 69%"
-    local function draw(dl) dl:number(100, 50, WHITE, s, 20, "hud") end
+    local function draw(dl) dl:number(100, 50, WHITE, s, 20, "scene") end
     frame(draw)
     local made, w = #host.made, canvas:number_width(s, 20)
     for _, now in ipairs({ "12 347 / 18 000 · 69%", "11 111 / 18 000 · 61%" }) do
@@ -295,8 +324,8 @@ end)
 test("the tags of a number are never read in another text, and a \"<\" of its own is a letter", function()
     uneven()
     local name = "<COLOR ff0000>Guts"
-    local function names(dl) for i = 1, 3 do dl:text(1, i, WHITE, name, 20, "hud") end end
-    local function numbers(dl) for i = 1, 3 do dl:number(1, i, WHITE, "11", 20, "hud") end end
+    local function names(dl) for i = 1, 3 do dl:text(1, i, WHITE, name, 20, "scene") end end
+    local function numbers(dl) for i = 1, 3 do dl:number(1, i, WHITE, "11", 20, "scene") end end
     for _, draw in ipairs({ names, numbers, names, function(dl) numbers(dl); names(dl) end, numbers }) do
         frame(draw)
         for _, el in ipairs(seen("Text")) do
@@ -305,7 +334,7 @@ test("the tags of a number are never read in another text, and a \"<\" of its ow
         end
     end
     -- a number with a "<" of its own is drawn as any text is
-    frame(function(dl) dl:number(1, 2, WHITE, "<1%", 20, "hud") end)
+    frame(function(dl) dl:number(1, 2, WHITE, "<1%", 20, "scene") end)
     local t = seen("Text")
     eq(#t, 1, "one"); eq(t[1].p.Message[1], "<1%", "as it is"); eq(t[1].p.Tags, nil, "without tags")
     eq(canvas:number_width("<1%", 20), canvas:text_width("<1%", 20), "its width is that text's")
@@ -317,8 +346,8 @@ test("a number that does not change is made once: no width is asked for it again
     for i = 1, 30 do texts[i] = ("%d 844 / 288 000 · %d%%"):format(90 + i, i) end
     local function draw(dl)
         for i = 1, 30 do
-            dl:number(10, 10 * i, WHITE, texts[i], 18, "hud")
-            dl:number(400, 10 * i, WHITE, texts[i], 14, "hud") -- the same at another size
+            dl:number(10, 10 * i, WHITE, texts[i], 18, "scene")
+            dl:number(400, 10 * i, WHITE, texts[i], 14, "scene") -- the same at another size
             canvas:number_width(texts[i], 18)
         end
     end
@@ -340,7 +369,7 @@ test("the numbers kept are not kept for ever: many that change, at many sizes, t
     local function many(from)
         for f = from, from + 40 do
             frame(function(dl)
-                for i = 1, 200 do dl:number(1, i, WHITE, tostring(f * 1000 + i), 20 + (f % 7) / 10, "hud") end
+                for i = 1, 200 do dl:number(1, i, WHITE, tostring(f * 1000 + i), 20 + (f % 7) / 10, "scene") end
             end)
         end
     end
@@ -354,7 +383,7 @@ end)
 
 test("another face: the small spaces are made anew by its widths", function()
     uneven()
-    local function draw(dl) dl:number(100, 50, WHITE, "11", 20, "hud") end
+    local function draw(dl) dl:number(100, 50, WHITE, "11", 20, "scene") end
     frame(draw)
     local before = seen("Text")[1].p.Message[1]
     local one, space = EM["1"], EM[" "]
@@ -374,37 +403,29 @@ test("another face: the small spaces are made anew by its widths", function()
     EM["1"], EM[" "] = one, space
 end)
 
-test("a text's shade is as large as the text: the style's sizes belong to its font size, the display's to the rest",
-    function()
+test("a text's shade is as large as the text, on any display, and of the size it comes to rest at", function()
     world()
-    local px, rest, style = 0, nil, "hud"
-    local function draw(dl) dl:text(100, 50, WHITE, "12", px / K, style, 1, rest and rest / K) end
-    local function shade(size, h, s)
-        px, style = size, s or "hud"
+    local px, rest = 0, nil
+    local function draw(dl) dl:text(100, 50, WHITE, "12", px / K, "scene", 1, rest and rest / K) end
+    local function shade(size, h)
+        px = size
         frame(draw, h)
         return seen("Text")[1].p.Style
     end
-    for _, c in ipairs({ { 18, 1080, 1 }, { 24, 1440, 24 / 18 }, { 9, 1080, 0.5 }, { 14.4, 1440, 0.8 } }) do
+    for _, c in ipairs({ { 28, 1080, 1 }, { 28, 1440, 1 }, { 14, 1080, 0.5 }, { 42, 2160, 1.5 } }) do
         local p = shade(c[1], c[2])
-        eq(p[1], "hud", "style"); near(p[2], c[3], 1e-9, "the hint's shade at " .. c[1] .. " px")
+        eq(p[1], "scene", "style"); near(p[2], c[3], 1e-9, "the speech's shade at " .. c[1] .. " px")
     end
-    frame(draw, 1440)
+    frame(draw, 2160)
     eq(#host.log, 0, "not written again")
-    near(shade(26, 1080, "plate")[2], 1, 1e-9, "the popup's at its own size")
-    near(shade(13, 1080, "plate")[2], 0.5, 1e-9, "and at half of it")
-    -- the damage numbers' rim is the same at every size
-    near(shade(40, 1440, "number")[2], 1440 / 1080, 1e-9, "by the display alone")
-    near(shade(20, 1440, "number")[2], 1440 / 1080, 1e-9, "whatever the size")
-    for _, w in ipairs(host.log) do eq(w[2] ~= "Style", true, "not written again for it") end
-    -- a size that is animated has the shade of the size it comes to rest at
-    rest = 24
-    shade(34, 1440)
-    for _, size in ipairs({ 31, 28, 25, 24 }) do
-        near(shade(size, 1440)[2], 24 / 18, 1e-9, "on the way at " .. size)
+    rest = 28
+    shade(40, 1440)
+    for _, size in ipairs({ 36, 33, 30, 28 }) do
+        near(shade(size, 1440)[2], 1, 1e-9, "on the way at " .. size)
         for _, w in ipairs(host.log) do eq(w[2] ~= "Style", true, "not written again on the way") end
     end
     -- a number's is the same
-    frame(function(dl) dl:number(1, 2, WHITE, "7", 9 / K, "hud") end, 1080)
+    frame(function(dl) dl:number(1, 2, WHITE, "7", 14 / K, "scene") end, 1080)
     near(seen("Text")[1].p.Style[2], 0.5, 1e-9, "a number's")
 end)
 
@@ -413,7 +434,7 @@ test("add_text draws in the menu's style at the current size, and each style has
     px = 24
     frame(function(dl)
         dl:add_text({ 5, 6 }, WHITE, "menu")
-        dl:text(1, 2, WHITE, "hud", nil, "hud")
+        dl:text(1, 2, WHITE, "scene", nil, "scene")
         dl:text(1, 2, WHITE, "plain")
         dl:text(1, 2, WHITE, "")
         dl:text(1, 2, 0x00FFFFFF, "clear")
@@ -421,7 +442,7 @@ test("add_text draws in the menu's style at the current size, and each style has
     local t = seen("Text")
     eq(#t, 3, "three texts")
     eq(t[1].p.Style[1], "menu", "add_text"); near(t[1].p.FontSize[1], 24 * K, 1e-9, "the current size")
-    eq(t[2].p.Style[1], "hud", "hud"); eq(t[3].p.Style[1], "menu", "the default")
+    eq(t[2].p.Style[1], "scene", "scene"); eq(t[3].p.Style[1], "menu", "the default")
 end)
 
 test("a wrong call raises and leaves no half a command behind", function()
@@ -443,8 +464,8 @@ test("the order of the calls is the order of drawing, the background list under 
     world()
     frame(function(dl, back)
         dl:add_rect_filled({ 0, 0 }, { 1, 1 }, WHITE)
-        dl:text(0, 0, WHITE, "a", 20, "hud")
-        back:text(0, 0, WHITE, "b", 20, "hud")
+        dl:text(0, 0, WHITE, "a", 20, "scene")
+        back:text(0, 0, WHITE, "b", 20, "scene")
         dl:add_rect_filled({ 0, 0 }, { 2, 2 }, WHITE)
         back:add_rect_filled({ 0, 0 }, { 3, 3 }, WHITE)
         dl:gauge(0, 0, 100, 5, 1, RED, 1)
@@ -463,7 +484,7 @@ test("the priorities rise with the calls through any changes, within 16 bits, an
             for i, id in ipairs(ids) do
                 local list = i <= #ids // 3 and back or dl
                 if id % 3 == 0 then
-                    list:text(id, 0, WHITE, "t" .. id, 20, id % 2 == 0 and "hud" or "menu")
+                    list:text(id, 0, WHITE, "t" .. id, 20, id % 2 == 0 and "scene" or "menu")
                 elseif id % 3 == 1 then
                     list:add_rect_filled({ id, 0 }, { id + 5, 5 }, WHITE)
                 else
@@ -496,7 +517,7 @@ test("the priorities rise with the calls through any changes, within 16 bits, an
     local n = 100
     local function many(first)
         return function(dl)
-            if first then dl:text(0, 0, WHITE, "new", 20, "hud") end
+            if first then dl:text(0, 0, WHITE, "new", 20, "scene") end
             for i = 1, n do dl:add_rect_filled({ i, 0 }, { i + 5, 5 }, WHITE) end
         end
     end
@@ -615,7 +636,7 @@ end)
 
 test("a host that lost its elements gets all of them anew, with every property", function()
     world()
-    local function draw(dl) dl:text(1, 2, WHITE, "a", 20, "hud") end
+    local function draw(dl) dl:text(1, 2, WHITE, "a", 20, "scene") end
     frame(draw)
     host.made, host.generation = {}, 2
     host.log = {}
@@ -835,7 +856,7 @@ end)
 test("a sign whose corner cannot be made has one colour, and the row goes on", function()
     local function row(dl)
         for i, name in ipairs({ "Fire", "Faint", "Ice" }) do eq(dl:icon(name, 50 * i, 6, 40, WEAK), true, name) end
-        dl:text(1, 2, WHITE, "after", 20, "hud")
+        dl:text(1, 2, WHITE, "after", 20, "scene")
     end
     world()
     host.lacks.Mask = true
@@ -892,7 +913,7 @@ test("the bar is the one by a pawn's name in another colour: every part by the u
     at(g.base, 0, 0, 400, 16, "base"); eq(g.base.p.Color[1], 0xE61B1B1B, "dark")
     at(g.glow, 0, -16, 200, 48, "the colour, to the end of the fill")
     eq(g.glow.p.Color[1], 0x4D3A73E6, "the largest channel at 0.9, as see-through as the game's")
-    at(g.line, 0, 6, 400, 4, "the white line, all along the bar"); eq(g.line.p.Color[1], 0x40FFFFFF, "faint")
+    at(g.line, 0, 6, 200, 4, "the white line, as far as the fill"); eq(g.line.p.Color[1], 0x40FFFFFF, "faint")
     eq(#g.marks, 2, "a mark at each end")
     at(g.marks[1], 0, 0, 4, 16, "left"); at(g.marks[2], 396, 0, 4, 16, "right")
     eq(g.marks[1].p.Color[1], 0xCCFFFFFF, "white"); eq(g.marks[2].p.Color[1], 0xCCFFFFFF, "both")
@@ -927,10 +948,12 @@ test("a bar's share: nothing filled leaves the base, a little is never less than
     frame(draw)
     local g = gauge_parts(seen("Panel")[1])
     eq(g.glow.p.Visible[1], false, "no colour"); eq(g.light.p.Visible[1], false, "no light")
-    for _, el in ipairs({ g.base, g.line, g.marks[1], g.marks[2] }) do eq(el.p.Visible[1], true, "the rest stays") end
+    eq(g.line.p.Visible[1], false, "and no line: the dark base alone")
+    for _, el in ipairs({ g.base, g.marks[1], g.marks[2] }) do eq(el.p.Visible[1], true, "the rest stays") end
     share = 0.001
     frame(draw)
     eq(g.glow.p.Size[1], 8, "four units"); eq(g.light.p.Size[1], 8, "its light no longer")
+    eq(g.line.p.Size[1], 8, "nor its line"); eq(g.line.p.Visible[1], true, "seen")
     eq(g.glow.p.Visible[1], true, "seen")
     share = 7
     frame(draw)
@@ -1015,7 +1038,7 @@ test("pictures whose sheet is gone in the middle of it are left out, and come wh
         back:back(100, 200, 1000, 800, 1)
         dl:crest(3, 5, 5, 40, 1)
         dl:gauge(100, 50, 400, 11, 0.5, RED, 1)
-        dl:text(1, 2, WHITE, "a", 20, "hud")
+        dl:text(1, 2, WHITE, "a", 20, "scene")
     end
     world()
     frame(draw)

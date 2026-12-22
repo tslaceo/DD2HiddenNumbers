@@ -8,10 +8,9 @@
 --
 --   Skin.icon(name) -> seq, pat, tint | nil   the sign of a damage type (Ledger.TYPES) or a status
 --                                       (Journal.STATUSES); tint: nil, or the colour of the element in its corner
---   Skin.raster(px, h) -> integer       the size the glyphs of a text of the font size `px` are made at on a display
---                                       `h` px high
---   Skin.shade(style, px, h) -> k       how many times as large as in Skin.STYLES the shadow and the glow of such a
---                                       text are
+--   Skin.raster(style, px, h) -> integer    the size the glyphs of a text of the font size `px` are made at on a
+--                                       display `h` px high
+--   Skin.shade(style, px) -> k          how many times as large as in Skin.STYLES the shadow of such a text is
 local Skin = {}
 
 -- The empty screen the mod's elements hang on, and the name of every GameObject the mod makes (by it the next start
@@ -28,38 +27,35 @@ Skin.FONT_K = 1.2
 Skin.TEXT_TOP = 0.822 * 1.2 - 0.485
 Skin.UNKNOWN_EM = 0.5
 
--- The game makes a text's glyphs at one size and scales them to the font size; its own texts have twice the size they
--- have at 1080, and at another one (it is 64 unless told) the letters' edges are harder. It keeps the glyphs of every
--- such size, so there are few: one every RASTER_STEP.
-local RASTER_STEP, RASTER_MIN = 4, 8
-
-function Skin.raster(px, h)
-    return math.max(RASTER_MIN, math.floor(px * 2 * 1080 / h / RASTER_STEP + 0.5) * RASTER_STEP)
-end
-
 -- The glyphs measured at the start: ranges of code points, and single ones. Any other is measured the first time a
 -- text has it.
 Skin.GLYPH_RANGES = { { 32, 126 }, { 0x400, 0x45F } }
 Skin.GLYPHS = "õäöüšžÕÄÖÜŠŽ·×≈→◆‹›…–—?°²“”„«»"
 
--- Text styles: nil for a style without a shadow or a glow. "hud" is the one of the game's own control hints, to the
--- number, "plate" the one of its XP popup; "number" is for the damage numbers with nothing behind them. `size`: the
--- font size the blurs and the distance belong to: a text of another size has them larger or smaller as it is itself, or
--- the shade of a small line would grey the line above it. Without a `size` they are for a text of any, at 1080.
+-- Text styles. "scene" is every text straight over the scene, the one of the game's pawns' speech, to the number: a
+-- soft shade under it and no rim; "menu" is a text on the menus' leather, without a shade. `size`: the font size the
+-- shadow's blur and distance belong to: a text of another size has them larger or smaller as it is itself, or the shade
+-- of a small line would grey the line above it. `raster`: the game makes a text's glyphs at one size and scales them to
+-- the font size; it is so many times the size the text has at 1080, once for the game's speech, twice for its menus. At
+-- another one (it is 64 unless told) the letters' edges are harder. `step`: the game keeps the glyphs of every size
+-- they were made at, so there are few such sizes, one every `step`; at the scene's small ones a step of 4 is seen: a
+-- name and the smaller numbers beside it were not equally soft.
 Skin.STYLES = {
-    hud = {
-        size = 18,
-        shadow = { blur = 20, strength = 8.0, rotation = 45.0, distance = 2.0, color = 0x8C000000 },
-        glow = { blur = 2, strength = 1.0, color = 0x29E4FF31 },
+    scene = {
+        raster = 1, step = 2, size = 28,
+        shadow = { blur = 8, strength = 5.0, rotation = 45.0, distance = 0.0, color = 0xA8000000 },
     },
-    menu = {},
-    number = { glow = { blur = 12, strength = 8.0, color = 0xFF000000 } },
-    plate = { size = 26, shadow = { blur = 15, strength = 5.0, rotation = 45.0, distance = 0.0, color = 0xDC000000 } },
+    menu = { raster = 2, step = 4 },
 }
+local RASTER_MIN = 8
 
-function Skin.shade(style, px, h)
-    local size = Skin.STYLES[style].size
-    return size and px / size or h / 1080
+function Skin.raster(style, px, h)
+    local s = Skin.STYLES[style]
+    return math.max(RASTER_MIN, math.floor(px * s.raster * 1080 / h / s.step + 0.5) * s.step)
+end
+
+function Skin.shade(style, px)
+    return px / (Skin.STYLES[style].size or px)
 end
 
 -- Picture sheets (UVSequence): name -> path.
@@ -122,8 +118,9 @@ Skin.DONORS = {
 
 -- The bar: the one by a pawn's name in the game, in any colour. In units u, the game's pixels at 1080 (h / HEIGHT,
 -- at least MIN_U px): asked for HEIGHT px × the display's height / 1080 it is as thick as the game's. `glow`: the
--- colour, a line as high as the bar whose edges fade out past it; `light` ends the fill. bright: how bright the
--- caller's colour is made in them (the pawn's own bar comes out as in the game); past 1 it gets paler.
+-- colour, a line as high as the bar whose edges fade out past it; `line`: white, along the fill's middle; `light` ends
+-- the fill. Where nothing is filled the dark base is alone. bright: how bright the caller's colour is made in them (the
+-- pawn's own bar comes out as in the game); past 1 it gets paler.
 Skin.GAUGE = {
     HEIGHT = 6.1875, MIN_U = 0.8, MIN_FILL = 4,
     base = { h = 8, color = 0xE61B1B1B },

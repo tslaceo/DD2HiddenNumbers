@@ -10,7 +10,8 @@
 --   rec.texts() -> { string } every text drawn, in order (add_text, text and number)
 --   rec.find_text(s) -> call | nil   the first text drawn that is `s`
 --   rec.clear()               forgets the calls
---   rec.width = function(s, px) -> number   another text width than half the font size a character
+--   rec.width = function(s, px, style) -> number   another text width than half the font size a character; style:
+--                             the one the text was measured in
 --   rec.icons[name] = false   dl:icon answers false for that name (else as native/skin.lua has a sign for it or not)
 --   rec.remove()              ends it: imgui draws again
 --
@@ -45,7 +46,7 @@ local function maybe(v, what)
     return v
 end
 
-local STYLES = { hud = true, menu = true, number = true, plate = true }
+local STYLES = { scene = true, menu = true }
 
 local function box(r, x0, y0, x1, y1)
     r.x0, r.y0, r.x1, r.y1 = num(x0, "x0"), num(y0, "y0"), num(x1, "x1"), num(y1, "y1")

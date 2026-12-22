@@ -9,7 +9,9 @@
 --   View.summary: enemies, damage, allies, other, heal, armor
 -- The summary's title: "Victory" when the fight's biggest enemy was killed (Fight.victory), else "Fight over".
 -- The live window's header = { title, time, key, hp_text }: key is the actor key of the enemy it is about (nil without
--- one), hp_text that enemy's View.header_hp.
+-- one), hp_text that enemy's View.header_hp. That is the biggest enemy alive, or the biggest once none is. View.live
+-- takes as `shown` the key the header had before: of several as big the header stays with that one, as it would jump
+-- from one to another with the hits.
 --   View.header_hp(e, i18n) -> "31 200 / 80 000" | nil   a snapshot's (or the fight's) enemy entry { max_hp, hp,
 --     killed }: its HP left (0 once killed, its full HP while not known) / its full HP; nil without a full HP
 --     (main/bars_frame.lua puts the HP its HP numbers read into the header between two builds of the live window)
@@ -309,9 +311,20 @@ local function header_hp(e, i18n)
 end
 View.header_hp = header_hp
 
-local function header_model(snap, duration, ctx)
+local function header_enemy(snap, shown)
+    local list, main = enemy_entries(snap), nil
+    for _, e in ipairs(list) do
+        if not e.killed then
+            main = main or e
+            if e.key == shown and e.max_hp == main.max_hp then return e end
+        end
+    end
+    return main or list[1]
+end
+
+local function header_model(snap, duration, ctx, shown)
     local i18n = ctx.i18n
-    local main = enemy_entries(snap)[1]
+    local main = header_enemy(snap, shown)
     local header = { title = "", time = i18n.time(duration) }
     if main then
         header.title, header.key = actor_name(main.actor, ctx), main.key
@@ -548,11 +561,11 @@ end
 
 -- Live window: header, damage (party, then the grey rows: the allies, the enemies' own damage, Other), damage taken,
 -- healing (party, then Other).
--- A block `show` switches off is left out.
-function View.live(snap, now, ctx, show)
+-- A block `show` switches off is left out. `shown`: the header's key in the model before, nil for none.
+function View.live(snap, now, ctx, show, shown)
     local i18n = ctx.i18n
     local duration = duration_of(snap, now)
-    local m = { header = header_model(snap, duration, ctx) }
+    local m = { header = header_model(snap, duration, ctx, shown) }
     if wanted(show, "damage") then
         local party, grey, dealt = damage_rows(snap, ctx, duration, show)
         for _, row in ipairs(grey) do party[#party + 1] = row end

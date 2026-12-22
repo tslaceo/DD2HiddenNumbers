@@ -9,11 +9,12 @@
 -- both. What was written last is kept on the element, and a setter runs only for what differs. The order of drawing is
 -- the order of the calls, the whole background list under the window list.
 --
---   Canvas.new({ px, width, epoch }) -> canvas    px() -> the current font size; width(s) -> the width of `s` in font
---                          sizes; epoch() grows when a width asked before may be wrong
+--   Canvas.new({ px, width, stretch, epoch }) -> canvas    px() -> the current font size; width(s) -> the width of `s`
+--                          in font sizes; stretch(raster) -> how many times as wide it is with glyphs made at that size
+--                          (Skin.raster); epoch() grows when a width asked before may be wrong
 --   canvas.window, canvas.back             the lists; list.native is true
---   canvas:text_width(s, px) -> number     the width of a text asked at `px`
---   canvas:number_width(s, px) -> number   the same drawn by list:number (to within half a pixel)
+--   canvas:text_width(s, px, style, rest) -> number    the width of a text asked so of list:text
+--   canvas:number_width(s, px, style, rest) -> number  the same of list:number (to within half a pixel)
 --   canvas:begin(h)        a frame begins on a display `h` px high: the lists are empty
 --   canvas:publish()       the frame is whole: it is the one apply shows from now on. What is drawn after it, until the
 --                          next begin, is not shown
@@ -31,9 +32,9 @@
 --   or top to bottom), add_quad_filled(a, b, c, d, color) and add_quad(..., thickness) for diamonds (a square on its
 --   corner), add_line(p, q, color, thickness).
 --   Only here:
---     text(x, y, color, s, px, style, alpha, rest)    style "hud" | "menu" (default) | "number" | "plate"; px: default
---                                               the current size; rest: the size a text whose size is animated comes to
---                                               rest at (default px)
+--     text(x, y, color, s, px, style, alpha, rest)    style "scene" | "menu" (default); px: default the current size;
+--                                               rest: the size a text whose size is animated comes to rest at (default
+--                                               px)
 --     number(x, y, color, s, px, style, alpha)  a text whose digits do not move when others change: each is in the
 --                                               middle of a cell as wide as the widest digit. It is one text (one a
 --                                               digit would lay each one's shade over its neighbours): what a digit
@@ -127,8 +128,8 @@ local function xy(p)
 end
 
 -- Style -> the kind of a text of it, and of a number of it: an element whose tags are read never serves a text.
-local TEXT_KIND = { hud = "text_hud", menu = "text_menu", number = "text_number", plate = "text_plate" }
-local CELLS_KIND = { hud = "cells_hud", menu = "cells_menu", number = "cells_number", plate = "cells_plate" }
+local TEXT_KIND = { scene = "text_scene", menu = "text_menu" }
+local CELLS_KIND = { scene = "cells_scene", menu = "cells_menu" }
 
 local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
     style = style or "menu"
@@ -138,18 +139,19 @@ local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
     color = faded(color, alpha)
     if s == "" or color >> 24 == 0 then return end
     px = px or canvas.px()
-    local size, resting = px * FONT_K, (rest or px) * FONT_K
+    rest = rest or px
+    local size, resting = px * FONT_K, rest * FONT_K
     local tx, ty = round(x), round(y - px * TEXT_TOP)
     local message, width = s, nil
     if kinds == CELLS_KIND then
-        message, width = canvas:padded(s, size), canvas:number_width(s, px)
+        message, width = canvas:padded(s, size), canvas:number_width(s, px, style, rest)
     else
-        width = canvas:text_width(s, px)
+        width = canvas:text_width(s, px, style, rest)
     end
     local c = add(list, kind)
     c.x, c.y, c.color, c.s, c.size = tx, ty, color, message, size
     c.w, c.h = ceil((width + 2 * px) / REGION_STEP) * REGION_STEP, ceil(1.6 * size)
-    c.raster, c.shade = Skin.raster(resting, canvas.h), Skin.shade(style, resting, canvas.h)
+    c.raster, c.shade = Skin.raster(style, resting, canvas.h), Skin.shade(style, resting)
 end
 
 function List:text(...)
@@ -591,7 +593,8 @@ function GAUGE.write(host, p, c)
     if p.u == u and p.w == w and p.fill == fill and p.tinted == c.color and p.bright == c.bright then return end
     p.u, p.w, p.fill, p.tinted, p.bright = u, w, fill, c.color, c.bright
     local h, line_h = G.base.h * u, G.line.h * u
-    box(host, p.line, 0, (h - line_h) / 2, w, line_h)
+    see(host, p.line, fill > 0)
+    if fill > 0 then box(host, p.line, 0, (h - line_h) / 2, fill, line_h) end
     if p.base then box(host, p.base, 0, 0, w, h) end
     if p.mark then box(host, p.mark, 0, 0, G.mark.w * u, h) end
     if p.mark2 then box(host, p.mark2, w - G.mark.w * u, 0, G.mark.w * u, h) end
@@ -673,8 +676,8 @@ for style, kind in pairs(CELLS_KIND) do KINDS[kind] = text_kind(style, true) end
 -- The canvas ----------------------------------------------------------------------------------------
 
 function Canvas.new(o)
-    local self = setmetatable({ px = o.px, width = o.width, epoch = o.epoch, h = DISPLAY_H, pools = {}, line_up = {},
-        numbers = {}, n_numbers = 0 }, Canvas)
+    local self = setmetatable({ px = o.px, width = o.width, stretch = o.stretch, epoch = o.epoch, h = DISPLAY_H,
+        pools = {}, line_up = {}, numbers = {}, n_numbers = 0 }, Canvas)
     self.taking = { back = { n = 0 }, window = { n = 0 } }
     self.shown = { back = { n = 0 }, window = { n = 0 } }
     for _, layer in ipairs(LAYERS) do
@@ -684,8 +687,13 @@ function Canvas.new(o)
     return self
 end
 
-function Canvas:text_width(s, px)
-    return self.width(s) * px * FONT_K
+-- A width of `em` font sizes in px.
+local function in_px(self, em, px, style, rest)
+    return em * px * FONT_K * self.stretch(Skin.raster(style or "menu", (rest or px) * FONT_K, self.h))
+end
+
+function Canvas:text_width(s, px, style, rest)
+    return in_px(self, self.width(s), px, style, rest)
 end
 
 -- What is known of a number `s`, until the widths change: { em = its width in font sizes, [font size] = its text
@@ -733,14 +741,14 @@ function Canvas:padded(s, size)
     return message
 end
 
-function Canvas:number_width(s, px)
-    if s:find("<", 1, true) then return self:text_width(s, px) end
+function Canvas:number_width(s, px, style, rest)
+    if s:find("<", 1, true) then return self:text_width(s, px, style, rest) end
     local number = number_of(self, s)
     if number.em == nil then
         local signs, digits = s:gsub("%d", "")
         number.em, self.n_numbers = self.width(signs) + digits * self:cell(), self.n_numbers + 1
     end
-    return number.em * px * FONT_K
+    return in_px(self, number.em, px, style, rest)
 end
 
 function Canvas:begin(h)

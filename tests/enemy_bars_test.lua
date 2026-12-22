@@ -470,13 +470,13 @@ local function natively(over, fn)
     if not ok then error(err, 0) end
 end
 
-test("native: a bar's numbers once, in the game's HUD style, by the bar's right end and above it", function()
+test("native: a bar's numbers once, as all texts over the scene, by the bar's right end and above it", function()
     natively({ scale = 2 }, function(rec, s)
         draw({ { x = 960, y = 540, hp = 12340, full = 18000 } }, s)
         eq(#rec.calls, 1, "one call a text")
         local c = rec.calls[1]
         eq(c.fn, "number", "its digits in cells"); eq(c.layer, "back", "on the background list")
-        eq(c.style, "hud", "style"); eq(c.color, 0xFFF3FBFF, "the hints' warm white")
+        eq(c.style, "scene", "style"); eq(c.color, 0xFFF3FBFF, "warm white")
         near(c.px, 15 * 2 / 1.2, 1e-9, "the game's font comes out 15 px × the scale high")
         local w = utf8.len(c.text) * c.px / 2
         near(c.x + w, 960 + 62, 0.5, "its right edge at the bar's")
@@ -491,7 +491,7 @@ test("native: the boss's numbers in full warm white, past the bar's end, their m
         eq(EnemyBars.draw_boss({ x = 564, y = 109.5, width = 776, hp = 170638, full = 240000 }, s), nil, "no error")
         eq(#rec.calls, 1, "one call")
         local c = rec.calls[1]
-        eq(c.fn, "number", "its digits in cells"); eq(c.color, 0xFFF3FBFF, "warm white"); eq(c.style, "hud", "style")
+        eq(c.fn, "number", "its digits in cells"); eq(c.color, 0xFFF3FBFF, "warm white"); eq(c.style, "scene", "style")
         near(c.px, 15, 1e-9, "18 px / 1.2")
         eq(c.x, 1340 + 13, "13 px after the bar's right end"); eq(c.y, 102, "centred on the bar's middle")
         eq(ui.balanced(), true, "balanced")

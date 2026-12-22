@@ -208,7 +208,7 @@ test("the model: headings, short labels, the table's columns and cells, the valu
     eq(row_of(m, "window_x").value, "40 px", "the position in px"); eq(row_of(m, "window_y").value, "300 px", "y")
     eq(row_of(m, "summary_autohide").value, "никогда", "0 s: never")
     eq(row_of(m, "damage_numbers").value, "вкл", "the damage numbers on")
-    eq(row_of(m, "damage_numbers_style").value, "Взлетают", "rise")
+    eq(row_of(m, "damage_numbers_style").value, "Цифры", "rise")
     eq(row_of(m, "damage_numbers_size").value, "100 %", "their size as a percent")
     eq(row_of(m, "boss_hp_numbers").value, "HP / макс. и %", "the boss's numbers: all, by its short name")
     eq(row_of(m, "enemy_hp_numbers").value, "HP / макс. и %", "over enemies: the same")

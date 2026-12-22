@@ -159,17 +159,18 @@ test("a number is as wide in the game as asked, with the face of the title and t
     world()
     local function face(one, four, space) E.widths["1"], E.widths["4"], E.widths[" "] = one, four, space end
     face(0.61, 0.61, 0.31)
+    E.stretch = { [16] = 1.03, [20] = 1.02, [24] = 1.015, [60] = 1 } -- the glyphs made small come out a little wider
     ready()
     local epoch, asked = nil, {}
     -- as the ui files: a width is kept until the epoch grows
     local function width(s)
         if epoch ~= Gfx.epoch() then epoch, asked = Gfx.epoch(), {} end
-        asked[s] = asked[s] or Gfx.number_width(s, 20)
+        asked[s] = asked[s] or Gfx.number_width(s, 20, "scene")
         return asked[s]
     end
     local function draw()
         for i, s in ipairs({ "11 414 / 11 111", "44 444 / 40 404" }) do
-            imgui.get_window_draw_list():number(500 - width(s), 30 * i, WHITE, s, 20, "hud")
+            imgui.get_window_draw_list():number(500 - width(s), 30 * i, WHITE, s, 20, "scene")
         end
     end
     local display_size = sdk.find_type_definition("via.gui.Text"):get_method("get_DisplaySize()")
@@ -236,7 +237,7 @@ test("a write that raises fails the host once: all is destroyed and imgui draws 
     local method = sdk.find_type_definition("via.gui.Text"):get_method("set_Message")
     local call = method.call
     rawset(method, "call", function() error("no message") end)
-    frame(function() imgui.get_window_draw_list():text(1, 2, WHITE, "漢", 20, "hud") end)
+    frame(function() imgui.get_window_draw_list():text(1, 2, WHITE, "漢", 20, "scene") end)
     local state, err = Gfx.state()
     eq(state, "failed", "failed"); eq(tostring(err):find("no message", 1, true) ~= nil, true, tostring(err))
     eq(#E.live(), 0, "nothing left")
@@ -385,12 +386,16 @@ end)
 test("another display size grows the epoch", function()
     world()
     ready()
+    frames(2)       -- the stretch of the glyphs it draws with is measured
     local epoch = Gfx.epoch()
     frame()
     eq(Gfx.epoch(), epoch, "the same display")
     ui.display = { x = 1920, y = 1080 }
     frame()
-    eq(Gfx.epoch(), epoch + 1, "another one")
+    eq(Gfx.epoch() > epoch, true, "another one")
+    epoch = Gfx.epoch()
+    frames(3)
+    eq(Gfx.epoch(), epoch, "once")
     eq(screen().gui.view.props.ScreenSize.h, 1080, "the screen follows")
 end)
 
@@ -478,7 +483,7 @@ test("the fake for the ui files' tests", function()
     near(imgui.calc_text_size("ab").x, 40, 1e-9, "the test's own width")
     local win, back = imgui.get_window_draw_list(), imgui.get_background_draw_list()
     eq(win, rec.window, "window"); eq(back, rec.back, "back")
-    win:text(1, 2, WHITE, "a", nil, "hud")
+    win:text(1, 2, WHITE, "a", nil, "scene")
     back:gauge(1, 2, 3, 4, 0.5, WHITE, 1)
     win:add_rect_filled({ 1, 2 }, { 3, 4 }, WHITE)
     imgui.pop_font_size()

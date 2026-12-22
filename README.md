@@ -15,8 +15,8 @@ status condition is the mod's own attribution, and the "health saved by armor" l
 
 - During a fight, a window over the game with three blocks: Damage to enemies (total, per second, and a bar for
   everyone who hit an enemy: damage, per second, share), Damage to party (who hurt whom: "Goblin ×4 → Guts"; the same
-  enemies are added up) and Healing (total, per second, a bar for everyone who healed). The header shows the main
-  enemy with its health ("31 200 / 80 000") and the fight timer.
+  enemies are added up) and Healing (total, per second, a bar for everyone who healed). The header shows the biggest
+  enemy that is still alive with its health ("31 200 / 80 000") and the fight timer.
 - After a fight the window turns into a summary: the enemies with their full health and whether they were killed;
   how much each character dealt and healed, with healing by items counted for whoever used the item; and the armor
   lines ("Enemy defence absorbed", "Party armor absorbed") as "≈ health saved" with the share of the damage the armor
@@ -28,12 +28,15 @@ status condition is the mod's own attribution, and the "health saved by armor" l
 - The fight journal (F7): a large window with seven tabs about a finished fight. Above all, what each enemy is weak
   to and resists (as the game says it), the damage it took by type with the multiplier the game really applied, and
   who dealt what with which skill. See "The journal" below.
-- Damage numbers where a hit lands on an enemy: the damage the meter counts for it, in the attacker's colour, rising
-  and fading or on a small plate (`damage_numbers_style`). Quick hits of one attacker's skill add up into one number.
-  A hit is marked when the game adds a bonus for the enemy's state (a downed enemy, for example): bigger with "!"
-  when rising, a bigger plate with a gold border on plates. Buffs such as the Trickster's incense or a jump attack are
-  not marked. A weak-point hit has a small diamond. `damage_numbers` switches them off, `damage_numbers_size` sets
-  their size (50 to 300 %).
+- Damage numbers where a hit lands on an enemy: the damage the meter counts for it, shown there for a second and a
+  half. Quick hits of one attacker's skill add up into one number. Style (`damage_numbers_style`) is a choice of two:
+  Numbers (`rise`, the default), the number in the attacker's colour, or Plates (`plates`), a white number with a line
+  of that colour under it. A hit is marked when the game adds a bonus for the enemy's state (a downed enemy, for
+  example): bigger, with a gold diamond before it. Buffs such as the Trickster's incense or a jump attack are not
+  marked. A weak-point hit has a small white diamond. `damage_numbers` switches the numbers off, `damage_numbers_size`
+  sets their size (50 to 300 %). With the old look (Drawn by: REFramework) Numbers rise and fade within a second and
+  Plates are small plates of the attacker's colour; there a marked hit has a "!" after it, or a gold border on its
+  plate, instead of the gold diamond, and the diamond of a weak-point hit has the colour of its number.
 - History. The last fights (10 by default, up to 32) can be paged with the arrows in the summary's header and in the
   journal. If you want, they are kept in a file and are still there after a restart of the game.
 
@@ -68,7 +71,7 @@ By default a boss fight shows one row of signs under the boss's health bar:
   spot" after a sign means that the boss takes it best there, not anywhere on its body;
 - then, in red, what is wasted on it, "resisted": at most two types that do half their damage to its body or less;
 - on the right, one status with a small bar: the one in effect on the boss (the bar drains until it is over), or else
-  the one closest to setting off (the bar fills up).
+  the one closest to setting off (the bar fills up), from 30 % on: one that has only begun to build is not shown.
 
 The signs are the game's own. Fire, ice, lightning and holy are a sword with the element beside it: the sword is green
 or red as above, and the element has its own colour. A type or status the game has no sign for (slash, blunt, ranged,
@@ -381,7 +384,7 @@ Enemy in a fight, what the mod tells about the enemies while you fight them:
 | Show | `enemy_info` | `signs` | `signs` (Signs): one row under the boss's health bar; `full` (Details): the enemy plate and the status buildup, see "Weaknesses and buildup" above; `off` (Nothing): neither, and nothing of it is read from the game |
 | Weaknesses | `signs_weak` | `true` | In the row of signs, what the boss is weakest to, at most two; shown only with Signs |
 | Resistances | `signs_resist` | `true` | What hardly works on the boss, at most two; shown only with Signs |
-| Status | `signs_status` | `true` | The status in effect on the boss, or the one closest to setting off; shown only with Signs |
+| Status | `signs_status` | `true` | The status in effect on the boss, or the one closest to setting off, from 30 % on; shown only with Signs |
 | Enemy plate | `enemy_plate` | `true` | The plate; shown only with Details |
 | Status buildup | `buildup_bars` | `true` | The rows under the boss's health bar; shown only with Details. Their size is the one under Health numbers |
 | Size | `enemy_plate_size` | `1.0` | Size of the signs and of the plate (50 to 300 %) |
@@ -422,7 +425,9 @@ Drawn by, under Meter look in the settings.
 
 In the game's look a row's bar is the one the game draws by a pawn's name, in the colour of the character's vocation.
 Numbers stay in place while they change: in each block of the meter the totals, the damage per second and the percent
-stand in columns. The per-second numbers and the percent are updated twice a second, the totals and the bars at once.
+stand in columns, the block's own total and rate over those of its rows. The per-second numbers and the percent are
+updated twice a second, the totals and the bars at once. Each block has a title of its own colour: orange for damage to
+enemies, light purple for damage to the party, green for healing.
 
 What follows describes the look REFramework draws. The window is drawn in the colours of the game's own menus and
 HUD, in one of two looks (Style under Meter look in the settings):
@@ -522,7 +527,7 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   "Regeneration".
 - A hit on an enemy with no attacker that is no status tick (a fall, a slam after being blown away, a part breaking
   off) is the damage of whoever on your side (party or ally) hit that enemy last, if that was at most 3 seconds
-  before: it counts in the skill of that hit, and its damage number is in that character's colour. Otherwise it is
+  before: it counts in the skill of that hit, and its damage number has that character's colour. Otherwise it is
   the grey "Falls and environment" row, shown and hidden with "Other"; on enemies "Other" keeps only the status
   ticks nobody can be found for. An enemy of two bodies with one health pool (the Evil Eye) loses on its other body
   what the hit body lost: that copy is not counted at all, and the two bodies are one enemy.

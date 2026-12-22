@@ -4613,6 +4613,32 @@ test("the meter's enemy line and the numbers over heads: the enemy the line is a
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("the meter's enemy line stays with one of two equal enemies, and goes to the living one", function()
+    world({ settings = { boss_hp_numbers = "off", enemy_hp_numbers = "off", enemy_plate = false } })
+    local M = load()
+    W.mode = 2
+    frame()
+    local ogre = char("ch230001_00_1", { name = "Ogre", hostile = true, hp = 9000, max_hp = 9000 })
+    local cyclops = char("ch230002_00_1", { name = "Cyclops", hostile = true, hp = 9000, max_hp = 9000 })
+    local function title() return M.state.live_model.header.title end
+    hit(W.casca, ogre, 9000, 8900)
+    frame(0.5)
+    eq(title(), "Ogre", "the first")
+    for i = 1, 4 do
+        hit(W.casca, cyclops, 9100 - 100 * i, 9000 - 100 * i)
+        frame(0.5)
+        eq(title(), "Ogre", "the other one hit: no jump, " .. i)
+    end
+    hit(W.casca, ogre, 8900, 0)
+    frame(0.5)
+    eq(title(), "Cyclops", "the ogre dead: the living one")
+    eq(ui.has_text("8 600 / 9 000"), true, "with its HP")
+    hit(W.casca, cyclops, 8600, 0)
+    frame(0.5)
+    eq(ui.has_text("0 / 9 000"), true, "none alive")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("boss HP numbers off, or the journal open: the boss bar is neither read nor drawn", function()
     -- the enemy plate, the buildup bars and the player's numbers off too: they read the game's bars for themselves
     world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,

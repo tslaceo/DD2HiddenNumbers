@@ -1016,27 +1016,123 @@ test("a look is taken from the donor's screen when it is needed, never from a co
     eq(E.late(host.add, host, "Copy", "base") ~= nil, true, "there again")
 end)
 
-test("the shades of the texts are the game's own: its control hints', its XP popup's", function()
+test("the shade of a text over the scene is the game's own: its pawns' speech's; one on leather has none", function()
     world()
     ready()
-    local hint = E.late(host.add, host, "Text")
-    E.late(host.set, host, hint, "Style", "hud", 1)
-    local p = hint.obj.props
-    eq(p.ShadowEnable, true, "a shadow"); eq(p.ShadowBlurSize.w, 20, "blur"); eq(p.ShadowStrength, 8.0, "strength")
-    eq(p.ShadowDistance, 2.0, "distance"); eq(p.ShadowColor, 0x8C000000, "colour")
-    eq(p.GlowEnable, true, "a glow"); eq(p.GlowBlurSize.w, 2, "blur"); eq(p.GlowStrength, 1.0, "strength")
-    eq(p.GlowColor, 0x29E4FF31, "colour: no second dark rim")
-    local popup = E.late(host.add, host, "Text")
-    E.late(host.set, host, popup, "Style", "plate", 1)
-    p = popup.obj.props
-    eq(p.ShadowBlurSize.w, 15, "blur"); eq(p.ShadowStrength, 5.0, "strength"); eq(p.ShadowDistance, 0.0, "distance")
-    eq(p.ShadowColor, 0xDC000000, "colour"); eq(p.GlowEnable, nil, "no glow")
-    -- a text half as large: the blurs and the distance with it, how strong they are as before
-    E.late(host.set, host, hint, "Style", "hud", 0.5)
-    p = hint.obj.props
-    eq(p.ShadowBlurSize.w, 10, "half the blur"); eq(p.ShadowBlurSize.h, 10, "both ways")
-    eq(p.ShadowDistance, 1.0, "half the distance"); eq(p.GlowBlurSize.w, 1, "half the glow's")
-    eq(p.ShadowStrength, 8.0, "strength"); eq(p.GlowStrength, 1.0, "the glow's")
+    local speech = E.late(host.add, host, "Text")
+    E.late(host.set, host, speech, "Style", "scene", 1)
+    local p = speech.obj.props
+    eq(p.ShadowEnable, true, "a shadow"); eq(p.ShadowBlurSize.w, 8, "blur"); eq(p.ShadowStrength, 5.0, "strength")
+    eq(p.ShadowDistance, 0.0, "straight under it"); eq(p.ShadowColor, 0xA8000000, "colour")
+    eq(p.GlowEnable, nil, "no glow")
+    -- a text half as large: the blur with it, how strong it is as before
+    E.late(host.set, host, speech, "Style", "scene", 0.5)
+    eq(p.ShadowBlurSize.w, 4, "half the blur"); eq(p.ShadowBlurSize.h, 4, "both ways")
+    eq(p.ShadowStrength, 5.0, "strength")
+    local menu = E.late(host.add, host, "Text")
+    E.late(host.set, host, menu, "Style", "menu", 1)
+    eq(menu.obj.props.ShadowEnable, nil, "no shadow on leather"); eq(menu.obj.props.GlowEnable, nil, "nor a glow")
+end)
+
+test("how much wider texts are with glyphs made at another size is measured once for each, a tick after it is asked",
+    function()
+    world()
+    E.stretch = { [20] = 1.017, [36] = 1.005, [60] = 1 }
+    ready()
+    local epoch = host.epoch
+    eq(host:stretch(20), 1, "not known yet: as measured"); eq(host:stretch(36), 1, "another"); host:stretch(20)
+    eq(host.epoch, epoch, "and nothing to measure anew yet")
+    tick()
+    near(host:stretch(20), 1.017, 1e-9, "measured"); near(host:stretch(36), 1.005, 1e-9, "the other")
+    eq(host.epoch, epoch + 1, "texts are measured again")
+    near(host:em("HH"), 1.4, 1e-9, "the widths stay the ones of the ruler's size")
+    eq(host.ruler.obj.props.RasterSize.w, 60, "which it has again")
+    tick(60 * 11)
+    local writes = E.writes
+    host:stretch(20); host:stretch(36)
+    tick(5)
+    eq(E.writes, writes, "nothing more to measure"); eq(host.epoch, epoch + 1, "nor to tell")
+    -- a sign learned after it is one of the ruler's size too
+    E.widths["漢"] = 1
+    host:em("漢")
+    tick()
+    near(host:em("漢"), 1, 1e-9, "a sign learned late")
+    -- another face has its own
+    E.stretch = { [20] = 1.03, [36] = 1.01, [60] = 1 }
+    E.widths["0"] = 0.5
+    host:scene_changed()
+    tick(20)
+    near(host:em("0"), 0.5, 1e-9, "another face"); near(host:stretch(20), 1.03, 1e-9, "measured anew with it")
+end)
+
+test("a size of glyphs whose sample measures nothing or raises leaves the widths as they are", function()
+    world()
+    ready()
+    E.no_font = true
+    host:stretch(20)
+    tick()
+    eq(host:stretch(20), 1, "nothing measured: as wide as ever"); eq(host.state, "ready", "still ready")
+    world()
+    ready()
+    E.stretch = { [20] = 1.02 }
+    E.bad_font = true
+    host:stretch(20)
+    tick()
+    eq(host:stretch(20), 1, "it raised"); eq(host.state, "ready", "still ready")
+    eq(host.ruler.obj.props.RasterSize.w, 60, "the ruler has its own size again")
+    E.bad_font = nil
+    tick(20)
+    near(host:stretch(20), 1.02, 1e-9, "measured a little later")
+end)
+
+test("a size of glyphs asked while the font measures nothing is measured once it does", function()
+    world()
+    E.stretch = { [20] = 1.02, [24] = 1.03 }
+    ready()
+    tick(5)
+    local epoch = host.epoch
+    E.no_font = true
+    host:stretch(20)
+    tick(3)
+    eq(host:stretch(20), 1, "nothing known"); eq(host.epoch, epoch, "nothing to measure texts again for")
+    eq(host.ruler.obj.props.RasterSize.w, 60, "the ruler has its own size again")
+    E.no_font = nil
+    tick(20)
+    near(host:stretch(20), 1.02, 1e-9, "a third of a second after the font is back"); eq(host.epoch, epoch + 1, "told")
+end)
+
+test("a size whose sample alone measures nothing is tried again, at first often, then seldom, never every tick",
+    function()
+    world()
+    ready()
+    tick(5)
+    local epoch = host.epoch
+    E.stretch = { [20] = 0, [24] = 1.03 }
+    host:stretch(20); host:stretch(24)
+    tick()
+    near(host:stretch(24), 1.03, 1e-9, "the other one is measured"); eq(host:stretch(20), 1, "not this one")
+    eq(host.epoch, epoch + 1, "told of the other one")
+    local function tries(n)
+        local count, writes = 0, E.writes
+        for _ = 1, n do
+            tick()
+            if E.writes > writes then count, writes = count + 1, E.writes end
+        end
+        return count
+    end
+    eq(tries(60) <= 8, true, "a few times a second")
+    eq(host.epoch, epoch + 1, "and nothing told, as nothing is learned")
+    tick(60 * 12)
+    eq(tries(60 * 10) <= 4, true, "later every few seconds")
+    -- another size does not wait for it, nor it for long once it can be measured
+    E.stretch[28] = 1.01
+    host:stretch(28)
+    tick()
+    near(host:stretch(28), 1.01, 1e-9, "another size at once"); eq(host.epoch, epoch + 2, "told")
+    E.stretch[20] = 1.02
+    tick(60 * 6)
+    near(host:stretch(20), 1.02, 1e-9, "measured in the end"); eq(host.epoch, epoch + 3, "told")
+    eq(tries(60 * 4) <= 1, true, "then it is left alone")
 end)
 
 test("a text's glyphs are made at a size of their own; a game that has no such setting only draws harder edges",
@@ -1178,11 +1274,10 @@ test("every property is written with the kind of number the game takes", functio
     ready()
     local text = E.late(host.add, host, "Text")
     local p = text.obj.props
-    for _, style in ipairs({ "menu", "plate", "hud", "number" }) do
+    for _, style in ipairs({ "menu", "scene" }) do
         E.late(host.set, host, text, "Style", style, 4 / 3)
     end
-    near(p.ShadowBlurSize.w, 20 * 4 / 3, 1e-9, "the blur")
-    eq(p.GlowColor, 0xFF000000, "the last style's glow"); eq(p.FontSlot, 0, "face")
+    near(p.ShadowBlurSize.w, 8 * 4 / 3, 1e-9, "the blur"); eq(p.FontSlot, 0, "face")
     eq(p.DisableMessageTag, true, "a \"<\" is a letter")
     E.late(host.set, host, text, "Tags", true)
     eq(p.DisableMessageTag, false, "or begins a tag")

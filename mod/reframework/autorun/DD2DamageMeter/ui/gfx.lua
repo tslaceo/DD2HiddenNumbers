@@ -16,8 +16,9 @@
 --   Gfx.epoch() -> integer    grows when a text width measured before may be wrong or a call found missing may be
 --                   there now (native switched on or off, a glyph's or a face's widths learned, another display
 --                   size): a file that keeps either drops it when this differs from the epoch it kept it with
---   Gfx.number_width(s, px) -> number   while Gfx.native(): the width of a number drawn by the native lists' `number`
---                   (its digits in cells of one width), at the font size `px` (default Gfx.px())
+--   Gfx.text_width(s, px, style, rest), Gfx.number_width(s, px, style, rest) -> number   while Gfx.native(): the width
+--                   of what the native lists' `text` and `number` draw when asked so (a number has its digits in cells
+--                   of one width); imgui.calc_text_size is for the default style
 --   Gfx.px() -> number        the font size pushed last (native lists draw with it when none is given)
 --   Gfx.display() -> w, h | nil   the display's size in px; nil while it cannot be asked or is none (a minimized game)
 --   Gfx.factor() -> f, known  how large the display is against the one the sizes in px are given for (1920 x 1080), by
@@ -54,8 +55,8 @@
 --
 -- For the tests:
 --   Gfx.fake(t)     until Gfx.fake(nil): native() is true, the lists are t.window and t.back, a text's width is
---                   t.width(s, px), or half the font size a character; the host is left alone. Each call grows the
---                   epoch
+--                   t.width(s, px, style), or half the font size a character; the host is left alone. Each call grows
+--                   the epoch
 local Gfx = {}
 
 local Host = require("DD2DamageMeter/native/host")
@@ -97,20 +98,24 @@ function Gfx.px()
 end
 
 local canvas = Canvas.new({ px = Gfx.px, width = function(s) return host:em(s) end,
-    epoch = function() return host.epoch end })
+    stretch = function(raster) return host:stretch(raster) end, epoch = function() return host.epoch end })
 
-local function fake_width(s, px)
-    if fake.width then return fake.width(s, px) end
+local function fake_width(s, px, style)
+    if fake.width then return fake.width(s, px, style or "menu") end
     return (utf8.len(s) or #s) * px * 0.5
 end
 
-function Gfx.number_width(s, px)
-    px = px or Gfx.px()
-    if fake == nil then return canvas:number_width(s, px) end
+function Gfx.text_width(s, px, style, rest)
+    if fake == nil then return canvas:text_width(s, px, style, rest) end
+    return fake_width(s, px, style)
+end
+
+function Gfx.number_width(s, px, style, rest)
+    if fake == nil then return canvas:number_width(s, px, style, rest) end
     local cell = 0
-    for digit = 0, 9 do cell = math.max(cell, fake_width(tostring(digit), px)) end
+    for digit = 0, 9 do cell = math.max(cell, fake_width(tostring(digit), px, style)) end
     local signs, digits = s:gsub("%d", "")
-    return fake_width(signs, px) + digits * cell
+    return fake_width(signs, px, style) + digits * cell
 end
 
 -- imgui ---------------------------------------------------------------------------------------------
@@ -133,8 +138,7 @@ local NATIVE = {
     end,
     calc_text_size = function(s)
         local px = Gfx.px()
-        if fake == nil then return { x = canvas:text_width(s, px), y = px } end
-        return { x = fake_width(s, px), y = px }
+        return { x = Gfx.text_width(s, px), y = px }
     end,
     get_window_draw_list = function()
         if fake then return fake.window end

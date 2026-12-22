@@ -51,8 +51,8 @@ Settings.DEFAULTS = {
     enemy_hp_size = 1.0,    -- the size of both: a factor of their 15 px (over heads), 18 px (the boss's) × scale
     -- the player's own HP and stamina numbers by the game's HUD bars (now / max (full max)), sized by enemy_hp_size
     player_numbers = true,
-    -- the damage of each hit on an enemy at the point it landed: shown or not, "rise" (numbers that rise and fade)
-    -- or "plates" (plates that stand), their size (a factor of their sizes × scale)
+    -- the damage of each hit on an enemy at the point it landed: shown or not, "rise" (numbers; they rise when imgui
+    -- draws) or "plates", their size (a factor of their sizes × scale)
     damage_numbers = true,
     damage_numbers_style = "rise",
     damage_numbers_size = 1.0,

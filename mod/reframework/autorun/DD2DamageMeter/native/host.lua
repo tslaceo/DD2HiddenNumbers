@@ -12,8 +12,8 @@
 --                    looks and picture sheets the game did not have (only what is drawn with them is missing). One
 --                    that is looked for again stays here till it is found;  host.reasons[name] = why ("no file")
 --   host.limit       nil, or the most elements there can be once there was no room for one more
---   host.epoch       grows when a text width asked before may be wrong (a glyph learned late, another face in the
---                    font's slot, another display size) and when it gets ready
+--   host.epoch       grows when a text width asked before may be wrong (a glyph or a stretch learned late, another
+--                    face in the font's slot, another display size) and when it gets ready
 --   host.generation  grows when the elements made so far are gone: whoever keeps them forgets them
 --   host.h           the display's height in px (nil before host:display)
 --   host:check() -> nil | reason     whether the game and REFramework have what this stands on; asked once (that an
@@ -39,6 +39,9 @@
 --   host:display(w, h)   the display's size: a unit of the screen is one of its pixels
 --   host:em(s) -> number         the width of `s` in font sizes; a glyph not known yet counts UNKNOWN_EM and is
 --                                measured in the next step
+--   host:stretch(raster) -> k    how many times as wide as host:em says a text is whose glyphs are made at the size
+--                                `raster` (Skin.raster): small ones come out a little wider. 1 until it is measured, in
+--                                the next step, or later when the font measures nothing then
 --   host:room() -> integer       how many more elements it takes;  host:full(): there was none for one more
 --   host:has(kind, art) -> boolean   whether elements of that art can be made; kind "Mask": whether a picture of that
 --                                sheet can be made and be cut by a mask (MaskType 2: the mask, 0: cut by it)
@@ -71,6 +74,7 @@ local NAMES = MAX_ELEMENTS + 100
 local MAX_WIDTHS = 4000   -- texts whose widths are kept
 local MAX_GUIS = 4000     -- GUIs of the scene looked at by the sweep
 local RULER_PX = 40       -- the font size glyphs are measured at (a width is exactly linear in it)
+local SAMPLE = "0 123 456 789" -- by its width it is told how much wider texts are with glyphs made at another size
 local FACE_SIGNS = { "0", "4", "H", "Ж" } -- by their widths a face is told from another,
 local SAME_WIDTH = 0.001  -- in font sizes: no less is another width
 local NAME_AT = 0x10      -- where an element keeps the pointer to its name
@@ -100,8 +104,7 @@ local WISHES = {
     ["via.gui.Rect"] = { "set_MaskType" },
     ["via.gui.Texture"] = { "set_MaskType" },
     ["via.gui.Scale9Grid"] = { "set_MaskType" },
-    ["via.gui.Text"] = { "set_FontSlot", "set_RasterSize", "set_GlowEnable", "set_GlowBlurSize", "set_GlowStrength",
-        "set_GlowColor", "set_ShadowEnable", "set_ShadowBlurSize",
+    ["via.gui.Text"] = { "set_FontSlot", "set_RasterSize", "set_ShadowEnable", "set_ShadowBlurSize",
         "set_ShadowStrength", "set_ShadowRotation", "set_ShadowDistance", "set_ShadowColor" },
 }
 local SDK = { "find_type_definition", "typeof", "create_resource", "create_instance", "create_managed_string",
@@ -112,7 +115,8 @@ local SCENE_MANAGER = "via.SceneManager"
 function Host.new(o)
     return setmetatable({
         clock = o.clock, state = "off", error = nil, epoch = 0, generation = 0, elements = 0, lost = {}, reasons = {},
-        adv = {}, fresh = {}, ems = {}, n_ems = 0, wanted = {}, queue = {}, face_at = 0, measure_at = 0,
+        adv = {}, fresh = {}, ems = {}, n_ems = 0, wanted = {}, queue = {},
+        stretches = {}, rasters = {}, rasters_at = 0, face_at = 0, measure_at = 0,
         sheets = {}, sheet_at = {}, held = {}, donors = {}, used = 0, reopened = {},
         waited = 0, age = 0, give_up = OPEN_LIMIT, later_at = 0, tries = 0, sweep_at = 0, open_at = 0,
     }, Host)
@@ -229,22 +233,14 @@ local SET = {
     Tags = function(_, el, on) write(el, "set_DisableMessageTag", not on) end,
     -- a text's style (Skin.STYLES), its shade `k` times as large as there (Skin.shade)
     Style = function(self, el, name, k)
-        local style = Skin.STYLES[name]
-        local shadow, glow = style.shadow, style.glow
-        if shadow then
-            write(el, "set_ShadowEnable", true)
-            write(el, "set_ShadowBlurSize", size(self, shadow.blur * k, shadow.blur * k))
-            write(el, "set_ShadowStrength", shadow.strength)
-            write(el, "set_ShadowRotation", shadow.rotation)
-            write(el, "set_ShadowDistance", shadow.distance * k)
-            write(el, "set_ShadowColor", color(self, shadow.color))
-        end
-        if glow then
-            write(el, "set_GlowEnable", true)
-            write(el, "set_GlowBlurSize", size(self, glow.blur * k, glow.blur * k))
-            write(el, "set_GlowStrength", glow.strength)
-            write(el, "set_GlowColor", color(self, glow.color))
-        end
+        local shadow = Skin.STYLES[name].shadow
+        if not shadow then return end
+        write(el, "set_ShadowEnable", true)
+        write(el, "set_ShadowBlurSize", size(self, shadow.blur * k, shadow.blur * k))
+        write(el, "set_ShadowStrength", shadow.strength)
+        write(el, "set_ShadowRotation", shadow.rotation)
+        write(el, "set_ShadowDistance", shadow.distance * k)
+        write(el, "set_ShadowColor", color(self, shadow.color))
     end,
 }
 
@@ -418,6 +414,16 @@ function Host:em(s)
     return em
 end
 
+function Host:stretch(raster)
+    local k = self.stretches[raster]
+    if k == nil then
+        k = 1
+        self.stretches[raster] = k
+        self.rasters[#self.rasters + 1], self.rasters_at = raster, 0
+    end
+    return k
+end
+
 local function width_of(self, s)
     SET.Message(self, self.ruler, s)
     local d = self.ruler.m.get_DisplaySize:call(self.ruler.obj)
@@ -458,7 +464,8 @@ end
 -- Has the face measured by the next ticks. Until the last glyph is, the old widths are the better guess: a frame is
 -- never laid out with some of both.
 local function measure_face(self)
-    self.fresh, self.queue = {}, glyphs_to_learn(self)
+    self.fresh, self.queue, self.rasters, self.rasters_at = {}, glyphs_to_learn(self), {}, 0
+    for raster in pairs(self.stretches) do self.rasters[#self.rasters + 1] = raster end
 end
 
 -- Measures up to LEARN_A_TICK glyphs: the ones a text asked for first, which serve at once, then the face's, which
@@ -494,20 +501,52 @@ local function learn_some(self)
     end
 end
 
+-- When the font is looked at again: often at first, seldom later.
+local function next_look(self)
+    return self.age + (self.age > self.give_up and LATER_EVERY or RETRY_EVERY)
+end
+
 -- Whether the font's slot still has the face that was measured, as far as a few signs tell; if not, all is measured
 -- again.
 local function check_face(self)
     if #self.queue > 0 or self.age < self.face_at then return end
-    self.face_at = self.age + (self.age > self.give_up and LATER_EVERY or RETRY_EVERY)
+    self.face_at = next_look(self)
     if not measure_pair(self) then return end
     for _, ch in ipairs(FACE_SIGNS) do
         if math.abs(glyph_width(self, ch) - self.adv[ch]) >= SAME_WIDTH then return measure_face(self) end
     end
 end
 
+local function sample_at(self, raster)
+    SET.Raster(self, self.ruler, raster)
+    width_of(self, "H")     -- another text in between, as for the pair
+    return width_of(self, SAMPLE)
+end
+
+-- Measures the stretch of the glyphs' sizes asked for since the last tick. One factor for all signs: what they
+-- differ in is a small part of a pixel. While the font measures nothing it raises, to be called again as after any
+-- raise; a size whose own sample is no width of this text stays 1 and is tried at the next look.
+local function learn_stretches(self)
+    local rasters, left = self.rasters, {}
+    if #rasters == 0 or self.age < self.rasters_at then return end
+    local ok, err = pcall(function()
+        local plain = sample_at(self, self.ruler_raster)
+        if not (plain > 0) then error("the font measures nothing", 0) end
+        for _, raster in ipairs(rasters) do
+            local k = sample_at(self, raster) / plain
+            if k > 0.5 and k < 2 then self.stretches[raster] = k else left[#left + 1] = raster end
+        end
+    end)
+    SET.Raster(self, self.ruler, self.ruler_raster)
+    if not ok then error(err, 0) end
+    if #left < #rasters then self.epoch = self.epoch + 1 end
+    self.rasters, self.rasters_at = left, next_look(self)
+end
+
 local function measure(self)
     check_face(self)
     learn_some(self)
+    learn_stretches(self)
 end
 
 -- The measuring of a tick once it is ready. A raise in it is no reason to give up the game's look: the widths known
@@ -871,7 +910,8 @@ local PHASES = {
             self.ruler = self:add("Text")
             SET.Visible(self, self.ruler, false)
             SET.FontSize(self, self.ruler, RULER_PX)
-            SET.Raster(self, self.ruler, Skin.raster(RULER_PX, self.h))
+            self.ruler_raster = Skin.raster("menu", RULER_PX, self.h)
+            SET.Raster(self, self.ruler, self.ruler_raster)
             SET.Region(self, self.ruler, 1600, RULER_PX * 1.6)
         end
         if not measure_pair(self) then return "the game does not measure texts" end

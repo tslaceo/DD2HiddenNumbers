@@ -229,13 +229,13 @@ local function draw_panel(started, panel, anchor, settings)
     local look = native and NATIVE or IMGUI
     local pad_x, pad_y = look.pad_x * scale, look.pad_y * scale
     local w = round(anchor.width * dh / GUI_H)
-    local function measure(text) return (SceneText.size(text, px)) end
+    local function measure(text) return (SceneText.size(text, px, "menu")) end
     -- the lines wrapped: { text, color, continued }, and the tallest one's height
     local rows, line_h = {}, 0
     for _, line in ipairs(lines) do
         for i, text in ipairs(wrap(line[1], w - 2 * pad_x, px, measure)) do
             rows[#rows + 1] = { text, line[2], i > 1 }
-            local _, th = SceneText.size(text, px)
+            local _, th = SceneText.size(text, px, "menu")
             line_h = math.max(line_h, th)
         end
     end

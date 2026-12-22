@@ -592,6 +592,47 @@ test("header: on equal full HP the enemy the party hit last comes first, in the 
     end
 end)
 
+test("header: the biggest enemy alive; the biggest of all once none is", function()
+    local g, h = goblin(1), wolf(1, 900)
+    local snap = snapshot({ stats(g), stats(h), stats(CHIMERA) }, { enemies = {
+        [CHIMERA.key] = foe(CHIMERA, { hp = 0, killed = true }), [g.key] = foe(g, { hp = 100 }), [h.key] = foe(h) } })
+    local function key(shown) return View.live(snap, 10, ctx(), nil, shown).header.key end
+    eq(key(), g.key, "the chimera is dead"); eq(key(CHIMERA.key), g.key, "though it was the one shown")
+    eq(View.live(snap, 10, ctx()).header.hp_text, "100 / 3 700", "its HP")
+    snap.enemies[g.key].killed = true
+    eq(key(g.key), h.key, "then the wolf")
+    snap.enemies[h.key].killed = true
+    eq(key(h.key), CHIMERA.key, "all dead: the biggest")
+    eq(View.summary(snap, ctx()).enemies[1].label, "Химера", "the summary keeps its order")
+end)
+
+test("header: among equals it stays with the one it is about until that dies or a bigger one joins", function()
+    local a, b = goblin(1), goblin(2)
+    local f = Fight.new(0)
+    local strike = striker(f)
+    local shown
+    local function look(t)
+        shown = View.live(f:snapshot(t), t, ctx(), nil, shown).header.key
+        return shown
+    end
+    strike(GUTS, a, "N_軽", 100, { t = 1 })
+    eq(look(1), a.key, "the first")
+    for t = 2, 9 do
+        strike(GUTS, t % 2 == 0 and b or a, "N_軽", 10, { t = t })
+        eq(look(t), a.key, "it does not jump with the hits: " .. t)
+    end
+    local wolf_small = wolf(1, 900)
+    strike(GUTS, wolf_small, "N_軽", 10, { t = 10 })
+    eq(look(10), a.key, "a smaller one joins")
+    strike(GUTS, CHIMERA, "N_軽", 10, { t = 11 })
+    eq(look(11), CHIMERA.key, "a bigger one joins")
+    strike(GUTS, a, "N_軽", 10, { t = 12 })
+    eq(look(12), CHIMERA.key, "and stays")
+    -- one of an earlier fight is nobody here
+    shown = "ch999999_00_1"
+    eq(look(13), CHIMERA.key, "a key of no enemy")
+end)
+
 test("header: the key of the enemy it is about; View.header_hp makes its HP text from an enemy entry", function()
     local g = goblin(1)
     local snap = snapshot({ stats(g), stats(CHIMERA) }, {

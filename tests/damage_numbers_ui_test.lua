@@ -9,6 +9,7 @@ local Kit = require("DD2DamageMeter/ui/kit")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
 local UI = require("DD2DamageMeter/ui/damage_numbers")
+local Gfx = require("DD2DamageMeter/ui/gfx")
 
 local C = Kit.COLORS
 
@@ -458,12 +459,18 @@ end
 
 local function channels(c) return c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF end
 
-test("native: the colour, as bright as the bar's and a quarter of the way to white; a darker shade stays darker",
+local WHITE = 0xFFF3FBFF -- all the texts' over the scene
+local GOLD = UI.GOLD
+
+test("native: a number's colour is the vocation's, lifted to read over the scene; a darker shade stays darker",
     function()
-    local r, g, b = channels(UI.ink({ kind = "player", job = 10 }))
-    -- #998E65, its red to 0.9 of full: E6 D5 98; then a quarter towards white
-    near(r, 0xE6 + (255 - 0xE6) / 4, 1, "red"); near(g, 0xD5 + (255 - 0xD5) / 4, 1, "green")
-    near(b, 0x98 + (255 - 0x98) / 4, 1, "blue")
+    -- the colours chosen in the game: a Warfarer's, a Warrior's, a Sorcerer's, a Mage's
+    for job, want in pairs({ [10] = { 0xF2, 0xDD, 0xA0 }, [5] = { 0xEF, 0x6F, 0x6F }, [6] = { 0x8C, 0x9C, 0xF5 },
+        [3] = { 0x74, 0xCD, 0xEE } }) do
+        local r, g, b = channels(UI.ink({ kind = "player", job = job }))
+        near(r, want[1], 15, job .. ": red"); near(g, want[2], 15, job .. ": green")
+        near(b, want[3], 15, job .. ": blue")
+    end
     local function sum(c)
         local x, y, z = channels(c)
         return x + y + z
@@ -474,98 +481,194 @@ test("native: the colour, as bright as the bar's and a quarter of the way to whi
         eq(sum(two) > sum(one) and sum(one) > sum(three), true, "lighter, own, darker: " .. job)
         eq(one >> 24, 255, "opaque")
         eq(sum(one) > sum(Kit.actor_color("pawn", job, 1)), true, "brighter than the meter's colour")
+        eq(math.max(channels(one)) >= 238, true, "bright: " .. job)
     end
-    eq(UI.ink({ kind = "ally" }), Kit.tint(C.ally, 0.25), "an ally's grey only lifted")
-    eq(UI.ink({ kind = "other" }), Kit.tint(C.other, 0.25), "nobody's too")
+    for kind, color in pairs({ ally = C.ally, other = C.other }) do
+        local ink = UI.ink({ kind = kind })
+        eq(sum(ink) > sum(color), true, kind .. ": its grey lifted")
+        local r, g, b = channels(ink)
+        eq(math.max(r, g, b) - math.min(r, g, b) < 40, true, "still a grey")
+    end
     local n = { kind = "ally" }
-    UI.ink(n)
+    local ink = UI.ink(n)
     n.kind = "other"
-    eq(UI.ink(n), Kit.tint(C.ally, 0.25), "worked out once a number")
+    eq(UI.ink(n), ink, "worked out once a number")
     eq(math.type(UI.ink({ kind = "player" })), "integer", "no vocation: a colour all the same")
 end)
 
-test("native, rise: each number once in the number style, centred, rising and fading; a weak hit's diamond before it",
+-- What the two styles differ in: the colour of the number, a line under it.
+local STYLES = { rise = { lines = 0 }, plates = { lines = 1 } }
+local function color_in(style, n) return style == "plates" and WHITE or UI.ink(n) end
+
+test("native: a number stands where the hit landed for 1.5 s and fades at the end, in both styles alike", function()
+    for style, want in pairs(STYLES) do
+        natively({ damage_numbers_style = style }, function(rec, s)
+            eq(UI.life(style), 1.5, style .. ": its life")
+            local list = DamageNumbers.new()
+            list:add(hit(CASCA, GOB), 1234, 0, 1)
+            draw(list, s, 0)
+            eq(#rec.calls, 1 + want.lines, style .. ": the number, and nothing behind it")
+            local c = rec.calls_of("text")[1]
+            eq(c.style, "scene", "style"); eq(c.layer, "back", "on the background list"); eq(c.text, "1 234", "text")
+            eq(c.px, 18, style .. ": the size asked"); eq(c.alpha, 1, "opaque")
+            eq(c.color, color_in(style, list.items[1]), style .. ": its colour")
+            near(c.x + 5 * 9 / 2, 800, 1, "centred on the point"); near(c.y + 9, 500, 1, "in the middle")
+            for _, t in ipairs({ 0.3, 0.8, 1.3 }) do
+                rec.clear()
+                draw(list, s, t)
+                local later = rec.calls_of("text")[1]
+                eq(later.x, c.x, style .. ": it stands at " .. t); eq(later.y, c.y, "and does not rise")
+                near(later.alpha, t == 1.3 and 0.5 or 1, 1e-9, "faded only at the end")
+                eq(later.color >> 24, 255, "the fading is the alpha's")
+            end
+            draw(list, s, 1.51)
+            eq(#list.items, 0, style .. ": over")
+            eq(#ui.calls_of("add_text"), 0, "nothing from imgui")
+        end)
+    end
+    eq(UI.life("rise"), 1, "imgui's rising numbers keep their second"); eq(UI.life("plates"), 1.5, "and its plates")
+end)
+
+test("native: a number over another moves away and keeps its place, in both styles", function()
+    for style in pairs(STYLES) do
+        natively({ damage_numbers_style = style }, function(rec, s)
+            local list = DamageNumbers.new()
+            list:add(hit(GUTS, GOB), 100, 0, 1)
+            list.items[1].crit, list.items[1].crit_t = true, 0
+            list:add(hit(CASCA, GOB), 200, 0.05, 1)
+            draw(list, s, 0.05)
+            local a, b = rec.find_text("100"), rec.find_text("200")
+            local x, y = b.x, b.y
+            rec.clear()
+            draw(list, s, 0.4)
+            a, b = rec.find_text("100"), rec.find_text("200")
+            eq(b.y + b.px <= a.y, true, style .. ": one number up")
+            eq(b.x, x, "the same place while the crit under it popped"); eq(b.y, y, "")
+            -- the older one is gone: it stays
+            rec.clear()
+            draw(list, s, 1.52)
+            eq(rec.find_text("100"), nil, "gone"); eq(rec.find_text("200").y, y, style .. ": it stays there")
+        end)
+    end
+end)
+
+test("native: a crit that pops does it about its middle, its glyphs and widths those of the size it comes to rest at",
     function()
     natively(nil, function(rec, s)
-        local list = DamageNumbers.new()
-        list:add(hit(CASCA, GOB), 1234, 0, 1)
-        draw(list, s, 0)
-        eq(#rec.calls, 1, "one call")
-        local c = rec.calls[1]
-        eq(c.fn, "text", "a native text"); eq(c.style, "number", "style"); eq(c.layer, "back", "on the background list")
-        eq(c.text, "1 234", "text"); eq(c.px, 18, "the size asked, as in imgui"); eq(c.alpha, 1, "opaque")
-        eq(c.color, UI.ink(list.items[1]), "its lifted colour")
-        near(c.x + 5 * 9 / 2, 800, 0.5, "centred on the point"); near(c.y + 9, 500, 0.5, "in the middle")
-        rec.clear()
-        draw(list, s, 0.8)
-        near(rec.calls[1].alpha, 0.5, 1e-9, "half faded at 0.8 s")
-        near(rec.calls[1].y + 9, 500 - 40 * 0.96, 0.5, "38.4 px up")
-        eq(rec.calls[1].color >> 24, 255, "the fading is the alpha's")
-        -- a crit on a weak point
-        rec.clear()
-        list:clear()
-        list:add(hit(GUTS, GOB, { weak_damage = true, crit = true, critical = true, target_bonus = 0 }), 100, 0, 1)
-        list.items[1].crit = true
-        draw(list, s, 0.3)
-        eq(#rec.calls, 2, "the diamond, the number")
-        local d, t = rec.calls[1], rec.calls[2]
-        eq(d.fn, "add_quad_filled", "one diamond, no dark one under it"); eq(d.color, t.color, "in its colour")
-        eq(t.text, "100!", "a crit"); near(t.px, 18 * 1.4, 1e-9, "bigger")
-        eq(d.points[2].x < t.x, true, "before the number, not touching it")
-        near((d.points[4].x + t.x + 4 * t.px / 2) / 2, 800, 1, "the two centred on the point")
-        near((d.points[1].y + d.points[3].y) / 2, t.y + 0.485 * t.px, 1e-6, "level with the digits' middle")
-        eq(#ui.calls_of("add_text"), 0, "nothing from imgui")
+        local measured, real = nil, Gfx.text_width
+        Gfx.text_width = function(text, px, style, rest)
+            measured = rest
+            return real(text, px, style, rest)
+        end
+        local ok, err = pcall(function()
+            local list = DamageNumbers.new()
+            list:add(hit(CASCA, GOB), 100, 0, 1)
+            list.items[1].crit = true
+            for _, t in ipairs({ 0, 0.05, 0.1, 0.24, 0.5 }) do
+                rec.clear()
+                draw(list, s, t)
+                local c, d = rec.calls_of("text")[1], rec.calls_of("add_quad_filled")[1]
+                eq(c.px > 18 * 1.4, t < 0.25, "larger while it pops, at " .. t)
+                near(c.rest, 18 * 1.4, 1e-9, "its resting size, at " .. t); near(measured, 18 * 1.4, 1e-9, "measured")
+                near((d.points[4].x + c.x + 3 * c.px / 2) / 2, 800, 1, "the diamond and it on the point, at " .. t)
+                near(c.y + c.px / 2, 500, 1, "its middle there too")
+            end
+        end)
+        Gfx.text_width = real
+        if not ok then error(err, 0) end
     end)
 end)
 
-test("native, rise: a crit that pops keeps its glyphs at the size it comes to rest at", function()
+test("native, plates: the number white, under it a line of the attacker's colour, as large as the text", function()
+    natively({ damage_numbers_style = "plates" }, function(rec, s)
+        for _, size in ipairs({ 1, 2 }) do
+            s.values.damage_numbers_size = size
+            local list = DamageNumbers.new()
+            list:add(hit(CASCA, GOB), 1234, 0, 1)
+            rec.clear()
+            draw(list, s, 1.3)
+            eq(#rec.calls, 2, "the line, the number")
+            local line, t = rec.calls_of("add_rect_filled")[1], rec.calls_of("text")[1]
+            eq(t.color, WHITE, "white"); near(t.px, 18 * size, 1e-9, "its size")
+            eq(line.color & 0xFFFFFF, UI.ink(list.items[1]) & 0xFFFFFF, "the line in the attacker's colour")
+            near(line.color >> 24, 255 * t.alpha, 0.5, "fading with it")
+            -- 5 px under a text of the game's font size 38, 6 px longer at both ends, 46 px under its box's top
+            local k = t.px * 1.2 / 38
+            near(line.y1 - line.y0, 5 * k, 0.5, "as thick"); near(line.x0, t.x - 6 * k, 1, "longer on the left")
+            near(line.x1, t.x + 5 * t.px / 2 + 6 * k, 1, "and on the right")
+            local top = require("DD2DamageMeter/native/skin").TEXT_TOP
+            near(line.y0, t.y - t.px * top + 46 * k, 1, "under the digits")
+        end
+        -- one over it does not touch the line
+        s.values.damage_numbers_size = 1
+        local list = DamageNumbers.new()
+        list:add(hit(CASCA, GOB), 1234, 0, 1)
+        list:add(hit(GUTS, GOB), 1234, 0, 1)
+        rec.clear()
+        draw(list, s, 0.1)
+        local upper, lower = rec.calls_of("add_rect_filled")[2], rec.calls_of("text")[1]
+        eq(upper.y1 <= lower.y, true, "the upper one's line over the lower one")
+        -- the line goes from the diamond on
+        list:clear()
+        list:add(hit(CASCA, GOB, { weak_damage = true }), 100, 0, 1)
+        rec.clear()
+        draw(list, s, 0.1)
+        eq(rec.calls_of("add_rect_filled")[1].x0 < rec.calls_of("add_quad_filled")[1].points[4].x, true, "from it on")
+        -- a tiny one has a line still
+        s.values.scale, s.values.damage_numbers_size = 0.5, 0.5
+        list:clear()
+        list:add(hit(CASCA, GOB), 1234, 0, 1)
+        rec.clear()
+        draw(list, s, 0.1)
+        local line = rec.calls_of("add_rect_filled")[1]
+        eq(line.y1 - line.y0, 1, "never less than a pixel")
+    end)
+end)
+
+test("native: a crit is larger with a gold diamond, a weak hit has a white one, in both styles, whoever hit", function()
+    for style, want in pairs(STYLES) do
+        natively({ damage_numbers_style = style }, function(rec, s)
+            -- an Archer's own colour is nearly the gold: his weak hits are no crits
+            for _, who in ipairs({ GUTS, CASCA, ALLY, actor("archer", "pawn", 2) }) do
+                local list = DamageNumbers.new()
+                list:add(hit(who, GOB), 100, 0, 1)
+                local n = list.items[1]
+                local own, color = UI.ink(n), color_in(style, n)
+                rec.clear()
+                draw(list, s, 0.3)
+                local plain = rec.calls_of("text")[1]
+                eq(plain.color, color, style .. ": its number"); eq(#rec.calls_of("add_quad_filled"), 0, "no diamond")
+                n.weak = true
+                rec.clear()
+                draw(list, s, 0.3)
+                eq(rec.calls_of("add_quad_filled")[1].color, WHITE, style .. ": a weak hit's diamond")
+                eq(rec.calls_of("text")[1].color, color, "the number as before")
+                -- it becomes a crit, weak or not
+                n.crit = true
+                for _, weak in ipairs({ true, false }) do
+                    n.weak = weak
+                    rec.clear()
+                    draw(list, s, 0.3)
+                    local d, t = rec.calls_of("add_quad_filled")[1], rec.calls_of("text")[1]
+                    near(t.px, plain.px * 1.4, 1e-9, style .. ": larger"); eq(t.color, color, "the number as before")
+                    eq(t.text, "100", style .. ": no «!»"); eq(d.color, GOLD, "a gold diamond")
+                    eq(d.points[2].x < t.x, true, "before the number, not touching it")
+                    near((d.points[1].y + d.points[3].y) / 2, t.y + 0.485 * t.px, 1e-6, "level with the digits' middle")
+                    eq(#rec.calls_of("add_quad_filled"), 1, "one diamond, no dark one under it")
+                    eq(#rec.calls_of("add_rect_filled"), want.lines, "the line or none")
+                end
+                eq(UI.ink(n), own, "his colour stays")
+            end
+        end)
+    end
+    -- the gold fades with the number
     natively(nil, function(rec, s)
         local list = DamageNumbers.new()
         list:add(hit(CASCA, GOB), 100, 0, 1)
         list.items[1].crit = true
-        for _, t in ipairs({ 0, 0.05, 0.1, 0.24, 0.5 }) do
-            rec.clear()
-            draw(list, s, t)
-            local c = rec.calls_of("text")[1]
-            eq(c.px > 18 * 1.4, t < 0.25, "larger while it pops, at " .. t)
-            near(c.rest, 18 * 1.4, 1e-9, "its resting size, at " .. t)
-        end
-    end)
-end)
-
-test("native, plates: the soft backing, a thin line of the attacker's colour, a warm white number; a crit's gold",
-    function()
-    natively({ damage_numbers_style = "plates" }, function(rec, s)
-        local list = DamageNumbers.new()
-        list:add(hit(GUTS, GOB, { point = at(400, 300) }), 1234, 0, 1)
-        draw(list, s, 0)
-        eq(#rec.calls, 3, "three calls")
-        local back, line, t = rec.calls[1], rec.calls[2], rec.calls[3]
-        eq(back.fn, "back", "the backing first"); eq(line.fn, "add_rect_filled", "the line")
-        eq(t.fn, "text", "the number")
-        eq(line.color, UI.ink(list.items[1]), "in the attacker's colour")
-        eq(line.x0, back.x0, "as wide as the plate"); eq(line.x1, back.x1, ""); eq(line.y1, back.y1, "at its bottom")
-        eq(line.y1 - line.y0, 1, "thin"); eq(t.color, 0xFFF0FBFF, "warm white"); eq(t.style, "plate", "a softer shade")
-        near((back.x0 + back.x1) / 2, 400, 0.5, "on the point")
-        eq(t.x >= back.x0 and t.x + 5 * 7 <= back.x1, true, "the number inside")
-        rec.clear()
-        list:clear()
-        list:add(hit(GUTS, GOB, { weak_damage = true }), 50, 0, 1)
-        list.items[1].crit = true
         draw(list, s, 1.3)
-        line, t = rec.calls_of("add_rect_filled")[1], rec.calls_of("text")[1]
-        eq(line.y1 - line.y0, 2, "a crit's line thicker"); eq(t.color, 0xFF8CD2F0, "its number gold")
-        near(t.alpha, 0.5, 1e-9, "fading"); near(rec.calls_of("back")[1].alpha, 0.5, 1e-9, "the backing with it")
-        near(line.color >> 24, 127.5, 0.5, "and the line")
-        eq(#rec.calls_of("add_quad_filled"), 1, "a weak hit's diamond")
-        -- a second plate over the first still moves away
-        rec.clear()
-        list:clear()
-        list:add(hit(GUTS, GOB), 100, 0, 1)
-        list:add(hit(CASCA, GOB), 200, 0.05, 1)
-        draw(list, s, 0.1)
-        local b = rec.calls_of("back")
-        eq(b[2].y1 <= b[1].y0, true, "one plate up")
+        near(rec.calls_of("add_quad_filled")[1].color >> 24, 127.5, 0.5, "fading")
+        near(rec.calls_of("text")[1].alpha, 0.5, 1e-9, "as the number does")
     end)
 end)
 
@@ -605,31 +708,6 @@ test("a call found missing under one renderer is tried again under the other", f
     eq(#ui.calls_of("add_quad_filled"), 2, "imgui again: tried anew")
 end)
 
-test("native, rise: a crit and its diamond are gold, whoever hit; a number that becomes one turns gold", function()
-    natively(nil, function(rec, s)
-        local GOLD = 0xFF8CD2F0
-        for _, who in ipairs({ GUTS, CASCA, ALLY }) do
-            local list = DamageNumbers.new()
-            list:add(hit(who, GOB, { weak_damage = true }), 100, 0, 1)
-            local n = list.items[1]
-            rec.clear()
-            draw(list, s, 0.1)
-            local own = UI.ink(n)
-            eq(own ~= GOLD, true, "his own colour is another one")
-            eq(rec.calls_of("text")[1].color, own, "no crit: in his colour")
-            eq(rec.calls_of("add_quad_filled")[1].color, own, "its diamond too")
-            n.crit = true
-            rec.clear()
-            draw(list, s, 0.8)
-            local d, t = rec.calls_of("add_quad_filled")[1], rec.calls_of("text")[1]
-            eq(t.text, "100!", "a crit"); eq(t.color, GOLD, "gold: " .. who.kind)
-            eq(d.color & 0xFFFFFF, GOLD & 0xFFFFFF, "its diamond gold")
-            near(d.color >> 24, 127.5, 0.5, "fading"); near(t.alpha, 0.5, 1e-9, "as the number does")
-            eq(UI.ink(n), own, "his colour stays the one of a plate's line")
-        end
-    end)
-end)
-
 test("native: a diamond that fails is an error for the caller, not a square and a missing call", function()
     for _, style in ipairs({ "rise", "plates" }) do
         natively({ damage_numbers_style = style }, function(rec, s)
@@ -641,7 +719,7 @@ test("native: a diamond that fails is an error for the caller, not a square and 
             eq(type(err) == "string" and err:find("the element is gone", 1, true) ~= nil, true, style .. ": the error")
             eq(where, nil, "a fault of the drawing")
             eq(#UI.missing(), 0, "nothing marked missing")
-            eq(#rec.calls_of("add_rect_filled"), style == "plates" and 1 or 0, "no square, only a plate's line")
+            eq(#rec.calls_of("add_rect_filled"), 0, "no square")
             eq(ui.balanced(), true, "the font size popped again")
         end)
     end

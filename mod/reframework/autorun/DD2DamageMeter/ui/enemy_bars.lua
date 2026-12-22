@@ -7,7 +7,7 @@
 -- (under every window), in one fixed look, the one of the pawns' names over their heads, whatever the meter's look
 -- settings (ui/scene_text.lua), in their beige. No game access and no texts of its own: the numbers come from i18n.
 -- When the game draws the mod (ui/gfx.lua): in the game's own font, each text once, in the warm white and the shade of
--- its control hints, the digits in cells of one width: one that changes does not move the others.
+-- the pawns' speech, the digits in cells of one width: one that changes does not move the others.
 --
 --   EnemyBars.text(format, hp, full) -> text | nil   the numbers of one bar: "current" «12 340», "current_max"
 --     «12 340 / 18 000», "percent" «69%», "current_percent" «12 340 · 69%», "all" «12 340 / 18 000 · 69%»;

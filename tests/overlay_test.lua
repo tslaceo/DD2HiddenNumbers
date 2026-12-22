@@ -2035,7 +2035,7 @@ end)
 -- When the game draws the mod ---------------------------------------------------------------------------
 
 local Gfx = require("DD2DamageMeter/ui/gfx")
-local WARM, DIMMER, FAINT = 0xFFF0FBFF, 0xB3F0FBFF, 0x99F0FBFF
+local WARM, DIMMER, FAINT = 0xFFF3FBFF, 0xB3F0FBFF, 0x99F0FBFF
 local VALUE = WARM
 
 -- One frame; a drawing error fails the test, the stacks must balance.
@@ -2071,15 +2071,14 @@ test("native: the live window's texts, each once, with the game's font as high a
         natively(style, function(rec, s)
             draw_native(rec, LIVE, s)
             eq(table.concat(rec.texts(), "|"), table.concat({ "5:18", "Chimera", "31 200 / 80 000",
-                "Damage to enemies", "130 642", "·", "410/s", "Guts", "52 898", "·", "166/s", "·", "40%",
-                "Torinald", "44 176", "·", "139/s", "·", "34%", "Casca", "24 963", "·", "78/s", "·", "19%",
-                "Yves", "8 604", "·", "27/s", "·", "7%", "Guard", "908", "·", "3/s", "Damage to party", "6 844",
-                "Chimera → Guts", "3 817", "Chimera → Casca", "3 027", "Healing", "8 243", "·", "26/s", "Yves",
-                "7 012", "·", "22/s", "·", "85%" }, "|"), "the texts, in order")
+                "Damage to enemies", "130 642", "410/s", "Guts", "52 898", "166/s", "40%", "Torinald", "44 176",
+                "139/s", "34%", "Casca", "24 963", "78/s", "19%", "Yves", "8 604", "27/s", "7%", "Guard", "908", "3/s",
+                "Damage to party", "6 844", "Chimera → Guts", "3 817", "Chimera → Casca", "3 027", "Healing", "8 243",
+                "26/s", "Yves", "7 012", "22/s", "85%" }, "|"), "the texts, in order: no dots between the numbers")
             for _, c in ipairs(rec.calls) do
                 if c.text then
                     eq(c.layer, "window", "on the window's list: " .. c.text)
-                    eq(c.style, style == "panel" and "menu" or "hud", "the style: " .. c.text)
+                    eq(c.style, style == "panel" and "menu" or "scene", "the style: " .. c.text)
                     eq(c.fn, c.text:find("^%d") and "number" or "text", "a number's digits in cells: " .. c.text)
                 end
             end
@@ -2093,11 +2092,41 @@ test("native: the live window's texts, each once, with the game's font as high a
             eq(title.color, WARM, "the title warm white"); eq(hp.color, FAINT, "the HP dimmer")
             eq(time.color, DIMMER, "the time dimmer"); near(middle_of(title), middle_of(hp), 1e-6, "level")
             eq(name.color, WARM, "a name"); eq(numbers.color, VALUE, "its numbers")
-            eq(rec.find_text("Damage to enemies").color, C.block.damage.title, "a block's title in its colour")
-            eq(rec.find_text("Damage to party").color, C.block.enemies.title, "each")
-            eq(rec.find_text("Healing").color, C.block.heal.title, "of them")
         end)
     end
+end)
+
+test("native: the blocks' titles differ at a glance: the damage, the healing, the damage to the party; no bar's colour",
+    function()
+    local DAMAGE, HEAL, PARTY = 0xFF6A89E8, 0xFF9AD986, 0xFFDAA9C9       -- E8896A, 86D99A, C9A9DA
+    local function apart(a, b)
+        local d = 0
+        for shift = 0, 16, 8 do d = d + math.abs(((a >> shift) & 0xFF) - ((b >> shift) & 0xFF)) end
+        return d
+    end
+    for _, style in ipairs(STYLES) do
+        natively(style, function(rec, s)
+            draw_native(rec, LIVE, s)
+            eq(rec.find_text("Damage to enemies").color, DAMAGE, "damage to enemies")
+            eq(rec.find_text("Healing").color, HEAL, "healing")
+            eq(rec.find_text("Damage to party").color, PARTY, "damage to the party")
+            local sum = summary_model()
+            draw_native(rec, { mode = "summary", summary = sum, history_index = 1, history_count = 1 }, s)
+            eq(rec.find_text(sum.damage.title).color, DAMAGE, "the summary's damage")
+            eq(rec.find_text(sum.heal.title).color, HEAL, "its healing")
+            eq(rec.find_text(i18n.t("enemies")).color, PARTY, "its enemies")
+        end)
+    end
+    eq(apart(DAMAGE, HEAL) > 150 and apart(DAMAGE, PARTY) > 100 and apart(HEAL, PARTY) > 100, true, "far apart")
+    local bright = require("DD2DamageMeter/native/skin").GAUGE.glow.bright
+    for job = 1, 10 do                                                   -- as bright as the bar makes them
+        local own, top, lit = C.vocation[job], 0, 0
+        for shift = 0, 16, 8 do top = math.max(top, (own >> shift) & 0xFF) end
+        for shift = 0, 16, 8 do lit = lit | ((((own >> shift) & 0xFF) * bright * 255 // top) // 1 | 0) << shift end
+        eq(apart(PARTY, lit) > 70, true, "no vocation's bar: " .. job .. ": " .. apart(PARTY, lit))
+    end
+    eq(C.block.damage.title, 0xFF7AB2D6, "REFramework's look and the journal keep theirs")
+    eq(C.block.heal.title, 0xFF9BCBB7, "both")
 end)
 
 test("native, frameless: a row is the crest, the name, the numbers and the game's bar in the row's colour", function()
@@ -2183,7 +2212,7 @@ end)
 local DIGITS = { ["0"] = 0.598, ["1"] = 0.504, ["2"] = 0.551, ["3"] = 0.520, ["4"] = 0.497, ["5"] = 0.581,
     ["6"] = 0.589, ["7"] = 0.600, ["8"] = 0.552, ["9"] = 0.573, [" "] = 0.25, ["/"] = 0.35 }
 
-local function game_width(s, px)
+local function game_width(s, px, _)
     local w = 0
     for ch in s:gmatch(utf8.charpattern) do w = w + (DIGITS[ch] or 0.55) end
     return w * px
@@ -2231,9 +2260,114 @@ test("native: the total, the rate and the percent stand in three columns", funct
         for _, t in ipairs({ "34%", "6%" }) do near(edge(rec, t), shares, 1e-6, "a percent: " .. t) end
         local row = item_at(rec.find_text("Name 1").y)
         near(shares, row.x + row.w, 1e-6, "the last one to the row's end")
-        eq(totals < rec.find_text("1 166/s").x and rates < rec.find_text("60%").x, true, "one after another")
-        eq(#rec.calls_of("text") - 1 - 1 - 4, 1 + 2 + 2 + 2 + 1, "a separator between two numbers, none beside a gap")
+        local gap = rec.find_text("60%").x - rates
+        eq(gap > game_width(" ", rec.find_text("152 898").px) * 1.5, true, "wider apart than the parts of one number")
+        eq(rec.find_text("1 166/s").x - totals >= gap, true, "nor do the others come nearer")
+        for _, t in ipairs(rec.texts()) do eq(t:find("·", 1, true), nil, "no dot: " .. t) end
     end)
+end)
+
+test("native: widths learned late, as at a session's first crit, move no column and renew no rate", function()
+    timed(function(rec, s, clock)
+        local function show(...)
+            draw_native(rec, { mode = "live", fight = 1, live = rows_model(...) }, s)
+        end
+        show({ "52 898", "112 454/s", "40%" })
+        clock.t = clock.t + 1
+        show({ "52 898", "410/s", "40%" })
+        local x = rec.find_text("52 898").x
+        local width = game_width
+        for i = 1, 3 do
+            Gfx.fake(rec) -- the epoch grows
+            clock.t = clock.t + 0.016
+            show({ "52 898", "41" .. i .. "/s", "40%" })
+            eq(rec.find_text("52 898").x, x, "the total where it was, " .. i)
+            eq(rec.find_text("410/s") ~= nil, true, "the rate shown until its half second is over")
+        end
+        -- wider texts widen a column at once all the same
+        rec.width = function(...) return 1.5 * width(...) end
+        Gfx.fake(rec)
+        show({ "52 898", "112 454/s", "40%" })
+        clock.t = clock.t + 1
+        show({ "52 898", "112 454/s", "40%" })
+        eq(rec.find_text("52 898").x < x, true, "another face, wider: more room")
+        Overlay.reset()
+        rec.width = width
+        show({ "52 898", "410/s", "40%" })
+        eq(rec.find_text("52 898").x > x, true, "a reset forgets them")
+    end)
+end)
+
+test("native: 12 px at scale 1 between two columns: the names get the rest", function()
+    timed(function(rec, s)
+        for _, scale in ipairs({ 1, 2 }) do
+            s:set("scale", scale)
+            draw_native(rec, { mode = "live", fight = scale, live = rows_model({ "52 898", "1 166/s", "40%" }) }, s)
+            near(rec.find_text("40%").x - edge(rec, "1 166/s"), 12 * scale, 1e-6, "the percent after the rate")
+        end
+    end)
+end)
+
+test("native: a block's title has its total and its rate in the columns of its rows", function()
+    timed(function(rec, s)
+        -- the title's are the widest
+        local m = live_model()
+        m.taken.rows[1].value, m.taken.rows[2].value = "3 817", "27"
+        draw_native(rec, { mode = "live", live = m }, s)
+        near(edge(rec, "130 642"), edge(rec, "52 898"), 1e-6, "the total over the totals")
+        near(edge(rec, "410/s"), edge(rec, "166/s"), 1e-6, "the rate over the rates")
+        near(edge(rec, "8 243"), edge(rec, "7 012"), 1e-6, "the healing")
+        near(edge(rec, "26/s"), edge(rec, "22/s"), 1e-6, "its rate")
+        near(edge(rec, "6 844"), edge(rec, "27"), 1e-6, "the damage to the party")
+        eq(rec.find_text("130 642").px > rec.find_text("52 898").px, true, "as large as the title")
+        -- a row's are the widest
+        m = rows_model({ "1 152 898", "11 166/s", "60%" })
+        m.damage.total, m.damage.per_sec = "9", "9/s"
+        draw_native(rec, { mode = "live", fight = 2, live = m }, s)
+        near(edge(rec, "9"), edge(rec, "1 152 898"), 1e-6, "the total")
+        near(edge(rec, "9/s"), edge(rec, "11 166/s"), 1e-6, "the rate")
+        -- a title alone keeps to the window's edge
+        m.damage.rows = {}
+        draw_native(rec, { mode = "live", fight = 3, live = m }, s)
+        local line = item_at(rec.find_text("9/s").y)
+        near(edge(rec, "9/s"), line.x + line.w, 1e-6, "no rows")
+        -- and the summary's
+        local sum = summary_model()
+        draw_native(rec, { mode = "summary", summary = sum, history_index = 1, history_count = 1 }, s)
+        near(edge(rec, sum.damage.total), edge(rec, sum.damage.rows[1].value), 1e-6, "the summary's total")
+    end)
+end)
+
+test("native: each number is measured as it is drawn: in its style, at its size", function()
+    -- a face whose glyphs are a little wider in one style, and the more so the smaller they are
+    local function width(s, px, style) return utf8.len(s) * (0.5 * px + (style == "menu" and 0.1 or 0.7)) end
+    local function right(rec, text)
+        local c = rec.find_text(text)
+        return c.x + width(text, c.px, c.style)
+    end
+    for _, style in ipairs(STYLES) do
+        natively(style, function(rec, s)
+            rec.width = width
+            Gfx.fake(rec)
+            local m = live_model()
+            draw_native(rec, { mode = "live", live = m }, s)
+            local row = item_at(rec.find_text("Guts").y)
+            local inset = style == "panel" and 6 * s.values.scale or 0
+            for _, t in ipairs({ "40%", "34%", "7%", "85%", "3 817", "3 027" }) do
+                near(right(rec, t), row.x + row.w - inset, 1e-6, style .. ": to the edge: " .. t)
+            end
+            for _, t in ipairs({ "44 176", "908", "130 642" }) do
+                near(right(rec, t), right(rec, "52 898"), 1e-6, style .. ": one column: " .. t)
+            end
+            -- the same model in the other style is measured anew
+            s.values.style = style == "panel" and "frameless" or "panel"
+            local state = { mode = "live", live = m, details = details_model() }
+            draw_native(rec, state, s)
+            s.values.style = style
+            draw_native(rec, state, s)
+            near(right(rec, "43 798"), right(rec, i18n.t("details_total")), 1e-6, style .. ": the details")
+        end)
+    end
 end)
 
 test("native: numbers that change do not move the ones beside them, nor themselves", function()
@@ -2379,7 +2513,7 @@ test("native: a full meter and ten enemies' numbers stay far under the elements 
     function()
     natively("frameless", function(_, s)
         local canvas = require("DD2DamageMeter/native/canvas").new({ px = Gfx.px, epoch = function() return 0 end,
-            width = function(text) return game_width(text, 1) end })
+            stretch = function() return 1 end, width = function(text) return game_width(text, 1) end })
         local host = { generation = 1, made = 0 }
         function host:room() return 1500 - self.made end
         function host:has() return true end
@@ -2421,7 +2555,7 @@ test("native: the names and the numbers as opaque as the one constant says", fun
             for _, t in ipairs({ "Guts", "52 898", "166/s", "40%", "130 642", "Chimera", "Chimera → Guts", "3 817" }) do
                 eq(rec.find_text(t).color >> 24, alpha, t .. " at " .. opacity)
             end
-            eq(rec.find_text("Damage to enemies").color, C.block.damage.title, "a title has its own")
+            eq(rec.find_text("Damage to enemies").color >> 24, 0xFF, "a title has its own")
             eq(rec.find_text("5:18").color, DIMMER, "and so has the time")
         end)
         Overlay.OPACITY = full
@@ -2552,7 +2686,7 @@ test("native: the summary: diamonds without an edge, hollow once killed; the arm
         for _, t in ipairs(rec.texts()) do
             local n = 0
             for _, other in ipairs(rec.texts()) do if other == t then n = n + 1 end end
-            eq(n == 1 or t == "·", true, "drawn once: " .. t)
+            eq(n, 1, "drawn once: " .. t)
         end
     end)
 end)

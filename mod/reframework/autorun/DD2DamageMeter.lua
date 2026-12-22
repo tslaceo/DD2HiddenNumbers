@@ -117,9 +117,10 @@
 -- The damage numbers (damage_numbers.lua, ui/damage_numbers.lua; the settings `damage_numbers`,
 -- `damage_numbers_style`, `damage_numbers_size`): each hit on an enemy that the open fight counts becomes the HP it
 -- counted, at the hit's point (read by game/hits.lua only while they are on, the journal is closed, the game is not
--- paused and a fight is open), in the attacker's colour as in the meter; drawn after the enemy HP numbers, before the
--- settings window and the meter, none while the journal is open. Off, nothing is read or drawn, and the numbers live
--- are forgotten (also when the style changes, the journal opens, the game pauses or the world is new).
+-- paused and a fight is open), in the attacker's colour as in the meter, or over a line of it; drawn after the enemy
+-- HP numbers, before the settings window and the meter, none while the journal is open. Off, nothing is read or drawn,
+-- and the numbers live are forgotten (also when the style changes, the journal opens, the game pauses or the world is
+-- new).
 -- What a fight tells of the enemies goes by the setting `enemy_info` (PlateFrame.view in main/plate_frame.lua):
 -- "signs", the row of signs under the boss bar; "full", the enemy plate and the status buildup bars; "off", none of
 -- the three. What is not shown is neither read nor built, and what it held is forgotten when the setting changes.
@@ -888,7 +889,8 @@ local function build_models(t, mode)
         if fight and (S.models_dirty or t - (S.live_at or -math.huge) >= LIVE_EVERY) then
             S.live_at, S.models_dirty = t, false
             local snap = fight:snapshot(t)
-            S.live_model = View.live(snap, t, ctx, live_show())
+            local shown = S.live_model and S.live_model.header.key
+            S.live_model = View.live(snap, t, ctx, live_show(), shown)
             S.details_model = details_of(snap)
         end
     elseif mode == "summary" and S.models_dirty then

@@ -130,7 +130,7 @@ return {
     renderer_imgui = "REFramework",
     style_frameless = "No panel",
     style_panel = "Panel",
-    dnum_rise = "Rise",
+    dnum_rise = "Numbers",
     dnum_plates = "Plates",
     enemy_info_signs = "Signs",
     enemy_info_full = "Details",
@@ -192,8 +192,8 @@ return {
     setting_help_section_other = "It also covers “Falls and environment”.", -- after setting_help_section on that row
     setting_help_meter_in_fight = "Off: a fight does not open the meter. The “Meter” key shows it.",
     setting_help_summary_autohide = "How many seconds after a fight the summary hides. 0: never.",
-    setting_help_damage_numbers = "Damage numbers where a hit lands on an enemy, in the fighter's color.",
-    setting_help_damage_numbers_style = "Plates stand in place. Rise: they float up and fade.",
+    setting_help_damage_numbers = "Damage numbers where a hit lands on an enemy.",
+    setting_help_damage_numbers_style = "Numbers or plates in the color of whoever hits.",
     setting_help_damage_numbers_size = "The size of the damage numbers.",
     setting_help_hp_numbers = "How health is shown. Now: “%s”.",
     setting_help_enemy_hp_size = "The size of the health numbers at the boss and over enemies.",
@@ -204,7 +204,8 @@ return {
     setting_help_enemy_info = "Signs: one row under the boss's bar. Details: the enemy plate and the status buildup.",
     setting_help_signs_weak = "What the boss is weakest to: at most two signs.",
     setting_help_signs_resist = "What hardly works on the boss: at most two signs.",
-    setting_help_signs_status = "The status in effect on the boss, or the one closest to setting off.",
+    setting_help_signs_status = "The status in effect on the boss, or the one closest to setting off, once it is about "
+        .. "a third of the way there.",
     setting_help_enemy_plate = "In a fight: what the enemies near you are weak to, what does not work on them and how "
         .. "your damage fares.",
     setting_help_enemy_plate_size = "The size of the signs at the boss and of the enemy plate.",

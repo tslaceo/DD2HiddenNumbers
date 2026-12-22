@@ -15,21 +15,22 @@
 --     Both are empty for a boss whose table is not known: nothing is invented.
 --   Status = { id, name, share, active = true | nil, remain, read }   the status in effect, of several the one with the
 --     least time left: remain = the seconds left at t, share = remain / its duration (1 without one); with none in
---     effect, the one building that is nearest to its threshold: share = value / max, at most 1. Of equal ones the
---     first. A status without a threshold, or at 0, is none, nor is the poise ("lean", "blown"). name is nil for a
---     status the game's enum does not name. read = its row of `buildup`.
+--     effect, the one building that is nearest to its threshold and at least FROM of the way there: share = value /
+--     max, at most 1. Of equal ones the first. A status without a threshold is none, nor is the poise ("lean",
+--     "blown"). name is nil for a status the game's enum does not name. read = its row of `buildup`.
 --   SignsModel.drain(signs, t) -> boolean   the time left of the status in effect, and its share, brought to t in the
 --     same tables, for the frames between two reads (all statuses in effect drain alike: it stays the one with the
 --     least left); false once it is over, and then the signs are to be built again
 --   The settings `signs_weak`, `signs_resist` and `signs_status` switch each of the three off.
---   SignsModel.MOST (2), SignsModel.WASTED (0.5)
+--   SignsModel.MOST (2), SignsModel.WASTED (0.5), SignsModel.FROM (0.3)
 local Ledger = require("DD2DamageMeter/ledger")
 
 local SignsModel = {}
 
 local MOST = 2       -- signs of a kind
 local WASTED = 0.5   -- a type the body takes at this or less is wasted on it
-SignsModel.MOST, SignsModel.WASTED = MOST, WASTED
+local FROM = 0.3     -- a status that builds is worth a look from this share of its threshold on
+SignsModel.MOST, SignsModel.WASTED, SignsModel.FROM = MOST, WASTED, FROM
 
 local POISE = { lean = true, blown = true }
 local EMPTY = {}
@@ -103,10 +104,9 @@ local function status_of(buildup, t)
             local s = time_left(r, t)
             if s ~= nil then
                 if left == nil or s < left then best, left = r, s end
-            elseif left == nil and r.active ~= true and finite(r.value) and r.value > 0 and finite(r.max)
-                    and r.max > 0 then
+            elseif left == nil and r.active ~= true and finite(r.value) and finite(r.max) and r.max > 0 then
                 local filled = r.value / r.max
-                if share == nil or filled > share then best, share = r, filled end
+                if filled >= FROM and (share == nil or filled > share) then best, share = r, filled end
             end
         end
     end

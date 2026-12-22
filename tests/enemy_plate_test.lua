@@ -1228,14 +1228,14 @@ test("native: the same table over the game's soft backing, each text once, a bro
         for _, l in ipairs(EnemyPlate.lines(plate)) do want[#want + 1] = text_of(l) end
         eq(table.concat(rec.texts(), "|"), table.concat(want, "|"), "the texts")
         for _, c in ipairs(rec.calls_of("text")) do
-            eq(c.style, "hud", "style")
+            eq(c.style, "scene", "style")
             eq(c.x >= back.x0 and right_of(c) <= back.x1 and c.y >= back.y0 and c.y + c.px <= back.y1, true,
                 "inside the backing: " .. c.text)
         end
         -- the header: smaller, in the labels' faint beige, over its columns' right edges; the line under it
         local head, name, cell = rec.find_text("Реж"), rec.find_text("Норганский великан"), rec.find_text("0,8")
         near(name.px, 14 / 1.2, 1e-9, "the game's font 14 px high"); near(head.px, name.px * 0.84, 1e-9, "smaller")
-        eq(head.color, 0x99B6D6EC, "the header's colour"); eq(name.color, 0xFFF0FBFF, "a name warm white")
+        eq(head.color, 0x99B6D6EC, "the header's colour"); eq(name.color, 0xFFF3FBFF, "a name warm white")
         eq(cell.color, 0xFF8C96F0, "resisted: red"); eq(rec.find_text("1,2").color, 0xFF8ADB9F, "weak: green")
         near(right_of(head), right_of(cell), 1e-6, "right-aligned with its column")
         eq(rec.find_text("слабое место").color, 0xB3F0FBFF, "a part's label dimmer")

@@ -246,12 +246,12 @@ local function draw_native(bg, list, x0, x1, y, px, scale, t)
     -- how high the bar's dark base is, a little more than h, and no less than the bar can be
     local base = GAUGE.base.h * math.max(GAUGE.MIN_U, h / GAUGE.HEIGHT)
     for _, r in ipairs(list) do
-        -- a text's width goes with its font size: the numbers are measured at the word's
-        local numbers = fit_numbers(r, w / small, px, t)
-        local nw = SceneText.number_size(numbers, px) * small
+        -- measured at their own size: small letters are a little wider for it than large ones
+        local numbers = fit_numbers(r, w, px * small, t)
+        local nw = SceneText.number_size(numbers, px * small)
         local word = fit_word(BuildupBars.label(r), w - nw - WORD_GAP * scale, px)
         if word then SceneText.draw(bg, x0, y, word, HUD.text, px) end
-        bg:number(x1 - nw, y + SceneText.MIDDLE * px * (1 - small), HUD.dim, numbers, px * small, "hud")
+        bg:number(x1 - nw, y + SceneText.MIDDLE * px * (1 - small), HUD.dim, numbers, px * small, "scene")
         y = y + px + NATIVE.TEXT_GAP * scale
         bg:gauge(x0, y + (base - h) / 2, w, h, share(r, t) or 0, BuildupBars.color_of(r.name or r.id))
         y = y + base + NATIVE.ROW_GAP * scale
