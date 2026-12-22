@@ -128,9 +128,10 @@ local CALLS = {
         r.job, r.x, r.y, r.size = job, num(x, "x"), num(y, "y"), num(size, "size")
         r.alpha = maybe(alpha, "alpha")
     end,
-    gauge = function(r, _, x, y, w, h, share, color, alpha)
+    gauge = function(r, _, x, y, w, h, share, color, alpha, bright)
         r.x, r.y, r.w, r.h = num(x, "x"), num(y, "y"), num(w, "w"), num(h, "h")
         r.share, r.color, r.alpha = num(share, "share"), int(color, "color"), maybe(alpha, "alpha")
+        r.bright = maybe(bright, "bright")
     end,
     icon = function(r, rec, name, x, y, size, color, alpha)
         r.name, r.x, r.y, r.size = name, num(x, "x"), num(y, "y"), num(size, "size")

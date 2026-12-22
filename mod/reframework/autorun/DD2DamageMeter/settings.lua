@@ -62,7 +62,8 @@ Settings.DEFAULTS = {
     signs_status = true,
     enemy_plate = true,
     buildup_bars = true,    -- sized by enemy_hp_size
-    enemy_plate_size = 1.0, -- of the plate and of the signs: a factor of the plate's 14 px × scale
+    enemy_plate_size = 1.0, -- of the plate, a factor of its 14 px × scale, and of the signs, a factor of their sizes,
+                            -- which follow the display's height and not the scale
     -- the hidden-stats panel on the guild's augments, item and equipment screens (what the hovered augment or ring
     -- gives, in numbers): shown or not, its size (a factor of its 14 px × scale)
     hidden_stats = true,

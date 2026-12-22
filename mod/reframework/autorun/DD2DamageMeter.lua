@@ -77,10 +77,12 @@
 -- to, kept across game sessions, and stops at 200 MB with one debug.log line; debug.log also gets its size at the
 -- session's first record, after each fight's plate line one with the cost of the meets and of the evidence's
 -- snapshots, and once a game session one when the player's augments cannot be read for the evidence (stat_sample in
--- main/debug_log.lua). Each time the hidden-stats panel stops being shown (nothing hovered on its screens any more),
--- debug.log gets one line with its cost since the last such line (log_hidden_cost in main/hidden_frame.lua); the first
--- time in a game session it is placed on a screen by an anchor with a part that fell back to its measured place, one
--- line naming the parts (tell_anchor, there too).
+-- main/debug_log.lua). While the game draws the mod, one line after each fight, and one each time the journal or the
+-- settings window has closed, tells how many elements the game holds for it (log_elements there). Each time the
+-- hidden-stats panel stops being shown (nothing hovered on its screens any more), debug.log gets one line with its cost
+-- since the last such line (log_hidden_cost in main/hidden_frame.lua); the first time in a game session it is placed on
+-- a screen by an anchor with a part that fell back to its measured place, one line naming the parts (tell_anchor, there
+-- too).
 -- With the setting `history_file` on, the kept fights (with their detail) are read from reframework/data/DD2DamageMeter/
 -- history.json once per Lua state (when it first loads this file, or else when the setting is switched on), and the
 -- whole history is written there (history_file.lua, at most 4 MB) after each kept fight, in the frame callback (a
@@ -594,6 +596,7 @@ local function finish_fight(ev)
         log_line(fight_line("dropped", snap, fight:held()))
         PlateFrame.log_plate_cost()
         DebugLog.log_collect_cost()
+        DebugLog.log_elements()
         return
     end
     if continued ~= nil and S.history:get(1) == continued then
@@ -610,6 +613,7 @@ local function finish_fight(ev)
     log_line(fight_line("fight", snap, fight:held()))
     PlateFrame.log_plate_cost()
     DebugLog.log_collect_cost()
+    DebugLog.log_elements()
     -- written by the next frame callback: a fight can end inside a hook (a party hit on a new enemy in the end grace),
     -- and the file is up to 4 MB written at once
     if settings.values.history_file then S.history_write_due = true end

@@ -834,6 +834,7 @@ test("summary: at most three group rows, the other kinds go to the rest row", fu
     eq(s.enemies[2].label, "Огр ×2", "count 2, bigger HP"); eq(s.enemies[3].label, "Волк ×2", "count 2, smaller HP")
     eq(s.enemies[4].label, "Гоблин", "count 1, biggest HP: one enemy has no count")
     eq(s.enemies[4].hp_text, "3 700 / 3 700 HP", "one enemy: HP left / full HP")
+    eq(s.enemies[4].plain, true, "numbers alone"); eq(s.enemies[2].plain, nil, "not what is said of a kind")
     eq(s.enemies[5].label, "More enemies: 2 (HP 800 to 1 200)", "the two kinds that did not make it")
     eq(s.enemies[5].hp_text, "killed: 0 of 2", "none killed")
 end)

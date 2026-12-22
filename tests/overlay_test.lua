@@ -381,6 +381,12 @@ test("party bars take the colour of the vocation, a second of the same vocation 
     end
 end)
 
+test("how bright the game's bar of the n-th member of a vocation is: less for the darker shade alone", function()
+    eq(Overlay.brightness(1), 1, "the first"); eq(Overlay.brightness(2), 1, "the second's shade is paler already")
+    near(Overlay.brightness(3), 0.7, 1e-9, "the third, as its shade"); eq(Overlay.brightness(4), 1, "a fourth")
+    eq(Overlay.brightness(nil), 1, "no rank")
+end)
+
 test("the shades of a colour", function()
     local mage = C.vocation[MAGE]
     eq(Overlay.shade(mage, 1), mage, "the first keeps the colour")
@@ -2031,6 +2037,17 @@ test("native, frameless: a row is the crest, the name, the numbers and the boss'
         eq(back[1].alpha, s.values.opacity, "")
         local last = ui.items[#ui.items]
         eq(back[1].x0 < last.x and back[1].x1 > last.x + last.w and back[1].y1 > last.y + last.h, true, "around them")
+    end)
+end)
+
+test("native: the bar of a third member of a vocation is the darker one, as his shade", function()
+    natively("frameless", function(rec, s)
+        local model = live_model()
+        model.damage.rows[4].shade = 3
+        draw_native(rec, { mode = "live", live = model }, s)
+        for i, g in ipairs(rec.calls_of("gauge")) do
+            near(g.bright or 1, i == 4 and 0.7 or 1, 1e-9, "the bar of row " .. i)
+        end
     end)
 end)
 

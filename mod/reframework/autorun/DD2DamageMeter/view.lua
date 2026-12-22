@@ -337,14 +337,15 @@ local function hp_bounds(list)
 end
 
 -- Row of one kind of enemy: a single enemy shows "HP left / full HP" (0 once killed), several
--- "<name> ×n" with "<hp> HP each" and, when some died, how many. `killed` when every one of them died.
+-- "<name> ×n" with "<hp> HP each" and, when some died, how many. `killed` when every one of them died; `plain` when
+-- hp_text is numbers alone, a single enemy's (a window short of room does not cut those).
 local function group_row(group, ctx)
     local i18n = ctx.i18n
     local name = actor_name(group[1].actor, ctx)
     if #group == 1 then
         local e = group[1]
         return { label = name, hp_text = i18n.num(e.killed and 0 or e.hp) .. " / " .. i18n.num(e.max_hp) .. " HP",
-            killed = e.killed == true }
+            killed = e.killed == true, plain = true }
     end
     local lo, hi = hp_bounds(group)
     local each = lo == hi and i18n.num(hi) or (i18n.num(lo) .. "–" .. i18n.num(hi))

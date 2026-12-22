@@ -10,13 +10,17 @@
 --       order. A type the boss's weak part takes better than its body counts with the part's value and is marked
 --       `spot`; never Shoot (arrows at a part: the table's value was not applied in game). The head is no weak part.
 --     resist: the types the body takes at WASTED or less, at most MOST, the smallest first, equal ones in that order;
---       none that is among the weak ones, whether those are shown or not: its blows at the weak part are not wasted
+--       none that the weak part takes above ×1 (but for Shoot, as above), whether it is among the weak ones shown or
+--       not: its blows are not wasted there
 --     Both are empty for a boss whose table is not known: nothing is invented.
---   Status = { id, name, share, active = true | nil, remain }   the status in effect, of several the one with the
+--   Status = { id, name, share, active = true | nil, remain, read }   the status in effect, of several the one with the
 --     least time left: remain = the seconds left at t, share = remain / its duration (1 without one); with none in
 --     effect, the one building that is nearest to its threshold: share = value / max, at most 1. Of equal ones the
 --     first. A status without a threshold, or at 0, is none, nor is the poise ("lean", "blown"). name is nil for a
---     status the game's enum does not name.
+--     status the game's enum does not name. read = its row of `buildup`.
+--   SignsModel.drain(signs, t) -> boolean   the time left of the status in effect, and its share, brought to t in the
+--     same tables, for the frames between two reads (all statuses in effect drain alike: it stays the one with the
+--     least left); false once it is over, and then the signs are to be built again
 --   The settings `signs_weak`, `signs_resist` and `signs_status` switch each of the three off.
 --   SignsModel.MOST (2), SignsModel.WASTED (0.5)
 local Ledger = require("DD2DamageMeter/ledger")
@@ -69,12 +73,12 @@ local function weak_signs(row)
     return out
 end
 
-local function resist_signs(row, weak)
-    local out, body = {}, list(row.body)
+local function resist_signs(row)
+    local out, body, part = {}, list(row.body), weak_part(row)
     for _, jt in ipairs(Ledger.TYPES) do
-        local mult, wasted = body[jt], true
-        for _, s in ipairs(weak) do wasted = wasted and s.jt ~= jt end
-        if wasted and finite(mult) and mult <= WASTED then insert(out, { jt = jt, mult = mult }, smaller) end
+        local mult, at_part = body[jt], jt ~= "Shoot" and part[jt] or nil
+        local worth = finite(at_part) and at_part > 1
+        if finite(mult) and mult <= WASTED and not worth then insert(out, { jt = jt, mult = mult }, smaller) end
     end
     return out
 end
@@ -85,6 +89,11 @@ local function time_left(r, t)
     local left = r.remain
     if finite(t) and finite(r.at) and t > r.at then left = left - (t - r.at) end
     return left > 0 and left or nil
+end
+
+-- The time left as a share of the row's duration, 1 without one.
+local function share_left(r, left)
+    return finite(r.duration) and r.duration > 0 and math.min(1, left / r.duration) or 1
 end
 
 local function status_of(buildup, t)
@@ -102,19 +111,24 @@ local function status_of(buildup, t)
         end
     end
     if best == nil then return nil end
-    if left ~= nil then
-        share = finite(best.duration) and best.duration > 0 and left / best.duration or 1
-    end
-    return { id = best.id, name = best.name, share = math.min(1, share), active = left ~= nil or nil, remain = left }
+    return { id = best.id, name = best.name, share = left and share_left(best, left) or math.min(1, share),
+        active = left ~= nil or nil, remain = left, read = best }
+end
+
+function SignsModel.drain(signs, t)
+    local status = signs.status
+    local left = time_left(status.read, t)
+    if left == nil then return false end
+    status.remain, status.share = left, share_left(status.read, left)
+    return true
 end
 
 function SignsModel.build(row, buildup, t, settings)
     local v = settings.values
     local weak, resist, status = EMPTY, EMPTY, nil
     if type(row) == "table" and (v.signs_weak ~= false or v.signs_resist ~= false) then
-        weak = weak_signs(row)
-        if v.signs_resist ~= false then resist = resist_signs(row, weak) end
-        if v.signs_weak == false then weak = EMPTY end
+        if v.signs_weak ~= false then weak = weak_signs(row) end
+        if v.signs_resist ~= false then resist = resist_signs(row) end
     end
     if v.signs_status ~= false then status = status_of(buildup, t) end
     if #weak == 0 and #resist == 0 and status == nil then return nil end

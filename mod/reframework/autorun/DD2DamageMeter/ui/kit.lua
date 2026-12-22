@@ -17,8 +17,8 @@
 --                whatever was begun (window, font sizes, colour) is ended again; err = nil or the message. A window
 --                that could not begin leaves its place and size to an empty window, not to the next one begun.
 --                native: the leather with its vines (o.vine: their size as a share of the window's width) goes under
---                what fill drew, as tall as the height fill returned (h when it returned none), and frame is k. An
---                error hands the drawing back to imgui (Gfx.fail)
+--                what fill drew, as tall as the height fill returned (h when it returned none), and frame is k. What
+--                an error means for the look is the caller's to say (main/draw_failed.lua), who knows the part's name
 --   Kit.vines(share, w, h) -> { size, top, left, right, bottom }   the vines of a window w wide (h high, or nil): their
 --                size and how far they reach in from each edge of the window: what is drawn stays inside of that
 --   Kit.try(missing, name, ...) -> ok, result   imgui[name](...) under pcall; false when it is missing or fails,
@@ -31,6 +31,8 @@
 --                a menu entry that is not the current one). native: text, dim and mid are drawn as the game's own
 --                menu white and beiges (k:text)
 --   Kit.actor_color(kind, job, shade) -> ImU32   a character's colour, as the bars of the meter window
+--   Kit.bar_bright(kind, shade) -> number   how bright a bar or a row's share of his is where the game draws it, which
+--                makes every colour equally bright: less than 1 for the darker shade of a vocation
 --   Kit.actor_text(kind, job, shade) -> ImU32   that colour for a name on the panel: a party member's lighter, an
 --                enemy's light purple, an ally's and Other's grey (C.dim)
 --   Kit.tint(color, t) -> ImU32   color towards white (t > 0) or black (t < 0) by |t| (0..1), its alpha kept
@@ -70,23 +72,25 @@
 --   k:rule(x0, x1, y, h)   native only: the game's ornamental line, y its middle
 --   k:selected(x0, y0, x1, y1, mark, alpha)   what is selected: lighter, a 3 px mark of the colour `mark` at its left;
 --                        native: the menu's light, at `alpha` (0..1, default 1)
---   k:bar(x, y, w, h, color, share, alpha)   a dark track and its coloured part share (0..1), at least 2 px of it;
---                        native: the boss's bar in `color`, at `alpha` (0..1, default 1)
---   k:filled(x, y, w, h, color, share)   a row's share: `color` faint over share (0..1) of w (at least the mark), a
---                        3 px mark of it in full at the left, both 1 px off the top and bottom; nothing for 0. native:
---                        a line of the colour along the row's lower edge and its light fading upwards
+--   k:bar(x, y, w, h, color, share, alpha, bright)   a dark track and its coloured part share (0..1), at least 2 px of
+--                        it; native: the boss's bar in `color`, at `alpha` (0..1, default 1), `bright` as
+--                        Kit.bar_bright gives it (default 1)
+--   k:filled(x, y, w, h, color, share, bright)   a row's share: `color` faint over share (0..1) of w (at least the
+--                        mark), a 3 px mark of it in full at the left, both 1 px off the top and bottom; nothing for 0.
+--                        native: a line of the colour along the row's lower edge and its light fading upwards, `bright`
+--                        as for k:bar
 --   k:band(block, title, total)   a unit: 4 px, then the 20 px band: dark, fading out to the right, a mark and the
 --                        title in the block's colours (block: a key of COLORS.block, or { mark, title } colours).
 --                        native: the title and the total over a thin line, block.crest (a job) before the title
 --   k:row(cells, opts)   a unit 20 px; cells = { { text|[1], w|[2], align = "left"|"right", color, px,
 --                        parts = spans (in place of the text, left-aligned), bar = { color, share } } } (w nil: the
 --                        rest; bar: a bar in place of the text);
---                        opts = { indent (8 px), back = colour, fill = { color, share } (k:filled behind the row),
---                        h = native: another height at scale 1 };
+--                        opts = { indent (8 px), back = colour, fill = { color, share, bright } (k:filled behind the
+--                        row), h = native: another height at scale 1 };
 --                        fixed widths too wide for the row shrink in proportion (open cells keep 24 px each), so
 --                        no cell leaves the row. native: 26 px, no indent of its own, a thin line under it; in a row
 --                        too short the bar goes first, then the cells with gives = true shrink, the others (numbers)
---                        only when nothing is left of those
+--                        only when nothing is left of those; an open cell with `least` keeps that many px, not 24
 --   k:column_for(least, rows, field, heading) -> the width of a column of numbers: `least`; native: at least that of
 --                        its widest text, rows[i][field] or the heading (nil: none)
 --   k:crest(kind, job, x, y, size)   native only: a party member's crest, the "?" while his vocation is not known
@@ -149,6 +153,10 @@ function Kit.actor_color(kind, job, shade)
     if kind == "ally" then return C.ally end
     if kind == "other" then return C.other end
     return C.enemy
+end
+
+function Kit.bar_bright(kind, shade)
+    return PARTY[kind] and Overlay.brightness(shade) or 1
 end
 
 function Kit.mix(color, other, t)
@@ -519,11 +527,11 @@ local function fade(self, x0, y0, x1, y1, color)
     end
 end
 
-function K:bar(x, y, w, h, color, share, alpha)
+function K:bar(x, y, w, h, color, share, alpha, bright)
     if w <= 0 then return end
     share = math.max(0, math.min(1, tonumber(share) or 0))
     if self.native then
-        self.dl:gauge(x, y, w, h, share, color, alpha)
+        self.dl:gauge(x, y, w, h, share, color, alpha, bright)
         return
     end
     self:rect(x, y, x + w, y + h, C.track)
@@ -531,20 +539,20 @@ function K:bar(x, y, w, h, color, share, alpha)
 end
 local bar = K.bar
 
--- `color` with its largest channel at 230, without alpha: a vocation's colour is a dark one, a thin line of it has to
--- glow. A grey (allies, Other) stays as it is: lifted it would be white, the brightest of all.
-local function glowing(color)
+-- `color` with its largest channel at 230 × bright, without alpha: a vocation's colour is a dark one, a thin line of it
+-- has to glow. A grey (allies, Other) stays as it is: lifted it would be white, the brightest of all.
+local function glowing(color, bright)
     local r, g, b = color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF
     local top = math.max(r, g, b, 1)
     if top - math.min(r, g, b) < GREY then return color & 0xFFFFFF end
     local out = 0
-    for shift = 0, 16, 8 do out = out | (math.floor(((color >> shift) & 0xFF) * 230 / top + 0.5) << shift) end
+    for shift = 0, 16, 8 do out = out | (math.floor(((color >> shift) & 0xFF) * 230 * bright / top + 0.5) << shift) end
     return out
 end
 
 -- The native look of a row's share: along the row's lower edge a line of the colour, its light rising from it.
-local function filled_native(self, x, y, w, h, color, share)
-    local rgb = glowing(color)
+local function filled_native(self, x, y, w, h, color, share, bright)
+    local rgb = glowing(color, bright or 1)
     local edge = self.edge
     local x1, y1 = x + math.min(w, math.max(edge, w * share)), y + h
     P[1], P[2], Q[1], Q[2] = x, y + h * N_FILL_TOP, x1, y1
@@ -553,10 +561,10 @@ local function filled_native(self, x, y, w, h, color, share)
     self:rect(x, y1 - edge, x1, y1, rgb | (N_FILL_EDGE << 24))
 end
 
-function K:filled(x, y, w, h, color, share)
+function K:filled(x, y, w, h, color, share, bright)
     share = math.max(0, math.min(1, tonumber(share) or 0))
     if share <= 0 or w <= 0 then return end
-    if self.native then return filled_native(self, x, y, w, h, color, share) end
+    if self.native then return filled_native(self, x, y, w, h, color, share, bright) end
     local s = self.scale
     local inset = FILL_INSET * s
     local mark = math.max(1, math.floor(MARK_W * s + 0.5))
@@ -612,17 +620,19 @@ local function lay_cells(self, cells, x0, y, right, h)
     local gap = CELL_GAP * s
     local fixed, open = 0, 0
     local gives, bars = 0, 0 -- native: the width of the cells that give way, the open cells that need not be there
+    local more = 0           -- native: what open cells keep beyond OPEN_MIN, or short of it
     for _, c in ipairs(cells) do
         local cw = cell_w(c)
         if cw then fixed = fixed + cw else open = open + 1 end
         if self.native then
             if c.gives and cw then gives = gives + cw end
             if c.bar and not cw then bars = bars + 1 end
+            if c.least and not cw then more = more + c.least - OPEN_MIN * s end
         end
     end
     local room = math.max(0, right - x0)
     local need = fixed + gap * (#cells - 1)
-    local keep = (open - bars) * OPEN_MIN * s
+    local keep = (open - bars) * OPEN_MIN * s + more
     -- the cells that give way first: what they keep of their width
     local kept = 1
     if gives > 0 and need + keep > room then
@@ -672,7 +682,7 @@ function K:row(cells, opts)
         if opts.back then self:rect(x, y, x + w, y + h, opts.back) end
         if self.native then self:line(x, x + w, y + h - self.edge) end
         local fill = opts.fill
-        if fill then self:filled(x, y, w, h, fill.color or fill[1], fill.share or fill[2]) end
+        if fill then self:filled(x, y, w, h, fill.color or fill[1], fill.share or fill[2], fill.bright or fill[3]) end
         local x0 = x + (opts.indent or self.native and 0 or INDENT * self.scale)
         lay_cells(self, cells, x0, y, x + w, self.native and h - self.edge or h) -- the texts over the native line
     end)
@@ -691,7 +701,7 @@ function K:fighter(cells, kind, job, shade, share)
         if w > size then self:crest(kind, job, x, y + (N_FIGHTER_H * s - size) / 2, size) end
         lay_cells(self, cells, x + lead, y, x + w, 2 * N_FIGHTER_TEXT * s)
         bar(self, x + lead, y + N_FIGHTER_BAR * s - bh / 2, w - lead, bh, color, share,
-            not (PARTY[kind] or kind == "enemy") and N_GREY_BAR or nil)
+            not (PARTY[kind] or kind == "enemy") and N_GREY_BAR or nil, Kit.bar_bright(kind, shade))
     end)
 end
 
@@ -934,7 +944,6 @@ function Kit.panel(o)
     end
     if started.colour then pcall(imgui.pop_style_color, 1) end
     if started.window then pcall(imgui.end_window) end
-    if not ok then Gfx.fail(err) end
     return (not ok) and tostring(err) or nil
 end
 

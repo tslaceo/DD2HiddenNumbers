@@ -157,7 +157,7 @@ function Tabs.skills(k, m)
         body:row(skill_cells(body, widths, r.label, m.group and (r.who or "") or nil,
             { r.hits, r.value, r.avg, r.max, r.dps, r.share }, C.text, k:name_color(r.kind, r.job, r.shade),
             Kit.crest_of(r.kind, r.job)),
-            { fill = { Kit.actor_color(r.kind, r.job, r.shade), r.fill } })
+            { fill = { Kit.actor_color(r.kind, r.job, r.shade), r.fill, Kit.bar_bright(r.kind, r.shade) } })
     end
     return body:pages(), top + rh + body:used()
 end
@@ -275,7 +275,7 @@ function Tabs.party(k, m)
     end
     local s = k.scale
     local vw, sub = column_w(k, VALUE_COLUMN), { indent = (k.native and N_SUB_INDENT or SUB_INDENT) * s }
-    vw = k:column_for(vw, m.members, "taken") -- an enemy's part of it is no longer
+    vw = k:column_for(vw, m.members, "taken") -- an enemy's part of it is never longer
     for _, member in ipairs(m.members) do
         k:unit(MEMBER_GAP * s)
         k:fighter({ k:name_cell(member, true), { member.taken, w = vw, align = "right" } }, member.kind, member.job,
@@ -287,7 +287,8 @@ function Tabs.party(k, m)
         if #member.rows == 0 then k:row({ { t("jno_hits"), color = C.dim } }, sub) end
         for _, r in ipairs(member.rows) do
             k:row({ k:name_cell(r), { r.value, w = vw, align = "right" } },
-                { indent = sub.indent, fill = { Kit.actor_color(r.kind, r.job, r.shade), r.fill } })
+                { indent = sub.indent,
+                    fill = { Kit.actor_color(r.kind, r.job, r.shade), r.fill, Kit.bar_bright(r.kind, r.shade) } })
         end
     end
     return k:pages(), k:used()
@@ -304,7 +305,7 @@ function Tabs.heal(k, m)
     end
     for _, h in ipairs(m.healers) do
         fighter_band(k, h, h.name, h.total)
-        local color = Kit.actor_color(h.kind, h.job, h.shade)
+        local color, bright = Kit.actor_color(h.kind, h.job, h.shade), Kit.bar_bright(h.kind, h.shade)
         for _, r in ipairs(h.rows) do
             local first = r.whom and { parts = { { "→ ", C.text },
                 { r.whom, k:name_color(r.whom_kind, r.whom_job, r.whom_shade) },
@@ -312,7 +313,7 @@ function Tabs.heal(k, m)
             local crest = k.native and r.whom and Kit.crest_of(r.whom_kind, r.whom_job)
             if crest then table.insert(first.parts, 2, { crest = crest }) end
             k:row({ first, { r.times or i18n.num(r.count), w = cw, align = "right", color = C.dim },
-                { r.value, w = vw, align = "right" } }, { fill = { color, r.fill } })
+                { r.value, w = vw, align = "right" } }, { fill = { color, r.fill, bright } })
         end
     end
     return k:pages(), k:used()

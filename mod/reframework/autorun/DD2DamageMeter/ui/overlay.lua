@@ -199,6 +199,12 @@ function Overlay.shade(color, rank)
     return out
 end
 
+-- How bright (0..1) the bar of the n-th party member of one vocation is when the game draws it: that bar brings every
+-- colour to the same brightness, and the darker shade would be the colour itself; a lighter one is paler there too.
+function Overlay.brightness(rank)
+    return 1 + math.min(0, SHADES[((math.tointeger(rank) or 1) - 1) % #SHADES + 1])
+end
+
 local PARTY = { player = true, pawn = true }
 
 -- The bar colour of a character row (or of the details' character): a party member's vocation in the shade the
@@ -478,7 +484,7 @@ local function native_bar(c, x, y, x1, h, hovered, color, share, left, right, la
         -- the bar's dark base reaches 2 of its units past it on both sides: the base is what spans the row
         local u = c.bar_u
         dl:gauge(x + c.lead + 2 * u, y + NATIVE.BAR_TOP * c.scale + 0.75 * u, math.max(0, x1 - x - c.lead - 4 * u),
-            c.gauge_h, share, color)
+            c.gauge_h, share, color, nil, member and Overlay.brightness(member.shade))
     end
 end
 

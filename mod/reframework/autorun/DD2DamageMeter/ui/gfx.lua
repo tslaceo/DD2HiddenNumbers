@@ -31,10 +31,11 @@
 --                   next frame is imgui's
 --   Gfx.scene_changed()         the game changed its scene type: a host that did not get ready in time is tried again
 --   Gfx.on_reset()              a script reset: hides what the game shows of the mod
---   Gfx.status() -> { state = "off" | "opening" | "ready" | "failed", error, elements, lost = { name } }   elements:
---                   how many the game holds for the mod; lost: the pictures and looks of the game that were not
---                   found, and the room for more elements when it ran out
---   Gfx.state() -> state, error, n   the same without a table, for each frame; n: how many names lost has
+--   Gfx.status() -> { state = "off" | "opening" | "ready" | "failed", error, elements, lost = { name }, limit }
+--                   elements: how many the game holds for the mod, never fewer until its screen is opened anew; lost:
+--                   the pictures and looks of the game that were not found; limit: nil, or the most elements there can
+--                   be once a frame needed more
+--   Gfx.state() -> state, error, n, limit   the same without a table, for each frame; n: how many names lost has
 --   Gfx.available() -> boolean    whether the game and REFramework have what the native look stands on (asked once);
 --                   without it Gfx.tick has nothing to do
 --
@@ -227,11 +228,11 @@ function Gfx.on_reset()
 end
 
 function Gfx.state()
-    return host.state, host.error, #host.lost
+    return host.state, host.error, #host.lost, host.limit
 end
 
 function Gfx.status()
-    return { state = host.state, error = host.error, elements = host.elements,
+    return { state = host.state, error = host.error, elements = host.elements, limit = host.limit,
         lost = table.move(host.lost, 1, #host.lost, 1, {}) }
 end
 

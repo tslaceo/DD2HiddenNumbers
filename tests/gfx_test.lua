@@ -260,19 +260,18 @@ test("a REFramework without add_ref_permanent: imgui draws", function()
     eq(Gfx.available(), false, "known from now on")
 end)
 
-test("a frame with more than there is room for: said once in what was not found", function()
+test("a frame with more than there is room for: said, apart from what was not found", function()
     world()
     ready()
     local lost = select(3, Gfx.state())
+    eq(select(4, Gfx.state()), nil, "room"); eq(Gfx.status().limit, nil, "room")
     local function many()
         local dl = imgui.get_window_draw_list()
         for i = 1, 1600 do dl:add_rect_filled({ i, 0 }, { i + 5, 5 }, WHITE) end
     end
     frames(40, many)
-    eq(Gfx.state(), "ready", "it goes on"); eq(select(3, Gfx.state()), lost + 1, "one more name")
-    eq(Gfx.status().lost[lost + 1], "room for more than 1500 elements", "what")
-    frames(5, many)
-    eq(select(3, Gfx.state()), lost + 1, "once")
+    eq(Gfx.state(), "ready", "it goes on"); eq(select(3, Gfx.state()), lost, "nothing more was not found")
+    eq(select(4, Gfx.state()), 1500, "the most there can be"); eq(Gfx.status().limit, 1500, "told")
 end)
 
 test("a script reset hides the screen from anywhere", function()

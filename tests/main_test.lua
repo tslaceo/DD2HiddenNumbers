@@ -7461,6 +7461,93 @@ test("signs: the row of a boss is never another one's; one with no table has no 
     eq(M.info().errors, 0, "no error caught")
 end)
 
+-- The boss bar w.b goes over to `c`: the same bar of the game with another target.
+local function retarget(w, c)
+    c.go.methods["getComponent(System.Type)"] = function(_, t)
+        return t ~= nil and t.runtime_type == "app.Character" and c or nil
+    end
+    w.b.comp.fields.Target, w.b.comp.fields.TargetHitCtrl = c.go, c.hc
+end
+
+test("signs: the bar gone over to another boss shows nothing of the first one, from its first frame on", function()
+    for _, debug in ipairs({ false, true }) do
+        local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off", debug = debug })
+        local ogre = foe("ch221004_00_01", "Ogre", 1202)
+        region_table(ogre)
+        frame()
+        eq(buildup_text(), ROW, "the griffin's")
+        retarget(w, ogre)
+        local built = watch_builds(M)
+        frame(0.02)
+        eq(#built, 1, "built at once"); eq(built[1].boss_id, 1202, "for the ogre")
+        eq(buildup_text(), "", "the ogre, with nothing above ×1 and nothing wasted")
+        for _ = 1, 4 do frame(0.02) end
+        eq(#built, 1, "then at the usual pace")
+        retarget(w, w.griffin)
+        frame(0.02)
+        eq(buildup_text(), ROW, "back: the griffin's at once")
+        eq(M.info().errors, 0, "no error caught")
+    end
+end)
+
+test("signs: a killed boss has none, whether his bar is still drawn or not, with debug on as with it off", function()
+    for _, debug in ipairs({ false, true }) do
+        for _, drawn in ipairs({ true, false }) do
+            local what = (debug and "debug on" or "debug off") .. (drawn and ", the bar drawn" or ", the bar gone")
+            local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off", debug = debug })
+            W.mode = 2
+            frame()
+            hit(W.player, w.griffin, 100, w.griffin.hp - 100)
+            frame(0.02)
+            eq(buildup_text(), ROW, what .. ": alive")
+            hit(W.player, w.griffin, w.griffin.hp, 0)
+            w.b.drawn = drawn
+            for _ = 1, 40 do
+                frame(0.1)
+                eq(buildup_text(), "", what .. ": no row")
+            end
+            eq(M.info().errors, 0, what .. ": no error caught")
+        end
+    end
+end)
+
+test("signs: while a status in effect drains the row is not built anew each frame, only its time goes on", function()
+    local M, w = signs_scene({ player_numbers = false },
+        { id = 3, value = 0, max = 1400, active = true, remain = 120, frames = 240 }) -- 2 of 4 s left
+    local model = mod("signs_model")
+    local build, built = model.build, 0
+    model.build = function(...)
+        built = built + 1
+        return build(...)
+    end
+    frame()
+    w.b.drawn = false -- nothing is read any more: the row stands on the last reads
+    frame(0.02)
+    local signs, status = M.state.signs.signs, M.state.signs.signs.status
+    built = 0
+    for i = 2, 40 do
+        frame(0.02)
+        near(status.remain, 2 - 0.02 * i, 1e-6, "its time left at frame " .. i)
+        near(status.share, (2 - 0.02 * i) / 4, 1e-6, "its share")
+    end
+    eq(built, 0, "not built once"); eq(M.state.signs.signs == signs, true, "the same row")
+    eq(signs.status == status, true, "the same status")
+    model.build = build
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("signs: a status whose time is over while the bar blinks off makes room for the next one at once", function()
+    local _, w = signs_scene({ signs_weak = false, signs_resist = false, player_numbers = false },
+        { id = 3, value = 0, max = 1400, active = true, remain = 30, frames = 240 }) -- half a second left
+    frame()
+    eq(buildup_text(), "Faint", "in effect")
+    w.b.drawn = false
+    frame(0.4)
+    eq(buildup_text(), "Faint", "0.1 s left")
+    frame(0.2)
+    eq(buildup_text(), "", "over")
+end)
+
 test("signs: none while paused, with the journal open or without the player, and a new world forgets it", function()
     local M, w = signs_scene({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false })
     frame()
@@ -9375,7 +9462,8 @@ test("the game draws the mod: from its first frame on, switched to imgui and bac
     eq(info.elements > 5, true, "elements: " .. tostring(info.elements)); eq(#info.lost, 0, "nothing lost")
     eq(info.error, nil, "no error")
     local log = R.files[LOG_FILE]
-    eq(lines_with(log, "renderer: opening"), 1, "told once"); eq(lines_with(log, "renderer: ready, "), 1, "and once")
+    eq(lines_with(log, "renderer: opening"), 1, "told once"); eq(lines_with(log, "renderer: ready"), 1, "and once")
+    eq(log:find("renderer: ready\n", 1, true) ~= nil, true, "with no count: hardly anything is made yet")
     -- the old look, live: a click on the row's arrow in a window the game draws
     window_click("dd2dm_snext:renderer")
     eq(M.state.settings.values.renderer, "imgui", "switched")
@@ -9395,6 +9483,56 @@ test("the game draws the mod: from its first frame on, switched to imgui and bac
     game_frame(E)
     eq(game_shows(E, "Casca"), true, "the game's look again"); eq(ui.has_text("Casca"), false, "alone")
     eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+end)
+
+test("with debug on, how many elements the game holds for the mod is told after a fight and after a window", function()
+    local E = gui_world({ settings = { debug = true } })
+    local M = load()
+    until_ready(E, M)
+    local function told()
+        local list = {}
+        for n in (R.files[LOG_FILE] or ""):gmatch("renderer: (%d+) elements") do list[#list + 1] = tonumber(n) end
+        return list
+    end
+    fight(strike)
+    eq(#told(), 1, "after the fight's line")
+    for _ = 1, 5 do game_frame(E) end
+    eq(#told(), 1, "not a line a frame")
+    for i, key in ipairs({ F7, F8 }) do
+        press(key)
+        for _ = 1, 20 do game_frame(E) end
+        eq(#told(), i, "none while a window is open")
+        press(key)
+        for _ = 1, 3 do game_frame(E) end
+        eq(#told(), i + 1, "one when it closed")
+        eq(told()[i + 1], M.info().renderer.elements, "as many as there are")
+    end
+    eq(told()[3] >= told()[2] and told()[2] > told()[1], true, "never fewer: " .. T.str(told()))
+    M.state.settings:set("renderer", "imgui")
+    game_frame(E)
+    press(F7)
+    press(F7)
+    game_frame(E)
+    eq(#told(), 3, "none when imgui draws")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("with debug on, no room for more elements is told apart from what the game did not have", function()
+    local E = gui_world({ settings = { debug = true } })
+    local M = load()
+    fight(strike)
+    until_ready(E, M)
+    local draw = mod("ui/overlay").draw
+    mod("ui/overlay").draw = function(...)
+        local dl = mod("ui/gfx").imgui.get_window_draw_list()
+        for i = 1, 1600 do dl:add_rect_filled({ i, 0 }, { i + 5, 5 }, 0xFFFFFFFF) end
+        return draw(...)
+    end
+    for _ = 1, 40 do game_frame(E) end
+    eq(M.info().renderer.state, "ready", "it goes on"); eq(#M.info().renderer.lost, 0, "nothing was not found")
+    local log = R.files[LOG_FILE]
+    eq(lines_with(log, "renderer: ready; no room for more than 1500 elements"), 1, "one line, so worded")
+    eq(lines_with(log, "not found"), 0, "nothing not found")
 end)
 
 test("a part that raises while the game draws: one debug line, and imgui goes on from the next frame", function()
@@ -9570,6 +9708,32 @@ test("an error no part caught gives the game's look up", function()
     game_frame(E)
     eq(M.info().renderer.state, "failed", "failed")
     eq(M.info().renderer.error:find("^window: .*boom") ~= nil, true, "why: " .. M.info().renderer.error)
+end)
+
+test("an error inside the journal's or the settings window tells which one gave the game's look up", function()
+    for name, w in pairs({ journal = { F7, JOURNAL_WINDOW }, ["settings window"] = { F8, SETTINGS_WINDOW } }) do
+        local E = gui_world({ settings = { debug = true } })
+        local M = load()
+        fight(strike)
+        until_ready(E, M)
+        press(w[1])
+        local begin_window = imgui.begin_window
+        imgui.begin_window = function(title, ...)
+            if title == w[2] then error("boom") end
+            return begin_window(title, ...)
+        end
+        game_frame(E)
+        imgui.begin_window = begin_window
+        local r = M.info().renderer
+        eq(r.state, "failed", name .. ": given up")
+        eq(r.error:find("^" .. name .. ": .*boom") ~= nil, true, name .. ": by its name: " .. r.error)
+        eq(M.info().errors, 1, name .. ": one error")
+        for _ = 1, 3 do game_frame(E) end
+        eq(lines_with(R.files[LOG_FILE], "renderer: failed (" .. name .. ": "), 1, name .. ": told so, once")
+        eq(ui.find("begin_window", w[2]) ~= nil, true, name .. ": the window is there")
+        eq(#ui.calls_of("add_text") > 0, true, name .. ": imgui draws it")
+        eq(#E.live(GUI_NAME), 0, name .. ": nothing left in the game")
+    end
 end)
 
 test("a part that failed ten times under imgui ends the game's look at its first error there", function()

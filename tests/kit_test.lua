@@ -384,7 +384,27 @@ test("pages hold whole pieces of the native heights", function()
     end)
 end)
 
-test("the window: the leather as tall as fill says, h when it says nothing; an error goes to the facade", function()
+test("a third member's bar and fill are the darker ones of his vocation, the first two's as bright as ever", function()
+    native(function(rec, new)
+        local bars, edges = {}, {}
+        for shade = 1, 3 do
+            rec.clear()
+            local k = new()
+            k:fighter({ { "Yves" } }, "pawn", 3, shade, 0.5)
+            k:row({ { "Yves" } }, { fill = { Kit.actor_color("pawn", 3, shade), 0.5, Kit.bar_bright("pawn", shade) } })
+            bars[shade] = rec.calls_of("gauge")[1]
+            for _, r in ipairs(rec.calls_of("add_rect_filled")) do edges[shade] = r.color end
+        end
+        local function top(color) return math.max(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF) end
+        eq((bars[1].bright or 1) .. " " .. (bars[2].bright or 1), "1 1", "the first two in full")
+        near(bars[3].bright, 0.7, 1e-9, "the third's bar darker")
+        eq(top(edges[1]) .. " " .. top(edges[2]) .. " " .. top(edges[3]), "230 230 161", "the light of a row the same")
+        eq(edges[2] ~= edges[1], true, "the second's paler")
+        eq(Kit.bar_bright("ally", 3), 1, "nobody else has shades")
+    end)
+end)
+
+test("the window: the leather as tall as fill says, h when it says nothing; an error is its answer alone", function()
     native(function(rec)
         local function panel(fill, vine)
             rec.clear()
@@ -403,7 +423,7 @@ test("the window: the leather as tall as fill says, h when it says nothing; an e
         Gfx.fail = function(e) told = e end
         local err = panel(function(k) k:text(nil, 1, C.text, "a") end)
         Gfx.fail = fail
-        eq(type(err), "string", "the message"); eq(told ~= nil, true, "and imgui is asked to take over")
+        eq(type(err), "string", "the message"); eq(told, nil, "the look is not given up here, without the part's name")
         eq(ui.balanced(), true, "balanced")
     end)
 end)

@@ -125,27 +125,41 @@ local function forget_signs()
     S.signs = {}
 end
 
+-- Whether the open fight has the enemy of this Actor as killed (a linked body by the enemy it counts as).
+local function killed(actor)
+    local fight = S.fight
+    if fight == nil or actor == nil then return false end
+    local kept = fight:kept_as(actor.key)
+    local e = fight.enemies[kept and kept.key or actor.key]
+    return e ~= nil and e.killed == true
+end
+
 -- The row of signs under the boss bar the game draws now (`bar`, nil when it draws none): what `row`, the boss's row
 -- of the plate's model (main/plate_frame.lua), says of its table, and its statuses, read as for the buildup bars but
 -- without the poise, which no sign tells; not read with `signs_status` off. Once the bar is gone the row stays in
 -- its place for EnemyPlate.HOLD s with the statuses last read (a bar that blinks off does not take it along), then
--- nothing is drawn until the next bar. K: the bar's place (x, y, width) and when it was last there (at), its statuses
--- (rows), and the signs built from them, built again only when what they come from changed, and each frame while a
--- status in effect drains.
+-- nothing is drawn until the next bar. A boss the open fight has as killed has no row, whether the game still draws
+-- his bar or not. K: the bar's place (x, y, width), when it was last there (at) and its boss's Actor (boss), his
+-- statuses (rows), and the signs built from them, built again only when what they come from changed; while a status in
+-- effect drains, its time alone is brought up to date.
 local function signs_frame(t, bar, row)
     local K, v = S.signs, settings.values
     if bar ~= nil then
         K.x, K.y, K.width, K.at = bar.x, bar.y, bar.width, t
-        K.rows = v.signs_status ~= false and Buildup.read(bar.character, t) or nil
+        K.boss = actors.cached(bar.character)
     elseif K.at == nil then
         return
     elseif t < K.at or t - K.at > EnemyPlate.HOLD then
         forget_signs()
         return
     end
+    if killed(K.boss) then return end
+    if bar ~= nil then K.rows = v.signs_status ~= false and Buildup.read(bar.character, t) or nil end
     local signs = K.signs
-    if not K.built or K.row ~= row or K.built_rows ~= K.rows or K.weak ~= v.signs_weak or K.resist ~= v.signs_resist
-            or K.status ~= v.signs_status or signs ~= nil and signs.status ~= nil and signs.status.active then
+    local same = K.built and K.row == row and K.built_rows == K.rows and K.weak == v.signs_weak
+        and K.resist == v.signs_resist and K.status == v.signs_status
+    if same and signs ~= nil and signs.status ~= nil and signs.status.active then same = SignsModel.drain(signs, t) end
+    if not same then
         signs = SignsModel.build(row, K.rows, t, settings)
         K.built, K.signs, K.row, K.built_rows = true, signs, row, K.rows
         K.weak, K.resist, K.status = v.signs_weak, v.signs_resist, v.signs_status

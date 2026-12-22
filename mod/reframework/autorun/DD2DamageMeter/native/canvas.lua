@@ -37,7 +37,9 @@
 --     line(x0, x1, y, alpha)                    a thin bronze line, y: its top
 --     select(x0, y0, x1, y1, alpha)             the menus' light on what is selected
 --     crest(job, x, y, size, alpha)             a vocation's shield; the "?" for no or an unknown one
---     gauge(x, y, w, h, share, color, alpha)    the bar; h: the height of a plain bar here, whose middle it keeps
+--     gauge(x, y, w, h, share, color, alpha, bright)    the bar; h: the height of a plain bar here, whose middle it
+--                                               keeps. Any colour is made as bright as the bar goes, × bright (0..1,
+--                                               nil: 1): the canvas cannot tell a darker shade from a dark colour
 --     icon(name, x, y, size, color, alpha) -> boolean    the sign of a damage type or a status; false: there is none
 local Skin = require("DD2DamageMeter/native/skin")
 
@@ -293,7 +295,7 @@ function List:icon(name, x, y, size, color, alpha)
     return true
 end
 
-function List:gauge(x, y, w, h, share, color, alpha)
+function List:gauge(x, y, w, h, share, color, alpha, bright)
     local a = share_of(alpha) * ((color >> 24) & 0xFF) / 255
     if a == 0 or not (w > 0) then return end
     local u = max(G.MIN_U, h / G.HEIGHT)
@@ -302,6 +304,7 @@ function List:gauge(x, y, w, h, share, color, alpha)
     if share > 0 then fill = min(gw, max(round(G.MIN_FILL * u), round(gw * min(1, share)))) end
     local c = add(self, "gauge")
     c.x, c.y, c.w, c.u, c.fill, c.color, c.alpha = gx, gy, gw, u, fill, color & 0xFFFFFF, a
+    c.bright = bright and max(0, min(1, bright)) or 1
 end
 
 -- Showing -------------------------------------------------------------------------------------------
@@ -534,8 +537,8 @@ function GAUGE.write(host, p, c)
     fade(host, p, c.alpha)
     if gauge_looks(host, p) then p.u = nil end
     local u, w, fill = c.u, c.w, c.fill
-    if p.u == u and p.w == w and p.fill == fill and p.tinted == c.color then return end
-    p.u, p.w, p.fill, p.tinted = u, w, fill, c.color
+    if p.u == u and p.w == w and p.fill == fill and p.tinted == c.color and p.bright == c.bright then return end
+    p.u, p.w, p.fill, p.tinted, p.bright = u, w, fill, c.color, c.bright
     if p.base then box(host, p.base, -G.base.out * u, -G.base.out * u, w + 2 * G.base.out * u, G.base.h * u) end
     if p.tick then box(host, p.tick, w + G.tick.x * u, G.tick.y * u, G.tick.w * u, G.tick.h * u) end
     local filled = fill > 0
@@ -547,7 +550,7 @@ function GAUGE.write(host, p, c)
     local h = G.FILL * u
     if p.glow then
         box(host, p.glow, -G.glow.out * u, (h - G.glow.h * u) / 2, fill + 2 * G.glow.out * u, G.glow.h * u)
-        paint(host, p.glow, lit(c.color, G.glow.bright, G.glow.alpha))
+        paint(host, p.glow, lit(c.color, G.glow.bright * c.bright, G.glow.alpha))
     end
     box(host, p.mask, 0, 0, fill, h)
     if p.sparks then
@@ -562,7 +565,7 @@ function GAUGE.write(host, p, c)
     end
     box(host, p.core, 0, G.core.y * u, fill, G.core.h * u)
     box(host, p.tint, 0, 0, fill, h)
-    paint(host, p.tint, lit(c.color, 1, G.tint.alpha))
+    paint(host, p.tint, lit(c.color, c.bright, G.tint.alpha))
     if p.light then
         local lw = min(G.light.w * u, fill)
         box(host, p.light, fill - lw, 0, lw, h)

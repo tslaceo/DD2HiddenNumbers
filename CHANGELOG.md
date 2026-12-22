@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The game itself now draws the mod: its own font, frames, crests and bars, for the meter, the journal, the settings
+  window and every number over the scene. The look before is one setting away: "Drawn by" under "Meter look" in the
+  settings (F8). If the game's look cannot start, for example after a game update, the mod goes back to the old one by
+  itself.
+- A cleaner fight. By default a boss now has one row of signs under its health bar: what it is weakest to, what is
+  wasted on it, and the status in effect or closest to setting off. The enemy plate and the status buildup rows are no
+  longer shown by default: set "Show" under "Enemy in a fight" to "Details" to get them back. This also applies if you
+  update from an earlier version.
+- New settings under "Enemy in a fight": "Show" (Signs, Details, Nothing) and a switch for each part of the row
+  (Weaknesses, Resistances, Status). "Enemy plate" and "Status buildup" moved there; "Size" there now sets the signs
+  too.
+- "Shadow" and "Outline" are listed only when REFramework draws the mod: the game's own text does not use them.
 - The journal's Record is readable again in long fights. Blood Pact's cost, regeneration and healing areas tick many
   times a second and pushed the hits out: a 10-minute fight kept only its last 17 seconds. Now such ticks are added up
   into about one line a second, and every direct hit keeps its own. Saved fights also take much less room in

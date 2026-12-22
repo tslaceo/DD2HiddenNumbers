@@ -1940,6 +1940,83 @@ test("native summary: a crest, name, vocation and the bar for a party member, pl
     end)
 end)
 
+test("native summary: an enemy's name keeps a third of the row, a kind's sentence gives way, numbers do not", function()
+    for _, look in ipairs({ { 1920, 1080, 1 }, { 1920, 1080, 2 }, { 2560, 1440, 1 }, { 1280, 720, 2 } }) do
+        native(function(rec, s)
+            ui.display = { x = look[1], y = look[2] }
+            local st = native_state("summary", big_fight(20, 3), "ru")
+            local rows, longest = st.body.enemies, "Снежный великан-шаман"
+            rows[1] = { label = longest, hp_text = "по 240 000 HP · убито: 3 из 3", killed = true }
+            rows[2] = { label = "Ящер", hp_text = "по 240 000 HP · убито: 3 из 3", killed = true }
+            draw_native(rec, st, s)
+            local at = table.concat(look, " ")
+            -- the texts of the lists at the right by row, from the band "Enemies" on (the tab of that name is above it)
+            local band, lines
+            for _, c in ipairs(rec.calls) do
+                if c.text == i18n.t("enemies") then
+                    band, lines = c, {}
+                elseif band and c.text and c.x >= band.x - 1 and c.y > band.y + band.px then
+                    if #lines == 0 or lines[#lines].y ~= c.y then lines[#lines + 1] = { y = c.y } end
+                    table.insert(lines[#lines], c)
+                end
+            end
+            local function ends(c) return c.x + Bounds.width(c.text, c.px) end
+            local w = ends(lines[1][2]) - band.x
+            for i = 1, 2 do
+                local name, value = lines[i][1], lines[i][2]
+                local whole = name.text == rows[i].label
+                eq(whole or ends(name) - name.x > w / 3 - name.px, true, at .. ": row " .. i .. " " .. name.text)
+                eq(ends(name) < value.x, true, at .. ": clear of its sentence")
+                eq(value.text:sub(1, 6), rows[i].hp_text:sub(1, 6), at .. ": the sentence's start: " .. value.text)
+            end
+            eq(lines[2][1].text, "Ящер", at .. ": a short name whole")
+            st.body.enemies = { { label = longest, hp_text = "1 999 999 / 2 000 000 HP", plain = true } }
+            draw_native(rec, st, s)
+            eq(rec.find_text("1 999 999 / 2 000 000 HP") ~= nil, true, at .. ": one enemy's HP whole")
+            st.body.enemies, st.body.armor = {}, { { label = longest, value = "≈ 1 038 989 940 · 88%" } }
+            draw_native(rec, st, s)
+            eq(rec.find_text("≈ 1 038 989 940 · 88%") ~= nil, true, at .. ": the armor's numbers whole")
+        end, { scale = look[3] })
+    end
+end)
+
+test("native: three of one vocation: the third's bars and fills are the darker ones on every tab", function()
+    local MAGE = 3
+    local f = Fight.new(0)
+    local party, hp = {}, 75000
+    for i, name in ipairs({ "Guts", "Casca", "Yves" }) do
+        party[i] = { key = "p" .. i, name = name, kind = i == 1 and "player" or "pawn", max_hp = 2000, job = MAGE,
+            order = i > 1 and i - 1 or nil, base_id = "ch10000" .. i .. "_00" }
+        F.hit(f, i, party[i], F.OGRE, hp, hp - 1000, { skill = F.NORMAL })
+        F.hit(f, i, F.OGRE, party[i], 2000, 1900, { types = { Blow = 100 } })
+        f:add_heal({ t = i, target = party[i], healer = party[i], amount = 20, effective = 20,
+            source = { kind = "item", item_id = 38 } })
+        hp = hp - 1000
+    end
+    f:finish(10, "win")
+    local snap = f:snapshot(10, true)
+    local function top(color) return math.max(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF) end
+    native(function(rec, s)
+        for tab, want in pairs({ summary = { 6, 0 }, enemies = { 6, 0 }, skills = { 0, 3 }, party = { 3, 0 },
+                                 heal = { 0, 3 } }) do
+            draw_native(rec, native_state(tab, snap, "en"), s)
+            local bars, seen = 0, {}
+            for _, g in ipairs(rec.calls_of("gauge")) do
+                for shade = 1, 3 do
+                    if g.color == Kit.actor_color("pawn", MAGE, shade) then
+                        bars = bars + 1
+                        near(g.bright or 1, shade == 3 and 0.7 or 1, 1e-9, tab .. ": the bar of member " .. shade)
+                    end
+                end
+            end
+            for _, r in ipairs(rec.calls_of("add_rect_filled_multi_color")) do seen[#seen + 1] = top(r.bl) end
+            table.sort(seen)
+            eq(bars, want[1], tab .. ": bars of the three")
+            if want[2] > 0 then eq(table.concat(seen, " "), "161 230 230", tab .. ": the fills' light") end
+        end
+    end)
+end)
+
 test("native enemies: the menu's light on the selected row, a fainter one under the mouse, as its button", function()
     native(function(rec, s)
         ui.drawing_ui = true

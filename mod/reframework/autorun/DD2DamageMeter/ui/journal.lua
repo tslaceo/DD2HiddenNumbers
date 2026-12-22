@@ -346,7 +346,7 @@ local function fighter_row(k, row)
             k:text(jx, middle - small / 2, C.dim, k:fit(i18n.t("job_" .. job), nx - gap - jx, small), small)
         end
         k:bar(lx, y + (N_BAR_Y - N_BAR_H / 2) * s, right - lx, N_BAR_H * s,
-            Kit.actor_color(row.kind, row.job, row.shade), row.fill)
+            Kit.actor_color(row.kind, row.job, row.shade), row.fill, nil, Kit.bar_bright(row.kind, row.shade))
     end)
 end
 
@@ -374,9 +374,18 @@ local function summary_row(k, row, grey)
 end
 
 -- The width a list's value takes after its label: its own, at most half of the row; native: always its own, the label
--- gives way.
+-- gives way (but for what is said of a kind of enemy: enemy_line below).
 local function value_w(k, value)
     return k.native and k:width(value) or math.min(k:width(value), k.w / 2)
+end
+
+-- Summary, native: an enemy's name and HP. What is said of a whole kind ("18 000 HP each · killed: 3 of 3") is a
+-- sentence and loses its end before the name has less than a third of the row; one enemy's HP (e.plain) is numbers,
+-- and a number is never cut: there the name gives way.
+local function enemy_line(k, e)
+    local name = { e.label, color = C.text, least = not e.plain and math.min(k:width(e.label), k.w / 3) or nil }
+    k:row({ name, { e.hp_text, w = k:width(e.hp_text), gives = not e.plain, align = "right",
+        color = e.killed and C.dim or C.text } }, { h = N_LIST_ROW_H })
 end
 
 -- Summary: the damage and its grey rows on the left (native: the healing under them), the enemies and the armor on the
@@ -403,11 +412,12 @@ local function summary_tab(k, m)
     if m.enemies and #m.enemies > 0 then
         right:band("enemies", i18n.t("enemies"))
         for _, e in ipairs(m.enemies) do
-            local name, hp = e.killed and C.dim or C.enemy_label, C.dim
-            -- native: the names white, the HP of one still alive too
-            if k.native then name, hp = C.text, e.killed and C.dim or C.text end
-            right:row({ { e.label, color = name },
-                { e.hp_text, w = value_w(right, e.hp_text), align = "right", color = hp } }, list_opts)
+            if k.native then
+                enemy_line(right, e)
+            else
+                right:row({ { e.label, color = e.killed and C.dim or C.enemy_label },
+                    { e.hp_text, w = value_w(right, e.hp_text), align = "right", color = C.dim } })
+            end
         end
     end
     if m.armor and #m.armor > 0 then

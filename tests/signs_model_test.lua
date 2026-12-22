@@ -92,6 +92,16 @@ test("resist: none that is in weak, also with the weak signs switched off", func
     eq(resist(r, settings({ signs_weak = false })), "Ice 0.4", "another switch does not make it wasted")
 end)
 
+test("resist: none the weak part takes above ×1, also past the two shown as weak; Shoot is by the body", function()
+    local r = row(body({ Slash = 0.2, Blow = 0.2, Fire = 0.2, Ice = 0.4, Thunder = 0.4, Shoot = 0.5 }),
+        { Slash = 3, Blow = 2.5, Fire = 2, Ice = 1, Thunder = 1.2 })
+    eq(weak(r), "Slash 3.0 spot, Blow 2.5 spot", "the two shown")
+    eq(resist(r), "Ice 0.4, Shoot 0.5", "not the fire, nor the thunder: worth it at the weak part")
+    r.part_rows[1].mult.Shoot = 3
+    eq(resist(r), "Ice 0.4, Shoot 0.5", "arrows at the part are not counted")
+    eq(resist(r, settings({ signs_weak = false })), "Ice 0.4, Shoot 0.5", "the same without the weak signs")
+end)
+
 -- status ----------------------------------------------------------------------------------------------------
 
 test("status: of those building, the one nearest to its threshold; its share", function()
@@ -122,6 +132,20 @@ test("status: one in effect drains between the reads and is over at 0", function
     near(s.remain, 6, 1e-9, "2 s later"); near(s.share, 0.6, 1e-9, "6 of 10 s")
     eq(status(rows, 58).name, "Poison", "over: the one that builds")
     near(status(rows, nil).remain, 8, 1e-9, "no time: as read")
+end)
+
+test("drain: the time of the one in effect brought up to date in the same tables, as a build at that time", function()
+    local rows = { active(3, "Faint", 8, 10, 50), active(5, "Sleep", 6, nil, 50), building(1, "Poison", 40, 100) }
+    local signs = SignsModel.build(nil, rows, 50, ON)
+    local s = signs.status
+    for _, t in ipairs({ 50, 52, 55.5 }) do
+        local fresh = status(rows, t)
+        eq(SignsModel.drain(signs, t), true, "still in effect at " .. t); eq(signs.status == s, true, "the same table")
+        eq(s.name, "Sleep", "the one with the least left"); eq(s.remain, fresh.remain, "its time")
+        eq(s.share, fresh.share, "its share, 1 without a duration")
+    end
+    eq(SignsModel.drain(signs, 56), false, "over: to be built again")
+    eq(status(rows, 56).name, "Faint", "with the other one")
 end)
 
 test("status: one the game has no name for keeps its number", function()

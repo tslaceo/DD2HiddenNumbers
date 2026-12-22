@@ -4,7 +4,8 @@ Shows the numbers Dragon's Dogma 2 keeps to itself: enemy HP, what each enemy is
 debilitation buildup, a damage meter for your party, and what augments and rings really give. Read-only.
 
 A REFramework Lua mod. It only watches what the game reports and reads the game's own tables; it does not change
-damage, healing or your saves. The amounts of damage, healing and health are the game's own numbers for every hit and
+damage, healing or your saves. To draw itself, it adds a screen of its own to the game's interface and changes none of
+the game's. The amounts of damage, healing and health are the game's own numbers for every hit and
 heal, and so are the multipliers the game applied to your hits. Who gets the credit for a heal area, an item or a
 status condition is the mod's own attribution, and the "health saved by armor" line is a recalculation.
 
@@ -99,7 +100,8 @@ two parts:
   80%); the hits estimate starts anew. A row goes when it is back to 0 (the boss staggered, the status worn off or
   over). `buildup_bars` switches them off; `enemy_hp_size` sets their size.
 
-Show set to Nothing leaves only the health numbers.
+Show set to Nothing hides all of these: the row of signs, the enemy plate and the status buildup. The meter, the damage
+numbers and the health numbers stay; the health numbers have switches of their own (Health numbers in F8).
 
 ### Hidden stats of augments and rings
 
@@ -167,11 +169,11 @@ does the window react to the mouse:
 
 ## The journal
 
-F7 opens a large dark window in the middle of the screen (85 % of its width and height) on the fight the summary
-shows, and F7 closes it again. While it is open the fight window and the summary are not drawn; they come back when
-it closes. A fight that starts or ends while it is open does not close it: the journal stays on the fight it shows,
-or, if it showed the newest fight, goes on to the one just finished. It shows finished fights only; with no finished
-fight yet it says "No fights yet".
+F7 opens a large dark window in the middle of the screen (1120 px times Size wide, at most 85 % of the screen's height
+tall) on the fight the summary shows, and F7 closes it again. While it is open the fight window and the summary are not
+drawn; they come back when it closes. A fight that starts or ends while it is open does not close it: the journal stays
+on the fight it shows, or, if it showed the newest fight, goes on to the one just finished. It shows finished fights
+only; with no finished fight yet it says "No fights yet".
 
 At the top: the tabs, the fight's line ("Victory · 4:15 · Ogre, Saurian ×2") with ‹ fight 2 of 10 › to page through
 the last fights, and five numbers: damage dealt, damage per second, damage taken, healing, and the share of the
@@ -304,7 +306,8 @@ boss's bar, tell me.
 F8 opens the mod's settings window beside the fight window, on the side with more room, and F8 closes it; it and
 the journal are never open together. Its groups: Meter look, What to show, Damage numbers, Health numbers, Enemy in
 a fight, Hidden stats, Journal, Keys, Other. Under the settings a few lines tell what the selected one does. The
-window is as wide as its widest row needs in the language shown (320 to 480 px times Size).
+window is as wide as its widest row needs in the language shown (420 to 660 px times Size, or 320 to 480 when
+REFramework draws the mod).
 While it is open the fight window is shown even if you hid it (the fight going on, else the last fight's summary),
 so each change is seen at once; it is hidden again when the settings window closes, if it was. Changes apply at
 once and are saved to `reframework\data\DD2DamageMeter\settings.json` when the settings window closes (and

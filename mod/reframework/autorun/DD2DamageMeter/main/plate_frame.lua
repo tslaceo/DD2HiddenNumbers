@@ -19,6 +19,7 @@
 local actors = require("DD2DamageMeter/game/actors")
 local enemies = require("DD2DamageMeter/game/enemies")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
+local Safe = require("DD2DamageMeter/game/safe")
 local Weapon = require("DD2DamageMeter/game/weapon")
 local Ledger = require("DD2DamageMeter/ledger")
 local PlateModel = require("DD2DamageMeter/plate_model")
@@ -179,8 +180,9 @@ end
 -- kinds' order is forgotten. While one holds it is built at most every PLATE_EVERY s (at once when it appears); a
 -- build that lists no kind keeps the last plate for PLATE_LINGER s after the last one that did, then none. Drawn
 -- every frame it is shown. Each frame with a boss bar is noted for the boss's hold (plate_kinds). For the signs it is
--- built the same way and not drawn, but for the boss alone only while his bar is there. Gives whether it was shown (for
--- the signs: kept) and whether it was built.
+-- built the same way and not drawn, but for the boss alone only while his bar is there, and at once when the bar has
+-- gone over to another character (V.boss_addr: the address of the last one), so that his signs are never those of the
+-- one before. Gives whether it was shown (for the signs: kept) and whether it was built.
 local function plate_frame(t, bars, boss)
     local V, asked = S.plate_view, view()
     if boss ~= nil then V.boss_at = t end
@@ -191,9 +193,10 @@ local function plate_frame(t, bars, boss)
         forget_plate()
         return false, false
     end
-    local built = false
-    if near and (V.built_at == nil or t - V.built_at >= PLATE_EVERY) then
-        V.built_at, built = t, true -- noted first: a build that raises is not tried again on every frame
+    local built, addr = false, asked.model and boss ~= nil and Safe.address(boss.character) or V.boss_addr
+    if near and (V.built_at == nil or t - V.built_at >= PLATE_EVERY or addr ~= V.boss_addr) then
+        -- noted first: a build that raises is not tried again on every frame
+        V.built_at, V.boss_addr, built = t, addr, true
         local plate = plate_build(t, bars, boss)
         if plate ~= nil then
             V.plate, V.listed_at = plate, t

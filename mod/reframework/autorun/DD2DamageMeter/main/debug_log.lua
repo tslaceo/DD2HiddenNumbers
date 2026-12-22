@@ -14,7 +14,8 @@
 --   DebugLog.collecting() -> boolean   whether the debug collector works now
 --   DebugLog.collector_meet(character, actor, t), DebugLog.stat_sample(t), DebugLog.log_collect_cost(),
 --   DebugLog.note_gone(), DebugLog.note_bars_gone(), DebugLog.tell_reuse(old, new, old_go, new_go),
---   DebugLog.note_draw_missing(), DebugLog.note_renderer(), DebugLog.tell_afresh()   below
+--   DebugLog.note_draw_missing(), DebugLog.note_renderer(), DebugLog.log_elements(),
+--   DebugLog.tell_afresh()   below
 local Hook = require("DD2DamageMeter/game/hook")
 local gauges = require("DD2DamageMeter/game/gauges")
 local Collector = require("DD2DamageMeter/game/collector")
@@ -239,25 +240,39 @@ local function note_draw_missing()
     end
 end
 
+-- "renderer: 212 elements": how many elements the game holds for the mod while it draws it (native/host.lua sets the
+-- most). They are kept until its screen is opened anew, so each such line has the largest count since then: the one
+-- after a fight's line (written by the entry file) what the fight took, the one after the journal or the settings
+-- window has closed (note_renderer) what that window took. Only with `debug` on.
+local function log_elements()
+    if settings.values.debug and Gfx.state() == "ready" then
+        log_line(string.format("renderer: %d elements", Gfx.status().elements))
+    end
+end
+
 -- With `debug` on, who draws the mod (ui/gfx.lua), one line each time that changes: "renderer: opening", "renderer:
--- ready, 52 elements" (with "; not found: leather, job": what the game did not have, only what is drawn with it is
--- missing), "renderer: failed (<why>), imgui draws", "renderer: imgui" (the setting switched to it; nothing is told
--- when it was that from the start). Three values compared a frame.
+-- ready" (with "; not found: leather, job": what the game did not have, only what is drawn with it is missing; and with
+-- "; no room for more than 1500 elements": a frame needed more, what it drew last is missing), "renderer: failed
+-- (<why>), imgui draws", "renderer: imgui" (the setting switched to it; nothing is told when it was that from the
+-- start). A few values compared a frame. Also log_elements, each time the journal or the settings window has closed.
 local function note_renderer()
     if not settings.values.debug then return end
-    local state, err, lost = Gfx.state()
-    if state == S.renderer_state and lost == S.renderer_lost and err == S.renderer_error then return end
+    local open = S.journal.open or S.settings_window.open
+    if S.renderer_window and not open then log_elements() end
+    S.renderer_window = open
+    local state, err, lost, limit = Gfx.state()
+    if state == S.renderer_state and lost == S.renderer_lost and err == S.renderer_error
+            and limit == S.renderer_limit then return end
     if state == "off" and S.renderer_state == nil then return end
-    S.renderer_state, S.renderer_lost, S.renderer_error = state, lost, err
+    S.renderer_state, S.renderer_lost, S.renderer_error, S.renderer_limit = state, lost, err, limit
     local text = state
     if state == "off" then
         text = "imgui"
     elseif state == "failed" then
         text = "failed (" .. tostring(err) .. "), imgui draws"
     elseif state == "ready" then
-        local status = Gfx.status()
-        text = string.format("ready, %d elements", status.elements)
-        if lost > 0 then text = text .. "; not found: " .. table.concat(status.lost, ", ") end
+        if lost > 0 then text = text .. "; not found: " .. table.concat(Gfx.status().lost, ", ") end
+        if limit then text = text .. "; no room for more than " .. limit .. " elements" end
     end
     log_line("renderer: " .. text)
 end
@@ -289,5 +304,6 @@ DebugLog.log_line, DebugLog.write_collect, DebugLog.collecting = log_line, write
 DebugLog.collector_meet, DebugLog.stat_sample, DebugLog.log_collect_cost = collector_meet, stat_sample, log_collect_cost
 DebugLog.note_gone, DebugLog.note_bars_gone, DebugLog.tell_reuse = note_gone, note_bars_gone, tell_reuse
 DebugLog.note_draw_missing, DebugLog.note_renderer, DebugLog.tell_afresh = note_draw_missing, note_renderer, tell_afresh
+DebugLog.log_elements = log_elements
 
 return DebugLog

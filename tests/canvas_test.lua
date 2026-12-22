@@ -592,6 +592,23 @@ test("a thin bar keeps the smallest unit, and its alpha fades all of it", functi
     eq(#seen(), 0, "clear: none")
 end)
 
+test("a darker bar of the same colour: its fill and its glow by its brightness, full when none is given", function()
+    world()
+    local bright
+    local function draw(dl) dl:gauge(100, 50, 400, 11, 0.5, 0xFF4080FF, 1, bright) end
+    frame(draw)
+    local g = gauge_parts(seen("Panel")[1])
+    eq(g.tint.p.Color[1], 0x804080FF, "as bright as it goes"); eq(g.glow.p.Color[1], 0xE63A73E6, "the glow")
+    bright = 0.7
+    frame(draw)
+    eq(g.tint.p.Color[1], 0x802D5AB3, "0.7 of it"); eq(g.glow.p.Color[1], 0xE62851A1, "the glow too")
+    frame(draw)
+    eq(#host.log, 0, "written once")
+    bright = 1
+    frame(draw)
+    eq(g.tint.p.Color[1], 0x804080FF, "back"); eq(g.glow.p.Color[1], 0xE63A73E6, "the glow")
+end)
+
 test("a bar made without its frames gets them when they come", function()
     world()
     host.lacks.base, host.lacks.glow = true, true

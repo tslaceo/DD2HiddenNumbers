@@ -695,15 +695,16 @@ test("without add_ref_permanent it fails before anything is made, and stays so",
     eq(host:check(), "add_ref_permanent is missing", "a thing it stands on")
 end)
 
-test("that the room ran out is told once an opening", function()
+test("that the room ran out is told, until the next opening", function()
     world()
     ready()
+    eq(host.limit, nil, "there is room")
     host:full(); host:full()
-    eq(table.concat(host.lost, ","), "room for more than 1500 elements", "once")
+    eq(host.limit, 1500, "the most there can be"); eq(#host.lost, 0, "nothing the game does not have")
     for _, go in ipairs(E.live(NAME)) do E.kill(go) end
     tick(70)
     ready()
-    eq(#host.lost, 0, "there is room again")
+    eq(host.limit, nil, "there is room again")
 end)
 
 test("every property is written with the kind of number the game takes", function()

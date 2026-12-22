@@ -8,8 +8,9 @@
 --
 --   Host.new({ clock }) -> host      clock() -> seconds
 --   host.state = "off" | "opening" | "ready" | "failed";  host.error = why it failed, else nil
---   host.elements    elements on the screen;  host.lost = { name }: the donor looks and picture sheets the game did
---                    not have, and the room for more elements when it ran out (only what is drawn with them is missing)
+--   host.elements    elements on the screen, never fewer until it is opened anew;  host.lost = { name }: the donor
+--                    looks and picture sheets the game did not have (only what is drawn with them is missing)
+--   host.limit       nil, or the most elements there can be once there was no room for one more
 --   host.epoch       grows when a text width asked before may be wrong (a glyph learned late, another display size)
 --                    and when it gets ready
 --   host.generation  grows when the elements made so far are gone: whoever keeps them forgets them
@@ -32,7 +33,7 @@
 --   host:display(w, h)   the display's size: a unit of the screen is one of its pixels
 --   host:em(s) -> number         the width of `s` in font sizes; a glyph not known yet counts UNKNOWN_EM and is
 --                                measured in the next step
---   host:room() -> integer       how many more elements it takes;  host:full(): there was no room for one more
+--   host:room() -> integer       how many more elements it takes;  host:full(): there was none for one more
 --   host:has(kind, art) -> boolean   whether elements of that art can be made
 --   host:add(kind, art, parent) -> element | nil   a new element, seen, on `parent` (nil: on the screen): kind "Text",
 --                                "Rect", "Panel", "Texture" (art: a key of Skin.SHEETS) or "Copy" (art: a key of
@@ -276,9 +277,7 @@ function Host:room()
 end
 
 function Host:full()
-    if self.told_full then return end
-    self.told_full = true
-    self.lost[#self.lost + 1] = "room for more than " .. MAX_ELEMENTS .. " elements"
+    self.limit = MAX_ELEMENTS
 end
 
 -- An element of the type via.gui.<class> with a name of its own, on `parent`.
@@ -609,7 +608,7 @@ end
 local function forget(self)
     self.go, self.gui, self.view, self.ruler, self.shown, self.seen = nil, nil, nil, nil, false, nil
     self.donors, self.templates = {}, {}
-    self.used, self.elements, self.told_full = 0, 0, false
+    self.used, self.elements, self.limit = 0, 0, nil
     self.generation = self.generation + 1
 end
 
@@ -674,7 +673,7 @@ local function begin_opening(self, wait)
     self.state, self.error, self.phase, self.why = "opening", nil, "objects", nil
     self.waited, self.age, self.last, self.timed_out = 0, 0, nil, false
     self.sweep_at, self.open_at, self.swept = now + math.min(wait, REOPEN_AFTER), now + wait, false
-    self.lost, self.told_full, self.sheet_at = {}, false, {}
+    self.lost, self.limit, self.sheet_at = {}, nil, {}
     for name, holder in pairs(self.sheets) do
         if holder == false then self.sheets[name] = nil end
     end
