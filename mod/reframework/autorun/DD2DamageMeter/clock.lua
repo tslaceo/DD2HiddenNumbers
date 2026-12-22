@@ -2,7 +2,7 @@
 -- 2 Battle). Pure state machine: it returns events and never reads the game itself.
 --   event = { kind = "start" | "finish" | "resume", t = number,
 --             outcome = "win" | "end" | "abandoned" | nil (finish only),
---             at = number (only the idle finish below: when that end was decided),
+--             at = number (only a finish at the last party hit, below: when that end was decided),
 --             gap = seconds, by = "mode" | "hit" (resume only) }
 -- The game drops the battle mode for a frame or two inside one fight now and then, so mode 0 after mode 2 does not
 -- finish a fight at once: the end waits `end_grace` seconds (default 3). Mode 2, or a party hit on an enemy of the
@@ -13,7 +13,7 @@
 -- seconds (default 10) after its last party hit (a blow between the party and an enemy, either way), and the fight
 -- finishes at the time of that hit (t), so those seconds are not in its length either; `at` is when the end was
 -- decided. The caller can know of a later hit of the fight (a status tick, an ally's blow) that the clock never sees.
--- Every other finish has no `at`.
+-- Such a fight cut by a new world (reset) ends at that hit too, with its `at`. Every other finish has no `at`.
 local Clock = {}
 Clock.__index = Clock
 
@@ -109,10 +109,12 @@ function Clock:tick(t)
 end
 
 -- The world changes under the clock (scene change, save load): an open fight is abandoned, unless its end was already
--- pending: then it ends as that end said.
+-- pending: then it ends as that end said. One that mode 2 never confirmed ends at its last party hit, as by the idle
+-- timeout: the seconds it was idle are not in its length.
 function Clock:reset(t)
     if not self.open then return nil end
     if self.pending then return finish_pending(self) end
+    if not self.battle then return finish(self, self.last_hit, "abandoned", t) end
     return finish(self, t, "abandoned")
 end
 

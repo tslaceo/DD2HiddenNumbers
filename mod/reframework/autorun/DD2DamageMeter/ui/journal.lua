@@ -339,8 +339,10 @@ local function enemy_list(k, list, sel, x, y, w, h)
     local rows = list.rows
     local th, rh, ph = LIST_TITLE_H * s, LIST_ROW_H * s, LIST_PAGE_H * s
     local n = #rows
-    local per = math.max(1, math.floor((h - th) / rh))
-    if n > per then per = math.max(1, math.floor((h - th - ph) / rh)) end
+    -- the room for the rows; a height made for n whole rows can come out a rounding error short of the nth
+    local room = h - th + 1e-6 * rh
+    local per = math.max(1, math.floor(room / rh))
+    if n > per then per = math.max(1, math.floor((room - ph) / rh)) end
     sel = math.max(1, math.min(math.tointeger(sel) or 1, n))
     local page = (sel - 1) // per
     local pages = math.max(1, (n + per - 1) // per)

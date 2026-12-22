@@ -608,6 +608,18 @@ test("record: a kill is marked", function()
     eq(m.rows[10].whom, "Ящер", "the lizard"); eq(m.rows[14].what, "Обычные атаки", "what stays the skill")
 end)
 
+test("record: a regeneration of a fraction of a health point a tick shows what it gave in the second", function()
+    local f = Fight.new(0)
+    F.hit(f, 1, F.TORI, F.OGRE, 75000, 74000, { skill = F.NORMAL })
+    for i = 0, 89 do
+        f:add_heal({ t = 2 + i / 60, target = F.GUTS, healer = F.GUTS, amount = 0.4, effective = 0.4,
+                     source = { kind = "self", name = "regen" } })
+    end
+    local m = JournalTabs.record(f:snapshot(10, true), F.ctx("en"))
+    eq(field(m.rows, "time"), "0:01 | 0:02 | 0:03", "one row a second")
+    eq(field(m.rows, "amount"), "1 000 | +24 | +12", "no +0")
+end)
+
 test("record: dropped line", function()
     local f = Fight.new(0)
     local hp = 1e7

@@ -277,6 +277,21 @@ test("pack does not encode the fights past the one that stopped it", function()
     eq(#json_decode(text), 1, "one in the text")
 end)
 
+test("pack leaves out a fight larger than the cap by itself, not the fights after it", function()
+    local huge, a, b, c = fat(4, 5000), fat(3, 1000), fat(2, 1000), fat(1, 1000)
+    local text, kept = HistoryFile.pack({ huge, a, b }, 2500)
+    eq(kept, 2, "the two that fit")
+    local back = json_decode(text)
+    eq(#back, 2, "both in the text"); eq(back[1].duration, 3, "in their order"); eq(back[2].duration, 2, "the older")
+    text, kept = HistoryFile.pack({ a, huge, b, c }, 2500)
+    back = json_decode(text)
+    eq(kept, 2, "in the middle: skipped, the cap still counts the rest")
+    eq(#back, 2, "two"); eq(back[1].duration, 3, "before it"); eq(back[2].duration, 2, "after it")
+    eq(#text <= 2500, true, "under the cap")
+    -- a fight that is exactly the cap with its brackets fits
+    eq(select(2, HistoryFile.pack({ a }, #HistoryFile.encode_fight(a) + 2)), 1, "exactly the cap")
+end)
+
 test("unpack drops foreign entries", function()
     local good = { v = 2, actors = {}, enemies = {}, duration = 4, marker = "good" }
     local list = {

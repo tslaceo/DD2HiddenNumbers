@@ -671,6 +671,36 @@ test("the enemy list's rows per page do not follow the selection", function()
     eq(text_call("Ящер ×25") ~= nil, true, "the kind row still shown")
 end)
 
+test("every enemy up to six is in the list, six a page beyond, at every scale", function()
+    fresh()
+    ui.display = { x = 3840, y = 4320 } -- room for the whole tab at the largest scale
+    ui.drawing_ui = true
+    local scales = { 1.43 }
+    for step = 12, 40 do scales[#scales + 1] = step * 5 / 100 end
+    local ctx, bad = F.ctx("ru"), {}
+    for n = 1, 20 do
+        local rows = {}
+        for i = 1, n do rows[i] = { label = "Гоблин " .. i, hp_text = "900 HP", fill = 1, group = false } end
+        for _, scale in ipairs(scales) do
+            JournalUI.reset()
+            local s = make_settings({ scale = scale })
+            local body = Journal.enemies(F.snap, ctx, 1)
+            body.list, body.sel = { title = "Враги", rows = rows }, 1
+            settle(state("enemies", body), s)
+            local shown, page = 0, nil
+            for _, id in ipairs(buttons()) do if id:match("^jrow:") then shown = shown + 1 end end
+            for _, c in ipairs(ui.calls_of("add_text")) do
+                if c.text:match("^стр%.") then page = c.text end
+            end
+            local want = n > 6 and i18n.t("jpage", 1, (n + 5) // 6) or nil
+            if shown ~= math.min(n, 6) or page ~= want then
+                bad[#bad + 1] = string.format("%d enemies at %.2f: %d rows, %s", n, scale, shown, tostring(page))
+            end
+        end
+    end
+    eq(#bad, 0, "lists short of a row (" .. tostring(bad[1]) .. ")")
+end)
+
 test("a narrow main column puts the game's block above the types", function()
     local s = fresh()
     ui.display = { x = 780, y = 1080 } -- a window of 748, its main column 586 px: under 600

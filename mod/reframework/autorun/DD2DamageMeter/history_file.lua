@@ -17,7 +17,8 @@
 --                                               never changed after it was taken)
 --   HistoryFile.pack(snaps_newest_first, max_bytes) -> string, kept
 --                                               the file's text and how many fights it holds; stops before the fight
---                                               that would pass max_bytes (MAX_BYTES when nil)
+--                                               that would pass max_bytes (MAX_BYTES when nil); a fight larger than
+--                                               that by itself is left out, and the older ones follow
 --   HistoryFile.unpack(decoded) -> { Snapshot }, readable
 --     the fights of a decoded file, newest first: tables with v == 2, table actors and enemies and a number duration;
 --     anything else is dropped. Never raises; not an array, or not a table: {}. readable: whether `decoded` is a
@@ -155,14 +156,18 @@ end
 function HistoryFile.pack(snaps, max_bytes)
     max_bytes = max_bytes or HistoryFile.MAX_BYTES
     local parts, kept = {}, 0
-    local size = 2 -- the brackets
+    local brackets = 2
+    local size = brackets
     for _, snap in ipairs(snaps) do
         local text = HistoryFile.encode_fight(snap)
         local added = #text + (kept > 0 and 1 or 0) -- and the comma
-        if size + added > max_bytes then break end
-        kept = kept + 1
-        parts[kept] = text
-        size = size + added
+        if size + added <= max_bytes then
+            kept = kept + 1
+            parts[kept] = text
+            size = size + added
+        elseif brackets + #text <= max_bytes then
+            break
+        end
     end
     return "[" .. table.concat(parts, ",") .. "]", kept
 end

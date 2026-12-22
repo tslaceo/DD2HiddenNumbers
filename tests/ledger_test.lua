@@ -350,6 +350,172 @@ test("a kind keeps the first enemy data met", function()
     eq(f:snapshot(2, true).detail.kinds["b:ch300000_00"].name, "wolf", "no CharaID: the base id")
 end)
 
+-- Ticks and blows straight into the ledger l, as the fight passes them on: a member's Blood Pact cost, his own
+-- regeneration, P0's burn on a victim, P0's blow on the hobgoblin.
+local function pact(l, t, n, who)
+    who = who or P0
+    l:hit(hit{ t = t, victim = who, skill = {}, hp0 = 2000, hp1 = 2000 - n, own = "blood_pact" },
+        { removed = n, role = "other", skill = "self:blood_pact", by = who.key })
+end
+
+local function regen(l, t, n)
+    l:heal({ t = t, target = P0, healer = P0, amount = n, effective = n }, { healer = P0.key, source = "self:regen" })
+end
+
+local function burn(l, t, n, victim, killed)
+    l:hit(hit{ t = t, attacker = P0, victim = victim, status = "FireSpread", skill = { status = "FireSpread" },
+        hp0 = 2000, hp1 = 2000 - n }, { removed = n, role = "other", skill = "status:FireSpread", killed = killed })
+end
+
+local function blow(l, t, n)
+    l:hit(hit{ t = t, attacker = P0, victim = HOB, hp0 = 2000, hp1 = 2000 - n },
+        { removed = n, role = "other", skill = "atk" })
+end
+
+-- The record as "time source amount[ kill]", oldest first.
+local function lines(l)
+    local out = {}
+    for i, e in ipairs(l:snapshot().record) do
+        out[i] = string.format("%g %s %g%s", e.t, e.s, e.n, e.kill and " kill" or "")
+    end
+    return table.concat(out, " | ")
+end
+
+test("ticks of one source are one event a second, at the first one's time", function()
+    local l = Ledger.new(0)
+    for i = 0, 59 do pact(l, 5 + i / 64, 2) end
+    pact(l, 6, 2)      -- a second after the first one: still its event
+    pact(l, 6.125, 2)  -- later: the next event
+    pact(l, 7, 2)
+    eq(lines(l), "5 self:blood_pact 122 | 6.125 self:blood_pact 4", "62 ticks, two events")
+    local e = l:snapshot().record[1]
+    eq(e.k, "hit", "kind"); eq(e.a, P0.key, "who"); eq(e.v, P0.key, "whom"); eq(e.kill, nil, "no kill")
+    -- another kind, member, victim or source is an event of its own
+    l = Ledger.new(0)
+    for i = 0, 3 do
+        local t = 1 + i / 8
+        pact(l, t, 1); pact(l, t, 2, P1); regen(l, t, 0.25); burn(l, t, 4, HOB); burn(l, t, 5, GOB)
+        l:heal({ t = t, target = P1, effective = 6 }, { healer = P0.key, source = "skill:spot" })
+        l:heal({ t = t, target = P1, effective = 7 }, { healer = "other", source = "skill:spot" })
+    end
+    eq(lines(l), "1 self:blood_pact 4 | 1 self:blood_pact 8 | 1 self:regen 1 | 1 status:FireSpread 16 | "
+        .. "1 status:FireSpread 20 | 1 skill:spot 24 | 1 skill:spot 28", "seven streams")
+    -- the counters still count every heal
+    local cell = l:snapshot().heals[P0.key][P0.key]["self:regen"]
+    eq(cell.n, 4, "four heals"); eq(cell.amount, 1, "1 HP")
+end)
+
+test("direct hits are never joined, a lone heal is a line of its own", function()
+    local l = Ledger.new(0)
+    blow(l, 1, 10); blow(l, 1, 10); blow(l, 1.5, 10)
+    for _ = 1, 2 do
+        l:hit(hit{ t = 2, attacker = GOB, victim = P0, hp0 = 100, hp1 = 90, types = { Blow = 10 } },
+            { removed = 10, role = "attack", skill = "atk", enemy = GOB.key })
+    end
+    local function item(t) l:heal({ t = t, target = P0, effective = 200 }, { healer = P0.key, source = "item:38" }) end
+    item(3); item(4.5); item(5)
+    eq(lines(l), "1 atk 10 | 1 atk 10 | 1.5 atk 10 | 2 t:Blow 10 | 2 t:Blow 10 | 3 item:38 200 | "
+        .. "4.5 item:38 400", "only the two items used within a second are one line")
+end)
+
+test("a killing tick is an event of its own, after what came before it", function()
+    local l = Ledger.new(0)
+    burn(l, 1, 5, HOB); blow(l, 1.25, 30); burn(l, 1.5, 5, HOB); burn(l, 1.75, 3, HOB, true); burn(l, 1.875, 1, HOB)
+    eq(lines(l), "1 status:FireSpread 10 | 1.25 atk 30 | 1.75 status:FireSpread 3 kill | 1.875 status:FireSpread 1",
+        "the kill at its own time with its own HP; what follows does not join it")
+end)
+
+test("a tick never joins an event the record dropped, and no tick is remembered past its event", function()
+    local l = Ledger.new(0)
+    burn(l, 1, 5, HOB)
+    for _ = 1, Ledger.RECORD_MAX do blow(l, 1.25, 10) end
+    burn(l, 1.5, 7, HOB)
+    local d = l:snapshot()
+    eq(#d.record, Ledger.RECORD_MAX, "full"); eq(d.record_dropped, 2, "the first tick and the first blow")
+    eq(d.record[#d.record].s, "status:FireSpread", "the tick is in the record"); eq(d.record[#d.record].n, 7, "its HP")
+    -- an older event of a tick leaves alone: the newer one goes on
+    l = Ledger.new(0)
+    burn(l, 1, 5, HOB); burn(l, 3, 7, HOB)
+    for _ = 1, Ledger.RECORD_MAX - 1 do blow(l, 3.25, 10) end
+    burn(l, 3.5, 2, HOB)
+    d = l:snapshot()
+    eq(d.record_dropped, 1, "the older one"); eq(d.record[1].n, 9, "the newer one took the tick")
+    -- a new victim every tick: what the ledger holds stops growing with the record
+    local function entries(t)
+        local n = 0
+        for _, v in pairs(t) do n = n + 1 + (type(v) == "table" and entries(v) or 0) end
+        return n
+    end
+    local function burn_on(i) burn(l, 2 + i / 60, 1, actor("obj_" .. i, "Barrel", "other", "obj_barrel", 200)) end
+    for i = 1, 3000 do burn_on(i) end
+    local full = entries(l)
+    for i = 3001, 9000 do burn_on(i) end
+    eq(entries(l), full, "no more after 9000 victims than after 3000")
+end)
+
+test("ticks on two linked bodies: the record keeps both lines, later ticks join the latest", function()
+    local l = Ledger.new(0)
+    burn(l, 1, 5, HOB); burn(l, 1.25, 7, GOB)
+    l:fold(GOB.key, HOB.key)
+    burn(l, 1.75, 3, HOB); burn(l, 2.25, 2, HOB); burn(l, 2.5, 1, HOB)
+    eq(lines(l), "1 status:FireSpread 5 | 1.25 status:FireSpread 12 | 2.5 status:FireSpread 1", "the later one goes on")
+    for _, e in ipairs(l:snapshot().record) do eq(e.v, HOB.key, "the body kept") end
+    -- the same once the record's ring has turned
+    l = Ledger.new(0)
+    for _ = 1, Ledger.RECORD_MAX - 1 do blow(l, 0, 1) end
+    burn(l, 1, 5, HOB); burn(l, 1.25, 7, GOB)
+    l:fold(GOB.key, HOB.key)
+    burn(l, 1.5, 3, HOB)
+    local r = l:snapshot().record
+    eq(r[#r - 1].n, 5, "the earlier line"); eq(r[#r].n, 10, "the later one took the tick")
+end)
+
+test("ticks are joined in fighting time; one timed before the latest event starts another", function()
+    local l = Ledger.new(0)
+    pact(l, 10, 2)
+    l:pause(15)
+    pact(l, 25.5, 2)   -- 10.5 without the pause
+    pact(l, 26.5, 2)   -- 11.5
+    l:pause(1)
+    pact(l, 26.75, 2)  -- 10.75: the clock went back to the fight's end
+    pact(l, 27, 2)
+    eq(lines(l), "10 self:blood_pact 4 | 11.5 self:blood_pact 2 | 10.75 self:blood_pact 4", "three events")
+end)
+
+test("ten minutes of ticks at 60 frames a second push no direct hit out of the record", function()
+    local l = Ledger.new(0)
+    for i = 0, 600 * 60 - 1 do
+        local t = i / 60
+        pact(l, t, 1.5); regen(l, t, 0.4)
+        if i % 60 == 30 then blow(l, t, 10 + i // 60) end
+    end
+    local d = l:snapshot()
+    local blows, pacts, regens = 0, 0, 0
+    for _, e in ipairs(d.record) do
+        if e.s == "atk" then
+            blows = blows + 1
+            if e.n ~= 9 + blows then error("a blow missing before " .. e.t) end
+        elseif e.k == "heal" then
+            regens = regens + e.n
+        else
+            pacts = pacts + e.n
+        end
+    end
+    eq(blows, 600, "every blow"); eq(d.record_dropped, 0, "nothing dropped of 72 600 events")
+    near(pacts, 54000, 1e-6, "the cost's HP"); near(regens, 14400, 1e-6, "the regeneration's HP")
+end)
+
+test("a tick after a snapshot changes the ledger's event, not the snapshot's", function()
+    local l = Ledger.new(0)
+    regen(l, 1, 2)
+    local before = l:snapshot()
+    regen(l, 1.5, 3)
+    eq(before.record[1].n, 2, "as it was"); eq(#before.record, 1, "one line")
+    before.record[1].n = 99
+    regen(l, 1.75, 1)
+    eq(lines(l), "1 self:regen 6", "the ledger's own went on")
+end)
+
 test("a snapshot of the ledger is independent of later hits and of its own edits", function()
     local f = Fight.new(0)
     f:add_hit(hit{ attacker = P0, victim = HOB, hp0 = 1000, hp1 = 900, types = { Slash = 100 } })
