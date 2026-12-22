@@ -1389,6 +1389,28 @@ test("victory: the biggest enemy was killed, whatever the game's flag said", fun
     eq(Fight.victory(f:snapshot(8)), true, "the minotaur killed")
 end)
 
+test("victory: wildlife does not count, neither as the kill nor as the biggest enemy", function()
+    -- a snapshot of enemies given as { base_id, max_hp, killed }
+    local function won(...)
+        local enemies = {}
+        for i, e in ipairs({ ... }) do
+            local actor = { key = "e" .. i, kind = "enemy", base_id = e[1] }
+            enemies[actor.key] = { actor = actor, max_hp = e[2], killed = e[3] }
+        end
+        return Fight.victory({ outcome = "win", enemies = enemies })
+    end
+    eq(won({ "ch299010_A_10", 250, true }, { "ch299011_A_10", 250, true }), false, "a stag and a doe killed")
+    for _, ox_killed in ipairs({ true, false }) do
+        local ox = { "ch299003_00", 5000, ox_killed }
+        eq(won(ox, { "ch220003_00", 3700, true }), true, "beside an ox a killed goblin is a victory")
+        eq(won(ox, { "ch220003_00", 3700, false }), false, "a living one is not")
+    end
+    eq(won({ "ch229900_00", 250, true }), true, "299 elsewhere in the number is no animal")
+    eq(won({ nil, 3700, true }), true, "no base_id: counts")
+    eq(won({ 299010, 3700, true }), true, "a base_id that is no string: counts")
+    eq(won({ nil, 3700, false }, { "ch220003_00", 500, true }), false, "and is the biggest")
+end)
+
 test("add_hit gives the HP it counted for the hit now, nil for a hit held or dropped", function()
     local f = Fight.new(0)
     near(f:add_hit(hit(P0, GOB, { hp0 = 1000, hp1 = 880 })), 120, 1e-9, "a party hit: the HP removed")

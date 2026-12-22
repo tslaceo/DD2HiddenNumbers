@@ -72,6 +72,7 @@
 --                      "item:<id>" | "self:<name>" | "other" -> HP healed
 --   Fight.kind_key(actor) -> "c" .. chara_id, else "b:" .. (base_id or key): what makes two enemies one kind
 --   Fight.victory(snap) -> boolean   whether a snapshot's fight is titled a victory: its biggest enemy was killed
+--          (wildlife does not count)
 local Ledger = require("DD2DamageMeter/ledger")
 
 local Fight = {}
@@ -180,15 +181,26 @@ function Fight.kind_key(actor)
     return "b:" .. (actor.base_id or actor.key)
 end
 
--- The biggest enemy: the largest max_hp above 0; of several with that same max_hp one killed is enough. No such enemy,
--- or a fight cut by a load or a return to the title ("abandoned"): no victory. Any other outcome does not matter: "win"
--- is only the game's flag that the battle is ending, which it also raises when a boss leaves alive. Worked out from
--- the snapshot and not kept in it, so fights saved in history.json are titled by the same rule.
+-- The game numbers its characters by kind, and base_id starts with that number: every animal seen is ch299xxx (ch299003
+-- an ox, ch299010 a stag, ch299011 a doe), monsters and bandits are ch22xxxx to ch26xxxx, townspeople ch300xxx.
+local WILDLIFE = "ch299"
+
+local function is_wildlife(actor)
+    local id = actor and actor.base_id
+    return type(id) == "string" and id:sub(1, #WILDLIFE) == WILDLIFE
+end
+
+-- The biggest enemy: the largest max_hp above 0; of several with that same max_hp one killed is enough. Wildlife is
+-- left out: hunting is no victory, and an ox does not outweigh the goblins beside it (a limit by HP would not do: a
+-- weak early goblin has little too). No such enemy, or a fight cut by a load or a return to the title ("abandoned"): no
+-- victory. Any other outcome does not matter: "win" is only the game's flag that the battle is ending, which it also
+-- raises when a boss leaves alive. Worked out from the snapshot and not kept in it, so fights saved in history.json
+-- are titled by the same rule.
 function Fight.victory(snap)
     if snap.outcome == "abandoned" then return false end
     local biggest, killed = 0, false
     for _, e in pairs(snap.enemies or {}) do
-        local max_hp = type(e.max_hp) == "number" and e.max_hp or 0
+        local max_hp = type(e.max_hp) == "number" and not is_wildlife(e.actor) and e.max_hp or 0
         if max_hp > biggest then
             biggest, killed = max_hp, e.killed == true
         elseif max_hp == biggest and max_hp > 0 and e.killed then

@@ -179,6 +179,8 @@ At the top: the tabs, the fight's line ("Victory · 4:15 · Ogre, Saurian ×2") 
 the last fights, and five numbers: damage dealt, damage per second, damage taken, healing, and the share of the
 party's damage the enemies' defence took off. A fight is a "Victory" when its biggest enemy, the one with the most full
 health, was killed; otherwise, or when loading a save or going back to the title cut it short, it is "Fight over".
+Animals such as deer and oxen do not count: a hunt is a "Fight over", and beside other enemies the biggest of those
+decides.
 The tabs:
 
 1. Summary - each character's share of the damage (as in the window, larger), the enemies of the fight, the armor.
