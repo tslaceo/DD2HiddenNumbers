@@ -13,7 +13,7 @@
 -- debug_log.lua (debug.log, collect.jsonl), history_json.lua (history.json), bars_frame.lua (the numbers by the game's
 -- bars), plate_frame.lua (the enemy plate), hidden_frame.lua (the hidden-stats panel), journal_window.lua (the
 -- journal). Lua compiles a chunk with at most 200 local variables active at once, and each top-level local here keeps
--- its place to the end of the file: 131 are used (tests/main_locals_test.lua fails past 160), so new code goes into a
+-- its place to the end of the file: 132 are used (tests/main_locals_test.lua fails past 160), so new code goes into a
 -- part rather than into more top-level locals.
 -- Hits and heals reach only the open fight, which counts the ones that involve the party or an enemy the party fought
 -- (fight.lua); a fight ends 3 s after the game's battle mode drops, and a battle that comes back inside that time, or
@@ -93,8 +93,8 @@
 -- key acts only for it; the game receives them too). A key wait ends when REFramework's menu opens or closes. A change
 -- from it or from the menu goes through settings:set, then apply_changes (the language, the history, history.json, the
 -- models). Its model is built only while it is open and a value or the language changed; closed, it costs one key read
--- per frame. The settings are saved when it and REFramework's menu are both closed again, and every 5 s while one of
--- them is open.
+-- per frame. The settings are saved when it and REFramework's menu are both closed again, every 5 s while one of them
+-- is open, and at once when `debug` or `history_file` is switched on (saving them makes the folder of its files).
 -- The enemy HP numbers (ui/enemy_bars.lua; the settings `enemy_hp_numbers` and `boss_hp_numbers`, each "off" or a
 -- format, and `enemy_hp_size`, the size of both): over each HP bar the game draws now above a hostile character's
 -- head, and right of the boss bar it draws at the top of the screen (game/gauges.lua), that character's HP as the
@@ -113,8 +113,8 @@
 -- what the enemy kinds near the player are weak to and shrug off, and what his own attack gets. Its kinds are the boss
 -- bar's boss (still the boss EnemyPlate.HOLD s after its bar went, as the plate's place holds), the enemies under the
 -- hostile bars (the game's bars are read once a frame for the HP numbers and the plate; no critter) and the open
--- fight's living enemies (a returning enemy's new object is the enemy it continues), one per CharaID with how
--- many there are, in the order first seen since the plate appeared.
+-- fight's living enemies (a returning enemy's new object is the enemy it continues, two linked bodies are one enemy),
+-- one per CharaID with how many there are, in the order first seen since the plate appeared.
 -- Each kind's table in use (game/enemy_table.lua) is read from a character in sight, else its last one is taken; its
 -- statuses come from game/enemies.lua (tried from a character at most once a second a kind: the tries are the hits'
 -- too), the player's weapon from game/weapon.lua, and the player's own hits on enemies (not DoT ticks nor knock hits)
@@ -354,7 +354,8 @@ local log_line, collecting = DebugLog.log_line, DebugLog.collecting
 
 Collector.output(DebugLog.write_collect)
 
--- Every caught error comes here through Hook.fail: the first ones of each place, then every 1000th.
+-- Every caught error comes here through Hook.fail: the first ones of each place, then every 1000th, counted again from
+-- each time `debug` is switched on (DebugLog.tell_afresh).
 Hook.on_error(function(where, err, count)
     local text = "error " .. tostring(where) .. ": " .. tostring(err)
     if type(count) == "number" and count > 1 then text = text .. " (" .. count .. " so far)" end
@@ -558,7 +559,8 @@ local function finish_fight(ev)
     drop_details()
     if not S.fight_real then
         -- battle music with no blow exchanged (only burn ticks, only blows on corpses): dropped, and the window
-        -- shows again what it showed before (the last summary, or nothing)
+        -- shows again what it showed before (the last summary, or nothing), hidden or shown as before, or as the
+        -- player left it since (set_hidden)
         local before = S.before_fight or {}
         S.mode, S.hidden, S.summary_at = before.mode or "idle", before.hidden == true, S.t
         log_line(fight_line("dropped", snap, fight:held()))
@@ -883,6 +885,13 @@ local function overlay_state(mode, hidden)
     }
 end
 
+-- The player hides or shows the window (the toggle key, the ×, `meter_in_fight` switched off). What a fight that is not
+-- kept goes back to takes it too, or the end of battle music with no blow in it would undo what he chose during it.
+local function set_hidden(hidden)
+    S.hidden = hidden
+    if S.before_fight ~= nil then S.before_fight.hidden = hidden end
+end
+
 local function apply_actions(a, t)
     if a.select_actor ~= nil then
         S.details_key = a.select_actor
@@ -897,7 +906,7 @@ local function apply_actions(a, t)
         end
     end
     if a.select_actor ~= nil or (a.history ~= nil and a.history ~= 0) then S.summary_at = t end
-    if a.hide then S.hidden = true end
+    if a.hide then set_hidden(true) end
     if type(a.moved) == "table" then
         settings:set("window_x", a.moved.x)
         settings:set("window_y", a.moved.y)
@@ -992,7 +1001,7 @@ JournalWindow.init({ S = S, settings = settings, ctx = ctx, guard = guard, close
 
 -- The side effects of settings that changed (each one through settings:set), in the settings window or in the
 -- REFramework menu: the language, the history's size, history.json, the models of the switches, the hidden-stats
--- evidence's last snapshot (Debug switched).
+-- evidence's last snapshot (Debug switched) and what debug.log has told (Debug switched on).
 local function apply_changes(changed)
     if #changed == 0 then return end
     -- any change rebuilds the journal (its hint names its key) and the settings window (it shows the values)
@@ -1038,13 +1047,14 @@ local function apply_changes(changed)
         elseif key == "meter_in_fight" then
             -- off: the window hides at once, and so does what a fight that is not kept goes back to (else a summary
             -- shown before the fight would come back by itself); on: nothing until the next fight or the toggle key
-            if settings.values.meter_in_fight == false then
-                S.hidden = true
-                if S.before_fight ~= nil then S.before_fight.hidden = true end
-            end
+            if settings.values.meter_in_fight == false then set_hidden(true) end
         elseif key == "damage_numbers" or key == "damage_numbers_style" then
             S.numbers:clear()
         elseif key == "debug" then
+            if settings.values.debug then
+                save_settings()           -- first, as for history_file: the data folder may not be there yet
+                DebugLog.tell_afresh()
+            end
             -- the evidence starts afresh: what changed while Debug was off (level ups, meals) is no record
             Collector.stat_forget()
         elseif SWITCHES[key] then
@@ -1173,7 +1183,7 @@ local function window_frame(t)
     local down = reframework:is_key_down(vk) == true
     if down and not S.key_down and vk == S.key_vk and not waiting
             and not (journal and JournalUI.KEYS[vk]) and not (setup and SettingsUI.KEYS[vk]) then
-        S.hidden = not S.hidden
+        set_hidden(not S.hidden)
         if not S.hidden then S.summary_at = t end
     end
     S.key_vk, S.key_down = vk, down

@@ -148,6 +148,32 @@ test("armor sums over hits", function()
     near(g.armor_saved, 150, 1e-9, "victim saved")
 end)
 
+test("a hit that ends at 0 for another reason than the armor is not in the armor lines", function()
+    local f = Fight.new(0)
+    -- the armor let 20 of 400 through, and the hit ended at 0 all the same (Blood Pact, a block...): no health to save
+    f:add_hit(hit(GOB, PL, { final = 0, hp0 = 500, hp1 = 500, before = 400, after = 20 }))
+    f:add_hit(hit(PL, GOB, { final = 0, hp0 = 900, hp1 = 900, before = 300, after = 60 }))
+    local snap = f:snapshot(1)
+    local p, g = snap.actors[PL.key], snap.actors[GOB.key]
+    for _, s in ipairs({ p, g }) do
+        eq(s.hits_taken, 1, s.actor.name .. ": the hit is counted as a hit")
+        eq(s.armor_before, 0, s.actor.name .. ": armor_before"); eq(s.armor_after, 0, s.actor.name .. ": armor_after")
+        eq(s.enemy_def_before, 0, s.actor.name .. ": enemy_def_before")
+        eq(s.enemy_def_after, 0, s.actor.name .. ": enemy_def_after")
+    end
+    -- a hit the armor alone took whole ends at 0 as well: in the share it took off, with no health to work out
+    f:add_hit(hit(GOB, PL, { final = 0, hp0 = 500, hp1 = 500, before = 132, after = -8 }))
+    f:add_hit(hit(GOB, PL, { final = 0, hp0 = 500, hp1 = 500, before = 68, after = 0 }))
+    -- and one that got through: its share is no longer hidden behind the hits that ended at 0
+    f:add_hit(hit(GOB, PL, { final = 50, hp0 = 500, hp1 = 450, before = 200, after = 100 }))
+    snap = f:snapshot(1)
+    p, g = snap.actors[PL.key], snap.actors[GOB.key]
+    near(p.armor_before, 400, 1e-9, "armor_before: 132 + 68 + 200"); near(p.armor_after, 100, 1e-9, "armor_after")
+    near(p.armor_saved, 50, 1e-9, "armor_saved: by the one that got through")
+    near(g.enemy_def_before, 400, 1e-9, "the same from the goblin's side"); near(g.enemy_def_after, 100, 1e-9, "after")
+    near(g.enemy_def_saved, 50, 1e-9, "saved")
+end)
+
 test("hit without attacker", function()
     local f = Fight.new(0)
     f:add_hit({ t = 1, attacker = nil, victim = PL, skill = {}, final = 50, hp0 = 1000, hp1 = 960,
@@ -214,7 +240,7 @@ test("a member's own damage is his own: taken from its source, never dealt, neve
     f:add_hit(hit(P0, GOB, { hp0 = 3700, hp1 = 3600, types = { Slash = 100 } }))
     f:add_hit({ t = 2, attacker = nil, victim = P0, skill = {}, final = 1.6, hp0 = 2500, hp1 = 2498.4,
         own = "blood_pact" })
-    f:add_hit({ t = 3, attacker = nil, victim = P0, skill = { attack = "緋染_代償" }, final = 2, hp0 = 2498.4,
+    f:add_hit({ t = 3.5, attacker = nil, victim = P0, skill = { attack = "緋染_代償" }, final = 2, hp0 = 2498.4,
         hp1 = 2496.4, own = "blood_pact", before = 4, after = 2 })
     f:add_hit({ t = 4, attacker = nil, victim = PL, skill = {}, final = 10, hp0 = 2400, hp1 = 2390, own = "self" })
     local snap = f:snapshot(5, true)
@@ -735,6 +761,21 @@ test("note_hp: a linked body or a returning enemy's new object gives its HP to t
     eq(f:note_hp(DEMON2.key, 22000, 260000), DEMON.key, "the enemy it continues")
     near(f:snapshot(1).enemies[DEMON.key].hp, 22000, 1e-9, "its HP")
     eq(f:snapshot(1).enemies[DEMON2.key], nil, "no enemy of its own")
+end)
+
+test("kept_as: the enemy a linked body or a returning enemy's new object counts as; none for any other", function()
+    local EYE_A = { key = "a301", name = "Evil Eye", kind = "enemy", base_id = "ch270000_00", chara_id = 469873306 }
+    local EYE_B = { key = "a302", name = "Evil Eye", kind = "enemy", base_id = "ch270000_00", chara_id = 469873306 }
+    local f = Fight.new(0)
+    f:add_hit(hit(P0, EYE_A, { frame = 100, hp0 = 650000, hp1 = 649000, final = 1000 }))
+    eq(f:kept_as(EYE_B.key), nil, "not linked yet")
+    f:add_hit({ t = 1, victim = EYE_B, skill = {}, final = 1000, hp0 = 650000, hp1 = 649000, mirror = true,
+                frame = 100 })
+    eq(f:kept_as(EYE_B.key), EYE_A, "the body kept")
+    f:alias("a303", EYE_A.key)
+    eq(f:kept_as("a303"), EYE_A, "the enemy it continues")
+    eq(f:kept_as(EYE_A.key), nil, "that enemy itself")
+    eq(f:kept_as(GOB.key), nil, "a stranger")
 end)
 
 test("an enemy that only hit the party or an ally is one of the fight's enemies", function()

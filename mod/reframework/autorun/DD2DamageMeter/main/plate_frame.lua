@@ -66,7 +66,8 @@ end
 local in_sight = nil
 
 -- The kinds near the player, in the plate's order (see forget_plate): the boss bar's boss, the characters under the
--- hostile bars and the open fight's living enemies, each enemy once (its Actor's key), one entry per CharaID:
+-- hostile bars and the open fight's living enemies, each enemy once (by its Actor's key, or the key of the enemy the
+-- fight counts it as, Fight:kept_as: two linked bodies are one enemy, alive or killed), one entry per CharaID:
 -- { chara_id, name (its first enemy's), count, actor, character (one in sight, nil when none is) }. Only enemies
 -- (Actor kind "enemy": no party member, NPC or critter, game/actors.lua) with a CharaID are listed, none the fight has
 -- as killed. Also the boss's CharaID when it is listed. While no boss bar is read and the last one was read at most
@@ -75,13 +76,12 @@ local in_sight = nil
 -- holds with its place (ui/enemy_plate.lua) when the bar blinks off.
 local function plate_kinds(t, bars, boss)
     local V, fight = S.plate_view, S.fight
-    local aliases = fight and fight.aliases
     local list, by_id, counted = {}, {}, {}
     local function add(actor, character)
         if actor == nil or actor.kind ~= "enemy" or math.type(actor.chara_id) ~= "integer" then return nil end
-        -- a returning enemy's new object is the fight's enemy it continues, counted once with it
-        local alias = aliases and aliases[actor.key]
-        local key = alias and alias.key or actor.key
+        -- a linked body or a returning enemy's new object is the fight's enemy it counts as, counted once with it
+        local kept = fight and fight:kept_as(actor.key)
+        local key = kept and kept.key or actor.key
         if counted[key] then return nil end
         local e = fight and fight.enemies[key]
         if e and e.killed then return nil end

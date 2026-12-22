@@ -21,7 +21,7 @@ local function state()
     S.hooked = S.hooked or {}     -- "Type.sig" -> true once hooked, false when sdk.hook refused it
     S.handlers = S.handlers or {} -- "Type.sig" -> { pre = fn|nil, post = fn|nil }
     S.errors = S.errors or 0
-    S.errors_at = S.errors_at or {} -- where -> count
+    S.errors_at = S.errors_at or {} -- where -> count, since the last Hook.count_afresh
     return S
 end
 
@@ -40,9 +40,15 @@ function Hook.fail(where, err)
 end
 
 -- fn(where, err, count) is told about caught errors (e.g. the debug log): the first ones of each place, then every
--- 1000th; nil stops it.
+-- 1000th (Hook.count_afresh starts each place's count again); nil stops it.
 function Hook.on_error(fn)
     state().on_error = fn
+end
+
+-- Each place's count starts again, so that its next errors are told as its first ones: for a log just switched on,
+-- which got none of those told before. The total and the last error of Hook.info() go on.
+function Hook.count_afresh()
+    state().errors_at = {}
 end
 
 function Hook.info()

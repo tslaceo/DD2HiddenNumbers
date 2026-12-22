@@ -14,7 +14,8 @@
 --   DebugLog.collecting() -> boolean   whether the debug collector works now
 --   DebugLog.collector_meet(character, actor, t), DebugLog.stat_sample(t), DebugLog.log_collect_cost(),
 --   DebugLog.note_gone(), DebugLog.note_bars_gone(), DebugLog.tell_reuse(old, new, old_go, new_go),
---   DebugLog.note_draw_missing()   below
+--   DebugLog.note_draw_missing(), DebugLog.tell_afresh()   below
+local Hook = require("DD2DamageMeter/game/hook")
 local gauges = require("DD2DamageMeter/game/gauges")
 local Collector = require("DD2DamageMeter/game/collector")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
@@ -225,7 +226,8 @@ local function tell_reuse(old, new, old_go, new_go)
         tostring(old_go), tostring(old.name), tostring(new_go), tostring(new.name), where))
 end
 
--- A draw call the overlay found missing (it draws plain rectangles instead): one debug line the first time.
+-- A draw call the overlay found missing (it draws plain rectangles instead): one debug line the first time, and again
+-- after tell_afresh.
 local function note_draw_missing()
     for _, name in ipairs(Overlay.missing()) do
         if not S.draw_logged[name] then
@@ -233,6 +235,13 @@ local function note_draw_missing()
             log_line("draw call missing: " .. name .. " (plain rectangles drawn instead)")
         end
     end
+end
+
+-- `debug` was switched on: the errors caught and the draw calls found missing while it was off are not in debug.log,
+-- but they counted as told. What still fails is told from now on as if for the first time.
+local function tell_afresh()
+    Hook.count_afresh()
+    S.draw_logged = {}
 end
 
 function DebugLog.init(env)
@@ -253,6 +262,6 @@ end
 DebugLog.log_line, DebugLog.write_collect, DebugLog.collecting = log_line, write_collect, collecting
 DebugLog.collector_meet, DebugLog.stat_sample, DebugLog.log_collect_cost = collector_meet, stat_sample, log_collect_cost
 DebugLog.note_gone, DebugLog.note_bars_gone, DebugLog.tell_reuse = note_gone, note_bars_gone, tell_reuse
-DebugLog.note_draw_missing = note_draw_missing
+DebugLog.note_draw_missing, DebugLog.tell_afresh = note_draw_missing, tell_afresh
 
 return DebugLog

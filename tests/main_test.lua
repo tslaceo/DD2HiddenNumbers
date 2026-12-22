@@ -1091,6 +1091,58 @@ test("a fight without a hit between the party and an enemy is not kept", functio
     eq(#R.bad, 0, "no slot read with the wrong kind")
 end)
 
+test("a fight that is not kept leaves the window as F6 or the × left it during the music", function()
+    world()
+    local M = load()
+    frame()
+    fight(strike)
+    eq(overlay_shown(), true, "the summary")
+    -- battle music with no blow, the window hidden during it: the summary does not come back when the music ends
+    fight(function()
+        eq(overlay_shown(), true, "the live window")
+        press(F6)
+        eq(overlay_shown(), false, "F6 hides it")
+    end)
+    eq(M.info().history, 1, "not kept")
+    eq(M.state.mode, "summary", "the summary's mode again")
+    eq(overlay_shown(), false, "still hidden")
+    -- hidden before the music and by nobody during it: hidden after it
+    fight(function() eq(overlay_shown(), true, "the music shows the live window") end)
+    eq(overlay_shown(), false, "as before the music")
+    -- hidden and shown again during it: shown after it
+    fight(function()
+        press(F6)
+        press(F6)
+        eq(overlay_shown(), true, "hidden and shown again")
+    end)
+    eq(overlay_shown(), true, "the summary shown")
+    -- the × hides it as F6 does
+    fight(function()
+        ui.drawing_ui = true
+        ui.press("hide")
+        frame()
+        ui.drawing_ui = false
+        frame()
+        eq(overlay_shown(), false, "× hides the live window")
+    end)
+    eq(overlay_shown(), false, "and the summary stays hidden")
+    eq(M.info().history, 1, "none of them kept")
+
+    -- fights that start with the window hidden: what F6 shows during the music stays shown after it
+    world({ settings = { meter_in_fight = false } })
+    M = load()
+    frame()
+    fight(strike)
+    eq(overlay_shown(), false, "the summary hidden")
+    fight(function()
+        press(F6)
+        eq(overlay_shown(), true, "F6 shows the live window")
+    end)
+    eq(M.info().history, 1, "not kept")
+    eq(overlay_shown(), true, "the summary, as F6 left the window")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("a corpse hit after the end opens no fight", function()
     world()
     local M = load()
@@ -2560,6 +2612,48 @@ test("a draw call the overlay finds missing is named in info() and once in the d
     ui.draw_list.add_rect_filled_multi_color = multi
     eq(table.concat(M.info().draw_missing, ","), "add_rect_filled_multi_color", "info() with debug off")
     eq(R.files[LOG_FILE], nil, "no debug.log")
+end)
+
+test("errors caught before Debug is switched on use up none of its lines in debug.log", function()
+    world()
+    ui.display = { x = 1920, y = 1200 } -- the settings window on one page, its Debug row drawn
+    local M = load()
+    frame()
+    W.mode = 2
+    frame()
+    -- a REFramework without the gradient, and hits that raise, both with Debug off
+    local multi = ui.draw_list.add_rect_filled_multi_color
+    ui.draw_list.add_rect_filled_multi_color = nil
+    frame()
+    ui.draw_list.add_rect_filled_multi_color = multi
+    mod("fight").add_hit = function() error("the game changed") end
+    for _ = 1, 25 do strike() end
+    local caught, last = M.info().errors, M.info().last_error
+    eq(caught, 25, "every one counted")
+    eq(last:find("the game changed", 1, true) ~= nil, true, "the last one named: " .. last)
+    eq(R.files[LOG_FILE], nil, "Debug off: no debug.log")
+    -- Debug on: what goes on failing is told as if it were the first time, the counts of info() go on
+    local ref_log = #R.logs
+    window_set("debug", true)
+    eq(M.info().errors, caught, "info() counts on, not afresh")
+    eq(M.info().last_error, last, "and keeps the last one")
+    eq(lines_with(R.files[LOG_FILE], "draw call missing: add_rect_filled_multi_color"), 1, "the missing draw call")
+    for _ = 1, 25 do
+        strike()
+        frame()
+    end
+    eq(lines_with(R.files[LOG_FILE], "the game changed"), 10, "the first 10 errors since Debug came on, no more")
+    eq(M.info().errors, caught + 25, "all counted")
+    eq(lines_with(R.files[LOG_FILE], "draw call missing"), 1, "the draw call told once")
+    -- off and on again: afresh once more; off, nothing
+    window_set("debug", false)
+    local log = R.files[LOG_FILE]
+    for _ = 1, 25 do strike() end
+    eq(R.files[LOG_FILE], log, "off: nothing written")
+    window_set("debug", true)
+    strike()
+    eq(lines_with(R.files[LOG_FILE], "the game changed"), 11, "on again: told again")
+    eq(#R.logs, ref_log, "nothing of it in REFramework's log")
 end)
 
 -- history.json ---------------------------------------------------------------------------------------
@@ -6600,6 +6694,48 @@ test("the plate counts a returning enemy's new object as the enemy it continues,
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("the plate counts an enemy of two linked bodies once, whichever body the bar belongs to; killed, not at all",
+    function()
+    -- the body the party hits, and the one its hits are mirrored on; the boss bar's is body `bar_on` of the two
+    for bar_on, what in ipairs({ "the body hit", "the other body" }) do
+        world()
+        bars_scene()
+        local M = load()
+        local built = watch_builds(M)
+        local bodies = {}
+        for i = 1, 2 do bodies[i] = foe("ch270000_00", "Evil Eye", 1404, { hp = 650000, max_hp = 650000 }) end
+        local function blow(final)
+            local a, b = bodies[1], bodies[2]
+            hit(W.player, a, final, a.hp - final)
+            local di = R.object(DI, { ["<DamageHitController>k__BackingField"] = b.hc, Flag = 566935691817 }, {})
+            R.enter(hook(HC, "damageProc"), { R.CTX, slot(b.hc), slot(di) })
+            R.enter(hook(HC, "updateDamage"), { R.CTX, slot(b.hc), slot(di), R.int_slot(0xFFFFFFFF),
+                R.f32_slot(final), R.int_slot(0) })
+            b.hp = b.hp - final
+            R.leave(nil)
+            R.leave(true)
+        end
+        boss_bar(bodies[bar_on])
+        W.mode = 2
+        frame()
+        eq(kinds_of(built[#built]), "1404 Evil Eye ×1", what .. ": its bar, before a hit")
+        blow(1000)
+        frame(0.2)
+        eq(kinds_of(built[#built]), "1404 Evil Eye ×1", what .. ": one enemy, its bar and the fight's")
+        eq(built[#built].boss_id, 1404, what .. ": the boss")
+        -- killed, the bar still drawn: no kind listed; the plate goes PLATE_LINGER (3 s) after its last kind
+        blow(649000)
+        frame(0.2)
+        eq(kinds_of(built[#built]), "1404 Evil Eye ×1", what .. ": no build with the dead boss")
+        local builds = #built
+        frame(3)
+        frame(0.2)
+        eq(#built, builds, what .. ": nor any later")
+        eq(plate_text(), "", what .. ": no plate for a dead boss")
+        eq(M.info().errors, 0, what .. ": no error caught")
+    end
+end)
+
 test("the boss bar's boss heads the plate, left of its bar; its kind is always listed", function()
     world()
     bars_scene()
@@ -7319,6 +7455,41 @@ test("collect.jsonl is kept across game sessions and stops at 200 MB with one de
     eq(lines_with(R.files[LOG_FILE], "collect.jsonl reached 200 MB"), 1, "the debug line")
     eq(lines_with(R.files[LOG_FILE], string.format("collect.jsonl: %d bytes at start", COLLECT_MAX - 5)), 1,
         "after the size the file had")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("Debug as the first setting ever changed: the data folder is made before anything is written into it", function()
+    world()
+    ui.display = { x = 1920, y = 1200 } -- the settings window on one page, its Debug row drawn
+    armed("wp01_000_00")
+    -- a fresh install: no data folder; json.dump_file makes it (REFramework), io.open does not
+    local folder, lost = false, {}
+    local open, dump = io.open, json.dump_file
+    io.open = function(path, mode)
+        if not folder then
+            lost[#lost + 1] = path
+            return nil, "No such file or directory"
+        end
+        return open(path, mode)
+    end
+    json.dump_file = function(path, values)
+        folder = true
+        return dump(path, values)
+    end
+    local M = load()
+    frame()
+    eq(folder, false, "nothing written with the defaults")
+    window_set("debug", true)
+    eq(folder, true, "the settings saved at once")
+    eq(R.json_files[SETTINGS_FILE].debug, true, "with Debug on")
+    -- the settings window still open, its own save not due yet: the player's weapon is looked at
+    frame(1)
+    eq(T.str(lost), "", "no record or line lost for want of the folder")
+    eq(#collected("weapon"), 1, "the weapon's record")
+    eq(lines_with(R.files[LOG_FILE], "collect.jsonl: 0 bytes at start"), 1, "and its debug.log line")
+    -- another change alone still waits for the window to close
+    window_set("journal", false)
+    eq(R.json_files[SETTINGS_FILE].journal, true, "not saved yet")
     eq(M.info().errors, 0, "no error caught")
 end)
 
