@@ -22,9 +22,10 @@
   - Defense brings damage taken and healing together for each party member. Damage to party, Healing, Chart and Record
     are gone as tabs.
   - Most large enemies have a picture, taken from the game's pawn badges; the others have none.
-- The summary after a fight has everything in columns and cuts nothing off: an enemy's name, its full health and what
-  became of it, the time it was killed at, or for several of a kind how many were ("20 of 23"). The header says which
-  of the kept fights it is ("Fight 1 of 28").
+- The summary after a fight has everything in columns, and its lines are no longer cut short: an enemy's name, its full
+  health and what became of it, the time it was killed at, or for several of a kind how many were ("20 of 23"). How
+  much health a living one had left is in the journal. The header says which of the kept fights it is ("Fight 1 of
+  28").
 - The journal has new keys: Left and Right for the tabs, Up and Down to choose in the list, PgUp and PgDn for a newer or
   an older fight. Home and End do nothing there any more. The window shows the keys as the game draws them.
 - In the game's own menus F7 and F8 no longer open anything, and an open journal or settings window is hidden until
