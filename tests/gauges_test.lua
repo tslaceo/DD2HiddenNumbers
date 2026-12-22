@@ -1197,6 +1197,60 @@ end)
 
 -- The HUD's alpha ----------------------------------------------------------------------------------------------------
 
+-- via.Component's get_Valid as the game has it (looked up once): the GUI's gui.valid, true when not set ("raise": the
+-- call raises).
+local function declare_component_valid()
+    R.type("via.gui.GUI", "via.Component")
+    R.method("via.Component", "get_Valid", function(gui)
+        if gui.valid == "raise" then error("Invoke threw an exception") end
+        return gui.valid ~= false
+    end)
+end
+
+-- The game destroys this GUI: its get_Valid gives `valid`, its get_GameObject raises.
+local function dying(gui, valid)
+    gui.valid = valid
+    gui.methods.get_GameObject = function() error("Invoke threw an exception") end
+end
+
+test("a look asks a GUI its get_Valid before its GameObject: one the game is destroying is passed over", function()
+    local gauges, Hook = fresh()
+    declare_component_valid()
+    local a, b, c = bar({ x = 100 }), bar({ x = 200 }), bar({ x = 300 })
+    dying(a.gui, false)
+    dying(b.gui, "raise")
+    local list = gauges.shown(1)
+    eq(#list, 1, "the living one"); eq(list[1].character, c.chara, "c")
+    eq(calls_on(a.gui, "get_GameObject"), 0, "not valid: its GameObject not asked (the game would throw)")
+    eq(calls_on(b.gui, "get_GameObject"), 0, "a get_Valid that raises: not asked either")
+    eq(calls_on(c.gui, "get_GameObject"), 1, "asked of the living one")
+    eq(#R.calls_of("get_Valid"), 3, "one get_Valid a GUI")
+    gauges.shown(1.5)
+    eq(#R.calls_of("get_Valid"), 3, "none between the looks")
+    eq(Hook.info().errors, 0, "no error")
+end)
+
+test("without via.Component's get_Valid in the game, a look asks every GUI its GameObject, as before", function()
+    local gauges, Hook = fresh()
+    local a, b = bar({ x = 100 }), bar({ x = 200 })
+    dying(a.gui, false)
+    local list = gauges.shown(1)
+    eq(#list, 1, "the living one"); eq(list[1].character, b.chara, "b")
+    eq(calls_on(a.gui, "get_GameObject"), 1, "the dying one asked too"); eq(Hook.info().errors, 0, "no error")
+end)
+
+test("the mod's own GUIs in the scene (HiddenNumbers...) are passed over by their name", function()
+    local gauges = fresh({ boss = true })
+    local own = bar({ name = "HiddenNumbers.gui" })
+    local b = bar({ x = 200 })
+    gauges.boss(1); gauges.player(1)
+    local list = gauges.shown(1)
+    eq(#list, 1, "the game's bar only"); eq(list[1].character, b.chara, "b"); eq(gauges.count(), 1, "one kept")
+    eq(calls_on(own.go, "get_Name") > 0, true, "its name read")
+    eq(calls_on(own.go, GET_COMPONENT), 0, "no component asked")
+    eq(calls_on(own.go, "get_DrawSelf"), 0, "nor DrawSelf")
+end)
+
 test("the HUD's alpha: its view's ColorScale w, read each call and clamped to 0..1; 1 when it cannot be read",
     function()
     local gauges, Hook = fresh()

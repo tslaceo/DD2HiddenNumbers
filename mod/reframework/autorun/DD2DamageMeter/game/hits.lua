@@ -11,6 +11,12 @@
 -- element is DamageInfo:get_ElementType(): the attack's own _ElementType says -1 for an enchanted weapon and 0 for a
 -- mage's bolt that hits as Thunder. Hit.foe is the data of the enemy side of the hit (game/enemies.lua): the victim's
 -- when the victim is an enemy, else the attacker's when that is one.
+-- Hit.status names the status of a status hit, which is no blow; its skill is that status alone ({ status }). It is one
+-- of two. A DoT tick: no attacker, no AttackUserData and a negative DamageType (-1 in game; one that cannot be read
+-- counts as negative) while a DoT status is active on the victim; its attacker is then who caused the status. With a
+-- DamageType of 0 or more such a hit is a slam (5, 14) or a part breaking off (8, 9), whatever status is on the body.
+-- And the touch of a burning body, a hit with an attack of the status's own (STATUS_ATTACK; 0 damage each time in
+-- game): its attacker is kept (none when he is the victim).
 -- For the damage numbers, and only while sink.points() says so, a hit on an enemy also carries Hit.point (the
 -- DamageInfo's ContactInfo Position, the hit point in world space; when that is missing or the origin, as a DoT tick
 -- may have it, about 1 m above the victim's root; nil when neither can be read), Hit.weak_damage (IsWeakDamage is
@@ -25,8 +31,8 @@
 -- or a knock hit (below), carries Hit.damage_type and Hit.flag, the DamageInfo's DamageType and Flag as integers
 -- (Flag read as for a mirror), and a knock hit Hit.knock_gap, the seconds since the friend's hit that knocked; and
 -- sink.met hands over the victim of each hit on an enemy that still had HP. With sink.debug() and sink.points() both
--- off none of them is read.
--- Hit.own says the victim did it to himself: a hit that is no DoT tick, with no attacker or one that resolves to
+-- off none of them is read (but the DamageType the DoT check asks of a hit with no attacker and no AttackUserData).
+-- Hit.own says the victim did it to himself: a hit that is no status hit, with no attacker or one that resolves to
 -- the victim; on an enemy ("self": a fall, a slam after being blown away, a part breaking off; seen in game: no
 -- attacker and no AttackGameObject) unless it is a knock hit (below), on a party member when the DamageInfo names his
 -- own GameObject as the attacking one (AttackGameObject, read only for such hits): Blood Pact's HP cost. "blood_pact"
@@ -38,8 +44,8 @@
 -- and slamming down. Hit.attacker is then that friend, Hit.skill a copy of that hit's skill reference ({ id, attack,
 -- normal }), Hit.own nil and Hit.knock true, and the hit counts as the friend's in every way (the fight, the damage
 -- numbers, a party member's sink.party_hit). Without such a hit it is its own as above. The last friend's hit is kept
--- per enemy key: a friend's hit on an enemy that is no DoT tick, no mirror and no knock hit; at most MAX_KNOCKERS
--- enemies, a new one past that drops the one hit longest ago.
+-- per enemy key: a friend's hit on an enemy that is no status hit, no mirror and no knock hit; at most
+-- MAX_KNOCKERS enemies, a new one past that drops the one hit longest ago.
 -- Hit.mirror: a hit on an enemy with no attacker (or one that resolves to the victim) whose DamageInfo Flag has bit
 -- 39 set (MIRROR_BIT; Flag read only for such hits, DoT ticks included, before the DoT check: a burning body mirrors
 -- too) is a link mirror, never a DoT tick nor its own: an enemy of two bodies with one HP pool (the Evil Eye) loses on
@@ -49,7 +55,7 @@
 --   hits.install(sink, attrib) -> number of hooked methods (7), { "Type.method(...)" } of the missing ones
 --     sink.hit(Hit); sink.touch(frame, healer, target_key, ref, t); sink.status(t, victim_key, status, applier);
 --     sink.party_hit(t, enemy_key), called before the hit's sink.hit so that a fight can start first, for a direct
---     blow between the party and an enemy that still had HP (no DoT tick, no corpse; a party member's knock hit is
+--     blow between the party and an enemy that still had HP (no status hit, no corpse; a party member's knock hit is
 --     his blow); enemy_key is the actor key of the enemy side of the hit;
 --     sink.strike(frame, attacker_key) as a party member's or an ally's hit on an enemy starts (damageProc's
 --     pre-hook): its attacker is a player, a pawn or an ally (an ally too, for her lifesteal; a neutral character is
@@ -107,6 +113,10 @@ local MIRROR_BIT = 39                   -- DamageInfo.Flag bit of a hit that mir
 local CAUSED = "getStatusConditionCausedCharacterId(app.StatusConditionDef.StatusConditionEnum)"
 
 local HEAL_AREA = "ヒーリング"   -- part of the healing spot's attack name ヒーリングスポット
+-- The start of a status's own attack name ("status ailment"), and the status of the one seen in game ("burning"); any
+-- other goes by its attack name.
+local STATUS_ATTACK = "状態異常"
+local ATTACK_STATUS = { ["状態異常 燃焼"] = "FireSpread" }
 local PARTY = { player = true, pawn = true }
 local FRIEND = { player = true, pawn = true, ally = true }
 local MAX_OPEN = 64      -- open contexts; more means calls whose post-hook never came
@@ -425,6 +435,7 @@ local function finish_hit(ctx)
     local attacker_char, shell = attacker_at_start(ctx, di)
     local attacker = actors.of(attacker_char)
     local skill, status = {}, nil
+    local damage_type = false -- false: not read yet
     local element = ELEMENT[Safe.enum(Safe.call(di, "get_ElementType"))]
     -- a link mirror first: a body that burns mirrors all the same, and it is no DoT tick
     local mirror, flag = nil, nil
@@ -432,10 +443,16 @@ local function finish_hit(ctx)
         flag = Safe.field(di, "Flag")
         if flag_bit(flag, MIRROR_BIT) then mirror, attacker = true, nil end
     end
+    local attack = not mirror and text(Safe.call(aud, "get_Name")) or nil
     if mirror then
         -- nothing more to read: it is never counted
+    elseif attack and attack:sub(1, #STATUS_ATTACK) == STATUS_ATTACK then
+        -- the touch of a burning body: no blow, and nobody's when the body is the victim's own
+        status = ATTACK_STATUS[attack] or attack
+        skill = { status = status }
+        if attacker and attacker.key == victim.key then attacker = nil end
     elseif aud ~= nil then
-        skill.attack = text(Safe.call(aud, "get_Name"))
+        skill.attack = attack
         local human = Safe.call(attacker_char, "get_Human")
         -- the attacker's actor key, else its human's address
         local who = attacker and attacker.key
@@ -448,11 +465,15 @@ local function finish_hit(ctx)
             and skill_by_name(human, skill.attack, skill.id)
         if named then skill.id, skill.normal = named, nil end
     elseif attacker == nil then
-        -- a DoT tick: its status is all there is to say about it
-        attacker, status = dot_credit(t, victim_char, victim)
-        skill = { status = status }
+        -- a DoT tick, whose status is all there is to say about it, unless its DamageType is a blow's: a slam or a
+        -- part break of a burning body is no tick
+        damage_type = Safe.enum(Safe.field(di, "DamageType"))
+        if damage_type == nil or damage_type < 0 then
+            attacker, status = dot_credit(t, victim_char, victim)
+            skill = { status = status }
+        end
     end
-    -- a hit with no attacker that is no DoT tick nor a mirror: an enemy's own, unless a friend's hit on it came just
+    -- a hit with no attacker that is no status hit nor a mirror: an enemy's own, unless a friend's hit on it came just
     -- before (then it is that friend's, a knock), a party member's own when the DamageInfo says so; the fight
     -- drops one on anyone else
     local own, knock, gap = nil, nil, nil
@@ -474,14 +495,14 @@ local function finish_hit(ctx)
     if attacker then
         if attacker.kind == "other" and victim.kind == "enemy" then actors.mark_fighting(attacker) end
         if victim.kind == "other" and attacker.kind == "enemy" then actors.mark_fighting(victim) end
-        -- a burn tick after the music, or a blow on a corpse (the game runs updateDamage on the dead too), is no
-        -- party hit: it would open a fight of its own
+        -- a burn tick after the music, the touch of a burning body, or a blow on a corpse (the game runs updateDamage
+        -- on the dead too), is no party hit: it would open a fight of its own
         local party = (PARTY[attacker.kind] and victim.kind == "enemy")
             or (PARTY[victim.kind] and attacker.kind == "enemy")
         if party and status == nil and hp0 > 0 then
             emit("party_hit", t, (victim.kind == "enemy" and victim or attacker).key)
         end
-        -- a friend's blow on an enemy (no DoT tick, no knock) is the one that may knock it down
+        -- a friend's blow on an enemy (no status hit, no knock) is the one that may knock it down
         if victim.kind == "enemy" and FRIEND[attacker.kind] and status == nil and not knock then
             note_knocker(victim, attacker, t, skill)
         end
@@ -514,7 +535,8 @@ local function finish_hit(ctx)
         if not mirror then hit.target_bonus, hit.target_rate = ctx.target_bonus, ctx.target_rate end
         -- no attacker at the end, or a knock: the Flag was read for the mirror check
         if attacker == nil or knock then
-            hit.damage_type = Safe.enum(Safe.field(di, "DamageType"))
+            if damage_type == false then damage_type = Safe.enum(Safe.field(di, "DamageType")) end
+            hit.damage_type = damage_type
             hit.flag = Safe.enum(flag) or number(flag)
         end
         if knock then hit.knock_gap = gap end

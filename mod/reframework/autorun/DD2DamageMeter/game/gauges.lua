@@ -11,7 +11,10 @@
 -- and its size in its own units, as the boss's base (as probed: the
 -- s9g_Line and rec_Line elsewhere under PNL_Hp and PNL_Sp are the fills, as long as the HP or stamina now, and the
 -- s9g_Base under PNL_Whiteline follows the max as cut by damage). A bar is on screen exactly while its GameObject's
--- DrawSelf is true; a kept one is asked its Valid first. Every game access under Safe or pcall.
+-- DrawSelf is true; a kept one is asked its Valid first. A look asks each GUI its own get_Valid (via.Component's)
+-- before its GameObject and passes over one the game is destroying (without a get_Valid in the game, none); the mod's
+-- own GUIs ("HiddenNumbers...") have none of the names above and are passed over too. Every game access under Safe or
+-- pcall.
 --
 --   gauges.shown(t) -> { { character, x, y } }   the bars drawn now whose IsHostile is true, in the scene's order;
 --     x, y the bar's centre in GUI space. The current scene's GUIs are looked through when the last look is
@@ -120,6 +123,21 @@ end
 
 local function elements(arr) return arr:get_elements() end
 
+-- via.Component's get_Valid, looked up at the first GUI a look meets: the method, false when the game has none.
+local get_valid = nil
+local function m_valid(method, component) return method:call(component) end
+
+-- The GameObject of a GUI the look found; nil when the GUI's get_Valid gives false or raises. The scene still lists a
+-- GUI the game is destroying, get_GameObject throws on it, and REFramework logs that even though it is caught here.
+local function game_object(gui)
+    if get_valid == nil then get_valid = Safe.method("via.Component", "get_Valid") or false end
+    if get_valid then
+        local ok, valid = pcall(m_valid, get_valid, gui)
+        if not ok or valid == false then return nil end
+    end
+    return Safe.call(gui, "get_GameObject")
+end
+
 -- The bars over heads (at most MAX_BARS) and, when they are wanted, the boss bar and the player's HUD among the
 -- scene's first MAX_GUIS GUIs; the walk ends once it has all it can take.
 local function look()
@@ -135,7 +153,7 @@ local function look()
     if guis == nil then return found end
     for _, gui in ipairs(Safe.items(Safe.try(elements, guis), MAX_GUIS)) do
         if gui then
-            local go = Safe.call(gui, "get_GameObject")
+            local go = game_object(gui)
             local name = go ~= nil and Safe.call(go, "get_Name") or nil
             if name == BAR_NAME and bar_type ~= nil and #found < MAX_BARS then
                 local comp = Safe.call(go, GET_COMPONENT, bar_type)

@@ -1375,7 +1375,7 @@ test("knock: the friends' hits are kept for 64 enemies, the oldest dropped, and 
     eq(slam_at(11, foes[65], 5).own, "self", "a reset forgets them")
 end)
 
-test("knock: with sink.debug a knock hit carries its DamageType, Flag and gap; off, none is read", function()
+test("knock: with sink.debug a knock hit carries its DamageType, Flag and gap; off, none of them", function()
     knock_world()
     local debug = false
     W.sink.debug = function() return debug end
@@ -1392,12 +1392,114 @@ test("knock: with sink.debug a knock hit carries its DamageType, Flag and gap; o
     end
     blow_at(10, W.casca, W.goblin, 100)
     local h, reads = slam(11)
-    eq(h.knock, true, "a knock"); eq(reads.DamageType, nil, "debug off: DamageType not read")
+    eq(h.knock, true, "a knock"); eq(reads.DamageType, true, "debug off: DamageType read, it is no tick")
     eq(h.damage_type, nil, "none"); eq(h.flag, nil, "no Flag"); eq(h.knock_gap, nil, "no gap")
     debug = true
     h, reads = slam(12)
     eq(h.knock, true, "a knock"); eq(h.damage_type, 14, "its DamageType"); eq(h.flag, 10753, "its Flag")
     near(h.knock_gap, 2, 1e-9, "2 s after Casca's blow")
+end)
+
+-- At time t, a hit on `victim` with no attacker and no attack whose DamageType is `damage_type`; the hit and how many
+-- times its DamageType was read.
+local function typed_at(t, victim, damage_type, final)
+    W.t = t
+    local reads = 0
+    local di = damage_info({ victim = victim })
+    setmetatable(di.fields, { __index = function(_, k)
+        if k == "DamageType" then
+            reads = reads + 1
+            return damage_type
+        end
+    end })
+    local n = #W.sink.hits
+    run({ di = di, victim = victim, final = final, hp1 = victim.hp - final })
+    eq(#W.sink.hits, n + 1, "a new hit")
+    return W.sink.hits[#W.sink.hits], reads
+end
+
+test("DoT: a part break or a slam on a body with a status is no tick of it: the last friend's, else its own", function()
+    knock_world()
+    local debug = false
+    W.sink.debug = function() return debug end
+    local guts, casca, chimera = actors.of(W.player), actors.of(W.casca), actors.of(W.chimera)
+    -- Casca set the chimera on fire; Guts hits it and its horn breaks off
+    W.chimera.status[5] = W.casca.chara_id
+    blow_at(10, W.player, W.chimera, 500)
+    local h, reads = typed_at(10.1, W.chimera, 8, 37440)
+    eq(h.attacker, guts, "a part break is his who hit last"); eq(h.knock, true, "a knock hit")
+    eq(h.status, nil, "no burn tick"); eq(h.skill.attack, "N_軽", "his blow"); eq(reads, 1, "DamageType read once")
+    for _, damage_type in ipairs({ 0, 5, 9, 14 }) do
+        h = typed_at(10.2, W.chimera, damage_type, 100)
+        eq(h.attacker, guts, "DamageType " .. damage_type .. ": his"); eq(h.status, nil, "no tick")
+    end
+    eq(typed_at(10.3, W.chimera, R.object("app.DamageType", { value__ = 14 }), 100).attacker, guts, "a boxed 14")
+    local snap = W.fight:snapshot(11)
+    near(snap.actors[guts.key].dealt, 500 + 37440 + 500, 1e-9, "all of it is Guts'")
+    eq(snap.actors[casca.key], nil, "none of it Casca's")
+    near(snap.actors[chimera.key].taken_from[guts.key], 38440, 1e-9, "the chimera took it from him")
+    -- the same on a frozen and a poisoned goblin nobody hit: its own
+    for _, status in ipairs({ 9, 1 }) do
+        W.goblin.status = { [status] = W.casca.chara_id }
+        h = typed_at(11, W.goblin, 5, 1)
+        eq(h.own, "self", "its own slam"); eq(h.attacker, nil, "nobody's"); eq(h.status, nil, "no tick")
+    end
+    -- a tick has a negative DamageType; one that cannot be read is a tick too
+    for i, damage_type in ipairs({ -1, R.object("app.DamageType", { value__ = -1 }), "?", false }) do
+        h, reads = typed_at(11.5, W.chimera, damage_type or nil, 30)
+        eq(h.attacker, casca, "tick " .. i .. ": hers who set it on fire"); eq(h.status, "FireSpread", "a burn")
+        eq(reads, 1, "DamageType read once")
+    end
+    -- a poisoned pawn's fall is no tick of the poison
+    W.godwin.status[1] = W.casca.chara_id
+    h = typed_at(11.6, W.godwin, 5, 20)
+    eq(h.attacker, nil, "nobody's"); eq(h.status, nil, "no tick"); eq(h.own, nil, "not named as his own")
+    -- the debug collector's field is that one read
+    debug = true
+    h, reads = typed_at(11.7, W.chimera, 14, 100)
+    eq(h.damage_type, 14, "the slam's DamageType"); eq(reads, 1, "read once")
+    W.chimera.status[5] = NOBODY
+    h, reads = typed_at(11.8, W.chimera, -1, 30)
+    eq(h.status, "FireSpread", "a tick nobody known caused"); eq(h.damage_type, -1, "its DamageType")
+    eq(reads, 1, "read once")
+end)
+
+-- Seen in game: a burning enemy that touches a pawn hits her with the attack 状態異常 燃焼, for 0 damage each time.
+test("a burning body's touch is a hit of its status: its attacker kept, no party hit, no knocking hit", function()
+    knock_world()
+    local BURN = { aud = aud("状態異常 燃焼") }
+    local casca, goblin = actors.of(W.casca), actors.of(W.goblin)
+    local names = Names.new({})
+    local h = blow_at(10, W.goblin, W.casca, 0, BURN)
+    eq(h.attacker, goblin, "the burning goblin's"); eq(h.victim, casca, "on Casca")
+    eq(h.status, "FireSpread", "a status hit: burning"); eq(h.skill.status, "FireSpread", "that is its skill")
+    eq(h.skill.attack, nil, "not the attack's name"); eq(h.skill.normal, nil, "no normal attack")
+    eq(#W.sink.party_hits, 0, "no party hit: it opens no fight")
+    -- a blocked blow takes nothing either, and is a blow
+    h = blow_at(11, W.goblin, W.casca, 0)
+    eq(h.status, nil, "a blow"); eq(#W.sink.party_hits, 1, "a party hit")
+    -- a burning pawn touches an enemy: hers, a row of burning, and what the enemy does to itself then is not hers
+    h = blow_at(12, W.casca, W.chimera, 30, BURN)
+    eq(h.attacker, casca, "hers"); eq(h.status, "FireSpread", "burning"); eq(#W.sink.party_hits, 1, "no party hit")
+    h = slam_at(12.5, W.chimera, 100)
+    eq(h.own, "self", "its own slam"); eq(h.knock, nil, "she did not knock it down")
+    local snap = W.fight:snapshot(13)
+    local row = snap.actors[casca.key].skills["status:FireSpread"]
+    near(row.total, 30, 1e-9, "her row"); eq(names:skill(row.ref), i18n.t("dot_burn"), "named burning")
+    -- with no attacker, or one that is the victim: a status hit of nobody's, neither its own nor a friend's knock
+    blow_at(20, W.player, W.goblin, 100)
+    for _, attacker in ipairs({ false, W.goblin }) do
+        h = blow_at(20.5, attacker or nil, W.goblin, 5, BURN)
+        eq(h.status, "FireSpread", "a status hit"); eq(h.attacker, nil, "nobody's"); eq(h.own, nil, "not its own")
+        eq(h.knock, nil, "no knock"); eq(#W.sink.party_hits, 2, "Guts' blow only")
+    end
+    -- another status is named by the attack; the words further on in a name are no status hit
+    h = blow_at(21, W.goblin, W.casca, 0, { aud = aud("状態異常 感電") })
+    eq(h.status, "状態異常 感電", "the attack's name")
+    eq(names:skill(h.skill), i18n.t("dot") .. " (状態異常 感電)", "shown as status damage")
+    eq(#W.sink.party_hits, 2, "no party hit")
+    h = blow_at(22, W.goblin, W.casca, 0, { aud = aud("噛みつき_状態異常") })
+    eq(h.status, nil, "a bite"); eq(h.skill.attack, "噛みつき_状態異常", "its name"); eq(#W.sink.party_hits, 3, "a party hit")
 end)
 
 -- The game heals a member's lifesteal inside his own damageProc, before the hit is counted at its end.
@@ -2312,7 +2414,7 @@ test("with sink.debug, a hit on an enemy carries the enemy step's bonus and rate
     eq(#R.bad, 0, "no slot read with the wrong kind")
 end)
 
-test("with sink.debug, a sourceless hit on an enemy carries its DamageType and Flag; off, DamageType is not read",
+test("with sink.debug, a sourceless hit on an enemy carries its DamageType and Flag; only such hits read DamageType",
         function()
     world()
     W.sink = new_sink()
@@ -2330,7 +2432,7 @@ test("with sink.debug, a sourceless hit on an enemy carries its DamageType and F
         return W.sink.hits[#W.sink.hits], reads
     end
     local h, reads = sourceless(W.goblin, { DamageType = 14, Flag = 10753 })
-    eq(h.own, "self", "a slam"); eq(reads.DamageType, nil, "debug off: DamageType not read")
+    eq(h.own, "self", "a slam"); eq(reads.DamageType, true, "debug off: DamageType read, it is no tick")
     eq(h.damage_type, nil, "none"); eq(h.flag, nil, "no Flag on the hit")
     debug = true
     h, reads = sourceless(W.goblin, { DamageType = 14, Flag = 10753 })
@@ -2347,14 +2449,14 @@ test("with sink.debug, a sourceless hit on an enemy carries its DamageType and F
     -- a burn the player caused, a blow with an attacker, a sourceless hit on the party: none
     W.goblin.status[5] = W.player.chara_id
     h, reads = sourceless(W.goblin, { DamageType = -1, Flag = 8713 }, 30)
-    eq(h.attacker, actors.of(W.player), "the burner's tick"); eq(reads.DamageType, nil, "DamageType not read")
+    eq(h.attacker, actors.of(W.player), "the burner's tick"); eq(reads.DamageType, true, "DamageType read: a tick")
     eq(h.damage_type, nil, "none"); eq(h.flag, nil, "no Flag")
     W.goblin.status = {}
     h, reads = sourceless(W.goblin, { DamageType = 3 }, 100,
         { attacker = W.casca, victim = W.goblin, aud = aud("N_軽") })
     eq(reads.DamageType, nil, "a blow: not read"); eq(h.damage_type, nil, "none")
     h, reads = sourceless(W.godwin, { DamageType = 14, Flag = 1 }, 2)
-    eq(reads.DamageType, nil, "on a party member: not read"); eq(h.flag, nil, "none")
+    eq(reads.DamageType, true, "on a party member: read"); eq(h.damage_type, nil, "not on it"); eq(h.flag, nil, "none")
 end)
 
 test("with sink.debug, a hit on an enemy hands its victim's character to sink.met before sink.hit", function()

@@ -10,6 +10,10 @@
 -- matched): one actor, one key, one row. His old object keeps resolving to that actor while it is a roster member's: it
 -- is not reclassified as a member who left, and a prune keeps the old address. A character outside the roster with a
 -- member's CharaID has the party read again first (it may be the new object, met before the next party read).
+-- An actor's key is "a" and the address he was made for. A member made anew keeps the key of his first address, which
+-- the game may then give to somebody else (an enemy, a new pawn): that one's key has a number after it
+-- ("a<address>.<n>", never the same twice), or the member's hits on him would be his own. Nothing is read out of a key:
+-- keys are only compared.
 local Safe = require("DD2DamageMeter/game/safe")
 local names_game = require("DD2DamageMeter/game/names_game")
 
@@ -21,18 +25,21 @@ local MAX_PAWNS = 3
 -- chicken (1 HP) hostile, a deer (250 HP) is still a fight of its own.
 local CRITTER_HP = 100
 
-local cache = {}          -- address -> { actor, go }; `go`: the game object name seen when it was made
+local cache = {}          -- address -> { actor, go, numbered }; `go`: the game object name seen when it was made;
+                          -- numbered: the actor's key has a number after the address
 local cached = 0
 local roster = {}         -- address -> { kind, order, index, addr, human } of the party as last refreshed; human:
                           -- the app.Human Actors.present(true) read at that place (false: none), nil before
 local roster_list = {}    -- the same entries in party order
 local party_actors = {}   -- Actors of the roster, same order
+local party_before = {}   -- the same as the party read before had it, while a new one goes on
 local members = {}        -- Actor -> true: the cached actors of party members, now or before
 local homes = setmetatable({}, { __mode = "k" })  -- a party member's Actor -> his address at the last party read
 local joined = nil        -- Actors.on_join's watcher, nil when none
 local reused = nil        -- Actors.on_reuse's watcher, nil when none
 local refreshed = false
 local pawns_read = false  -- the last refresh could read the pawn list (else the roster says nothing about pawns)
+local numbered = 0        -- keys made with a number, since the mod was loaded: the last one's
 
 -- Forgets every cached actor and the roster (a new area, a loaded save).
 function Actors.reset()
@@ -53,7 +60,8 @@ end
 -- An address the game gave to another character, for debug.log (DD2DamageMeter.lua): fn(old, new, old_go, new_go)
 -- each time an Actor is made for an address whose cached one was made for another GameObject name: that Actor, the
 -- new one and both names. Both Actors have the same key (the key is the address), so an open fight that has the old
--- one counts the new one as it: told to measure how often that happens. A raising fn is ignored. Kept through
+-- one counts the new one as it: told to measure how often that happens. Not when the old one is a party member who has
+-- a new object now: the new Actor's key is another then (see above). A raising fn is ignored. Kept through
 -- Actors.reset; nil: none.
 function Actors.on_reuse(fn)
     reused = fn
@@ -122,13 +130,14 @@ local function remember(actor, real_name)
 end
 
 -- Party members who left go with everybody else outside the roster; a roster member's old addresses stay (a
--- late event of his old object is still his, never a second actor under his key).
+-- late event of his old object is still his, never a second actor under his key), and so does a character with a
+-- numbered key (made again he would get another number: a second enemy in the fight).
 local function prune()
     local current = {}
     for _, actor in ipairs(party_actors) do current[actor] = true end
     local kept, n = {}, 0
     for addr, entry in pairs(cache) do
-        if roster[addr] or current[entry.actor] then
+        if roster[addr] or current[entry.actor] or entry.numbered then
             kept[addr] = entry
             n = n + 1
         end
@@ -140,12 +149,29 @@ local function is_party(kind)
     return kind == "player" or kind == "pawn"
 end
 
+-- A party member has this key while his character is at another address than `addr`. While the party is being read, the
+-- members it has not come to yet are taken from the read before.
+local function held(key, addr)
+    for _, list in ipairs({ party_actors, party_before }) do
+        for _, member in ipairs(list) do
+            if member.key == key and homes[member] ~= addr then return true end
+        end
+    end
+    return false
+end
+
 -- `id`: the CharaID when the caller has read it already.
 local function build(character, addr, go, kind, order, id)
     local name, real = names_game.character_name(character)
     local base_id = base_of(go)
+    local key = "a" .. addr
+    local taken = held(key, addr)
+    if taken then
+        numbered = numbered + 1
+        key = key .. "." .. numbered
+    end
     local actor = {
-        key = "a" .. addr, name = name or base_id, kind = kind, base_id = base_id,
+        key = key, name = name or base_id, kind = kind, base_id = base_id,
         max_hp = max_hp_of(character), order = order,
         job = is_party(kind) and job_of(character) or nil,
         chara_id = id or chara_id_of(character),
@@ -155,7 +181,7 @@ local function build(character, addr, go, kind, order, id)
     if is_party(kind) then members[actor], homes[actor] = true, addr end
     local before = cache[addr]
     if not before then cached = cached + 1 end
-    cache[addr] = { actor = actor, go = go }
+    cache[addr] = { actor = actor, go = go, numbered = taken }
     -- another character at a cached address (a name that could not be read is none). An address the cache no longer
     -- holds, dropped by any prune or reset before, is not seen here: the character there now gets the old key all the
     -- same, untold
@@ -249,7 +275,7 @@ end
 -- asked), as Actors.present gives nobody then.
 function Actors.refresh()
     refreshed = true
-    roster, roster_list, party_actors = {}, {}, {}
+    roster, roster_list, party_actors, party_before = {}, {}, {}, party_actors
     local function add(character, kind, order)
         if not character then return end
         local addr = Safe.address(character)
@@ -261,7 +287,7 @@ function Actors.refresh()
     end
     local player = Safe.call(Safe.singleton("app.CharacterManager"), "get_ManualPlayer")
     if player == nil then
-        pawns_read = false
+        pawns_read, party_before = false, {}
         return
     end
     add(player, "player", 0)
@@ -270,6 +296,7 @@ function Actors.refresh()
     for i, pawn in ipairs(Safe.list(pawns, MAX_PAWNS)) do
         add(pawn, "pawn", i)
     end
+    party_before = {}
 end
 
 local function ensure_roster()

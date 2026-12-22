@@ -1020,6 +1020,100 @@ test("a prune keeps a member's old address: a late event of his old object is st
     eq(actors.of(new), casca, "the new object too"); eq(actors.party()[2], casca, "in the party once")
 end)
 
+-- Casca (W.pawns[1]) made anew and the party read again: her first object, whose address the game may give away now.
+local function casca_anew()
+    W.pawns[1].chara_id = 2283028347
+    actors.refresh()
+    local old = W.pawns[1]
+    W.pawns[1] = anew(old)
+    actors.refresh()
+    return old
+end
+
+-- A new character at the address of `freed`.
+local function at_address_of(freed, go, o)
+    local c = char(go, o)
+    c.addr = freed:get_address()
+    return c
+end
+
+test("an enemy where a pawn's first object was has a key of its own, not hers", function()
+    local Fight = require("DD2DamageMeter/fight")
+    world()
+    local old = casca_anew()
+    local new = W.pawns[1]
+    local casca = actors.of(new)
+    local wolf = at_address_of(old, "ch223003_00_5", { name = "Wolf", hostile = true, hp = 900, max_hp = 900 })
+    local w = actors.of(wolf)
+    eq(w.name, "Wolf", "the wolf"); eq(w.kind, "enemy", "an enemy")
+    eq(casca.key, "a" .. old:get_address(), "her key is still her first address")
+    assert(w.key ~= casca.key, "not her key")
+    eq(w.key:match("^(.+)%.%d+$"), casca.key, "that address and a number")
+    eq(actors.of(wolf), w, "cached"); eq(actors.cached(wolf), w, "cached() too")
+    eq(actors.of(new), casca, "she is herself"); eq(actors.cached(new), casca, "cached() too")
+    eq(actors.party()[2], casca, "in her place"); eq(actors.address(casca), new:get_address(), "at her address")
+    actors.refresh()
+    eq(actors.of(wolf), w, "the next party read changes nothing"); eq(actors.of(new), casca, "for either")
+    -- her blows on it are hers in the fight
+    local f = Fight.new(0)
+    f:add_hit({ t = 1, attacker = casca, victim = w, skill = { attack = "N_軽" }, final = 200, hp0 = 900, hp1 = 700 })
+    f:add_hit({ t = 2, attacker = w, victim = casca, skill = { attack = "噛みつき" }, final = 50, hp0 = 1800, hp1 = 1750 })
+    local snap = f:snapshot(3)
+    eq(snap.actors[casca.key].dealt, 200, "she dealt"); eq(snap.actors[casca.key].taken, 50, "and took")
+    eq(snap.actors[w.key].taken, 200, "the wolf took"); eq(snap.enemies[w.key].hp, 700, "the fight's enemy")
+    -- the next character there has another key again
+    local ogre = at_address_of(old, "ch226000_00_1", { name = "Ogre", hostile = true })
+    local o = actors.of(ogre)
+    assert(o.key ~= casca.key and o.key ~= w.key, "neither hers nor the wolf's")
+end)
+
+test("a new pawn where another one's first object was has a key of his own, listed before or after her", function()
+    for _, place in ipairs({ 1, 3 }) do
+        world()
+        local old = casca_anew()
+        local casca = actors.of(W.pawns[1])
+        local merc = at_address_of(old, "ch111010", { name = "Mercedes", chara_id = 5551 })
+        local list = { W.pawns[1], W.pawns[2] }
+        table.insert(list, place, merc)
+        W.pawns = list
+        actors.refresh()
+        local m = actors.of(merc)
+        eq(m.kind, "pawn", "a pawn"); eq(m.name, "Mercedes", "the new one")
+        eq(actors.party()[place + 1], m, "in place")
+        assert(m.key ~= casca.key, "place " .. place .. ": not her key")
+        eq(#actors.party(), 4, "both in the party")
+    end
+end)
+
+test("the key stays the address when no current member at another address holds it", function()
+    world()
+    local old = casca_anew()
+    local casca = actors.of(W.pawns[1])
+    -- a prune: the wolf there keeps his actor, whose key could not be made again
+    local wolf = at_address_of(old, "ch223003_00_5", { name = "Wolf", hostile = true })
+    local w = actors.of(wolf)
+    for i = 1, 1100 do actors.of(char("ch220003_00_" .. i, { hostile = true })) end
+    eq(actors.of(wolf), w, "the same wolf after a prune")
+    -- she left the party: her key is nobody's in it
+    table.remove(W.pawns, 1)
+    actors.refresh()
+    local bear = at_address_of(old, "ch224000_00_1", { name = "Bear", hostile = true })
+    eq(actors.of(bear).key, casca.key, "the address")
+    -- a member still at his address whose GameObject name changed, with no CharaID to know him by: his row goes on
+    local godwin = W.pawns[1]
+    local key = actors.of(godwin).key
+    godwin.go.methods.get_Name = function() return "ch111008" end
+    eq(actors.of(godwin).key, key, "the address")
+    -- after a reset she is a new actor at her new address, and the old one is a key like any other
+    world()
+    old = casca_anew()
+    wolf = at_address_of(old, "ch223003_00_5", { name = "Wolf", hostile = true })
+    actors.of(wolf)
+    actors.reset()
+    eq(actors.of(wolf).key, "a" .. old:get_address(), "the wolf's key is the address")
+    eq(actors.of(W.pawns[1]).key, "a" .. W.pawns[1]:get_address(), "hers the new one")
+end)
+
 test("each join of a new object is reported: the member's actor, the address he was at and the new one", function()
     world()
     local joins = {}

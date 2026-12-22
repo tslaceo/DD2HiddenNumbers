@@ -1004,6 +1004,57 @@ test("without get_Valid in the game: get_DrawSelf alone, as before", function()
     eq(Hook.info().errors, 0, "no error")
 end)
 
+-- via.Component's get_Valid as the game has it (looked up once): the GUI's gui.valid, true when not set ("raise": the
+-- call raises).
+local function declare_component_valid()
+    R.type("via.gui.GUI", "via.Component")
+    R.method("via.Component", "get_Valid", function(gui)
+        if gui.valid == "raise" then error("Invoke threw an exception") end
+        return gui.valid ~= false
+    end)
+end
+
+-- The game destroys this GUI: its get_Valid gives `valid`, its get_GameObject raises.
+local function dying(gui, valid)
+    gui.valid = valid
+    gui.methods.get_GameObject = function() error("Invoke threw an exception") end
+end
+
+test("a look asks a GUI its get_Valid before its GameObject: one the game is destroying is passed over", function()
+    local HS, Hook = fresh()
+    declare_component_valid()
+    local old, broken = item_screen("ui060301_00", { item = 3501 }), item_screen("ui060301_00", { item = 3501 })
+    local s = item_screen("ui060301_00", { item = 3502 })
+    dying(old.gui, false)
+    dying(broken.gui, "raise")
+    eq(HS.current(0).id, 3502, "the living screen")
+    eq(calls_on(old.gui, "get_GameObject"), 0, "not valid: its GameObject not asked (the game would throw)")
+    eq(calls_on(broken.gui, "get_GameObject"), 0, "a get_Valid that raises: not asked either")
+    eq(calls_on(s.gui, "get_GameObject"), 1, "asked of the living one")
+    eq(#R.calls_of("get_Valid"), 3, "one get_Valid a GUI")
+    eq(HS.current(0.016).id, 3502, "the kept screen"); eq(#R.calls_of("get_Valid"), 3, "none without a look")
+    eq(Hook.info().errors, 0, "no error")
+end)
+
+test("without via.Component's get_Valid in the game, a look asks every GUI its GameObject, as before", function()
+    local HS, Hook = fresh()
+    local old = item_screen("ui060301_00", { item = 3501 })
+    item_screen("ui060301_00", { item = 3502 })
+    dying(old.gui, false)
+    eq(HS.current(0).id, 3502, "the living screen")
+    eq(calls_on(old.gui, "get_GameObject"), 1, "the dying one asked too"); eq(Hook.info().errors, 0, "no error")
+end)
+
+test("the mod's own GUIs in the scene (HiddenNumbers...) are passed over by their name", function()
+    local HS = fresh()
+    local own = gui("HiddenNumbers.gui", R.object("app.HiddenNumbers.gui"), nil, {})
+    item_screen("ui060301_00", { item = 3502 })
+    eq(HS.current(0).id, 3502, "the game's screen"); eq(HS.kept(), 1, "one kept")
+    eq(calls_on(own.go, "get_Name"), 1, "its name read, once")
+    eq(calls_on(own.go, GET_COMPONENT), 0, "no component asked")
+    eq(calls_on(own.go, "get_DrawSelf"), 0, "nor DrawSelf")
+end)
+
 -- the equipment-change screen ---------------------------------------------------------------------------------------
 
 test("the equipment screen: the hovered ring, and whose by DispCharaId", function()
