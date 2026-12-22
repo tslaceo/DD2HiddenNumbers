@@ -15,20 +15,15 @@ return {
     own_lifesteal = "Lifesteal",
     own_regen = "Regeneration",
 
-    -- summary
+    -- summary (what became of its enemies, "Fight 1 of 28" and the armor's lines are the journal's texts: jof,
+    -- jalive, jalive_all, jupto, jmore, jfight_of, jtop_armor, jtop_defence)
     fight_over = "Fight over",
     victory = "Victory",
     enemies = "Enemies",
-    more_enemies = "More enemies: %d (HP %s to %s)", -- count, lowest HP, highest HP
-    more_enemies_same_hp = "More enemies: %d (HP %s)", -- count, HP when they all have the same
-    enemy_group_hp = "%s HP each", -- HP of one enemy of a merged group, e.g. "3 700"
-    killed_count = "killed: %d of %d", -- killed, total
     killed = "killed",
     dealt = "Dealt",
     healed = "Healed",
     armor = "Armor",
-    enemy_defence_saved = "Cut by enemy defense",
-    party_armor_saved = "Absorbed by party armor",
     history = "History",
     unnamed_enemy = "Unnamed enemy", -- an enemy kind the game has no name for
 
@@ -382,7 +377,7 @@ return {
     jkilled_at = "killed at %s", -- fight time, e.g. "4:12"
     jkilled_by = "killed by %s", -- who dealt the killing blow, the time not known
     jkilled_at_by = "killed at %s, by %s",
-    jhp_upto = "up to %s HP", -- the largest of several enemies
+    jupto = "up to %s", -- the full HP of the largest of several enemies, " HP" after it where there is room
     jimmune = "No effect", -- before the statuses that cannot work on it
     jother_enemies = "Other enemies", -- the damage enemies did to it
     jattacks = "Dealt by it", -- the damage it did, before its amount

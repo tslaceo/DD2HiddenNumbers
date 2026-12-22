@@ -9,16 +9,15 @@ local ru = require("DD2DamageMeter/lang/ru")
 -- Keys the mod relies on, plus the settings labels.
 local KEYS = {
     "damage_to_enemies", "damage_to_party", "healing", "per_sec", "fight_over", "victory", "enemies",
-    "more_enemies", "dealt", "healed", "armor", "enemy_defence_saved", "party_armor_saved",
+    "dealt", "healed", "armor",
     "allies", "other", "normal_attacks", "skill", "item", "killed", "history", "details_hits",
     "details_total", "details_max", "type_Slash", "type_Blow", "type_Shoot", "type_Magic", "type_Enchant",
     "type_NonMagicElement", "type_Fixed",
     "setting_language", "setting_toggle_key", "setting_summary_autohide", "setting_history_size",
     "setting_window_x", "setting_window_y", "setting_opacity", "setting_scale", "setting_show_allies",
     "setting_debug", "lang_auto", "lang_en", "lang_ru",
-    -- summary enemy rows and the character details
-    "enemy_group_hp", "killed_count", "more_enemies_same_hp", "details_perfect", "details_full_damage", "details_armor_saved",
-    "details_guard",
+    -- the character details
+    "details_perfect", "details_full_damage", "details_armor_saved", "details_guard",
     -- DoT rows in the character details
     "dot_burn", "dot_poison", "dot_shock", "dot_frost", "dot",
     -- the look of the window: its settings and the names of the styles
@@ -322,7 +321,7 @@ local JOURNAL_TEXTS = {
     jalive = { "жив", "alive" }, jalive_all = { "живы", "alive" },
     jalive_hp = { "жив, %s из %s HP", "alive, %s of %s HP" },
     jkilled_at = { "убит на %s", "killed at %s" }, jkilled_by = { "добил %s", "killed by %s" },
-    jkilled_at_by = { "убит на %s, добил %s", "killed at %s, by %s" }, jhp_upto = { "до %s HP", "up to %s HP" },
+    jkilled_at_by = { "убит на %s, добил %s", "killed at %s, by %s" }, jupto = { "до %s", "up to %s" },
     jimmune = { "Не действует", "No effect" }, jother_enemies = { "Другие враги", "Other enemies" },
     jattacks = { "Сам нанёс", "Dealt by it" }, no_data = { "Нет данных", "No data" },
     jno_hits = { "Ударов не было", "No hits" }, jno_damage = { "Урона не было", "No damage" },
@@ -335,8 +334,6 @@ local JOURNAL_TEXTS = {
 
 -- The journal's new look (the redesign): renamed and new texts, key -> { ru, en }.
 local REDESIGN_TEXTS = {
-    enemy_defence_saved = { "Срезано защитой врагов", "Cut by enemy defense" },
-    party_armor_saved = { "Поглотила броня группы", "Absorbed by party armor" },
     details_armor_saved = { "Броня поглотила", "Armor absorbed" },
     unknown_skill = { "Неизвестный навык", "Unknown skill" },
     -- the meter keeps its own words for the damage to the party
@@ -443,15 +440,15 @@ end)
 
 test("t formats its arguments", function()
     i18n.set("en")
-    eq(i18n.t("more_enemies", 9, "3 000", "4 000"), "More enemies: 9 (HP 3 000 to 4 000)", "en")
+    eq(i18n.t("jkilled_at_by", "3:48", "Alex"), "killed at 3:48, by Alex", "en")
     i18n.set("ru")
-    eq(i18n.t("more_enemies", 9, "3 000", "4 000"), "Ещё врагов: 9 (HP от 3 000 до 4 000)", "ru")
+    eq(i18n.t("jkilled_at_by", "3:48", "Alex"), "убит на 3:48, добил Alex", "ru")
     i18n.set("en")
 end)
 
 test("t without arguments returns the text untouched", function()
     i18n.set("en")
-    eq(i18n.t("more_enemies"), en.more_enemies, "template kept, no format error")
+    eq(i18n.t("jof"), en.jof, "template kept, no format error")
 end)
 
 test("missing key returns the key", function()
@@ -737,9 +734,8 @@ test("both language files take the same arguments", function()
     for key, text in pairs(en) do
         if type(text) == "string" then eq(specs(ru[key]), specs(text), "format conversions of " .. key) end
     end
-    eq(specs(en.enemy_group_hp), "s", "enemy_group_hp takes the HP text")
-    eq(specs(en.killed_count), "dd", "killed_count takes killed and total")
-    eq(specs(en.more_enemies_same_hp), "ds", "more_enemies_same_hp takes the count and one HP")
+    eq(specs(en.jupto), "s", "jupto takes the HP")
+    eq(specs(en.jof), "dd", "jof takes killed and total")
     eq(specs(en.settings_hint), "s", "settings_hint takes the settings key's name")
     eq(specs(en.settings_in_window), "s", "settings_in_window too")
     -- the hint of the settings window is three lines in both languages
@@ -762,18 +758,11 @@ test("each language names itself in its own script", function()
     eq(en.lang_en, "English", "en.lang_en")
 end)
 
-test("enemy_group_hp and killed_count format", function()
-    i18n.set("en")
-    eq(i18n.t("more_enemies_same_hp", 4, "900"), "More enemies: 4 (HP 900)", "en same HP")
-    i18n.set("ru")
-    eq(i18n.t("more_enemies_same_hp", 4, "900"), "Ещё врагов: 4 (HP 900)", "ru same HP")
-    i18n.set("en")
-    eq(i18n.t("enemy_group_hp", "3 700"), "3 700 HP each", "en group HP")
-    eq(i18n.t("killed_count", 2, 3), "killed: 2 of 3", "en killed")
-    i18n.set("ru")
-    eq(i18n.t("enemy_group_hp", "3 700"), "по 3 700 HP", "ru group HP")
-    eq(i18n.t("killed_count", 2, 3), "убито: 2 из 3", "ru killed")
-    i18n.set("en")
+test("the meter's own words for what the journal says too are gone", function()
+    for _, key in ipairs({ "more_enemies", "more_enemies_same_hp", "enemy_group_hp", "killed_count",
+        "enemy_defence_saved", "party_armor_saved" }) do
+        eq(ru[key], nil, "ru." .. key); eq(en[key], nil, "en." .. key)
+    end
 end)
 
 T.finish()

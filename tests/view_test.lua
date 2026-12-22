@@ -6,6 +6,7 @@ local i18n = require("DD2DamageMeter/i18n")
 local Names = require("DD2DamageMeter/names")
 local Fight = require("DD2DamageMeter/fight")
 local View = require("DD2DamageMeter/view")
+local Journal = require("DD2DamageMeter/journal")
 
 local GUTS = { key = "ch000000_00", name = "Guts", kind = "player", base_id = "ch000000_00", max_hp = 2400 }
 local CASCA = { key = "ch100000_00", name = "Casca", kind = "pawn", base_id = "ch100000_00", max_hp = 2500, order = 1 }
@@ -98,6 +99,11 @@ local function names_of(rows)
     local out = {}
     for _, r in ipairs(rows) do out[#out + 1] = r.name end
     return table.concat(out, ",")
+end
+
+-- A line of the summary's enemies as it reads: "Гоблин ×3 | 3 700 HP | 2 of 3".
+local function told(e)
+    return (e.times and e.name .. " " .. e.times or e.name) .. " | " .. e.hp .. " | " .. e.status
 end
 
 -- Feeds hits into a Fight and tracks each victim's HP so hp0/hp1 stay consistent.
@@ -570,7 +576,7 @@ test("header: on equal full HP the enemy the party hit last comes first, in the 
     local strike = striker(f)
     local function main(t)
         local snap = f:snapshot(t)
-        return View.live(snap, t, ctx()).header.title, View.summary(snap, ctx()).enemies[1].label
+        return View.live(snap, t, ctx()).header.title, View.summary(snap, ctx()).enemies[1].name
     end
     strike(GUTS, ogre, "N_軽", 5000, { t = 1 })
     strike(CASCA, harpy, "N_軽", 100, { t = 2 })
@@ -603,7 +609,7 @@ test("header: the biggest enemy alive; the biggest of all once none is", functio
     eq(key(g.key), h.key, "then the wolf")
     snap.enemies[h.key].killed = true
     eq(key(h.key), CHIMERA.key, "all dead: the biggest")
-    eq(View.summary(snap, ctx()).enemies[1].label, "Химера", "the summary keeps its order")
+    eq(View.summary(snap, ctx()).enemies[1].name, "Химера", "the summary keeps its order")
 end)
 
 test("header: among equals it stays with the one it is about until that dies or a bigger one joins", function()
@@ -668,15 +674,15 @@ test("an enemy that only hit the party is in the header and the summary", functi
     eq(h.hp_text, "80 000 / 80 000", "its HP is not known: shown as full")
     local s = View.summary(f:snapshot(10), ctx())
     eq(#s.enemies, 1, "one enemy")
-    eq(s.enemies[1].label, "Химера", "named"); eq(s.enemies[1].hp_text, "80 000 / 80 000 HP", "full HP")
+    eq(told(s.enemies[1]), "Химера | 80 000 HP | alive", "named, its full HP")
     -- next to goblins the party did hit, it is still the main enemy, and the goblins keep their HP
     local strike = striker(f)
     strike(GUTS, goblin(1), "N_軽", 3700)
     strike(CASCA, goblin(2), "N_軽", 700)
     s = View.summary(f:snapshot(10), ctx())
     eq(#s.enemies, 2, "the chimera and the goblins")
-    eq(s.enemies[1].label, "Химера", "main"); eq(s.enemies[2].label, "Гоблин ×2", "the goblins")
-    eq(s.enemies[2].hp_text, "3 700 HP each · killed: 1 of 2", "their HP and kill")
+    eq(s.enemies[1].name, "Химера", "main")
+    eq(told(s.enemies[2]), "Гоблин ×2 | 3 700 HP | 1 of 2", "the goblins, their HP and kill")
 end)
 
 test("an empty fight gives empty blocks", function()
@@ -819,21 +825,17 @@ test("summary merges same enemies and counts the rest", function()
     local list, enemies = crowd()
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx())
     eq(#s.enemies, 5, "the main enemy, three kinds, one row for the rest")
-    eq(s.enemies[1].label, "Химера", "the main enemy by name")
-    eq(s.enemies[1].hp_text, "31 200 / 80 000 HP", "alive: current / full")
-    eq(s.enemies[2].label, "Гоблин ×3", "the most numerous kind (ties: the bigger HP) comes first")
-    eq(s.enemies[2].hp_text, "3 700 HP each · killed: 2 of 3", "HP each and killed")
-    eq(s.enemies[3].label, "Волк ×3", "second kind of three")
-    eq(s.enemies[3].hp_text, "3 000 HP each · killed: 3 of 3", "all killed")
-    eq(s.enemies[4].label, "Огр ×2", "then two of a kind, the bigger HP first")
-    eq(s.enemies[4].hp_text, "9 000 HP each", "no kills, no count")
-    eq(s.enemies[5].label, "More enemies: 4 (HP 800 to 1 200)", "the remaining kinds: count, lowest to highest full HP")
-    eq(s.enemies[5].hp_text, "killed: 1 of 4", "killed marked")
+    eq(told(s.enemies[1]), "Химера | 80 000 HP | alive", "the main enemy: its full HP, and that it lived")
+    eq(told(s.enemies[2]), "Гоблин ×3 | 3 700 HP | 2 of 3", "the most numerous kind (ties: the bigger HP) comes first")
+    eq(told(s.enemies[3]), "Волк ×3 | 3 000 HP | 3 of 3", "second kind of three, all killed")
+    eq(told(s.enemies[4]), "Огр ×2 | 9 000 HP | alive", "then two of a kind, the bigger HP first; none killed")
+    eq(told(s.enemies[5]), "4 more | up to 1 200 HP | 1 of 4", "the remaining kinds: the count, the largest full HP")
+    eq(s.enemies[5].times, nil, "how many is said once")
     s = View.summary(snapshot(list, { enemies = enemies }), ctx("ru"))
-    eq(s.enemies[2].label, "Гоблин ×3", "Russian")
-    eq(s.enemies[2].hp_text, "по 3 700 HP · убито: 2 из 3", "Russian group text")
-    eq(s.enemies[5].label, "Ещё врагов: 4 (HP от 800 до 1 200)", "Russian rest label")
-    eq(s.enemies[5].hp_text, "убито: 1 из 4", "Russian killed")
+    eq(told(s.enemies[1]), "Химера | 80 000 HP | жив", "Russian")
+    eq(told(s.enemies[2]), "Гоблин ×3 | 3 700 HP | 2 из 3", "Russian group")
+    eq(told(s.enemies[4]), "Огр ×2 | 9 000 HP | живы", "none killed")
+    eq(told(s.enemies[5]), "Ещё 4 | до 1 200 HP | 1 из 4", "Russian rest")
 end)
 
 test("summary enemy rows say whether they were killed: a group or the rest only when all of them were", function()
@@ -872,12 +874,10 @@ test("summary: at most three group rows, the other kinds go to the rest row", fu
     add_mobs(list, enemies, "ch250001_00", 1, 800, 0)
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx())
     eq(#s.enemies, 5, "main, three groups, rest")
-    eq(s.enemies[2].label, "Огр ×2", "count 2, bigger HP"); eq(s.enemies[3].label, "Волк ×2", "count 2, smaller HP")
-    eq(s.enemies[4].label, "Гоблин", "count 1, biggest HP: one enemy has no count")
-    eq(s.enemies[4].hp_text, "3 700 / 3 700 HP", "one enemy: HP left / full HP")
-    eq(s.enemies[4].plain, true, "numbers alone"); eq(s.enemies[2].plain, nil, "not what is said of a kind")
-    eq(s.enemies[5].label, "More enemies: 2 (HP 800 to 1 200)", "the two kinds that did not make it")
-    eq(s.enemies[5].hp_text, "killed: 0 of 2", "none killed")
+    eq(told(s.enemies[2]), "Огр ×2 | 9 000 HP | alive", "count 2, bigger HP")
+    eq(told(s.enemies[3]), "Волк ×2 | 3 000 HP | alive", "count 2, smaller HP")
+    eq(told(s.enemies[4]), "Гоблин | 3 700 HP | alive", "count 1, biggest HP: one enemy has no count")
+    eq(told(s.enemies[5]), "2 more | up to 1 200 HP | 0 of 2", "the two kinds that did not make it, none killed")
 end)
 
 test("summary: a lone leftover enemy is named", function()
@@ -888,9 +888,8 @@ test("summary: a lone leftover enemy is named", function()
     add_mobs(list, enemies, "ch240001_00", 1, 1200, 1)
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx("ru"))
     eq(#s.enemies, 5, "main and four kinds, no rest row")
-    eq(s.enemies[5].label, "Гарпия", "the leftover harpy is shown by name, not as 'more: 1'")
-    eq(s.enemies[5].hp_text, "0 / 1 200 HP", "and it was killed")
-    eq(s.enemies[2].hp_text, "по 3 700 HP · убито: 3 из 3", "all goblins killed")
+    eq(told(s.enemies[5]), "Гарпия | 1 200 HP | убит", "the leftover harpy is shown by name; when it died is not known")
+    eq(told(s.enemies[2]), "Гоблин ×3 | 3 700 HP | 3 из 3", "all goblins killed")
 end)
 
 test("summary: equal HP in the rest row shows one number", function()
@@ -902,75 +901,85 @@ test("summary: equal HP in the rest row shows one number", function()
     add_mobs(list, enemies, "ch260001_00", 1, 900, 1)
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx("ru"))
     eq(#s.enemies, 5, "main, three groups, rest")
-    eq(s.enemies[5].label, "Ещё врагов: 2 (HP 900)", "one number instead of 'from 900 to 900'")
-    eq(s.enemies[5].hp_text, "убито: 1 из 2", "killed")
+    eq(told(s.enemies[5]), "Ещё 2 | 900 HP | 1 из 2", "the number alone, not «up to» it")
     s = View.summary(snapshot(list, { enemies = enemies }), ctx("en"))
-    eq(s.enemies[5].label, "More enemies: 2 (HP 900)", "English")
+    eq(told(s.enemies[5]), "2 more | 900 HP | 1 of 2", "English")
 end)
 
-test("summary: the main kind merges too, a range when its full HP differs", function()
+test("summary: the main kind merges too, «up to» the largest when their full HP differ", function()
     local list, enemies = {}, {}
     add_mobs(list, enemies, "ch220003_00", 3, 3700, 2, 500)
     add_mobs(list, enemies, "ch221001_00", 1, 900, 0)
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx("ru"))
-    eq(s.enemies[1].label, "Гоблин ×3", "merged label")
-    eq(s.enemies[1].hp_text, "по 3 700 HP · убито: 2 из 3", "HP each and killed count")
-    eq(s.enemies[2].label, "Волк", "a second kind with one enemy is a plain named row")
-    eq(s.enemies[2].hp_text, "900 / 900 HP", "HP")
-    s = View.summary(snapshot(list, { enemies = enemies }), ctx("en"))
-    eq(s.enemies[1].hp_text, "3 700 HP each · killed: 2 of 3", "English text")
+    eq(told(s.enemies[1]), "Гоблин ×3 | 3 700 HP | 2 из 3", "merged, how many were killed")
+    eq(told(s.enemies[2]), "Волк | 900 HP | жив", "a second kind with one enemy is a plain named row")
+    eq(s.enemies[1].hp_short, "3 700", "the HP without its unit")
 
     enemies["ch220003_00_2"].max_hp = 3000
     s = View.summary(snapshot(list, { enemies = enemies }), ctx("en"))
-    eq(s.enemies[1].hp_text, "3 000–3 700 HP each · killed: 2 of 3", "range")
+    eq(told(s.enemies[1]), "Гоблин ×3 | up to 3 700 HP | 2 of 3", "different ones")
+    eq(s.enemies[1].hp_short, "up to 3 700", "still «up to» without the unit")
 
-    -- nothing killed: no count
+    -- a kind whose full HP the fight never learned: nothing in its place
     list, enemies = {}, {}
-    add_mobs(list, enemies, "ch220003_00", 2, 3700, 0)
-    eq(View.summary(snapshot(list, { enemies = enemies }), ctx("en")).enemies[1].hp_text, "3 700 HP each", "no kills")
+    add_mobs(list, enemies, "ch220003_00", 2, 0, 0)
+    local e = View.summary(snapshot(list, { enemies = enemies }), ctx("en")).enemies[1]
+    eq(told(e), "Гоблин ×2 |  | alive", "no HP"); eq(e.hp_short, "", "nor a short one")
 end)
 
-test("summary: a single enemy shows its end HP, a killed one 0 / max", function()
+test("summary: a single enemy: when it was killed, as the journal tells it, or that it lived", function()
     local gob = goblin(1)
     local snap = snapshot({ stats(CHIMERA, { taken = 80000 }) }, {
         enemies = { [CHIMERA.key] = foe(CHIMERA, { hp = 0, killed = true }) },
     })
     local s = View.summary(snap, ctx("ru"))
     eq(#s.enemies, 1, "no row for the rest when there is none")
-    eq(s.enemies[1].label, "Химера", "label without a count")
-    eq(s.enemies[1].hp_text, "0 / 80 000 HP", "killed")
-    snap.enemies[CHIMERA.key] = foe(CHIMERA, { hp = 12.4, killed = true }) -- healed back after the kill
-    eq(View.summary(snap, ctx("ru")).enemies[1].hp_text, "0 / 80 000 HP", "killed stays 0")
+    eq(told(s.enemies[1]), "Химера | 80 000 HP | убит", "a fight kept without the time: the word")
+    snap.enemies[CHIMERA.key] = foe(CHIMERA, { hp = 0, killed = true, killed_at = 228.7 })
+    eq(told(View.summary(snap, ctx("ru")).enemies[1]), "Химера | 80 000 HP | 3:48", "when it was killed")
+    snap.enemies[CHIMERA.key].killed_at = 0 / 0
+    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 HP | killed", "no time")
     snap.enemies[CHIMERA.key] = foe(CHIMERA, { hp = 1200 })
-    eq(View.summary(snap, ctx("en")).enemies[1].hp_text, "1 200 / 80 000 HP", "still alive")
+    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 HP | alive", "still alive")
     snap.enemies = { [gob.key] = foe(gob) }
-    eq(View.summary(snap, ctx("en")).enemies[1].label, "Гоблин", "no count for one")
+    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Гоблин | 3 700 HP | alive", "no count for one")
 end)
 
-test("armor text", function()
+test("the summary's enemies are the journal's rows, the last line its line for the rest", function()
+    local list, enemies = crowd()
+    local snap = snapshot(list, { enemies = enemies })
+    for _, lang in ipairs({ "en", "ru" }) do
+        local c = ctx(lang)
+        local mine, groups, theirs = View.summary(snap, c).enemies, Journal.groups(snap), {}
+        for _, g in ipairs(groups) do
+            local row = Journal.row(g, c)
+            theirs[row.name] = told(row)
+        end
+        for i = 1, 4 do eq(told(mine[i]), theirs[mine[i].name], lang .. " " .. mine[i].name) end
+        -- the harpies and the skeletons are the journal's last ones too
+        eq(told(mine[5]), told(Journal.rest(groups, c)[5]), lang .. ": the rest")
+    end
+end)
+
+test("armor rows: whose armor, the HP it saved, its share, each apart", function()
     local f = Fight.new(0)
     -- the documented goblin hit on the player: 900 -> 106, 88%, about 1032 HP saved
     f:add_hit({ t = 1, attacker = goblin(1), victim = GUTS, skill = { attack = "atk_goblin" },
         final = 137.8936, hp0 = 2245.86, hp1 = 2107.967, before = 900, after = 106.072 })
     local s = View.summary(f:snapshot(10), ctx())
     eq(#s.armor, 1, "the goblin's own blow is not the party's defence step: one row")
-    eq(s.armor[1].label, "Absorbed by party armor", "label")
-    eq(s.armor[1].value, "≈ 1 032 · 88%", "saved and share")
+    eq(s.armor[1].label, "Party armor took off", "label")
+    eq(s.armor[1].value, "≈ 1 032", "saved"); eq(s.armor[1].share, "88%", "share")
 
     -- the party's sword hit on a goblin: enemy defence
     f:add_hit({ t = 2, attacker = CASCA, victim = goblin(2), skill = { attack = "弱攻撃_ヒットスロー小" },
         final = 405.1336, hp0 = 3053.035, hp1 = 2647.901, before = 479.45, after = 339.45, types = { Slash = 339.45 } })
     s = View.summary(f:snapshot(10), ctx("ru"))
     eq(#s.armor, 2, "both rows")
-    eq(s.armor[1].label, i18n.t("enemy_defence_saved"), "enemy defence first")
-    eq(s.armor[1].value, "≈ 167 · 29%", "enemy defence: (before - after) / before")
-    eq(s.armor[2].label, i18n.t("party_armor_saved"), "party armor second")
-    eq(s.armor[2].value, "≈ 1 032 · 88%", "party armor")
-end)
-
-test("armor text is shared: saved HP and the share taken off", function()
-    eq(View.armor_text(1000, 250, 750, ctx().i18n), "≈ 750 · 75%", "saved and (before - after) / before")
-    eq(View.armor_text(900, 106.072, 1031.9, ctx("ru").i18n), "≈ 1 032 · 88%", "the documented goblin hit")
+    eq(s.armor[1].label, "Броня врагов сняла", "enemy defence first, in the journal's words")
+    eq(s.armor[1].value, "≈ 167", "enemy defence"); eq(s.armor[1].share, "29%", "(before - after) / before")
+    eq(s.armor[2].label, "Броня группы сняла", "party armor second")
+    eq(s.armor[2].value, "≈ 1 032", "party armor"); eq(s.armor[2].share, "88%", "its share")
 end)
 
 test("armor sums the party members only", function()
@@ -985,14 +994,14 @@ test("armor sums the party members only", function()
             armor_before = 5000, armor_after = 4000, armor_saved = 888 }),
     })
     local s = View.summary(snap, ctx())
-    eq(s.armor[1].value, "≈ 150 · 50%", "enemy defence of the party's hits: (500 - 250) / 500")
-    eq(s.armor[2].value, "≈ 720 · 75%", "party armor: (2000 - 500) / 2000")
+    eq(s.armor[1].value, "≈ 150", "enemy defence of the party's hits"); eq(s.armor[1].share, "50%", "(500 - 250) / 500")
+    eq(s.armor[2].value, "≈ 720", "party armor"); eq(s.armor[2].share, "75%", "(2000 - 500) / 2000")
     -- no armor numbers from the game at all: no rows rather than a misleading 0%
     eq(#View.summary(snapshot({ stats(GUTS) }), ctx()).armor, 0, "nothing reported")
     -- only one side reported
     local one = snapshot({ stats(GUTS, { armor_before = 100, armor_after = 50, armor_saved = 40 }) })
     local rows = View.summary(one, ctx()).armor
-    eq(#rows, 1, "one row"); eq(rows[1].label, "Absorbed by party armor", "party armor only")
+    eq(#rows, 1, "one row"); eq(rows[1].label, "Party armor took off", "party armor only")
 end)
 
 test("summary has no damage types", function()
@@ -1102,9 +1111,8 @@ test("two hobgoblin variants are two rows", function()
 
     local s = View.summary(snap, ctx("ru"))
     eq(#s.enemies, 2, "two variants, two rows")
-    eq(s.enemies[1].label, "Хобгоблин ×3", "the variant that took more is the main enemy")
-    eq(s.enemies[2].label, "Хобгоблин ×2", "the other variant apart")
-    eq(s.enemies[1].hp_text, i18n.t("enemy_group_hp", i18n.num(4000)), "its own HP line")
+    eq(told(s.enemies[1]), "Хобгоблин ×3 | 4 000 HP | живы", "the variant that took more is the main enemy")
+    eq(s.enemies[2].name .. s.enemies[2].times, "Хобгоблин×2", "the other variant apart")
 
     local rows = View.live(snap, 100, ctx("ru")).taken.rows
     eq(#rows, 2, "taken rows apart too")
@@ -1130,7 +1138,7 @@ test("one CharaID merges", function()
     end)
     local snap = snapshot(list, { enemies = enemies })
     local s = View.summary(snap, ctx("ru"))
-    eq(#s.enemies, 1, "one row"); eq(s.enemies[1].label, "Гоблин ×3", "three goblins of CharaID 7")
+    eq(#s.enemies, 1, "one row"); eq(s.enemies[1].times, "×3", "three goblins of CharaID 7")
     local rows = View.live(snap, 100, ctx("ru")).taken.rows
     eq(#rows, 1, "one taken row"); eq(rows[1].label, "Гоблин ×3 → Guts", "merged"); eq(rows[1].value, "60", "sum")
 
@@ -1139,7 +1147,8 @@ test("one CharaID merges", function()
     a.chara_id, b.chara_id, b.base_id = 7, 7, "ch221001_00"
     snap = snapshot({ stats(a, { taken = 100 }), stats(b, { taken = 100 }) }, { enemies = { [a.key] = foe(a), [b.key] = foe(b) } })
     s = View.summary(snap, ctx("ru"))
-    eq(#s.enemies, 1, "merged by the CharaID, not by the base"); eq(s.enemies[1].label, "Гоблин ×2", "named by the first")
+    eq(#s.enemies, 1, "merged by the CharaID, not by the base"); eq(s.enemies[1].times, "×2", "two")
+    eq(s.enemies[1].name, "Гоблин", "named by the first")
 end)
 
 test("no CharaID falls back to base_id", function()
@@ -1147,7 +1156,7 @@ test("no CharaID falls back to base_id", function()
     local list, enemies = { guts }, {}
     add_foes(list, enemies, guts, 2, goblin)
     local snap = snapshot(list, { enemies = enemies })
-    eq(View.summary(snap, ctx("ru")).enemies[1].label, "Гоблин ×2", "two goblins without a CharaID merge by base_id")
+    eq(View.summary(snap, ctx("ru")).enemies[1].times, "×2", "two goblins without a CharaID merge by base_id")
     eq(View.live(snap, 100, ctx("ru")).taken.rows[1].label, "Гоблин ×2 → Guts", "in the taken rows too")
 
     -- one with a CharaID is another kind than those without, whatever the base
@@ -1158,8 +1167,8 @@ test("no CharaID falls back to base_id", function()
     guts.taken_from[g3.key] = 5
     snap = snapshot(list, { enemies = enemies })
     local s = View.summary(snap, ctx("ru"))
-    eq(#s.enemies, 2, "the CharaID goblin is apart"); eq(s.enemies[1].label, "Гоблин ×2", "the pair")
-    eq(s.enemies[2].label, "Гоблин", "and the lone one")
+    eq(#s.enemies, 2, "the CharaID goblin is apart"); eq(s.enemies[1].times, "×2", "the pair")
+    eq(s.enemies[2].times, nil, "and the lone one")
     eq(#View.live(snap, 100, ctx("ru")).taken.rows, 2, "taken rows apart")
 
     -- an enemy with neither a base nor a CharaID is its own kind, by its key
@@ -1306,16 +1315,19 @@ test("details extras", function()
     eq(d.name, "Guts", "name")
     eq(#d.extra, 4, "full damage, enemy defence, armor, shield")
     eq(d.extra[1].label, "Full damage (with overkill)", "label 1"); eq(d.extra[1].value, "4 694", "full damage")
-    eq(d.extra[2].label, "Cut by enemy defense", "label 2")
-    eq(d.extra[2].value, "≈ 4 694 · 50%", "defence: 4694.4 * 800 / 400 - 4694.4 = 4694, share 50%")
-    eq(d.extra[3].label, "Armor absorbed", "label 3"); eq(d.extra[3].value, "≈ 1 032 · 88%", "armor")
+    eq(d.extra[1].share, nil, "a number without a share")
+    eq(d.extra[2].label, "Enemy defense took off", "label 2")
+    eq(d.extra[2].value, "≈ 4 694", "defence: 4694.4 * 800 / 400 - 4694.4 = 4694"); eq(d.extra[2].share, "50%", "share")
+    eq(d.extra[3].label, "Armor absorbed", "label 3"); eq(d.extra[3].value, "≈ 1 032", "armor")
+    eq(d.extra[3].share, "88%", "its share")
     eq(d.extra[4].label, "Blocked by shield", "label 4"); eq(d.extra[4].value, "120", "shield")
     eq(d.rows[1].total, "28", "the row counts HP removed, the extra the full blow")
 
     -- a character who only took damage has just his armor
     d = View.details(snapshot({ stats(CASCA, { armor_before = 100, armor_after = 50, armor_saved = 40 }) }), CASCA.key, ctx("ru"))
     eq(#d.rows, 0, "no skills"); eq(#d.extra, 1, "armor only")
-    eq(d.extra[1].label, i18n.t("details_armor_saved"), "Russian label"); eq(d.extra[1].value, "≈ 40 · 50%", "value")
+    eq(d.extra[1].label, i18n.t("details_armor_saved"), "Russian label")
+    eq(d.extra[1].value .. " | " .. d.extra[1].share, "≈ 40 | 50%", "value and share")
 end)
 
 test("details of an enemy and of a missing character", function()

@@ -7,7 +7,9 @@
 -- that have them.
 --   View.live:    damage, taken, heal, allies, other
 --   View.summary: enemies, damage, allies, other, heal, armor
--- The summary's title: "Victory" when the fight's biggest enemy was killed (Fight.victory), else "Fight over".
+-- The summary's title: "Victory" when the fight's biggest enemy was killed (Fight.victory), else "Fight over". Each of
+-- its lines has its facts apart, for the window to put in columns: enemies = View.enemies_row of each, armor = { label,
+-- value = "≈ 1 032", share = "88%" }.
 -- The live window's header = { title, time, key, hp_text }: key is the actor key of the enemy it is about (nil without
 -- one), hp_text that enemy's View.header_hp. That is the biggest enemy alive, or the biggest once none is. View.live
 -- takes as `shown` the key the header had before: of several as big the header stays with that one, as it would jump
@@ -19,8 +21,13 @@
 --   View.actor_name(actor, ctx) -> string
 --   View.own_name(key, i18n) -> string | nil   the name of a member's own source ("self:blood_pact", "self:self",
 --     "self:lifesteal", "self:regen": Fight's taken_from and heal source keys), nil for any other key
---   View.armor_text(before, after, saved, i18n) -> "≈ 1 032 · 88%"   HP saved and the share a defence step took off
---     (before > 0)
+--   View.enemies_row(some, ctx) -> { name, times = "×23"|nil, hp, hp_short, status, killed }   a line about some of the
+--     fight's enemies: some = { n = how many, killed = how many of them, lo, hi = their smallest and largest full HP (0
+--     unknown), first = an enemy entry when they are of one kind, nil for enemies of any }
+--       name: the kind's, or "Ещё 4";  hp: "8 000 HP", "до 22 400 HP" of different ones, "" unknown;  hp_short: the
+--       same without the unit;  status: when it was killed ("3:48", without a time the word), "жив"; of several "20 из
+--       23", "живы" while none of a kind is killed;  killed: whether all of them were
+--   View.times(n, i18n) -> "×23" | nil   nil for one
 --   View.shades(snap) -> table<tostring(actor key), integer>   which member of its vocation each party member is
 --   View.last_hit(snap.enemies entry) -> number   when the party's side last hit it, 0 for never (or not kept);
 --     enemies of the same full HP go by it, the latest first
@@ -290,7 +297,7 @@ local function enemy_entries(snap)
         local s = snap.actors[key]
         list[#list + 1] = {
             key = key, actor = e.actor, max_hp = e.max_hp or 0, hp = e.hp or e.max_hp or 0,
-            killed = e.killed, taken = s and s.taken or 0, last_hit = last_hit(e),
+            killed = e.killed, killed_at = e.killed_at, taken = s and s.taken or 0, last_hit = last_hit(e),
         }
     end
     table.sort(list, function(a, b)
@@ -333,39 +340,45 @@ local function header_model(snap, duration, ctx, shown)
     return header
 end
 
-local function killed_in(list)
-    local n = 0
-    for _, e in ipairs(list) do
-        if e.killed then n = n + 1 end
-    end
-    return n
+function View.times(n, i18n)
+    return n > 1 and "×" .. i18n.num(n) or nil
 end
 
-local function hp_bounds(list)
-    local lo, hi = list[1].max_hp, list[1].max_hp
-    for _, e in ipairs(list) do
-        lo, hi = math.min(lo, e.max_hp), math.max(hi, e.max_hp)
-    end
-    return lo, hi
+local function finite(x)
+    return type(x) == "number" and x == x and x ~= math.huge and x ~= -math.huge
 end
 
--- Row of one kind of enemy: a single enemy shows "HP left / full HP" (0 once killed), several
--- "<name> ×n" with "<hp> HP each" and, when some died, how many. `killed` when every one of them died; `plain` when
--- hp_text is numbers alone, a single enemy's (a window short of room does not cut those).
-local function group_row(group, ctx)
-    local i18n = ctx.i18n
-    local name = actor_name(group[1].actor, ctx)
-    if #group == 1 then
-        local e = group[1]
-        return { label = name, hp_text = i18n.num(e.killed and 0 or e.hp) .. " / " .. i18n.num(e.max_hp) .. " HP",
-            killed = e.killed == true, plain = true }
+-- What became of the enemies of a line.
+local function status_of(some, i18n)
+    local e = some.first
+    if e == nil then return i18n.t("jof", some.killed, some.n) end
+    if some.n > 1 then
+        return some.killed > 0 and i18n.t("jof", some.killed, some.n) or i18n.t("jalive_all")
     end
-    local lo, hi = hp_bounds(group)
-    local each = lo == hi and i18n.num(hi) or (i18n.num(lo) .. "–" .. i18n.num(hi))
-    local killed = killed_in(group)
-    local text = i18n.t("enemy_group_hp", each)
-    if killed > 0 then text = text .. " · " .. i18n.t("killed_count", killed, #group) end
-    return { label = name .. " ×" .. #group, hp_text = text, killed = killed == #group }
+    if some.killed == 0 then return i18n.t("jalive") end
+    return finite(e.killed_at) and i18n.time(e.killed_at) or i18n.t("killed")
+end
+
+function View.enemies_row(some, ctx)
+    local i18n, short = ctx.i18n, ""
+    if some.hi > 0 then short = i18n.num(some.hi) end
+    if some.lo < some.hi then short = i18n.t("jupto", short) end
+    return {
+        name = some.first and actor_name(some.first.actor, ctx) or i18n.t("jmore", some.n),
+        times = some.first and View.times(some.n, i18n) or nil,
+        hp = short ~= "" and short .. " HP" or "", hp_short = short,
+        status = status_of(some, i18n), killed = some.killed == some.n,
+    }
+end
+
+-- The line of a list of enemy entries: of one kind, or (`any`) of what is left over.
+local function row_of(list, ctx, any)
+    local some = { n = #list, killed = 0, lo = math.huge, hi = 0, first = not any and list[1] or nil }
+    for _, e in ipairs(list) do
+        some.lo, some.hi = math.min(some.lo, e.max_hp), math.max(some.hi, e.max_hp)
+        if e.killed then some.killed = some.killed + 1 end
+    end
+    return View.enemies_row(some, ctx)
 end
 
 -- Enemies split into kinds (Fight.kind_key: the CharaID, else the base_id): { id, list, max_hp } each, in no
@@ -404,33 +417,23 @@ local function enemy_rows(snap, ctx)
         if a.max_hp ~= b.max_hp then return a.max_hp > b.max_hp end
         return a.id < b.id
     end)
-    local rows = { group_row(main.list, ctx) }
+    local rows = { row_of(main.list, ctx) }
     local rest = {}
     for i, kind in ipairs(others) do
         if i <= MAX_GROUP_ROWS then
-            rows[#rows + 1] = group_row(kind.list, ctx)
+            rows[#rows + 1] = row_of(kind.list, ctx)
         else
             for _, e in ipairs(kind.list) do rest[#rest + 1] = e end
         end
     end
-    if #rest == 1 then
-        rows[#rows + 1] = group_row(rest, ctx)
-    elseif #rest > 1 then
-        local i18n = ctx.i18n
-        local lo, hi = hp_bounds(rest)
-        local label = lo == hi and i18n.t("more_enemies_same_hp", #rest, i18n.num(lo))
-            or i18n.t("more_enemies", #rest, i18n.num(lo), i18n.num(hi))
-        local killed = killed_in(rest)
-        rows[#rows + 1] = { label = label, hp_text = i18n.t("killed_count", killed, #rest), killed = killed == #rest }
-    end
+    if #rest > 0 then rows[#rows + 1] = row_of(rest, ctx, #rest > 1) end
     return rows
 end
 
--- "≈ 1 032 · 88%": HP saved (recomputed, hence the ≈) and the share the defence took off.
-local function armor_text(before, after, saved, i18n)
-    return "≈ " .. i18n.num(saved) .. " · " .. i18n.pct((before - after) / before)
+-- The line of a defence step: the HP it saved (recomputed, hence the ≈) and the share it took off (before > 0).
+local function armor_row(label, before, after, saved, i18n)
+    return { label = label, value = "≈ " .. i18n.num(saved), share = i18n.pct((before - after) / before) }
 end
-View.armor_text = armor_text
 
 -- One row per side that the game reported numbers for; none when it reported nothing.
 local function armor_rows(snap, ctx)
@@ -447,10 +450,10 @@ local function armor_rows(snap, ctx)
     end
     local rows = {}
     if def_before > 0 then
-        rows[#rows + 1] = { label = i18n.t("enemy_defence_saved"), value = armor_text(def_before, def_after, def_saved, i18n) }
+        rows[#rows + 1] = armor_row(i18n.t("jtop_defence"), def_before, def_after, def_saved, i18n)
     end
     if arm_before > 0 then
-        rows[#rows + 1] = { label = i18n.t("party_armor_saved"), value = armor_text(arm_before, arm_after, arm_saved, i18n) }
+        rows[#rows + 1] = armor_row(i18n.t("jtop_armor"), arm_before, arm_after, arm_saved, i18n)
     end
     return rows
 end
@@ -542,16 +545,11 @@ local function extra_rows(s, ctx)
         rows[#rows + 1] = { label = i18n.t("details_full_damage"), value = i18n.num(s.dealt_full) }
     end
     if s.enemy_def_before > 0 then
-        rows[#rows + 1] = {
-            label = i18n.t("enemy_defence_saved"),
-            value = armor_text(s.enemy_def_before, s.enemy_def_after, s.enemy_def_saved, i18n),
-        }
+        rows[#rows + 1] = armor_row(i18n.t("jtop_defence"), s.enemy_def_before, s.enemy_def_after, s.enemy_def_saved,
+            i18n)
     end
     if s.armor_before > 0 then
-        rows[#rows + 1] = {
-            label = i18n.t("details_armor_saved"),
-            value = armor_text(s.armor_before, s.armor_after, s.armor_saved, i18n),
-        }
+        rows[#rows + 1] = armor_row(i18n.t("details_armor_saved"), s.armor_before, s.armor_after, s.armor_saved, i18n)
     end
     if s.guard > 0 then
         rows[#rows + 1] = { label = i18n.t("details_guard"), value = i18n.num(s.guard) }

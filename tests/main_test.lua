@@ -4290,6 +4290,14 @@ local function tally(calls, names)
     return table.concat(list, ", ")
 end
 
+-- The HP the last fight kept of its enemy with the full HP `full`: "1 500 / 3 700".
+local function kept_hp(M, full)
+    for _, e in pairs(M.state.history:get(1).enemies) do
+        if e.max_hp == full then return mod("view").header_hp(e, mod("i18n")) end
+    end
+    return nil
+end
+
 test("the meter's enemy line shows the HP the boss bar's numbers show, in the same frame, from their one read",
         function()
     -- seen in game: the meter's line said 151 551 while the boss bar and its numbers said 149 232
@@ -4333,10 +4341,10 @@ test("the meter's enemy line shows the HP the boss bar's numbers show, in the sa
     -- of the boss's own objects, only the numbers' read: its HP and full HP, the bar's boss through its hit controller
     eq(tally(taking, { [drake] = "drake", [drake.hc] = "hc", [drake.go] = "go" }),
         "drake get_Hp 1, drake get_OriginalMaxHp 1, hc get_CachedCharacter 1", "the boss's objects")
-    -- the fight keeps it: the summary's enemy row
+    -- the fight keeps it, for the journal
     end_battle()
-    local row = M.state.summary_model.enemies[1]
-    eq(row.label, "Drake", "the drake's row"); eq(row.hp_text, "147 000 / 200 000 HP", "its HP as the bar showed it")
+    eq(M.state.summary_model.enemies[1].name, "Drake", "the drake's row")
+    eq(kept_hp(M, 200000), "147 000 / 200 000", "its HP as the bar showed it")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -4575,8 +4583,7 @@ test("the meter's enemy line and the numbers over heads: the enemy the line is a
     frame(0.2)
     eq(calls_on_char(W.goblin), before, "nothing read of the goblin")
     end_battle()
-    local rows = M.state.summary_model.enemies
-    eq(rows[2].hp_text, "1 500 / 3 700 HP", "the goblin's HP as its numbers last showed it")
+    eq(kept_hp(M, 3700), "1 500 / 3 700", "the goblin's HP as its numbers last showed it")
     eq(M.info().errors, 0, "no error caught")
 end)
 

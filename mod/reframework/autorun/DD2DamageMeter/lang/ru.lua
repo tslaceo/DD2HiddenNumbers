@@ -14,20 +14,14 @@ return {
     own_lifesteal = "Вампиризм",
     own_regen = "Восстановление",
 
-    -- summary
+    -- summary (with the journal's texts, see lang/en.lua)
     fight_over = "Бой окончен",
     victory = "Победа",
     enemies = "Враги",
-    more_enemies = "Ещё врагов: %d (HP от %s до %s)",
-    more_enemies_same_hp = "Ещё врагов: %d (HP %s)",
-    enemy_group_hp = "по %s HP",
-    killed_count = "убито: %d из %d",
     killed = "убит",
     dealt = "Нанесено",
     healed = "Вылечено",
     armor = "Броня",
-    enemy_defence_saved = "Срезано защитой врагов",
-    party_armor_saved = "Поглотила броня группы",
     history = "История",
     unnamed_enemy = "Безымянный враг",
 
@@ -370,7 +364,7 @@ return {
     jkilled_at = "убит на %s",
     jkilled_by = "добил %s",
     jkilled_at_by = "убит на %s, добил %s",
-    jhp_upto = "до %s HP",
+    jupto = "до %s",
     jimmune = "Не действует",
     jother_enemies = "Другие враги",
     jattacks = "Сам нанёс",

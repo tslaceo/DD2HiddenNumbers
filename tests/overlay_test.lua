@@ -5,7 +5,9 @@ local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
+local View = require("DD2DamageMeter/view")
 local Overlay = require("DD2DamageMeter/ui/overlay")
+local Bounds = require("window_bounds")
 
 local C = Overlay.COLORS
 local STYLES = { "frameless", "panel" }
@@ -58,8 +60,8 @@ local function summary_model()
     return {
         title = "Victory", time = "5:18",
         enemies = {
-            { label = "Chimera", hp_text = "0 / 80 000 HP", killed = true },
-            { label = "Goblin ×3", hp_text = "3 700 HP each", killed = false },
+            { name = "Chimera", hp = "80 000 HP", hp_short = "80 000", status = "3:48", killed = true },
+            { name = "Goblin", times = "×3", hp = "3 700 HP", hp_short = "3 700", status = "2 of 3", killed = false },
         },
         damage = {
             title = "Dealt", total = "103 428",
@@ -77,7 +79,7 @@ local function summary_model()
             title = "Healed", total = "8 243",
             rows = { { key = "ch111002_00", name = "Yves", kind = "pawn", order = 3, job = MAGE, shade = 2, value = "7 012", fill = 1, share = "85%" } },
         },
-        armor = { { label = "Enemy defence absorbed", value = "≈ 68 640 · 88%" } },
+        armor = { { label = "Enemy defense took off", value = "≈ 68 640", share = "88%" } },
     }
 end
 
@@ -105,8 +107,8 @@ local function draw(state, settings)
     return Overlay.draw(state, settings)
 end
 
--- The text that heads a block: on the panel the title with its total ("Dealt · 103 428"); without a background the
--- title alone (the total is a text of its own at the right of the block's band).
+-- The text that heads a block of the live window: on the panel the title with its total ("Healing · 8 243 · 26/s");
+-- without a background, and in the summary, the title alone (the total is a text of its own at the right).
 local function heading(style, title, total)
     if style == "panel" then return total and (title .. " · " .. total) or title end
     return title
@@ -513,7 +515,7 @@ test("history buttons return -1/1", function()
         local state = { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }
 
         eq(draw(state, s).history, 0, style .. ": no click, no paging")
-        eq(has_text("2/3"), true, "position in the history")
+        eq(has_text("Fight 2 of 3"), true, "which fight it is, in the journal's words")
 
         ui.press("history_prev")
         eq(draw(state, s).history, -1, "‹")
@@ -536,7 +538,7 @@ test("history buttons return -1/1", function()
         draw(state, s)
         eq(ui.find("invisible_button", "history_prev"), nil, "no ‹ with one fight")
         eq(ui.find("invisible_button", "history_next"), nil, "no › with one fight")
-        eq(has_text("1/1"), false, "no counter with one fight")
+        eq(has_text("Fight 1 of 1"), false, "no counter with one fight")
 
         -- the live window has no history at all
         draw({ mode = "live", live = live_model(), history_index = 2, history_count = 3 }, s)
@@ -547,7 +549,7 @@ test("history buttons return -1/1", function()
         state.history_index, state.history_count = 2, 3
         ui.press("history_prev")
         eq(draw(state, s).history, 0, "no paging without the menu")
-        eq(has_text("2/3"), true, "the counter stays")
+        eq(has_text("Fight 2 of 3"), true, "the counter stays")
         eq(#ui.calls_of("invisible_button"), 0, "no buttons")
     end
 end)
@@ -637,7 +639,7 @@ test("details replace the bars", function()
         draw({ mode = "summary", summary = summary_model(), details = m, history_index = 1, history_count = 1 }, s)
         eq(has_text(i18n.t("details_perfect")), false, "perfect column left out")
         eq(has_text("Wild Fury"), true, "details also open from the summary")
-        eq(has_text(heading(style, "Dealt", "103 428")), false, "the summary blocks are gone")
+        eq(has_text("Dealt"), false, "the summary blocks are gone")
 
         -- details of an older model (no kind, no job): a bronze line, no error
         local old = details_model()
@@ -693,16 +695,14 @@ test("summary draws the summary blocks", function()
         draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
         eq(ui.balanced(), true, style .. ": balanced")
         local list = texts()
-        local dealt, healed = heading(style, "Dealt", "103 428"), heading(style, "Healed", "8 243")
-        for _, t in ipairs({ "Victory", "5:18", "Chimera", "0 / 80 000 HP", "Goblin ×3", "3 700 HP each",
-            dealt, "Guts", "44 463 · 43%", "Allies", "Guard", "908", healed, "7 012 · 85%",
-            "Enemy defence absorbed", "≈ 68 640 · 88%" }) do
+        local dealt, healed = "Dealt", "Healed"
+        for _, t in ipairs({ "Victory", "5:18", "Chimera", "80 000 HP", "3:48", "Goblin ×3", "3 700 HP", "2 of 3",
+            dealt, "Guts", "44 463", "43%", "Allies", "Guard", "908", healed, "7 012", "85%",
+            "Enemy defense took off", "≈ 68 640", "88%" }) do
             eq(index_of(list, t) ~= nil, true, "summary shows " .. t)
         end
-        if style == "frameless" then
-            eq(index_of(list, "103 428"), index_of(list, dealt) + 1, "the total after its title")
-            eq(index_of(list, "8 243"), index_of(list, healed) + 1, "the healing total after its title")
-        end
+        eq(index_of(list, "103 428"), index_of(list, dealt) + 1, "the total after its title")
+        eq(index_of(list, "8 243"), index_of(list, healed) + 1, "the healing total after its title")
         -- section names come from i18n
         for _, key in ipairs({ "enemies", "armor" }) do
             eq(has_text(i18n.t(key)), true, "section " .. key)
@@ -718,7 +718,7 @@ test("summary draws the summary blocks", function()
         -- no bars for enemies and armor
         eq(#bar_of("Guts"), 2, "damage rows are bars")
         eq(#bar_of("Goblin ×3"), 0, "enemy rows are plain text")
-        eq(#bar_of("Enemy defence absorbed"), 0, "armor rows are plain text")
+        eq(#bar_of("Enemy defense took off"), 0, "armor rows are plain text")
 
         -- empty blocks are not drawn
         local m = summary_model()
@@ -947,7 +947,7 @@ test("switched-off summary blocks are not drawn", function()
     for _, style in ipairs(STYLES) do
         local s = fresh(style)
         local state = { mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }
-        local dealt, healed = heading(style, "Dealt", "103 428"), heading(style, "Healed", "8 243")
+        local dealt, healed = "Dealt", "Healed"
 
         s:set("summary_enemies", false)
         draw(state, s)
@@ -971,7 +971,8 @@ test("switched-off summary blocks are not drawn", function()
         s:set("summary_heal", true)
         s:set("summary_armor", false)
         draw(state, s)
-        eq(has_text(i18n.t("armor")), false, "no armor title"); eq(has_text("Enemy defence absorbed"), false, "no armor row")
+        eq(has_text(i18n.t("armor")), false, "no armor title")
+        eq(has_text("Enemy defense took off"), false, "no armor row")
         eq(has_text(healed), true, "healing stays")
 
         -- everything off: the header alone
@@ -1017,7 +1018,7 @@ test("no damage types in the summary", function()
         eq(err, nil, style .. ": no error")
         eq(has_text("Damage types"), false, "no «Damage types» title")
         eq(has_text("Slash") or has_text("Magic") or has_text("78%"), false, "no type rows")
-        eq(has_text(heading(style, "Healed", "8 243")), true, "the rest of the summary is there")
+        eq(has_text("Healed"), true, "the rest of the summary is there")
         i18n.set("ru")
         draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
         eq(has_text("Типы урона"), false, "nor in Russian")
@@ -1269,7 +1270,7 @@ test("frameless: each block starts on a dark fading band with a coloured mark, i
             { title = "Damage to party", total = "6 844", block = B.enemies },
             { title = "Healing", total = "8 243 · 26/s", block = B.heal },
         } or {
-            { title = i18n.t("enemies"), block = B.enemies, first = true },
+            { title = "Enemies", block = B.enemies, first = true },
             { title = "Dealt", total = "103 428", block = B.damage },
             { title = "Allies", block = B.other },
             { title = "Healed", total = "8 243", block = B.heal },
@@ -1297,7 +1298,9 @@ test("frameless: each block starts on a dark fading band with a coloured mark, i
             -- the total: on the band, flush right, light, outlined
             if case.total then
                 local n = text_call(case.total)
-                near(n.x + text_w(case.total), X0 + W, 1e-9, "the total flush right"); eq(n.y, t.y, "on the band")
+                -- in the summary over the rows' totals: past the column of their percents
+                local right = view == "live" and X0 + W or X0 + W - text_w("43%") - 12
+                near(n.x + text_w(case.total), right, 1e-9, "the total at the right"); eq(n.y, t.y, "on the band")
                 eq(n.col, C.text, "light"); eq(copies_of(case.total)[1].col >> 24, 249, "outlined")
             end
             -- drawn first: the band is under its texts
@@ -1383,12 +1386,14 @@ test("frameless: rows 8 px in, numbers flush right, the damage to the party in l
     eq(text_call("Guts").col, C.text, "a party name stays light")
     -- the summary's armor too
     draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
-    eq(text_call("Enemy defence absorbed").x, X0 + 8, "armor 8 px in")
-    near(text_call("≈ 68 640 · 88%").x + text_w("≈ 68 640 · 88%"), X0 + W, 1e-9, "its value flush right")
-    eq(row_item(text_call("Enemy defence absorbed")).h, 20, "armor rows 20 px")
+    eq(text_call("Enemy defense took off").x, X0 + 8, "armor 8 px in")
+    near(text_call("88%").x + text_w("88%"), X0 + W, 1e-9, "its share flush right")
+    eq(text_call("Enemy defense took off").col, C.dim, "the label dimmer")
+    eq(text_call("≈ 68 640").col, C.text, "than the number")
+    eq(row_item(text_call("Enemy defense took off")).h, 20, "armor rows 20 px")
 end)
 
-test("frameless: summary enemies have a purple diamond, hollow with a dim name once killed", function()
+test("frameless: summary enemies have a purple diamond, hollow once killed, and a light purple name", function()
     local s = fresh()
     draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
     local function quads_at(t)
@@ -1412,14 +1417,14 @@ test("frameless: summary enemies have a purple diamond, hollow with a dim name o
     near(p[3].y, cy + 3.5, 1e-9, "bottom"); near(p[4].x, cx - 3.5, 1e-9, "left: 7 px across")
     near(q[1].points[2].x, cx + 4.5, 1e-9, "the dark one 1 px larger")
     eq(goblin.x, X0 + 20, "the name 20 px in"); eq(goblin.col, C.enemy_label, "light purple")
-    eq(text_call("3 700 HP each").col, C.dim, "the HP dim")
-    near(text_call("3 700 HP each").x + text_w("3 700 HP each"), X0 + W, 1e-9, "flush right")
+    eq(text_call("3 700 HP").col, C.dim, "the HP dim"); eq(text_call("2 of 3").col, C.text, "what became of them light")
+    near(text_call("2 of 3").x + text_w("2 of 3"), X0 + W, 1e-9, "flush right")
     eq(it.h, 20, "a 20 px row"); eq(#bar_of("Goblin ×3"), 0, "no bar")
-    -- killed: only the outline (a dark one under the purple one), the name dim
+    -- killed: only the outline (a dark one under the purple one)
     local chimera = text_call("Chimera")
     q = quads_at(chimera)
     eq(#q, 2, "two calls"); eq(q[1].fn, "add_quad", "outline"); eq(q[2].fn, "add_quad", "outline")
-    eq(q[2].col, C.enemy, "purple"); eq(chimera.col, C.dim, "the name dim")
+    eq(q[2].col, C.enemy, "purple"); eq(chimera.col, C.enemy_label, "the name as light")
     -- a REFramework without the quad calls: small squares instead, no error
     local filled, outline = ui.draw_list.add_quad_filled, ui.draw_list.add_quad
     ui.draw_list.add_quad_filled, ui.draw_list.add_quad = nil, nil
@@ -2677,12 +2682,17 @@ test("native: the summary: diamonds without an edge, hollow once killed; the arm
         eq(#full, 1, "the living one's"); eq(#hollow, 1, "the killed one's")
         eq(full[1].color, C.enemy_label, "purple")
         local killed, alive = rec.find_text("Chimera"), rec.find_text("Goblin ×3")
-        eq(killed.color, DIMMER, "killed: dimmer"); eq(alive.color, C.enemy_label, "alive: light purple")
+        eq(killed.color, C.enemy_label, "light purple"); eq(alive.color, C.enemy_label, "killed or not")
+        eq(rec.find_text("80 000 HP").color, DIMMER, "the HP dimmer")
+        eq(rec.find_text("3:48").color, VALUE, "its end light")
         eq(hollow[1].points[2].x < killed.x, true, "before the name")
         near(hollow[1].points[2].y, middle_of(killed), 1, "level with it")
-        eq(rec.find_text("2/3").color, DIMMER, "the place in the history")
+        eq(rec.find_text("5:18").color, VALUE, "the time light")
+        eq(rec.find_text("Fight 2 of 3").color, DIMMER, "which fight it is, quieter")
         eq(rec.find_text("Allies").color, 0xFFB6D6EC, "the grey blocks' titles in the labels' beige")
-        eq(rec.find_text("≈ 68 640 · 88%").color, VALUE, "the armor's number")
+        eq(rec.find_text("≈ 68 640").color, VALUE, "the armor's number")
+        eq(rec.find_text("88%").color, VALUE, "and share")
+        eq(rec.find_text("Enemy defense took off").color, DIMMER, "its label dimmer")
         for _, t in ipairs(rec.texts()) do
             local n = 0
             for _, other in ipairs(rec.texts()) do if other == t then n = n + 1 end end
@@ -2809,6 +2819,200 @@ test("native: a row has the room that the bar takes by the skin's numbers", func
         s.values.bar_size, s.values.scale = 0.5, 0.6
         draw_native(rec, LIVE, s)
         near(rec.calls_of("gauge")[1].h, G.MIN_U * G.HEIGHT, 1e-9, "the thinnest is the skin's thinnest")
+    end)
+end)
+
+-- The summary's lines, in both looks ------------------------------------------------------------------
+
+-- The longest of the game's own names of enemies.
+local LONGEST = {
+    en = { "Sovran Skeleton", "Norgan Giant", "Will-o'-Wisp", "Stout Undead" },
+    ru = { "Норганский великан", "Кровавый минотавр", "Блуждающий огонь", "Ядовитая гарпия" },
+}
+
+-- A line of the summary as view.lua makes it: `n` enemies named `name` (nil: of any kind), `killed` of them, of `lo` to
+-- `hi` full HP; at: when a lone one was killed.
+local function foes(name, n, killed, lo, hi, at)
+    local names = { enemy = function(_, base) return base end }
+    return View.enemies_row({ n = n, killed = killed, lo = lo, hi = hi,
+        first = name and { actor = { kind = "enemy", base_id = name }, killed_at = at } or nil },
+        { names = names, i18n = i18n })
+end
+
+-- A summary with the longest of everything a fight has.
+local function full_summary(lang)
+    local t, m, who = i18n.t, summary_model(), LONGEST[lang]
+    m.title, m.time = t("fight_over"), "125:48"
+    m.enemies = { foes(who[1], 1, 1, 240000, 240000, 6508), foes(who[2], 2, 1, 130000, 240000),
+        foes(who[3], 23, 20, 8000, 8000), foes(who[4], 12, 0, 15000, 22400), foes(nil, 16, 15, 11000, 56000) }
+    m.damage.title, m.heal.title, m.allies.title = t("dealt"), t("healed"), t("allies")
+    m.damage.total, m.damage.rows[1].value = "1 706 259", "1 256 073"
+    m.allies.rows[2] = other_row("1 000", 0.1)
+    m.armor = { { label = t("jtop_defence"), value = "≈ 1 580 037", share = "42%" },
+        { label = t("jtop_armor"), value = "≈ 189 266", share = "95%" } }
+    return m
+end
+
+-- fn(show, lang, k) in both looks and styles, both languages and at three sizes; k: what the sizes are drawn times.
+-- show(state[, menu]) draws a frame (menu: REFramework's menu is open) with letters about as wide as they are and
+-- returns its texts, { text, x0, x1, row, color } (row: the line of the window it is in); `at(texts, s)` finds one.
+local function in_both_looks(fn)
+    local measure = ui.imgui.calc_text_size
+    local function run(look, style, lang, k)
+        local s, rec = fresh(style), nil
+        i18n.set(lang)
+        s:set("scale", k)
+        if look == "native" then
+            rec = require("stubs/native").install()
+            rec.width = Bounds.width
+        else
+            ui.imgui.calc_text_size = function(t)
+                local px = ui.fonts[#ui.fonts] or 16
+                return { x = Bounds.width(t, px) / 1.2, y = px }
+            end
+        end
+        local function row_at(y)
+            local widest
+            for _, it in ipairs(ui.items) do -- the header's buttons are items too
+                if it.y <= y and y < it.y + it.h and (not widest or it.w > widest.w) then widest = it end
+            end
+            return widest or error("no line at " .. y, 0)
+        end
+        local function show(state, menu)
+            ui.drawing_ui = menu == true
+            if rec then rec.clear() end
+            local _, err = draw(state, s)
+            if err then error(err, 0) end
+            local list = {}
+            for _, c in ipairs(rec and rec.calls or ui.calls) do
+                if c.text and c.px and not is_copy(c) then
+                    local w = Bounds.width(c.text, c.px) / (rec and 1 or 1.2)
+                    if c.fn == "number" then w = Gfx.number_width(c.text, c.px) end
+                    list[#list + 1] = { text = c.text, x0 = c.x, x1 = c.x + w, color = c.color or c.col,
+                        row = row_at(c.y + 0.485 * c.px) }
+                end
+            end
+            return list
+        end
+        local ok, err = pcall(fn, show, lang, k)
+        if rec then rec.remove() end
+        ui.imgui.calc_text_size = measure
+        if not ok then error(string.format("%s %s %s x%s: %s", look, style, lang, k, err), 0) end
+    end
+    for _, look in ipairs({ "native", "imgui" }) do
+        for _, style in ipairs(STYLES) do
+            for _, lang in ipairs({ "en", "ru" }) do
+                for _, k in ipairs({ 0.5, 1, 2 }) do run(look, style, lang, k) end
+            end
+        end
+    end
+    fresh()
+end
+
+local function at(list, text, or_text)
+    for _, t in ipairs(list) do if t.text == text or t.text == or_text then return t end end
+    error("not drawn: " .. text, 2)
+end
+
+test("the summary at the usual width: nothing cut, nothing over another, no dots", function()
+    in_both_looks(function(show, lang)
+        for _, menu in ipairs({ false, true }) do
+            local m = full_summary(lang)
+            local list = show({ mode = "summary", summary = m, history_index = 28, history_count = 32 }, menu)
+            for i, a in ipairs(list) do
+                eq(a.text:find("…", 1, true) or a.text:find("%.%.$"), nil, "whole: " .. a.text)
+                eq(a.text:find("·", 1, true), nil, "each fact apart: " .. a.text)
+                eq(a.x0 >= a.row.x - 0.01 and a.x1 <= a.row.x + a.row.w + 0.01, true, "in the window: " .. a.text)
+                for j = i + 1, #list do
+                    local b = list[j]
+                    eq(a.row ~= b.row or a.x1 <= b.x0 + 0.01 or b.x1 <= a.x0 + 0.01, true, a.text .. " / " .. b.text)
+                end
+            end
+            -- what the lines say, whole
+            for _, e in ipairs(m.enemies) do
+                at(list, e.times and e.name .. " " .. e.times or e.name)
+                at(list, e.hp, e.hp_short); at(list, e.status)
+            end
+            at(list, i18n.t("jfight_of", 28, 32)); at(list, "125:48")
+        end
+    end)
+end)
+
+test("the summary's lines stand in columns: the HP, what became of them, the numbers of the armor", function()
+    in_both_looks(function(show, lang, k)
+        local m = full_summary(lang)
+        local list = show({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
+        local function hp_of(e) return at(list, e.hp, e.hp_short).x1 end
+        local hp, status = hp_of(m.enemies[1]), at(list, m.enemies[1].status).x1
+        for _, e in ipairs(m.enemies) do
+            near(hp_of(e), hp, 1e-6, "the HP: " .. e.hp)
+            near(at(list, e.status).x1, status, 1e-6, "at the right: " .. e.status)
+            eq(at(list, e.status).x0 - hp >= 12 * k - 1e-6, true, "apart: " .. e.status)
+        end
+        near(at(list, m.armor[1].value).x1, at(list, m.armor[2].value).x1, 1e-6, "the armor's numbers")
+        near(at(list, "42%").x1, at(list, "95%").x1, 1e-6, "their shares")
+        near(at(list, "95%").x1, status, 1e-6, "which end where the enemies' lines do")
+        -- the party's totals, the block's own over them, the allies' under them
+        local totals = at(list, "1 256 073").x1
+        for _, t in ipairs({ "1 706 259", "908", "1 000" }) do near(at(list, t).x1, totals, 1e-6, "a total: " .. t) end
+    end)
+end)
+
+test("the summary's title: the time right after it, which fight it is at the right", function()
+    in_both_looks(function(show, lang, k)
+        local m = summary_model()
+        m.title, m.time = i18n.t("victory"), "6:40"
+        local list = show({ mode = "summary", summary = m, history_index = 1, history_count = 28 })
+        local title, time = at(list, lang == "ru" and "Победа" or "Victory"), at(list, "6:40")
+        local which = at(list, lang == "ru" and "Бой 1 из 28" or "Fight 1 of 28")
+        eq(time.x0 > title.x1 and time.x0 - title.x1 < 14 * k, true, "after the title")
+        eq(which.x0 > time.x1, true, "then the fight"); eq(which.row, title.row, "in the same line")
+        eq(which.x1 >= which.row.x + which.row.w - 12 * k, true, "at the right")
+        eq(brightness(which.color) < brightness(time.color), true, "quieter than the time")
+    end)
+end)
+
+test("no room for a name: the HP of every line lose their unit, then the name is cut, its count stays", function()
+    in_both_looks(function(show, lang)
+        local function lines(name)
+            local m = summary_model()
+            m.enemies = { foes(name, 23, 20, 15000, 224000), foes(LONGEST[lang][4], 1, 1, 80000, 80000, 228) }
+            return show({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
+        end
+        local upto = i18n.t("jupto", "224 000")
+        -- letter by letter: whole with the unit, whole without it, cut
+        local seen, last = {}, 0
+        for n = 8, 40 do
+            local name = ("Harpy of the Ancient Battlegrounds of Bakbattahl"):sub(1, n)
+            local list = lines(name)
+            local unit = pcall(at, list, upto .. " HP")
+            local whole = pcall(at, list, name .. " ×23")
+            local stage = unit and 1 or whole and 2 or 3
+            eq(stage >= last, true, "in this order: " .. name)
+            if unit then eq(whole, true, "a cut name beside a HP with its unit: " .. name) else at(list, upto) end
+            at(list, unit and "80 000 HP" or "80 000") -- the other line goes with it
+            at(list, "3:48"); at(list, i18n.t("jof", 20, 23)) -- and what became of them is always whole
+            if stage == 3 then
+                local kept
+                for _, t in ipairs(list) do if t.text:sub(1, 6) == name:sub(1, 6) then kept = t.text end end
+                eq(kept:sub(-#" ×23"), " ×23", "the count stays: " .. kept)
+            end
+            seen[stage], last = true, stage
+        end
+        eq(seen[1] and seen[2] and seen[3], true, "each of the three was seen")
+    end)
+end)
+
+test("the details' lines under the skills: the number and its share in columns", function()
+    in_both_looks(function(show)
+        local d = details_model()
+        d.extra = { { label = i18n.t("details_full_damage"), value = "55 000" },
+            { label = i18n.t("jtop_defence"), value = "≈ 18 694", share = "50%" },
+            { label = i18n.t("details_armor_saved"), value = "≈ 1 032", share = "8%" } }
+        local list = show({ mode = "live", live = live_model(), details = d })
+        for _, t in ipairs({ "≈ 18 694", "≈ 1 032" }) do near(at(list, t).x1, at(list, "55 000").x1, 1e-6, t) end
+        near(at(list, "8%").x1, at(list, "50%").x1, 1e-6, "the shares")
+        for _, t in ipairs(list) do eq(t.text:find("·", 1, true), nil, "no dot: " .. t.text) end
     end)
 end)
 

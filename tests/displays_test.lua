@@ -10,6 +10,7 @@ local Native = require("stubs/native")
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local SettingsView = require("DD2DamageMeter/settings_view")
+local View = require("DD2DamageMeter/view")
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local Gfx = require("DD2DamageMeter/ui/gfx")
@@ -61,21 +62,26 @@ local function meter_cases()
     }
     local summary = {
         title = t("victory"), time = "5:18",
-        enemies = { { label = "Chimera", hp_text = "0 / 80 000 HP", killed = true } },
+        enemies = { { name = "Chimera", hp = "80 000 HP", hp_short = "80 000", status = "3:48", killed = true } },
         damage = { title = t("dealt"), total = "103 428", rows = rows("pawn", PARTY, "44 463") },
         heal = { title = t("healed"), total = "8 243", rows = rows("pawn", { "Guts" }, "7 012") },
-        armor = { { label = t("details_armor_saved"), value = "≈ 68 640 · 88%" } },
+        armor = { { label = t("jtop_defence"), value = "≈ 68 640", share = "88%" } },
     }
+    -- the lines without bars of a fight with 36 enemies of 14 kinds, some with longer names than any of the game's
+    local crowd = View.summary(F.crowd(), F.crowd_ctx(i18n.lang()))
+    crowd.damage, crowd.allies, crowd.heal = nil, nil, nil
     local skills = {}
     for i = 1, 8 do
         skills[i] = { label = "Wild Fury " .. i, hits = "45", total = "43 798", max = "5 100", share = "17%",
             perfect = "7" }
     end
     local details = { key = "pawn4", name = "Yves", kind = "pawn", order = 4, job = 4, shade = 1, rows = skills,
-        extra = { { label = t("details_full_damage"), value = "55 000" } } }
+        extra = { { label = t("details_full_damage"), value = "55 000" },
+            { label = t("details_armor_saved"), value = "≈ 1 032", share = "88%" } } }
     return {
         { "meter", meter({ mode = "live", live = live }) },
         { "summary", meter({ mode = "summary", summary = summary }) },
+        { "a crowd's summary", meter({ mode = "summary", summary = crowd }) },
         { "details", meter({ mode = "summary", summary = summary, details = details }) },
     }
 end

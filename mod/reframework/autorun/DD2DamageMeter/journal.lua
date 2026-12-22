@@ -23,9 +23,8 @@
 --     together: by full HP, the largest first and an unknown one last; on equal ones the one the party's side hit last
 --     first. Group = { id, kind = kind key, chara_id, members = { { key, e = snap.enemies entry } } (Journal.by_death),
 --     max_hp (0 unknown), killed = how many }
---   Journal.row(group, ctx) -> Row = { id, name, times = "×23"|nil, hp = "8 000 HP" ("" unknown), status, badge }
---     status: when it was killed ("3:48", without a time the word), "жив"; of several "20 из 23", "живы" while none is
---     killed. badge = the number of its medallion, nil without a picture.
+--   Journal.row(group, ctx) -> Row = View.enemies_row of the group and { id, badge }   badge = the number of its
+--     medallion, nil without a picture
 --   Journal.rest(groups, ctx) -> { Row }   rest[i] is the row that stands for groups[i] and all after it: "Ещё 4",
 --     "до 22 400 HP" (the plain HP when all have the same), "3 из 4"
 --   Journal.enemies(snap|nil, ctx, sel) -> { rows = { Row }, sel, card|nil }
@@ -217,37 +216,20 @@ function Journal.groups(snap)
     return groups
 end
 
-local function times_text(n, i18n)
-    return n > 1 and "×" .. i18n.num(n) or nil
-end
-
-local function hp_text(hp, i18n)
-    return hp > 0 and i18n.num(hp) .. " HP" or ""
-end
-
 function Journal.row(g, ctx)
-    local i18n, n, e = ctx.i18n, #g.members, g.members[1].e
-    local status
-    if n > 1 then
-        status = g.killed > 0 and i18n.t("jof", g.killed, n) or i18n.t("jalive_all")
-    elseif g.killed > 0 then
-        status = finite(e.killed_at) and i18n.time(e.killed_at) or i18n.t("killed")
-    else
-        status = i18n.t("jalive")
-    end
-    return { id = g.id, name = View.actor_name(e.actor, ctx), times = times_text(n, i18n), hp = hp_text(g.max_hp, i18n),
-             status = status, badge = ctx.badge and ctx.badge(g.chara_id) or nil }
+    local row = View.enemies_row({ n = #g.members, killed = g.killed, lo = g.max_hp, hi = g.max_hp,
+        first = g.members[1].e }, ctx)
+    row.id, row.badge = g.id, ctx.badge and ctx.badge(g.chara_id) or nil
+    return row
 end
 
 function Journal.rest(groups, ctx)
-    local i18n, rest = ctx.i18n, {}
-    local n, killed, lo, hi = 0, 0, math.huge, 0
+    local rest, some = {}, { n = 0, killed = 0, lo = math.huge, hi = 0 }
     for i = #groups, 1, -1 do
         local g = groups[i]
-        n, killed = n + #g.members, killed + g.killed
-        lo, hi = math.min(lo, g.max_hp), math.max(hi, g.max_hp)
-        rest[i] = { name = i18n.t("jmore", n), status = i18n.t("jof", killed, n),
-                    hp = lo < hi and i18n.t("jhp_upto", i18n.num(hi)) or hp_text(hi, i18n) }
+        some.n, some.killed = some.n + #g.members, some.killed + g.killed
+        some.lo, some.hi = math.min(some.lo, g.max_hp), math.max(some.hi, g.max_hp)
+        rest[i] = View.enemies_row(some, ctx)
     end
     return rest
 end
@@ -279,7 +261,7 @@ function Journal.header(snap, ctx, index, count)
     for named = math.min(MAX_KINDS, #kinds), 1, -1 do
         local names = {}
         for i = 1, named do
-            local times = times_text(kinds[i].n, i18n)
+            local times = View.times(kinds[i].n, i18n)
             names[i] = times and kinds[i].name .. " " .. times or kinds[i].name
         end
         if named < #kinds then names[named + 1] = i18n.t("jmore_kinds", #kinds - named) end

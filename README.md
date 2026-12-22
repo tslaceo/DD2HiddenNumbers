@@ -17,10 +17,11 @@ status condition is the mod's own attribution, and the "health saved by armor" l
   everyone who hit an enemy: damage, per second, share), Damage to party (who hurt whom: "Goblin ×4 → Guts"; the same
   enemies are added up) and Healing (total, per second, a bar for everyone who healed). The header shows the biggest
   enemy that is still alive with its health ("31 200 / 80 000") and the fight timer.
-- After a fight the window turns into a summary: the enemies with their full health and whether they were killed;
-  how much each character dealt and healed, with healing by items counted for whoever used the item; and the armor
-  lines ("Enemy defence absorbed", "Party armor absorbed") as "≈ health saved" with the share of the damage the armor
-  took off. The summary stays until you hide it, or until it hides itself (see Settings).
+- After a fight the window turns into a summary: the enemies with their full health and what became of them (when in
+  the fight a single one was killed, how many of a kind were, or that they are alive); how much each character dealt
+  and healed, with healing by items counted for whoever used the item; and the armor lines ("Enemy defense took off",
+  "Party armor took off"), the health saved ("≈ 1 032") and the share of the damage the armor took off. The summary
+  stays until you hide it, or until it hides itself (see Settings).
 - Character details. With REFramework's menu open, click a character in the window: a table of its skills, normal
   attacks (one row) and status damage (burning, poison, shock, frost) with hits, total, max, share and perfect-timing
   hits, then the full damage with overkill, what the enemies' defence took off, what the character's armor took off
@@ -369,7 +370,7 @@ mod still collects everything, and the journal shows it.
 | Dealt | `live_damage`, `true` | `summary_damage`, `true` | The "Damage to enemies" block during a fight; how much each party member dealt in the summary |
 | Taken | `live_taken`, `true` | — | The "Damage to party" block |
 | Healing | `live_heal`, `true` | `summary_heal`, `true` | Who healed how much |
-| Armor | — | `summary_armor`, `true` | The armor lines ("Enemy defence absorbed", "Party armor absorbed") |
+| Armor | — | `summary_armor`, `true` | The armor lines ("Enemy defense took off", "Party armor took off") |
 | Allies | `show_allies`, `true` | `summary_allies`, `true` | Grey rows for people on your side who are not in your party, such as a guard. They are not in the totals or shares |
 | Other | `live_other`, `true` | `summary_other`, `true` | The grey "Other" rows (status damage and healing with no known source) and "Falls and environment" (damage enemies did to themselves that nobody on your side caused in the 3 seconds before) |
 
@@ -445,9 +446,9 @@ HUD, in one of two looks (Style under Meter look in the settings):
   (gold for damage, light purple for the damage to the party and the enemies, light green for healing, dim for the
   rest). The damage, damage to the party and healing blocks also show their total at the right of the band. Who hit
   your party ("Goblin → Guts") is written in light purple. In the summary each enemy has a purple diamond, an empty
-  one with a dim name once it (or every enemy of its row) was killed. In a character's details the column headings
-  sit on such a band and every second row is faintly darker. For bright scenes (snow, the sky) you can turn on a soft
-  dark halo behind the text.
+  one once it (or every enemy of its row) was killed. In a character's details the column headings sit on such a band
+  and every second row is faintly darker. For bright scenes (snow, the sky) you can turn on a soft dark halo behind
+  the text.
 - Panel (`panel`). The bars as wide as a row with the names and numbers on them, on a dark warm panel with square
   corners and thin bronze lines between the rows.
 
@@ -549,7 +550,7 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   the character just as the fight began. Healing the mod cannot link to a mage or an item, such as a heal that
   starts long after the area is gone, or more than 50 health at once after the area stopped touching (a sudden jump
   to full health), is the character's own "Regeneration".
-- "Enemy defence absorbed", "Party armor absorbed" and (in a character's details) "Armor absorbed" show the
+- "Enemy defense took off", "Party armor took off" and (in a character's details) "Armor absorbed" show the
   percentage the game's calculation took off, and the health it saved is recalculated from it, hence the "≈". They
   cover armor and defence only, not the body-part multiplier or a shield block (the shield has its own line in the
   details, "Blocked by shield"). A hit that took no health although the armor let some of it through (Blood Pact, a
