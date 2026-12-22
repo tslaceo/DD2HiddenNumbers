@@ -139,9 +139,11 @@ end
 -- without the poise, which no sign tells; not read with `signs_status` off. Once the bar is gone the row stays in
 -- its place for EnemyPlate.HOLD s with the statuses last read (a bar that blinks off does not take it along), then
 -- nothing is drawn until the next bar. A boss the open fight has as killed has no row, whether the game still draws
--- his bar or not. K: the bar's place (x, y, width), when it was last there (at) and its boss's Actor (boss), his
--- statuses (rows), and the signs built from them, built again only when what they come from changed; while a status in
--- effect drains, its time alone is brought up to date.
+-- his bar or not. The fight closes a few seconds after the kill and can no longer tell, while his bar may still be
+-- there: what it said last (K.dead) holds until the bar is gone or the next fight opens, no longer, as the game may
+-- give the dead boss's address to a living one, who can then have the same Actor. K: the bar's place (x, y, width),
+-- when it was last there (at) and its boss's Actor (boss), his statuses (rows), and the signs built from them, built
+-- again only when what they come from changed; while a status in effect drains, its time alone is brought up to date.
 local function signs_frame(t, bar, row)
     local K, v = S.signs, settings.values
     if bar ~= nil then
@@ -153,7 +155,8 @@ local function signs_frame(t, bar, row)
         forget_signs()
         return
     end
-    if killed(K.boss) then return end
+    if S.fight ~= nil then K.dead = killed(K.boss) and K.boss or nil end
+    if K.dead ~= nil and K.dead == K.boss then return end
     if bar ~= nil then K.rows = v.signs_status ~= false and Buildup.read(bar.character, t) or nil end
     local signs = K.signs
     local same = K.built and K.row == row and K.built_rows == K.rows and K.weak == v.signs_weak

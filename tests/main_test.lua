@@ -7511,6 +7511,35 @@ test("signs: a killed boss has none, whether his bar is still drawn or not, with
     end
 end)
 
+test("signs: a killed boss has none once the fight has closed either; the next boss at his address has his", function()
+    -- the battle is over 1 s after the kill, so the fight closes 3 s later; the bar goes at 5 s, or stays
+    for _, stays in ipairs({ false, true }) do
+        local what = stays and "the bar stays" or "the bar goes"
+        local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off" })
+        W.mode = 2
+        frame()
+        hit(W.player, w.griffin, 100, w.griffin.hp - 100)
+        frame(0.02)
+        eq(buildup_text(), ROW, what .. ": alive")
+        hit(W.player, w.griffin, w.griffin.hp, 0)
+        for i = 1, 80 do
+            if i == 10 then W.mode = 0 end
+            if i == 50 then w.b.drawn = stays end
+            frame(0.1)
+            eq(buildup_text(), "", what .. ": no row " .. i / 10 .. " s after the kill")
+            if i == 30 then eq(M.info().fighting, true, what .. ": the fight still open") end
+            if i == 45 then eq(M.info().fighting, false, what .. ": the fight closed") end
+        end
+        -- a living boss of the same name where the dead one was: for the mod the same enemy
+        w.griffin.hp = 40000
+        if stays then W.mode = 2 else w.b.drawn = true end
+        frame(0.1)
+        eq(M.info().fighting, stays, what .. ": the next fight")
+        eq(buildup_text(), ROW, stays and "the next fight opens: his row" or "the bar is back: his row")
+        eq(M.info().errors, 0, what .. ": no error caught")
+    end
+end)
+
 test("signs: while a status in effect drains the row is not built anew each frame, only its time goes on", function()
     local M, w = signs_scene({ player_numbers = false },
         { id = 3, value = 0, max = 1400, active = true, remain = 120, frames = 240 }) -- 2 of 4 s left
