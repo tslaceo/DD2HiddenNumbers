@@ -13,12 +13,14 @@ end
 
 -- The groups and their rows, as the settings window shows them.
 local WANT = {
-    { "look", { "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px", "window_x", "window_y" } },
+    { "look", { "renderer", "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px", "window_x",
+        "window_y" } },
     { "show", { "section_enemies", "section_damage", "section_taken", "section_heal", "section_armor",
         "section_allies", "section_other", "meter_in_fight", "summary_autohide" } },
     { "damage_numbers", { "damage_numbers", "damage_numbers_style", "damage_numbers_size" } },
-    { "hp_numbers", { "boss_hp_numbers", "enemy_hp_numbers", "player_numbers", "buildup_bars", "enemy_hp_size" } },
-    { "enemy_plate", { "enemy_plate", "enemy_plate_size" } },
+    { "hp_numbers", { "boss_hp_numbers", "enemy_hp_numbers", "player_numbers", "enemy_hp_size" } },
+    { "enemy_plate", { "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate", "buildup_bars",
+        "enemy_plate_size" } },
     { "hidden_stats", { "hidden_stats", "hidden_stats_size" } },
     { "journal", { "journal", "history_size", "history_file" } },
     { "keys", { "toggle_key", "journal_key", "settings_key" } },
@@ -104,7 +106,8 @@ test("groups and rows in order, every setting once: a row or a cell of the table
     -- the kind of each row
     local kinds = {}
     for _, row in ipairs(SettingsView.ROWS) do kinds[row.key] = row.kind end
-    for _, key in ipairs({ "language", "style", "boss_hp_numbers", "enemy_hp_numbers", "damage_numbers_style" }) do
+    for _, key in ipairs({ "language", "style", "boss_hp_numbers", "enemy_hp_numbers", "damage_numbers_style",
+                           "renderer", "enemy_info" }) do
         eq(kinds[key], "choice", key)
     end
     for _, key in ipairs({ "toggle_key", "journal_key", "settings_key" }) do eq(kinds[key], "key", key) end
@@ -114,13 +117,16 @@ test("groups and rows in order, every setting once: a row or a cell of the table
         eq(kinds[key], "number", key)
     end
     for _, key in ipairs({ "debug", "outline", "halo", "journal", "history_file", "damage_numbers", "enemy_plate",
-                           "player_numbers", "hidden_stats", "meter_in_fight" }) do
+                           "player_numbers", "hidden_stats", "meter_in_fight", "buildup_bars", "signs_weak",
+                           "signs_resist", "signs_status" }) do
         eq(kinds[key], "switch", key)
     end
 end)
 
 test("the model: headings, short labels, the table's columns and cells, the values with their units", function()
-    local s = make_settings({ language = "ru", opacity = 0.78, window_x = 40, halo = false, scale = 1.18 })
+    -- drawn by imgui and with the enemies in full: all rows but the signs'
+    local s = make_settings({ language = "ru", opacity = 0.78, window_x = 40, halo = false, scale = 1.18,
+        renderer = "imgui", enemy_info = "full" })
     local function labels(lang, want)
         i18n.set(lang)
         local m = SettingsView.build(s, i18n)
@@ -136,22 +142,23 @@ test("the model: headings, short labels, the table's columns and cells, the valu
         eq(table.concat(out, " | "), want, "the headings and labels in " .. lang)
         return m
     end
-    labels("ru", "Вид метра: Стиль, Размер, Фон, Тень, Обводка, Ореол, Полосы, Позиция X, Позиция Y"
+    labels("ru", "Вид метра: Отрисовка, Стиль, Размер, Фон, Тень, Обводка, Ореол, Полосы, Позиция X, Позиция Y"
         .. " | Что показывать: Враги, Нанесено, Получено, Лечение, Броня, Союзники, Прочее, Метр открывается в бою, "
         .. "Сводка гаснет через"
         .. " | Цифры урона: Показывать, Вид, Размер"
-        .. " | Цифры здоровья: У босса, Над врагами, Моё здоровье и выносливость, Накопление статусов, Размер"
-        .. " | Плашка врагов: Показывать, Размер"
+        .. " | Цифры здоровья: У босса, Над врагами, Моё здоровье и выносливость, Размер"
+        .. " | Враг в бою: Показывать, Плашка врагов, Накопление статусов, Размер"
         .. " | Скрытые числа: Показывать, Размер"
         .. " | Журнал: Вести журнал, Хранить боёв, Сохранять между запусками"
         .. " | Клавиши: Метр, Журнал, Настройки"
         .. " | Прочее: Язык, Отладка")
-    local m = labels("en", "Meter look: Style, Size, Background, Shadow, Outline, Halo, Bars, Position X, Position Y"
+    local m = labels("en", "Meter look: Drawn by, Style, Size, Background, Shadow, Outline, Halo, Bars, Position X, "
+        .. "Position Y"
         .. " | What to show: Enemies, Dealt, Taken, Healing, Armor, Allies, Other, Meter opens in a fight, "
         .. "Summary hides after"
         .. " | Damage numbers: Show, Style, Size"
-        .. " | Health numbers: At the boss, Over enemies, My health and stamina, Status buildup, Size"
-        .. " | Enemy plate: Show, Size"
+        .. " | Health numbers: At the boss, Over enemies, My health and stamina, Size"
+        .. " | Enemy in a fight: Show, Enemy plate, Status buildup, Size"
         .. " | Hidden stats: Show, Size"
         .. " | Journal: Keep a journal, Fights kept, Save between sessions"
         .. " | Keys: Meter, Journal, Settings"
@@ -189,6 +196,8 @@ test("the model: headings, short labels, the table's columns and cells, the valu
     eq(row_of(m, "section_taken").cells[1].value, "выкл", "a cell off")
     eq(row_of(m, "section_taken").cells[1].on, false, "off")
     -- the values: percent, px, seconds, a number alone, the names of the choices
+    eq(row_of(m, "renderer").value, "REFramework", "the old look")
+    eq(row_of(m, "enemy_info").value, "Подробно", "the enemies in full")
     eq(row_of(m, "style").value, "Без панели", "the style without the panel")
     eq(row_of(m, "scale").value, "118 %", "the size as a percent")
     eq(row_of(m, "opacity").value, "78 %", "the background as a percent")
@@ -308,12 +317,12 @@ test("Meter opens in a fight: a plain switch in What to show, under the table an
 end)
 
 test("the halo and the bars: rows only without the panel, built and selected so", function()
-    local s = make_settings()
+    local s = make_settings({ renderer = "imgui", enemy_info = "full" })
     eq(s.values.style, "frameless", "the default: no panel")
     local halo, bars = index_of("halo"), index_of("bar_px")
     eq(SettingsView.shown(s, halo), true, "the halo shown"); eq(SettingsView.shown(s, bars), true, "the bars shown")
     local m = SettingsView.build(s, i18n)
-    eq(#m.groups[1].rows, 9, "nine rows")
+    eq(#m.groups[1].rows, 10, "ten rows")
     eq(row_of(m, "halo") ~= nil and row_of(m, "bar_px") ~= nil, true, "both in the model")
     local move = SettingsView.move
     eq(move(s, index_of("outline"), 1, { select_step = 1 }), halo, "Down from the outline: the halo")
@@ -322,12 +331,14 @@ test("the halo and the bars: rows only without the panel, built and selected so"
     s:set("style", "panel")
     eq(SettingsView.shown(s, halo), false, "the halo hidden"); eq(SettingsView.shown(s, bars), false, "the bars hidden")
     for i, row in ipairs(SettingsView.ROWS) do
-        if row.key ~= "halo" and row.key ~= "bar_px" then eq(SettingsView.shown(s, i), true, row.key .. " shown") end
+        if row.key ~= "halo" and row.key ~= "bar_px" and row.key:sub(1, 6) ~= "signs_" then
+            eq(SettingsView.shown(s, i), true, row.key .. " shown")
+        end
     end
     m = SettingsView.build(s, i18n)
     eq(keys_of(m):find("halo", 1, true), nil, "no halo row"); eq(keys_of(m):find("bar_px", 1, true), nil, "no bars")
-    eq(#m.groups[1].rows, 7, "seven rows")
-    eq(m.groups[1].rows[5].key, "outline", "the outline"); eq(m.groups[1].rows[6].key, "window_x", "then the position")
+    eq(#m.groups[1].rows, 8, "eight rows")
+    eq(m.groups[1].rows[6].key, "outline", "the outline"); eq(m.groups[1].rows[7].key, "window_x", "then the position")
     eq(move(s, index_of("outline"), 1, { select_step = 1 }), index_of("window_x"), "Down skips them")
     eq(move(s, index_of("window_x"), 1, { select_step = -1 }), index_of("outline"), "Up skips them")
     eq(move(s, index_of("window_x"), 1, { select_step = -1, step = 1 }), index_of("outline"), "with a step too")
@@ -338,8 +349,79 @@ test("the halo and the bars: rows only without the panel, built and selected so"
     eq(move(s, halo, 1, { select = halo }), index_of("outline"), "a click on it (not drawn): the outline")
     -- back to no panel: there again
     s:set("style", "frameless")
-    eq(#SettingsView.build(s, i18n).groups[1].rows, 9, "nine rows again")
+    eq(#SettingsView.build(s, i18n).groups[1].rows, 10, "ten rows again")
     eq(move(s, index_of("outline"), 1, { select_step = 1 }), halo, "Down: the halo again")
+end)
+
+-- The keys of one group's rows as built from `saved`.
+local function group_keys(saved, id)
+    local m = SettingsView.build(make_settings(saved), i18n)
+    for gi, want in ipairs(WANT) do
+        if want[1] == id then
+            local out = {}
+            for i, r in ipairs(m.groups[gi].rows) do out[i] = r.key end
+            return table.concat(out, " ")
+        end
+    end
+end
+
+test("who draws: the first row; the outline and the shadow are settings of the old look alone", function()
+    eq(SettingsView.ROWS[1].key, "renderer", "the first row of all")
+    eq(group_keys(nil, "look"), "renderer style scale opacity halo bar_px window_x window_y", "drawn by the game")
+    eq(group_keys({ renderer = "imgui" }, "look"), "renderer style scale opacity shadow outline halo bar_px window_x "
+        .. "window_y", "by REFramework")
+    eq(group_keys({ style = "panel" }, "look"), "renderer style scale opacity window_x window_y", "with the panel")
+    local s = make_settings()
+    eq(SettingsView.step(s, "renderer", 1), "imgui", "Right: the old look"); eq(SettingsView.step(s, "renderer", -1),
+        "imgui", "and round")
+    eq(SettingsView.move(s, index_of("opacity"), 1, { select_step = 1 }), index_of("halo"), "Down skips the two")
+    eq(SettingsView.move(s, index_of("outline"), 1, {}), index_of("opacity"), "left on a hidden one: the row above")
+    for _, case in ipairs({ { "ru", "Отрисовка", "Игра", "REFramework" },
+                            { "en", "Drawn by", "The game", "REFramework" } }) do
+        i18n.set(case[1])
+        s:set("renderer", "native")
+        local r = row_of(SettingsView.build(s, i18n), "renderer")
+        eq(r.label, case[2], "the label in " .. case[1]); eq(r.value, case[3], "the game in " .. case[1])
+        eq(r.help, i18n.t("setting_help_renderer"), "its help")
+        s:set("renderer", "imgui")
+        eq(row_of(SettingsView.build(s, i18n), "renderer").value, case[4], "the old look in " .. case[1])
+    end
+end)
+
+test("the enemy in a fight: the signs' rows with the signs, the plate's with the full view, else none", function()
+    eq(group_keys(nil, "enemy_plate"), "enemy_info signs_weak signs_resist signs_status enemy_plate_size", "signs")
+    eq(group_keys({ enemy_info = "full" }, "enemy_plate"), "enemy_info enemy_plate buildup_bars enemy_plate_size",
+        "full")
+    eq(group_keys({ enemy_info = "off" }, "enemy_plate"), "enemy_info", "nothing")
+    local s = make_settings()
+    eq(SettingsView.step(s, "enemy_info", 1), "full", "signs -> full")
+    eq(SettingsView.step(s, "enemy_info", -1), "off", "signs <- off (round)")
+    eq(SettingsView.step(s, "signs_weak", 1), false, "a switch")
+    -- from the choice down past what is hidden, and into the next group
+    local info = index_of("enemy_info")
+    s:set("enemy_info", "full")
+    eq(SettingsView.move(s, info, 1, { select_step = 1 }), index_of("enemy_plate"), "Down: the plate")
+    s:set("enemy_info", "off")
+    eq(SettingsView.move(s, info, 1, { select_step = 1 }), index_of("hidden_stats"), "Down: the next group")
+    eq(SettingsView.move(s, index_of("signs_resist"), 1, {}), info, "left on a hidden row: the choice")
+    for _, case in ipairs({ { "ru", "Знаки Подробно Ничего", "Слабости, Стойкость, Статус" },
+                            { "en", "Signs Details Nothing", "Weaknesses, Resistances, Status" } }) do
+        i18n.set(case[1])
+        local names, labels = {}, {}
+        for i, value in ipairs({ "signs", "full", "off" }) do
+            s:set("enemy_info", value)
+            names[i] = row_of(SettingsView.build(s, i18n), "enemy_info").value
+        end
+        eq(table.concat(names, " "), case[2], "the choices in " .. case[1])
+        s:set("enemy_info", "signs")
+        local m = SettingsView.build(s, i18n)
+        for i, key in ipairs({ "signs_weak", "signs_resist", "signs_status" }) do labels[i] = row_of(m, key).label end
+        eq(table.concat(labels, ", "), case[3], "the signs in " .. case[1])
+        for _, key in ipairs({ "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate_size" }) do
+            eq(row_of(m, key).help, i18n.t("setting_help_" .. key), key .. "'s help in " .. case[1])
+        end
+    end
+    i18n.set("ru")
 end)
 
 test("the table: Left/Right between a row's cells past a «—», the setting under the selection", function()
@@ -390,7 +472,7 @@ test("the table: Left/Right between a row's cells past a «—», the setting un
 end)
 
 test("the help line of every row, in both languages", function()
-    local s = make_settings()
+    local s = make_settings({ renderer = "imgui", enemy_info = "full" }) -- all rows but the signs' three
     for _, lang in ipairs({ "ru", "en" }) do
         i18n.set(lang)
         local m = SettingsView.build(s, i18n)
@@ -403,13 +485,13 @@ test("the help line of every row, in both languages", function()
                     r.key .. ": formatted in " .. lang .. ": " .. r.help)
             end
         end
-        eq(n, #SettingsView.ROWS, "every row has one")
+        eq(n, #SettingsView.ROWS - 3, "every row has one")
         -- the rows' own texts
         for _, key in ipairs({ "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px", "window_x",
                                "window_y", "summary_autohide", "damage_numbers", "damage_numbers_style",
                                "damage_numbers_size", "enemy_hp_size", "player_numbers", "enemy_plate",
                                "enemy_plate_size", "hidden_stats", "hidden_stats_size", "history_file", "language",
-                               "debug", "meter_in_fight" }) do
+                               "debug", "meter_in_fight", "renderer", "enemy_info", "buildup_bars" }) do
             eq(row_of(m, key).help, i18n.t("setting_help_" .. key), key .. " in " .. lang)
         end
         -- the table's rows: one text naming the row; the Other row also says it covers «Падения и среда»
@@ -581,7 +663,7 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
 end)
 
 test("the selection: Up/Down stop at the ends, PgUp/PgDn jump between groups", function()
-    local s = make_settings()
+    local s = make_settings({ renderer = "imgui" })
     local function move(sel, a) return (SettingsView.move(s, sel, 1, a)) end
     local n = #SettingsView.ROWS
     eq(move(1, { select_step = -1 }), 1, "Up on the first row")
@@ -609,19 +691,19 @@ test("the selection: Up/Down stop at the ends, PgUp/PgDn jump between groups", f
     local last = first[#WANT]
     eq(move(last + 1, { group_step = 1 }), last + 1, "PgDn in the last group: nothing")
     eq(last + 1, n, "language and debug are the last rows")
-    -- the enemy plate's group right after the health numbers'
-    local plate = index_of("enemy_plate")
+    -- the enemy's group right after the health numbers'
+    local plate = index_of("enemy_info")
     eq(SettingsView.ROWS[plate - 1].key, "enemy_hp_size", "after the health numbers")
     eq(SettingsView.ROWS[plate].group, SettingsView.ROWS[plate - 1].group + 1, "a group of its own")
-    eq(SettingsView.ROWS[plate + 1].key, "enemy_plate_size", "its size under it")
-    eq(move(index_of("boss_hp_numbers"), { group_step = 1 }), plate, "PgDn from the health numbers: the plate")
-    -- the hidden-stats group right after the plate's
+    eq(SettingsView.ROWS[plate + 4].key, "enemy_plate", "the signs' three switches, then the plate")
+    eq(move(index_of("boss_hp_numbers"), { group_step = 1 }), plate, "PgDn from the health numbers: the enemy")
+    -- the hidden-stats group right after the enemy's
     local hidden = index_of("hidden_stats")
     eq(SettingsView.ROWS[hidden - 1].key, "enemy_plate_size", "after the plate")
     eq(SettingsView.ROWS[hidden].group, SettingsView.ROWS[plate].group + 1, "a group of its own")
     eq(SettingsView.ROWS[hidden + 1].key, "hidden_stats_size", "its size under it")
     eq(SettingsView.ROWS[hidden + 2].key, "journal", "then the journal's group")
-    eq(move(plate, { group_step = 1 }), hidden, "PgDn from the plate: the hidden stats")
+    eq(move(plate, { group_step = 1 }), hidden, "PgDn from the enemy: the hidden stats")
     eq(SettingsView.GROUPS[SettingsView.ROWS[hidden].group].id, "hidden_stats", "its id")
     eq(move(1, { group_step = 1, select_step = 1 }), first[2], "a step, then the jump")
 end)

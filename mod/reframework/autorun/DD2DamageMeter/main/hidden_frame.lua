@@ -8,12 +8,12 @@
 --     settings, log_line (the entry file's debug.log line) }. Starts the panel kept and its cost afresh.
 --   HiddenFrame.forget_hidden(), HiddenFrame.measured_hidden_stats_frame(t)   below
 local i18n = require("DD2DamageMeter/i18n")
-local Hook = require("DD2DamageMeter/game/hook")
 local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
 local HiddenStatsModel = require("DD2DamageMeter/hidden_stats_model")
 local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
+local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local HiddenFrame = {}
 
@@ -166,7 +166,7 @@ local function hidden_stats_frame(t)
     end
     if V.panel ~= nil then
         local err = HiddenStatsUI.draw(V.panel, hover.anchor, settings)
-        if err then Hook.fail("hidden stats", err) end
+        if err then draw_failed("hidden stats", err) end
         tell_anchor(hover)
     end
     return true, built

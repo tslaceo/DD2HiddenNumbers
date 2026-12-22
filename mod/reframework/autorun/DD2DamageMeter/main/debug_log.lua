@@ -1,9 +1,9 @@
 -- debug.log and collect.jsonl, a part of the entry file (DD2DamageMeter.lua, whose header tells what each file gets
 -- and when): their writing, whether the debug collector collects, its meets and the hidden-stats evidence's
 -- snapshots that the entry file times, their cost line, and the debug.log lines about the game objects kept that the
--- game destroyed (note_gone, note_bars_gone), an address the game gave to another character (tell_reuse) and a draw
--- call the overlay found missing (note_draw_missing). The functions work on the entry file's state S and settings,
--- and what they keep is kept in S, as when they were in that file.
+-- game destroyed (note_gone, note_bars_gone), an address the game gave to another character (tell_reuse), a draw
+-- call the overlay found missing (note_draw_missing) and who draws the mod (note_renderer). The functions work on the
+-- entry file's state S and settings, and what they keep is kept in S, as when they were in that file.
 --
 --   DebugLog.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
 --     guard (the entry file's: guard(where, fn, ...)), data (its data folder, relative to reframework/data),
@@ -14,13 +14,14 @@
 --   DebugLog.collecting() -> boolean   whether the debug collector works now
 --   DebugLog.collector_meet(character, actor, t), DebugLog.stat_sample(t), DebugLog.log_collect_cost(),
 --   DebugLog.note_gone(), DebugLog.note_bars_gone(), DebugLog.tell_reuse(old, new, old_go, new_go),
---   DebugLog.note_draw_missing(), DebugLog.tell_afresh()   below
+--   DebugLog.note_draw_missing(), DebugLog.note_renderer(), DebugLog.tell_afresh()   below
 local Hook = require("DD2DamageMeter/game/hook")
 local gauges = require("DD2DamageMeter/game/gauges")
 local Collector = require("DD2DamageMeter/game/collector")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local StatCheck = require("DD2DamageMeter/game/stat_check")
 local Overlay = require("DD2DamageMeter/ui/overlay")
+local Gfx = require("DD2DamageMeter/ui/gfx")
 
 local DebugLog = {}
 
@@ -190,9 +191,10 @@ local function note_bars_gone()
     end
 end
 
--- With `debug` on, an address the game gave to another character (actors.on_reuse): the new Actor has the old one's
--- key, so an open fight that has that key as an enemy counts the newcomer as that enemy (its damage on it, no second
--- kill). Told to measure how often that happens before anything is changed: the key, both GameObject names (with the
+-- With `debug` on, an address the game gave to another character (actors.on_reuse; not told when the old one is a party
+-- member who has a new object: the new Actor's key is another then): the new Actor has the old one's key, so an open
+-- fight that has that key as an enemy counts the newcomer as that enemy (its damage on it, no second kill). Told to
+-- measure how often that happens before anything is changed: the key, both GameObject names (with the
 -- Actors' names) and what the old key is to the open fight, e.g. "address reused at frame 812: a65792 was
 -- ch220003_00_15 (Goblin), now ch230005_00_7 (Wolf); open fight: its enemy, killed". A key the fight counts as one of
 -- its enemies (a linked body folded into the body kept, a returning enemy's new object) is that enemy's: the newcomer
@@ -237,11 +239,35 @@ local function note_draw_missing()
     end
 end
 
+-- With `debug` on, who draws the mod (ui/gfx.lua), one line each time that changes: "renderer: opening", "renderer:
+-- ready, 52 elements" (with "; not found: leather, job": what the game did not have, only what is drawn with it is
+-- missing), "renderer: failed (<why>), imgui draws", "renderer: imgui" (the setting switched to it; nothing is told
+-- when it was that from the start). Three values compared a frame.
+local function note_renderer()
+    if not settings.values.debug then return end
+    local state, err, lost = Gfx.state()
+    if state == S.renderer_state and lost == S.renderer_lost and err == S.renderer_error then return end
+    if state == "off" and S.renderer_state == nil then return end
+    S.renderer_state, S.renderer_lost, S.renderer_error = state, lost, err
+    local text = state
+    if state == "off" then
+        text = "imgui"
+    elseif state == "failed" then
+        text = "failed (" .. tostring(err) .. "), imgui draws"
+    elseif state == "ready" then
+        local status = Gfx.status()
+        text = string.format("ready, %d elements", status.elements)
+        if lost > 0 then text = text .. "; not found: " .. table.concat(status.lost, ", ") end
+    end
+    log_line("renderer: " .. text)
+end
+
 -- `debug` was switched on: the errors caught and the draw calls found missing while it was off are not in debug.log,
--- but they counted as told. What still fails is told from now on as if for the first time.
+-- but they counted as told. What still fails is told from now on as if for the first time, and so is who draws.
 local function tell_afresh()
     Hook.count_afresh()
     S.draw_logged = {}
+    S.renderer_state = nil
 end
 
 function DebugLog.init(env)
@@ -262,6 +288,6 @@ end
 DebugLog.log_line, DebugLog.write_collect, DebugLog.collecting = log_line, write_collect, collecting
 DebugLog.collector_meet, DebugLog.stat_sample, DebugLog.log_collect_cost = collector_meet, stat_sample, log_collect_cost
 DebugLog.note_gone, DebugLog.note_bars_gone, DebugLog.tell_reuse = note_gone, note_bars_gone, tell_reuse
-DebugLog.note_draw_missing, DebugLog.tell_afresh = note_draw_missing, tell_afresh
+DebugLog.note_draw_missing, DebugLog.note_renderer, DebugLog.tell_afresh = note_draw_missing, note_renderer, tell_afresh
 
 return DebugLog

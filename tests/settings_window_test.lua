@@ -19,20 +19,22 @@ local NO_MOUSE_INPUTS, NO_NAV, ALWAYS_AUTO_RESIZE, COND_ALWAYS = 512, 196608, 64
 -- At scale 1 and a 1920 × DISPLAY_H display, once measured: the meter at x 40 is 340 + 2 × 8 px wide, the window
 -- 12 px to its right, 320 px wide (its widest row at the stub's 7 px a character, the key prompt beside «Настройки»,
 -- takes 63 + 210 + 3 × 8 and the margins 2 × 10: 317, and 320 is the least). Its height: 6 + 32 above the bronze line
--- (1 px), 6, nine headings (24), the table's line of column names (16) and 38 rows (20; 36 with the panel: no halo,
+-- (1 px), 6, nine headings (24), the table's line of column names (16) and 40 rows (20; 38 with the panel: no halo,
 -- no bars), 8, a thin line (1), 4, the help's lines (16; three: the longest help at 300 px), 4, three hint lines (16)
--- and 6 under them: 1156 px. Before it is measured: 360 px wide, the help two lines high. DISPLAY_H is 1200: on the
--- stub's 1080 (1048 px for the window) the rows page since the buildup bars' row (tested apart).
-local DISPLAY_H = 1200
+-- and 6 under them: 1196 px. Before it is measured: 360 px wide, the help two lines high. DISPLAY_H is 1240: on the
+-- stub's 1080 (1048 px for the window) the rows page (tested apart).
+local DISPLAY_H = 1240
 local function fixed_h(help_n, hint_n)
     return 6 + 32 + 1 + 6 + 8 + 1 + 4 + help_n * 16 + 4 + hint_n * 16 + 6
 end
-local BODY_H = 9 * 24 + 16 + 38 * 20
+local BODY_H = 9 * 24 + 16 + 40 * 20
 local CONTENT_H = fixed_h(3, 3) + BODY_H
 local W = 320
 
+-- Drawn by imgui, and the enemies told of in full: every row is shown but the three signs'.
 local function make_settings(over)
-    local saved = over or {}
+    local saved = { renderer = "imgui", enemy_info = "full" }
+    for k, v in pairs(over or {}) do saved[k] = v end
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
 
@@ -124,6 +126,15 @@ local function line_at(y)
     return table.concat(out, " | ")
 end
 
+-- The rows shown with `s`, by their index.
+local function shown_rows(s)
+    local list = {}
+    for i in ipairs(SettingsView.ROWS) do
+        if SettingsView.shown(s, i) then list[#list + 1] = i end
+    end
+    return list
+end
+
 local function index_of(key)
     for i, row in ipairs(SettingsView.ROWS) do
         if row.key == key then return i end
@@ -178,7 +189,7 @@ test("a panel beside the meter, on the side with more room, inside the display",
     eq(#rects_of(C.border) >= 4, true, "the edge")
     eq(#rects_of(C.bronze) >= 1, true, "the bronze line")
 
-    -- a meter high up (with room under it for the window's 1156 px): the window's top is the meter's
+    -- a meter high up (with room under it for the window's 1196 px): the window's top is the meter's
     s:set("window_y", 20)
     draw(state(s), s)
     eq(ui.find("set_next_window_pos").y, 20, "at the meter's top")
@@ -202,13 +213,13 @@ test("a panel beside the meter, on the side with more room, inside the display",
     eq(pos.y, 16, "inside it")
 end)
 
-test("on 1920 × 1080 the window's 38 rows page: two pages, Debug on the second, drawn when selected", function()
+test("on 1920 × 1080 the window's 40 rows page: two pages, Debug on the second, drawn when selected", function()
     local s = fresh()
     ui.display = { x = 1920, y = 1080 }
     settle(s)
     ui.drawing_ui = true
     draw(state(s, 1), s)
-    eq(ui.find("set_next_window_size").h, 1080 - 32, "as tall as the display allows (the content is 1156 px)")
+    eq(ui.find("set_next_window_size").h, 1080 - 32, "as tall as the display allows (the content is 1196 px)")
     eq(text_call(i18n.t("jpage", 1, 2)) ~= nil, true, "page 1 of 2 in the title")
     eq(text_call("Отладка"), nil, "Debug not on the first page")
     draw(state(s, index_of("debug")), s)
@@ -282,7 +293,7 @@ test("the width: the widest row as the font measures it, in the language shown",
     -- Cyrillic letters wider than Latin ones (9 px against 7): the Russian window is wider, the English one is not
     with_font(function(cp) return cyrillic(cp) and 9 or 7 end, function()
         local s = fresh()
-        ui.display = { x = 1920, y = 1240 } -- room for the whole height (1172 px): 1200 px would page the rows
+        ui.display = { x = 1920, y = 1280 } -- room for the whole height (1212 px): 1240 px would page the rows
         draw(state(s), s)
         -- «Настройки» 9 × 9, the prompt 20 × 9 + 10 × 7, the gaps 3 × 8, the margins 2 × 10
         eq(ui.find("set_next_window_size").w, 81 + 250 + 24 + 20, "375 px in Russian")
@@ -398,7 +409,7 @@ test("the help and the hint wrap to the measured width; the window's height foll
     -- every letter 9 px: English 341 px wide (the settings key's row: 8 × 9 + 25 × 9 + 3 × 8, the margins)
     with_font(function() return 9 end, function()
         local s = fresh(nil, "en")
-        ui.display = { x = 1920, y = 1240 } -- room for the whole height (1188 px): 1200 px would page the rows
+        ui.display = { x = 1920, y = 1280 } -- room for the whole height (1228 px): 1240 px would page the rows
         local st = state(s, 1)
         draw(st, s)
         local size, pos = ui.find("set_next_window_size"), ui.find("set_next_window_pos")
@@ -420,7 +431,7 @@ test("the help and the hint wrap to the measured width; the window's height foll
         -- the help of every row whole, inside the body; one height for all, with the hint's fourth line. The longest
         -- help, the Other row's (it also names "Falls and environment"), takes four lines
         local heights = {}
-        for sel = 1, #SettingsView.ROWS do
+        for _, sel in ipairs(shown_rows(s)) do
             st = state(s, sel)
             draw(st, s)
             heights[ui.find("set_next_window_size").h] = true
@@ -581,8 +592,8 @@ test("the help line: the selected row's, under a thin line above the hint, as hi
     for _, lang in ipairs({ "ru", "en" }) do
         local s = fresh(nil, lang)
         local heights = {}
-        for sel, row in ipairs(SettingsView.ROWS) do
-            local st = state(s, sel, nil, 2)
+        for _, sel in ipairs(shown_rows(s)) do
+            local row, st = SettingsView.ROWS[sel], state(s, sel, nil, 2)
             draw(st, s)
             local size, pos = ui.find("set_next_window_size"), ui.find("set_next_window_pos")
             heights[size.h] = true
@@ -638,7 +649,7 @@ test("the halo and the bars: not drawn with the panel, and the window is shorter
     local s = fresh()
     draw(state(s), s)
     eq(text_call("Ореол") ~= nil and text_call("Полосы") ~= nil, true, "without the panel: both rows")
-    eq(ui.find("set_next_window_size").h, CONTENT_H, "38 rows")
+    eq(ui.find("set_next_window_size").h, CONTENT_H, "40 rows")
     s:set("style", "panel")
     ui.drawing_ui = true
     draw(state(s), s)
@@ -671,7 +682,8 @@ test("the mouse: a row selects, a switch or a cell flips, a key row waits, ‹ �
     ui.drawing_ui = true
     draw(state(s), s)
     -- every row has its button, a choice and a number their arrows, a table row a button per cell with a switch
-    for _, row in ipairs(SettingsView.ROWS) do
+    for _, sel in ipairs(shown_rows(s)) do
+        local row = SettingsView.ROWS[sel]
         eq(button("##dd2dm_srow:" .. row.key) ~= nil, true, row.key .. " has a row button")
         local arrows = row.kind == "choice" or row.kind == "number"
         eq(button("##dd2dm_sprev:" .. row.key) ~= nil, arrows, row.key .. " ‹")
@@ -692,8 +704,8 @@ test("the mouse: a row selects, a switch or a cell flips, a key row waits, ‹ �
         seen[id] = true
         n = n + 1
     end
-    -- 38 rows, 11 cells, the arrows of 5 choices and 12 numbers, ×
-    eq(n, 38 + 11 + 2 * 17 + 1, "no button for a «—»")
+    -- 40 rows, 11 cells, the arrows of 7 choices and 12 numbers, ×
+    eq(n, 40 + 11 + 2 * 19 + 1, "no button for a «—»")
     -- the buttons do not overlap: a row's button ends where its ‹ starts, a table row's where its cells start
     local row, prev, nxt = button("##dd2dm_srow:scale"), button("##dd2dm_sprev:scale"), button("##dd2dm_snext:scale")
     eq(row.x + row.w <= prev.x, true, "row button left of ‹")
@@ -783,7 +795,7 @@ test("rows that do not fit page, and the page shown holds the selection", functi
     eq(last.y + 14 <= pos.y + size.h, true, "inside the window")
     eq(help_drawn(), i18n.t("setting_help_debug"), "its help")
     -- every row is on some page, inside the body, above the help; a heading never ends a page alone
-    for sel = 1, n do
+    for _, sel in ipairs(shown_rows(s)) do
         local st = state(s, sel)
         draw(st, s)
         local label
@@ -817,11 +829,10 @@ end)
 
 test("a table that goes on over a page has its column names over it on the new page too", function()
     local s = fresh()
-    -- 510 px: a body of 510 - 32 - 164 = 314 px holds the meter's look (204) and the table's heading, its names and
-    -- its first three rows (60 + 2 × 20); its fourth row starts page 2. Four pages since the player's numbers' row
-    -- came in: page 3 from the health numbers' size, Debug alone on page 4. Paging is by design; a 1440p screen
-    -- shows one page
-    ui.display = { x = 1920, y = 510 }
+    -- 530 px: a body of 530 - 32 - 164 = 334 px holds the meter's look (224) and the table's heading, its names and
+    -- its first three rows (60 + 2 × 20); its fourth row starts page 2. Four pages: page 3 from the enemies' group,
+    -- page 4 from the settings key. Paging is by design; a 1440p screen shows one page
+    ui.display = { x = 1920, y = 530 }
     local function count(text)
         local n = 0
         for _, c in ipairs(ui.calls_of("add_text")) do
@@ -850,14 +861,13 @@ test("a table that goes on over a page has its column names over it on the new p
     -- the other rows of the table follow without the names again
     eq(text_call("Прочее") ~= nil and text_call("Сводка гаснет через") ~= nil, true, "the rest of the group")
     -- every row still on some page, lit when selected
-    for sel = 1, #SettingsView.ROWS do
+    for _, sel in ipairs(shown_rows(s)) do
         draw(state(s, sel), s)
         eq(#rects_of(C.selected) >= 1, true, "row " .. sel .. " shown")
     end
 end)
 
-test("the health numbers: at the boss, over enemies (short names), the player's, the buildup bars, their size",
-    function()
+test("the health numbers: at the boss, over enemies (short names), the player's, their size", function()
     local s = fresh()
     ui.drawing_ui = true
     local i = index_of("boss_hp_numbers")
@@ -865,8 +875,7 @@ test("the health numbers: at the boss, over enemies (short names), the player's,
     eq(SettingsView.ROWS[i - 1].group ~= SettingsView.ROWS[i].group, true, "its first row")
     eq(index_of("enemy_hp_numbers"), i + 1, "the numbers over enemies under it")
     eq(index_of("player_numbers"), i + 2, "the player's numbers' switch under them")
-    eq(index_of("buildup_bars"), i + 3, "the buildup bars' switch under it")
-    eq(index_of("enemy_hp_size"), i + 4, "their size under all four")
+    eq(index_of("enemy_hp_size"), i + 3, "their size under all three")
     draw(state(s, i), s)
     local heading = heading_call("Цифры здоровья")
     local boss, over = text_call("У босса"), text_call("Над врагами")
@@ -875,8 +884,7 @@ test("the health numbers: at the boss, over enemies (short names), the player's,
     eq(line_at(boss.y), "У босса | ‹ | HP / макс. и % | ›", "all, by its short name")
     eq(line_at(over.y), "Над врагами | ‹ | HP / макс. и % | ›", "the same over enemies")
     eq(line_at(over.y + 20), "Моё здоровье и выносливость | вкл", "the player's numbers' switch, on")
-    eq(line_at(over.y + 40), "Накопление статусов | вкл", "the buildup bars' switch, on")
-    eq(line_at(over.y + 60), "Размер | ‹ | 100 % | ›", "the size under them, a percent")
+    eq(line_at(over.y + 40), "Размер | ‹ | 100 % | ›", "the size under them, a percent")
     eq(help_drawn(), "Как показывать здоровье. Сейчас: «12 340 / 18 000 · 69%».", "the help shows the format")
     draw(state(s, i + 2), s)
     eq(help_drawn(), "Числа у твоих полос здоровья и выносливости: сейчас / предел, в скобках полный предел, "
@@ -893,7 +901,7 @@ test("the health numbers: at the boss, over enemies (short names), the player's,
     eq(help_drawn(), "Как показывать здоровье. Сейчас: «12 340».", "its help")
     ui.press("dd2dm_sprev:enemy_hp_size")
     a = draw(state(s, i), s)
-    eq(a.select, i + 4, "‹ selects the size"); eq(a.step, -1, "and steps it down")
+    eq(a.select, i + 3, "‹ selects the size"); eq(a.step, -1, "and steps it down")
     i18n.set("en")
     draw(state(s, i), s)
     eq(line_at(text_call("At the boss").y), "At the boss | ‹ | HP | ›", "in English")
@@ -954,7 +962,7 @@ test("draw never raises and stays balanced", function()
     ui.clear_calls()
     a, err = SettingsUI.draw(st, s)
     eq(type(err), "string", "failure further down")
-    eq(a.select, 1, "the click is kept")
+    eq(a.select, index_of("style"), "the click is kept")
     a, err = SettingsUI.draw(state(s), s)
     eq(err, nil, "healthy again")
     ui.drawing_ui = false
@@ -997,6 +1005,203 @@ test("scale and font sizes come from the settings", function()
     eq(ui.find("set_next_window_size").h, math.min(DISPLAY_H - 32, CONTENT_H * 1.5), "its height × 1.5")
     eq(texts_in(C.mid)[1].px, 18, "the help 12 × 1.5")
     eq(text_call("Бой").px, 18, "the column names 12 × 1.5")
+end)
+
+-- The native look -----------------------------------------------------------------------------------
+
+local Native = require("stubs/native")
+local Bounds = require("window_bounds")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+
+-- `fn(rec, settings)` with the game drawing and the settings of a new player: a fresh window, texts as wide as the
+-- game's face has them.
+local function native(fn)
+    ui.reset()
+    ui.display = { x = 2560, y = 1440 }
+    i18n.set("ru")
+    local rec = Native.install()
+    rec.width = Bounds.width
+    SettingsUI.reset()
+    local ok, err = pcall(fn, rec, make_settings({ renderer = "native", enemy_info = "signs" }))
+    rec.remove()
+    SettingsUI.reset()
+    if not ok then error(err, 0) end
+end
+
+local function draw_native(rec, st, s)
+    rec.clear()
+    return draw(st, s)
+end
+
+local function settle_native(rec, st, s)
+    for _ = 1, 3 do draw_native(rec, st, s) end
+end
+
+local function button_box(id)
+    local b = button("##dd2dm_srow:" .. id)
+    return b.x, b.y, b.x + b.w, b.y + b.h
+end
+
+test("native: leather with vines, the title over the ornamental line, a thin line under each row", function()
+    native(function(rec, s)
+        local st = state(s, 1)
+        settle_native(rec, st, s)
+        local l, size = Bounds.leather(rec), ui.find("set_next_window_size")
+        eq(l.x1 - l.x0, size.w, "as wide as the window"); eq(l.y1 - l.y0, size.h, "as tall as it")
+        T.near(rec.calls_of("corners")[1].size, 0.24 * size.w, 1e-9, "small vines")
+        eq(#rec.calls_of("rule"), 1, "one ornamental line")
+        eq(rec.find_text("Hidden Numbers · Настройки").y < rec.calls_of("rule")[1].y, true, "the title over it")
+        local rows = 0
+        for _, g in ipairs(st.model.groups) do rows = rows + #g.rows end
+        eq(rows, #shown_rows(s), "every row on one page of 1440 px")
+        eq(#rec.calls_of("line"), rows + #st.model.groups + 1, "a line a row and a heading, one over the help")
+        eq(#ui.calls_of("add_text"), 0, "imgui draws nothing")
+        for _, r in ipairs(rec.calls_of("add_rect_filled")) do
+            eq(r.color ~= C.selected and r.color ~= C.band and r.color ~= C.panel, true, "no boxes")
+        end
+        eq(rec.find_text(st.model.groups[1].heading).color, C.block.damage.title, "a heading in gold")
+        eq(rec.find_text("Размер").color, 0xFFF3FBFF, "a label white")
+    end)
+end)
+
+test("native: the menu's light on the selected row is its button; in the table a stronger one on the cell", function()
+    native(function(rec, s)
+        ui.drawing_ui = true
+        local hits = index_of("hidden_stats")
+        settle_native(rec, state(s, hits), s)
+        local light = rec.calls_of("select")
+        eq(#light, 1, "one light")
+        local x0, y0, x1, y1 = button_box("hidden_stats")
+        eq(light[1].x0, x0, "x0"); eq(light[1].y0, y0, "y0")
+        T.near(light[1].x1, x1, 1e-9, "x1"); T.near(light[1].y1, y1, 1e-9, "y1")
+        -- a table's row: the row faint, the cell in full with a bronze line
+        settle_native(rec, state(s, index_of("section_damage"), nil, 2), s)
+        light = rec.calls_of("select")
+        eq(#light, 2, "the row and its cell"); eq(light[1].alpha < 1, true, "the row fainter")
+        eq(light[2].alpha, nil, "the cell in full")
+        x0, y0, x1, y1 = button_box("summary_damage")
+        eq(light[2].x0, x0, "the cell x0"); eq(light[2].y0, y0, "y0")
+        T.near(light[2].x1, x1, 1e-9, "x1"); T.near(light[2].y1, y1, 1e-9, "y1")
+        local under
+        for _, r in ipairs(rec.calls_of("add_rect_filled")) do if r.color == C.bronze then under = r end end
+        eq(under ~= nil and under.x0 == light[2].x0, true, "the bronze line under it")
+        -- the light under the mouse is as large as the row's button
+        ui.hovered["##dd2dm_srow:debug"] = true
+        settle_native(rec, state(s, hits), s)
+        light = rec.calls_of("select")
+        eq(#light, 2, "the selected row and the one under the mouse")
+        x0, y0 = button_box("debug")
+        eq(light[2].x0, x0, "x0"); eq(light[2].y0, y0, "y0"); eq(light[2].alpha < 0.5, true, "faint")
+    end)
+end)
+
+-- The first row, one in the middle of each page or so, the table's and the last: rows shown with `s`.
+local function some_rows(s)
+    local rows = shown_rows(s)
+    return { rows[1], index_of("section_damage"), rows[#rows // 2], rows[#rows * 3 // 4], rows[#rows] }
+end
+
+test("native: nothing outside of the leather or over the vines, at any size, language, display and page", function()
+    local seen, frames = {}, 0
+    -- three frames: the first knows no width yet, the next ones do
+    local function look(rec, s, d, where, sel, waiting)
+        for n = 1, 3 do
+            draw_native(rec, state(s, sel, waiting), s)
+            frames = frames + 1
+            for _, p in ipairs(Bounds.problems(rec, d[2], ui.calls_of("invisible_button"))) do
+                seen[#seen + 1] = string.format("%s row %d frame %d: %s", where, sel, n, p)
+            end
+        end
+    end
+    native(function(rec, s)
+        ui.drawing_ui = true
+        for _, d in ipairs({ { 1920, 1080 }, { 3440, 1440 }, { 1280, 720 }, { 3840, 2160 } }) do
+            ui.display = { x = d[1], y = d[2] }
+            for _, scale in ipairs({ 0.6, 1, 1.45, 2 }) do
+                s:set("scale", scale)
+                for _, info in ipairs({ "signs", "full", "off" }) do
+                    s:set("enemy_info", info)
+                    for _, lang in ipairs({ "ru", "en" }) do
+                        i18n.set(lang)
+                        local where = string.format("%dx%d scale %.2f %s %s", d[1], d[2], scale, info, lang)
+                        for _, sel in ipairs(some_rows(s)) do look(rec, s, d, where, sel) end
+                        look(rec, s, d, where, index_of("journal_key"), "journal_key")
+                    end
+                end
+            end
+        end
+    end)
+    eq(#seen, 0, #seen .. " of " .. frames .. " frames, first: " .. table.concat(seen, "\n", 1, math.min(#seen, 12)))
+end)
+
+test("native: every text whole: the title beside the page and the ×, each row, the key prompt", function()
+    native(function(rec, s)
+        ui.drawing_ui = true
+        local cuts, stop = Bounds.cuts(Kit)
+        local seen, titles = {}, 0
+        for _, d in ipairs({ { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } }) do
+            ui.display = { x = d[1], y = d[2] }
+            for _, scale in ipairs({ 0.6, 0.85, 1, 1.18, 1.45, 1.8, 2 }) do
+                s:set("scale", scale)
+                for _, info in ipairs({ "signs", "full" }) do
+                    s:set("enemy_info", info)
+                    for _, lang in ipairs({ "ru", "en" }) do
+                        i18n.set(lang)
+                        settle_native(rec, state(s), s)
+                        for i in ipairs(cuts) do cuts[i] = nil end
+                        for _, sel in ipairs(some_rows(s)) do draw_native(rec, state(s, sel), s) end
+                        draw_native(rec, state(s, index_of("settings_key"), "settings_key"), s)
+                        if rec.find_text(SettingsView.build(s, i18n).title) then titles = titles + 1 end
+                        for _, c in ipairs(cuts) do
+                            seen[#seen + 1] = string.format("%dx%d scale %.2f %s %s: %s -> %s, %.3g px", d[1], d[2],
+                                scale, info, lang, c.text, c.shown, c.miss)
+                        end
+                    end
+                end
+            end
+        end
+        stop()
+        eq(#seen, 0, #seen .. " cuts: " .. table.concat(seen, "\n", 1, math.min(#seen, 12)))
+        eq(titles, 3 * 7 * 2 * 2, "the title whole each time")
+    end)
+end)
+
+test("native: another epoch measures again and keeps the old width until then; another look forgets it", function()
+    native(function(rec, s)
+        local st = state(s)
+        settle_native(rec, st, s)
+        local w = ui.find("set_next_window_size").w
+        -- the widths learned late are larger
+        rec.width = function(text, px) return Bounds.width(text, px) * 1.1 end
+        draw_native(rec, st, s)
+        eq(ui.find("set_next_window_size").w, w, "the same epoch: nothing measured again")
+        draw_native(rec, st, s)
+        eq(ui.find("set_next_window_size").w, w, "nor taken")
+        Gfx.fake(rec) -- grows the epoch
+        draw_native(rec, st, s)
+        eq(ui.find("set_next_window_size").w, w, "the frame that measures keeps the width it had")
+        draw_native(rec, st, s)
+        eq(ui.find("set_next_window_size").w > w, true, "then the new one")
+        rec.remove()
+        ui.clear_calls()
+        draw(st, s)
+        eq(ui.find("set_next_window_size").w, SettingsUI.WIDTH, "imgui's look measures its own")
+        Gfx.fake(rec)
+    end)
+end)
+
+test("native: a call found missing by one look is asked for again by the other", function()
+    native(function(rec, s)
+        local get = imgui.get_display_size
+        imgui.get_display_size = nil
+        draw_native(rec, state(s), s)
+        imgui.get_display_size = get
+        eq(T.str(SettingsUI.missing()), "get_display_size", "noted")
+        rec.remove()
+        draw(state(s), s)
+        eq(T.str(SettingsUI.missing()), "", "there again")
+        Gfx.fake(rec)
+    end)
 end)
 
 i18n.set("en")

@@ -491,4 +491,80 @@ test("without add_rect the border is four filled strips, the call named and not 
     eq(#ui.calls_of("add_rect"), 1, "tried again after reset")
 end)
 
+-- When the game draws the mod ---------------------------------------------------------------------------
+
+-- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
+local function natively(over, fn)
+    local s = fresh(over)
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(fn, rec, s)
+    rec.remove()
+    if not ok then error(err, 0) end
+end
+
+test("native: the soft backing between two bronze lines, the menus' texts, each once, in their white and beige",
+    function()
+    natively(nil, function(rec, s)
+        draw(panel({ { "+200 к макс. здоровью", "plain" }, { BANE, "approx" }, { "? +5%", "guess" } }, true), ITEMS, s)
+        local back, top, bottom = rec.calls[1], rec.calls[2], rec.calls[3]
+        eq(back.fn, "back", "the backing first"); eq(top.fn, "line", "a line"); eq(bottom.fn, "line", "and one")
+        eq(back.x0, 1212, "at the anchor's left end"); eq(back.x1 - back.x0, 470, "as wide as the description")
+        eq(back.y0, 423 + 6, "under the anchor")
+        eq(top.y, back.y0, "the first line at its top"); near(bottom.y, back.y1, 2, "the other at its bottom")
+        for _, l in ipairs({ top, bottom }) do eq(l.x0, back.x0, "across it"); eq(l.x1, back.x1, "") end
+        eq(#rec.calls_of("add_rect") + #rec.calls_of("add_rect_filled"), 0, "no border, no flat panel")
+        local list = rec.calls_of("text")
+        eq(#list, #rec.calls - 3, "texts for the rest")
+        local seen = {}
+        for i, c in ipairs(list) do
+            eq(seen[c.text], nil, "once: " .. c.text)
+            seen[c.text] = true
+            eq(c.style, "menu", "the menus' style"); eq(c.px, 14, "the size asked, as in imgui")
+            eq(c.layer, "back", "on the background list")
+            local right = c.x + utf8.len(c.text) * 7
+            eq(c.x >= back.x0 + 13 and right <= back.x1 - 13 + 0.5, true, "wrapped inside: " .. c.text)
+            eq(c.y >= back.y0 and c.y + 14 <= back.y1, true, "inside")
+            if i > 1 then eq(c.y > list[i - 1].y, true, "under the one before") end
+        end
+        eq(list[1].color, 0xFFF3FBFF, "plain: bright"); eq(list[2].color, 0xFFF3FBFF, "approx too")
+        eq(rec.find_text("? +5%").color, 0x99B6D6EC, "a guess: faint beige")
+        eq(list[#list].color, 0x99B6D6EC, "the legend too")
+        eq(#ui.calls_of("add_text"), 0, "nothing from imgui")
+        -- upwards from the guild's anchor
+        rec.clear()
+        draw(panel({ { "+200", "plain" } }), GUILD, s)
+        eq(rec.calls[1].y1, 561 - 6, "its bottom above the anchor")
+    end)
+end)
+
+test("native: nothing for nothing; odd anchors and huge sizes raise nothing", function()
+    natively({ hidden_stats_size = 3, scale = 2 }, function(rec, s)
+        for _, p in ipairs({ panel({}), panel({ { "  ", "plain" } }, true), {}, 5 }) do draw(p, ITEMS, s) end
+        draw(panel({ { "x", "plain" } }), { x = 1, y = 1, width = 0 }, s)
+        eq(#rec.calls, 0, "nothing")
+        draw(panel({ { BANE, "weird" } }, true), { x = -1e9, y = 1e9, width = 5 }, s)
+        draw(panel({ { BANE, "plain" } }), { x = 1e9, y = -1e9, width = 1e9 }, s)
+        eq(#rec.calls_of("back"), 2, "both drawn")
+    end)
+end)
+
+test("a call found missing under one renderer is tried again under the other", function()
+    local s = fresh()
+    local p = panel({ { "+200", "plain" } })
+    local add_rect = ui.draw_list.add_rect
+    ui.draw_list.add_rect = nil
+    draw(p, ITEMS, s)
+    ui.draw_list.add_rect = add_rect
+    eq(table.concat(HiddenStatsUI.missing(), ","), "add_rect", "imgui's list has no outline")
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(function()
+        draw(p, ITEMS, s)
+        eq(#HiddenStatsUI.missing(), 0, "native: nothing missing")
+    end)
+    rec.remove()
+    if not ok then error(err, 0) end
+    draw(p, ITEMS, s)
+    eq(#ui.calls_of("add_rect"), 1, "imgui again: tried anew")
+end)
+
 T.finish()

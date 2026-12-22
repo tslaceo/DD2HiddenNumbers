@@ -1,0 +1,244 @@
+-- The facade the ui files draw through: it gives them either REFramework's imgui or the game's own GUI (via.gui),
+-- by the setting `renderer` ("native" | "imgui"). The ui files keep calling what they called: at their top they take
+--
+--   local Gfx = require("DD2DamageMeter/ui/gfx")
+--   local imgui = Gfx.imgui
+--
+--   Gfx.imgui       a stand-in for the global `imgui`: a field read gives the global's field of that moment (one it
+--                   lacks is nil, as before). While Gfx.native() five calls are the game's look instead:
+--                     push_font_size(px), pop_font_size()   the real ones are still called; the size is kept for the
+--                                                           native lists too
+--                     calc_text_size(s) -> { x, y }         x: the width in the game's font, y: the font size
+--                     get_window_draw_list(), get_background_draw_list()   the native lists (native/canvas.lua)
+--                   Windows, buttons, hover and the cursor stay imgui's: the windows go on existing, unseen, for the
+--                   mouse.
+--   Gfx.native() -> boolean   whether this frame is drawn by the game; the same all through a frame
+--   Gfx.epoch() -> integer    grows when a text width measured before may be wrong or a call found missing may be
+--                   there now (native switched on or off, a glyph's width learned, another display size): a file that
+--                   keeps either drops it when this differs from the epoch it kept it with
+--   Gfx.px() -> number        the font size pushed last (native lists draw with it when none is given)
+--
+-- For the entry file:
+--   Gfx.begin_frame(settings)   before the frame's drawing: decides what this frame is drawn by. The first time it is
+--                   to be the game, what that stands on is looked for at once: without it the state is "failed" and
+--                   imgui draws from this very frame on
+--   Gfx.end_frame()             after it, also after an error: hands the frame recorded over (an empty one too).
+--                   What is drawn outside of the two is not shown
+--   Gfx.tick()                  from LateUpdateBehavior, the only place the game's GUI is written: opens the host or
+--                   goes on opening it, shows the last frame handed over; hides everything when none came for
+--                   IDLE_TICKS ticks; destroys the host when the setting is "imgui". Never raises
+--   Gfx.fail(err)               a drawing part raised in this frame: when the game draws it, the host fails, and the
+--                   next frame is imgui's
+--   Gfx.scene_changed()         the game changed its scene type: a host that did not get ready in time is tried again
+--   Gfx.on_reset()              a script reset: hides what the game shows of the mod
+--   Gfx.status() -> { state = "off" | "opening" | "ready" | "failed", error, elements, lost = { name } }   elements:
+--                   how many the game holds for the mod; lost: the pictures and looks of the game that were not
+--                   found, and the room for more elements when it ran out
+--   Gfx.state() -> state, error, n   the same without a table, for each frame; n: how many names lost has
+--   Gfx.available() -> boolean    whether the game and REFramework have what the native look stands on (asked once);
+--                   without it Gfx.tick has nothing to do
+--
+-- For the tests:
+--   Gfx.fake(t)     until Gfx.fake(nil): native() is true, the lists are t.window and t.back, a text's width is
+--                   t.width(s, px), or half the font size a character; the host is left alone. Each call grows the
+--                   epoch
+local Gfx = {}
+
+local Host = require("DD2DamageMeter/native/host")
+local Canvas = require("DD2DamageMeter/native/canvas")
+
+local IDLE_TICKS = 30
+local UNTICKED_FRAMES = 120 -- frames without a tick after which an opening host is not waited for
+local FONT_PX = 16 -- the current size when nothing is pushed and imgui does not tell its own
+
+Gfx.clock = os.clock -- tests replace it
+
+local host = Host.new({ clock = function() return Gfx.clock() end })
+local fake = nil
+local native_on, in_frame = false, false
+local wanted = nil              -- the setting as of the last frame: true: the game draws
+local own_epoch = 0
+local idle, unticked = 0, 0
+local fonts, n_fonts = {}, 0
+
+function Gfx.native()
+    return fake ~= nil or native_on
+end
+
+function Gfx.epoch()
+    return own_epoch + host.epoch
+end
+
+function Gfx.px()
+    if n_fonts > 0 then return fonts[n_fonts] end
+    local real = rawget(_G, "imgui")
+    local fn = real and real.get_default_font_size
+    if type(fn) == "function" then
+        local ok, px = pcall(fn)
+        if ok and type(px) == "number" and px > 0 then return px end
+    end
+    return FONT_PX
+end
+
+local canvas = Canvas.new({ px = Gfx.px, width = function(s) return host:em(s) end })
+
+-- imgui ---------------------------------------------------------------------------------------------
+
+local function real_call(name, ...)
+    local real = rawget(_G, "imgui")
+    local fn = real and real[name]
+    if fn ~= nil then fn(...) end
+end
+
+local NATIVE = {
+    push_font_size = function(px)
+        real_call("push_font_size", px)
+        n_fonts = n_fonts + 1
+        fonts[n_fonts] = px
+    end,
+    pop_font_size = function()
+        if n_fonts > 0 then n_fonts = n_fonts - 1 end
+        real_call("pop_font_size")
+    end,
+    calc_text_size = function(s)
+        local px = Gfx.px()
+        if fake == nil then return { x = canvas:text_width(s, px), y = px } end
+        if fake.width then return { x = fake.width(s, px), y = px } end
+        return { x = (utf8.len(s) or #s) * px * 0.5, y = px }
+    end,
+    get_window_draw_list = function()
+        if fake then return fake.window end
+        return canvas.window
+    end,
+    get_background_draw_list = function()
+        if fake then return fake.back end
+        return canvas.back
+    end,
+}
+
+Gfx.imgui = setmetatable({}, {
+    __index = function(_, name)
+        if fake ~= nil or native_on then
+            local fn = NATIVE[name]
+            if fn ~= nil then return fn end
+        end
+        local real = rawget(_G, "imgui")
+        return real and real[name]
+    end,
+    __newindex = function() error("Gfx.imgui is read-only", 2) end,
+})
+
+-- A frame -------------------------------------------------------------------------------------------
+
+local function display_size()
+    local size = imgui.get_display_size()
+    return size.x, size.y
+end
+
+-- Whether this frame is the game's to draw.
+local function decide(want)
+    if want ~= wanted then
+        wanted = want
+        if want then host:start() end    -- also one that failed: the setting was switched
+    end
+    if not want or not host:usable() then return false end
+    if host.state == "opening" and unticked > UNTICKED_FRAMES then return false end
+    local fine, w, h = pcall(display_size)
+    if fine then host:display(w, h) end
+    canvas:begin(host.h)
+    return true
+end
+
+function Gfx.begin_frame(settings)
+    n_fonts, in_frame = 0, true
+    if fake ~= nil then return end
+    local values = type(settings) == "table" and settings.values or nil
+    unticked = unticked + 1
+    -- only "imgui" is the old look: the settings an older load kept in this Lua state have no such key
+    local ok, on = pcall(decide, not (values and values.renderer == "imgui"))
+    if not ok then
+        host:fail(on)
+        on = false
+    end
+    if on == native_on then return end
+    native_on = on
+    own_epoch = own_epoch + 1
+    if not on then canvas:clear() end     -- imgui draws now: no earlier frame may come up beside it
+end
+
+function Gfx.end_frame()
+    if not in_frame then return end
+    in_frame, n_fonts = false, 0
+    if fake ~= nil or not native_on then return end
+    canvas:publish()
+    idle = 0
+end
+
+function Gfx.fail(err)
+    if fake ~= nil or not (in_frame and native_on) then return end
+    host:fail(err)
+end
+
+-- The game's side -----------------------------------------------------------------------------------
+
+local function tick()
+    if wanted == nil then return end      -- no frame yet: the setting is not known
+    if not wanted then
+        if host.state ~= "off" then
+            host:close()
+            canvas:forget()
+            return                        -- what was destroyed may still be listed in this tick
+        end
+        host:sweep()
+        return
+    end
+    host:step()
+    if host.state ~= "ready" then return end
+    idle = idle + 1
+    if idle > IDLE_TICKS then
+        host:show(false)
+    elseif canvas:has_frame() then
+        -- a screen not seen yet waits for its first whole frame
+        if canvas:apply(host) or host.shown then host:show(true) end
+    else
+        host:show(false)
+    end
+end
+
+function Gfx.tick()
+    unticked = 0
+    if fake ~= nil then return end
+    local ok, err = pcall(tick)
+    if ok then return end
+    host:fail(err)
+    pcall(host.step, host)                -- what was made is destroyed at once
+end
+
+function Gfx.available()
+    return host:check() == nil
+end
+
+function Gfx.scene_changed()
+    host:scene_changed()
+end
+
+function Gfx.on_reset()
+    host:hide()
+end
+
+function Gfx.state()
+    return host.state, host.error, #host.lost
+end
+
+function Gfx.status()
+    return { state = host.state, error = host.error, elements = host.elements,
+        lost = table.move(host.lost, 1, #host.lost, 1, {}) }
+end
+
+function Gfx.fake(t)
+    fake = t
+    n_fonts = 0
+    own_epoch = own_epoch + 1
+end
+
+return Gfx

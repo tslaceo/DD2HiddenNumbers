@@ -32,19 +32,20 @@ Settings.DEFAULTS = {
     journal_key = 0x76,     -- virtual-key code, F7
     settings_key = 0x77,    -- virtual-key code, F8: the mod's settings window; no two of the three keys are one key
     history_file = false,   -- keep the finished fights in history.json
+    -- who draws the mod: "native" the game itself, with its own font and frames (ui/gfx.lua); "imgui" REFramework, the
+    -- look before 2.0, which also takes over when the game's cannot start
+    renderer = "native",
     -- the look of the window
     style = "frameless",    -- "frameless": text and thin bars straight over the scene; "panel": on a dark panel
     halo = false,           -- frameless: a soft dark halo behind the text (as dark as `opacity`)
     bar_px = 3,             -- frameless: bar thickness, pixels at scale 1
-    outline = true,         -- a thin dark outline around the numbers
-    shadow = 0.8,           -- strength of the text shadow, 0 = none
+    outline = true,         -- imgui: a thin dark outline around the numbers
+    shadow = 0.8,           -- imgui: strength of the text shadow, 0 = none
     -- the numbers over the game's HP bar above an enemy's head: "off", "current", "current_max", "percent",
     -- "current_percent", "all" (current / full · percent)
     enemy_hp_numbers = "all",
     boss_hp_numbers = "all", -- the same, right of the game's boss bar at the top of the screen
     enemy_hp_size = 1.0,    -- the size of both: a factor of their 15 px (over heads), 18 px (the boss's) × scale
-    -- the status buildup bars under the game's boss bar (how far the boss is from each status), sized by enemy_hp_size
-    buildup_bars = true,
     -- the player's own HP and stamina numbers by the game's HUD bars (now / max (full max)), sized by enemy_hp_size
     player_numbers = true,
     -- the damage of each hit on an enemy at the point it landed: shown or not, "rise" (numbers that rise and fade)
@@ -52,10 +53,16 @@ Settings.DEFAULTS = {
     damage_numbers = true,
     damage_numbers_style = "rise",
     damage_numbers_size = 1.0,
-    -- the enemy plate in a fight (what the enemies near you are weak to and resist): shown or not, its size (a factor
-    -- of its 14 px × scale)
+    -- what a fight says of the enemies: "signs", one row under the game's boss bar (its weaknesses, what it resists,
+    -- the status next to set off, each with a switch); "full", the enemy plate (what the enemies near you are weak to
+    -- and resist) and the status buildup bars under the boss bar, each with a switch; "off", neither
+    enemy_info = "signs",
+    signs_weak = true,
+    signs_resist = true,
+    signs_status = true,
     enemy_plate = true,
-    enemy_plate_size = 1.0,
+    buildup_bars = true,    -- sized by enemy_hp_size
+    enemy_plate_size = 1.0, -- of the plate and of the signs: a factor of the plate's 14 px × scale
     -- the hidden-stats panel on the guild's augments, item and equipment screens (what the hovered augment or ring
     -- gives, in numbers): shown or not, its size (a factor of its 14 px × scale)
     hidden_stats = true,
@@ -81,6 +88,7 @@ local RULES = {
     window_y = { min = 0, max = 16384, integer = true },
     opacity = { min = 0.2, max = 1 },
     scale = { min = 0.6, max = 2 },
+    renderer = { values = { native = true, imgui = true } },
     style = { values = { frameless = true, panel = true } },
     bar_px = { min = 1, max = 8, integer = true },
     shadow = { min = 0, max = 1 },
@@ -89,6 +97,7 @@ local RULES = {
     enemy_hp_size = { min = 0.5, max = 3 },
     damage_numbers_style = { values = { rise = true, plates = true } },
     damage_numbers_size = { min = 0.5, max = 3 },
+    enemy_info = { values = { signs = true, full = true, off = true } },
     enemy_plate_size = { min = 0.5, max = 3 },
     hidden_stats_size = { min = 0.5, max = 3 },
 }

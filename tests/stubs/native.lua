@@ -1,0 +1,196 @@
+-- A recording pair of native draw lists for the tests of the ui files: what they draw when the game draws the mod
+-- (ui/gfx.lua's fake).
+--
+--   local ui = require("stubs/ui").install()        -- the windows, buttons and the cursor stay imgui's
+--   local rec = require("stubs/native").install()   -- after the ui file's modules are the ones the test uses
+--   ... draw ...
+--   rec.calls                 every call on the two lists, in order: { fn = "gauge", layer = "window" | "back", ... },
+--                             the arguments under the names of the contract (see CALLS) and by position (r[1]...)
+--   rec.calls_of(fn[, layer]) -> { call }   the ones of one kind (of one list)
+--   rec.texts() -> { string } every text drawn, in order (add_text and text)
+--   rec.find_text(s) -> call | nil   the first text drawn that is `s`
+--   rec.clear()               forgets the calls
+--   rec.width = function(s, px) -> number   another text width than half the font size a character
+--   rec.icons[name] = false   dl:icon answers false for that name (else as native/skin.lua has a sign for it or not)
+--   rec.remove()              ends it: imgui draws again
+--
+-- Points come as { x, y } tables that the callers fill anew for each call, so their numbers are taken when the call is
+-- made: x, y for one point, x0, y0, x1, y1 for two, points = { { x, y } * 4 } for four. A text has px (the current
+-- font size when none was given) and style ("menu" for add_text). A method that the contract does not have raises, and
+-- so does a call without a number where one is needed.
+local M = {}
+
+local function num(v, what)
+    if type(v) ~= "number" or v ~= v then error(what .. ": expected a number, got " .. tostring(v), 4) end
+    return v
+end
+
+local function xy(p, what)
+    if type(p) ~= "table" then error(what .. ": expected a { x, y } point, got " .. tostring(p), 4) end
+    return num(p.x or p[1], what .. " x"), num(p.y or p[2], what .. " y")
+end
+
+local function int(v, what)
+    if math.type(v) ~= "integer" then error(what .. ": expected an ImU32, got " .. tostring(v), 4) end
+    return v
+end
+
+local function str(v, what)
+    if type(v) ~= "string" then error(what .. ": expected a string, got " .. tostring(v), 4) end
+    return v
+end
+
+local function maybe(v, what)
+    if v ~= nil then num(v, what) end
+    return v
+end
+
+local STYLES = { hud = true, menu = true, number = true }
+
+local function box(r, x0, y0, x1, y1)
+    r.x0, r.y0, r.x1, r.y1 = num(x0, "x0"), num(y0, "y0"), num(x1, "x1"), num(y1, "y1")
+end
+
+local function corners_of(r, p, q)
+    r.x0, r.y0 = xy(p, "p")
+    r.x1, r.y1 = xy(q, "q")
+end
+
+local function quad(r, a, b, c, d, color)
+    r.points = {}
+    for i, p in ipairs({ a, b, c, d }) do
+        local x, y = xy(p, "point " .. i)
+        r.points[i] = { x = x, y = y }
+    end
+    if #r.points ~= 4 then error("four points expected", 4) end
+    r.color = int(color, "color")
+end
+
+-- name -> function(record, rec, arguments...) that takes the arguments under their names.
+local CALLS = {
+    -- ImDrawList's own
+    add_text = function(r, rec, p, color, s)
+        r.x, r.y = xy(p, "p")
+        r.color, r.text, r.px, r.style = int(color, "color"), str(s, "text"), rec.px(), "menu"
+    end,
+    add_rect_filled = function(r, _, p, q, color, rounding, flags)
+        corners_of(r, p, q)
+        r.color, r.rounding, r.flags = int(color, "color"), rounding, flags
+    end,
+    add_rect = function(r, _, p, q, color, rounding, flags, thickness)
+        corners_of(r, p, q)
+        r.color, r.rounding, r.flags, r.thickness = int(color, "color"), rounding, flags, thickness
+    end,
+    add_rect_filled_multi_color = function(r, _, p, q, ul, ur, br, bl)
+        corners_of(r, p, q)
+        r.ul, r.ur, r.br, r.bl = int(ul, "ul"), int(ur, "ur"), int(br, "br"), int(bl, "bl")
+    end,
+    add_quad_filled = function(r, _, a, b, c, d, color) quad(r, a, b, c, d, color) end,
+    add_quad = function(r, _, a, b, c, d, color, thickness)
+        quad(r, a, b, c, d, color)
+        r.thickness = thickness
+    end,
+    add_line = function(r, _, p, q, color, thickness)
+        corners_of(r, p, q)
+        r.color, r.thickness = int(color, "color"), thickness
+    end,
+    -- native only
+    text = function(r, rec, x, y, color, s, px, style, alpha)
+        r.x, r.y, r.color, r.text = num(x, "x"), num(y, "y"), int(color, "color"), str(s, "text")
+        r.px = maybe(px, "px") or rec.px()
+        r.style, r.alpha = style, maybe(alpha, "alpha")
+        if style ~= nil and not STYLES[style] then error("no text style " .. tostring(style), 3) end
+    end,
+    back = function(r, _, x0, y0, x1, y1, alpha)
+        box(r, x0, y0, x1, y1)
+        r.alpha = maybe(alpha, "alpha")
+    end,
+    leather = function(r, _, x0, y0, x1, y1, alpha)
+        box(r, x0, y0, x1, y1)
+        r.alpha = maybe(alpha, "alpha")
+    end,
+    corners = function(r, _, x0, y0, x1, y1, size, alpha)
+        box(r, x0, y0, x1, y1)
+        r.size, r.alpha = maybe(size, "size"), maybe(alpha, "alpha")
+    end,
+    rule = function(r, _, x0, x1, y, h, alpha)
+        r.x0, r.x1, r.y = num(x0, "x0"), num(x1, "x1"), num(y, "y")
+        r.h, r.alpha = maybe(h, "h"), maybe(alpha, "alpha")
+    end,
+    line = function(r, _, x0, x1, y, alpha)
+        r.x0, r.x1, r.y, r.alpha = num(x0, "x0"), num(x1, "x1"), num(y, "y"), maybe(alpha, "alpha")
+    end,
+    select = function(r, _, x0, y0, x1, y1, alpha)
+        box(r, x0, y0, x1, y1)
+        r.alpha = maybe(alpha, "alpha")
+    end,
+    crest = function(r, _, job, x, y, size, alpha)
+        r.job, r.x, r.y, r.size = job, num(x, "x"), num(y, "y"), num(size, "size")
+        r.alpha = maybe(alpha, "alpha")
+    end,
+    gauge = function(r, _, x, y, w, h, share, color, alpha)
+        r.x, r.y, r.w, r.h = num(x, "x"), num(y, "y"), num(w, "w"), num(h, "h")
+        r.share, r.color, r.alpha = num(share, "share"), int(color, "color"), maybe(alpha, "alpha")
+    end,
+    icon = function(r, rec, name, x, y, size, color, alpha)
+        r.name, r.x, r.y, r.size = name, num(x, "x"), num(y, "y"), num(size, "size")
+        r.color, r.alpha = int(color, "color"), maybe(alpha, "alpha")
+        r.drawn = rec.icons[name] ~= false and require("DD2DamageMeter/native/skin").icon(name) ~= nil
+        return r.drawn
+    end,
+}
+
+local function list(rec, layer)
+    local dl = { native = true }
+    for fn, take in pairs(CALLS) do
+        dl[fn] = function(self, ...)
+            if self ~= dl then error(fn .. ": called without its list (dl:" .. fn .. ")", 2) end
+            local r = table.pack(...)
+            r.fn, r.layer = fn, layer
+            local answer = take(r, rec, ...)
+            rec.calls[#rec.calls + 1] = r
+            return answer
+        end
+    end
+    return setmetatable(dl, {
+        __index = function(_, name) error("the native list has no " .. tostring(name), 2) end,
+        __newindex = function(_, name) error("the native list takes no " .. tostring(name), 2) end,
+    })
+end
+
+function M.install()
+    local Gfx = require("DD2DamageMeter/ui/gfx")
+    local rec = { calls = {}, icons = {}, px = Gfx.px }
+    rec.window, rec.back = list(rec, "window"), list(rec, "back")
+
+    function rec.calls_of(fn, layer)
+        local out = {}
+        for _, c in ipairs(rec.calls) do
+            if c.fn == fn and (layer == nil or c.layer == layer) then out[#out + 1] = c end
+        end
+        return out
+    end
+
+    function rec.texts()
+        local out = {}
+        for _, c in ipairs(rec.calls) do
+            if c.text ~= nil then out[#out + 1] = c.text end
+        end
+        return out
+    end
+
+    function rec.find_text(s)
+        for _, c in ipairs(rec.calls) do
+            if c.text == s then return c end
+        end
+        return nil
+    end
+
+    function rec.clear() rec.calls = {} end
+    function rec.remove() Gfx.fake(nil) end
+
+    Gfx.fake(rec)
+    return rec
+end
+
+return M

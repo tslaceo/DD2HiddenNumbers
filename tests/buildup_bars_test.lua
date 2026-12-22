@@ -416,5 +416,95 @@ test("MAX_ROWS counts the active rows: seven active statuses give six rows", fun
     eq(#ui.calls, 0, "none drawn")
 end)
 
+-- When the game draws the mod ---------------------------------------------------------------------------
+
+-- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
+local function natively(over, fn)
+    local s = fresh(over)
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(fn, rec, s)
+    rec.remove()
+    if not ok then error(err, 0) end
+end
+
+local function text_width(c) return utf8.len(c.text) * c.px / 2 end
+
+test("native: a row is its word, its numbers and the boss's bar in the status's colour, between the bar's ends",
+    function()
+    natively(nil, function(rec, s)
+        draw(FULL_HD, { FAINT, FIRE }, s)
+        eq(#rec.calls, 6, "three calls a row")
+        local word, numbers, gauge = rec.calls[1], rec.calls[2], rec.calls[3]
+        for _, c in ipairs(rec.calls) do eq(c.layer, "back", "on the background list") end
+        eq(word.text, "Обморок", "the word"); eq(word.color, 0xFFF0FBFF, "warm white"); eq(word.style, "hud", "style")
+        near(word.px, 14 / 1.2, 1e-9, "the game's font 14 px high"); eq(word.x, 564, "from the bar's left end")
+        eq(numbers.text, "313 / 1 400 · ≈ 11 ударов", "the numbers"); eq(numbers.color, 0xB3F0FBFF, "dimmer")
+        eq(numbers.px < word.px, true, "a little smaller"); eq(numbers.style, "hud", "style")
+        near(numbers.x + text_width(numbers), 1340, 1e-6, "to the bar's right end")
+        near(numbers.y + 0.485 * numbers.px, word.y + 0.485 * word.px, 1e-6, "level with the word")
+        eq(gauge.fn, "gauge", "the bar"); eq(gauge.color, abgr(0xD8D070), "in the status's colour")
+        eq(gauge.x, 564, "as wide as the boss's"); eq(gauge.w, 776, "")
+        near(gauge.share, 313 / 1400, 1e-9, "its share")
+        eq(gauge.y > word.y + word.px, true, "under the texts")
+        near(gauge.h, 3.5, 1e-9, "thinner than the meter's")
+        eq(rec.calls[4].y > gauge.y + gauge.h, true, "the next row under it")
+        eq(rec.calls[6].color, abgr(0xF0A050), "")
+        eq(word.y > 109.5 + 18, true, "below the segment marks")
+        eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
+    end)
+end)
+
+test("native: a status in effect drains; a threshold not known shows the track alone", function()
+    natively(nil, function(rec, s)
+        local burning = { id = 5, name = "FireSpread", active = true, remain = 10, duration = 20, at = 100 }
+        draw(FULL_HD, { burning, { id = 3, name = "Faint", value = 5 } }, s, 105)
+        local g = rec.calls_of("gauge")
+        eq(g[1].share, 0.25, "5 of 20 s left"); eq(g[2].share, 0, "no threshold: only the track")
+    end)
+end)
+
+test("native: too long texts are cut to the room; empty, odd and huge rows raise nothing", function()
+    natively({ enemy_hp_size = 3, scale = 2 }, function(rec, s)
+        local narrow = { x = 564, y = 109.5, width = 150 }
+        local long = { id = 5, name = "FireSpread", value = 123456, max = 500000, hits = 777, immunity = 2,
+            resistance = 0.2 }
+        draw(narrow, { long }, s)
+        for _, c in ipairs(rec.calls_of("text")) do
+            eq(c.x >= 564 - 1e-6 and c.x + text_width(c) <= 714 + 1e-6, true, "inside the ends: " .. c.text)
+        end
+        for _, rows in ipairs({ {}, { {} }, { 5 }, { { value = 0, max = 0 } },
+            { { value = 1e18, max = 1e-9, hits = 1e18 } },
+            { { value = 1, max = 0 } } }) do
+            for _, bar in ipairs({ FULL_HD, {}, { x = 1e9, y = -1e9, width = 0 }, { x = 0, y = 0, width = -5 } }) do
+                eq(BuildupBars.draw(bar, rows, s, 0), nil, "nothing raises")
+            end
+        end
+        rec.clear()
+        draw(nil, { FAINT }, s)
+        eq(#rec.calls, 0, "no bar: nothing")
+    end)
+end)
+
+test("a call found missing under one renderer is tried again under the other; the widths are measured anew", function()
+    local s = fresh()
+    local get = imgui.get_display_size
+    imgui.get_display_size = nil
+    draw(FULL_HD, { FAINT }, s)
+    imgui.get_display_size = get
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(function()
+        draw(FULL_HD, { FAINT }, s)
+        eq(#rec.calls, 3, "native: drawn")
+        rec.width = function(text, px) return utf8.len(text) * px end
+        require("DD2DamageMeter/ui/gfx").fake(rec) -- the epoch grows
+        rec.clear()
+        draw(FULL_HD, { FAINT }, s)
+        local c = rec.calls[2]
+        near(c.x + utf8.len(c.text) * c.px, 1340, 1e-6, "right-aligned by the new width")
+    end)
+    rec.remove()
+    if not ok then error(err, 0) end
+end)
+
 i18n.set("en")
 T.finish()

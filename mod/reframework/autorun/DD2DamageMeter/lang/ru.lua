@@ -61,6 +61,7 @@ return {
     type_Fixed = "Фиксированный",
 
     -- the settings window: the names of its rows, short (the group's heading says what they are about)
+    setting_renderer = "Отрисовка",
     setting_style = "Стиль",
     setting_scale = "Размер",
     setting_opacity = "Фон",
@@ -85,9 +86,13 @@ return {
     setting_boss_hp_numbers = "У босса",
     setting_enemy_hp_numbers = "Над врагами",
     setting_enemy_hp_size = "Размер",
-    setting_buildup_bars = "Накопление статусов",
     setting_player_numbers = "Моё здоровье и выносливость",
-    setting_enemy_plate = "Показывать",
+    setting_enemy_info = "Показывать",
+    setting_signs_weak = "Слабости",
+    setting_signs_resist = "Стойкость",
+    setting_signs_status = "Статус",
+    setting_enemy_plate = "Плашка врагов",
+    setting_buildup_bars = "Накопление статусов",
     setting_enemy_plate_size = "Размер",
     setting_hidden_stats = "Показывать",
     setting_hidden_stats_size = "Размер",
@@ -116,10 +121,15 @@ return {
     lang_auto = "Как в игре",
     lang_en = "English",
     lang_ru = "Русский",
+    renderer_native = "Игра",
+    renderer_imgui = "REFramework",
     style_frameless = "Без панели",
     style_panel = "Панель",
     dnum_rise = "Взлетают",
     dnum_plates = "Плашки",
+    enemy_info_signs = "Знаки",
+    enemy_info_full = "Подробно",
+    enemy_info_off = "Ничего",
     hpfmt_off = "выкл",
     hpfmt_current = "HP",
     hpfmt_current_max = "HP / макс.",
@@ -148,13 +158,14 @@ return {
     sgroup_show = "Что показывать",
     sgroup_damage_numbers = "Цифры урона",
     sgroup_hp_numbers = "Цифры здоровья",
-    sgroup_enemy_plate = "Плашка врагов",
+    sgroup_enemy_plate = "Враг в бою",
     sgroup_hidden_stats = "Скрытые числа",
     sgroup_journal = "Журнал",
     sgroup_keys = "Клавиши",
     sgroup_other = "Прочее",
     scol_live = "Бой",
     scol_summary = "Сводка",
+    setting_help_renderer = "Игра рисует мод своим шрифтом и рамками. REFramework — прежний вид, он же запасной.",
     setting_help_style = "Панель — тёмная подложка под метром. Без панели — только текст и полосы.",
     setting_help_scale = "Размер всего метра: текста, полос и отступов.",
     setting_help_opacity = "Насколько тёмная подложка: больше — темнее. Без панели — плотность ореола.",
@@ -178,8 +189,12 @@ return {
         .. "сработавшего — сколько он ещё длится и сопротивление к нему.",
     setting_help_player_numbers = "Числа у твоих полос здоровья и выносливости: сейчас / предел, в скобках полный "
         .. "предел, когда он урезан.",
+    setting_help_enemy_info = "Знаки — одна строка под полосой босса. Подробно — плашка врагов и накопление статусов.",
+    setting_help_signs_weak = "К чему босс уязвимее всего: не больше двух знаков.",
+    setting_help_signs_resist = "Что босса почти не берёт: не больше двух знаков.",
+    setting_help_signs_status = "Статус, который действует на босса или скоро сработает.",
     setting_help_enemy_plate = "В бою: к чему уязвимы враги рядом, что их не берёт и как по ним проходит твой урон.",
-    setting_help_enemy_plate_size = "Размер плашки врагов.",
+    setting_help_enemy_plate_size = "Размер знаков у босса и плашки врагов.",
     setting_help_hidden_stats = "Сколько на деле даёт усилитель или кольцо под курсором: в гильдии, в предметах и "
         .. "при смене снаряжения.",
     setting_help_hidden_stats_size = "Размер панели скрытых чисел.",
@@ -271,6 +286,11 @@ return {
     -- a status set off: how long it still lasts; the resistance earlier triggers raised
     buildup_left = "ещё %s с",
     buildup_resist = "сопротивление %s %%",
+
+    -- the row of signs under the boss bar (ui/boss_signs.lua): after the sign or the name of a damage type that the
+    -- boss's weak part takes better than its body; after one that is wasted on the boss
+    signs_spot = "в слабое место",
+    signs_resisted = "не берёт",
 
     -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua): the line of a thing with no
     -- number in the game, the legend of the marks (≈ not confirmed by other mods, ? a guess); after a % of a

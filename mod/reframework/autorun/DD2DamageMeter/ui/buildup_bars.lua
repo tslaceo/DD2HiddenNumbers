@@ -11,6 +11,9 @@
 -- covers the boss's HP numbers right of the bar nor the enemy plate left of it: a text too long is cut (the hits go
 -- first, then the resistance, then the numbers are cut with "…"; the word gets what the numbers leave, WORD_GAP px ×
 -- the scale away, and goes when no letter of it fits). No game access; the texts from i18n.
+-- When the game draws the mod (ui/gfx.lua): each text once in the game's own font, the word warm white, the numbers a
+-- little smaller and dimmer; the bar is the boss's own, thinner, in the status's colour; the rows stand further apart
+-- (NATIVE), and nothing but the bar's glow reaches past the ends.
 --
 -- An active row is Buildup.read's row of a status in effect: active = true and a remain (s) above 0, with its
 -- duration (s, may be nil) and at (the read's t); any other row is a building one.
@@ -40,12 +43,14 @@
 --   BuildupBars.COLORS = { text, track }   the numbers' beige and the track's ImU32
 --   BuildupBars.MARKS_BELOW, FONT_SIZE, TOP_GAP, TEXT_GAP, BAR_PX, ROW_GAP, WORD_GAP, MAX_ROWS   the constants below
 --   BuildupBars.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list), in
---     order, not tried again until BuildupBars.reset(), which also forgets the measured widths
+--     order, not tried again until Gfx.epoch() grows or BuildupBars.reset(), which also forgets the measured widths
 local i18n = require("DD2DamageMeter/i18n")
 local Journal = require("DD2DamageMeter/journal")
 local Kit = require("DD2DamageMeter/ui/kit")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local imgui = Gfx.imgui
 
 local BuildupBars = {}
 
@@ -62,6 +67,8 @@ local ROW_GAP = 5          -- px × the scale between a row's bar and the next r
 local WORD_GAP = 12        -- px × the scale at least between the status word and the numbers
 local MAX_ROWS = 6         -- rows drawn: the statuses building at once past these are left out
 local TRACK_ALPHA = 140    -- 55 % of 255: the track's black, as the enemy plate's backing
+-- The same four when the game draws, and the numbers' size against the word's.
+local NATIVE = { TOP_GAP = 16.5, TEXT_GAP = 5.4, BAR_PX = 3.5, ROW_GAP = 11.6, NUMBERS = 0.92 }
 BuildupBars.MARKS_BELOW = MARKS_BELOW
 BuildupBars.FONT_SIZE, BuildupBars.TOP_GAP, BuildupBars.TEXT_GAP, BuildupBars.BAR_PX = FONT_SIZE, TOP_GAP, TEXT_GAP,
     BAR_PX
@@ -96,10 +103,10 @@ local C = BuildupBars.COLORS
 local SEP = " · "
 local ELLIPSIS = "…"
 
-local missing
+local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
 
 function BuildupBars.reset()
-    missing = {}
+    missing, epoch = {}, Gfx.epoch()
     SceneText.reset()
 end
 BuildupBars.reset()
@@ -180,6 +187,7 @@ end
 
 -- The display's size and the background list, nil when either is missing.
 local function surface()
+    if epoch ~= Gfx.epoch() then missing, epoch = {}, Gfx.epoch() end
     local dw, dh = Kit.display_size(missing)
     if not dw then return nil end
     local ok, bg = Kit.try(missing, "get_background_draw_list")
@@ -229,6 +237,23 @@ local function fit_word(word, room, px)
     return word
 end
 
+-- The rows as the game draws them, from x0 to x1, the first one's text at y; px is the word's font size, pushed.
+local function draw_native(bg, list, x0, x1, y, px, scale, t)
+    local HUD, small = SceneText.HUD, NATIVE.NUMBERS
+    local w, h = math.max(0, x1 - x0), NATIVE.BAR_PX * scale
+    for _, r in ipairs(list) do
+        -- a text's width goes with its font size: the numbers are measured at the word's
+        local numbers = fit_numbers(r, w / small, px, t)
+        local nw = SceneText.size(numbers, px) * small
+        local word = fit_word(BuildupBars.label(r), w - nw - WORD_GAP * scale, px)
+        if word then SceneText.draw(bg, x0, y, word, HUD.text, px) end
+        SceneText.draw(bg, x1 - nw, y + SceneText.MIDDLE * px * (1 - small), numbers, HUD.dim, px * small)
+        y = y + px + NATIVE.TEXT_GAP * scale
+        bg:gauge(x0, y, w, h, share(r, t) or 0, BuildupBars.color_of(r.name or r.id))
+        y = y + h + NATIVE.ROW_GAP * scale
+    end
+end
+
 local function draw_rows(started, bar, rows, settings, t)
     if type(bar) ~= "table" or type(rows) ~= "table" then return end
     local list = {}
@@ -239,13 +264,17 @@ local function draw_rows(started, bar, rows, settings, t)
     if #list == 0 then return end
     local v = settings.values
     local scale = v.scale
-    local px = FONT_SIZE * scale * v.enemy_hp_size
+    local px = SceneText.hud_px(FONT_SIZE * scale * v.enemy_hp_size)
     local bg, dw, dh = surface()
     if not bg then return end
     push_font(px, started)
     local left, middle = EnemyBars.boss_left(bar, dw, dh)
     local right = EnemyBars.boss_anchor(bar, dw, dh)
     local x0, x1 = math.ceil(left), math.floor(right)
+    if Gfx.native() then
+        local top = round(middle + MARKS_BELOW * dh / GUI_H + NATIVE.TOP_GAP * scale)
+        return draw_native(bg, list, x0, x1, top, px, scale, t)
+    end
     local outline, shadow = SceneText.reach(px)
     local room = x1 - x0 - outline - shadow -- the texts' room: their copies stay between the ends
     local thick = math.max(1, round(BAR_PX * scale))

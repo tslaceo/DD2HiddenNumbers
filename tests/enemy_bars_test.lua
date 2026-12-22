@@ -458,5 +458,77 @@ test("draw_boss never raises and stays balanced", function()
     end
 end)
 
+-- When the game draws the mod ---------------------------------------------------------------------------
+
+-- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
+local function natively(over, fn)
+    local s = fresh(over)
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(fn, rec, s)
+    rec.remove()
+    if not ok then error(err, 0) end
+end
+
+test("native: a bar's numbers once, in the game's HUD style, by the bar's right end and above it", function()
+    natively({ scale = 2 }, function(rec, s)
+        draw({ { x = 960, y = 540, hp = 12340, full = 18000 } }, s)
+        eq(#rec.calls, 1, "one call a text")
+        local c = rec.calls[1]
+        eq(c.fn, "text", "a native text"); eq(c.layer, "back", "on the background list"); eq(c.style, "hud", "style")
+        eq(c.color, 0xE6F0FBFF, "the HUD's warm white, a little dimmer")
+        near(c.px, 15 * 2 / 1.2, 1e-9, "the game's font comes out 15 px × the scale high")
+        local w = utf8.len(c.text) * c.px / 2
+        near(c.x + w, 960 + 62, 0.5, "its right edge at the bar's")
+        near(c.y + c.px, 540 - 5 - 3 * 2, 0.5, "its bottom the gap above the bar's top")
+        eq(#ui.calls_of("add_text"), 0, "nothing from imgui")
+    end)
+end)
+
+test("native: the boss's numbers in full warm white, past the bar's end, their middle on the bar's", function()
+    natively(nil, function(rec, s)
+        ui.clear_calls()
+        eq(EnemyBars.draw_boss({ x = 564, y = 109.5, width = 776, hp = 170638, full = 240000 }, s), nil, "no error")
+        eq(#rec.calls, 1, "one call")
+        local c = rec.calls[1]
+        eq(c.color, 0xFFF0FBFF, "warm white"); eq(c.style, "hud", "style"); near(c.px, 15, 1e-9, "18 px / 1.2")
+        eq(c.x, 1340 + 13, "13 px after the bar's right end"); eq(c.y, 102, "centred on the bar's middle")
+        eq(ui.balanced(), true, "balanced")
+        rec.clear()
+        for _, bar in ipairs({ { x = 1, y = 1, width = 1 }, { hp = 0, full = 0 }, { x = 1e18, y = -1e18, width = 1e18,
+            hp = 1e18, full = 1e18 }, {} }) do
+            eq(EnemyBars.draw_boss(bar, s), nil, "no HP, none at all, huge ones: nothing raises")
+            eq(EnemyBars.draw({ bar, 5, {} }, s), nil, "nor over the heads")
+        end
+        eq(EnemyBars.draw_boss(nil, s), nil, "no bar")
+        eq(ui.balanced(), true, "balanced")
+    end)
+end)
+
+test("a call found missing under one renderer is tried again under the other", function()
+    local s = fresh()
+    local bars = { { x = 960, y = 540, hp = 1, full = 2 } }
+    local get = imgui.get_display_size
+    imgui.get_display_size = nil
+    draw(bars, s)
+    imgui.get_display_size = get
+    draw(bars, s)
+    eq(#texts(), 0, "imgui: not tried again")
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(function()
+        draw(bars, s)
+        eq(#rec.calls, 1, "native: drawn")
+        imgui.get_display_size = nil
+        EnemyBars.reset()
+        draw(bars, s)
+        imgui.get_display_size = get
+        eq(table.concat(EnemyBars.missing(), ","), "get_display_size", "missing now")
+    end)
+    imgui.get_display_size = get
+    rec.remove()
+    if not ok then error(err, 0) end
+    draw(bars, s)
+    eq(#texts(), 1, "imgui again: drawn")
+end)
+
 i18n.set("en")
 T.finish()

@@ -10,11 +10,20 @@
 --   menu       in REFramework's own window a line that says where the settings are, a button that opens the
 --              settings window and the settings key's button (ui/menu.lua).
 -- Some of this file's own code is in main/, each part given this file's state and settings at load (its init):
--- debug_log.lua (debug.log, collect.jsonl), history_json.lua (history.json), bars_frame.lua (the numbers by the game's
--- bars), plate_frame.lua (the enemy plate), hidden_frame.lua (the hidden-stats panel), journal_window.lua (the
--- journal). Lua compiles a chunk with at most 200 local variables active at once, and each top-level local here keeps
--- its place to the end of the file: 132 are used (tests/main_locals_test.lua fails past 160), so new code goes into a
--- part rather than into more top-level locals.
+-- debug_log.lua (debug.log, collect.jsonl), history_json.lua (history.json), bars_frame.lua (the numbers by the
+-- game's bars, the signs at the boss), plate_frame.lua (the enemy plate), hidden_frame.lua (the hidden-stats panel),
+-- journal_window.lua (the journal); draw_failed.lua is what they and this file do with an error of the drawing. Lua
+-- compiles a chunk with at most 200 local variables active at once, and each top-level local here keeps its place to
+-- the end of the file: 135 are used (tests/main_locals_test.lua fails past 160), so new code goes into a part rather
+-- than into more top-level locals.
+-- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/), or by REFramework's
+-- imgui, by the setting `renderer` ("native", "imgui"). The ui files draw through ui/gfx.lua either way: what they draw
+-- between begin_frame and end_frame of a frame is recorded, and shown in the game's LateUpdateBehavior
+-- (on_late_update), the only place its GUI may be written. When the game's look cannot be had (a method or type it
+-- stands on is missing, it is not ready in 10 s) or the drawing raises while it is on, imgui draws, and debug.log says
+-- why; an error of reading the game or of building a model leaves it on. It is tried again when the setting is switched
+-- or the scripts are reset, and one not ready in time also after a scene-type change. A script reset hides what the
+-- game shows of the mod, and the next start destroys it. REFramework's own menu (ui/menu.lua) is always imgui's.
 -- Hits and heals reach only the open fight, which counts the ones that involve the party or an enemy the party fought
 -- (fight.lua); a fight ends 3 s after the game's battle mode drops, and a battle that comes back inside that time, or
 -- a party hit on one of its enemies, keeps it going; a hit on any other enemy starts a new fight (clock.lua). A fight
@@ -109,6 +118,16 @@
 -- paused and a fight is open), in the attacker's colour as in the meter; drawn after the enemy HP numbers, before the
 -- settings window and the meter, none while the journal is open. Off, nothing is read or drawn, and the numbers live
 -- are forgotten (also when the style changes, the journal opens, the game pauses or the world is new).
+-- What a fight tells of the enemies goes by the setting `enemy_info` (PlateFrame.view in main/plate_frame.lua):
+-- "signs", the row of signs under the boss bar; "full", the enemy plate and the status buildup bars; "off", none of
+-- the three. What is not shown is neither read nor built, and what it held is forgotten when the setting changes.
+-- The signs (ui/boss_signs.lua, their model signs_model.lua; the settings `signs_weak`, `signs_resist`,
+-- `signs_status`, sized by `enemy_plate_size`): what the boss of the boss bar is weakest to and what is wasted on it,
+-- from its row of the plate's model, built as for the plate but for him alone, and the one status in effect on him or
+-- nearest to setting off, read as for the buildup bars. Drawn while that bar is drawn and EnemyPlate.HOLD s after, in
+-- the plate's place in the order, none while the journal is open. The model is not built with both `signs_weak` and
+-- `signs_resist` off, the statuses not read with `signs_status` off. With `debug` on it is built for all the kinds
+-- the plate would list, so that the debug collector meets them.
 -- The enemy plate (ui/enemy_plate.lua, its model plate_model.lua; the settings `enemy_plate` and `enemy_plate_size`):
 -- what the enemy kinds near the player are weak to and shrug off, and what his own attack gets. Its kinds are the boss
 -- bar's boss (still the boss EnemyPlate.HOLD s after its bar went, as the plate's place holds), the enemies under the
@@ -152,10 +171,10 @@
 -- read or drawn, and the panel and the screens found are forgotten (also when the world is new, with the game's
 -- numbers read).
 -- While the game is paused in a menu (game/pause.lua: the pause menu, the map...; read once per frame, the journal
--- open or not), the meter is hidden unless the settings window is open, and the enemy HP numbers, the buildup
--- bars, the player's numbers, the enemy plate and the damage numbers are neither read nor drawn (the hidden-stats
--- panel is); the journal and the settings window work as before, the hidden state of the toggle key and the fight go
--- on unchanged, and the summary's auto-hide counts from the pause's end.
+-- open or not), the meter is hidden unless the settings window is open, and the enemy HP numbers, the buildup bars,
+-- the player's numbers, the enemy plate, the signs and the damage numbers are neither read nor drawn (the
+-- hidden-stats panel is); the journal and the settings window work as before, the hidden state of the toggle key and
+-- the fight go on unchanged, and the summary's auto-hide counts from the pause's end.
 -- No game object kept from one frame to a later one is used once a scene change may have destroyed it (a game
 -- method called on such an object can fault inside the game and leave it hung). The objects kept are the
 -- hidden-stats panel's screens with their elements and the game's bars (the overhead ones, the boss bar, the player's
@@ -175,7 +194,8 @@
 --
 -- Reload-safe: the state lives in the global DD2DM (DD2DM.state) and survives a
 -- reload of this file; every method is hooked once per Lua state (game/hook.lua), the frame and menu callbacks are
--- registered once, from BeginRendering, and all of them find the handlers of the latest load at call time. The parts
+-- registered once, from BeginRendering, those of LateUpdateBehavior and of a script reset once, at load (only when the
+-- game has what its look stands on), and all of them find the handlers of the latest load at call time. The parts
 -- in main/ keep nothing of their own from one load to the next: each load's init gives them its state and settings
 -- anew and starts what they hold per load afresh. Their code is kept in package.loaded like every other module's, so a
 -- reload of this file in the same Lua state does not load an edited main/*.lua again; a new Lua state (Reset scripts)
@@ -184,14 +204,16 @@
 --   DD2DM.info() -> { version, hooks, missing = { "Type.method(...)" }, draw_missing = { "add_quad"... }, fighting,
 --                     history, frame, loads, errors, last_error, language, journal, journal_missing = { name },
 --                     settings_missing = { name }, enemy_bars_missing = { name }, damage_numbers_missing = { name },
---                     enemy_plate_missing = { name }, buildup_bars_missing = { name },
---                     player_numbers_missing = { name }, hidden_stats_missing = { name } }
+--                     enemy_plate_missing = { name }, buildup_bars_missing = { name }, boss_signs_missing = { name },
+--                     player_numbers_missing = { name }, hidden_stats_missing = { name },
+--                     renderer = { state = "off" | "opening" | "ready" | "failed", error, elements, lost } }
 --                   (draw_missing: draw-list calls the overlay found missing and drew plain rectangles for instead;
 --                   journal: open or not; journal_missing, settings_missing, enemy_bars_missing,
---                   damage_numbers_missing, enemy_plate_missing, buildup_bars_missing, player_numbers_missing,
---                   hidden_stats_missing: the imgui and draw calls the journal, the settings window, the enemy HP
---                   numbers, the damage numbers, the enemy plate, the buildup bars, the player's numbers, the
---                   hidden-stats panel found missing)
+--                   damage_numbers_missing, enemy_plate_missing, buildup_bars_missing, boss_signs_missing,
+--                   player_numbers_missing, hidden_stats_missing: the imgui and draw calls the journal, the settings
+--                   window, the enemy HP numbers, the damage numbers, the enemy plate, the buildup bars, the signs,
+--                   the player's numbers, the hidden-stats panel found missing; renderer: what the game draws of the
+--                   mod, Gfx.status of ui/gfx.lua, "off": the setting is "imgui")
 local VERSION = "1.0.2"
 
 local Fight = require("DD2DamageMeter/fight")
@@ -215,6 +237,7 @@ local pause = require("DD2DamageMeter/game/pause")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 local Weapon = require("DD2DamageMeter/game/weapon")
 local Buildup = require("DD2DamageMeter/game/buildup")
+local Gfx = require("DD2DamageMeter/ui/gfx")
 local Overlay = require("DD2DamageMeter/ui/overlay")
 local JournalUI = require("DD2DamageMeter/ui/journal")
 local Menu = require("DD2DamageMeter/ui/menu")
@@ -225,6 +248,7 @@ local DamageNumbers = require("DD2DamageMeter/damage_numbers")
 local DamageNumbersUI = require("DD2DamageMeter/ui/damage_numbers")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
+local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local Collector = require("DD2DamageMeter/game/collector")
 local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
@@ -237,6 +261,7 @@ local BarsFrame = require("DD2DamageMeter/main/bars_frame")
 local PlateFrame = require("DD2DamageMeter/main/plate_frame")
 local HiddenFrame = require("DD2DamageMeter/main/hidden_frame")
 local JournalWindow = require("DD2DamageMeter/main/journal_window")
+local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local DATA = "DD2DamageMeter/"   -- relative to reframework/data
 local SETTINGS_FILE = DATA .. "settings.json"
@@ -338,6 +363,8 @@ S.numbers = DamageNumbers.new()
 -- costs debug.log tells (S.plate_cost, S.hidden_cost, S.collect_cost) and what it has told (S.anchor_told,
 -- S.full_told, S.reuse_told, the drop counts): set up at each load by the parts that use them (their init, below).
 
+Gfx.clock = now
+
 local ctx = { names = Names.new(names_game.lookup()), i18n = i18n }
 
 -- Debug log -----------------------------------------------------------------------------------------
@@ -396,7 +423,8 @@ local function drop_details()
     S.models_dirty = true
 end
 
--- A hit between the party and an enemy, either way, that is not a DoT tick, nor a blow on a corpse.
+-- A hit between the party and an enemy, either way, that is no status hit (a DoT tick, the touch of a burning body),
+-- nor a blow on a corpse.
 local function real_hit(h)
     local a, v = h.attacker, h.victim
     if h.status ~= nil or a == nil or v == nil then return false end
@@ -435,7 +463,7 @@ local function continuable(fight)
     return false
 end
 
--- A friend's blow on a living enemy (no DoT tick, no mirror): the hit that decides.
+-- A friend's blow on a living enemy (no status hit, no mirror): the hit that decides.
 local function friend_blow(h)
     local a, v = h.attacker, h.victim
     return a ~= nil and FRIEND[a.kind] == true and v ~= nil and v.kind == "enemy" and h.status == nil and not h.mirror
@@ -645,7 +673,7 @@ local hit_sink = {
     end,
     hit = function(h)
         if collecting() then guard("collector", Collector.hit, h) end
-        if settings.values.enemy_plate then guard("enemy plate", PlateFrame.feed_plate, h) end
+        if PlateFrame.view().plate then guard("enemy plate", PlateFrame.feed_plate, h) end
         if S.fight == nil then return end
         -- it may make the open fight the last kept one, going on
         if S.returning then guard("returning enemy", returning_hit, h) end
@@ -706,6 +734,7 @@ local function reset_world()
     S.numbers:clear()
     S.plate:clear()
     PlateFrame.forget_plate()
+    BarsFrame.forget_signs()
     HiddenScreens.reset()
     HiddenStatsGame.reset()
     HiddenStatsUI.reset()
@@ -732,6 +761,7 @@ end
 -- dropped first (debug.log: "scene type changed after frame N (player here|no player)").
 local function on_scene_change()
     drop_kept()
+    Gfx.scene_changed()
     local here = player_address() ~= nil
     log_line(string.format("scene type changed after frame %d (%s)", S.frame, here and "player here" or "no player"))
     if not here then
@@ -969,8 +999,8 @@ end
 
 -- Enemy HP numbers ----------------------------------------------------------------------------------
 
--- The enemy HP numbers, the boss bar's, the HP they read to the open fight, the buildup bars and the player's numbers,
--- by the game's bars as read once a frame (main/bars_frame.lua).
+-- The enemy HP numbers, the boss bar's, the HP they read to the open fight, the buildup bars, the signs under the boss
+-- bar and the player's numbers, by the game's bars as read once a frame (main/bars_frame.lua).
 BarsFrame.init({ S = S, settings = settings, log_line = log_line, player_character = player_character })
 
 -- Enemy plate ---------------------------------------------------------------------------------------
@@ -982,9 +1012,12 @@ PlateFrame.init({ S = S, settings = settings, log_line = log_line, collecting = 
 
 -- Damage numbers ------------------------------------------------------------------------------------
 
+-- An error of the projection alone (the game's camera gave no answer) is told like any other, but is no fault of the
+-- drawing: the game goes on drawing.
 local function damage_numbers_frame(t)
-    local err = DamageNumbersUI.draw(S.numbers, settings, t)
-    if err then Hook.fail("damage numbers", err) end
+    local err, where = DamageNumbersUI.draw(S.numbers, settings, t)
+    if err == nil then return end
+    if where == "projection" then Hook.fail("damage numbers", err) else draw_failed("damage numbers", err) end
 end
 
 -- Hidden stats --------------------------------------------------------------------------------------
@@ -1022,17 +1055,15 @@ local function apply_changes(changed)
             end
         elseif key == "enemy_hp_numbers" or key == "boss_hp_numbers" then
             if settings.values[key] == "off" then gauges.reset() end
-        elseif key == "enemy_plate" then
-            -- off: its hits and what it showed are forgotten, and the bars found, as when the HP numbers go off
-            if not settings.values.enemy_plate then
-                S.plate:clear()
-                PlateFrame.forget_plate()
-                gauges.reset()
-            end
-        elseif key == "buildup_bars" then
-            -- off: its rises are forgotten, and the bars found, as when the HP numbers go off
-            if not settings.values.buildup_bars then
-                Buildup.reset()
+        elseif key == "enemy_info" or key == "enemy_plate" or key == "buildup_bars" or key:find("^signs_") then
+            -- another view, or a part of one off: what no part asks for now is forgotten (the plate's hits and what it
+            -- showed, the buildup's rises, the row of signs), and the bars found, as when the HP numbers go off
+            if settings.values[key] ~= true then
+                local view = PlateFrame.view()
+                if not view.plate then S.plate:clear() end
+                if key == "enemy_info" or not (view.plate or view.model) then PlateFrame.forget_plate() end
+                if not (view.buildup or view.status) then Buildup.reset() end
+                BarsFrame.forget_signs()
                 gauges.reset()
             end
         elseif key == "player_numbers" then
@@ -1126,7 +1157,7 @@ local function settings_frame(t)
     if SW.model then
         local actions, err = SettingsUI.draw({ model = SW.model, sel = SW.sel, col = SW.col,
             waiting = Menu.waiting_for() }, settings)
-        if err then Hook.fail("settings window", err) end
+        if err then draw_failed("settings window", err) end
         if type(actions) == "table" then apply_settings(actions, t) end
     end
     apply_settings(SettingsUI.key_actions(pressed), t)
@@ -1197,17 +1228,18 @@ local function window_frame(t)
     if journal then
         guard("journal", JournalWindow.journal_frame, t)
     else
-        -- the enemy numbers before both, then the buildup bars, then the player's numbers, then the enemy plate,
-        -- then the damage numbers over them: the background list draws in call order, so the settings window's panel
-        -- and the meter's are in front of them; none while the game is paused or the world is not there. The
-        -- game's bars are read once for the HP numbers, the buildup bars and the plate, only when one wants them; the
-        -- player's HUD only for his numbers.
+        -- the enemy numbers before both, then the buildup bars, then the player's numbers, then the enemy plate or
+        -- the signs (after the plate's model, which they read), then the damage numbers over them: the background
+        -- list draws in call order, so the settings window's panel and the meter's are in front of them; none while
+        -- the game is paused or the world is not there. The game's bars are read once for the HP numbers, the buildup
+        -- bars, the plate and the signs, only when one wants them; the player's HUD only for his numbers.
         if not paused and world then
-            local v = settings.values
-            local over, at_boss, plate = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off", v.enemy_plate
-            local buildup = v.buildup_bars
-            local bars = (over or plate) and BarsFrame.read_gauge("enemy bars", gauges.shown, t) or nil
-            local boss = (at_boss or plate or buildup) and BarsFrame.read_gauge("boss bar", gauges.boss, t) or nil
+            local v, view = settings.values, PlateFrame.view()
+            local over, at_boss, plate = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off", view.plate
+            local buildup, model, signs = view.buildup, view.model, view.signs
+            local bars = (over or view.crowd) and BarsFrame.read_gauge("enemy bars", gauges.shown, t) or nil
+            local boss = (at_boss or plate or buildup or signs) and BarsFrame.read_gauge("boss bar", gauges.boss, t)
+                or nil
             local hud = v.player_numbers and BarsFrame.read_gauge("player bars", gauges.player, t) or nil
             DebugLog.note_bars_gone()
             if over and bars then guard("enemy bars", BarsFrame.enemy_bars_frame, bars) end
@@ -1218,8 +1250,11 @@ local function window_frame(t)
             end
             if buildup and boss then guard("buildup bars", BarsFrame.buildup_frame, t, boss) end
             if hud then guard("player numbers", BarsFrame.player_numbers_frame, hud) end
-            if plate then guard("enemy plate", PlateFrame.measured_plate_frame, t, bars, boss) end
+            if plate or model then guard("enemy plate", PlateFrame.measured_plate_frame, t, bars, boss) end
             if PlateFrame.in_sight() then guard("collector", PlateFrame.meet_in_sight, t) end
+            if signs then
+                guard("boss signs", BarsFrame.signs_frame, t, boss, model and PlateFrame.boss_row() or nil)
+            end
             if v.damage_numbers then guard("damage numbers", damage_numbers_frame, t) end
         end
         -- the hidden-stats panel, paused or not (the item and equipment screens pause the game): over those, under
@@ -1237,7 +1272,7 @@ local function window_frame(t)
         local mode, hidden = meter_mode(SW.open, paused)
         if not hidden then guard("models", build_models, t, mode) end
         local actions, err = Overlay.draw(overlay_state(mode, hidden), settings)
-        if err then Hook.fail("overlay", err) end
+        if err then draw_failed("overlay", err) end
         if type(actions) == "table" then apply_actions(actions, t) end
     end
     DebugLog.note_draw_missing()
@@ -1293,8 +1328,21 @@ function M.on_frame()
     if settings.values.language == "auto" and t - (S.language_at or -math.huge) >= LANGUAGE_EVERY then
         guard("language", apply_language)
     end
-    guard("window", window_frame, t)
+    guard("renderer", Gfx.begin_frame, settings)
+    local ok, err = pcall(window_frame, t)
+    if not ok then draw_failed("window", err) end -- one that no part caught
+    guard("renderer", Gfx.end_frame) -- also after an error: the frame as far as it came
+    guard("renderer", DebugLog.note_renderer)
     frame_party = nil
+end
+
+-- The game's GUI is written here alone.
+function M.on_late_update()
+    Gfx.tick()
+end
+
+function M.on_script_reset()
+    Gfx.on_reset()
 end
 
 function M.on_draw_ui()
@@ -1326,8 +1374,9 @@ function M.info()
         journal = S.journal.open == true, journal_missing = JournalUI.missing(),
         settings_missing = SettingsUI.missing(), enemy_bars_missing = EnemyBars.missing(),
         damage_numbers_missing = DamageNumbersUI.missing(), enemy_plate_missing = EnemyPlate.missing(),
-        buildup_bars_missing = BuildupBars.missing(), player_numbers_missing = PlayerNumbers.missing(),
-        hidden_stats_missing = HiddenStatsUI.missing(),
+        buildup_bars_missing = BuildupBars.missing(), boss_signs_missing = BossSigns.missing(),
+        player_numbers_missing = PlayerNumbers.missing(),
+        hidden_stats_missing = HiddenStatsUI.missing(), renderer = Gfx.status(),
     }
 end
 
@@ -1363,6 +1412,17 @@ if not S.callbacks_requested then
         -- REFramework builds since 2026-08 remove a callback that returns STOP; older ones ignore it
         return re.CallbackNextAction and re.CallbackNextAction.STOP
     end)
+end
+
+-- At load, not from BeginRendering: a callback of an application entry is not added from inside another one's. Without
+-- what the game's look stands on there is nothing to do in them.
+if not S.native_requested and Gfx.available() then
+    S.native_requested = true
+    local ok, err = pcall(function()
+        if re.on_script_reset then re.on_script_reset(function() run("on_script_reset") end) end
+        re.on_pre_application_entry("LateUpdateBehavior", function() run("on_late_update") end)
+    end)
+    if not ok then pcall(Hook.fail, "callbacks", err) end
 end
 
 if log then

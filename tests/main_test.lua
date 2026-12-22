@@ -1491,7 +1491,7 @@ test("the window is built with the settings' switches", function()
 end)
 
 test("a switch change rebuilds the windows at once", function()
-    world()
+    world({ settings = { renderer = "imgui" } }) -- the outline is a setting of that look alone
     local M = load()
     local i18n = mod("i18n")
     frame()
@@ -2553,8 +2553,8 @@ test("debug log: one line per fight and per caught error, only when on, at most 
     eq(M.info().errors, 51, "but all counted")
     eq(ui.balanced(), true, "imgui stacks balanced")
 
-    -- the cap: one more line fits, then a last line says the log is full
-    world({ settings = { debug = true } })
+    -- the cap: one more line fits, then a last line says the log is full (drawn by imgui: no line about who draws)
+    world({ settings = { debug = true, renderer = "imgui" } })
     M = load()
     M.state.log_bytes = LOG_MAX - 200
     frame()
@@ -2616,7 +2616,7 @@ end)
 
 test("errors caught before Debug is switched on use up none of its lines in debug.log", function()
     world()
-    ui.display = { x = 1920, y = 1200 } -- the settings window on one page, its Debug row drawn
+    ui.display = { x = 1920, y = 1240 } -- the settings window on one page, its Debug row drawn
     local M = load()
     frame()
     W.mode = 2
@@ -4045,7 +4045,7 @@ end)
 test("enemy HP numbers off, or the journal open: the game's bars are neither read nor drawn", function()
     -- the enemy plate, the buildup bars and the player's numbers off too: they read the bars for themselves
     world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        buildup_bars = false, player_numbers = false } })
+        enemy_info = "full", buildup_bars = false, player_numbers = false } })
     bars_scene()
     local M = load()
     gauge(W.goblin)
@@ -4312,7 +4312,7 @@ end)
 
 test("the meter's enemy line: a bar over another character at a reused address, or at 0 HP, is left out", function()
     -- the enemy plate on: its look at the bars caches the newcomer under the address's key
-    world({ settings = { boss_hp_numbers = "off", buildup_bars = false } })
+    world({ settings = { enemy_info = "full", boss_hp_numbers = "off", buildup_bars = false } })
     bars_scene()
     local M = load()
     local actors = mod("game/actors")
@@ -4553,7 +4553,7 @@ end)
 test("boss HP numbers off, or the journal open: the boss bar is neither read nor drawn", function()
     -- the enemy plate, the buildup bars and the player's numbers off too: they read the game's bars for themselves
     world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        buildup_bars = false, player_numbers = false } })
+        enemy_info = "full", buildup_bars = false, player_numbers = false } })
     bars_scene()
     local M = load()
     boss_bar(char("ch250000_00", { hostile = true, hp = 40000, max_hp = 90000 }))
@@ -4602,7 +4602,7 @@ end)
 
 test("boss HP numbers off, the overhead ones on: the looks take nothing of the boss bar", function()
     -- the enemy plate and the buildup bars off too: they take the boss bar for themselves
-    world({ settings = { boss_hp_numbers = "off", enemy_plate = false, buildup_bars = false } })
+    world({ settings = { enemy_info = "full", boss_hp_numbers = "off", enemy_plate = false, buildup_bars = false } })
     bars_scene()
     local M = load()
     local griffin = char("ch250000_00", { hostile = true, hp = 40000, max_hp = 90000 })
@@ -5315,14 +5315,16 @@ test("a toggle key that is one of the settings window's keys acts only for the w
 end)
 
 test("the settings window's keys: select, change, groups; only while it is open", function()
-    world()
+    world({ settings = { renderer = "imgui" } }) -- the outline is a setting of that look alone
     local M = load()
     local SW = M.state.settings_window
     frame()
     press(DOWN)
     eq(SW.sel, 1, "Down with the window closed: nothing")
     press(F8)
-    eq(SW.sel, row_index("style"), "it opens on the first row, the style")
+    eq(SW.sel, row_index("renderer"), "it opens on the first row, who draws")
+    press(DOWN)
+    eq(SW.sel, row_index("style"), "Down: the style")
     press(DOWN)
     eq(SW.sel, row_index("scale"), "Down")
     press(RIGHT)
@@ -5332,11 +5334,10 @@ test("the settings window's keys: select, change, groups; only while it is open"
     eq(M.state.settings.values.scale, 0.95, "Left twice")
     press(PGUP)
     eq(SW.sel, row_index("scale"), "PgUp in the first group: nothing")
-    press(UP)
-    press(UP)
+    for _ = 1, 3 do press(UP) end
     eq(SW.sel, 1, "Up on the first row stays")
     -- Enter flips a switch, Left/Right too
-    for _ = 1, 4 do press(DOWN) end
+    for _ = 1, 5 do press(DOWN) end
     eq(SW.sel, row_index("outline"), "the outline switch")
     press(ENTER)
     eq(M.state.settings.values.outline, false, "Enter: off")
@@ -6037,7 +6038,7 @@ local function poise_reads()
 end
 
 test("the poise rows: stagger and knock-down from the boss bar's TargetHitCtrl, over the status rows", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local poise = { lean = 41841, blown = 41841 }
@@ -6063,7 +6064,7 @@ end)
 
 test("the buildup bars: under the boss bar while it is drawn, from the frame's one boss read, 10 reads a second",
     function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local faint = { id = 3, value = 313, max = 1400 }
@@ -6098,7 +6099,7 @@ test("the buildup bars: under the boss bar while it is drawn, from the frame's o
 end)
 
 test("a status set off drains every frame, between the reads: the frame's t reaches the buildup bars", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     -- Faint set off: 420.6 frames (7.01 s) left of its 480
@@ -6115,7 +6116,7 @@ end)
 test("nothing is read for the buildup bars while paused, with the journal open, or with the setting off", function()
     -- the HP numbers, the plate and the player's numbers off: the buildup bars alone want the game's bars
     world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        player_numbers = false } })
+        player_numbers = false, enemy_info = "full" } })
     bars_scene()
     pause_manager()
     local M = load()
@@ -6287,7 +6288,7 @@ end)
 test("nothing is read for the player's numbers while paused, with the journal open, or with the setting off", function()
     -- the enemy numbers, the plate and the buildup bars off: the player's numbers alone want the game's bars
     world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        buildup_bars = false } })
+        enemy_info = "full", buildup_bars = false } })
     bars_scene()
     pause_manager()
     local M = load()
@@ -6583,7 +6584,7 @@ local function kinds_of(b)
 end
 
 test("a player's hit on an enemy feeds the plate model, only while enemy_plate is on", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     local M = load()
     local fed = {}
     local model = M.state.plate
@@ -6636,7 +6637,7 @@ end)
 
 test("the plate lists kinds from the hostile bars and the fight's living enemies, one row per chara_id with the count",
     function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local built = watch_builds(M)
@@ -6677,7 +6678,7 @@ test("the plate lists kinds from the hostile bars and the fight's living enemies
 end)
 
 test("the plate counts a returning enemy's new object as the enemy it continues, once", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local built = watch_builds(M)
@@ -6698,7 +6699,7 @@ test("the plate counts an enemy of two linked bodies once, whichever body the ba
     function()
     -- the body the party hits, and the one its hits are mirrored on; the boss bar's is body `bar_on` of the two
     for bar_on, what in ipairs({ "the body hit", "the other body" }) do
-        world()
+        world({ settings = { enemy_info = "full" } })
         bars_scene()
         local M = load()
         local built = watch_builds(M)
@@ -6737,7 +6738,7 @@ test("the plate counts an enemy of two linked bodies once, whichever body the ba
 end)
 
 test("the boss bar's boss heads the plate, left of its bar; its kind is always listed", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local built = watch_builds(M)
@@ -6769,7 +6770,7 @@ test("the boss bar's boss heads the plate, left of its bar; its kind is always l
 end)
 
 test("the boss's block holds HOLD (1 s) after its bar went, with its cached table; then crowd lines", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local built = watch_builds(M)
@@ -6837,7 +6838,7 @@ end)
 
 test("the plate tries a kind's enemy data with a character at most once a second; without one it spends no try",
     function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local E, actors = mod("game/enemies"), mod("game/actors")
@@ -6866,7 +6867,7 @@ test("the plate tries a kind's enemy data with a character at most once a second
 end)
 
 test("only enemies make rows: a critter under a hostile bar (a chicken) gets none", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local built = watch_builds(M)
@@ -6887,7 +6888,7 @@ test("only enemies make rows: a critter under a hostile bar (a chicken) gets non
 end)
 
 test("a fight enemy with no bar now uses EnemyTable.cached; one in sight is read; each kind's statuses", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local ET, E = mod("game/enemy_table"), mod("game/enemies")
@@ -6935,7 +6936,7 @@ end)
 test("nothing is read for the plate while paused, with the journal open, or with the setting off", function()
     -- the buildup bars and the player's numbers off: they read the game's bars for themselves
     world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", buildup_bars = false,
-        player_numbers = false } })
+        player_numbers = false, enemy_info = "full" } })
     bars_scene()
     pause_manager()
     local M = load()
@@ -6994,7 +6995,7 @@ end)
 
 test("the plate shows while a fight is open or a hostile bar is drawn, and for LINGER (3 s) after neither, then not",
     function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local goblin = foe("ch220003_00_20", "Goblin", 1101)
@@ -7047,7 +7048,7 @@ end)
 
 test("gauges.shown is looked at for the plate even with enemy_hp_numbers off, the boss bar with boss_hp_numbers off",
     function()
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off" } })
+    world({ settings = { enemy_info = "full", enemy_hp_numbers = "off", boss_hp_numbers = "off" } })
     bars_scene()
     local M = load()
     gauge(foe("ch220003_00_20", "Goblin", 1101))
@@ -7074,7 +7075,7 @@ end)
 
 test("the plate lies over the HP numbers, under the damage numbers and the windows; its size from the settings",
     function()
-    numbers_world()
+    numbers_world({ enemy_info = "full" })
     bars_scene()
     local M = load()
     local goblin = foe("ch220003_00_20", "Goblin", 1101)
@@ -7108,7 +7109,7 @@ test("the plate lies over the HP numbers, under the damage numbers and the windo
 end)
 
 test("a new world resets EnemyTable, Weapon, Buildup and the model", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local resets = {}
@@ -7140,7 +7141,7 @@ test("a new world resets EnemyTable, Weapon, Buildup and the model", function()
 end)
 
 test("with debug on, the plate's cost is in the debug log at each fight's end", function()
-    world({ settings = { debug = true } })
+    world({ settings = { enemy_info = "full", debug = true } })
     bars_scene()
     local M = load()
     local goblin = foe("ch220003_00_20", "Goblin", 1101)
@@ -7253,7 +7254,7 @@ local function armed(id, o)
 end
 
 test("the plate's \"you\" line before the first hit: the weapon's type and the enchant read from its array", function()
-    world()
+    world({ settings = { enemy_info = "full" } })
     bars_scene()
     local M = load()
     local ogre = foe("ch221004_00_01", "Ogre", 1202)
@@ -7271,6 +7272,262 @@ test("the plate's \"you\" line before the first hit: the weapon's type and the e
     hand.now = -1
     frame(1)
     eq(plate_text():match("you: .*$"), "you: Slash ×0.8", "the enchant over")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+-- The signs at the boss: the clean view ------------------------------------------------------------------------
+
+-- A griffin under the boss bar, weak to fire, to lightning at its weak part, ice wasted on it, Faint building, its
+-- poise up; a goblin under a bar over its head. o = the settings, faint = the Faint of another kind. Returns the mod
+-- and w: the griffin, the goblin, b (the boss bar), n (the reads of the tables, the weapon and the enemy data by
+-- name).
+local function signs_scene(o, faint)
+    world({ settings = o })
+    bars_scene()
+    pause_manager()
+    local M = load()
+    local w = { n = {} }
+    w.griffin = building_boss({ faint or { id = 3, value = 700, max = 1400 } }, { lean = 41841, blown = 41841 })
+    w.goblin = foe("ch220003_00_20", "Goblin", 1101)
+    w.b = boss_bar(w.griffin)
+    w.over = gauge(w.goblin, { x = 300 })
+    for _, f in ipairs({ { "game/enemy_table", "read" }, { "game/enemy_table", "cached" }, { "game/weapon", "read" },
+                         { "game/enemies", "data" } }) do
+        local m = mod(f[1])
+        local fn = m[f[2]]
+        m[f[2]] = function(c, id, ...)
+            local what = f[1]:match("[%w_]+$") .. "." .. f[2] .. (type(id) == "number" and " " .. id or "")
+            w.n[what] = (w.n[what] or 0) + 1
+            if what == "enemy_table.read 1303" then
+                return { chara_id = 1303, state = "Normal", body = { Slash = 1, Fire = 1.5, Ice = 0.4 },
+                    parts = { { kind = "weak", mult = { Thunder = 2 } } } }
+            end
+            return fn(c, id, ...)
+        end
+    end
+    return M, w
+end
+
+-- What was read in `frames` frames of 0.2 s: "enemy_table.read 1303, statuses, poise, bars" (see signs_scene).
+local function read_in(w, frames)
+    w.n = {}
+    local statuses, poise, bars = buildup_reads(1), poise_reads(), bar_reads()
+    for _ = 1, frames do frame(0.2) end
+    local out = {}
+    for what in pairs(w.n) do out[#out + 1] = what end
+    table.sort(out)
+    if buildup_reads(1) > statuses then out[#out + 1] = "statuses" end
+    if poise_reads() > poise then out[#out + 1] = "poise" end
+    if bar_reads() > bars then out[#out + 1] = "bars" end
+    return table.concat(out, ", ")
+end
+
+-- Whose names the plate shows: those drawn on the background list. (plate_box does not find the plate beside the
+-- buildup rows or the signs: their bars' tracks have its backing's colour.)
+local function on_plate()
+    local out = {}
+    for _, c in ipairs(ui.calls_of("add_text")) do
+        if c.layer == "background" and (c.text == "Griffin" or c.text == "Goblin") then out[#out + 1] = c.text end
+    end
+    return table.concat(out, ", ")
+end
+
+local ROW = "Lightning on the weak spot Fire Ice resisted Faint"
+
+test("signs, the default: one row under the boss bar, no plate, no buildup rows; only the boss read", function()
+    local M, w = signs_scene({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false })
+    eq(M.state.settings.values.enemy_info, "signs", "the default")
+    frame()
+    eq(buildup_text(), ROW, "the row"); eq(on_plate(), "", "no plate")
+    local on_goblin = calls_on({ w.goblin, w.over.comp })
+    eq(read_in(w, 5), "enemy_table.read 1303, statuses, bars", "the boss's table and statuses alone, not its poise")
+    eq(on_goblin(), 0, "the goblin and what its bar shows not looked at")
+    -- drawn every frame, the table looked up at most every 0.1 s, the boss bar read once a frame
+    w.n = {}
+    local sizes = #R.calls_of("get_Size")
+    for _ = 1, 50 do
+        frame(0.02)
+        eq(buildup_text(), ROW, "every frame")
+    end
+    local n = w.n["enemy_table.read 1303"]
+    eq(n >= 8 and n <= 10, true, "a second of 50 frames: " .. n .. " builds")
+    eq(#R.calls_of("get_Size") - sizes, 50, "the boss bar read once a frame")
+    eq(M.info().errors, 0, "no error caught"); eq(#M.info().boss_signs_missing, 0, "no imgui call missing")
+end)
+
+test("signs: a kind of sign switched off costs no reading that only it needs", function()
+    local quiet = { enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false }
+    local function scene(over)
+        for k, v in pairs(quiet) do over[k] = v end
+        local M, w = signs_scene(over)
+        frame()
+        return buildup_text(), read_in(w, 5), M
+    end
+    local row, read = scene({ signs_status = false })
+    eq(row, "Lightning on the weak spot Fire Ice resisted", "no status"); eq(read, "enemy_table.read 1303, bars", "")
+    row, read = scene({ signs_weak = false })
+    eq(row, "Ice resisted Faint", "no weakness"); eq(read, "enemy_table.read 1303, statuses, bars", "")
+    row, read = scene({ signs_weak = false, signs_resist = false })
+    eq(row, "Faint", "the status alone"); eq(read, "statuses, bars", "no table")
+    local M
+    row, read, M = scene({ signs_weak = false, signs_resist = false, signs_status = false })
+    eq(row, "", "none"); eq(read, "", "nothing, not even the boss bar")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the enemies' part off: no plate, no buildup, no signs, nothing read; the HP numbers stay", function()
+    local M, w = signs_scene({ enemy_info = "off", player_numbers = false })
+    frame()
+    eq(buildup_text() .. on_plate(), "", "nothing drawn")
+    eq(numbers(), "3 000 / 3 000 · 100%|40 000 / 90 000 · 44%", "the HP numbers are their own settings'")
+    eq(read_in(w, 5), "bars", "the bars alone, for the HP numbers")
+    hit(W.player, w.goblin, 10, w.goblin.hp - 10, nil, { SlashDamage = 10 })
+    eq(#M.state.plate.hits, 0, "no hit fed to the plate")
+    -- the HP numbers off as well: the bars are not read either
+    M.state.settings:set("enemy_hp_numbers", "off")
+    M.state.settings:set("boss_hp_numbers", "off")
+    frame()
+    eq(read_in(w, 5), "", "nothing at all")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("signs: no row without a boss bar, and nothing read of ordinary enemies, in a fight or not", function()
+    local M, w = signs_scene({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false })
+    w.b.drawn = false
+    frame()
+    eq(buildup_text(), "", "no row")
+    W.mode = 2
+    frame()
+    hit(W.player, w.goblin, 10, w.goblin.hp - 10, nil, { SlashDamage = 10 })
+    eq(read_in(w, 5), "bars", "the boss bar looked for, nothing else")
+    eq(buildup_text() .. on_plate(), "", "nothing drawn"); eq(#M.state.plate.hits, 0, "no hit fed to the plate")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("signs: the row holds its place HOLD (1 s) after the bar went, without reading the boss; then it goes", function()
+    local M, w = signs_scene({ player_numbers = false })
+    frame()
+    local x = number_call("resisted").x
+    w.b.drawn = false
+    local on_him = calls_on(table.move(w.griffin.status_objects, 1, #w.griffin.status_objects, 2, { w.griffin }))
+    w.n = {}
+    frame(0.5)
+    eq(buildup_text(), ROW, "0.5 s: the same row"); eq(number_call("resisted").x, x, "in the same place")
+    frame(0.45)
+    eq(buildup_text(), ROW, "0.95 s")
+    frame(0.1)
+    eq(buildup_text(), "", "1.05 s: gone")
+    eq(on_him(), 0, "nothing of the boss read meanwhile"); eq(next(w.n), nil, "nor any table")
+    w.b.drawn = true
+    frame()
+    eq(buildup_text(), ROW, "the bar back: the row at once")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("signs: a status in effect drains while the bar blinks off", function()
+    local _, w = signs_scene({ signs_weak = false, signs_resist = false, player_numbers = false },
+        { id = 3, value = 0, max = 1400, active = true, remain = 120, frames = 240 }) -- 2 of 4 s left
+    local function fill()
+        for _, c in ipairs(ui.calls_of("add_rect_filled")) do
+            if c.layer == "background" and c.col == mod("ui/buildup_bars").color_of("Faint") then return c.x1 - c.x0 end
+        end
+        return 0
+    end
+    frame()
+    local full = fill() * 2
+    w.b.drawn = false
+    frame(0.9)
+    near(fill() / full, (2 - 0.9) / 4, 0.02, "0.9 s later")
+end)
+
+test("signs: the row of a boss is never another one's; one with no table has no weakness", function()
+    local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off" })
+    frame()
+    eq(buildup_text(), ROW, "the griffin's")
+    -- the bar goes over to a boss the game gives no CharaID for: no kind of the plate's, whose model stays as it was
+    local nobody = char("ch299999_00", { name = "?", hostile = true, hp = 10, max_hp = 10 })
+    W.guis = {}
+    w.b.drawn = false
+    boss_bar(nobody)
+    frame(1)
+    eq(M.state.plate_view.plate.boss.chara_id, 1303, "the griffin's model kept for its last seconds")
+    eq(buildup_text(), "", "no CharaID: not the last boss's row")
+    -- then to one with no table
+    W.guis = {}
+    boss_bar(foe("ch221004_00_01", "Ogre", 1202))
+    frame(1)
+    eq(M.state.plate_view.plate.boss.chara_id, 1202, "the ogre's model")
+    eq(buildup_text(), "", "an unknown table: nothing invented")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("signs: none while paused, with the journal open or without the player, and a new world forgets it", function()
+    local M, w = signs_scene({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false })
+    frame()
+    local function none(what)
+        eq(read_in(w, 1), "", what .. ": nothing read"); eq(buildup_text(), "", what .. ": nothing drawn")
+    end
+    W.paused = true
+    none("paused")
+    W.paused = false
+    frame()
+    eq(buildup_text(), ROW, "the pause over: back")
+    press(F7)
+    none("the journal open")
+    press(F7)
+    eq(buildup_text(), ROW, "closed: back")
+    local player = W.player
+    W.player = nil
+    scene_change()
+    frame()
+    none("no player: a load")
+    W.player, w.b.drawn = player, false
+    frame()
+    eq(buildup_text(), "", "back within the second: the old world's row is forgotten")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the view switched in the settings window: each shows its own at once, what is not shown is forgotten", function()
+    local M, w = signs_scene({ player_numbers = false, enemy_hp_numbers = "off", boss_hp_numbers = "off" })
+    frame()
+    local function to(view)
+        window_click("dd2dm_snext:enemy_info")
+        eq(M.state.settings.values.enemy_info, view, "the view")
+        press(F8)
+        ui.drawing_ui = false
+        frame(0.2)
+    end
+    to("full")
+    eq(on_plate(), "Griffin, Goblin", "the plate")
+    eq(buildup_text():match("^Stagger.*Knock down.*Faint 700 / 1 400") ~= nil, true, "the rows: " .. buildup_text())
+    W.mode = 2
+    frame()
+    hit(W.player, w.griffin, 10, w.griffin.hp - 10, nil, { SlashDamage = 10 })
+    eq(#M.state.plate.hits, 1, "a hit for the plate's line")
+    to("off")
+    eq(on_plate() .. buildup_text(), "", "nothing"); eq(#M.state.plate.hits, 0, "the hits forgotten")
+    eq(mod("game/gauges").count(), 0, "the bars found forgotten"); eq(M.state.plate_view.plate, nil, "and the plate")
+    eq(next(M.state.signs), nil, "and the row")
+    to("signs")
+    eq(buildup_text(), ROW, "the row"); eq(on_plate(), "", "no plate")
+    -- a sign switched off and on in the window
+    window_set("signs_resist", false)
+    frame(0.2)
+    eq(buildup_text(), "Lightning on the weak spot Fire Faint", "no resistance at once")
+    window_set("signs_resist", true)
+    frame(0.2)
+    eq(buildup_text(), ROW, "and back")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("signs: with debug on the kinds in sight are still met for collect.jsonl", function()
+    local M, w = signs_scene({ debug = true, player_numbers = false })
+    region_table(w.goblin)
+    frame()
+    eq(buildup_text(), ROW, "the row alone is drawn"); eq(on_plate(), "", "no plate")
+    local names = {}
+    for _, r in ipairs(collected("enemy")) do names[#names + 1] = r.name end
+    eq(contains(names, "Goblin"), true, "the goblin in sight met: " .. T.str(names))
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -7460,7 +7717,7 @@ end)
 
 test("Debug as the first setting ever changed: the data folder is made before anything is written into it", function()
     world()
-    ui.display = { x = 1920, y = 1200 } -- the settings window on one page, its Debug row drawn
+    ui.display = { x = 1920, y = 1240 } -- the settings window on one page, its Debug row drawn
     armed("wp01_000_00")
     -- a fresh install: no data folder; json.dump_file makes it (REFramework), io.open does not
     local folder, lost = false, {}
@@ -7522,7 +7779,7 @@ end)
 -- The hit path's read must not fill the plate's table cache.
 test("with debug on, a kind hit but never in sight shows on the plate as with debug off", function()
     local function plate_of(debug)
-        world({ settings = { debug = debug } })
+        world({ settings = { enemy_info = "full", debug = debug } })
         bars_scene()
         local M = load()
         local built = watch_builds(M)
@@ -7627,7 +7884,7 @@ end)
 test("the collector reads nothing in the frames between its looks once its keys are seen", function()
     -- the game calls of 20 frames 0.02 s apart, after the frame that met the ogre and the sword
     local function window(debug)
-        world({ settings = { debug = debug } })
+        world({ settings = { enemy_info = "full", debug = debug } })
         bars_scene()
         local M = load()
         local ogre = foe("ch221004_00_01", "Ogre", 1202)
@@ -8621,8 +8878,8 @@ test("hidden-stats evidence: Debug off and on again starts afresh: what changed 
     world({ settings = { debug = true } })
     local M = load()
     stat_snapshots()
-    -- 1200 px: the settings window on one page, its Debug row drawn
-    ui.display = { x = 1920, y = 1200 }
+    -- 1240 px: the settings window on one page, its Debug row drawn
+    ui.display = { x = 1920, y = 1240 }
     W.snap = stat_snap({ 10223, 10227 }, 3100)
     frame()
     eq(W.snaps, 1, "a snapshot")
@@ -9048,6 +9305,383 @@ test("in the frame the player character comes back the party is read: a pawn's h
     eq(casca.kind, "pawn", "her hit is the pawn's, not «other» or an ally's")
     eq(actors.of(W.player).kind, "player", "and he is the player")
     eq(M.info().errors, 0, "no error caught")
+end)
+
+-- Drawn by the game ------------------------------------------------------------------------------------------
+
+local GUI_NAME, GUI_SCREEN = "HiddenNumbers.gui", "Gui/ui01/Common/Dummy.gui"
+
+-- A game that also has what the mod's own GUI stands on (tests/stubs/gui_engine.lua). Returns the engine; W.resets
+-- keeps the script reset callbacks.
+local function gui_world(opts)
+    world(opts)
+    W.resets = {}
+    re.on_script_reset = function(fn) W.resets[#W.resets + 1] = fn end
+    ui.display = { x = 2560, y = 1440 }
+    return require("stubs/gui_engine").install(R)
+end
+
+-- One frame as the game runs it: the drawing, then its LateUpdateBehavior.
+local function game_frame(E, dt)
+    frame(dt)
+    for i = 1, #W.entries do
+        local e = W.entries[i]
+        if e.name == "LateUpdateBehavior" then
+            eq(E.late(e.fn) ~= re.CallbackNextAction.STOP, true, "never removed by its answer")
+        end
+    end
+end
+
+local function until_ready(E, M)
+    for _ = 1, 100 do
+        game_frame(E)
+        if M.info().renderer.state == "ready" then return end
+    end
+    error("not ready: " .. T.str(M.info().renderer))
+end
+
+local function gui_screen(E)
+    for _, go in ipairs(E.live(GUI_NAME)) do
+        if go.gui and go.gui.path == GUI_SCREEN then return go end
+    end
+    return nil
+end
+
+-- Whether a text of the mod's in the game's GUI has `s` in it and is seen.
+local function game_shows(E, s)
+    local go = gui_screen(E)
+    if go == nil or not go.drawn then return false end
+    for _, el in ipairs(go.gui.view.children) do
+        if el.class == "Text" and el.props.Visible ~= false and tostring(el.props.Message):find(s, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+test("the game draws the mod: from its first frame on, switched to imgui and back in the settings window", function()
+    local E = gui_world({ settings = { debug = true } })
+    local M = load()
+    game_frame(E)
+    eq(M.info().renderer.state, "opening", "opening")
+    eq(#W.resets, 1, "a script reset is told")
+    fight(strike)
+    until_ready(E, M)
+    game_frame(E)
+    eq(game_shows(E, "Casca"), true, "the summary, by the game")
+    eq(ui.has_text("Casca"), false, "not by imgui")
+    eq(ui.balanced(), true, "imgui's stacks are balanced")
+    local info = M.info().renderer
+    eq(info.elements > 5, true, "elements: " .. tostring(info.elements)); eq(#info.lost, 0, "nothing lost")
+    eq(info.error, nil, "no error")
+    local log = R.files[LOG_FILE]
+    eq(lines_with(log, "renderer: opening"), 1, "told once"); eq(lines_with(log, "renderer: ready, "), 1, "and once")
+    -- the old look, live: a click on the row's arrow in a window the game draws
+    window_click("dd2dm_snext:renderer")
+    eq(M.state.settings.values.renderer, "imgui", "switched")
+    press(F8)
+    ui.drawing_ui = false
+    game_frame(E)
+    eq(ui.has_text("Casca"), true, "imgui draws it")
+    eq(#E.live(GUI_NAME), 0, "nothing of the mod's is left in the game")
+    eq(M.info().renderer.state, "off", "off")
+    game_frame(E)
+    eq(lines_with(R.files[LOG_FILE], "renderer: imgui"), 1, "told")
+    -- and back
+    window_click("dd2dm_snext:renderer")
+    press(F8)
+    ui.drawing_ui = false
+    until_ready(E, M)
+    game_frame(E)
+    eq(game_shows(E, "Casca"), true, "the game's look again"); eq(ui.has_text("Casca"), false, "alone")
+    eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+end)
+
+test("a part that raises while the game draws: one debug line, and imgui goes on from the next frame", function()
+    local E = gui_world({ settings = { debug = true } })
+    local M = load()
+    game_frame(E)
+    fight(strike)
+    until_ready(E, M)
+    game_frame(E)
+    local begin_window = imgui.begin_window
+    imgui.begin_window = function() error("boom") end
+    game_frame(E)
+    imgui.begin_window = begin_window
+    eq(M.info().renderer.state, "failed", "failed")
+    eq(M.info().renderer.error:find("boom", 1, true) ~= nil, true, "why: " .. tostring(M.info().renderer.error))
+    eq(#E.live(GUI_NAME), 0, "destroyed")
+    for _ = 1, 20 do game_frame(E) end
+    eq(ui.has_text("Casca"), true, "imgui draws the mod")
+    eq(lines_with(R.files[LOG_FILE], "renderer: failed (overlay: "), 1, "one line")
+    eq(M.info().errors, 1, "one error, not one a frame")
+    scene_change()
+    game_frame(E)
+    eq(M.info().renderer.state, "failed", "a scene change does not try it again")
+end)
+
+local function boom() return "boom" end
+
+-- Each part that draws: the name its errors go by, its ui module and the function of it that draws (a window's gives
+-- its actions first), and what has to be there for it to be drawn.
+local function some_boss() return { character = W.goblin } end
+local PARTS = {
+    { "overlay", "ui/overlay", "draw", window = true },
+    { "settings window", "ui/settings_window", "draw", window = true, ready = function() press(F8) end },
+    { "journal", "ui/journal", "draw", window = true, ready = function() press(F7) end },
+    { "enemy bars", "ui/enemy_bars", "draw", ready = function()
+        mod("game/gauges").shown = function() return {} end
+    end },
+    { "boss bar", "ui/enemy_bars", "draw_boss", ready = function() mod("game/gauges").boss = some_boss end },
+    { "buildup bars", "ui/buildup_bars", "draw", ready = function()
+        mod("game/gauges").boss = some_boss
+        mod("game/buildup").read = function() return nil end
+    end },
+    { "player numbers", "ui/player_numbers", "draw", ready = function()
+        mod("game/gauges").player = function() return {} end
+    end },
+    { "enemy plate", "ui/enemy_plate", "draw", ready = function() -- one built a moment ago
+        local view = DD2DM.state.plate_view
+        view.plate, view.listed_at, view.built_at, view.near_at = {}, W.t, W.t, W.t
+    end },
+    { "damage numbers", "ui/damage_numbers", "draw" },
+    { "hidden stats", "ui/hidden_stats", "draw", ready = function()
+        hidden_screens()
+        mod("hidden_stats_model").panel = function() return {} end
+        W.hover = augment_hover("Vitality", "player", PLAYER_ID)
+    end },
+}
+
+test("an error of any part's drawing gives the game's look up, by that part's name", function()
+    for _, part in ipairs(PARTS) do
+        local name = part[1]
+        local E = gui_world({ settings = { enemy_info = "full" } })
+        local M = load()
+        fight(strike)
+        until_ready(E, M)
+        if part.ready then part.ready() end
+        mod(part[2])[part[3]] = part.window and function() return {}, "boom" end or boom
+        game_frame(E)
+        eq(M.info().renderer.state, "failed", name)
+        eq(M.info().renderer.error, name .. ": boom", name .. ": why")
+        eq(M.info().last_error, name .. ": boom", name .. ": reported too")
+        eq(M.info().errors, 1, name .. ": once")
+    end
+end)
+
+-- A boss under its bar with one weakness, the settings those of a new install but for `over`.
+local function boss_with_signs(over)
+    local E = gui_world({ settings = over })
+    local M = load()
+    mod("game/enemy_table").read = function()
+        return { chara_id = 1303, state = "Normal", body = { Slash = 1, Fire = 1, Ice = 0.4 },
+            parts = { { kind = "weak", mult = { Fire = 2, Slash = 1.5 } } } }
+    end
+    local bar = { character = foe("ch250000_00", "Griffin", 1303), x = 564, y = 109.5, width = 776 }
+    mod("game/gauges").boss = function() return bar end
+    until_ready(E, M)
+    game_frame(E, 0.2)
+    return E, M
+end
+
+test("the signs under the boss bar drawn by the game: its own signs, a word for a type without one", function()
+    local E, M = boss_with_signs()
+    local signs = {}
+    for _, el in ipairs(gui_screen(E).gui.view.children) do
+        local p = el.props
+        if el.class == "Texture" and p.Visible ~= false and p.UVSequence
+                and tostring(p.UVSequence.path):find("statuseffect", 1, true) then
+            signs[#signs + 1] = p.UVSequenceNo .. ":" .. p.UVPatternNo
+        end
+    end
+    table.sort(signs)
+    local Skin, want = mod("native/skin"), {}
+    for _, name in ipairs({ "Fire", "Ice" }) do want[#want + 1] = table.concat({ Skin.icon(name) }, ":") end
+    table.sort(want)
+    eq(table.concat(signs, " "), table.concat(want, " "), "fire and ice")
+    eq(game_shows(E, "Slash"), true, "a slash has no sign"); eq(game_shows(E, "Fire"), false, "fire has")
+    eq(game_shows(E, "on the weak spot"), true, "the words"); eq(game_shows(E, "resisted"), true, "and these")
+    eq(ui.has_text("resisted"), false, "nothing of it by imgui")
+    eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+end)
+
+test("an error of the signs' drawing gives the game's look up, by their name; imgui draws the words", function()
+    local E, M = boss_with_signs({ debug = true })
+    local draw = mod("ui/boss_signs").draw
+    mod("ui/boss_signs").draw = boom
+    game_frame(E)
+    eq(M.info().renderer.state, "failed", "given up"); eq(M.info().renderer.error, "boss signs: boom", "why")
+    eq(M.info().last_error, "boss signs: boom", "reported too"); eq(M.info().errors, 1, "once")
+    mod("ui/boss_signs").draw = draw
+    game_frame(E)
+    eq(ui.has_text("Fire") and ui.has_text("on the weak spot") and ui.has_text("Ice"), true, "imgui's words")
+end)
+
+test("a read or a model that raises is told, but the game goes on drawing; the same part's drawing ends it", function()
+    local E = gui_world({ settings = { debug = true, enemy_info = "full" } })
+    local M = load()
+    fight(strike)
+    until_ready(E, M)
+    -- a fight that goes on, with an enemy the plate lists
+    W.mode = 2
+    game_frame(E)
+    local ogre = foe("ch221004_00_01", "Ogre", 1202)
+    hit(W.casca, ogre, 100, ogre.hp - 100, nil, { SlashDamage = 100 })
+    local errors = 0
+    local function told(where, what)
+        errors = errors + 1
+        game_frame(E)
+        eq(M.info().errors, errors, what .. ": counted, once")
+        eq(lines_with(R.files[LOG_FILE], "error " .. where .. ": "), 1, what .. ": in debug.log")
+        eq(M.info().renderer.state, "ready", what .. ": the game goes on drawing")
+    end
+    -- the game's bars
+    local gauges = mod("game/gauges")
+    local shown, boss = gauges.shown, gauges.boss
+    gauges.shown = function() error("a dying bar") end
+    told("enemy bars", "a bar's read")
+    gauges.shown = shown
+    gauges.boss = function() error("a dying boss") end
+    told("boss bar", "the boss bar's read")
+    gauges.boss = boss
+    -- the plate's build, whose guard has the name of its drawing
+    M.state.plate.build = function() error("a dying enemy") end
+    M.state.plate_view.built_at = nil
+    told("enemy plate", "the plate's model")
+    M.state.plate.build = nil -- the class's again
+    for _ = 1, 10 do game_frame(E) end
+    eq(game_shows(E, "Casca"), true, "the meter, by the game"); eq(ui.has_text("Casca"), false, "not by imgui")
+    -- the drawing of the first of them
+    gauges.shown = function() return {} end
+    mod("ui/enemy_bars").draw = boom
+    game_frame(E)
+    eq(M.info().renderer.state, "failed", "its drawing")
+    eq(M.info().renderer.error, "enemy bars: boom", "why")
+    game_frame(E)
+    eq(ui.has_text("Casca"), true, "imgui draws")
+end)
+
+test("an error no part caught gives the game's look up", function()
+    local E = gui_world()
+    local M = load()
+    fight(strike)
+    until_ready(E, M)
+    mod("ui/overlay").draw = function() error("boom") end
+    game_frame(E)
+    eq(M.info().renderer.state, "failed", "failed")
+    eq(M.info().renderer.error:find("^window: .*boom") ~= nil, true, "why: " .. M.info().renderer.error)
+end)
+
+test("a part that failed ten times under imgui ends the game's look at its first error there", function()
+    local E = gui_world({ settings = { debug = true, renderer = "imgui" } })
+    local M = load()
+    fight(strike)
+    local draw = mod("ui/damage_numbers").draw
+    mod("ui/damage_numbers").draw = boom
+    for _ = 1, 12 do game_frame(E) end
+    eq(M.info().errors, 12, "failed twelve times")
+    eq(lines_with(R.files[LOG_FILE], "error damage numbers: boom"), 10, "the first ten told")
+    eq(M.info().renderer.state, "off", "imgui's")
+    mod("ui/damage_numbers").draw = draw
+    M.state.settings:set("renderer", "native")
+    until_ready(E, M)
+    mod("ui/damage_numbers").draw = boom
+    game_frame(E)
+    eq(M.info().renderer.state, "failed", "given up at once")
+    eq(M.info().renderer.error, "damage numbers: boom", "why")
+    game_frame(E)
+    eq(lines_with(R.files[LOG_FILE], "error damage numbers: boom"), 10, "that error is not told")
+    eq(lines_with(R.files[LOG_FILE], "renderer: failed (damage numbers: boom)"), 1, "but why imgui draws is")
+end)
+
+test("a projection that raises is told, but the game goes on drawing", function()
+    local E = gui_world({ settings = { debug = true } })
+    local M = load()
+    fight(strike)
+    until_ready(E, M)
+    W.mode = 2
+    game_frame(E)
+    R.state.project = function() error("no camera") end
+    hit(W.casca, W.goblin, 10, W.goblin.hp - 10, at(800, 500))
+    for _ = 1, 12 do game_frame(E) end
+    eq(M.info().errors, 12, "each one counted")
+    eq(M.info().last_error:find("^damage numbers: .*no camera") ~= nil, true, "as before: " .. M.info().last_error)
+    eq(lines_with(R.files[LOG_FILE], "error damage numbers: "), 10, "told as any other")
+    eq(M.info().renderer.state, "ready", "the game goes on drawing")
+    eq(game_shows(E, "Casca"), true, "the meter with it"); eq(ui.has_text("Casca"), false, "not by imgui")
+end)
+
+test("a game GUI that takes no writes is given up: no error repeats, imgui draws", function()
+    local E = gui_world({ settings = { debug = true } })
+    R.method("via.gui.TransformObject", "addChildByScript(via.gui.PlayObject)", function() return false end)
+    R.method("via.gui.View", "addChildByScript(via.gui.PlayObject)", function() return false end)
+    local M = load()
+    fight(strike)
+    for _ = 1, 30 do game_frame(E) end
+    eq(M.info().renderer.state, "failed", "failed")
+    eq(ui.has_text("Casca"), true, "imgui draws the mod")
+    eq(lines_with(R.files[LOG_FILE], "renderer: failed"), 1, "one line")
+    eq(#E.live(GUI_NAME), 0, "nothing left")
+end)
+
+test("a screen not ready in time is tried again after a scene change", function()
+    local E = gui_world()
+    E.ready[GUI_SCREEN] = false
+    local M = load()
+    for _ = 1, 110 do game_frame(E, 0.1) end
+    eq(M.info().renderer.state, "failed", "ten seconds")
+    E.ready[GUI_SCREEN] = nil
+    scene_change()
+    until_ready(E, M)
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a script reset hides the screen, the next Lua state destroys it before it makes its own", function()
+    local E = gui_world()
+    local M = load()
+    fight(strike)
+    until_ready(E, M)
+    game_frame(E)
+    local old = gui_screen(E)
+    eq(old.drawn, true, "shown")
+    for _, fn in ipairs(W.resets) do fn() end
+    eq(old.drawn, false, "hidden")
+    -- the new Lua state in the same game
+    new_state()
+    DD2DM = { clock = function() return W.t end }
+    W.entries, W.resets = {}, {}
+    M = load()
+    until_ready(E, M)
+    eq(old.dead, true, "the old one destroyed")
+    eq(#E.live(GUI_NAME), 4, "one screen and its three donors")
+end)
+
+test("the game's callbacks are registered once, and drive the handlers of the latest load", function()
+    local E = gui_world()
+    load()
+    game_frame(E)
+    local M = load()
+    game_frame(E)
+    local late = 0
+    for _, e in ipairs(W.entries) do
+        if e.name == "LateUpdateBehavior" then late = late + 1 end
+    end
+    eq(late, 1, "LateUpdateBehavior once"); eq(#W.resets, 1, "the reset once")
+    local ticks = 0
+    M.on_late_update = function() ticks = ticks + 1 end
+    game_frame(E)
+    eq(ticks, 1, "the latest handler")
+    M.on_late_update = function() error("boom") end
+    game_frame(E)
+    eq(M.info().errors, 1, "one that raises is caught")
+    -- a game without what the look stands on gets no callback, and info() says what is missing
+    world()
+    M = load()
+    frame()
+    for _, e in ipairs(W.entries) do eq(e.name ~= "LateUpdateBehavior", true, "none") end
+    eq(M.info().renderer.state, "failed", "failed")
+    eq(M.info().renderer.error, "sdk.create_resource is missing", "why")
+    eq(M.info().errors, 0, "no error: imgui draws")
 end)
 
 T.finish()

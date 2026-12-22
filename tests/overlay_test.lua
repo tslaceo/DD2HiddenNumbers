@@ -1914,4 +1914,331 @@ test("a failure before, in or after the window start never raises", function()
     end
 end)
 
+-- When the game draws the mod ---------------------------------------------------------------------------
+
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local WARM, DIMMER, FAINT, VALUE = 0xFFF0FBFF, 0xB3F0FBFF, 0x99F0FBFF, 0xE6F0FBFF
+
+-- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
+local function natively(style, fn, over)
+    local s = fresh(style)
+    for k, v in pairs(over or {}) do s.values[k] = v end
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(fn, rec, s)
+    rec.remove()
+    if not ok then error(style .. ": " .. err, 0) end
+end
+
+-- One frame; a drawing error fails the test, the stacks must balance.
+local function draw_native(rec, state, s)
+    rec.clear()
+    local actions, err = draw(state, s)
+    if err then error("draw failed: " .. err, 2) end
+    eq(ui.balanced(), true, "stacks balanced")
+    return actions
+end
+
+local LIVE = { mode = "live", live = live_model() }
+local function right_of(c) return c.x + utf8.len(c.text) * c.px / 2 end
+local function middle_of(c) return c.y + 0.485 * c.px end
+
+-- The layout item a native call at height y lies in.
+local function item_at(y)
+    for _, it in ipairs(ui.items) do
+        if it.y <= y and y < it.y + it.h then return it end
+    end
+    error("no row at " .. y, 2)
+end
+
+local function find(list, field, value)
+    for _, c in ipairs(list) do
+        if c[field] == value then return c end
+    end
+    return nil
+end
+
+test("native: the live window's texts, each once, with the game's font as high as the rows' size", function()
+    for _, style in ipairs(STYLES) do
+        natively(style, function(rec, s)
+            draw_native(rec, LIVE, s)
+            eq(table.concat(rec.texts(), "|"), table.concat({ "5:18", "Chimera", "31 200 / 80 000",
+                "Damage to enemies", "130 642 · 410/s", "Guts", "52 898 · 166/s · 40%", "Torinald",
+                "44 176 · 139/s · 34%", "Casca", "24 963 · 78/s · 19%", "Yves", "8 604 · 27/s · 7%", "Guard",
+                "908 · 3/s", "Damage to party", "6 844", "Chimera → Guts", "3 817", "Chimera → Casca", "3 027",
+                "Healing", "8 243 · 26/s", "Yves", "7 012 · 22/s · 85%" }, "|"), "the texts, in order")
+            for _, c in ipairs(rec.calls_of("text")) do
+                eq(c.layer, "window", "on the window's list: " .. c.text)
+                eq(c.style, style == "panel" and "menu" or "hud", "the style: " .. c.text)
+            end
+            eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
+            local name, numbers = rec.find_text("Guts"), rec.find_text("52 898 · 166/s · 40%")
+            near(name.px * 1.2, 14, 1e-9, "14 px high at scale 1")
+            eq(numbers.px < name.px, true, "the numbers a little smaller")
+            near(middle_of(name), middle_of(numbers), 1e-6, "on one line")
+            local title, hp, time = rec.find_text("Chimera"), rec.find_text("31 200 / 80 000"), rec.find_text("5:18")
+            eq(title.px > name.px and hp.px < name.px, true, "the title larger, the HP smaller")
+            eq(title.color, WARM, "the title warm white"); eq(hp.color, FAINT, "the HP dimmer")
+            eq(time.color, DIMMER, "the time dimmer"); near(middle_of(title), middle_of(hp), 1e-6, "level")
+            eq(name.color, WARM, "a name"); eq(numbers.color, VALUE, "its numbers")
+            eq(rec.find_text("Damage to enemies").color, C.block.damage.title, "a block's title in its colour")
+            eq(rec.find_text("Damage to party").color, C.block.enemies.title, "each")
+            eq(rec.find_text("Healing").color, C.block.heal.title, "of them")
+        end)
+    end
+end)
+
+test("native, frameless: a row is the crest, the name, the numbers and the boss's bar in the row's colour", function()
+    natively("frameless", function(rec, s)
+        draw_native(rec, LIVE, s)
+        -- the rule under the header, wider than the rows; no bands, no marks, no flat rectangles at all
+        local rule = rec.calls_of("rule")
+        eq(#rule, 1, "one rule")
+        local row = item_at(rec.find_text("Guts").y)
+        eq(rule[1].x0 < row.x and rule[1].x1 > row.x + row.w, true, "past the rows on both sides")
+        eq(rule[1].y > rec.find_text("Chimera").y and rule[1].y < rec.find_text("Damage to enemies").y, true, "there")
+        eq(#rec.calls_of("add_rect_filled") + #rec.calls_of("add_rect_filled_multi_color"), 0, "no band, no mark")
+        -- crests: the party's four in the damage block, the healer's
+        local crests, jobs = rec.calls_of("crest"), {}
+        for i, c in ipairs(crests) do jobs[i] = c.job end
+        eq(table.concat(jobs, " "), table.concat({ WARRIOR, FIGHTER, MAGE, MAGE, MAGE }, " "), "the vocations' crests")
+        eq(crests[1].y, row.y, "from the row's top"); near(crests[1].size, row.h, 1e-6, "as high as the row")
+        -- bars: one a row, under the name, their dark base from the name's edge to the row's
+        local gauges = rec.calls_of("gauge")
+        eq(#gauges, 5 + 2 + 1, "a bar a row")
+        local name = rec.find_text("Guts")
+        for i, g in ipairs(gauges) do
+            local it, u = item_at(g.y), g.h / 5.5
+            near(g.x - 2 * u, name.x, 1e-6, "aligned, a crest or not: " .. i)
+            near(g.x + g.w + 2 * u, it.x + it.w, 1e-6, "to the row's end")
+            eq(g.y >= it.y and g.y + g.h + u <= it.y + it.h, true, "inside the row")
+        end
+        eq(gauges[1].share, 1, "the first by damage full"); eq(gauges[2].share, 0.84, "the next by its share")
+        eq(gauges[1].color, C.vocation[WARRIOR], "in the vocation's colour")
+        eq(gauges[4].color, Overlay.shade(C.vocation[MAGE], 2), "the second mage's shade")
+        eq(gauges[5].color, C.ally, "an ally's")
+        eq(gauges[6].color, C.enemy, "damage to the party: the enemies' purple")
+        eq(rec.find_text("Guard").x, name.x, "a name without a crest keeps to the line")
+        eq(rec.find_text("Chimera → Guts").x, name.x, "who hit whom too")
+        for _, c in ipairs(rec.calls_of("text")) do
+            eq(c.x >= row.x - 1e-6 and right_of(c) <= row.x + row.w + 1e-6, true, "inside the rows' width: " .. c.text)
+        end
+        -- nothing behind it but with `halo`
+        eq(#rec.calls_of("back"), 0, "no backing")
+        s.values.halo = true
+        draw_native(rec, LIVE, s)
+        local back = rec.calls_of("back")
+        eq(#back, 1, "the soft backing"); eq(back[1].layer, "back", "under the window")
+        eq(back[1].alpha, s.values.opacity, "")
+        local last = ui.items[#ui.items]
+        eq(back[1].x0 < last.x and back[1].x1 > last.x + last.w and back[1].y1 > last.y + last.h, true, "around them")
+    end)
+end)
+
+test("native: the bar grows with the setting, and the row and its crest with it", function()
+    natively("frameless", function(rec, s)
+        draw_native(rec, LIVE, s)
+        local thin, crest = rec.calls_of("gauge")[1], rec.calls_of("crest")[1]
+        s.values.bar_px = 8
+        draw_native(rec, LIVE, s)
+        local thick = rec.calls_of("gauge")[1]
+        near(thick.h / thin.h, 8 / 3, 1e-6, "in proportion")
+        eq(rec.calls_of("crest")[1].size > crest.size, true, "a higher row, a larger crest")
+        local it = item_at(thick.y)
+        eq(thick.y + thick.h + thick.h / 5.5 <= it.y + it.h, true, "still inside it")
+        s.values.bar_px, s.values.scale = 1, 0.6
+        draw_native(rec, LIVE, s)
+        eq(rec.calls_of("gauge")[1].h >= 4.4, true, "never thinner than the bar can be")
+    end)
+end)
+
+test("native, panel: the menus' leather, the rows tinted over their whole height beside their crests", function()
+    natively("panel", function(rec, s)
+        draw_native(rec, LIVE, s)
+        local leather = rec.calls_of("leather")
+        eq(#leather, 1, "one leather"); eq(leather[1].layer, "back", "under the window")
+        eq(leather[1].x0, ui.window_pos.x, "from the window's corner")
+        eq(leather[1].alpha, s.values.opacity, "opacity")
+        eq(#rec.calls_of("gauge"), 0, "no thin bars")
+        local row = item_at(rec.find_text("Torinald").y)
+        local tinted = {}
+        for _, r in ipairs(rec.calls_of("add_rect_filled")) do
+            if r.y0 == row.y then tinted[#tinted + 1] = r end
+        end
+        eq(#tinted, 2, "the row's ground and its tint")
+        eq(tinted[2].y1 - tinted[2].y0, row.h, "as high as the row")
+        eq(tinted[2].color & 0xFFFFFF, C.vocation[FIGHTER] & 0xFFFFFF, "in the vocation's colour")
+        eq(tinted[2].color >> 24 < 255, true, "see-through")
+        near(tinted[2].x1 - tinted[2].x0, 0.84 * (tinted[1].x1 - tinted[1].x0), 1e-6, "by its share")
+        eq(tinted[1].x1, row.x + row.w, "to the row's end")
+        local crest = rec.calls_of("crest")[2]
+        eq(crest.y, row.y, "the crest"); eq(crest.size, row.h, "as high as the row")
+        eq(crest.x, row.x, "at its left"); eq(crest.x + crest.size <= tinted[1].x0, true, "beside the tint")
+        for _, c in ipairs(rec.calls) do
+            local x0, x1 = c.x0 or c.x, c.x1 or c.x and c.x + (c.w or c.size or 0)
+            if x0 then eq(x0 >= leather[1].x0 and x1 <= leather[1].x1, true, c.fn .. " on the leather") end
+        end
+    end)
+end)
+
+test("native: the buttons are the rows drawn; under the mouse the menus' selection light, as large as the button",
+    function()
+    for _, style in ipairs(STYLES) do
+        natively(style, function(rec, s)
+            ui.drawing_ui = true
+            draw_native(rec, LIVE, s)
+            eq(#rec.calls_of("select"), 0, "nothing lit without the mouse")
+            local buttons, crests = {}, rec.calls_of("crest")
+            for _, b in ipairs(ui.calls_of("invisible_button")) do buttons[b.id] = b end
+            for i, key in ipairs({ "ch000000_00", "ch111007_00", "ch100000_00", "ch111002_00" }) do
+                local b = buttons["damage:" .. key]
+                eq(crests[i].y, b.y, "the crest from the button's top")
+                near(crests[i].size, b.h, 1e-6, "to its bottom")
+            end
+            for _, id in ipairs({ "damage:ch111007_00", "hide" }) do
+                ui.hovered = { [id] = true }
+                draw_native(rec, LIVE, s)
+                local lit, b = rec.calls_of("select"), nil
+                eq(#lit, 1, "one light: " .. id)
+                for _, call in ipairs(ui.calls_of("invisible_button")) do if call.id == id then b = call end end
+                near(lit[1].x0, b.x, 1e-6, "x0"); near(lit[1].x1, b.x + b.w, 1e-6, "x1")
+                near(lit[1].y0, b.y, 1e-6, "y0"); near(lit[1].y1, b.y + b.h, 1e-6, "y1")
+            end
+            ui.hovered = {}
+            ui.press("damage:ch111007_00")
+            eq(draw_native(rec, LIVE, s).select_actor, "ch111007_00", "a click on a row")
+            ui.press("hide")
+            eq(draw_native(rec, LIVE, s).hide, true, "and on the ×")
+        end)
+    end
+end)
+
+test("native: the summary: diamonds without an edge, hollow once killed; the armor lines", function()
+    natively("frameless", function(rec, s)
+        draw_native(rec, { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }, s)
+        local full, hollow = rec.calls_of("add_quad_filled"), rec.calls_of("add_quad")
+        eq(#full, 1, "the living one's"); eq(#hollow, 1, "the killed one's")
+        eq(full[1].color, C.enemy_label, "purple")
+        local killed, alive = rec.find_text("Chimera"), rec.find_text("Goblin ×3")
+        eq(killed.color, DIMMER, "killed: dimmer"); eq(alive.color, C.enemy_label, "alive: light purple")
+        eq(hollow[1].points[2].x < killed.x, true, "before the name")
+        near(hollow[1].points[2].y, middle_of(killed), 1, "level with it")
+        eq(rec.find_text("2/3").color, DIMMER, "the place in the history")
+        eq(rec.find_text("Allies").color, 0xFFB6D6EC, "the grey blocks' titles in the labels' beige")
+        eq(rec.find_text("≈ 68 640 · 88%").color, VALUE, "the armor's number")
+        for _, t in ipairs(rec.texts()) do
+            local n = 0
+            for _, other in ipairs(rec.texts()) do if other == t then n = n + 1 end end
+            eq(n, 1, "drawn once: " .. t)
+        end
+    end)
+end)
+
+test("native: the details: the crest by the name, the headings over a bronze line, the columns aligned", function()
+    for _, style in ipairs(STYLES) do
+        natively(style, function(rec, s)
+            draw_native(rec, { mode = "live", live = live_model(), details = details_model() }, s)
+            local crest, name = rec.calls_of("crest"), rec.find_text("Yves")
+            eq(#crest, 1, "one crest"); eq(crest[1].job, MAGE, "the vocation's")
+            eq(crest[1].x + crest[1].size <= name.x, true, "before the name")
+            local head, cell = rec.find_text(i18n.t("details_total")), rec.find_text("43 798")
+            near(right_of(head), right_of(cell), 1e-6, "right-aligned")
+            eq(head.px < cell.px, true, "a smaller heading")
+            eq(head.color, 0x99B6D6EC, "in the labels' faint beige"); eq(cell.color, VALUE, "a number")
+            eq(rec.find_text("Wild Fury").color, WARM, "a skill's name")
+            local line = rec.calls_of("line")[1]
+            eq(line.y > head.y and line.y < rec.find_text("Normal attacks").y, true, "a line under the headings")
+            eq(#rec.calls_of("add_rect_filled"), 0, "no bands")
+            local other = details_model()
+            other.kind, other.job = "ally", nil
+            draw_native(rec, { mode = "live", live = live_model(), details = other }, s)
+            eq(#rec.calls_of("crest"), 0, "no crest for an ally")
+        end)
+    end
+end)
+
+test("native: a party member without a vocation has the unknown crest; empty blocks, 0 and huge values raise nothing",
+    function()
+    for _, style in ipairs(STYLES) do
+        natively(style, function(rec, s)
+            local m = live_model()
+            m.damage.rows[1].job = nil
+            m.damage.rows[2].fill, m.damage.rows[3].fill, m.damage.rows[4].fill = nil, 0, 1e300
+            m.damage.rows[4].name = string.rep("Очень длинное имя ", 40)
+            m.damage.rows[4].value = "999 999 999 999 999"
+            m.taken.rows, m.heal.rows = {}, {}
+            m.header.hp_text, m.header.time = nil, nil
+            draw_native(rec, { mode = "live", live = m, notice = "Game update?" }, s)
+            eq(#rec.calls_of("crest"), 4, "a crest for each of the party")
+            eq(rec.calls_of("crest")[1].job, nil, "unknown")
+            if style == "frameless" then
+                local g = rec.calls_of("gauge")
+                eq(g[1].color, C.unknown, "its grey bar"); eq(g[2].share, 0, "no fill")
+                eq(g[4].share, 1, "at most full")
+            end
+            eq(rec.find_text("Game update?").color, DIMMER, "the notice")
+            draw_native(rec, { mode = "live", live = { header = { title = "" } } }, s)
+            local empty = { title = "x", enemies = {}, damage = { title = "", rows = {} } }
+            draw_native(rec, { mode = "summary", summary = empty }, s)
+            draw_native(rec, { mode = "live", live = m, details = { name = "?", rows = {}, extra = {} } }, s)
+            for _, scale in ipairs({ 0.6, 2 }) do
+                s.values.scale = scale
+                draw_native(rec, LIVE, s)
+            end
+            draw_native(rec, { mode = "hidden", live = m }, s)
+            eq(#rec.calls, 0, "hidden: nothing")
+        end)
+    end
+end)
+
+test("the widths measured are dropped when the epoch grows, and what was missing is tried again", function()
+    local s = fresh("frameless")
+    local state = { mode = "live", live = live_model(), details = details_model() }
+    local gradient = ui.draw_list.add_rect_filled_multi_color
+    ui.draw_list.add_rect_filled_multi_color = nil
+    draw(state, s)
+    ui.draw_list.add_rect_filled_multi_color = gradient
+    eq(table.concat(Overlay.missing(), ","), "add_rect_filled_multi_color", "imgui's list has no gradient")
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(function()
+        draw_native(rec, state, s)
+        eq(#Overlay.missing(), 0, "native: nothing missing")
+        near(right_of(rec.find_text("43 798")), right_of(rec.find_text(i18n.t("details_total"))), 1e-6, "aligned")
+        rec.width = function(text, px) return utf8.len(text) * px end
+        Gfx.fake(rec) -- the epoch grows, as when a glyph was learned late
+        draw_native(rec, state, s)
+        local cell, head = rec.find_text("43 798"), rec.find_text(i18n.t("details_total"))
+        near(cell.x + 6 * cell.px, head.x + utf8.len(head.text) * head.px, 1e-6, "the columns by the new widths")
+    end)
+    rec.remove()
+    if not ok then error(err, 0) end
+    draw(state, s)
+    eq(#ui.calls_of("add_rect_filled_multi_color") > 0, true, "imgui again: the gradient tried anew")
+    near(text_call("43 798").x + text_w("43 798"), text_call(i18n.t("details_total")).x
+        + text_w(i18n.t("details_total")), 1e-6, "and its own widths")
+end)
+
+test("native: a row has the room that the bar takes by the skin's numbers", function()
+    natively("frameless", function(rec, s)
+        local G = require("DD2DamageMeter/native/skin").GAUGE
+        for _, bar_px in ipairs({ 1, 3, 8 }) do
+            for _, scale in ipairs({ 0.6, 1, 1.8 }) do
+                s.values.bar_px, s.values.scale = bar_px, scale
+                draw_native(rec, LIVE, s)
+                local g, name = rec.calls_of("gauge")[1], rec.find_text("Guts")
+                local row, u = item_at(g.y), g.h / G.HEIGHT
+                eq(u >= G.MIN_U - 1e-9, true, "never thinner than the bar can be")
+                -- the dark base as the canvas places it: around the coloured part, which keeps the middle of g.h
+                local top = g.y + g.h / 2 - G.FILL * u / 2 - G.base.out * u
+                near(top, row.y + 20 * scale, 1e-6, "from under the name")
+                near(top + G.base.h * u, row.y + row.h - 4.2 * scale, 1e-6, "to the row's lower edge")
+                near(g.x - G.base.out * u, name.x, 1e-6, "from the name's left edge")
+                near(g.x + g.w + G.base.out * u, row.x + row.w, 1e-6, "to the row's end")
+            end
+        end
+        s.values.bar_px, s.values.scale = 1, 0.6
+        draw_native(rec, LIVE, s)
+        near(rec.calls_of("gauge")[1].h, G.MIN_U * G.HEIGHT, 1e-9, "the thinnest is the skin's thinnest")
+    end)
+end)
+
 T.finish()

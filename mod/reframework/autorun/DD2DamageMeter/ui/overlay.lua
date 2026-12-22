@@ -19,6 +19,12 @@
 -- allies and of Other follow show_allies / live_other in the live window and summary_allies / summary_other in the
 -- summary.
 --
+-- When the game draws the mod (ui/gfx.lua) the window, its rows and their buttons stay, and the look is the game's
+-- own: its font, each text once (NATIVE has the sizes); under the header its ornamental rule; a block's title in the
+-- block's colour, without a band; a party member's row starts with the crest of their vocation, as high as the row, and
+-- its bar is the boss's bar in the vocation's colour; the other rows have no crest and keep to the same line. `halo` is
+-- the game's soft dark backing. `panel`: the leather of the game's menus, the rows tinted over their whole height.
+--
 -- Overlay.draw(state, settings) -> actions, err
 --   state   = { mode = "live"|"summary"|"hidden", live, summary, details, history_index, history_count, notice }
 --             (history_index 1 = the newest fight; notice: nil or a text drawn as one dim line under the view,
@@ -32,7 +38,12 @@
 --             actions gathered up to the failure are returned.
 -- Overlay.WIDTH: the width of the window's content at scale 1 (imgui's padding comes on each side; the details of a
 -- character can be wider).
+-- Overlay.missing() -> { name }: the draw-list calls found missing, in order, not tried again until Gfx.epoch() grows
+-- or Overlay.reset().
 local i18n = require("DD2DamageMeter/i18n")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
+local imgui = Gfx.imgui
 
 local Overlay = {}
 
@@ -80,6 +91,27 @@ local ENEMY_INDENT = 20     -- a summary enemy's name, after its diamond
 local DIAMOND = 3.5         -- half the width of an enemy's diamond
 local GAP_FIRST, GAP = 2, 6 -- room above a band besides imgui's item spacing (4): 6 px under the header, 10 after a row
 local FADE_STEPS = 4        -- the fade in steps, when the gradient call is missing
+
+-- The same when the game draws, at scale 1.
+local NATIVE = {
+    -- text sizes against the rows' names
+    TITLE = TITLE_SIZE / FONT_SIZE, SUB = 0.88, TIME = 0.96, NUMBERS = 0.92, HEADS = 0.84,
+    HEADER = 20,                -- the header's height
+    HEADER_GAP = 8,             -- between its title, HP and time
+    RULE = 8.3, RULE_OUT = 10,  -- the ornamental rule's height, and how far it reaches past the rows on both sides
+    FIRST = 11.4, ABOVE = 13.9, BELOW = 13.9, -- from a block title's middle up (the first block's, another's) and down
+    NAME = 9.4,                 -- from a row's top down to the middle of its name
+    BAR_TOP = 20, ROW_END = 4.2, -- from a row's top to its bar, and under the bar
+    BAR = 1.53, BAR_MIN = 4.4,  -- the bar's height: the setting's × BAR, at least BAR_MIN px
+    CREST_OUT = 1 / 9,          -- of the crest's size: the empty edge of its picture, left of the rows
+    LEAD = 56 / 54,             -- of a row's height: where its name and bar start
+    PANEL_LEAD = 1.1,           -- the same on the panel, where the tinted part starts
+    TINT = 150,                 -- of 255: the panel's tinted rows
+    LIT = 0.6,                  -- the selection light under the mouse
+    LINE = 20,                  -- a line of text without a bar
+    ENEMY_INDENT = 13,
+    HALO = 10,                  -- how far the backing goes past the rows
+}
 
 -- ImU32 colours are 0xAABBGGRR; `abgr` takes the usual 0xRRGGBB and an alpha of 0..255.
 local function abgr(rgb, alpha)
@@ -180,6 +212,11 @@ local function row_color(row)
     return C.enemy
 end
 
+-- The texts' colours by what draws them: the main one, a dimmer one, the numbers', a table's headings'.
+local INK = { text = TEXT, dim = DIM, value = TEXT, heading = DIM }
+local HUD = SceneText.HUD
+local NATIVE_INK = { text = HUD.text, dim = HUD.dim, value = HUD.value, heading = HUD.heading }
+
 -- What the controls of the header do.
 local CLICK = {
     history_prev = function(a) a.history = -1 end,
@@ -192,17 +229,24 @@ local BACK = { id = "back", glyph = "‹" }
 
 -- Where the window is (as last agreed with the settings) and whether a drag is under way; the shadow and outline
 -- copies of the last shadow strength; what was measured of each model drawn (weak keys, so a model that is gone
--- takes its widths with it); the draw-list calls that failed.
+-- takes its widths with it); the draw-list calls that failed; Gfx.epoch() as of these two.
 local st
 local copies
 local measured
 local missing
+local epoch
+
+-- Another renderer, a glyph's width learned late: what was measured and what was missing may be wrong now.
+local function forget_epoch()
+    measured = setmetatable({}, { __mode = "k" })
+    missing = {}
+    epoch = Gfx.epoch()
+end
 
 function Overlay.reset()
     st = { x = nil, y = nil, dragging = false }
     copies = {}
-    measured = setmetatable({}, { __mode = "k" })
-    missing = {}
+    forget_epoch()
 end
 Overlay.reset()
 
@@ -290,7 +334,7 @@ end
 
 -- Draw-list calls the overlay can do without: the gradient rectangle and the quads (AddRectFilledMultiColor,
 -- AddQuadFilled, AddQuad in REFramework's binding). Each is tried under pcall; one that fails is not tried again
--- until Overlay.reset, and the caller draws its stand-in of plain rectangles.
+-- until Gfx.epoch() grows or Overlay.reset, and the caller draws its stand-in of plain rectangles.
 local function call_on(dl, name, ...)
     return dl[name](dl, ...)
 end
@@ -302,7 +346,7 @@ local function try_call(name, dl, ...)
     return false
 end
 
--- The names of the draw-list calls found missing since the last reset, in order (a copy).
+-- The names of the draw-list calls found missing and not tried again so far, in order (a copy).
 function Overlay.missing()
     local list = {}
     for name in pairs(missing) do list[#list + 1] = name end
@@ -311,10 +355,16 @@ function Overlay.missing()
 end
 
 -- Draw-list text at (x, y) over its shadow (for a `number` with the outline on, the copies of the shadow and the
--- outline together); nothing for an empty or missing text.
-local function put(c, x, y, color, text, number)
+-- outline together); nothing for an empty or missing text. When the game draws: the text alone, in the game's style,
+-- `k` (1 by default) × the rows' size, level with a text of that size at y.
+local function put(c, x, y, color, text, number, k)
     if not text or text == "" then return end
     local dl = c.dl
+    if c.native then
+        k = k or 1
+        dl:text(x, y + SceneText.MIDDLE * c.px * (1 - k), color, text, c.px * k, c.text_style)
+        return
+    end
     for _, t in ipairs((number and c.outline) and c.outlined or c.taps) do
         P[1], P[2] = x + t[1], y + t[2]
         dl:add_text(P, t[3], text)
@@ -323,7 +373,8 @@ local function put(c, x, y, color, text, number)
     dl:add_text(P, color, text)
 end
 
--- `text` cut on a character boundary and ended with ".." so that it is at most `max_w` wide.
+-- `text` cut on a character boundary and ended with ".." so that it is at most `max_w` wide. When the game draws, a
+-- text drawn at k × the rows' size is fitted with `max_w / k`: its width goes with its size.
 local function fit(c, text, max_w)
     if text == "" or text_width(c, text) <= max_w then return text end
     local n = utf8.len(text)
@@ -354,6 +405,7 @@ end
 -- Panel: a thin dark bronze line in the gap under a row that ends at `y` (the cursor is already on the next row).
 local function row_line(c, x, y)
     local ly = math.floor((y + imgui.get_cursor_screen_pos().y) / 2)
+    if c.native then return c.dl:line(x, x + c.w, ly, 0.6) end
     rect(c, x, ly, x + c.w, ly + 1, C.line)
 end
 
@@ -401,10 +453,40 @@ local function band(c, x, y, mark)
     if mark then rect(c, x, y, x + c.mark_w, y + h, mark) end
 end
 
+-- A row with a bar as the game draws it, in the box (x, y) - (x1, y + h): under the mouse the menus' selection light;
+-- the crest of a party `member` (a row of the model); the name, the numbers, a little smaller; under them the boss's
+-- bar in the row's colour, or on the panel the coloured part over the whole height, behind the texts.
+local function native_bar(c, x, y, x1, h, hovered, color, share, left, right, label_color, member)
+    local dl = c.dl
+    local ty = y + (h - c.text_h) / 2
+    if c.frameless then
+        ty = y + NATIVE.NAME * c.scale - SceneText.MIDDLE * c.px
+    else
+        local bx = x + c.bar_x
+        rect(c, bx, y, x1, y + h, C.panel_track)
+        if share > 0 then
+            rect(c, bx, y, bx + part(x1 - bx, share), y + h, (color & 0xFFFFFF) | (NATIVE.TINT << 24))
+        end
+    end
+    if hovered then dl:select(x, y, x1, y + h, NATIVE.LIT) end
+    if member then dl:crest(member.job, x - c.crest_out, y, h) end
+    local k = NATIVE.NUMBERS
+    local rw = right ~= "" and text_width(c, right) * k or 0
+    put(c, x + c.lead, ty, label_color or c.ink.text, fit(c, left, x1 - x - rw - c.lead - c.inset - c.pad))
+    put(c, x1 - c.inset - rw, ty, c.ink.value, right, true, k)
+    if c.frameless then
+        -- the bar's dark base reaches 2 of its units past it on both sides: the base is what spans the row
+        local u = c.bar_u
+        dl:gauge(x + c.lead + 2 * u, y + NATIVE.BAR_TOP * c.scale + 0.75 * u, math.max(0, x1 - x - c.lead - 4 * u),
+            c.gauge_h, share, color)
+    end
+end
+
 -- One row with a bar: `left` (in `label_color`, light by default) and, right-aligned, the numbers `right`; the
 -- coloured part is `fill` (0..1) of the bar. With an `id` and the REFramework menu open the row is a button (all
--- of it, the bar too); returns true when it was clicked.
-local function bar(c, id, color, fill, left, right, label_color)
+-- of it, the bar too); returns true when it was clicked. `member`: the row of a party member, whose crest the game's
+-- look shows.
+local function bar(c, id, color, fill, left, right, label_color, member)
     left, right = left or "", right or ""
     local p = imgui.get_cursor_screen_pos()
     local h = c.frameless and c.bar_row_h or c.row_h
@@ -417,6 +499,11 @@ local function bar(c, id, color, fill, left, right, label_color)
         imgui.item_size({ p.x, p.y }, { x1, p.y + h })
     end
     local share = math.max(0, math.min(1, fill or 0))
+    if c.native then
+        native_bar(c, p.x, p.y, x1, h, hovered, color, share, left, right, label_color, member)
+        c.bottom = p.y + h
+        return clicked
+    end
     local ty = p.y
     if c.frameless then
         if hovered then rect(c, p.x, p.y, x1, p.y + h, HOVER_FRAMELESS) end
@@ -458,21 +545,37 @@ end
 local function actor_bars(c, block, rows, allies, other)
     for _, row in ipairs(shown_rows(rows, allies, other)) do
         local id = row.key and row.kind ~= "other" and (block .. ":" .. row.key)
-        if bar(c, id, row_color(row), row.fill, row.name, numbers_of(row)) then
+        if bar(c, id, row_color(row), row.fill, row.name, numbers_of(row), nil, PARTY[row.kind] and row or nil) then
             c.actions.select_actor = row.key
         end
     end
+end
+
+-- A block's title as the game draws it: in the block's colour, its total at the right.
+local function native_section(c, block, title, total)
+    local p = imgui.get_cursor_screen_pos()
+    local above = (c.first_band and NATIVE.FIRST or NATIVE.ABOVE) * c.scale
+    c.first_band = false
+    local h = above + NATIVE.BELOW * c.scale
+    imgui.item_size({ p.x, p.y }, { p.x + c.w, p.y + h })
+    local ty = p.y + above - SceneText.MIDDLE * c.px
+    local rw = total and total ~= "" and text_width(c, total) or 0
+    local color = block == "other" and HUD.label or C.block[block].title
+    put(c, p.x + c.inset, ty, color, fit(c, title, c.w - rw - 2 * c.inset - c.pad))
+    put(c, p.x + c.w - c.inset - rw, ty, c.ink.text, total, true)
+    c.bottom = p.y + h
 end
 
 -- The title over a block (`block`: a key of C.block) with its `total`. On the panel a dim line, "Dealt · 103 428";
 -- without a background a band with the block's mark, its title in the block's colour and the total at the right.
 -- Without a block (the notice, a gap) a plain dim line.
 local function section(c, block, title, total)
+    if c.native and block then return native_section(c, block, title, total) end
     local p = imgui.get_cursor_screen_pos()
     if not (c.frameless and block) then
         local h = c.section_gap + c.text_h
         imgui.item_size({ p.x, p.y }, { p.x + c.w, p.y + h })
-        put(c, p.x + c.inset, p.y + c.section_gap, DIM, fit(c, join(title, total), c.w - 2 * c.inset))
+        put(c, p.x + c.inset, p.y + c.section_gap, c.ink.dim, fit(c, join(title, total), c.w - 2 * c.inset))
         c.bottom = p.y + h
         return
     end
@@ -489,14 +592,14 @@ local function section(c, block, title, total)
     c.bottom = p.y + h
 end
 
--- A line of plain text: `left` and, right-aligned, `right` (light unless their colours are given).
-local function text_row(c, left, right, left_color, right_color)
+-- A line of plain text: `left` and, right-aligned, `right`.
+local function text_row(c, left, right)
     local p = imgui.get_cursor_screen_pos()
     imgui.item_size({ p.x, p.y }, { p.x + c.w, p.y + c.line_h })
     local ty = p.y + (c.line_h - c.text_h) / 2
-    local rw = right and text_width(c, right) or 0
-    put(c, p.x + c.lead, ty, left_color or TEXT, fit(c, left, c.w - rw - c.lead - c.inset - c.pad))
-    put(c, p.x + c.w - c.inset - rw, ty, right_color or TEXT, right, true)
+    local rw = right and text_width(c, right) * c.number_k or 0
+    put(c, p.x + c.text_lead, ty, c.ink.text, fit(c, left, c.w - rw - c.text_lead - c.inset - c.pad))
+    put(c, p.x + c.w - c.inset - rw, ty, c.ink.value, right, true, c.number_k)
     if not c.frameless then row_line(c, p.x, p.y + c.line_h) end
     c.bottom = p.y + c.line_h
 end
@@ -507,9 +610,18 @@ local function corners(cx, cy, r)
 end
 
 -- Frameless: an enemy's diamond, purple on a dark edge; only its outline once killed. Squares when the quads are
--- missing.
+-- missing. When the game draws: in the light purple of the names, without the edge.
 local function diamond(c, cx, cy, r, hollow)
     local dl = c.dl
+    if c.native then
+        corners(cx, cy, r)
+        if hollow then
+            dl:add_quad(P, Q, R, S, C.enemy_label, c.step)
+        else
+            dl:add_quad_filled(P, Q, R, S, C.enemy_label)
+        end
+        return
+    end
     if hollow then
         corners(cx, cy, r)
         if try_call("add_quad", dl, P, Q, R, S, DIAMOND_EDGE, 3) and try_call("add_quad", dl, P, Q, R, S, C.enemy, 1) then
@@ -536,10 +648,10 @@ local function enemy_row(c, e)
     local r = DIAMOND * c.scale
     diamond(c, p.x + c.indent + r, p.y + c.line_h / 2, r, e.killed == true)
     local ty = p.y + (c.line_h - c.text_h) / 2
-    local rw = e.hp_text and text_width(c, e.hp_text) or 0
-    local lx = p.x + ENEMY_INDENT * c.scale
-    put(c, lx, ty, e.killed and DIM or C.enemy_label, fit(c, e.label, x1 - rw - lx - c.pad))
-    put(c, x1 - rw, ty, DIM, e.hp_text, true)
+    local rw = e.hp_text and text_width(c, e.hp_text) * c.number_k or 0
+    local lx = p.x + c.enemy_indent
+    put(c, lx, ty, e.killed and c.ink.dim or C.enemy_label, fit(c, e.label, x1 - rw - lx - c.pad))
+    put(c, x1 - rw, ty, c.ink.dim, e.hp_text, true, c.number_k)
     c.bottom = p.y + c.line_h
 end
 
@@ -548,19 +660,33 @@ local function glyph_button(c, ctl, x, y)
     local gx = x + (c.btn_w - text_width(c, ctl.glyph)) / 2
     local gy = y + (c.header_h - c.text_h) / 2
     if ctl.enabled == false then
-        put(c, gx, gy, DIM, ctl.glyph)
+        put(c, gx, gy, c.ink.dim, ctl.glyph)
         return
     end
     imgui.set_cursor_screen_pos({ x, y })
     local clicked = imgui.invisible_button(ctl.id, { c.btn_w, c.header_h })
-    if imgui.is_item_hovered() then rect(c, x, y, x + c.btn_w, y + c.header_h, c.hover) end
-    put(c, gx, gy, TEXT, ctl.glyph)
+    if imgui.is_item_hovered() then
+        if c.native then
+            c.dl:select(x, y, x + c.btn_w, y + c.header_h, NATIVE.LIT)
+        else
+            rect(c, x, y, x + c.btn_w, y + c.header_h, c.hover)
+        end
+    end
+    put(c, gx, gy, c.ink.text, ctl.glyph)
     if clicked then CLICK[ctl.id](c.actions) end
 end
 
--- The line under the header: bronze, or the colour of the character whose details are shown.
+-- The line under the header: bronze, or the colour of the character whose details are shown; the game's ornamental
+-- rule when the game draws.
 local function header_line(c, color, t)
     local p = imgui.get_cursor_screen_pos()
+    if c.native then
+        local rh = NATIVE.RULE * c.scale
+        imgui.item_size({ p.x, p.y }, { p.x + c.w, p.y + rh })
+        c.dl:rule(p.x - c.rule_out, p.x + c.w + c.rule_out, p.y + rh / 2, rh)
+        c.bottom = p.y + rh
+        return
+    end
     local h = t + c.line_gap
     imgui.item_size({ p.x, p.y }, { p.x + c.w, p.y + h })
     local y, s = round(p.y), c.step
@@ -571,7 +697,9 @@ end
 
 -- The header line: optional back button, title (larger without a background) with an optional dim `sub` text, the
 -- time and the controls (buttons only while the REFramework menu is open) at the right edge; then the line under it
--- (`o.line`, `o.line_t`: its colour and thickness when not the bronze one).
+-- (`o.line`, `o.line_t`: its colour and thickness when not the bronze one). When the game draws: the title larger in
+-- both looks, the HP and the time smaller than the rows' names and dimmer, and before the title the crest of the party
+-- member `o.member` whose details these are.
 local function header(c, o)
     local p = imgui.get_cursor_screen_pos()
     local x0, y0, x1 = p.x, p.y, p.x + c.w
@@ -581,8 +709,8 @@ local function header(c, o)
     for i = #o.ctls, 1, -1 do
         local ctl = o.ctls[i]
         if ctl.text then
-            right = right - text_width(c, ctl.text)
-            put(c, right, ty, DIM, ctl.text, true)
+            right = right - text_width(c, ctl.text) * c.time_k
+            put(c, right, ty, c.ink.dim, ctl.text, true, c.time_k)
             right = right - c.gap
         elseif c.interactive then
             right = right - c.btn_w
@@ -590,8 +718,8 @@ local function header(c, o)
         end
     end
     if o.time then
-        right = right - text_width(c, o.time)
-        put(c, right, ty, TEXT, o.time, true)
+        right = right - text_width(c, o.time) * c.time_k
+        put(c, right, ty, c.native and c.ink.dim or TEXT, o.time, true, c.time_k)
         right = right - c.gap
     end
     local left = x0 + c.inset
@@ -599,21 +727,26 @@ local function header(c, o)
         glyph_button(c, o.lead, x0, y0)
         left = x0 + c.btn_w
     end
+    if c.native and o.member then
+        c.dl:crest(o.member.job, left, y0, hh)
+        left = left + hh + c.gap / 2
+    end
     local title, sub = o.title, o.sub
     local room = right - left
-    local sub_w = sub and sub ~= "" and text_width(c, sub) or nil
+    local sub_w = sub and sub ~= "" and text_width(c, sub) * c.sub_k or nil
     local larger = c.title_px ~= c.px
+    local tk = c.title_k
     local th = larger and push_font(c, c.title_px) or c.text_h
     local sub_x
     if sub_w and room - sub_w - c.gap >= room * 0.4 then
-        title = fit(c, title, room - sub_w - c.gap)
-        sub_x = left + text_width(c, title) + c.gap
+        title = fit(c, title, (room - sub_w - c.gap) / tk)
+        sub_x = left + text_width(c, title) * tk + c.gap
     else
-        title = fit(c, title, room)
+        title = fit(c, title, room / tk)
     end
-    put(c, left, y0 + (hh - th) / 2, TEXT, title)
+    put(c, left, y0 + (hh - th) / 2, c.ink.text, title, false, tk)
     if larger then pop_font(c) end
-    if sub_x then put(c, sub_x, ty, DIM, sub, true) end
+    if sub_x then put(c, sub_x, ty, c.native and HUD.faint or DIM, sub, true, c.sub_k) end
     -- the buttons moved the cursor: put it back and take the row's space
     imgui.set_cursor_screen_pos({ x0, y0 })
     imgui.item_size({ x0, y0 }, { x1, y0 + hh })
@@ -710,23 +843,28 @@ local function detail_columns(c, d)
 end
 
 -- One row of the table: `cells[i]` right-aligned in column i (drawn as numbers when `numbers`), the label takes what
--- is left. `back`: drawn under the row first, "band" (the headings, frameless) or a colour.
+-- is left. `back`: drawn under the row first, "band" (the headings, frameless) or a colour; when the game draws, a thin
+-- bronze line under the headings and nothing behind a row.
 local function table_row(c, cols, label, cells, color, numbers, back)
     local p = imgui.get_cursor_screen_pos()
     imgui.item_size({ p.x, p.y }, { p.x + c.w, p.y + c.line_h })
-    if back == "band" then
+    if c.native then
+        if back == "band" then c.dl:line(p.x, p.x + c.w, p.y + c.line_h) end
+    elseif back == "band" then
         band(c, p.x, p.y, nil)
     elseif back then
         rect(c, p.x, p.y, p.x + c.w, p.y + c.line_h, back)
     end
     local ty = p.y + (c.line_h - c.text_h) / 2
     local right = p.x + c.w - c.inset
+    local k = numbers and c.number_k or c.head_k
     for i = #cols, 1, -1 do
         local cell = cells[i] or ""
-        put(c, right - text_width(c, cell), ty, color, cell, numbers)
+        put(c, right - text_width(c, cell) * k, ty, color, cell, numbers, k)
         right = right - cols[i].width - c.col_gap
     end
-    put(c, p.x + c.lead, ty, color, fit(c, label, right - (p.x + c.lead)))
+    local lx = p.x + c.text_lead
+    put(c, lx, ty, numbers and c.ink.text or color, fit(c, label, right - lx))
     if not c.frameless then row_line(c, p.x, p.y + c.line_h) end
     c.bottom = p.y + c.line_h
 end
@@ -745,13 +883,13 @@ local function details_view(c, d)
     -- the line under the name in the character's colour, as thick as a bar
     local known = PARTY[d.kind] or d.kind == "ally" or d.kind == "other"
     header(c, { lead = BACK, title = d.name, ctls = { HIDE }, line = known and row_color(d) or nil,
-        line_t = known and (c.frameless and c.bar_t or 2 * c.line_t) or nil })
+        line_t = known and (c.frameless and c.bar_t or 2 * c.line_t) or nil, member = PARTY[d.kind] and d or nil })
     -- without a background: the headings on a band, every second row faintly banded
-    table_row(c, cols, "", heads, DIM, false, c.frameless and "band" or nil)
+    table_row(c, cols, "", heads, c.ink.heading, false, c.frameless and "band" or nil)
     for i, row in ipairs(d.rows) do
         local cells = {}
         for j, col in ipairs(cols) do cells[j] = row[col.field] end
-        table_row(c, cols, row.label, cells, TEXT, true, c.frameless and i % 2 == 0 and C.even_row or nil)
+        table_row(c, cols, row.label, cells, c.ink.value, true, c.frameless and i % 2 == 0 and C.even_row or nil)
     end
     if #d.extra > 0 then section(c, nil, "") end -- a gap before the extra lines
     for _, row in ipairs(d.extra) do text_row(c, row.label, row.value) end
@@ -766,10 +904,16 @@ local function backdrop(c, v, origin, wp)
     local bg = type(get) == "function" and get() or nil
     if bg == nil then return end
     local x0, y0, x1, y1 = origin.x, origin.y, origin.x + c.w, c.bottom
+    if c.native and c.frameless then
+        local m = NATIVE.HALO * c.scale
+        bg:back(x0 - m, y0 - m, x1 + m, y1 + m, v.opacity)
+        return
+    end
     if not c.frameless then
         -- the window's rectangle: the text and imgui's padding around it
         local px, py = x0 - wp.x, y0 - wp.y
         local ax, ay, bx, by = wp.x, wp.y, x1 + px, y1 + py
+        if c.native then return bg:leather(ax, ay, bx, by, v.opacity) end
         rect_on(bg, ax, ay, bx, by, abgr(PANEL_RGB, v.opacity * 255))
         rect_on(bg, ax, ay, bx, ay + 1, C.line)
         rect_on(bg, ax, by - 1, bx, by, C.line)
@@ -798,10 +942,30 @@ local function pick_view(state)
     return nil
 end
 
+-- What the look of the game changes in a view's measures `c`.
+local function native_look(c, v)
+    local s = c.scale
+    c.ink, c.text_style = NATIVE_INK, c.frameless and "hud" or "menu"
+    c.number_k, c.time_k, c.sub_k = NATIVE.NUMBERS, NATIVE.TIME, NATIVE.SUB
+    c.title_k, c.head_k = NATIVE.TITLE, NATIVE.HEADS
+    c.header_h, c.title_px, c.gap = NATIVE.HEADER * s, c.px, NATIVE.HEADER_GAP * s
+    c.line_h, c.indent, c.enemy_indent, c.text_lead = NATIVE.LINE * s, 0, NATIVE.ENEMY_INDENT * s, c.inset
+    c.rule_out = c.frameless and NATIVE.RULE_OUT * s or 0
+    c.gauge_h = math.max(NATIVE.BAR_MIN, v.bar_px * s * NATIVE.BAR)
+    c.bar_u = c.gauge_h / 5.5 -- the bar's unit (dl:gauge): the coloured part is 3 of them high, its dark base 7
+    if c.frameless then
+        c.bar_row_h = (NATIVE.BAR_TOP + NATIVE.ROW_END) * s + 7 * c.bar_u
+        c.lead, c.crest_out = c.bar_row_h * NATIVE.LEAD, c.bar_row_h * NATIVE.CREST_OUT
+    else
+        c.bar_x, c.crest_out = c.row_h * NATIVE.PANEL_LEAD, 0
+        c.lead = c.bar_x + c.inset
+    end
+end
+
 local function draw_view(view, state, v, interactive, actions, wp, started)
     local scale = v.scale
     local frameless = v.style ~= "panel"
-    local px = FONT_SIZE * scale
+    local px = SceneText.hud_px(FONT_SIZE * scale)
     local step = math.max(1, round(px / 16))
     local taps, outlined = copies_for(v.shadow, step)
     local model = state[view]
@@ -823,8 +987,10 @@ local function draw_view(view, state, v, interactive, actions, wp, started)
         line_t = math.max(1, round(scale)), line_gap = round(3 * scale),
         bar_t = math.max(1, round(v.bar_px * scale)), bar_gap = math.max(1, round(2 * scale)),
         band_h = BAND_HEIGHT * scale, mark_w = math.max(1, round(MARK_WIDTH * scale)), first_band = true,
-        bottom = origin.y,
+        bottom = origin.y, native = Gfx.native(), ink = INK, enemy_indent = ENEMY_INDENT * scale,
+        number_k = 1, time_k = 1, sub_k = 1, title_k = 1, head_k = 1, -- text sizes against the rows' (native_look)
     }
+    c.text_lead = c.lead
     c.line_h = c.text_h + 6 * scale
     c.bar_row_h = c.text_h + c.bar_gap + c.bar_t + 1 + round(3 * scale)
     local function shadow_color(k)
@@ -832,6 +998,7 @@ local function draw_view(view, state, v, interactive, actions, wp, started)
         return a >= 1 and abgr(SHADOW_RGB, a) or nil
     end
     c.track_shadow, c.line_shadow = shadow_color(0.6), shadow_color(0.8)
+    if c.native then native_look(c, v) end
 
     if view == "details" then
         details_view(c, state.details)
@@ -867,6 +1034,7 @@ local function draw_window(state, settings, actions, started)
     if not view then return end
     local v = settings.values
     local interactive = reframework:is_drawing_ui()
+    if epoch ~= Gfx.epoch() then forget_epoch() end
 
     if st.x ~= v.window_x or st.y ~= v.window_y then
         imgui.set_next_window_pos({ v.window_x, v.window_y }, COND_ALWAYS, { 0, 0 })
@@ -880,7 +1048,7 @@ local function draw_window(state, settings, actions, started)
     imgui.pop_style_color(1)
     started.colour = false
     local wp = follow_drag(actions, interactive)
-    imgui.push_font_size(FONT_SIZE * v.scale)
+    imgui.push_font_size(SceneText.hud_px(FONT_SIZE * v.scale))
     started.fonts = 1
     draw_view(view, state, v, interactive, actions, wp, started)
 end

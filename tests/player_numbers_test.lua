@@ -273,5 +273,57 @@ test("draw never raises and stays balanced; a missing imgui call is named, not t
     end
 end)
 
+-- When the game draws the mod ---------------------------------------------------------------------------
+
+test("native: both numbers once, in the game's HUD style, by their bars, faded with the HUD", function()
+    local s = fresh({ scale = 1.8 })
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(function()
+        local bars = hud()
+        bars.alpha = 0.5
+        ui.display = { x = 3440, y = 1440 }
+        draw(bars, vitals(), s)
+        eq(#rec.calls, 2, "a call a text")
+        local hp, sp = rec.calls[1], rec.calls[2]
+        eq(hp.text, "3 031 / 3 031 (3 100)", "the HP"); eq(sp.text, "1 202 / 1 300", "the stamina")
+        for _, c in ipairs(rec.calls) do
+            eq(c.fn, "text", "a native text"); eq(c.style, "hud", "style"); eq(c.layer, "back", "the background list")
+            eq(c.color, 0xE6F0FBFF, "warm white, a little dimmer"); eq(c.alpha, 0.5, "faded with the HUD")
+            near(c.px * 1.2, 22, 0.1, "22 px high in the game's font at scale 1.8")
+            local right = 669.8 * 3440 / 1920 + 780 * 1440 / 1080
+            near(c.x + utf8.len(c.text) * c.px / 2, right, 0.5, "its right edge at the bar's right end")
+        end
+        near(hp.y + hp.px, 1010 * 1440 / 1080 - 3 * 1.8, 0.5, "above the HP bar")
+        near(sp.y, (1026.6 + 6) * 1440 / 1080 + 3 * 1.8, 0.5, "under the stamina bar")
+        eq(#ui.calls_of("add_text"), 0, "nothing from imgui")
+        -- nothing to say, and numbers of any size
+        rec.clear()
+        for _, case in ipairs({ { nil, vitals() }, { hud(), nil }, { {}, vitals() }, { hud(), vitals({ none = "hp" }) },
+            { hud(), { hp = 1e18, hp_max = 0, hp_full = -1e18, sp = 0, sp_max = 0, sp_full = 0 } } }) do
+            eq(PlayerNumbers.draw(case[1], case[2], s), nil, "nothing raises")
+        end
+        eq(#rec.calls, 1 + 2, "the stamina alone, then both")
+        eq(ui.balanced(), true, "balanced")
+    end)
+    rec.remove()
+    if not ok then error(err, 0) end
+end)
+
+test("a call found missing under one renderer is tried again under the other", function()
+    local s = fresh()
+    local get = imgui.get_display_size
+    imgui.get_display_size = nil
+    draw(hud(), vitals(), s)
+    imgui.get_display_size = get
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(function()
+        draw(hud(), vitals(), s)
+        eq(#rec.calls, 2, "native: drawn")
+        eq(#PlayerNumbers.missing(), 0, "nothing missing")
+    end)
+    rec.remove()
+    if not ok then error(err, 0) end
+end)
+
 i18n.set("en")
 T.finish()

@@ -445,5 +445,232 @@ test("a projection that raises costs its number; draw never raises and stays bal
     end
 end)
 
+-- When the game draws the mod ---------------------------------------------------------------------------
+
+-- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
+local function natively(over, fn)
+    local s = fresh(over)
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(fn, rec, s)
+    rec.remove()
+    if not ok then error(err, 0) end
+end
+
+local function channels(c) return c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF end
+
+test("native: the colour, as bright as the bar's and a quarter of the way to white; a darker shade stays darker",
+    function()
+    local r, g, b = channels(UI.ink({ kind = "player", job = 10 }))
+    -- #998E65, its red to 0.9 of full: E6 D5 98; then a quarter towards white
+    near(r, 0xE6 + (255 - 0xE6) / 4, 1, "red"); near(g, 0xD5 + (255 - 0xD5) / 4, 1, "green")
+    near(b, 0x98 + (255 - 0x98) / 4, 1, "blue")
+    local function sum(c)
+        local x, y, z = channels(c)
+        return x + y + z
+    end
+    for job = 1, 10 do
+        local one, two, three = UI.ink({ kind = "pawn", job = job, shade = 1 }), UI.ink({ kind = "pawn", job = job,
+            shade = 2 }), UI.ink({ kind = "pawn", job = job, shade = 3 })
+        eq(sum(two) > sum(one) and sum(one) > sum(three), true, "lighter, own, darker: " .. job)
+        eq(one >> 24, 255, "opaque")
+        eq(sum(one) > sum(Kit.actor_color("pawn", job, 1)), true, "brighter than the meter's colour")
+    end
+    eq(UI.ink({ kind = "ally" }), Kit.tint(C.ally, 0.25), "an ally's grey only lifted")
+    eq(UI.ink({ kind = "other" }), Kit.tint(C.other, 0.25), "nobody's too")
+    local n = { kind = "ally" }
+    UI.ink(n)
+    n.kind = "other"
+    eq(UI.ink(n), Kit.tint(C.ally, 0.25), "worked out once a number")
+    eq(math.type(UI.ink({ kind = "player" })), "integer", "no vocation: a colour all the same")
+end)
+
+test("native, rise: each number once in the number style, centred, rising and fading; a weak hit's diamond before it",
+    function()
+    natively(nil, function(rec, s)
+        local list = DamageNumbers.new()
+        list:add(hit(CASCA, GOB), 1234, 0, 1)
+        draw(list, s, 0)
+        eq(#rec.calls, 1, "one call")
+        local c = rec.calls[1]
+        eq(c.fn, "text", "a native text"); eq(c.style, "number", "style"); eq(c.layer, "back", "on the background list")
+        eq(c.text, "1 234", "text"); eq(c.px, 18, "the size asked, as in imgui"); eq(c.alpha, 1, "opaque")
+        eq(c.color, UI.ink(list.items[1]), "its lifted colour")
+        near(c.x + 5 * 9 / 2, 800, 0.5, "centred on the point"); near(c.y + 9, 500, 0.5, "in the middle")
+        rec.clear()
+        draw(list, s, 0.8)
+        near(rec.calls[1].alpha, 0.5, 1e-9, "half faded at 0.8 s")
+        near(rec.calls[1].y + 9, 500 - 40 * 0.96, 0.5, "38.4 px up")
+        eq(rec.calls[1].color >> 24, 255, "the fading is the alpha's")
+        -- a crit on a weak point
+        rec.clear()
+        list:clear()
+        list:add(hit(GUTS, GOB, { weak_damage = true, crit = true, critical = true, target_bonus = 0 }), 100, 0, 1)
+        list.items[1].crit = true
+        draw(list, s, 0.3)
+        eq(#rec.calls, 2, "the diamond, the number")
+        local d, t = rec.calls[1], rec.calls[2]
+        eq(d.fn, "add_quad_filled", "one diamond, no dark one under it"); eq(d.color, t.color, "in its colour")
+        eq(t.text, "100!", "a crit"); near(t.px, 18 * 1.4, 1e-9, "bigger")
+        eq(d.points[2].x < t.x, true, "before the number, not touching it")
+        near((d.points[4].x + t.x + 4 * t.px / 2) / 2, 800, 1, "the two centred on the point")
+        near((d.points[1].y + d.points[3].y) / 2, t.y + 0.485 * t.px, 1e-6, "level with the digits' middle")
+        eq(#ui.calls_of("add_text"), 0, "nothing from imgui")
+    end)
+end)
+
+test("native, plates: the soft backing, a thin line of the attacker's colour, a warm white number; a crit's gold",
+    function()
+    natively({ damage_numbers_style = "plates" }, function(rec, s)
+        local list = DamageNumbers.new()
+        list:add(hit(GUTS, GOB, { point = at(400, 300) }), 1234, 0, 1)
+        draw(list, s, 0)
+        eq(#rec.calls, 3, "three calls")
+        local back, line, t = rec.calls[1], rec.calls[2], rec.calls[3]
+        eq(back.fn, "back", "the backing first"); eq(line.fn, "add_rect_filled", "the line")
+        eq(t.fn, "text", "the number")
+        eq(line.color, UI.ink(list.items[1]), "in the attacker's colour")
+        eq(line.x0, back.x0, "as wide as the plate"); eq(line.x1, back.x1, ""); eq(line.y1, back.y1, "at its bottom")
+        eq(line.y1 - line.y0, 1, "thin"); eq(t.color, 0xFFF0FBFF, "warm white"); eq(t.style, "number", "style")
+        near((back.x0 + back.x1) / 2, 400, 0.5, "on the point")
+        eq(t.x >= back.x0 and t.x + 5 * 7 <= back.x1, true, "the number inside")
+        rec.clear()
+        list:clear()
+        list:add(hit(GUTS, GOB, { weak_damage = true }), 50, 0, 1)
+        list.items[1].crit = true
+        draw(list, s, 1.3)
+        line, t = rec.calls_of("add_rect_filled")[1], rec.calls_of("text")[1]
+        eq(line.y1 - line.y0, 2, "a crit's line thicker"); eq(t.color, 0xFF8CD2F0, "its number gold")
+        near(t.alpha, 0.5, 1e-9, "fading"); near(rec.calls_of("back")[1].alpha, 0.5, 1e-9, "the backing with it")
+        near(line.color >> 24, 127.5, 0.5, "and the line")
+        eq(#rec.calls_of("add_quad_filled"), 1, "a weak hit's diamond")
+        -- a second plate over the first still moves away
+        rec.clear()
+        list:clear()
+        list:add(hit(GUTS, GOB), 100, 0, 1)
+        list:add(hit(CASCA, GOB), 200, 0.05, 1)
+        draw(list, s, 0.1)
+        local b = rec.calls_of("back")
+        eq(b[2].y1 <= b[1].y0, true, "one plate up")
+    end)
+end)
+
+test("native: nothing raises for no number, no vocation, none and huge amounts", function()
+    for _, style in ipairs({ "rise", "plates" }) do
+        natively({ damage_numbers_style = style, scale = 2, damage_numbers_size = 3 }, function(rec, s)
+            local list = DamageNumbers.new()
+            draw(list, s, 0)
+            eq(#rec.calls, 0, "nothing for nothing")
+            list:add(hit(actor("x", "player", nil), GOB), 1e15, 0)
+            list:add(hit(actor("y", "pawn", 77), GOB), 0.1, 0, 9)
+            list:add(hit(nil, OGRE), 1, 0)
+            draw(list, s, 0.1)
+            eq(#rec.calls_of("text"), 2, style .. ": the amount shown as 0 waits")
+        end)
+    end
+end)
+
+test("a call found missing under one renderer is tried again under the other", function()
+    local s = fresh()
+    local list = DamageNumbers.new()
+    list:add(hit(CASCA, GOB, { weak_damage = true }), 5, 0, 1)
+    local quad = ui.draw_list.add_quad_filled
+    ui.draw_list.add_quad_filled = nil
+    draw(list, s, 0)
+    ui.draw_list.add_quad_filled = quad
+    eq(table.concat(UI.missing(), ","), "add_quad_filled", "imgui's list has no quads")
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(function()
+        draw(list, s, 0)
+        eq(#rec.calls_of("add_quad_filled"), 1, "native: a diamond")
+        eq(#UI.missing(), 0, "nothing missing")
+    end)
+    rec.remove()
+    if not ok then error(err, 0) end
+    draw(list, s, 0)
+    eq(#ui.calls_of("add_quad_filled"), 2, "imgui again: tried anew")
+end)
+
+test("native, rise: a crit and its diamond are gold, whoever hit; a number that becomes one turns gold", function()
+    natively(nil, function(rec, s)
+        local GOLD = 0xFF8CD2F0
+        for _, who in ipairs({ GUTS, CASCA, ALLY }) do
+            local list = DamageNumbers.new()
+            list:add(hit(who, GOB, { weak_damage = true }), 100, 0, 1)
+            local n = list.items[1]
+            rec.clear()
+            draw(list, s, 0.1)
+            local own = UI.ink(n)
+            eq(own ~= GOLD, true, "his own colour is another one")
+            eq(rec.calls_of("text")[1].color, own, "no crit: in his colour")
+            eq(rec.calls_of("add_quad_filled")[1].color, own, "its diamond too")
+            n.crit = true
+            rec.clear()
+            draw(list, s, 0.8)
+            local d, t = rec.calls_of("add_quad_filled")[1], rec.calls_of("text")[1]
+            eq(t.text, "100!", "a crit"); eq(t.color, GOLD, "gold: " .. who.kind)
+            eq(d.color & 0xFFFFFF, GOLD & 0xFFFFFF, "its diamond gold")
+            near(d.color >> 24, 127.5, 0.5, "fading"); near(t.alpha, 0.5, 1e-9, "as the number does")
+            eq(UI.ink(n), own, "his colour stays the one of a plate's line")
+        end
+    end)
+end)
+
+test("native: a diamond that fails is an error for the caller, not a square and a missing call", function()
+    for _, style in ipairs({ "rise", "plates" }) do
+        natively({ damage_numbers_style = style }, function(rec, s)
+            local list = DamageNumbers.new()
+            list:add(hit(CASCA, GOB, { weak_damage = true }), 100, 0, 1)
+            rec.back.add_quad_filled = function() error("the element is gone") end
+            ui.clear_calls()
+            local err, where = UI.draw(list, s, 0)
+            eq(type(err) == "string" and err:find("the element is gone", 1, true) ~= nil, true, style .. ": the error")
+            eq(where, nil, "a fault of the drawing")
+            eq(#UI.missing(), 0, "nothing marked missing")
+            eq(#rec.calls_of("add_rect_filled"), style == "plates" and 1 or 0, "no square, only a plate's line")
+            eq(ui.balanced(), true, "the font size popped again")
+        end)
+    end
+end)
+
+test("draw tells where it failed: only a projection, or the drawing", function()
+    local s = fresh()
+    local list = DamageNumbers.new()
+    list:add(hit(GUTS, GOB, { point = at(100, 100) }), 10, 0, 1)
+    list:add(hit(CASCA, GOB, { point = at(300, 100) }), 20, 0, 1)
+    local function broken(x)
+        project = function(p)
+            if p.x == x then error("world_to_screen broke") end
+            return { x = p.x, y = p.y }
+        end
+    end
+    local function check(draw_list, what)
+        project = on_screen
+        local none, nowhere = UI.draw(list, s, 0)
+        eq(none, nil, what .. ": no error"); eq(nowhere, nil, "and no place")
+        -- the first number's projection, then the last one's
+        for _, x in ipairs({ 100, 300 }) do
+            broken(x)
+            local err, where = UI.draw(list, s, 0)
+            eq(err:find("world_to_screen broke", 1, true) ~= nil, true, what .. ": the projection's error")
+            eq(where, "projection", what .. ": nothing but the projection")
+        end
+        -- one number's projection and the other one's drawing: the drawing counts
+        local name = draw_list == ui.draw_list and "add_text" or "text"
+        local fn = draw_list[name]
+        draw_list[name] = function() error("draw list broke") end
+        for _, x in ipairs({ 100, 0 }) do
+            broken(x)
+            local err, where = UI.draw(list, s, 0)
+            eq(err:find("draw list broke", 1, true) ~= nil, true, what .. ": the drawing's error")
+            eq(where, nil, what .. ": not only the projection")
+        end
+        draw_list[name] = fn
+        eq(select(2, UI.draw(list, nil, 0)), nil, "no settings: no projection's fault")
+        eq(ui.balanced(), true, "balanced")
+    end
+    check(ui.draw_list, "imgui")
+    natively(nil, function(rec) check(rec.back, "native") end)
+end)
+
 i18n.set("en")
 T.finish()

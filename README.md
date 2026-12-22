@@ -61,6 +61,23 @@ How a fight is counted:
 
 ### Weaknesses and buildup
 
+By default a boss fight shows one row of signs under the boss's health bar:
+
+- on the left, in green, what the boss is weakest to: at most two damage types, the strongest first. "on the weak
+  spot" after a sign means that the boss takes it best there, not anywhere on its body;
+- then, in red, what is wasted on it, "resisted": at most two types that do half their damage to its body or less;
+- on the right, one status with a small bar: the one in effect on the boss (the bar drains until it is over), or else
+  the one closest to setting off (the bar fills up).
+
+The signs are the game's own. A type or status the game has no sign for (slash, blunt, ranged, magic, Blind...) is
+written as a word, and with the old look (Drawn by: REFramework) all of them are words. When the bar is too narrow for
+the whole row, the words after the signs go first, then the second signs, then what is resisted. The row shows only
+with the boss's health bar, so ordinary enemies have none, and a boss whose table the mod could not read shows only
+its status. `signs_weak`, `signs_resist` and `signs_status` switch each part off, `enemy_plate_size` sets the size.
+
+For the whole tables, set Show under Enemy in a fight (F8) to Details (`enemy_info`). In place of the row you then get
+two parts:
+
 - Enemy plate. In a fight, a small plate left of the boss's health bar, or at the top of the screen without a boss,
   tells what the enemies near you are weak to and shrug off. It is a table with a column per damage type (slash,
   blunt, ranged, fire, ice, lightning, holy, magic) and a row per kind of enemy with how many there are ("Goblin ×5")
@@ -82,6 +99,8 @@ How a fight is counted:
   80%); the hits estimate starts anew. A row goes when it is back to 0 (the boss staggered, the status worn off or
   over). `buildup_bars` switches them off; `enemy_hp_size` sets their size.
 
+Show set to Nothing leaves only the health numbers.
+
 ### Hidden stats of augments and rings
 
 On the vocation guild's augments screen, the item screen and the equipment screen, a small panel by the game's
@@ -91,9 +110,10 @@ sets its size.
 
 ### Everywhere
 
-- While the game is paused in a menu (the pause menu, the map...), the window, the health numbers, the status buildup,
-  your health and stamina numbers, the enemy plate and the damage numbers are hidden until it closes. The journal
-  (F7) and the settings window (F8) still work, and the window shows while the settings window is open.
+- While the game is paused in a menu (the pause menu, the map...), the window, the health numbers, the signs at the
+  boss, the status buildup, your health and stamina numbers, the enemy plate and the damage numbers are hidden until it
+  closes. The journal (F7) and the settings window (F8) still work, and the window shows while the settings window is
+  open.
 - Each part has a switch and a size in the settings window (F8). F6 hides the meter window (a new fight brings it
   back, unless "Meter opens in a fight" is off), and each block of it during a fight and of the summary has its own
   switch: a block that is off is not built or drawn, and the data are still collected for the journal.
@@ -275,15 +295,15 @@ what you saw:
 - The Ring of Reversal: how much an enemy's hit heals you.
 - Exaltation: how much faster your stamina refills, timed from empty to full with and without it.
 
-The enemy plate and the journal mark Blind with ? too. The game keeps a Blind flag for each enemy, but nothing I tried
+The signs at the boss, the enemy plate and the journal mark Blind with ? too. The game keeps a Blind flag for each enemy, but nothing I tried
 builds it up: a censer, Warfarer skills, items, pawns, enemies. If you play a Trickster and see Blind rising under a
 boss's bar, tell me.
 
 ## Settings
 
 F8 opens the mod's settings window beside the fight window, on the side with more room, and F8 closes it; it and
-the journal are never open together. Its groups: Meter look, What to show, Damage numbers, Health numbers, Enemy
-plate, Hidden stats, Journal, Keys, Other. Under the settings a few lines tell what the selected one does. The
+the journal are never open together. Its groups: Meter look, What to show, Damage numbers, Health numbers, Enemy in
+a fight, Hidden stats, Journal, Keys, Other. Under the settings a few lines tell what the selected one does. The
 window is as wide as its widest row needs in the language shown (320 to 480 px times Size).
 While it is open the fight window is shown even if you hid it (the fight going on, else the last fight's summary),
 so each change is seen at once; it is hidden again when the settings window closes, if it was. Changes apply at
@@ -308,11 +328,12 @@ Meter look (more in "The look of the window" below):
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
+| Drawn by | `renderer` | `native` | `native` (The game): the game itself draws the mod, with its own font and frames; `imgui` (REFramework): the look before 2.0. It covers the whole mod, not only the meter |
 | Style | `style` | `frameless` | `frameless` (No panel): text and bars straight over the scene; `panel` (Panel): a dark panel |
 | Size | `scale` | `1.0` | Size of the window, the journal and their text (60 to 200 %) |
 | Background | `opacity` | `0.78` | How dark the panel, or without the panel the soft halo, is (20 to 100 %) |
-| Shadow | `shadow` | `0.8` | How strong the dark shadow under the text is (0 = none, up to 100 %) |
-| Outline | `outline` | `true` | A thin dark outline around the numbers |
+| Shadow | `shadow` | `0.8` | How strong the dark shadow under the text is (0 = none, up to 100 %); shown only when REFramework draws |
+| Outline | `outline` | `true` | A thin dark outline around the numbers; shown only when REFramework draws |
 | Halo | `halo` | `false` | A dark patch behind the text that fades out at its edges, as dark as Background; shown only without the panel |
 | Bars | `bar_px` | `3` | How thick the bars are (1 to 8 px; Size makes them thicker too); shown only without the panel |
 | Position X | `window_x` | `40` | Pixels from the left edge of the screen |
@@ -339,9 +360,20 @@ Under the table:
 | Meter opens in a fight | `meter_in_fight` | `true` | A new fight shows the window. Off: a fight starts with the window hidden, and its summary stays hidden unless you showed the window with F6 during that fight; F6 shows it until the next fight, and the settings window shows it while it is open. Switching it off hides the window at once. The data are collected either way |
 | Summary hides after | `summary_autohide` | `0` (never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu, the journal or the settings window is open |
 
-Damage numbers (Show, Style, Size), Health numbers (At the boss, Over enemies, My health and stamina, Status buildup,
-Size) and Enemy plate (Show, Size) are described at the top of this page. Health numbers name what they show: off,
-HP, HP / max, %, HP and %, HP / max and %.
+Damage numbers (Show, Style, Size) and Health numbers (At the boss, Over enemies, My health and stamina, Size) are
+described at the top of this page. Health numbers name what they show: off, HP, HP / max, %, HP and %, HP / max and %.
+
+Enemy in a fight, what the mod tells about the enemies while you fight them:
+
+| Setting | Key in settings.json | Default | What it does |
+|---|---|---|---|
+| Show | `enemy_info` | `signs` | `signs` (Signs): one row under the boss's health bar; `full` (Details): the enemy plate and the status buildup, see "Weaknesses and buildup" above; `off` (Nothing): neither, and nothing of it is read from the game |
+| Weaknesses | `signs_weak` | `true` | In the row of signs, what the boss is weakest to, at most two; shown only with Signs |
+| Resistances | `signs_resist` | `true` | What hardly works on the boss, at most two; shown only with Signs |
+| Status | `signs_status` | `true` | The status in effect on the boss, or the one closest to setting off; shown only with Signs |
+| Enemy plate | `enemy_plate` | `true` | The plate; shown only with Details |
+| Status buildup | `buildup_bars` | `true` | The rows under the boss's health bar; shown only with Details. Their size is the one under Health numbers |
+| Size | `enemy_plate_size` | `1.0` | Size of the signs and of the plate (50 to 300 %) |
 
 Hidden stats (see "Hidden stats" above):
 
@@ -372,8 +404,13 @@ Keys and Other:
 
 ## The look of the window
 
-The window is drawn in the colours of the game's own menus and HUD, in one of two looks (Style under Meter look in
-the settings):
+The game itself draws the mod: the texts are in the game's own font, and the crests, frames and bars are the pictures
+of its own menus and HUD, read from your game files. If that cannot start, for example after a game update, REFramework
+draws the mod the way it did before 2.0 (with Debug on, `debug.log` says why). You can also choose that look yourself:
+Drawn by, under Meter look in the settings.
+
+What follows describes the look REFramework draws. The window is drawn in the colours of the game's own menus and
+HUD, in one of two looks (Style under Meter look in the settings):
 
 - No panel (`frameless`, the default). Like the game's control hints: light warm text straight over the scene, a
   header with a larger title and a thin bronze line under it, and under each character's name a thin bar on a dark
@@ -410,11 +447,13 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 
 - `settings.json` - your settings.
 - `debug.log` - only with Debug on: notes for the developer. A line for every finished or dropped fight, followed by
-  the enemy plate's cost (frames shown, builds, average and largest time per frame in ms) and the time the reads for
+  the cost of the enemy plate, or of the boss's table for the signs (frames, builds, average and largest time per
+  frame in ms), and the time the reads for
   `collect.jsonl` took; the hidden stats panel's cost each time it stops being shown; a fight that goes on after a
   short break of the battle; once a game session, each screen whose panel was placed at a spot measured beforehand
   because a part of the game's layout could not be read, and augments that cannot be read for `collect.jsonl`; when
-  the player character goes or comes back and when the scene changes (a load, a return to the title); a file the mod
+  the player character goes or comes back and when the scene changes (a load, a return to the title); who draws the
+  mod, the game or REFramework, and why when the game's look could not start; a file the mod
   could not write, and a `history.json` it could not read; and the errors it caught (a handler that fails again and
   again is reported now and then, not every time; switching Debug on starts that count again). It starts afresh in
   each game session (each start of the game, or REFramework's "Reset Scripts"), replacing the previous session's log,
@@ -516,8 +555,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 - A fight in which no direct hit passed between your party and a living enemy (only battle music, or only
   burn/poison ticks) is not kept.
 - The fight timer also counts the time spent in the pause menu, so the per-second figures drop after a pause.
-- The window uses REFramework's default font; there is no font setting. Japanese, Chinese and Korean text is not
-  a goal of this version.
+- The mod uses the game's own font, or REFramework's default one when REFramework draws; there is no font setting.
+  Japanese, Chinese and Korean text is not a goal of this version.
 - Health numbers appear only where the game shows its own health bar: over an enemy's head or at the boss bar at
   the top of the screen. An enemy whose bar the game does not show gets none.
 - At the boss bar the numbers are the boss's whole health, not the 50 000-health segments of the game's bar (each
@@ -530,8 +569,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 2. Repeat what went wrong.
 3. Report it in the Bugs tab of the mod's Nexus page or in the [Issues of its GitHub repository](https://github.com/tslaceo/DD2HiddenNumbers/issues),
    and attach `reframework\data\DD2DamageMeter\debug.log` (before the next game session, which replaces it) and
-   REFramework's log, `re2_framework_log.txt` in the game folder. If it is about the enemy plate (a weakness that is
-   wrong or missing), attach `reframework\data\DD2DamageMeter\collect.jsonl` too: it holds every enemy table the mod
+   REFramework's log, `re2_framework_log.txt` in the game folder. If it is about the signs at the boss or the
+   enemy plate (a weakness that is wrong or missing), attach `reframework\data\DD2DamageMeter\collect.jsonl` too: it holds every enemy table the mod
    read while Debug was on. Say what you saw and what you expected, and give the game version, the REFramework version
    and the mod's version. The mod's version is in the name of the archive (`HiddenNumbers-<version>.zip`) and in
    REFramework's log: look for "Hidden Numbers", the line `[DD2DamageMeter] Hidden Numbers <version> loaded ...`.

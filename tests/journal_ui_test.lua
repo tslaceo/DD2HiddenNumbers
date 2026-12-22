@@ -1,7 +1,7 @@
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
 local T = require("testlib")
-local test, eq = T.test, T.eq
+local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
@@ -1753,6 +1753,550 @@ test("kit: a button row like the tabs, the active one marked, a click returns it
     eq(text_call("b").x, 52 + (50 - 7) / 2, "the short one centred")
     imgui.pop_font_size()
     eq(ui.balanced(), true, "balanced")
+end)
+
+-- The native look -----------------------------------------------------------------------------------
+
+local Native = require("stubs/native")
+local Bounds = require("window_bounds")
+
+-- `fn(rec, settings)` with the game drawing: fresh windows, texts as wide as the game's face has them.
+local function native(fn, over)
+    ui.reset()
+    local rec = Native.install()
+    rec.width = Bounds.width
+    JournalUI.reset()
+    local ok, err = pcall(fn, rec, make_settings(over))
+    rec.remove()
+    JournalUI.reset()
+    if not ok then error(err, 0) end
+end
+
+local function draw_native(rec, st, s)
+    rec.clear()
+    return draw(st, s)
+end
+
+-- A fight of `n` enemies of `kinds` kinds, a party of four (their vocations left out with no_jobs), an ally, what fell,
+-- and heals: every tab has something to show.
+local function big_fight(n, kinds, no_jobs)
+    local f = Fight.new(0)
+    local party = {}
+    for i, name in ipairs({ "Gustave Константинович", "Victor", "Alexandrina-Marie", "Cass" }) do
+        party[i] = { key = "p" .. i, name = name, kind = i == 1 and "player" or "pawn", max_hp = 2000,
+                     order = i > 1 and i - 1 or nil, base_id = "ch10000" .. i .. "_00",
+                     job = not no_jobs and ({ 10, 6, 1, 3 })[i] or nil }
+    end
+    local ids = { "ch230000_00", "ch221002_00", "ch221001_00" }
+    local skills = { "Job02_ThreefoldArrow", "Job03_Frigor", "Job02_Explosive", "Job04_Cutthroat", "Job04_Pilfer" }
+    local t = 1
+    for i = 1, n do
+        local kind = (i - 1) % kinds + 1
+        local foe = { key = "e" .. i, name = "x", kind = "enemy", base_id = ids[kind], chara_id = 2000 + kind,
+                      max_hp = 100000 * kind }
+        local hp = foe.max_hp
+        for j, who in ipairs(party) do
+            for q = 1, #skills do
+                local blow = 1000 * q + 100 * j
+                local even = q % 2 == 0
+                F.hit(f, t, who, foe, hp, hp - blow, { skill = { id = skills[q] }, element = even and "Fire" or nil,
+                    foe = kind == 1 and F.OGRE_FOE or nil,
+                    region = F.region({ Slash = blow }, { Slash = blow * (0.4 + 0.3 * q) },
+                        even and "head" or "body") })
+                hp, t = hp - blow, t + 1
+            end
+            F.hit(f, t, foe, who, 2000, 1900 - i, { types = { Blow = 60, Slash = 41 } })
+        end
+        F.hit(f, t, F.LEO, foe, hp, hp - 500, { skill = F.NORMAL })
+        F.hit(f, t, party[i % 4 + 1], foe, hp - 500, i % 3 == 0 and 10 or 0, { skill = F.NORMAL })
+    end
+    f:add_heal({ t = t, target = party[2], healer = party[4], amount = 230.9, effective = 230.9,
+        source = { kind = "item", item_id = 38 } })
+    f:add_heal({ t = t, target = party[1], amount = 15, effective = 15, source = { kind = "other" } })
+    f:finish(t + 1, "win")
+    return f:snapshot(t + 1, true)
+end
+
+local BODY = {
+    summary = function(snap, ctx) return View.summary(snap, ctx) end,
+    enemies = function(snap, ctx, sel) return Journal.enemies(snap, ctx, sel) end,
+}
+
+local function native_state(tab, snap, lang, sel, page)
+    local ctx = F.ctx(lang)
+    local build = BODY[tab] or JournalTabs[tab]
+    return { tab = tab, header = Journal.header(snap, ctx, 2, 32), body = snap and build(snap, ctx, sel) or nil,
+             page = page or 1, hint = i18n.t("journal_hint", "F7") }
+end
+
+-- A card with everything the game can say of an enemy and every type that can hit it: taller than a small page.
+local function tallest_card(st)
+    local card = st.body.card
+    local names = {}
+    for i, e in ipairs(Journal.STATUSES) do names[i] = Journal.mark_unclear(e.name, i18n.t("status_" .. e.name)) end
+    card.game = { data = true, weak = names, resist = names, immune = names, defence = "250 / 180" }
+    card.types.rows, card.types.parts = {}, "Режущий: голова ×1,4 · туловище ×1,0"
+    for i = 1, 12 do
+        card.types.rows[i] = { label = "Дробящий", value = "120 922", fill = i / 12, mult = "×0,0", mult_value = 0,
+                               eff = "invalid", eff_text = i18n.t("eff_invalid") }
+    end
+    return st
+end
+
+test("native: leather with vines in place of the panel, as tall as what is on it in the same frame", function()
+    native(function(rec, s)
+        draw_native(rec, native_state("summary", F.snap, "ru"), s)
+        local l = Bounds.leather(rec)
+        eq(l.x0, WX, "x0"); eq(l.y0, WY, "the top where imgui's is"); eq(l.x1, WX + WW, "x1")
+        eq(l.y1 < WY + MAX_H, true, "not the window's height of the first frame")
+        local first = l.y1
+        eq(rec.calls[#rec.calls].fn, "corners", "the vines over the leather, both under the window list")
+        near(rec.calls[#rec.calls].size, 0.145 * WW, 1e-9, "the vines' size")
+        eq(#rec.calls_of("add_rect_filled", "back"), 0, "no panel")
+        eq(#ui.calls_of("add_text"), 0, "imgui draws nothing"); eq(#ui.calls_of("add_rect_filled"), 0, "at all")
+        draw_native(rec, native_state("summary", F.snap, "ru"), s)
+        eq(Bounds.leather(rec).y1, first, "the same in the next frame")
+        eq(ui.find("set_next_window_size").h, first - WY, "the window for the mouse as tall as it, a frame late")
+        -- a tab that is taller: no frame with something under the leather
+        draw_native(rec, native_state("record", F.snap, "ru"), s)
+        eq(Bounds.leather(rec).y1 > first, true, "at once as tall as the tab")
+        eq(#Bounds.problems(rec, 1080), 0, "everything on it")
+    end)
+end)
+
+test("native: the tabs plain text over the ornamental line, the current one bright", function()
+    native(function(rec, s)
+        draw_native(rec, native_state("enemies", F.snap, "ru"), s)
+        local rule = rec.calls_of("rule")[1]
+        eq(#rec.calls_of("rule"), 1, "one ornamental line")
+        local x
+        for _, id in ipairs(Journal.TABS) do
+            local c = rec.find_text(i18n.t("jtab_" .. id))
+            eq(c.color, id == "enemies" and 0xFFF3FBFF or 0x99B6D6EC, "colour of " .. id)
+            eq(c.style, "menu", "the menus' text style")
+            eq(x == nil or c.x > x, true, "left to right"); eq(c.y < rule.y, true, "over the line")
+            x = c.x
+        end
+        near(rec.find_text("Сводка").x, WX + 0.05 * WW, 1e-9, "the first starts where the content does")
+        for _, r in ipairs(rec.calls_of("add_rect_filled")) do
+            eq(r.color ~= C.tab and r.color ~= C.tab_on and r.color ~= C.card and r.color ~= C.band, true, "no boxes")
+        end
+        -- the light under the mouse is as large as the button
+        ui.drawing_ui = true
+        ui.hovered["jtab:skills"] = true
+        ui.press("jtab:skills")
+        local a = draw_native(rec, native_state("summary", F.snap, "ru"), s)
+        eq(a.tab, "skills", "a click")
+        local light, button = rec.calls_of("select")[1], nil
+        for _, b in ipairs(ui.calls_of("invisible_button")) do if b.id == "jtab:skills" then button = b end end
+        eq(#rec.calls_of("select"), 1, "one light"); eq(light.alpha < 0.5, true, "a faint one")
+        eq(light.x0, button.x, "x0"); eq(light.y0, button.y, "y0")
+        near(light.x1, button.x + button.w, 1e-9, "x1"); near(light.y1, button.y + button.h, 1e-9, "y1")
+        local title = rec.find_text("Навыки")
+        local ends = title.x + Bounds.width("Навыки", title.px)
+        eq(title.x > button.x and ends < button.x + button.w, true, "over its text")
+    end)
+end)
+
+test("native: the pager at the right end, the numbers between upright lines, a thin line under them", function()
+    native(function(rec, s)
+        draw_native(rec, native_state("summary", F.snap, "ru"), s)
+        local right = WX + 0.95 * WW
+        local nxt = rec.find_text("›")
+        near(nxt.x + Bounds.width("›", nxt.px), right, 1e-6, "› ends where the content does")
+        eq(rec.find_text("‹").x < rec.find_text("бой 2 из 32").x, true, "‹ before it")
+        eq(rec.find_text("Победа · 4:15 · Огр, Ящер ×2").px, 17, "the fight's line")
+        local value = rec.find_text("82 500")
+        eq(value.px, 22, "the value large"); eq(value.color, C.block.damage.title, "in its block's colour")
+        eq(rec.find_text("324").color, 0xFFF3FBFF, "white without one")
+        local upright = rec.calls_of("add_rect_filled")
+        eq(#upright, 4, "between five numbers")
+        for i, r in ipairs(upright) do
+            eq(r.color, 0xFF2C3A4A, "bronze"); eq(r.x1 - r.x0, 1, "thin")
+            near(r.x0, WX + 0.05 * WW + i * 0.9 * WW / 5, 1e-6, "at a fifth " .. i)
+        end
+        local line = rec.calls_of("line")[1]
+        eq(line.y > upright[1].y1, true, "the line under them"); near(line.x1, right, 1e-6, "across the content")
+    end)
+end)
+
+test("native summary: a crest, name, vocation and the bar for a party member, plain rows for the rest", function()
+    native(function(rec, s)
+        draw_native(rec, native_state("summary", F.snap, "ru"), s)
+        local crest, bar = rec.calls_of("crest"), rec.calls_of("gauge")
+        eq(crest[1].job, 4, "Torinald, a thief, first"); eq(crest[2].job, 2, "Guts, an archer")
+        eq(bar[1].share, 1, "the top dealer's bar full"); near(bar[2].share, 1100 / 81400, 1e-9, "Guts' share of it")
+        eq(bar[1].color, C.vocation[4], "in the vocation's colour")
+        local name = rec.find_text("Torinald")
+        eq(name.color, 0xFFF3FBFF, "the name white"); eq(name.x, bar[1].x, "over the bar's start")
+        eq(name.x > crest[1].x + crest[1].size, true, "after the crest"); eq(name.y < bar[1].y, true, "above the bar")
+        eq(rec.find_text("Вор").x > name.x + Bounds.width("Torinald", name.px), true, "the vocation after the name")
+        eq(rec.find_text("81 400 · 99%") ~= nil, true, "the numbers")
+        eq(rec.find_text("Leo").color, 0xC8B6D6EC, "the ally dim")
+        -- the healing of the approved picture: Guts' own, then Other without a bar
+        eq(#bar, 3, "one more bar"); eq(#crest, 3, "one more crest")
+        eq(crest[3].job, 2, "Guts healed")
+        eq(rec.find_text("Огр").color, 0xFFF3FBFF, "an enemy's name white")
+    end)
+end)
+
+test("native enemies: the menu's light on the selected row, a fainter one under the mouse, as its button", function()
+    native(function(rec, s)
+        ui.drawing_ui = true
+        ui.hovered["jrow:3"] = true
+        draw_native(rec, native_state("enemies", F.snap, "ru", 2), s)
+        local light, button = rec.calls_of("select"), {}
+        for _, b in ipairs(ui.calls_of("invisible_button")) do button[b.id] = b end
+        eq(#light, 2, "the selected row and the one under the mouse")
+        for i, id in ipairs({ "jrow:2", "jrow:3" }) do
+            local b, l = button[id], light[i]
+            eq(l.x0, b.x, id .. " x0"); eq(l.y0, b.y, id .. " y0")
+            near(l.x1, b.x + b.w, 1e-9, id .. " x1"); near(l.y1, b.y + b.h, 1e-9, id .. " y1")
+        end
+        eq((light[1].alpha or 1) > light[2].alpha, true, "the mouse's fainter")
+        -- who dealt what: a crest and a bar a dealer; the killer's crest in the members' line
+        local jobs = {}
+        for _, c in ipairs(rec.calls_of("crest")) do jobs[#jobs + 1] = c.job end
+        eq(table.concat(jobs, " "), "4 4 2", "the killer Torinald, then the dealers")
+        -- tags: plates one can see through
+        draw_native(rec, native_state("enemies", F.snap, "ru", 1), s)
+        local plate
+        for _, r in ipairs(rec.calls_of("add_rect_filled")) do
+            if r.color & 0xFFFFFF == C.tag.weak[1] & 0xFFFFFF then plate = r end
+        end
+        eq(plate ~= nil and plate.color >> 24 < 0x90, true, "a tag's plate is faint")
+    end)
+end)
+
+test("native tabs: a share is a line of the member's colour with its light, his crest beside his name", function()
+    native(function(rec, s)
+        draw_native(rec, native_state("skills", F.snap, "ru"), s)
+        local fades = rec.calls_of("add_rect_filled_multi_color")
+        eq(#fades, 3, "a row each")
+        near(fades[1].x1 - fades[1].x0, 0.9 * WW, 1e-6, "the top row's is the whole row")
+        eq(fades[1].ul >> 24, 0, "clear at the top"); eq(fades[1].bl >> 24 > 0, true, "light at the row's edge")
+        eq(#rec.calls_of("crest"), 5, "two choices, three rows")
+        eq(rec.find_text("Вся группа").color, 0xFFF3FBFF, "the current choice bright")
+        draw_native(rec, native_state("party", F.snap, "ru"), s)
+        eq(#rec.calls_of("gauge"), 2, "a bar a member"); eq(#rec.calls_of("crest"), 2, "a crest a member")
+        draw_native(rec, native_state("heal", F.snap, "ru"), s)
+        eq(#rec.calls_of("crest"), 3, "the healer, and whom he and Other healed")
+        draw_native(rec, native_state("chart", F.chart, "ru", 2), s)
+        local light = rec.calls_of("select")
+        eq(#light, 1, "the selected column")
+        eq(#rec.calls_of("add_rect_filled_multi_color"), 8, "its parts lit from above")
+        eq(rec.find_text("Guts").x > light[1].x0 and rec.find_text("Guts").x < light[1].x1, true, "Guts' column")
+    end)
+end)
+
+test("native: nothing outside of the leather or over the vines, in any tab, size, language and display", function()
+    local fights = { F.snap, F.chart, big_fight(1, 1), big_fight(20, 3), big_fight(5, 2, true), false }
+    local displays = { { 1920, 1080 }, { 3440, 1440 }, { 1280, 720 }, { 1280, 800 }, { 3840, 2160 } }
+    local seen, frames = {}, 0
+    native(function(rec, s)
+        ui.drawing_ui = true
+        for _, d in ipairs(displays) do
+            ui.display = { x = d[1], y = d[2] }
+            for _, scale in ipairs({ 0.6, 0.85, 1, 1.45, 2 }) do
+                s:set("scale", scale)
+                for _, lang in ipairs({ "ru", "en" }) do
+                    for which, snap in ipairs(fights) do
+                        for _, tab in ipairs(Journal.TABS) do
+                            local page, pages, st = 1, 1, native_state(tab, snap or nil, lang, which)
+                            if tab == "enemies" and which == 5 then tallest_card(st) end
+                            repeat
+                                st.page = page
+                                pages = draw_native(rec, st, s).pages
+                                frames = frames + 1
+                                for _, p in ipairs(Bounds.problems(rec, d[2], ui.calls_of("invisible_button"))) do
+                                    seen[#seen + 1] = string.format("%dx%d scale %.2f %s fight %d %s page %d: %s",
+                                        d[1], d[2], scale, lang, which, tab, page, p)
+                                end
+                                page = page + 1
+                            until page > pages or page > 4
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    eq(#seen, 0, #seen .. " of " .. frames .. " frames, first: " .. table.concat(seen, "\n", 1, math.min(#seen, 12)))
+end)
+
+test("native: no text is cut for a rounding error; the card's title and its killer are whole", function()
+    native(function(rec, s)
+        local kit = require("DD2DamageMeter/ui/kit")
+        local cuts, stop = Bounds.cuts(kit)
+        local seen, frames = {}, 0
+        local big = big_fight(20, 3)
+        for _, d in ipairs({ { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 } }) do
+            ui.display = { x = d[1], y = d[2] }
+            for _, scale in ipairs({ 0.6, 0.8, 1, 1.2, 1.45, 1.8, 2 }) do
+                s:set("scale", scale)
+                for _, lang in ipairs({ "ru", "en" }) do
+                    for which, snap in ipairs({ F.snap, big }) do
+                        for _, tab in ipairs(Journal.TABS) do
+                            for sel = 1, tab == "enemies" and 5 or 2 do
+                                for i in ipairs(cuts) do cuts[i] = nil end
+                                draw_native(rec, native_state(tab, snap, lang, sel), s)
+                                frames = frames + 1
+                                for _, c in ipairs(cuts) do
+                                    -- the texts of the usual fight have room in a window that the display leaves its
+                                    -- width; others may be cut, but not for nothing
+                                    if c.miss < 0.01 or which == 1 and 1120 * scale <= d[1] - 32 then
+                                        seen[#seen + 1] = string.format("%dx%d %.2f %s fight %d %s %d: %s -> %s, %.3g",
+                                            d[1], d[2], scale, lang, which, tab, sel, c.text, c.shown, c.miss)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        stop()
+        eq(#seen, 0, #seen .. " cuts in " .. frames .. " frames: "
+            .. table.concat(seen, "\n", 1, math.min(#seen, 12)))
+    end)
+end)
+
+-- Draws every page of the state's body, the window's own page count in hand; returns how many there were.
+local function draw_pages(rec, st, s)
+    local pages, page = 1, 1
+    repeat
+        st.page = page
+        pages = draw_native(rec, st, s).pages or 1
+        page = page + 1
+    until page > pages
+    return pages
+end
+
+-- Real hits on an ogre: slashes of 1000 × k, a fire that works well (mult 1.6) or not at all (0), a weak blow, and what
+-- it burnt for: a type without a multiplier and with a long name, status damage.
+local function burning_fight(k, mult)
+    local f, hp, t = Fight.new(0), 9000000, 1
+    local function blow(who, kind, amount, by, n, element)
+        for _ = 1, n do
+            local region = F.region({ [kind] = amount }, { [kind] = amount * by }, "body")
+            F.hit(f, t, who, F.OGRE, hp, hp - amount * by, { region = region, element = element })
+            hp, t = hp - amount * by, t + 1
+        end
+    end
+    blow(F.TORI, "Slash", 1000 * k, 1, 20)
+    blow(F.GUTS, "Magic", 400 * k, mult, 5, "Fire")
+    blow(F.GUTS, "Blow", 30 * k, 0.4, 3)
+    for _ = 1, 6 do
+        F.hit(f, t, nil, F.OGRE, hp, hp - 200, { skill = { status = "FireSpread" }, status = "FireSpread" })
+        hp, t = hp - 200, t + 1
+    end
+    F.hit(f, t, F.OGRE, F.GUTS, 2000, 900, { types = { Blow = 1100 } })
+    f:finish(t + 1, "win")
+    return f:snapshot(t + 1, true)
+end
+
+test("native: when room is short only names and labels are shortened, never a number or an effect's word", function()
+    native(function(rec, s)
+        local cuts, stop = Bounds.cuts(Kit)
+        local bad, frames, shortened = {}, 0, 0
+        local fights = { burning_fight(1.5, 1.6), burning_fight(7, 1.6), burning_fight(7, 0), burning_fight(70, 1.6),
+            big_fight(3, 2), F.snap, F.chart }
+        for _, font in ipairs({ 0.95, 1, 1.06 }) do -- the game's face may be a little narrower or wider than thought
+            rec.width = function(text, px) return Bounds.width(text, px) * font end
+            for _, d in ipairs({ { 1920, 1080 }, { 3440, 1440 }, { 1280, 720 } }) do
+                ui.display = { x = d[1], y = d[2] }
+                for _, scale in ipairs({ 0.6, 1, 1.45, 2 }) do
+                    s:set("scale", scale)
+                    for _, lang in ipairs({ "ru", "en" }) do
+                        for which, snap in ipairs(fights) do
+                            for _, tab in ipairs(Journal.TABS) do
+                                local st = native_state(tab, snap, lang, 1)
+                                local words = {}
+                                for _, r in ipairs(tab == "enemies" and st.body.card.types.rows or {}) do
+                                    if r.eff_text then words[r.eff_text] = true end
+                                end
+                                for i in ipairs(cuts) do cuts[i] = nil end
+                                Kit.reset()
+                                frames = frames + draw_pages(rec, st, s)
+                                for _, c in ipairs(cuts) do
+                                    shortened = shortened + 1
+                                    -- a number: no letter in it, Latin or not
+                                    if words[c.text] or not c.text:find("[%a\xD0\xD1]") then
+                                        bad[#bad + 1] = string.format("%dx%d %.2f font %.2f %s fight %d %s: %s -> %s",
+                                            d[1], d[2], scale, font, lang, which, tab, c.text, c.shown)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        stop()
+        eq(#bad, 0, #bad .. " of " .. shortened .. " cuts in " .. frames .. " frames: "
+            .. table.concat(bad, "\n", 1, math.min(#bad, 14)))
+        eq(shortened > 0, true, "and room was short somewhere")
+    end)
+end)
+
+-- Seven digits and more in every table: dealt, taken (from two enemies, six from each), healed, a hit in the record.
+local function huge_fight()
+    local f, hp = Fight.new(0), 90000000
+    for i, who in ipairs({ F.GUTS, F.TORI, F.LEO }) do
+        for t = 1, 12 do
+            local blow = 1234567 + 1000 * i + t
+            F.hit(f, 10 * i + t / 2, who, F.OGRE, hp, hp - blow, { skill = { id = "Job02_ThreefoldArrow" },
+                region = F.region({ Slash = blow }, { Slash = blow * 1.25 }, "body") })
+            hp = hp - blow
+        end
+        F.hit(f, 50 + i, F.OGRE, who, 3000000, 3000000 - 987654, { types = { Blow = 987654 } })
+        F.hit(f, 54 + i, F.LIZ1, who, 3000000, 3000000 - 987654, { types = { Blow = 987654 } })
+        f:add_heal({ t = 60 + i, target = who, healer = F.LEO, amount = 1234567, effective = 1234567,
+            source = { kind = "item", item_id = 38 } })
+    end
+    f:finish(70, "win")
+    return f:snapshot(70, true)
+end
+
+test("native: seven digits and more have room in every table, whatever the columns are made for", function()
+    native(function(rec, s)
+        rec.width = Bounds.width
+        local cuts, stop = Bounds.cuts(Kit)
+        local snap, bad = huge_fight(), {}
+        for _, d in ipairs({ { 1920, 1080 }, { 1280, 720 } }) do
+            ui.display = { x = d[1], y = d[2] }
+            for _, scale in ipairs({ 1, 1.45, 2 }) do
+                s:set("scale", scale)
+                for _, tab in ipairs(Journal.TABS) do
+                    local st = native_state(tab, snap, "en", 1)
+                    for i in ipairs(cuts) do cuts[i] = nil end
+                    Kit.reset()
+                    draw_pages(rec, st, s)
+                    for _, c in ipairs(cuts) do
+                        if not c.text:find("[%a\xD0\xD1]") then
+                            bad[#bad + 1] = string.format("%dx%d %.2f %s: %s -> %s", d[1], d[2], scale, tab,
+                                c.text, c.shown)
+                        end
+                    end
+                end
+            end
+        end
+        stop()
+        eq(#bad, 0, table.concat(bad, "\n", 1, math.min(#bad, 20)))
+    end)
+end)
+
+test("native: What hit it in a full window: numbers and words whole, the labels too beside a short word", function()
+    native(function(rec, s)
+        for _, lang in ipairs({ "ru", "en" }) do
+            for _, case in ipairs({ { 1.5, 1.6 }, { 1.5, 0 }, { 7, 1.6 }, { 7, 0 } }) do
+                local st = native_state("enemies", burning_fight(case[1], case[2]), lang, 1)
+                local rows = st.body.card.types.rows
+                draw_native(rec, st, s)
+                eq(#rows, 4, "the slashes, the fire, the blows and the status damage")
+                for _, r in ipairs(rows) do
+                    for _, field in ipairs({ "value", "mult", "eff_text" }) do
+                        local text = r[field]
+                        if text ~= nil and text ~= "" then
+                            eq(rec.find_text(text) ~= nil, true, lang .. ": " .. field .. " of " .. r.label)
+                        end
+                    end
+                    -- beside «не действует» the longest label is cut
+                    if case[2] == 1.6 then eq(rec.find_text(r.label) ~= nil, true, lang .. ": " .. r.label) end
+                end
+            end
+        end
+    end)
+end)
+
+test("native: the buttons of a list and a chart are what is drawn, and act", function()
+    native(function(rec, s)
+        ui.drawing_ui = true
+        ui.press("jrow:3")
+        eq(draw_native(rec, native_state("enemies", F.snap, "ru", 1), s).select, 3, "a row")
+        ui.press("jbar:2")
+        eq(draw_native(rec, native_state("chart", F.chart, "ru", 1), s).select, 2, "a column")
+        ui.press("jchoice:3")
+        eq(draw_native(rec, native_state("skills", F.snap, "ru", 1), s).select, 3, "a choice")
+        ui.press("jhist_next")
+        eq(draw_native(rec, native_state("skills", F.snap, "ru", 1), s).history, 1, "the next fight")
+        ui.press("jclose")
+        eq(draw_native(rec, native_state("skills", F.snap, "ru", 1), s).close, true, "close")
+    end)
+end)
+
+test("native: twenty enemies page the list, a long table its rows, the light on the selected one", function()
+    native(function(rec, s)
+        local snap = big_fight(20, 3)
+        ui.drawing_ui = true
+        for _, sel in ipairs({ 1, 9, 23 }) do
+            draw_native(rec, native_state("enemies", snap, "ru", sel), s)
+            local light, row = rec.calls_of("select"), nil
+            for _, b in ipairs(ui.calls_of("invisible_button")) do if b.id == "jrow:" .. sel then row = b end end
+            eq(#light, 1, "one light"); eq(row ~= nil, true, "row " .. sel .. " is on the page shown")
+            eq(light[1].y0, row.y, "the light on it")
+        end
+        local st = native_state("enemies", snap, "ru", 1)
+        local pages = draw_native(rec, st, s).pages
+        eq(pages >= 1, true, "pages: " .. pages)
+    end)
+end)
+
+test("native: an empty journal says so on the leather, in every tab; nothing raises at any size", function()
+    native(function(rec, s)
+        ui.drawing_ui = true
+        for _, lang in ipairs({ "ru", "en" }) do
+            i18n.set(lang)
+            for _, tab in ipairs(Journal.TABS) do
+                for _, scale in ipairs({ 0.6, 1, 2 }) do
+                    s:set("scale", scale)
+                    local st = { tab = tab, header = Journal.header(nil, F.ctx(lang), 1, 0), page = 1, hint = "F7" }
+                    draw_native(rec, st, s)
+                    eq(rec.find_text(i18n.t("jno_fights")) ~= nil, true, "said in " .. lang)
+                    eq(table.concat(Bounds.problems(rec, 1080, ui.calls_of("invisible_button")), "\n"), "",
+                        tab .. " at " .. scale)
+                    -- a model that could not be built: the tabs alone
+                    st.header = nil
+                    draw_native(rec, st, s)
+                    eq(rec.find_text(i18n.t("jtab_" .. tab)) ~= nil, true, "the tabs of " .. tab)
+                end
+            end
+        end
+        i18n.set("ru")
+    end)
+end)
+
+test("native: a call found missing by one look is asked for again by the other", function()
+    native(function(rec, s)
+        local get = imgui.get_display_size
+        imgui.get_display_size = nil
+        draw_native(rec, native_state("summary", F.snap, "ru"), s)
+        imgui.get_display_size = get
+        eq(T.str(JournalUI.missing()), "get_display_size", "noted")
+        rec.remove()
+        draw(native_state("summary", F.snap, "ru"), s)
+        eq(T.str(JournalUI.missing()), "", "there again")
+        Native.install()
+    end)
+end)
+
+test("native: an error gives the message, balanced; the old look is as it was once the game stops drawing", function()
+    local before, after = {}, {}
+    local function shot(list)
+        local s = fresh()
+        settle(state("enemies", enemies_body()), s)
+        for i, c in ipairs(ui.calls) do list[i] = c.fn .. " " .. tostring(c.x or c.x0) .. " " .. tostring(c.text) end
+    end
+    shot(before)
+    native(function(rec, s)
+        draw_native(rec, native_state("enemies", F.snap, "ru"), s)
+        rec.window = setmetatable({ native = true }, { __index = function() error("the list is gone") end })
+        local _, err = JournalUI.draw(native_state("enemies", F.snap, "ru"), s)
+        eq(tostring(err):find("the list is gone", 1, true) ~= nil, true, "the message: " .. tostring(err))
+        eq(ui.balanced(), true, "balanced")
+        eq(#JournalUI.missing(), 0, "nothing is missing for imgui")
+    end)
+    shot(after)
+    eq(table.concat(after, "\n"), table.concat(before, "\n"), "the same calls as before")
 end)
 
 T.finish()

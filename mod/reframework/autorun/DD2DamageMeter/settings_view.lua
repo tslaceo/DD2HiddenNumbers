@@ -10,8 +10,9 @@
 --                       a line of that table: cells = { the fight window's switch | false, the summary's | false }
 --                       (false: that window has no such section). A row's index here is its index everywhere.
 --   SettingsView.STEPS = { [key] = step }   what one Left/Right adds to a number
---   SettingsView.shown(settings, index) -> boolean   whether the row is shown: the halo and the bars only while the
---                       style is the one without the panel
+--   SettingsView.shown(settings, index) -> boolean   whether the row is shown: some are only while other settings have
+--                       the values they belong to (the halo and the bars: the style without the panel; the outline and
+--                       the shadow: imgui draws; the signs, the plate: what is told of the enemies)
 --   SettingsView.build(settings, i18n) -> { title, groups = { { heading, columns = { fight, summary } (a table
 --                       group), rows = { { index, key, kind, label, help, value, on, cells } } } }, hint }
 --                       the shown rows only; value: the value as text; on: whether a switch is on; help: the row's
@@ -50,22 +51,33 @@ local PAIRS = {
 }
 
 SettingsView.GROUPS = {
-    { id = "look", keys = { "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px", "window_x",
-        "window_y" } },
+    { id = "look", keys = { "renderer", "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px",
+        "window_x", "window_y" } },
     { id = "show", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
         "section_armor", "section_allies", "section_other", "meter_in_fight", "summary_autohide" } },
     { id = "damage_numbers", keys = { "damage_numbers", "damage_numbers_style", "damage_numbers_size" } },
-    { id = "hp_numbers", keys = { "boss_hp_numbers", "enemy_hp_numbers", "player_numbers", "buildup_bars",
-        "enemy_hp_size" } },
-    { id = "enemy_plate", keys = { "enemy_plate", "enemy_plate_size" } },
+    { id = "hp_numbers", keys = { "boss_hp_numbers", "enemy_hp_numbers", "player_numbers", "enemy_hp_size" } },
+    { id = "enemy_plate", keys = { "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate",
+        "buildup_bars", "enemy_plate_size" } },
     { id = "hidden_stats", keys = { "hidden_stats", "hidden_stats_size" } },
     { id = "journal", keys = { "journal", "history_size", "history_file" } },
     { id = "keys", keys = { "toggle_key", "journal_key", "settings_key" } },
     { id = "other", keys = { "language", "debug" } },
 }
 
--- Rows shown only while another setting has a value: the halo and the bars belong to the look without the panel.
-local SHOWN_WHEN = { halo = { "style", "frameless" }, bar_px = { "style", "frameless" } }
+-- Rows shown only while other settings have certain values: a list of conditions, all to be met, each a setting and
+-- the values it may have. The halo and the bars belong to the look without the panel; the game's own text styles have
+-- no outline or shadow to set; the enemies' rows belong to one of the two views, their size to both.
+local FRAMELESS = { style = { frameless = true } }
+local BY_IMGUI = { renderer = { imgui = true } }
+local SIGNS, FULL = { enemy_info = { signs = true } }, { enemy_info = { full = true } }
+local SHOWN_WHEN = {
+    halo = FRAMELESS, bar_px = FRAMELESS,
+    outline = BY_IMGUI, shadow = BY_IMGUI,
+    signs_weak = SIGNS, signs_resist = SIGNS, signs_status = SIGNS,
+    enemy_plate = FULL, buildup_bars = FULL,
+    enemy_plate_size = { enemy_info = { signs = true, full = true } },
+}
 
 -- What the HP numbers show, over heads and at the boss bar alike.
 local HP_FORMATS = {
@@ -77,10 +89,13 @@ local HP_FORMATS = {
 -- Settings chosen from a list: the values in order, and the i18n keys of their names.
 local CHOICES = {
     language = { values = { "auto", "en", "ru" }, labels = { "lang_auto", "lang_en", "lang_ru" } },
+    renderer = { values = { "native", "imgui" }, labels = { "renderer_native", "renderer_imgui" } },
     style = { values = { "frameless", "panel" }, labels = { "style_frameless", "style_panel" } },
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
     damage_numbers_style = { values = { "rise", "plates" }, labels = { "dnum_rise", "dnum_plates" } },
+    enemy_info = { values = { "signs", "full", "off" },
+        labels = { "enemy_info_signs", "enemy_info_full", "enemy_info_off" } },
 }
 
 SettingsView.STEPS = {
@@ -119,8 +134,13 @@ SettingsView.ROWS = ROWS
 function SettingsView.shown(settings, index)
     local row = ROWS[index]
     if row == nil then return false end
-    local rule = SHOWN_WHEN[row.key]
-    return rule == nil or settings.values[rule[1]] == rule[2]
+    local conditions = SHOWN_WHEN[row.key]
+    if conditions ~= nil then
+        for key, allowed in pairs(conditions) do
+            if not allowed[settings.values[key]] then return false end
+        end
+    end
+    return true
 end
 
 local function number_text(key, value, i18n)

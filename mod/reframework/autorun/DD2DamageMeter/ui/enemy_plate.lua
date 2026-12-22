@@ -10,6 +10,9 @@
 -- ui/enemy_bars.lua does, at FONT_SIZE px × the meter's scale × the setting `enemy_plate_size` (1 while the setting
 -- is missing). No game access; the texts from i18n and the journal's names of the types (Journal.type_label)
 -- and statuses (status_<name>).
+-- When the game draws the mod (ui/gfx.lua): the same table in the game's own font over its soft dark backing, without
+-- a border; a thin bronze line under the header, whose words are smaller, as are the lines below the table; roomier
+-- (NATIVE), its top higher above the boss bar, as its soft edge shows less than a border does.
 --
 --   Colours: "name" (the pawn names' beige), "weak" (a mult above ×1, green), "resist" (below, red), "immune" (×0,
 --     and the grey of the header, the part labels, "·", "?", "нет данных" and the immunity lines), "you" (light
@@ -63,6 +66,8 @@
 --     L = { px, line_h, gap, w, h, lines = { { seg } } }: px the font size used; the lines one under another, line_h
 --     high and gap (LINE_GAP px × px / FONT_SIZE) apart, h in all; seg = { text, color, x, w, under = true | nil }, x
 --     from the left of the room, w its width, under for the best of a row; w the widest line's right end.
+--     When the game draws: with NATIVE's gaps, and a text smaller than px has `k`, its share of px (w is the smaller
+--     one's); a line also says its `part` ("head", "row", "below"), a name or a part's label is marked `label`.
 --   EnemyPlate.room(boss, dw, dh, scale, t) -> px   the plate's largest width: from the screen's left margin
 --     (MARGIN px × scale) to GAP px × scale before the boss bar's left end while there is a bar (see place), else the
 --     display's width less the margin on both sides; never below 0
@@ -83,12 +88,14 @@
 --     NAME_ABOVE, HOLD   the constants below
 --   EnemyPlate.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list,
 --     add_rect: the border is four strips with square corners without it), in order, not tried again until
---     EnemyPlate.reset(), which also forgets the held boss bar and the measured widths
+--     Gfx.epoch() grows or EnemyPlate.reset(), which also forgets the held boss bar and the measured widths
 local i18n = require("DD2DamageMeter/i18n")
 local Journal = require("DD2DamageMeter/journal")
 local Kit = require("DD2DamageMeter/ui/kit")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local imgui = Gfx.imgui
 
 local EnemyPlate = {}
 
@@ -114,6 +121,18 @@ EnemyPlate.MIN_FIT = MIN_FIT
 EnemyPlate.ROUNDING, EnemyPlate.GAP, EnemyPlate.MARGIN = ROUNDING, GAP, MARGIN
 EnemyPlate.NAME_ABOVE, EnemyPlate.HOLD = NAME_ABOVE, HOLD
 
+-- The plate's measures by what draws it: the paddings (left and right, top, bottom), the three gaps of the table, the
+-- gap to the boss bar and the height above its middle, each in the units told above; the sizes of the header's words
+-- and of the lines below the table against the table's.
+local IMGUI = { pad_x = PAD_X, pad_top = PAD_Y, pad_bottom = PAD_Y, line_gap = LINE_GAP, col_gap = COL_GAP,
+    name_gap = NAME_GAP, gap = GAP, above = NAME_ABOVE, head = 1, below = 1 }
+local NATIVE = { pad_x = 13, pad_top = 12, pad_bottom = 14, line_gap = 12.7, col_gap = 13, name_gap = 20, gap = 24,
+    above = 37, head = 0.84, below = 0.92 }
+
+local function look()
+    return Gfx.native() and NATIVE or IMGUI
+end
+
 -- ImU32 colours are 0xAABBGGRR; `abgr` takes the usual 0xRRGGBB and an alpha of 0..255.
 local function abgr(rgb, alpha)
     local r, g, b = (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF
@@ -132,6 +151,11 @@ EnemyPlate.COLORS = {
     border = abgr(0x4A4A4A, 255),
 }
 local C = EnemyPlate.COLORS
+-- The same when the game draws, the greys of the header and the cells ("immune"); those of the labels and of the
+-- lines below the table are HUD.dim.
+local HUD = SceneText.HUD
+local INK = { name = HUD.text, weak = 0xFF8ADB9F, resist = 0xFF8C96F0, immune = HUD.heading, you = 0xFFF0CDA0,
+    plain = HUD.text }
 
 -- The table's columns, in their fixed order (a column per damage type).
 local COLUMNS = { "Slash", "Blow", "Shoot", "Fire", "Ice", "Thunder", "Light", "Magic" }
@@ -150,11 +174,11 @@ local UNKNOWN = "?"      -- a body's cell the read gave no number for
 local PART_LABEL = { weak = "plate_weak", head = "plate_head" }
 local EMPTY = {}
 
-local missing
+local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
 local held, held_t -- the boss bar's place last given to EnemyPlate.place or room, and when
 
 function EnemyPlate.reset()
-    missing = {}
+    missing, epoch = {}, Gfx.epoch()
     held, held_t = nil, nil
     SceneText.reset()
 end
@@ -484,9 +508,9 @@ end
 -- The table's size at the font size `at`, its labels at most name_max px wide (an indented one an em in): the
 -- labels' texts by row, the name column's width, each column's, the gap after the names and the whole width.
 local function size_table(trows, at, name_max, measure)
-    local f = at / FONT_SIZE
+    local f, lk = at / FONT_SIZE, look()
     local function m(text) return (measure(text, at)) end
-    local s = { at = at, labels = {}, cols = {}, name = 0, gap = NAME_GAP * f }
+    local s = { at = at, labels = {}, cols = {}, name = 0, gap = lk.name_gap * f }
     local area = 0 -- the columns' width, or a note's when it is wider
     for i, r in ipairs(trows) do
         if r.label then
@@ -494,11 +518,12 @@ local function size_table(trows, at, name_max, measure)
             s.labels[i] = label_text(r.label, name_max - indent, m)
             s.name = math.max(s.name, indent + m(s.labels[i]))
         end
-        for c, cell in ipairs(r.cells or EMPTY) do s.cols[c] = math.max(s.cols[c] or 0, m(cell[1])) end
+        local k = r.label and 1 or lk.head
+        for c, cell in ipairs(r.cells or EMPTY) do s.cols[c] = math.max(s.cols[c] or 0, m(cell[1]) * k) end
         if r.note then area = math.max(area, m(r.note[1])) end
     end
     local cols = 0
-    for c = 1, #s.cols do cols = cols + s.cols[c] + (c > 1 and COL_GAP * f or 0) end
+    for c = 1, #s.cols do cols = cols + s.cols[c] + (c > 1 and lk.col_gap * f or 0) end
     s.w = s.name + s.gap + math.max(area, cols)
     return s
 end
@@ -539,11 +564,14 @@ end
 local function layout(trows, blines, width, px, measure)
     if #trows == 0 and #blines == 0 then return nil end
     local s = fit(trows, width, px, measure)
-    local at, f = s.at, s.at / FONT_SIZE
+    local at, f, lk = s.at, s.at / FONT_SIZE, look()
     local lines, line_h, w = {}, 0, 0
-    local function seg(line, text, color, x, under)
+    -- k: the text's size against `at` (its width goes with it)
+    local function seg(line, text, color, x, under, k)
         local sw, sh = measure(text, at)
-        line[#line + 1] = { text, color, x = x, w = sw, under = under }
+        if k == 1 then k = nil end
+        if k then sw = sw * k end
+        line[#line + 1] = { text, color, x = x, w = sw, under = under, k = k }
         line_h, w = math.max(line_h, sh), math.max(w, x + sw)
         return sw
     end
@@ -551,23 +579,28 @@ local function layout(trows, blines, width, px, measure)
     local right, x = {}, s.name + s.gap
     for c = 1, #s.cols do
         right[c] = x + s.cols[c]
-        x = right[c] + COL_GAP * f
+        x = right[c] + lk.col_gap * f
     end
     for i, r in ipairs(trows) do
-        local line = {}
-        if r.label then seg(line, s.labels[i], r.label[2], r.indent and at or 0) end
+        local line = { part = (r.label or r.note) and "row" or "head" }
+        if r.label then
+            seg(line, s.labels[i], r.label[2], r.indent and at or 0)
+            line[1].label = true
+        end
+        local k = r.label and 1 or lk.head
         for c, cell in ipairs(r.cells or EMPTY) do
-            seg(line, cell[1], cell[2], right[c] - (measure(cell[1], at)), cell.best)
+            seg(line, cell[1], cell[2], right[c] - (measure(cell[1], at)) * k, cell.best, k)
         end
         if r.note then seg(line, r.note[1], r.note[2], s.name + s.gap) end
         lines[#lines + 1] = line
     end
-    for _, wl in ipairs(wrap_pieces(blines, width, at, function(text) return (measure(text, at)) end)) do
-        local line, lx = {}, wl.indent and at or 0
-        for _, p in ipairs(wl) do lx = lx + seg(line, p[1], p[2], lx) end
+    local small = lk.below
+    for _, wl in ipairs(wrap_pieces(blines, width, at, function(text) return (measure(text, at)) * small end)) do
+        local line, lx = { part = "below" }, wl.indent and at or 0
+        for _, p in ipairs(wl) do lx = lx + seg(line, p[1], p[2], lx, nil, small) end
         lines[#lines + 1] = line
     end
-    local gap = LINE_GAP * f
+    local gap = lk.line_gap * f
     return { px = at, line_h = line_h, gap = gap, lines = lines, w = w, h = #lines * line_h + (#lines - 1) * gap }
 end
 
@@ -593,20 +626,20 @@ function EnemyPlate.room(boss, dw, dh, scale, t)
     local margin = MARGIN * scale
     if bar then
         local left = EnemyBars.boss_left(bar, dw, dh)
-        return math.max(0, left - GAP * scale - margin)
+        return math.max(0, left - look().gap * scale - margin)
     end
     return math.max(0, dw - 2 * margin)
 end
 
 function EnemyPlate.place(w, h, boss, dw, dh, scale, t)
-    local unit = dh / GUI_H
+    local unit, lk = dh / GUI_H, look()
     local bar = bar_of(boss, t)
     local x, y
     if bar then
         local left, middle = EnemyBars.boss_left(bar, dw, dh)
-        x, y = left - GAP * scale - w, middle - NAME_ABOVE * unit
+        x, y = left - lk.gap * scale - w, middle - lk.above * unit
     else
-        x, y = (dw - w) / 2, (EnemyBars.BOSS_MIDDLE - NAME_ABOVE) * unit
+        x, y = (dw - w) / 2, (EnemyBars.BOSS_MIDDLE - lk.above) * unit
     end
     return math.max(0, round(x)), round(y)
 end
@@ -615,6 +648,7 @@ end
 
 -- The display's size and the background list, nil when either is missing.
 local function surface()
+    if epoch ~= Gfx.epoch() then missing, epoch = {}, Gfx.epoch() end
     local dw, dh = Kit.display_size(missing)
     if not dw then return nil end
     local ok, bg = Kit.try(missing, "get_background_draw_list")
@@ -645,7 +679,7 @@ local function outline(dl, x0, y0, x1, y1, color, rounding)
 end
 
 -- The border: an outline with the plate's rounding; four strips with square corners when add_rect is missing (it
--- is not tried again until reset).
+-- is not tried again until Gfx.epoch() grows or a reset).
 local function border(dl, x0, y0, x1, y1, rounding)
     if not missing.add_rect then
         if pcall(outline, dl, x0, y0, x1, y1, C.border, rounding) then return end
@@ -658,6 +692,28 @@ local function border(dl, x0, y0, x1, y1, rounding)
     rect(dl, x1 - b, y0 + b, x1, y1 - b, C.border)
 end
 
+-- The laid out plate as the game draws it: the box, the texts from `left` and `top`, the bronze line under the header.
+local function draw_native(bg, L, x0, y0, x1, y1, left, top, scale)
+    bg:back(x0, y0, x1, y1)
+    local px, step = L.px, L.line_h + L.gap
+    local thick = math.max(1, round(1.1 * scale))
+    for i, line in ipairs(L.lines) do
+        local y = round(top + (i - 1) * step)
+        local middle = y + SceneText.MIDDLE * px
+        for _, seg in ipairs(line) do
+            local size, color = px * (seg.k or 1), INK[seg[2]] or INK.plain
+            if line.part == "below" and seg[2] ~= "you" or seg.label and seg[2] == "immune" then color = HUD.dim end
+            local x = left + seg.x
+            SceneText.draw(bg, x, middle - SceneText.MIDDLE * size, seg[1], color, size)
+            if seg.under then
+                local uy = round(y + 1.15 * px)
+                rect(bg, x, uy, x + seg.w, uy + thick, color)
+            end
+        end
+        if line.part == "head" then bg:line(left - 2 * scale, x1 - 6 * scale, round(middle + step / 2)) end
+    end
+end
+
 local function draw_plate(started, plate, settings, boss, t)
     local trows, blines = table_rows(plate), below(plate)
     if #trows == 0 and #blines == 0 then return end
@@ -665,10 +721,11 @@ local function draw_plate(started, plate, settings, boss, t)
     local scale = v.scale
     local size = v.enemy_plate_size
     if not finite(size) then size = 1 end
-    local px = FONT_SIZE * scale * size
+    local px = SceneText.hud_px(FONT_SIZE * scale * size)
     local bg, dw, dh = surface()
     if not bg then return end
-    local pad_x, pad_y = PAD_X * scale, PAD_Y * scale
+    local lk = look()
+    local pad_x, pad_y = lk.pad_x * scale, lk.pad_top * scale
     local room = EnemyPlate.room(boss, dw, dh, scale, t)
     -- a text measured at a size is measured with that size pushed: the one before it popped
     local pushed
@@ -684,9 +741,10 @@ local function draw_plate(started, plate, settings, boss, t)
     end)
     at_size(L.px)
     local w = round(L.w + 2 * pad_x)
-    local h = round(L.h + 2 * pad_y)
+    local h = round(L.h + pad_y + lk.pad_bottom * scale)
     local x0, y0 = EnemyPlate.place(w, h, boss, dw, dh, scale, t)
     local x1, y1 = x0 + w, y0 + h
+    if Gfx.native() then return draw_native(bg, L, x0, y0, x1, y1, round(x0 + pad_x), y0 + pad_y, scale) end
     local rounding = ROUNDING * scale
     rect(bg, x0, y0, x1, y1, C.back, rounding)
     border(bg, x0, y0, x1, y1, rounding)

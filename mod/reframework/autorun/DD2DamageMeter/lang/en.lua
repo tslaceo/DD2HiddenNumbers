@@ -63,6 +63,7 @@ return {
     type_Fixed = "Fixed",
 
     -- the settings window: the names of its rows, short (the group's heading says what they are about)
+    setting_renderer = "Drawn by", -- who draws the mod: the game itself or REFramework
     setting_style = "Style",
     setting_scale = "Size", -- of the whole meter, a percent
     setting_opacity = "Background", -- how dark the panel (or the halo) is, a percent
@@ -88,9 +89,13 @@ return {
     setting_boss_hp_numbers = "At the boss",
     setting_enemy_hp_numbers = "Over enemies",
     setting_enemy_hp_size = "Size",
-    setting_buildup_bars = "Status buildup",
     setting_player_numbers = "My health and stamina",
-    setting_enemy_plate = "Show",
+    setting_enemy_info = "Show", -- what a fight tells of the enemies
+    setting_signs_weak = "Weaknesses",
+    setting_signs_resist = "Resistances",
+    setting_signs_status = "Status",
+    setting_enemy_plate = "Enemy plate",
+    setting_buildup_bars = "Status buildup",
     setting_enemy_plate_size = "Size",
     setting_hidden_stats = "Show",
     setting_hidden_stats_size = "Size",
@@ -120,10 +125,15 @@ return {
     lang_auto = "Same as game",
     lang_en = "English",
     lang_ru = "Russian",
+    renderer_native = "The game",
+    renderer_imgui = "REFramework",
     style_frameless = "No panel",
     style_panel = "Panel",
     dnum_rise = "Rise",
     dnum_plates = "Plates",
+    enemy_info_signs = "Signs",
+    enemy_info_full = "Details",
+    enemy_info_off = "Nothing",
     hpfmt_off = "off",
     hpfmt_current = "HP",
     hpfmt_current_max = "HP / max",
@@ -155,13 +165,15 @@ return {
     sgroup_show = "What to show",
     sgroup_damage_numbers = "Damage numbers",
     sgroup_hp_numbers = "Health numbers",
-    sgroup_enemy_plate = "Enemy plate",
+    sgroup_enemy_plate = "Enemy in a fight",
     sgroup_hidden_stats = "Hidden stats",
     sgroup_journal = "Journal",
     sgroup_keys = "Keys",
     sgroup_other = "Other",
     scol_live = "Fight",
     scol_summary = "Summary",
+    setting_help_renderer = "The game: its own font and frames. REFramework: the look before 2.0, also used if the "
+        .. "game's cannot start.",
     setting_help_style = "Panel: a dark backing under the meter. No panel: only the text and the bars.",
     setting_help_scale = "The size of the whole meter: text, bars and spacing.",
     setting_help_opacity = "How dark the backing is: more is darker. Without the panel, how dense the halo is.",
@@ -185,9 +197,13 @@ return {
         .. "more hits; once set off, how long it still lasts and the resistance.",
     setting_help_player_numbers = "Numbers by your health and stamina bars: now / max, with the full max in brackets "
         .. "when it is cut.",
+    setting_help_enemy_info = "Signs: one row under the boss's bar. Details: the enemy plate and the status buildup.",
+    setting_help_signs_weak = "What the boss is weakest to: at most two signs.",
+    setting_help_signs_resist = "What hardly works on the boss: at most two signs.",
+    setting_help_signs_status = "The status in effect on the boss, or the one closest to setting off.",
     setting_help_enemy_plate = "In a fight: what the enemies near you are weak to, what does not work on them and how "
         .. "your damage fares.",
-    setting_help_enemy_plate_size = "The size of the enemy plate.",
+    setting_help_enemy_plate_size = "The size of the signs at the boss and of the enemy plate.",
     setting_help_hidden_stats = "What the augment or ring under the cursor really gives, in numbers: at the guild, in "
         .. "your items and when changing equipment.",
     setting_help_hidden_stats_size = "The size of the hidden stats panel.",
@@ -281,6 +297,11 @@ return {
     -- a status set off: how long it still lasts; the resistance earlier triggers raised
     buildup_left = "%s s left",
     buildup_resist = "resistance %s%%",
+
+    -- the row of signs under the boss bar (ui/boss_signs.lua): after the sign or the name of a damage type that the
+    -- boss's weak part takes better than its body; after one that is wasted on the boss
+    signs_spot = "on the weak spot",
+    signs_resisted = "resisted",
 
     -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua): the line of a thing with no
     -- number in the game, the legend of the marks (≈ not confirmed by other mods, ? a guess); after a % of a

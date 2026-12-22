@@ -7,7 +7,8 @@
 -- the texts stay put while the HP and stamina go down. In the look of the enemy HP numbers (ui/enemy_bars.lua: its
 -- beige, ui/scene_text.lua's outline and shadow), at its FONT_SIZE px × the meter's scale × `enemy_hp_size`, on
 -- imgui's background draw list (under every window). No game access and no texts of its own: the numbers come from
--- i18n.
+-- i18n. When the game draws the mod (ui/gfx.lua): in the game's own font at NATIVE_FONT_SIZE, each text once, in the
+-- warm white of its HUD.
 --
 --   PlayerNumbers.text(now, max, full) -> text | nil   "now / max", then " (full)" while max and full differ once
 --     rounded (i18n.num gives them apart): «3 031 / 3 031 (3 100)», «3 100 / 3 100», «-120 / 1 300» (the sign as
@@ -20,23 +21,27 @@
 --     raises, whatever it is given: everything runs under one pcall and the font size pushed is popped again;
 --     err = nil or the message of the error caught
 --   PlayerNumbers.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list), in
---     order, not tried again until PlayerNumbers.reset(), which also forgets the measured widths
+--     order, not tried again until Gfx.epoch() grows or PlayerNumbers.reset(), which also forgets the measured
+--     widths
 local i18n = require("DD2DamageMeter/i18n")
 local Kit = require("DD2DamageMeter/ui/kit")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local imgui = Gfx.imgui
 
 local PlayerNumbers = {}
 
 local GUI_H = 1080         -- the bars' GUI space's height: a GUI unit of size is dh / GUI_H px
 local TEXT_GAP = EnemyBars.TEXT_GAP   -- px × the meter's scale between a text and its bar
 local FONT_SIZE = EnemyBars.FONT_SIZE -- px × the meter's scale × enemy_hp_size
+local NATIVE_FONT_SIZE = 12.25        -- the same when the game draws: two lines of it stand clear of the bars
 local C = EnemyBars.COLORS
 
-local missing
+local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
 
 function PlayerNumbers.reset()
-    missing = {}
+    missing, epoch = {}, Gfx.epoch()
     SceneText.reset()
 end
 PlayerNumbers.reset()
@@ -83,6 +88,7 @@ end
 
 -- The display's size and the background list, nil when either is missing.
 local function surface()
+    if epoch ~= Gfx.epoch() then missing, epoch = {}, Gfx.epoch() end
     local dw, dh = Kit.display_size(missing)
     if not dw then return nil end
     local ok, bg = Kit.try(missing, "get_background_draw_list")
@@ -106,7 +112,9 @@ local function draw_texts(started, bars, vitals, settings)
     if hp == nil and sp == nil then return end
     local v = settings.values
     local scale = v.scale
-    local px = FONT_SIZE * scale * v.enemy_hp_size
+    local native = Gfx.native()
+    local px = SceneText.hud_px((native and NATIVE_FONT_SIZE or FONT_SIZE) * scale * v.enemy_hp_size)
+    local color = native and SceneText.HUD.value or C.text
     local bg, dw, dh = surface()
     if not bg then return end
     imgui.push_font_size(px)
@@ -115,12 +123,12 @@ local function draw_texts(started, bars, vitals, settings)
     if hp then
         local w, h = SceneText.size(hp, px)
         local right, top = ends(bars.hp, dw, dh)
-        SceneText.draw(bg, round(right - w), round(top - gap - h), hp, C.text, px, alpha)
+        SceneText.draw(bg, round(right - w), round(top - gap - h), hp, color, px, alpha)
     end
     if sp then
         local w = SceneText.size(sp, px)
         local right, _, bottom = ends(bars.sp, dw, dh)
-        SceneText.draw(bg, round(right - w), round(bottom + gap), sp, C.text, px, alpha)
+        SceneText.draw(bg, round(right - w), round(bottom + gap), sp, color, px, alpha)
     end
 end
 

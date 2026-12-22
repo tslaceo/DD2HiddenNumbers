@@ -11,9 +11,9 @@ local i18n = require("DD2DamageMeter/i18n")
 local View = require("DD2DamageMeter/view")
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
-local Hook = require("DD2DamageMeter/game/hook")
 local JournalUI = require("DD2DamageMeter/ui/journal")
 local Menu = require("DD2DamageMeter/ui/menu")
+local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local JournalWindow = {}
 
@@ -141,7 +141,7 @@ local function journal_frame(t)
     local m = J.model or {}
     local actions, err = JournalUI.draw({ tab = J.tab, header = m.header, body = m.body, page = J.page[J.tab] or 1,
         hint = m.hint }, settings)
-    if err then Hook.fail("journal", err) end
+    if err then draw_failed("journal", err) end
     if type(actions) ~= "table" then actions = {} end
     if not err then J.pages = math.max(1, math.tointeger(actions.pages) or 1) end
     -- a smaller window or a larger scale can leave fewer pages than the one kept

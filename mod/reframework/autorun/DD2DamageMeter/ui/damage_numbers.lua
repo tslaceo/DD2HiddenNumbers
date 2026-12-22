@@ -10,25 +10,34 @@
 --             one) moves to the first free one of SPOTS around the point, else stays; that offset, in screen px from
 --             the point, is kept for its life
 --   in both a weak-point number has a small diamond before it: in its colour (rise), in the text's (plates).
+-- When the game draws the mod (ui/gfx.lua) the numbers are in the game's own font with its dark glow, each drawn once:
+-- a rising one in its attacker's colour made as bright as his bar in the meter and LIFT of the way to white; a plate is
+-- the game's soft dark backing with a warm white number and a thin line of that colour under it, a thicker one under a
+-- crit's. In both a crit's number is gold.
 -- Sizes in px are × the meter's scale × `damage_numbers_size`; the colours are the meter's (Kit.actor_color). It keeps
 -- on each number what it worked out for it: its colour, its text, its plate's offset. No game access but the
 -- projection, no texts of its own (the number from i18n).
 --
---   DamageNumbersUI.draw(list, settings, t) -> err   prunes the list to the style's life, then draws it, oldest first
---     (the newest on top). Nothing, not even an imgui call, for an empty list. Never raises: everything runs under
---     pcall and the font sizes pushed are popped again; err = nil or the message of the first error caught (a
---     projection that raises costs its number this frame, the others are drawn)
+--   DamageNumbersUI.draw(list, settings, t) -> err, where   prunes the list to the style's life, then draws it, oldest
+--     first (the newest on top). Nothing, not even an imgui call, for an empty list. Never raises: everything runs
+--     under pcall and the font sizes pushed are popped again. err = nil or the message of the error caught: the
+--     drawing's, which ends the frame's numbers, else the first projection's (one that raises costs its number this
+--     frame, the others are drawn). where = "projection" when nothing but projections raised: the drawing is sound;
+--     else nil
 --   DamageNumbersUI.life(style) -> s;  .alpha(age, life) -> 0..1;  .rise(age, unit) -> px;  .pop(age) -> factor
 --   DamageNumbersUI.place(box, taken, gap) -> dx, dy   box = { x0, y0, x1, y1 }, taken = { box... } (taken.n of them
 --     when set): (0, 0) when box overlaps none of them, else the first offset of SPOTS (in box widths and heights,
 --     plus gap) where it overlaps none, else (0, 0)
 --   DamageNumbersUI.GOLD   the ImU32 of a crit plate's border
+--   DamageNumbersUI.ink(n) -> ImU32   the colour of the number n when the game draws it, kept on n
 --   DamageNumbersUI.missing() -> { name }: the calls found missing (world_to_screen, get_display_size,
 --     get_background_draw_list, add_quad_filled: the diamond is a square without it), in order, not tried again
---     until DamageNumbersUI.reset()
+--     until Gfx.epoch() grows or DamageNumbersUI.reset(). When the game draws, a diamond that fails is an error
 local i18n = require("DD2DamageMeter/i18n")
 local Kit = require("DD2DamageMeter/ui/kit")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local imgui = Gfx.imgui
 
 local DamageNumbersUI = {}
 
@@ -44,6 +53,12 @@ local DIAMOND_R, DIAMOND_GAP = 0.28, 0.22         -- × the font size: half the 
 local GOLD_RGB = 0xE6B84C
 local BORDER, CRIT_BORDER = 1, 2                  -- px
 local SHOWN = 0.5                                 -- the least amount i18n.num does not show as 0
+-- When the game draws: how bright a party member's colour is made (its largest channel, as in his bar), and how far
+-- it goes from there towards white; the diamond against the game's larger digits; a plate's line; a crit's gold.
+local BRIGHT, LIFT = 0.9, 0.25
+local NATIVE_DIAMOND_R, NATIVE_DIAMOND_GAP = 0.336, 0.165
+local PLATE_LINE, CRIT_LINE = 1.2, 1.7            -- px × the plate's size factor
+local CRIT_INK = 0xFF8CD2F0                       -- in both styles
 -- Where a plate goes when it would overlap: up one plate height, down, left, right, the diagonals, two up, two down.
 local SPOTS = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 0, -2 },
     { 0, 2 } }
@@ -58,11 +73,11 @@ local C = Kit.COLORS
 local GOLD = abgr(GOLD_RGB, 255)
 DamageNumbersUI.GOLD = GOLD
 
-local missing
+local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
 local taken = { n = 0 } -- the boxes of the plates drawn this frame (reused)
 
 function DamageNumbersUI.reset()
-    missing = {}
+    missing, epoch = {}, Gfx.epoch()
 end
 DamageNumbersUI.reset()
 
@@ -129,6 +144,25 @@ local function color_of(n)
     return n.color
 end
 
+function DamageNumbersUI.ink(n)
+    if n.ink == nil then
+        local color = color_of(n)
+        if n.kind == "player" or n.kind == "pawn" then
+            -- by the vocation's own colour, so that a darker shade of it stays the darker one
+            local own = Kit.actor_color(n.kind, n.job, 1)
+            local top = math.max(1, own & 0xFF, (own >> 8) & 0xFF, (own >> 16) & 0xFF)
+            local bright = color & 0xFF000000
+            for shift = 0, 16, 8 do
+                local v = ((color >> shift) & 0xFF) * BRIGHT * 255 / top
+                bright = bright | (math.min(255, math.floor(v + 0.5)) << shift)
+            end
+            color = bright
+        end
+        n.ink = Kit.tint(color, LIFT)
+    end
+    return n.ink
+end
+
 local function text_of(n, mark)
     if n.text_amount ~= n.amount or n.text_mark ~= mark then
         n.text, n.text_amount, n.text_mark = i18n.num(n.amount) .. (mark and "!" or ""), n.amount, mark
@@ -143,10 +177,12 @@ local function rect(dl, x0, y0, x1, y1, color)
     dl:add_rect_filled(P, Q, color)
 end
 
--- A diamond centred at (cx, cy), r from its centre to each corner; a square when the quads are missing.
+-- A diamond centred at (cx, cy), r from its centre to each corner; a square when imgui's quads are missing. When the
+-- game draws, an error goes to the caller: the native look is given up for it.
 local function diamond(dl, cx, cy, r, color)
     if not missing.add_quad_filled then
         P[1], P[2], Q[1], Q[2], R[1], R[2], S[1], S[2] = cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy
+        if Gfx.native() then return dl:add_quad_filled(P, Q, R, S, color) end
         if pcall(dl.add_quad_filled, dl, P, Q, R, S, color) then return end
         missing.add_quad_filled = true
     end
@@ -158,6 +194,13 @@ local function size_factor(n)
     if n.crit then return CRIT end
     if n.dot then return DOT end
     return 1
+end
+
+-- For a number at the font size px: half its diamond's height, and what the diamond takes before it; 0 and 0 without.
+local function diamond_room(n, px)
+    if not n.weak then return 0, 0 end
+    if Gfx.native() then return NATIVE_DIAMOND_R * px, (2 * NATIVE_DIAMOND_R + NATIVE_DIAMOND_GAP) * px end
+    return DIAMOND_R * px, 2 * (DIAMOND_R * px) + DIAMOND_GAP * px
 end
 
 local function push(px, started)
@@ -179,17 +222,19 @@ local function draw_rise(dl, n, x, y, t, unit, started)
     local text = text_of(n, n.crit)
     push(px, started)
     local w, h = SceneText.size(text, px)
-    local r = n.weak and DIAMOND_R * px or 0
-    local lead = n.weak and 2 * r + DIAMOND_GAP * px or 0
+    local r, lead = diamond_room(n, px)
     local left = round(x - (lead + w) / 2)
     local top = round(y - DamageNumbersUI.rise(age, unit) - h / 2)
-    local color = color_of(n)
-    if n.weak then
+    local native, color = Gfx.native(), nil
+    if native then color = n.crit and CRIT_INK or DamageNumbersUI.ink(n) else color = color_of(n) end
+    if n.weak and native then
+        diamond(dl, left + r, top + SceneText.MIDDLE * px, r, SceneText.faded(color, alpha))
+    elseif n.weak then
         local edge = math.max(1, round(px / RISE_FONT))
         diamond(dl, left + r, top + h / 2, r + edge, SceneText.faded(SceneText.COLORS.outline, alpha))
         diamond(dl, left + r, top + h / 2, r, SceneText.faded(color, alpha))
     end
-    SceneText.draw(dl, left + round(lead), top, text, color, px, alpha)
+    SceneText.draw(dl, left + round(lead), top, text, color, px, alpha, "number")
     pop(started)
 end
 
@@ -201,6 +246,17 @@ local function border(dl, x0, y0, x1, y1, b, color)
     rect(dl, x1 - b, y0 + b, x1, y1 - b, color)
 end
 
+-- A plate as the game draws it, `text` at (tx, ty) in the box: the soft dark backing, the thin line of the attacker's
+-- colour at its bottom, the number.
+local function native_plate(dl, n, x0, y0, x1, y1, text, tx, ty, lead, r, f, px, alpha)
+    dl:back(x0, y0, x1, y1, alpha)
+    local line = math.max(1, round((n.crit and CRIT_LINE or PLATE_LINE) * f))
+    rect(dl, x0, y1 - line, x1, y1, SceneText.faded(DamageNumbersUI.ink(n), alpha))
+    local ink = n.crit and CRIT_INK or SceneText.HUD.text
+    if n.weak then diamond(dl, tx + r, ty + SceneText.MIDDLE * px, r, SceneText.faded(ink, alpha)) end
+    SceneText.draw(dl, tx + round(lead), ty, text, ink, px, alpha, "number")
+end
+
 local function draw_plate(dl, n, x, y, t, unit, started)
     local age = math.max(0, t - n.t)
     local alpha = DamageNumbersUI.alpha(age, PLATE_LIFE)
@@ -210,8 +266,7 @@ local function draw_plate(dl, n, x, y, t, unit, started)
     local text = text_of(n, false)
     push(px, started)
     local w, h = SceneText.size(text, px)
-    local r = n.weak and DIAMOND_R * px or 0
-    local lead = n.weak and 2 * r + DIAMOND_GAP * px or 0
+    local r, lead = diamond_room(n, px)
     local pw, ph = round(lead + w + 2 * PLATE_PAD_X * f), round(h + 2 * PLATE_PAD_Y * f)
     local x0, y0 = round(x - pw / 2), round(y - ph / 2)
     local i = taken.n + 1
@@ -223,6 +278,12 @@ local function draw_plate(dl, n, x, y, t, unit, started)
     local x1, y1 = x0 + pw, y0 + ph
     box[1], box[2], box[3], box[4] = x0, y0, x1, y1
     taken.n = i
+    local tx, ty = x0 + round((pw - lead - w) / 2), y0 + round((ph - h) / 2)
+    if Gfx.native() then
+        native_plate(dl, n, x0, y0, x1, y1, text, tx, ty, lead, r, f, px, alpha)
+        pop(started)
+        return
+    end
     local color = color_of(n)
     rect(dl, x0, y0, x1, y1, SceneText.faded(color, PLATE_ALPHA * alpha))
     if n.crit then
@@ -230,7 +291,6 @@ local function draw_plate(dl, n, x, y, t, unit, started)
     else
         border(dl, x0, y0, x1, y1, BORDER, SceneText.faded(C.shadow, 0.9 * alpha))
     end
-    local tx, ty = x0 + round((pw - lead - w) / 2), y0 + round((ph - h) / 2)
     local ink = SceneText.faded(C.text, alpha)
     if n.weak then diamond(dl, tx + r, y0 + ph / 2, r, ink) end
     tx = tx + round(lead)
@@ -263,6 +323,7 @@ local function draw_all(list, settings, t, started)
     list:prune(t, DamageNumbersUI.life(v.damage_numbers_style))
     local items = list.items
     if #items == 0 then return nil end
+    if epoch ~= Gfx.epoch() then missing, epoch = {}, Gfx.epoch() end
     local fn = projector()
     if fn == nil then return nil end
     local dw, dh = Kit.display_size(missing)
@@ -289,8 +350,9 @@ function DamageNumbersUI.draw(list, settings, t)
     local started = { fonts = 0 }
     local ok, err = pcall(draw_all, list, settings, t, started)
     for _ = 1, started.fonts do pcall(imgui.pop_font_size) end
-    if ok then return err end
-    return tostring(err)
+    if not ok then return tostring(err), nil end
+    -- the errors draw_all returns are the projections'
+    return err, err and "projection" or nil
 end
 
 return DamageNumbersUI

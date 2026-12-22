@@ -1,13 +1,18 @@
 -- The enemy plate's frame, a part of the entry file (DD2DamageMeter.lua, whose header tells what the plate shows and
 -- when): the kinds near the player, the plate's model built for them (plate_model.lua) and drawn (ui/enemy_plate.lua),
 -- the player's hits fed to that model, the kinds in sight met by the debug collector, and with `debug` on the plate's
--- cost. The functions work on the entry file's state S and settings, and what they keep is kept in S (S.plate,
--- S.plate_view, S.plate_cost), as when they were in that file.
+-- cost. With the setting `enemy_info` at "signs" the same model is built for the boss of the boss bar alone and not
+-- drawn: its row says what the signs under the bar show (main/bars_frame.lua). The functions work on the entry
+-- file's state S and settings, and what they keep is kept in S (S.plate, S.plate_view, S.plate_cost), as when they were
+-- in that file.
 --
 --   PlateFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
 --     log_line, collecting, collector_meet (the entry file's: main/debug_log.lua's), player_character (the entry
 --     file's: the player's character now, or nil) }. Makes the model anew, starts what the plate shows and its cost
 --     afresh, and forgets the kinds in sight.
+--   PlateFrame.view() -> { plate, buildup, model, status, signs, crowd }   what the settings ask for of the enemies
+--     (view below); one table, filled anew by each call
+--   PlateFrame.boss_row() -> Row | nil   the boss's row of the model's last build (boss_row below)
 --   PlateFrame.in_sight() -> list | nil   the kinds in sight that this frame's plate build listed (in_sight below)
 --   PlateFrame.forget_plate(), PlateFrame.log_plate_cost(), PlateFrame.feed_plate(h),
 --   PlateFrame.measured_plate_frame(t, bars, boss), PlateFrame.meet_in_sight(t)   below
@@ -15,10 +20,10 @@ local actors = require("DD2DamageMeter/game/actors")
 local enemies = require("DD2DamageMeter/game/enemies")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 local Weapon = require("DD2DamageMeter/game/weapon")
-local Hook = require("DD2DamageMeter/game/hook")
 local Ledger = require("DD2DamageMeter/ledger")
 local PlateModel = require("DD2DamageMeter/plate_model")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
+local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local PlateFrame = {}
 
@@ -31,6 +36,24 @@ local PLATE_DATA_EVERY = 1       -- seconds between two of the plate's tries at 
 -- The entry file's, set by PlateFrame.init: its state, its settings, its debug.log line, its debug collector's
 -- switch and meet, and its read of the player's character.
 local S, settings, log_line, collecting, collector_meet, player_character
+
+-- What the settings ask for of the enemies in a fight. With `enemy_info` "full" plate and buildup, the enemy plate and
+-- the buildup bars, each by its own switch; with "signs" signs, the row under the boss bar, when one of its three is
+-- on: model, the weak and the resist ones (the plate's model is needed for them), and status; with "off" none.
+-- crowd: the model is built for every kind near the player, for the plate, or beside the signs for the debug collector,
+-- which meets the kinds in sight through it; else for the boss alone.
+local VIEW = {}
+local function view()
+    local v, V = settings.values, VIEW
+    local full = v.enemy_info == "full"
+    local signs = not full and v.enemy_info ~= "off"
+    V.plate, V.buildup = full and v.enemy_plate, full and v.buildup_bars
+    V.model = signs and (v.signs_weak ~= false or v.signs_resist ~= false)
+    V.status = signs and v.signs_status ~= false
+    V.signs = V.model or V.status
+    V.crowd = V.plate or V.model and collecting()
+    return V
+end
 
 -- What the enemy plate shows (plate_frame); forget_plate starts it afresh. near_at: the last time a fight was open or a
 -- hostile bar drawn; order: each kind's (CharaID's) place by when it was first seen since the plate appeared, seen: the
@@ -73,8 +96,8 @@ local in_sight = nil
 -- as killed. Also the boss's CharaID when it is listed. While no boss bar is read and the last one was read at most
 -- EnemyPlate.HOLD s ago (V.boss_at), its boss's Actor as of the last build that read it is listed first, with no
 -- character (its last table, nothing of a game object that may be gone), and is still the boss: the plate's content
--- holds with its place (ui/enemy_plate.lua) when the bar blinks off.
-local function plate_kinds(t, bars, boss)
+-- holds with its place (ui/enemy_plate.lua) when the bar blinks off. Without `crowd` the boss alone is listed.
+local function plate_kinds(t, bars, boss, crowd)
     local V, fight = S.plate_view, S.fight
     local list, by_id, counted = {}, {}, {}
     local function add(actor, character)
@@ -109,6 +132,7 @@ local function plate_kinds(t, bars, boss)
     else
         V.boss = nil
     end
+    if not crowd then return list, boss_id end
     for _, bar in ipairs(bars or {}) do add(actors.of(bar.character), bar.character) end
     if fight then
         -- by key: the order the fight's enemies are first seen in must not hang on pairs()
@@ -127,9 +151,12 @@ end
 -- (at most once a second a kind, game/enemy_table.lua), else the kind's last one, and the statuses that work on it
 -- (game/enemies.lua: tried from a character in sight at most every PLATE_DATA_EVERY s a kind, else the kind's record,
 -- which spends no try); the player's weapon; the boss. nil when no kind is listed. While the debug collector collects,
--- the kinds in sight are noted for it (in_sight).
+-- the kinds in sight are noted for it (in_sight). The signs need the boss's table alone: for them neither the statuses
+-- (but for the collector) nor the weapon are read.
 local function plate_build(t, bars, boss)
-    local list, boss_id = plate_kinds(t, bars, boss)
+    local asked = view()
+    local crowd = asked.crowd
+    local list, boss_id = plate_kinds(t, bars, boss, crowd)
     if #list == 0 then return nil end
     local kinds, data_at, sight = {}, S.plate_view.data_at, collecting() and {} or nil
     for i, k in ipairs(list) do
@@ -139,24 +166,25 @@ local function plate_build(t, bars, boss)
         if character ~= nil then
             if data_at[id] == nil or t - data_at[id] >= PLATE_DATA_EVERY then data_at[id] = t else character = nil end
         end
-        local data = enemies.data(character, k.actor)
+        local data = crowd and enemies.data(character, k.actor)
         if sight and k.character ~= nil then sight[#sight + 1] = { character = k.character, actor = k.actor } end
         kinds[i] = { chara_id = id, name = k.name, count = k.count, table = tbl, enabled = data and data.enabled }
     end
     in_sight = sight
-    return S.plate:build(t, kinds, Weapon.read(player_character(), t), boss_id)
+    return S.plate:build(t, kinds, asked.plate and Weapon.read(player_character(), t) or nil, boss_id)
 end
 
 -- The enemy plate this frame (`bars`, `boss`: the game's bars as read for this frame, nil when not read). Shown while
 -- a fight is open or a hostile bar is drawn (over a head or the boss's), and PLATE_LINGER s after neither; then its
 -- kinds' order is forgotten. While one holds it is built at most every PLATE_EVERY s (at once when it appears); a
 -- build that lists no kind keeps the last plate for PLATE_LINGER s after the last one that did, then none. Drawn
--- every frame it is shown. Each frame with a boss bar is noted for the boss's hold (plate_kinds). Gives whether it was
--- shown and whether it was built.
+-- every frame it is shown. Each frame with a boss bar is noted for the boss's hold (plate_kinds). For the signs it is
+-- built the same way and not drawn, but for the boss alone only while his bar is there. Gives whether it was shown (for
+-- the signs: kept) and whether it was built.
 local function plate_frame(t, bars, boss)
-    local V = S.plate_view
+    local V, asked = S.plate_view, view()
     if boss ~= nil then V.boss_at = t end
-    local near = S.fight ~= nil or (bars ~= nil and #bars > 0) or boss ~= nil
+    local near = boss ~= nil or asked.crowd and (S.fight ~= nil or (bars ~= nil and #bars > 0))
     if near then V.near_at = t end
     if V.near_at == nil then return false, false end
     if t - V.near_at >= PLATE_LINGER then
@@ -173,11 +201,20 @@ local function plate_frame(t, bars, boss)
             V.plate = nil
         end
     end
-    if V.plate ~= nil then
+    if V.plate ~= nil and asked.plate then
         local err = EnemyPlate.draw(V.plate, settings, boss, t)
-        if err then Hook.fail("enemy plate", err) end
+        if err then draw_failed("enemy plate", err) end
     end
     return true, built
+end
+
+-- The row (PlateModel's Row) of the boss bar's boss in the model's last build, for the signs; nil without one, or when
+-- that build's boss is another enemy than the last one read from the bar (a build that lists no kind keeps the plate).
+local function boss_row()
+    local V = S.plate_view
+    local row = V.plate and V.plate.boss
+    if row == nil or V.boss == nil or V.boss.chara_id ~= row.chara_id then return nil end
+    return row
 end
 
 -- The kinds in sight that this frame's plate build listed, met by the debug collector after the plate's frame, so that
@@ -218,6 +255,7 @@ function PlateFrame.in_sight()
     return in_sight
 end
 
+PlateFrame.view, PlateFrame.boss_row = view, boss_row
 PlateFrame.forget_plate, PlateFrame.log_plate_cost, PlateFrame.feed_plate = forget_plate, log_plate_cost, feed_plate
 PlateFrame.measured_plate_frame, PlateFrame.meet_in_sight = measured_plate_frame, meet_in_sight
 

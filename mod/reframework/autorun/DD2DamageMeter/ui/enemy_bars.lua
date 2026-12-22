@@ -6,6 +6,7 @@
 -- middle on the bar's, at BOSS_FONT_SIZE px × the meter's scale × `enemy_hp_size`. On imgui's background draw list
 -- (under every window), in one fixed look, the one of the pawns' names over their heads, whatever the meter's look
 -- settings (ui/scene_text.lua), in their beige. No game access and no texts of its own: the numbers come from i18n.
+-- When the game draws the mod (ui/gfx.lua): in the game's own font, each text once, in the warm white of its HUD.
 --
 --   EnemyBars.text(format, hp, full) -> text | nil   the numbers of one bar: "current" «12 340», "current_max"
 --     «12 340 / 18 000», "percent" «69%», "current_percent" «12 340 · 69%», "all" «12 340 / 18 000 · 69%»;
@@ -29,10 +30,12 @@
 --     EnemyBars.BOSS_RIGHT, EnemyBars.BOSS_MIDDLE   the constants below (the gap and the size also the player's
 --     numbers', ui/player_numbers.lua)
 --   EnemyBars.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list), in
---     order, not tried again until EnemyBars.reset(), which also forgets the measured widths
+--     order, not tried again until Gfx.epoch() grows or EnemyBars.reset(), which also forgets the measured widths
 local i18n = require("DD2DamageMeter/i18n")
 local Kit = require("DD2DamageMeter/ui/kit")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local imgui = Gfx.imgui
 
 local EnemyBars = {}
 
@@ -56,6 +59,7 @@ local BOSS_LEFT = -396
 local BOSS_RIGHT = 380
 local BOSS_MIDDLE = 109.5
 local BOSS_GAP = 10        -- px × the meter's scale between the bar's right end and the text
+local NATIVE_BOSS_GAP = 13 -- the same when the game draws: past the light at the end of a full bar
 local BOSS_FONT_SIZE = 18  -- px × the meter's scale × enemy_hp_size: a little bigger than over heads
 -- The pawns' names' beige, measured on a screenshot of them.
 local TEXT_RGB = 0xEADBB2
@@ -75,10 +79,10 @@ local C = EnemyBars.COLORS
 
 local SEPARATOR = " · "
 
-local missing
+local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
 
 function EnemyBars.reset()
-    missing = {}
+    missing, epoch = {}, Gfx.epoch()
     SceneText.reset()
 end
 EnemyBars.reset()
@@ -142,6 +146,7 @@ end
 
 -- The display's size and the background list, nil when either is missing.
 local function surface()
+    if epoch ~= Gfx.epoch() then missing, epoch = {}, Gfx.epoch() end
     local dw, dh = Kit.display_size(missing)
     if not dw then return nil end
     local ok, bg = Kit.try(missing, "get_background_draw_list")
@@ -165,7 +170,8 @@ local function draw_all(started, bars, settings)
     end
     if #list == 0 then return end
     local scale = v.scale
-    local px = FONT_SIZE * scale * v.enemy_hp_size
+    local px = SceneText.hud_px(FONT_SIZE * scale * v.enemy_hp_size)
+    local color = Gfx.native() and SceneText.HUD.value or C.text
     local bg, dw, dh = surface()
     if not bg then return end
     push_font(px, started)
@@ -173,7 +179,7 @@ local function draw_all(started, bars, settings)
         local text, bar = item[1], item[2]
         local w, h = SceneText.size(text, px)
         local right, top = EnemyBars.anchor(bar.x, bar.y, dw, dh)
-        SceneText.draw(bg, round(right - w), round(top - TEXT_GAP * scale - h), text, C.text, px)
+        SceneText.draw(bg, round(right - w), round(top - TEXT_GAP * scale - h), text, color, px)
     end
 end
 
@@ -183,13 +189,15 @@ local function draw_boss(started, bar, settings)
     local text = EnemyBars.text(v.boss_hp_numbers, bar.hp, bar.full)
     if text == nil then return end
     local scale = v.scale
-    local px = BOSS_FONT_SIZE * scale * v.enemy_hp_size
+    local px = SceneText.hud_px(BOSS_FONT_SIZE * scale * v.enemy_hp_size)
+    local color, gap = C.text, BOSS_GAP
+    if Gfx.native() then color, gap = SceneText.HUD.text, NATIVE_BOSS_GAP end
     local bg, dw, dh = surface()
     if not bg then return end
     push_font(px, started)
     local _, h = SceneText.size(text, px)
     local right, middle = EnemyBars.boss_anchor(bar, dw, dh)
-    SceneText.draw(bg, round(right + BOSS_GAP * scale), round(middle - h / 2), text, C.text, px)
+    SceneText.draw(bg, round(right + gap * scale), round(middle - h / 2), text, color, px)
 end
 
 -- fn(started, ...) under one pcall; the font sizes it pushed are popped again.

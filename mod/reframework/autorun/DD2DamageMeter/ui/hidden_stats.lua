@@ -9,6 +9,9 @@
 -- measured there, at FONT_SIZE px × the meter's scale × the setting `hidden_stats_size` (1 while the setting is
 -- missing or not a number), the font pushed as ui/enemy_bars.lua does, on imgui's background draw list (under every
 -- window). No game access; the legend's text from i18n (hs_legend), the lines' as the Panel has them.
+-- When the game draws the mod (ui/gfx.lua): the game's soft dark backing with a thin bronze line at its top and at its
+-- bottom instead of a border, the texts as the game's own menus have them, each once: the plain and ≈ lines in their
+-- bright white, the others in their faint beige; a little roomier (NATIVE).
 --
 --   HiddenStatsUI.draw(panel, anchor, settings) -> err
 --     panel: HiddenStatsModel.panel's Panel, { lines = { { text, mark = "plain" | "approx" | "guess" | "none" } },
@@ -34,12 +37,14 @@
 --   HiddenStatsUI.FONT_SIZE, HiddenStatsUI.GAP   the constants below
 --   HiddenStatsUI.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list,
 --     add_rect: the border is four strips with square corners without it), in order, not tried again until
---     HiddenStatsUI.reset(), which also forgets the measured widths
+--     Gfx.epoch() grows or HiddenStatsUI.reset(), which also forgets the measured widths
 local i18n = require("DD2DamageMeter/i18n")
 local Kit = require("DD2DamageMeter/ui/kit")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local imgui = Gfx.imgui
 
 local HiddenStatsUI = {}
 
@@ -51,15 +56,20 @@ local LINE_GAP = EnemyPlate.LINE_GAP       -- px × the font's factor between tw
 local ROUNDING = EnemyPlate.ROUNDING       -- px × the meter's scale: the panel's corners
 local BORDER = 1                           -- px: the border's width
 HiddenStatsUI.FONT_SIZE, HiddenStatsUI.GAP = FONT_SIZE, GAP
+-- The paddings and the line gap by what draws the panel.
+local IMGUI = { pad_x = PAD_X, pad_y = PAD_Y, line_gap = LINE_GAP }
+local NATIVE = { pad_x = 13, pad_y = 11, line_gap = 8 }
 
 local C = EnemyPlate.COLORS
 -- A line's colour by its mark; any other mark grey.
 local MARK_COLOR = { plain = C.name, approx = C.name, guess = C.immune, none = C.immune }
+-- The two when the game draws: its menus' bright white and faint beige.
+local MENU_COLOR = { [C.name] = 0xFFF3FBFF, [C.immune] = 0x99B6D6EC }
 
-local missing
+local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
 
 function HiddenStatsUI.reset()
-    missing = {}
+    missing, epoch = {}, Gfx.epoch()
     SceneText.reset()
 end
 HiddenStatsUI.reset()
@@ -159,6 +169,7 @@ end
 
 -- The display's size and the background list, nil when either is missing.
 local function surface()
+    if epoch ~= Gfx.epoch() then missing, epoch = {}, Gfx.epoch() end
     local dw, dh = Kit.display_size(missing)
     if not dw then return nil end
     local ok, bg = Kit.try(missing, "get_background_draw_list")
@@ -179,7 +190,7 @@ local function outline(dl, x0, y0, x1, y1, color, rounding)
 end
 
 -- The border: an outline with the panel's rounding; four strips with square corners when add_rect is missing (it
--- is not tried again until reset).
+-- is not tried again until Gfx.epoch() grows or a reset).
 local function border(dl, x0, y0, x1, y1, rounding)
     if not missing.add_rect then
         if pcall(outline, dl, x0, y0, x1, y1, C.border, rounding) then return end
@@ -214,7 +225,9 @@ local function draw_panel(started, panel, anchor, settings)
     if not bg then return end
     imgui.push_font_size(px)
     started.fonts = started.fonts + 1
-    local pad_x, pad_y = PAD_X * scale, PAD_Y * scale
+    local native = Gfx.native()
+    local look = native and NATIVE or IMGUI
+    local pad_x, pad_y = look.pad_x * scale, look.pad_y * scale
     local w = round(anchor.width * dh / GUI_H)
     local function measure(text) return (SceneText.size(text, px)) end
     -- the lines wrapped: { text, color, continued }, and the tallest one's height
@@ -226,16 +239,23 @@ local function draw_panel(started, panel, anchor, settings)
             line_h = math.max(line_h, th)
         end
     end
-    local gap = LINE_GAP * px / FONT_SIZE
+    local gap = look.line_gap * px / FONT_SIZE
     local h = round(#rows * line_h + (#rows - 1) * gap + 2 * pad_y)
     local x0, y0 = place(anchor, w, h, dw, dh, scale)
     local x1, y1 = x0 + w, y0 + h
-    local rounding = ROUNDING * scale
-    rect(bg, x0, y0, x1, y1, C.back, rounding)
-    border(bg, x0, y0, x1, y1, rounding)
+    if native then
+        bg:back(x0, y0, x1, y1)
+        bg:line(x0, x1, y0)
+        bg:line(x0, x1, y1 - 2)
+    else
+        local rounding = ROUNDING * scale
+        rect(bg, x0, y0, x1, y1, C.back, rounding)
+        border(bg, x0, y0, x1, y1, rounding)
+    end
     local left, y = x0 + pad_x, y0 + pad_y
     for _, row in ipairs(rows) do
-        SceneText.draw(bg, round(left + (row[3] and px or 0)), round(y), row[1], row[2], px)
+        local color = native and MENU_COLOR[row[2]] or row[2]
+        SceneText.draw(bg, round(left + (row[3] and px or 0)), round(y), row[1], color, px, nil, "menu")
         y = y + line_h + gap
     end
 end

@@ -16,6 +16,7 @@ local KEYS = {
     "enemy_plate", "enemy_plate_size",
     "hidden_stats", "hidden_stats_size",
     "meter_in_fight",
+    "renderer", "enemy_info", "signs_weak", "signs_resist", "signs_status",
 }
 
 -- In-memory store; `data` is what the "file" holds, `writes` every table handed to write.
@@ -588,6 +589,31 @@ test("the enemy plate: on, 100 % by default; the size a factor from 0.5 to 3, cl
     eq(s:set("enemy_plate_size", 2.5), true, "set"); near(s.values.enemy_plate_size, 2.5, 1e-12, "kept")
     eq(s:set("enemy_plate_size", 9), true, "clamped, not refused"); near(s.values.enemy_plate_size, 3, 1e-12, "to 3")
     eq(s.values.enemy_hp_size, 1.0, "the HP numbers keep their own size")
+end)
+
+test("who draws and what a fight says of an enemy: the new look by default, one of the list, else that", function()
+    local function load(t) return Settings.load(memory_store(t)).values end
+    for key, values in pairs({ renderer = { "native", "imgui" }, enemy_info = { "signs", "full", "off" } }) do
+        eq(Settings.DEFAULTS[key], values[1], key .. " by default"); eq(load(nil)[key], values[1], "without a file")
+        eq(Settings.LIMITS[key], nil, "a choice, no range")
+        local s = Settings.load(memory_store(nil))
+        for _, value in ipairs(values) do
+            eq(load({ [key] = value })[key], value, value .. " loads"); eq(s:set(key, value), true, value .. " is set")
+        end
+        for _, wrong in ipairs({ "", "Native", "none", 1, true }) do
+            eq(s:set(key, wrong), false, tostring(wrong) .. " refused")
+            eq(load({ [key] = wrong })[key], values[1], tostring(wrong) .. " falls back")
+        end
+        eq(s.values[key], values[#values], "the last good value stays")
+    end
+    -- a file from before: the new keys at their defaults, the plate's and the buildup's switches as they were
+    local old = load({ enemy_plate = false, buildup_bars = true, outline = false })
+    eq(old.enemy_info, "signs", "the clean view"); eq(old.enemy_plate, false, "the plate's switch is kept")
+    eq(old.buildup_bars, true, "the buildup's too"); eq(old.renderer, "native", "drawn by the game")
+    for _, key in ipairs({ "signs_weak", "signs_resist", "signs_status" }) do
+        eq(old[key], true, key .. " on"); eq(load({ [key] = false })[key], false, key .. " off kept")
+        eq(load({ [key] = "no" })[key], true, "a text falls back")
+    end
 end)
 
 test("the hidden-stats panel: on, 100 % by default; the size a factor from 0.5 to 3, clamped", function()

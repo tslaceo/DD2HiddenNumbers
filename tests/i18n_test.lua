@@ -68,6 +68,11 @@ local KEYS = {
     -- the hidden-stats panel's settings group
     "sgroup_hidden_stats", "setting_hidden_stats", "setting_hidden_stats_size", "setting_help_hidden_stats",
     "setting_help_hidden_stats_size",
+    -- who draws the mod, and what a fight says of an enemy: the clean view's signs or the full view
+    "setting_renderer", "renderer_native", "renderer_imgui", "setting_help_renderer", "setting_enemy_info",
+    "enemy_info_signs", "enemy_info_full", "enemy_info_off", "setting_help_enemy_info", "setting_signs_weak",
+    "setting_signs_resist", "setting_signs_status", "setting_help_signs_weak", "setting_help_signs_resist",
+    "setting_help_signs_status",
 }
 
 -- The hidden-stats panel's texts, key -> { ru, en }.
@@ -103,12 +108,13 @@ local SETTINGS_TEXTS = {
     sgroup_show = { "Что показывать", "What to show" },
     sgroup_damage_numbers = { "Цифры урона", "Damage numbers" },
     sgroup_hp_numbers = { "Цифры здоровья", "Health numbers" },
-    sgroup_enemy_plate = { "Плашка врагов", "Enemy plate" },
+    sgroup_enemy_plate = { "Враг в бою", "Enemy in a fight" },
     sgroup_hidden_stats = { "Скрытые числа", "Hidden stats" },
     sgroup_journal = { "Журнал", "Journal" },
     sgroup_keys = { "Клавиши", "Keys" },
     sgroup_other = { "Прочее", "Other" },
     -- the rows
+    setting_renderer = { "Отрисовка", "Drawn by" },
     setting_style = { "Стиль", "Style" },
     setting_scale = { "Размер", "Size" },
     setting_opacity = { "Фон", "Background" },
@@ -136,7 +142,11 @@ local SETTINGS_TEXTS = {
     setting_enemy_hp_numbers = { "Над врагами", "Over enemies" },
     setting_enemy_hp_size = { "Размер", "Size" },
     setting_player_numbers = { "Моё здоровье и выносливость", "My health and stamina" },
-    setting_enemy_plate = { "Показывать", "Show" },
+    setting_enemy_info = { "Показывать", "Show" },
+    setting_signs_weak = { "Слабости", "Weaknesses" },
+    setting_signs_resist = { "Стойкость", "Resistances" },
+    setting_signs_status = { "Статус", "Status" },
+    setting_enemy_plate = { "Плашка врагов", "Enemy plate" },
     setting_enemy_plate_size = { "Размер", "Size" },
     setting_hidden_stats = { "Показывать", "Show" },
     setting_hidden_stats_size = { "Размер", "Size" },
@@ -163,6 +173,11 @@ local SETTINGS_TEXTS = {
     -- the values
     style_frameless = { "Без панели", "No panel" },
     style_panel = { "Панель", "Panel" },
+    renderer_native = { "Игра", "The game" },
+    renderer_imgui = { "REFramework", "REFramework" },
+    enemy_info_signs = { "Знаки", "Signs" },
+    enemy_info_full = { "Подробно", "Details" },
+    enemy_info_off = { "Ничего", "Nothing" },
     lang_auto = { "Как в игре", "Same as game" },
     dnum_rise = { "Взлетают", "Rise" },
     dnum_plates = { "Плашки", "Plates" },
@@ -184,6 +199,8 @@ local SETTINGS_TEXTS = {
     hpnum_current_percent = { "12 340 · 69%", "12 340 · 69%" },
     hpnum_all = { "12 340 / 18 000 · 69%", "12 340 / 18 000 · 69%" },
     -- the help lines (the table's line without «этот», to fit two lines)
+    setting_help_renderer = { "Игра рисует мод своим шрифтом и рамками. REFramework — прежний вид, он же запасной.",
+        "The game: its own font and frames. REFramework: the look before 2.0, also used if the game's cannot start." },
     setting_help_style = { "Панель — тёмная подложка под метром. Без панели — только текст и полосы.",
         "Panel: a dark backing under the meter. No panel: only the text and the bars." },
     setting_help_scale = { "Размер всего метра: текста, полос и отступов.",
@@ -220,7 +237,17 @@ local SETTINGS_TEXTS = {
         "Numbers by your health and stamina bars: now / max, with the full max in brackets when it is cut." },
     setting_help_enemy_plate = { "В бою: к чему уязвимы враги рядом, что их не берёт и как по ним проходит твой урон.",
         "In a fight: what the enemies near you are weak to, what does not work on them and how your damage fares." },
-    setting_help_enemy_plate_size = { "Размер плашки врагов.", "The size of the enemy plate." },
+    setting_help_enemy_info = {
+        "Знаки — одна строка под полосой босса. Подробно — плашка врагов и накопление статусов.",
+        "Signs: one row under the boss's bar. Details: the enemy plate and the status buildup." },
+    setting_help_signs_weak = { "К чему босс уязвимее всего: не больше двух знаков.",
+        "What the boss is weakest to: at most two signs." },
+    setting_help_signs_resist = { "Что босса почти не берёт: не больше двух знаков.",
+        "What hardly works on the boss: at most two signs." },
+    setting_help_signs_status = { "Статус, который действует на босса или скоро сработает.",
+        "The status in effect on the boss, or the one closest to setting off." },
+    setting_help_enemy_plate_size = { "Размер знаков у босса и плашки врагов.",
+        "The size of the signs at the boss and of the enemy plate." },
     setting_help_hidden_stats = {
         "Сколько на деле даёт усилитель или кольцо под курсором: в гильдии, в предметах и при смене снаряжения.",
         "What the augment or ring under the cursor really gives, in numbers: at the guild, in your items and when "

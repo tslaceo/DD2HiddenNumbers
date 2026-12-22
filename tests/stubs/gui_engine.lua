@@ -1,0 +1,376 @@
+-- A fake of the part of the game's GUI (via.gui) that native/host.lua stands on, laid over tests/stubs/reframework.lua:
+--
+--   R.new(); local E = require("stubs/gui_engine").install(R)
+--
+-- It keeps the rules measured in the game: a parent refuses a child whose name equals a sibling's (the name is the
+-- pointer at 0x10 of the element, every new element has the same empty one); src:copyProperties(dst) writes into dst;
+-- a method of a type is found on its children too. And it raises where the game would misbehave: a whole number for a
+-- float argument (the binding hands over its bits) or a fraction for a whole one, a call on a destroyed object, and
+-- any write while E.writable is false (the game's GUI may be written only from LateUpdateBehavior).
+--
+--   E.writable           whether the GUI may be written now (E.late(fn, ...) runs fn with it true; set_DrawSelf is
+--                        always allowed: a script reset hides)
+--   E.scene              the current scene; nil: none
+--   E.objects            every GameObject made, in order: { go_name, drawn, dead, gui }
+--   E.live(name) -> { GameObject }    the ones not destroyed (of that name)
+--   E.kill(go)           the game destroys it, with its GUI and elements
+--   E.other(name, path)  a GameObject with a GUI that somebody else made
+--   E.writes             how many setters and other writes ran
+--   E.elements           every element made: { class, props = { Position = { x, y, z }, ... }, parent, children }
+--   E.ready[path] = n    that screen is ready only after n asks of get_Ready (default 0); false: never
+--   E.missing[path] = true    no such resource (now)
+--   E.raising[path] = true    loading that resource raises
+--   E.hollow[path] = true     findObjects finds nothing on that screen (now)
+--   E.no_font = true     a text measures nothing (now); as any size measured, that is kept until the element has
+--                        measured another text
+--   E.no_permanent = true     objects without add_ref_permanent, as an older REFramework gives them
+--   E.unsure = true      get_Valid raises
+--   E.widths[char] = em  the width of a glyph (default 0.6; "H" 0.7)
+--   E.screens[path] = { { class, name, parent = name } }   the elements a screen holds
+--   E.resources          { [path] = times loaded }
+--   E.refused, E.copies  children refused, copyProperties calls
+local M = {}
+
+local SINGLE, WHOLE, BOOL, STRING, SIZE, COLOR, VEC3, FLOAT4, OBJECT = "single", "whole", "bool", "string", "size",
+    "color", "vec3", "float4", "object"
+
+-- class -> its parent type and its properties with their argument types.
+local CLASSES = {
+    ["via.gui.PlayObject"] = { props = { Visible = BOOL, Priority = WHOLE } },
+    ["via.gui.TransformObject"] = { parent = "via.gui.PlayObject", props = { Position = VEC3, Rotation = VEC3 } },
+    ["via.gui.Control"] = { parent = "via.gui.TransformObject", props = { ColorScale = FLOAT4, Saturation = SINGLE } },
+    ["via.gui.Panel"] = { parent = "via.gui.Control", props = {} },
+    ["via.gui.View"] = { parent = "via.gui.Control", props = { ScreenSize = SIZE } },
+    ["via.gui.MaskableElement"] = { parent = "via.gui.PlayObject", props = { MaskType = WHOLE } },
+    ["via.gui.Rect"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3, Size = SIZE,
+        ControlPoint = WHOLE, BlendType = WHOLE, ColorType = WHOLE, Color = COLOR, ColorLeft = COLOR,
+        ColorRight = COLOR, ColorTop = COLOR, ColorBottom = COLOR } },
+    ["via.gui.Texture"] = { parent = "via.gui.Rect", props = { UVSequence = OBJECT, UVSequenceNo = WHOLE,
+        UVPatternNo = WHOLE } },
+    ["via.gui.Scale9Grid"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
+        Size = SIZE, ControlPoint = WHOLE, Color = COLOR } },
+    ["via.gui.Text"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
+        RegionSize = SIZE, ControlPoint = WHOLE, Message = STRING, FontSlot = WHOLE, FontSize = SIZE, Color = COLOR,
+        DisableMessageTag = BOOL, GlowEnable = BOOL, GlowBlurSize = SIZE, GlowStrength = SINGLE, GlowColor = COLOR,
+        ShadowEnable = BOOL, ShadowBlurSize = SIZE, ShadowStrength = SINGLE, ShadowRotation = SINGLE,
+        ShadowDistance = SINGLE, ShadowColor = COLOR } },
+}
+local CREATED = { ["via.gui.Panel"] = true, ["via.gui.Rect"] = true, ["via.gui.Texture"] = true,
+    ["via.gui.Scale9Grid"] = true, ["via.gui.Text"] = true }
+
+local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+
+-- What a setter keeps of its argument; raises on one the game would misread.
+local TAKE = {
+    [SINGLE] = function(v)
+        assert(math.type(v) == "float", "a whole number for a System.Single: " .. tostring(v))
+        return v
+    end,
+    [WHOLE] = function(v)
+        assert(math.type(v) == "integer" and v >= 0 and v <= 65535, "not a whole number 0..65535: " .. tostring(v))
+        return v
+    end,
+    [BOOL] = function(v)
+        assert(type(v) == "boolean", "not a boolean: " .. tostring(v))
+        return v
+    end,
+    [STRING] = function(v)
+        assert(type(v) == "string", "not a string: " .. tostring(v))
+        return v
+    end,
+    [SIZE] = function(v)
+        assert(v.of == "via.Size" and finite(v.w) and finite(v.h) and v.w >= 0 and v.h >= 0, "not a via.Size")
+        return { w = v.w, h = v.h }
+    end,
+    [COLOR] = function(v)
+        assert(v.of == "via.Color" and math.type(v.rgba) == "integer" and v.rgba >= 0 and v.rgba <= 0xFFFFFFFF,
+            "not a via.Color")
+        return v.rgba
+    end,
+    [VEC3] = function(v)
+        assert(finite(v.x) and finite(v.y) and finite(v.z), "not a vec3")
+        return { x = v.x, y = v.y, z = v.z }
+    end,
+    [FLOAT4] = function(v)
+        assert(v.of == "via.Float4" and finite(v.x) and finite(v.y) and finite(v.z) and finite(v.w), "not a via.Float4")
+        return { x = v.x, y = v.y, z = v.z, w = v.w }
+    end,
+    [OBJECT] = function(v)
+        assert(v ~= nil, "no object")
+        return v
+    end,
+}
+
+function M.install(R)
+    local E = { writable = false, objects = {}, writes = 0, elements = {}, ready = {}, missing = {}, widths = {},
+        resources = {}, strings = {}, refused = 0, copies = 0, raising = {}, hollow = {} }
+    E.screens = {
+        ["Gui/ui01/Common/Dummy.gui"] = {},
+        ["Gui/ui03/ui0301/ui030102.gui"] = { { "Texture", "tex_", parent = "PNL_Other" },
+            { "Texture", "tex_", parent = "PNL_Bg00" } },
+        ["Gui/ui02/ui0205/ui020501.gui"] = { { "Scale9Grid", "s9g_Glow" }, { "Scale9Grid", "s9g_Base" } },
+        ["Gui/ui02/ui0226/ui022601.gui"] = { { "Scale9Grid", "s9g_Line" } },
+    }
+    E.scene = R.object("via.Scene")
+
+    local function alive(o)
+        assert(not o.dead, "a call on a destroyed " .. tostring(o.class or o.go_name or "GUI"))
+        return o
+    end
+    local function write()
+        assert(E.writable, "the game's GUI written outside LateUpdateBehavior")
+        E.writes = E.writes + 1
+    end
+
+    -- Elements ----------------------------------------------------------------------------------------
+
+    local function name_of(o)
+        if o.plain_name then return o.plain_name end
+        if o.name_at == nil then return "" end
+        for _, s in ipairs(E.strings) do
+            local from = o.name_at - (s:get_address() + 0x14)
+            if from >= 0 and from % 2 == 0 and from // 2 < #s.text then return s.text:sub(from // 2 + 1) end
+        end
+        error("the name points outside the strings")
+    end
+    E.name_of = name_of
+    local function element(class, plain_name)
+        local o = R.object(class)
+        o.class, o.props, o.children, o.plain_name = class:match("[^.]+$"), {}, {}, plain_name
+        o.write_qword = function(self, at, v)
+            assert(at == 0x10, "only the name is written")
+            self.name_at = v
+        end
+        if not E.no_permanent then
+            o.add_ref_permanent = function(self)
+                self.permanent = true
+                return self
+            end
+        end
+        o.add_ref = function(self) return self end
+        E.elements[#E.elements + 1] = o
+        return o
+    end
+    for class, def in pairs(CLASSES) do
+        R.type(class, def.parent)
+        for prop, kind in pairs(def.props) do
+            R.method(class, "set_" .. prop .. "(" .. kind .. ")", function(o, v)
+                alive(o)
+                write()
+                o.props[prop] = TAKE[kind](v)
+            end)
+        end
+    end
+    R.method("via.gui.PlayObject", "get_Name()", function(o) return name_of(alive(o)) end)
+    R.method("via.gui.PlayObject", "get_Parent()", function(o) return alive(o).parent end)
+    R.method("via.gui.PlayObject", "copyProperties(via.gui.PlayObject)", function(src, dst)
+        write()
+        assert(dst.plain_name == nil, "the game's own element written")
+        E.copies = E.copies + 1
+        for k, v in pairs(src.props) do dst.props[k] = v end
+        dst.copied_from = src.copied_from or src
+    end)
+    R.method("via.gui.TransformObject", "addChildByScript(via.gui.PlayObject)", function(parent, child)
+        alive(parent)
+        write()
+        local name = name_of(child)
+        for _, c in ipairs(parent.children) do
+            if name_of(c) == name then
+                E.refused = E.refused + 1
+                return false
+            end
+        end
+        parent.children[#parent.children + 1] = child
+        child.parent = parent
+        return true
+    end)
+    R.method("via.gui.Text", "get_DisplaySize()", function(o)
+        local text, px = o.props.Message or "", o.props.FontSize.w
+        if o.measured ~= text or o.measured_px ~= px then
+            local em = 0
+            for ch in text:gmatch(utf8.charpattern) do
+                em = em + (E.widths[ch] or (ch == "H" and 0.7 or 0.6))
+            end
+            o.measured, o.measured_px = text, px
+            o.size = E.no_font and { w = 0, h = 0 } or { w = em * px, h = 1.5 * px }
+        end
+        return { w = o.size.w, h = o.size.h }
+    end)
+
+    -- GameObjects and their GUI -----------------------------------------------------------------------
+
+    local function gui_of(go)
+        local gui = R.object("via.gui.GUI")
+        gui.go, gui.asks = go, 0
+        gui.add_ref = function(self) return self end
+        go.gui = gui
+        return gui
+    end
+    R.method("via.GameObject", "create(System.String)", function(name)
+        write()
+        assert(E.scene ~= nil, "made without a scene")
+        local go = R.object("via.GameObject")
+        go.go_name, go.drawn = name, true
+        go.add_ref = function(self) return self end
+        E.objects[#E.objects + 1] = go
+        return go
+    end, { static = true })
+    R.method("via.GameObject", "create(System.String, via.Folder)", function() error("not this one") end,
+        { static = true })
+    function E.kill(go)
+        go.dead = true
+        local gui = go.gui
+        if gui == nil then return end
+        gui.dead = true
+        local function kill(o)
+            o.dead = true
+            for _, c in ipairs(o.children) do kill(c) end
+        end
+        if gui.view then kill(gui.view) end
+        for _, o in ipairs(gui.held or {}) do o.dead = true end
+    end
+    R.method("via.GameObject", "destroy(via.GameObject)", function(go)
+        write()
+        E.kill(alive(go))
+    end, { static = true })
+    R.method("via.GameObject", "createComponent(System.Type)", function(go, t)
+        write()
+        assert(t.runtime_type == "via.gui.GUI")
+        return gui_of(alive(go))
+    end)
+    R.method("via.GameObject", "get_Valid()", function(go)
+        if E.unsure then error("get_Valid raised") end
+        return not go.dead
+    end)
+    R.method("via.GameObject", "get_Name()", function(go) return alive(go).go_name end)
+    R.method("via.GameObject", "get_DrawSelf()", function(go) return alive(go).drawn end)
+    R.method("via.GameObject", "set_DrawSelf(System.Boolean)", function(go, v)
+        assert(type(v) == "boolean")
+        alive(go).drawn = v
+    end)
+    R.type("via.gui.GUI", "via.Component")
+    R.method("via.Component", "get_Valid()", function(c) return not c.dead end)
+    R.method("via.Component", "get_GameObject()", function(c) return alive(c).go end)
+    R.method("via.gui.GUI", "set_Asset(via.gui.GUIResourceHolder)", function(gui, holder)
+        write()
+        gui.path = holder.path
+    end)
+    for _, prop in ipairs({ "RenderOutputID", "Segment" }) do
+        R.method("via.gui.GUI", "set_" .. prop .. "(System.UInt32)", function(gui, v)
+            write()
+            gui[prop] = TAKE[WHOLE](v)
+        end)
+    end
+    R.method("via.gui.GUI", "get_Ready()", function(gui)
+        alive(gui)
+        gui.asks = gui.asks + 1
+        local after = E.ready[gui.path]
+        gui.is_ready = after ~= false and gui.asks > (after or 0)
+        return gui.is_ready
+    end)
+    R.method("via.gui.GUI", "get_View()", function(gui)
+        alive(gui)
+        if not gui.is_ready then return nil end
+        if gui.view == nil then
+            gui.view, gui.held = element("via.gui.View", "Root"), {}
+            for _, e in ipairs(E.screens[gui.path]) do
+                local o = element("via.gui." .. e[1], e[2])
+                o.parent = element("via.gui.Panel", e.parent or "PNL_Main")
+                gui.held[#gui.held + 1] = o
+            end
+        end
+        return gui.view
+    end)
+    R.method("via.gui.GUI", "findObjects(System.Type)", function(gui, t)
+        alive(gui)
+        local out = {}
+        for _, o in ipairs(not E.hollow[gui.path] and gui.held or {}) do
+            if "via.gui." .. o.class == t.runtime_type then out[#out + 1] = o end
+        end
+        return R.array(out)
+    end)
+
+    -- The scene ---------------------------------------------------------------------------------------
+
+    R.native("via.SceneManager", {})
+    R.method("via.SceneManager", "get_CurrentScene()", function() return E.scene end, { static = true })
+    R.method("via.Scene", "findComponents(System.Type)", function(_, t)
+        assert(t.runtime_type == "via.gui.GUI")
+        local out = {}
+        for _, go in ipairs(E.objects) do
+            -- one the game is destroying is still listed
+            if go.gui and (not go.dead or go.dying) then out[#out + 1] = go.gui end
+        end
+        return R.array(out)
+    end)
+
+    -- What the binding gives a script -----------------------------------------------------------------
+
+    for _, t in ipairs({ "via.Size", "via.Color", "via.Float4" }) do R.type(t).vt = true end
+    ValueType = {
+        new = function(td)
+            local v = { of = td:get_full_name() }
+            v.set_field = function(self, name, value) self[name] = value end
+            return v
+        end,
+    }
+    sdk.create_resource = function(kind, path)
+        E.resources[path] = (E.resources[path] or 0) + 1
+        if E.raising[path] then error("loading raised") end
+        if E.missing[path] then return nil end
+        assert(kind == "via.gui.GUIResource" or kind == "via.uvsequence.UVSequenceResource", kind)
+        return {
+            add_ref = function(self) return self end,
+            create_holder = function(_, holder)
+                assert(holder == kind .. "Holder", holder)
+                return { path = path, add_ref = function(self) return self end }
+            end,
+        }
+    end
+    sdk.create_instance = function(name)
+        assert(CREATED[name], "no instance of " .. tostring(name))
+        return element(name)
+    end
+    sdk.create_managed_string = function(text)
+        local s = R.object("System.String")
+        s.addr = 0x10000000 + #E.strings * 0x100000
+        s.text = text
+        if not E.no_permanent then
+            s.add_ref_permanent = function(self)
+                self.permanent = true
+                return self
+            end
+        end
+        s.add_ref = function(self) return self end
+        E.strings[#E.strings + 1] = s
+        return s
+    end
+
+    function E.live(name)
+        local out = {}
+        for _, go in ipairs(E.objects) do
+            if not go.dead and (name == nil or go.go_name == name) then out[#out + 1] = go end
+        end
+        return out
+    end
+
+    function E.late(fn, ...)
+        E.writable = true
+        local r = table.pack(pcall(fn, ...))
+        E.writable = false
+        if not r[1] then error(r[2], 0) end
+        return table.unpack(r, 2, r.n)
+    end
+
+    function E.other(name, path)
+        return E.late(function()
+            local go = sdk.find_type_definition("via.GameObject"):get_method("create(System.String)"):call(nil, name)
+            gui_of(go).path = path or "Gui/ui01/Common/Dummy.gui"
+            return go
+        end)
+    end
+
+    return E
+end
+
+return M

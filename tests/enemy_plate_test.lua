@@ -1197,5 +1197,116 @@ test("without add_rect the border is four filled strips, the call named and not 
     eq(#ui.calls_of("add_rect"), 1, "until reset")
 end)
 
+-- When the game draws the mod ---------------------------------------------------------------------------
+
+-- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
+local function natively(over, fn)
+    local s = fresh(over)
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(fn, rec, s)
+    rec.remove()
+    if not ok then error(err, 0) end
+end
+
+local function right_of(c) return c.x + utf8.len(c.text) * c.px / 2 end
+
+test("native: the same table over the game's soft backing, each text once, a bronze line under the header", function()
+    natively(nil, function(rec, s)
+        local plate = giant_plate()
+        draw(plate, s, nil, 0)
+        local back = rec.calls[1]
+        eq(back.fn, "back", "the backing first"); eq(#rec.calls_of("back"), 1, "one")
+        eq(#rec.calls_of("add_rect"), 0, "no border")
+        for _, c in ipairs(rec.calls) do eq(c.layer, "back", "on the background list") end
+        -- every text of the table and of the lines below it, once, in their order
+        local want = {}
+        for _, r in ipairs(EnemyPlate.rows(plate)) do
+            if r.label then want[#want + 1] = r.label[1] end
+            for _, c in ipairs(r.cells or {}) do want[#want + 1] = c[1] end
+        end
+        for _, l in ipairs(EnemyPlate.lines(plate)) do want[#want + 1] = text_of(l) end
+        eq(table.concat(rec.texts(), "|"), table.concat(want, "|"), "the texts")
+        for _, c in ipairs(rec.calls_of("text")) do
+            eq(c.style, "hud", "style")
+            eq(c.x >= back.x0 and right_of(c) <= back.x1 and c.y >= back.y0 and c.y + c.px <= back.y1, true,
+                "inside the backing: " .. c.text)
+        end
+        -- the header: smaller, in the labels' faint beige, over its columns' right edges; the line under it
+        local head, name, cell = rec.find_text("Реж"), rec.find_text("Норганский великан"), rec.find_text("0,8")
+        near(name.px, 14 / 1.2, 1e-9, "the game's font 14 px high"); near(head.px, name.px * 0.84, 1e-9, "smaller")
+        eq(head.color, 0x99B6D6EC, "the header's colour"); eq(name.color, 0xFFF0FBFF, "a name warm white")
+        eq(cell.color, 0xFF8C96F0, "resisted: red"); eq(rec.find_text("1,2").color, 0xFF8ADB9F, "weak: green")
+        near(right_of(head), right_of(cell), 1e-6, "right-aligned with its column")
+        eq(rec.find_text("слабое место").color, 0xB3F0FBFF, "a part's label dimmer")
+        local line = rec.calls_of("line")
+        eq(#line, 1, "one bronze line")
+        eq(line[1].y > head.y + head.px and line[1].y < name.y, true, "between the header and the first row")
+        eq(line[1].x0 >= back.x0 and line[1].x1 <= back.x1, true, "inside the backing")
+        -- the best of a row: a line under it in its colour, as wide as it
+        local under = rec.calls_of("add_rect_filled")
+        eq(#under, 6, "the six best ones")
+        local best = rec.find_text("1,0")
+        near(under[1].x0, best.x, 1e-6, "under the giant's fire"); near(under[1].x1, right_of(best), 1e-6, "as wide")
+        eq(under[1].color, best.color, "in its colour"); eq(under[1].y0 >= best.y + best.px, true, "under it")
+        eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
+    end)
+end)
+
+test("native: left of the boss bar with its own gap, on the screen; in a narrow room a smaller font", function()
+    natively(nil, function(rec, s)
+        draw(giant_plate(), s, FULL_HD, 0)
+        local back = rec.calls_of("back")[1]
+        eq(back.x1, 564 - 24, "24 px before the bar"); near(back.y0, 109.5 - 37, 0.5, "its top above the bar's middle")
+        eq(back.x0 >= 0, true, "on the screen")
+        s:set("enemy_plate_size", 3)
+        rec.clear()
+        draw(giant_plate(), s, FULL_HD, 1)
+        back = rec.calls_of("back")[1]
+        eq(back.x0 >= 8 - 1 and back.x1 <= 540, true, "laid out in its room")
+        for _, c in ipairs(rec.calls_of("text")) do
+            eq(c.x >= back.x0 and right_of(c) <= back.x1 + 1e-6, true, "inside: " .. c.text)
+        end
+        -- held for a second where the bar was
+        rec.clear()
+        draw(giant_plate(), s, nil, 1.5)
+        eq(rec.calls_of("back")[1].x1, back.x1, "held")
+    end)
+    -- the imgui look keeps its own measures
+    eq(EnemyPlate.room(FULL_HD, 1920, 1080, 1, 0), 564 - 12 - 8, "imgui's gap")
+end)
+
+test("native: a plate of nothing draws nothing; odd and huge ones raise nothing", function()
+    natively(nil, function(rec, s)
+        for _, plate in ipairs({ {}, { rows = {} }, { rows = { 5 } } }) do draw(plate, s, nil, 0) end
+        eq(#rec.calls, 0, "nothing")
+        eq(EnemyPlate.draw(nil, s, nil, 0), nil, "no plate")
+        draw({ rows = { row(1, "Гоблин", 3) }, more = 0 }, s, FULL_HD, 0)
+        eq(rec.find_text("нет данных") ~= nil, true, "no table read")
+        eq(#rec.calls_of("line"), 0, "no header, no line")
+        local body = { Slash = 1e12, Blow = 0, Fire = -1 }
+        draw({ rows = { row(1, "", 1e9, { body = body }) }, more = 1e9 }, s, { x = 1, y = 1, width = 1 }, 0)
+        eq(rec.find_text("?") ~= nil, true, "a value not read")
+        draw({ rows = {}, you = { types = { { jt = "Slash" } } } }, s, "x", 0)
+    end)
+end)
+
+test("a call found missing under one renderer is tried again under the other", function()
+    local s = fresh()
+    local add_rect = ui.draw_list.add_rect
+    ui.draw_list.add_rect = nil
+    draw(giant_plate(), s, nil, 0)
+    ui.draw_list.add_rect = add_rect
+    eq(table.concat(EnemyPlate.missing(), ","), "add_rect", "imgui's list has no outline")
+    local rec = require("stubs/native").install()
+    local ok, err = pcall(function()
+        draw(giant_plate(), s, nil, 0)
+        eq(#EnemyPlate.missing(), 0, "native: nothing missing")
+    end)
+    rec.remove()
+    if not ok then error(err, 0) end
+    draw(giant_plate(), s, nil, 0)
+    eq(#ui.calls_of("add_rect"), 1, "imgui again: tried anew")
+end)
+
 i18n.set("en")
 T.finish()

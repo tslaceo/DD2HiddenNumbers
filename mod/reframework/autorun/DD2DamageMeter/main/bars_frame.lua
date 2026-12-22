@@ -1,17 +1,20 @@
 -- The numbers drawn by the game's own bars (game/gauges.lua), a part of the entry file (DD2DamageMeter.lua, whose
--- header tells what each shows and when): one frame's read of the bars, the enemy HP numbers over the bars over
--- heads and by the boss bar (ui/enemy_bars.lua), the HP they read to the open fight and the live window's enemy line,
--- the status buildup bars under the boss bar (ui/buildup_bars.lua) and the player's own numbers by his HUD bars
--- (ui/player_numbers.lua). The functions work on the entry file's state S and settings, and what they keep is kept in S
--- (S.full_told, S.full_told_n), as when they were in that file.
+-- header tells what each shows and when): one frame's read of the bars, the enemy HP numbers over the bars over heads
+-- and by the boss bar (ui/enemy_bars.lua), the HP they read to the open fight and the live window's enemy line, the
+-- status buildup bars under the boss bar (ui/buildup_bars.lua) or, in their place, the row of signs
+-- (ui/boss_signs.lua), and the player's own numbers by his HUD bars (ui/player_numbers.lua). The functions work on
+-- the entry file's state S and settings, and what they keep is kept in S (S.full_told, S.full_told_n, S.signs), as
+-- when they were in that file.
 --
 --   BarsFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
 --     log_line (the entry file's debug.log line), player_character (the entry file's: the player's character now, or
 --     nil) }
 --   BarsFrame.read_gauge(where, read, t), BarsFrame.enemy_bars_frame(bars), BarsFrame.boss_bar_frame(bar),
---   BarsFrame.meter_hp(bars, boss), BarsFrame.buildup_frame(t, bar), BarsFrame.player_numbers_frame(bars)   below
+--   BarsFrame.meter_hp(bars, boss), BarsFrame.buildup_frame(t, bar), BarsFrame.signs_frame(t, bar, row),
+--   BarsFrame.forget_signs(), BarsFrame.player_numbers_frame(bars)   below
 local i18n = require("DD2DamageMeter/i18n")
 local View = require("DD2DamageMeter/view")
+local SignsModel = require("DD2DamageMeter/signs_model")
 local Hook = require("DD2DamageMeter/game/hook")
 local actors = require("DD2DamageMeter/game/actors")
 local Buildup = require("DD2DamageMeter/game/buildup")
@@ -19,7 +22,10 @@ local PlayerVitals = require("DD2DamageMeter/game/player_vitals")
 local fade = require("DD2DamageMeter/game/fade")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
+local BossSigns = require("DD2DamageMeter/ui/boss_signs")
+local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
+local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local BarsFrame = {}
 
@@ -50,7 +56,7 @@ local function enemy_bars_frame(bars)
         end
     end
     local err = EnemyBars.draw(list, settings)
-    if err then Hook.fail("enemy bars", err) end
+    if err then draw_failed("enemy bars", err) end
 end
 
 -- The boss bar the game draws now at the top of the screen (gauges.boss), with its target's HP; no numbers when that
@@ -60,7 +66,7 @@ local function boss_bar_frame(bar)
     if hp == nil then return end
     bar.hp, bar.full = hp, full
     local err = EnemyBars.draw_boss(bar, settings)
-    if err then Hook.fail("boss bar", err) end
+    if err then draw_failed("boss bar", err) end
 end
 
 -- With `debug` on, the first time the bar over an enemy of the open fight is left out for its full HP alone
@@ -111,7 +117,42 @@ end
 -- hit controller at most every Buildup.READ_EVERY s; a status in effect drains at the frame's t in between.
 local function buildup_frame(t, bar)
     local err = BuildupBars.draw(bar, Buildup.read(bar.character, t, bar.hc), settings, t)
-    if err then Hook.fail("buildup bars", err) end
+    if err then draw_failed("buildup bars", err) end
+end
+
+-- The row of signs starts afresh: nothing is held of the last boss bar.
+local function forget_signs()
+    S.signs = {}
+end
+
+-- The row of signs under the boss bar the game draws now (`bar`, nil when it draws none): what `row`, the boss's row
+-- of the plate's model (main/plate_frame.lua), says of its table, and its statuses, read as for the buildup bars but
+-- without the poise, which no sign tells; not read with `signs_status` off. Once the bar is gone the row stays in
+-- its place for EnemyPlate.HOLD s with the statuses last read (a bar that blinks off does not take it along), then
+-- nothing is drawn until the next bar. K: the bar's place (x, y, width) and when it was last there (at), its statuses
+-- (rows), and the signs built from them, built again only when what they come from changed, and each frame while a
+-- status in effect drains.
+local function signs_frame(t, bar, row)
+    local K, v = S.signs, settings.values
+    if bar ~= nil then
+        K.x, K.y, K.width, K.at = bar.x, bar.y, bar.width, t
+        K.rows = v.signs_status ~= false and Buildup.read(bar.character, t) or nil
+    elseif K.at == nil then
+        return
+    elseif t < K.at or t - K.at > EnemyPlate.HOLD then
+        forget_signs()
+        return
+    end
+    local signs = K.signs
+    if not K.built or K.row ~= row or K.built_rows ~= K.rows or K.weak ~= v.signs_weak or K.resist ~= v.signs_resist
+            or K.status ~= v.signs_status or signs ~= nil and signs.status ~= nil and signs.status.active then
+        signs = SignsModel.build(row, K.rows, t, settings)
+        K.built, K.signs, K.row, K.built_rows = true, signs, row, K.rows
+        K.weak, K.resist, K.status = v.signs_weak, v.signs_resist, v.signs_status
+    end
+    if signs == nil then return end
+    local err = BossSigns.draw(signs, K, settings)
+    if err then draw_failed("boss signs", err) end
 end
 
 -- The player's own HP and stamina by the HUD bars the game draws now (gauges.player), read from the player's
@@ -121,7 +162,7 @@ end
 local function player_numbers_frame(bars)
     if fade.up() then return end
     local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings)
-    if err then Hook.fail("player numbers", err) end
+    if err then draw_failed("player numbers", err) end
 end
 
 function BarsFrame.init(env)
@@ -129,11 +170,13 @@ function BarsFrame.init(env)
     -- With `debug` on, the enemies (keys) whose bar tell_full told, and how many (a new world forgets them: the entry
     -- file's reset_world).
     S.full_told, S.full_told_n = S.full_told or {}, S.full_told_n or 0
+    forget_signs()
 end
 
 BarsFrame.read_gauge, BarsFrame.enemy_bars_frame, BarsFrame.boss_bar_frame = read_gauge, enemy_bars_frame,
     boss_bar_frame
 BarsFrame.meter_hp, BarsFrame.buildup_frame, BarsFrame.player_numbers_frame = meter_hp, buildup_frame,
     player_numbers_frame
+BarsFrame.signs_frame, BarsFrame.forget_signs = signs_frame, forget_signs
 
 return BarsFrame
