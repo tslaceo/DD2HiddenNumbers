@@ -10,7 +10,6 @@ local Native = require("stubs/native")
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local SettingsView = require("DD2DamageMeter/settings_view")
-local View = require("DD2DamageMeter/view")
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local Gfx = require("DD2DamageMeter/ui/gfx")
@@ -99,20 +98,11 @@ end
 local function window_cases(lang)
     local list = {}
     local ctx = F.ctx(lang)
-    local build = {
-        summary = function() return View.summary(F.snap, ctx) end,
-        enemies = function() return Journal.enemies(F.snap, ctx, 1) end,
-    }
     for _, tab in ipairs(Journal.TABS) do
-        local body = (build[tab] or function() return JournalTabs[tab](F.snap, ctx, 1) end)()
-        local state = { tab = tab, header = Journal.header(F.snap, ctx, 2, 32), body = body,
-            hint = i18n.t("journal_hint", "F7") }
-        list[#list + 1] = { "journal " .. tab, pages = paged(function(s, page)
-            state.page = page
-            local actions, err = JournalUI.draw(state, s)
-            if err then error(err) end
-            return actions.pages
-        end) }
+        local build = tab == "enemies" and Journal.enemies or JournalTabs[tab]
+        local state = { tab = tab, header = Journal.header(F.snap, ctx, 2, 32), body = build(F.snap, ctx, 1),
+            sign = function(vk) return vk == 0x76 and "F7" or nil, string.format("%02X", vk) end }
+        list[#list + 1] = { "journal " .. tab, function(s) return JournalUI.draw(state, s) end }
     end
     -- the settings window turns its pages with the selection
     list[#list + 1] = { "settings window", pages = paged(function(s, page)

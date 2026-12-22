@@ -31,6 +31,11 @@
 --     its own values (a kind may have several that differ: the Cyclops's head and its three others).
 --     A read counts when at least one part gives a number. Plain numbers and strings only.
 --   EnemyTable.cached(chara_id) -> Table | nil   the last good Table of the kind, reading nothing
+--   EnemyTable.usual(chara_id) -> Table | nil    the same of the state "Normal"; of another state while none was read
+--     in that one
+--   EnemyTable.learn(character, chara_id, t)     reads the kind for `usual` alone (neither `cached` nor when `read`
+--     reads next changes), at most once in READ_EVERY s and LEARN times a kind, and not once a Table of the state
+--     "Normal" is known: for what a fight says of its enemies later (fight_signs.lua)
 --   EnemyTable.peek(character, chara_id) -> Table | nil
 --     the Table read now from the character, as above, for the debug collector (game/collector.lua): kept nowhere,
 --     neither the kind's last Table nor its read time change, so that what the plate shows does not hang on it; nil
@@ -45,6 +50,7 @@ local Safe = require("DD2DamageMeter/game/safe")
 local EnemyTable = {}
 
 local READ_EVERY = 1     -- s between two reads of one kind
+local LEARN = 3          -- reads made only to know a kind's usual table
 local MAX_STATES = 16    -- states looked through (the Griffin has 5)
 local MAX_REGIONS = 64   -- region numbers asked (the Griffin has 16 parts, the Chimera about 30)
 
@@ -56,13 +62,16 @@ local MAGIC = { [0] = "Magic", "Fire", "Ice", "Thunder", "Light" }      -- Eleme
 local HEAD, BODY, OTHER = 0, 1, 2   -- app.IntermediateRegionParam.RegionTypeEnum
 local WEAK_REGION = 256   -- IntermediateRegionParam.AttributeFlags.WeakRegion_SE_Effect_Ability
 local KINDS = { "weak", "head" }
+local USUAL = "Normal"    -- the state an enemy is in while nothing is done to it
 local PART = { [HEAD] = "head", [BODY] = "body", [OTHER] = "other" }
 
 local tables = {}    -- chara_id -> the last good Table
+local usual = {}     -- chara_id -> the last good Table of the state "Normal", else the last good one
 local read_at = {}   -- chara_id -> t of the last read, good or not
+local learned = {}   -- chara_id -> { reads EnemyTable.learn made, t of the last one }
 
 function EnemyTable.reset()
-    tables, read_at = {}, {}
+    tables, usual, read_at, learned = {}, {}, {}, {}
 end
 
 local function finite(x)
@@ -210,6 +219,15 @@ local function read(character, id)
     return { chara_id = id, state = state, body = body and body.mult or {}, parts = parts, weak = weak }
 end
 
+local function known(chara_id)
+    local tbl = usual[chara_id]
+    return tbl ~= nil and tbl.state == USUAL
+end
+
+local function note_usual(chara_id, found)
+    if found.state == USUAL or not known(chara_id) then usual[chara_id] = found end
+end
+
 function EnemyTable.read(character, chara_id, t)
     if math.type(chara_id) ~= "integer" then return nil end
     local kept = tables[chara_id]
@@ -220,7 +238,17 @@ function EnemyTable.read(character, chara_id, t)
     local found = Safe.try(read, character, chara_id)
     if found == nil then return kept end
     tables[chara_id] = found
+    note_usual(chara_id, found)
     return found
+end
+
+function EnemyTable.learn(character, chara_id, t)
+    if character == nil or math.type(chara_id) ~= "integer" or finite(t) == nil or known(chara_id) then return end
+    local tries = learned[chara_id] or { 0, -math.huge }
+    if tries[1] >= LEARN or t >= tries[2] and t - tries[2] < READ_EVERY then return end
+    learned[chara_id] = { tries[1] + 1, t }
+    local found = Safe.try(read, character, chara_id)
+    if found ~= nil then note_usual(chara_id, found) end
 end
 
 function EnemyTable.peek(character, chara_id)
@@ -231,6 +259,11 @@ end
 function EnemyTable.cached(chara_id)
     if math.type(chara_id) ~= "integer" then return nil end
     return tables[chara_id]
+end
+
+function EnemyTable.usual(chara_id)
+    if math.type(chara_id) ~= "integer" then return nil end
+    return usual[chara_id]
 end
 
 return EnemyTable

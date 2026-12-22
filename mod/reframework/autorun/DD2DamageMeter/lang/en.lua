@@ -236,14 +236,12 @@ return {
     -- numbers: the decimal mark of a multiplier (×1.5)
     decimal_sep = ".",
 
-    -- the journal: elements (the game has no word for them), the weakness tags "all magick" / "all physical"
+    -- the journal: the elements (the game has no word for them)
     element_Fire = "Fire",
     element_Ice = "Ice",
     element_Thunder = "Lightning",
     element_Light = "Holy",
     element_Dark = "Dark",
-    weak_magic_all = "All magick",
-    weak_physics_all = "All physical",
 
     -- the statuses in the row of signs, the buildup bars and the enemy plate, and in the journal when the game's
     -- message is missing: the game's own words, as the titles of its tutorial pages have them. It has none for
@@ -344,70 +342,58 @@ return {
     job_9 = "Trickster",
     job_10 = "Warfarer",
 
-    -- the journal: tabs, header and numbers
+    -- the journal: tabs, header and the hints beside the keys
     jtab_summary = "Summary",
     jtab_enemies = "Enemies",
     jtab_skills = "Skills",
-    jtab_party = "Taken",
-    jtab_heal = "Healing",
-    jtab_chart = "Chart",
-    jtab_record = "Record",
-    jfight_of = "fight %d of %d", -- this fight's place in the history (1 = newest), fights kept
+    jtab_defense = "Defense",
+    jfight_of = "Fight %d of %d", -- this fight's place in the history (1 = newest), fights kept
     jno_fights = "No fights yet",
     jmore_kinds = "%d more", -- kinds of enemy not named in the fight's line
-    jnum_dps = "Damage per second",
-    jnum_taken = "Taken",
+    jselect = "Select",
+    jclose = "Close",
 
-    -- the journal: the enemy list and the enemy card
-    jenemies_count = "Enemies · %d", -- enemies of the fight
-    jkilled_at = "killed at %s", -- fight time, e.g. "4:12"
-    jkilled_by = "finished by %s", -- who dealt the killing blow
-    jgame_says = "What the game says",
-    jweak = "Weak to:",
-    jresist = "Resists:",
-    jimmune = "Immune to:",
-    jnone = "none",
-    jdefence = "Defense",
-    jmagic_defence = "Magick defense",
-    jhit_with = "What hit it",
-    jparts_type = "%s: head %s · body %s", -- a damage type, its multipliers on the head and on the body ("×1.4")
-    jwho = "Who dealt what",
-    jattacks = "Whom it hit",
-    no_data = "no data",
-    jno_hits = "No hits",
-    jno_damage = "No damage", -- hits that took no HP
-    eff_invalid = "no effect",
-    eff_resist = "poor",
-    eff_effective = "good",
-    jcol_skill = "Skill · type",
+    -- the journal: the last row of a list that is longer than its place (%s: the count, I18n.tn picks the form; few
+    -- and many are Russian forms)
+    jmore = "%d more",
+    jmore_skills_one = "%s more skill",
+    jmore_skills_few = "%s more skills",
+    jmore_skills_many = "%s more skills",
+    jmore_skills_other = "%s more skills",
+
+    -- the journal: the headings of the tables
+    jparty = "Party", -- the row of the totals
+    jcol_per_sec = "Per second",
+    jcol_taken = "Taken",
+    jcol_armor = "Armor took off",
+    jcol_hits = "Hits",
     jcol_damage = "Damage",
     jcol_avg = "Average",
-    jcol_share = "Share", -- of the damage the enemy took
-    jcol_mult = "Mult.", -- the multiplier the game applied
-
-    -- the journal: the Skills and Chart tabs
+    jcol_max = "Max",
     jparty_all = "Whole party", -- the choice that shows every party member's skills
-    jcol_skill_only = "Skill", -- the Skills table's first heading (its rows name the skill only, no damage type)
-    jcol_who = "Who",
-    jcol_dps = "DPS",
-    jrest = "Rest", -- a chart column's skills outside its largest
 
-    -- the journal: the Healing tab's count of heals (%s: the count, I18n.tn picks one or other; few and many are
-    -- Russian forms)
-    jtimes_one = "%s time",
-    jtimes_few = "%s times",
-    jtimes_many = "%s times",
-    jtimes_other = "%s times",
+    -- the journal: the enemies
+    jof = "%d of %d", -- killed, all of that kind
+    jkilled_count = "killed %d of %d",
+    jalive = "alive",
+    jalive_all = "alive", -- several of a kind, none killed
+    jalive_hp = "alive, %s of %s HP",
+    jkilled_at = "killed at %s", -- fight time, e.g. "4:12"
+    jkilled_by = "killed by %s", -- who dealt the killing blow, the time not known
+    jkilled_at_by = "killed at %s, by %s",
+    jhp_upto = "up to %s HP", -- the largest of several enemies
+    jimmune = "No effect", -- before the statuses that cannot work on it
+    jother_enemies = "Other enemies", -- the damage enemies did to it
+    jattacks = "Dealt by it", -- the damage it did, before its amount
+    no_data = "No data",
+    jno_hits = "No hits",
+    jno_damage = "No damage", -- hits that took no HP
 
-    -- the journal: the Record tab
-    jcol_time = "Time",
-    jcol_whom = "Whom",
-    jcol_what = "With",
-    jcol_amount = "Amount",
-    jrecord_dropped = "Earlier events not kept: %d", -- events of the fight older than the record keeps
-
-    -- the journal window: the pager and the hint line (%s: the journal key's name, e.g. "F7")
-    jpage = "page %d of %d",
-    journal_hint = "%s closes · PgUp/PgDn tabs · Home/End fights · Up/Down select · Left/Right pages",
-    journal_mouse = "mouse with the REFramework menu", -- at the right end of the hint line
+    -- the journal: the summary's highlights
+    jtop = "Highlights",
+    jtop_hit = "Strongest hit",
+    jtop_skill = "Most damage", -- of one skill
+    jtop_taken = "Most taken", -- by one member from one source
+    jtop_armor = "Party armor took off",
+    jtop_defence = "Enemy defense took off",
 }

@@ -1,51 +1,36 @@
--- The models of the journal's tabs besides Summary and Enemies: the Skills table, the Chart, the Damage to party, the
--- Healing and the Record of a fight's Snapshot, ready-to-draw strings like journal.lua. Pure functions, no game and no
--- drawing; snap nil (no fight yet) gives an empty model. ctx = { names = Names, i18n = i18n }. No row, chart chunk or
--- healer shows a value of 0 (Journal.shows_zero: a blocked blow, a grab); totals and shares still count it.
+-- The models of the journal's tabs besides Enemies: the Summary, the Skills table and the Defense of a fight's
+-- Snapshot, ready-to-draw strings like journal.lua. Pure functions, no game and no drawing; snap nil (no fight yet)
+-- gives an empty model. ctx as journal.lua's. No row shows a value of 0 (Journal.shows_zero: a blocked blow, a grab);
+-- totals and shares still count it. A party member in a row has { key, name, kind, job, order, shade }.
 --
---   JournalTabs.skills(snap|nil, ctx, sel) -> { choices, sel, group, rows, total }
---     choices = { { id = "party"|actor key, name, kind, job, order, shade } }: the whole party (jparty_all), then the
---               party members by the damage they dealt, the most first (as the summary; ties in party order)
---     sel     = sel clamped to 1..#choices (1 when it is not a whole number); group = sel picks the whole party
---     rows    = { { label, who|nil, hits, value, avg, max, dps, share, fill, kind, job, order, shade } }: the whole
---               party's (member, skill) pairs with who = the member's name, else the chosen member's View.skill_groups;
---               value-descending; avg = value / hits, dps = value / max(1, duration), share of total, fill against
---               the top row; kind, job, order, shade of the member
---     total   = the selection's damage
---   JournalTabs.chart(snap|nil, ctx, sel) -> { bars, top, sel, list }
---     bars   = { { key, name, kind, job, order, shade, value: number, total, parts = { { label, value: number, text,
---              share, color } } } }: one per party member by the damage dealt, the most first (as Skills); its parts
---              bottom-up: its JournalTabs.TOP_SKILLS largest skills, the largest first, then jrest for the others
---     top    = the largest bar value (0 without one); sel = sel clamped to 1..#bars (1 when there are none)
---     list   = { { label, value, share, color } }: the skills of bars[sel], best first
---   color: which shade of its member's colour a part (or a skill of the list) takes: 1..JournalTabs.TOP_SKILLS (4)
---   by size, JournalTabs.REST (5) for jrest. A bar's value is what its member's skills took off; the parts and the
---   list have only the skills whose damage does not show as 0; share = of the bar's value.
---   JournalTabs.party(snap|nil, ctx) -> { members }
---     members = { { key, name, kind, job, order, shade, taken, fill, armor|nil, rows = { { label, name, types|nil,
---               value, fill, kind, job, shade } } } }: the party by the HP lost, the most first (ties in party order);
---               taken = the HP the member lost, fill = that against the biggest loss; armor = "≈ 1 032 · 88%" (the HP
---               his armor saved and the share it took, as
---               the summary) when the game reported a defence step; rows = what hit him: an enemy kind "Огр ·
---               Дробящий ×5, Огонь ×1" (several of the kind: "Ящер ×2 · ...", their hits by type from the detail
---               summed), another character by name, his own damage by its source (View.own_name: Blood Pact, Self;
---               his kind, job and shade), Other (no attacker); label = "name · types"; kind, job, shade of who hit him
---               ("enemy" for a kind, "other" for Other); value-descending, fill against the top row
---   JournalTabs.heal(snap|nil, ctx) -> { healers }
---     healers = { { key, name, kind, job, order, shade, total, rows = { { label, whom, whom_kind, whom_job,
---               whom_shade, source, value, count, times, fill } } } }: the party members who healed by order, then
---               the other healers by key, then Other; rows "→ Guts · Фруктовые пилюли" (label; whom the target and
---               his kind, job, shade; source the source name: the healing spot by the game's message, another skill
---               by the text `skill`, a member's own heal by its source: Lifesteal, Regeneration) per target and source
---               name, count = the heals, times = "862 раза" (jtimes);
---               value-descending, fill against the healer's top row
---   JournalTabs.record(snap|nil, ctx) -> { dropped|nil, rows }
---     rows    = { { time, who, whom, what, amount, heal, kill } }: the detail's record by time, a tie in counting
---               order (a held hit is counted late with its own time); who / whom by name (Other when unknown); what
---               = the friend's skill, a member's own damage by its source, the damage type of any other hit (an
---               enemy's, a neutral character's, one with no attacker), a status tick's status, a heal's source, else
---               normal attacks or the text `skill` (never an internal attack name); amount "+231" for a heal
---     dropped = jrecord_dropped(n) when the record lost its oldest n events
+--   JournalTabs.summary(snap|nil, ctx) -> { dealt, per_sec, taken, healed, people, killed, rows, rest, top }
+--     dealt, per_sec, taken, healed: the party's totals
+--     people = { a member + { job_label|nil, dealt, share, per_sec, taken, healed|nil, fill } }: by the damage dealt,
+--              the most first (ties in party order); share of the party's damage, fill against the best; healed is
+--              nil for one who healed nothing
+--     killed = "убито 31 из 36";  rows = Journal.row of each of Journal.groups;  rest = Journal.rest
+--     top    = { { label, name, value, kind, job, shade } }: the strongest hit and the skill with the most damage
+--              (name = the skill), the most one member took from one source (name = the source), each with whose it
+--              is; then what the party's armor and the enemies' defense took off (name = "≈ 189 266", value = "95%",
+--              nobody's). A line without a value is not there.
+--   JournalTabs.skills(snap|nil, ctx, sel) -> { choices, sel, rows, rest }
+--     choices = { { name, value } the whole party (jparty_all), then a member + { value, share } }: by the damage dealt
+--     sel     = sel clamped to 1..#choices (1 when it is not a whole number)
+--     rows    = { a member + { skill, who|nil, hits, value, share, avg, max, fill } }: the skills of the choice, the
+--               most damage first, who = the member's name while the whole party is chosen; share of the choice's
+--               damage, fill against the best
+--     rest[n] = { name = "Ещё 5 навыков", value, share }, what stands for rows[n] and those after it
+--   JournalTabs.defense(snap|nil, ctx) -> { armor, taken, healed, people }
+--     armor = the share the party's armor took off ("—" when the game told none); taken, healed: the party's totals
+--     people = { a member + { armor|nil, taken, taken_fill, hurts, hurts_rest, healed|nil, healed_fill, heals,
+--              heals_rest } }: by the health lost, the most first (ties in party order). Both fills are on one scale,
+--              the largest of all the losses and heals.
+--     hurts = { { name, times|nil, value } }: what took it, the most first: an enemy kind ("Скелет", "×4"), another
+--              character by name, his own damage by its source (View.own_name: Blood Pact, Self), Other
+--     heals = { { name, value, healer, kind, job, shade } }: what gave him health, the most first, each source by who
+--              healed: the healing spot by the game's message, a skill by its name, an item, a member's own heal by its
+--              source (Lifesteal, Regeneration)
+--     hurts_rest[n], heals_rest[n] = { name = "Ещё 3", value }, what stands for the n-th and those after it
 local Fight = require("DD2DamageMeter/fight")
 local Journal = require("DD2DamageMeter/journal")
 local View = require("DD2DamageMeter/view")
@@ -53,13 +38,14 @@ local View = require("DD2DamageMeter/view")
 local JournalTabs = {}
 
 local PARTY = { player = true, pawn = true }
-local FRIEND = { player = true, pawn = true, ally = true }
+local JOBS = 10                           -- vocations with a name (job_1 .. job_10)
 local shows_zero = Journal.shows_zero
-local TOP_SKILLS = 4
-local REST = TOP_SKILLS + 1
-JournalTabs.TOP_SKILLS, JournalTabs.REST = TOP_SKILLS, REST
 local HEAL_SPOT = "ヒーリング"             -- part of the healing spot's attack name (game/hits.lua)
 local HEAL_SPOT_MESSAGE = "job03_act_01" -- the game's name of that skill, the mage's Anodyne
+
+local function finite(x)
+    return type(x) == "number" and x == x and x ~= math.huge and x ~= -math.huge
+end
 
 -- The party members of a snapshot by order (the player, then the pawns by slot, then by key), each with the shade
 -- of its vocation colour: { { key, stats, name, kind, job, order, shade } }.
@@ -88,8 +74,7 @@ end
 -- A Stats counter as a number to sort and compare by: one that is not a finite number counts as 0.
 local function counter(m, field)
     local v = tonumber(m.stats[field])
-    if v == nil or v ~= v or v == math.huge or v == -math.huge then return 0 end
-    return v
+    return finite(v) and v or 0
 end
 
 -- The members (members_of) by a Stats counter, the most first; ties keep party order.
@@ -104,6 +89,26 @@ local function most_first(members, field)
     return list
 end
 
+-- What a row of the member says about whom it is of.
+local function row_of(m, row)
+    row.key, row.name, row.kind, row.job, row.order, row.shade = m.key, m.name, m.kind, m.job, m.order, m.shade
+    return row
+end
+
+local function sum_of(members, field)
+    local sum = 0
+    for _, m in ipairs(members) do sum = sum + counter(m, field) end
+    return sum
+end
+
+local function fill_of(value, top)
+    return top > 0 and math.max(0, math.min(1, value / top)) or 0
+end
+
+local function share_of(value, sum, i18n)
+    return i18n.pct(sum > 0 and value / sum or 0)
+end
+
 -- sel as a whole number in 1..n (1 when it is not one, or n is 0).
 local function clamp(sel, n)
     local i = type(sel) == "number" and math.tointeger(sel) or 1
@@ -112,87 +117,6 @@ end
 
 local function groups_of(m, ctx)
     return View.skill_groups(m.stats.skills or {}, ctx)
-end
-
-function JournalTabs.skills(snap, ctx, sel)
-    local i18n = ctx.i18n
-    local members = most_first(members_of(snap, ctx), "dealt")
-    local choices = { { id = "party", name = i18n.t("jparty_all") } }
-    for _, m in ipairs(members) do
-        choices[#choices + 1] = { id = m.key, name = m.name, kind = m.kind, job = m.job, order = m.order,
-                                  shade = m.shade }
-    end
-    local i = clamp(sel, #choices)
-    local group = i == 1
-    -- (member, group) pairs of the selection, value-descending; ties keep the choices' order, then the groups'
-    local list = {}
-    for _, m in ipairs(group and members or { members[i - 1] }) do
-        for _, g in ipairs(groups_of(m, ctx)) do list[#list + 1] = { m = m, g = g, n = #list + 1 } end
-    end
-    table.sort(list, function(a, b)
-        if a.g.value ~= b.g.value then return a.g.value > b.g.value end
-        return a.n < b.n
-    end)
-    local total = 0
-    for _, e in ipairs(list) do total = total + e.g.value end
-    local top = list[1] and list[1].g.value or 0
-    local duration = math.max(1, snap and snap.duration or 0)
-    local rows = {}
-    for _, e in ipairs(list) do
-        local m, g = e.m, e.g
-        if not shows_zero(g.value) then
-            rows[#rows + 1] = {
-                label = ctx.names:skill(g.ref), who = group and m.name or nil,
-                hits = i18n.num(g.hits), value = i18n.num(g.value),
-                avg = i18n.num(g.hits > 0 and g.value / g.hits or 0), max = i18n.num(g.max),
-                dps = i18n.num(g.value / duration), share = i18n.pct(total > 0 and g.value / total or 0),
-                fill = top > 0 and math.min(1, g.value / top) or 0,
-                kind = m.kind, job = m.job, order = m.order, shade = m.shade,
-            }
-        end
-    end
-    return { choices = choices, sel = i, group = group, rows = rows, total = i18n.num(total) }
-end
-
-function JournalTabs.chart(snap, ctx, sel)
-    local i18n = ctx.i18n
-    local members = most_first(members_of(snap, ctx), "dealt")
-    local bars, top, groups = {}, 0, {}
-    for n, m in ipairs(members) do
-        -- what the member's skills took off, and those of them shown (best first)
-        local value, shown = 0, {}
-        for _, g in ipairs(groups_of(m, ctx)) do
-            if g.value > 0 then value = value + g.value end
-            if not shows_zero(g.value) then shown[#shown + 1] = g end
-        end
-        groups[n] = shown
-        local parts, rest = {}, 0
-        for j, g in ipairs(shown) do
-            if j <= TOP_SKILLS then
-                parts[j] = { label = ctx.names:skill(g.ref), value = g.value, text = i18n.num(g.value),
-                             share = i18n.pct(g.value / value), color = j }
-            else
-                rest = rest + g.value
-            end
-        end
-        if rest > 0 then
-            parts[#parts + 1] = { label = i18n.t("jrest"), value = rest, text = i18n.num(rest),
-                                  share = i18n.pct(rest / value), color = REST }
-        end
-        bars[n] = { key = m.key, name = m.name, kind = m.kind, job = m.job, order = m.order, shade = m.shade,
-                    value = value, total = i18n.num(value), parts = parts }
-        top = math.max(top, value)
-    end
-    local i = clamp(sel, #bars)
-    local list = {}
-    if bars[i] then
-        local value = bars[i].value
-        for j, g in ipairs(groups[i]) do
-            list[j] = { label = ctx.names:skill(g.ref), value = i18n.num(g.value), share = i18n.pct(g.value / value),
-                        color = j <= TOP_SKILLS and j or REST }
-        end
-    end
-    return { bars = bars, top = top, sel = i, list = list }
 end
 
 -- The snapshot's detail (ledger.lua), nil without one.
@@ -206,28 +130,27 @@ local function table_or_empty(t)
     return type(t) == "table" and t or {}
 end
 
--- The name of an actor key of the snapshot; Other for nil, "other" and a key it does not know.
-local function name_of(snap, key, ctx)
-    local s = key ~= nil and snap.actors and snap.actors[key]
-    if not s then return ctx.i18n.t("other") end
-    return View.actor_name(s.actor, ctx)
+-- rest[n] = what stands for list[n] and those after it, by the sums of their `value`.
+local function rest_of(list, name_of)
+    local rest, sum = {}, 0
+    for n = #list, 1, -1 do
+        sum = sum + list[n].value
+        rest[n] = name_of(#list - n + 1, sum)
+    end
+    return rest
 end
 
--- The member's armor text as the details' (View.armor_text); nil when the game reported no defence step.
-local function armor_of(s, i18n)
-    local before = s.armor_before or 0
-    if not (before > 0) then return nil end
-    return View.armor_text(before, s.armor_after or 0, s.armor_saved, i18n)
+local function by_value(a, b)
+    if a.value ~= b.value then return a.value > b.value end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.id < b.id
 end
 
--- What hit a party member, by whom it is blamed on: an enemy kind (Fight.kind_key; its enemies counted, their hits by
--- type from the detail summed), another character, his own damage by its source (View.own_name), or Other (no
--- attacker, or one the snapshot does not know).
-local function taken_rows(snap, m, ctx, cache)
-    local i18n = ctx.i18n
-    local d = detail_of(snap)
-    local foes = table_or_empty(d and d.foes)
-    local by, list = {}, {}
+-- What took a party member's health, by whom it is blamed on: an enemy kind (Fight.kind_key; its enemies counted),
+-- another character, his own damage by its source (View.own_name), or Other (no attacker, or one the snapshot does not
+-- know): { { id, name, times|nil, value: number } }, the most first.
+local function hurts_of(snap, m, ctx)
+    local i18n, by, list = ctx.i18n, {}, {}
     for akey, amount in pairs(m.stats.taken_from or {}) do
         local own = View.own_name(akey, i18n)
         local s = not own and akey ~= "other" and snap.actors[akey] or nil
@@ -237,63 +160,24 @@ local function taken_rows(snap, m, ctx, cache)
             or (actor and "a:" .. tostring(akey)) or "other"
         local g = by[id]
         if not g then
-            g = { id = id, value = 0, enemies = 0, types = {}, own = own }
+            g = { id = id, value = 0, enemies = 0, name = own or i18n.t("other") }
             by[id] = g
             list[#list + 1] = g
         end
         g.value = g.value + amount
         -- a kind is named after its enemy of the smallest key
-        if actor and (g.key == nil or tostring(akey) < tostring(g.key)) then g.key, g.actor = akey, actor end
-        if enemy then
-            g.enemies = g.enemies + 1
-            local foe = foes[akey]
-            local hits = type(foe) == "table" and type(foe.attacks) == "table" and foe.attacks[m.key] or nil
-            for jt, n in pairs(type(hits) == "table" and table_or_empty(hits.types) or {}) do
-                g.types[jt] = (g.types[jt] or 0) + n
-            end
+        if actor and (g.key == nil or tostring(akey) < tostring(g.key)) then
+            g.key, g.name = akey, View.actor_name(actor, ctx)
         end
+        if enemy then g.enemies = g.enemies + 1 end
     end
+    local shown = {}
     for _, g in ipairs(list) do
-        -- his own damage: in his colour, by its source's name
-        g.who = Journal.who_of(snap, g.own and m.key or g.key, ctx, cache)
-        if g.own then g.who.name = g.own end
-        local name = g.who.name
-        if g.enemies > 1 then name = name .. " ×" .. g.enemies end
-        local counts = Journal.type_counts(g.types, i18n)
-        g.name, g.types_text = name, counts ~= "" and counts or nil
-        g.label = counts ~= "" and (name .. " · " .. counts) or name
+        if g.enemies > 1 then g.times = "×" .. i18n.num(g.enemies) end
+        if not shows_zero(g.value) then shown[#shown + 1] = g end
     end
-    table.sort(list, function(a, b)
-        if a.value ~= b.value then return a.value > b.value end
-        if a.label ~= b.label then return a.label < b.label end
-        return a.id < b.id
-    end)
-    local top = list[1] and list[1].value or 0
-    local rows = {}
-    for _, g in ipairs(list) do
-        if not shows_zero(g.value) then
-            rows[#rows + 1] = { label = g.label, name = g.name, types = g.types_text, value = i18n.num(g.value),
-                                fill = top > 0 and math.min(1, g.value / top) or 0, kind = g.who.kind, job = g.who.job,
-                                shade = g.who.shade }
-        end
-    end
-    return rows
-end
-
-function JournalTabs.party(snap, ctx)
-    local i18n = ctx.i18n
-    local members = {}
-    local list = most_first(members_of(snap, ctx), "taken")
-    local top = list[1] and counter(list[1], "taken") or 0
-    local cache = {}
-    for _, m in ipairs(list) do
-        members[#members + 1] = {
-            key = m.key, name = m.name, kind = m.kind, job = m.job, order = m.order, shade = m.shade,
-            taken = i18n.num(m.stats.taken), fill = top > 0 and math.min(1, counter(m, "taken") / top) or 0,
-            armor = armor_of(m.stats, i18n), rows = taken_rows(snap, m, ctx, cache),
-        }
-    end
-    return { members = members }
+    table.sort(shown, by_value)
+    return shown
 end
 
 -- A heal's source by name: an item by the game's text, the healing spot by the game's message, any other skill (or
@@ -319,138 +203,184 @@ local function source_name(source, ctx)
     return i18n.t("other")
 end
 
--- A healer's rows, one per target and source name (the healing spot and its larger form are one row), and his total.
-local function heal_rows(snap, by_target, ctx, cache)
-    local i18n = ctx.i18n
-    local by, list, total = {}, {}, 0
-    for target, by_source in pairs(table_or_empty(by_target)) do
-        local who = Journal.who_of(snap, target, ctx, cache)
-        local whom = who.name
-        for source, cell in pairs(table_or_empty(by_source)) do
-            if type(cell) == "table" then
-                local from = source_name(source, ctx)
-                local label = "→ " .. whom .. " · " .. from
-                local id = tostring(target) .. "\0" .. label
+-- What gave a party member health, by its source and who healed (the healing spot and its larger form are one):
+-- { { id, name, value: number, who } }, the most first.
+local function heals_of(snap, m, ctx, cache)
+    local d = detail_of(snap)
+    local by, list = {}, {}
+    for healer, by_target in pairs(table_or_empty(d and d.heals)) do
+        for source, cell in pairs(table_or_empty(table_or_empty(by_target)[m.key])) do
+            local amount = type(cell) == "table" and tonumber(cell.amount)
+            if finite(amount) then
+                local name = source_name(source, ctx)
+                local id = tostring(healer) .. "\0" .. name
                 local r = by[id]
                 if not r then
-                    r = { id = id, label = label, amount = 0, n = 0, whom = whom, whom_kind = who.kind,
-                          whom_job = who.job, whom_shade = who.shade, source = from }
+                    r = { id = id, name = name, value = 0,
+                          who = Journal.who_of(snap, healer ~= "other" and healer or nil, ctx, cache) }
                     by[id] = r
                     list[#list + 1] = r
                 end
-                local amount = tonumber(cell.amount) or 0
-                r.amount, r.n = r.amount + amount, r.n + (tonumber(cell.n) or 0)
-                total = total + amount
+                r.value = r.value + amount
             end
         end
     end
-    table.sort(list, function(a, b)
-        if a.amount ~= b.amount then return a.amount > b.amount end
-        return a.id < b.id
-    end)
-    local top = list[1] and list[1].amount or 0
-    local rows = {}
+    local shown = {}
     for _, r in ipairs(list) do
-        if not shows_zero(r.amount) then
-            rows[#rows + 1] = { label = r.label, whom = r.whom, whom_kind = r.whom_kind, whom_job = r.whom_job,
-                                whom_shade = r.whom_shade, source = r.source, value = i18n.num(r.amount), count = r.n,
-                                times = i18n.tn("jtimes", r.n), fill = top > 0 and math.min(1, r.amount / top) or 0 }
+        if not shows_zero(r.value) then shown[#shown + 1] = r end
+    end
+    table.sort(shown, by_value)
+    return shown
+end
+
+-- The share a defence step took off; nil when the game told of none.
+local function cut_of(before, after, i18n)
+    if not (finite(before) and finite(after) and before > 0) then return nil end
+    return i18n.pct((before - after) / before)
+end
+
+-- The Summary -------------------------------------------------------------------------------------------------------
+
+local function job_label(m, i18n)
+    local job = type(m.job) == "number" and math.tointeger(m.job) or nil
+    if job == nil or job < 1 or job > JOBS then return nil end
+    return i18n.t("job_" .. job)
+end
+
+-- The fight's best numbers, each with whose it is.
+local function top_of(snap, members, ctx)
+    local i18n, top = ctx.i18n, {}
+    local hit, skill, hurt
+    for _, m in ipairs(members) do
+        for _, g in ipairs(groups_of(m, ctx)) do
+            if hit == nil or g.max > hit.value then hit = { m = m, ref = g.ref, value = g.max } end
+            if skill == nil or g.value > skill.value then skill = { m = m, ref = g.ref, value = g.value } end
+        end
+        local h = hurts_of(snap, m, ctx)[1]
+        if h and (hurt == nil or h.value > hurt.value) then
+            hurt = { m = m, name = h.name, times = h.times, value = h.value }
         end
     end
-    return rows, total
-end
-
-function JournalTabs.heal(snap, ctx)
-    local i18n = ctx.i18n
-    local d = detail_of(snap)
-    local heals = table_or_empty(d and d.heals)
-    -- the party members who healed by order, then anyone else who did (an ally) by key, then Other
-    local list, party = {}, {}
-    for _, m in ipairs(members_of(snap, ctx)) do
-        if heals[m.key] ~= nil then list[#list + 1] = m end
-        party[m.key] = true
+    local function add(label, best)
+        if best == nil or shows_zero(best.value) then return end
+        local name = best.name or ctx.names:skill(best.ref)
+        if best.times then name = name .. " " .. best.times end
+        top[#top + 1] = { label = i18n.t(label), name = name, value = i18n.num(best.value), kind = best.m.kind,
+                          job = best.m.job, shade = best.m.shade }
     end
-    local others = {}
-    for key in pairs(heals) do
-        if not party[key] and key ~= "other" then others[#others + 1] = key end
-    end
-    table.sort(others, function(a, b) return tostring(a) < tostring(b) end)
-    for _, key in ipairs(others) do
-        local s = snap.actors and snap.actors[key]
-        local a = s and s.actor
-        list[#list + 1] = { key = key, name = name_of(snap, key, ctx), kind = a and a.kind or "other", job = a and a.job,
-                            order = a and a.order }
-    end
-    if heals.other ~= nil then list[#list + 1] = { key = "other", name = i18n.t("other"), kind = "other" } end
-    local healers = {}
-    local cache = {}
-    for _, h in ipairs(list) do
-        local rows, total = heal_rows(snap, heals[h.key], ctx, cache)
-        if not shows_zero(total) then
-            healers[#healers + 1] = { key = h.key, name = h.name, kind = h.kind, job = h.job, order = h.order,
-                                      shade = h.shade, total = i18n.num(total), rows = rows }
+    add("jtop_hit", hit)
+    add("jtop_skill", skill)
+    add("jtop_taken", hurt)
+    local function add_cut(label, field)
+        local before, after = sum_of(members, field .. "_before"), sum_of(members, field .. "_after")
+        local share = cut_of(before, after, i18n)
+        if share then
+            top[#top + 1] = { label = i18n.t(label), name = "≈ " .. i18n.num(sum_of(members, field .. "_saved")),
+                              value = share }
         end
     end
-    return { healers = healers }
+    add_cut("jtop_armor", "armor")
+    add_cut("jtop_defence", "enemy_def")
+    return top
 end
 
--- An event's time (seconds since the fight's start); 0 when it is not a number.
-local function time_of(e)
-    local t = e.t
-    if type(t) ~= "number" or t ~= t then return 0 end
-    return t
-end
-
--- What a hit was done with: a member's own damage by its source ("self:<source>"), a friend's skill by its entry in
--- the snapshot (named as in the details), the damage type of any other hit ("t:<jt>"), a status tick's status, else
--- (friendly fire, a hit on an object, a key the snapshot has no entry for) normal attacks or the mod's word: an
--- internal attack name or id is never shown.
-local function hit_what(snap, e, ctx)
-    local names = ctx.names
-    local s = type(e.s) == "string" and e.s or "?"
-    local own = View.own_name(s, ctx.i18n)
-    if own then return own end
-    local by = e.a ~= nil and snap.actors and snap.actors[e.a]
-    if by and by.actor and FRIEND[by.actor.kind] then
-        local sk = type(by.skills) == "table" and by.skills[s]
-        if type(sk) == "table" and sk.ref then return names:skill(sk.ref) end
-    end
-    local jt = s:match("^t:(.+)$")
-    if jt then return Journal.type_label(jt) end
-    local status = s:match("^status:(.+)$")
-    if status then return names:skill({ status = status }) end
-    if names:skill_key({ attack = s }) == "normal" then return ctx.i18n.t("normal_attacks") end
-    return ctx.i18n.t("skill")
-end
-
-function JournalTabs.record(snap, ctx)
+function JournalTabs.summary(snap, ctx)
     local i18n = ctx.i18n
-    local m = { rows = {} }
-    local d = detail_of(snap)
-    if not d then return m end
-    local dropped = d.record_dropped
-    if type(dropped) == "number" and dropped >= 1 and dropped < math.huge then
-        m.dropped = i18n.t("jrecord_dropped", math.floor(dropped))
+    local members = most_first(members_of(snap, ctx), "dealt")
+    local dealt, duration = sum_of(members, "dealt"), math.max(1, snap and snap.duration or 0)
+    local best = members[1] and counter(members[1], "dealt") or 0
+    local people = {}
+    for i, m in ipairs(members) do
+        local v, healed = counter(m, "dealt"), counter(m, "heal_done")
+        people[i] = row_of(m, {
+            job_label = job_label(m, i18n), dealt = i18n.num(v), share = share_of(v, dealt, i18n),
+            per_sec = i18n.num(v / duration), taken = i18n.num(counter(m, "taken")),
+            healed = not shows_zero(healed) and i18n.num(healed) or nil, fill = fill_of(v, best),
+        })
     end
-    -- the ledger keeps counting order; a held hit, counted when its enemy is engaged, goes back to its own time
-    local events = {}
-    for i, e in ipairs(table_or_empty(d.record)) do
-        if type(e) == "table" then events[#events + 1] = { e = e, t = time_of(e), i = i } end
+    local groups, rows, killed, count = snap and Journal.groups(snap) or {}, {}, 0, 0
+    for i, g in ipairs(groups) do
+        rows[i] = Journal.row(g, ctx)
+        killed, count = killed + g.killed, count + #g.members
     end
-    table.sort(events, function(a, b)
-        if a.t ~= b.t then return a.t < b.t end
-        return a.i < b.i
+    return {
+        dealt = i18n.num(dealt), per_sec = i18n.num(dealt / duration), taken = i18n.num(sum_of(members, "taken")),
+        healed = i18n.num(sum_of(members, "heal_done")), people = people,
+        killed = i18n.t("jkilled_count", killed, count),
+        rows = rows, rest = Journal.rest(groups, ctx), top = snap and top_of(snap, members, ctx) or {},
+    }
+end
+
+-- The Skills --------------------------------------------------------------------------------------------------------
+
+function JournalTabs.skills(snap, ctx, sel)
+    local i18n = ctx.i18n
+    local members = most_first(members_of(snap, ctx), "dealt")
+    local dealt = sum_of(members, "dealt")
+    local choices = { { name = i18n.t("jparty_all"), value = i18n.num(dealt) } }
+    for _, m in ipairs(members) do
+        local v = counter(m, "dealt")
+        choices[#choices + 1] = row_of(m, { value = i18n.num(v), share = share_of(v, dealt, i18n) })
+    end
+    local i = clamp(sel, #choices)
+    -- the (member, skill) pairs of the choice, the most damage first; ties keep the choices' order, then the skills'
+    local list, total = {}, 0
+    for _, m in ipairs(i == 1 and members or { members[i - 1] }) do
+        for _, g in ipairs(groups_of(m, ctx)) do
+            total = total + g.value
+            if not shows_zero(g.value) then list[#list + 1] = { m = m, g = g, n = #list + 1, value = g.value } end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.value ~= b.value then return a.value > b.value end
+        return a.n < b.n
     end)
-    for _, x in ipairs(events) do
-        local e = x.e
-        local heal = e.k == "heal"
-        m.rows[#m.rows + 1] = {
-            time = i18n.time(x.t), who = name_of(snap, e.a, ctx), whom = name_of(snap, e.v, ctx),
-            what = heal and source_name(e.s, ctx) or hit_what(snap, e, ctx),
-            amount = (heal and "+" or "") .. i18n.num(e.n), heal = heal, kill = e.kill == true,
-        }
+    local best = list[1] and list[1].value or 0
+    local rows = {}
+    for n, e in ipairs(list) do
+        local m, g = e.m, e.g
+        rows[n] = row_of(m, {
+            skill = ctx.names:skill(g.ref), who = i == 1 and m.name or nil, hits = i18n.num(g.hits),
+            value = i18n.num(g.value), share = share_of(g.value, total, i18n),
+            avg = i18n.num(g.hits > 0 and g.value / g.hits or 0), max = i18n.num(g.max), fill = fill_of(g.value, best),
+        })
     end
-    return m
+    local rest = rest_of(list, function(n, sum)
+        return { name = i18n.tn("jmore_skills", n), value = i18n.num(sum), share = share_of(sum, total, i18n) }
+    end)
+    return { choices = choices, sel = i, rows = rows, rest = rest }
+end
+
+-- The Defense -------------------------------------------------------------------------------------------------------
+
+function JournalTabs.defense(snap, ctx)
+    local i18n = ctx.i18n
+    local members, cache = most_first(members_of(snap, ctx), "taken"), {}
+    local top = 0
+    for _, m in ipairs(members) do top = math.max(top, counter(m, "taken"), counter(m, "heal_received")) end
+    local function more(n, sum) return { name = i18n.t("jmore", n), value = i18n.num(sum) } end
+    local people = {}
+    for i, m in ipairs(members) do
+        local taken, healed = counter(m, "taken"), counter(m, "heal_received")
+        local p = row_of(m, {
+            armor = cut_of(m.stats.armor_before, m.stats.armor_after, i18n), taken = i18n.num(taken),
+            taken_fill = fill_of(taken, top), healed = not shows_zero(healed) and i18n.num(healed) or nil,
+            healed_fill = fill_of(healed, top), hurts = {}, heals = {},
+        })
+        local hurts, heals = hurts_of(snap, m, ctx), heals_of(snap, m, ctx, cache)
+        for n, h in ipairs(hurts) do p.hurts[n] = { name = h.name, times = h.times, value = i18n.num(h.value) } end
+        for n, h in ipairs(heals) do
+            p.heals[n] = { name = h.name, value = i18n.num(h.value), healer = h.who.name, kind = h.who.kind,
+                           job = h.who.job, shade = h.who.shade }
+        end
+        p.hurts_rest, p.heals_rest = rest_of(hurts, more), rest_of(heals, more)
+        people[i] = p
+    end
+    return {
+        armor = cut_of(sum_of(members, "armor_before"), sum_of(members, "armor_after"), i18n) or "—",
+        taken = i18n.num(sum_of(members, "taken")), healed = i18n.num(sum_of(members, "heal_received")),
+        people = people,
+    }
 end
 
 return JournalTabs

@@ -24,9 +24,6 @@
 --     (w = 1). before/after are the damage of the type before / after the region step (0 without a region).
 --   Ledger.main_type(hit) -> jt              the type of the largest w, ties by Ledger.TYPES order
 --   Ledger.round_mult(x) -> number           2 decimals
---   Ledger.efficacy(x) -> "invalid" | "resist" | "normal" | "effective" | nil
---     the game's scale on the multiplier as shown (rounded to 2 decimals): <= 0, < 0.5, < 1.5, else; nil for nil,
---     NaN or infinity
 --   Ledger.vote_ref(sk, ref)                 names the skill entry sk by the leading vote of the refs of its hits
 --   Ledger.new(t0) -> ledger
 --   ledger:hit(hit, o)    o = { removed, role = "dealt" | "attack" | "other", skill = raw skill key, killed,
@@ -161,15 +158,6 @@ end
 
 function Ledger.round_mult(x)
     return math.floor(x * 100 + 0.5) / 100
-end
-
-function Ledger.efficacy(x)
-    if type(x) ~= "number" or x ~= x or x == math.huge or x == -math.huge then return nil end
-    local r = Ledger.round_mult(x)
-    if r <= 0 then return "invalid" end
-    if r < 0.5 then return "resist" end
-    if r < 1.5 then return "normal" end
-    return "effective"
 end
 
 -- Hits of one skill entry can say different things (a shell landing after its skill state was gone, a blow while the

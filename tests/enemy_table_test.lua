@@ -709,6 +709,49 @@ test("a part that gives no number: nothing of its type, flags or number read aft
     end
 end)
 
+-- The state's name of the control, changed between the reads.
+test("the usual table: the last good one of the state Normal, any other only until there is one", function()
+    world()
+    local state = "Angry"
+    local function rsc(prio)
+        return control({ prio = prio, states = {
+            { id = "Normal", parts = wight_parts() }, { id = "Angry", parts = wight_parts() },
+        } })
+    end
+    eq(EnemyTable.usual(2270), nil, "none")
+    local angry = EnemyTable.read(enemy(2270, rsc(state)), 2270, 10)
+    eq(angry.state, "Angry", "read enraged"); eq(EnemyTable.usual(2270), angry, "better than none")
+    local calm = EnemyTable.read(enemy(2270, rsc("Normal")), 2270, 20)
+    eq(EnemyTable.usual(2270), calm, "the usual state")
+    local again = EnemyTable.read(enemy(2270, rsc("Angry")), 2270, 30)
+    eq(EnemyTable.cached(2270), again, "the last one"); eq(EnemyTable.usual(2270), calm, "the usual one stays")
+    eq(EnemyTable.usual("x"), nil, "no CharaID")
+    EnemyTable.reset()
+    eq(EnemyTable.usual(2270), nil, "forgotten")
+end)
+
+test("learn: a kind is read until its usual table is known, a few times at most", function()
+    world()
+    local function rsc(prio)
+        return control({ prio = prio, states = {
+            { id = "Normal", parts = wight_parts() }, { id = "Angry", parts = wight_parts() },
+        } })
+    end
+    EnemyTable.learn(enemy(2270, rsc("Normal")), 2270, 10)
+    eq(EnemyTable.usual(2270).state, "Normal", "read once"); eq(reads(), 1, "one read")
+    eq(EnemyTable.cached(2270), nil, "not one the plate shows")
+    for t = 11, 40 do EnemyTable.learn(enemy(2270, rsc("Normal")), 2270, t) end
+    eq(reads(), 1, "known: never again")
+    world()
+    for t = 10, 40 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, t) end
+    eq(reads(), 3, "always enraged: three tries"); eq(EnemyTable.usual(2270).state, "Angry", "what there is")
+    world()
+    for _ = 1, 9 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, 10) end
+    eq(reads(), 1, "one hit after another: no more often than a read is made")
+    EnemyTable.learn(nil, 2270, 20); EnemyTable.learn(enemy(2270, rsc("Normal")), nil, 20)
+    eq(reads(), 1, "nobody, no kind: nothing")
+end)
+
 test("reset forgets", function()
     world()
     local c = enemy(2270, normal(wight_parts()))

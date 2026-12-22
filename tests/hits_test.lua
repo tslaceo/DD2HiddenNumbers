@@ -933,7 +933,7 @@ test("skill: Meteor's rocks are in the Skills tab's Meteor row, not in Levin's o
     }) }
     local m = JournalTabs.skills(fight:snapshot(50), ctx, 1)
     local rows = {}
-    for _, r in ipairs(m.rows) do rows[r.label] = r end
+    for _, r in ipairs(m.rows) do rows[r.skill] = r end
     local meteor, levin, normal = rows["Метеор"] or {}, rows["Молния"] or {}, rows["Обычные атаки"] or {}
     eq(meteor.value, i18n.num(10000), "the rocks' damage in the Meteor row")
     eq(meteor.hits, i18n.num(7), "the cast and the rocks")
@@ -2457,6 +2457,31 @@ test("with sink.debug, a sourceless hit on an enemy carries its DamageType and F
     eq(reads.DamageType, nil, "a blow: not read"); eq(h.damage_type, nil, "none")
     h, reads = sourceless(W.godwin, { DamageType = 14, Flag = 1 }, 2)
     eq(reads.DamageType, true, "on a party member: read"); eq(h.damage_type, nil, "not on it"); eq(h.flag, nil, "none")
+end)
+
+test("each hit on a living enemy hands its character to sink.enemy before sink.hit", function()
+    world()
+    local s, seen = new_sink(), {}
+    s.enemy = function(c, actor, t)
+        seen[#seen + 1] = { c = c, actor = actor, t = t }
+        s.order[#s.order + 1] = "enemy"
+    end
+    hits.install(s, Attrib.new())
+    s.order = {}
+    sword_hit()
+    eq(#seen, 1, "one"); eq(seen[1].c, W.goblin, "the victim's character")
+    eq(seen[1].actor, actors.of(W.goblin), "its Actor")
+    eq(seen[1].t, W.t, "the hit's time"); eq(table.concat(s.order, " "), "party_hit enemy hit", "before the hit")
+    run({ attacker = W.goblin, victim = W.casca, aud = aud("x"), final = 10, hp1 = W.casca.hp - 10 })
+    eq(#seen, 1, "a hit on the party: none")
+    W.goblin.hp = 0
+    run({ attacker = W.casca, victim = W.goblin, aud = aud("N_軽"), final = 10, hp1 = 0 })
+    eq(#seen, 1, "on a corpse: none")
+    W.goblin.hp = 3000
+    s.enemy = function() error("boom") end
+    local n = #s.hits
+    sword_hit()
+    eq(#s.hits, n + 1, "one that raises costs nothing but itself")
 end)
 
 test("with sink.debug, a hit on an enemy hands its victim's character to sink.met before sink.hit", function()

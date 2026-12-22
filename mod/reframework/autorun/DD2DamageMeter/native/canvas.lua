@@ -40,13 +40,19 @@
 --                                               middle of a cell as wide as the widest digit. It is one text (one a
 --                                               digit would lay each one's shade over its neighbours): what a digit
 --                                               lacks is spaces made small by the game's tag <SIZE n>
+--     key(tag, cx, cy, px, alpha)               the game's sign of a key (tag "F7", "PAGE_U": game/key_signs.lua), its
+--                                               middle at cx, cy, as large as words of the size px
 --     back(x0, y0, x1, y1, alpha)               the soft dark backing, its soft edge reaching a little outside
 --     leather(x0, y0, x1, y1, alpha)            the menus' leather over a soft dark edge
 --     corners(x0, y0, x1, y1, size, alpha)      vines at the top left and the bottom right
 --     rule(x0, x1, y, h, alpha)                 the ornamental line, y: its middle
+--     vine(x0, x1, y, h, alpha)                 a vine that thins out to the right, y: its middle
 --     line(x0, x1, y, alpha)                    a thin bronze line, y: its top
 --     select(x0, y0, x1, y1, alpha)             the menus' light on what is selected
+--     strip(x0, y0, x1, y1, alpha)              the same in dim grey, under the chosen row of a list
 --     crest(job, x, y, size, alpha)             a vocation's shield; the "?" for no or an unknown one
+--     badge(number, x, y, size, alpha) -> boolean       the badge of the pawns for an enemy (its number:
+--                                               game/badges.lua); false: the sheet has no picture of it
 --     gauge(x, y, w, h, share, color, alpha, bright)    the bar; h: the height of a plain bar here, whose middle it
 --                                               keeps (Skin.GAUGE has how high its dark base is then). Any colour is
 --                                               made as bright as the bar goes, × bright (0..1, nil: 1): the canvas
@@ -168,6 +174,17 @@ function List:number(x, y, color, s, ...)
     -- a "<" of its own could begin a tag: such a number is a text as any other
     local letter = type(s) == "string" and s:find("<", 1, true)
     add_message(self, letter and TEXT_KIND or CELLS_KIND, x, y, color, s, ...)
+end
+
+function List:key(tag, cx, cy, px, alpha)
+    if type(tag) ~= "string" or not tag:find("^[%w_]+$") then error("no key's tag: " .. tostring(tag), 2) end
+    local S, size = Skin.KEY, px * FONT_K
+    local color = faded(S.color, alpha)
+    if color >> 24 == 0 then return end
+    local c = add(self, CELLS_KIND.menu)
+    c.x, c.y, c.color, c.s, c.size = round(cx - S.x * size), round(cy - S.y * size), color, S.message:format(tag), size
+    c.w, c.h = ceil(6 * size), ceil(1.6 * size)
+    c.raster, c.shade = Skin.raster("menu", size, self.canvas.h), Skin.shade("menu", size)
 end
 
 function List:add_text(p, color, s)
@@ -309,15 +326,28 @@ function List:rule(x0, x1, y, h, alpha)
     picture(self, "line", 0, Skin.RULE.pattern, x0, y - h / 2, x1 - x0, h, faded(WHITE, alpha))
 end
 
+function List:vine(x0, x1, y, h, alpha)
+    h = h or at_1080(self, Skin.VINE.h)
+    picture(self, "line", 0, Skin.VINE.pattern, x0, y - h / 2, x1 - x0, h, faded(WHITE, alpha))
+end
+
 function List:line(x0, x1, y, alpha)
     local h = max(1, round(at_1080(self, Skin.LINE.h)))
     y = round(y)
     rect(self, x0, y, x1, y + h, faded(Skin.LINE.color, alpha))
 end
 
+local function light(list, x0, y0, x1, y1, color, alpha)
+    local border = min(at_1080(list, Skin.SELECT.border), (y1 - y0) / 3, (x1 - x0) / 3)
+    nine(list, "select", x0, y0, x1, y1, border, color, alpha)
+end
+
 function List:select(x0, y0, x1, y1, alpha)
-    nine(self, "select", x0, y0, x1, y1, min(at_1080(self, Skin.SELECT.border), (y1 - y0) / 3, (x1 - x0) / 3), WHITE,
-        alpha)
+    light(self, x0, y0, x1, y1, WHITE, alpha)
+end
+
+function List:strip(x0, y0, x1, y1, alpha)
+    light(self, x0, y0, x1, y1, Skin.STRIP.color, Skin.STRIP.alpha * share_of(alpha))
 end
 
 function List:crest(job, x, y, size, alpha)
@@ -325,6 +355,12 @@ function List:crest(job, x, y, size, alpha)
     local n = math.tointeger(job)
     local pat = n ~= nil and n >= C.first and n <= C.last and n - C.first or C.unknown
     picture(self, "job", 0, pat, x, y, size, size, faded(WHITE, alpha))
+end
+
+function List:badge(number, x, y, size, alpha)
+    if not Skin.badge(number) then return false end
+    picture(self, "badge", 0, number, x, y, size, size, faded(WHITE, alpha))
+    return true
 end
 
 function List:icon(name, x, y, size, color, alpha)
@@ -668,6 +704,7 @@ local KINDS = {
         end,
     },
     job = picture_kind("job"), line = picture_kind("line"), status = picture_kind("status"),
+    badge = picture_kind("badge"),
     soft = nine_kind("soft"), select = nine_kind("select"),
     leather = {
         parts = 1, kind = "Copy", art = "leather",

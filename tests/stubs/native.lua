@@ -108,6 +108,10 @@ local CALLS = {
         r.rest = maybe(rest, "rest")
     end,
     number = function(r, rec, ...) text(r, rec, ...) end,
+    key = function(r, _, tag, cx, cy, px, alpha)
+        r.tag, r.x, r.y, r.px = str(tag, "tag"), num(cx, "cx"), num(cy, "cy"), num(px, "px")
+        r.alpha = maybe(alpha, "alpha")
+    end,
     back = function(r, _, x0, y0, x1, y1, alpha)
         box(r, x0, y0, x1, y1)
         r.alpha = maybe(alpha, "alpha")
@@ -124,12 +128,26 @@ local CALLS = {
         r.x0, r.x1, r.y = num(x0, "x0"), num(x1, "x1"), num(y, "y")
         r.h, r.alpha = maybe(h, "h"), maybe(alpha, "alpha")
     end,
+    vine = function(r, _, x0, x1, y, h, alpha)
+        r.x0, r.x1, r.y = num(x0, "x0"), num(x1, "x1"), num(y, "y")
+        r.h, r.alpha = maybe(h, "h"), maybe(alpha, "alpha")
+    end,
     line = function(r, _, x0, x1, y, alpha)
         r.x0, r.x1, r.y, r.alpha = num(x0, "x0"), num(x1, "x1"), num(y, "y"), maybe(alpha, "alpha")
     end,
     select = function(r, _, x0, y0, x1, y1, alpha)
         box(r, x0, y0, x1, y1)
         r.alpha = maybe(alpha, "alpha")
+    end,
+    strip = function(r, _, x0, y0, x1, y1, alpha)
+        box(r, x0, y0, x1, y1)
+        r.alpha = maybe(alpha, "alpha")
+    end,
+    badge = function(r, _, number, x, y, size, alpha)
+        r.number, r.x, r.y, r.size = number, num(x, "x"), num(y, "y"), num(size, "size")
+        r.alpha = maybe(alpha, "alpha")
+        r.drawn = require("DD2DamageMeter/native/skin").badge(number)
+        return r.drawn
     end,
     crest = function(r, _, job, x, y, size, alpha)
         r.job, r.x, r.y, r.size = job, num(x, "x"), num(y, "y"), num(size, "size")

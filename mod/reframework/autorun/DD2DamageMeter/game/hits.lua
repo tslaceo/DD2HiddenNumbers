@@ -65,6 +65,8 @@
 --     uncounted or with no HP removed was one all the same. The attacker read there is the hit's attacker at its end
 --     too (read once per hit);
 --     sink.now() -> t and sink.frame() -> frame number are the clock (default os.clock() and 0);
+--     sink.enemy(character, actor, t) for each hit on an enemy that still had HP (no mirror, not on a corpse), before
+--     its sink.hit: the victim's character (only for the call: not kept) and Actor, the hit's time;
 --     sink.points() -> true to read the damage numbers' fields of a hit on an enemy (none: never);
 --     sink.debug() -> true to read the debug collector's fields of a hit on an enemy (none: never);
 --     sink.met(character, actor, t), while sink.debug() says so, for each hit on an enemy that still had HP (not on a
@@ -522,6 +524,7 @@ local function finish_hit(ctx)
     elseif attacker and attacker.kind == "enemy" then
         foe = enemies.data(attacker_char, attacker)
     end
+    if victim.kind == "enemy" and hp0 > 0 and not mirror then emit("enemy", victim_char, victim, t) end
     local collect = victim.kind == "enemy" and debug_wanted()
     -- a live enemy only, as for a party hit: not a blow or a tick on a corpse
     if collect and hp0 > 0 then

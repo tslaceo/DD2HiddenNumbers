@@ -1,370 +1,454 @@
--- The journal's tab drawers besides Summary and Enemies (ui/journal.lua draws those):
---   tab id -> drawer(k, model) -> pages, used
--- k is a Kit over the tab's body (ui/kit.lua), model the tab's model (journal_tabs.lua); a drawer returns the pages
--- its body took and the height it used on k.page. Filled by the Skills, Chart, Damage to party, Healing and Record
--- tabs. A row's share is filled behind it in the colour of whom it is about (k:filled), a fighter's name in his
--- colour (Kit.actor_text).
---   skills  the choices as a row of buttons like the tabs, the heading row and the skill rows (who in his colour),
---           each filled in the member's colour; the choices and the heading on every page
---   chart   a column per party member, its parts stacked bottom-up 2 px apart in shades of his colour (the largest
---           his colour a little darker, each next one lighter, the rest the darkest; a part tall enough names its
---           skill (wrapped onto two lines when taller) and value), the total above it and the name under it in his
---           colour (the selected one on a lighter ground); right next to the columns the selected member's band and
---           his skills, each with its part's swatch (paged)
---   party   per member his row (name in his colour, HP lost) filled in his colour to his share of the biggest loss;
---           under it, 16 px further in, his armor line dim and what hit him filled in its colour
---   heal    per healer a band in his colour (name, total), his rows "→ <target in his colour> · <source>" with how
---           many times (dim) and the amount, filled in the healer's colour
---   record  the dropped line (dim) and the heading on every page, then a row per event: a heal's amount light green,
---           a kill marked after what did it
--- native (the game draws the mod, k.native): a party member's name is white after or beside his crest; a member of the
--- party tab has his bar under his row; the chart's parts are lit from above and the selected column has the menu's
--- light behind it.
--- Buttons (only while interactive): "jchoice:<index>" and "jbar:<index>", both set actions.select.
+-- The pages of the journal's tabs, drawn from their models (journal.lua, journal_tabs.lua) with the journal's pen
+-- (ui/journal_pen.lua, whose units every place here is in). No game logic, and no texts of its own but the headings.
+-- Every page has the same room, from TOP to BOTTOM: what does not fit is told by a last row "N more", and only the
+-- list at the left goes along with its choice.
+--
+--   Tabs.summary(p, m), Tabs.enemies(p, m), Tabs.skills(p, m), Tabs.defense(p, m)   p: the pen, m: the tab's model
 local i18n = require("DD2DamageMeter/i18n")
-local Kit = require("DD2DamageMeter/ui/kit")
+local Journal = require("DD2DamageMeter/journal")
+local Pen = require("DD2DamageMeter/ui/journal_pen")
 
 local Tabs = {}
 
-local C = Kit.COLORS
+local C = Pen.COLORS
+local L, R, TEXT_MIDDLE = Pen.LEFT, Pen.RIGHT, Pen.TEXT_MIDDLE
+local TOP, BOTTOM = 170, 918
+local GAP = 14                 -- the least between a text and the number after it
+local LABEL_PX, TOTAL_PX, PARTY_PX, TEXT_PX = 17, 29, 20, 18
 
--- Sizes in pixels at scale 1 (a row's height is the kit's, k.row_h).
-local INDENT = 8                                  -- as the kit's rows
-local SUB_PX, SMALL_PX = 13, 12                   -- a skill row under its fighter's band; a column part's texts
-local SUB_INDENT = 24                             -- a row under its member's row: 16 px further in
-local N_SUB_INDENT = 43                           -- native: under his name, past the crest
-local MEMBER_GAP = 4                              -- over a member's row, as over a band
-local HEAD_GAP = 6                                -- between the choices and the heading
--- Table columns as { share of the row's width, least px }; the least widths are for a row COLUMNS_REF px wide times
--- the scale and shrink in proportion in a narrower one. Skills: the columns after the skill's label.
-local WHO_COLUMN = { 0.12, 110 }
-local NUMBER_COLUMNS = { { 0.06, 52 }, { 0.09, 76 }, { 0.08, 70 }, { 0.08, 70 }, { 0.07, 60 }, { 0.05, 44 } }
-local NUMBER_FIELDS = { "hits", "value", "avg", "max", "dps", "share" } -- of a model row, a column each
-local COLUMNS_REF = 900
--- Chart: the columns (at most COL_H high, less when the body has less room), the total's line above them and the
--- name's under them, PART_GAP of panel between two parts of a column, a part's texts (its name, its value) when it is
--- SEG_TEXT_H high, its name on two lines when it is SEG_WRAP_H high; the list right next to the columns, at most
--- SIDE_W wide, the columns squeezed when it would get less than SIDE_MIN
-local COL_W, COL_GAP, COL_H = 112, 12, 220
-local TOTAL_H, NAME_H = 20, 20
-local PART_GAP = 2
-local SEG_TEXT_H, SEG_WRAP_H, SEG_PAD, SEG_LINE_GAP = 34, 48, 4, 2
-local SIDE_W, SIDE_MIN, SIDE_GAP = 440, 200, 24
-local SQUARE, SQUARE_X, SQUARE_GAP = 10, 16, 6
--- native: the total's line and the name's, a crest beside the name, the light at a part's top and the shade at its foot
-local N_TOTAL_H, N_NAME_H, N_CREST, N_CREST_GAP = 24, 30, 24, 4
-local N_LIT, N_SHADED = 0.14, -0.22
-local N_COLUMN_LIGHT = 0.5 -- the menu's light behind the selected column: faint, it is a large one
--- a part's shade of its member's colour (Kit.tint) by its size, lighter up the column: the largest a little darker
--- than the colour, each next one lighter; the rest (journal_tabs.lua's REST) REST_DIM of the way to the panel, the
--- darkest
-local PART_TINT = { -0.08, 0.16, 0.34, 0.5 }
-local REST_DIM = 0.55
--- Damage to party and Healing: the number columns at the right of a row
-local COUNT_COLUMN, VALUE_COLUMN = { 0.07, 64 }, { 0.08, 70 }
--- Record: time, who, whom, what (false: the rest), amount; time and amount at least as wide as their heading and as
--- RECORD_WIDEST, a long value of theirs
-local RECORD_COLUMNS = { { 0.05, 44 }, { 0.14, 110 }, { 0.14, 110 }, false, { 0.08, 70 } }
-local RECORD_WIDEST = { "00:00", false, false, false, "+00 000" }
-local N_RECORD_WIDEST = { "00:00", false, false, false, "+0 000 000" }
-local HEAL_TEXT = C.block.heal.title              -- a heal's amount in the record
--- native: the game's face is a wide one, so a name gets more
-local N_WHO_COLUMN = { 0.16, 140 }
-local N_RECORD_COLUMNS = { { 0.06, 50 }, { 0.17, 140 }, { 0.17, 140 }, false, { 0.09, 80 } }
-
--- A part's colour: shade i of its member's colour `base`.
-local function part_color(base, i)
-    local t = PART_TINT[i]
-    return t and Kit.tint(base, t) or Kit.mix(base, C.panel, REST_DIM)
+-- A total under its heading, its right end at x.
+local function total(p, x, label, value, color, w)
+    p:right(x, TOP, label, LABEL_PX, C.sand, w)
+    p:number(x, TOP + 24, value, TOTAL_PX, color, w)
 end
 
--- The heights of a column's parts (bottom-up, `total` their values' sum) in a column h high with `gap` between two:
--- the gaps come out of the parts, so parts and gaps stay h high together. A part keeps at least 1 px and the others
--- share what is left in proportion; a column too short for that narrows its gaps. -> heights, gap
-local function part_heights(parts, total, h, gap)
-    local n, heights = #parts, {}
-    if h <= 0 or total <= 0 then
-        for i = 1, n do heights[i] = 0 end
-        return heights, 0
+local TOTALS_H = 78            -- the totals over a table
+
+-- A list's row "name ×4" at most w wide: the name gives way, how many stays.
+local function counted(p, x, y, name, times, px, color, w)
+    if times == nil then return p:text(x, y, name, px, color, w) end
+    local space = p:width(" ", px)
+    local ends = p:text(x, y, name, px, color, w - space - p:width(times, px))
+    return p:text(ends + space, y, times, px, color)
+end
+
+-- Of `n` rows how many are drawn whole in `room`, `last` high the one for the rest: n, or fewer and then that one.
+local function whole_rows(n, h, room, last)
+    if n * h <= room then return n end
+    return math.max(0, math.floor((room - last) / h))
+end
+
+-- Summary -------------------------------------------------------------------------------------------
+
+-- The party's table: the columns' right ends, and a row: as high as FULL, down to LEAST with more than four people.
+local DEALT, SHARE, PER_SEC, TAKEN = L + 620, L + 700, L + 900, L + 1140
+local PEOPLE_H, FULL, LEAST, MOST_PEOPLE = 288, 72, 50, 8
+local HALF = L + 720           -- the right end of the lower left block
+local MID = L + 780            -- where the lower right one starts
+local HP_X = L + 520
+local BIG, SMALL = 70, 35      -- an enemy's row with a medallion and without
+local TOP_H, TOP_CREST = 40, 30
+
+local function person_row(p, m, y, h)
+    local tight = (FULL - h) / (FULL - LEAST)
+    local ty, crest = y + 6 - 4 * tight, math.min(54, h - 4)
+    p:crest(m, L, y + 2, crest)
+    local left = p:number(DEALT, ty, m.dealt, 22, C.white, 160)
+    local x = p:text(L + 72, ty, m.name, 22, p:name_color(m), left - GAP - (L + 72))
+    local room = left - GAP - (x + GAP)
+    if m.job_label and room > 60 then p:text(x + GAP, ty + 3, m.job_label, TEXT_PX, C.sand, room) end
+    p:right(SHARE, ty + 3, m.share, TEXT_PX, C.sand)
+    p:number(PER_SEC, ty, m.per_sec, 22, C.white, 180)
+    p:number(TAKEN, ty, m.taken, 22, C.white, 220)
+    p:number(R, ty, m.healed or "—", 22, m.healed and C.white or C.dim, 250)
+    p:share(L + 72, y + 42 - 8 * tight, R - L - 72, m, m.fill)
+end
+
+local function enemy_row(p, r, y)
+    local big = r.badge ~= nil
+    local px, color = big and 23 or 19, big and C.white or C.sand
+    local other, ty = big and 20 or 19, y + (big and 14 or 4)
+    if big then p:badge(r.badge, L - 6, y - 6, 70) end
+    local oy = ty + (big and 2 or 0)
+    p:right(HALF, oy, r.status, other, color)
+    local left = p:right(HP_X, oy, r.hp, other, C.sand)
+    counted(p, L + 72, ty, r.name, r.times, px, color, math.min(left, HP_X - 90) - GAP - (L + 72))
+end
+
+local function fallen(p, m, y)
+    p:title(L, HALF, y, i18n.t("jtab_enemies"), C.lilac, m.killed)
+    y = y + 54
+    -- as many as fit, the largest first; one row for the others
+    local n, shown, h, best = #m.rows, 0, 0, 0
+    for i, r in ipairs(m.rows) do
+        h = h + (r.badge and BIG or SMALL)
+        if y + h + (i < n and SMALL or 0) <= BOTTOM then best = i end
     end
-    gap = n > 1 and math.max(0, math.min(gap, (h - n) / (n - 1))) or 0
-    -- held: the parts at 1 px; room and value: what the others share
-    local held, room, value = {}, h - (n - 1) * gap, total
-    repeat
-        local again = false
-        for i, p in ipairs(parts) do
-            if not held[i] and room * p.value < value then
-                held[i], room, value, again = true, room - 1, value - p.value, true
-            end
+    shown = best
+    for i = 1, shown do
+        enemy_row(p, m.rows[i], y)
+        y = y + (m.rows[i].badge and BIG or SMALL)
+    end
+    if shown < n then enemy_row(p, m.rest[shown + 1], y) end
+end
+
+local function highlights(p, m, y)
+    if #m.top == 0 then return end
+    p:title(MID, R, y, i18n.t("jtop"), C.gold)
+    y = y + 54
+    for _, t in ipairs(m.top) do
+        local left = math.min(p:number(R, y, t.value, 20, C.white, 240), R - 108)
+        local crest = left - TOP_CREST
+        p:crest(t, crest, y - 3, TOP_CREST)
+        local room = crest - GAP - MID
+        local ends = p:text(MID, y, t.label, TEXT_PX, C.sand, room * 0.6)
+        p:right(crest - GAP, y, t.name, TEXT_PX, p:name_color(t, C.sand), crest - GAP - ends - GAP)
+        y = y + TOP_H
+    end
+end
+
+function Tabs.summary(p, m)
+    p:text(L, TOP + 33, i18n.t("jparty"), PARTY_PX, C.sand)
+    total(p, SHARE, i18n.t("dealt"), m.dealt, C.gold, 300)
+    total(p, PER_SEC, i18n.t("jcol_per_sec"), m.per_sec, C.white, 180)
+    total(p, TAKEN, i18n.t("jcol_taken"), m.taken, C.lilac, 220)
+    total(p, R, i18n.t("healed"), m.healed, C.green, 250)
+    local y, n = TOP + TOTALS_H, #m.people
+    local rows = math.min(n, MOST_PEOPLE)
+    local h = math.max(LEAST, math.min(FULL, PEOPLE_H / math.max(1, rows)))
+    for i = 1, rows do
+        if i == rows and n > rows then
+            p:text(L + 72, y + 6, i18n.t("jmore", n - rows + 1), TEXT_PX, C.sand)
+        else
+            person_row(p, m.people[i], y, h)
         end
-    until not again
-    for i, p in ipairs(parts) do heights[i] = held[i] and 1 or room * p.value / value end
-    return heights, gap
-end
-
--- The band of a character (a model entry with kind, job, shade): its mark in his colour, the title in his name's;
--- native: after his crest.
-local function fighter_band(k, who, title, total)
-    k:band({ mark = Kit.actor_color(who.kind, who.job, who.shade), title = k:name_color(who.kind, who.job, who.shade),
-        crest = Kit.crest_of(who.kind, who.job) }, title, total)
-end
-
--- The width of a column { share of the row's width, least px } in a row as wide as the kit.
-local function column_w(k, col)
-    return math.max(col[1] * k.w, col[2] * math.min(k.scale, k.w / COLUMNS_REF))
-end
-
--- The choices of the Skills tab at (x, y), `w` wide, in the tabs' look (k:button_row), the selected one marked.
-local function choice_row(k, choices, sel, x, y, w)
-    local names, ids, crests = {}, {}, {}
-    for i, c in ipairs(choices) do
-        names[i], ids[i], crests[i] = c.name, "jchoice:" .. i, Kit.crest_of(c.kind, c.job) or false
+        y = y + h
     end
-    local clicked = k:button_row(names, ids, sel, x, y, w, crests)
-    if clicked then k.actions.select = clicked end
+    y = math.max(y, TOP + TOTALS_H + PEOPLE_H) + 12
+    fallen(p, m, y)
+    highlights(p, m, y)
 end
 
--- A row of the skills table: the label takes what is left, `who` (group mode only) a column of its own in
--- `who_color` (native: after `crest`), the numbers right-aligned in theirs (`widths`).
-local function skill_cells(k, widths, label, who, numbers, color, who_color, crest)
-    local cells = { { label, color = color } }
-    if who then
-        cells[2] = { who, w = column_w(k, k.native and N_WHO_COLUMN or WHO_COLUMN), color = who_color or color }
-        if k.native and crest then cells[2].parts = { { crest = crest }, { who, who_color or color } } end
+-- Enemies -------------------------------------------------------------------------------------------
+
+local A, B = L + 400, L + 546  -- the card: its medallion and table, and the texts beside the medallion
+local HITS, DAMAGE, PERCENT, AVERAGE = A + 560, A + 690, A + 770, A + 890
+local MEDAL = 136
+local BAR_Y, SEGMENT_GAP = 341, 3
+local PEOPLE_Y, PEOPLE_END, ATTACKS_Y = 414, 884, 895
+local PERSON_H, LINE_H, AIR, LEAST_AIR = 35, 28, 22, 10
+local NAME_X = A + 50
+local THREAD_X = A + 17
+
+local function list_rows(rows)
+    local out = {}
+    for i, r in ipairs(rows) do
+        out[i] = { name = r.name, times = r.times, under = r.hp, note = r.status, badge = r.badge }
     end
-    for i, w in ipairs(widths) do
-        cells[#cells + 1] = { numbers[i], w = w, align = "right", color = color }
+    return out
+end
+
+-- The signs of the boss's bar: the place, then swords and words, the green ones first. px: the words' size, sword: the
+-- signs', after: the space after the place and after each of them; smaller ones when they do not fit otherwise.
+local SIGNS = {
+    { px = 20, sword = 46, after_place = 46, after = 36 }, { px = 18, sword = 38, after_place = 22, after = 14 },
+    { px = 16, sword = 32, after_place = 16, after = 10 },
+}
+local SWORD_GAP, SWORD_Y = 6, 13    -- a sword and its word; its middle from the line's top
+
+local function signs_of(s)
+    local list = {}
+    if s.weak_weapon then list[1] = { s.weak_weapon, C.good } end
+    for _, jt in ipairs(s.weak) do list[#list + 1] = { jt, C.good } end
+    for _, jt in ipairs(s.resist) do list[#list + 1] = { jt, C.bad } end
+    if s.resist_weapon then list[#list + 1] = { s.resist_weapon, C.bad } end
+    return list
+end
+
+local function signs_line(p, s, y)
+    local x, list = B, signs_of(s)
+    if s.place then
+        p:diamond(x, y + 6, 16)
+        x = p:text(x + 28, y, i18n.t("signs_place_" .. s.place.kind) .. " ×" .. i18n.dec(s.place.times), 22, C.white)
     end
-    return cells
-end
-
-function Tabs.skills(k, m)
-    local s = k.scale
-    choice_row(k, m.choices, m.sel, k.x, k.y, k.w)
-    local top, rh = ((k.native and Kit.NATIVE.BUTTON_ROW_H or Kit.BUTTON_ROW_H) + HEAD_GAP) * s, k.row_h
-    local t = i18n.t
-    -- the heading: a kit of its own on page 1, so it is drawn on every page
-    local head = k:sub({ y = k.y + top, h = rh, page = 1 })
-    local heads = { t("details_hits"), t("jcol_damage"), t("jcol_avg"), t("details_max"), t("jcol_dps"), "%" }
-    local widths = {}
-    for i, col in ipairs(NUMBER_COLUMNS) do
-        widths[i] = k:column_for(column_w(k, col), m.rows, NUMBER_FIELDS[i], heads[i])
+    local function room_of(z, sign)
+        return (p:has_icon(sign[1]) and z.sword + SWORD_GAP or 0) + p:width(Journal.type_label(sign[1]), z.px)
     end
-    head:row(skill_cells(head, widths, t("jcol_skill_only"), m.group and t("jcol_who") or nil, heads, C.dim))
-    local body = k:sub({ y = k.y + top + rh, h = math.max(1, k.h - top - rh) })
-    if #m.rows == 0 then body:row({ { t("jno_hits"), color = C.dim } }) end
-    for _, r in ipairs(m.rows) do
-        body:row(skill_cells(body, widths, r.label, m.group and (r.who or "") or nil,
-            { r.hits, r.value, r.avg, r.max, r.dps, r.share }, C.text, k:name_color(r.kind, r.job, r.shade),
-            Kit.crest_of(r.kind, r.job)),
-            { fill = { Kit.actor_color(r.kind, r.job, r.shade), r.fill, Kit.bar_bright(r.kind, r.shade) } })
+    local z
+    for _, size in ipairs(SIGNS) do
+        z = size
+        local w = s.place and z.after_place or 0
+        for i, sign in ipairs(list) do w = w + room_of(z, sign) + (i > 1 and z.after or 0) end
+        if x + w <= R then break end
     end
-    return body:pages(), top + rh + body:used()
-end
-
--- A line of the chart's list, a skill row under its member's band: a colour square, the label and `value` at the
--- right, one step smaller than the base size and in C.mid.
-local function swatch_row(k, color, label, value)
-    local s = k.scale
-    k:unit(k.row_h, function(x, y, w)
-        local h, sq, px, pad = k.row_h, SQUARE * s, SUB_PX * s, INDENT * s
-        local sx, sy = x + SQUARE_X * s, y + (h - sq) / 2
-        k:rect(sx, sy, sx + sq, sy + sq, color)
-        local ty = y + (h - px) / 2
-        local lx = sx + sq + SQUARE_GAP * s
-        local right = x + w - pad
-        value = k:fit(value, k.native and right - lx or (right - lx) / 2, px)
-        local vw = k:width(value, px)
-        k:text(right - vw, ty, C.mid, value, px)
-        k:text(lx, ty, C.mid, k:fit(label, right - vw - pad - lx, px), px)
-        if k.native then k:line(x, x + w, y + h - k.edge) end
-    end)
-end
-
--- Positions handed to the draw list: filled anew for each call (the list copies them).
-local P, Q = { 0, 0 }, { 0, 0 }
-
--- A part of a column; native: lit from above.
-local function part_rect(k, x0, y0, x1, y1, color)
-    if not k.native then return k:rect(x0, y0, x1, y1, color) end
-    if not (x1 > x0 and y1 > y0) then return end
-    P[1], P[2], Q[1], Q[2] = x0, y0, x1, y1
-    local lit, shaded = Kit.tint(color, N_LIT), Kit.tint(color, N_SHADED)
-    k.dl:add_rect_filled_multi_color(P, Q, lit, lit, shaded, shaded)
-end
-
--- A column's name in the middle of the w px from x on, native after the member's crest where both fit.
-local function column_name(k, bar, x, y, w, h)
-    local color = k:name_color(bar.kind, bar.job, bar.shade)
-    local size, lead = N_CREST * k.scale, 0
-    if k.native and Kit.crest_of(bar.kind, bar.job) and w > 2 * size then lead = size + N_CREST_GAP * k.scale end
-    local name = k:fit(bar.name, w - lead)
-    local nx = x + (w - lead - k:width(name)) / 2
-    if lead > 0 then k:crest(bar.kind, bar.job, nx, y + (h - size) / 2, size) end
-    k:text(nx + lead, y + (h - k.px) / 2, color, name)
-end
-
-function Tabs.chart(k, m)
-    local s = k.scale
-    local bars = m.bars
-    if #bars == 0 then
-        k:row({ { i18n.t("jno_hits"), color = C.dim } })
-        return k:pages(), k:used()
-    end
-    -- the columns, left-aligned; squeezed together when the list would get less than SIDE_MIN
-    local n = #bars
-    local bw, gap = COL_W * s, COL_GAP * s
-    local need = n * bw + (n - 1) * gap
-    local room = math.max(0, k.w - (SIDE_GAP + SIDE_MIN) * s)
-    local f = need > room and room / need or 1
-    bw, gap = bw * f, gap * f
-    local area_w = n * bw + (n - 1) * gap
-    local top_h, name_h = (k.native and N_TOTAL_H or TOTAL_H) * s, (k.native and N_NAME_H or NAME_H) * s
-    local col_h = math.max(0, math.min(COL_H * s, k.h - top_h - name_h))
-    local block_h = top_h + col_h + name_h
-    local base = k.y + top_h + col_h
-    local spx, pad = SMALL_PX * s, SEG_PAD * s
-    k:line(k.x, k.x + area_w, base)
-    for i, bar in ipairs(bars) do
-        local bx = k.x + (i - 1) * (bw + gap)
-        local cx0, cw = bx - gap / 2, bw + gap -- the column's box, its share of the gaps on both sides
-        local on = i == m.sel
-        if on then k:selected(cx0, k.y, cx0 + cw, k.y + block_h, nil, N_COLUMN_LIGHT) end
-        if k:button("jbar:" .. i, cx0, k.y, cw, block_h) then k.actions.select = i end
-        local main = Kit.actor_color(bar.kind, bar.job, bar.shade)
-        local h = m.top > 0 and col_h * bar.value / m.top or 0
-        local heights, part_gap = part_heights(bar.parts, bar.value, h, PART_GAP * s)
-        local y = base
-        for j, p in ipairs(bar.parts) do
-            if j > 1 then y = y - part_gap end
-            local ph = heights[j]
-            local color = part_color(main, p.color)
-            part_rect(k, bx, y - ph, bx + bw, y, color)
-            if ph >= SEG_TEXT_H * s then
-                local ink, ty, tw, line = Kit.on_color(color), y - ph + pad, bw - 2 * pad, spx + SEG_LINE_GAP * s
-                local name = ph >= SEG_WRAP_H * s and k:wrap2(p.label, tw, spx) or { k:fit(p.label, tw, spx) }
-                for _, text in ipairs(name) do
-                    k:text(bx + pad, ty, ink, text, spx)
-                    ty = ty + line
-                end
-                k:text(bx + pad, ty, ink, k:fit(p.text, tw, spx), spx)
-            end
-            y = y - ph
+    if s.place then x = x + z.after_place end
+    for _, sign in ipairs(list) do
+        if x + room_of(z, sign) > R then return end
+        local middle = y + TEXT_MIDDLE * 22
+        if p:has_icon(sign[1]) then
+            p:icon(sign[1], x, y + SWORD_Y - z.sword / 2, z.sword, sign[2])
+            x = x + z.sword + SWORD_GAP
         end
-        local total = k:fit(bar.total, cw)
-        k:text(bx + (bw - k:width(total)) / 2, y - top_h + (top_h - k.px) / 2, on and C.text or C.mid, total)
-        column_name(k, bar, cx0, base, cw, name_h)
+        x = p:text(x, middle - TEXT_MIDDLE * z.px, Journal.type_label(sign[1]), z.px, sign[2]) + z.after
     end
-    -- right next to the columns: the selected member's band, then his skills in his parts' shades
-    local sx = k.x + area_w + SIDE_GAP * s
-    local side = k:sub({ x = sx, w = math.max(0, math.min(SIDE_W * s, k.x + k.w - sx)) })
-    local chosen = bars[m.sel]
-    if chosen then
-        fighter_band(side, chosen, chosen.name, chosen.total)
-        local main = Kit.actor_color(chosen.kind, chosen.job, chosen.shade)
-        for _, e in ipairs(m.list) do swatch_row(side, part_color(main, e.color), e.label, e.value .. " · " .. e.share) end
-    end
-    return side:pages(), math.max(block_h, side:used())
 end
 
-function Tabs.party(k, m)
-    local t = i18n.t
-    if #m.members == 0 then
-        k:row({ { t("jno_hits"), color = C.dim } })
-        return k:pages(), k:used()
-    end
-    local s = k.scale
-    local vw, sub = column_w(k, VALUE_COLUMN), { indent = (k.native and N_SUB_INDENT or SUB_INDENT) * s }
-    vw = k:column_for(vw, m.members, "taken") -- an enemy's part of it is never longer
-    for _, member in ipairs(m.members) do
-        k:unit(MEMBER_GAP * s)
-        k:fighter({ k:name_cell(member, true), { member.taken, w = vw, align = "right" } }, member.kind, member.job,
-            member.shade, member.fill)
-        if member.armor then
-            k:row({ { t("details_armor_saved"), color = C.dim },
-                { member.armor, w = math.min(k:width(member.armor), k.w / 2), align = "right", color = C.dim } }, sub)
+-- What does nothing to it; the names that have no room are counted.
+local function immune_line(p, names, y)
+    local x = p:text(B, y, i18n.t("jimmune"), TEXT_PX, C.sand)
+    for i, name in ipairs(names) do
+        local more = i < #names and 18 + p:width(i18n.t("jmore_kinds", #names - i), TEXT_PX) or 0
+        if x + 18 + p:width(name, TEXT_PX) + more > R then
+            p:text(x + 18, y, i18n.t("jmore_kinds", #names - i + 1), TEXT_PX, C.sand)
+            return
         end
-        if #member.rows == 0 then k:row({ { t("jno_hits"), color = C.dim } }, sub) end
-        for _, r in ipairs(member.rows) do
-            k:row({ k:name_cell(r), { r.value, w = vw, align = "right" } },
-                { indent = sub.indent,
-                    fill = { Kit.actor_color(r.kind, r.job, r.shade), r.fill, Kit.bar_bright(r.kind, r.shade) } })
+        x = p:text(x + 18, y, name, TEXT_PX, C.white)
+    end
+end
+
+local TONES = { bad = C.bad, good = C.good }
+
+local function mults_line(p, mults, y)
+    local x = B
+    for i, m in ipairs(mults) do
+        local from = i > 1 and x + 20 or x
+        if from + p:width(m.label, TEXT_PX) + 7 + p:width(m.mult, TEXT_PX) > R then return end
+        x = p:text(from, y, m.label, TEXT_PX, C.sand)
+        x = p:text(x + 7, y, m.mult, TEXT_PX, TONES[m.tone] or C.white)
+    end
+end
+
+local function card_top(p, c)
+    if c.badge then p:badge(c.badge, A - 8, TOP - 10, MEDAL) end
+    local left = p:right(R, TOP + 4, c.status, TEXT_PX, C.sand, (R - B) * 0.6)
+    counted(p, B, TOP - 2, c.name, c.times, 26, C.white, left - 2 * GAP - B)
+    local y = TOP + 48
+    if c.signs then
+        signs_line(p, c.signs, y)
+        y = y + 42
+    end
+    if c.immune then
+        immune_line(p, c.immune, y)
+        y = y + 31
+    end
+    mults_line(p, c.mults, y)
+end
+
+-- The enemy's health by who took it; what is left of it stays dark.
+local function health_bar(p, parts)
+    local x, w = A, R - A
+    for _, part in ipairs(parts) do
+        local wide = w * part.share
+        local shown = math.max(1, wide - SEGMENT_GAP)
+        if part.grey then p:bar(x, BAR_Y, shown, C.rest, 1, 1.9) else p:share(x, BAR_Y, shown, part, 1, 1.9) end
+        x = x + wide
+    end
+    if R - x > SEGMENT_GAP then p:bar(x, BAR_Y, R - x, C.rest, 0, 1.9) end
+end
+
+-- The cells of a table's row; whole: with the hits, the average and the maximum (of the sums only what a line has).
+local function cells(p, y, r, px, damage, share)
+    if r.avg then
+        p:number(AVERAGE, y, r.avg, px, C.quiet, 106)
+        p:number(R, y, r.max, px, C.quiet, 108)
+    end
+    p:right(PERCENT, y, r.share, px, share)
+    local left = p:number(DAMAGE, y, r.value, px, damage, 116)
+    if r.hits then left = p:number(HITS, y, r.hits, px, C.quiet, 100) end
+    return left
+end
+
+local function headings(p, y)
+    for _, h in ipairs({ { HITS, "jcol_hits", 96 }, { DAMAGE, "jcol_damage", 116 }, { AVERAGE, "jcol_avg", 106 },
+                         { R, "jcol_max", 108 } }) do
+        p:right(h[1], y, i18n.t(h[2]), 16, C.sand, h[3])
+    end
+    p:right(PERCENT, y, "%", 16, C.sand)
+end
+
+local function person_block(p, m, y, lines)
+    p:crest(m, A, y - 2, 38)
+    local left = cells(p, y, m, 21, C.white, C.white)
+    p:text(NAME_X, y, m.name, 21, p:name_color(m), left - GAP - NAME_X)
+    local from, n = y + 38, #m.skills
+    y = y + PERSON_H
+    for i = 1, lines do
+        local s = i == lines and i > 1 and lines < n and m.rest[i] or m.skills[i]
+        left = cells(p, y, s, TEXT_PX, C.white, C.sand)
+        p:text(NAME_X, y, s.name, TEXT_PX, C.sand, left - GAP - NAME_X)
+        y = y + LINE_H
+    end
+    if lines > 0 then p:thread(THREAD_X, from, y - 6, m) end
+    return y
+end
+
+-- How many of the people are shown, the air between them and the lines each has: the people first, then the lines of
+-- the others, then the skills. The people stand closer when two lines each (a skill and "N more") need it.
+local function plan(people, others)
+    local room = PEOPLE_END - PEOPLE_Y - (others > 0 and others * LINE_H - 8 or 0)
+    local n = #people
+    local function left_with(count, air)
+        return room - count * (PERSON_H + air) + (others == 0 and air or 0)
+    end
+    local two = 0
+    for _, m in ipairs(people) do two = two + math.min(2, #m.skills) end
+    local air = left_with(n, AIR) >= two * LINE_H and AIR or LEAST_AIR
+    while n > 0 and left_with(n, air) - (n < #people and LINE_H or 0) < 0 do n = n - 1 end
+    local needs = {}
+    for i = 1, n do needs[i] = #people[i].skills end
+    local lines = (left_with(n, air) - (n < #people and LINE_H or 0)) // LINE_H
+    return n, air, Pen.share_lines(needs, math.tointeger(lines) or 0)
+end
+
+local function people_table(p, c)
+    headings(p, PEOPLE_Y - 33)
+    local n, air, lines = plan(c.people, #c.others)
+    local y = PEOPLE_Y
+    for i = 1, n do y = person_block(p, c.people[i], y, lines[i]) + air end
+    if n < #c.people then
+        p:text(NAME_X, y - 8, i18n.t("jmore", #c.people - n), TEXT_PX, C.sand)
+        y = y + LINE_H
+    end
+    if #c.people > 0 then y = y - 8 end
+    for _, o in ipairs(c.others) do
+        p:right(PERCENT, y, o.share, TEXT_PX, C.sand)
+        local left = p:number(DAMAGE, y, o.value, TEXT_PX, C.sand, 116)
+        p:text(NAME_X, y, o.name, TEXT_PX, C.sand, math.min(left, HITS) - GAP - NAME_X)
+        y = y + LINE_H
+    end
+end
+
+local function attacks_line(p, a)
+    local x = p:text(A, ATTACKS_Y, i18n.t("jattacks"), TEXT_PX, C.lilac)
+    x = p:text(x + 10, ATTACKS_Y, a.total, TEXT_PX, C.white)
+    for i, r in ipairs(a.rows) do
+        local more = i < #a.rows and 28 + p:width(i18n.t("jmore_kinds", #a.rows - i), TEXT_PX) or 0
+        if x + 28 + p:width(r.name, TEXT_PX) + 8 + p:width(r.value, TEXT_PX) + more > R then
+            p:text(x + 28, ATTACKS_Y, i18n.t("jmore_kinds", #a.rows - i + 1), TEXT_PX, C.sand)
+            return
         end
+        x = p:text(x + 28, ATTACKS_Y, r.name, TEXT_PX, C.sand)
+        x = p:text(x + 8, ATTACKS_Y, r.value, TEXT_PX, C.white)
     end
-    return k:pages(), k:used()
 end
 
-function Tabs.heal(k, m)
-    if #m.healers == 0 then
-        k:band("heal", i18n.t("healed"), i18n.num(0))
-        return k:pages(), k:used()
+function Tabs.enemies(p, m)
+    p:list(list_rows(m.rows), m.sel, TOP)
+    local c = m.card
+    if c == nil then return end
+    card_top(p, c)
+    if c.empty then
+        p:text(A, BAR_Y, c.empty, TEXT_PX, C.sand)
+    else
+        health_bar(p, c.bar)
+        people_table(p, c)
     end
-    local cw, vw = column_w(k, COUNT_COLUMN), column_w(k, VALUE_COLUMN)
-    for _, h in ipairs(m.healers) do
-        cw, vw = k:column_for(cw, h.rows, "times"), k:column_for(vw, h.rows, "value")
-    end
-    for _, h in ipairs(m.healers) do
-        fighter_band(k, h, h.name, h.total)
-        local color, bright = Kit.actor_color(h.kind, h.job, h.shade), Kit.bar_bright(h.kind, h.shade)
-        for _, r in ipairs(h.rows) do
-            local first = r.whom and { parts = { { "→ ", C.text },
-                { r.whom, k:name_color(r.whom_kind, r.whom_job, r.whom_shade) },
-                { r.source and (" · " .. r.source), C.text } } } or { r.label }
-            local crest = k.native and r.whom and Kit.crest_of(r.whom_kind, r.whom_job)
-            if crest then table.insert(first.parts, 2, { crest = crest }) end
-            k:row({ first, { r.times or i18n.num(r.count), w = cw, align = "right", color = C.dim },
-                { r.value, w = vw, align = "right" } }, { fill = { color, r.fill, bright } })
-        end
-    end
-    return k:pages(), k:used()
+    if c.attacks then attacks_line(p, c.attacks) end
 end
 
--- The record's column widths in the kit k (nil: the rest) for the heading `heading`.
-local function record_widths(k, heading)
-    local widths, columns = {}, k.native and N_RECORD_COLUMNS or RECORD_COLUMNS
-    for i = 1, #columns do
-        local col, widest = columns[i], (k.native and N_RECORD_WIDEST or RECORD_WIDEST)[i]
-        local w = col and column_w(k, col) or nil
-        if w and widest then w = math.max(w, k:width(widest), k:width(heading[i])) end
-        widths[i] = w
+-- Skills --------------------------------------------------------------------------------------------
+
+local SKILL_H, SKILL_X = 50, A + 46
+local SKILLS_Y = TOP + 28
+
+local function choices(list)
+    local out = {}
+    for i, c in ipairs(list) do
+        out[i] = { name = c.name, under = c.value, note = c.share, who = c.kind and c or nil }
     end
-    return widths
+    return out
 end
 
--- A row of the record: time, who and whom in their columns, what takes the rest, the amount right-aligned.
-local function record_cells(texts, widths, color)
-    local cells = {}
-    for i = 1, #RECORD_COLUMNS do cells[i] = { texts[i], w = widths[i], color = color } end
-    cells[#cells].align = "right"
-    return cells
+local function skill_row(p, r, y)
+    p:crest(r, A, y + 1, 32)
+    p:number(AVERAGE, y, r.avg, 20, C.sand, 106)
+    p:number(R, y, r.max, 20, C.sand, 108)
+    p:right(PERCENT, y, r.share, 20, C.sand)
+    p:number(DAMAGE, y, r.value, 20, C.white, 116)
+    local room = p:number(HITS, y, r.hits, 20, C.sand, 100) - GAP - SKILL_X
+    -- the skill's name first, his gives way
+    local who = r.who and math.min(p:width(r.who, 17), 110) + GAP or 0
+    local x = p:text(SKILL_X, y, r.skill, 20, p:name_color(r), room - who)
+    if r.who then p:text(x + GAP, y + 2, r.who, 17, C.sand, SKILL_X + room - x - GAP) end
+    p:share(SKILL_X, y + 31, R - SKILL_X, r, r.fill, 0.8)
 end
 
-function Tabs.record(k, m)
-    local t, rh = i18n.t, k.row_h
-    local heading = { t("jcol_time"), t("jcol_who"), t("jcol_whom"), t("jcol_what"), t("jcol_amount") }
-    local widths = record_widths(k, heading)
-    -- the dropped line and the heading: a kit of their own on page 1, so they are drawn on every page
-    local top = (m.dropped and 2 or 1) * rh
-    local head = k:sub({ h = top, page = 1 })
-    if m.dropped then head:row({ { m.dropped, color = C.dim } }) end
-    head:row(record_cells(heading, widths, C.dim))
-    local body = k:sub({ y = k.y + top, h = math.max(1, k.h - top) })
-    if #m.rows == 0 then body:row({ { t("jno_hits"), color = C.dim } }) end
-    -- one draw function for every event: of a record of thousands only the page shown builds its cells
-    local killed = " · " .. t("killed")
-    local r
-    local function draw_event(x, y, w)
-        local line = body:sub({ x = x, y = y, w = w, h = rh, page = 1 })
-        local cells = record_cells({ r.time, r.who, r.whom, r.kill and (r.what .. killed) or r.what, r.amount }, widths,
-            C.text)
-        if r.heal then cells[#cells].color = HEAL_TEXT end
-        line:row(cells)
+function Tabs.skills(p, m)
+    p:list(choices(m.choices), m.sel, TOP)
+    if #m.rows == 0 then
+        p:text(A, TOP + 13, i18n.t("jno_damage"), TEXT_PX, C.sand)
+        return
     end
-    for _, row in ipairs(m.rows) do
-        r = row
-        body:unit(rh, draw_event)
+    headings(p, TOP)
+    local n = whole_rows(#m.rows, SKILL_H, BOTTOM - SKILLS_Y, LINE_H)
+    local y = SKILLS_Y
+    for i = 1, n do
+        skill_row(p, m.rows[i], y)
+        y = y + SKILL_H
     end
-    return body:pages(), top + body:used()
+    local rest = n < #m.rows and m.rest[n + 1]
+    if rest then
+        p:text(SKILL_X, y, rest.name, TEXT_PX, C.dim)
+        p:number(DAMAGE, y, rest.value, TEXT_PX, C.dim, 116)
+        p:right(PERCENT, y, rest.share, TEXT_PX, C.dim)
+    end
+end
+
+-- Defense -------------------------------------------------------------------------------------------
+
+local ARMOR, LOST, RIGHT_HALF = L + 430, L + 700, L + 760
+local TEXT_X = L + 60
+local MEMBER_H, SOURCE_H, MEMBER_AIR = 47, 29, 14
+
+-- `shown` lines of list, the last one for the rest when they are not all.
+local function sources(p, list, rest, shown, y, draw)
+    for i = 1, math.min(shown, #list) do
+        draw(p, i == shown and i > 1 and shown < #list and rest[i] or list[i], y)
+        y = y + SOURCE_H
+    end
+end
+
+local function hurt(p, s, y)
+    local left = p:number(LOST, y, s.value, TEXT_PX, C.sand, 160)
+    counted(p, TEXT_X, y, s.name, s.times, TEXT_PX, C.sand, left - GAP - TEXT_X)
+end
+
+local function heal(p, s, y)
+    p:crest(s, RIGHT_HALF, y - 1, 27)
+    local x, left = RIGHT_HALF + 38, p:number(R, y, s.value, TEXT_PX, C.sand, 160)
+    p:text(x, y, s.name, TEXT_PX, p:name_color(s, C.sand), left - GAP - x)
+end
+
+local function member(p, m, y, shown)
+    p:crest(m, L, y - 2, 42)
+    local left = m.armor and p:right(ARMOR, y + 2, m.armor, TEXT_PX, C.sand) or ARMOR
+    p:text(TEXT_X, y, m.name, 21, p:name_color(m), left - GAP - TEXT_X)
+    p:number(LOST, y, m.taken, 21, C.white, 200)
+    p:share(TEXT_X, y + 31, LOST - TEXT_X, m, m.taken_fill)
+    if m.healed then
+        p:number(R, y, m.healed, 21, C.white, 200)
+        p:bar(RIGHT_HALF, y + 31, R - RIGHT_HALF, C.heal, m.healed_fill)
+    end
+    y = y + MEMBER_H
+    sources(p, m.hurts, m.hurts_rest, shown, y, hurt)
+    sources(p, m.heals, m.heals_rest, shown, y, heal)
+    return y + math.min(shown, math.max(#m.hurts, #m.heals)) * SOURCE_H + MEMBER_AIR
+end
+
+function Tabs.defense(p, m)
+    p:text(L, TOP + 8, i18n.t("jparty"), PARTY_PX, C.sand)
+    total(p, ARMOR, i18n.t("jcol_armor"), m.armor, C.white, 200)
+    total(p, LOST, i18n.t("jcol_taken"), m.taken, C.lilac, 240)
+    total(p, R, i18n.t("healed"), m.healed, C.green, 300)
+    local y, people = TOP + TOTALS_H, m.people
+    local room = BOTTOM - y + MEMBER_AIR
+    local n = whole_rows(#people, MEMBER_H + MEMBER_AIR, room, SOURCE_H)
+    local needs = {}
+    for i = 1, n do needs[i] = math.max(#people[i].hurts, #people[i].heals) end
+    local left = room - n * (MEMBER_H + MEMBER_AIR) - (n < #people and SOURCE_H or 0)
+    local lines = Pen.share_lines(needs, math.tointeger(left // SOURCE_H) or 0)
+    for i = 1, n do y = member(p, people[i], y, lines[i]) end
+    if n < #people then p:text(TEXT_X, y, i18n.t("jmore", #people - n), TEXT_PX, C.sand) end
 end
 
 return Tabs

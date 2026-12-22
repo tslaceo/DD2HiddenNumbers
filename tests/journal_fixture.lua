@@ -5,6 +5,10 @@
 --   Fixture.build_chart() -> fight, snap   the chart's fight: Guts (6 100) and Torinald (9 900) on the ogre with seven
 --                                     skills between them, normal attacks by both (finished at 100); Fixture.chart its
 --                                     snapshot built at load
+--   Fixture.crowd(people) -> snap     a fight as full as they come: 36 enemies of 14 kinds, `people` (4) party members,
+--                                     an ally, falls, heals of every kind, long names and numbers of seven digits;
+--                                     Fixture.crowd_ctx(lang) the ctx with its names, some kinds with a badge;
+--                                     Fixture.is_crowd_name(s)   whether s is a name of somebody or something in it
 --   Fixture.ctx(lang) -> ctx          { names, i18n } with the language set (default "ru")
 --   Fixture.hit(fight, t, attacker, victim, hp0, hp1, o)   one more hit (o: Hit fields such as skill, region, element)
 --   Fixture.region(before, after, part) -> Hit.region
@@ -117,5 +121,95 @@ local _, snap = F.build()
 F.snap = snap
 local _, chart = F.build_chart()
 F.chart = chart
+
+-- The crowd -----------------------------------------------------------------------------------------
+
+local LONG_PEOPLE = { "Gustave Константинович", "Alexandrina-Marie", "Victor", "Casca", "Broderick the Elder", "Ulrika",
+    "Grigory-Rook", "Menella" }
+local JOBS = { 10, 5, 6, 3, 1, 2, 4, 9 }
+local KINDS = { "Высший скелет-военачальник", "Низший демон", "Блеммий", "Скелет", "Гуль", "Отступник", "Огр", "Гарпия",
+    "Ночной грабитель с большой дороги", "Ящер", "Волк", "Химера", "Слизь", "Вурдалак" }
+local LONG_SKILLS = { "Великое землетрясение", "Обычная атака небесного клинка", "Разрушительный выпад",
+    "Серебряная поддержка", "Водоворот", "Горение", "Удар в небеса", "Клык дракона", "Великая вспышка",
+    "Стальной раскол" }
+
+local ITEM, ALLY = "Настойка укрепляющих трав и кореньев", "Ulrika of Melve"
+
+function F.is_crowd_name(s)
+    for _, list in ipairs({ LONG_PEOPLE, KINDS, LONG_SKILLS, { ITEM, ALLY } }) do
+        for _, name in ipairs(list) do
+            if name == s then return true end
+        end
+    end
+    return false
+end
+
+local CROWD_NAMES = Names.new({
+    enemy = function(base_id) return KINDS[tonumber(base_id:match("^ch3(%d%d)"))] end,
+    skill = function(ref) return ref and ref.id and LONG_SKILLS[tonumber(ref.id:match("^Crowd_(%d+)"))] or nil end,
+    item = function() return ITEM end,
+    message = function(name, lang) return (MESSAGES[lang] or {})[name] end,
+})
+
+function F.crowd_ctx(lang)
+    i18n.set(lang or "ru")
+    return { names = CROWD_NAMES, i18n = i18n, badge = function(id) return id % 3 == 0 and 20 + id % 14 or nil end }
+end
+
+function F.crowd(people)
+    local f, t, party, foes = Fight.new(0), 1, {}, {}
+    for i = 1, people or 4 do
+        party[i] = { key = "p" .. i, name = LONG_PEOPLE[i], kind = i == 1 and "player" or "pawn", job = JOBS[i],
+            order = i > 1 and i - 1 or nil, max_hp = 3000, base_id = "ch10000" .. i .. "_00" }
+    end
+    local ally = { key = "ally", name = ALLY, kind = "ally", base_id = "ch300000_00", max_hp = 1800 }
+    for i = 1, 36 do
+        local kind = (i - 1) % #KINDS + 1
+        -- the first ones are large, a kind comes in two sizes
+        local hp = i <= 3 and 1234567 * (4 - i) or 5000 * kind + (i > 28 and 2500 or 0)
+        local foe = { key = "e" .. i, name = "x", kind = "enemy", base_id = string.format("ch3%02d000_00", kind),
+            chara_id = 2000 + kind, max_hp = hp }
+        foes[i] = foe
+        local left, steps = hp, 2 * #party * #LONG_SKILLS
+        for j = 1, steps do
+            if i > 3 and j > 12 then break end
+            local who = party[(j - 1) % #party + 1]
+            local skill = (j * 7 + i) % #LONG_SKILLS + 1
+            local blow = math.floor(hp * (0.8 + 0.1 * (j % 4)) / (i > 3 and 13 or steps + 1))
+            local types = ({ "Slash", "Blow", "Shoot", "Magic" })[j % 4 + 1]
+            F.hit(f, t, who, foe, left, left - blow, { skill = { id = "Crowd_" .. skill },
+                before = blow * 2, after = blow,
+                element = ({ "Fire", "Ice", "Thunder", "Light" })[(j // 4) % 4 + 1], foe = { chara_id = foe.chara_id,
+                    weak = 130, resist = 32, defence = 250, magic_defence = 180, enabled = 0 },
+                region = F.region({ [types] = blow, Enchant = blow // 3 },
+                    { [types] = blow * (j % 4 + 1) / 3, Enchant = blow // 7 }, j % 2 == 0 and "head" or "body") })
+            left, t = left - blow, t + 0.2
+        end
+        F.hit(f, t, ally, foe, left, left - 20, { skill = F.NORMAL })
+        F.hit(f, t, nil, foe, left - 20, left - 90, {})
+        -- every fourth one lives
+        if i % 4 ~= 0 then F.hit(f, t, party[i % #party + 1], foe, left - 90, 0, { skill = { id = "Crowd_1" } }) end
+        for j, who in ipairs(party) do
+            F.hit(f, t, foe, who, 3000, 3000 - 97 * i - 11 * j,
+                { types = { Blow = 60, Slash = 41 }, before = 4000 * i, after = 97 * i + 11 * j })
+        end
+    end
+    for j, who in ipairs(party) do
+        for k = 1, #LONG_SKILLS do
+            f:add_heal({ t = t, target = who, healer = party[(j + k) % #party + 1], amount = 100 * k + j,
+                effective = 100 * k + j, source = { kind = "skill", id = "Crowd_" .. k } })
+        end
+        f:add_heal({ t = t, target = who, amount = 230.9, effective = 230.9, source = { kind = "item", item_id = 38 } })
+        f:add_heal({ t = t, target = who, amount = 15, effective = 15, source = { kind = "other" } })
+    end
+    f:finish(t + 1, "win")
+    local snap = f:snapshot(t + 1, true)
+    snap.detail.signs = {
+        c2001 = { place = { kind = "head", times = 1.9 }, weak = { "Light", "Fire" }, weak_weapon = "Blow",
+            resist = { "Thunder", "Ice" }, resist_weapon = "Slash" },
+        c2002 = { weak = {}, resist = { "Thunder" } },
+    }
+    return snap
+end
 
 return F

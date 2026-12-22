@@ -361,8 +361,9 @@ test("an old fight's «Прочее» loads unchanged", function()
     eq(table.concat(names, ", "), "Casca, Прочее", "the fall stays «Прочее»'s")
     eq(m.taken.rows[1].label, "Прочее → Guts", "the HP cost stays «Прочее»'s")
     eq(m.heal.rows[1].name, "Прочее", "the heal too")
-    eq(JournalTabs.party(loaded, ctx).members[1].rows[1].name, "Прочее", "the journal's «Получено»")
-    eq(JournalTabs.heal(loaded, ctx).healers[1].key, "other", "the journal's «Лечение»")
+    local guts = JournalTabs.defense(loaded, ctx).people[1]
+    eq(guts.hurts[1].name, "Прочее", "the journal's «Защита»: what he took")
+    eq(guts.heals[1].healer, "Прочее", "and who healed him")
     eq(loaded.actors.env, nil, "no «Падения и среда» made up")
     i18n.set("en")
 end)
@@ -399,10 +400,12 @@ test("a fight with «Падения и среда» and a member's own entries r
     rows = {}
     for _, r in ipairs(m.taken.rows) do rows[#rows + 1] = r.label end
     eq(table.concat(rows, ", "), "Сам себе → Casca, Пакт крови → Guts", "the meter's damage to the party")
-    local what = {}
-    for _, r in ipairs(JournalTabs.record(loaded, ctx).rows) do what[#what + 1] = r.who .. ":" .. r.what end
-    eq(table.concat(what, ", "), "Casca:Обычные атаки, Guts:Пакт крови, Casca:Сам себе, Падения и среда:Прочее, "
-        .. "Guts:Вампиризм, Guts:Восстановление", "the record")
+    local people = {}
+    for _, p in ipairs(JournalTabs.defense(loaded, ctx).people) do people[p.name] = p end
+    eq(people.Guts.hurts[1].name, "Пакт крови", "the journal's «Защита»")
+    eq(people.Casca.hurts[1].name, "Сам себе", "Casca's")
+    eq(people.Guts.heals[1].name .. ", " .. people.Guts.heals[2].name, "Вампиризм, Восстановление", "his own heals")
+    eq(#loaded.detail.record, 6, "the record is kept as it is")
     i18n.set("en")
 end)
 

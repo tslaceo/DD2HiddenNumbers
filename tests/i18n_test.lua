@@ -289,7 +289,6 @@ local JOURNAL_TEXTS = {
     decimal_sep = { ",", "." },
     element_Fire = { "Огонь", "Fire" }, element_Ice = { "Лёд", "Ice" }, element_Thunder = { "Молния", "Lightning" },
     element_Light = { "Свет", "Holy" }, element_Dark = { "Тьма", "Dark" },
-    weak_magic_all = { "Вся магия", "All magick" }, weak_physics_all = { "Вся физика", "All physical" },
     -- (the statuses by the game's own words; it has none for a shock and Blind)
     status_Poison = { "Отравление", "Blighted" },
     status_VirulentPoison = { "Быстродействующий яд", "Fulminant Poison" },
@@ -303,40 +302,43 @@ local JOURNAL_TEXTS = {
     job_4 = { "Вор", "Thief" }, job_5 = { "Воин", "Warrior" }, job_6 = { "Чародей", "Sorcerer" },
     job_7 = { "Мистический копейщик", "Mystic Spearhand" }, job_8 = { "Маг-лучник", "Magick Archer" },
     job_9 = { "Иллюзионист", "Trickster" }, job_10 = { "Ратник", "Warfarer" },
+    -- the tabs, the header, the hints
     jtab_summary = { "Сводка", "Summary" }, jtab_enemies = { "Враги", "Enemies" }, jtab_skills = { "Навыки", "Skills" },
-    jtab_party = { "Получено", "Taken" }, jtab_heal = { "Лечение", "Healing" },
-    jtab_chart = { "Диаграмма", "Chart" }, jtab_record = { "Запись", "Record" },
-    jfight_of = { "бой %d из %d", "fight %d of %d" }, jno_fights = { "Боёв пока нет", "No fights yet" },
-    jmore_kinds = { "ещё %d", "%d more" },
-    jnum_dps = { "Урон в секунду", "Damage per second" }, jnum_taken = { "Получено", "Taken" },
-    jenemies_count = { "Враги · %d", "Enemies · %d" }, jkilled_at = { "убит на %s", "killed at %s" },
-    jkilled_by = { "добил %s", "finished by %s" },
-    jgame_says = { "Что говорит игра", "What the game says" }, jweak = { "Уязвим:", "Weak to:" },
-    jresist = { "Устойчив:", "Resists:" }, jimmune = { "Не действует:", "Immune to:" }, jnone = { "нет", "none" },
-    jdefence = { "Защита", "Defense" }, jmagic_defence = { "Маг. защита", "Magick defense" },
-    jhit_with = { "Чем его били", "What hit it" }, jparts_type = { "%s: голова %s · туловище %s", "%s: head %s · body %s" },
-    jwho = { "Кто чем нанёс", "Who dealt what" }, jattacks = { "Кого бил сам", "Whom it hit" },
-    no_data = { "нет данных", "no data" }, jno_hits = { "Ударов не было", "No hits" },
-    jno_damage = { "Урона не было", "No damage" },
-    eff_invalid = { "не действует", "no effect" }, eff_resist = { "плохо", "poor" },
-    eff_effective = { "хорошо", "good" },
-    jcol_skill = { "Навык · тип", "Skill · type" }, jcol_damage = { "Урон", "Damage" },
-    jcol_avg = { "Средний", "Average" }, jcol_share = { "Доля", "Share" }, jcol_mult = { "Множ.", "Mult." },
-    jcol_skill_only = { "Навык", "Skill" },
+    jtab_defense = { "Защита", "Defense" },
+    jfight_of = { "Бой %d из %d", "Fight %d of %d" }, jno_fights = { "Боёв пока нет", "No fights yet" },
+    jmore_kinds = { "ещё %d", "%d more" }, jselect = { "Выбрать", "Select" }, jclose = { "Закрыть", "Close" },
+    -- rows that did not fit
+    jmore = { "Ещё %d", "%d more" },
+    jmore_skills_one = { "Ещё %s навык", "%s more skill" }, jmore_skills_few = { "Ещё %s навыка", "%s more skills" },
+    jmore_skills_many = { "Ещё %s навыков", "%s more skills" },
+    jmore_skills_other = { "Ещё %s навыка", "%s more skills" },
+    -- the party's tables
+    jparty = { "Группа", "Party" }, jcol_per_sec = { "В секунду", "Per second" }, jcol_taken = { "Получено", "Taken" },
+    jcol_armor = { "Броня сняла", "Armor took off" },
+    jcol_hits = { "Ударов", "Hits" }, jcol_damage = { "Урон", "Damage" },
+    jcol_avg = { "Средний", "Average" }, jcol_max = { "Макс.", "Max" }, jparty_all = { "Вся группа", "Whole party" },
+    -- the enemies
+    jof = { "%d из %d", "%d of %d" }, jkilled_count = { "убито %d из %d", "killed %d of %d" },
+    jalive = { "жив", "alive" }, jalive_all = { "живы", "alive" },
+    jalive_hp = { "жив, %s из %s HP", "alive, %s of %s HP" },
+    jkilled_at = { "убит на %s", "killed at %s" }, jkilled_by = { "добил %s", "killed by %s" },
+    jkilled_at_by = { "убит на %s, добил %s", "killed at %s, by %s" }, jhp_upto = { "до %s HP", "up to %s HP" },
+    jimmune = { "Не действует", "No effect" }, jother_enemies = { "Другие враги", "Other enemies" },
+    jattacks = { "Сам нанёс", "Dealt by it" }, no_data = { "Нет данных", "No data" },
+    jno_hits = { "Ударов не было", "No hits" }, jno_damage = { "Урона не было", "No damage" },
+    -- the highlights
+    jtop = { "Главное", "Highlights" }, jtop_hit = { "Самый сильный удар", "Strongest hit" },
+    jtop_skill = { "Больше всего урона", "Most damage" }, jtop_taken = { "Больше всех получил", "Most taken" },
+    jtop_armor = { "Броня группы сняла", "Party armor took off" },
+    jtop_defence = { "Броня врагов сняла", "Enemy defense took off" },
 }
 
 -- The journal's new look (the redesign): renamed and new texts, key -> { ru, en }.
 local REDESIGN_TEXTS = {
-    jtab_party = { "Получено", "Taken" }, jnum_taken = { "Получено", "Taken" },
     enemy_defence_saved = { "Срезано защитой врагов", "Cut by enemy defense" },
     party_armor_saved = { "Поглотила броня группы", "Absorbed by party armor" },
     details_armor_saved = { "Броня поглотила", "Armor absorbed" },
     unknown_skill = { "Неизвестный навык", "Unknown skill" },
-    jtimes_one = { "%s раз", "%s time" }, jtimes_few = { "%s раза", "%s times" },
-    jtimes_many = { "%s раз", "%s times" }, jtimes_other = { "%s раза", "%s times" },
-    journal_hint = { "%s закрыть · PgUp/PgDn вкладки · Home/End бои · Вверх/Вниз выбор · Влево/Вправо страницы",
-                     "%s closes · PgUp/PgDn tabs · Home/End fights · Up/Down select · Left/Right pages" },
-    journal_mouse = { "мышь — с меню REFramework", "mouse with the REFramework menu" },
     -- the meter keeps its own words for the damage to the party
     damage_to_party = { "Урон по группе", "Damage to party" }, setting_live_taken = { "Урон по группе", "Damage to party" },
 }
@@ -555,15 +557,16 @@ end)
 
 test("tn: a counted text in its plural form, the count as num shows it", function()
     i18n.set("ru")
-    for n, text in pairs({ [1] = "1 раз", [21] = "21 раз", [101] = "101 раз", [2] = "2 раза", [4] = "4 раза",
-                           [22] = "22 раза", [24] = "24 раза", [0] = "0 раз", [5] = "5 раз", [20] = "20 раз",
-                           [25] = "25 раз", [30] = "30 раз", [111] = "111 раз", [114] = "114 раз", [862] = "862 раза",
-                           [1234] = "1 234 раза" }) do
-        eq(i18n.tn("jtimes", n), text, "ru " .. n)
+    for n, text in pairs({ [1] = "1 навык", [21] = "21 навык", [101] = "101 навык", [2] = "2 навыка",
+                           [4] = "4 навыка", [22] = "22 навыка", [24] = "24 навыка", [0] = "0 навыков",
+                           [5] = "5 навыков", [20] = "20 навыков", [25] = "25 навыков", [111] = "111 навыков",
+                           [114] = "114 навыков", [862] = "862 навыка", [1234] = "1 234 навыка" }) do
+        eq(i18n.tn("jmore_skills", n), "Ещё " .. text, "ru " .. n)
     end
     i18n.set("en")
-    eq(i18n.tn("jtimes", 1), "1 time", "en 1"); eq(i18n.tn("jtimes", 862), "862 times", "en 862")
-    eq(i18n.tn("jtimes", 0), "0 times", "en 0")
+    eq(i18n.tn("jmore_skills", 1), "1 more skill", "en 1")
+    eq(i18n.tn("jmore_skills", 862), "862 more skills", "en 862")
+    eq(i18n.tn("jmore_skills", 0), "0 more skills", "en 0")
     eq(i18n.tn("no_such_key", 3), "no_such_key_other", "a missing text: its key")
 end)
 

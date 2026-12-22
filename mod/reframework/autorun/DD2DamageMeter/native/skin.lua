@@ -11,6 +11,7 @@
 --   Skin.raster(style, px, h) -> integer    the size the glyphs of a text of the font size `px` are made at on a
 --                                       display `h` px high
 --   Skin.shade(style, px) -> k          how many times as large as in Skin.STYLES the shadow of such a text is
+--   Skin.badge(number) -> boolean       whether the sheet of the pawns' badges has a picture of this one
 local Skin = {}
 
 -- The empty screen the mod's elements hang on, and the name of every GameObject the mod makes (by it the next start
@@ -66,6 +67,7 @@ Skin.SHEETS = {
     select = "Gui/ui01/ui0131/ui013103/UVS_ui013103_01.uvs",
     hud = "Gui/ui02/Common/UVS_ui02_Common_01.uvs",
     status = "Gui/ui01/Common/statuseffect/UVS_statuseffect_01.uvs",
+    badge = "Gui/ui01/Common/pawnbadge/UVS_paenbadge.uvs",
 }
 
 -- The nine patterns of a frame that stretches: top left, top, top right, left, middle, right, bottom left, bottom,
@@ -78,13 +80,30 @@ Skin.NINE = {
 Skin.BACK = { color = 0xA611110F, border = 67.5 }                  -- the soft dark backing; border at 1080
 Skin.LEATHER = { edge = 37.5, border = 60, color = 0xE60A0806 }    -- its soft dark edge: how far out, at 1080
 Skin.SELECT = { border = 18 }                                      -- at 1080
+Skin.STRIP = { color = 0xFF6A726E, alpha = 0.5 }  -- the same as the game has it under a chosen row: dim grey
 Skin.CORNERS = { size = 172.5, out = 4.5, top_left = 4, bottom_right = 5 } -- the vines: size, how far out, at 1080
 Skin.RULE = { pattern = 12, h = 11.25 }                            -- the ornamental line; height at 1080
+Skin.VINE = { pattern = 15, h = 15 }                               -- a vine that thins out to the right, the same way
 Skin.LINE = { color = 0xFF2C3A4A, h = 1.5 }                        -- the thin bronze line; height at 1080
 Skin.HOLLOW = 0xE611110F                                           -- the inside of a diamond drawn as an outline
 
+-- The game's own sign of a key: a text whose tag the game reads. x, y: where the middle of the sign is from the
+-- text's corner, w: how wide it is, in font sizes (measured in the game).
+Skin.KEY = { color = 0xFFBEC4C7, message = "<ICON KEY_%s>", x = 0.845, y = 0.78, w = 1.3 }
+
 -- The crest of a vocation is pattern JobEnum - 1; UNKNOWN is the "?".
 Skin.CREST = { first = 1, last = 10, unknown = 10 }
+
+-- The badges a pawn wears for having fought an enemy: pattern = the badge's number. The sheet has a place for every one
+-- of the 50 numbers, and a picture in these alone.
+local PICTURED = {}
+for _, range in ipairs({ { 20, 34 }, { 40, 40 }, { 42, 46 }, { 48, 50 } }) do
+    for n = range[1], range[2] do PICTURED[n] = true end
+end
+
+function Skin.badge(number)
+    return PICTURED[number or 0] == true
+end
 
 -- The signs (tintable) of the sheet "status": { sequence, pattern }.
 local SIGNS = {

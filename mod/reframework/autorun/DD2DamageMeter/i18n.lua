@@ -2,7 +2,7 @@
 -- module state, set once from the settings (the caller resolves "auto" to a code).
 --   I18n.plural(n, lang?) -> "one" | "few" | "many" | "other"   the plural form of the count as I18n.num shows it:
 --     Russian one / few / many, English (and any other language) one / other
---   I18n.tn(key, n) -> the text key_<form> of the count n with I18n.num(n) as its argument ("862 раза"); a counted
+--   I18n.tn(key, n) -> the text key_<form> of the count n with I18n.num(n) as its argument ("5 навыков"); a counted
 --     text has every form (one, few, many, other) in both lang files, each language uses its own
 local I18n = {}
 

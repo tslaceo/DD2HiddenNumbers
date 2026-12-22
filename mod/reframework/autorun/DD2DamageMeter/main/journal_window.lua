@@ -1,41 +1,48 @@
 -- The journal's window, a part of the entry file (DD2DamageMeter.lua, whose header tells when it opens and what its
--- keys do): its opening and closing, its keys, its models (journal.lua, journal_tabs.lua, view.lua) built when
--- something changed, and its window (ui/journal.lua) with its actions. The functions work on the entry file's state S
+-- keys do): its opening and closing, its keys, its models (journal.lua, journal_tabs.lua) built when something
+-- changed, and its window (ui/journal.lua) with its actions. The functions work on the entry file's state S
 -- (S.journal) and settings, as when they were in that file.
 --
 --   JournalWindow.init(env)   at each load of the entry file, before anything else here is called. env = { S,
---     settings, ctx (the entry file's: { names, i18n } for the models), guard (the entry file's: guard(where, fn,
---     ...)), close_settings (the entry file's: close_settings(t) closes the settings window) }
+--     settings, ctx (the entry file's: { names, i18n, badge } for the models), guard (the entry file's: guard(where,
+--     fn, ...)), close_settings (the entry file's: close_settings(t) closes the settings window) }
 --   JournalWindow.open_journal(), JournalWindow.close_journal(t), JournalWindow.journal_frame(t)   below
-local i18n = require("DD2DamageMeter/i18n")
-local View = require("DD2DamageMeter/view")
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local JournalUI = require("DD2DamageMeter/ui/journal")
+local KeySigns = require("DD2DamageMeter/game/key_signs")
 local Menu = require("DD2DamageMeter/ui/menu")
 local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local JournalWindow = {}
 
--- The journal's tabs whose model has a selection (sel), each with the rows of its body the selection picks from (the
--- enemy list's rows, the Skills choices, the chart's bars); the others take no select action.
+-- The tabs whose model has a selection (sel), each with the rows of its body the selection picks from; the others take
+-- no select action.
 local SELECTS = {
-    enemies = function(body) return type(body.list) == "table" and body.list.rows or nil end,
+    enemies = function(body) return body.rows end,
     skills = function(body) return body.choices end,
-    chart = function(body) return body.bars end,
+}
+
+-- The keys of the journal in letters, where the game has no sign of them or does not draw.
+local KEY_NAMES = {
+    [0x21] = "PgUp", [0x22] = "PgDn", [0x25] = "Left", [0x26] = "Up", [0x27] = "Right", [0x28] = "Down",
 }
 
 -- The entry file's, set by JournalWindow.init: its state, its settings, its models' ctx, its guard and its closing of
 -- the settings window.
 local S, settings, ctx, guard, close_settings
 
--- On the fight the summary shows (the selections and pages of another fight are forgotten); the settings window closes,
--- the damage numbers live are forgotten.
+local function sign(vk)
+    return KeySigns.tag(vk), KEY_NAMES[vk] or Menu.key_name(vk)
+end
+
+-- On the fight the summary shows (the selections of another fight are forgotten); the settings window closes, the
+-- damage numbers live are forgotten.
 local function open_journal()
     if S.settings_window.open then close_settings(S.t) end
     S.numbers:clear()
     local J = S.journal
-    if J.index ~= S.history_index then J.sel, J.page = {}, {} end
+    if J.index ~= S.history_index then J.sel = {} end
     J.open, J.index, J.dirty, J.keys = true, S.history_index, true, {}
 end
 
@@ -45,14 +52,19 @@ local function close_journal(t)
     S.summary_at = t                          -- the summary's auto-hide counts from here
 end
 
+-- The place of the current tab in Journal.TABS; the first one's for a tab there is no more (an older load's).
+local function tab_index(tab)
+    for i, id in ipairs(Journal.TABS) do
+        if id == tab then return i end
+    end
+    return 1
+end
+
 -- The current tab's model of `snap` (nil without a fight).
 local function journal_body(tab, snap, sel)
     if snap == nil then return nil end
-    if tab == "summary" then return View.summary(snap, ctx) end
     if tab == "enemies" then return Journal.enemies(snap, ctx, sel) end
-    local build = JournalTabs[tab]
-    if type(build) == "function" then return build(snap, ctx, sel) end
-    return nil
+    return JournalTabs[tab](snap, ctx, sel)
 end
 
 -- How many rows the selection of a tab's body can take (SELECTS); nil for a tab without a selection or a body without
@@ -66,46 +78,39 @@ local function selectable(tab, body)
 end
 
 -- The models of the open journal. Noted as built first, so a build that raises is not tried again on every frame
--- (the window then shows its tabs over an empty header and body).
+-- (the window then shows its tabs over an empty page).
 local function build_journal()
     local J = S.journal
     J.dirty, J.model, J.rows = false, nil, nil
+    J.tab = Journal.TABS[tab_index(J.tab)]
     local count = S.history:count()
     J.index = math.max(1, math.min(J.index, count))
     local snap = S.history:get(J.index)
     local tab = J.tab
+    J.model = { header = Journal.header(snap, ctx, J.index, count) }
     local body = journal_body(tab, snap, J.sel[tab])
     -- the selection as the model clamped it, so that presses past the last row do not build up
     if type(body) == "table" and math.type(body.sel) == "integer" then J.sel[tab] = body.sel end
     local n = selectable(tab, body)
     if n then J.rows = { tab = tab, index = J.index, n = n } end
-    J.model = {
-        header = Journal.header(snap, ctx, J.index, count),
-        body = body,
-        hint = i18n.t("journal_hint", Menu.key_name(settings.values.journal_key)),
-    }
+    J.model.body = body
 end
 
--- The actions of the journal's window or keys (ui/journal.lua); pages = the pages its body took. A new selection is
--- clamped to the rows of the last built body of this tab and fight first, so that Down on the last row changes nothing
--- (a body not built yet clamps it itself). A page change only redraws: no model reads the page.
-local function apply_journal(a, pages, t)
+-- The actions of the journal's window or keys (ui/journal.lua). A step stops at the first and the last tab, fight and
+-- row: a new selection is clamped to the rows of the last built body of this tab and fight first, so that Down on the
+-- last row changes nothing (a body not built yet clamps it itself).
+local function apply_journal(a, t)
     local J = S.journal
     local changed = false
-    local tab = J.tab
-    if a.tab ~= nil then
-        tab = a.tab
-    elseif a.tab_step ~= nil and a.tab_step ~= 0 then
-        local tabs, at = Journal.TABS, 1
-        for i, id in ipairs(tabs) do
-            if id == J.tab then at = i end
-        end
-        tab = tabs[(at - 1 + a.tab_step) % #tabs + 1]
+    local tab = a.tab
+    if tab == nil and a.tab_step ~= nil and a.tab_step ~= 0 then
+        local tabs = Journal.TABS
+        tab = tabs[math.max(1, math.min(#tabs, tab_index(J.tab) + a.tab_step))]
     end
-    if tab ~= J.tab then J.tab, J.page[tab], changed = tab, 1, true end
+    if tab ~= nil and tab ~= J.tab then J.tab, changed = tab, true end
     if a.history ~= nil and a.history ~= 0 then
         local index = math.max(1, math.min(S.history:count(), J.index + a.history))
-        if index ~= J.index then J.index, J.page, changed = index, {}, true end
+        if index ~= J.index then J.index, J.sel, changed = index, {}, true end
     end
     tab = J.tab
     if SELECTS[tab] then
@@ -115,11 +120,7 @@ local function apply_journal(a, pages, t)
         local rows = J.rows
         local n = rows and rows.tab == tab and rows.index == J.index and rows.n or math.huge
         sel = math.max(1, math.min(sel, n))
-        if sel ~= old then J.sel[tab], J.page[tab], changed = sel, 1, true end
-    end
-    if a.page ~= nil and a.page ~= 0 then
-        local old = J.page[tab] or 1
-        J.page[tab] = math.max(1, math.min(pages, old + a.page))
+        if sel ~= old then J.sel[tab], changed = sel, true end
     end
     if changed then J.dirty = true end
     if a.close then close_journal(t) end
@@ -139,15 +140,10 @@ local function journal_frame(t)
 
     if J.dirty then guard("journal models", build_journal) end
     local m = J.model or {}
-    local actions, err = JournalUI.draw({ tab = J.tab, header = m.header, body = m.body, page = J.page[J.tab] or 1,
-        hint = m.hint }, settings)
+    local actions, err = JournalUI.draw({ tab = J.tab, header = m.header, body = m.body, sign = sign }, settings)
     if err then draw_failed("journal", err) end
-    if type(actions) ~= "table" then actions = {} end
-    if not err then J.pages = math.max(1, math.tointeger(actions.pages) or 1) end
-    -- a smaller window or a larger scale can leave fewer pages than the one kept
-    if (J.page[J.tab] or 1) > J.pages then J.page[J.tab] = J.pages end
-    apply_journal(actions, J.pages, t)
-    apply_journal(JournalUI.key_actions(pressed), J.pages, t)
+    if type(actions) == "table" then apply_journal(actions, t) end
+    apply_journal(JournalUI.key_actions(pressed), t)
 end
 
 function JournalWindow.init(env)

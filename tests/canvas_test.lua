@@ -868,6 +868,75 @@ test("leather over its soft edge, vines in two corners, the rule and the line, b
     at(line, 100, 200, 800, 1, "line"); eq(line.p.Color[1], 0xFF2C3A4A, "bronze")
 end)
 
+test("the vine under a title is another picture of the line's sheet", function()
+    world(720)
+    frame(function(dl)
+        dl:vine(100, 500, 200)
+        dl:vine(100, 500, 300, 12, 0.5)
+    end)
+    local pics = seen("Texture")
+    eq(pics[1].art, "line", "the sheet"); eq(pics[1].p.Pattern[2], 15, "its picture")
+    at(pics[1], 100, 195, 400, 10, "its height goes with the display's, y is its middle")
+    at(pics[2], 100, 294, 400, 12, "the asked height"); eq(pics[2].p.Color[1], 0x80FFFFFF, "faded")
+end)
+
+test("the strip of a chosen row: the light on what is selected, in dim grey", function()
+    world()
+    frame(function(dl)
+        dl:select(100, 100, 400, 168)
+        dl:strip(100, 200, 400, 268)
+        dl:strip(100, 300, 400, 368, 0.5)
+        dl:strip(100, 400, 100, 468)
+    end)
+    local p = seen("Panel")
+    eq(#p, 3, "an empty one is none")
+    local function color(panel) return parts(panel)[5].p.Color[1] end
+    eq(color(p[1]), 0xFFFFFFFF, "the light"); eq(color(p[2]), 0xFF6A726E, "grey")
+    near(p[2].p.Fade[1], 0.5, 0.005, "half clear"); near(p[3].p.Fade[1], 0.25, 0.005, "faded")
+    for i, y in ipairs({ 100, 200, 300 }) do eq(p[i].p.Position[2], y, "its top") end
+end)
+
+test("a key's sign: the game's tag, read, its middle where asked", function()
+    world(1440)
+    frame(function(dl)
+        dl:key("PAGE_U", 500, 300, 20)
+        dl:key("F7", 600, 300, 20, 0.5)
+        dl:number(700, 300, WHITE, "17", 20)
+        dl:text(800, 300, WHITE, "<ICON KEY_F7>", 20)
+    end)
+    local t = seen("Text")
+    eq(t[1].p.Message[1], "<ICON KEY_PAGE_U>", "the tag")
+    eq(t[2].p.Message[1], "<ICON KEY_F7>", "its digit is left alone")
+    eq(t[1].p.Tags[1], true, "read"); eq(t[4].p.Tags, nil, "not in a text")
+    local size = 20 * K
+    near(t[1].p.FontSize[1], size, 1e-9, "as large as the words beside it")
+    near(t[1].p.Position[1] + 0.845 * size, 500, 0.51, "its middle")
+    near(t[1].p.Position[2] + 0.78 * size, 300, 0.51, "height")
+    eq(t[1].p.Color[1], Skin.KEY.color, "its colour")
+    eq(t[2].p.Color[1] >> 24, 0x80, "faded")
+    for _, bad in ipairs({ "", "F7>", "a b", 7 }) do
+        eq(pcall(function() canvas.window:key(bad, 0, 0, 20) end), false, "no tag: " .. tostring(bad))
+    end
+end)
+
+test("an enemy's badge: true and its picture for a number the sheet has one of, false for the others", function()
+    world()
+    local answers = {}
+    frame(function(dl)
+        for i, n in ipairs({ 21, 50, 19, 41, 0 }) do answers[i] = tostring(dl:badge(n, i, 0, 64, 0.5)) end
+        answers[6] = tostring(dl:badge(nil, 6, 0, 64))
+    end)
+    eq(table.concat(answers, " "), "true true false false false false", "the answers")
+    local pics = seen("Texture")
+    eq(#pics, 2, "two"); eq(pics[1].art, "badge", "the sheet")
+    eq(pics[1].p.Pattern[2], 21, "a"); eq(pics[2].p.Pattern[2], 50, "b")
+    at(pics[1], 1, 0, 64, 64); eq(pics[1].p.Color[1], 0x80FFFFFF, "faded")
+    world()
+    host.lacks.badge = true
+    eq(frame(function(dl) dl:badge(21, 1, 0, 64) dl:crest(1, 0, 0, 50) end), true, "shown whole without the sheet")
+    eq(#seen("Texture"), 1, "the crest alone")
+end)
+
 test("without the leather's look its dark edge still stands behind the text", function()
     world()
     host.lacks.leather, host.lacks.job = true, true

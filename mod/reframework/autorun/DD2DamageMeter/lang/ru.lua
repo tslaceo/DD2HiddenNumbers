@@ -224,14 +224,12 @@ return {
     -- numbers: the decimal mark of a multiplier (×1,5)
     decimal_sep = ",",
 
-    -- the journal: elements (the game has no word for them), the weakness tags "all magick" / "all physical"
+    -- the journal: the elements (the game has no word for them)
     element_Fire = "Огонь",
     element_Ice = "Лёд",
     element_Thunder = "Молния",
     element_Light = "Свет",
     element_Dark = "Тьма",
-    weak_magic_all = "Вся магия",
-    weak_physics_all = "Вся физика",
 
     -- the statuses in the row of signs, the buildup bars and the enemy plate, and in the journal when the game's
     -- message is missing: the game's own words, as the titles of its tutorial pages have them. It has none for
@@ -332,70 +330,58 @@ return {
     job_9 = "Иллюзионист",
     job_10 = "Ратник",
 
-    -- the journal: tabs, header and numbers
+    -- the journal: tabs, header and the hints beside the keys
     jtab_summary = "Сводка",
     jtab_enemies = "Враги",
     jtab_skills = "Навыки",
-    jtab_party = "Получено",
-    jtab_heal = "Лечение",
-    jtab_chart = "Диаграмма",
-    jtab_record = "Запись",
-    jfight_of = "бой %d из %d",
+    jtab_defense = "Защита",
+    jfight_of = "Бой %d из %d",
     jno_fights = "Боёв пока нет",
     jmore_kinds = "ещё %d",
-    jnum_dps = "Урон в секунду",
-    jnum_taken = "Получено",
+    jselect = "Выбрать",
+    jclose = "Закрыть",
 
-    -- the journal: the enemy list and the enemy card
-    jenemies_count = "Враги · %d",
-    jkilled_at = "убит на %s",
-    jkilled_by = "добил %s",
-    jgame_says = "Что говорит игра",
-    jweak = "Уязвим:",
-    jresist = "Устойчив:",
-    jimmune = "Не действует:",
-    jnone = "нет",
-    jdefence = "Защита",
-    jmagic_defence = "Маг. защита",
-    jhit_with = "Чем его били",
-    jparts_type = "%s: голова %s · туловище %s",
-    jwho = "Кто чем нанёс",
-    jattacks = "Кого бил сам",
-    no_data = "нет данных",
-    jno_hits = "Ударов не было",
-    jno_damage = "Урона не было",
-    eff_invalid = "не действует",
-    eff_resist = "плохо",
-    eff_effective = "хорошо",
-    jcol_skill = "Навык · тип",
+    -- the journal: the last row of a list that is longer than its place (I18n.tn: one 1, 21, 101; few 2-4, 22-24;
+    -- many 0, 5-20, 111; other is for fractions, never shown)
+    jmore = "Ещё %d",
+    jmore_skills_one = "Ещё %s навык",
+    jmore_skills_few = "Ещё %s навыка",
+    jmore_skills_many = "Ещё %s навыков",
+    jmore_skills_other = "Ещё %s навыка",
+
+    -- the journal: the headings of the tables
+    jparty = "Группа",
+    jcol_per_sec = "В секунду",
+    jcol_taken = "Получено",
+    jcol_armor = "Броня сняла",
+    jcol_hits = "Ударов",
     jcol_damage = "Урон",
     jcol_avg = "Средний",
-    jcol_share = "Доля",
-    jcol_mult = "Множ.",
-
-    -- the journal: the Skills and Chart tabs
+    jcol_max = "Макс.",
     jparty_all = "Вся группа",
-    jcol_skill_only = "Навык",
-    jcol_who = "Кто",
-    jcol_dps = "Урон/с",
-    jrest = "Остальное",
 
-    -- the journal: the Healing tab's count of heals (I18n.tn: one 1, 21, 101; few 2-4, 22-24; many 0, 5-20, 111;
-    -- other is for fractions, never shown)
-    jtimes_one = "%s раз",
-    jtimes_few = "%s раза",
-    jtimes_many = "%s раз",
-    jtimes_other = "%s раза",
+    -- the journal: the enemies
+    jof = "%d из %d",
+    jkilled_count = "убито %d из %d",
+    jalive = "жив",
+    jalive_all = "живы",
+    jalive_hp = "жив, %s из %s HP",
+    jkilled_at = "убит на %s",
+    jkilled_by = "добил %s",
+    jkilled_at_by = "убит на %s, добил %s",
+    jhp_upto = "до %s HP",
+    jimmune = "Не действует",
+    jother_enemies = "Другие враги",
+    jattacks = "Сам нанёс",
+    no_data = "Нет данных",
+    jno_hits = "Ударов не было",
+    jno_damage = "Урона не было",
 
-    -- the journal: the Record tab
-    jcol_time = "Время",
-    jcol_whom = "Кого",
-    jcol_what = "Чем",
-    jcol_amount = "Сколько",
-    jrecord_dropped = "Не сохранено ранних событий: %d",
-
-    -- the journal window: the pager and the hint line
-    jpage = "стр. %d из %d",
-    journal_hint = "%s закрыть · PgUp/PgDn вкладки · Home/End бои · Вверх/Вниз выбор · Влево/Вправо страницы",
-    journal_mouse = "мышь — с меню REFramework",
+    -- the journal: the summary's highlights
+    jtop = "Главное",
+    jtop_hit = "Самый сильный удар",
+    jtop_skill = "Больше всего урона",
+    jtop_taken = "Больше всех получил",
+    jtop_armor = "Броня группы сняла",
+    jtop_defence = "Броня врагов сняла",
 }

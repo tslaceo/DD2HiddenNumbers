@@ -13,6 +13,19 @@
   choice of Numbers, in the attacker's colour, or Plates, white with a line of that colour under them. The one you have
   set stays: Numbers used to be called Rise. A hit with a bonus for the enemy's state has a gold diamond before it
   instead of the "!" after it, a weak-point hit a white one.
+- The journal (F7) is redrawn, with four tabs instead of seven: Summary, Enemies, Skills and Defense. Each is one page
+  in a window that keeps its size; nothing has pages to turn any more.
+  - Summary has the highlights of the fight: the strongest hit, the skill with the most damage, the most damage taken,
+    and what armor took off.
+  - Enemies shows one bar of an enemy's health, split by who took it, and the signs of the fight: where to hit it, what
+    works on it and what does not. Fights saved before do not have the signs.
+  - Defense brings damage taken and healing together for each party member. Damage to party, Healing, Chart and Record
+    are gone as tabs.
+  - Many enemies have a picture: the badge your pawns earn for fighting them.
+- The journal has new keys: Left and Right for the tabs, Up and Down to choose in the list, PgUp and PgDn for a newer or
+  an older fight. Home and End do nothing there any more. The window shows the keys as the game draws them.
+- In the game's own menus F7 and F8 no longer open anything, and an open journal or settings window is hidden until
+  you are back in the game.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
   fight went on.
 - A cleaner fight. By default a boss now has one row of signs under its health bar. A white diamond with "Head ×1.5"
@@ -39,17 +52,13 @@
   there as at 1080p.
 - If the place you gave the meter is off the screen, for example after a switch to a smaller resolution, the meter is
   now shown at the edge. The place is kept: back on the larger screen the meter is where it was.
-- The journal's Record is readable again in long fights. Blood Pact's cost, regeneration and healing areas tick many
-  times a second and pushed the hits out: a 10-minute fight kept only its last 17 seconds. Now such ticks are added up
-  into about one line a second, and every direct hit keeps its own. Saved fights also take much less room in
-  `history.json`, so more of them fit. Fights saved before keep their old Record.
+- Saved fights take much less room in `history.json`, so more of them fit.
 - A slam or a part breaking off an enemy that burns, is poisoned or frozen goes to whoever hit it last, as it should,
   and no longer to whoever set the status.
 - A burning enemy that only touches a pawn no longer starts a fight of 0:00.
 - "Armor absorbed" no longer shows "≈ 0" with a large percentage for a character whose hits all ended at 0 for another
   reason, such as Blood Pact.
 - Hiding the meter with F6 or × during battle music now lasts: it used to come back when the music ended without a hit.
-- The journal's enemy list no longer loses a line at some values of Size (0.95, 1.15, 1.20 and others).
 - An enemy of two bodies (the Evil Eye) is one enemy on the enemy plate.
 - "Victory" now means that the biggest enemy of the fight was killed. A boss that left alive used to count as one, and a
   kill the game did not mark as a won battle did not. Hunting deer or oxen is not a victory. Fights saved before get

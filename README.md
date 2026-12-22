@@ -25,9 +25,9 @@ status condition is the mod's own attribution, and the "health saved by armor" l
   attacks (one row) and status damage (burning, poison, shock, frost) with hits, total, max, share and perfect-timing
   hits, then the full damage with overkill, what the enemies' defence took off, what the character's armor took off
   and what the shield blocked.
-- The fight journal (F7): a large window with seven tabs about a finished fight. Above all, what each enemy is weak
-  to and resists (as the game says it), the damage it took by type with the multiplier the game really applied, and
-  who dealt what with which skill. See "The journal" below.
+- The fight journal (F7): a large window with four tabs about a finished fight: the summary with its highlights, every
+  enemy with where to hit it and who took how much of its health with which skill, the skills of the whole party, and
+  what each of you took and was healed by. See "The journal" below.
 - Damage numbers where a hit lands on an enemy: the damage the meter counts for it, shown there for a second and a
   half. Quick hits of one attacker's skill add up into one number. Style (`damage_numbers_style`) is a choice of two:
   Numbers (`rise`, the default), the number in the attacker's colour, or Plates (`plates`), a white number with a line
@@ -126,8 +126,8 @@ sets its size.
 
 - While the game is paused in a menu (the pause menu, the map...), the window, the health numbers, the signs at the
   boss, the status buildup, your health and stamina numbers, the enemy plate and the damage numbers are hidden until it
-  closes. The journal (F7) and the settings window (F8) still work, and the window shows while the settings window is
-  open.
+  closes. So are an open journal and settings window: they come back with the game, and F7 and F8 open nothing until
+  then.
 - Each part has a switch and a size in the settings window (F8). F6 hides the meter window (a new fight brings it
   back, unless "Meter opens in a fight" is off), and each block of it during a fight and of the summary has its own
   switch: a block that is off is not built or drawn, and the data are still collected for the journal.
@@ -181,62 +181,60 @@ does the window react to the mouse:
 
 ## The journal
 
-F7 opens a large dark window in the middle of the screen (at 100 % a little over half of a 16:9 screen wide, at most 85
-% of its height tall) on the fight the summary shows, and F7 closes it again. While it is open the fight window and the
+F7 opens a large window in the middle of the screen on the fight the summary shows, and F7 closes it again. It has one
+size for all its tabs, and at any Size it is no larger than the screen. While it is open the fight window and the
 summary are not drawn; they come back when it closes. A fight that starts or ends while it is open does not close it:
 the journal stays on the fight it shows, or, if it showed the newest fight, goes on to the one just finished. It shows
 finished fights only; with no finished fight yet it says "No fights yet".
 
-At the top: the tabs, the fight's line ("Victory · 4:15 · Ogre, Saurian ×2") with ‹ fight 2 of 10 › to page through
-the last fights, and five numbers: damage dealt, damage per second, damage taken, healing, and the share of the
-party's damage the enemies' defence took off. A fight is a "Victory" when its biggest enemy, the one with the most full
-health, was killed; otherwise, or when loading a save or going back to the title cut it short, it is "Fight over".
+At the top are the tabs, and under them the fight: how it ended, how long it took, its enemies ("Ogre, Saurian ×2") and
+which of the kept fights it is ("Fight 2 of 10"). A fight is a "Victory" when its biggest enemy, the one with the most
+full health, was killed; otherwise, or when loading a save or going back to the title cut it short, it is "Fight over".
 Animals such as deer and oxen do not count: a hunt is a "Fight over", and beside other enemies the biggest of those
 decides.
+
 The tabs:
 
-1. Summary - each character's share of the damage (as in the window, larger), the enemies of the fight, the armor.
-2. Enemies - the main tab. On the left the fight's enemies, one row each, with a health bar and "killed"; enemies of
-   one kind (say five goblins) are listed under a row "Goblin ×5" whose card adds them up. On the right the card of
-   the selected row:
-   - when it died and who dealt the killing blow;
-   - What the game says: what it is weak to and what it resists (the game's own tags, the ones your pawns talk
-     about), the status conditions that do not work on it, its defense and magick defense. "no data" when the game
-     did not tell (an enemy that was gone before the mod could read it);
-   - What hit it: the damage it took by type (slash, blunt, ranged, fire, ice, lightning, holy, dark, magic, status
-     damage, other) with a bar, the multiplier the game applied to those hits, and the game's own scale for it: "no
-     effect" (×0 or less), "poor" (under ×0.5), nothing for a normal hit, "good" (×1.5 and more). Under it a line such
-     as "Slash: head ×1.4 · body ×1.0" for the damage type that did the most damage of those that hit both the head
-     and the body, when its two multipliers differ;
-   - Who dealt what: each party member (allies grey) with hits, damage and share, and under them their skills with
-     hits, damage, average, largest hit and the multiplier;
-   - Whom it hit: whom the enemy hit and how hard, each attack as its damage type and element with the number of hits
-     ("Blunt ×5, Fire ×1").
-3. Skills - every skill of the party against all enemies: hits, damage, average, largest, damage per second, share;
-   for the whole party or for one member.
-4. Damage to party - for each party member, which enemies hit them, how hard and with what (damage type and element,
-   as in "Whom it hit"), and what their armor saved.
-5. Healing - who healed whom and with what (the skill, the item by its name), and "Other".
-6. Chart - a column for each party member, split into pieces by skill in shades of the member's colour: that
-   member's own four largest skills and "Rest"; beside the columns, the selected member's skills.
-7. Record - the fight's hits and heals in order: time, who, whom, with what, how much. Healing, status damage and a
-   character's own health cost can come many times a second, so they are added up into about one line a second; a
-   direct hit always has its own line. The latest 2000 lines of a fight are kept; the line at the top says how many
-   earlier ones were not.
+1. Summary - for each party member the damage dealt, its share, the damage per second, the damage taken and the
+   healing done, with a bar against the best of you, and the party's totals above. Below on the left the enemies, the
+   largest first: their health and when each was killed. Below on the right the highlights: the strongest hit, the
+   skill with the most damage, the most damage one of you took from one kind of enemy, and how much your armor and the
+   enemies' defense took off.
+2. Enemies - on the left the fight's enemies, one row each; enemies of one kind and health share a row ("Goblin ×5"). On
+   the right the chosen one:
+   - when it was killed and by whom, or how much health it had left;
+   - the same signs as under a boss's health bar in a fight: where to hit it, what works best on it in green and worst
+     in red. Fights saved by an earlier version of the mod do not have them;
+   - "No effect": the status conditions that do not work on it;
+   - the multiplier the game really applied to each type of damage it took, the type with the most damage first: green
+     from ×1.2 on, red at ×0.5 and less;
+   - one bar: its whole health, split by who took it, each in the colour of their vocation. Grey is what others took,
+     and what is dark was left. The percentages on this page are of that health. If it healed and took more damage
+     than it has health, or if its health is not known, they are of the damage it took;
+   - under the bar each party member with hits, damage and share, and their skills with the average and the largest hit;
+     then allies, falls and the rest;
+   - at the bottom what the enemy itself dealt, and to whom.
+3. Skills - the skills of the whole party, or of the member you choose on the left: hits, damage, share, average and
+   largest hit, with a bar against the best one.
+4. Defense - for each of you, the one who took the most first: on the left what your armor took off, the damage taken
+   and from which enemies; on the right the healing received, by what, and with the crest of who healed.
+
+The small pictures beside some enemies are the game's own: the badges your pawns earn for fighting them. An enemy the
+game has no badge for has no picture. A long list on the left goes along with your choice; any other that does not fit
+ends in a line such as "5 more", with the rest added up.
 
 Keys while the journal is open (the game receives them too: the journal does not take the keyboard):
 
 | Key | What it does |
 |---|---|
 | F7 | Close the journal |
-| PgUp / PgDn | The previous / next tab |
-| Home / End | A newer / older fight |
-| Up / Down | Select: an enemy in Enemies, the whole party or a member in Skills, a member in Chart |
-| Left / Right | The previous / next page of a long tab |
+| Left / Right | The previous / next tab |
+| Up / Down | Choose an enemy in Enemies, the whole party or one member in Skills |
+| PgUp / PgDn | A newer / an older fight |
 
-With REFramework's menu open (Insert) the journal also takes the mouse: click a tab, the ‹ › of the fights or of
-the pages, a row of the enemy list, a member in Skills or a bar in Chart; the × at the top right closes it. Without
-the menu the mouse goes to the game.
+The window shows these keys where they work, with the game's own key signs. With REFramework's menu open (Insert) the
+journal also takes the mouse: click a tab, a row of the list on the left, or a key's sign to do what the key does.
+Without the menu the mouse goes to the game.
 
 ## Hidden stats
 
@@ -247,7 +245,7 @@ augment or ring under the cursor gives, in numbers: "+200 max health", "+45 and 
 bottom of the description's area, right above the header of the augments in use, and grows upwards (at a large panel
 size it can cover the last lines of a long description). The numbers come from the game's own tables while you play,
 so a patch that changes them changes the panel too; only the sentence around each number is the mod's. The panel
-shows on those three screens only, also while they pause the game, and not while the journal is open.
+shows on those three screens only, also while they pause the game.
 
 Each line says how sure that reading is. The readings were cross-checked against two other mods that show these
 numbers: [Clear Effect Descriptions 2.0](https://www.nexusmods.com/dragonsdogma2/mods/314) by Filipe Ramos and
@@ -304,16 +302,16 @@ Other lines change nothing the status screen shows and need a fight or a stopwat
 what you saw:
 
 - The Ring of Gallantry: the damage you take from ranged attacks from the front and from hits in the back. Take the
-  same enemy's attack both ways; the journal's Damage to party tab shows the difference.
+  same enemy's attack both ways, each in a fight of its own; the journal's Defense tab says how much you took from it.
 - The Ring of Audacity: how much health it takes each second while you do not attack, and how soon after an attack.
 - The Ring of Imperception: at how much health it hides you, for how many seconds, and how long until it works again.
 - The Ring of Benevolence: how big a hit starts the healing and how long the healing lasts.
 - The Ring of Reversal: how much an enemy's hit heals you.
 - Exaltation: how much faster your stamina refills, timed from empty to full with and without it.
 
-The signs at the boss, the enemy plate and the journal mark Blind with ? too. The game keeps a Blind flag for each enemy, but nothing I tried
-builds it up: a censer, Warfarer skills, items, pawns, enemies. If you play a Trickster and see Blind rising under a
-boss's bar, tell me.
+The signs at the boss and the enemy plate mark Blind with ? too, and the journal leaves it out. The game keeps a Blind
+flag for each enemy, but nothing I tried builds it up: a censer, Warfarer skills, items, pawns, enemies. If you play a
+Trickster and see Blind rising under a boss's bar, tell me.
 
 ## Settings
 
@@ -362,7 +360,7 @@ that `scale` already goes with the screen, so that a size from an older version 
 
 What to show: a table with a row per block of the window and two cells, Fight (the window during a fight) and
 Summary; a "—" cell means that window has no such block. A block or rows that are off are not built or drawn; the
-mod still collects everything, and the journal shows it all.
+mod still collects everything, and the journal shows it.
 
 | Row | Fight (key, default) | Summary (key, default) | What it shows |
 |---|---|---|---|
@@ -461,7 +459,8 @@ three party members have the same vocation, the second is a lighter and the thir
 place in the party: you, then the main pawn, then the support pawns). A party member whose vocation the mod could
 not read is grey. Allies are a warm grey, "Other" a darker grey, and the rows of "Damage to party" purple like the
 game's enemy health bars. The mod reads the vocations with the party, so a fight in the history keeps the colours
-it had. The journal uses the same bands and colours on its own dark panel.
+it had. The journal uses the same colours on its own dark panel; there this look has no pictures of enemies, crests or
+key signs, and a member's name is written in the member's colour instead.
 
 The mouse works the same in both looks: with REFramework's menu open, click a name or its bar to see the details,
 use the ‹, the arrows and the ×, and drag the window by its header or a block's title to move it. Halo and Bars are
@@ -511,17 +510,17 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 
 ## Known limits
 
-- The multipliers in the journal are measured on the hits of your party and its allies: an enemy part or damage
-  type none of them hit has none, and the "What the game says" tags can differ from them (an enemy can take ×0.5
-  from lightning without the game's "resists" tag); the journal shows both, each under its own title.
+- The multipliers in the journal are measured on the hits of your party and its allies: a damage type none of them hit
+  with has none. They are averages over the parts that were hit, so they can differ from the signs above them, which
+  come from the game's table.
 - Arrows to the head show ×1.0: that is what the game applies to them, whatever its own tables say.
 - The names of the elements (fire, ice, lightning, holy, dark) are the mod's own words; the game has none of its
   own for them. The status names and the defense labels are the game's.
-- Enemy attacks have no names in the journal: the game has only internal names for them, so an attack is its damage
-  type and element with the number of hits ("Blunt ×5, Fire ×1").
+- Enemy attacks have no names in the journal: the game has only internal names for them, so damage taken is listed by
+  enemy.
 - Of the heal skills only the mage's healing spot and Argent Tonic are recognised (a heal with no other source up to
   10 frames after a party member's Argent Tonic ends is hers): healing of a party member or an ally by any other
-  skill is that character's own "Regeneration" (see below), in the window and in the journal's Healing tab.
+  skill is that character's own "Regeneration" (see below), in the window and in the journal's Defense tab.
 - The damage that counts is the health actually taken off: a hit of 4694 on an enemy with 28 health counts as 28.
   The full damage with overkill is in a character's details.
 - Burning, poison, shock and other status conditions: their damage is credited to whoever applied the condition
@@ -574,9 +573,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   ally's or another enemy's blow) or still hitting an ally.
 - A creature with less than 100 health, such as a chicken, is never an enemy, even when the game calls it hostile:
   hitting it starts no fight and it is not listed (a deer, 250 health, is an enemy).
-- The journal leaves out rows of 0 (a blocked blow, a grab), except a damage type or skill the enemy fully absorbed
-  ("no effect"), and the Record leaves out hits that took no health, unless one killed; the totals are the same
-  either way.
+- The journal leaves out rows of 0 (a blocked blow, a grab); the totals are the same either way. A damage type the enemy
+  fully absorbed is still among its multipliers (×0).
 - Fire, poison and other status damage that your party's characters apply counts as their damage and makes the enemy
   part of the fight; a blow on a corpse does not. What others did to an enemy before your party fought it is added
   once it does (in the debug log, `held=` is the number of hits that waited and never got counted).
@@ -606,8 +604,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 ## Build from source
 
 - Tests: Lua 5.4 - `for f in tests/*_test.lua; do lua "$f" || exit 1; done` (Git Bash, from the repository root).
-- Deploy into the game: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy.ps1 -GameDir "<game folder>"`
-  (keeps your settings).
+- Deploy into the game: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy.ps1 -GameDir "<game
+  folder>"` (keeps your settings).
 - Release archive: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1` ->
   `out\HiddenNumbers-<version>.zip`.
 

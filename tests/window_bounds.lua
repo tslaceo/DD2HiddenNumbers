@@ -7,6 +7,7 @@
 --                                   (miss: by how many pixels the whole one was too wide)
 --   Bounds.box(call) -> x0, y0, x1, y1   what a call of stubs/native.lua covers (a text: its glyphs with descenders; a
 --                                   bar: its dark base, without its glow)
+--   Bounds.seen(call) -> boolean    false for an icon of no colour: such a one is only asked for
 --   Bounds.leather(rec) -> call     the window's leather; raises unless there is exactly one, on the back list
 --   Bounds.problems(rec, display_h[, buttons]) -> { string }   what is outside of the leather or over a vine: the calls
 --                                   of the window list and the buttons ({ id, x, y, w, h }: the light of the mouse is
@@ -39,8 +40,8 @@ end
 function Bounds.cuts(Kit)
     local K = getmetatable(Kit.new({ x = 0, y = 0, w = 1, h = 1 })).__index
     local fit, list = K.fit, {}
-    K.fit = function(self, s, w, px)
-        local shown = fit(self, s, w, px)
+    K.fit = function(self, s, w, px, mark)
+        local shown = fit(self, s, w, px, mark)
         if s ~= nil and shown ~= s then
             list[#list + 1] = { text = s, shown = shown, miss = self:width(s, px) - w }
         end
@@ -56,9 +57,12 @@ function Bounds.box(c, width)
     elseif c.fn == "gauge" then
         local u, middle = math.max(0.8, c.h / 6.1875), c.y + c.h / 2
         return c.x, middle - 4 * u, c.x + c.w, middle + 4 * u
-    elseif c.fn == "crest" or c.fn == "icon" then
+    elseif c.fn == "crest" or c.fn == "icon" or c.fn == "badge" then
         return c.x, c.y, c.x + c.size, c.y + c.size
-    elseif c.fn == "rule" then
+    elseif c.fn == "key" then
+        local half = 0.65 * c.px * FONT_K
+        return c.x - half, c.y - half, c.x + half, c.y + half
+    elseif c.fn == "rule" or c.fn == "vine" then
         return c.x0, c.y - c.h / 2, c.x1, c.y + c.h / 2
     elseif c.fn == "line" then
         return c.x0, c.y, c.x1, c.y + 2
@@ -70,6 +74,10 @@ function Bounds.box(c, width)
         return x0, y0, x1, y1
     end
     return c.x0, c.y0, c.x1, c.y1
+end
+
+function Bounds.seen(c)
+    return not (c.fn == "icon" and c.color >> 24 == 0)
 end
 
 function Bounds.leather(rec)
@@ -107,7 +115,7 @@ function Bounds.problems(rec, display_h, buttons)
         end
     end
     for _, c in ipairs(rec.calls) do
-        if c.layer == "window" then check(c.fn .. " " .. tostring(c.text or ""), Bounds.box(c)) end
+        if c.layer == "window" and Bounds.seen(c) then check(c.fn .. " " .. tostring(c.text or ""), Bounds.box(c)) end
     end
     for _, b in ipairs(buttons or {}) do check("button " .. b.id, b.x, b.y, b.x + b.w, b.y + b.h) end
     return list

@@ -531,15 +531,9 @@ test("a snapshot of the ledger is independent of later hits and of its own edits
     eq(d2.foes[HOB.key].types.Slash.dealt, 200, "a second snapshot"); eq(d2.record[1].n, 100, "its record")
 end)
 
-test("efficacy on the shown value", function()
-    eq(Ledger.efficacy(0), "invalid", "0"); eq(Ledger.efficacy(0.004), "invalid", "0.004"); eq(Ledger.efficacy(-1), "invalid", "-1")
-    eq(Ledger.efficacy(0.49), "resist", "0.49"); eq(Ledger.efficacy(0.5), "normal", "0.5")
-    eq(Ledger.efficacy(1), "normal", "1"); eq(Ledger.efficacy(1.4949), "normal", "1.4949")
-    eq(Ledger.efficacy(1.4951), "effective", "1.4951"); eq(Ledger.efficacy(2), "effective", "2")
-    eq(Ledger.efficacy(nil), nil, "nil")
-    eq(Ledger.efficacy(0 / 0), nil, "NaN"); eq(Ledger.efficacy(math.huge), nil, "inf")
-    eq(Ledger.efficacy(-math.huge), nil, "-inf")
-    eq(Ledger.round_mult(0.7549), 0.75, "round_mult"); eq(Ledger.round_mult(1.005 + 1e-9), 1.01, "round up"); eq(Ledger.round_mult(2), 2, "whole")
+test("a multiplier rounded to what is shown", function()
+    eq(Ledger.round_mult(0.7549), 0.75, "down"); eq(Ledger.round_mult(1.005 + 1e-9), 1.01, "up")
+    eq(Ledger.round_mult(2), 2, "whole")
 end)
 
 T.finish()
