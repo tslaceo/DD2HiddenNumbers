@@ -177,7 +177,8 @@ local function description_lines(item, lang)
 end
 
 -- Names that are clearer whole than short: a little smaller than the game's rows, so that they stand apart from the value.
-local LONG = { ["Вся атака после парирования"] = true, ["Здоровье без попаданий"] = true }
+local LONG = { ["Вся атака после парирования"] = true, ["Здоровье без попаданий"] = true,
+    ["Strength with a load up to 10 kg"] = true, ["Strength with a load up to 20 kg"] = true }
 
 -- Every augment and ring as it is shown, on every display, in both languages, for a character at the end of the game,
 -- a pawn and one nobody knows: fn(item, panel's picture, what)

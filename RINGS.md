@@ -168,14 +168,14 @@ No line is marked ≈ or ? at the moment. If the game does something else than a
 | Ring of Resolution | Кольцо решимости | +100 knockdown and stagger resistance |
 | Ring of Grit | Кольцо мужества | -25% stamina for shield blocks |
 | Ring of Requital | Кольцо воздаяния | +15% to all your attack, physical and magick, for 10 s after a parry |
-| Ring of Brawn | Кольцо атлетичности | +20% of the base strength with a load of up to 10, +10% up to 20 |
+| Ring of Brawn | Кольцо атлетичности | +20% of the base strength with a load of up to 10 kg, +10% up to 20 kg |
 | Ring of Benevolence | Кольцо благодати | at 25% health or less: heals 3% of max health per second |
 | Ring of Recompense | Кольцо вознаграждения | at 25% health or less: +100% of the base strength (the number in brackets on the status screen) |
 | Ring of Predominance | Кольцо превосходства | at full health: +100% of the base strength (the number in brackets on the status screen) |
 | Ring of Disfavor | Кольцо немилости | in battle, enemies within 20 m gain up to +8 threat every 1 s |
 | Ring of Quickening | Кольцо проворства | +10% stamina recovery speed |
 | Ring of Vehemence | Кольцо бешенства | +100 knockdown power |
-| Ring of Proximity | Кольцо близости | +30% bow attack strength within 5 of the target, +20% within 10, +10% within 15 |
+| Ring of Proximity | Кольцо близости | +30% bow attack strength within 5 m of the target, +20% within 10 m, +10% within 15 m |
 | Ring of Gallantry | Кольцо отваги | -25% damage from hits from the front<br>+25% damage from hits from behind |
 | Ring of Skullduggery | Кольцо надувательства | +20% damage when attacking from behind |
 | Ring of Reassurance | Кольцо уверенности | +50% to all of a pawn's defense for 20 s after you help it up |
@@ -218,10 +218,10 @@ No line is marked ≈ or ? at the moment. If the game does something else than a
 | Ring of Plunderage | Кольцо ограбления | Fighter, Mage, Sorcerer: 1.5% chance per normal hit to take a relic, once per enemy<br>Archer: 1.35% chance per normal hit to take a relic, once per enemy<br>Thief: 0.6% chance per normal hit to take a relic, once per enemy<br>Warrior: 2.7% chance per normal hit to take a relic, once per enemy<br>Mystic Spearhand: 1.2% chance per normal hit to take a relic, once per enemy<br>Magick Archer: 1.05% chance per normal hit to take a relic, once per enemy<br>Trickster: 3% chance per normal hit to take a relic, once per enemy<br>Warfarer: as the vocation of the weapon in hand |
 | Ring of Rejuvenescence | Кольцо омоложения | Fighter: stamina per normal hit: the move's power × 20, at most 150 per melee combo, arrow or spell<br>Archer, Warrior: stamina per normal hit: the move's power × 10, at most 150 per melee combo, arrow or spell<br>Mage, Sorcerer: stamina per normal hit: the move's power × 50, at most 150 per melee combo, arrow or spell<br>Thief: stamina per normal hit: the move's power × 15, at most 100 per melee combo, arrow or spell<br>Mystic Spearhand: stamina per normal hit: the move's power × 15, at most 150 per melee combo, arrow or spell<br>Magick Archer: stamina per normal hit: the move's power × 20, at most 100 per melee combo, arrow or spell<br>Trickster: stamina per normal hit: the move's power × 2 000, at most 150 per melee combo, arrow or spell<br>Warfarer: as the vocation of the weapon in hand |
 | Ring of Clarity | Кольцо ясности сознания | +100% fainting resistance |
-| Ring of Wicked Appetite | Кольцо нечестивой жажды | the rarest loot drops more often: a 5% chance becomes 5.6%<br>to earn it: 1 win over Satanakia wearing the ring before it |
-| Ring of Wicked Fare | Кольцо нечестивой выгоды | the rarest loot drops more often: a 5% chance becomes 5.6%<br>extra loot tries per enemy that leaves any: 1<br>to earn it: 3 wins over Satanakia wearing the ring before it |
-| Ring of Wicked Feed | Кольцо нечестивой ненасытности | the rarest loot drops more often: a 5% chance becomes 6.2%<br>extra loot tries per enemy that leaves any: 2<br>to earn it: 6 wins over Satanakia wearing the ring before it |
-| Ring of Wicked Feast | Кольцо нечестивого пира | the rarest loot drops more often: a 5% chance becomes 6.6%<br>extra loot tries per enemy that leaves any: 3<br>to earn it: 15 wins over Satanakia wearing the ring before it |
-| Ring of Wicked Glut | Кольцо нечестивой жадности | the rarest loot drops more often: a 5% chance becomes 7.3%<br>extra loot tries per enemy that leaves any: 4<br>to earn it: 50 wins over Satanakia wearing the ring before it |
-| Ring of Wicked Gore | Кольцо нечестивой крови | the rarest loot drops more often: a 5% chance becomes 9.5%<br>extra loot tries per enemy that leaves any: 5<br>to earn it: 100 wins over Satanakia wearing the ring before it |
+| Ring of Wicked Appetite | Кольцо нечестивой жажды | the rarest loot drops more often: a 5% chance becomes 5.6%<br>becomes the Ring of Wicked Fare after 3 wins over Satanakia with it on |
+| Ring of Wicked Fare | Кольцо нечестивой выгоды | the rarest loot drops more often: a 5% chance becomes 5.6%<br>extra loot tries per enemy that leaves any: 1<br>becomes the Ring of Wicked Feed after 6 wins over Satanakia with it on |
+| Ring of Wicked Feed | Кольцо нечестивой ненасытности | the rarest loot drops more often: a 5% chance becomes 6.2%<br>extra loot tries per enemy that leaves any: 2<br>becomes the Ring of Wicked Feast after 15 wins over Satanakia with it on |
+| Ring of Wicked Feast | Кольцо нечестивого пира | the rarest loot drops more often: a 5% chance becomes 6.6%<br>extra loot tries per enemy that leaves any: 3<br>becomes the Ring of Wicked Glut after 50 wins over Satanakia with it on |
+| Ring of Wicked Glut | Кольцо нечестивой жадности | the rarest loot drops more often: a 5% chance becomes 7.3%<br>extra loot tries per enemy that leaves any: 4<br>becomes the Ring of Wicked Gore after 100 wins over Satanakia with it on |
+| Ring of Wicked Gore | Кольцо нечестивой крови | the rarest loot drops more often: a 5% chance becomes 9.5%<br>extra loot tries per enemy that leaves any: 5 |
 | Ring of Myrmidon | Кольцо наёмника | with the Ring of Master on you: your pawn is up at once, a hired one twice as fast |

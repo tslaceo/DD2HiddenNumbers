@@ -197,7 +197,7 @@ T[12] = { R("Сопротивление сбиванию", "Knockdown resistance
 T[13] = { R("Расход на блок щитом", "Stamina per shield block", "-{1}", { "v1", "pct" }) }
 T[14] = { R("Вся атака после парирования", "All attack after a parry", FOR_SECONDS, { "v1", "signed_pct" },
     { "v2", "dec" }) }
-T[15] = steps("Сила при грузе до {2}", "Strength with a load up to {2}")
+T[15] = steps("Сила при грузе до {2} кг", "Strength with a load up to {2} kg")
 T[15][5] = fallback(R("Сила с лёгким грузом", "Strength with a light load", UP_TO, { "curve.top", "signed_pct" }))
 T[16] = { threshold(), R("Лечение в секунду", "Healing per second", "{1}", { "v2", "pct" }) }
 T[17] = { threshold(), now("Сила", "Strength", "strength", "v2") }
@@ -206,7 +206,7 @@ T[20] = { R("Угроза врагов", "Enemies' threat", { ru = "до +8 ка
     { "v1", "dec" }), follows(R("Расстояние", "Distance", { ru = "20 м", en = "20 m" })) }
 T[21] = { R("Восстановление выносливости", "Stamina recovery", "{1}", { "v1", "signed_pct" }) }
 T[22] = { R("Сбивание с ног", "Knockdown power", "{1}", { "v1", "signed" }) }
-T[23] = steps("Выстрел до {2}", "Shot within {2}")
+T[23] = steps("Дистанция до {2} м", "Distance up to {2} m")
 T[23][5] = fallback(R("Выстрел вблизи", "Shot from close by", UP_TO, { "curve.top", "signed_pct" }))
 T[24] = { R("Урон {whom} спереди", "Damage taken from the front", "-{1}", { "v1", "pct" }),
     R("Урон {whom} сзади", "Damage taken from behind", "{1}", { "v2", "signed_pct" }) }
@@ -245,7 +245,7 @@ T[48] = { R("Золото с врагов", "Gold from enemies", "{1}", { "v1", 
     R("Опыт", "Experience", "-{1}", { "v2", "pct" }) }
 T[49] = { R("Редкая добыча", "Rarest loot", "5% → {1}", { "drop.rate_up", "rare" }),
     R("Попыток добычи", "Extra loot tries", "{1}", { "drop.count_up", "signed" }),
-    R("Побед над Сатанакией", "Wins over Satanakia", "{1}", { "drop.defeat", "num" }) }
+    R("Побед до усиления", "Wins to strengthen it", "{1}", { "drop.wins", "num" }) }
 T[50] = { now("Сила голыми руками", "Bare-handed strength", "strength", "v1") }
 T[51] = { R("Сбивание голыми руками", "Bare-handed knockdown", "{1}", { "v1", "signed_pct" }) }
 T[53] = Rows.bane

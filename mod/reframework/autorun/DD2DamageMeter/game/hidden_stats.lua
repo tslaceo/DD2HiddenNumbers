@@ -26,8 +26,10 @@
 --       always = { per_sec, cool, cool_dodge } (Special 40): AlwaysDamageButStaminaSavingParam DamagePerSec,
 --         SecDamageCoolTime, SecDamageCoolTimeOnAbsoluteAvoidance (the cool time while the Thief's Formless Feint,
 --         Job04AbsoluteAvoidance, is in effect);
---       drop = { rate_up, count_up, defeat } (Special 49): the DropUpParam.Settings row whose ItemID is the ring:
---         DropRateUp, DropCountUp, DefeatCount;
+--       drop = { rate_up, count_up, wins } (Special 49): the DropUpParam.Settings row whose ItemID is the ring:
+--         DropRateUp, DropCountUp; wins: how many wins over Satanakia with the ring on turn it into the next one, the
+--         DefeatCount of the row of the next id (the rings that turn into one another have ids in a row, 10234..10239);
+--         nil when there is no such row (the last one, Кольцо бескорыстия) or it cannot be read;
 --       pickpocket = { base, factor } (Special 57): PickPocketParam BaseProbability, and the MultipleFactor of
 --         `job`'s JobDataList row (nil without a job or its row);
 --       rejuv = { factor, cap } (Special 58): RecoverStaminaOnNormalAttackParam, the MultipleFactor and
@@ -227,16 +229,14 @@ local function always(jewelry)
 end
 
 local function drop(jewelry, id)
-    local p = Safe.field(jewelry, "DropUpParam")
-    for _, s in ipairs(elements(p, "Settings")) do
-        if Safe.enum(Safe.field(s, "ItemID")) == id then
-            local rate_up, count_up = number(s, "DropRateUp"), number(s, "DropCountUp")
-            local defeat = number(s, "DefeatCount")
-            if rate_up == nil or count_up == nil or defeat == nil then return nil end
-            return { rate_up = rate_up, count_up = count_up, defeat = defeat }
-        end
+    local mine, after
+    for _, s in ipairs(elements(Safe.field(jewelry, "DropUpParam"), "Settings")) do
+        local item = Safe.enum(Safe.field(s or nil, "ItemID"))
+        if item == id then mine = s elseif item == id + 1 then after = s end
     end
-    return nil
+    local rate_up, count_up = number(mine, "DropRateUp"), number(mine, "DropCountUp")
+    if rate_up == nil or count_up == nil then return nil end
+    return { rate_up = rate_up, count_up = count_up, wins = number(after, "DefeatCount") }
 end
 
 -- The JobDataList row whose Job is `job`; nil without a job or such a row.

@@ -122,7 +122,7 @@ test("the data is well formed", function()
     local BASES = { phys_defence = true, magic_defence = true, strength = true, magic = true }
     local RING_SRC = {
         v1 = true, v2 = true, v3 = true, ["efficacy.rate"] = true, ["efficacy.kinds"] = true,
-        ["efficacy.unnamed"] = true, ["drop.rate_up"] = true, ["drop.count_up"] = true, ["drop.defeat"] = true,
+        ["efficacy.unnamed"] = true, ["drop.rate_up"] = true, ["drop.count_up"] = true, ["drop.wins"] = true,
         ["always.per_sec"] = true, ["always.cool"] = true, ["always.cool_dodge"] = true, ["pickpocket.base"] = true,
         ["pickpocket.factor"] = true, ["rejuv.factor"] = true, ["rejuv.cap"] = true, ["curve.top"] = true,
     }
@@ -550,8 +550,8 @@ end)
 
 test("the lines read from the game's code", function()
     local function audacity(cool_dodge) return { always = { per_sec = 120, cool = 1.0, cool_dodge = cool_dodge } } end
-    local function drop(rate_up, count_up, defeat)
-        return { drop = { rate_up = rate_up, count_up = count_up, defeat = defeat } }
+    local function drop(rate_up, count_up, wins)
+        return { drop = { rate_up = rate_up, count_up = count_up, wins = wins } }
     end
     local function pickpocket(factor) return { pickpocket = { base = 1.5, factor = factor } } end
     local FREE = { ru = "plain:в бою навыки оружия и блоки не тратят выносливость",
@@ -568,8 +568,11 @@ test("the lines read from the game's code", function()
             "without pawns: +20% of the base strength (the number in brackets on the status screen)" },
         -- a curve by its steps, by its top when they cannot be read
         { 3538, { curve = { top = 20, steps = { { y = 20, to = 7.5 }, { y = 10, to = 20 } } } },
-            "+20% от базовой силы при поклаже до 7,5, +10% — до 20",
-            "+20% of the base strength with a load of up to 7.5, +10% up to 20" },
+            "+20% от базовой силы при поклаже до 7,5 кг, +10% — до 20 кг",
+            "+20% of the base strength with a load of up to 7.5 kg, +10% up to 20 kg" },
+        { 3548, { curve = { top = 30, steps = { { y = 30, to = 5 }, { y = 20, to = 10 } } } },
+            "+30% к силе выстрела из лука на расстоянии до 5 м от цели, +20% — до 10 м",
+            "+30% bow attack strength within 5 m of the target, +20% within 10 m" },
         { 3548, { curve = { top = 30 } }, "до +30% к силе выстрела из лука вблизи цели",
             "up to +30% bow attack strength close to the target" },
         { 10231, { pickpocket = { base = 1.5 } }, "базовый шанс 1,5% забрать реликвию обычным ударом, у призваний он разный",
@@ -640,22 +643,23 @@ test("the lines read from the game's code", function()
             "without pawns: +20% spell casting speed" },
         -- a 5 % chance beside 95 of other loot: 5.4 of 100.4, then 10 of 105; nothing is said of what a ring does not
         -- give (Кольцо бескорыстия has only the rate)
-        { 10223, drop(8, 0, 0), "самая редкая добыча падает чаще: шанс 5% станет 5,4%",
+        { 10223, drop(8, 0, nil), "самая редкая добыча падает чаще: шанс 5% станет 5,4%",
             "the rarest loot drops more often: a 5% chance becomes 5.4%" },
-        { 10234, drop(12, 0, 1), "самая редкая добыча падает чаще: шанс 5% станет 5,6%"
-                .. " | plain:чтобы получить: 1 победа над Сатанакией с предыдущим кольцом",
+        -- a wicked ring turns into the next one, the last into none
+        { 10234, drop(12, 0, 3), "самая редкая добыча падает чаще: шанс 5% станет 5,6%"
+                .. " | plain:чтобы превратилось в кольцо нечестивой выгоды: 3 победы над Сатанакией с этим кольцом",
             "the rarest loot drops more often: a 5% chance becomes 5.6%"
-                .. " | plain:to earn it: 1 win over Satanakia wearing the ring before it" },
-        { 10235, drop(12, 0, 3), "самая редкая добыча падает чаще: шанс 5% станет 5,6%"
-                .. " | plain:чтобы получить: 3 победы над Сатанакией с предыдущим кольцом",
-            "the rarest loot drops more often: a 5% chance becomes 5.6%"
-                .. " | plain:to earn it: 3 wins over Satanakia wearing the ring before it" },
-        { 10239, drop(100, 5, 100), "самая редкая добыча падает чаще: шанс 5% станет 9,5%"
-                .. " | plain:ещё попыток добычи с врага, оставившего хоть что-то: 5"
-                .. " | plain:чтобы получить: 100 побед над Сатанакией с предыдущим кольцом",
+                .. " | plain:becomes the Ring of Wicked Fare after 3 wins over Satanakia with it on" },
+        { 10237, drop(35, 0, 50), "самая редкая добыча падает чаще: шанс 5% станет 6,6%"
+                .. " | plain:чтобы превратилось в кольцо нечестивой жадности: 50 побед над Сатанакией с этим кольцом",
+            "the rarest loot drops more often: a 5% chance becomes 6.6%"
+                .. " | plain:becomes the Ring of Wicked Glut after 50 wins over Satanakia with it on" },
+        { 10238, drop(50, 0, nil), "самая редкая добыча падает чаще: шанс 5% станет 7,3%",
+            "the rarest loot drops more often: a 5% chance becomes 7.3%" },
+        { 10239, drop(100, 5, nil), "самая редкая добыча падает чаще: шанс 5% станет 9,5%"
+                .. " | plain:ещё попыток добычи с врага, оставившего хоть что-то: 5",
             "the rarest loot drops more often: a 5% chance becomes 9.5%"
-                .. " | plain:extra loot tries per enemy that leaves any: 5"
-                .. " | plain:to earn it: 100 wins over Satanakia wearing the ring before it" },
+                .. " | plain:extra loot tries per enemy that leaves any: 5" },
         { 10228, { v1 = 7, v2 = 5 }, "прыжок по ветру: до +7% скорости | plain:бросок по ветру: до +5% скорости и силы",
             "jumping with the wind: up to +7% speed | plain:throwing with the wind: up to +5% speed and power" },
         { 10229, { v1 = 5 }, "смертельный удар врага: остаётся 1 здоровья, 5 с по тебе не попадают, кольцо ломается",

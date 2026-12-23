@@ -159,8 +159,8 @@ R(3536, "Ring of Grit", 13, 25, 0, 0, "Расход на блок щитом: -2
 R(3537, "Ring of Requital", 14, 15, 10, 0, "Вся атака после парирования: +15%, 10 с",
     "All attack after a parry: +15%, 10 s")
 O(3538, "Ring of Brawn", { special = 15, curve = { top = 20, steps = { { y = 20, to = 10 }, { y = 10, to = 20 } } } },
-    "Сила при грузе до 10: +20% | Сила при грузе до 20: +10%",
-    "Strength with a load up to 10: +20% | Strength with a load up to 20: +10%")
+    "Сила при грузе до 10 кг: +20% | Сила при грузе до 20 кг: +10%",
+    "Strength with a load up to 10 kg: +20% | Strength with a load up to 20 kg: +10%")
 R(3539, "Ring of Benevolence", 16, 25, 3, 0, "Порог здоровья: 25% | Лечение в секунду: 3%",
     "At health up to: 25% | Healing per second: 3%")
 R(3540, "Ring of Recompense", 17, 25, 100, 0, "Порог здоровья: 25% | Сила: +100%",
@@ -172,8 +172,8 @@ R(3544, "Ring of Quickening", 21, 10, 0, 0, "Восстановление вын
 R(3545, "Ring of Vehemence", 22, 100, 0, 0, "Сбивание с ног: +100", "Knockdown power: +100")
 O(3548, "Ring of Proximity", { special = 23,
     curve = { top = 30, steps = { { y = 30, to = 5 }, { y = 20, to = 10 }, { y = 10, to = 15 } } } },
-    "Выстрел до 5: +30% | Выстрел до 10: +20% | Выстрел до 15: +10%",
-    "Shot within 5: +30% | Shot within 10: +20% | Shot within 15: +10%")
+    "Дистанция до 5 м: +30% | Дистанция до 10 м: +20% | Дистанция до 15 м: +10%",
+    "Distance up to 5 m: +30% | Distance up to 10 m: +20% | Distance up to 15 m: +10%")
 R(3549, "Ring of Gallantry", 24, 25, 25, 0, "Урон по тебе спереди: -25% | Урон по тебе сзади: +25%",
     "Damage taken from the front: -25% | Damage taken from behind: +25%")
 R(3550, "Ring of Skullduggery", 25, 20, 0, 0, "Урон в спину: +20%", "Damage from behind: +20%")
@@ -238,17 +238,18 @@ R(10221, "Ring of Preservation", 47, 20, 0, 0, "Вся защита без пе�
 R(10222, "Ring of Avarice", 48, 100, 33, 0, "Золото с врагов: +100% | Опыт: -33%",
     "Gold from enemies: +100% | Experience: -33%")
 
-local function drop(id, name, rate_up, count_up, defeat, chance)
+-- wins: those that turn it into the next ring, nil when none does
+local function drop(id, name, rate_up, count_up, wins, chance)
     local ru, en = "Редкая добыча: 5% → " .. chance:gsub("%.", ",") .. "%", "Rarest loot: 5% → " .. chance .. "%"
     if count_up > 0 then
         ru, en = ru .. " | Попыток добычи: +" .. count_up, en .. " | Extra loot tries: +" .. count_up
     end
-    if defeat > 0 then
-        ru, en = ru .. " | Побед над Сатанакией: " .. defeat, en .. " | Wins over Satanakia: " .. defeat
+    if wins then
+        ru, en = ru .. " | Побед до усиления: " .. wins, en .. " | Wins to strengthen it: " .. wins
     end
-    O(id, name, { special = 49, drop = { rate_up = rate_up, count_up = count_up, defeat = defeat } }, ru, en)
+    O(id, name, { special = 49, drop = { rate_up = rate_up, count_up = count_up, wins = wins } }, ru, en)
 end
-drop(10223, "Ring of Virtue", 8, 0, 0, "5.4")
+drop(10223, "Ring of Virtue", 8, 0, nil, "5.4")
 R(10224, "Ring of Brawling", 50, 50, 0, 0, "Сила голыми руками: +50%", "Bare-handed strength: +50%")
 R(10225, "Ring of Toppling", 51, 100, 0, 0, "Сбивание голыми руками: +100%", "Bare-handed knockdown: +100%")
 R(10226, "Ring of Evasion", 52, 0, 0, 0)
@@ -264,12 +265,12 @@ O(10232, "Ring of Rejuvenescence", { special = 58, rejuv = { factor = 20, cap = 
     "Выносливость за удар: сила удара × 20 | За серию не больше: 150",
     "Stamina per hit: power × 20 | Per combo at most: 150")
 F(10233, "Ring of Clarity", { FaintResist = 100 }, "Стойкость к обмороку: +100%", "Fainting resistance: +100%")
-drop(10234, "Ring of Wicked Appetite", 12, 0, 1, "5.6")
-drop(10235, "Ring of Wicked Fare", 12, 1, 3, "5.6")
-drop(10236, "Ring of Wicked Feed", 25, 2, 6, "6.2")
-drop(10237, "Ring of Wicked Feast", 35, 3, 15, "6.6")
-drop(10238, "Ring of Wicked Glut", 50, 4, 50, "7.3")
-drop(10239, "Ring of Wicked Gore", 100, 5, 100, "9.5")
+drop(10234, "Ring of Wicked Appetite", 12, 0, 3, "5.6")
+drop(10235, "Ring of Wicked Fare", 12, 1, 6, "5.6")
+drop(10236, "Ring of Wicked Feed", 25, 2, 15, "6.2")
+drop(10237, "Ring of Wicked Feast", 35, 3, 50, "6.6")
+drop(10238, "Ring of Wicked Glut", 50, 4, 100, "7.3")
+drop(10239, "Ring of Wicked Gore", 100, 5, nil, "9.5")
 R(10240, "Ring of Myrmidon", 59, 0, 0, 0, "Своя пешка: встаёт сразу | Наёмная: вдвое быстрее",
     "Your pawn: up at once | A hired one: twice as fast")
 

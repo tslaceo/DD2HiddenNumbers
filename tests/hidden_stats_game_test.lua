@@ -163,7 +163,8 @@ local function world()
         [10227] = ring(10227, 53),
         [10214] = ring(10214, 40),
         [10223] = ring(10223, 49),
-        [10235] = ring(10235, 49),
+        [10234] = ring(10234, 49), [10235] = ring(10235, 49), [10236] = ring(10236, 49),
+        [10237] = ring(10237, 49), [10238] = ring(10238, 49), [10239] = ring(10239, 49),
         [10231] = ring(10231, 57),
         [10232] = ring(10232, 58),
         [3538] = ring(3538, 15),
@@ -208,11 +209,12 @@ local function world()
             { Job = j[1], MultipleFactor = j[2], MultipleFactorOnClimbOrHoldDown = 0.5, MaxValue = j[3],
               BreakProbability = 0 })
     end
+    w.drop = array("app.JewelryAdditionalData.DropUpParameter.Setting[]", settings)
     local jewelry = obj("app.JewelryAdditionalData", {
         AlwaysDamageButStaminaSavingParam = obj("app.JewelryAdditionalData.AlwaysDamageButStaminaSavingParameter",
             { DamagePerSec = 120.0, SecDamageCoolTime = 1.0, SecDamageCoolTimeOnAbsoluteAvoidance = 0.3 }),
         DropUpParam = obj("app.JewelryAdditionalData.DropUpParameter", { DefeatCountUpForStrong = 3,
-            Settings = array("app.JewelryAdditionalData.DropUpParameter.Setting[]", settings) }),
+            Settings = w.drop }),
         PickPocketParam = obj("app.JewelryAdditionalData.PickPocketParameter", { BaseProbability = 1.5,
             BreakProbability = 0.0,
             JobDataList = array("app.JewelryAdditionalData.PickPocketParameter.JobData[]", pick) }),
@@ -391,11 +393,35 @@ test("the drop numbers of Бескорыстие and a wicked ring (10223, 10235
     local d = HiddenStatsGame.ring(10235).drop
     eq(d.rate_up, 12, "DropRateUp")
     eq(d.count_up, 1, "DropCountUp")
-    eq(d.defeat, 3, "DefeatCount")
+    eq(d.wins, 6, "the DefeatCount of the ring it turns into")
     local v = HiddenStatsGame.ring(10223).drop
     eq(v.rate_up, 8, "Бескорыстие DropRateUp")
     eq(v.count_up, 0, "Бескорыстие DropCountUp")
-    eq(v.defeat, 0, "Бескорыстие DefeatCount")
+    eq(v.wins, nil, "Бескорыстие turns into none")
+end)
+
+test("a wicked ring's wins are the next ring's DefeatCount; none for the last one or an unread row", function()
+    world()
+    for id, wins in pairs({ [10234] = 3, [10235] = 6, [10236] = 15, [10237] = 50, [10238] = 100 }) do
+        eq(HiddenStatsGame.ring(id).drop.wins, wins, "of " .. id)
+    end
+    local last = HiddenStatsGame.ring(10239).drop
+    eq(last.wins, nil, "no ring after the last"); eq(last.rate_up, 100, "its own numbers are there")
+    -- the rows are found by their ids, wherever they stand
+    world()
+    local rows = w.drop.items
+    rows[2], rows[7] = rows[7], rows[2]
+    eq(HiddenStatsGame.ring(10238).drop.wins, 100, "in another order")
+    -- the next ring's row unread: only the wins are missing
+    world()
+    w.drop.items[4].fields.DefeatCount = nil
+    local d = HiddenStatsGame.ring(10235).drop
+    eq(d.wins, nil, "its DefeatCount unread"); eq(d.rate_up, 12, "the rate"); eq(d.count_up, 1, "the count")
+    eq(HiddenStatsGame.ring(10236).drop.wins, 15, "a ring's own DefeatCount is not asked for")
+    world()
+    w.drop.items[4] = false
+    d = HiddenStatsGame.ring(10235).drop
+    eq(d.wins, nil, "no such row"); eq(d.rate_up, 12, "the rate still")
 end)
 
 test("Ограбление: the base chance and the factor of the given vocation (10231)", function()

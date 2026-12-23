@@ -25,7 +25,7 @@
 --     nums: empty for a line whose text says all (its number is in the game's code): it is always written
 --     src: a dotted path into the game's record: an augment's v1 / v2, Везение's additional.cash / meat / cash_min /
 --       cash_max; a ring's v1 / v2 / v3, fields.<Name>, efficacy.rate / kinds / unnamed, drop.rate_up / count_up /
---       defeat, always.per_sec / cool / cool_dodge, pickpocket.base / factor, rejuv.factor / cap, curve.top,
+--       wins, always.per_sec / cool / cool_dodge, pickpocket.base / factor, rejuv.factor / cap, curve.top,
 --       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4)
 --     as: num | signed | dec | pct | signed_pct | mult | add | share | points | whole | wins | rest | frames | rare |
 --       list (hidden_stats_model.lua says how each is shown)
@@ -280,8 +280,10 @@ local TYPES = {
     -- the carried weight, the number the party screen shows (read live on 2026-11-07: up to 10 → 20, up to 20 → 10,
     -- then 0, as CED and BBID give them); not what it comes to, since each step holds only at its own load. Its curve's
     -- top when the steps cannot be read.
-    [15] = E(L(P, "{1} от базовой силы при поклаже до {2}[, {3} — до {4}][, {5} — до {6}][, {7} — до {8}]",
-            "{1} of the base strength with a load of up to {2}[, {3} up to {4}][, {5} up to {6}][, {7} up to {8}]",
+    [15] = E(L(P, "{1} от базовой силы при поклаже до {2} кг[, {3} — до {4} кг][, {5} — до {6} кг]"
+            .. "[, {7} — до {8} кг]",
+            "{1} of the base strength with a load of up to {2} kg[, {3} up to {4} kg][, {5} up to {6} kg]"
+            .. "[, {7} up to {8} kg]",
             step_nums()),
         fallback(L(P, "до {1} от базовой силы при лёгкой поклаже", "up to {1} of the base strength with a light load",
             { "curve.top", "signed_pct" }))),
@@ -308,11 +310,12 @@ local TYPES = {
     [22] = E(L(P, "{1} к силе сбивания", "{1} knockdown power", { "v1", "signed" })),
     -- Кольцо близости: by the steps of its curve over the distance to the target (read live on 2026-11-07: up to 5 →
     -- 30, up to 10 → 20, up to 15 → 10, then 0); what it raises in the game's words («силу выстрела из лука», "bow
-    -- attack" in the Japanese text too); no unit, since no source names one (CED says only "the closer", BBID
-    -- "distance"). Its curve's top when the steps cannot be read.
-    [23] = E(L(P, "{1} к силе выстрела из лука на расстоянии до {2} от цели[, {3} — до {4}][, {5} — до {6}]"
-            .. "[, {7} — до {8}]",
-            "{1} bow attack strength within {2} of the target[, {3} within {4}][, {5} within {6}][, {7} within {8}]",
+    -- attack" in the Japanese text too); in metres, which the game's units of length are (measured in the game by a
+    -- character's height). Its curve's top when the steps cannot be read.
+    [23] = E(L(P, "{1} к силе выстрела из лука на расстоянии до {2} м от цели[, {3} — до {4} м][, {5} — до {6} м]"
+            .. "[, {7} — до {8} м]",
+            "{1} bow attack strength within {2} m of the target[, {3} within {4} m][, {5} within {6} m]"
+            .. "[, {7} within {8} m]",
             step_nums()),
         fallback(L(P, "до {1} к силе выстрела из лука вблизи цели", "up to {1} bow attack strength close to the target",
             { "curve.top", "signed_pct" }))),
@@ -390,14 +393,12 @@ local TYPES = {
         "without pawns: {1} to all your defense, physical and magick", { "v1", "signed_pct" })),
     [48] = E(L(P, "{1} золота с врагов", "{1} gold from enemies", { "v1", "signed_pct" }),
         L(P, "-{1} опыта", "-{1} experience", { "v2", "pct" })),
-    -- the rate raises the lottery weight of the rarest loot, the count adds tries to an enemy that has any; the wins
-    -- are those that turn the ring before it into this one, counted while that one is worn
+    -- the rate raises the lottery weight of the rarest loot, the count adds tries to an enemy that has any; what a
+    -- wicked ring turns into is said by `wicked` below
     [49] = E(L(P, "самая редкая добыча падает чаще: шанс 5% станет {1}",
             "the rarest loot drops more often: a 5% chance becomes {1}", { "drop.rate_up", "rare" }),
         L(P, "ещё попыток добычи с врага, оставившего хоть что-то: {1}",
-            "extra loot tries per enemy that leaves any: {1}", { "drop.count_up", "num" }),
-        L(P, "чтобы получить: {1} над Сатанакией с предыдущим кольцом",
-            "to earn it: {1} over Satanakia wearing the ring before it", { "drop.defeat", "wins" })),
+            "extra loot tries per enemy that leaves any: {1}", { "drop.count_up", "num" })),
     [50] = E(of_base(L(P, "голыми руками: {1} от базовой силы", "bare-handed: {1} of the base strength",
         { "v1", "signed_pct" }))),
     [51] = E(L(P, "голыми руками: {1} к силе сбивания", "bare-handed: {1} knockdown power", { "v1", "signed_pct" })),
@@ -430,6 +431,15 @@ local TYPES = {
 }
 for special, entry in pairs(TYPES) do
     if not entry.silent then entry.rows = Rows.types[special] end
+end
+
+-- A wicked ring with one after it: type 49's lines, then the ring it turns into and after how many wins, counted while
+-- it is worn.
+local function wicked(ru, en)
+    local loot, tries = table.unpack(TYPES[49].lines)
+    return { rows = TYPES[49].rows, lines = { loot, tries,
+        L(P, "чтобы превратилось в кольцо " .. ru .. ": {1} над Сатанакией с этим кольцом",
+            "becomes the " .. en .. " after {1} over Satanakia with it on", { "drop.wins", "wins" }) } }
 end
 
 -- rings: by id -----------------------------------------------------------------------------------------------------
@@ -510,8 +520,12 @@ local RINGS = {
     [10221] = TYPES[47],                                 -- сохранности
     [10222] = TYPES[48],                                 -- алчности
     [10223] = TYPES[49],                                 -- бескорыстия
-    [10234] = TYPES[49], [10235] = TYPES[49], [10236] = TYPES[49],   -- нечестивой жажды, выгоды, ненасытности
-    [10237] = TYPES[49], [10238] = TYPES[49], [10239] = TYPES[49],   -- нечестивого пира, жадности, крови
+    [10234] = wicked("нечестивой выгоды", "Ring of Wicked Fare"),         -- нечестивой жажды
+    [10235] = wicked("нечестивой ненасытности", "Ring of Wicked Feed"),   -- нечестивой выгоды
+    [10236] = wicked("нечестивого пира", "Ring of Wicked Feast"),         -- нечестивой ненасытности
+    [10237] = wicked("нечестивой жадности", "Ring of Wicked Glut"),       -- нечестивого пира
+    [10238] = wicked("нечестивой крови", "Ring of Wicked Gore"),          -- нечестивой жадности
+    [10239] = TYPES[49],                                 -- нечестивой крови, the last
     [10224] = TYPES[50],                                 -- раздора
     [10225] = TYPES[51],                                 -- опрокидывания
     [10226] = TYPES[52],                                 -- уклонения
