@@ -185,8 +185,8 @@ local function hurts_of(snap, m, ctx)
         if actor and (g.key == nil or tostring(akey) < tostring(g.key)) then
             g.key, g.name = akey, View.actor_name(actor, ctx)
         end
-        -- in a session's sum one key stands for all of a kind (session.lua)
-        if enemy then g.enemies = g.enemies + (m.stats.taken_by and m.stats.taken_by[akey] or 1) end
+        -- only those that took health; in a session's sum one key stands for all of a kind (session.lua)
+        if enemy and amount > 0 then g.enemies = g.enemies + (m.stats.taken_by and m.stats.taken_by[akey] or 1) end
     end
     local shown = {}
     for _, g in ipairs(list) do

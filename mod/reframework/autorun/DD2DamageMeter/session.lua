@@ -23,7 +23,7 @@
 --     detail.heals as ledger.lua's, by row ids
 --   Row = { actor (its key the row id) } of anybody but a party member; a member's has also the sums of the Stats'
 --     numbers, skills (ref: of the fight with the most hits of it), taken_from (by row ids; "self:<own>" stays),
---     taken_by = table<row id, how many of them, each fight's counted>, and
+--     taken_by = table<row id, how many of them took health, each fight's counted>, and
 --     session = { time, party, boss = { time, dealt }, rest = { time, dealt } }: the seconds of the fights he was in
 --       and the whole party's damage in those; of the fights with a boss and of the rest his time and his damage
 --   Sums = { fights, time, dealt, boss = { fights, time, dealt }, rest = { fights, time, dealt },
@@ -150,7 +150,7 @@ local function add_stats(r, stats, ids)
     for key, amount in pairs(stats.taken_from) do
         local id = ids[key] or key
         add_to(r.taken_from, id, amount)
-        add_to(r.taken_by, id, 1)
+        if amount > 0 then add_to(r.taken_by, id, 1) end
     end
 end
 

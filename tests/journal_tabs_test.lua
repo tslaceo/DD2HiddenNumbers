@@ -306,6 +306,25 @@ test("defense: what hit him: enemies by kind, another character, his own damage 
     eq(lines(JournalTabs.defense(f:snapshot(10), F.ctx("en")).people[1].hurts), lines(p.hurts), "no detail")
 end)
 
+test("defense: of a kind only the enemies that took health are counted, on both pages as in the meter", function()
+    local function lizards()
+        local f = Fight.new(0)
+        F.hit(f, 1, F.LIZ1, F.GUTS, 2000, 1900)
+        F.hit(f, 2, F.LIZ2, F.GUTS, 1900, 1900) -- blocked
+        F.hit(f, 3, F.LIZ1, F.TORI, 2400, 2390)
+        F.hit(f, 4, F.LIZ2, F.TORI, 2390, 2380)
+        return f:snapshot(10, true)
+    end
+    local ctx, snap = F.ctx("ru"), lizards()
+    local meter = require("DD2DamageMeter/view").live(snap, 10, ctx).taken.rows
+    eq(field(meter, "label"), "Ящер → Guts | Ящер ×2 → Torinald", "the meter")
+    local d = JournalTabs.defense(snap, ctx).people
+    eq(lines(d[1].hurts), "Ящер 100", "one took health off Guts"); eq(lines(d[2].hurts), "Ящер ×2 20", "both off Torinald")
+    d = JournalTabs.defense(total_of(snap, lizards()), ctx).people
+    eq(lines(d[1].hurts), "Ящер ×2 200", "the session: one in each fight")
+    eq(lines(d[2].hurts), "Ящер ×4 40", "both in each")
+end)
+
 test("defense: what healed him, by its name and who did it", function()
     local spot, big = { kind = "skill", name = "ヒーリングスポット" }, { kind = "skill", name = "ヒーリングスポット_大" }
     local f = Fight.new(0)
