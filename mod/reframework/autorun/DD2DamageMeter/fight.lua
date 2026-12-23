@@ -69,7 +69,8 @@
 --   fight:held(), fight:snapshot(now, full) -> { t0, t1, outcome, duration, paused, actors, enemies, types, detail }
 --     duration = (t1 or now) - t0 - paused; paused: the seconds it stood still (reopen), nil when none
 --     enemies[key] = { actor, max_hp, hp (the HP left after the last counted hit on it or note_hp, whichever came
---                      last; nil while neither came), killed, killed_at = seconds since t0, without the pause | nil,
+--                      last; nil while neither came), killed,
+--                      killed_at = seconds since t0, without the pause, at most `duration` | nil,
 --                      killer = actor key | "env" | "other" | nil,
 --                      last_hit = t of the latest hit on it by the party or an ally (the clock of t0) | nil,
 --                      boss = true | nil (note_boss) }
@@ -694,15 +695,18 @@ end
 -- journal's) carries the ledger's detail.
 function Fight:snapshot(now, full)
     local actors, enemies = {}, {}
+    local duration = math.max(0, (self.t1 or now) - self.t0 - self.paused)
     for k, s in pairs(self.actors) do actors[k] = copy_stats(s) end
     for k, e in pairs(self.enemies) do
         enemies[k] = copy_flat(e)
         enemies[k].actor = copy_flat(e.actor)
         enemies[k].hit_hp = nil
+        -- a burn can kill after the end the fight was given (the 3 s in which the battle may come back)
+        if e.killed_at then enemies[k].killed_at = math.min(e.killed_at, duration) end
     end
     return {
         t0 = self.t0, t1 = self.t1, outcome = self.outcome,
-        duration = math.max(0, (self.t1 or now) - self.t0 - self.paused),
+        duration = duration,
         paused = self.paused > 0 and self.paused or nil,
         actors = actors, enemies = enemies, types = copy_flat(self.types),
         detail = full and self.ledger:snapshot() or nil,

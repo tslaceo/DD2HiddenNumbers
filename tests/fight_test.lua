@@ -1422,6 +1422,16 @@ test("add_hit gives the HP it counted for the hit now, nil for a hit held or dro
     near(f:snapshot(1).actors[ALLY.key].dealt, 80 + 500, 1e-9, "the held hit counted with it")
 end)
 
+test("a kill after the fight's end is told at the end; the fight that goes on keeps the kill's own time", function()
+    local f = Fight.new(10)
+    f:add_hit(hit(PL, GOB, { t = 12, hp0 = 1000, hp1 = 10 }))
+    f:add_hit(hit(nil, GOB, { t = 17, hp0 = 10, hp1 = 0, status = "FireSpread", skill = { status = "FireSpread" } }))
+    f:finish(15, "win")
+    eq(f:snapshot(15).enemies[GOB.key].killed_at, 5, "5 s, as long as the fight")
+    f:reopen(15)
+    eq(f:snapshot(20).enemies[GOB.key].killed_at, 7, "7 s in, once it goes on")
+end)
+
 -- A lesser demon (CharaID 7) the game makes anew; its new object continues the old enemy.
 local DEMON = actor("a84752", "Lesser demon", "enemy", "ch255000_00", 260000)
 DEMON.chara_id = 7

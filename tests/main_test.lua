@@ -1811,6 +1811,32 @@ test("a party blow in the end grace takes the end back; the fight ends 3 s after
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("an enemy that burns to death after the battle was killed at the fight's end, not after it", function()
+    world()
+    local M = load()
+    frame()
+    W.mode = 2
+    frame()
+    strike()                              -- opens the fight's numbers
+    frame(5)
+    W.mode = 0
+    frame()
+    frame(2)
+    W.burning[FIRE_SPREAD] = W.casca.chara_id
+    dot_tick(W.goblin, W.goblin.hp, 0)    -- 2 s into the 3 s in which the battle may come back
+    local at = M.state.fight.enemies[mod("game/actors").of(W.goblin).key].killed_at
+    frame(1.5)
+    eq(M.info().fighting, false, "over")
+    local snap = M.state.history:get(1)
+    local e = snap.enemies[mod("game/actors").of(W.goblin).key]
+    eq(e.killed, true, "it died in this fight"); eq(at > snap.duration + 1, true, "after the end it was given")
+    eq(e.killed_at, snap.duration, "the time told")
+    local ctx = { names = mod("names").new({}), i18n = mod("i18n") }
+    local m = mod("view").summary(snap, ctx)
+    eq(m.enemies[1].status, m.time, "the summary: the fight's length")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("a party hit on a new enemy in the end grace starts a new fight: the minotaur and the deer", function()
     world({ settings = { debug = true } })
     W.deer = char("ch221001_00_1", { name = "Doe", hostile = true, hp = 250, max_hp = 250 })
