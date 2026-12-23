@@ -137,7 +137,7 @@ local function world(opts)
     W = { t = 100, mode = 0, ending = false, names = {}, entries = {}, draw_ui = {}, entry_regs = 0, frame_regs = 0 }
     local on_frame = re.on_frame
     re.on_pre_application_entry = function(name, fn)
-        W.entry_regs = W.entry_regs + 1
+        if name == "BeginRendering" then W.entry_regs = W.entry_regs + 1 end
         W.entries[#W.entries + 1] = { name = name, fn = fn }
     end
     re.on_frame = function(fn)
@@ -151,8 +151,11 @@ local function world(opts)
     return W
 end
 
+-- The windows come and go at once here; how they fade, and what holds the game meanwhile: windows_test.lua.
 local function load()
-    return dofile(ENTRY)
+    local M = dofile(ENTRY)
+    mod("main/windows").SECONDS = 0
+    return M
 end
 
 -- One game frame `dt` seconds after the last one: BeginRendering (a callback that returns STOP is removed, as in
@@ -5657,6 +5660,7 @@ test("the settings window's key wait: the next new key; Esc gives up; another ke
     eq(choice(), "rows: keys journal_key", "the keys move the choice again")
     -- the settings key itself, from its row
     press(DOWN)
+    press(DOWN)
     press(ENTER)
     press(F10)
     eq(v.settings_key, F10, "the settings window's own key")
@@ -10267,11 +10271,23 @@ test("the game's callbacks are registered once, and drive the handlers of the la
     M.on_late_update = function() error("boom") end
     game_frame(E)
     eq(M.info().errors, 1, "one that raises is caught")
-    -- a game without what the look stands on gets no callback, and info() says what is missing
+    -- a game without what the look stands on: nothing of its GUI is asked in them, and info() says what is missing
     world()
+    local resets = {}
+    re.on_script_reset = function(fn) resets[#resets + 1] = fn end
     M = load()
     frame()
-    for _, e in ipairs(W.entries) do eq(e.name ~= "LateUpdateBehavior", true, "none") end
+    local calls = #R.calls
+    late = 0
+    for _, e in ipairs(W.entries) do
+        if e.name == "LateUpdateBehavior" then
+            late = late + 1
+            for _ = 1, 40 do e.fn() end
+        end
+    end
+    for _, fn in ipairs(resets) do fn() end
+    eq(late .. " " .. #resets, "1 1", "both callbacks: a pause for a window is given back in them")
+    eq(#R.calls, calls, "no call of the game's")
     eq(M.info().renderer.state, "failed", "failed")
     eq(M.info().renderer.error, "sdk.create_resource is missing", "why")
     eq(M.info().errors, 0, "no error: imgui draws")

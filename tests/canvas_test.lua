@@ -1257,6 +1257,92 @@ test("pictures whose sheet is gone in the middle of it are left out, and come wh
     end
 end)
 
+test("a frame drawn faint: every piece has its share of what it was, what comes after it all of its own", function()
+    local STRONG = 0xCCFFFFFF
+    -- every call of a list, on both lists
+    local function draw(dl, back)
+        back:back(100, 200, 1000, 800, 1); back:leather(100, 200, 1000, 800, 1); back:corners(1, 2, 300, 400, 20, 1)
+        back:rule(1, 200, 5, 4, 1); back:vine(1, 200, 5, 20, 1)
+        dl:line(1, 200, 5, 1); dl:select(1, 2, 30, 40, 1); dl:strip(1, 2, 30, 40, 1)
+        dl:text(1, 2, STRONG, "a", 20, "scene"); dl:number(1, 2, STRONG, "12", 20, "scene")
+        dl:key("F7", 40, 10, 20, 1); dl:crest(3, 5, 5, 40, 1); dl:gauge(100, 50, 400, 11, 0.5, STRONG, 1)
+        dl:add_rect_filled({ 1, 2 }, { 30, 40 }, STRONG); dl:add_rect({ 1, 2 }, { 30, 40 }, STRONG, 0, 0, 1)
+        dl:add_rect_filled_multi_color({ 1, 2 }, { 30, 40 }, STRONG, 0, 0, STRONG)
+        dl:add_line({ 1, 2 }, { 30, 40 }, STRONG, 2)
+        dl:add_quad_filled({ 5, 0 }, { 10, 5 }, { 5, 10 }, { 0, 5 }, STRONG)
+    end
+    -- the strength of each thing made: of the colours it was given and of the panels it is in
+    local function strengths()
+        local list = {}
+        for i, el in ipairs(host.made) do
+            local share, parent = 1, el.parent
+            while parent do
+                share = share * (parent.p.Fade and parent.p.Fade[1] or 1)
+                parent = parent.parent
+            end
+            for _, name in ipairs({ "Color", "Across", "Down" }) do
+                for j, v in ipairs(el.p[name] or {}) do
+                    list[#list + 1] = { i, name .. j, (v >> 24) * share }
+                end
+            end
+        end
+        table.sort(list, function(x, y) return x[1] < y[1] or x[1] == y[1] and x[2] < y[2] end)
+        return list
+    end
+    world()
+    frame(draw)
+    local whole = strengths()
+    world()
+    frame(function(dl, back)
+        canvas:fade(0.5)
+        draw(dl, back)
+        canvas:fade(1)
+    end)
+    local weak = strengths()
+    eq(#weak, #whole, "the same things"); eq(#whole > 30, true, "all kinds of them: " .. #whole)
+    for i, v in ipairs(whole) do near(weak[i][3], v[3] * 0.5, 1.5, "thing " .. v[1] .. " " .. v[2]) end
+    -- what is drawn before and after it is whole
+    world()
+    local function dot(dl) dl:add_rect_filled({ 1, 2 }, { 30, 40 }, STRONG) end
+    local function dots()
+        local list = {}
+        for _, v in ipairs(strengths()) do list[#list + 1] = v[3] end
+        return table.concat(list, " ")
+    end
+    frame(function(dl)
+        dot(dl)
+        canvas:fade(0.5)
+        dot(dl)
+        canvas:fade(1)
+        dot(dl)
+    end)
+    eq(dots(), "204 102 204", "the middle one")
+    -- never ended (the drawing raised): to the end of this frame, not longer
+    world()
+    frame(function(dl)
+        canvas:fade(0.5)
+        dot(dl)
+    end)
+    eq(dots(), "102", "faint")
+    frame(dot)
+    eq(dots(), "204", "the next frame is whole")
+end)
+
+test("a sign of the pad is what the game makes of its tag, a key's its own", function()
+    world()
+    canvas = Canvas.new({ px = function() return px end, epoch = function() return epoch end,
+        width = function(s) return (utf8.len(s) or #s) * 0.5 end, stretch = function() return 1 end,
+        button = function(tag) return "<ICON " .. tag .. "_PS>" end })
+    frame(function(dl)
+        dl:key("LT_T", 10, 10, 20)
+        dl:key("F7", 40, 10, 20)
+    end, 1440)
+    local list = {}
+    for _, el in ipairs(seen("Text")) do list[#list + 1] = tostring(el.p.Message[1]) end
+    table.sort(list)
+    eq(table.concat(list, " "), "<ICON KEY_F7> <ICON LT_T_PS>", "the tags")
+end)
+
 test("a text's width is that of the font size it is drawn at", function()
     world()
     near(canvas:text_width("abcd", 10), 4 * 0.5 * 10 * K, 1e-9, "width")

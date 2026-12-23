@@ -31,11 +31,17 @@ end
 
 -- The keys the journal draws, as game/key_signs.lua and the entry file name them.
 local TAGS = { [0x21] = "PAGE_U", [0x22] = "PAGE_D", [0x25] = "ARROW_L", [0x26] = "ARROW_U", [0x27] = "ARROW_R",
-    [0x28] = "ARROW_D", [0x76] = "F7", [0x78] = "F9" }
+    [0x28] = "ARROW_D", [0x76] = "F7", [0x77] = "F8", [0x78] = "F9" }
 local NAMES = { [0x21] = "PgUp", [0x22] = "PgDn", [0x25] = "Left", [0x26] = "Up", [0x27] = "Right", [0x28] = "Down",
-    [0x76] = "F7", [0x78] = "F9" }
+    [0x76] = "F7", [0x77] = "F8", [0x78] = "F9" }
 
 local function sign_of(vk) return TAGS[vk], NAMES[vk] end
+-- The same while a gamepad is in use.
+local PAD_TAGS = { [0x21] = "LT_B", [0x22] = "RT_B", [0x25] = "LT_T", [0x26] = "POV_U", [0x27] = "RT_T",
+    [0x28] = "POV_D", [0x76] = "R_R", [0x77] = "R_U" }
+local PAD_NAMES = { [0x21] = "L2", [0x22] = "R2", [0x25] = "L1", [0x26] = "Up", [0x27] = "R1", [0x28] = "Down",
+    [0x76] = "Circle", [0x77] = "Triangle" }
+local function pad_sign(vk) return PAD_TAGS[vk], PAD_NAMES[vk] end
 local function letters_of(vk) return nil, NAMES[vk] end
 
 local BUILD = { summary = JournalTabs.summary, enemies = Journal.enemies, skills = JournalTabs.skills,
@@ -278,11 +284,11 @@ end)
 
 test("a key without a sign in the game's look is its name in letters, in the same place", function()
     local with, without = draw({ tab = "enemies" }), draw({ tab = "enemies", sign = letters_of })
-    eq(#of(with, "key"), 7, "tabs, fights, choice, close"); eq(#of(without, "key"), 0, "no signs")
-    for i, name in ipairs({ "Left", "Right", "PgDn", "PgUp", "F7", "Down", "Up" }) do
+    eq(#of(with, "key"), 8, "tabs, fights, close, settings, choice"); eq(#of(without, "key"), 0, "no signs")
+    for i, name in ipairs({ "Left", "Right", "PgDn", "PgUp", "F7", "F8", "Down", "Up" }) do
         local key, t = of(with, "key")[i], text(without, name)
         near(t.middle, key.y, 0.6, name .. " at the same height")
-        eq(key.tag, TAGS[({ 0x25, 0x27, 0x22, 0x21, 0x76, 0x28, 0x26 })[i]], "the sign of " .. name)
+        eq(key.tag, TAGS[({ 0x25, 0x27, 0x22, 0x21, 0x76, 0x77, 0x28, 0x26 })[i]], "the sign of " .. name)
     end
 end)
 
@@ -320,7 +326,7 @@ test("the switch between the fights: a sign, «Бой 2 из 32», a sign, at th
         local one = draw({ look = look, menu = true, index = 1, count = 1 })
         for _, x in ipairs(one.texts) do eq(x.text:find("Бой ", 1, true), nil, "no text") end
         for _, b in ipairs(one.buttons) do eq(b.id:find("jhist", 1, true), nil, "no signs") end
-        if look == "native" then eq(#of(one, "key"), 3, "the tabs' and Close's only") end
+        if look == "native" then eq(#of(one, "key"), 4, "the tabs', Close's and Settings' only") end
     end
 end)
 
@@ -342,21 +348,23 @@ end)
 
 -- The hints and the keys ----------------------------------------------------------------------------
 
-test("the hints: Close with the key the user set, Select where there is a list, left of it", function()
+test("the hints: Close with the key the user set, Settings, Select where there is a list, left of them", function()
     for _, look in ipairs(LOOKS) do
         for _, tab in ipairs(Journal.TABS) do
             local shot = draw({ look = look, tab = tab, key = 0x78 })
             local close = text(shot, "Закрыть")
             near(close.x1, R, 0.01, "at the bottom right"); eq(close.y > 915, true, "under the page")
+            local setup = text(shot, "Настройки")
+            eq(setup.x1 < close.x - 30, true, "Settings left of it"); near(setup.middle, close.middle, 0.01, "in line")
             local lists = tab == "enemies" or tab == "skills"
             eq(has(shot, "Выбрать"), lists, tab .. ": a choice or none")
-            if lists then eq(text(shot, "Выбрать").x1 < close.x - 30, true, "left of it") end
+            if lists then eq(text(shot, "Выбрать").x1 < setup.x - 30, true, "left of them") end
             if look == "native" then
                 local tags = {}
                 for _, k in ipairs(of(shot, "key")) do
                     if k.y > 900 then tags[#tags + 1] = k.tag end
                 end
-                eq(table.concat(tags, " "), lists and "F9 ARROW_D ARROW_U" or "F9", "their signs")
+                eq(table.concat(tags, " "), lists and "F9 F8 ARROW_D ARROW_U" or "F9 F8", "their signs")
             else
                 eq(has(shot, "F9"), true, "the key's name"); eq(has(shot, "Up"), lists, "and those of the choice")
             end
@@ -369,6 +377,31 @@ test("the hints: Close with the key the user set, Select where there is a list, 
     end
     eq(has(draw({ lang = "en", tab = "skills" }), "Select"), true, "English")
     eq(has(draw({ lang = "en" }), "Close"), true)
+end)
+
+test("with a gamepad every sign is the button's, and the choice's two ways are one cross", function()
+    for _, look in ipairs(LOOKS) do
+        local shot = draw({ look = look, tab = "enemies", sign = pad_sign, menu = true })
+        if look == "native" then
+            local tags = {}
+            for i, k in ipairs(of(shot, "key")) do tags[i] = k.tag end
+            eq(table.concat(tags, " "), "LT_T RT_T RT_B LT_B R_R R_U POV_UD", "the signs")
+        else
+            for _, name in ipairs({ "L1", "R1", "L2", "R2", "Circle", "Triangle", "Up/Down" }) do
+                eq(has(shot, name), true, "in letters: " .. name)
+            end
+            eq(has(shot, "Up") or has(shot, "Down"), false, "no single ways")
+        end
+        -- each half of the cross is its way for the mouse, and nothing overlaps
+        local down, up, word = button(shot, "jsel_next"), button(shot, "jsel_prev"), text(shot, "Выбрать")
+        near(up.y + up.h, down.y, 0.01, "one over the other"); near(up.x, down.x, 0.01, "alike")
+        eq(down.x + down.w < word.x, true, "before the word")
+        eq(word.x1 < button(shot, "jsettings").x, true, "clear of the next hint")
+        for id, step in pairs({ jsel_next = 1, jsel_prev = -1 }) do
+            local a = draw({ look = look, tab = "enemies", sign = pad_sign, menu = true, press = id }).actions
+            eq(a.select_step, step, id)
+        end
+    end
 end)
 
 test("keys: Left and Right the tabs, PgUp and PgDn the fights, Up and Down the choice, nothing else", function()
@@ -402,6 +435,8 @@ test("the mouse: a click on a tab, a row or a sign does what its key does", func
         eq(act("jrow:2"), "nil 0 0 2 0 false", "a row"); eq(act("jrow:3", "skills"), "nil 0 0 3 0 false", "of a list")
         eq(act("jsel_prev"), "nil 0 0 nil -1 false", "Up"); eq(act("jsel_next"), "nil 0 0 nil 1 false", "Down")
         eq(act("jclose"), "nil 0 0 nil 0 true", "Close")
+        eq(draw({ look = look, menu = true, press = "jsettings" }).actions.settings, true, "Settings")
+        eq(draw({ look = look, menu = true, press = "jclose" }).actions.settings, false, "only there")
     end
 end)
 
@@ -427,13 +462,13 @@ test("a button is where its sign or name is", function()
             eq(b.x <= x0 + 0.5 and b.x + b.w >= x1 - 0.5 and b.y < y and b.y + b.h > y, true, look .. ": " .. id)
         end
         for id, name in pairs({ ["jtab:summary"] = "Сводка", ["jtab:defense"] = "Защита", jclose = "Закрыть",
-                                ["jrow:2"] = "Ящер" }) do
+                                jsettings = "Настройки", ["jrow:2"] = "Ящер" }) do
             local t = text(shot, name)
             holds(id, t.x, t.middle, t.x1)
         end
         if look == "native" then
-            for i, id in ipairs({ "jtab_prev", "jtab_next", "jhist_next", "jhist_prev", "jclose", "jsel_next",
-                                  "jsel_prev" }) do
+            for i, id in ipairs({ "jtab_prev", "jtab_next", "jhist_next", "jhist_prev", "jclose", "jsettings",
+                                  "jsel_next", "jsel_prev" }) do
                 local k = of(shot, "key")[i]
                 local half = Skin.KEY.w * Skin.FONT_K * k.px / 2
                 holds(id, k.x - half, k.y, k.x + half)

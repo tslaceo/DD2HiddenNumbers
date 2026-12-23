@@ -9,13 +9,16 @@
 -- both. What was written last is kept on the element, and a setter runs only for what differs. The order of drawing is
 -- the order of the calls, the whole background list under the window list.
 --
---   Canvas.new({ px, width, stretch, epoch }) -> canvas    px() -> the current font size; width(s) -> the width of `s`
---                          in font sizes; stretch(raster) -> how many times as wide it is with glyphs made at that size
---                          (Skin.raster); epoch() grows when a width asked before may be wrong
+--   Canvas.new({ px, width, stretch, epoch, button }) -> canvas    px() -> the current font size; width(s) -> the width
+--                          of `s` in font sizes; stretch(raster) -> how many times as wide it is with glyphs made at
+--                          that size (Skin.raster); epoch() grows when a width asked before may be wrong; button(tag)
+--                          -> the text of a gamepad button's sign (nil: "<ICON tag>")
 --   canvas.window, canvas.back             the lists; list.native is true
 --   canvas:text_width(s, px, style, rest) -> number    the width of a text asked so of list:text
 --   canvas:number_width(s, px, style, rest) -> number  the same of list:number (to within half a pixel)
 --   canvas:begin(h)        a frame begins on a display `h` px high: the lists are empty
+--   canvas:fade(k)         everything drawn from now on, on both lists, until the next fade(k) or begin is `k` (0..1)
+--                          of itself
 --   canvas:publish()       the frame is whole: it is the one apply shows from now on. What is drawn after it, until the
 --                          next begin, is not shown
 --   canvas:has_frame()     whether there is one
@@ -40,7 +43,8 @@
 --                                               middle of a cell as wide as the widest digit. It is one text (one a
 --                                               digit would lay each one's shade over its neighbours): what a digit
 --                                               lacks is spaces made small by the game's tag <SIZE n>
---     key(tag, cx, cy, px, alpha)               the game's sign of a key (tag "F7", "PAGE_U": game/key_signs.lua), its
+--     key(tag, cx, cy, px, alpha)               the game's sign of a key (tag "F7", "PAGE_U": game/key_signs.lua) or
+--                                               of a gamepad's button (a whole tag, one of Skin.PAD: "R_D"), its
 --                                               middle at cx, cy, as large as words of the size px
 --     back(x0, y0, x1, y1, alpha)               the soft dark backing, its soft edge reaching a little outside
 --     leather(x0, y0, x1, y1, alpha)            the menus' leather over a soft dark edge
@@ -181,8 +185,9 @@ function List:key(tag, cx, cy, px, alpha)
     local S, size = Skin.KEY, px * FONT_K
     local color = faded(S.color, alpha)
     if color >> 24 == 0 then return end
+    local message = Skin.PAD[tag] and self.canvas.button(tag) or S.message:format(tag)
     local c = add(self, CELLS_KIND.menu)
-    c.x, c.y, c.color, c.s, c.size = round(cx - S.x * size), round(cy - S.y * size), color, S.message:format(tag), size
+    c.x, c.y, c.color, c.s, c.size = round(cx - S.x * size), round(cy - S.y * size), color, message, size
     c.w, c.h = ceil(6 * size), ceil(1.6 * size)
     c.raster, c.shade = Skin.raster("menu", size, self.canvas.h), Skin.shade("menu", size)
 end
@@ -718,8 +723,11 @@ for style, kind in pairs(CELLS_KIND) do KINDS[kind] = text_kind(style, true) end
 
 -- The canvas ----------------------------------------------------------------------------------------
 
+local function plain_button(tag) return "<ICON " .. tag .. ">" end
+
 function Canvas.new(o)
-    local self = setmetatable({ px = o.px, width = o.width, stretch = o.stretch, epoch = o.epoch, h = DISPLAY_H,
+    local self = setmetatable({ px = o.px, width = o.width, stretch = o.stretch, epoch = o.epoch,
+        button = o.button or plain_button, h = DISPLAY_H, faint = 1, faint_from = { back = 0, window = 0 },
         pools = {}, line_up = {}, numbers = {}, n_numbers = 0 }, Canvas)
     self.taking = { back = { n = 0 }, window = { n = 0 } }
     self.shown = { back = { n = 0 }, window = { n = 0 } }
@@ -794,8 +802,38 @@ function Canvas:number_width(s, px, style, rest)
     return in_px(self, number.em, px, style, rest)
 end
 
+-- What of a record its strength is in: a panel's (nine pieces, a gauge) is one number, a gradient has two colours, any
+-- other has its colour's.
+local FAINT = {
+    soft = "alpha", select = "alpha", gauge = "alpha", across = "ends", down = "ends",
+}
+
+-- The records taken down since the last call get the strength set by it; then `k` holds for the ones to come.
+function Canvas:fade(k)
+    local by = self.faint
+    for _, layer in ipairs(LAYERS) do
+        local buf = self.taking[layer]
+        if by < 1 then
+            for i = self.faint_from[layer] + 1, buf.n do
+                local c = buf[i]
+                local how = FAINT[c.kind]
+                if how == "alpha" then
+                    c.alpha = share_of(c.alpha * by)
+                elseif how == "ends" then
+                    c.from, c.to = faded(c.from, by), faded(c.to, by)
+                else
+                    c.color = faded(c.color, by)
+                end
+            end
+        end
+        self.faint_from[layer] = buf.n
+    end
+    self.faint = share_of(k)
+end
+
 function Canvas:begin(h)
     self.h = h or self.h
+    self.faint, self.faint_from.back, self.faint_from.window = 1, 0, 0
     local epoch = self.epoch()
     if epoch ~= self.known_at or self.n_numbers >= MAX_NUMBERS then
         self.known_at, self.cell_em, self.numbers, self.n_numbers = epoch, nil, {}, 0
@@ -808,6 +846,7 @@ function Canvas:begin(h)
 end
 
 function Canvas:publish()
+    self:fade(1)
     self.taking, self.shown = self.shown, self.taking
     -- the lists leave the frame handed over: a call that comes before the next begin would still get into it
     for _, layer in ipairs(LAYERS) do self[layer].buf = self.taking[layer] end

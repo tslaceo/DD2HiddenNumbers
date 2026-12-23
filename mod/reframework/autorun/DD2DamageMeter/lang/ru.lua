@@ -109,6 +109,7 @@ return {
     sgroup_keys = "Клавиши",
     setting_toggle_key = "Метр",
     setting_journal_key = "Журнал",
+    setting_pad_open = "Журнал, геймпад",
     setting_settings_key = "Настройки",
     -- the switches of the meter's sections by their own names (the window shows them as the cells of its table)
     setting_live_damage = "Урон по врагам",
@@ -131,6 +132,10 @@ return {
     renderer_imgui = "REFramework",
     dnum_rise = "Цифры",
     dnum_plates = "Плашки",
+    pad_open_auto = "Авто",
+    pad_open_touchpad = "Тачпад",
+    pad_open_l1_r3 = "L1 + R3",
+    pad_open_off = "Выключено",
     enemy_info_signs = "Знаки",
     enemy_info_full = "Подробно",
     enemy_info_off = "Выключено",
@@ -147,6 +152,7 @@ return {
     svalue_sec = "%d с",
     svalue_never = "Никогда",
     press_a_key = "Нажми клавишу (Esc: отмена)",
+    press_a_key_pad = "Нажми клавишу на клавиатуре",
 
     -- the HP numbers, each format as it looks (in the help of its rows)
     hpnum_off = "выключено",
@@ -204,6 +210,8 @@ return {
     setting_help_history_file = "Чтобы бои не пропадали после выхода из игры.",
     setting_help_toggle_key = "Показать или скрыть метр.",
     setting_help_journal_key = "Открыть журнал боёв.",
+    setting_help_pad_open = "Чем открывать журнал на геймпаде. Авто: на геймпаде PlayStation тачпадом, на любом другом "
+        .. "L1 + R3 (LB + RS).",
     setting_help_settings_key = "Открыть это окно.",
     settings_no_effect = "Сейчас не действует.",
     -- what the keys at the bottom of the settings window do

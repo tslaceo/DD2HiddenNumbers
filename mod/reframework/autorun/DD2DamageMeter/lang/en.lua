@@ -113,6 +113,7 @@ return {
     sgroup_keys = "Keys",
     setting_toggle_key = "Meter", -- the key that shows / hides the meter
     setting_journal_key = "Journal",
+    setting_pad_open = "Journal, gamepad", -- under "Keys" too: what opens the journal on a gamepad
     setting_settings_key = "Settings",
     -- the switches of the meter's sections by their own names (the window shows them as the cells of its table)
     setting_live_damage = "Damage to enemies",
@@ -136,6 +137,10 @@ return {
     renderer_imgui = "REFramework",
     dnum_rise = "Numbers",
     dnum_plates = "Plates",
+    pad_open_auto = "Auto",
+    pad_open_touchpad = "Touchpad",
+    pad_open_l1_r3 = "L1 + R3",
+    pad_open_off = "Off",
     enemy_info_signs = "Signs",
     enemy_info_full = "Details",
     enemy_info_off = "Off",
@@ -152,6 +157,7 @@ return {
     svalue_sec = "%d s",
     svalue_never = "Never",
     press_a_key = "Press a key (Esc cancels)", -- on the key's row while it waits, and on REFramework's button
+    press_a_key_pad = "Press a key on the keyboard", -- there when the wait was asked for with the gamepad
 
     -- the HP numbers, each format as it looks (in the help of its rows; an example: 12 340 HP of 18 000)
     hpnum_off = "off",
@@ -213,6 +219,8 @@ return {
     setting_help_history_file = "So that the fights are still there after you quit the game.",
     setting_help_toggle_key = "Show or hide the meter.",
     setting_help_journal_key = "Open the fight journal.",
+    setting_help_pad_open = "What opens the journal on a gamepad. Auto: the touchpad on a PlayStation one, L1 + R3 "
+        .. "(LB + RS) on any other.",
     setting_help_settings_key = "Open this window.",
     settings_no_effect = "Has no effect now.",
     -- what the keys at the bottom of the settings window do (with "Select" and "Close", as in the journal)

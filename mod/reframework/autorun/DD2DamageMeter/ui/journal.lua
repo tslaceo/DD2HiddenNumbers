@@ -4,18 +4,19 @@
 -- One window for every tab, Pen.W x Pen.H units (ui/journal_pen.lua: Pen.place) at the setting's scale, in the middle,
 -- its top TOP_SHARE of the display's height from the top. It never changes its size with what it shows.
 -- The mouse works while the REFramework menu is open (the buttons exist only then): the tabs, the rows of a list and
--- every key's sign, which does what its key does. Without the menu the window is only a picture and the journal follows
--- its keys (JournalUI.KEYS), which the game receives too.
+-- every sign, which does what its key does. Without the menu the window is only a picture and the journal follows its
+-- keys (JournalUI.KEYS), which the gamepad's buttons stand for too (main/pad_keys.lua).
 --
 -- JournalUI.draw(state, settings) -> actions, err
 --   state   = { tab, header = Journal.header(...), body = the tab's model | nil (nothing under the fight's line),
---             sign = function(vk) -> tag | nil, name (a key's sign in the game and its name in letters) }
+--             sign = function(vk) -> tag | nil, name (as Pen.new takes it) }
 --   actions = { tab = id|nil, tab_step = -1|0|1, history = -1|0|1, select = integer|nil, select_step = -1|0|1,
---               close = boolean }
+--               close = boolean, settings = boolean (open the settings) }
 --   err     = nil, or the message of an error caught while drawing. draw never raises: whatever it had started
 --             (window, font sizes, colour) is ended again, and the actions gathered up to the failure are returned.
 -- Button ids: "jtab:<tab id>" (tab), "jtab_prev"/"jtab_next" (tab_step -1/+1), "jhist_prev"/"jhist_next" (history
--- -1/+1), "jrow:<index>" (select), "jsel_prev"/"jsel_next" (select_step -1/+1), "jclose" (close).
+-- -1/+1), "jrow:<index>" (select), "jsel_prev"/"jsel_next" (select_step -1/+1), "jclose" (close), "jsettings"
+-- (settings).
 -- JournalUI.KEYS = { [vk] = { action field, step } }; JournalUI.key_actions(pressed: table<vk, true>) -> actions
 --   (two keys of one field add up, at most 1 either way)
 -- JournalUI.missing() -> { name }: the imgui calls found missing (get_display_size, set_next_window_size,
@@ -53,7 +54,8 @@ local FIGHT_Y, FIGHT_PX, NAMES_PX = 114, 24, 20
 local HINT_Y = 926                          -- the hints at the bottom right
 
 local function new_actions()
-    return { tab = nil, tab_step = 0, history = 0, select = nil, select_step = 0, close = false }
+    return { tab = nil, tab_step = 0, history = 0, select = nil, select_step = 0, close = false,
+        settings = false }
 end
 
 function JournalUI.key_actions(pressed)
@@ -134,11 +136,12 @@ local function fight_line(p, h, actions)
 end
 
 -- What the keys at the bottom do.
-local function hints(p, tab, close_key, actions)
-    local list = { { i18n.t("jclose"), { "jclose", close_key } } }
-    if LISTS[tab] then list[2] = { i18n.t("jselect"), { "jsel_prev", UP_KEY }, { "jsel_next", DOWN_KEY } } end
+local function hints(p, tab, values, actions)
+    local list = { { i18n.t("jclose"), { "jclose", values.journal_key } },
+        { i18n.t("settings_title"), { "jsettings", values.settings_key } } }
+    if LISTS[tab] then list[3] = { i18n.t("jselect"), { "jsel_prev", UP_KEY }, { "jsel_next", DOWN_KEY } } end
     local id = p:hints(R, HINT_Y, list)
-    if id == "jclose" then actions.close = true end
+    if id == "jclose" then actions.close = true elseif id == "jsettings" then actions.settings = true end
     if id == "jsel_next" then actions.select_step = 1 elseif id == "jsel_prev" then actions.select_step = -1 end
 end
 
@@ -148,7 +151,7 @@ local function fill(k, state, actions, settings, u, h)
     fight_line(p, state.header or {}, actions)
     local page = Tabs[state.tab]
     if page and state.body then page(p, state.body) end
-    hints(p, state.tab, settings.values.journal_key, actions)
+    hints(p, state.tab, settings.values, actions)
     return h
 end
 

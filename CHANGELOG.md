@@ -28,6 +28,15 @@
   28").
 - The journal has new keys: Left and Right for the tabs, Up and Down to choose in the list, PgUp and PgDn for a newer or
   an older fight. Home and End do nothing there any more. The window shows the keys as the game draws them.
+- While the journal or the settings window is open the game is paused and its HUD is hidden. Close the window and the
+  game goes on.
+- The journal and the settings work with a gamepad. The touchpad of a PlayStation gamepad opens the journal, L1 + R3
+  (LB + RS) on any other; "Journal, gamepad" under "Keys" changes that or switches it off. In the journal L1 and R1 turn
+  the tabs, L2 and R2 the fights, the D-pad chooses, Circle closes and Triangle opens the settings. The signs in the
+  windows are the gamepad's after you press a button on it, the keyboard's after a key.
+- The two windows fade in and out.
+- Time spent in a pause no longer counts into a fight, so the damage per second does not drop after one. Nor does it cut
+  short the healing of a mage's area any more.
 - The settings window (F8) works like the game's own Options now: eight pages at the left, the settings of the chosen
   one beside them, and once you go into a page, a few words at the right on what the chosen setting does. Enter goes in,
   Backspace goes back; PgUp and PgDn do nothing there any more. The window opens in the middle of the screen, wherever

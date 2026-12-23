@@ -12,14 +12,15 @@
 -- under what is chosen flies there from where it is for FLY s, the pages fade out before they reach the window's edge.
 -- The mouse works while the REFramework menu is open (the buttons exist only then): a page, a row, its arrows, a cell,
 -- every key's sign at the bottom, which does what its key does. Without the menu the window is only a picture and
--- follows its keys (SettingsUI.KEYS), which the game receives too.
+-- follows its keys (SettingsUI.KEYS), which the gamepad's buttons stand for too (main/pad_keys.lua).
 --
 -- SettingsUI.draw(state, settings) -> actions, err
 --   state   = { model = SettingsView.build(...), page, row, col = SettingsView.place(...), inside = whether the choice is
 --             in the rows, waiting = the setting that waits for a key | nil, from_journal = whether back leads to the
---             journal, sign = function(vk) -> tag | nil, name (what the signs of the keys are now), key_sign = the same
---             for the keys that are values, motion = a table of the window's own for as long as it is open: where the
---             columns and the strip are; an empty one (or nil) puts them at their places at once }
+--             journal, sign = function(vk) -> tag | nil, name (what the signs of the keys are now), pad = whether they
+--             are the gamepad's, key_sign = the same as sign for the keys that are values, motion = a table of the
+--             window's own for as long as it is open: where the columns and the strip are; an empty one (or nil) puts
+--             them at their places at once }
 --   actions = as SettingsView.act takes them: { page = index|nil, row = key|nil, col = 1|2|nil (what was clicked),
 --             select_step = -1|0|1, step = -1|0|1, activate = boolean, back = boolean }
 --   err     = nil, or the message of an error caught while drawing. draw never raises: whatever it had started
@@ -230,7 +231,8 @@ local function draw_value(V, row, y, on, color)
         click(a, row.key, "activate", not steps)
     end
     if V.state.waiting == row.key then
-        return p:right(V.right - NAME_X, middle - NAME_UP, i18n.t("press_a_key"), NAME_PX, C.gold)
+        return p:right(V.right - NAME_X, middle - NAME_UP, i18n.t(V.state.pad and "press_a_key_pad" or "press_a_key"),
+            NAME_PX, C.gold)
     end
     if row.kind == "key" then
         V.keys:sign(row.vk, x, middle, KEY_PX, 2 * (ARROW_X - ARROW_HALF))

@@ -32,6 +32,8 @@ local ID_PREFIX = "##dd2dm_"
 -- Windows virtual-key codes. The keys that can be chosen start at Backspace (8): the codes
 -- below it are the mouse buttons and Cancel.
 local VK_FIRST, VK_LAST = 8, 254
+-- Windows has codes for a gamepad's buttons too (VK_GAMEPAD_A and on): none of the keys that can be chosen.
+local PAD_FIRST, PAD_LAST = 0xC3, 0xDA
 local VK_ESCAPE = 0x1B
 local KEY_NAMES = {
     [0x08] = "Backspace", [0x09] = "Tab", [0x0D] = "Enter", [0x1B] = "Esc", [0x20] = "Space",
@@ -69,10 +71,14 @@ function Menu.key_name(vk)
     return KEY_NAMES[vk] or string.format("0x%02X", vk)
 end
 
+local function is_down(vk)
+    return reframework:is_key_down(vk) and not (vk >= PAD_FIRST and vk <= PAD_LAST)
+end
+
 local function keys_down()
     local down = {}
     for vk = VK_FIRST, VK_LAST do
-        if reframework:is_key_down(vk) then down[vk] = true end
+        if is_down(vk) then down[vk] = true end
     end
     return down
 end
@@ -88,7 +94,7 @@ end
 function Menu.poll(settings)
     if capture == nil then return nil end
     for vk = VK_FIRST, VK_LAST do
-        if not reframework:is_key_down(vk) then
+        if not is_down(vk) then
             capture.held[vk] = nil
         elseif not capture.held[vk] then
             local waiting = capture

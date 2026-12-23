@@ -1,0 +1,122 @@
+-- The part of the game that the mod's windows hold and are driven by, laid over tests/stubs/reframework.lua: its pause
+-- manager, the HUD's hide bits, the gamepad and the signs of its buttons.
+--
+--   R.new(); local G = require("stubs/pauses").install(R)
+--
+--   G.ours() -> integer    how often the game holds a pause in the mod's name now
+--   G.hidden() -> string   the hide bits set now ("1 2", "")
+--   G.menu(on)             a menu of the game pauses it (the same kind under another name), or no longer
+--   G.asked, G.set         what was asked for, in order: "+" / "-" a pause taken / given back; "+1", "-2" the bits
+--   G.renew()              the game makes its managers anew: nothing is held on them
+--   G.gone(name)           a manager is not there ("app.PauseManager", "app.GuiManager"); G.back(name): it is again
+--   G.raising[sig] = true  a call of that method raises (now); "after": it does what it does, then raises
+--   G.lag = n              the records follow what is asked n reads of isPausedAny later; isPausedAny itself at once
+--   G.buttons              the gamepad's bits down now;  G.suffix  "_PS" | "" | nil, whose signs the game draws
+--   G.decide, G.cancel     the tags of the buttons that confirm and cancel
+-- A pause given back that is not there is an error, and so is a kind or a name the mod does not use.
+local M = {}
+
+M.REQUEST = "requestPause(System.Boolean, app.PauseManager.PauseType, System.String, System.Action)"
+M.OURS = "isPaused(app.PauseManager.PauseType, System.String)"
+M.IS_HIDDEN = "isHideHudBit(app.GuiDefine.HideHudBits)"
+M.HIDE = "setHideHudBit(app.GuiDefine.HideHudBits, System.Boolean)"
+
+local PAUSES, SCREENS = "app.PauseManager", "app.GuiManager"
+local NAME, KIND, GAME = "HiddenNumbers", 5, "PauseMenu"
+
+function M.install(R)
+    local G = { asked = {}, set = {}, raising = {}, lag = 0, buttons = 0, suffix = "_PS", decide = "R_D",
+        cancel = "R_R", counts = {}, seen = {}, bits = {}, managers = {} }
+
+    local function record(owner, count)
+        return R.object("app.PauseManager.PauseInfo", { ["<Type>k__BackingField"] = KIND,
+            ["<CallCount>k__BackingField"] = count, ["<OwnerNameHash>k__BackingField"] = #owner })
+    end
+    -- the records as the game shows them, `lag` reads behind
+    local function settle()
+        if G.wait and G.wait > 0 then
+            G.wait = G.wait - 1
+            return
+        end
+        G.wait, G.seen = nil, {}
+        for owner, n in pairs(G.counts) do G.seen[owner] = n end
+    end
+    local function call(sig, fn)
+        return function(...)
+            local how = G.raising[sig]
+            if how and how ~= "after" then error("the game raised in " .. sig) end
+            local result = fn(...)
+            if how then error("the game raised after " .. sig) end
+            return result
+        end
+    end
+    local function method(type_name, sig, fn) R.method(type_name, sig, call(sig, fn)) end
+
+    method(PAUSES, "isPausedAny", function()
+        settle()
+        local list = {}
+        for owner, n in pairs(G.seen) do list[#list + 1] = record(owner, n) end
+        G.managers[PAUSES].fields.PauseInfoList = R.list(list)
+        for _, n in pairs(G.counts) do if n > 0 then return true end end
+        return false
+    end)
+    method(PAUSES, M.OURS, function(_, kind, owner)
+        if kind ~= KIND or owner ~= NAME then error("not the mod's: " .. tostring(kind) .. " " .. tostring(owner)) end
+        return (G.seen[owner] or 0) > 0
+    end)
+    method(PAUSES, M.REQUEST, function(_, on, kind, owner, action)
+        if kind ~= KIND or owner ~= NAME or action ~= nil then error("not the mod's pause") end
+        G.asked[#G.asked + 1] = on and "+" or "-"
+        G.counts[owner] = (G.counts[owner] or 0) + (on and 1 or -1)
+        if G.counts[owner] < 0 then G.below = true end
+        if G.lag > 0 then G.wait = G.lag end
+    end)
+    method(SCREENS, M.IS_HIDDEN, function(_, bit) return G.bits[bit] == true end)
+    method(SCREENS, M.HIDE, function(_, bit, on)
+        G.set[#G.set + 1] = (on and "+" or "-") .. bit
+        G.bits[bit] = on or nil
+    end)
+    method(SCREENS, "getBtnIconTag(via.hid.GamePadButton)", function(_, bit)
+        return "<ICON " .. (bit == 131072 and G.decide or bit == 262144 and G.cancel or "?") .. ">"
+    end)
+    local messages = R.object("app.MessageManager")
+    R.singleton("app.MessageManager", messages)
+    method("app.MessageManager", "getIconSuffix(System.String)", function() return G.suffix end)
+    method("app.MessageManager", "iconTagReplace(System.String)", function(_, text)
+        return G.suffix and (text:gsub(">", G.suffix .. ">")) or nil
+    end)
+    local device = R.object("via.hid.GamePadDevice", {}, { get_Button = call("get_Button", function()
+        return G.buttons
+    end) })
+    R.native("via.hid.GamePad", R.object("via.hid.GamePad"))
+    R.method("via.hid.GamePad", "get_MergedDevice", function() return device end, { static = true })
+
+    function G.back(name)
+        R.singleton(name, G.managers[name])
+    end
+    function G.gone(name)
+        R.singleton(name, nil)
+    end
+    function G.renew()
+        G.counts, G.seen, G.bits, G.wait = {}, {}, {}, nil
+        for _, name in ipairs({ PAUSES, SCREENS }) do
+            G.managers[name] = R.object(name, { PauseInfoList = R.list({}) })
+            G.back(name)
+        end
+    end
+    function G.ours() return G.counts[NAME] or 0 end
+    function G.menu(on)
+        G.counts[GAME] = on and 1 or 0
+    end
+    function G.hidden()
+        local list = {}
+        for bit = 1, 8 do
+            if G.bits[bit] then list[#list + 1] = tostring(bit) end
+        end
+        return table.concat(list, " ")
+    end
+    G.renew()
+    return G
+end
+
+return M

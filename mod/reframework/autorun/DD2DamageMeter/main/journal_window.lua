@@ -5,13 +5,16 @@
 --
 --   JournalWindow.init(env)   at each load of the entry file, before anything else here is called. env = { S,
 --     settings, ctx (the entry file's: { names, i18n, badge } for the models), guard (the entry file's: guard(where,
---     fn, ...)), close_settings (the entry file's: close_settings(t) closes the settings window) }
+--     fn, ...)), close_settings and open_settings (the entry file's: close_settings(t) closes the settings window,
+--     open_settings(from_journal) opens it) }
 --   JournalWindow.open_journal(), JournalWindow.close_journal(t), JournalWindow.journal_frame(t)   below
---   JournalWindow.sign(vk) -> tag|nil, name   the sign of a key at the bottom of a window, the settings window's too
+--   JournalWindow.sign(vk) -> tag | nil, letters   what is drawn for a key at the bottom of either window: while the
+--     gamepad is in use the sign of its button that does the same (main/pad_keys.lua), else the key's own
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local JournalUI = require("DD2DamageMeter/ui/journal")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
+local PadKeys = require("DD2DamageMeter/main/pad_keys")
 local Menu = require("DD2DamageMeter/ui/menu")
 local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
@@ -30,10 +33,12 @@ local KEY_NAMES = {
 }
 
 -- The entry file's, set by JournalWindow.init: its state, its settings, its models' ctx, its guard and its closing of
--- the settings window.
-local S, settings, ctx, guard, close_settings
+-- the settings window and its opening.
+local S, settings, ctx, guard, close_settings, open_settings
 
 local function sign(vk)
+    local tag, letters = PadKeys.sign(vk)
+    if tag ~= nil then return tag, letters end
     return KeySigns.tag(vk), KEY_NAMES[vk] or Menu.key_name(vk)
 end
 
@@ -100,8 +105,10 @@ end
 -- The actions of the journal's window or keys (ui/journal.lua). A step stops at the first and the last tab, fight and
 -- row: a new selection is clamped to the rows of the last built body of this tab and fight first, so that Down on the
 -- last row changes nothing (a body not built yet clamps it itself).
+-- One that is going takes none.
 local function apply_journal(a, t)
     local J = S.journal
+    if not J.open then return end
     local changed = false
     local tab = a.tab
     if tab == nil and a.tab_step ~= nil and a.tab_step ~= 0 then
@@ -124,21 +131,15 @@ local function apply_journal(a, t)
         if sel ~= old then J.sel[tab], changed = sel, true end
     end
     if changed then J.dirty = true end
-    if a.close then close_journal(t) end
+    if a.settings then open_settings(true) elseif a.close then close_journal(t) end
 end
 
--- The open journal in place of the overlay: its keys on their press edges (a key held when it opened counts once it
--- was seen up; none while a key wait holds them back), its models when something changed, its window.
+-- The journal in place of the overlay: its keys on their press edges (a key held when it opened counts once it was seen
+-- up; none while a key wait holds them back, and none while it is going), its models when something changed, its
+-- window.
 local function journal_frame(t)
     local J = S.journal
-    local pressed = {}
-    for vk in pairs(JournalUI.KEYS) do
-        local down = reframework:is_key_down(vk) == true
-        if down and J.keys[vk] == false then pressed[vk] = true end
-        J.keys[vk] = down
-    end
-    if Menu.capturing() then pressed = {} end
-
+    local pressed = J.open and PadKeys.pressed(JournalUI.KEYS, J.keys) or {}
     if J.dirty then guard("journal models", build_journal) end
     local m = J.model or {}
     local actions, err = JournalUI.draw({ tab = J.tab, header = m.header, body = m.body, sign = sign }, settings)
@@ -148,7 +149,8 @@ local function journal_frame(t)
 end
 
 function JournalWindow.init(env)
-    S, settings, ctx, guard, close_settings = env.S, env.settings, env.ctx, env.guard, env.close_settings
+    S, settings, ctx, guard = env.S, env.settings, env.ctx, env.guard
+    close_settings, open_settings = env.close_settings, env.open_settings
 end
 
 JournalWindow.open_journal, JournalWindow.close_journal, JournalWindow.journal_frame = open_journal, close_journal,

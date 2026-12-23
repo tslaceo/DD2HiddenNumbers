@@ -6,16 +6,17 @@
 -- is drawn at; every place and size below is in units from the window's top left corner, and px is a font size in
 -- units. So a page is laid out once and is the same on every display; only the widths of the texts are measured.
 -- Draws through a kit (ui/kit.lua) in both looks. What the old one (imgui) has no pictures for keeps its place, empty:
--- there a member's name has his colour, a key's sign is its name in letters.
+-- there a member's name has his colour, a sign is the key's or the button's name in letters.
 --
 --   Pen.place(values, missing, w, h, top, share) -> x, y, w, h, u, scale    where a window of w x h units goes, in
 --                                pixels, how many a unit takes and the scale of its kit: at the setting's scale, as
 --                                large as what fits a 16:9 display put into this one less EDGE at each side, and at
 --                                most `share` of that one's width (nil: no such limit); in the middle, its top `top` of
 --                                the display's height from the top (less where it is too high for that)
---   Pen.new(k, u, sign, missing) -> p    k: the kit of the window; u: pixels a unit; sign(vk) -> tag|nil, name: a key's
---                                sign in the game (game/key_signs.lua) and its name in letters (nil: a key's number);
---                                missing: as Kit.try's
+--   Pen.new(k, u, sign, missing) -> p    k: the kit of the window; u: pixels a unit; sign(vk) -> tag|nil, name: the
+--                                sign in the game (game/key_signs.lua) of a key, or of the gamepad's button that does
+--                                what the key does, and its name in letters (nil: a key's number); missing: as
+--                                Kit.try's
 --   p:width(s, px) -> units;  p:fit(s, w, px) -> s, cut with "…" to be at most w wide
 --   p:text(x, y, s, px, color[, w]) -> where it ends    at most w wide (nil: as it is)
 --   p:right(x, y, s, px, color[, w]) -> where it starts    the same with its right end at x
@@ -39,7 +40,8 @@
 --   p:hints(x, y, list) -> id|nil    what the keys at the bottom do, the last one's right end at x, the words' top at
 --                                y: list = { { word, { id, vk }[, { id, vk }] } } from the right, a word and before it
 --                                the signs of its keys; the id of the button clicked: a pair's signs are a button each,
---                                a single key's sign is one with its word
+--                                a single key's sign is one with its word. A pair that is two ways of the gamepad's
+--                                cross is one sign, a half of it the button of each (the upper, the left: the first)
 --   p:strip(x0, y0, x1, y1, alpha)    what is chosen lies on it; alpha: 0..1, default 1
 --   p:list(rows, sel, y)         the list at the left, from y down, the chosen row on its strip: rows = { { name,
 --                                times|nil, under, note|nil, badge|nil | who|nil } }; what is chosen by a click goes to
@@ -238,15 +240,13 @@ end
 
 -- Keys and the mouse --------------------------------------------------------------------------------
 
-function Pen:sign_width(vk, px)
-    local tag, name = self.asked(vk)
+local function width_of(self, tag, name, px)
     if self.k.native and tag then return SIGN_W * px end
     return self:width(name, LETTERS * px)
 end
 
-function Pen:sign(vk, cx, cy, px, room)
+local function put_sign(self, tag, name, cx, cy, px, room)
     local k, u = self.k, self.u
-    local tag, name = self.asked(vk)
     if k.native and tag then
         k.dl:key(tag, k.x + cx * u, k.y + cy * u, px * u)
         return
@@ -255,6 +255,16 @@ function Pen:sign(vk, cx, cy, px, room)
     local w = self:width(name, size)
     if room and w > room then size, w = size * room / w, room end
     self:text(cx - w / 2, cy - TEXT_MIDDLE * size, name, size, C.hint)
+end
+
+function Pen:sign_width(vk, px)
+    local tag, name = self.asked(vk)
+    return width_of(self, tag, name, px)
+end
+
+function Pen:sign(vk, cx, cy, px, room)
+    local tag, name = self.asked(vk)
+    put_sign(self, tag, name, cx, cy, px, room)
 end
 
 function Pen:button(id, x0, y0, x1, y1)
@@ -269,25 +279,47 @@ function Pen:sign_button(id, vk, x, y)
     return x - w, clicked
 end
 
+-- Two keys of one hint, the second one's right end at x, their middle at y -> where they start, the id clicked. Two
+-- ways of the gamepad's cross are one sign.
+local function pair(self, first, second, x, y)
+    local a, a_name = self.asked(first[2])
+    local b, b_name = self.asked(second[2])
+    local tag = Skin.PAD_PAIR[a] and Skin.PAD_PAIR[a][b]
+    if tag == nil then
+        local at, one, two
+        at, two = self:sign_button(second[1], second[2], x, y)
+        at, one = self:sign_button(first[1], first[2], at - SIGN_APART, y)
+        return at, one and first[1] or two and second[1] or nil
+    end
+    local name = a_name .. "/" .. b_name
+    local w = width_of(self, tag, name, SIGN_PX)
+    local x0, y0, y1, picked = x - w, y - SIGN_HALF, y + SIGN_HALF, nil
+    if tag == "POV_UD" then
+        if self:button(first[1], x0, y0, x, y) then picked = first[1] end
+        if self:button(second[1], x0, y, x, y1) then picked = second[1] end
+    else
+        if self:button(first[1], x0, y0, x0 + w / 2, y1) then picked = first[1] end
+        if self:button(second[1], x0 + w / 2, y0, x, y1) then picked = second[1] end
+    end
+    put_sign(self, tag, name, x0 + w / 2, y, SIGN_PX)
+    return x0, picked
+end
+
 function Pen:hints(x, y, list)
     local middle, picked = y + TEXT_MIDDLE * HINT_PX, nil
     for _, hint in ipairs(list) do
-        local word, n = hint[1], #hint
+        local word = hint[1]
         local at = x - self:width(word, HINT_PX)
         local from = at - SIGN_GAP
-        if n == 2 then
+        if #hint == 2 then
             local id, vk = hint[2][1], hint[2][2]
             from = from - self:sign_width(vk, SIGN_PX)
             -- the word is as good as its key's sign for the mouse
             if self:button(id, from, middle - SIGN_HALF, x, middle + SIGN_HALF) then picked = id end
             self:sign(vk, (from + at - SIGN_GAP) / 2, middle, SIGN_PX)
         else
-            for i = n, 2, -1 do
-                local clicked
-                if i < n then from = from - SIGN_APART end
-                from, clicked = self:sign_button(hint[i][1], hint[i][2], from, middle)
-                if clicked then picked = hint[i][1] end
-            end
+            local start, id = pair(self, hint[2], hint[3], from, middle)
+            from, picked = start, id or picked
         end
         self:text(at, y, word, HINT_PX, C.hint)
         x = from - HINT_APART

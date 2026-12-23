@@ -62,7 +62,7 @@ SettingsView.GROUPS = {
         "buildup_bars", "enemy_plate_size" } },
     { id = "hidden_stats", keys = { "hidden_stats", "hidden_stats_size" } },
     { id = "journal", keys = { "journal", "history_size", "history_file" } },
-    { id = "keys", keys = { "toggle_key", "journal_key", "settings_key" } },
+    { id = "keys", keys = { "toggle_key", "journal_key", "pad_open", "settings_key" } },
 }
 
 -- The rows that belong to the one above them.
@@ -111,6 +111,8 @@ local CHOICES = {
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
     damage_numbers_style = { values = { "rise", "plates" }, labels = { "dnum_rise", "dnum_plates" } },
+    pad_open = { values = { "auto", "touchpad", "l1_r3", "off" },
+        labels = { "pad_open_auto", "pad_open_touchpad", "pad_open_l1_r3", "pad_open_off" } },
     enemy_info = { values = { "signs", "full", "off" },
         labels = { "enemy_info_signs", "enemy_info_full", "enemy_info_off" } },
 }

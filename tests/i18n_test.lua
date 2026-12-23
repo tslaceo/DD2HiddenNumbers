@@ -540,7 +540,8 @@ local function families()
 end
 
 -- Keys that reach i18n.t in a variable, from a table or a parameter: all the texts in quotes that begin so.
-local HELD = { "jcol_", "jtop_", "own_", "hpfmt_", "lang_", "renderer_", "enemy_info_", "dnum_", "hs_" }
+local HELD = { "jcol_", "jtop_", "own_", "hpfmt_", "lang_", "renderer_", "enemy_info_", "dnum_", "hs_",
+    "pad_open_" }
 
 test("every text the code asks for is there in both languages", function()
     local asked, prefixes, n = {}, {}, 0

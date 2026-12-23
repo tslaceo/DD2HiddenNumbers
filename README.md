@@ -128,6 +128,10 @@ stats" below. `hidden_stats` switches it off; `hidden_stats_size` sets its size.
   boss, the status buildup, your health and stamina numbers, the enemy plate and the damage numbers are hidden until it
   closes. So are an open journal and settings window: they come back with the game, and F7 and F8 open nothing until
   then.
+- While the journal or the settings window is open the mod pauses the game and hides its HUD, so you can read in the
+  middle of a fight; close the window and the game goes on. The numbers in the world are hidden meanwhile too. On the
+  title screen and while the game loads the windows open without a pause.
+- A pause, the game's or the mod's, is no part of a fight: its time and the damage per second stand still.
 - Each part has a switch and a size in the settings window (F8). F6 hides the meter window (a new fight brings it
   back, unless "Opens in a fight" is off), and each block of it during a fight and of the summary has its own
   switch: a block that is off is not built or drawn, and the data are still collected for the journal.
@@ -168,6 +172,7 @@ The mod has not been tested together with Better Better Item Description or Clea
 | F6 | Show / hide the window; a new fight brings it back unless "Opens in a fight" is off (the key can be changed, see Settings) |
 | F7 | Open / close the fight journal (the key can be changed, see Settings); its own keys are under "The journal" |
 | F8 | Open / close the settings window (the key can be changed in it); its own keys are under "Settings" |
+| Touchpad on a PlayStation gamepad, L1 + R3 (LB + RS) on any other | Open the fight journal, close the journal or the settings window (see "Journal, gamepad" under Settings) |
 | Insert | REFramework's own menu; while it is open the mod's windows take the mouse |
 
 The window does not take the mouse or the keyboard while you play. Only while REFramework's menu is open (Insert)
@@ -224,16 +229,18 @@ Most large enemies have a picture, taken from the game's pawn badges; the others
 goes along with your choice; any other that does not fit ends in a line such as "5 more", with the rest added up. When
 an enemy's page has room for only one skill of a party member, it shows the strongest one, without such a line.
 
-Keys while the journal is open (the game receives them too: the journal does not take the keyboard):
+While the journal is open:
 
-| Key | What it does |
-|---|---|
-| F7 | Close the journal |
-| Left / Right | The previous / next tab |
-| Up / Down | Choose an enemy in Enemies, the whole party or one member in Skills |
-| PgUp / PgDn | A newer / an older fight |
+| Key | Gamepad | What it does |
+|---|---|---|
+| F7 | Circle (B) | Close the journal |
+| F8 | Triangle (Y) | Open the settings |
+| Left / Right | L1 / R1 (LB / RB) | The previous / next tab |
+| Up / Down | D-pad up / down | Choose an enemy in Enemies, the whole party or one member in Skills |
+| PgUp / PgDn | L2 / R2 (LT / RT) | A newer / an older fight |
 
-The window shows these keys where they work, with the game's own key signs. With REFramework's menu open (Insert) the
+The window shows these keys where they work, with the game's own signs: the gamepad's after you press a button on it,
+the keyboard's after a key. If your game confirms with Circle, Cross closes. With REFramework's menu open (Insert) the
 journal also takes the mouse: click a tab, a row of the list on the left, or a key's sign to do what the key does.
 Without the menu the mouse goes to the game.
 
@@ -329,16 +336,16 @@ once and are saved to `reframework\data\DD2DamageMeter\settings.json` when the s
 REFramework's menu, if it is open), or every 5 seconds while it is open; switching on Debug or "Save to a file" saves
 them at once.
 
-| Key | What it does |
-|---|---|
-| Up / Down | Choose a page or a setting |
-| Enter or Right | From the pages: into the chosen one |
-| Left / Right | Change the chosen setting: a switch flips, a choice goes to the previous / next one, a number goes down / up by a step (1 for whole numbers, 10 px for the position, 5 % for the size and the opacity, 10 % for the shadow, the bars and the sizes of the numbers, of the enemy plate and of the hidden stats panel). In the table of Meter sections: the other column |
-| Enter | Flip the chosen switch; on a key, wait for the key you press next (Esc cancels, so does opening or closing REFramework's menu; a key another setting has is not taken) |
-| Backspace | Back to the pages; from the pages out of the window |
-| F8 | Close the window |
+| Key | Gamepad | What it does |
+|---|---|---|
+| Up / Down | D-pad up / down | Choose a page or a setting |
+| Enter or Right | Cross (A) or D-pad right | From the pages: into the chosen one |
+| Left / Right | D-pad left / right | Change the chosen setting: a switch flips, a choice goes to the previous / next one, a number goes down / up by a step (1 for whole numbers, 10 px for the position, 5 % for the size and the opacity, 10 % for the shadow, the bars and the sizes of the numbers, of the enemy plate and of the hidden stats panel). In the table of Meter sections: the other column |
+| Enter | Cross (A) | Flip the chosen switch; on a key, wait for the key you press next on the keyboard (Esc or Circle cancels, so does opening or closing REFramework's menu; a key another setting has is not taken) |
+| Backspace | Circle (B) | Back to the pages; from the pages out of the window |
+| F8 | Touchpad, or L1 + R3 | Close the window |
 
-The game receives these keys too. With REFramework's menu open (Insert) the window also takes the mouse: click a page
+With REFramework's menu open (Insert) the window also takes the mouse: click a page
 (once more to go into it), a setting (a switch flips, a key waits for a key), the arrows at the value of the chosen
 setting, or the keys at the bottom. In REFramework's menu (Script Generated UI -> Hidden Numbers) there are a button
 that opens the settings window and the settings window key's button, in case F8 is taken.
@@ -427,7 +434,8 @@ Keys:
 |---|---|---|---|
 | Meter | `toggle_key` | `117` (F6) | Shows / hides the window. A Windows virtual-key code: choose it, press Enter, then the key you want |
 | Journal | `journal_key` | `118` (F7) | The same. No two of the three keys can be one key (a show/hide key of F7 gives the journal F8 and the settings window F9) |
-| Settings | `settings_key` | `119` (F8) | The same |
+| Journal, gamepad | `pad_open` | `auto` | What opens the journal on a gamepad: `auto` (the touchpad on a PlayStation gamepad, L1 + R3 on any other), `touchpad`, `l1_r3` (the two together) or `off` |
+| Settings | `settings_key` | `119` (F8) | The same as Meter |
 
 ## The look of the window
 
@@ -551,9 +559,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   healing for about 4 seconds after the area stops touching someone, so a small heal (up to 50 health at a time) up
   to 6 seconds after the area last touched that character is still the mage's (the mage whose area touched last, if
   two mages heal). Anything else that heals a character a little at a time in those 6 seconds is counted for the
-  mage too. A pause in the middle of such a heal can push the rest of it to "Regeneration": the mod's clock, like
-  the fight timer, runs on in the pause menu. The 6 seconds do not reach into a new fight, unless the area touched
-  the character just as the fight began. Healing the mod cannot link to a mage or an item, such as a heal that
+  mage too. The 6 seconds do not reach into a new fight, unless the area touched the character just as the fight began.
+  Healing the mod cannot link to a mage or an item, such as a heal that
   starts long after the area is gone, or more than 50 health at once after the area stopped touching (a sudden jump
   to full health), is the character's own "Regeneration".
 - "Enemy defense took off", "Party armor took off" and (in a character's details) "Armor absorbed" show the
@@ -589,7 +596,6 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   once it does (in the debug log, `held=` is the number of hits that waited and never got counted).
 - A fight in which no direct hit passed between your party and a living enemy (only battle music, or only
   burn/poison ticks) is not kept.
-- The fight timer also counts the time spent in the pause menu, so the per-second figures drop after a pause.
 - The mod uses the game's own font, or REFramework's default one when REFramework draws; there is no font setting.
   Japanese, Chinese and Korean text is not a goal of this version.
 - Health numbers appear only where the game shows its own health bar: over an enemy's head or at the boss bar at

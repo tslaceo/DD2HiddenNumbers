@@ -6,16 +6,18 @@
 --   each frame battle mode -> fight clock -> Fight -> history, the party's HP poll, the overlay and the toggle key,
 --              the journal's key, the settings window's key, the game's pause and the hidden-stats panel; while the
 --              journal is open, its keys, models and window instead of the overlay (and no panel);
---              while the settings window is open, its keys, and its model and window over the overlay;
+--              while the settings window is open, its keys, and its model and window over the overlay; last, whether
+--              the game is held for one of the two;
 --   menu       in REFramework's own window a line that says where the settings are, a button that opens the
 --              settings window and the settings key's button (ui/menu.lua).
 -- Some of this file's own code is in main/, each part given this file's state and settings at load (its init):
 -- debug_log.lua (debug.log, collect.jsonl), history_json.lua (history.json), bars_frame.lua (the numbers by the
 -- game's bars, the signs at the boss), plate_frame.lua (the enemy plate), hidden_frame.lua (the hidden-stats panel),
--- journal_window.lua (the journal); draw_failed.lua is what they and this file do with an error of the drawing. Lua
--- compiles a chunk with at most 200 local variables active at once, and each top-level local here keeps its place to
--- the end of the file: 139 are used (tests/main_locals_test.lua fails past 160), so new code goes into a part rather
--- than into more top-level locals.
+-- journal_window.lua (the journal), windows.lua (the journal and the settings window as they come and go, and the hold
+-- on the game meanwhile), pad_keys.lua (the gamepad on them); draw_failed.lua is what they and this file do with an
+-- error of the drawing. Lua compiles a chunk with at most 200 local variables active at once, and each top-level local
+-- here keeps its place to the end of the file: 151 are used (tests/main_locals_test.lua fails past 160), so new code
+-- goes into a part rather than into more top-level locals.
 -- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/), or by REFramework's
 -- imgui, by the setting `renderer` ("native", "imgui"). The ui files draw through ui/gfx.lua either way: what they draw
 -- between begin_frame and end_frame of a frame is recorded, and shown in the game's LateUpdateBehavior
@@ -93,11 +95,10 @@
 -- The journal (ui/journal.lua; with the setting `journal` on) opens and closes on the press of `journal_key` (not while
 -- a key wait holds the keys back, nor in the game's own menus), on the fight the summary shows. While it is open the
 -- overlay is not drawn, and the keys of JournalUI.KEYS change its tab, fight and selection (a key that is also the
--- toggle key or the settings key acts only for the journal); the game receives them too. Its models are built only
--- while it is open and something changed (its tab, fight or selection, the language, a setting, a kept fight); closed,
--- it costs one key read per frame. Another fight than the one shown starts its selections afresh, whatever brought it
--- (its keys, its opening, a kept fight); a fight continued that takes its own entry's place changes no index, and the
--- selections stay.
+-- toggle key or the settings key acts only for the journal). Its models are built only while it is open and something
+-- changed (its tab, fight or selection, the language, a setting, a kept fight); closed, it costs one key read per
+-- frame. Another fight than the one shown starts its selections afresh, whatever brought it (its keys, its opening, a
+-- kept fight); a fight continued that takes its own entry's place changes no index, and the selections stay.
 -- What the row of signs under the boss bar says of a kind of enemy is kept with the fight for the journal
 -- (fight_signs.lua): with the setting `journal` on, a kind's table is read when an enemy of it is hit, until its usual
 -- one is known (EnemyTable.learn: a few reads a kind at most, and a look at its state now and then while it is in
@@ -109,12 +110,12 @@
 -- the rows of a page to the pages and from there out of the window: to the journal when it was opened from it, on what
 -- was shown there. While it is open the meter is shown, hidden or not (the open fight, else the last kept fight's
 -- summary), so that each change is seen at once, and the keys of SettingsUI.KEYS move its choice and change values (a
--- key that is also the toggle key or the journal key acts only for it; the game receives them too). A key wait ends when
--- REFramework's menu opens or closes. A change from it or from the menu goes through settings:set, then apply_changes
--- (the language, the history, history.json, the models). Its model is built only while it is open and a value or the
--- language changed; closed, it costs one key read per frame. The settings are saved when it and REFramework's menu are
--- both closed again, every 5 s while one of them is open, and at once when `debug` or `history_file` is switched on
--- (saving them makes the folder of its files).
+-- key that is also the toggle key or the journal key acts only for it). A key wait ends when REFramework's menu opens
+-- or closes. A change from it or from the menu goes through settings:set, then apply_changes (the language, the
+-- history, history.json, the models). Its model is built only while it is open and a value or the language changed;
+-- closed, it costs one key read per frame. The settings are saved when it and REFramework's menu are both closed again,
+-- every 5 s while one of them is open, and at once when `debug` or `history_file` is switched on (saving them makes the
+-- folder of its files).
 -- The enemy HP numbers (ui/enemy_bars.lua; the settings `enemy_hp_numbers` and `boss_hp_numbers`, each "off" or a
 -- format, and `enemy_hp_size`, the size of both): over each HP bar the game draws now above a hostile character's
 -- head, and right of the boss bar it draws at the top of the screen (game/gauges.lua), that character's HP as the
@@ -183,6 +184,21 @@
 -- language changed; drawn after the damage numbers, under the meter and the settings window. Off, nothing of it is
 -- read or drawn, and the panel and the screens found are forgotten (also when the world is new, with the game's
 -- numbers read).
+-- While one of the two windows is there to be seen the game is held (main/windows.lua, game/hold.lua): paused in the
+-- mod's name, its HUD hidden. That pause is nobody's menu (game/pause.lua tells them apart), and the keys and buttons
+-- pressed for the window do nothing in the game, which gets them too. The numbers, bars, plate and signs in the world
+-- are neither read nor drawn meanwhile, nor does the debug collector go on; the meter beside the settings window does.
+-- The pause is given back when the window has gone and every button of the gamepad is up; at once when the window
+-- failed, the player character is gone, a menu of the game opened or the scripts are reset; and by the game's own
+-- update when no frame of the mod's comes any more. Without the player character, or when the game refuses, the windows
+-- open without it. They fade in and out (Gfx.fade), the one that goes before the one that comes; one that is going
+-- takes no keys. The gamepad (main/pad_keys.lua; the setting `pad_open`: what opens the journal) is read only while
+-- one of them is open or it may open one, never over a menu of the game; the signs beside the hints are the pad's
+-- while it was the last thing touched.
+-- There are two times (world_time). S.now is the clock's: the windows, the keys, saving, the language. S.t, the `t`
+-- handed to nearly everything here, is the world's: it stands while the game is paused, by a menu or by the mod, so a
+-- fight's length, its end after quiet and its damage per second, the heals' sources and the summary's auto-hide know
+-- nothing of a pause.
 -- While the game is paused in a menu (game/pause.lua: the pause menu, the map...; read once per frame, before the
 -- keys), the menu has the screen to itself: the meter is hidden, the enemy HP numbers, the buildup bars, the player's
 -- numbers, the enemy plate, the signs and the damage numbers are neither read nor drawn (the hidden-stats panel is),
@@ -208,8 +224,8 @@
 --
 -- Reload-safe: the state lives in the global DD2DM (DD2DM.state) and survives a
 -- reload of this file; every method is hooked once per Lua state (game/hook.lua), the frame and menu callbacks are
--- registered once, from BeginRendering, those of LateUpdateBehavior and of a script reset once, at load (only when the
--- game has what its look stands on), and all of them find the handlers of the latest load at call time. The parts
+-- registered once, from BeginRendering, those of LateUpdateBehavior and of a script reset once, at load, whichever
+-- look is on (a pause may have to be given back), and all of them find the handlers of the latest load. The parts
 -- in main/ keep nothing of their own from one load to the next: each load's init gives them its state and settings
 -- anew and starts what they hold per load afresh. Their code is kept in package.loaded like every other module's, so a
 -- reload of this file in the same Lua state does not load an edited main/*.lua again; a new Lua state (Reset scripts)
@@ -249,8 +265,9 @@ local hits = require("DD2DamageMeter/game/hits")
 local heals = require("DD2DamageMeter/game/heals")
 local gauges = require("DD2DamageMeter/game/gauges")
 local pause = require("DD2DamageMeter/game/pause")
-local EnemyTable = require("DD2DamageMeter/game/enemy_table")
+local Hold = require("DD2DamageMeter/game/hold")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
+local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 local Badges = require("DD2DamageMeter/game/badges")
 local Weapon = require("DD2DamageMeter/game/weapon")
 local Buildup = require("DD2DamageMeter/game/buildup")
@@ -278,6 +295,8 @@ local BarsFrame = require("DD2DamageMeter/main/bars_frame")
 local PlateFrame = require("DD2DamageMeter/main/plate_frame")
 local HiddenFrame = require("DD2DamageMeter/main/hidden_frame")
 local JournalWindow = require("DD2DamageMeter/main/journal_window")
+local PadKeys = require("DD2DamageMeter/main/pad_keys")
+local Windows = require("DD2DamageMeter/main/windows")
 local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local DATA = "DD2DamageMeter/"   -- relative to reframework/data
@@ -347,9 +366,10 @@ local store = {
 S.loads = (S.loads or 0) + 1
 S.settings = S.settings or Settings.load(store)
 local settings = S.settings
--- defaults; also fills fields that a newer version adds to the state of an older load
-for k, v in pairs({ frame = 0, t = now(), mode = "idle", hidden = false, paused = false, history_index = 1,
-                    hooks_n = 0, missing = {}, draw_logged = {} }) do
+-- defaults; also fills fields that a newer version adds to the state of an older load. Two times: S.now is the clock's,
+-- S.t the world's, which stands while the game is paused (stood: the seconds it has stood so far; world_time below)
+for k, v in pairs({ frame = 0, now = now(), t = now(), stood = 0, mode = "idle", hidden = false, paused = false,
+                    history_index = 1, hooks_n = 0, missing = {}, draw_logged = {} }) do
     if S[k] == nil then S[k] = v end
 end
 S.clock = S.clock or Clock.new()
@@ -381,7 +401,7 @@ S.numbers = DamageNumbers.new()
 -- costs debug.log tells (S.plate_cost, S.hidden_cost, S.collect_cost) and what it has told (S.anchor_told,
 -- S.full_told, S.reuse_told, the drop counts): set up at each load by the parts that use them (their init, below).
 
-Gfx.clock = now
+Gfx.clock, KeySigns.clock = now, now
 
 local ctx = { names = Names.new(names_game.lookup()), i18n = i18n, badge = Badges.number }
 
@@ -390,7 +410,24 @@ local ctx = { names = Names.new(names_game.lookup()), i18n = i18n, badge = Badge
 local function guard(where, fn, ...)
     local ok, err = pcall(fn, ...)
     if not ok then Hook.fail(where, err) end
+    return ok
 end
+
+-- The game held for a window of the mod's, or no longer (main/windows.lua). As for a menu's pause (set_paused): the
+-- damage numbers live are forgotten, the summary's auto-hide counts from its end, and the hidden-stats evidence waits.
+local function held(on)
+    if on then
+        S.numbers:clear()
+    else
+        S.summary_at, S.stat_due = S.t, S.t + STAT_AFTER_PAUSE
+    end
+end
+
+-- How the windows come and go and what holds meanwhile (main/windows.lua), and their keys on a gamepad
+-- (main/pad_keys.lua). The log's function is made below, by DebugLog.init.
+Windows.init({ S = S, settings = settings, guard = guard, held = held,
+    log_line = function(text) DebugLog.log_line(text) end })
+PadKeys.init({ S = S, settings = settings })
 
 -- debug.log and collect.jsonl, the debug collector's meets and the hidden-stats evidence's snapshots, and the
 -- debug.log lines of each frame (main/debug_log.lua).
@@ -684,9 +721,10 @@ end
 local hit_sink = {
     now = frame_time, frame = frame_no,
     -- the damage numbers' reads of a hit on an enemy: only while they are on, the journal is closed, the game is not
-    -- paused in a menu and a fight is open (a party hit opens it before its own hit comes)
+    -- paused and a fight is open (a party hit opens it before its own hit comes)
     points = function()
-        return settings.values.damage_numbers == true and not S.journal.open and not S.paused and S.fight ~= nil
+        return settings.values.damage_numbers == true and not S.journal.open and not S.paused
+            and not S.hold.paused and S.fight ~= nil
     end,
     -- the debug collector's reads of a hit on an enemy, the enemy it meets and the part a party member's blow lands on
     debug = collecting,
@@ -874,7 +912,7 @@ local function wanted_language()
 end
 
 local function apply_language()
-    S.language_at = S.t
+    S.language_at = S.now
     local lang = wanted_language()
     if lang ~= i18n.lang() then
         i18n.set(lang)
@@ -1034,10 +1072,11 @@ local function close_settings(t)
     S.summary_at = t                          -- the summary's auto-hide counts from here
 end
 
--- The game paused in a menu, or no longer: the damage numbers live are forgotten, so that none comes back stale (and
--- none is made while it lasts: see hit_sink.points), and so is what the open window knew of its keys (one held as the
--- menu closes is no press) and its key wait; the summary's auto-hide counts from its end, and the hidden-stats evidence
--- takes its snapshot STAT_AFTER_PAUSE s after it (stat_sample in main/debug_log.lua).
+-- The game paused by somebody else than the mod: in a menu, or no longer. The damage numbers live are forgotten, so
+-- that none comes back stale (and none is made while it lasts: see hit_sink.points), and so is what the open window
+-- knew of its keys (one held as the menu closes is no press) and its key wait; the summary's auto-hide counts from its
+-- end, and the hidden-stats evidence takes its snapshot STAT_AFTER_PAUSE s after it (stat_sample in
+-- main/debug_log.lua).
 local function set_paused(t, paused)
     if paused == S.paused then return end
     S.paused = paused
@@ -1080,8 +1119,20 @@ HiddenFrame.init({ S = S, settings = settings, log_line = log_line })
 
 -- Journal -------------------------------------------------------------------------------------------
 
--- Its opening and closing, keys, models and window (main/journal_window.lua).
-JournalWindow.init({ S = S, settings = settings, ctx = ctx, guard = guard, close_settings = close_settings })
+-- Its opening and closing, keys, models and window: main/journal_window.lua, which opens the settings window too.
+
+-- The settings window opens among its pages. The journal closes; from_journal: the window's back leads to it again. The
+-- meter's models are built again (it can show a summary it did not show).
+local function open_settings(from_journal)
+    local SW = S.settings_window
+    if S.journal.open then JournalWindow.close_journal(S.t) end
+    SW.open, SW.from_journal, SW.dirty, SW.keys = true, from_journal == true, true, {}
+    SW.inside, SW.motion = false, {}
+    S.models_dirty = true
+end
+
+JournalWindow.init({ S = S, settings = settings, ctx = ctx, guard = guard, close_settings = close_settings,
+    open_settings = open_settings })
 
 -- Settings window -----------------------------------------------------------------------------------
 
@@ -1147,16 +1198,6 @@ local function apply_changes(changed)
     end
 end
 
--- Among its pages. The journal closes; from_journal: the window's back leads to it again. The meter's models are built
--- again (it can show a summary it did not show).
-local function open_settings(from_journal)
-    local SW = S.settings_window
-    if S.journal.open then JournalWindow.close_journal(S.t) end
-    SW.open, SW.from_journal, SW.dirty, SW.keys = true, from_journal == true, true, {}
-    SW.inside, SW.motion = false, {}
-    S.models_dirty = true
-end
-
 -- Whether the window's back leads to the journal.
 local function to_journal()
     return S.settings_window.from_journal and settings.values.journal
@@ -1207,20 +1248,18 @@ local function apply_settings(a, t)
 end
 
 -- The open settings window's keys on their press edges (a key held when it opened counts once it was seen up; none
--- while a key wait holds them back), and its own key wait.
+-- while a key wait holds them back or the journal is still going), and its own key wait.
 local function settings_keys(t)
     local SW = S.settings_window
-    local pressed = {}
-    for vk in pairs(SettingsUI.KEYS) do
-        local down = reframework:is_key_down(vk) == true
-        if down and SW.keys[vk] == false then pressed[vk] = true end
-        SW.keys[vk] = down
-    end
-    if Menu.capturing() then pressed = {} end
+    local pressed = PadKeys.pressed(SettingsUI.KEYS, SW.keys)
     if select(2, Menu.waiting_for()) == "window" then
         local changed = Menu.poll(settings)
-        if changed then apply_changes({ changed }) end
+        if changed then
+            PadKeys.key_used()
+            apply_changes({ changed })
+        end
     end
+    if S.window.shown == "journal" then pressed = {} end
     apply_settings(SettingsUI.key_actions(pressed), t)
 end
 
@@ -1229,7 +1268,7 @@ local function key_sign(vk)
     return KeySigns.tag(vk), Menu.key_name(vk)
 end
 
--- The open settings window: its model when something changed, its window.
+-- The settings window, also while it is going: its model when something changed, its window.
 local function settings_frame(t)
     local SW = S.settings_window
     if SW.dirty then guard("settings models", build_settings) end
@@ -1237,20 +1276,41 @@ local function settings_frame(t)
     local page, row, col = SettingsView.place(settings, SW)
     local waiting = Menu.waiting_for()
     local actions, err = SettingsUI.draw({ model = SW.model, page = page, row = row, col = col, inside = SW.inside,
-        waiting = waiting, from_journal = to_journal(), sign = JournalWindow.sign, key_sign = key_sign,
-        motion = SW.motion }, settings)
+        waiting = waiting, from_journal = to_journal(), sign = JournalWindow.sign, pad = S.pad.used,
+        key_sign = key_sign, motion = SW.motion }, settings)
     if err then draw_failed("settings window", err) end
     if type(actions) == "table" then apply_settings(actions, t) end
+end
+
+-- Who holds the game now, read before the keys, which open nothing over a menu, and whatever window is open (a pause
+-- stops the debug collector and gives the evidence its second after it (set_paused), or a snapshot could be taken in
+-- the pause menu or as quitting from it starts tearing the world down).
+local function pause_frame(t)
+    local others, ours = pause.look(Hold.settling(S.hold))
+    S.pause_ours = ours
+    set_paused(t, others)
+end
+
+-- The gamepad on the windows: it opens the journal while the player character is there, closes either window, and goes
+-- from the journal to the settings.
+local function pad_frame(t)
+    if S.paused then return PadKeys.forget() end
+    local ready = settings.values.journal and S.world == true
+    local what = PadKeys.read(S.now, Windows.open(), ready)
+    if what == "open" then
+        JournalWindow.open_journal()
+    elseif what == "settings" then
+        open_settings(true)
+    elseif what == "close" then
+        if S.journal.open then JournalWindow.close_journal(t) else close_settings(t) end
+    end
 end
 
 local function window_frame(t)
     local open = reframework:is_drawing_ui() == true
     menu_open_or_closed(t, open)
-    -- the game paused in a menu: read before the keys, which open nothing over it, and whatever window is open (a
-    -- pause stops the debug collector and gives the evidence its second after it (set_paused), or a snapshot could be
-    -- taken in the pause menu or as quitting from it starts tearing the world down)
-    local paused = pause.paused()
-    set_paused(t, paused)
+    local paused = S.paused
+    guard("gamepad", pad_frame, t)
     local waiting = Menu.capturing()
     local J, SW = S.journal, S.settings_window
     -- the windows open as the frame starts: a key of theirs does not open or close the other one
@@ -1263,6 +1323,7 @@ local function window_frame(t)
         if jdown and not S.journal_key_down and jk == S.journal_key_vk and not waiting and not paused
                 and not (setup_was and SettingsUI.KEYS[jk]) then
             if J.open then JournalWindow.close_journal(t) else JournalWindow.open_journal() end
+            PadKeys.key_used()
         end
         S.journal_key_vk, S.journal_key_down = jk, jdown
     else
@@ -1275,18 +1336,20 @@ local function window_frame(t)
     if sdown and not S.settings_key_down and sk == S.settings_key_vk and not waiting and not paused
             and not (journal_was and JournalUI.KEYS[sk]) then
         if SW.open then close_settings(t) else open_settings(J.open) end
+        PadKeys.key_used()
     end
     S.settings_key_vk, S.settings_key_down = sk, sdown
     -- its own keys, before anything is drawn: a change they make is in the meter of the same frame
-    if SW.open and not paused then guard("settings", settings_keys, t) end
-    -- in a menu of the game an open window waits unseen
-    local journal, setup = J.open and not paused, SW.open and not paused
+    if SW.open and not paused and not guard("settings", settings_keys, t) then Windows.refuse() end
+    -- the window to be drawn, also one that is going; in a menu of the game an open one waits unseen
+    local shown = Windows.step(S.now)
+    local journal, setup = shown == "journal", shown == "settings"
     -- the player character there this frame (world_frame); without him nothing kept is read
     local world = S.world == true
     -- the debug collector's look at the player's weapons (at most once a second) and the hidden-stats evidence (every
     -- 2 s, and 1 s after a pause's end), after this frame's pause read; none while the world is not there
     if collecting() and world then
-        guard("collector", Collector.weapons, t, player_character)
+        guard("collector", Collector.weapons, S.now, player_character)
         guard("collector", DebugLog.stat_sample, t)
     end
 
@@ -1302,20 +1365,21 @@ local function window_frame(t)
     S.key_vk, S.key_down = vk, down
 
     local hide_after = settings.values.summary_autohide
-    if S.mode == "summary" and not S.hidden and not open and not journal and not setup and not paused
+    if S.mode == "summary" and not S.hidden and not open and shown == nil and not paused and not S.hold.paused
             and hide_after > 0 and t - (S.summary_at or t) >= hide_after then
         S.hidden = true
     end
 
     if journal then
-        guard("journal", JournalWindow.journal_frame, t)
+        Windows.draw("journal", JournalWindow.journal_frame, t)
     else
         -- the enemy numbers before both, then the buildup bars, then the player's numbers, then the enemy plate or
         -- the signs (after the plate's model, which they read), then the damage numbers over them: the background
         -- list draws in call order, so the meter's panel and the settings window's are in front of them; none while
-        -- the game is paused or the world is not there. The game's bars are read once for the HP numbers, the buildup
-        -- bars, the plate and the signs, only when one wants them; the player's HUD only for his numbers.
-        if not paused and world then
+        -- the game is paused (also for the settings window) or the world is not there. The game's bars are read once
+        -- for the HP numbers, the buildup bars, the plate and the signs, only when one wants them; the player's
+        -- HUD only for his numbers.
+        if not paused and not S.hold.paused and world then
             local v, view = settings.values, PlateFrame.view()
             local over, at_boss, plate = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off", view.plate
             local buildup, model, signs = view.buildup, view.model, view.signs
@@ -1343,22 +1407,22 @@ local function window_frame(t)
         -- the meter's panel and the settings window's; while the world is not there, nothing
         if settings.values.hidden_stats then
             if world then
-                guard("hidden stats", HiddenFrame.measured_hidden_stats_frame, t)
+                guard("hidden stats", HiddenFrame.measured_hidden_stats_frame, S.now)
                 DebugLog.note_gone()
             elseif next(S.hidden_view) ~= nil then
                 HiddenFrame.forget_hidden()
             end
         end
-        local mode, hidden = meter_mode(setup, paused)
+        local mode, hidden = meter_mode(setup and SW.open, paused)
         if not hidden then guard("models", build_models, t, mode) end
         local actions, err = Overlay.draw(overlay_state(mode, hidden), settings)
         if err then draw_failed("overlay", err) end
         if type(actions) == "table" then apply_actions(actions, t) end
         -- the settings window over the meter
-        if setup then guard("settings", settings_frame, t) end
+        if setup then Windows.draw("settings", settings_frame, t) end
     end
     DebugLog.note_draw_missing()
-    save_while_editing(t, open or SW.open)
+    save_while_editing(S.now, open or SW.open)
 end
 
 -- Frame and menu ------------------------------------------------------------------------------------
@@ -1385,8 +1449,8 @@ end
 -- Each step on its own: one that raises does not stop the others. The party read comes first, so that a new world
 -- abandons the open fight before its battle mode is read.
 local function game_frame(t)
-    if S.refresh_due or S.refreshed_at == nil or t - S.refreshed_at >= REFRESH_EVERY then
-        S.refresh_due, S.refreshed_at = false, t  -- a read that raises is not tried again on every frame
+    if S.refresh_due or S.refreshed_at == nil or S.now - S.refreshed_at >= REFRESH_EVERY then
+        S.refresh_due, S.refreshed_at = false, S.now  -- a read that raises is not tried again on every frame
         guard("refresh", refresh_party)
     end
     guard("battle", poll_battle, t)
@@ -1401,13 +1465,23 @@ local function game_frame(t)
     end
 end
 
+-- The world's time: what passes between two frames counts unless the game stood paused in the first of them, by a menu
+-- or by the mod. So a fight's time and its end after quiet, the summary's auto-hide and all that goes by the clock in
+-- the world stand still in a pause.
+local function world_time(clock)
+    if S.paused or S.hold.paused then S.stood = S.stood + math.max(0, clock - S.now) end
+    S.now = clock
+    return clock - S.stood
+end
+
 function M.on_frame()
-    local t = now()
+    local t = world_time(now())
     S.t, S.frame = t, S.frame + 1
     frame_party = nil
     guard("world", world_frame, t)
     guard("frame", game_frame, t)
-    if settings.values.language == "auto" and t - (S.language_at or -math.huge) >= LANGUAGE_EVERY then
+    guard("pause", pause_frame, t)
+    if settings.values.language == "auto" and S.now - (S.language_at or -math.huge) >= LANGUAGE_EVERY then
         guard("language", apply_language)
     end
     guard("display", follow_display)
@@ -1415,18 +1489,21 @@ function M.on_frame()
     note_drawn_by()
     local ok, err = pcall(window_frame, t)
     if not ok then draw_failed("window", err) end -- one that no part caught
+    guard("windows", Windows.hold, S.now) -- whatever became of them above
     guard("renderer", Gfx.end_frame) -- also after an error: the frame as far as it came
     guard("renderer", DebugLog.note_renderer)
     frame_party = nil
 end
 
--- The game's GUI is written here alone.
+-- The game's GUI is written here alone; and a pause of the mod's is given back when no frame comes any more.
 function M.on_late_update()
-    Gfx.tick()
+    guard("windows", Windows.tick)
+    if Gfx.available() then Gfx.tick() end
 end
 
 function M.on_script_reset()
-    Gfx.on_reset()
+    guard("windows", Windows.let_go)
+    if Gfx.available() then Gfx.on_reset() end
 end
 
 function M.on_draw_ui()
@@ -1498,15 +1575,16 @@ if not S.callbacks_requested then
     end)
 end
 
--- At load, not from BeginRendering: a callback of an application entry is not added from inside another one's. Without
--- what the game's look stands on there is nothing to do in them.
-if not S.native_requested and Gfx.available() then
+-- At load, not from BeginRendering: a callback of an application entry is not added from inside another one's.
+if not S.native_requested then
     S.native_requested = true
-    local ok, err = pcall(function()
-        if re.on_script_reset then re.on_script_reset(function() run("on_script_reset") end) end
-        re.on_pre_application_entry("LateUpdateBehavior", function() run("on_late_update") end)
-    end)
-    if not ok then pcall(Hook.fail, "callbacks", err) end
+    for _, add in ipairs({
+        function() if re.on_script_reset then re.on_script_reset(function() run("on_script_reset") end) end end,
+        function() re.on_pre_application_entry("LateUpdateBehavior", function() run("on_late_update") end) end,
+    }) do
+        local ok, err = pcall(add)
+        if not ok then pcall(Hook.fail, "callbacks", err) end
+    end
 end
 
 if log then

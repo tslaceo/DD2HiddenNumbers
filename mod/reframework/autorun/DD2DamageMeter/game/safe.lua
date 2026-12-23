@@ -1,6 +1,7 @@
 -- Game calls that never raise: every helper gives nil when the object, the method or the type is
 -- missing or the call fails (each call runs under pcall).
--- Read-only on purpose: the mod only asks the game, it never sets anything.
+-- The mod only asks the game. The one thing it sets is what its open windows hold, the pause and the hidden HUD
+-- (game/hold.lua, through Safe.done); the game's GUI is written by native/ alone.
 local Safe = {}
 
 function Safe.try(fn, ...)
@@ -17,10 +18,22 @@ local function m_static(method, ...) return method:call(nil, ...) end
 local function t_method(td, sig) return td:get_method(sig) end
 local function s_singleton(name) return sdk.get_managed_singleton(name) end
 local function s_type(name) return sdk.find_type_definition(name) end
+local function s_native(name, method)
+    local obj = sdk.get_native_singleton(name)
+    if obj == nil then return nil end
+    return sdk.call_native_func(obj, sdk.find_type_definition(name), method)
+end
 
 function Safe.call(obj, name, ...)
     if obj == nil then return nil end
     return Safe.try(m_call, obj, name, ...)
+end
+
+-- A call made for what it does, not for what it gives (nil either way): whether it was made and did not raise. An
+-- object without such a method gives nil like any other call, so ask Safe.method first.
+function Safe.done(obj, name, ...)
+    if obj == nil then return false end
+    return (pcall(m_call, obj, name, ...))
 end
 
 function Safe.field(obj, name)
@@ -53,6 +66,11 @@ end
 
 function Safe.singleton(name)
     return Safe.try(s_singleton, name)
+end
+
+-- What a method without parameters of one of the engine's own singletons gives ("via.hid.GamePad", "get_MergedDevice").
+function Safe.native(name, method)
+    return Safe.try(s_native, name, method)
 end
 
 function Safe.type(name)

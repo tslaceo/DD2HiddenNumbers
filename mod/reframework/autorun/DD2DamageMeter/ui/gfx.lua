@@ -25,6 +25,9 @@
 --                   its width or its height, whichever leaves less room; asked anew each time, so that the sizes follow
 --                   a changed display at once. While Gfx.display() is nil (known: false) f is the last one known,
 --                   before that 1
+--   Gfx.fade(k)               everything drawn on the lists from now on, until the next Gfx.fade or the end of the
+--                   frame, is `k` (0..1) of itself, in both looks: a window that comes or goes. A list is asked for
+--                   after it
 --   Gfx.scale(values) -> number   what every size in px is drawn times, in both looks (the "scale" and "the meter's
 --                   scale" of the ui files' comments): the setting `scale` × that factor; the setting alone while it is
 --                   still one in pixels (Settings.follow_display). Whatever is placed or sized by the display's height
@@ -41,6 +44,8 @@
 --                   IDLE_TICKS ticks; destroys the host when the setting is "imgui". Never raises
 --   Gfx.fail(err)               a drawing part raised in this frame: when the game draws it, the host fails, and the
 --                   next frame is imgui's
+--   Gfx.seen() -> boolean       whether what this frame draws can be on the screen: not while the game's look is on and
+--                   its screen is not ready, or no tick has come for IDLE_TICKS frames
 --   Gfx.scene_changed()         the game changed its scene type: a host that did not get ready in time is tried again,
 --                               one that is ready looks again for what it did not find and at the widths of the
 --                               font (the world has another face than the title)
@@ -61,6 +66,7 @@ local Gfx = {}
 
 local Host = require("DD2DamageMeter/native/host")
 local Canvas = require("DD2DamageMeter/native/canvas")
+local KeySigns = require("DD2DamageMeter/game/key_signs")
 
 local IDLE_TICKS = 30
 local UNTICKED_FRAMES = 120 -- frames without a tick after which an opening host is not waited for
@@ -77,6 +83,7 @@ local own_epoch = 0
 local factor = nil              -- the last one known
 local idle, unticked = 0, 0
 local fonts, n_fonts = {}, 0
+local strength = 1              -- what Gfx.fade set, for imgui's lists
 
 function Gfx.native()
     return fake ~= nil or native_on
@@ -98,7 +105,8 @@ function Gfx.px()
 end
 
 local canvas = Canvas.new({ px = Gfx.px, width = function(s) return host:em(s) end,
-    stretch = function(raster) return host:stretch(raster) end, epoch = function() return host.epoch end })
+    stretch = function(raster) return host:stretch(raster) end, epoch = function() return host.epoch end,
+    button = KeySigns.message })
 
 local function fake_width(s, px, style)
     if fake.width then return fake.width(s, px, style or "menu") end
@@ -150,6 +158,33 @@ local NATIVE = {
     end,
 }
 
+-- The colours among the arguments of a draw list's calls: the first and the last one's place.
+local COLORS_AT = {
+    add_text = { 2, 2 }, add_rect_filled = { 3, 3 }, add_rect = { 3, 3 }, add_line = { 3, 3 },
+    add_rect_filled_multi_color = { 3, 6 }, add_quad = { 5, 5 }, add_quad_filled = { 5, 5 },
+}
+
+local function weaker(color)
+    if math.type(color) ~= "integer" then return color end
+    return (color & 0xFFFFFF) | (math.floor(((color >> 24) & 0xFF) * strength + 0.5) << 24)
+end
+
+-- One of imgui's lists whose colours are `strength` of what is asked. A call the list lacks is missing here too.
+local function weak_list(real)
+    return setmetatable({}, { __index = function(_, name)
+        local fn, at = real[name], COLORS_AT[name]
+        if fn == nil then return nil end
+        return function(_, ...)
+            if at == nil then return fn(real, ...) end
+            local args = table.pack(...)
+            for i = at[1], at[2] do args[i] = weaker(args[i]) end
+            return fn(real, table.unpack(args, 1, args.n))
+        end
+    end })
+end
+
+local LISTS = { get_window_draw_list = true, get_background_draw_list = true }
+
 Gfx.imgui = setmetatable({}, {
     __index = function(_, name)
         if fake ~= nil or native_on then
@@ -157,10 +192,26 @@ Gfx.imgui = setmetatable({}, {
             if fn ~= nil then return fn end
         end
         local real = rawget(_G, "imgui")
-        return real and real[name]
+        local fn = real and real[name]
+        if strength < 1 and fn ~= nil and LISTS[name] then
+            return function()
+                local list = fn()
+                return list ~= nil and weak_list(list) or nil
+            end
+        end
+        return fn
     end,
     __newindex = function() error("Gfx.imgui is read-only", 2) end,
 })
+
+function Gfx.fade(k)
+    strength = math.max(0, math.min(1, k))
+    if fake ~= nil then
+        if fake.fade then fake.fade(strength) end
+    elseif native_on then
+        canvas:fade(strength)
+    end
+end
 
 -- The display ---------------------------------------------------------------------------------------
 
@@ -204,7 +255,7 @@ local function decide(want)
 end
 
 function Gfx.begin_frame(settings)
-    n_fonts, in_frame = 0, true
+    n_fonts, in_frame, strength = 0, true, 1
     if fake ~= nil then return end
     local values = type(settings) == "table" and settings.values or nil
     unticked = unticked + 1
@@ -231,6 +282,11 @@ end
 function Gfx.fail(err)
     if fake ~= nil or not (in_frame and native_on) then return end
     host:fail(err)
+end
+
+function Gfx.seen()
+    if fake ~= nil or not native_on then return true end
+    return host.state == "ready" and unticked <= IDLE_TICKS
 end
 
 -- The game's side -----------------------------------------------------------------------------------

@@ -74,7 +74,7 @@ local function open(o)
         local page, row, col = SettingsView.place(s, at)
         local state = { model = SettingsView.build(s, i18n), page = page, row = row, col = col,
             inside = o.inside == true, waiting = o.waiting, from_journal = o.from_journal, sign = o.sign or sign_of,
-            key_sign = o.key_sign, motion = not o.still and show.motion or nil }
+            pad = o.pad, key_sign = o.key_sign, motion = not o.still and show.motion or nil }
         local ok, actions, err = pcall(SettingsUI.draw, state, s)
         Gfx.clock = clock
         if rec then rec.remove() end
@@ -407,7 +407,8 @@ test("the keys: the game's signs of the keyboard as values; the row that waits s
     for _, c in ipairs(of(shot, "key")) do
         if c.y < 700 then
             signs[#signs + 1] = c.tag
-            near(c.x, 716, 0.01, "in the values' column"); near(c.y, TOP + (#signs - 0.5) * ROW, 0.01, "in its row")
+            near(c.x, 716, 0.01, "in the values' column")
+            near(c.y, TOP + (({ 1, 2, 4 })[#signs] - 0.5) * ROW, 0.01, "in its row")
         else eq(c.tag, "R_D", "a hint's") end
     end
     eq(table.concat(signs, " "), "F6 F7 F8", "the keyboard's")
@@ -418,30 +419,56 @@ test("the keys: the game's signs of the keyboard as values; the row that waits s
     eq(line(shot, 1, 0, 860), "Метр | 0xC0", "and so does the game's for a key without a sign")
     for _, look in ipairs(LOOKS) do
         shot = draw({ look = look, page = "keys", row = "settings_key", inside = true, waiting = "settings_key" })
-        local said, list = line(shot, 3, 0, 860)
+        local said, list = line(shot, 4, 0, 860)
         eq(said, "Настройки | Нажми клавишу (Esc: отмена)", "it waits"); eq(list[2].color, GOLD, "it stands out")
         eq(list[2].x1 <= 846, true, "in the row")
     end
 end)
 
-test("a choice can stand on the page of the keys", function()
-    local group = SettingsView.GROUPS[8]
-    eq(group.id, "keys", "the page")
-    local shot = open({ page = "keys", inside = true, still = true })
-    local build = SettingsView.build
-    SettingsView.build = function(s, lang)
-        local m = build(s, lang)
-        table.insert(m.pages[8].rows, { key = "extra", kind = "choice", label = "Extra", value = "One", help = "Help." })
-        return m
+test("what opens the journal on a gamepad is a choice among the keys", function()
+    local shot = draw({ page = "keys", row = "pad_open", inside = true, menu = true })
+    eq(line(shot, 3, 0, 860), "Журнал, геймпад | ◀ | Авто | ▶", "with its arrows")
+    eq(hints(shot), "ARROW_U ARROW_D Выбрать ARROW_L ARROW_R Изменить BACK Назад", "and its own hint")
+    eq(button(shot, "next:pad_open") ~= nil, true, "for the mouse too")
+end)
+
+test("with a gamepad: its signs, two ways of its cross as one, and a wait for a key that says where", function()
+    local TAGS = { [0x26] = "POV_U", [0x28] = "POV_D", [0x25] = "POV_L", [0x27] = "POV_R", [0x0D] = "R_D",
+        [0x08] = "R_R", [0x1B] = "R_R", [0x77] = "R_R" }
+    local LETTERS = { POV_U = "Up", POV_D = "Down", POV_L = "Left", POV_R = "Right", R_D = "Cross", R_R = "Circle" }
+    local function sign(vk) return TAGS[vk], LETTERS[TAGS[vk]] end
+    local function with(o)
+        o.sign, o.pad, o.key_sign = sign, true, sign_of
+        return draw(o)
     end
-    local place = SettingsView.place
-    SettingsView.place = function() return 8, "extra" end
-    local ok, got = pcall(shot.frame, { menu = true })
-    SettingsView.build, SettingsView.place = build, place
-    eq(ok, true, tostring(got))
-    eq(line(got, 4, 0, 860), "Extra | ◀ | One | ▶", "with its arrows")
-    eq(hints(got), "ARROW_U ARROW_D Выбрать ARROW_L ARROW_R Изменить BACK Назад", "and its own hint")
-    eq(button(got, "next:extra") ~= nil, true, "for the mouse too")
+    eq(hints(with({})), "POV_UD Выбрать R_D Подтвердить R_R Закрыть", "among the pages")
+    eq(hints(with({ from_journal = true })), "POV_UD Выбрать R_D Подтвердить R_R Назад", "from the journal")
+    eq(hints(with({ inside = true })), "POV_UD Выбрать POV_LR Изменить R_R Назад", "a value")
+    eq(hints(with({ page = "sections", row = "section_damage", inside = true })),
+        "POV_UD Выбрать POV_LR Столбец R_D Изменить R_R Назад", "the table")
+    eq(hints(with({ look = "imgui", inside = true, lang = "en" })),
+        "Up/Down Select Left/Right Change Circle Back", "in letters")
+    for _, look in ipairs(LOOKS) do
+        for _, lang in ipairs({ "ru", "en" }) do
+            local shot = with({ look = look, lang = lang, page = "sections", row = "section_damage", inside = true,
+                menu = true })
+            eq(button(shot, "up").x >= 74, true, look .. " " .. lang .. ": the longest line has its room")
+            local left, right = button(shot, "left"), button(shot, "right")
+            near(left.x + left.w, right.x, 0.01, "side by side"); near(left.y, right.y, 0.01, "in line")
+        end
+    end
+    for _, look in ipairs(LOOKS) do
+        local shot = with({ look = look, page = "keys", row = "toggle_key", inside = true, waiting = "toggle_key" })
+        local said, list = line(shot, 1, 0, 860)
+        eq(said, "Метр | Нажми клавишу на клавиатуре", "the row"); eq(list[2].x1 <= 846, true, "in the row")
+        eq(hints(shot), (look == "native" and "R_R" or "Circle") .. " Отмена", "what gives the wait up")
+        -- each half of the cross is the button of its key
+        for id, want in pairs({ up = { "select_step", -1 }, down = { "select_step", 1 }, left = { "step", -1 },
+                                right = { "step", 1 } }) do
+            local a = with({ look = look, inside = true, menu = true, press = "##dd2dm_s" .. id }).actions
+            eq(a[want[1]], want[2], id)
+        end
+    end
 end)
 
 test("the hints: what the keys do where the choice is", function()

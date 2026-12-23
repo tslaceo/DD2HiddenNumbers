@@ -98,10 +98,10 @@ local function write_collect(text)
     S.collect_bytes = bytes + #text
 end
 
--- The debug collector works only with `debug` on and never while the game is paused in a menu, the journal open or
--- not (the pause is read in each frame).
+-- The debug collector works only with `debug` on and never while the game is paused, in a menu or for a window of the
+-- mod's (the pause is read in each frame).
 local function collecting()
-    return settings.values.debug == true and not S.paused
+    return settings.values.debug == true and not S.paused and not S.hold.paused
 end
 
 -- A meet of the debug collector (a kind in sight after the plate's frame, or a hit's living enemy), timed by os.clock

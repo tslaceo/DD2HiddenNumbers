@@ -24,7 +24,7 @@ local WANT = {
     { "enemy", "enemy_info +signs_weak +signs_resist +signs_status +enemy_plate +buildup_bars enemy_plate_size" },
     { "hidden_stats", "hidden_stats +hidden_stats_size" },
     { "journal", "journal +history_size +history_file" },
-    { "keys", "toggle_key journal_key settings_key" },
+    { "keys", "toggle_key journal_key pad_open settings_key" },
 }
 
 -- The table of the meter's sections: each one's switch in the fight window and in the summary (false: «—»).
@@ -39,7 +39,8 @@ local CELLS = {
 }
 
 local KINDS = {
-    choice = "language boss_hp_numbers enemy_hp_numbers damage_numbers_style renderer enemy_info",
+    choice = "language boss_hp_numbers enemy_hp_numbers damage_numbers_style renderer enemy_info "
+        .. "pad_open",
     key = "toggle_key journal_key settings_key",
     number = "summary_autohide scale opacity shadow bar_px bar_size window_x window_y history_size enemy_hp_size "
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
@@ -149,7 +150,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Плашка врагов Включено, Накопление статусов Включено, Размер 100 %",
         "Скрытые числа: Показывать Включено, Размер 100 %",
         "Журнал: Вести журнал Включено, Хранить боёв 10, Сохранять в файл Включено",
-        "Клавиши: Метр F6, Журнал F7, Настройки F8",
+        "Клавиши: Метр F6, Журнал F7, Журнал, геймпад Авто, Настройки F8",
     })
     s:set("summary_autohide", 0)
     s:set("live_heal", false)
@@ -164,7 +165,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Size 100%",
         "Hidden stats: Show On, Size 100%",
         "Journal: Keep a journal On, Fights kept 10, Save to a file On",
-        "Keys: Meter F6, Journal F7, Settings F8",
+        "Keys: Meter F6, Journal F7, Journal, gamepad Auto, Settings F8",
     })
     -- what goes with the values
     eq(row_of(m, "toggle_key").vk, 0x75, "the key itself, for its sign"); eq(row_of(m, "scale").vk, nil, "no key")

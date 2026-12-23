@@ -499,6 +499,56 @@ test("the fake for the ui files' tests", function()
     eq(Gfx.native(), false, "ended"); eq(imgui.get_window_draw_list, _G.imgui.get_window_draw_list, "imgui's again")
 end)
 
+test("Gfx.fade in REFramework's look: the colours of every call have their share, sizes and points stay", function()
+    world({ renderer = "imgui" })
+    Gfx.begin_frame(settings)
+    Gfx.fade(0.5)
+    local win, back = imgui.get_window_draw_list(), imgui.get_background_draw_list()
+    win:add_text({ 1, 2 }, 0xCC112233, "a")
+    win:add_rect_filled({ 1, 2 }, { 3, 4 }, 0xCC112233, 5, 0)
+    back:add_quad({ 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 }, 0xCC112233, 2)
+    back:add_quad_filled({ 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 }, 0xCC112233)
+    win:add_rect_filled_multi_color({ 1, 2 }, { 3, 4 }, 0xCC112233, 0x00112233, 0x00112233, 0xCC112233)
+    Gfx.fade(1)
+    imgui.get_window_draw_list():add_text({ 1, 2 }, 0xCC112233, "whole")
+    local seen = {}
+    for _, c in ipairs(ui.calls) do
+        if c.fn:find("^add_") then seen[#seen + 1] = c end
+    end
+    eq(#seen, 6, "all of them")
+    for i = 1, 4 do eq(seen[i].col, 0x66112233, seen[i].fn .. ": half as strong, the same colour") end
+    eq(seen[6].col, 0xCC112233, "after it: whole")
+    -- one that was never ended does not last
+    Gfx.fade(0.5)
+    Gfx.end_frame()
+    ui.clear_calls()
+    Gfx.begin_frame(settings)
+    imgui.get_window_draw_list():add_text({ 1, 2 }, 0xCC112233, "next")
+    eq(ui.calls_of("add_text")[1].col, 0xCC112233, "the next frame is whole")
+    Gfx.end_frame()
+end)
+
+test("Gfx.seen: in the game's look only when its screen is ready and the game goes on", function()
+    world({ renderer = "imgui" })
+    frame()
+    eq(Gfx.seen(), true, "REFramework's: always")
+    world()
+    Gfx.begin_frame(settings)
+    eq(Gfx.seen(), false, "not ready yet")
+    Gfx.end_frame()
+    ready()
+    frame()
+    eq(Gfx.seen(), true, "ready")
+    for _ = 1, 40 do                     -- frames, but no tick of the game's
+        Gfx.begin_frame(settings)
+        draw_some()
+        Gfx.end_frame()
+    end
+    eq(Gfx.seen(), false, "nothing is shown any more")
+    frame()
+    eq(Gfx.seen(), true, "it goes on")
+end)
+
 test("the lists of the fake have exactly the calls of the canvas's", function()
     world({ engine = false })
     local rec = Native.install()

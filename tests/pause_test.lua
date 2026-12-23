@@ -60,6 +60,20 @@ test("a manager the game made anew is read at once; the old one is never asked a
     eq(calls_on(fresh), 2, "the new one asked each read")
 end)
 
+test("the mod's own pause is not a pause of the game's menus", function()
+    R.new()
+    local G = require("stubs/pauses").install(R)
+    eq(pause.paused(), false, "playing")
+    G.counts[pause.OWNER], G.lag = 1, 0
+    eq(pause.paused(), false, "only the mod's own")
+    G.menu(true)
+    eq(pause.paused(), true, "a menu's beside it")
+    G.counts[pause.OWNER] = 0
+    eq(pause.paused(), true, "the menu's alone")
+    G.menu(false)
+    eq(pause.paused(), false, "its record stays with a count of 0")
+end)
+
 test("nothing to read counts as not paused", function()
     local state = game()
     -- no manager: nothing but the lookup, again on the next frame

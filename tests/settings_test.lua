@@ -10,7 +10,7 @@ local KEYS = {
     "style", "halo", "bar_px", "bar_size", "outline", "shadow",
     "live_damage", "live_taken", "live_heal", "live_other",
     "summary_enemies", "summary_damage", "summary_armor", "summary_heal", "summary_allies", "summary_other",
-    "journal", "journal_key", "history_file", "settings_key",
+    "journal", "journal_key", "history_file", "settings_key", "pad_open",
     "boss_hp_numbers", "enemy_hp_numbers", "enemy_hp_size", "buildup_bars", "player_numbers",
     "damage_numbers", "damage_numbers_style", "damage_numbers_size",
     "enemy_plate", "enemy_plate_size",
@@ -612,7 +612,8 @@ end)
 
 test("who draws and what a fight says of an enemy: the new look by default, one of the list, else that", function()
     local function load(t) return Settings.load(memory_store(t)).values end
-    for key, values in pairs({ renderer = { "native", "imgui" }, enemy_info = { "signs", "full", "off" } }) do
+    for key, values in pairs({ renderer = { "native", "imgui" }, enemy_info = { "signs", "full", "off" },
+            pad_open = { "auto", "touchpad", "l1_r3", "off" } }) do
         eq(Settings.DEFAULTS[key], values[1], key .. " by default"); eq(load(nil)[key], values[1], "without a file")
         eq(Settings.LIMITS[key], nil, "a choice, no range")
         local s = Settings.load(memory_store(nil))
