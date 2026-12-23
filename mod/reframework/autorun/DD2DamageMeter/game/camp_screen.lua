@@ -22,7 +22,8 @@
 --     nil when the tent is chosen here and not the meat (CampMode 1), while the screen comes and goes and its question
 --     is asked over it (FlowNow other than 2, choosing, and 3, on the cancel button), without a meat (Id 0), and when
 --     the window or the meal cannot be read. On the cancel button the meat chosen last stays, as the game's card of it
---     does; the list is not read then (its row number may be below 0).
+--     does; the list is not asked for its meat then, nor while the number of its row is below 0, as it may be a moment
+--     before that step.
 --
 -- The party and the augments are asked once when the screen opens, and again every RETRY seconds while one of them
 -- cannot be read; a meat's meal and its texts once for each time the screen is opened (the language can change between
@@ -51,18 +52,20 @@ local function due(last, t)
     return last == nil or t < last or t - last >= RETRY
 end
 
--- Whether one of the living pawns is an Orienteer; nil when that cannot be told. The game's own question
--- (PawnManager.isSubskillEquippedInParty) makes a list, so the pawns are asked one by one.
+-- Whether one of the living pawns (health above 0) is an Orienteer; nil when that cannot be told. The game's own
+-- question (PawnManager.isSubskillEquippedInParty) makes a list, so the pawns are asked one by one.
 local function orienteer()
     local pawns = Safe.call(Safe.singleton("app.PawnManager"), "get_PawnCharacterList")
     if math.type(Safe.call(pawns, "get_Count")) ~= "integer" then return nil end
     local all = true
     for _, pawn in ipairs(Safe.list(pawns, MAX_PAWNS)) do
-        if pawn and Safe.call(pawn, "get_IsDead") ~= true then
+        local hp = pawn and Safe.call(Safe.call(pawn, "get_Hit"), "get_Hp") or nil
+        if type(hp) ~= "number" then hp = nil end
+        if pawn and (hp == nil or hp > 0) then
             local context = Safe.call(Safe.call(pawn, "get_Human"), "get_PawnDataContext")
             local skill = Safe.enum(Safe.field(context, "_SubSkill"))
-            if skill == ORIENTEER then return true end
-            all = all and skill ~= nil
+            if skill == ORIENTEER and hp ~= nil then return true end
+            all = all and skill ~= nil and skill ~= ORIENTEER
         end
     end
     if all then return false end
@@ -151,8 +154,11 @@ function CampScreen.hover(s, t, worn)
     if flow ~= CHOOSING and flow ~= CANCEL or Safe.enum(Safe.field(s.comp, "CampMode")) ~= MEAT then return nil end
     local c = opened(s, t, worn)
     if flow == CHOOSING then
-        local info = Safe.call(Safe.field(s.comp, "ListCtrl"), "get_SelectedInfo")
-        c.id = Safe.enum(Safe.field(info, "Id"))
+        local list = Safe.field(s.comp, "ListCtrl")
+        local row = Safe.enum(Safe.call(list, "get_SelectedIndex"))
+        if row == nil or row >= 0 then
+            c.id = row and Safe.enum(Safe.field(Safe.call(list, "get_SelectedInfo"), "Id"))
+        end
     end
     local meal = c.id and meal_of(s.comp, c, c.id)
     local anchor = meal and window_at(s, t)

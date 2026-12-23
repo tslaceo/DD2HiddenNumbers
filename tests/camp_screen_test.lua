@@ -13,8 +13,9 @@ local IN, CHOOSING, CANCEL, QUESTION, OUT, CLOSED = 1, 2, 3, 4, 5, 6
 local ORIENTEER = 8
 local WORDS = { [0] = "Сила", "Защита", "Выносливость", "Восстановление" }
 
-local w -- the current fake world, read live: flow, mode, id, pawns = { { skill, dead } }, on (the player's augments),
-        -- window = { x, y, visible }, words (kind -> word), asked (how often the party was asked)
+local w -- the current fake world, read live: flow, mode, id, row (the list's), pawns = { { skill, health (500; false:
+        -- unread) } }, on (the player's augments), window = { x, y, visible }, words (kind -> word), asked (how often
+        -- the party was asked), selected (how often the list was asked for its meat)
 local s -- the screen as game/hidden_screens.lua keeps it
 
 local function element(name, o)
@@ -59,15 +60,18 @@ end
 
 local function world(o)
     R.new({ containers = true })
-    w = { flow = CHOOSING, mode = 0, id = 29, pawns = { { 0 }, { 3 } }, on = {}, asked = 0, read = {}, guids = {},
-        window = { x = 1000.2, y = 570, visible = true }, words = WORDS, longer = { v1 = 1.2 } }
+    w = { flow = CHOOSING, mode = 0, id = 29, row = 0, pawns = { { 0 }, { 3 } }, on = {}, asked = 0, read = {},
+        guids = {}, window = { x = 1000.2, y = 570, visible = true }, words = WORDS, longer = { v1 = 1.2 } }
     for k, v in pairs(o or {}) do w[k] = v end
     meals()
     local info = live(R.object("app.CampMeatInfo", {}), { Id = function() return w.id end })
-    local ctrl = R.object("app.ui041901.ListCtrl", {}, { get_SelectedInfo = function()
-        w.selected = (w.selected or 0) + 1
-        return info
-    end })
+    local ctrl = R.object("app.ui041901.ListCtrl", {}, {
+        get_SelectedIndex = function() return w.row end,
+        get_SelectedInfo = function()
+            w.selected = (w.selected or 0) + 1
+            return info
+        end,
+    })
     local comp = live(R.object("app.ui041901", {}, {
         getBuffMessage = function(_, kind, pluses)
             local guid = R.object("System.Guid", {})
@@ -85,8 +89,12 @@ local function world(o)
         for i, p in ipairs(w.pawns) do
             local context = R.object("app.PawnDataContext", { _SubSkill = p[1] })
             local human = R.object("app.Human", {}, { get_PawnDataContext = function() return context end })
+            local hit = R.object("app.HitController", {}, { get_Hp = function()
+                if p[2] == nil then return 500 end
+                return p[2] or nil
+            end })
             list[i] = R.object("app.Character", {}, { get_Human = function() return human end,
-                get_IsDead = function() return p[2] or false end })
+                get_Hit = function() return hit end })
         end
         return R.object("System.Collections.Generic.List`1<app.Character>", {}, {
             get_Count = function() return #list end, get_Item = function(_, i) return list[i + 1] end })
@@ -157,6 +165,15 @@ test("choosing and on the cancel button; not while the screen comes, asks or goe
         w.flow = flow
         eq(hover(0.3), nil, "step " .. flow)
     end
+    -- on the way to the button the list may be on no row before the step says so: it is not asked for its meat
+    w.flow, w.id, w.row = CHOOSING, 29, 7
+    eq(hover(0.31).id, 29, "a meat")
+    w.id, w.row = 27, -1
+    selected = w.selected
+    eq(hover(0.32).id, 29, "row -1: the last meat stays"); eq(w.selected, selected, "the list is not asked")
+    w.row = false
+    eq(hover(0.33), nil, "the row unread"); eq(w.selected, selected, "nor then")
+    w.row = 0
     -- «no» to the question
     w.flow = CHOOSING
     eq(hover(0.4).id, 27, "choosing again")
@@ -165,6 +182,8 @@ test("choosing and on the cancel button; not while the screen comes, asks or goe
     world()
     w.flow = CANCEL
     eq(hover(0), nil, "the cancel button before any meat")
+    world({ row = -1 })
+    eq(hover(0), nil, "row -1 before any meat"); eq(w.selected, nil, "the list is not asked")
     for _, id in ipairs({ 0, 31, -1 }) do
         world({ id = id })
         eq(hover(0), nil, "no meat: " .. id)
@@ -181,8 +200,14 @@ test("an Orienteer in the party: the stronger set, the game's words still the us
     eq(numbers(h.meal.set), "10/10/10/10", "a number the game has no row for")
     eq(numbers(h.meal.usual), "5/5/5/0", "its rows")
     eq(h.meal.words.max_health, "Восстановление", "its word without pluses")
-    world({ pawns = { { ORIENTEER, true }, { 0 } } })
+    world({ pawns = { { ORIENTEER, 0 }, { 0 } } })
     eq(numbers(hover().meal.set), "15/15/15/15", "a dead one does not cook")
+    world({ pawns = { { nil, 0 }, { 0 } } })
+    eq(numbers(hover().meal.set), "15/15/15/15", "nor does it matter what a dead one is")
+    world({ pawns = { { ORIENTEER, false }, { 0 } } })
+    eq(hover().meal.set, nil, "whether it lives is not known: no numbers")
+    world({ pawns = { { ORIENTEER, 0.5 }, { 0, 0 } } })
+    eq(numbers(hover().meal.set), "20/20/20/20", "a living one, though another is dead")
     world({ pawns = {} })
     eq(numbers(hover().meal.set), "15/15/15/15", "nobody with him")
     eq(#R.calls_of("isSubskillEquippedInParty"), 0, "the game's own question is not used")

@@ -10,8 +10,8 @@
 --       space (1920 x 1080); dw, dh: the display's size in px. A size goes by the display's height, a place across is
 --       stretched with the display, so everything is measured from the window's left end.
 --     A row's words that would come nearer than APART to the text at its left give way to the number alone, and so they
---     do when the game's text there is not known. The old look has not the game's letters: it takes that text for
---     GAME_WIDER times as wide as its own of the same size.
+--     do when the game's text there is not known; where the number alone would come as near, the row is left out. The
+--     old look has not the game's letters: it takes that text for GAME_WIDER times as wide as its own of the same size.
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
@@ -47,13 +47,15 @@ function CampRows.draw(bg, rows, anchor, dw, dh)
         SceneText.draw(bg, math.floor(at_x + 0.5), math.floor(middle - h / 2 + 0.5), s, EnemyPlate.COLORS.name, px)
     end
     for _, r in ipairs(rows) do
-        local middle, value = y + MIDDLES[r.at] * u, r.value
-        if r.bare then
-            local taken = r.name and width(r.name) or r.game and width(r.game) * game
-            if taken == nil or left + taken + APART * u > right - width(value) then value = r.bare end
+        local middle = y + MIDDLES[r.at] * u
+        local taken = r.name and width(r.name) or r.game and width(r.game) * game
+        local function fits(s) return taken ~= nil and left + taken + APART * u <= right - width(s) end
+        local value = r.value
+        if r.bare and not fits(value) then value = r.bare end
+        if taken == nil or fits(value) then
+            if r.name then text(left, middle, r.name) end
+            text(right - width(value), middle, value)
         end
-        if r.name then text(left, middle, r.name) end
-        text(right - width(value), middle, value)
     end
 end
 

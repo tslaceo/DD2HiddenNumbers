@@ -21,9 +21,11 @@ local MIDDLES = { 70, 118, 166, 214, 262 }
 local WORDS = {
     ru = { attack = "Сила", defence = "Защита", stamina = "Выносливость", max_health = "Восстановление" },
     en = { attack = "Strength", defence = "Defense", stamina = "Stamina", max_health = "Recovery" },
-    -- longer than any of these, as another language's may be
-    long = { attack = "Angriffskraft", defence = "Verteidigung", stamina = "Ausdauerverbrauch",
-        max_health = "Wiederherstellung der Gesundheit" },
+    -- longer than any of these, as another language's may be: too long for our word beside the number, and for both
+    long = { attack = "Angriffskraft", defence = "Verteidigung", stamina = "Ausdauer",
+        max_health = "Wiederherstellungsrate" },
+    longest = { attack = "Angriffskraft der ganzen Gruppe", defence = "Verteidigung", stamina = "Ausdauer",
+        max_health = "Wiederherstellung der Gesundheit aller Begleiter" },
 }
 local KEYS = { "attack", "defence", "stamina", "max_health" }
 
@@ -190,19 +192,43 @@ test("it goes with the window wherever that is", function()
     end
 end)
 
-test("beside a long word of another language the number stands alone, and so it does when the word is not known",
+-- What is drawn in each of the window's rows, "+15% | - | use -15%...", nothing of it nearer than 12 units to the
+-- game's text at its left (in the old look that is taken for 1.15 times as wide as the mod's own).
+local function by_rows(look, d, rows, what)
+    local p = drawn(look, d, rows, WINDOW)
+    local out, texts = { "-", "-", "-", "-", "-" }, {}
+    for _, r in ipairs(rows) do texts[r.at] = r.game end
+    for _, c in ipairs(p) do
+        for at, middle in ipairs(MIDDLES) do
+            if math.abs(c.middle - middle) < 1 then
+                out[at] = (out[at] ~= "-" and out[at] .. " " or "") .. c.text
+                local s = texts[at]
+                local wide = s and (look == "native" and Bounds.width(s, 24 / FONT_K)
+                    or utf8.len(s) * ui.char_w * 24 / 14 * 1.15) or 0
+                eq(s == nil or c.x0 - 26 - wide >= 12 - 1 / p.u, true, what .. c.text .. " is clear of «"
+                    .. tostring(s) .. "»: " .. c.x0 - 26 - wide)
+            end
+        end
+    end
+    return table.concat(out, " | ")
+end
+
+test("beside a long word of another language the number stands alone, beside one longer still there is none",
     function()
     I18n.set("en")
     for _, look in ipairs({ "native", "imgui" }) do
         for _, d in ipairs(DISPLAYS) do
             local what = look .. " " .. d[1] .. "x" .. d[2] .. ": "
-            local p = drawn(look, d, Model.rows(usually(AGED, "long")), WINDOW)
-            eq(p[1].text, "+15%", what .. "attack"); eq(p[4].text, "-15%", what .. "no room for «loss»")
-            near(p[4].x1, 492, 0.51 / p.u, what .. "at the right")
+            eq(by_rows(look, d, Model.rows(usually(AGED, "long")), what),
+                "+15% | +15% | use -15% | -15% | Duration 24 min", what .. "no room for «loss»")
+            eq(by_rows(look, d, Model.rows(usually(AGED, "longest")), what),
+                "- | +15% | use -15% | - | Duration 24 min", what .. "no room for a number")
+            eq(by_rows(look, d, Model.rows(meal(HARE[1], set_of(10, 10, 10, 10), HARE[2], "longest")), what),
+                "- | +10% | use -10% | - | Duration 24 min", what .. "nor is our own word there without its number")
             local m = usually(AGED)
             m.words = {}
-            p = drawn(look, d, Model.rows(m), WINDOW)
-            eq(p[3].text .. " " .. p[4].text, "-15% -15%", what .. "unknown")
+            eq(by_rows(look, d, Model.rows(m), what), "+15% | +15% | -15% | -15% | Duration 24 min",
+                what .. "the words not known: the numbers alone")
         end
     end
     -- the least room: 12 units
@@ -212,6 +238,11 @@ test("beside a long word of another language the number stands alone, and so it 
     for more, want in pairs({ [0] = "loss -15%", [1] = "-15%" }) do
         local rows = { { at = 4, value = "loss -15%", bare = "-15%", game = string.rep("i", dots + more) } }
         eq(drawn("native", { 1920, 1080 }, rows, WINDOW)[1].text, want, "a letter more: " .. more)
+    end
+    dots = math.floor((492 - 26 - Bounds.width("+15%", 24 / FONT_K) - 12) / Bounds.width("i", 24 / FONT_K))
+    for more, want in pairs({ [0] = 1, [1] = 0 }) do
+        local rows = { { at = 1, value = "+15%", game = string.rep("i", dots + more) } }
+        eq(#drawn("native", { 1920, 1080 }, rows, WINDOW), want, "a number without a shorter form, more: " .. more)
     end
     I18n.set("ru")
 end)

@@ -976,7 +976,7 @@ local function campfire(o)
     local info = R.object("app.CampMeatInfo", {})
     setmetatable(info.fields, { __index = function(_, k) if k == "Id" then return o.id end end })
     local comp = R.object("app.ui041901", { ListCtrl = R.object("app.ListCtrl", {}, {
-        get_SelectedInfo = function() return info end }) })
+        get_SelectedIndex = function() return 0 end, get_SelectedInfo = function() return info end }) })
     setmetatable(comp.fields, { __index = function(_, k)
         if k == "FlowNow" then return o.flow or 2 elseif k == "CampMode" then return o.mode or 0 end
     end })
@@ -2436,6 +2436,25 @@ test("a raising read of the hovered thing does not drop the kept screen", functi
     s.comp.poison = false
     eq(HS.current(0.2).id, 3502, "back")
     eq(scans(), 1, "kept: no look")
+end)
+
+test("the campfire's window of effects, found late, is kept in a table made with it", function()
+    local HS = fresh()
+    local K = Keepers.new(R)
+    for _ = 1, 3 do K.collect() end                      -- what the modules hold is old
+    local s = campfire({ id = 29 })
+    local get_child, bad, h = s.view.methods.get_Child, {}, nil
+    local function step(t)
+        h = HS.current(t)
+        for _, where in ipairs(K.collect()) do bad[#bad + 1] = where end
+    end
+    s.view.methods.get_Child = function() return nil end
+    for i = 1, 8 do step(i * 0.3) end
+    eq(h, nil, "the screen kept for a while, its window not there yet")
+    s.view.methods.get_Child = get_child
+    for i = 9, 20 do step(i * 0.3) end
+    eq(h ~= nil and h.id, 29, "found")
+    eq(table.concat(bad, " "), "", "nothing put into a table that was there before it")
 end)
 
 T.finish()
