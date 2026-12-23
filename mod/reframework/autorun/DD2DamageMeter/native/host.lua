@@ -101,12 +101,18 @@ local NEEDS = {
     ["via.gui.Text"] = { "set_Position", "set_Color", "set_Priority", "set_Visible", "set_Message", "set_FontSize",
         "set_RegionSize", "get_DisplaySize", "get_Name", "set_DisableMessageTag" },
 }
+-- What a donor's look of a type it could do without needs: with one missing, that donor is lost.
+local LOANS = {
+    ["via.gui.Material"] = { "set_Position", "set_Size", "set_Color", "set_Priority", "set_Visible", "set_Rotation",
+        "set_ControlPoint", "copyProperties", "get_Name", "get_Parent" },
+}
 -- What only makes it look better: a missing one is not written.
 local WISHES = {
     ["via.gui.View"] = { "set_GUIBuffer" },
     ["via.gui.Rect"] = { "set_MaskType" },
     ["via.gui.Texture"] = { "set_MaskType" },
     ["via.gui.Scale9Grid"] = { "set_MaskType" },
+    ["via.gui.Material"] = { "set_MaskType" },
     ["via.gui.Text"] = { "set_FontSlot", "set_RasterSize", "set_ShadowEnable", "set_ShadowBlurSize",
         "set_ShadowStrength", "set_ShadowRotation", "set_ShadowDistance", "set_ShadowColor" },
 }
@@ -161,6 +167,7 @@ local function prerequisites(self)
         if find_type(name) == nil then return name .. " is missing" end
     end
     if find_type(SCENE_MANAGER) == nil then return SCENE_MANAGER .. " is missing" end
+    look_up(LOANS, methods)
     look_up(WISHES, methods)
     self.m = methods
     -- one of each kind of value, filled anew for each write (a setter copies it)
@@ -206,7 +213,7 @@ local SET = {
     Priority = function(_, el, n) write(el, "set_Priority", n) end,
     Visible = function(_, el, on) write(el, "set_Visible", on) end,
     Rotation = function(_, el, degrees) write(el, "set_Rotation", Vector3f.new(0, 0, degrees)) end,
-    ControlPoint = function(_, el, n) write(el, "set_ControlPoint", n) end,   -- 0: left top, 5: the middle
+    ControlPoint = function(_, el, n) write(el, "set_ControlPoint", n) end,   -- 0: left top, 4: left, 5: the middle
     MaskType = function(_, el, n) write(el, "set_MaskType", n) end,           -- 2: the mask, 0: cut by it, 1: not
     Fade = function(self, el, alpha)                                          -- a panel's, with all that is on it
         local v = self.float4_v
@@ -632,6 +639,10 @@ end
 local function try_donor(self, name, donor)
     local gui_m = self.m["via.gui.GUI"]
     if donor.gui == nil then
+        local type_name = "via.gui." .. Skin.DONORS[name].kind
+        for _, method in ipairs(LOANS[type_name] or {}) do
+            if self.m[type_name][method] == nil then error(type_name .. "." .. method .. " is missing", 0) end
+        end
         local made, why = make_object(self, Skin.DONORS[name].path, donor)
         if made then return false, "its screen is not ready" end
         donor.at = self.age + RETRY_EVERY

@@ -52,6 +52,10 @@
 --     rule(x0, x1, y, h, alpha)                 the ornamental line, y: its middle
 --     vine(x0, x1, y, h, alpha)                 a vine that thins out to the right, y: its middle
 --     line(x0, x1, y, alpha)                    a thin bronze line, y: its top
+--     seam(art, x0, y0, x1, y1, alpha)          a line between the rows of a block of the game's, its own (art:
+--                                               "items_line" or "guild_line", Skin.DONORS), its middle from the first
+--                                               point to the second, to the right or down; without the game's look a
+--                                               plain strip of its colour
 --     select(x0, y0, x1, y1, alpha)             the menus' light on what is selected
 --     strip(x0, y0, x1, y1, alpha)              the same in dim grey, under the chosen row of a list
 --     crest(job, x, y, size, alpha)             a vocation's shield; the "?" for no or an unknown one
@@ -340,6 +344,28 @@ function List:line(x0, x1, y, alpha)
     local h = max(1, round(at_1080(self, Skin.LINE.h)))
     y = round(y)
     rect(self, x0, y, x1, y + h, faded(Skin.LINE.color, alpha))
+end
+
+local SEAMS = { items_line = true, guild_line = true }
+
+function List:seam(art, x0, y0, x1, y1, alpha)
+    if not SEAMS[art] then error("no line of the game's: " .. tostring(art), 2) end
+    local S, down = Skin.SEAM, x0 == x1
+    if down and y1 <= y0 or not down and x1 <= x0 then return end
+    if self.canvas.lent[art] == false then
+        local t = max(2, round(at_1080(self, S.strip)))
+        local color = faded(S.color, alpha)
+        if down then
+            local x = round(x0 - t / 2)
+            return rect(self, x, y0, x + t, y1, color)
+        end
+        local y = round(y0 - t / 2)
+        return rect(self, x0, y, x1, y + t, color)
+    end
+    local color, length = faded(WHITE, alpha), down and y1 - y0 or x1 - x0
+    round(x0 + y0 + length)               -- raises when one of them is no finite number
+    if color >> 24 == 0 then return end
+    add_box(self, art, x0, y0, length + at_1080(self, S.tail), at_1080(self, S.h), color).turn = down and 90 or 0
 end
 
 local function light(list, x0, y0, x1, y1, color, alpha)
@@ -689,6 +715,28 @@ function CORNER.write(host, p, c)
     paint(host, p.copy, c.color)
 end
 
+local function write_turned(host, el, c)
+    if el.turn ~= c.turn then
+        el.turn = c.turn
+        host:set(el, "Rotation", c.turn)
+    end
+    write_box(host, el, c)
+end
+
+local function seam_kind(art)
+    return {
+        parts = 1, kind = "Copy", art = art,
+        make = function(host)
+            local el = host:add("Copy", art)
+            if el == nil then return nil end
+            host:set(el, "ControlPoint", 4)
+            host:set(el, "MaskType", 1)
+            return el
+        end,
+        write = write_turned,
+    }
+end
+
 local KINDS = {
     rect = { parts = 1, make = function(host) return host:add("Rect") end, write = write_box },
     across = gradient_kind("Across"),
@@ -700,13 +748,7 @@ local KINDS = {
             host:set(el, "ControlPoint", 5)
             return el
         end,
-        write = function(host, el, c)
-            if el.turn ~= c.turn then
-                el.turn = c.turn
-                host:set(el, "Rotation", c.turn)
-            end
-            write_box(host, el, c)
-        end,
+        write = write_turned,
     },
     job = picture_kind("job"), line = picture_kind("line"), status = picture_kind("status"),
     badge = picture_kind("badge"),
@@ -718,6 +760,7 @@ local KINDS = {
     },
     gauge = GAUGE, corner = CORNER,
 }
+for art in pairs(SEAMS) do KINDS[art] = seam_kind(art) end
 for style, kind in pairs(TEXT_KIND) do KINDS[kind] = text_kind(style) end
 for style, kind in pairs(CELLS_KIND) do KINDS[kind] = text_kind(style, true) end
 
@@ -728,7 +771,7 @@ local function plain_button(tag) return "<ICON " .. tag .. ">" end
 function Canvas.new(o)
     local self = setmetatable({ px = o.px, width = o.width, stretch = o.stretch, epoch = o.epoch,
         button = o.button or plain_button, h = DISPLAY_H, faint = 1, faint_from = { back = 0, window = 0 },
-        pools = {}, line_up = {}, numbers = {}, n_numbers = 0 }, Canvas)
+        pools = {}, line_up = {}, numbers = {}, n_numbers = 0, lent = {} }, Canvas)
     self.taking = { back = { n = 0 }, window = { n = 0 } }
     self.shown = { back = { n = 0 }, window = { n = 0 } }
     for _, layer in ipairs(LAYERS) do
@@ -970,6 +1013,7 @@ function Canvas:apply(host)
     if self.whole or not self.framed then return self.whole end
     self.left, self.whole = MAKE_A_TICK, true
     self.no_signs = not host:has("Texture", "status")
+    for art in pairs(SEAMS) do self.lent[art] = host:has("Copy", art) end
     for _, layer in ipairs(LAYERS) do count(self, layer) end
     for _, layer in ipairs(LAYERS) do show_layer(self, host, layer) end
     return self.whole

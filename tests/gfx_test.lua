@@ -285,7 +285,7 @@ test("switched to imgui while the screen could not be asked whether it is there:
     settings.values.renderer = "imgui"
     E.unsure = true
     frame()
-    eq(#E.live(), 4, "nothing is looked for in the tick that closes")
+    eq(#E.live(), 6, "nothing is looked for in the tick that closes")
     E.unsure = nil
     frame()
     eq(#E.live(), 0, "nothing of the mod's is left in the game"); eq(Gfx.state(), "off", "off")

@@ -259,6 +259,36 @@ test("a number grouped as I18n.num writes it («2 000») is never broken at its 
     eq(table.concat(strings(), "|"), "предел|150", "three digits after a word, not a digit: free to break")
 end)
 
+test("every augment and ring, both languages, small to large: nothing leaves the panel, no name meets its number",
+    function()
+    local Model, Fixture = require("DD2DamageMeter/hidden_stats_model"), require("hidden_fixture")
+    for _, case in ipairs({ { 0.6, 0.5 }, { 1, 1 }, { 1, 3 }, { 2, 1 }, { 2, 3 } }) do
+        local s = fresh({ scale = case[1], hidden_stats_size = case[2] })
+        local px = 14 * case[1] * case[2]
+        for _, lang in ipairs({ "ru", "en" }) do
+            i18n.set(lang)
+            for _, item in ipairs(Fixture.LIST) do
+                local p = Model.panel(Fixture.entry(item), item.raw(lang), Fixture.PAWN)
+                if p then
+                    local what = table.concat({ item.name, lang, case[1], case[2] }, " ")
+                    draw(p, item.kind == "augment" and GUILD or ITEMS, s)
+                    local back, last = ui.calls_of("add_rect_filled")[1], nil
+                    for _, c in ipairs(texts()) do
+                        local right = c.x + width(c.text, px)
+                        if c.x < back.x0 or right > back.x1 or c.y < back.y0 or c.y > back.y1 then
+                            error(what .. ": " .. c.text .. " leaves the panel", 0)
+                        end
+                        if last and last.y == c.y and c.x - last.right < px - 1 then
+                            error(what .. ": " .. last.text .. " meets " .. c.text, 0)
+                        end
+                        last = { y = c.y, right = right, text = c.text }
+                    end
+                end
+            end
+        end
+    end
+end)
+
 test("a word wider than the panel is broken between characters, never inside a multi-byte one", function()
     local s = fresh()
     local inner = ITEMS.width - 2 * EnemyPlate.PAD_X
@@ -494,29 +524,24 @@ local function natively(over, fn)
     if not ok then error(err, 0) end
 end
 
-test("native: the soft backing between two bronze lines, the menus' texts, each once, in their white and beige",
-    function()
-    natively(nil, function(rec, s)
-        draw(panel(HEALTH, BANE, USEFUL), ITEMS, s)
-        local back, top, bottom = rec.calls[1], rec.calls[2], rec.calls[3]
-        eq(back.fn, "back", "the backing first"); eq(top.fn, "line", "a line"); eq(bottom.fn, "line", "and one")
-        eq(back.x0, 1212, "at the anchor's left end"); eq(back.x1 - back.x0, 470, "as wide as the description")
-        eq(back.y0, 423 + 6, "under the anchor")
-        eq(top.y, back.y0, "the first line at its top"); near(bottom.y, back.y1, 2, "the other at its bottom")
-        eq(#rec.calls_of("add_rect") + #rec.calls_of("add_rect_filled"), 0, "no border, no flat panel")
-        local list = rec.calls_of("text")
-        eq(#list, #rec.calls - 3, "texts for the rest")
-        for _, c in ipairs(list) do
-            eq(c.style, "menu", "the menus' style"); eq(c.px, 14, "the size asked, as in imgui")
-            eq(c.layer, "back", "on the background list")
-            local right = c.x + utf8.len(c.text) * 7
-            eq(c.x >= back.x0 + 13 and right <= back.x1 - 13 + 0.5, true, "inside: " .. c.text)
-            eq(c.y >= back.y0 and c.y + 14 <= back.y1, true, "inside")
-        end
-        eq(rec.find_text("Макс. здоровье").color, 0xFFF3FBFF, "a name: bright")
-        eq(rec.find_text("вся игра").color, 0x99B6D6EC, "the word: faint beige")
-        eq(#ui.calls_of("add_text"), 0, "nothing from imgui")
-    end)
+test("native: the rows go into the game's own block; none of the old look, no size of the meter's", function()
+    local plain
+    for _, over in ipairs({ {}, { scale = 2, hidden_stats_size = 3 }, { scale = 0.6, hidden_stats_size = 0.5 } }) do
+        natively(over, function(rec, s)
+            draw(panel(HEALTH, "Барбатос", USEFUL), ITEMS, s)
+            eq(#rec.calls_of("seam") > 0, true, "its lines")
+            for _, c in ipairs(rec.calls) do
+                eq(c.layer, "back", "under every window")
+                eq(c.fn == "seam" or c.fn == "text", true, "lines and texts alone: " .. c.fn)
+            end
+            eq(table.concat(rec.texts(), "|"), "Макс. здоровье|+100|Барбатос|Полезно|вся игра", "the rows")
+            eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
+            local at = {}
+            for _, c in ipairs(rec.calls) do at[#at + 1] = T.str({ c.x or c.x0, c.y or c.y0, c.px }) end
+            plain = plain or table.concat(at)
+            eq(table.concat(at), plain, "the same at every size")
+        end)
+    end
 end)
 
 test("native: nothing for nothing; odd anchors and huge sizes raise nothing", function()
@@ -526,7 +551,7 @@ test("native: nothing for nothing; odd anchors and huge sizes raise nothing", fu
         eq(#rec.calls, 0, "nothing")
         draw(panel(HEALTH, BANE), { x = -1e9, y = 1e9, width = 5 }, s)
         draw(panel(HEALTH, BANE), { x = 1e9, y = -1e9, width = 1e9 }, s)
-        eq(#rec.calls_of("back"), 2, "both drawn")
+        eq(#rec.calls_of("seam"), 8, "both drawn")
     end)
 end)
 

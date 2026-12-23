@@ -135,6 +135,13 @@ local CALLS = {
     line = function(r, _, x0, x1, y, alpha)
         r.x0, r.x1, r.y, r.alpha = num(x0, "x0"), num(x1, "x1"), num(y, "y"), maybe(alpha, "alpha")
     end,
+    seam = function(r, _, art, x0, y0, x1, y1, alpha)
+        box(r, x0, y0, x1, y1)
+        r.art, r.alpha = str(art, "art"), maybe(alpha, "alpha")
+        local donor = require("DD2DamageMeter/native/skin").DONORS[art]
+        if donor == nil or donor.kind ~= "Material" then error("no line of the game's: " .. art, 3) end
+        if (x0 == x1) == (y0 == y1) or x1 < x0 or y1 < y0 then error("a line goes right or down", 3) end
+    end,
     select = function(r, _, x0, y0, x1, y1, alpha)
         box(r, x0, y0, x1, y1)
         r.alpha = maybe(alpha, "alpha")

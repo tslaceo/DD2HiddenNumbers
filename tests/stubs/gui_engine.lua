@@ -60,6 +60,8 @@ local CLASSES = {
         UVPatternNo = WHOLE } },
     ["via.gui.Scale9Grid"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
         Size = SIZE, ControlPoint = WHOLE, Color = COLOR } },
+    ["via.gui.Material"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
+        Size = SIZE, ControlPoint = WHOLE, Color = COLOR } },
     ["via.gui.Text"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
         RegionSize = SIZE, ControlPoint = WHOLE, Message = STRING, FontSlot = WHOLE, FontSize = SIZE, Color = COLOR,
         RasterSize = SIZE,
@@ -68,7 +70,7 @@ local CLASSES = {
         ShadowDistance = SINGLE, ShadowColor = COLOR } },
 }
 local CREATED = { ["via.gui.Panel"] = true, ["via.gui.Rect"] = true, ["via.gui.Texture"] = true,
-    ["via.gui.Scale9Grid"] = true, ["via.gui.Text"] = true }
+    ["via.gui.Scale9Grid"] = true, ["via.gui.Material"] = true, ["via.gui.Text"] = true }
 
 local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
@@ -129,6 +131,8 @@ function M.install(R)
             { "Texture", "tex_", parent = "PNL_Bg00" } },
         ["Gui/ui02/ui0205/ui020501.gui"] = { { "Scale9Grid", "s9g_Glow" }, { "Scale9Grid", "s9g_Base" } },
         ["Gui/ui02/ui0226/ui022601.gui"] = { { "Scale9Grid", "s9g_Line" } },
+        ["Gui/ui06/ui0603/ui060301.gui"] = { { "Material", "mat_Line0" }, { "Material", "mat_Line00" } },
+        ["Gui/ui04/ui0401/ui040101.gui"] = { { "Material", "mat_Line02" }, { "Material", "mat_Line000" } },
     }
     E.scene = R.object("via.Scene")
 

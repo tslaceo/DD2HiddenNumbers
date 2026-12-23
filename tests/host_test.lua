@@ -10,6 +10,8 @@ local Skin = require("DD2DamageMeter/native/skin")
 
 local NAME = Skin.OBJECT_NAME
 local LEATHER, BASE, GLOW = Skin.DONORS.leather.path, Skin.DONORS.base.path, Skin.DONORS.glow.path
+local ITEMS, GUILD = Skin.DONORS.items_line.path, Skin.DONORS.guild_line.path
+local SCREENS = 6                  -- the mod's screen and the five that lend a look
 local TICK = 0.016
 
 local E, host, now
@@ -452,8 +454,9 @@ test("the donors lend their looks: from the right element, copied into the mod's
     for _, go in ipairs(E.live(NAME)) do
         if go ~= screen() then eq(go.drawn, false, "a donor's screen stays hidden") end
     end
-    eq(#E.live(NAME), 4, "the screen and three donors")
-    for art, want in pairs({ leather = { LEATHER, 2 }, base = { BASE, 2 }, glow = { GLOW, 1 } }) do
+    eq(#E.live(NAME), SCREENS, "the screen and the donors")
+    for art, want in pairs({ leather = { LEATHER, 2 }, base = { BASE, 2 }, glow = { GLOW, 1 },
+                             items_line = { ITEMS, 2 }, guild_line = { GUILD, 2 } }) do
         eq(host:has("Copy", art), true, art)
         local el = E.late(host.add, host, "Copy", art)
         local donor
@@ -482,6 +485,17 @@ test("a missing donor or picture sheet loses only what is drawn with it", functi
     eq(host:has("Texture", "job"), false, "no crests")
     eq(E.late(host.add, host, "Texture", "job"), nil, "none made")
     eq(host:has("Copy", "glow"), true, "the glow is there"); eq(host:has("Texture", "soft"), true, "and the backing")
+end)
+
+test("without the type of the game's lines, or a method of it, only they are lost", function()
+    world()
+    R.undeclare("via.gui.Material")
+    ready()
+    table.sort(host.lost)
+    eq(table.concat(host.lost, ","), "guild_line,items_line", "lost at once")
+    eq(host.reasons.items_line, "via.gui.Material.set_Position is missing", "why")
+    eq(host:has("Copy", "items_line"), false, "none"); eq(host:has("Copy", "leather"), true, "the leather is there")
+    eq(#E.live(NAME), SCREENS - 2, "their screens are not opened for nothing")
 end)
 
 test("a donor that is slow does not hold it up, and its look joins later; one never ready is lost", function()
@@ -549,7 +563,7 @@ test("a start right after a failure still destroys what the failed one made", fu
     host:fail("x")
     host:start()
     ready()
-    eq(#E.live(NAME), 4, "one screen and its donors")
+    eq(#E.live(NAME), SCREENS, "one screen and its donors")
 end)
 
 test("another world took the screen: nothing of it is touched, and it opens again after a second", function()
@@ -564,7 +578,7 @@ test("another world took the screen: nothing of it is touched, and it opens agai
     tick(50)
     eq(#E.live(NAME), 0, "not at once")
     tick(20)
-    eq(#E.live(NAME), 4, "after a second")
+    eq(#E.live(NAME), SCREENS, "after a second")
     ready()
 end)
 
@@ -601,7 +615,7 @@ test("a donor's object taken by the game opens everything anew", function()
     eq(#E.live(NAME), 0, "the rest is destroyed")
     tick(70)
     ready()
-    eq(#E.live(NAME), 4, "all anew")
+    eq(#E.live(NAME), SCREENS, "all anew")
 end)
 
 test("objects the game takes before the next tick are gone, not broken: all is opened anew", function()
@@ -615,7 +629,7 @@ test("objects the game takes before the next tick are gone, not broken: all is o
         tick()                    -- the engine fake raises on any call to a dead GUI
         eq(host.state, "opening", what .. ": " .. tostring(host.error)); eq(#E.live(NAME), 0, what .. ": none yet")
         tick(70)
-        eq(#E.live(NAME), 4, what .. ": after a second")
+        eq(#E.live(NAME), SCREENS, what .. ": after a second")
         ready()
         eq(host:has("Copy", "glow"), true, what .. ": its look is there"); eq(#host.lost, 0, what .. ": nothing lost")
     end
@@ -627,10 +641,10 @@ test("an object that is not valid yet is only new", function()
     R.method("via.GameObject", "get_Valid()", function(go) return valid and not go.dead end)
     host:start()
     tick(5)
-    eq(host.state, "opening", "opening"); eq(#E.live(NAME), 4, "nothing made twice")
+    eq(host.state, "opening", "opening"); eq(#E.live(NAME), SCREENS, "nothing made twice")
     valid = true
     ready()
-    eq(#E.objects, 4, "the same objects")
+    eq(#E.objects, SCREENS, "the same objects")
 end)
 
 test("what an earlier script state left is destroyed before anything new is made, and only that", function()
@@ -644,7 +658,7 @@ test("what an earlier script state left is destroyed before anything new is made
     tick()
     eq(left[1].dead and left[2].dead, true, "destroyed")
     eq(theirs.dead, nil, "the game's own stays")
-    eq(#E.live(NAME), 4, "the new ones are there")
+    eq(#E.live(NAME), SCREENS, "the new ones are there")
     ready()
     -- once: what is made later is the mod's own
     E.late(host.close, host)
@@ -690,7 +704,7 @@ test("closing destroys everything; opened again it is as new", function()
     E.late(host.close, host)
     eq(host.state, "off", "off"); eq(#E.live(), 0, "nothing left"); eq(host.elements, 0, "no elements")
     ready()
-    eq(#E.live(NAME), 4, "there again")
+    eq(#E.live(NAME), SCREENS, "there again")
 end)
 
 test("another display size: the screen's units follow, and widths are to be asked again", function()
@@ -741,7 +755,7 @@ test("an empty screen that is not there yet is waited for, and nothing is made t
     eq(#R.calls_of("findComponents(System.Type)"), 1, "swept once")
     E.missing[Skin.SCREEN] = nil
     ready()
-    eq(#E.live(NAME), 4, "all there")
+    eq(#E.live(NAME), SCREENS, "all there")
 
     world()
     E.missing[Skin.SCREEN] = true
@@ -831,13 +845,14 @@ test("what was lost is tried again after a scene change, on the same screen", fu
     host:scene_changed()          -- not inside a tick: nothing may be written there
     eq(#host.lost, 3, "told as lost till it is found: no line in the log for a try")
     tick()
-    eq(#E.live(NAME), 2, "the one that was no use is destroyed"); eq(#E.objects, made, "and none made in that tick")
+    eq(#E.live(NAME), SCREENS - 2, "the one that was no use is destroyed")
+    eq(#E.objects, made, "and none made in that tick")
     tick(60)
     eq(#host.lost, 0, "found: " .. table.concat(host.lost, ","))
     eq(host:has("Copy", "base") and host:has("Copy", "glow") and host:has("Texture", "job"), true, "all there")
     eq(screen(), go, "the same screen"); eq(host.generation, generation, "its elements stay")
     eq(host.state, "ready", "ready all the time")
-    eq(#E.objects, made + 2, "two donors made"); eq(#E.live(NAME), 4, "the one that was no use is destroyed")
+    eq(#E.objects, made + 2, "two donors made"); eq(#E.live(NAME), SCREENS, "the one that was no use is destroyed")
     local loads = E.resources[Skin.SHEETS.job]
     host:scene_changed()
     tick(100)
@@ -915,7 +930,7 @@ test("a donor whose look is on the mod's elements stays as long as they do, also
     host:scene_changed()
     tick(60)
     eq(lender.dead, nil, "after a scene change too"); eq(host:has("Copy", "glow"), true, "and has its look again")
-    eq(#E.live(NAME), 4, "no other was made for it")
+    eq(#E.live(NAME), SCREENS, "no other was made for it")
     -- the game takes it while it is lost: what is drawn with it has nothing under it, so all is opened anew
     lose_glow()
     local generation = host.generation
@@ -1035,7 +1050,7 @@ test("a holder that does not hold the file just found is never handed over, nor 
             eq(E.late(host.add, host, "Texture", art), nil, bad .. ": no picture without its sheet")
         end
         eq(host:has("Copy", "leather"), false, bad .. ": nor the donor's screen"); eq(#host.lost, 0, "waited for")
-        eq(#E.live(NAME), 3, bad .. ": and no object for it")
+        eq(#E.live(NAME), SCREENS - 1, bad .. ": and no object for it")
         E.bad_holder = {}
         tick(100)
         eq(host:has("Texture", "job") and host:has("Copy", "leather"), true, bad .. ": there with a sound one")
@@ -1258,7 +1273,7 @@ test("a screen that could not be asked whether it is there is found by its name 
     E.unsure = nil
     local stray = E.other(NAME)     -- and any other of that name: every opening looks
     ready()
-    eq(old.dead, true, "destroyed"); eq(#E.live(NAME), 4, "one screen and its donors")
+    eq(old.dead, true, "destroyed"); eq(#E.live(NAME), SCREENS, "one screen and its donors")
     eq(stray.dead, true, "destroyed too")
     for _, go in ipairs(E.live(NAME)) do E.kill(go) end
     tick()
@@ -1288,7 +1303,7 @@ test("nothing is made in the tick that destroys", function()
     tick()
     eq(#E.live(), 0, "destroyed"); eq(#E.objects, made, "nothing made")
     tick()
-    eq(#E.objects, made + 4, "in the next one")
+    eq(#E.objects, made + SCREENS, "in the next one")
 end)
 
 test("a game that takes the screen again and again: the fourth time within a minute it waits longer", function()
@@ -1301,7 +1316,7 @@ test("a game that takes the screen again and again: the fourth time within a min
     for i = 1, 3 do
         taken()
         tick(70)
-        eq(#E.live(NAME), 4, "after a second, time " .. i)
+        eq(#E.live(NAME), SCREENS, "after a second, time " .. i)
         ready()
     end
     taken()
@@ -1310,12 +1325,12 @@ test("a game that takes the screen again and again: the fourth time within a min
     tick(1000)
     eq(#E.live(NAME), 0, "nor after eighteen"); eq(host.state, "opening", "and that is no failure")
     tick(200)
-    eq(#E.live(NAME), 4, "after twenty")
+    eq(#E.live(NAME), SCREENS, "after twenty")
     ready()
     tick(4000)                    -- 64 s
     taken()
     tick(70)
-    eq(#E.live(NAME), 4, "a minute later it is a second again")
+    eq(#E.live(NAME), SCREENS, "a minute later it is a second again")
 end)
 
 test("a change of the world is no reason to wait longer, however many there are in a minute", function()
@@ -1328,7 +1343,7 @@ test("a change of the world is no reason to wait longer, however many there are 
         tick()
         if i % 2 == 1 then host:scene_changed() end
         tick(70)
-        eq(#E.live(NAME), 4, "after a second, world " .. i)
+        eq(#E.live(NAME), SCREENS, "after a second, world " .. i)
         ready()
     end
 end)

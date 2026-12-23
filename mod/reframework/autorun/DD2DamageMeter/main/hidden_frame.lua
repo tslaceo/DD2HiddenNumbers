@@ -103,7 +103,7 @@ end
 -- to its measured place (Hover.anchor.read), one debug.log line names the parts and the place taken:
 -- "hidden stats: items anchor fell back: width (x=1212 y=423 width=470)". Once per screen (S.anchor_told); with
 -- `debug` off nothing is written or noted.
-local ANCHOR_PARTS = { "x", "y", "width" }
+local ANCHOR_PARTS = { "x", "y", "width", "line" }
 local function tell_anchor(hover)
     local anchor = hover.anchor
     local read = type(anchor) == "table" and anchor.read or nil

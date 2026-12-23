@@ -144,7 +144,14 @@ Skin.DONORS = {
     leather = { path = "Gui/ui03/ui0301/ui030102.gui", kind = "Texture", name = "tex_", parent = "PNL_Bg" },
     base = { path = "Gui/ui02/ui0205/ui020501.gui", kind = "Scale9Grid", name = "s9g_Base" },
     glow = { path = "Gui/ui02/ui0226/ui022601.gui", kind = "Scale9Grid", name = "s9g_Line" },
+    -- the lines between the rows of the item screens' description and of the guild's table of augments
+    items_line = { path = "Gui/ui06/ui0603/ui060301.gui", kind = "Material", name = "mat_Line00" },
+    guild_line = { path = "Gui/ui04/ui0401/ui040101.gui", kind = "Material", name = "mat_Line000" },
 }
+
+-- Such a line, at 1080: so high is the game's, and so much of its end is faded out: it is made that much longer than
+-- the line to be seen. strip: how thick a plain one of the same colour is where the game's cannot be had.
+Skin.SEAM = { h = 3, tail = 10, strip = 2, color = 0xFF2D3A4B }
 
 -- The bar: the one by a pawn's name in the game, in any colour. In units u, the game's pixels at 1080 (h / HEIGHT,
 -- at least MIN_U px): asked for HEIGHT px × the display's height / 1080 it is as thick as the game's. `glow`: the

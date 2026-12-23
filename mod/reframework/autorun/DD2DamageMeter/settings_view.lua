@@ -79,7 +79,7 @@ local LOOK = { bar_px = "imgui", outline = "imgui", shadow = "imgui", bar_size =
 local function signs(v) return v.enemy_info == "signs" end
 local function full(v) return v.enemy_info == "full" end
 
--- When a row has an effect; any other always has.
+-- When a row has an effect, by the values and the look that draws ("native" | "imgui"); any other always has.
 local WORKS = {
     opacity = function(v) return v.halo end,
     damage_numbers_style = function(v) return v.damage_numbers end,
@@ -92,7 +92,8 @@ local WORKS = {
     enemy_plate_size = function(v)
         return (signs(v) and (v.signs_weak or v.signs_resist or v.signs_status)) or (full(v) and v.enemy_plate)
     end,
-    hidden_stats_size = function(v) return v.hidden_stats end,
+    -- in the game's look the hidden stats are a part of the game's own block, as large as its texts
+    hidden_stats_size = function(v, look) return v.hidden_stats and look ~= "native" end,
 }
 
 -- What the HP numbers show, over heads and at the boss bar alike.
@@ -149,14 +150,16 @@ SettingsView.ROWS = ROWS
 
 -- drawn_by is no setting: who draws now ("native" | "imgui", kept in settings.drawn_by by the entry file), also when the
 -- game's look has failed and the setting `renderer`, which stands in while that is nil, still says "native".
+local function look_of(settings) return settings.drawn_by or settings.values.renderer end
+
 function SettingsView.shown(settings, key)
     if BY_KEY[key] == nil then return false end
-    return LOOK[key] == nil or LOOK[key] == (settings.drawn_by or settings.values.renderer)
+    return LOOK[key] == nil or LOOK[key] == look_of(settings)
 end
 
 function SettingsView.off(settings, key)
     local works = WORKS[key]
-    return works ~= nil and not works(settings.values)
+    return works ~= nil and not works(settings.values, look_of(settings))
 end
 
 local function number_text(key, value, i18n)

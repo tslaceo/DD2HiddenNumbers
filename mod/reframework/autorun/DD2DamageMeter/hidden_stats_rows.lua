@@ -209,21 +209,21 @@ T[11] = { R("Чтение заклинаний", "Casting speed", "{1}", { "v1",
     R("Макс. здоровье", "Max health", "-{1}", { "v2", "pct" }) }
 T[12] = { R("Сопротивление сбиванию", "Knockdown resistance", "{1}", { "v1", "signed" }) }
 T[13] = { R("Расход на блок щитом", "Stamina per shield block", "-{1}", { "v1", "pct" }) }
-T[14] = { R("Вся атака после парирования", "All attack after a parry", FOR_SECONDS, { "v1", "signed_pct" },
+T[14] = { R("Атака после парирования", "All attack after a parry", FOR_SECONDS, { "v1", "signed_pct" },
     { "v2", "dec" }) }
 T[15] = steps("Сила при грузе до {2}", "Strength with a load up to {2}")
 T[15][5] = fallback(R("Сила с лёгким грузом", "Strength with a light load", UP_TO, { "curve.top", "signed_pct" }))
 T[16] = { threshold(), R("Лечение в секунду", "Healing per second", "{1}", { "v2", "pct" }) }
 T[17] = { threshold(), now("Сила", "Strength", "strength", "v2") }
-T[18] = { now("Сила при полном здоровье", "Strength at full health", "strength", "v1") }
+T[18] = { now("Сила при 100% здоровья", "Strength at full health", "strength", "v1") }
 T[20] = { R("Угроза врагов", "Enemies' threat", { ru = "до +8 каждую {1} с", en = "up to +8 every {1} s" },
     { "v1", "dec" }), follows(R("Расстояние", "Distance", { ru = "20 м", en = "20 m" })) }
 T[21] = { R("Восстановление выносливости", "Stamina recovery", "{1}", { "v1", "signed_pct" }) }
 T[22] = { R("Сбивание с ног", "Knockdown power", "{1}", { "v1", "signed" }) }
 T[23] = steps("Выстрел до {2}", "Shot within {2}")
 T[23][5] = fallback(R("Выстрел вблизи", "Shot from close by", UP_TO, { "curve.top", "signed_pct" }))
-T[24] = { R("Урон {whom} спереди", "Damage {whom} from the front", "-{1}", { "v1", "pct" }),
-    R("Урон {whom} сзади", "Damage {whom} from behind", "{1}", { "v2", "signed_pct" }) }
+T[24] = { R("Урон {whom} спереди", "Damage taken from the front", "-{1}", { "v1", "pct" }),
+    R("Урон {whom} сзади", "Damage taken from behind", "{1}", { "v2", "signed_pct" }) }
 T[25] = { R("Урон в спину", "Damage from behind", "{1}", { "v1", "signed_pct" }) }
 T[26] = { R("Защита поднятой пешки", "Defense of a revived pawn", FOR_SECONDS, { "v1", "signed_pct" },
     { "v2", "dec" }) }
@@ -246,7 +246,7 @@ T[37] = { R("Шанс на кроликов", "Chance of rabbits", "{1}", { "v1"
 T[38] = { R("Своя пешка", "Your pawn", { ru = "встаёт сразу", en = "up at once" }),
     R("Наёмная", "A hired one", { ru = "вдвое быстрее", en = "twice as fast" }) }
 T[59] = T[38]
-T[40] = { R("Здоровье без попаданий", "Health while you miss", LOSS, { "always.per_sec", "num" }),
+T[40] = { R("Здоровье до попадания", "Health while you miss", LOSS, { "always.per_sec", "num" }),
     R("Пауза за попадание", "Pause per hit", SECONDS, { "always.cool", "dec" }) }
 T[41] = { R("Возврат выносливости", "Stamina returned", "{1}", { "v1", "pct" }) }
 T[42] = { R("Восстановление без пешек", "Recovery without pawns", "{1}", { "v1", "signed_pct" }) }
@@ -271,7 +271,7 @@ T[56] = { R("Ступень веса", "Weight class", "-1") }
 T[57] = { R("Шанс реликвии за удар", "Relic chance per hit", "{1}",
         { "pickpocket.base", "pct", "pickpocket.factor" }),
     fallback(R("Базовый шанс реликвии", "Base relic chance", "{1}", { "pickpocket.base", "pct" })) }
-T[58] = { R("Выносливость за удар", "Stamina per hit", { ru = "сила приёма × {1}", en = "power × {1}" },
+T[58] = { R("Выносливость за удар", "Stamina per hit", { ru = "сила удара × {1}", en = "power × {1}" },
         { "rejuv.factor", "dec" }),
     R("За серию не больше", "Per combo at most", "{1}", { "rejuv.cap", "dec" }) }
 

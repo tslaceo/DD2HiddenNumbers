@@ -225,32 +225,36 @@ local function off_rows(saved, by)
 end
 
 test("a row without an effect stays, dim, and its help says so", function()
-    eq(off_rows({}), "opacity enemy_plate buildup_bars", "as the mod comes")
-    eq(off_rows({ halo = true, enemy_info = "full" }), "signs_weak signs_resist signs_status",
+    -- the hidden stats are a part of the game's own block when it draws: no size of their own
+    local size = " hidden_stats_size"
+    eq(off_rows({}), "opacity enemy_plate buildup_bars" .. size, "as the mod comes")
+    eq(off_rows({}, "imgui"), "opacity enemy_plate buildup_bars", "the old look's panel has a size")
+    eq(off_rows({ halo = true, enemy_info = "full" }), "signs_weak signs_resist signs_status" .. size,
         "the backdrop has an opacity, the full view its parts")
     eq(off_rows({ enemy_info = "full" }, "imgui"), "opacity signs_weak signs_resist signs_status",
         "without one it has none; the old look's bars, shadow and outline always have an effect")
     local rest = "opacity enemy_plate buildup_bars"
-    eq(off_rows({ damage_numbers = false }), "opacity damage_numbers_style damage_numbers_size enemy_plate buildup_bars",
-        "no damage numbers")
-    eq(off_rows({ hidden_stats = false }), rest .. " hidden_stats_size", "no hidden stats")
+    eq(off_rows({ damage_numbers = false }), "opacity damage_numbers_style damage_numbers_size enemy_plate buildup_bars"
+        .. size, "no damage numbers")
+    eq(off_rows({ hidden_stats = false }), rest .. size, "no hidden stats")
+    eq(off_rows({ hidden_stats = false }, "imgui"), rest .. size, "nor in the old look")
     eq(off_rows({ enemy_info = "off" }), "opacity signs_weak signs_resist signs_status enemy_plate buildup_bars "
-        .. "enemy_plate_size", "nothing of the enemies")
-    eq(off_rows({ signs_weak = false, signs_resist = false }), rest, "one sign left has a size")
-    eq(off_rows({ signs_weak = false, signs_resist = false, signs_status = false }), rest .. " enemy_plate_size",
+        .. "enemy_plate_size" .. size, "nothing of the enemies")
+    eq(off_rows({ signs_weak = false, signs_resist = false }), rest .. size, "one sign left has a size")
+    eq(off_rows({ signs_weak = false, signs_resist = false, signs_status = false }), rest .. " enemy_plate_size" .. size,
         "no sign left")
     eq(off_rows({ halo = true, enemy_info = "full", enemy_plate = false }),
-        "signs_weak signs_resist signs_status enemy_plate_size", "no plate")
+        "signs_weak signs_resist signs_status enemy_plate_size" .. size, "no plate")
     -- the size of the health numbers: theirs, the player's and the buildup's
     local none = { halo = true, boss_hp_numbers = "off", enemy_hp_numbers = "off", player_numbers = false,
         enemy_info = "full" }
-    local signs = "signs_weak signs_resist signs_status"
+    local signs = "signs_weak signs_resist signs_status" .. size
     eq(off_rows(none), signs, "the buildup has it"); none.buildup_bars = false
     eq(off_rows(none), "enemy_hp_size " .. signs, "nothing has it"); none.player_numbers = true
     eq(off_rows(none), signs, "the player's numbers have it"); none.player_numbers, none.boss_hp_numbers = false, "all"
     eq(off_rows(none), signs, "the boss's")
     -- the journal's rows keep their effect with the journal off: the history is the summaries' too
-    eq(off_rows({ journal = false }), rest, "the history")
+    eq(off_rows({ journal = false }), rest .. size, "the history")
 end)
 
 test("the help of every row, in both languages", function()

@@ -10390,7 +10390,7 @@ test("a script reset hides the screen, the next Lua state destroys it before it 
     M = load()
     until_ready(E, M)
     eq(old.dead, true, "the old one destroyed")
-    eq(#E.live(GUI_NAME), 4, "one screen and its three donors")
+    eq(#E.live(GUI_NAME), 6, "one screen and its five donors")
 end)
 
 test("the game's callbacks are registered once, and drive the handlers of the latest load", function()

@@ -224,7 +224,9 @@ test("the data is well formed", function()
                 shows("en")
                 if r.text == nil then
                     eq(r.en:find("[\208\209]"), nil, where .. " en has no Cyrillic")
-                    eq((r.en:find("{whom}", 1, true) ~= nil), (r.ru:find("{whom}", 1, true) ~= nil), where .. " whom")
+                    -- damage taken is told from damage dealt: by whom it is done to, or by the word
+                    local en = r.en:find("{whom}", 1, true) or r.en:find("taken", 1, true)
+                    eq(en ~= nil, (r.ru:find("{whom}", 1, true) ~= nil), where .. " whom")
                 end
             end
             if r.fallback or r.follows then eq(i > 1, true, where .. " after a row") end
@@ -318,7 +320,7 @@ test("a share of a stat is what it comes to now, for the one on the screen; the 
     eq(rows_of("Job07_02", PLAYER), "Сила днём: сейчас +21 | Магия ночью: сейчас +19", "Полярность")
     eq(rows_of("Job07_02", PLAYER, "en"), "Strength by day: now +21 | Magick at night: now +19", "en Полярность")
     eq(rows_of(3540, PLAYER), "Порог здоровья: 25% | Сила: сейчас +420", "Кольцо вознаграждения")
-    eq(rows_of(3541, PAWN), "Сила при полном здоровье: сейчас +380", "Кольцо превосходства, a pawn")
+    eq(rows_of(3541, PAWN), "Сила при 100% здоровья: сейчас +380", "Кольцо превосходства, a pawn")
     eq(rows_of(10224, PLAYER), "Сила голыми руками: сейчас +210", "Кольцо раздора")
     -- without pawns: a pawn on the screen means a party with pawns
     eq(rows_of(10218, PLAYER), "Сила без пешек: сейчас +84", "Кольцо нападения")
@@ -346,7 +348,7 @@ test("who is hit: you, or the pawn on the screen", function()
     eq(rows_of(3513, PAWN, "en"), "Blunt damage to the pawn: -15%", "blunt, a pawn")
     eq(rows_of(3549, PAWN), "Урон по пешке спереди: -25% | Урон по пешке сзади: +25%", "front and behind")
     eq(rows_of(3549, PAWN, "en"),
-        "Damage to the pawn from the front: -25% | Damage to the pawn from behind: +25%", "en")
+        "Damage taken from the front: -25% | Damage taken from behind: +25%", "en")
 end)
 
 test("damage_left: half of the base and all of the rest, against 100, as two hits in the game measured it", function()

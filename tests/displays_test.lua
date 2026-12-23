@@ -149,7 +149,7 @@ local function scene_cases()
         { "hidden stats", function(s)
             local rows = { { name = "Damage", value = "+50%" }, { text = "Lich, Dragon, Skeleton, Drake" } }
             return nil, HiddenStatsUI.draw({ rows = rows }, { x = 1212, y = 423, width = 470 }, s)
-        end },
+        end, by_height = "native" }, -- there a part of the game's own block
         -- sized by the display's height alone, as the game's own bar above them
         { "boss signs", function(s) return nil, BossSigns.draw(SIGNS, BOSS, s) end, by_height = true },
     }
@@ -212,7 +212,7 @@ local function look_at(case, look, d, scale)
     return p
 end
 
--- Each case in each look, language and size on each display: fn(where, case, base, picture, display), `base` the
+-- Each case in each look, language and size on each display: fn(where, case, base, picture, display, look), `base` the
 -- picture on 1920 x 1080. Drawn once for all the tests.
 local drawn
 local function draw_all(fn)
@@ -227,7 +227,7 @@ local function draw_all(fn)
                     local base = look_at(case, look, FULL_HD, scale)
                     for _, d in ipairs(DISPLAYS) do
                         fn(string.format("%s %s %s x%d on %dx%d", case[1], look, lang, scale, d[1], d[2]), case, base,
-                            look_at(case, look, d, scale), d)
+                            look_at(case, look, d, scale), d, look)
                     end
                 end
             end
@@ -249,7 +249,7 @@ end
 
 test("a text is as high on every display, against the display's height or, where it is narrower, its width", function()
     local wrong, n = {}, 0
-    each(function(where, case, base, p, d)
+    each(function(where, case, base, p, d, look)
         local sizes = {}
         for _, page in ipairs(base.pages) do
             for _, t in ipairs(page) do
@@ -257,7 +257,8 @@ test("a text is as high on every display, against the display's height or, where
                 sizes[t.text][#sizes[t.text] + 1] = t.px
             end
         end
-        local f = case.by_height and d[2] / 1080 or d[3]
+        local by_height = case.by_height == true or case.by_height == look
+        local f = by_height and d[2] / 1080 or d[3]
         for _, page in ipairs(p.pages) do
             for _, t in ipairs(page) do
                 local same = sizes[t.text] == nil

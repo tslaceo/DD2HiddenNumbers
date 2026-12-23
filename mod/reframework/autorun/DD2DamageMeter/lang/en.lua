@@ -168,8 +168,8 @@ return {
 
     -- the settings window: the help of the chosen row (%s: the HP numbers' format as it looks); settings_no_effect
     -- comes after it on a row that does nothing as the other settings are
-    setting_help_scale = "The size of everything the mod draws except the signs at the boss. Looks the same at any "
-        .. "resolution.",
+    setting_help_scale = "The size of everything the mod draws, except the signs at the boss and, when the game "
+        .. "draws, the hidden stats. Looks the same at any resolution.",
     setting_help_language = "The mod's language. “Same as game”: the one the game is in.",
     setting_help_renderer = "The game draws the mod in its own font and frames. REFramework: the look before 2.0, also "
         .. "the fallback.",
@@ -211,7 +211,8 @@ return {
     setting_help_enemy_plate_size = "The size of the signs at the boss and of the enemy plate.",
     setting_help_hidden_stats = "What the augment or ring under the cursor really gives: at the guild, in your items "
         .. "and when changing equipment.",
-    setting_help_hidden_stats_size = "The size of the hidden stats panel.",
+    setting_help_hidden_stats_size = "The size of the panel when REFramework draws. When the game does, the letters are "
+        .. "as large as its own.",
     setting_help_journal = "Remember fights for the journal.",
     setting_help_history_size = "How many recent fights to remember.",
     setting_help_history_file = "So that the fights are still there after you quit the game.",

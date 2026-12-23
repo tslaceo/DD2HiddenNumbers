@@ -868,6 +868,59 @@ test("leather over its soft edge, vines in two corners, the rule and the line, b
     at(line, 100, 200, 800, 1, "line"); eq(line.p.Color[1], 0xFF2C3A4A, "bronze")
 end)
 
+-- A line as it is drawn: its beginning, its size and how it is turned.
+local function seam_at(el, x, y, w, h, turn, what)
+    at(el, x, y, w, h, what)
+    eq(el.p.ControlPoint[1], 4, what .. ": from the middle of its left end"); eq(el.p.Rotation[1], turn, what)
+    eq(el.p.MaskType[1], 1, what .. ": cut by nothing")
+end
+
+test("the game's own lines: right or down, a little longer than asked, as their ends fade out", function()
+    world(1440)
+    local function draw(dl)
+        dl:seam("items_line", 100.5, 200.25, 700.5, 200.25)
+        dl:seam("items_line", 100, 200, 100, 260, 0.5)
+        dl:seam("guild_line", 100, 300, 700, 300)
+    end
+    frame(draw)
+    local k = 1440 / 1080
+    local lines = seen("Copy")
+    eq(#lines, 3, "three"); eq(#seen("Rect"), 0, "and no plain ones")
+    eq(lines[1].art .. " " .. lines[2].art .. " " .. lines[3].art, "items_line items_line guild_line", "each screen's")
+    seam_at(lines[1], 100.5, 200.25, 600 + 10 * k, 3 * k, 0, "across")
+    seam_at(lines[2], 100, 200, 60 + 10 * k, 3 * k, 90, "down")
+    eq(lines[1].p.Color[1], 0xFFFFFFFF, "as it is"); eq(lines[2].p.Color[1], 0x80FFFFFF, "faded")
+    frame(draw)
+    eq(#host.log, 0, "nothing more to write")
+    frame(function(dl) dl:seam("items_line", 100, 200, 100, 200) dl:seam("items_line", 100, 200, 100, 260, 0) end)
+    eq(#seen(), 0, "none without a length or a strength")
+    eq(pcall(function() canvas.window:seam("leather", 1, 2, 3, 2) end), false, "no line of the game's")
+end)
+
+test("without the game's lines plain strips in their colour, whole pixels, two at least", function()
+    for _, c in ipairs({ { 720, 2 }, { 1080, 2 }, { 1440, 3 }, { 2160, 4 } }) do
+        local h, thick = c[1], c[2]
+        world(h)
+        host.lacks.items_line = true
+        local function draw(dl)
+            dl:seam("items_line", 100.4, 200, 700.4, 200)
+            dl:seam("items_line", 100, 200, 100, 260, 0.5)
+            dl:seam("guild_line", 100, 300, 700, 300)
+        end
+        frame(draw)
+        frame(draw)
+        local r = seen("Rect")
+        eq(#r, 2, h .. ": two strips"); eq(#seen("Copy"), 1, h .. ": the other screen's is there")
+        at(r[1], 100, math.floor(200 - thick / 2 + 0.5), 600, thick, h .. " across")
+        at(r[2], math.floor(100 - thick / 2 + 0.5), 200, thick, 60, h .. " down")
+        eq(r[1].p.Color[1], 0xFF2D3A4B, "the colour of the game's"); eq(r[2].p.Color[1], 0x802D3A4B, "faded")
+        host.lacks = {}
+        frame(draw)
+        frame(draw)
+        eq(#seen("Rect"), 0, h .. ": the game's again, once they are there"); eq(#seen("Copy"), 3, h .. ": all")
+    end
+end)
+
 test("the vine under a title is another picture of the line's sheet", function()
     world(720)
     frame(function(dl)
@@ -1263,7 +1316,8 @@ test("a frame drawn faint: every piece has its share of what it was, what comes 
     local function draw(dl, back)
         back:back(100, 200, 1000, 800, 1); back:leather(100, 200, 1000, 800, 1); back:corners(1, 2, 300, 400, 20, 1)
         back:rule(1, 200, 5, 4, 1); back:vine(1, 200, 5, 20, 1)
-        dl:line(1, 200, 5, 1); dl:select(1, 2, 30, 40, 1); dl:strip(1, 2, 30, 40, 1)
+        dl:line(1, 200, 5, 1); dl:seam("items_line", 1, 5, 200, 5, 1)
+        dl:select(1, 2, 30, 40, 1); dl:strip(1, 2, 30, 40, 1)
         dl:text(1, 2, STRONG, "a", 20, "scene"); dl:number(1, 2, STRONG, "12", 20, "scene")
         dl:key("F7", 40, 10, 20, 1); dl:crest(3, 5, 5, 40, 1); dl:gauge(100, 50, 400, 11, 0.5, STRONG, 1)
         dl:add_rect_filled({ 1, 2 }, { 30, 40 }, STRONG); dl:add_rect({ 1, 2 }, { 30, 40 }, STRONG, 0, 0, 1)

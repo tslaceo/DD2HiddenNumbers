@@ -42,7 +42,8 @@ local G -- the current test's world: G.guis (what findComponents gives), G.lang,
 local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
 -- GUI elements from specs { name, pos = { x, y }, size = { w, h }, children = { spec... } }, each linked to its first
--- child (get_Child) and its next sibling (get_Next); a spec's values are read live. specs[name .. n] = the spec (the
+-- child (get_Child) and its next sibling (get_Next); turn: its get_Rotation's z in degrees, visible: its
+-- get_ActualVisible (nil: no answer); a spec's values are read live. specs[name .. n] = the spec (the
 -- first spec of that name is specs[name]). Returns the first one.
 local function elements(list, specs)
     local first, prev
@@ -54,6 +55,8 @@ local function elements(list, specs)
             get_Next = function() return el.next end,
             get_GlobalPosition = function() return sp.pos and { x = sp.pos[1], y = sp.pos[2], z = 0 } end,
             get_Size = function() return sp.size and { w = sp.size[1], h = sp.size[2] } end,
+            get_Rotation = function() return { x = 0, y = 0, z = sp.turn or 0 } end,
+            get_ActualVisible = function() return sp.visible end,
         })
         sp.el = el
         if specs[sp.name] == nil then specs[sp.name] = sp end
@@ -88,9 +91,20 @@ local function item_tree(specs)
                         } },
                     } },
                 } },
-                { name = "PNL_ItemInfo", size = { 480, 760 }, children = {
+                { name = "PNL_ItemInfo", pos = { 1193.7, 168 }, size = { 480, 760 }, children = {
                     { name = "PNL_Control", children = {
                         info_name,
+                        { name = "mat_Line1", pos = { 1567.3, 168 }, size = { 250, 3 }, turn = 90 },
+                        { name = "mat_Line2", pos = { 1302.3, 216 }, size = { 154, 3 }, turn = 90 },
+                        { name = "mat_Line0", pos = { 1205.6, 168 }, size = { 250, 3 }, turn = 90 },
+                        { name = "mat_Line04", pos = { 1193.7, 172 }, size = { 530, 3 } },
+                        { name = "mat_Line03", pos = { 1193.7, 408 }, size = { 530, 3 } },
+                        { name = "mat_Line02", pos = { 1193.7, 360 }, size = { 530, 3 } },
+                        { name = "mat_Line01", pos = { 1193.7, 216 }, size = { 530, 3 } },
+                        { name = "mat_Line00", pos = { 1193.7, 168 }, size = { 530, 3 } },
+                        { name = "PNL_Param", visible = false, children = {
+                            { name = "mat_Line05", pos = { 1193.7, 456 }, size = { 530, 3 } },
+                        } },
                         { name = "txt_Info", pos = { 1308, 220 } },
                         { name = "txt_WeightNum", pos = { 1228, 340 } },
                         { name = "SCL_PartyList", children = {
@@ -785,9 +799,57 @@ test("the items screen's elements are looked for again, at most every 0.5 s, whi
     s.specs.PNL_Party00.children[1].pos = { 1233, 500 }
     near(HS.current(0.2).anchor.y, 423, 1e-9, "not looked for again yet")
     near(HS.current(0.6).anchor.y, 540, 1e-9, "found 0.5 s later")
-    local walks = #R.calls_of("get_Child")
     for i = 1, 10 do HS.current(0.6 + i * 0.1) end
+    local walks = #R.calls_of("get_Child")
+    for i = 11, 30 do HS.current(0.6 + i * 0.1) end
     eq(#R.calls_of("get_Child"), walks, "found ones are kept: no walk")
+end)
+
+test("the items screen's section: from the block's left end, on its last line, as the game has them", function()
+    local HS = fresh()
+    local s = item_screen("ui060301_00", { item = 3502 })
+    local h = HS.current(0)
+    near(h.anchor.section.x, 1193.7, 1e-9, "the block's left end")
+    near(h.anchor.section.y, 408, 1e-9, "the lowest line across the block: not one standing, short or hidden")
+    eq(h.anchor.read.line, true, "read")
+    -- the block of another thing has its last line elsewhere (the rows of a weapon, another screen)
+    s.specs.PNL_Param.visible = true
+    s.o.item = 3507
+    near(HS.current(1).anchor.section.y, 456, 1e-9, "a panel's lines, once it is shown")
+    -- a block that is filled a little after the hover changed: read again for half a second, then left alone
+    s.o.item = 3502
+    near(HS.current(2).anchor.section.y, 456, 1e-9, "still the last thing's")
+    s.specs.PNL_Param.visible = false
+    near(HS.current(2.06).anchor.section.y, 408, 1e-9, "its own a moment later")
+    HS.current(2.3)
+    HS.current(2.6)
+    s.specs.mat_Line03.pos = { 1193.7, 500 }
+    near(HS.current(3.2).anchor.section.y, 408, 1e-9, "settled: kept for the hover")
+    s.o.item = 3507
+    near(HS.current(3.3).anchor.section.y, 500, 1e-9, "another ring: read anew")
+    -- the left end every frame
+    s.specs.PNL_ItemInfo.pos = { 1200, 168 }
+    near(HS.current(3.32).anchor.section.x, 1200, 1e-9, "the block moved")
+end)
+
+test("the items screen's section without readable lines: by the storage row, else the measured place", function()
+    local HS = fresh()
+    local s = item_screen("ui060301_00", { item = 3502 })
+    for _, name in ipairs({ "mat_Line00", "mat_Line01", "mat_Line02", "mat_Line03", "mat_Line04" }) do
+        s.specs[name].size = nil
+    end
+    s.specs.PNL_Party00.children[1].pos = { 1233, 393 }
+    local h = HS.current(0)
+    near(h.anchor.section.y, 393 + 25, 1e-9, "as far under the row as the line is")
+    eq(h.anchor.read.line, false, "fell back")
+    -- one that can be read later is taken
+    s.specs.mat_Line03.size = { 530, 3 }
+    near(HS.current(5).anchor.section.y, 408, 1e-9, "read later")
+    HS = fresh()
+    item_screen("ui060301_00", { item = 3502, tree = false })
+    h = HS.current(0)
+    near(h.anchor.section.x, 1193.7, 1e-9, "x measured")
+    near(h.anchor.section.y, 408, 1e-9, "y measured")
 end)
 
 test("a sword hovered gives nil; nothing hovered gives nil", function()
@@ -1208,6 +1270,24 @@ test("the guild's anchor: the text's x, the header bar's top, the panel growing 
     h = HS.current(0.016)
     near(h.anchor.x, 980, 1e-9, "x read anew")
     near(h.anchor.y, 600 - 50 / 2, 1e-9, "y read anew")
+end)
+
+test("the guild's section: from the text's x, on the line the header stands under", function()
+    local HS = fresh()
+    local s = guild({ message = detail("Job05_00", "ru") })
+    local h = HS.current(0)
+    near(h.anchor.section.x, 967.4, 1e-9, "the text's x")
+    near(h.anchor.section.y, 567, 1e-9, "the header panel's y, where its line is, not the bar's top above it")
+    eq(h.anchor.read.line, true, "read")
+    s.o.text_pos, s.specs.title.pos = { 980, 360 }, { 1164, 580 }
+    h = HS.current(0.016)
+    near(h.anchor.section.x, 980, 1e-9, "x read anew")
+    near(h.anchor.section.y, 580, 1e-9, "y read anew")
+    s.o.text_pos, s.specs.title.pos = nil, nil
+    h = HS.current(0.032)
+    near(h.anchor.section.x, 967.4, 1e-9, "x measured")
+    near(h.anchor.section.y, 567, 1e-9, "y measured")
+    eq(h.anchor.read.line, false, "fell back")
 end)
 
 test("the guild's width: the equipped table's right edge, hit_List's x + w, less the anchor's x", function()

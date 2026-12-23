@@ -35,8 +35,9 @@
 --       who = "player" when chara_id is the player's (app.CharacterManager:get_ManualPlayer()'s get_CharaID(), else
 --         its <CharaID>k__BackingField), "pawn" when it is another's; nil when either id cannot be read (on the item
 --         screen also when chara_id is nil);
---       anchor = { x, y, width, up, read } in GUI space (1920 x 1080), where the panel goes, each part read anew on
---         every call, but a part read from a scroll list's row (the item screens' y, the guild's width: see below):
+--       anchor = { x, y, width, up, section, read } in GUI space (1920 x 1080), where the panel goes, each part read
+--         anew on every call, but a part read from a scroll list's row (the item screens' y, the guild's width: see
+--         below):
 --         the item screens: x = /PNL_Main/PNL_Control/PNL_ItemInfo/PNL_Control/txt_Name's global x, y = the
 --           first storage row's (PNL_ItemInfo/PNL_Control/SCL_PartyList/PNL_Party00/txt_StorageNum) global y + 40,
 --           width = PNL_ItemInfo's get_Size().w; up nil: the panel goes under y;
@@ -49,8 +50,16 @@
 --         a part that cannot be read takes the place measured in the game: x 1212, the row's
 --           y 383 and width 470 on the item screens; x 967.4, y 567 and width 523 at the guild (the guild's width
 --           too when it is not a positive finite number);
---         read = { x, y, width }: each true when that part was read by its rule, false when it fell back
---           (the guild's y from PNL_TitleBG is a fallback too);
+--         section = { x, y }: where the panel goes as one more section of the game's own block (ui/hidden_section.lua):
+--           the item screens: the block's left end, PNL_ItemInfo's global x (1193.7), and the y of its last line, under
+--             which the section hangs: the lowest of the lines across it (via.gui.Material mat_Line.., ACROSS wide at
+--             least, not turned, shown) among the children of PNL_ItemInfo and of the panels shown under it; read when
+--             the hover changes and for half a second after (LINE_READS), only the number kept; else the storage row's
+--             y + 25 (408);
+--           the guild: _TxtAbilityInfo's global x and the y of the line the header of the equipped augments begins
+--             with, on which the section stands: PNL_TitleBG's global y (567);
+--         read = { x, y, width, line }: each true when that part was read by its rule, false when it fell back
+--           (the guild's y from PNL_TitleBG is a fallback too); line: section.y's;
 --         the two scroll lists' rows (the first storage row, the equipped table's first row) are not kept, as the
 --           game can rebuild a list's rows while its screen stays drawn: the number taken from one (the row's y, the
 --           table's right edge) is read from the drawn screen when the hover changes (the screen, the thing, whose)
@@ -193,6 +202,14 @@ local EQUIPPED_PATH = { "PNL_Main", "PNL_Control", "PNL_AbilitySet", "SCL_AbList
 -- Where they were measured in the game (GUI space), for a part that cannot be read
 local ITEM_X, ITEM_ROW_Y, ITEM_WIDTH = 1212, 383, 470
 local GUILD_X, GUILD_HEADER_Y, GUILD_WIDTH = 967.4, 567, 523
+local BLOCK_X = 1193.7     -- the item block's left end
+local ROW_TO_LINE = 25     -- from the storage row's y down to the block's last line
+-- The item block's lines: via.gui.Material mat_Line00.. of 530 x 3 across it, direct children of its panels (a turned
+-- one stands, a shorter one is part of a row).
+local LINE, ACROSS = "^mat_Line", 400
+local PANEL, PANELS_DEEP = "^PNL_", 3
+-- Seconds after the hover changed at which the last line is read: the block is filled for the new thing a little later.
+local LINE_READS = { 0, 0.05, 0.2, 0.5 }
 
 local BASE_FIELDS = {
     phys_defence = "<BasicDefence>k__BackingField", magic_defence = "<BasicMagicDefence>k__BackingField",
@@ -228,8 +245,9 @@ end
 
 local screens = {}   -- GUI name -> { screen, gui, go, comp, addr, els, row } of each screen kept; els: the elements
                      -- found, the item screens' { info, name, complete, tried_at }, the guild's { title, bar,
-                     -- complete, tried_at }; row: { key, value, tried_at }, the number read from its scroll list's row
-                     -- for the hover `key` (row_value)
+                     -- complete, tried_at }; line: { key, since, reads, tried_at, y }, the y of the item block's last
+                     -- line for the hover `key`; row: { key, value, tried_at }, the number read from its scroll
+                     -- list's row for the hover `key` (row_value)
 local looked_at = nil -- t of the last look through the GUIs
 local by_text = {}   -- normalised description -> augment name, false when two augments of one language share it;
                      -- every language read
@@ -436,6 +454,7 @@ end
 
 local function v_x(v) return v.x end
 local function v_y(v) return v.y end
+local function v_z(v) return v.z end
 local function v_w(v) return v.w end
 local function v_h(v) return v.h end
 
@@ -491,6 +510,62 @@ local function storage_row_y(els)
     return y
 end
 
+-- Whether a GUI element is shown: get_ActualVisible(), else get_Visible(), not false; one that cannot be read counts
+-- as shown (a missing method must not hide the panel everywhere).
+local function shown(el)
+    local v = Safe.call(el, "get_ActualVisible")
+    if v == nil then v = Safe.call(el, "get_Visible") end
+    return v ~= false
+end
+
+-- The global y of a line across the block, nil for another element of a line's name.
+local function line_y(el)
+    local w = size(el)
+    local turn = Safe.try(v_z, Safe.call(el, "get_Rotation"))
+    if w == nil or w < ACROSS or (finite(turn) and math.abs(turn) > 1) or not shown(el) then return nil end
+    local _, y = position(el)
+    return y
+end
+
+-- The lowest line across the block among the children of `el` and of the panels shown under it, `deep` levels down.
+local function lowest_line(el, deep)
+    local lowest = nil
+    local c = Safe.call(el, "get_Child")
+    for _ = 1, MAX_CHILDREN do
+        if c == nil then break end
+        local name, y = Safe.call(c, "get_Name"), nil
+        if type(name) == "string" then
+            if name:find(LINE) then
+                y = line_y(c)
+            elseif deep > 0 and name:find(PANEL) and shown(c) then
+                y = lowest_line(c, deep - 1)
+            end
+        end
+        if y ~= nil and (lowest == nil or y > lowest) then lowest = y end
+        c = Safe.call(c, "get_Next")
+    end
+    return lowest
+end
+
+-- The y of the block's last line for the hover `key`: read at LINE_READS after the hover changed (or the screen was
+-- drawn again), then kept; one that cannot be read is tried again every SCAN_EVERY seconds. No element is kept.
+local function last_line(s, t, key, info)
+    local l = s.line
+    if l == nil or l.key ~= key then
+        l = { key = key, since = t, reads = 0 }
+        s.line = l
+    end
+    local at = LINE_READS[l.reads + 1]
+    if at ~= nil and t - l.since >= at then
+        l.reads = l.reads + 1
+    elseif l.y ~= nil or not due(l.tried_at, t, SCAN_EVERY) then
+        return l.y
+    end
+    l.tried_at = t
+    l.y = lowest_line(info, PANELS_DEEP) or l.y
+    return l.y
+end
+
 -- An element kept whose position cannot be read is looked for again.
 local function item_anchor(s, t, key)
     local els = item_elements(s, t)
@@ -498,8 +573,10 @@ local function item_anchor(s, t, key)
     if x == nil and els.name ~= nil then els.name, els.complete = nil, false end
     local row_y = row_value(s, key, t, storage_row_y, els)
     local width = size(els.info)
+    local left, line = position(els.info), last_line(s, t, key, els.info)
     return { x = x or ITEM_X, y = (row_y or ITEM_ROW_Y) + ROW_GAP, width = width or ITEM_WIDTH,
-             read = { x = x ~= nil, y = row_y ~= nil, width = width ~= nil } }
+             section = { x = left or BLOCK_X, y = line or (row_y or ITEM_ROW_Y) + ROW_TO_LINE },
+             read = { x = x ~= nil, y = row_y ~= nil, width = width ~= nil, line = line ~= nil } }
 end
 
 -- The guild screen's header, looked for when a part of it is missing and the last try is SCAN_EVERY old.
@@ -552,8 +629,11 @@ local function guild_anchor(s, t, text, key)
     local els = guild_elements(s, t)
     local y, y_read = header_top(els)
     local width, width_read = table_width(s, t, key, x or GUILD_X)
+    local _, line = position(els.title)
+    if line == nil and els.title ~= nil then els.title, els.complete = nil, false end
     return { x = x or GUILD_X, y = y or GUILD_HEADER_Y, width = width or GUILD_WIDTH, up = true,
-             read = { x = x ~= nil, y = y_read, width = width_read } }
+             section = { x = x or GUILD_X, y = line or GUILD_HEADER_Y },
+             read = { x = x ~= nil, y = y_read, width = width_read, line = line ~= nil } }
 end
 
 -- what is hovered -----------------------------------------------------------------------------------------------------
@@ -589,14 +669,6 @@ local function augment_of(message, t)
         name = by_text[text]
     end
     return name or nil
-end
-
--- Whether a GUI element is shown: get_ActualVisible(), else get_Visible(), not false; one that cannot be read counts
--- as shown (a missing method must not hide the panel everywhere).
-local function shown(el)
-    local v = Safe.call(el, "get_ActualVisible")
-    if v == nil then v = Safe.call(el, "get_Visible") end
-    return v ~= false
 end
 
 -- Only while the Augments panel is shown: the description keeps its last text on the other tabs.
@@ -643,9 +715,9 @@ local function current(t)
         look(t)
         s = drawn_screen()
     end
-    -- a screen drawn again (or after another) reads its scroll list's row anew
+    -- a screen drawn again (or after another) reads its scroll list's row and its block's last line anew
     if s ~= drawn_last then
-        if s ~= nil then s.row = nil end
+        if s ~= nil then s.row, s.line = nil, nil end
         drawn_last = s
     end
     if s == nil then return nil end

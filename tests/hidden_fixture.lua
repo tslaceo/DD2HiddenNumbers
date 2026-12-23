@@ -157,7 +157,7 @@ R(3534, "Ring of Recitation", 11, 25, 20, 0, "Чтение заклинаний:
     "Casting speed: +25% | Max health: -20%", "whole")
 R(3535, "Ring of Resolution", 12, 100, 0, 0, "Сопротивление сбиванию: +100", "Knockdown resistance: +100")
 R(3536, "Ring of Grit", 13, 25, 0, 0, "Расход на блок щитом: -25%", "Stamina per shield block: -25%")
-R(3537, "Ring of Requital", 14, 15, 10, 0, "Вся атака после парирования: +15%, 10 с",
+R(3537, "Ring of Requital", 14, 15, 10, 0, "Атака после парирования: +15%, 10 с",
     "All attack after a parry: +15%, 10 s")
 O(3538, "Ring of Brawn", { special = 15, curve = { top = 20, steps = { { y = 20, to = 10 }, { y = 10, to = 20 } } } },
     "Сила при грузе до 10: +20% | Сила при грузе до 20: +10%",
@@ -166,7 +166,7 @@ R(3539, "Ring of Benevolence", 16, 25, 3, 0, "Порог здоровья: 25% |
     "At health up to: 25% | Healing per second: 3%")
 R(3540, "Ring of Recompense", 17, 25, 100, 0, "Порог здоровья: 25% | Сила: +100%",
     "At health up to: 25% | Strength: +100%")
-R(3541, "Ring of Predominance", 18, 100, 10, 0, "Сила при полном здоровье: +100%", "Strength at full health: +100%")
+R(3541, "Ring of Predominance", 18, 100, 10, 0, "Сила при 100% здоровья: +100%", "Strength at full health: +100%")
 R(3543, "Ring of Disfavor", 20, 1, 0, 0, "Угроза врагов: до +8 каждую 1 с | Расстояние: 20 м",
     "Enemies' threat: up to +8 every 1 s | Distance: 20 m")
 R(3544, "Ring of Quickening", 21, 10, 0, 0, "Восстановление выносливости: +10%", "Stamina recovery: +10%", "whole")
@@ -176,7 +176,7 @@ O(3548, "Ring of Proximity", { special = 23,
     "Выстрел до 5: +30% | Выстрел до 10: +20% | Выстрел до 15: +10%",
     "Shot within 5: +30% | Shot within 10: +20% | Shot within 15: +10%")
 R(3549, "Ring of Gallantry", 24, 25, 25, 0, "Урон по тебе спереди: -25% | Урон по тебе сзади: +25%",
-    "Damage to you from the front: -25% | Damage to you from behind: +25%")
+    "Damage taken from the front: -25% | Damage taken from behind: +25%")
 R(3550, "Ring of Skullduggery", 25, 20, 0, 0, "Урон в спину: +20%", "Damage from behind: +20%")
 R(3551, "Ring of Reassurance", 26, 50, 20, 0, "Защита поднятой пешки: +50%, 20 с",
     "Defense of a revived pawn: +50%, 20 s")
@@ -228,7 +228,7 @@ R(10212, "Ring of Master", 38, 0, 0, 0, "Своя пешка: встаёт ср�
     "Your pawn: up at once | A hired one: twice as fast")
 R(10213, "Ring of Rearrival", 39, 0, 0, 0)
 O(10214, "Ring of Audacity", { special = 40, always = { per_sec = 120, cool = 1.0, cool_dodge = 0.3 } },
-    "Здоровье без попаданий: -120 в секунду | Пауза за попадание: 1 с",
+    "Здоровье до попадания: -120 в секунду | Пауза за попадание: 1 с",
     "Health while you miss: -120 per second | Pause per hit: 1 s", "late")
 R(10215, "Ring of Enervation", 41, 20, 0, 0, "Возврат выносливости: 20%", "Stamina returned: 20%", "whole")
 R(10216, "Ring of Serenity", 42, 20, 0, 0, "Восстановление без пешек: +20%", "Recovery without pawns: +20%")
@@ -263,7 +263,7 @@ R(10230, "Ring of Levity", 56, 0, 0, 0, "Ступень веса: -1", "Weight c
 O(10231, "Ring of Plunderage", { special = 57, pickpocket = { base = 1.5, factor = 1 } },
     "Шанс реликвии за удар: 1,5%", "Relic chance per hit: 1.5%")
 O(10232, "Ring of Rejuvenescence", { special = 58, rejuv = { factor = 20, cap = 150 } },
-    "Выносливость за удар: сила приёма × 20 | За серию не больше: 150",
+    "Выносливость за удар: сила удара × 20 | За серию не больше: 150",
     "Stamina per hit: power × 20 | Per combo at most: 150")
 F(10233, "Ring of Clarity", { FaintResist = 100 }, "Стойкость к обмороку: +100%", "Fainting resistance: +100%")
 drop(10234, "Ring of Wicked Appetite", 12, 0, 1, "5.6")

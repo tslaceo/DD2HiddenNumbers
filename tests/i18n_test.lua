@@ -199,8 +199,10 @@ local SETTINGS_TEXTS = {
     hpnum_current_percent = { "12 340 · 69%", "12 340 · 69%" },
     hpnum_all = { "12 340 / 18 000 · 69%", "12 340 / 18 000 · 69%" },
     -- the help of the rows
-    setting_help_scale = { "Размер всего, что рисует мод, кроме знаков у босса. На любом экране выглядит одинаково.",
-        "The size of everything the mod draws except the signs at the boss. Looks the same at any resolution." },
+    setting_help_scale = { "Размер всего, что рисует мод. Не меняет знаки у босса и, когда рисует игра, скрытые числа. "
+        .. "На любом экране выглядит одинаково.",
+        "The size of everything the mod draws, except the signs at the boss and, when the game draws, the hidden "
+        .. "stats. Looks the same at any resolution." },
     setting_help_language = { "Язык мода. «Как в игре»: тот же, что выбран в игре.",
         "The mod's language. “Same as game”: the one the game is in." },
     setting_help_renderer = { "Игра рисует мод своим шрифтом и рамками. REFramework: прежний вид, он же запасной.",
@@ -273,7 +275,9 @@ local SETTINGS_TEXTS = {
             .. "снаряжения.",
         "What the augment or ring under the cursor really gives: at the guild, in your items and when "
             .. "changing equipment." },
-    setting_help_hidden_stats_size = { "Размер панели скрытых чисел.", "The size of the hidden stats panel." },
+    setting_help_hidden_stats_size = { "Размер панели, когда рисует REFramework. Когда рисует игра, буквы такие же, "
+        .. "как у неё.",
+        "The size of the panel when REFramework draws. When the game does, the letters are as large as its own." },
     setting_help_journal = { "Запоминать бои для журнала.", "Remember fights for the journal." },
     setting_help_history_size = { "Сколько последних боёв помнить.", "How many recent fights to remember." },
     setting_help_history_file = { "Чтобы бои не пропадали после выхода из игры.",

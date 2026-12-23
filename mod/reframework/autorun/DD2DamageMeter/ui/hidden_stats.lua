@@ -9,9 +9,8 @@
 -- shadow), measured there, at FONT_SIZE px × the meter's scale × the setting `hidden_stats_size` (1 while the setting
 -- is missing or not a number), the font pushed as ui/enemy_bars.lua does, on imgui's background draw list (under every
 -- window). No game access; the texts are the Panel's.
--- When the game draws the mod (ui/gfx.lua): the game's soft dark backing with a thin bronze line at its top and at its
--- bottom instead of a border, the texts as the game's own menus have them, each once, the beige ones in their bright
--- white, the grey ones in their faint beige; a little roomier (NATIVE).
+-- When the game draws the mod (ui/gfx.lua) nothing of this look is there: the rows are one more section of the game's
+-- own block (ui/hidden_section.lua), and neither the scale nor the size setting changes it.
 --
 --   HiddenStatsUI.draw(panel, anchor, settings) -> err
 --     panel: HiddenStatsModel.panel's Panel, { rows = { { name, value, useful = true | nil } | { text } } }, drawn in
@@ -41,6 +40,7 @@ local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
+local HiddenSection = require("DD2DamageMeter/ui/hidden_section")
 local Wrap = require("DD2DamageMeter/ui/wrap")
 local imgui = Gfx.imgui
 
@@ -54,13 +54,8 @@ local LINE_GAP = EnemyPlate.LINE_GAP       -- px × the font's factor between tw
 local ROUNDING = EnemyPlate.ROUNDING       -- px × the meter's scale: the panel's corners
 local BORDER = 1                           -- px: the border's width
 HiddenStatsUI.FONT_SIZE, HiddenStatsUI.GAP = FONT_SIZE, GAP
--- The paddings and the line gap by what draws the panel.
-local IMGUI = { pad_x = PAD_X, pad_y = PAD_Y, line_gap = LINE_GAP }
-local NATIVE = { pad_x = 13, pad_y = 11, line_gap = 8 }
 
 local C = EnemyPlate.COLORS
--- The two when the game draws: its menus' bright white and faint beige.
-local MENU_COLOR = { [C.name] = 0xFFF3FBFF, [C.immune] = 0x99B6D6EC }
 
 local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
 
@@ -187,6 +182,11 @@ end
 local function draw_panel(started, panel, anchor, settings)
     local rows = rows_of(panel)
     if not rows or not placed(anchor) then return end
+    if Gfx.native() then
+        local bg, dw, dh = surface()
+        if bg then HiddenSection.draw(bg, rows, anchor, dw, dh) end
+        return
+    end
     local v = settings.values
     local scale = Gfx.scale(v)
     local size = v.hidden_stats_size
@@ -196,9 +196,7 @@ local function draw_panel(started, panel, anchor, settings)
     if not bg then return end
     imgui.push_font_size(px)
     started.fonts = started.fonts + 1
-    local native = Gfx.native()
-    local look = native and NATIVE or IMGUI
-    local pad_x, pad_y = look.pad_x * scale, look.pad_y * scale
+    local pad_x, pad_y = PAD_X * scale, PAD_Y * scale
     local w = round(anchor.width * dh / GUI_H)
     local function measure(text) return (SceneText.size(text, px, "menu")) end
     local lines, line_h = lines_of(rows, w - 2 * pad_x, px, measure), 0
@@ -208,21 +206,15 @@ local function draw_panel(started, panel, anchor, settings)
             line_h = math.max(line_h, th)
         end
     end
-    local gap = look.line_gap * px / FONT_SIZE
+    local gap = LINE_GAP * px / FONT_SIZE
     local h = round(#lines * line_h + (#lines - 1) * gap + 2 * pad_y)
     local x0, y0 = place(anchor, w, h, dw, dh, scale)
     local x1, y1 = x0 + w, y0 + h
-    if native then
-        bg:back(x0, y0, x1, y1)
-        bg:line(x0, x1, y0)
-        bg:line(x0, x1, y1 - 2)
-    else
-        local rounding = ROUNDING * scale
-        rect(bg, x0, y0, x1, y1, C.back, rounding)
-        border(bg, x0, y0, x1, y1, rounding)
-    end
+    local rounding = ROUNDING * scale
+    rect(bg, x0, y0, x1, y1, C.back, rounding)
+    border(bg, x0, y0, x1, y1, rounding)
     local function text(x, y, s, color)
-        SceneText.draw(bg, round(x), round(y), s, native and MENU_COLOR[color] or color, px, nil, "menu")
+        SceneText.draw(bg, round(x), round(y), s, color, px, nil, "menu")
     end
     local y = y0 + pad_y
     for _, line in ipairs(lines) do
