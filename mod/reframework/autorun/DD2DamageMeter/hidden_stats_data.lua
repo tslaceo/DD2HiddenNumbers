@@ -1,15 +1,17 @@
--- The meanings of the augments' and rings' hidden numbers (the hidden-stats panel): what each number says, in a whole
--- sentence, and how sure its reading is. The readings come from the game's code (what it does with each number), its
--- descriptions and field names, the developers' notes and checks in the game, cross-checked with two other mods (see
--- `mark` below); the numbers are not here: they are the game's, read live (game/hidden_stats.lua), and only placed by
--- these texts. The few the game keeps in its code or in a table the mod does not read are words of a text, with a
--- comment. The panel itself shows short rows (hidden_stats_rows.lua), which come with an entry; the sentences are what
--- RINGS.md is made of. Pure data, no game access; hidden_stats_model.lua writes both.
+-- The meanings of the hidden numbers of augments, rings, weapons and armour (the hidden-stats panel): what each number
+-- says, in a whole sentence, and how sure its reading is. The readings come from the game's code (what it does with
+-- each number), its descriptions and field names, the developers' notes and checks in the game, cross-checked with two
+-- other mods (see `mark` below); the numbers are not here: they are the game's, read live (game/hidden_stats.lua), and
+-- only placed by these texts. The few the game keeps in its code or in a table the mod does not read are words of a
+-- text, with a comment. The panel itself shows short rows (hidden_stats_rows.lua), which come with an entry; the
+-- sentences are what RINGS.md is made of. Pure data, no game access; hidden_stats_model.lua writes both.
 --
 --   HiddenStatsData.augment(name) -> Entry | nil   name "Job01_00".."Job10_06" (app.HumanAbilityID), the 52 augments
 --   HiddenStatsData.ring(id) -> Entry | nil        the 90 rings (EquipCategory 6) by item id
+--   HiddenStatsData.gear(id) -> Entry | nil        the 68 weapons and pieces of armour whose card in the game is
+--                                      silent about a number, by item id; at most two rows each
 --   Entry = { silent = true }          no panel: the effect has no number (Внимательность, Кольцо возвращения 10213,
---                                      Бирюзовое кольцо, Кольцо уклонения)
+--                                      Бирюзовое кольцо, Кольцо уклонения, Мощь легиона 1513)
 --         | { lines = { Line, ... }, rows = { Row, ... }, or_none = true | nil }
 --                                      lines: one sentence per effect, in the order of the game's description; rows:
 --                                      hidden_stats_rows.lua; or_none: the one line «числа в игре не нашлось» when
@@ -26,9 +28,11 @@
 --     src: a dotted path into the game's record: an augment's v1 / v2, Везение's additional.cash / meat / cash_min /
 --       cash_max; a ring's v1 / v2 / v3, fields.<Name>, efficacy.rate / kinds / unnamed, drop.rate_up / count_up /
 --       wins, always.per_sec / cool / cool_dodge, pickpocket.base / factor, rejuv.factor / cap, curve.top,
---       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4)
---     as: num | signed | dec | pct | signed_pct | mult | add | share | points | whole | wins | rest | frames | rare |
---       list (hidden_stats_model.lua says how each is shown)
+--       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4); a weapon's v1 / v2,
+--       efficacy.rate, stun, health.add / to / from, gold.<n>.chance / gold (n 1..3), gold.limit / rest, glow.range;
+--       a piece of armour's v1, aura.rate
+--     as: num | signed | dec | pct | signed_pct | mult | add | times | share | points | whole | wins | rest | frames |
+--       rare | list (hidden_stats_model.lua says how each is shown)
 --     by: the path of a second number the first is multiplied by before it is shown, or nil
 --     fallback: written only when no line before it was (a curve's top when its steps cannot be read)
 --     follows: written only when a line before it was (a text without numbers that belongs to that line)
@@ -540,6 +544,97 @@ local RINGS = {
 
 RINGS[10205].rows = Rows.all_debilitations
 
+-- weapons and armour: by id ----------------------------------------------------------------------------------------
+-- What the card does not say itself: it counts types 5, 6, 12 and 22 of an armour's own bonus in its numbers, and shows
+-- the poison, sleep and silence of a hit but not its stun. All plain: what each number does is read from the game's
+-- code, the numbers from its tables in the running game.
+
+local GEAR = {}
+
+-- The item `id` with its lines and rows, one part after the other; each part { lines, rows }.
+local function gear(id, ...)
+    local entry = { lines = {}, rows = {} }
+    for _, part in ipairs({ ... }) do
+        table.move(part.lines, 1, #part.lines, #entry.lines + 1, entry.lines)
+        table.move(part.rows, 1, #part.rows, #entry.rows + 1, entry.rows)
+    end
+    GEAR[id] = entry
+end
+
+-- A weapon with a rule of its own.
+local function weapon(id, ...) gear(id, { lines = { ... }, rows = Rows.weapons[id] }) end
+
+-- Драконья догма, Змееклык
+local COMBO = { of_base(L(P, "каждый удар по живому врагу: {1} от базовой силы",
+        "each hit on a living enemy: {1} of the base strength", { "v1", "signed_pct" })),
+    L(P, "не больше {1} за серию; любой полученный урон её обрывает",
+        "at most {1} in one run of hits; any damage you take ends the run", { "v2", "signed_pct" }) }
+weapon(1010, table.unpack(COMBO))
+weapon(2010, table.unpack(COMBO))
+-- Укус дракона, Пленённая ярость: a curve over the share of the health that is left; what it gives beyond the threshold
+-- (at most 10 and 5 %) is not said
+weapon(1207, of_base(L(P, "при здоровье не выше {1}: {2} от базовой силы",
+    "at {1} health or less: {2} of the base strength", { "health.to", "pct" }, { "health.add", "signed_pct" })))
+weapon(1610, of_base(L(P, "при здоровье от {1}: {2} от базовой магии",
+    "at {1} health or more: {2} of the base magick", { "health.from", "pct" }, { "health.add", "signed_pct" })))
+-- Шипы кладоискателя
+weapon(1413, L(P, "светятся в {1} м от сокровища, чем ближе, тем чаще",
+    "glow within {1} m of treasure, faster the closer it is", { "glow.range", "dec" }))
+-- Мощь легиона: a pawn with it gets up by itself, which its description says
+GEAR[1513] = SILENT
+-- Магический лук Горгоны: the blow the defeat is counted by has to be the wielder's; the stamina of everything but the
+-- actions named
+weapon(1804, L(P, "{1} опыта за врагов, которых победил сам владелец",
+        "{1} experience from enemies the wielder defeats", { "v1", "signed_pct" }),
+    L(P, "расход выносливости {1}, кроме бега, лазания, ноши и натянутого лука",
+        "stamina use {1}, except for running, climbing, carrying and a drawn bow", { "v2", "times" }))
+-- Голубь войны
+weapon(1906, L(P, "{1} здоровья в секунду, пока стоишь на месте", "{1} health per second while you stand still",
+        { "v1", "signed" }),
+    L(P, "{1} урона по тебе", "{1} damage to you", { "v2", "add" }))
+-- Причудливый сон
+weapon(2103, L(P, "удар даёт {2} золота с шансом {1}, {4} с шансом {3}, {6} с шансом {5}",
+        "a hit gives {2} gold with a {1} chance, {4} with {3}, {6} with {5}", { "gold.1.chance", "pct" },
+        { "gold.1.gold", "num" }, { "gold.2.chance", "pct" }, { "gold.2.gold", "num" }, { "gold.3.chance", "pct" },
+        { "gold.3.gold", "num" }),
+    L(P, "после {1} золота с одного врага: по {2} за раз", "after {1} gold from one enemy: {2} at a time",
+        { "gold.limit", "num" }, { "gold.rest", "num" }))
+-- Дочь заката
+weapon(2210, L(P, "блок окаменяющего удара: {1} к накоплению окаменения у атакующего",
+    "blocking a petrifying hit: {1} petrification buildup on the attacker", { "v1", "signed" }))
+
+local STUN = { rows = { Rows.stun }, lines = { L(P,
+    "удар добавляет {1} × коэффициент приёма к накоплению оглушения у врага",
+    "a hit adds {1} × the move's factor to the enemy's stun buildup", { "stun", "num" }) } }
+
+-- The maces and hammers with a stun: these with nothing else, the others below.
+for _, id in ipairs({ 1101, 1102, 1103, 1300, 1302, 1304 }) do gear(id, STUN) end
+local STUNS = { [1100] = true, [1104] = true, [1301] = true, [1303] = true }
+
+-- Against a kind of enemies: added to the hit's damage as BANE's is.
+for id, row in pairs(Rows.against) do
+    local line = L(P, "{1} урона " .. row.ru:gsub("^Урон ", ""), "{1} " .. row.en:gsub("^Damage", "damage"),
+        { "efficacy.rate", "signed_pct" })
+    gear(id, { lines = { line }, rows = { row } }, STUNS[id] and STUN or nil)
+end
+
+-- Armour: the aura's cut goes for the enemies of the Lost Rites only and adds up over the pieces worn; the Russian game
+-- calls that place two ways, a piece's row as its description does.
+local function aura(words, ru)
+    return { rows = { Rows.aura[words] }, lines = { L(P, "-{1} урона от врагов " .. ru,
+        "-{1} damage from the enemies of the Lost Rites", { "aura.rate", "pct" }) } }
+end
+local RITES, TRIALS = aura("rites", "забытых обрядов"), aura("trials", "Земель испытаний")
+for first, last in pairs({ [10300] = 10311, [10313] = 10313, [10400] = 10408, [10500] = 10511 }) do
+    for id = first, last do gear(id, RITES) end
+end
+for _, id in ipairs({ 10302, 10307, 10308, 10400, 10407, 10408, 10501 }) do gear(id, TRIALS) end
+-- with a bonus as a ring's
+gear(10410, TYPES[1], RITES)                             -- Латы Владыки Безумного
+gear(10507, TYPES[2], RITES)                             -- Наголенники Владыки Безумного
+gear(10409, TYPES[3])                                    -- Латы Владыки
+gear(10512, TYPES[3])                                    -- Наголенники Владыки
+
 for name, entry in pairs(AUGMENTS) do
     if not entry.silent then entry.rows = Rows.augments[name] end
 end
@@ -548,10 +643,15 @@ function HiddenStatsData.augment(name)
     return type(name) == "string" and AUGMENTS[name] or nil
 end
 
-function HiddenStatsData.ring(id)
+-- The entry of the item `id` in `items`: nil for an id that is no whole number.
+local function by_id(items, id)
     if type(id) ~= "number" then return nil end
     local key = math.tointeger(id)
-    return key and RINGS[key] or nil
+    return key and items[key] or nil
 end
+
+function HiddenStatsData.ring(id) return by_id(RINGS, id) end
+
+function HiddenStatsData.gear(id) return by_id(GEAR, id) end
 
 return HiddenStatsData

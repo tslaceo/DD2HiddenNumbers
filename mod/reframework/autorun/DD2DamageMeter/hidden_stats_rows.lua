@@ -1,11 +1,15 @@
--- What the hidden-stats panel shows for each augment and ring: short rows, a name and a number. The game's own
--- description over the panel says what the thing does, so a row says only how much. What each number means in full,
--- and where that is known from, is in hidden_stats_data.lua, which hands these rows out with its entries; the numbers
--- are the game's, read live (game/hidden_stats.lua) and placed by hidden_stats_model.lua. Pure data.
+-- What the hidden-stats panel shows for each augment, ring, weapon and armour: short rows, a name and a number. The
+-- game's own description over the panel says what the thing does, so a row says only how much. What each number means
+-- in full, and where that is known from, is in hidden_stats_data.lua, which hands these rows out with its entries; the
+-- numbers are the game's, read live (game/hidden_stats.lua) and placed by hidden_stats_model.lua. Pure data.
 --
 --   Rows.augments[name], Rows.types[special], Rows.fields[field], Rows.bane, Rows.all_debilitations -> { Row, ... }
 --     for an augment, a ring by its Special type, a ring by an armour field, a ring against a list of enemies, the
 --     ring whose nine resistances are equal; in the order they are shown
+--   Rows.weapons[id] -> { Row, ... }   a weapon with a rule of its own, by its item id
+--   Rows.against[id], Rows.stun, Rows.aura[words] -> Row   a weapon against a kind of enemies, a weapon's stun, a piece
+--     of armour with the aura of the Lost Rites (words: "rites" | "trials", what its Russian description calls them);
+--     hidden_stats_data.lua puts these together with each other and with a ring's by the item
 --   Row = { ru, en, value, nums, ... }  the name in both languages and the number: a text for both or { ru, en };
 --     "{n}" in them stands for nums[n] = { src, as, by }, as in hidden_stats_data.lua, a "[...]" part is left out when
 --     a number in it is 0 or missing. "{whom}" in a name: "to you", or "to the pawn" when the screen shows one.
@@ -13,13 +17,14 @@
 --     text = { ru, en } in place of a name and a number: a line of words
 --     stat, pct, add: a share of a stat of the character shown (stat: a key of HiddenStatsModel's base; pct, add: the
 --       paths of the percent and of the fixed part): the number is what that comes to now, `value` stands in while
---       nobody is known; no_pawn: and for a pawn (it holds only without pawns)
+--       nobody is known; no_pawn: and for a pawn (it holds only without pawns); known: the row is left out while
+--       nobody is known (a weapon's: the bare share would be taken for one of all the attack, the weapon's included)
 --     fallback: there only when no row before it is;  follows: only when one is
 --     Of the character shown, and left out when what they need cannot be read:
 --     taken = "phys" | "magic": the change of the damage taken (with stat, pct, add or add alone as what is added)
 --     attack = "attack" | "magic_attack": what the fixed amount `add` is of all of the attack now
 --     lasts: the seconds all of the health lasts at a loss of so many a second (a path)
-local Rows = { augments = {}, types = {}, fields = {} }
+local Rows = { augments = {}, types = {}, fields = {}, weapons = {}, against = {}, aura = {} }
 
 local KG = { ru = "{1} кг", en = "{1} kg" }
 local SECONDS, LESS_SECONDS = { ru = "{1} с", en = "{1} s" }, { ru = "-{1} с", en = "-{1} s" }
@@ -48,6 +53,7 @@ local function now(ru, en, stat, pct, add)
 end
 
 local function no_pawn(row) return with(row, { no_pawn = true }) end
+local function known(row) return with(row, { known = true }) end
 local function fallback(row) return with(row, { fallback = true }) end
 local function follows(row) return with(row, { follows = true }) end
 
@@ -260,5 +266,63 @@ T[57] = { R("Шанс реликвии за удар", "Relic chance per hit", "
 T[58] = { R("Выносливость за удар", "Stamina per hit", { ru = "сила удара × {1}", en = "power × {1}" },
         { "rejuv.factor", "dec" }),
     R("За серию не больше", "Per combo at most", "{1}", { "rejuv.cap", "dec" }) }
+
+-- Weapons with a rule of their own, by item id ------------------------------------------------------------------------
+
+local W = Rows.weapons
+
+-- `row` with the share of the health it holds at, the {2} of its name.
+local function at_health(row, path)
+    row.nums[2] = { src = path, as = "pct" }
+    return known(row)
+end
+
+W[1010] = { known(now("Сила за удар", "Strength per hit", "strength", "v1")),
+    known(now("За серию не больше", "Per combo at most", "strength", "v2")) }
+W[2010] = W[1010]
+W[1207] = { at_health(now("Сила при здоровье до {2}", "Strength at health up to {2}", "strength", "health.add"),
+    "health.to") }
+W[1610] = { at_health(now("Магия при здоровье от {2}", "Magick at health from {2}", "magic", "health.add"),
+    "health.from") }
+W[1413] = { R("Расстояние до сокровищ", "Distance to treasure", { ru = "до {1} м", en = "up to {1} m" },
+    { "glow.range", "dec" }) }
+W[1804] = { R("Опыт с врагов", "Experience", "{1}", { "v1", "signed_pct" }),
+    R("Расход выносливости", "Stamina use", "{1}", { "v2", "times" }) }
+W[1906] = { R("Здоровье, пока стоишь", "Health while still", GAIN, { "v1", "dec" }),
+    R("Урон {whom}", "Damage {whom}", "{1}", { "v2", "add" }) }
+W[2103] = { R("Шанс золота за удар", "Chance of gold per hit", "{1} / {2} / {3}", { "gold.1.chance", "pct" },
+        { "gold.2.chance", "pct" }, { "gold.3.chance", "pct" }),
+    R("Золото", "Gold", "{1} / {2} / {3}", { "gold.1.gold", "num" }, { "gold.2.gold", "num" },
+        { "gold.3.gold", "num" }) }
+W[2210] = { R("Окаменение за блок", "Petrification per block", "{1}", { "v1", "signed" }) }
+
+-- Weapons against a kind of enemies -----------------------------------------------------------------------------------
+
+-- The enemies as the weapon's description names them: some of the game's list for a weapon have no name of their own.
+local function against(ru, en, ...)
+    local row = R("Урон по " .. ru, "Damage to " .. en, "{1}", { "efficacy.rate", "signed_pct" })
+    for _, id in ipairs({ ... }) do Rows.against[id] = row end
+end
+
+against("скелетам", "skeletons", 1100)
+against("минотаврам", "minotaurs", 1104)
+against("ограм", "ogres", 1205)
+against("циклопам", "cyclopes", 1301)
+against("драконам", "dragons", 1303, 1908)
+against("волкам", "wolves", 1405)
+-- the list is bandits and all the people of the towns; "humanoids" is the English description's word
+against("людям", "humanoids", 1408, 1904)
+against("гоблинам", "goblins", 1517, 2002)
+against("грифонам", "griffins", 1708)
+against("химерам", "chimeras", 1709)
+against("гарпиям", "harpies", 1803)
+against("ящерам", "saurians", 2006)
+
+Rows.stun = R("Оглушение", "Stun", "{1}", { "stun", "num" })
+
+-- Armour --------------------------------------------------------------------------------------------------------------
+
+Rows.aura.rites = R("Урон в забытых обрядах", "Damage in the Lost Rites", "-{1}", { "aura.rate", "pct" })
+Rows.aura.trials = R("Урон в Землях испытаний", "Damage in the Lost Rites", "-{1}", { "aura.rate", "pct" })
 
 return Rows

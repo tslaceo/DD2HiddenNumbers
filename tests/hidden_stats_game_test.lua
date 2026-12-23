@@ -51,6 +51,45 @@ local function proximity(x)
     return 0.0
 end
 
+-- The weapons whose card is silent about a number, as read on 2026-12-23: the item, its _WeaponId, its _StrikeStore.
+local WEAPONS = {
+    { 1010, 910621095, 0 }, { 1100, 3548901529, 100 }, { 1101, 1666196745, 100 }, { 1102, 934758552, 100 },
+    { 1103, 3643593328, 100 }, { 1104, 2528970259, 100 }, { 1205, 1245946453, 0 }, { 1207, 4073325749, 0 },
+    { 1300, 3496086391, 150 }, { 1301, 1000131765, 200 }, { 1302, 2370064604, 150 }, { 1303, 766431332, 150 },
+    { 1304, 2647749776, 150 }, { 1405, 241581885, 0 }, { 1408, 2392873942, 0 }, { 1413, 2523252353, 0 },
+    { 1513, 3334863421, 0 }, { 1517, 553636642, 0 }, { 1610, 754228408, 0 }, { 1708, 3111365175, 0 },
+    { 1709, 2306908686, 0 }, { 1803, 3885226220, 0 }, { 1804, 351208587, 0 }, { 1904, 872757337, 0 },
+    { 1906, 775204496, 0 }, { 1908, 1047980332, 0 }, { 2002, 1421017432, 0 }, { 2006, 153538110, 0 },
+    { 2010, 130040936, 0 }, { 2103, 536332550, 0 }, { 2210, 1389052217, 0 },
+}
+-- WeaponAdditionalDataDict's values: _WeaponId, SpecialValue1, SpecialValue2; the curves of the others give 0
+local ADDITIONAL = {
+    { 910621095, 5.0, 100.0 }, { 351208587, 300.0, 400.0 }, { 3334863421, 1.0, 1.0 }, { 2523252353, 1.0, 1.0 },
+    { 4073325749, 1.0, 1.0, "bite" }, { 754228408, 5.0, 100.0, "fury" }, { 130040936, 3.4000000953674316, 100.0 },
+    { 775204496, 150.0, 1.5 }, { 536332550, 50.0, 50.0 }, { 1389052217, 200.0, 0.0 },
+}
+-- WeaponSpecialEfficacyParam: AttackRate 150 for each, its weapons
+local AGAINST = { { 3548901529 }, { 2528970259 }, { 1245946453 }, { 1000131765 }, { 766431332, 1047980332 },
+    { 241581885 }, { 553636642, 1421017432 }, { 3111365175 }, { 3885226220 }, { 153538110 },
+    { 2392873942, 872757337 }, { 2306908686 } }
+-- ArmorAdditionalData's ReduceRate and its armour, first to last id
+local AURA = { { 10, { 10400, 10408 }, { 10410, 10410 } }, { 5, { 10500, 10511 } },
+    { 5, { 10300, 10311 }, { 10313, 10313 } } }
+-- The bonus of the armour that has one: _Special, _SpecialValue
+local ARMOR_BONUS = { [10400] = { 12, 200 }, [10403] = { 12, 170 }, [10406] = { 12, 90 }, [10409] = { 3, 5 },
+    [10410] = { 1, 200 }, [10507] = { 2, 90 }, [10512] = { 3, 5 } }
+
+-- The two weapons' curves over the health in %, by the points evaluate gave: Укус дракона 300 up to 25, down to 10 at
+-- 26 and to 0 at 100; Пленённая ярость from 0 up to 5 at 89, up to 50 at 90 and on.
+local function bite(x)
+    if x <= 25 then return 300.0 elseif x < 26 then return 300.0 - 290 * (x - 25) end
+    return 10.0 * (100 - x) / 74
+end
+local function fury(x)
+    if x <= 89 then return 5.0 * x / 89 elseif x < 90 then return 5.0 + 45 * (x - 89) end
+    return 50.0
+end
+
 local w -- the current fake world: every object made, the curves' asks
 
 local function obj(type_name, fields, methods)
@@ -70,19 +109,30 @@ end
 local function boxed(type_name, value) return obj(type_name, { value__ = value }) end
 
 -- A ring's (or an armour's) ArmorParam: every field present, 0 unless given.
-local function armor_param(values)
+local function armor_param(values, category)
     local fields = {}
     for _, name in ipairs(ARMOR_FIELDS) do fields[name] = values[name] or 0 end
+    fields._EquipCategory = category
     fields._DefaultValue = 7  -- the type's static member (declared in world()), readable through the object too
     return obj("app.ItemArmorParam", fields)
 end
 
 local function item(id, category, armor_values)
     local equip = category and obj("app.ItemEquipParam", { _EquipCategory = category }) or nil
-    local armor = armor_values and armor_param(armor_values) or nil
+    local armor = armor_values and armor_param(armor_values, category) or nil
     return obj("app.ItemCommonParam", { _Id = id }, {
         get_EquipParam = function() return equip end,
         get_ArmorParam = function() return armor end,
+    })
+end
+
+-- A weapon: an item with a WeaponParam and no ArmorParam.
+local function weapon(id, weapon_id, stun)
+    local equip = obj("app.ItemEquipParam", { _EquipCategory = id == 2210 and 1 or 0 })
+    local param = obj("app.ItemWeaponParam", { _WeaponId = weapon_id, _StrikeStore = stun, _PhysicalAttack = 180 })
+    return obj("app.ItemWeaponParam", { _Id = id }, {
+        get_EquipParam = function() return equip end,
+        get_WeaponParam = function() return param end,
     })
 end
 
@@ -171,7 +221,16 @@ local function world()
         [3548] = ring(3548, 23),
         [2001] = item(2001, 1, { _PhysicalDefence = 30, _Special = 3, _SpecialValue = 5 }),  -- a shield
         [1] = item(1, nil, nil),                                                               -- a potion
+        [1001] = weapon(1001, 77, 0),                                                          -- a plain sword
     }
+    for _, one in ipairs(WEAPONS) do items[one[1]] = weapon(table.unpack(one)) end
+    for category, span in pairs({ [2] = { 10300, 10313 }, [3] = { 10400, 10410 }, [4] = { 10500, 10512 } }) do
+        for id = span[1], span[2] do
+            local bonus = ARMOR_BONUS[id] or { 0, 0 }
+            items[id] = item(id, category, { _PhysicalDefence = 100, _Special = bonus[1], _SpecialValue = bonus[2] })
+        end
+    end
+    w.items = items
     w.dict = obj("System.Collections.Generic.Dictionary`2<System.Int32,app.ItemCommonParam>", {}, {
         ContainsKey = function(_, id) return items[id] ~= nil end,
         get_Item = function(_, id) return items[id] end,
@@ -226,10 +285,54 @@ local function world()
             obj("app.JewelryAdditionalParameter", { _Type = 23, Curve = curve("proximity", proximity) }),
         }),
     })
+    -- the weapons' and the armour's tables
+    local entries, against, auras = {}, {}, {}
+    for i, a in ipairs(ADDITIONAL) do
+        entries[i] = obj("System.Collections.Generic.Dictionary`2.Entry", { key = a[1],
+            value = obj("app.WeaponAdditionalParameter", { _WeaponId = a[1], SpecialValue1 = a[2], SpecialValue2 = a[3],
+                Curve = curve(a[4] or "flat" .. i, a[4] == "bite" and bite or a[4] == "fury" and fury
+                    or function() return 0.0 end, { 0.0, 100.0 }) }) })
+    end
+    -- a dictionary's array is longer than what is in it
+    entries[#entries + 1] = obj("System.Collections.Generic.Dictionary`2.Entry", { key = 0 })
+    w.additional = obj("System.Collections.Generic.Dictionary`2", {
+        _entries = array("System.Collections.Generic.Dictionary`2.Entry[]", entries) })
+    for i, weapons in ipairs(AGAINST) do
+        local ids = {}
+        for k, id in ipairs(weapons) do ids[k] = boxed("app.WeaponID", id) end
+        against[i] = obj("app.WeaponSpecialEfficacyParameter", { AttackRate = 150,
+            WeaponIDList = array("app.WeaponID[]", ids),
+            CharaIDList = array("app.CharacterID[]", { boxed("app.CharacterID", 183327035) }) })
+    end
+    for i, a in ipairs(AURA) do
+        local ids = {}
+        for k = 2, #a do
+            for id = a[k][1], a[k][2] do ids[#ids + 1] = boxed("app.ItemIDEnum", id) end
+        end
+        auras[i] = obj("app.ArmorSpecialDefenceParameter", { ReduceRate = a[1], IsAllRDLCharaID = true,
+            ItemIDList = array("app.ItemIDEnum[]", ids) })
+    end
+    w.auras = auras
+    w.gold = obj("app.Wp10_003_00Parameter", { _ChangeLimitTotalGold = 3000, _DefaultGold = 10,
+        _Elements = array("app.Wp10_003_00Parameter.Element[]", {
+            obj("app.Wp10_003_00Parameter.Element", { _Probability = 15.0, _Gold = 100 }),
+            obj("app.Wp10_003_00Parameter.Element", { _Probability = 2.0, _Gold = 1000 }),
+            obj("app.Wp10_003_00Parameter.Element", { _Probability = 0.10000000149011612, _Gold = 50000 }),
+        }) })
+    w.glow = obj("app.DowsingParameter", { _Range = 20.0, _Interval = 2.0 })
+    local armor_data = obj("app.ArmorAdditionalData", {
+        _ArmorCharaSpecialDefenceParameters = array("app.ArmorSpecialDefenceParameter[]", auras) })
     w.im = obj("app.ItemManager", {
         ArmorSpecialEfficacyParam = array("app.ArmorSpecialEfficacyParameter[]", efficacy),
+        WeaponSpecialEfficacyParam = array("app.WeaponSpecialEfficacyParameter[]", against),
         ["<JewelryAdditionalData>k__BackingField"] = jewelry,
-    }, { get_ItemDataDict = function() return w.dict end })
+    }, {
+        get_ItemDataDict = function() return w.dict end,
+        get_WeaponAdditionalDataDict = function() return w.additional end,
+        get_ArmorAdditionalData = function() return armor_data end,
+        get_Wp10_003_00Param = function() return w.gold end,
+        get_DowsingParam = function() return w.glow end,
+    })
     R.singleton("app.ItemManager", w.im)
     return w
 end
@@ -675,6 +778,144 @@ test("a curve is read once, with its ring: a second ring() does not evaluate it 
     eq(HiddenStatsGame.ring(3538), first, "the same table")
     eq(#w.asked.brawn, asked, "no evaluate the second time")
     eq(#R.calls_of("evaluate(System.Single)"), asked, "nor any other game call to the curve")
+end)
+
+-- weapons and armour -------------------------------------------------------------------------------------------------
+
+-- A record as one text, its keys in order, so that two can be compared.
+local function written(v)
+    if type(v) ~= "table" then return type(v) == "number" and string.format("%.6g", v) or tostring(v) end
+    local names = {}
+    for k in pairs(v) do names[#names + 1] = k end
+    table.sort(names, function(a, b) return tostring(a) < tostring(b) end)
+    local out = {}
+    for i, k in ipairs(names) do out[i] = tostring(k) .. "=" .. written(v[k]) end
+    return "{" .. table.concat(out, " ") .. "}"
+end
+
+test("each of the 68 weapons and pieces of armour gives the numbers its rows are made of", function()
+    world()
+    local count = 0
+    for _, one in ipairs(Fixture.LIST) do
+        if one.kind == "gear" then
+            count = count + 1
+            eq(written(HiddenStatsGame.gear(one.id)), written(one.raw()), one.name .. " (" .. one.id .. ")")
+        end
+    end
+    eq(count, 68, "all of them")
+end)
+
+test("a weapon without any of it, a ring, a thing that is not worn, and no item", function()
+    world()
+    eq(written(HiddenStatsGame.gear(1001)), "{}", "a plain sword: nothing")
+    eq(written(HiddenStatsGame.gear(2001)), "{special=3 v1=5}", "a piece of armour without the aura")
+    eq(HiddenStatsGame.gear(3502), nil, "a ring")
+    eq(HiddenStatsGame.gear(1), nil, "a potion")
+    eq(HiddenStatsGame.gear(424242), nil, "not in the game's table")
+    eq(HiddenStatsGame.gear("1010"), nil, "a string is not an id")
+    eq(HiddenStatsGame.gear(nil), nil, "no id")
+end)
+
+test("a weapon's id is the same number read as signed", function()
+    world()
+    -- 3548901529 as a 32-bit signed number
+    w.items[1100]:call("get_WeaponParam").fields._WeaponId = 3548901529 - (1 << 32)
+    eq(HiddenStatsGame.gear(1100).efficacy.rate, 150, "Костолом")
+end)
+
+test("the health a curve's bonus holds at, whatever its numbers", function()
+    -- the threshold as "add up to x" or "add from x", "nil" for another shape
+    local function read(id, fn)
+        world()
+        if fn then w.curves[id == 1207 and "bite" or "fury"] = fn end
+        local h = HiddenStatsGame.gear(id).health
+        if h == nil then return "nil" end
+        return string.format("%g %s %g", h.add, h.to and "up to" or "from", h.to or h.from)
+    end
+    eq(read(1207), "300 up to 25", "Укус дракона as the game has it")
+    eq(read(1610), "50 from 90", "Пленённая ярость as the game has it")
+    for _, x in ipairs(w.asked.fury) do eq(math.type(x), "float", "a Single is passed as a float") end
+    -- other numbers of the same shape
+    eq(read(1207, function(x) return x < 33.4 and 200.0 or 0.0 end), "200 up to 33.4", "a sharp edge between points")
+    eq(read(1610, function(x) return x >= 99 and 50.0 or 0.0 end), "50 from 99", "only the last point and one more")
+    eq(read(1207, fury), "50 from 90", "which end is the high one is read, not taken")
+    -- another shape: no threshold is made up
+    eq(read(1207, function(x) return 300.0 - 3 * x end), "nil", "an even slope")
+    eq(read(1207, function(x) return x == 0 and 300.0 or 0.0 end), "nil", "one point alone")
+    eq(read(1610, function(x) return x == 100 and 50.0 or 0.0 end), "nil", "full health alone")
+    eq(read(1207, function(x) return x <= 25 and 300.0 or x <= 60 and 100.0 or 0.0 end), "nil", "a second step")
+    eq(read(1207, function(x) return x <= 25 and 300.0 or 300.0 - 4 * (x - 25) end), "nil", "a long way down")
+    eq(read(1610, function(x) return (x <= 5 or x >= 90) and 50.0 or x == 0 and 1.0 or 0.0 end), "nil", "both ends")
+    eq(read(1207, function(x) return x <= 25 and 0.0 or -50.0 end), "nil", "a loss past it")
+    eq(read(1207, function() return 0.0 end), "nil", "nothing")
+    eq(read(1207, function() return 300.0 end), "nil", "the same everywhere: no threshold")
+    eq(read(1207, function(x) if x == 40 then return nil end return bite(x) end), "nil", "a point unread")
+    eq(read(1207, function() return nil end), "nil", "a curve that answers nothing")
+    -- not a curve over 0..100 %: its x is not the health in percent
+    world()
+    w.ranges.bite = { 0.0, 1.0 }
+    eq(HiddenStatsGame.gear(1207).health, nil, "a range of 0..1")
+end)
+
+test("a curve that gives nothing costs two asks", function()
+    world()
+    HiddenStatsGame.gear(1010)
+    eq(#w.asked.flat1, 2, "its two ends")
+end)
+
+test("the gold and the glow: read for their own weapon only, and never in part", function()
+    world()
+    HiddenStatsGame.gear(1010)
+    eq(#R.calls_of("get_Wp10_003_00Param") + #R.calls_of("get_DowsingParam"), 0, "not for another weapon")
+    w.gold.fields._Elements.items[2].fields._Gold = nil
+    eq(HiddenStatsGame.gear(2103).gold, nil, "a sum unread")
+    world()
+    w.gold.fields._Elements.items[4] = obj("app.Wp10_003_00Parameter.Element", { _Probability = 1.0, _Gold = 5 })
+    eq(HiddenStatsGame.gear(2103).gold, nil, "a fourth sum: the row has places for three")
+    world()
+    w.gold.fields._ChangeLimitTotalGold = nil
+    local gold = HiddenStatsGame.gear(2103).gold
+    eq(gold.limit, nil, "its limit unread"); eq(gold[1].gold, 100, "the sums are there")
+    world()
+    w.glow = nil
+    eq(HiddenStatsGame.gear(1413).glow, nil, "no table of the glow")
+end)
+
+test("the aura is that of the Lost Rites only while it counts for all of their enemies", function()
+    world()
+    w.auras[1].fields.IsAllRDLCharaID = false
+    eq(HiddenStatsGame.gear(10410).aura, nil, "a list of its own")
+    eq(HiddenStatsGame.gear(10410).v1, 200, "its bonus stays")
+    eq(HiddenStatsGame.gear(10507).aura.rate, 5, "another row's")
+end)
+
+test("a weapon and a piece of armour are read once a session; a failure is not kept; reset forgets", function()
+    world()
+    local first, sword, body = HiddenStatsGame.gear(1207), HiddenStatsGame.gear(1001), HiddenStatsGame.gear(10410)
+    HiddenStatsGame.gear(1)
+    local n = #R.calls
+    eq(HiddenStatsGame.gear(1207), first, "the same table")
+    eq(HiddenStatsGame.gear(1001), sword, "a plain sword's too")
+    eq(HiddenStatsGame.gear(10410), body, "the armour's")
+    eq(HiddenStatsGame.gear(1), nil, "a potion")
+    eq(#R.calls, n, "no game call the second time")
+    HiddenStatsGame.reset()
+    HiddenStatsGame.gear(1207)
+    eq(#R.calls > n, true, "read again after reset")
+    -- the tables raise, and answer again
+    world()
+    for _, o in ipairs(w.all) do o.poison = true end
+    local ok, raw = pcall(HiddenStatsGame.gear, 1207)
+    eq(ok, true, "never raises"); eq(raw, nil, "nil")
+    for _, o in ipairs(w.all) do o.poison = false end
+    eq(HiddenStatsGame.gear(1207).health.add, 300, "read once they answer")
+    -- the id unread: not taken for a weapon without a rule
+    world()
+    local param = w.items[1100]:call("get_WeaponParam")
+    param.fields._WeaponId = nil
+    eq(HiddenStatsGame.gear(1100), nil, "its _WeaponId unread")
+    param.fields._WeaponId = 3548901529
+    eq(HiddenStatsGame.gear(1100).stun, 100, "read once it answers")
 end)
 
 -- rings: what is not one, caching, failures ----------------------------------------------------------------------------

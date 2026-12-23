@@ -1,8 +1,8 @@
-# Rings and augments
+# Rings, augments, weapons and armor
 
-Every ring and augment Hidden Numbers knows (90 rings, 52 augments) and what each of them gives. In the game the mod shows only short rows, a name and a number ("Max health +200"), because the game's description above them already says what the thing does; here it is in whole sentences. The names are the game's, in English and Russian. The numbers are the game's own, at game version 4.2.0.0. The mod reads almost all of them from the game's tables while you play; a few are written into it instead, because the game keeps them in its code or in a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of the Ring of Levity, the 9 debilitations of the Ring of Alleviation, and how much faster a pawn is up with the Rings of Master and Myrmidon. Where something adds a share of a base stat, the row in the game says what that comes to for the character on the screen ("now +159"); here the line points to the number in brackets on the status screen instead. A ring whose numbers depend on the vocation shows them for each vocation; a Warfarer counts as the vocation of the weapon in hand.
+Every ring and augment Hidden Numbers knows (90 rings, 52 augments), the 68 weapons and pieces of armor whose card in the game leaves a number out, and what each of them gives. In the game the mod shows only short rows, a name and a number ("Max health +200"), because the game's description above them already says what the thing does; here it is in whole sentences. The names are the game's, in English and Russian. The numbers are the game's own, at game version 4.2.0.0. The mod reads almost all of them from the game's tables while you play; a few are written into it instead, because the game keeps them in its code or in a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of the Ring of Levity, the 9 debilitations of the Ring of Alleviation, how much faster a pawn is up with the Rings of Master and Myrmidon, and the name of the enemies a weapon is made against. Where something adds a share of a base stat, the row in the game says what that comes to for the character on the screen ("now +159"); here the line points to the number in brackets on the status screen instead. A ring whose numbers depend on the vocation shows them for each vocation; a Warfarer counts as the vocation of the weapon in hand.
 
-What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and the Ring of Enervation's return. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's threat and Detection's distances were read in the running game.
+What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and the Ring of Enervation's return. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's threat, Detection's distances and the numbers of the weapons and armor were read in the running game.
 
 No line is marked ≈ or ? at the moment. If the game does something else than a line here says, [tell me](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats).
 
@@ -26,6 +26,14 @@ No line is marked ≈ or ? at the moment. If the game does something else than a
 - Two of the same ring add up as a rule. A second one adds nothing with the Rings of Requital, Reassurance, Benevolence, Disfavor, Derision, Reversal, Nocturnality, Master, Myrmidon, Audacity, Avarice, Plunderage and Rejuvenescence, nor with Virtue and the Wicked rings. Two Rings of Imperception give 10 seconds instead of 5, with the same cooldown.
 - Prolificity: the game drops the fraction of its 1.2 and moves one weight in a hundred from "nothing" to the loot: a goblin's 60% becomes 61%.
 - Detection: the game gives it the number 1.5 and does not use it.
+- Dragon's Dogma, Lindworm Fang, Dragon's Bite and Caged Fury: the share is of the base strength or magick alone, without the weapon's own, so +100% does not double your attack. In the game the row says what it comes to for the character on the screen, and there is no row while the mod does not know whose bag it is.
+- Dragon's Bite: above 25% health a little is left, +10% at 26% and less and less up to full health. Caged Fury: below 90% it gives at most +5%. The rows leave that out.
+- Medusan Spellbow: the experience adds up with the Ring of Ambition's +50%. Discipline is not raised.
+- Militant Dove, and the weapons against one kind of enemy: +150% damage is two and a half times as much.
+- Weapons against one kind of enemy: a ring's bonus against the same enemies is added to the weapon's, +200% against dragons with the Ring of Dragonsbane. For Bardiche Daggers and Metered Catharsis the humanoids are people: bandits, townsfolk, travelers.
+- Stun: the number is the weapon's own, and each move multiplies it by a factor of its own.
+- Armor against the Lost Rites: it counts for every enemy there, and the pieces add up: body, legs and head together -20%. The Russian game calls the place by two names, the number is the same.
+- Triumpher's Guerdon, Lex Talionis and Circumventor's Burthen: they raise knockdown resistance by 200, 170 and 90 too. The card has that in its own number already.
 
 ## Augments
 
@@ -225,3 +233,97 @@ No line is marked ≈ or ? at the moment. If the game does something else than a
 | Ring of Wicked Glut | Кольцо нечестивой жадности | the rarest loot drops more often: a 5% chance becomes 7.3%<br>extra loot tries per enemy that leaves any: 4<br>becomes the Ring of Wicked Gore after 100 wins over Satanakia with it on |
 | Ring of Wicked Gore | Кольцо нечестивой крови | the rarest loot drops more often: a 5% chance becomes 9.5%<br>extra loot tries per enemy that leaves any: 5 |
 | Ring of Myrmidon | Кольцо наёмника | with the Ring of Master on you: your pawn is up at once, a hired one twice as fast |
+
+## Weapons and armor
+
+Only the pieces whose card in the game leaves a number out; what the card shows is not repeated here. The abilities of appraised pieces are not covered.
+
+### Weapons with a rule of their own
+
+| English name | Russian name | What it gives |
+|---|---|---|
+| Dragon's Dogma | Драконья догма | each hit on a living enemy: +5% of the base strength (the number in brackets on the status screen)<br>at most +100% in one run of hits; any damage you take ends the run |
+| Dragon's Bite | Укус дракона | at 25% health or less: +300% of the base strength (the number in brackets on the status screen) |
+| Dowsing Spikes | Шипы кладоискателя | glow within 20 m of treasure, faster the closer it is |
+| Legion's Might | Мощь легиона | no number (the mod shows nothing) |
+| Caged Fury | Пленённая ярость | at 90% health or more: +50% of the base magick (the number in brackets on the status screen) |
+| Medusan Spellbow | Магический лук Горгоны | +300% experience from enemies the wielder defeats<br>stamina use ×5, except for running, climbing, carrying and a drawn bow |
+| Militant Dove | Голубь войны | +150 health per second while you stand still<br>+150% damage to you |
+| Lindworm Fang | Змееклык | each hit on a living enemy: +3.4% of the base strength (the number in brackets on the status screen)<br>at most +100% in one run of hits; any damage you take ends the run |
+| Whimsical Daydream | Причудливый сон | a hit gives 100 gold with a 15% chance, 1 000 with 2%, 50 000 with 0.1%<br>after 3 000 gold from one enemy: 10 at a time |
+| Daughter of the Evening | Дочь заката | blocking a petrifying hit: +200 petrification buildup on the attacker |
+
+### Weapons against one kind of enemy
+
+| English name | Russian name | What it gives |
+|---|---|---|
+| Bane of Bones | Костолом | +150% damage to skeletons<br>a hit adds 100 × the move's factor to the enemy's stun buildup |
+| Labyrinthus | Лабиринт | +150% damage to minotaurs<br>a hit adds 100 × the move's factor to the enemy's stun buildup |
+| Ogresbane | Погибель огров | +150% damage to ogres |
+| Eyecrusher | Глазодавилка | +150% damage to cyclopes<br>a hit adds 200 × the move's factor to the enemy's stun buildup |
+| Dragon's Flight | Полёт дракона | +150% damage to dragons<br>a hit adds 150 × the move's factor to the enemy's stun buildup |
+| Peltflayers | Свежеватели | +150% damage to wolves |
+| Bardiche Daggers | Кинжалы-бердыши | +150% damage to humanoids |
+| Goblin Bane | Погибель гоблинов | +150% damage to goblins |
+| Darkening Storm | Темнеющий шторм | +150% damage to griffins |
+| Repeller Bow | Отражающий лук | +150% damage to chimeras |
+| Predator | Хищник | +150% damage to harpies |
+| Metered Catharsis | Меритель веков | +150% damage to humanoids |
+| Grianmhar | Солнцепёк | +150% damage to dragons |
+| Fool's Prize | Трофей глупца | +150% damage to goblins |
+| Tail Trimmer | Хвосторез | +150% damage to saurians |
+
+### Maces and hammers that stun
+
+Bane of Bones, Labyrinthus, Eyecrusher and Dragon's Flight above stun too.
+
+| English name | Russian name | What it gives |
+|---|---|---|
+| Molten Fury | Кипящая ярость | a hit adds 100 × the move's factor to the enemy's stun buildup |
+| The Exalted | Величие | a hit adds 100 × the move's factor to the enemy's stun buildup |
+| Threaded Cudgel | Дубина с резьбой | a hit adds 100 × the move's factor to the enemy's stun buildup |
+| Steel Urchin | Стальной ёж | a hit adds 150 × the move's factor to the enemy's stun buildup |
+| Cinderspine | Пепельный хребет | a hit adds 150 × the move's factor to the enemy's stun buildup |
+| Black Matter | Чёрная материя | a hit adds 150 × the move's factor to the enemy's stun buildup |
+
+### Armor
+
+| English name | Russian name | What it gives |
+|---|---|---|
+| Glory Laurel | Лавры славы | -5% damage from the enemies of the Lost Rites |
+| Thorns of Agony | Шипы агонии | -5% damage from the enemies of the Lost Rites |
+| Wyrmhorne Helm | Змиерогий шлем | -5% damage from the enemies of the Lost Rites |
+| Horns of Moloch | Рога Молоха | -5% damage from the enemies of the Lost Rites |
+| Ophidian Diadem | Офидианская диадема | -5% damage from the enemies of the Lost Rites |
+| Crown of Blades | Корона клинков | -5% damage from the enemies of the Lost Rites |
+| Azurequill Circlet | Перистая лазурная диадема | -5% damage from the enemies of the Lost Rites |
+| Glasrew Galea | Шелом измороси | -5% damage from the enemies of the Lost Rites |
+| Canopy of Plenty | Крона изобилия | -5% damage from the enemies of the Lost Rites |
+| Geirolul's Helm | Шлем Гейрорул | -5% damage from the enemies of the Lost Rites |
+| Band of Dunscaith | Обруч Данскейта | -5% damage from the enemies of the Lost Rites |
+| Mystic Eye | Мистическое око | -5% damage from the enemies of the Lost Rites |
+| Crown of the Mad Sovran | Корона Владыки Безумного | -5% damage from the enemies of the Lost Rites |
+| Triumpher's Guerdon | Награда победителя | -10% damage from the enemies of the Lost Rites |
+| Allegoric Plate | Латы иноречия | -10% damage from the enemies of the Lost Rites |
+| Kibisis Coat | Плащ из кожи горгоны | -10% damage from the enemies of the Lost Rites |
+| Lex Talionis | Око за око | -10% damage from the enemies of the Lost Rites |
+| Catamount Jacket | Дублет пумы | -10% damage from the enemies of the Lost Rites |
+| Wyrmscale Cuirass | Змиечешуйчатая кираса | -10% damage from the enemies of the Lost Rites |
+| Circumventor's Burthen | Бремя защитника | -10% damage from the enemies of the Lost Rites |
+| Eldritch Threnody | Жуткий плач | -10% damage from the enemies of the Lost Rites |
+| Dragonscoil Harness | Драконья сбруя | -10% damage from the enemies of the Lost Rites |
+| Sovran's Plate | Латы Владыки | +5 kg max carry weight |
+| Plate of the Mad Sovran | Латы Владыки Безумного | +200 max health<br>-10% damage from the enemies of the Lost Rites |
+| Meteoric Cuisses | Метеоритные набедренники | -5% damage from the enemies of the Lost Rites |
+| Steelsilk Sabatons | Сталешёлковые сабатоны | -5% damage from the enemies of the Lost Rites |
+| Sanctified Boots | Освящённые сапоги | -5% damage from the enemies of the Lost Rites |
+| Wildskirl Breeches | Штаны дикого воя | -5% damage from the enemies of the Lost Rites |
+| Reaper's Tread | Поступь жнеца | -5% damage from the enemies of the Lost Rites |
+| Insidiator's Boots | Сапоги предателя | -5% damage from the enemies of the Lost Rites |
+| Pyrolytic Cloth | Антрацитовая ткань | -5% damage from the enemies of the Lost Rites |
+| Greaves of the Mad Sovran | Наголенники Владыки Безумного | +90 max stamina<br>-5% damage from the enemies of the Lost Rites |
+| Padarn's Wrap | Двуслойный саронг | -5% damage from the enemies of the Lost Rites |
+| Fleetstride Cuisses | Набедренник стремительного шага | -5% damage from the enemies of the Lost Rites |
+| Archaic Boots | Древние ботинки | -5% damage from the enemies of the Lost Rites |
+| Staunch Sabatons | Сабатоны наступления | -5% damage from the enemies of the Lost Rites |
+| Sovran's Greaves | Наголенники Владыки | +5 kg max carry weight |

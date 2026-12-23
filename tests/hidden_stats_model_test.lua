@@ -24,6 +24,18 @@ local RINGS = {
     10231, 10232, 10240,
 }
 
+-- The 68 weapons and pieces of armour whose card is silent about a number: with a rule of their own, against a kind of
+-- enemies, with a stun and nothing else, with the aura of the Lost Rites, with a ring's bonus and no aura.
+local GEAR = {
+    1010, 1207, 1413, 1513, 1610, 1804, 1906, 2010, 2103, 2210,
+    1100, 1104, 1205, 1301, 1303, 1405, 1408, 1517, 1708, 1709, 1803, 1904, 1908, 2002, 2006,
+    1101, 1102, 1103, 1300, 1302, 1304,
+    10300, 10301, 10302, 10303, 10304, 10305, 10306, 10307, 10308, 10309, 10310, 10311, 10313,
+    10400, 10401, 10402, 10403, 10404, 10405, 10406, 10407, 10408, 10410,
+    10500, 10501, 10502, 10503, 10504, 10505, 10506, 10507, 10508, 10509, 10510, 10511,
+    10409, 10512,
+}
+
 -- A ring's raw record (game/hidden_stats.lua's RingRaw); `o` adds or overrides fields.
 local function ring_raw(o)
     local r = { special = 0, v1 = 0, v2 = 0, v3 = 0, fields = {} }
@@ -78,6 +90,27 @@ test("every augment and ring has an entry", function()
     for _, id in ipairs(RINGS) do eq(type(Data.ring(id)), "table", "ring " .. id) end
 end)
 
+test("the weapons and armour with an entry are exactly the 68, with at most two rows each", function()
+    eq(#GEAR, 68, "68 pieces")
+    local mine = {}
+    for _, id in ipairs(GEAR) do
+        eq(mine[id], nil, "listed once: " .. id)
+        mine[id] = true
+    end
+    -- every item id of the game is below 12 000
+    local found = 0
+    for id = 0, 12000 do
+        local entry = Data.gear(id)
+        eq(entry ~= nil, mine[id] == true, "an entry for " .. id)
+        if entry then
+            found = found + 1
+            eq(#(entry.rows or {}) <= 2, true, id .. ": at most two rows")
+            eq(Data.ring(id), nil, id .. " is no ring")
+        end
+    end
+    eq(found, 68, "all of them")
+end)
+
 test("nothing for other names and items", function()
     eq(Data.augment("Job11_00"), nil, "no such augment")
     eq(Data.augment("Job01_05"), nil, "Fighter has 5")
@@ -88,10 +121,16 @@ test("nothing for other names and items", function()
     eq(Data.ring("3502"), nil, "a string id")
     eq(Data.ring(3502.5), nil, "not a whole id")
     eq(Data.ring(3502.0), Data.ring(3502), "a whole float is the id")
+    eq(Data.gear(3502), nil, "a ring is no weapon")
+    eq(Data.gear(nil), nil, "nil id of a weapon")
+    eq(Data.gear("1010"), nil, "a string id of a weapon")
+    eq(Data.gear(1010.5), nil, "not a whole id of a weapon")
+    eq(Data.gear(1010.0), Data.gear(1010), "a whole float is the weapon's id")
 end)
 
 test("silent entries: no rows, no sentences, no panel", function()
-    for _, e in ipairs({ Data.augment("Job10_02"), Data.ring(10213), Data.ring(3553), Data.ring(10226) }) do
+    for _, e in ipairs({ Data.augment("Job10_02"), Data.ring(10213), Data.ring(3553), Data.ring(10226),
+        Data.gear(1513) }) do
         eq(e.silent, true, "silent")
         eq(e.lines, nil, "no lines")
         eq(e.rows, nil, "no rows")
@@ -110,6 +149,7 @@ test("every line is settled: plain", function()
     end
     for _, name in ipairs(AUGMENTS) do scan(name, Data.augment(name)) end
     for _, id in ipairs(RINGS) do scan(tostring(id), Data.ring(id)) end
+    for _, id in ipairs(GEAR) do scan(tostring(id), Data.gear(id)) end
 end)
 
 -- Every line and row can be written: a known mark and conversion, sources the raw records have, the same places in both
@@ -118,7 +158,7 @@ test("the data is well formed", function()
     local MARKS = { plain = true, approx = true, guess = true }
     local CONV = { num = true, signed = true, dec = true, pct = true, signed_pct = true, mult = true, add = true,
                    share = true, points = true, whole = true, wins = true, rest = true, frames = true, rare = true,
-                   list = true }
+                   times = true, list = true }
     local BASES = { phys_defence = true, magic_defence = true, strength = true, magic = true }
     local RING_SRC = {
         v1 = true, v2 = true, v3 = true, ["efficacy.rate"] = true, ["efficacy.kinds"] = true,
@@ -130,6 +170,13 @@ test("the data is well formed", function()
     for n = 1, 4 do
         RING_SRC["curve.steps." .. n .. ".y"], RING_SRC["curve.steps." .. n .. ".to"] = true, true
     end
+    -- a weapon's or an armour's
+    local GEAR_SRC = {
+        v1 = true, v2 = true, ["health.add"] = true, ["health.to"] = true, ["health.from"] = true,
+        ["efficacy.rate"] = true, stun = true, ["gold.limit"] = true, ["gold.rest"] = true, ["glow.range"] = true,
+        ["aura.rate"] = true,
+    }
+    for n = 1, 3 do GEAR_SRC["gold." .. n .. ".chance"], GEAR_SRC["gold." .. n .. ".gold"] = true, true end
     -- an augment's row, or Везение's AdditionalItemParam
     local AUGMENT_SRC = { v1 = true, v2 = true, ["additional.cash"] = true, ["additional.meat"] = true,
                           ["additional.cash_min"] = true, ["additional.cash_max"] = true }
@@ -142,7 +189,8 @@ test("the data is well formed", function()
         local _, segments = text:gsub("%[", "")
         return set, n, segments
     end
-    local function check(label, e, ring)
+    -- known: whether the raw record has a source
+    local function check(label, e, known)
         if e.silent then return end
         eq(type(e.lines), "table", label .. " lines")
         eq(#e.lines > 0, true, label .. " has a line")
@@ -168,13 +216,8 @@ test("the data is well formed", function()
             for n in pairs(en_set) do eq(l.nums[n] ~= nil, true, where .. " en {" .. n .. "} has a num") end
             for _, num in ipairs(l.nums) do
                 eq(CONV[num.as], true, where .. " conversion " .. tostring(num.as))
-                if ring then
-                    eq(RING_SRC[num.src] or (num.src or ""):match("^fields%.%u%a+$") ~= nil, true,
-                        where .. " source " .. tostring(num.src))
-                    eq(num.by == nil or RING_SRC[num.by], true, where .. " factor " .. tostring(num.by))
-                else
-                    eq(AUGMENT_SRC[num.src], true, where .. " source " .. tostring(num.src))
-                end
+                eq(known(num.src), true, where .. " source " .. tostring(num.src))
+                eq(num.by == nil or known(num.by), true, where .. " factor " .. tostring(num.by))
             end
             eq((l.ru .. l.en):find("{whose}", 1, true), nil, where .. " no place without a number")
             -- fallback: only true, never on the first line (it stands in for the lines before it)
@@ -190,9 +233,7 @@ test("the data is well formed", function()
             local where = label .. " row " .. i
             local live = r.taken or r.attack or r.lasts
             local function source(path)
-                if path == nil then return end
-                local known = ring and (RING_SRC[path] or path:match("^fields%.%u%a+$") ~= nil) or AUGMENT_SRC[path]
-                eq(known, true, where .. " source " .. path)
+                if path ~= nil then eq(known(path), true, where .. " source " .. path) end
             end
             for _, path in ipairs({ r.pct or false, r.add or false, r.lasts or false }) do source(path or nil) end
             if r.stat ~= nil then
@@ -200,6 +241,7 @@ test("the data is well formed", function()
                 eq(type(r.pct), "string", where .. " its percent")
             end
             if r.no_pawn ~= nil then eq(r.stat ~= nil, true, where .. " no_pawn with a stat") end
+            if r.known ~= nil then eq(r.stat ~= nil and r.known, true, where .. " known with a stat") end
             if live then
                 eq(r.ru or r.en or r.value or r.text, nil, where .. " a live row has the words of the language files")
             else
@@ -229,13 +271,17 @@ test("the data is well formed", function()
         end
         eq(e.or_none == nil or e.or_none == true, true, label .. " or_none true")
     end
-    for _, name in ipairs(AUGMENTS) do check(name, Data.augment(name), false) end
-    for _, id in ipairs(RINGS) do check(tostring(id), Data.ring(id), true) end
+    local function augment_src(path) return AUGMENT_SRC[path] == true end
+    local function ring_src(path) return RING_SRC[path] == true or path:match("^fields%.%u%a+$") ~= nil end
+    local function gear_src(path) return GEAR_SRC[path] == true end
+    for _, name in ipairs(AUGMENTS) do check(name, Data.augment(name), augment_src) end
+    for _, id in ipairs(RINGS) do check(tostring(id), Data.ring(id), ring_src) end
+    for _, id in ipairs(GEAR) do check(tostring(id), Data.gear(id), gear_src) end
 end)
 
 -- What the panel shows ----------------------------------------------------------------------------------------------
 
-test("the rows of every augment and ring, for a character nobody knows, in both languages", function()
+test("the rows of every augment, ring, weapon and armour, for a character nobody knows, in both languages", function()
     local seen = {}
     for _, item in ipairs(Fixture.LIST) do
         seen[item.id] = true
@@ -243,10 +289,10 @@ test("the rows of every augment and ring, for a character nobody knows, in both 
             eq(rows_of(item.id, UNKNOWN, lang), item[lang] or "nil", item.name .. " (" .. item.id .. ") " .. lang)
         end
     end
-    for _, list in ipairs({ AUGMENTS, RINGS }) do
+    for _, list in ipairs({ AUGMENTS, RINGS, GEAR }) do
         for _, id in ipairs(list) do eq(seen[id], true, "in the fixture: " .. id) end
     end
-    eq(#Fixture.LIST, #AUGMENTS + #RINGS, "and nothing else")
+    eq(#Fixture.LIST, #AUGMENTS + #RINGS + #GEAR, "and nothing else")
 end)
 
 test("a share of a stat is what it comes to now, for the one on the screen; the share itself when unknown", function()
@@ -278,6 +324,45 @@ test("a share of a stat is what it comes to now, for the one on the screen; the 
         "Сила днём: сейчас +31 | Магия ночью: сейчас +29", "10 and 5 %")
     eq(Fixture.text(Model.panel(polarity, { v1 = 10, v2 = 5 })), "Сила днём: +10 и +5% | Магия ночью: +10 и +5%",
         "10 and 5 %, unknown")
+end)
+
+test("a weapon's share of a stat: what it comes to now, and never the bare percent", function()
+    -- 5, 100 and 300 % of 420 (380); 50 % of 389 (300); 3,4 % of 420 is 14,28
+    eq(rows_of(1010, PLAYER), "Сила за удар: сейчас +21 | За серию не больше: сейчас +420", "Драконья догма")
+    eq(rows_of(1010, PAWN, "en"), "Strength per hit: now +19 | Per combo at most: now +380", "en, a pawn")
+    eq(rows_of(2010, PLAYER), "Сила за удар: сейчас +14 | За серию не больше: сейчас +420", "Змееклык")
+    eq(rows_of(1207, PLAYER), "Сила при здоровье до 25%: сейчас +1 260", "Укус дракона")
+    eq(rows_of(1207, PAWN, "en"), "Strength at health up to 25%: now +1 140", "en, a pawn")
+    eq(rows_of(1610, PLAYER), "Магия при здоровье от 90%: сейчас +195", "Пленённая ярость")
+    eq(rows_of(1610, PAWN, "en"), "Magick at health from 90%: now +150", "en, a pawn")
+    for _, id in ipairs({ 1010, 2010, 1207, 1610 }) do
+        eq(rows_of(id, like(PLAYER, nil, { base = NONE })), "nil", id .. ": no base")
+        eq(rows_of(id, like(PLAYER, "base", { who = NONE })), "nil", id .. ": whose is unknown")
+        eq(rows_of(id, like(PLAYER, "base", { strength = NONE, magic = NONE })), "nil", id .. ": that stat unread")
+        eq(rows_of(id, nil), "nil", id .. ": no character at all")
+    end
+end)
+
+test("a weapon's rows go by the numbers the game has now, and none is made up", function()
+    I18n.set("ru")
+    local function shown(id, raw) return Fixture.text(Model.panel(Data.gear(id), raw, PLAYER)) end
+    eq(shown(1207, { health = { add = 200, to = 30.5 } }), "Сила при здоровье до 30,5%: сейчас +840", "another curve")
+    eq(shown(1610, { health = { add = 100, from = 80 } }), "Магия при здоровье от 80%: сейчас +389", "another curve")
+    -- a threshold on the other side is another rule than the row's words tell
+    eq(shown(1207, { health = { add = 300, from = 25 } }), "nil", "from in place of to")
+    eq(shown(1610, { health = { add = 50, to = 90 } }), "nil", "to in place of from")
+    eq(shown(1207, { v1 = 1, v2 = 1 }), "nil", "a curve of another shape")
+    eq(shown(1804, { v1 = 100, v2 = 50 }), "Опыт с врагов: +100% | Расход выносливости: ×1,5", "×1,5")
+    eq(shown(1804, { v1 = 300 }), "Опыт с врагов: +300%", "its second number unread")
+    eq(shown(2103, { v1 = 50, v2 = 50 }), "nil", "the gold unread")
+    eq(shown(1413, { v1 = 1, v2 = 1 }), "nil", "the glow unread")
+    eq(shown(1100, { stun = 100 }), "Оглушение: 100", "the rate unread: the stun alone")
+    eq(shown(1100, { efficacy = { rate = 60 } }), "Урон по скелетам: +60%", "the stun unread")
+    eq(shown(10410, { special = 1, v1 = 200 }), "Макс. здоровье: +200", "the aura unread: the bonus alone")
+    eq(shown(10300, { special = 0, v1 = 0 }), "nil", "the aura unread")
+    eq(shown(10400, { special = 12, v1 = 200 }), "nil", "what the card counts itself is not said again")
+    eq(rows_of(1906, PAWN), "Здоровье, пока стоишь: +150 в секунду | Урон по пешке: +150%", "whom")
+    eq(rows_of(1906, PAWN, "en"), "Health while still: +150 per second | Damage to the pawn: +150%", "en")
 end)
 
 test("who is hit: you, or the pawn on the screen", function()
@@ -396,6 +481,8 @@ test("needs: what of the character a panel takes, so that nothing else is read",
     eq(needs(Data.ring(10209)), "health", "Кольцо отмены")
     eq(needs(Data.ring(3502)), "", "Кольцо признания")
     eq(needs(Data.ring(10213)), "", "a silent one")
+    eq(needs(Data.gear(1010)), "base ", "Драконья догма")
+    eq(needs(Data.gear(1100)), "", "Костолом")
     eq(needs(nil), "", "none")
 end)
 
@@ -437,7 +524,7 @@ end)
 
 -- The whole sentences ---------------------------------------------------------------------------------------------
 
-test("RINGS.md says of every augment and ring what the data says", function()
+test("RINGS.md says of every augment, ring, weapon and armour what the data says", function()
     I18n.set("en")
     -- the rows of its tables: the English name -> what it gives
     local file = assert(io.open("RINGS.md", "rb"))
@@ -497,6 +584,8 @@ test("conversions", function()
     eq(conv("pct", 1.5), "1,5%", "pct with decimals")
     eq(conv("signed_pct", 30), "+30%", "signed_pct")
     eq(conv("signed_pct", -20), "-20%", "signed_pct minus")
+    eq(conv("times", 400), "×5", "times: what adding a percent makes it")
+    eq(conv("times", 50), "×1,5", "times with decimals")
     I18n.set("en")
     eq(conv("pct", 1.5), "1.5%", "en decimal mark")
     eq(conv("signed", 0.3), "+0.3", "en signed")
@@ -552,7 +641,7 @@ test("a sentence's marks, its fallback, what follows it, and the none line", fun
     eq(said(half, { v1 = 5, v2 = 0 }), "plain:5 и 0", "a 0 next to a number is written")
 end)
 
-test("the lines read from the game's code", function()
+test("the lines read from the game's code and tables", function()
     local function audacity(cool_dodge) return { always = { per_sec = 120, cool = 1.0, cool_dodge = cool_dodge } } end
     local function drop(rate_up, count_up, wins)
         return { drop = { rate_up = rate_up, count_up = count_up, wins = wins } }
@@ -677,9 +766,43 @@ test("the lines read from the game's code", function()
         { 10232, { rejuv = { factor = 20, cap = 150 } },
             "выносливость за обычный удар: сила приёма × 20, не больше 150 за серию ударов, стрелу или заклинание",
             "stamina per normal hit: the move's power × 20, at most 150 per melee combo, arrow or spell" },
+        -- weapons and armour
+        { 1010, { v1 = 5, v2 = 100 },
+            "каждый удар по живому врагу: +5% от базовой силы (число в скобках на экране статуса)"
+                .. " | plain:не больше +100% за серию; любой полученный урон её обрывает",
+            "each hit on a living enemy: +5% of the base strength (the number in brackets on the status screen)"
+                .. " | plain:at most +100% in one run of hits; any damage you take ends the run" },
+        { 1207, { health = { add = 300, to = 25 } },
+            "при здоровье не выше 25%: +300% от базовой силы (число в скобках на экране статуса)",
+            "at 25% health or less: +300% of the base strength (the number in brackets on the status screen)" },
+        { 1610, { health = { add = 50, from = 90 } },
+            "при здоровье от 90%: +50% от базовой магии (число в скобках на экране статуса)",
+            "at 90% health or more: +50% of the base magick (the number in brackets on the status screen)" },
+        { 1804, { v1 = 300, v2 = 400 }, "+300% опыта за врагов, которых победил сам владелец"
+                .. " | plain:расход выносливости ×5, кроме бега, лазания, ноши и натянутого лука",
+            "+300% experience from enemies the wielder defeats"
+                .. " | plain:stamina use ×5, except for running, climbing, carrying and a drawn bow" },
+        { 1906, { v1 = 150, v2 = 1.5 }, "+150 здоровья в секунду, пока стоишь на месте | plain:+150% урона по тебе",
+            "+150 health per second while you stand still | plain:+150% damage to you" },
+        { 2103, Fixture.of(2103).raw(), "удар даёт 100 золота с шансом 15%, 1 000 с шансом 2%, 50 000 с шансом 0,1%"
+                .. " | plain:после 3 000 золота с одного врага: по 10 за раз",
+            "a hit gives 100 gold with a 15% chance, 1 000 with 2%, 50 000 with 0.1%"
+                .. " | plain:after 3 000 gold from one enemy: 10 at a time" },
+        { 2210, { v1 = 200, v2 = 0 }, "блок окаменяющего удара: +200 к накоплению окаменения у атакующего",
+            "blocking a petrifying hit: +200 petrification buildup on the attacker" },
+        { 1413, { glow = { range = 20 } }, "светятся в 20 м от сокровища, чем ближе, тем чаще",
+            "glow within 20 m of treasure, faster the closer it is" },
+        { 1301, { efficacy = { rate = 150 }, stun = 200 }, "+150% урона по циклопам"
+                .. " | plain:удар добавляет 200 × коэффициент приёма к накоплению оглушения у врага",
+            "+150% damage to cyclopes | plain:a hit adds 200 × the move's factor to the enemy's stun buildup" },
+        { 10410, { v1 = 200, aura = { rate = 10 } },
+            "+200 к макс. здоровью | plain:-10% урона от врагов забытых обрядов",
+            "+200 max health | plain:-10% damage from the enemies of the Lost Rites" },
+        { 10400, { aura = { rate = 10 } }, "-10% урона от врагов Земель испытаний",
+            "-10% damage from the enemies of the Lost Rites" },
     }
     for _, c in ipairs(cases) do
-        local entry = type(c[1]) == "string" and Data.augment(c[1]) or Data.ring(c[1])
+        local entry = type(c[1]) == "string" and Data.augment(c[1]) or Data.ring(c[1]) or Data.gear(c[1])
         for i, lang in ipairs({ "ru", "en" }) do
             I18n.set(lang)
             if c[2 + i] then eq(said(entry, ring_raw(c[2])), "plain:" .. c[2 + i], c[1] .. " " .. lang) end

@@ -1,5 +1,5 @@
--- The numbers behind augments and rings, read from the game's own tables (the hidden-stats panel; the tables and
--- fields as read in the game on 2026-11-06).
+-- The numbers behind augments, rings, weapons and armour, read from the game's own tables (the hidden-stats panel; the
+-- tables and fields as read in the game on 2026-11-06, the weapons' and the armour's on 2026-12-23).
 -- Read-only: every game access under Safe, no hooks, no setters; never raises.
 --
 --   HiddenStatsGame.augment(name) -> AugmentRaw | nil
@@ -49,14 +49,32 @@
 --           0.094). Live on 2026-11-07: Brawn 20 to 10, 10 to 20; Proximity 30 to 5, 20 to 10, 10 to 15.
 --     The tables' arrays (T[]) are read by get_elements: in the game their get_Count answers but get_Item gives nil
 --     (checked live on 2026-11-06).
+--   HiddenStatsGame.gear(id) -> GearRaw | nil
+--     the item `id` of the same table when it is a weapon, a shield or armour; nil for a ring, for what is not worn and
+--     for what cannot be read. Of a weapon, each part nil when it has none:
+--       v1, v2, health: app.ItemManager:get_WeaponAdditionalDataDict()'s value of its get_WeaponParam()._WeaponId:
+--         SpecialValue1, SpecialValue2 and its Curve, a bonus in % over the health in %. The two weapons that have
+--         one get it on one side of a threshold: health = { add, to }: `add` at a health up to `to`, or { add, from }:
+--         from `from` on. nil unless every whole x of 0..100 was read, one end gives the most and gives it over more
+--         than one of them, and from the second one past it on the curve gives at most 15 % of it (live on
+--         2026-12-23: 300 up to 25, then 10 at 26 falling to 0; 50 from 90, below it 5 at 89 falling to 0);
+--       efficacy = { rate }: AttackRate of the WeaponSpecialEfficacyParam row whose WeaponIDList has its _WeaponId;
+--       stun: its _StrikeStore, nil for 0;
+--       gold = { { chance, gold }, { chance, gold }, { chance, gold }, limit, rest } (2103): get_Wp10_003_00Param's
+--         _Elements (_Probability, _Gold), its _ChangeLimitTotalGold and _DefaultGold; nil unless they are three;
+--       glow = { range } (1413): get_DowsingParam's _Range.
+--     Of armour: special, v1 as a ring's, and
+--       aura = { rate }: ReduceRate of the get_ArmorAdditionalData()._ArmorCharaSpecialDefenceParameters row whose
+--         ItemIDList has it, nil when the row is not for all the enemies of the Lost Rites (IsAllRDLCharaID).
 --   HiddenStatsGame.reset()  forgets everything read (a new game session)
 --
--- Kept for the session: an augment by name, a ring by (id, job), each the same table on later calls (not to be
--- changed by the caller), and "none" answers too (no row, not a ring, not in the table). A read that failed (no
--- manager yet, a call that raised) is not kept and is tried again on the next call, with one exception: an item
--- whose get_EquipParam gives nothing, by a raise or not, counts as not a ring and is kept so (Safe.call cannot tell a
--- raise from the nil of an item with no equipment part). The ring's other tables are read with it: one that cannot
--- be read leaves its part nil for the session.
+-- Kept for the session: an augment by name, a ring by (id, job), a weapon or armour by id, each the same table on later
+-- calls (not to be changed by the caller), and "none" answers too (no row, not a ring, not in the table). A read that
+-- failed (no manager yet, a call that raised) is not kept and is tried again on the next call, with one exception: an
+-- item whose get_EquipParam gives nothing, by a raise or not, counts as not a ring and is kept so (Safe.call cannot
+-- tell a raise from the nil of an item with no equipment part); so does, for a weapon or armour, one whose
+-- get_WeaponParam and get_ArmorParam both give nothing. The item's other tables are read with it: one that cannot be
+-- read leaves its part nil for the session.
 local Safe = require("DD2DamageMeter/game/safe")
 local NamesGame = require("DD2DamageMeter/game/names_game")
 
@@ -79,13 +97,18 @@ local EDGE_TRIES = 64            -- at most this many halvings per edge (no loop
 local TRANSITION = 0.25          -- the longest ramp from one step's value to the next's that is a step
 -- app.EquipSpecial types whose numbers are in JewelryAdditionalData
 local ALWAYS, DROP, PICKPOCKET, REJUV = 40, 49, 57, 58
+-- the weapons whose numbers are in a table of their own, by item id
+local GOLD_CENSER, GLOWING_DAGGERS = 2103, 1413
+local GOLD_ROWS = 3              -- the sums a gold row has places for (hidden_stats_rows.lua)
+local SLOPE = 0.15               -- beyond its threshold a weapon's bonus may still give this share of itself
 
 local augments = {}       -- name -> AugmentRaw, or false (no row)
 local rings = {}          -- "id|job" -> RingRaw, or false (not a ring)
+local gear = {}           -- id -> GearRaw, or false (neither a weapon nor armour)
 local armor_names = nil   -- app.ItemArmorParam's own instance field names, read once
 
 function HiddenStatsGame.reset()
-    augments, rings, armor_names = {}, {}, nil
+    augments, rings, gear, armor_names = {}, {}, {}, nil
 end
 
 local function finite(v)
@@ -194,30 +217,38 @@ local function armor_fields(armor)
     return fields
 end
 
-local function efficacy(im, id)
-    for _, row in ipairs(elements(im, "ArmorSpecialEfficacyParam")) do
-        local mine = false
-        for _, item in ipairs(elements(row, "ItemIDList")) do
-            if Safe.enum(item) == id then mine = true break end
-        end
-        if mine then
-            local rate = number(row, "AttackRate")
-            if rate == nil then return nil end
-            local kinds, seen, unnamed = {}, {}, 0
-            for _, kind in ipairs(elements(row, "CharaIDList")) do
-                local chara = Safe.enum(kind)
-                local name = chara and text_of(Safe.static("app.GUIBase", GET_NAME, chara))
-                if name == nil then
-                    unnamed = unnamed + 1
-                elseif not seen[name] then
-                    seen[name] = true
-                    kinds[#kinds + 1] = name
-                end
-            end
-            return { rate = rate, kinds = kinds, unnamed = unnamed }
+-- An enum value of 32 bits as the unsigned number it is (a _WeaponId is a hash, and may be read as signed).
+local function id32(v)
+    local n = Safe.enum(v)
+    return n and n & 0xFFFFFFFF
+end
+
+-- The row of the array `name` of `obj` whose array `list` (boxed ids) has `id`; nil without one.
+local function row_of(obj, name, list, id)
+    for _, row in ipairs(elements(obj, name)) do
+        for _, one in ipairs(elements(row, list)) do
+            if id32(one) == id then return row end
         end
     end
     return nil
+end
+
+local function efficacy(im, id)
+    local row = row_of(im, "ArmorSpecialEfficacyParam", "ItemIDList", id)
+    local rate = number(row, "AttackRate")
+    if rate == nil then return nil end
+    local kinds, seen, unnamed = {}, {}, 0
+    for _, kind in ipairs(elements(row, "CharaIDList")) do
+        local chara = Safe.enum(kind)
+        local name = chara and text_of(Safe.static("app.GUIBase", GET_NAME, chara))
+        if name == nil then
+            unnamed = unnamed + 1
+        elseif not seen[name] then
+            seen[name] = true
+            kinds[#kinds + 1] = name
+        end
+    end
+    return { rate = rate, kinds = kinds, unnamed = unnamed }
 end
 
 local function always(jewelry)
@@ -274,22 +305,25 @@ local function curve_range(c)
     return lo, hi
 end
 
--- Where the curve stops giving what `left(value)` holds for, between a (where it holds, as a rule) and b (where it
--- does not): the first x past it, within EDGE, by at most EDGE_TRIES halvings (where floats are coarser than EDGE it
--- would never get there); nil when the curve does not answer meanwhile or that x is not reached. The value at the x it
--- gives is one `left` does not hold for: b moves only to such points. When `left` does not hold at a either (steps_of's
--- second call at a sharp step), the x given is within EDGE of a.
+-- Where the curve stops giving what `left(value)` holds for, between a (where it holds, as a rule) and b (where it does
+-- not; on either side of a): the first x past it, within EDGE, by at most EDGE_TRIES halvings (where floats are coarser
+-- than EDGE it would never get there); nil when the curve does not answer meanwhile or that x is not reached. The value
+-- at the x it gives is one `left` does not hold for: b moves only to such points. When `left` does not hold at a either
+-- (steps_of's second call at a sharp step), the x given is within EDGE of a.
 local function halve(c, a, b, left)
     for _ = 1, EDGE_TRIES do
-        if b - a <= EDGE then break end
+        if math.abs(b - a) <= EDGE then break end
         local mid = (a + b) / 2
         local v = eval(c, mid)
         if v == nil then return nil end
         if left(v) then a = mid else b = mid end
     end
-    if b - a > EDGE then return nil end
+    if math.abs(b - a) > EDGE then return nil end
     return b
 end
+
+-- An x to a hundredth.
+local function hundredths(x) return math.floor(x * 100 + 0.5) / 100 end
 
 -- The steps of runs (each { y, first, last }): nil unless the curve is flat steps whose first value is not 0, whose
 -- last value is 0 with no 0 before it, and that are at most MAX_STEPS. Each step is checked: it spans
@@ -308,7 +342,7 @@ local function steps_of(c, runs)
         -- where next_run's value begins: the curve gives it there (b of the halving always does)
         local begun = ended and halve(c, ended, next_run.first, function(v) return not same(v, next_run.y) end)
         if begun == nil or begun - ended > TRANSITION then return nil end
-        steps[i] = { y = run.y, to = math.floor(ended * 100 + 0.5) / 100 }
+        steps[i] = { y = run.y, to = hundredths(ended) }
     end
     return steps
 end
@@ -393,6 +427,108 @@ function HiddenStatsGame.ring(id, job)
     if found == nil then
         local ok, raw = pcall(read_ring, id, job)
         if ok and raw ~= nil then rings[key] = raw end
+        found = ok and raw or nil
+    end
+    return found or nil
+end
+
+-- weapons and armour -------------------------------------------------------------------------------------------------
+
+-- GearRaw's `health` of a curve (the header says of which shape); two asks for a curve that gives nothing.
+local function threshold_of(c)
+    local lo, hi = curve_range(c)
+    if not (same(lo, 0) and same(hi, 100)) then return nil end
+    local low, high = eval(c, 0), eval(c, 100)
+    if low == nil or high == nil or same(low, high) then return nil end
+    -- walked from the end that gives the most to the other
+    local first, way, top = 0, 1, low
+    if high > low then first, way, top = 100, -1, high end
+    local held, past = first, nil     -- the last x that gives it, the first that does not
+    for i = 1, 100 do
+        local x = first + way * i
+        local y = eval(c, x)
+        if y == nil then return nil end
+        if past == nil and same(y, top) then
+            held = x
+        elseif past == nil then
+            past = x                  -- it may be on the way down
+        elseif math.abs(y) > SLOPE * top then
+            return nil
+        end
+    end
+    if held == first or past == nil then return nil end
+    local edge = halve(c, held, past, function(v) return same(v, top) end)
+    if edge == nil then return nil end
+    edge = hundredths(edge)
+    if way > 0 then return { add = top, to = edge } end
+    return { add = top, from = edge }
+end
+
+-- The value of WeaponAdditionalDataDict whose _WeaponId is `key`; nil for a weapon without a rule of its own.
+local function own_rule(im, key)
+    for _, entry in ipairs(elements(Safe.call(im, "get_WeaponAdditionalDataDict"), "_entries")) do
+        local value = Safe.field(entry, "value")
+        if value ~= nil and id32(Safe.field(value, "_WeaponId")) == key then return value end
+    end
+    return nil
+end
+
+local function gold_of(im)
+    local p = Safe.call(im, "get_Wp10_003_00Param")
+    local rows = elements(p, "_Elements")
+    if #rows ~= GOLD_ROWS then return nil end
+    local found = { limit = number(p, "_ChangeLimitTotalGold"), rest = number(p, "_DefaultGold") }
+    for i, row in ipairs(rows) do
+        local chance, gold = number(row, "_Probability"), number(row, "_Gold")
+        if chance == nil or gold == nil then return nil end
+        found[i] = { chance = chance, gold = gold }
+    end
+    return found
+end
+
+-- { [name] = v }, nil without v.
+local function part(name, v) return v and { [name] = v } or nil end
+
+local function read_weapon(im, id, weapon)
+    local key = id32(Safe.field(weapon, "_WeaponId"))
+    if key == nil then return nil end
+    local own, stun = own_rule(im, key), number(weapon, "_StrikeStore")
+    return {
+        v1 = number(own, "SpecialValue1"), v2 = number(own, "SpecialValue2"),
+        health = own and threshold_of(Safe.field(own, "Curve")) or nil,
+        efficacy = part("rate", number(row_of(im, "WeaponSpecialEfficacyParam", "WeaponIDList", key), "AttackRate")),
+        stun = stun ~= 0 and stun or nil,
+        gold = id == GOLD_CENSER and gold_of(im) or nil,
+        glow = id == GLOWING_DAGGERS and part("range", number(Safe.call(im, "get_DowsingParam"), "_Range")) or nil,
+    }
+end
+
+local function read_armor(im, id, armor)
+    local special, v1 = Safe.enum(Safe.field(armor, "_Special")), number(armor, "_SpecialValue")
+    if special == nil or v1 == nil then return nil end
+    local data = Safe.call(im, "get_ArmorAdditionalData")
+    local row = row_of(data, "_ArmorCharaSpecialDefenceParameters", "ItemIDList", id)
+    local all = Safe.field(row, "IsAllRDLCharaID") == true
+    return { special = special, v1 = v1, aura = all and part("rate", number(row, "ReduceRate")) or nil }
+end
+
+-- GearRaw, false when the item is neither a weapon nor armour (or not in the table), nil when it cannot be read now.
+local function read_gear(id)
+    local item = item_of(id)
+    if not item then return item end
+    local im, weapon = Safe.singleton("app.ItemManager"), Safe.call(item, "get_WeaponParam")
+    if weapon ~= nil then return read_weapon(im, id, weapon) end
+    local armor = Safe.call(item, "get_ArmorParam")
+    if armor == nil or Safe.enum(Safe.field(armor, "_EquipCategory")) == JEWELRY then return false end
+    return read_armor(im, id, armor)
+end
+
+function HiddenStatsGame.gear(id)
+    if math.type(id) ~= "integer" then return nil end
+    local found = gear[id]
+    if found == nil then
+        local ok, raw = pcall(read_gear, id)
+        if ok and raw ~= nil then gear[id] = raw end
         found = ok and raw or nil
     end
     return found or nil

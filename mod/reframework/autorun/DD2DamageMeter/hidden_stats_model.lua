@@ -1,17 +1,19 @@
--- The hidden-stats panel's model: an augment's or a ring's meaning (hidden_stats_data.lua with hidden_stats_rows.lua)
--- and the game's own numbers (game/hidden_stats.lua) as the panel's short rows, and as the whole sentences RINGS.md is
--- made of. Pure Lua: no game access, no drawing (ui/hidden_stats.lua draws the Panel).
+-- The hidden-stats panel's model: the meaning of an augment, a ring, a weapon or a piece of armour
+-- (hidden_stats_data.lua with hidden_stats_rows.lua) and the game's own numbers (game/hidden_stats.lua) as the panel's
+-- short rows, and as the whole sentences RINGS.md is made of. Pure Lua: no game access, no drawing (ui/hidden_stats.lua
+-- draws the Panel).
 --
 --   HiddenStatsModel.panel(entry, raw, shown) -> Panel | nil
---     entry: HiddenStatsData.augment / .ring's Entry; raw: the game's AugmentRaw / RingRaw (nil when not read);
---     shown: { who, base, total, health } | nil, the character whose augments or ring the screen shows, each part nil
---       when unknown:
+--     entry: HiddenStatsData.augment / .ring / .gear's Entry; raw: the game's AugmentRaw / RingRaw / GearRaw (nil when
+--       not read);
+--     shown: { who, base, total, health } | nil, the character whose augments or things the screen shows, each part
+--       nil when unknown:
 --       who: "player" | "pawn"
 --       base: { who, phys_defence, magic_defence, strength, magic }, the numbers in brackets on the status screen
 --       total: { phys, magic, phys_base, magic_base, phys_factor, magic_factor, attack, magic_attack, equipped }: the
 --         defence, the magick defence and the two attacks as the status screen shows them before its floor, the base in
 --         each defence and the game's multiplier of each in its damage step (HiddenScreens.totals); equipped: whether
---         the hovered augment or ring is on that one (true / false, else unknown)
+--         the hovered augment or item is on that one (true / false, else unknown)
 --       health: the character's max health
 --   Panel = { rows = { { name, value } | { text } } }   in the order of the entry's rows; a { text } is a line of
 --       words.
@@ -32,6 +34,7 @@
 --   num: whole, grouped ("1 234")       signed: "+0,3" / "-5", up to 2 decimals    dec: I18n.dec ("1,5")
 --   pct: a percent number, 30 -> "30%"  signed_pct: 30 -> "+30%"                    list: names joined by ", "
 --   mult: a multiplier, 0.85 -> "-15%", 1.1 -> "+10%"                               add: 0.1 -> "+10%"
+--   times: what so many percent more makes of it, 400 -> "×5"
 --   share: a share of a whole, unsigned, 0.3 -> "30%"
 --   whole: the whole part with its sign, 1.2 -> "+1", missing when it is 0
 --   points: the same in percentage points, 1.2 -> "+1 percentage point" (count_points_*)
@@ -48,7 +51,7 @@
 -- The rows that hang on the character shown:
 --   - stat: add + base[stat] × pct / 100 through I18n.num as «сейчас +159» (hs_now); without that base number or a
 --     known who, the row's own value, the share itself. The same for a no_pawn row (it holds only without pawns) on a
---     pawn: a pawn on the screen means a party with pawns.
+--     pawn: a pawn on the screen means a party with pawns. A `known` row is left out then: it has no bare share.
 --   - taken: what the bonus does to the damage taken, (damage_left after / damage_left before − 1) × 100 with its sign,
 --     whole, or to one decimal below 1 in size («-0,5%»). The bonus is the stat row's number, or `add`'s value;
 --     equipped: before = total − bonus, after = total; not: before = total, after = total + bonus. The same for every
@@ -101,6 +104,7 @@ local CONV = {
     signed_pct = function(x) return signed(I18n.dec(x)) .. "%" end,
     mult = function(x) return signed(I18n.dec((x - 1) * 100)) .. "%" end,
     add = function(x) return signed(I18n.dec(x * 100)) .. "%" end,
+    times = function(x) return "×" .. I18n.dec(1 + x / 100) end,
     share = function(x) return I18n.dec(x * 100) .. "%" end,
     whole = function(x)
         local n = whole(x)
@@ -276,6 +280,7 @@ local function plain_row(row, raw, shown)
     if row.stat and not (row.no_pawn and shown.who == "pawn") then
         local n = bonus_of(row, raw, shown.base)
         value = n and I18n.t("hs_now", signed(I18n.num(n)))
+        if value == nil and row.known then return nil end
     end
     value = value or fill(in_language(row.value), texts, zero)
     if not (name and value) then return nil end

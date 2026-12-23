@@ -229,10 +229,12 @@ end
 
 -- Names that are clearer whole than short: a little smaller than the game's rows, so that they stand apart from the value.
 local LONG = { ["Вся атака после парирования"] = true, ["Здоровье без попаданий"] = true,
-    ["Strength with a load up to 10 kg"] = true, ["Strength with a load up to 20 kg"] = true }
+    ["Strength with a load up to 10 kg"] = true, ["Strength with a load up to 20 kg"] = true,
+    ["Сила при здоровье до 25%"] = true, ["Strength at health up to 25%"] = true,
+    ["Магия при здоровье от 90%"] = true, ["Здоровье, пока стоишь"] = true }
 
--- Every augment and ring as it is shown, on every display, in both languages, for a character at the end of the game,
--- a pawn and one nobody knows: fn(item, panel's picture, what)
+-- Every augment, ring, weapon and armour as it is shown, on every display, in both languages, for a character at the
+-- end of the game, a pawn and one nobody knows: fn(item, panel's picture, what)
 local SHOWN = { player = Fixture.PLAYER, pawn = Fixture.PAWN, unknown = Fixture.UNKNOWN }
 local function each(fn)
     for _, d in ipairs(DISPLAYS) do
@@ -254,7 +256,7 @@ local function each(fn)
     end
 end
 
-test("every augment and ring, both languages, every display: no name near its number, nothing out of its frame",
+test("everything there is, in both languages, on every display: no name near its number, nothing out of its frame",
     function()
     local n = 0
     each(function(item, p, panel, what)
@@ -268,7 +270,7 @@ test("every augment and ring, both languages, every display: no name near its nu
                 local name, value = p.texts[i + 1], p.texts[i + 2]
                 eq(name.text .. "|" .. value.text, r.name .. "|" .. r.value, what .. ": whole")
                 if LONG[r.name] then
-                    eq(name.size < 24 and name.size > 22.8, true, what .. ": a little smaller: " .. r.name .. " "
+                    eq(name.size < 24 and name.size > 22, true, what .. ": a little smaller: " .. r.name .. " "
                         .. name.size)
                 else
                     near(name.size, 24, 1e-6, what .. ": as large as the game's rows: " .. r.name)

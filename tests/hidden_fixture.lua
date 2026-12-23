@@ -1,10 +1,10 @@
--- Every augment and ring of the hidden-stats panel with the numbers the game has for it (version 4.2.0.0) and the rows
--- the panel shows for them, for the tests of the model, of the drawing and of RINGS.md.
+-- Every augment, ring, weapon and piece of armour of the hidden-stats panel with the numbers the game has for it
+-- (version 4.2.0.0) and the rows the panel shows for them, for the tests of the model, of the drawing and of RINGS.md.
 --
---   Fixture.LIST = { { kind = "augment" | "ring", id, name (English, as in RINGS.md), raw(lang) -> the record
+--   Fixture.LIST = { { kind = "augment" | "ring" | "gear", id, name (English, as in RINGS.md), raw(lang) -> the record
 --     game/hidden_stats.lua gives, ru, en } }
 --     ru, en: the rows as Fixture.text writes them, for a character nobody knows (Fixture.UNKNOWN); an entry without
---     rows (a silent one) has neither.
+--     rows then (a silent one, or one whose number hangs on the character) has neither.
 --   Fixture.PLAYER, Fixture.PAWN, Fixture.UNKNOWN   HiddenStatsModel.panel's `shown`: a character at the end of the
 --     game, a pawn, and none
 --   Fixture.entry(item) -> Entry       its HiddenStatsData entry
@@ -27,8 +27,7 @@ Fixture.PAWN = { who = "pawn",
     health = 2900 }
 
 function Fixture.entry(item)
-    if item.kind == "augment" then return Data.augment(item.id) end
-    return Data.ring(item.id)
+    return Data[item.kind](item.id)
 end
 
 function Fixture.text(panel)
@@ -273,5 +272,106 @@ drop(10238, "Ring of Wicked Glut", 50, 4, 100, "7.3")
 drop(10239, "Ring of Wicked Gore", 100, 5, nil, "9.5")
 R(10240, "Ring of Myrmidon", 59, 0, 0, 0, "Своя пешка: встаёт сразу | Наёмная: вдвое быстрее",
     "Your pawn: up at once | A hired one: twice as fast")
+
+-- weapons and armour whose card is silent about a number: the tables' numbers as game/hidden_stats.lua gives them
+local function G(id, name, raw, ru, en) add("gear", id, name, raw, ru, en) end
+
+-- a share of the base strength or magick is never the bare percent, so nobody known leaves no row of these four
+G(1010, "Dragon's Dogma", { v1 = 5, v2 = 100 })
+G(1207, "Dragon's Bite", { v1 = 1, v2 = 1, health = { add = 300, to = 25 } })
+G(1610, "Caged Fury", { v1 = 5, v2 = 100, health = { add = 50, from = 90 } })
+G(2010, "Lindworm Fang", { v1 = 3.4000000953674316, v2 = 100 })
+G(1413, "Dowsing Spikes", { v1 = 1, v2 = 1, glow = { range = 20 } }, "Расстояние до сокровищ: до 20 м",
+    "Distance to treasure: up to 20 m")
+G(1513, "Legion's Might", { v1 = 1, v2 = 1 })
+G(1804, "Medusan Spellbow", { v1 = 300, v2 = 400 }, "Опыт с врагов: +300% | Расход выносливости: ×5",
+    "Experience: +300% | Stamina use: ×5")
+G(1906, "Militant Dove", { v1 = 150, v2 = 1.5 }, "Здоровье, пока стоишь: +150 в секунду | Урон по тебе: +150%",
+    "Health while still: +150 per second | Damage to you: +150%")
+G(2103, "Whimsical Daydream", { v1 = 50, v2 = 50, gold = { { chance = 15, gold = 100 }, { chance = 2, gold = 1000 },
+    { chance = 0.10000000149011612, gold = 50000 }, limit = 3000, rest = 10 } },
+    "Шанс золота за удар: 15% / 2% / 0,1% | Золото: 100 / 1 000 / 50 000",
+    "Chance of gold per hit: 15% / 2% / 0.1% | Gold: 100 / 1 000 / 50 000")
+G(2210, "Daughter of the Evening", { v1 = 200, v2 = 0 }, "Окаменение за блок: +200", "Petrification per block: +200")
+
+-- a weapon against the enemies `ru`, `en`, with the stun of its hits, and one with that alone
+local function against(id, name, ru, en, stun)
+    ru, en = "Урон по " .. ru .. ": +150%", "Damage to " .. en .. ": +150%"
+    if stun then ru, en = ru .. " | Оглушение: " .. stun, en .. " | Stun: " .. stun end
+    G(id, name, { efficacy = { rate = 150 }, stun = stun }, ru, en)
+end
+local function stuns(id, name, stun) G(id, name, { stun = stun }, "Оглушение: " .. stun, "Stun: " .. stun) end
+
+against(1100, "Bane of Bones", "скелетам", "skeletons", 100)
+against(1104, "Labyrinthus", "минотаврам", "minotaurs", 100)
+against(1205, "Ogresbane", "ограм", "ogres")
+against(1301, "Eyecrusher", "циклопам", "cyclopes", 200)
+against(1303, "Dragon's Flight", "драконам", "dragons", 150)
+against(1405, "Peltflayers", "волкам", "wolves")
+against(1408, "Bardiche Daggers", "людям", "humanoids")
+against(1517, "Goblin Bane", "гоблинам", "goblins")
+against(1708, "Darkening Storm", "грифонам", "griffins")
+against(1709, "Repeller Bow", "химерам", "chimeras")
+against(1803, "Predator", "гарпиям", "harpies")
+against(1904, "Metered Catharsis", "людям", "humanoids")
+against(1908, "Grianmhar", "драконам", "dragons")
+against(2002, "Fool's Prize", "гоблинам", "goblins")
+against(2006, "Tail Trimmer", "ящерам", "saurians")
+stuns(1101, "Molten Fury", 100)
+stuns(1102, "The Exalted", 100)
+stuns(1103, "Threaded Cudgel", 100)
+stuns(1300, "Steel Urchin", 150)
+stuns(1302, "Cinderspine", 150)
+stuns(1304, "Black Matter", 150)
+
+-- a piece with the aura of the Lost Rites; ru: what its Russian description calls them, in the row's words; special,
+-- v1: a bonus of its own, bonus_ru, bonus_en: its row
+local RITES, TRIALS = "забытых обрядах", "Землях испытаний"
+local function aura(id, name, rate, ru, special, v1, bonus_ru, bonus_en)
+    ru = "Урон в " .. ru .. ": -" .. rate .. "%"
+    local en = "Damage in the Lost Rites: -" .. rate .. "%"
+    if bonus_ru then ru, en = bonus_ru .. " | " .. ru, bonus_en .. " | " .. en end
+    G(id, name, { special = special or 0, v1 = v1 or 0, aura = { rate = rate } }, ru, en)
+end
+
+aura(10300, "Glory Laurel", 5, RITES)
+aura(10301, "Thorns of Agony", 5, RITES)
+aura(10302, "Wyrmhorne Helm", 5, TRIALS)
+aura(10303, "Horns of Moloch", 5, RITES)
+aura(10304, "Ophidian Diadem", 5, RITES)
+aura(10305, "Crown of Blades", 5, RITES)
+aura(10306, "Azurequill Circlet", 5, RITES)
+aura(10307, "Glasrew Galea", 5, TRIALS)
+aura(10308, "Canopy of Plenty", 5, TRIALS)
+aura(10309, "Geirolul's Helm", 5, RITES)
+aura(10310, "Band of Dunscaith", 5, RITES)
+aura(10311, "Mystic Eye", 5, RITES)
+aura(10313, "Crown of the Mad Sovran", 5, RITES)
+-- type 12, the knockdown resistance: the card has it in its own number
+aura(10400, "Triumpher's Guerdon", 10, TRIALS, 12, 200)
+aura(10401, "Allegoric Plate", 10, RITES)
+aura(10402, "Kibisis Coat", 10, RITES)
+aura(10403, "Lex Talionis", 10, RITES, 12, 170)
+aura(10404, "Catamount Jacket", 10, RITES)
+aura(10405, "Wyrmscale Cuirass", 10, RITES)
+aura(10406, "Circumventor's Burthen", 10, RITES, 12, 90)
+aura(10407, "Eldritch Threnody", 10, TRIALS)
+aura(10408, "Dragonscoil Harness", 10, TRIALS)
+aura(10410, "Plate of the Mad Sovran", 10, RITES, 1, 200, "Макс. здоровье: +200", "Max health: +200")
+aura(10500, "Meteoric Cuisses", 5, RITES)
+aura(10501, "Steelsilk Sabatons", 5, TRIALS)
+aura(10502, "Sanctified Boots", 5, RITES)
+aura(10503, "Wildskirl Breeches", 5, RITES)
+aura(10504, "Reaper's Tread", 5, RITES)
+aura(10505, "Insidiator's Boots", 5, RITES)
+aura(10506, "Pyrolytic Cloth", 5, RITES)
+aura(10507, "Greaves of the Mad Sovran", 5, RITES, 2, 90, "Макс. выносливость: +90",
+    "Max stamina: +90")
+aura(10508, "Padarn's Wrap", 5, RITES)
+aura(10509, "Fleetstride Cuisses", 5, RITES)
+aura(10510, "Archaic Boots", 5, RITES)
+aura(10511, "Staunch Sabatons", 5, RITES)
+G(10409, "Sovran's Plate", { special = 3, v1 = 5 }, "Предел веса: +5 кг", "Max carry weight: +5 kg")
+G(10512, "Sovran's Greaves", { special = 3, v1 = 5 }, "Предел веса: +5 кг", "Max carry weight: +5 kg")
 
 return Fixture
