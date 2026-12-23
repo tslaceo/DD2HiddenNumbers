@@ -389,12 +389,13 @@ end
 S.journal.dirty, S.journal.model = true, nil
 -- The settings window: open or not; page, inside, rows, col: where the choice is (SettingsView.place), all but `inside`
 -- kept while it is closed; from_journal: whether it was opened from the journal; dirty: its model is built again the
--- next time it is drawn; motion: where its columns and its strip are (ui/settings_window.lua), empty as it opens; keys:
--- its keys' last state (unknown right after it opened).
+-- next time it is drawn, also one of an older load; motion: where its columns and its strip are
+-- (ui/settings_window.lua), empty as it opens; keys: its keys' last state (unknown right after it opened).
 if type(S.settings_window) ~= "table" then S.settings_window = {} end
 for k, v in pairs({ open = false, inside = false, rows = {}, col = 1, dirty = true, motion = {}, keys = {} }) do
     if S.settings_window[k] == nil then S.settings_window[k] = v end
 end
+S.settings_window.dirty, S.settings_window.model = true, nil
 -- The damage numbers live: made anew by each load (they last a second or so).
 S.numbers = DamageNumbers.new()
 -- The enemy plate's model and what it shows (S.plate, S.plate_view), the hidden-stats panel kept (S.hidden_view), the
@@ -1413,6 +1414,7 @@ local function window_frame(t)
                 HiddenFrame.forget_hidden()
             end
         end
+        guard("settings", SettingsUI.introduce) -- before the meter, to lie over it for imgui
         local mode, hidden = meter_mode(setup and SW.open, paused)
         if not hidden then guard("models", build_models, t, mode) end
         local actions, err = Overlay.draw(overlay_state(mode, hidden), settings)

@@ -200,11 +200,11 @@ local function value_text(key, kind, v, i18n)
     return number_text(key, value, i18n)
 end
 
--- The help of a row; the HP numbers' has the chosen format as it looks in it.
+-- The help of a row; the HP numbers' has the chosen format as it looks in it, held together by no-break spaces.
 local function help_text(key, off, v, i18n)
     local text
     if CHOICES[key] == HP_FORMATS then
-        text = i18n.t("setting_help_" .. key, i18n.t("hpnum_" .. tostring(v[key])))
+        text = i18n.t("setting_help_" .. key, (i18n.t("hpnum_" .. tostring(v[key])):gsub(" ", "\u{A0}")))
     else
         text = i18n.t("setting_help_" .. key)
     end

@@ -179,10 +179,9 @@ test("a window over another one: its panel lies on its own list, under what it h
         eq(rec.calls[1].y1, 320, "as high as the window: it is drawn before its content is known")
     end)
     ui.reset()
-    local flags = {}
     for _, over in ipairs({ false, true }) do
         eq(panel(over, function(k) k:text(30, 40, C.text, "a") end), nil, "no error")
-        flags[over] = ui.find("begin_window")[3]
+        eq(ui.find("begin_window")[3] & 8192, 8192, "never before REFramework's menu, whatever is clicked")
         local own = {}
         for _, c in ipairs(ui.calls) do
             if c.layer == "window" and c.fn:find("^add_") then own[#own + 1] = c end
@@ -193,7 +192,71 @@ test("a window over another one: its panel lies on its own list, under what it h
             eq(own[1].x0 .. " " .. own[1].y0 .. " " .. own[1].x1 .. " " .. own[1].y1, "11 21 409 319", "in its edge")
         end
     end
-    eq(flags[false] - flags[true], 8192, "imgui may bring it to the front")
+end)
+
+test("a window introduced: known to imgui by its name, with nothing to see and nothing for the mouse", function()
+    ui.reset()
+    ui.drawing_ui = true
+    local border
+    local begin = imgui.begin_window
+    imgui.begin_window = function(...)
+        border = ui.styles[#ui.styles]
+        return begin(...)
+    end
+    Kit.introduce("w")
+    imgui.begin_window = begin
+    local w = ui.find("begin_window", "w")
+    eq(w ~= nil, true, "begun"); eq(w[3] & 8192, 8192, "as the panel is, or its place in the order is another")
+    eq(w[3] & 128, 128, "no background"); eq(border ~= nil, true, "its border has a colour of its own: none")
+    eq(w[3] & 512, 512, "no mouse, with the menu open too"); eq(ui.balanced(), true, "ended")
+end)
+
+test("the mouse on a button: the menu's light over all of it in the game's look, a lighter box in imgui's", function()
+    local function hover(k)
+        k.interactive = true
+        ui.hovered["##b"] = true
+        k:button("##a", 110, 60, 50, 20)
+        k:button("##b", 110, 90, 50, 20)
+    end
+    native(function(rec, new)
+        hover(new())
+        local light = rec.calls_of("select")
+        eq(#light, 1, "on the one the mouse is on")
+        eq(light[1].x0 .. " " .. light[1].y0 .. " " .. light[1].x1 .. " " .. light[1].y1, "110 90 160 110", "its place")
+        eq(light[1].alpha > 0 and light[1].alpha < 0.5, true, "fainter than what is chosen")
+        eq(#rec.calls_of("add_rect_filled"), 0, "no box")
+    end)
+    ui.reset()
+    hover(Kit.new({ dl = imgui.get_window_draw_list(), x = 0, y = 0, w = 400, h = 300 }))
+    local r = ui.calls_of("add_rect_filled")
+    eq(#r, 1, "one box"); eq(r[1].col, C.hover, "its colour"); eq(r[1].y0, 90, "its place")
+end)
+
+test("imgui without a call for a window's size: the window takes the size of its content, which is all of it", function()
+    ui.reset()
+    local set, item, at = imgui.set_next_window_size, imgui.item_size, nil
+    imgui.set_next_window_size = nil
+    imgui.item_size = function(a, b)
+        at = table.concat({ ui.cursor.x, ui.cursor.y, a[1], a[2], b[1], b[2] }, " ")
+        return item(a, b)
+    end
+    local missing = {}
+    local function panel()
+        ui.clear_calls()
+        return Kit.panel({ name = "w", missing = missing, fill = function() end,
+            place = function() return 10, 20, 400, 300, 1 end })
+    end
+    local err = panel()
+    local flags = ui.find("begin_window")[3]
+    imgui.set_next_window_size = set
+    local again, placed = panel(), at
+    imgui.item_size = item
+    eq(err, nil, "no error"); eq(again, nil, "nor later"); eq(missing.set_next_window_size, true, "noted")
+    eq(flags & 64, 64, "it sizes itself"); eq(placed, "18 28 18 28 402 312", "from inside its padding, corner to corner")
+    eq(#ui.calls_of("set_next_window_size"), 0, "not asked for again")
+    at, missing = nil, {}
+    eq(panel(), nil, "with the call"); eq(at, nil, "no content is needed")
+    eq(ui.find("begin_window")[3] & 64, 0, "and it does not size itself")
 end)
 
 T.finish()

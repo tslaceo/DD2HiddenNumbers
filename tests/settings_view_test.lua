@@ -268,7 +268,8 @@ test("the help of every row, in both languages", function()
         end
     end
     local m = build(s, "ru")
-    eq(row_of(m, "boss_hp_numbers").help, "Числа на полосе босса. Сейчас: 12 340 · 69%.", "as the numbers look")
+    eq(row_of(m, "boss_hp_numbers").help, "Числа на полосе босса. Сейчас: 12\u{A0}340\u{A0}·\u{A0}69%.",
+        "as the numbers look, held together")
     eq(row_of(m, "enemy_hp_numbers").help, "Числа над врагами. Сейчас: выключено.", "none")
     eq(row_of(m, "halo").help, "Мягкое тёмное пятно за текстом. Только без панели. Сейчас не действует.", "no effect")
     eq(row_of(m, "section_other").help, "Сюда же входят падения и среда.", "a section's own")

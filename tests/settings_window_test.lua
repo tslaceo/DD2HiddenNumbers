@@ -213,7 +213,7 @@ test("the window: 1240 x 830 at 1440 lines, in the middle, its top 250 lines dow
     end
 end)
 
-test("the window lies over the meter: its leather first on its own list; the old look's panel on it, in front", function()
+test("the window lies over the meter: its leather first on its own list; the old look's panel on it", function()
     local shot = draw({})
     eq(shot.raw.calls[1].fn .. " " .. shot.raw.calls[2].fn, "leather corners", "under everything of its own")
     eq(shot.raw.calls[1].layer, "window", "over the meter's texts"); eq(#shot.raw.calls_of("leather"), 1, "once")
@@ -222,7 +222,7 @@ test("the window lies over the meter: its leather first on its own list; the old
     local panel = of(shot, "add_rect_filled")[1]
     eq(panel.color, Kit.COLORS.panel, "the panel"); eq(shot.calls[1].raw, panel.raw, "before anything else on it")
     local flags = ui.find("begin_window")[3]
-    eq(flags & 8192, 0, "imgui may bring it to the front"); eq(flags & 512, 512, "no mouse without the menu")
+    eq(flags & 8192, 8192, "under REFramework's menu, whatever is clicked"); eq(flags & 512, 512, "no mouse without it")
     draw({ look = "imgui", menu = true })
     eq(ui.find("begin_window")[3] & 512, 0, "the mouse with it")
 end)
@@ -284,8 +284,36 @@ test("the help of every row is whole, over the hints; the longest value and prom
                     end
                     eq(bottom > 100 and bottom < 600, true, row.key .. ": its help")
                     i18n.set(lang)
+                    eq(table.concat(words):find("\u{A0}", 1, true), nil, "no such space reaches the font")
                     if row.kind ~= "pair" and not row.key:find("_hp_numbers$") then
                         eq(table.concat(words, " "):find(i18n.t("setting_help_" .. row.key), 1, true), 1, row.key)
+                    end
+                end
+            end
+        end
+    end
+    i18n.set("en")
+end)
+
+test("the help of the health numbers: the example is whole on a line, in every format, at every scale", function()
+    for _, look in ipairs(LOOKS) do
+        for _, lang in ipairs(LANGS) do
+            i18n.set(lang)
+            for _, format in ipairs({ "off", "current", "current_max", "percent", "current_percent", "all" }) do
+                local example = i18n.t("hpnum_" .. format) .. "."
+                for _, key in ipairs({ "boss_hp_numbers", "enemy_hp_numbers" }) do
+                    for _, scale in ipairs({ 0.5, 0.85, 1.05, 1.45 }) do
+                        local shot = draw({ look = look, lang = lang, page = "numbers", row = key, inside = true,
+                            scale = scale, set = { [key] = format } })
+                        local found, lines = false, {}
+                        for _, c in ipairs(shot.texts) do
+                            if c.x > 880 and c.middle < 700 then
+                                lines[#lines + 1] = c.text
+                                found = found or c.text:sub(-#example) == example
+                                eq(c.x1 <= R + 0.01, true, c.text .. ": in its place")
+                            end
+                        end
+                        eq(found, true, table.concat({ look, lang, key, scale, "" }, " ") .. table.concat(lines, " | "))
                     end
                 end
             end
@@ -380,10 +408,10 @@ test("the table: two columns with names, the strip on the chosen cell alone, a d
     for _, look in ipairs(LOOKS) do
         local shot = draw({ look = look, page = "sections", row = "section_heal", col = 2, inside = true,
             set = { live_heal = false } })
-        local c1, c2 = 846 - 340, 846 - 130
+        local c1, c2 = 846 - 310, 846 - 130
         for x, name in pairs({ [c1] = "В бою", [c2] = "После боя" }) do
             local head = text(shot, name)
-            near((head.x + head.x1) / 2, x, 0.01, name); eq(head.color, SAND, "in sand"); eq(head.y, TOP - 30, "over them")
+            near((head.x + head.x1) / 2, x, 0.01, name); eq(head.color, SAND, "in sand"); eq(head.y, TOP - 26, "over them")
         end
         local said, list = line(shot, 4, 0, 860)
         eq(said, "Лечение | Выключено | Включено", "no arrows")
@@ -394,10 +422,32 @@ test("the table: two columns with names, the strip on the chosen cell alone, a d
         eq(said, "Враги | — | Включено", "no such section in a fight"); eq(list[2].color, DIM, "a dim dash")
         if look == "native" then
             local strip = of(shot, "strip")[1]
-            near(strip.x0, c2 - 100, 0.01, "the strip"); near(strip.x1, c2 + 100, 0.01, "on the cell")
+            near(strip.x0, c2 - 90, 0.01, "the strip"); near(strip.x1, c2 + 90, 0.01, "on the cell")
         end
         eq(has(shot, "Кто сколько вылечил."), true, "the section's help")
     end
+end)
+
+test("the table: the page's name stands clear of the first column's, beside it and over it", function()
+    for _, look in ipairs(LOOKS) do
+        for _, lang in ipairs(LANGS) do
+            i18n.set(lang)
+            local title, column = i18n.t("sgroup_sections"), i18n.t("scol_live")
+            for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 3840, 2160 } }) do
+                for _, scale in ipairs({ 0.5, 1, 2 }) do
+                    local shot = draw({ look = look, lang = lang, display = d, scale = scale, page = "sections",
+                        inside = true })
+                    local name, head = text(shot, title), text(shot, column)
+                    local where = string.format("%s %s %dx%d x%s", look, lang, d[1], d[2], scale)
+                    eq(head.x - name.x1 >= 20, true, where .. ": beside it, " .. head.x - name.x1)
+                    local _, _, _, under = Bounds.box({ fn = "text", text = title, x = name.x, y = name.y, px = name.px })
+                    local _, over = Bounds.box({ fn = "text", text = column, x = head.x, y = head.y, px = head.px })
+                    eq(over > under, true, where .. ": under it, " .. over - under)
+                end
+            end
+        end
+    end
+    i18n.set("en")
 end)
 
 test("the keys: the game's signs of the keyboard as values; the row that waits says so", function()
@@ -563,11 +613,11 @@ test("the strip flies in 6/60 s from where it is: to another row, column or laye
     near(strip(show.frame({ row = "bar_size" })).y0 - 2, TOP + ROW + ROW / 6, 0.01, "and down again from there")
     -- a column of the table
     show = open({ page = "sections", row = "section_damage", col = 1, inside = true })
-    near(strip(show.frame()).x0, 846 - 340 - 100, 0.01, "the first column")
+    near(strip(show.frame()).x0, 846 - 310 - 90, 0.01, "the first column")
     show.wait(1)
     show.frame({ col = 2 })
     show.wait(2 / 60)
-    near(strip(show.frame()).x0, 846 - 340 - 100 + 105, 0.01, "half way to the second")
+    near(strip(show.frame()).x0, 846 - 310 - 90 + 90, 0.01, "half way to the second")
     -- from the pages to the row: along with the rows, which are on their way too
     show = open({ page = "meter", row = "window_x" })
     local from = strip(show.frame())
@@ -590,6 +640,29 @@ test("the strip flies in 6/60 s from where it is: to another row, column or laye
     show.wait(1)
     shot = show.frame()
     near(strip(shot).x0, 64, 0.01, "at the page"); eq(strip(shot).alpha, 1, "in full")
+end)
+
+test("a clock that goes back: the strip stays in its column and sets off anew from where it is", function()
+    local function strip(shot) return of(shot, "strip")[1] end
+    local show = open({ page = "meter", row = "meter_in_fight", inside = true })
+    show.frame()
+    show.wait(1)
+    show.frame({ row = "window_y" })
+    show.wait(2 / 60)
+    local before = strip(show.frame()).y0
+    near(before - 2, TOP + 3.5 * ROW, 0.01, "half way down seven rows")
+    show.wait(-50)
+    local first = strip(show.frame()).y0
+    near(first, before + 3.5 * ROW / 6, 0.01, "its first step from there")
+    show.wait(5 / 60)
+    near(strip(show.frame()).y0 - 2, TOP + 7 * ROW, 0.01, "and there in time")
+    show.wait(-50)
+    near(strip(show.frame()).y0 - 2, TOP + 7 * ROW, 0.01, "one that stands stays where it is")
+    show.wait(-50)
+    show.frame({ inside = false })
+    show.wait(-50)
+    local x = rows_x(show.frame())
+    eq(x >= 74 and x <= 394, true, "and the columns stay in their way")
 end)
 
 test("on the way: the page's name and the help come in, nothing ever leaves the frame", function()
@@ -747,6 +820,29 @@ test("the help is wrapped once for a text and a size", function()
     local first = measured
     SettingsUI.draw(state, s)
     eq(first > 20, true, "measured: " .. first); eq(measured, first, "nothing more in the next frame")
+    -- another text, and the same text at another size, whose letters are of other widths: wrapped anew
+    local function lines()
+        rec.clear()
+        SettingsUI.draw(state, s)
+        local out = {}
+        for _, c in ipairs(rec.calls_of("text")) do
+            if c.color == SAND and c.px < 21 * Gfx.scale(s.values) and c.y > 300 then out[#out + 1] = c.text end
+        end
+        return out
+    end
+    i18n.set("en")
+    state.model = SettingsView.build(s, i18n)
+    local halo = lines()
+    eq(table.concat(halo, " "):find(i18n.t("setting_help_halo"), 1, true), 1, "the halo's help")
+    state.row = "summary_autohide"
+    eq(table.concat(lines(), " "), i18n.t("setting_help_summary_autohide"), "another row's")
+    state.row = "halo"
+    eq(#lines(), #halo, "the halo's again")
+    rec.width = function(t, px) return Bounds.width(t, px) * (px > 25 and 1.5 or 1) end
+    s:set("scale", 1.4)
+    local wide = lines()
+    eq(#wide > #halo, true, "larger, in more lines: " .. #halo .. " and " .. #wide)
+    eq(table.concat(wide, " "), table.concat(halo, " "), "the same words")
     rec.remove()
 end)
 

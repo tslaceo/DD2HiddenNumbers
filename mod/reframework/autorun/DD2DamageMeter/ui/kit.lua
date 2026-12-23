@@ -19,8 +19,12 @@
 --                what fill drew, as tall as the height fill returned (h when it returned none). What an error means
 --                for the look is the caller's to say (main/draw_failed.lua), who knows the part's name
 --                over: the window lies on another window of the mod drawn before it (the meter), whose texts must not
---                show through: its panel is on its own list too (native: its leather, h high, is there alone), and
---                imgui puts it in front
+--                show through: its panel is on its own list too (native: its leather, h high, is there alone). For
+--                imgui it has to be introduced before that one
+--   Kit.introduce(name)   has imgui know the window `name` from now on, without anything to see or to click. The mod's
+--                windows all lie under REFramework's menu and never come forward on a click
+--                (NoBringToFrontOnFocus); among themselves the one imgui knew first lies in front, for the eye in
+--                imgui's look and for the mouse in both, for as long as the game runs
 --   Kit.try(missing, name, ...) -> ok, result   imgui[name](...) under pcall; false when it is missing or fails,
 --                and then noted in `missing` (a set) and not tried again
 --   Kit.display_size(missing) -> w, h | nil   the display's size (get_display_size through Kit.try)
@@ -287,9 +291,10 @@ local COND_ALWAYS = 1     -- ImGuiCond_Always
 local COL_BORDER = 5      -- ImGuiCol_Border
 
 -- imgui paints no background and no border: the panel is the window's own. It keeps the windows with
--- NoBringToFrontOnFocus under those without.
+-- NoBringToFrontOnFocus under those without, a later one under the earlier ones.
 local WINDOW_FLAGS = WIN_NO_TITLE_BAR | WIN_NO_RESIZE | WIN_NO_MOVE | WIN_NO_SCROLLBAR | WIN_NO_SCROLL_WITH_MOUSE
     | WIN_NO_COLLAPSE | WIN_NO_BACKGROUND | WIN_NO_SAVED_SETTINGS | WIN_NO_FOCUS_ON_APPEARING
+    | WIN_NO_BRING_TO_FRONT_ON_FOCUS
 -- With the REFramework menu closed the mouse goes to the game.
 local CLICK_THROUGH_FLAGS = WIN_NO_MOUSE_INPUTS | WIN_NO_NAV
 local WINDOW_PADDING = 8 -- imgui's, around the content of a window that sizes itself
@@ -337,6 +342,17 @@ function Kit.diamond(missing, dl, cx, cy, r, color)
     dl:add_rect_filled(TOP, BOTTOM, color)
 end
 
+-- A window without anything in it, that no mouse finds. The border's colour is the caller's: none.
+local function empty_window(name)
+    if pcall(imgui.begin_window, name, nil, WINDOW_FLAGS | CLICK_THROUGH_FLAGS) then pcall(imgui.end_window) end
+end
+
+function Kit.introduce(name)
+    imgui.push_style_color(COL_BORDER, 0)
+    empty_window(name)
+    imgui.pop_style_color(1)
+end
+
 -- The imgui part of a frame. Notes in `started` what it has begun (`placed`: the place and size given, `fonts`: the
 -- font sizes pushed), so that Kit.panel can end it again if anything raises half way.
 local function panel_frame(o, started)
@@ -349,8 +365,7 @@ local function panel_frame(o, started)
     imgui.set_next_window_pos({ x, y }, COND_ALWAYS, { 0, 0 })
     started.placed = true
     local sized = Kit.try(o.missing, "set_next_window_size", { w, h }, COND_ALWAYS)
-    local flags = WINDOW_FLAGS | (o.over and 0 or WIN_NO_BRING_TO_FRONT_ON_FOCUS)
-        | (interactive and 0 or CLICK_THROUGH_FLAGS) | (sized and 0 or WIN_ALWAYS_AUTO_RESIZE)
+    local flags = WINDOW_FLAGS | (interactive and 0 or CLICK_THROUGH_FLAGS) | (sized and 0 or WIN_ALWAYS_AUTO_RESIZE)
     imgui.begin_window(o.name, nil, flags)
     started.window = true
     imgui.pop_style_color(1)
@@ -400,11 +415,7 @@ function Kit.panel(o)
     local ok, err = pcall(panel_frame, o, started)
     -- end what was begun, innermost first; a failing end must not hide the first error
     for _ = 1, started.fonts do pcall(imgui.pop_font_size) end
-    if started.placed and not started.window then
-        -- the border colour is still pushed: the empty window has no visible edge either
-        if pcall(imgui.begin_window, SPARE, nil,
-            WINDOW_FLAGS | WIN_NO_BRING_TO_FRONT_ON_FOCUS | CLICK_THROUGH_FLAGS) then pcall(imgui.end_window) end
-    end
+    if started.placed and not started.window then empty_window(SPARE) end -- the border's colour is still pushed
     if started.colour then pcall(imgui.pop_style_color, 1) end
     if started.window then pcall(imgui.end_window) end
     return (not ok) and tostring(err) or nil

@@ -352,9 +352,10 @@ them at once.
 | F8 | Touchpad, or L1 + R3 | Close the window |
 
 With REFramework's menu open (Insert) the window also takes the mouse: click a page
-(once more to go into it), a setting (a switch flips, a key waits for a key), the arrows at the value of the chosen
-setting, or the keys at the bottom. In REFramework's menu (Script Generated UI -> Hidden Numbers) there are a button
-that opens the settings window and the settings window key's button, in case F8 is taken.
+(once more to go into it), a setting (a switch flips, a key waits for a key; from the pages the first click only goes
+in), the arrows at the value of the chosen setting, or the keys at the bottom. In REFramework's menu (Script Generated
+UI -> Hidden Numbers) there are a button that opens the settings window and the settings window key's button, in case
+F8 is taken.
 
 General:
 

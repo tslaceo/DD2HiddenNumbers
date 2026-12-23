@@ -435,6 +435,7 @@ test("a full fake fight: mode 2, two hits, one heal, mode 0 → one history entr
     eq(#M.info().missing, 0, "nothing missing")
     eq(M.info().hooks, #HOOKED, "every method hooked")
     eq(M.info().hooks, 11, "v1's ten and the region step")
+    frame() -- the first one has imgui know the settings window
     frame()
     eq(M.info().fighting, false, "no fight in mode 0")
     eq(shown(), false, "nothing to show before the first fight")
@@ -5058,6 +5059,7 @@ test("F8 opens and closes the settings window, also with the journal off", funct
     world({ settings = { journal = false } })
     local M = load()
     frame()
+    frame()
     eq(settings_shown(), false, "closed at the start")
     ui.keys_down[F8] = true
     frame()
@@ -5098,6 +5100,105 @@ test("F8 opens and closes the settings window, also with the journal off", funct
     eq(settings_shown(), true, "F10 is")
     eq(ui.has_text("F10") and not ui.has_text("F8"), true, "and the hint says so")
     eq(M.info().errors, 0, "no error caught")
+end)
+
+-- imgui's order of its windows, the one in front last, by its rules: a new one goes before all others when it has
+-- NoBringToFrontOnFocus, else after them; a click brings forward only one without that flag. REFramework's menu is
+-- there first. -> the list, stop()
+local function window_order()
+    local list, seen, begin = { "menu" }, {}, imgui.begin_window
+    imgui.begin_window = function(name, open, flags)
+        if not seen[name] then
+            seen[name] = true
+            table.insert(list, (flags & 8192) ~= 0 and 1 or #list + 1, name)
+        end
+        eq(flags & 8192, 8192, name .. " stays where it is when it is clicked")
+        return begin(name, open, flags)
+    end
+    return list, function() imgui.begin_window = begin end
+end
+
+test("for the mouse the settings window lies over the meter, and REFramework's menu over both", function()
+    for _, first in ipairs({ "the meter", "the settings" }) do
+        world()
+        local order, stop = window_order()
+        local M = load()
+        frame()
+        if first == "the settings" then press(F8) press(F8) end
+        fight(strike)
+        ui.drawing_ui = true
+        press(F8)
+        eq(settings_shown() and overlay_shown(), true, "both are there")
+        press(F8)
+        stop()
+        local at = {}
+        for i, name in ipairs(order) do at[name] = i end
+        eq(at[OVERLAY_WINDOW] < at[SETTINGS_WINDOW] and at[SETTINGS_WINDOW] < at.menu, true,
+            first .. " first: " .. table.concat(order, " < "))
+        eq(M.info().errors, 0, "no error caught")
+    end
+    -- introduced once: a closed window is not begun again
+    frame()
+    eq(settings_shown(), false, "closed: not begun")
+end)
+
+test("the settings window is drawn after the meter, on which it lies in the game's look", function()
+    world()
+    load()
+    frame()
+    fight(strike)
+    local order = {}
+    for _, part in ipairs({ "overlay", "settings_window" }) do
+        local UI = mod("ui/" .. part)
+        local draw = UI.draw
+        UI.draw = function(...)
+            order[#order + 1] = part
+            return draw(...)
+        end
+    end
+    ui.keys_down[F8] = true
+    frame()
+    eq(table.concat(order, " "), "overlay settings_window", "the order of the drawing")
+end)
+
+test("the settings window opens at its pages at once, wherever it was when it closed", function()
+    world()
+    local M = load()
+    local SW = M.state.settings_window
+    frame()
+    press(F8)
+    for _ = 1, 3 do press(DOWN) end
+    press(ENTER)
+    press(DOWN)
+    for _ = 1, 20 do frame() end
+    eq(SW.motion.p, 1, "among the rows")
+    local x = SW.motion.strip.x0
+    press(F8)
+    ui.keys_down[F8] = true
+    frame()
+    eq(SW.motion.p, 0, "opened again: the pages, no way to go")
+    eq(SW.motion.strip.x0 .. " " .. SW.motion.strip.y0, "64 " .. 104 + 3 * 48, "the strip under the page it was left on")
+    eq(x, 64, "(the rows' strip begins there too)")
+end)
+
+test("a load builds the settings window's model anew: the older one may be of another shape", function()
+    world()
+    load()
+    frame()
+    press(F8)
+    local old = DD2DM.state.settings_window
+    eq(old.model ~= nil, true, "open, with a model")
+    old.model = { title = "old", groups = {} }
+    old.dirty = false
+    for name in pairs(package.loaded) do
+        if name:find("^DD2DamageMeter/") then package.loaded[name] = nil end
+    end
+    local M = load()
+    local SW = M.state.settings_window
+    eq(SW, old, "the same state"); eq(SW.model, nil, "without the older load's model")
+    frame()
+    eq(SW.open and settings_shown(), true, "it is still open"); eq(#SW.model.pages, 8, "with its own model")
+    eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
 end)
 
 test("the settings window and the journal never open together", function()
@@ -5567,6 +5668,24 @@ test("opened from the journal, the settings window's back leads there again, on 
     press(F8)
     press(BACK)
     eq(settings_shown() or journal_shown(), false, "opened by itself: back closes it")
+    -- by the button in REFramework's menu, with the journal open: from the journal as well
+    press(F7)
+    ui.drawing_ui = true
+    ui.press("dd2dm_open_settings")
+    draw_ui()
+    ui.drawing_ui = false
+    frame()
+    eq(settings_shown() and not journal_shown(), true, "the menu's button")
+    press(BACK)
+    eq(journal_shown(), true, "leads back too")
+    press(F7)
+    ui.drawing_ui = true
+    ui.press("dd2dm_open_settings")
+    draw_ui()
+    ui.drawing_ui = false
+    frame()
+    press(BACK)
+    eq(settings_shown() or journal_shown(), false, "pressed without the journal: closed")
     -- the journal switched off in it is not opened again
     press(F7)
     press(F8)

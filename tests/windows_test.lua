@@ -787,6 +787,32 @@ test("the table of the sections and the page of the keys by the D-pad, confirm a
     eq(errors(M), "0 nil", "no error")
 end)
 
+test("the keys' page shows the keyboard's signs also while the gamepad is in use; the hints show the pad's", function()
+    local M = open("settings", { native = true })
+    for _ = 1, 7 do pad(B.down) end
+    pad(B.cross | 131072)
+    frames(20)
+    eq(choice(), "rows: keys toggle_key", "among the keys")
+    local seen = {}
+    local UI = mod("ui/settings_window")
+    local draw = UI.draw
+    UI.draw = function(state, settings)
+        for _, vk in ipairs({ F6, F7, F8, ENTER }) do
+            seen[vk] = { state.key_sign(vk), (select(2, state.key_sign(vk))), state.sign(vk) }
+        end
+        return draw(state, settings)
+    end
+    frame()
+    eq(M.state.pad.used, true, "the pad is in use")
+    for vk, name in pairs({ [F6] = "F6", [F7] = "F7", [F8] = "F8" }) do
+        eq(seen[vk][1], mod("game/key_signs").tag(vk), name .. "'s own sign, if the game has it")
+        eq(seen[vk][2], name, name .. " in letters")
+    end
+    eq(tostring(seen[ENTER][3]):find("R_D", 1, true) ~= nil, true, "a hint's: " .. tostring(seen[ENTER][3]))
+    eq(seen[F8][4], "Circle", "and the one of Close: what closes it on the pad")
+    eq(errors(M), "0 nil", "no error")
+end)
+
 test("an error in the settings' keys: the window goes on without a pause", function()
     local M = open("settings")
     mod("settings_view").act = function() error("boom") end

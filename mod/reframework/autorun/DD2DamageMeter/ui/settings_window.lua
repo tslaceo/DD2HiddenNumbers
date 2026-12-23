@@ -5,7 +5,7 @@
 -- One window for every page, W x H units (ui/journal_pen.lua: Pen.place) at the setting's scale, in the middle of the
 -- display, its top TOP_SHARE of the display's height from the top; at most WIDEST of a 16:9 display's width, so that the
 -- meter, which shows every change at once, is seen beside it. It lies over the meter where the two meet (Kit.panel's
--- `over`) and is drawn after it.
+-- `over`) and is drawn after it; SettingsUI.introduce puts it over the meter for the mouse too.
 -- A row: its name, its value, a thin line under it; the arrows at the value of the chosen one, which is white; one that
 -- has no effect now is dim and has no arrows. In the table of the meter's sections the strip lies on the chosen cell.
 -- The movement goes by the time that has passed, whatever the frames: the columns slide evenly for SLIDE s, the strip
@@ -25,6 +25,8 @@
 --             select_step = -1|0|1, step = -1|0|1, activate = boolean, back = boolean }
 --   err     = nil, or the message of an error caught while drawing. draw never raises: whatever it had started
 --             (window, font sizes, colour) is ended again, and the actions gathered up to the failure are returned.
+-- SettingsUI.introduce()   before the meter is drawn: imgui keeps the two in the order it got to know them
+--   (Kit.introduce). Does something only the first time
 -- Button ids: "##dd2dm_spage:<page id>"; "##dd2dm_srow:<key>" (a switch and a key row are confirmed too; the cell of a
 -- table's row by its switch's key; the row's own is over its name and only chooses it), "##dd2dm_sprev:<key>" /
 -- "##dd2dm_snext:<key>" (the arrows of a choice or a number), and of the hints "##dd2dm_sup", "##dd2dm_sdown",
@@ -41,6 +43,7 @@ local SceneText = require("DD2DamageMeter/ui/scene_text")
 
 local SettingsUI = {}
 
+local NAME = "DD2DamageMeter settings"      -- the window's for imgui
 local W, H, LEFT, RIGHT = 1240, 830, 74, 1166
 local TOP_SHARE, WIDEST = 250 / 1440, 2 / 3
 local VINES = 230 / W                       -- their size as a share of the window's width
@@ -59,11 +62,12 @@ local STRIP_OUT, STRIP_LEFT = 10, 24        -- how far the strip reaches past th
 local LINE_W = 1.5
 local PAGE_PX, NAME_PX, KEY_PX, ARROW_PX, HEAD_PX = 22, 20, 22, 17, 17
 -- The texts of a row by its middle.
-local PAGE_UP, NAME_UP, ARROW_UP, HEAD_UP = 12.5, 11.5, 9.5, 30
+local PAGE_UP, NAME_UP, ARROW_UP, HEAD_UP = 12.5, 11.5, 9.5, 26
 local NAME_X, SUB_X, ROOM_GAP = 8, 34, 10
--- A value's middle from the rows' right end, its arrows' from there; the table's first column left of the second.
-local VALUE_X, ARROW_X, COLUMN = 130, 112, 210
-local ARROW_HALF, CELL_HALF = 18, 100
+-- A value's middle from the rows' right end, its arrows' from there; the table's first column left of the second: its
+-- name stands clear of the page's, which is over the rows' left half.
+local VALUE_X, ARROW_X, COLUMN = 130, 112, 180
+local ARROW_HALF, CELL_HALF = 18, COLUMN / 2
 -- The help: its place right of the rows, its lines.
 local HELP_X, HELP_Y, HELP_LINE = 40, 11, 28
 local HELP_W = RIGHT - LEFT - ROWS_W - HELP_X
@@ -123,6 +127,13 @@ function SettingsUI.reset()
 end
 SettingsUI.reset()
 
+local introduced = false
+function SettingsUI.introduce()
+    if introduced then return end
+    introduced = true
+    Kit.introduce(NAME)
+end
+
 function SettingsUI.missing()
     local list = {}
     for name in pairs(missing) do list[#list + 1] = name end
@@ -152,8 +163,10 @@ local function fly(m, what, to, now)
         m.strip = s
     elseif s.what ~= what then
         s.what, s.since, s.from = what, now, { x0 = s.x0, y0 = s.y0, x1 = s.x1, alpha = s.alpha }
+    elseif now < s.since then -- a clock that went back: from where it is, anew
+        s.since, s.from = now, { x0 = s.x0, y0 = s.y0, x1 = s.x1, alpha = s.alpha }
     end
-    local k = math.min(1, (now - s.since + FRAME) / FLY)
+    local k = math.max(0, math.min(1, (now - s.since + FRAME) / FLY))
     for _, f in ipairs(PLACE) do s[f] = k < 1 and s.from[f] + (to[f] - s.from[f]) * k or to[f] end
     return s
 end
@@ -287,11 +300,13 @@ local function draw_strip(V, now)
     if s.alpha > 0 then p:strip(s.x0, s.y0 + V.t, s.x1, s.y0 + ROW, s.alpha) end
 end
 
--- `text` in lines at most HELP_W wide, broken between words.
+-- `text` in lines at most HELP_W wide, broken at its spaces; a no-break space holds two words together and is drawn as
+-- any other.
 local function wrap(p, text)
     if wrapped and wrapped.text == text and wrapped.u == p.u then return wrapped.lines end
     local lines, last = {}, nil
-    for word in text:gmatch("%S+") do
+    for word in text:gmatch("[^ ]+") do
+        word = word:gsub("\u{A0}", " ")
         local more = last and last .. " " .. word or word
         if last and p:width(more, NAME_PX) > HELP_W then
             lines[#lines + 1], last = last, word
@@ -370,7 +385,7 @@ function SettingsUI.draw(state, settings)
     if epoch ~= Gfx.epoch() then missing, epoch, wrapped = {}, Gfx.epoch(), nil end
     local u
     local err = Kit.panel({
-        name = "DD2DamageMeter settings", missing = missing, actions = actions, vine = VINES, over = true,
+        name = NAME, missing = missing, actions = actions, vine = VINES, over = true,
         place = function()
             local x, y, w, h, scale
             x, y, w, h, u, scale = Pen.place(settings.values, missing, W, H, TOP_SHARE, WIDEST)
