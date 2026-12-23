@@ -95,6 +95,9 @@
   of a base stat is shown as what it comes to for the character on the screen: "Defense now +159", and under it how much
   less damage that is. The whole sentences are in RINGS.md. In the old look the same rows are in a small panel, and the
   Size setting is for that look only.
+- Hidden stats: weapons and armor have them too, where the game's card leaves a number out: how much more a weapon does
+  to the enemies it is made against, its stun, what the Dragon's Dogma adds with each hit, how much less armor lets
+  through in the Lost Rites. One or two rows under the card, on the item and equipment screens.
 - Hidden stats: the lines that were guesses were settled by reading the game's code, and none is marked any more.
   Several were wrong. The Ring of Reassurance gives a pawn +50 % of all its defense, not +50 points; the Ring of
   Requital and the Ring of Preservation also count weapon and armor, not only the base stat. The Ring of Contingency

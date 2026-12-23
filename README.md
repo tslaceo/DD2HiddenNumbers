@@ -118,11 +118,11 @@ two parts:
 Show set to Off hides all of these: the row of signs, the enemy plate and the status buildup. The meter, the damage
 numbers and the health numbers stay; the health numbers have settings of their own (Numbers in F8).
 
-### Hidden stats of augments and rings
+### Hidden stats of augments, rings, weapons and armor
 
 On the vocation guild's augments screen, the item screen and the equipment screen, the game's description of an augment
-or a ring has a few more rows: what it gives, in the game's own numbers ("Max health +200"). See "Hidden stats" below.
-`hidden_stats` switches them off.
+or a ring has a few more rows: what it gives, in the game's own numbers ("Max health +200"). So has the card of a weapon
+or a piece of armor that leaves a number out. See "Hidden stats" below. `hidden_stats` switches them off.
 
 ### Everywhere
 
@@ -256,17 +256,21 @@ item screen and the equipment screen, the mod adds the numbers for the one under
 at the left and a number at the right, as the game has them for a weapon. "Max health +200". "Defense now +159", and
 under it "Physical damage to you -9%". The mod only shows the numbers; which rings and augments to use is up to you.
 
-The rows are one more part of the game's own block, with its lines and letters: under the description on the item and
-equipment screens, and at the guild a table of their own right above the header of the augments in use, like the game's
-table below it. When REFramework draws the mod ("Drawn by" under General), they are in a small dark panel in the same
-place instead.
+A weapon or a piece of armor gets one or two rows too, if its card leaves a number out: "Damage to dragons +150%",
+"Stun 150", "Strength per hit now +21". The abilities of appraised pieces are not covered.
+
+The rows are one more part of the game's own block, with its lines and letters: under the last line of the thing's card
+on the item and equipment screens, and at the guild a table of their own right above the header of the augments in use,
+like the game's table below it. When REFramework draws the mod ("Drawn by" under General), they are in a small dark
+panel in the same place instead.
 
 Almost all the numbers come from the game's own tables while you play, so a patch that changes them changes the rows
 too. A few are written into the mod as they are in game version 4.2.0.0, because the game keeps them in its code or in
 a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the
 Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of
-the Ring of Levity, the 9 debilitations of the Ring of Alleviation, and how much faster a pawn is up with the Rings of
-Master and Myrmidon. A patch that changes one of these makes its row wrong until the mod is updated.
+the Ring of Levity, the 9 debilitations of the Ring of Alleviation, how much faster a pawn is up with the Rings of
+Master and Myrmidon, and which enemies a weapon is made against. A patch that changes one of these makes its row wrong
+until the mod is updated.
 
 What each number does comes from the developers' notes and field names in the game's data, from checks in the game and
 from the game's own code, read to see what it does with the number. The readings were cross-checked against two other
@@ -275,12 +279,12 @@ Filipe Ramos and [Better Better Item Description](https://www.nexusmods.com/drag
 the code says something else than they do, the mod says what the code does. "no number found in the game" means the
 effect has numbers and the mod could not read them.
 
-Some rows depend on the character the screen shows, you or a pawn. On the item screen that is whoever's bag the ring is
-in; for a ring in the storage chest, the character selected on the left.
+Some rows depend on the character the screen shows, you or a pawn. On the item screen that is whoever's bag the thing
+is in; for one in the storage chest, the character selected on the left.
 
 - A share of a base stat is shown as what it comes to: "Defense now +159". When the mod cannot read that character's
   base, the row says "+45 and +30%", and the base is the number in brackets on the status screen. The same goes for a
-  pawn and a ring that works only without pawns.
+  pawn and a ring that works only without pawns. A weapon that adds such a share has no row while the base is unknown.
 - Defense and magick defense: how much less damage the character takes with the bonus. That is the game's own damage
   formula with this character's defense in it, and it is the same against every enemy.
 - Strength and magick: how much a fixed bonus adds to all of the character's attack ("To attack now +1.8%"). With two
@@ -294,8 +298,8 @@ in; for a ring in the storage chest, the character selected on the left.
 Every number is settled now, the last ones by reading the game's code. Reading is not the same as trying: only a few
 were also checked in the game. If you see a ring or an augment do something else than its rows say, tell me.
 
-[RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment with what it
-does in whole sentences, and the details the short rows leave out.
+[RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment and
+the weapons and armor that get rows, with what each does in whole sentences, and the details the short rows leave out.
 
 Checked in the game so far: the Ring of Quickening (its row says +10%, and timed with and without it, stamina
 refilled about 12 % faster: a percentage on the refill speed, not 10 a second), the Ring of Reversal's drain (120
@@ -430,7 +434,7 @@ Hidden stats (see "Hidden stats" above):
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Show | `hidden_stats` | `true` | The numbers of the augment or ring under the cursor on the guild's augments screen, the item screen and the equipment screen. Off: those screens are not read and nothing is drawn |
+| Show | `hidden_stats` | `true` | The numbers of the augment, ring, weapon or armor under the cursor on the guild's augments screen, the item screen and the equipment screen. Off: those screens are not read and nothing is drawn |
 | Size | `hidden_stats_size` | `1.0` | Size of the panel's text when REFramework draws the mod (50 to 300 %), on top of Size under General. When the game draws, the letters are as large as its own and this has no effect |
 
 Journal, the journal and the history:
