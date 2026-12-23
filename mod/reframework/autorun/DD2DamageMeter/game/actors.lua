@@ -1,9 +1,9 @@
 -- Characters of the game as Actors (shape: fight.lua Interfaces): the party from the game's rosters, everybody else
--- by hostility, except critters (a full HP below CRITTER_HP): neutral whatever they are. Actors are cached by address
--- so one character is one table for the whole session; neither the cache nor the roster keeps a character (an
--- object kept from one frame to a later one may be one a scene change destroyed): the party's HP poll and skill
--- states read the characters the game lists in that very frame (Actors.present). The one game object kept is a
--- party member's app.Human (per party read, for one field read, and only while the game lists him).
+-- by hostility, except critters (a full HP below CRITTER_HP, and not one of the people): neutral whatever they are.
+-- Actors are cached by address so one character is one table for the whole session; neither the cache nor the roster
+-- keeps a character (an object kept from one frame to a later one may be one a scene change destroyed): the party's HP
+-- poll and skill states read the characters the game lists in that very frame (Actors.present). The one game object
+-- kept is a party member's app.Human (per party read, for one field read, and only while the game lists him).
 -- The game can make a new character object for a party member mid-fight (the Gagana fight: each pawn at a second
 -- address, the same CharaID). A roster member at an address that is no member's yet takes the cached actor of a party
 -- member, now or before, of the same CharaID (unique in the party; an enemy kind shares one, so only the roster is
@@ -21,9 +21,11 @@ local Actors = {}
 
 local MAX_CACHED = 1000   -- past this many cached characters the ones outside the party are dropped
 local MAX_PAWNS = 3
--- A character whose full HP is known and below this is a critter, never an enemy or an ally: the game calls a
--- chicken (1 HP) hostile, a deer (250 HP) is still a fight of its own.
+-- A character whose full HP is known and below this is a critter, never an enemy or an ally, unless it is one of the
+-- people: the game calls a chicken (1 HP) hostile, a deer (250 HP) is still a fight of its own.
 local CRITTER_HP = 100
+-- What the base_id of people begins with (townsfolk, guards): some have 10 HP and fight all the same.
+local PEOPLE = "ch3"
 
 local cache = {}          -- address -> { actor, go, numbered }; `go`: the game object name seen when it was made;
                           -- numbered: the actor's key has a number after the address
@@ -123,7 +125,7 @@ end
 -- A full HP of 0 is none read yet, not a critter's.
 local function critter(actor)
     local hp = actor.max_hp
-    return type(hp) == "number" and hp > 0 and hp < CRITTER_HP
+    return type(hp) == "number" and hp > 0 and hp < CRITTER_HP and actor.base_id:sub(1, #PEOPLE) ~= PEOPLE
 end
 
 local function remember(actor, real_name)

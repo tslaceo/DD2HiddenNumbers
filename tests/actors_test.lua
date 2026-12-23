@@ -131,6 +131,17 @@ test("a critter (full HP below 100) is never an enemy, a deer still is", functio
     eq(#R.calls_of("isHostile(app.Character)"), asked, "no hostility asked for a critter")
 end)
 
+test("people are no critters, however little health the game gives them", function()
+    world()
+    actors.refresh()
+    local townsman = actors.of(char("ch300757_00_1", { name = "Клаудия", hp = 10, max_hp = 10 }))
+    eq(townsman.kind, "other", "not in the fight yet")
+    actors.mark_fighting(townsman)
+    eq(townsman.kind, "ally", "one who fights is an ally")
+    local bandit = char("ch310001_00_1", { name = "Дуэйн", hostile = true, hp = 10, max_hp = 10 })
+    eq(actors.of(bandit).kind, "enemy", "a hostile one is an enemy")
+end)
+
 test("hostility: isHostile or a Hostile battle relationship", function()
     world()
     actors.refresh()

@@ -102,6 +102,8 @@
 - A slam or a part breaking off an enemy that burns, is poisoned or frozen goes to whoever hit it last, as it should,
   and no longer to whoever set the status.
 - A burning enemy that only touches a pawn no longer starts a fight of 0:00.
+- Townsfolk who fight on your side are all among the allies now. The game gives some of them only 10 health, and the
+  mod took those for critters: their damage was nowhere.
 - "Absorbed by armor" (it was "Armor absorbed") no longer shows "≈ 0" with a large percentage for a character whose
   hits all ended at 0 for another reason, such as Blood Pact.
 - Hiding the meter with F6 or × during battle music now lasts: it used to come back when the music ended without a hit.

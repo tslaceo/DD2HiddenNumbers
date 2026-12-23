@@ -640,7 +640,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   not in the fight's length: it ends at its last hit, or later if an enemy was still taking damage (a status tick, an
   ally's or another enemy's blow) or still hitting an ally.
 - A creature with less than 100 health, such as a chicken, is never an enemy, even when the game calls it hostile:
-  hitting it starts no fight and it is not listed (a deer, 250 health, is an enemy).
+  hitting it starts no fight and it is not listed (a deer, 250 health, is an enemy). People are not meant by this: some
+  townsfolk have 10 health and fight along all the same.
 - The journal leaves out rows of 0 (a blocked blow, a grab); the totals are the same either way. A damage type the enemy
   fully absorbed is still among its multipliers (×0).
 - Fire, poison and other status damage that your party's characters apply counts as their damage and makes the enemy
