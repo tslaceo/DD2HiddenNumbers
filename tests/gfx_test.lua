@@ -339,6 +339,27 @@ test("a line of the game's that it refuses: plain strips from the next frame on,
     end
 end)
 
+test("a screen of the lines' that the game does not have: plain strips, the other screen's lines are the game's",
+    function()
+    world()
+    E.screens[require("DD2DamageMeter/native/skin").DONORS.items_line.path] = nil
+    ready()
+    local function draw()
+        imgui.get_background_draw_list():seam("guild_line", 300, 200, 300, 260)
+        draw_lines(600)
+    end
+    for _, when in ipairs({ "while it is waited for", "given up", "after a scene change" }) do
+        frame(draw)
+        frame(draw)
+        eq(Gfx.state(), "ready", when .. ": the game draws")
+        eq(count_seen("Rect"), 2, when .. ": two strips"); eq(count_seen("Material"), 1, when .. ": the guild's line")
+        eq(texts_seen(), "Guts", when .. ": the rest")
+        if when == "given up" then Gfx.scene_changed() end
+        frames(100, draw, 0.25)
+        eq(table.concat(Gfx.status().lost, ","), "items_line", when .. ": told in the end")
+    end
+end)
+
 test("lines that were there and are refused while they are shown: all of them are strips then", function()
     for what, on in pairs(REFUSALS) do
         if what:find("^set_[PS]") then          -- the ones written again when a line is another

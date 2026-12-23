@@ -576,6 +576,35 @@ test("a donor that is slow does not hold it up, and its look joins later; one ne
     eq(table.concat(host.lost, ","), "glow", "given up")
 end)
 
+test("a donor whose file the game does not have: its screen is never ready, and the tries end", function()
+    world()
+    E.screens[ITEMS] = nil
+    ready()
+    eq(host.waited < 2, true, "ready before anything else draws")
+    eq(E.resources[ITEMS], 1, "there is a resource of it all the same")
+    for _, after in ipairs({ "the opening", "a scene change" }) do
+        tick(44, 0.25)            -- the ten seconds of trying often
+        eq(table.concat(host.lost, ","), "items_line", after .. ": lost")
+        eq(host.reasons.items_line, "its screen is not ready", after .. ": why")
+        eq(E.late(host.add, host, "Copy", "items_line"), nil, after .. ": none made")
+        for art in pairs(Skin.DONORS) do
+            eq(host:has("Copy", art), art ~= "items_line", after .. ": the others are there: " .. art)
+        end
+        local gui
+        for _, go in ipairs(E.live(NAME)) do
+            if go.gui.path == ITEMS then gui = go.gui end
+        end
+        local asks, objects = gui.asks, #E.objects
+        tick(1600, 0.25)
+        eq(gui.asks - asks, 60, after .. ": so many tries more")
+        tick(1600, 0.25)
+        eq(gui.asks - asks, 60, after .. ": and then none")
+        eq(#E.objects, objects, after .. ": all with the one screen"); eq(#E.live(NAME), SCREENS, "nothing left over")
+        host:scene_changed()
+    end
+    eq(host.state, "ready", "ready all the time")
+end)
+
 test("the ten seconds count only ticks with a scene; a timeout is tried again after a scene change", function()
     world()
     E.ready[Skin.SCREEN] = false

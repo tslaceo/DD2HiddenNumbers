@@ -139,14 +139,15 @@ function Skin.icon(name)
 end
 
 -- Elements whose look only the game's own screens have: the screen, the element's type and name (`parent`: how its
--- parent's name starts). The look is copied into an element of the mod's.
+-- parent's name starts). The look is copied into an element of the mod's. A wrong path is not told as one: REFramework
+-- makes a resource of a file that does not exist too, and the screen of it is never ready.
 Skin.DONORS = {
     leather = { path = "Gui/ui03/ui0301/ui030102.gui", kind = "Texture", name = "tex_", parent = "PNL_Bg" },
     base = { path = "Gui/ui02/ui0205/ui020501.gui", kind = "Scale9Grid", name = "s9g_Base" },
     glow = { path = "Gui/ui02/ui0226/ui022601.gui", kind = "Scale9Grid", name = "s9g_Line" },
     -- the lines between the rows of the item screens' description and of the guild's table of augments
-    items_line = { path = "Gui/ui06/ui0603/ui060301.gui", kind = "Material", name = "mat_Line00" },
-    guild_line = { path = "Gui/ui04/ui0401/ui040101.gui", kind = "Material", name = "mat_Line000" },
+    items_line = { path = "Gui/ui06/ui0603/ui060301_00.gui", kind = "Material", name = "mat_Line00" },
+    guild_line = { path = "Gui/ui04/ui0401/ui040101_00.gui", kind = "Material", name = "mat_Line000" },
 }
 
 -- Such a line, at 1080: so high is the game's, and so much of its end is faded out: it is made that much longer than

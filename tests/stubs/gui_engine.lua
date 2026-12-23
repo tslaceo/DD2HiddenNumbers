@@ -32,7 +32,9 @@
 --                        an n that is no whole number it is nothing
 --   E.stretch[raster] = k   texts are k times as wide with their glyphs made at that RasterSize (default 1). As the
 --                        size, it shows only once the element has measured another text
---   E.screens[path] = { { class, name, parent = name } }   the elements a screen holds
+--   E.screens[path] = { { class, name, parent = name } }   the elements a screen holds. A path that is not here is a
+--                        file the game does not have: REFramework makes a resource of it all the same, and the screen
+--                        is never ready
 --   E.resources          { [path] = times loaded }
 --   E.refs               { [path] = references a script took on it }
 --   E.holders            every resource holder made: { path, dead }; the game raises on a dead one
@@ -131,8 +133,8 @@ function M.install(R)
             { "Texture", "tex_", parent = "PNL_Bg00" } },
         ["Gui/ui02/ui0205/ui020501.gui"] = { { "Scale9Grid", "s9g_Glow" }, { "Scale9Grid", "s9g_Base" } },
         ["Gui/ui02/ui0226/ui022601.gui"] = { { "Scale9Grid", "s9g_Line" } },
-        ["Gui/ui06/ui0603/ui060301.gui"] = { { "Material", "mat_Line0" }, { "Material", "mat_Line00" } },
-        ["Gui/ui04/ui0401/ui040101.gui"] = { { "Material", "mat_Line02" }, { "Material", "mat_Line000" } },
+        ["Gui/ui06/ui0603/ui060301_00.gui"] = { { "Material", "mat_Line0" }, { "Material", "mat_Line00" } },
+        ["Gui/ui04/ui0401/ui040101_00.gui"] = { { "Material", "mat_Line02" }, { "Material", "mat_Line000" } },
     }
     E.scene = R.object("via.Scene")
 
@@ -298,7 +300,7 @@ function M.install(R)
         alive(gui)
         gui.asks = gui.asks + 1
         local after = E.ready[gui.path]
-        gui.is_ready = after ~= false and gui.asks > (after or 0)
+        gui.is_ready = after ~= false and E.screens[gui.path] ~= nil and gui.asks > (after or 0)
         return gui.is_ready
     end)
     R.method("via.gui.GUI", "get_View()", function(gui)
