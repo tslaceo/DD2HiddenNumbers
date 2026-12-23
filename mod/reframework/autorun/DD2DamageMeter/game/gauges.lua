@@ -55,14 +55,15 @@
 --     a bar over a head; but a get_ColorScale that raises drops only the view until the next look (alpha 1 till
 --     then), the HUD and its bars kept: an alpha that cannot be read must not hide the texts.
 --   gauges.signs(t) -> { x, y } | nil   where the row of signs over the player's HP bar ends (the ones of what works
---     on him now): the middle of the rightmost sign drawn, in GUI space; the middle of the row when none is drawn; nil
---     when the row is not found or its signs cannot be read. For a frame in which gauges.player gave the HUD: it takes
---     the HUD found there and does not look by itself. Read at most every SIGNS_EVERY seconds, the same table in
---     between. The row is PNL_Icon_Status_All under the HUD's view, its places PNL_Icon_Status_NN, each with a
---     PNL_Statuseffect: that one's get_ActualVisible tells whether there is a sign, and its global position where (as
---     probed: the places themselves are visible always, and what an empty one says of its position is old; the signs
---     are not in the order of the places). They are looked for the first time and kept as the bars' backgrounds. A
---     sign that raises leaves the HUD kept: only the row is dropped until the next look.
+--     on him now): the middle of the rightmost sign drawn, in GUI space; nil when none is drawn (the game hides
+--     the row or builds it anew), and when the row is not found or its signs cannot be read. For a frame in which
+--     gauges.player gave the HUD: it takes the HUD found there and does not look by itself. Read at most every
+--     SIGNS_EVERY seconds, the same answer in between. The row is PNL_Icon_Status_All under the HUD's view, its
+--     places PNL_Icon_Status_NN, each with a PNL_Statuseffect: that one's get_ActualVisible tells whether there is a
+--     sign, and its global position where (as probed: the places themselves are visible always, and what an empty one
+--     says of its position is old; the signs are not in the order of the places). They are looked for the first time
+--     and kept as the bars' backgrounds. A sign that raises leaves the HUD kept: only the row is dropped until the
+--     next look.
 --   gauges.gone() -> the number of kept bars dropped because a game call on them raised, since the mod was loaded
 --   gauges.invalid() -> the number of kept bars dropped because their GameObject's get_Valid gave false, since the
 --     mod was loaded
@@ -87,7 +88,6 @@ local PLAYER_NAME = "ui020901"
 local ALL_PATH = { "PNL_Playergauge", "PNL_All" }
 local HP_PATH = { "PNL_Hp", "PNL_Hpbg", "PNL_Mhpbg", "s9g_Base" }
 local SIGNS_NAME, SIGN_PLACE, SIGN_NAME = "PNL_Icon_Status_All", "^PNL_Icon_Status_%d+$", "PNL_Statuseffect"
-local ROW_X, ROW_Y = 960, 996 -- the middle of the row of signs
 local SP_PATH = { "PNL_Sp", "PNL_Spbg", "PNL_Mspbg", "s9g_Base" }
 local GET_COMPONENT = "getComponent(System.Type)"
 local MAX_GUIS = 512     -- the scene's first GUIs looked at in one look (the game had about 30 to 80)
@@ -345,7 +345,7 @@ local function read_signs(p)
             if finite(x) and finite(y) and (right_x == nil or x > right_x) then right_x, right_y = x, y end
         end
     end
-    return { x = right_x or ROW_X, y = right_y or ROW_Y }
+    return right_x and { x = right_x, y = right_y } or nil
 end
 
 -- What a look found (`found`), or the object kept (`kept`) when the look found its GameObject again; then the kept

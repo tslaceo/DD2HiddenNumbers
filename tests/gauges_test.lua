@@ -792,10 +792,19 @@ test("the row of signs ends at the rightmost one shown, whatever its place in th
         gauges.player(2)
         eq(gauges.signs(2).x, 1200, "by where it is"); eq(gauges.signs(2).y, 997, "on its own line")
     end
+end)
+
+test("no sign shown, as while the game builds the row anew: no place, and it is back with the signs", function()
     local gauges = fresh()
-    hud({ signs = (sign_row(0)) })
+    local row, places = sign_row(5)
+    hud({ signs = row })
     gauges.player(1)
-    eq(gauges.signs(1).x, 960, "none shown: the middle of the row"); eq(gauges.signs(1).y, 996, "its line")
+    near(gauges.signs(1).x, 995.72, 1e-9, "the last of five")
+    for i = 1, 5 do places[i].sign.shown = false end
+    eq(gauges.player(1.25).hp.width, 780, "the HUD is there"); eq(gauges.signs(1.25), nil, "no place")
+    for i = 1, 5 do places[i].sign.shown = true end
+    eq(gauges.signs(1.3), nil, "read a quarter of a second later")
+    near(gauges.signs(1.5).x, 995.72, 1e-9, "there again, without another look")
 end)
 
 test("the signs are read at most four times a second, and looked for once", function()
@@ -840,7 +849,9 @@ test("signs that cannot be read cost the HUD nothing", function()
     places[3].sign.raises = true
     eq(gauges.player(1.3).hp.width, 780, "the HP bar")
     eq(gauges.signs(1.3), nil, "no signs"); eq(gauges.gone(), 1, "counted as gone")
+    local asked = #R.calls_of("get_ActualVisible")
     eq(gauges.player(1.6).hp.width, 780, "the HUD is kept"); eq(gauges.signs(1.6), nil, "none till the next look")
+    eq(#R.calls_of("get_ActualVisible"), asked, "and none of them asked before it")
     places[3].sign.raises = nil
     gauges.player(2)
     near(gauges.signs(2).x, 995.72, 1e-9, "there again")
