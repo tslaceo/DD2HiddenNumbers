@@ -209,8 +209,8 @@ return {
     setting_help_buildup_bars = "How far each status is from setting off and how many more hits it takes. Only with "
         .. "“Details”.",
     setting_help_enemy_plate_size = "The size of the signs at the boss and of the enemy plate.",
-    setting_help_hidden_stats = "What the augment or ring under the cursor really gives: at the guild, in your items "
-        .. "and when changing equipment.",
+    setting_help_hidden_stats = "What the augment, ring, weapon or armor under the cursor really gives: at the guild, "
+        .. "in your items and when changing equipment.",
     setting_help_hidden_stats_size = "The size of the panel when REFramework draws. When the game does, the letters are "
         .. "as large as its own.",
     setting_help_journal = "Remember fights for the journal.",

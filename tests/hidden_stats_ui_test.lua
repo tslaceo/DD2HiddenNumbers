@@ -17,6 +17,9 @@ local SHADOW, OUTLINE = 0xAB000000, 0xFF000000
 -- PNL_ItemInfo's width), the guild's (_TxtAbilityInfo's x, the «Используемые усилители» header bar's top,
 -- up to the equipped table's right edge; the panel above it, growing upwards).
 local ITEMS = { x = 1212, y = 423, width = 470 }
+-- A weapon's and an armour's, under the last line of the card, and a ring's, with the room there is under them.
+local GEAR = { x = 1212, y = 888, width = 480, bottom = 974 }
+local RING = { x = 1212, y = 423, width = 480, bottom = 974 }
 local GUILD = { x = 967.4, y = 561, width = 523, up = true }
 
 -- A bane ring's line of words, about 130 characters (the longest the model writes).
@@ -259,21 +262,25 @@ test("a number grouped as I18n.num writes it («2 000») is never broken at its 
     eq(table.concat(strings(), "|"), "предел|150", "three digits after a word, not a digit: free to break")
 end)
 
-test("every augment and ring, both languages, small to large: nothing leaves the panel, no name meets its number",
+test("everything there is, both languages, small to large: nothing leaves the panel, no name meets its number",
     function()
     local Model, Fixture = require("DD2DamageMeter/hidden_stats_model"), require("hidden_fixture")
     for _, case in ipairs({ { 0.6, 0.5 }, { 1, 1 }, { 1, 3 }, { 2, 1 }, { 2, 3 } }) do
         local s = fresh({ scale = case[1], hidden_stats_size = case[2] })
-        local px = 14 * case[1] * case[2]
         for _, lang in ipairs({ "ru", "en" }) do
             i18n.set(lang)
             for _, item in ipairs(Fixture.LIST) do
                 local p = Model.panel(Fixture.entry(item), item.raw(lang), Fixture.PAWN)
                 if p then
                     local what = table.concat({ item.name, lang, case[1], case[2] }, " ")
-                    draw(p, item.kind == "augment" and GUILD or ITEMS, s)
+                    local anchor = ({ augment = GUILD, ring = RING, gear = GEAR })[item.kind]
+                    draw(p, anchor, s)
                     local back, last = ui.calls_of("add_rect_filled")[1], nil
+                    if anchor.bottom and (back.y0 < anchor.y or back.y1 > anchor.bottom + 1) then
+                        error(string.format("%s: at %d..%d, not under the card", what, back.y0, back.y1), 0)
+                    end
                     for _, c in ipairs(texts()) do
+                        local px = c.px
                         local right = c.x + width(c.text, px)
                         if c.x < back.x0 or right > back.x1 or c.y < back.y0 or c.y > back.y1 then
                             error(what .. ": " .. c.text .. " leaves the panel", 0)
@@ -368,6 +375,41 @@ test("an anchor at y 1070 keeps the panel's bottom on screen: the panel moves up
     local back = ui.calls_of("add_rect_filled")[1]
     eq(back.x1, 1920, "moved left to the screen's right edge")
     eq(back.x1 - back.x0, 470, "as wide as before")
+end)
+
+test("a panel with a bottom: under the anchor and over the bottom on every display, drawn smaller when it must be",
+    function()
+    local p = panel({ "Сила за удар", "сейчас +21" }, { "За серию не больше", "сейчас +420" })
+    for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 },
+        { 5120, 1440 } }) do
+        for _, case in ipairs({ { 0.6, 0.5 }, { 1, 1 }, { 1.5, 1 }, { 2, 1 }, { 2, 3 } }) do
+            local what = d[1] .. "x" .. d[2] .. " " .. case[1] .. " " .. case[2]
+            local s = fresh({ scale = case[1], hidden_stats_size = case[2] })
+            ui.display = { x = d[1], y = d[2] }
+            local u = d[2] / 1080
+            draw(p, GEAR, s)
+            local back, px = ui.calls_of("add_rect_filled")[1], texts()[1].px
+            eq(back.y0 >= 888 * u, true, what .. ": never over the card"); eq(back.y1 <= 974 * u + 1, true, what
+                .. ": nor over the hints")
+            eq(#texts(), 4, what .. ": both rows whole")
+            local asked = ui.calls_of("push_font_size")[1][1]
+            eq(px <= asked, true, what .. ": never larger than set"); eq(px >= math.min(asked, 10 * u), true, what
+                .. ": readable: " .. px)
+            if case[1] <= 1 and case[2] <= 1 then eq(px, asked, what .. ": as set where there is room") end
+            eq(#ui.calls_of("push_font_size"), #ui.calls_of("pop_font_size"), what .. ": the font popped")
+        end
+    end
+    -- a ring's long line of words, large: smaller rather than over the hints or the card
+    local s = fresh({ scale = 2, hidden_stats_size = 3 })
+    draw(panel({ "Урон", "+50%" }, BANE), RING, s)
+    local back = ui.calls_of("add_rect_filled")[1]
+    eq(back.y0 >= 423 and back.y1 <= 975, true, "a ring's too: " .. back.y0 .. ".." .. back.y1)
+    -- no room, or room for letters no one can read (under the panel of the special skills): nothing
+    for _, case in ipairs({ { 974, 1, 1 }, { 950, 1, 1 }, { 950, 0.6, 1 }, { 950, 2, 3 } }) do
+        s = fresh({ scale = case[2], hidden_stats_size = case[3] })
+        draw(p, { x = 1212, y = case[1], width = 480, bottom = 974 }, s)
+        eq(#texts() + #ui.calls_of("add_rect_filled"), 0, "nothing drawn at " .. table.concat(case, " "))
+    end
 end)
 
 test("an up anchor: the panel's bottom GAP px × scale above y, growing upwards with its lines, kept on screen",

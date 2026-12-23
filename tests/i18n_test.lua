@@ -267,10 +267,10 @@ local SETTINGS_TEXTS = {
     setting_help_enemy_plate_size = { "Размер знаков у босса и плашки врагов.",
         "The size of the signs at the boss and of the enemy plate." },
     setting_help_hidden_stats = {
-        "Сколько на деле даёт усилитель или кольцо под курсором: в гильдии, в предметах и при смене "
-            .. "снаряжения.",
-        "What the augment or ring under the cursor really gives: at the guild, in your items and when "
-            .. "changing equipment." },
+        "Сколько на деле даёт усилитель, кольцо, оружие или броня под курсором: в гильдии, в предметах и при "
+            .. "смене снаряжения.",
+        "What the augment, ring, weapon or armor under the cursor really gives: at the guild, in your items and "
+            .. "when changing equipment." },
     setting_help_hidden_stats_size = { "Размер панели, когда рисует REFramework. Когда рисует игра, буквы такие же, "
         .. "как у неё.",
         "The size of the panel when REFramework draws. When the game does, the letters are as large as its own." },

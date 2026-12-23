@@ -150,6 +150,12 @@ local function scene_cases()
             local rows = { { name = "Damage", value = "+50%" }, { text = "Lich, Dragon, Skeleton, Drake" } }
             return nil, HiddenStatsUI.draw({ rows = rows }, { x = 1212, y = 423, width = 470 }, s)
         end, by_height = "native" }, -- there a part of the game's own block
+        { "hidden stats of a weapon", function(s)
+            local rows = { { name = "Strength per hit", value = "now +21" },
+                { name = "Per combo at most", value = "now +420" } }
+            return nil, HiddenStatsUI.draw({ rows = rows }, { x = 1212, y = 888, width = 480, bottom = 974,
+                section = { x = 1193.7, y = 888, line = { x = 1199.6, w = 520 } } }, s)
+        end, by_height = "native", roomy = true }, -- drawn smaller for want of room, less so on a higher display
         -- sized by the display's height alone, as the game's own bar above them
         { "boss signs", function(s) return nil, BossSigns.draw(SIGNS, BOSS, s) end, by_height = true },
     }
@@ -262,7 +268,10 @@ test("a text is as high on every display, against the display's height or, where
         for _, page in ipairs(p.pages) do
             for _, t in ipairs(page) do
                 local same = sizes[t.text] == nil
-                for _, px in ipairs(sizes[t.text] or {}) do same = same or math.abs(t.px / f - px) < 1e-6 end
+                for _, px in ipairs(sizes[t.text] or {}) do
+                    same = same or math.abs(t.px / f - px) < 1e-6
+                        or case.roomy and d[2] / d[1] > 1080 / 1920 and t.px / f > px
+                end
                 n = n + 1
                 if not same then wrong[#wrong + 1] = string.format("%s: «%s» %.2f px", where, t.text, t.px) end
             end

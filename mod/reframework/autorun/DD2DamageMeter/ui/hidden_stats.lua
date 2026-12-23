@@ -1,30 +1,32 @@
--- The hidden-stats panel (its model: hidden_stats_model.lua, its place: game/hidden_screens.lua): on the augments,
--- item and equipment screens, by the game's description (under it on the item screens; at the guild, above the
--- header of the equipped augments), what the hovered augment or ring gives, in numbers. The enemy plate's look
--- (ui/enemy_plate.lua):
--- a translucent black panel with a thin border and small rounded corners (its COLORS back and border, its ROUNDING
--- px × the meter's scale), the text PAD_X / PAD_Y px × the meter's scale in from its edge, the lines LINE_GAP px ×
--- the font's factor apart; a row's name at the left and its number at the right in the plate's "name" beige, the lines
--- of words in its "immune" grey. Each text in ui/scene_text.lua's look (outline and shadow), measured there, at
--- FONT_SIZE px × the meter's scale × the setting `hidden_stats_size` (1 while the setting is missing or not a number),
--- the font pushed as ui/enemy_bars.lua does, on imgui's background draw list (under every window). No game access; the
--- texts are the Panel's.
+-- The hidden-stats panel (its model: hidden_stats_model.lua, its place: game/hidden_screens.lua): on the augments, item
+-- and equipment screens, by the game's description (under it on the item screens; at the guild, above the header of the
+-- equipped augments), what the hovered augment, ring, weapon or armour gives, in numbers. The enemy plate's look
+-- (ui/enemy_plate.lua): a translucent black panel with a thin border and small rounded corners (its COLORS back and
+-- border, its ROUNDING px × the meter's scale), the text PAD_X / PAD_Y px × the meter's scale in from its edge, the
+-- lines LINE_GAP px × the font's factor apart; a row's name at the left and its number at the right in the plate's
+-- "name" beige, the lines of words in its "immune" grey. Each text in ui/scene_text.lua's look (outline and shadow),
+-- measured there, at FONT_SIZE px × the meter's scale × the setting `hidden_stats_size` (1 while the setting is missing
+-- or not a number), the font pushed as ui/enemy_bars.lua does, on imgui's background draw list (under every window). No
+-- game access; the texts are the Panel's.
 -- When the game draws the mod (ui/gfx.lua) nothing of this look is there: the rows are one more section of the game's
 -- own block (ui/hidden_section.lua), and neither the scale nor the size setting changes it.
 --
 --   HiddenStatsUI.draw(panel, anchor, settings) -> err
 --     panel: HiddenStatsModel.panel's Panel, { rows = { { name, value } | { text } } }, drawn in its order; a row that
 --       is neither, or whose words are blank, is skipped.
---     anchor: Hover.anchor (game/hidden_screens.lua), { x, y, width, up } in GUI space (1920 × 1080): the left end, the
---       top of the room under the game's description (up: the bottom of the room above y) and the
---       description box's width.
+--     anchor: Hover.anchor (game/hidden_screens.lua), { x, y, width, up, bottom } in GUI space (1920 × 1080): the left
+--       end, the top of the room under the game's description (up: the bottom of the room above y), the
+--       description box's width and, unless it is up, the bottom of the room under y (nil: the display's).
 --     The panel's top left lands GAP px × the meter's scale under (x, y) put on the display by EnemyBars.to_screen;
 --     when anchor.up is true, its bottom lands GAP px × the meter's scale above that point instead, so that it grows
 --     upwards with its lines. It is as wide as the anchor's width × H / 1080. A name and its number stand on one line
 --     while an em (the font size) is left between them inside the panel (its width less PAD_X × scale on both sides);
 --     else the name is wrapped (ui/wrap.lua, its continuation lines an em in) and the number follows at the right of
---     its last line, or of the next one when there is no room there either. A line of words is wrapped the same way. The
---     panel never leaves the screen: when its bottom would go below the display it moves up until it is
+--     its last line, or of the next one when there is no room there either. A line of words is wrapped the same way.
+--     A panel that needs more room than there is between y and anchor.bottom is drawn smaller, its letters, paddings
+--     and gaps alike, until it fits (at most FITS sizes): it never moves up over the game's own numbers. Nothing is
+--     drawn when its letters would have to be lower than LEAST.
+--     The panel never leaves the screen: when its bottom would go below the display it moves up until it is
 --     at the bottom, and its top is never above 0 (a panel taller than the screen leaves at the bottom; an up panel
 --     taller than the room above y reaches below y); when its right edge would pass the display's it moves left (its
 --     left never below 0). All in whole pixels.
@@ -53,6 +55,8 @@ local PAD_X, PAD_Y = EnemyPlate.PAD_X, EnemyPlate.PAD_Y -- px × the meter's sca
 local LINE_GAP = EnemyPlate.LINE_GAP       -- px × the font's factor between two lines
 local ROUNDING = EnemyPlate.ROUNDING       -- px × the meter's scale: the panel's corners
 local BORDER = 1                           -- px: the border's width
+local FITS = 8                             -- at most so many sizes tried for a panel with too little room
+local LEAST = 10                           -- GUI units: the lowest letters it is made to fit with
 HiddenStatsUI.FONT_SIZE, HiddenStatsUI.GAP = FONT_SIZE, GAP
 
 local C = EnemyPlate.COLORS
@@ -178,6 +182,29 @@ local function lines_of(rows, width, px, measure)
     return out
 end
 
+-- The panel `w` px wide at `scale`, its font pushed in place of the one pushed before: { px, lines (as lines_of), step
+-- (from a line to the next), h, measure }.
+local function laid_out(started, rows, w, scale, size)
+    local px = FONT_SIZE * scale * size
+    if started.fonts > 0 then
+        started.fonts = started.fonts - 1
+        imgui.pop_font_size()
+    end
+    imgui.push_font_size(px)
+    started.fonts = started.fonts + 1
+    local function measure(text) return (SceneText.size(text, px, "menu")) end
+    local lines, line_h = lines_of(rows, w - 2 * PAD_X * scale, px, measure), 0
+    for _, line in ipairs(lines) do
+        for _, text in ipairs({ line.left or line.right, line.right }) do
+            local _, th = SceneText.size(text, px, "menu")
+            line_h = math.max(line_h, th)
+        end
+    end
+    local gap = LINE_GAP * px / FONT_SIZE
+    return { px = px, lines = lines, step = line_h + gap, measure = measure,
+             h = #lines * line_h + (#lines - 1) * gap + 2 * PAD_Y * scale }
+end
+
 local function draw_panel(started, panel, anchor, settings)
     local rows = rows_of(panel)
     if not rows or not placed(anchor) then return end
@@ -190,36 +217,38 @@ local function draw_panel(started, panel, anchor, settings)
     local scale = Gfx.scale(v)
     local size = v.hidden_stats_size
     if not finite(size) then size = 1 end
-    local px = FONT_SIZE * scale * size
     local bg, dw, dh = surface()
     if not bg then return end
-    imgui.push_font_size(px)
-    started.fonts = started.fonts + 1
-    local pad_x, pad_y = PAD_X * scale, PAD_Y * scale
     local w = round(anchor.width * dh / GUI_H)
-    local function measure(text) return (SceneText.size(text, px, "menu")) end
-    local lines, line_h = lines_of(rows, w - 2 * pad_x, px, measure), 0
-    for _, line in ipairs(lines) do
-        for _, text in ipairs({ line.left or line.right, line.right }) do
-            local _, th = SceneText.size(text, px, "menu")
-            line_h = math.max(line_h, th)
-        end
+    local room = anchor.up ~= true and finite(anchor.bottom) and (anchor.bottom - anchor.y) * dh / GUI_H or nil
+    if room and room <= 0 then return end
+    local L, asked = nil, FONT_SIZE * scale * size
+    for try = 1, FITS do
+        L = laid_out(started, rows, w, scale, size)
+        local need = GAP * scale + L.h
+        if room == nil or need <= room + 0.5 then break end -- places are whole pixels
+        if try == FITS or L.px < LEAST * dh / GUI_H then return end
+        local k = room / need
+        -- smaller letters also wrap less: the root first, the whole of it when the tries run out
+        if #L.lines > #rows and try < FITS - 2 then k = math.sqrt(k) end
+        scale = scale * math.min(0.98, k)
     end
-    local gap = LINE_GAP * px / FONT_SIZE
-    local h = round(#lines * line_h + (#lines - 1) * gap + 2 * pad_y)
+    if L.px < math.min(asked, LEAST * dh / GUI_H) then return end
+    local h = round(L.h)
     local x0, y0 = place(anchor, w, h, dw, dh, scale)
     local x1, y1 = x0 + w, y0 + h
+    local pad_x = PAD_X * scale
     local rounding = ROUNDING * scale
     rect(bg, x0, y0, x1, y1, C.back, rounding)
     border(bg, x0, y0, x1, y1, rounding)
     local function text(x, y, s, color)
-        SceneText.draw(bg, round(x), round(y), s, color, px, nil, "menu")
+        SceneText.draw(bg, round(x), round(y), s, color, L.px, nil, "menu")
     end
-    local y = y0 + pad_y
-    for _, line in ipairs(lines) do
+    local y = y0 + PAD_Y * scale
+    for _, line in ipairs(L.lines) do
         if line.left then text(x0 + pad_x + line.indent, y, line.left, line.left_color) end
-        if line.right then text(x1 - pad_x - measure(line.right), y, line.right, line.right_color) end
-        y = y + line_h + gap
+        if line.right then text(x1 - pad_x - L.measure(line.right), y, line.right, line.right_color) end
+        y = y + L.step
     end
 end
 

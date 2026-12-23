@@ -174,12 +174,12 @@
 -- The hidden-stats panel (ui/hidden_stats.lua; its model hidden_stats_model.lua, its rows hidden_stats_rows.lua,
 -- its reads game/hidden_screens.lua and game/hidden_stats.lua; the settings `hidden_stats` and `hidden_stats_size`):
 -- on the guild's augments screen, the item screen and the equipment screen, by the game's description, what the
--- hovered augment or ring gives in the game's own numbers, in short rows of a name and a number. Read and drawn
--- in each frame the setting is on, the journal is not drawn (closed, or open and waiting for a pause's end) and the
--- player character is there, paused or not (the item and equipment screens pause the game); its screens are looked for
--- at most every 0.5 s while none of them is drawn. A ring's numbers are read by the vocation of the character the
--- screen shows (by none on the item screen while whose it is is unknown), a share of a stat as what it comes to by that
--- character's base (the share itself while whose it is is unknown).
+-- hovered augment, ring, weapon or armour gives in the game's own numbers, in short rows of a name and a number.
+-- Read and drawn in each frame the setting is on, the journal is not drawn (closed, or open and waiting for a pause's
+-- end) and the player character is there, paused or not (the item and equipment screens pause the game); its screens
+-- are looked for at most every 0.5 s while none of them is drawn. A ring's numbers are read by the vocation of the
+-- character the screen shows (by none on the item screen while whose it is is unknown), a share of a stat as what it
+-- comes to by that character's base (the share itself while whose it is is unknown).
 -- The panel is built again only when the thing hovered, whose it is, the game's numbers, that character's or the
 -- language changed; drawn after the damage numbers, under the meter and the settings window. Off, nothing of it is
 -- read or drawn, and the panel and the screens found are forgotten (also when the world is new, with the game's

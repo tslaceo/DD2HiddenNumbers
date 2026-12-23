@@ -68,11 +68,26 @@ local function elements(list, specs)
 end
 
 -- The item screens' tree as the probes read it: the item grid first, with a txt_Name of its own deeper
--- down, then PNL_ItemInfo with the description block. Names: specs.txt_Name is the grid's, specs.info_name the
--- description's (spec.name stays "txt_Name").
-local function item_tree(specs)
+-- down, then PNL_ItemInfo with the description block, then the card's lower part, which is there for weapons and
+-- armour (`lower`: its name, by the screen). Names: specs.txt_Name is the grid's, specs.info_name the
+-- description's (spec.name stays "txt_Name"); specs.lower the lower part, specs.low its lines by name.
+local function item_tree(specs, lower)
     local info_name = { name = "txt_Name", pos = { 1212, 192 } }
     specs.info_name = info_name
+    local low = {
+        { name = "mat_Line10", pos = { 1199.6, 950 }, size = { 520, 3 }, visible = false },
+        { name = "mat_Line09", pos = { 1199.6, 950 }, size = { 520, 3 }, visible = false },
+        { name = "mat_Line07", pos = { 1199.6, 888 }, size = { 520, 3 } },
+        { name = "mat_Line08", pos = { 1199.6, 774 }, size = { 520, 3 } },
+        { name = "mat_Line01", pos = { 1201.1, 472 }, size = { 520, 3 } },
+        { name = "mat_Line1", pos = { 1567.3, 404 }, size = { 512, 3 }, turn = 90 },
+        { name = "mat_Line0", pos = { 1205.6, 404 }, size = { 512, 3 }, turn = 90 },
+    }
+    specs.low = {}
+    for _, line in ipairs(low) do specs.low[line.name] = line end
+    specs.lower = { name = lower or "PNL_EQinfo", pos = { 1193.7, 408 }, visible = false, children = {
+        { name = "PNL_Control", pos = { 1193.7, 408 }, children = low },
+    } }
     return {
         { name = "PNL_Main", children = {
             { name = "PNL_Control", children = {
@@ -117,6 +132,7 @@ local function item_tree(specs)
                         } },
                     } },
                 } },
+                specs.lower,
             } },
         } },
     }
@@ -187,9 +203,9 @@ local function item_screen(name, o)
         s = gui(name, comp, nil, o)
     else
         local specs = {}
-        local tree = o.tree or item_tree(specs)
+        local tree = o.tree or item_tree(specs, name == "ui060401_00" and "PNL_Info" or nil)
         s = gui(name, comp, tree, o)
-        s.specs.info_name = specs.info_name
+        s.specs.info_name, s.specs.lower, s.specs.low = specs.info_name, specs.lower, specs.low
     end
     s.tab = tab
     return s
@@ -799,6 +815,9 @@ test("the items screen's elements are looked for again, at most every 0.5 s, whi
     s.specs.PNL_Party00.children[1].pos = { 1233, 500 }
     near(HS.current(0.2).anchor.y, 423, 1e-9, "not looked for again yet")
     near(HS.current(0.6).anchor.y, 540, 1e-9, "found 0.5 s later")
+    s.o.item, specs.lower.visible = 1010, true
+    near(HS.current(0.61).anchor.section.y, 888, 1e-9, "the lower part too")
+    s.o.item = 3502
     for i = 1, 10 do HS.current(0.6 + i * 0.1) end
     local walks = #R.calls_of("get_Child")
     for i = 11, 30 do HS.current(0.6 + i * 0.1) end
@@ -850,6 +869,145 @@ test("the items screen's section without readable lines: by the storage row, els
     h = HS.current(0)
     near(h.anchor.section.x, 1193.7, 1e-9, "x measured")
     near(h.anchor.section.y, 408, 1e-9, "y measured")
+end)
+
+-- The two item screens' names, for what is the same on both.
+local ITEM_SCREENS = { items = "ui060301_00", equipment = "ui060401_00" }
+
+test("a weapon or armour of the 68: under the last line of the card's lower part, on both item screens", function()
+    for screen, name in pairs(ITEM_SCREENS) do
+        local HS = fresh()
+        local s = item_screen(name, { item = 1010, chara = PLAYER_ID })
+        s.specs.lower.visible = true
+        local h = HS.current(0)
+        eq(h.kind, "gear", screen .. ": kind"); eq(h.id, 1010, "id"); eq(h.screen, screen, "screen")
+        eq(h.who, "player", "who"); eq(h.chara_id, PLAYER_ID, "chara_id")
+        local a = h.anchor
+        near(a.section.x, 1193.7, 1e-9, screen .. ": the card's left end")
+        near(a.section.y, 888, 1e-9, "its lowest line that is shown")
+        near(a.section.line.x, 1199.6, 1e-9, "which begins there"); near(a.section.line.w, 520, 1e-9, "as long as that")
+        -- the old look's panel: under the same line
+        near(a.x, 1212, 1e-9, "the name's x"); near(a.y, 888, 1e-9, "under the line"); near(a.width, 480, 1e-9, "width")
+        near(a.bottom, 974, 1e-9, "down to the hints of the keys")
+        eq(read_flags(h), "read read read", "every part read"); eq(a.read.line, true, "the line read")
+        s.o.item = 10410
+        eq(HS.current(1).kind, "gear", "armour")
+        -- a piece with special skills has one more panel
+        s.o.item, s.specs.low.mat_Line09.visible = 1100, true
+        near(HS.current(2).anchor.section.y, 950, 1e-9, screen .. ": under the panel of the skills")
+    end
+end)
+
+test("a ring's section keeps to the upper part, whose line it says too", function()
+    for screen, name in pairs(ITEM_SCREENS) do
+        local HS = fresh()
+        local s = item_screen(name, { item = 3502, chara = PLAYER_ID })
+        s.specs.lower.visible = true  -- still that of the thing before
+        local a = HS.current(0).anchor
+        near(a.section.y, 408, 1e-9, screen .. ": the ring's card ends there")
+        near(a.section.line.x, 1193.7, 1e-9, "from its left end"); near(a.section.line.w, 530, 1e-9, "its length")
+        near(a.bottom, 974, 1e-9, "the room")
+    end
+end)
+
+test("ring, weapon, ring: nothing is drawn over a card whose lower part is not there yet", function()
+    local HS = fresh()
+    local s = item_screen("ui060301_00", { item = 3502 })
+    near(HS.current(0).anchor.section.y, 408, 1e-9, "a ring")
+    s.o.item = 1010
+    local h = HS.current(1)
+    eq(h.kind, "gear", "the weapon is told at once"); eq(h.anchor, nil, "and has no place yet")
+    s.specs.lower.visible = true
+    near(HS.current(1.06).anchor.section.y, 888, 1e-9, "its card is filled")
+    s.specs.lower.visible = false
+    eq(HS.current(4).anchor, nil, "hidden again on the same weapon")
+    s.specs.lower.visible = true
+    near(HS.current(4.02).anchor.section.y, 888, 1e-9, "and shown")
+    s.o.item = 3502
+    near(HS.current(5).anchor.section.y, 408, 1e-9, "the ring again")
+    -- the lower part comes later than the last of the reads after the change
+    s.specs.lower.visible = false
+    s.o.item = 1010
+    for i = 0, 10 do eq(HS.current(6 + i * 0.1).anchor, nil, "not yet " .. i) end
+    s.specs.lower.visible = true
+    near(HS.current(7.1).anchor.section.y, 888, 1e-9, "read when it comes")
+end)
+
+test("the whole card slides to the left (its page of skills): the section goes with it on every call", function()
+    for screen, name in pairs(ITEM_SCREENS) do
+        for _, id in ipairs({ 1010, 3502 }) do
+            local HS = fresh()
+            local s = item_screen(name, { item = id, chara = PLAYER_ID })
+            s.specs.lower.visible = id == 1010
+            for i = 0, 10 do HS.current(i * 0.1) end
+            local off = id == 1010 and 5.9 or 0
+            local walks = #R.calls_of("get_Next")
+            for step = 1, 20 do
+                local x = 1193.7 - 15.4 * step
+                s.specs.PNL_ItemInfo.pos = { x, 168 }
+                s.specs.lower.pos = { x, 408 }
+                s.specs.info_name.pos = { x + 18.3, 192 }
+                -- the lines go with their panels; what was read of them is not asked again
+                local a = HS.current(1 + step * 0.016).anchor
+                near(a.section.x, x, 1e-9, screen .. " " .. id .. ": the card's left end now")
+                near(a.section.line.x, x + off, 1e-9, "the line's, as far from it as before")
+                near(a.x, x + 18.3, 1e-9, "the old look's")
+                near(a.section.y, id == 1010 and 888 or 408, 1e-9, "as high")
+            end
+            eq(#R.calls_of("get_Next"), walks, screen .. " " .. id .. ": no walk through the elements meanwhile")
+        end
+    end
+end)
+
+test("a weapon's section without readable lines or without the lower part: the measured place", function()
+    local HS = fresh()
+    local s = item_screen("ui060301_00", { item = 1010 })
+    s.specs.lower.visible = true
+    for _, line in pairs(s.specs.low) do line.size = nil end
+    local a = HS.current(0).anchor
+    near(a.section.y, 888, 1e-9, "the line's measured y"); near(a.y, 888, 1e-9, "the old look's too")
+    eq(a.section.line, nil, "its ends unknown"); eq(a.read.line, false, "fell back"); eq(a.read.y, false, "y too")
+    s.specs.low.mat_Line07.size = { 520, 3 }
+    a = HS.current(5).anchor
+    eq(a.read.line, true, "one that can be read later is taken"); near(a.section.line.w, 520, 1e-9, "with its ends")
+    -- a lower part of another name
+    HS = fresh()
+    s = item_screen("ui060301_00", { item = 1010 })
+    s.specs.lower.name = "PNL_Other"
+    s.specs.PNL_ItemInfo.pos = { 1100, 168 }
+    a = HS.current(0).anchor
+    near(a.section.x, 1100, 1e-9, "from the upper part's left end"); near(a.section.y, 888, 1e-9, "measured")
+    eq(a.read.line, false, "fell back")
+    -- no elements at all
+    HS = fresh()
+    item_screen("ui060401_00", { item = 1010, tree = false })
+    a = HS.current(0).anchor
+    near(a.section.x, 1193.7, 1e-9, "x measured"); near(a.section.y, 888, 1e-9, "y measured")
+    -- its place cannot be read any more: looked for again
+    HS = fresh()
+    s = item_screen("ui060301_00", { item = 1010 })
+    s.specs.lower.visible = true
+    near(HS.current(0).anchor.section.x, 1193.7, 1e-9, "read")
+    s.specs.lower.pos, s.specs.PNL_ItemInfo.pos = nil, { 1150, 168 }
+    near(HS.current(0.1).anchor.section.x, 1150, 1e-9, "by the upper part meanwhile")
+    s.specs.lower.pos = { 1140, 408 }
+    near(HS.current(1).anchor.section.x, 1140, 1e-9, "found again")
+end)
+
+test("a weapon in a pawn's bag and in the storage chest: whose, as a ring's", function()
+    local HS = fresh()
+    local s = item_screen("ui060301_00", { item = 1010, owner = CASCA_ID })
+    s.specs.lower.visible = true
+    local h = HS.current(0)
+    eq(h.who, "pawn", "her bag"); eq(h.chara_id, CASCA_ID, "hers")
+    s.o.owner, s.o.selected = 65535, PAWN2_ID
+    h = HS.current(1)
+    eq(h.kind, "gear", "in the chest"); eq(h.chara_id, PAWN2_ID, "the one selected at the left")
+    near(h.anchor.section.y, 888, 1e-9, "under the card")
+    s.o.selected = nil
+    h = HS.current(2)
+    eq(h.chara_id, nil, "nobody's"); eq(h.who, nil, "unknown")
+    near(h.anchor.section.y, 888, 1e-9, "shown all the same")
 end)
 
 test("a sword hovered gives nil; nothing hovered gives nil", function()
@@ -1421,7 +1579,8 @@ test("what is kept of the game's objects is held so that Lua cannot free it mean
     local items = item_screen("ui060301_00", { item = 3502, tree = false })
     local g = guild({ message = detail("Job05_00", "ru"), tree = false, drawn = false })
     reads("the item screen without its elements")
-    local first = elements(item_tree({}), items.specs)
+    local lower = {}
+    local first = elements(item_tree(lower), items.specs)
     items.view.methods.get_Child = function() return first end
     eq(read_flags(reads("with them")), "read read read", "found")
     local pos = items.specs.txt_Name.pos
@@ -1429,6 +1588,12 @@ test("what is kept of the game's objects is held so that Lua cannot free it mean
     reads("a name that cannot be read")
     items.specs.txt_Name.pos = pos
     eq(read_flags(reads("found again")), "read read read", "found again")
+    items.o.item, lower.lower.visible = 1010, true
+    eq(read_flags(reads("a weapon, by the card's lower part")), "read read read", "a weapon")
+    pos, lower.lower.pos = lower.lower.pos, nil
+    reads("a lower part that cannot be read")
+    lower.lower.pos = pos
+    eq(reads("the lower part found again").anchor.section.x, 1193.7, "found again")
     items.o.drawn, g.o.drawn = false, true
     reads("the guild without its elements")
     local specs = {}

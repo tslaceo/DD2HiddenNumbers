@@ -8488,14 +8488,14 @@ end
 -- game/hidden_stats.lua have their own tests); the data, the model and the panel's drawing are the mod's own.
 -- HiddenScreens.current gives W.hover (its calls counted in W.hs.current); base(chara_id) W.bases[chara_id] (each
 -- chara_id asked in W.hs.base); ring_job(chara_id) W.jobs[chara_id], else W.jobs.player (the fallback);
--- HiddenStatsGame.ring(id, job) W.rings[id], or W.rings[id](job) when it is a function (each job in
--- W.hs.ring_jobs); augment(name) W.augments[name]; totals(chara_id) a copy of W.totals[chara_id] (read anew each
+-- HiddenStatsGame.ring(id, job) W.rings[id], or W.rings[id](job) when it is a function (each job in W.hs.ring_jobs);
+-- augment(name) W.augments[name]; gear(id) W.gear[id]; totals(chara_id) a copy of W.totals[chara_id] (read anew each
 -- call, as the game's; the bases 380 and 373.8 and the multipliers 1 unless it says else) and equipped(chara_id)
 -- W.equipped[chara_id] (each chara_id asked in W.hs.totals / W.hs.equipped); max_health(chara_id) W.health[chara_id].
 local function hidden_screens()
     local HS, HG = mod("game/hidden_screens"), mod("game/hidden_stats")
     W.hs = { current = 0, base = {}, ring_jobs = {}, totals = {}, equipped = {} }
-    W.rings, W.augments, W.bases, W.jobs = {}, {}, {}, { player = 4 }
+    W.rings, W.augments, W.gear, W.bases, W.jobs = {}, {}, {}, {}, { player = 4 }
     W.totals, W.equipped, W.health = {}, {}, {}
     HS.current = function()
         W.hs.current = W.hs.current + 1
@@ -8526,12 +8526,21 @@ local function hidden_screens()
         return r
     end
     HG.augment = function(name) return W.augments[name] end
+    HG.gear = function(id) return W.gear[id] end
 end
 
 -- A ring hovered on `screen` (`who`, `chara_id`: whose); without `screen`, on the item screen in the player's bag.
 local function ring_hover(id, screen, who, chara_id)
     if screen == nil then screen, who, chara_id = "items", "player", PLAYER_ID end
     return { kind = "ring", id = id, screen = screen, who = who, chara_id = chara_id, anchor = ITEMS_ANCHOR }
+end
+
+-- A weapon or armour, as a ring; under the card's lower part.
+local function gear_hover(id, ...)
+    local h = ring_hover(id, ...)
+    h.kind = "gear"
+    h.anchor = { x = 1212, y = 888, width = 480, bottom = 974, section = { x = 1193.7, y = 888 } }
+    return h
 end
 
 local function augment_hover(name, who, chara_id)
@@ -8805,6 +8814,46 @@ test("a ring with a share of a stat reads the base of the one the screen shows",
     frame()
     eq(#W.hs.base, asked, "no base read")
     eq(hidden_text(), "Сила без пешек: +20%", "the share")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a weapon and armour: their rows by the character shown, by no vocation; no panel while the card has no place",
+    function()
+    world({ settings = { language = "ru", debug = true } })
+    local M = load()
+    hidden_screens()
+    -- Драконья догма (1010): 5 % of the base strength a hit, 100 % at most
+    W.gear[1010] = { v1 = 5, v2 = 100 }
+    W.bases[PLAYER_ID] = base_of("player", 380)
+    W.bases[CASCA_ID] = { who = "pawn", phys_defence = 375, magic_defence = 370, strength = 380, magic = 300 }
+    W.hover = gear_hover(1010)
+    frame()
+    eq(hidden_text(), "Сила за удар: сейчас +21 / За серию не больше: сейчас +420", "of his 420")
+    eq(#W.hs.ring_jobs, 0, "no ring read"); eq(#W.hs.totals, 0, "nor the totals")
+    local back = ui.calls_of("add_rect_filled")
+    eq(back[#back].y0 >= 888, true, "under the card")
+    W.hover = gear_hover(1010, "equipment", "pawn", CASCA_ID)
+    frame()
+    eq(hidden_text(), "Сила за удар: сейчас +19 / За серию не больше: сейчас +380", "of her 380")
+    W.hover = gear_hover(1010, "items", nil, nil)
+    frame()
+    eq(hidden_text(), "", "of no one known: nothing it could say")
+    -- the card is still another thing's
+    W.hover = gear_hover(1010)
+    W.hover.anchor = nil
+    frame()
+    eq(hidden_text(), "", "no place")
+    eq(M.state.hidden_view.panel ~= nil, true, "the panel is ready")
+    W.hover = gear_hover(1010)
+    frame()
+    eq(#hidden_lines(), 2, "drawn when the card is there")
+    -- one with no entry of rows and one the game gives nothing for
+    W.hover = gear_hover(1513)
+    frame()
+    eq(hidden_text(), "", "nothing to say")
+    W.hover = gear_hover(1100)
+    frame()
+    eq(hidden_text(), "", "its numbers unread")
     eq(M.info().errors, 0, "no error caught")
 end)
 

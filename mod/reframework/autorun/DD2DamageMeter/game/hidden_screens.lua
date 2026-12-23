@@ -1,7 +1,7 @@
 -- The three screens the hidden-stats panel stands by (the guild's augments screen, the item screen and the
--- equipment screen; read in the game on 2026-11-06, whose on the item screen on 2026-11-08): which one is shown,
--- what is hovered there, whose it is and where the panel goes; and a character's base stats. Read-only: every game
--- access under Safe or pcall, no hooks, no setters; never raises.
+-- equipment screen; read in the game on 2026-11-06, whose on the item screen on 2026-11-08, the card of a weapon and of
+-- armour on both on 2026-12-23): which one is shown, what is hovered there, whose it is and where the panel goes; and a
+-- character's base stats. Read-only: every game access under Safe or pcall, no hooks, no setters; never raises.
 --
 -- Each screen is a via.gui.GUI whose GameObject has the screen's name, shown while its get_DrawSelf() is true, with an
 -- app.<name> component:
@@ -27,7 +27,8 @@
 --     the description keeps its last text.
 --
 --   HiddenScreens.current(t) -> Hover | nil   (t: seconds)
---     Hover = { kind = "augment", name = "Job05_00" } | { kind = "ring", id = 3502 }, both with
+--     Hover = { kind = "augment", name = "Job05_00" } | { kind = "ring", id = 3502 } | { kind = "gear", id = 1010 }
+--       (a weapon or armour with an entry in hidden_stats_data.lua), each with
 --       screen = "augments" | "items" | "equipment";
 --       chara_id: the shown character's app.CharacterID as a non-negative integer (the item screen: the bag's
 --         owner, else the character selected), nil when it cannot be read; on the item screen also when neither
@@ -35,12 +36,13 @@
 --       who = "player" when chara_id is the player's (app.CharacterManager:get_ManualPlayer()'s get_CharaID(), else
 --         its <CharaID>k__BackingField), "pawn" when it is another's; nil when either id cannot be read (on the item
 --         screen also when chara_id is nil);
---       anchor = { x, y, width, up, section, read } in GUI space (1920 x 1080), where the panel goes, each part read
---         anew on every call, but a part read from a scroll list's row (the item screens' y, the guild's width: see
---         below):
+--       anchor = { x, y, width, up, bottom, section, read } in GUI space (1920 x 1080), where the panel goes, each part
+--         read anew on every call, but a part read from a scroll list's row (the item screens' y, the guild's width:
+--         see below) and from the card's last line; nil while the game's card has no place for it (see section):
 --         the item screens: x = /PNL_Main/PNL_Control/PNL_ItemInfo/PNL_Control/txt_Name's global x, y = the
---           first storage row's (PNL_ItemInfo/PNL_Control/SCL_PartyList/PNL_Party00/txt_StorageNum) global y + 40,
---           width = PNL_ItemInfo's get_Size().w; up nil: the panel goes under y;
+--           first storage row's (PNL_ItemInfo/PNL_Control/SCL_PartyList/PNL_Party00/txt_StorageNum) global y + 40, for
+--           a weapon or armour section.y; width = PNL_ItemInfo's get_Size().w; up nil: the panel goes under y, and
+--           ends above bottom = 974, where the hints of the keys begin;
 --         the guild: x = _TxtAbilityInfo's global x; y = the top of the «Используемые усилители» header's bar:
 --           /PNL_Main/PNL_Control/PNL_AbilitySet/PNL_TitleBG/s9g_Bg's global y less half its get_Size().h, else
 --           PNL_TitleBG's global y; width = the right edge of the table of equipped augments less x (x as
@@ -50,12 +52,19 @@
 --         a part that cannot be read takes the place measured in the game: x 1212, the row's
 --           y 383 and width 470 on the item screens; x 967.4, y 567 and width 523 at the guild (the guild's width
 --           too when it is not a positive finite number);
---         section = { x, y }: where the panel goes as one more section of the game's own block (ui/hidden_section.lua):
---           the item screens: the block's left end, PNL_ItemInfo's global x (1193.7), and the y of its last line, under
+--         section = { x, y, line }: where the panel goes as one more section of the game's own block
+--             (ui/hidden_section.lua):
+--           the item screens: the block's left end, its panel's global x (1193.7), and the y of its last line, under
 --             which the section hangs: the lowest of the lines across it (via.gui.Material mat_Line.., ACROSS wide at
---             least, not turned, shown) among the children of PNL_ItemInfo and of the panels shown under it; read when
---             the hover changes and for half a second after (LINE_READS), only the number kept; else the storage row's
---             y + 25 (408);
+--             least, not turned, shown) among the children of the panel and of the panels shown under it. A ring's card
+--             is PNL_ItemInfo. A weapon's and an armour's goes on under it in a second panel, a sibling of that one
+--             (LOWER: PNL_EQinfo on the item screen, PNL_Info on the equipment screen; its last line at 888, at 950
+--             under special skills): theirs is that panel, and while it is hidden (the card is still another thing's)
+--             they have no anchor. The line is read when the hover changes and for half a second after (LINE_READS),
+--             only its numbers kept; else y is the storage row's y + 25 (408), for the lower part 888;
+--             line = { x, w }: where that line begins and how long it is drawn, nil when not read. x goes with the
+--             card, which slides to the left for its page of skills: the panel's own on every call and the line's
+--             kept distance from it;
 --           the guild: _TxtAbilityInfo's global x and the y of the line the header of the equipped augments begins
 --             with, over which the section stands: PNL_TitleBG's global y (567);
 --         read = { x, y, width, line }: each true when that part was read by its rule, false when it fell back
@@ -67,8 +76,8 @@
 --           number is kept for that hover, the row is not.
 --     nil when none of the three is drawn, when nothing is hovered (no item, an id of 0 or less, an empty or unmatched
 --     description), when the guild's Augments panel or its description is not shown, when the hovered item is
---     not a ring (HiddenStatsGame.ring(id, HiddenScreens.job()) gives nil for it), or for a t that is not a finite
---     number.
+--     neither a weapon or armour with an entry (HiddenStatsData.gear) nor a ring (HiddenStatsGame.ring(id,
+--     HiddenScreens.job()) gives nil for it), or for a t that is not a finite number.
 --   HiddenScreens.base(chara_id) -> Base | nil
 --     Base = { who, phys_defence, magic_defence, strength, magic }: the numbers in brackets on the status screen of
 --     that character, read anew on each call from app.CharacterManager:get_PlayerStatusCalculatorHolder()'s
@@ -165,6 +174,7 @@ local Safe = require("DD2DamageMeter/game/safe")
 local Hook = require("DD2DamageMeter/game/hook")
 local NamesGame = require("DD2DamageMeter/game/names_game")
 local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
+local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
 
 local HiddenScreens = {}
 
@@ -192,6 +202,9 @@ local INFO_PATH = { "PNL_Main", "PNL_Control", "PNL_ItemInfo" }
 local NAME_PATH = { "PNL_Control", "txt_Name" }
 local ROW_PATH = { "PNL_Control", "SCL_PartyList", "PNL_Party00", "txt_StorageNum" }
 local ROW_GAP = 40
+-- The lower part of a weapon's or an armour's card, a sibling of PNL_ItemInfo, by the screen.
+local LOWER = { items = { "PNL_Main", "PNL_Control", "PNL_EQinfo" },
+    equipment = { "PNL_Main", "PNL_Control", "PNL_Info" } }
 -- The guild's «Используемые усилители» header (as read in the game): PNL_TitleBG under the view, its bar s9g_Bg
 -- (a Scale9Grid, its global position its centre) a direct child of it.
 local TITLE_PATH = { "PNL_Main", "PNL_Control", "PNL_AbilitySet", "PNL_TitleBG" }
@@ -203,6 +216,8 @@ local EQUIPPED_PATH = { "PNL_Main", "PNL_Control", "PNL_AbilitySet", "SCL_AbList
 local ITEM_X, ITEM_ROW_Y, ITEM_WIDTH = 1212, 383, 470
 local GUILD_X, GUILD_HEADER_Y, GUILD_WIDTH = 967.4, 567, 523
 local BLOCK_X = 1193.7     -- the item block's left end
+local LOWER_LINE_Y = 888   -- the last line of its lower part
+local HINTS_Y = 974        -- where the backing of the key hints at the bottom of the item screens begins
 local ROW_TO_LINE = 25     -- from the storage row's y down to the block's last line
 -- The item block's lines: via.gui.Material mat_Line00.. of 530 x 3 across it, direct children of its panels (a turned
 -- one stands, a shorter one is part of a row).
@@ -244,10 +259,10 @@ for job = 1, 10 do
 end
 
 local screens = {}   -- GUI name -> { screen, gui, go, comp, addr, els, row } of each screen kept; els: the elements
-                     -- found, the item screens' { info, name, complete, tried_at }, the guild's { title, bar,
-                     -- complete, tried_at }; line: { key, since, reads, tried_at, y }, the y of the item block's last
-                     -- line for the hover `key`; row: { key, value, tried_at }, the number read from its scroll
-                     -- list's row for the hover `key` (row_value)
+                     -- found, the item screens' { info, name, lower, complete, tried_at }, the guild's { title, bar,
+                     -- complete, tried_at }; line: { key, since, reads, tried_at, y, from, w }, the item block's last
+                     -- line for the hover `key`: its y, how far from the block's x it begins, its length; row: { key,
+                     -- value, tried_at }, the number read from its scroll list's row for the hover `key` (row_value)
 local looked_at = nil -- t of the last look through the GUIs
 local by_text = {}   -- normalised description -> augment name, false when two augments of one language share it;
                      -- every language read
@@ -481,10 +496,12 @@ local function item_elements(s, t)
     local els = s.els
     if els.complete or not due(els.tried_at, t, SCAN_EVERY) then return els end
     els.tried_at = t
-    local info, name = els.info, els.name
+    local info, name, lower = els.info, els.name, els.lower
     if info == nil then info = path(Safe.call(s.gui, "get_View"), INFO_PATH) end
     if name == nil then name = path(info, NAME_PATH) end
-    s.els = { info = info, name = name, complete = info ~= nil and name ~= nil, tried_at = t }
+    if lower == nil then lower = path(Safe.call(s.gui, "get_View"), LOWER[s.screen]) end
+    s.els = { info = info, name = name, lower = lower, tried_at = t,
+              complete = info ~= nil and name ~= nil and lower ~= nil }
     return s.els
 end
 
@@ -518,65 +535,84 @@ local function shown(el)
     return v ~= false
 end
 
--- The global y of a line across the block, nil for another element of a line's name.
-local function line_y(el)
+-- A line across the block: its global y and x and its length; nil for another element of a line's name.
+local function line_across(el)
     local w = size(el)
     local turn = Safe.try(v_z, Safe.call(el, "get_Rotation"))
     if w == nil or w < ACROSS or (finite(turn) and math.abs(turn) > 1) or not shown(el) then return nil end
-    local _, y = position(el)
-    return y
+    local x, y = position(el)
+    return y, x, w
 end
 
--- The lowest line across the block among the children of `el` and of the panels shown under it, `deep` levels down.
+-- The lowest line across the block among the children of `el` and of the panels shown under it, `deep` levels down: as
+-- line_across gives it.
 local function lowest_line(el, deep)
-    local lowest = nil
+    local lowest, from, long = nil, nil, nil
     local c = Safe.call(el, "get_Child")
     for _ = 1, MAX_CHILDREN do
         if c == nil then break end
-        local name, y = Safe.call(c, "get_Name"), nil
+        local name, y, x, w = Safe.call(c, "get_Name"), nil, nil, nil
         if type(name) == "string" then
             if name:find(LINE) then
-                y = line_y(c)
+                y, x, w = line_across(c)
             elseif deep > 0 and name:find(PANEL) and shown(c) then
-                y = lowest_line(c, deep - 1)
+                y, x, w = lowest_line(c, deep - 1)
             end
         end
-        if y ~= nil and (lowest == nil or y > lowest) then lowest = y end
+        if y ~= nil and (lowest == nil or y > lowest) then lowest, from, long = y, x, w end
         c = Safe.call(c, "get_Next")
     end
-    return lowest
+    return lowest, from, long
 end
 
--- The y of the block's last line for the hover `key`: read at LINE_READS after the hover changed (or the screen was
--- drawn again), then kept; one that cannot be read is tried again every SCAN_EVERY seconds. No element is kept.
-local function last_line(s, t, key, info)
+-- The last line of the block's panel `part`, whose global x is `left` now, for the hover `key`: read at LINE_READS
+-- after the hover changed (or the screen was drawn again), then kept; one that cannot be read is tried again every
+-- SCAN_EVERY seconds. Its y, and { x, w } for the section (nil without `left`); no element is kept.
+local function last_line(s, t, key, part, left)
     local l = s.line
     if l == nil or l.key ~= key then
         l = { key = key, since = t, reads = 0 }
         s.line = l
     end
     local at = LINE_READS[l.reads + 1]
-    if at ~= nil and t - l.since >= at then
-        l.reads = l.reads + 1
-    elseif l.y ~= nil or not due(l.tried_at, t, SCAN_EVERY) then
-        return l.y
+    local planned = at ~= nil and t - l.since >= at
+    if planned then l.reads = l.reads + 1 end
+    if planned or l.y == nil and due(l.tried_at, t, SCAN_EVERY) then
+        l.tried_at = t
+        local y, x, w = lowest_line(part, PANELS_DEEP)
+        if y ~= nil then l.y, l.from, l.w = y, left and x - left, w end
     end
-    l.tried_at = t
-    l.y = lowest_line(info, PANELS_DEEP) or l.y
-    return l.y
+    return l.y, left and l.from and { x = left + l.from, w = l.w } or nil
 end
 
--- An element kept whose position cannot be read is looked for again.
-local function item_anchor(s, t, key)
+-- Of the item block's upper part, or with `lower` its lower one (nil while that is hidden: the card is not this
+-- thing's yet). An element kept whose position cannot be read is looked for again.
+local function item_anchor(s, t, key, lower)
     local els = item_elements(s, t)
     local x = position(els.name)
     if x == nil and els.name ~= nil then els.name, els.complete = nil, false end
-    local row_y = row_value(s, key, t, storage_row_y, els)
+    local part, left = els.info, nil
+    if lower then
+        part = els.lower
+        if part ~= nil and not shown(part) then return nil end
+        left = position(part)
+        if left == nil and part ~= nil then els.lower, els.complete = nil, false end
+    end
+    left = left or position(els.info)
+    local line_y, line = last_line(s, t, key, part, left)
+    local y, y_read, section_y
+    if lower then
+        section_y = line_y or LOWER_LINE_Y
+        y, y_read = section_y, line_y ~= nil
+    else
+        local row_y = row_value(s, key, t, storage_row_y, els)
+        y, y_read = (row_y or ITEM_ROW_Y) + ROW_GAP, row_y ~= nil
+        section_y = line_y or (row_y or ITEM_ROW_Y) + ROW_TO_LINE
+    end
     local width = size(els.info)
-    local left, line = position(els.info), last_line(s, t, key, els.info)
-    return { x = x or ITEM_X, y = (row_y or ITEM_ROW_Y) + ROW_GAP, width = width or ITEM_WIDTH,
-             section = { x = left or BLOCK_X, y = line or (row_y or ITEM_ROW_Y) + ROW_TO_LINE },
-             read = { x = x ~= nil, y = row_y ~= nil, width = width ~= nil, line = line ~= nil } }
+    return { x = x or ITEM_X, y = y, width = width or ITEM_WIDTH, bottom = HINTS_Y,
+             section = { x = left or BLOCK_X, y = section_y, line = line },
+             read = { x = x ~= nil, y = y_read, width = width ~= nil, line = line_y ~= nil } }
 end
 
 -- The guild screen's header, looked for when a part of it is missing and the last try is SCAN_EVERY old.
@@ -692,11 +728,19 @@ local function hovered_item(comp)
     return id, storage
 end
 
-local function ring_hover(s, t)
-    local id, storage = hovered_item(s.comp)
+-- What the hovered item is: "gear" for a weapon or armour the data knows, "ring", nil for anything else.
+local function kind_of(id)
+    if HiddenStatsData.gear(id) then return "gear" end
     -- whether it is a ring does not hang on the vocation: the player's, the one the panel reads the player's rings by
     -- (a pawn's are read by the pawn's), so his ring is read once
-    if id == nil or HiddenStatsGame.ring(id, HiddenScreens.job()) == nil then return nil end
+    if HiddenStatsGame.ring(id, HiddenScreens.job()) then return "ring" end
+    return nil
+end
+
+local function item_hover(s, t)
+    local id, storage = hovered_item(s.comp)
+    local kind = id and kind_of(id)
+    if kind == nil then return nil end
     local chara_id
     if s.screen == "items" then
         chara_id = item_owner(s.comp, storage)
@@ -705,8 +749,8 @@ local function ring_hover(s, t)
     end
     local who = who_of(chara_id)
     local key = s.screen .. "|" .. id .. "|" .. tostring(chara_id)
-    return { kind = "ring", id = id, screen = s.screen, who = who, chara_id = chara_id,
-             anchor = item_anchor(s, t, key) }
+    return { kind = kind, id = id, screen = s.screen, who = who, chara_id = chara_id,
+             anchor = item_anchor(s, t, key, kind == "gear") }
 end
 
 local function current(t)
@@ -722,7 +766,7 @@ local function current(t)
     end
     if s == nil then return nil end
     if s.screen == "augments" then return augment_hover(s, t) end
-    return ring_hover(s, t)
+    return item_hover(s, t)
 end
 
 function HiddenScreens.current(t)
