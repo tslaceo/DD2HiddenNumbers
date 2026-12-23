@@ -16,8 +16,9 @@
 -- own GUIs ("HiddenNumbers...") have none of the names above and are passed over too. Every game access under Safe or
 -- pcall.
 --
---   gauges.shown(t) -> { { character, x, y } }   the bars drawn now whose IsHostile is true, in the scene's order;
---     x, y the bar's centre in GUI space. The current scene's GUIs are looked through when the last look is
+--   gauges.shown(t) -> { { character, x, y, id } }   the bars drawn now whose IsHostile is true, in the scene's order;
+--     x, y the bar's centre in GUI space; id: this kept bar's own number, never given to another.
+--     The current scene's GUIs are looked through when the last look is
 --     RESCAN_EVERY seconds old (t: seconds), and the bars found are kept until the next look; between the looks
 --     only the kept ones are read. A bar without its character or its position this frame is left out. Each kept
 --     bar's GameObject is asked get_Valid (via.GameObject's, looked up once: Safe.valid) right before its get_DrawSelf,
@@ -25,6 +26,12 @@
 --     (counted by gauges.invalid); without a get_Valid in the game, get_DrawSelf alone, as before. A kept bar whose
 --     reading raises is dropped until the next look: without an error when a game call raised, get_Valid's included
 --     (the game destroyed it since the look: counted by gauges.gone), else Hook.fail counts the error.
+--   gauges.mark(bar) -> mark | nil   for one of the bars gauges.shown just gave: what gauges.place knows it by later,
+--     two numbers and no game object, so that it can be kept over a frame; nil when its character has no address
+--   gauges.place(mark) -> x, y | nil   where that bar's centre is at this moment, read as gauges.shown reads it (one
+--     that is not valid or raises is dropped and counted the same way); nil when it is not shown any more, is over
+--     another character or is not kept any more (dropped, forgotten or found anew by a look since). Never looks
+--     through the scene.
 --   gauges.boss(t) -> { character, hc, x, y, width } | nil   the boss bar while it is drawn and has its boss, found
 --     by the same look (the scene's first one). The looks take it only once gauges.boss was called since the last
 --     reset; until then they read nothing of it, and the first call looks at once. character: the boss's
@@ -100,7 +107,8 @@ local SIGNS_EVERY = 0.25 -- seconds between two reads of the signs
 local MAX_DEPTH = 5      -- levels under All (the probe walked five), or under the element a chain's name is looked
                          -- for under (each of the HUD's names is right under the one before it)
 
-local bars = {}          -- { go, comp } of each bar found at the last look
+local bars = {}          -- { go, comp, id } of each bar found at the last look
+local last_id = 0        -- the id given last
 local boss = nil         -- { go, comp, addr, base } of the boss bar; base: its element, false when not found, nil
                          -- when not looked for yet
 local boss_wanted = false -- gauges.boss was called since the last reset: the looks take the boss bar
@@ -156,7 +164,10 @@ local function look()
             local name = go ~= nil and Safe.call(go, "get_Name") or nil
             if name == BAR_NAME and bar_type ~= nil and #found < MAX_BARS then
                 local comp = Safe.call(go, GET_COMPONENT, bar_type)
-                if comp ~= nil then found[#found + 1] = { go = go, comp = comp } end
+                if comp ~= nil then
+                    last_id = last_id + 1
+                    found[#found + 1] = { go = go, comp = comp, id = last_id }
+                end
             elseif name == BOSS_NAME and boss_type ~= nil and boss_found == nil then
                 local comp = Safe.call(go, GET_COMPONENT, boss_type)
                 if comp ~= nil then boss_found = { go = go, comp = comp, addr = Safe.address(go) } end
@@ -216,7 +227,7 @@ local function read(bar)
     if pos == nil then return nil end
     local x, y = pos.x, pos.y
     if not (finite(x) and finite(y)) then return nil end
-    return { character = character, x = x, y = y }
+    return { character = character, x = x, y = y, id = bar.id }
 end
 
 -- The element called `name` under `root` (its children, depth first), nil when it is not among the first `max` or
@@ -397,6 +408,27 @@ function Gauges.shown(t)
         end
     end
     return list
+end
+
+function Gauges.mark(bar)
+    local address = Safe.address(bar.character)
+    return address and { id = bar.id, address = address }
+end
+
+function Gauges.place(mark)
+    for i, kept in ipairs(bars) do
+        if kept.id == mark.id then
+            local ok, bar = pcall(read, kept)
+            if not ok then
+                table.remove(bars, i)
+                dropped(bar)
+            elseif bar and Safe.address(bar.character) == mark.address then
+                return bar.x, bar.y
+            end
+            return nil
+        end
+    end
+    return nil
 end
 
 function Gauges.boss(t)

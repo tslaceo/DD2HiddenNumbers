@@ -1441,6 +1441,83 @@ test("a ColorScale that raises: alpha 1, the view dropped until the next look; t
     eq(gauges.gone(), 0, "the HUD not dropped"); eq(Hook.info().errors, 0, "no error")
 end)
 
+-- The bars shown at `t` and what gauges.place is to know them by.
+local function marks(gauges, t)
+    local out = {}
+    for i, shown in ipairs(gauges.shown(t)) do out[i] = gauges.mark(shown) end
+    return out
+end
+
+local function place(gauges, mark)
+    local x, y = gauges.place(mark)
+    return x and x .. "," .. y or "none"
+end
+
+test("a bar's place read again between two looks: by the bar, not by its place in the list", function()
+    local gauges, Hook = fresh()
+    declare_valid()
+    local a, b, c = bar({ x = 100, y = 10 }), bar({ x = 200, y = 20 }), bar({ x = 300, y = 30 })
+    local of = marks(gauges, 5)
+    eq(R.is_wrapper(of[1]) or R.is_wrapper(of[1].id) or R.is_wrapper(of[1].address), false, "no game object in a mark")
+    for _, v in pairs(of[1]) do eq(math.type(v), "integer", "numbers alone") end
+    a.o.x, b.o.x, c.o.x = 110, 220, 330
+    eq(place(gauges, of[1]) .. " " .. place(gauges, of[2]) .. " " .. place(gauges, of[3]), "110,10 220,20 330,30",
+        "where they are now")
+    -- the first one goes: the others are still themselves
+    a.go.valid = false
+    local draws, from = calls_on(a.go, "get_DrawSelf"), #R.calls
+    eq(place(gauges, of[1]), "none", "no longer valid")
+    eq(calls_on(a.go, "get_DrawSelf"), draws, "asked Valid first, nothing after it")
+    eq(asked({ a.comp, a.panel, a.gui }, from), 0, "nor anything else of it")
+    eq(gauges.invalid(), 1, "counted")
+    b.o.x, c.o.x = 221, 331
+    eq(place(gauges, of[3]) .. " " .. place(gauges, of[2]), "331,30 221,20", "each by its own bar")
+    from = #R.calls
+    eq(place(gauges, of[1]), "none", "dropped"); eq(#R.calls, from, "and not asked again")
+    eq(gauges.invalid(), 1, "counted once"); eq(scans(), 1, "the scene is not looked through for it")
+    eq(Hook.info().errors, 0, "no error")
+end)
+
+test("a bar that cannot be read, or is over another character, has no place", function()
+    local gauges, Hook = fresh()
+    declare_valid()
+    local b = bar({ x = 100, y = 10 })
+    local mark = marks(gauges, 5)[1]
+    for what, change in pairs({ ["not drawn"] = { "drawn", false }, ["not hostile"] = { "hostile", false },
+        ["no number"] = { "pos", { x = 0 / 0, y = 1 } }, ["no end"] = { "pos", { x = 1, y = math.huge } } }) do
+        local was = b.o[change[1]]
+        b.o[change[1]] = change[2]
+        eq(place(gauges, mark), "none", what)
+        b.o[change[1]] = was
+        eq(place(gauges, mark), "100,10", what .. ": over")
+    end
+    local other = R.character({ go = "ch220003_00_16", hp = 1, max_hp = 2 })
+    b.comp.fields.CompChara = other
+    eq(place(gauges, mark), "none", "another character")
+    b.comp.fields.CompChara = nil
+    eq(place(gauges, mark), "none", "no character")
+    b.comp.fields.CompChara = b.chara
+    eq(place(gauges, mark), "100,10", "its own again")
+    b.panel.methods.get_GlobalPosition = function() error("Invoke threw an exception") end
+    eq(place(gauges, mark), "none", "a read that raises")
+    eq(gauges.gone(), 1, "counted as gone"); eq(gauges.count(), 0, "dropped until the next look")
+    eq(Hook.info().errors, 0, "no error")
+end)
+
+test("a mark dies with what was kept: after forget, reset and the next look nothing is asked for it", function()
+    local gauges = fresh()
+    declare_valid()
+    bar({ x = 100, y = 10 })
+    for what, drop in pairs({ forget = gauges.forget, reset = gauges.reset, look = function() gauges.shown(50) end }) do
+        gauges.reset()
+        local mark = marks(gauges, 5)[1]
+        eq(place(gauges, mark), "100,10", what .. ": before")
+        drop()
+        local from = #R.calls
+        eq(place(gauges, mark), "none", what); eq(#R.calls, from, what .. ": no game call")
+    end
+end)
+
 test("what is kept of the game's objects is held so that Lua cannot free it meanwhile (stubs/keepers.lua)", function()
     local gauges, Hook = fresh({ boss = true })
     declare_component_valid()

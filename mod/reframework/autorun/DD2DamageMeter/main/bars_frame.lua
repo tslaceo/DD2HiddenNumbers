@@ -10,7 +10,8 @@
 --   BarsFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
 --     log_line (the entry file's debug.log line), player_character (the entry file's: the player's character now, or
 --     nil) }
---   BarsFrame.read_gauge(where, read, t), BarsFrame.enemy_bars_frame(bars), BarsFrame.boss_bar_frame(bar),
+--   BarsFrame.read_gauge(where, read, t), BarsFrame.enemy_bars_frame(bars), BarsFrame.follow_bars(),
+--   BarsFrame.boss_bar_frame(bar),
 --   BarsFrame.meter_hp(bars, boss), BarsFrame.note_boss(bar), BarsFrame.buildup_frame(t, bar),
 --   BarsFrame.signs_frame(t, bar, row), BarsFrame.forget_signs(), BarsFrame.meal(t), BarsFrame.forget_meal(),
 --   BarsFrame.player_frame(t, bars, meal)   below
@@ -52,18 +53,32 @@ local function read_gauge(where, read, t)
 end
 
 -- The bars the game draws now over hostile characters (gauges.shown), each with its character's HP; a bar whose HP
--- cannot be read gets no numbers.
+-- cannot be read gets no numbers. When the game draws the mod, each is marked for follow_bars.
 local function enemy_bars_frame(bars)
     local list = {}
     for _, bar in ipairs(bars) do
         local hp, full = actors.health(bar.character)
         if hp then
             bar.hp, bar.full = hp, full
+            bar.mark = Gfx.native() and gauges.mark(bar) or nil
             list[#list + 1] = bar
         end
     end
     local err = EnemyBars.draw(list, settings)
     if err then draw_failed("enemy bars", err) end
+end
+
+-- Where the number of this tie (EnemyBars.draw's) goes now, by its bar; nothing when the bar cannot be read.
+local function place_now(tie)
+    local x, y = gauges.place(tie.mark)
+    if x ~= nil then return EnemyBars.over(tie, x, y) end
+end
+
+-- Right after the game's LateUpdateBehavior, in which it moves its bars over heads: the frame shown was drawn before
+-- that, so its numbers would stand where the bars were a frame ago. They go to where their bars are now.
+local function follow_bars()
+    local err = Gfx.follow(place_now)
+    if err then Hook.fail("enemy bars moved", err) end
 end
 
 -- The boss bar the game draws now at the top of the screen (gauges.boss), with its target's HP; no numbers when that
@@ -225,6 +240,7 @@ end
 
 BarsFrame.read_gauge, BarsFrame.enemy_bars_frame, BarsFrame.boss_bar_frame = read_gauge, enemy_bars_frame,
     boss_bar_frame
+BarsFrame.follow_bars = follow_bars
 BarsFrame.meter_hp, BarsFrame.buildup_frame, BarsFrame.player_frame, BarsFrame.meal = meter_hp, buildup_frame,
     player_frame, meal
 BarsFrame.note_boss = note_boss

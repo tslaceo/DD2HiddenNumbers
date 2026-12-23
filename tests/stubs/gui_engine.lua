@@ -7,7 +7,7 @@
 -- a method of a type is found on its children too. And it raises where the game would misbehave: a whole number for a
 -- float argument (the binding hands over its bits) or a fraction for a whole one, a priority above 8191 (the game
 -- orders the elements of a screen by it modulo 8192), a call on a destroyed object, and any write while E.writable is
--- false (the game's GUI may be written only from LateUpdateBehavior).
+-- false (the game's GUI may be written only right before and right after LateUpdateBehavior).
 --
 --   E.writable           whether the GUI may be written now (E.late(fn, ...) runs fn with it true; set_DrawSelf is
 --                        always allowed: a script reset hides)

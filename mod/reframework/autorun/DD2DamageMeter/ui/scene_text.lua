@@ -9,8 +9,9 @@
 --     `color`, its top left at (x, y), on the draw list dl; px is the font size the caller pushed; alpha (0..1, default
 --     1) fades the three alike. On a native list the one text, in `style` ("scene" unless given, or "menu"); rest: the
 --     size one whose size is animated comes to rest at
---   SceneText.number(dl, x, y, text, color, px, alpha)   a number by one of the game's bars: as draw; on a native list
---     in SceneText.HUD.text, and its digits stay where they are when others change
+--   SceneText.number(dl, x, y, text, color, px, alpha, tie)   a number by one of the game's bars: as draw; on a native
+--     list in SceneText.HUD.text, and its digits stay where they are when others change; tie: what Gfx.follow is to
+--     know it by, for one that goes with its bar
 --   SceneText.number_size(text, px) -> w, h   its size
 --   SceneText.size(text, px, style, rest) -> w, h   the size of `text` drawn so (px pushed by the caller); imgui's are
 --     measured once per text and size (at most MAX_SIZES remembered, then measured afresh, as when Gfx.epoch() has
@@ -117,9 +118,9 @@ function SceneText.draw(dl, x, y, text, color, px, alpha, style, rest)
     dl:add_text(P, SceneText.faded(color, alpha), text)
 end
 
-function SceneText.number(dl, x, y, text, color, px, alpha)
+function SceneText.number(dl, x, y, text, color, px, alpha, tie)
     if not Gfx.native() then return SceneText.draw(dl, x, y, text, color, px, alpha) end
-    dl:number(x, y, SceneText.HUD.text, text, px, STYLE, alpha)
+    dl:number(x, y, SceneText.HUD.text, text, px, STYLE, alpha, tie)
 end
 
 function SceneText.number_size(text, px)

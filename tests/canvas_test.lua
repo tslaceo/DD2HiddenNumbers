@@ -327,6 +327,93 @@ test("a number that changes is one message, and nothing moves", function()
     eq(#host.log, 0, "nothing for the same number")
 end)
 
+test("a number with a tie goes where it is told after the frame is shown, and nothing else does", function()
+    world()
+    local function draw(x)
+        return function(_, back)
+            back:number(x, 50, WHITE, "12", 20, "scene", nil, "a")
+            back:number(x, 90, WHITE, "34", 20, "scene")
+            back:number(x, 130, WHITE, "56", nil, "scene", nil, "b")
+        end
+    end
+    local function by_text(s)
+        for _, el in ipairs(seen("Text")) do
+            if el.p.Message[1] == s then return el.p.Position end
+        end
+    end
+    local to = { a = { 107.6, 61.4 }, b = { 300, 200 } }
+    local asked = 0
+    local function place(tie)
+        asked = asked + 1
+        if to[tie] then return to[tie][1], to[tie][2] end
+    end
+    eq(canvas:tied(), false, "no frame")
+    canvas:follow(host, place)
+    canvas:begin(1440)
+    draw(100)(canvas.window, canvas.back)
+    eq(canvas:tied(), false, "not handed over")
+    canvas:publish()
+    eq(canvas:tied(), true, "handed over")
+    canvas:follow(host, place)
+    eq(asked, 0, "nothing of it is there yet")
+    canvas:apply(host)
+    local still = by_text("34")
+    host.log = {}
+    canvas:follow(host, place)
+    eq(asked, 2, "asked for the two")
+    eq(#host.log, 2, "their places alone are written"); eq(host.log[1][2] .. host.log[2][2], "PositionPosition", "a")
+    eq(by_text("34"), still, "the one without stays")
+    canvas:follow(host, place)
+    eq(#host.log, 2, "there already: nothing written")
+    -- the same as a frame drawn there
+    local a, b = by_text("12"), by_text("56")
+    frame(function(_, back)
+        back:number(107.6, 61.4, WHITE, "12", 20, "scene")
+        back:number(300, 200, WHITE, "56", 20, "scene")
+    end)
+    eq(canvas:tied(), false, "none in this frame")
+    eq(T.str(by_text("12")) .. T.str(by_text("56")), T.str(a) .. T.str(b), "to the pixel")
+    canvas:follow(host, place)
+    eq(asked, 4, "nothing asked")
+    -- one that is told nothing stays where the frame has it
+    to.a = nil
+    frame(draw(400))
+    canvas:follow(host, place)
+    eq(by_text("12")[1], 400, "stays"); eq(by_text("56")[1], 300, "goes")
+    -- a frame handed over and not shown yet: the elements are still the last one's
+    asked = 0
+    for _ = 1, 2 do
+        canvas:begin(1440)
+        draw(500)(canvas.window, canvas.back)
+        canvas:publish()
+        canvas:follow(host, place)
+    end
+    eq(asked, 0, "nothing asked")
+    canvas:clear()
+    eq(canvas:tied(), false, "no frame any more")
+end)
+
+test("a number with a tie whose element is not made, or is gone with its screen, is not touched", function()
+    world()
+    host.limit = 1
+    local asked = 0
+    local function place()
+        asked = asked + 1
+        return 1, 1
+    end
+    local function draw(_, back)
+        back:number(100, 50, WHITE, "12", 20, "scene", nil, 1)
+        back:number(100, 90, WHITE, "34", 20, "scene", nil, 2)
+        back:number(100, 90, 0x00FFFFFF, "56", 20, "scene", nil, 3)
+    end
+    frame(draw)
+    canvas:follow(host, place)
+    eq(asked, 1, "no room for the second, and nothing is to be seen of the third")
+    host.generation, host.log = 2, {}
+    canvas:follow(host, place)
+    eq(#host.log, 0, "another screen: the elements are not touched"); eq(asked, 1, "nor is anything asked")
+end)
+
 test("the tags of a number are never read in another text, and a \"<\" of its own is a letter", function()
     uneven()
     local name = "<COLOR ff0000>Guts"

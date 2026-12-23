@@ -804,6 +804,108 @@ test("Gfx.seen: in the game's look only when its screen is ready and the game go
     eq(Gfx.seen(), true, "it goes on")
 end)
 
+-- A frame with a number that goes with something in the world, and where the game has it.
+local function draw_tied()
+    imgui.get_background_draw_list():number(100, 200, WHITE, "77", 20, "scene", nil, "bar")
+end
+
+local function number_x()
+    for _, o in ipairs(screen().gui.view.children) do
+        if o.class == "Text" and o.props.Message == "77" then return o.props.Position.x end
+    end
+end
+
+test("after LateUpdateBehavior a number with a tie goes where it is told, whatever tick did before", function()
+    world()
+    local asked, x = 0, 150
+    local function place(tie)
+        eq(tie, "bar", "its tie")
+        asked, x = asked + 1, x + 1
+        return x, 200
+    end
+    local function follow() return E.late(Gfx.follow, place) end
+    eq(follow(), nil, "before the first frame")
+    frame(draw_tied)
+    eq(Gfx.state(), "opening", "opening")
+    eq(follow(), nil, "while it opens"); eq(asked, 0, "nothing asked")
+    ready()
+    frame()
+    local from = #R.calls
+    eq(follow(), nil, "a frame without such a number"); eq(asked, 0, "nothing asked")
+    eq(#R.calls, from, "not one game call")
+    frame(draw_tied)
+    eq(number_x(), 100, "tick puts it where the frame has it")
+    eq(follow(), nil, "no error"); eq(number_x(), 151, "it goes")
+    E.late(Gfx.tick)
+    follow()
+    eq(number_x(), 152, "the same frame shown again: where it is told, nothing added")
+    frame(draw_tied)
+    eq(number_x(), 100, "the next frame has it at its own place again")
+    -- the game has destroyed the screen since the tick: a write on it would raise
+    E.kill(screen())
+    asked = 0
+    eq(follow(), nil, "no error"); eq(asked, 0, "nothing asked")
+end)
+
+test("after LateUpdateBehavior nothing is asked while nothing is seen: hidden, reset, imgui's look", function()
+    world()
+    ready()
+    frame(draw_tied)
+    local function quiet(what)
+        local from = #R.calls
+        eq(Gfx.follow(function() error("asked") end), nil, what); eq(#R.calls, from, what .. ": no game call")
+    end
+    for _ = 1, 31 do E.late(Gfx.tick) end
+    eq(screen().drawn, false, "no frame came")
+    quiet("hidden")
+    frame(draw_tied)
+    Gfx.on_reset()
+    quiet("a script reset")
+    frame(draw_tied)
+    Gfx.begin_frame(settings)
+    draw_tied()
+    Gfx.fail("boom")
+    Gfx.end_frame()
+    eq(screen().drawn, true, "still there")
+    quiet("a look just given up")
+    settings.values.renderer = "imgui"
+    frame()
+    quiet("imgui")
+    world({ engine = false })
+    frame(draw_some)
+    quiet("the game's look cannot be had")
+end)
+
+test("an error after LateUpdateBehavior is told once; the look stays, the number is where tick puts it", function()
+    world()
+    ready()
+    frame(draw_tied)
+    local tries = 0
+    local function boom()
+        tries = tries + 1
+        error("boom")
+    end
+    eq(tostring(E.late(Gfx.follow, boom)):find("boom", 1, true) ~= nil, true, "told")
+    for _ = 1, 20 do
+        frame(draw_tied)
+        eq(E.late(Gfx.follow, boom), nil, "not again")
+    end
+    eq(tries, 1, "not tried again"); eq(Gfx.state(), "ready", "the look stays"); eq(number_x(), 100, "in its place")
+    Gfx.scene_changed()
+    frame(draw_tied)
+    eq(E.late(Gfx.follow, function() return 120, 200 end), nil, "a scene change: tried again")
+    eq(number_x(), 120, "it goes")
+    -- a write the game refuses: the next tick makes up for it
+    local set = R.type("via.gui.Text"):get_method("set_Position")
+    local fn = set.fn
+    set.fn = function() error("refused") end
+    eq(tostring(E.late(Gfx.follow, function() return 140, 200 end)):find("refused", 1, true) ~= nil, true, "told")
+    set.fn = fn
+    eq(number_x(), 120, "not written")
+    frame(function() imgui.get_background_draw_list():number(140, 200, WHITE, "77", 20, "scene", nil, "bar") end)
+    eq(number_x(), 140, "written by the tick")
+end)
+
 test("the lists of the fake have exactly the calls of the canvas's", function()
     world({ engine = false })
     local rec = Native.install()

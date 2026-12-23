@@ -39,9 +39,15 @@
 --                   imgui draws from this very frame on
 --   Gfx.end_frame()             after it, also after an error: hands the frame recorded over (an empty one too).
 --                   What is drawn outside of the two is not shown
---   Gfx.tick()                  from LateUpdateBehavior, the only place the game's GUI is written: opens the host or
---                   goes on opening it, shows the last frame handed over; hides everything when none came for
---                   IDLE_TICKS ticks; destroys the host when the setting is "imgui". Never raises
+--   Gfx.tick()                  right before LateUpdateBehavior, the only place the game's GUI is written but for
+--                   Gfx.follow: opens the host or goes on opening it, shows the last frame handed over; hides
+--                   everything when none came for IDLE_TICKS ticks; destroys the host when the setting is "imgui".
+--                   Never raises
+--   Gfx.follow(place) -> err    right after LateUpdateBehavior, in which the game moves what is on its screen by the
+--                   world: the numbers that tick showed with a `tie` (list:number) go to where place(tie) -> x, y says,
+--                   the others and the ones it gives nothing for stay. Without such a number on the screen it does
+--                   nothing. Never raises: err is the message of an error caught, after which it does nothing until
+--                   the next scene change (the numbers are then where tick puts them); the host goes on
 --   Gfx.fail(err)               a drawing part raised in this frame: when the game draws it, the host fails, and the
 --                   next frame is imgui's
 --   Gfx.seen() -> boolean       whether what this frame draws can be on the screen: not while the game's look is on and
@@ -67,6 +73,7 @@ local Gfx = {}
 local Host = require("DD2DamageMeter/native/host")
 local Canvas = require("DD2DamageMeter/native/canvas")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
+local Safe = require("DD2DamageMeter/game/safe")
 
 local IDLE_TICKS = 30
 local UNTICKED_FRAMES = 120 -- frames without a tick after which an opening host is not waited for
@@ -84,6 +91,7 @@ local factor = nil              -- the last one known
 local idle, unticked = 0, 0
 local fonts, n_fonts = {}, 0
 local strength = 1              -- what Gfx.fade set, for imgui's lists
+local follows = true            -- false: Gfx.follow raised since the last scene change
 
 function Gfx.native()
     return fake ~= nil or native_on
@@ -324,11 +332,23 @@ function Gfx.tick()
     pcall(host.step, host)                -- what was made is destroyed at once
 end
 
+function Gfx.follow(place)
+    if not follows or fake ~= nil or not native_on then return nil end
+    if host.state ~= "ready" or not host.shown or not canvas:tied() then return nil end
+    -- the game has run since tick asked it: the screen may be gone
+    if not Safe.valid(host.go.it) then return nil end
+    local ok, err = pcall(canvas.follow, canvas, host, place)
+    if ok then return nil end
+    follows = false
+    return tostring(err)
+end
+
 function Gfx.available()
     return host:check() == nil
 end
 
 function Gfx.scene_changed()
+    follows = true
     host:scene_changed()
 end
 

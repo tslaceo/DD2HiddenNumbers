@@ -128,18 +128,21 @@ local function declare_game()
 end
 
 -- A fresh game and Lua state. opts.settings: the saved settings.json; opts.game = false: no game types at all.
--- The mod's clock is W.t; the callbacks it registers are kept in W.
+-- The mod's clock is W.t; the callbacks it registers are kept in W (W.entries: before a stage of the game's frame,
+-- W.after: after one).
 local function world(opts)
     opts = opts or {}
     new_state()
     R.new({ io = true })
     ui.install()
-    W = { t = 100, mode = 0, ending = false, names = {}, entries = {}, draw_ui = {}, entry_regs = 0, frame_regs = 0 }
+    W = { t = 100, mode = 0, ending = false, names = {}, entries = {}, after = {}, draw_ui = {}, entry_regs = 0,
+        frame_regs = 0 }
     local on_frame = re.on_frame
     re.on_pre_application_entry = function(name, fn)
         if name == "BeginRendering" then W.entry_regs = W.entry_regs + 1 end
         W.entries[#W.entries + 1] = { name = name, fn = fn }
     end
+    re.on_application_entry = function(name, fn) W.after[#W.after + 1] = { name = name, fn = fn } end
     re.on_frame = function(fn)
         W.frame_regs = W.frame_regs + 1
         return on_frame(fn)
@@ -10984,15 +10987,26 @@ local function gui_world(opts)
     return require("stubs/gui_engine").install(R)
 end
 
--- One frame as the game runs it: the drawing, then its LateUpdateBehavior.
-local function game_frame(E, dt)
-    frame(dt)
-    for i = 1, #W.entries do
-        local e = W.entries[i]
-        if e.name == "LateUpdateBehavior" then
-            eq(E.late(e.fn) ~= re.CallbackNextAction.STOP, true, "never removed by its answer")
+-- The game's LateUpdateBehavior: what the mod does right before it, what the game does in it (W.moves), what the mod
+-- does right after it.
+local function late_update(E)
+    local function run(entries)
+        for i = 1, #entries do
+            local e = entries[i]
+            if e.name == "LateUpdateBehavior" then
+                eq(E.late(e.fn) ~= re.CallbackNextAction.STOP, true, "never removed by its answer")
+            end
         end
     end
+    run(W.entries)
+    if W.moves then W.moves() end
+    run(W.after)
+end
+
+-- One frame as the game runs it: the drawing, then the LateUpdateBehavior of the next one.
+local function game_frame(E, dt)
+    frame(dt)
+    late_update(E)
 end
 
 local function until_ready(E, M)
@@ -11537,6 +11551,212 @@ test("a screen not ready in time is tried again after a scene change", function(
     eq(M.info().errors, 0, "no error caught")
 end)
 
+-- The numbers over enemies, whose bars the game moves inside LateUpdateBehavior -----------------------------------
+
+local Heads = {} -- one local for all: this file has nearly as many as Lua takes
+
+-- `n` enemies under their bars, side by side, on a game that can draw the mod, and a frame drawn: each { c, bar, at },
+-- at = { x, y } being where the game has the bar (its centre in GUI space), changed at will.
+function Heads.new(n, over)
+    local E = gui_world({ settings = over })
+    bars_scene()
+    E.scene = W.scene
+    local list = {}
+    for i = 1, n do
+        local c = foe("ch220003_00_2" .. i, "Goblin", 1100 + i, { hp = 1000 + i })
+        local where = { x = 200 + 250 * i, y = 400 }
+        list[i] = { c = c, at = where, bar = gauge(c, where) }
+    end
+    local M = load()
+    if (over or {}).renderer ~= "imgui" then until_ready(E, M) end
+    game_frame(E)
+    return E, M, list
+end
+
+-- Where the number of this enemy's HP is on the screen; nil when it is not there.
+function Heads.number(E, head)
+    for _, el in ipairs(gui_screen(E).gui.view.children) do
+        local p = el.props
+        if el.class == "Text" and p.Visible ~= false
+                and tostring(p.Message):find(mod("i18n").num(head.c.hp), 1, true) then
+            return { p.Position.x, p.Position.y }
+        end
+    end
+    return nil
+end
+
+-- In the next LateUpdateBehavior the game moves every bar by (dx, dy), and `also` happens.
+function Heads.camera(list, dx, dy, also)
+    W.moves = function()
+        for _, head in ipairs(list) do head.at.x, head.at.y = head.at.x + dx, head.at.y + dy end
+        if also then also() end
+    end
+end
+
+function Heads.same(a, b, what)
+    eq(a and T.str(a) or "none", b and T.str(b) or "none", what)
+end
+
+test("the numbers over enemies are where their bars are in the very frame the game moves them", function()
+    local E, M, list = Heads.new(5)
+    local still = Heads.number(E, list[3])
+    Heads.camera(list, 30.3, -12.6)
+    for turn = 1, 4 do
+        game_frame(E)
+        local moved = {}
+        for i, head in ipairs(list) do moved[i] = Heads.number(E, head) end
+        near(moved[3][1], still[1] + turn * 30.3 * 2560 / 1920, 1, "along with the bar")
+        near(moved[3][2], still[2] - turn * 12.6 * 1440 / 1080, 1, "up with it")
+        -- the camera stands: the next frame draws them there itself
+        W.moves = nil
+        game_frame(E)
+        for i, head in ipairs(list) do
+            Heads.same(Heads.number(E, head), moved[i], "as drawn there, to the pixel: " .. i)
+        end
+        Heads.camera(list, 30.3, -12.6)
+    end
+    -- what it takes: for each bar its Valid, its DrawSelf, its place and the text's; and whether the screen is there
+    frame()
+    local mid
+    Heads.camera(list, 5, 5, function() mid = #R.calls end)
+    late_update(E)
+    local count = {}
+    for i = mid + 1, #R.calls do
+        local sig = R.calls[i].sig:match("^[^(]+")
+        count[sig] = (count[sig] or 0) + 1
+    end
+    Heads.same(count, { get_Valid = 6, get_DrawSelf = 5, get_GlobalPosition = 5, set_Position = 5 }, "the game calls")
+    eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+end)
+
+test("a bar that vanishes as the game moves them: its number stays for that frame, the others go with theirs",
+        function()
+    local gone = {
+        ["destroyed"] = function(head) head.bar.go.dead = true end,
+        ["not drawn"] = function(head) head.bar.drawn = false end,
+        ["no place"] = function(head) head.at.x = 0 / 0 end,
+        ["raising"] = function(head)
+            head.bar.panel.methods.get_GlobalPosition = function() error("Invoke threw an exception") end
+        end,
+    }
+    for what, vanish in pairs(gone) do
+        local E, M, list = Heads.new(3)
+        local was = {}
+        for i, head in ipairs(list) do was[i] = Heads.number(E, head) end
+        Heads.camera(list, 60, 0, function() vanish(list[1]) end)
+        game_frame(E)
+        Heads.same(Heads.number(E, list[1]), was[1], what .. ": stays where the frame had it")
+        for i = 2, 3 do
+            near(Heads.number(E, list[i])[1], was[i][1] + 80, 1, what .. ": its own bar's, not the next one's: " .. i)
+        end
+        W.moves = nil
+        game_frame(E)
+        eq(Heads.number(E, list[1]), nil, what .. ": gone with the next frame")
+        near(Heads.number(E, list[2])[1], was[2][1] + 80, 1, what .. ": the others are there")
+        eq(M.info().errors, 0, what .. ": no error caught: " .. tostring(M.info().last_error))
+        eq(M.info().renderer.state, "ready", what .. ": the game goes on drawing")
+    end
+end)
+
+test("a bar that goes over to another character does not take the number of the one before along", function()
+    local E, M, list = Heads.new(2)
+    local was = Heads.number(E, list[1])
+    local other = foe("ch220003_00_29", "Goblin", 1109, { hp = 2222 })
+    Heads.camera(list, 60, 0, function() list[1].bar.comp.fields.CompChara = other end)
+    game_frame(E)
+    Heads.same(Heads.number(E, list[1]), was, "stays")
+    W.moves = nil
+    game_frame(E)
+    eq(Heads.number(E, list[1]), nil, "the next frame has the other one's")
+    near(Heads.number(E, { c = other })[1], was[1] + 80, 1, "over the bar")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a frame shown more than once: the numbers are where the bars are each time, nothing adds up", function()
+    local E, M, list = Heads.new(2)
+    local was = Heads.number(E, list[2])
+    frame()
+    Heads.camera(list, 30, 0)
+    for turn = 1, 5 do
+        late_update(E)
+        near(Heads.number(E, list[2])[1], was[1] + turn * 40, 1, "with the bar, time " .. turn)
+    end
+    Heads.camera(list, 0, 0)
+    late_update(E)
+    near(Heads.number(E, list[2])[1], was[1] + 200, 1, "it stands")
+    Heads.camera(list, -150, 0)
+    late_update(E)
+    Heads.same(Heads.number(E, list[2]), was, "back to the pixel")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("after LateUpdateBehavior nothing is asked of the game: imgui's look, no numbers, a look still opening", function()
+    -- the calls made after LateUpdateBehavior
+    local function after(E, list, also)
+        local mid
+        frame()
+        Heads.camera(list, 30, 0, function()
+            if also then also() end
+            mid = #R.calls
+        end)
+        late_update(E)
+        return #R.calls - mid
+    end
+    local E, M, list = Heads.new(5, { renderer = "imgui" })
+    eq(#ui.calls_of("add_text") > 0, true, "imgui draws the numbers")
+    mod("game/gauges").mark = function() error("no mark is needed") end
+    eq(after(E, list), 0, "imgui's look"); eq(M.info().errors, 0, "nor is anything more read in the frame")
+    E, M, list = Heads.new(5, { enemy_hp_numbers = "off", enemy_info = "full" })
+    eq(#mod("game/gauges").shown(W.t), 5, "the bars are read for the enemy plate")
+    eq(after(E, list), 0, "the numbers off")
+    E, M, list = Heads.new(5)
+    eq(after(E, list) > 0, true, "drawn by the game: asked")
+    for _, head in ipairs(list) do head.bar.drawn = false end
+    eq(after(E, list), 0, "no bar")
+    for _, head in ipairs(list) do head.bar.drawn = true end
+    -- a scene change in the middle of it: what the mod kept of the bars is gone, and only its own screen is asked for
+    local was
+    eq(after(E, list, function()
+        was = Heads.number(E, list[1])
+        scene_change()
+    end), 1, "a scene change")
+    Heads.same(Heads.number(E, list[1]), was, "the numbers stay")
+    for _, fn in ipairs(W.resets) do fn() end
+    eq(after(E, list, function() for _, fn in ipairs(W.resets) do fn() end end), 0, "a script reset")
+    eq(M.info().errors, 0, "no error caught")
+    E = gui_world()
+    E.ready[GUI_SCREEN] = false
+    bars_scene()
+    E.scene = W.scene
+    gauge(W.goblin)
+    M = load()
+    for _ = 1, 5 do game_frame(E) end
+    eq(M.info().renderer.state, "opening", "opening")
+    eq(after(E, {}), 0, "while it opens")
+end)
+
+test("an error after LateUpdateBehavior is told once, and the game goes on drawing the numbers", function()
+    local E, M, list = Heads.new(2, { debug = true })
+    local was = Heads.number(E, list[1])
+    local gauges = mod("game/gauges")
+    local place = gauges.place
+    gauges.place = function() error("boom") end
+    Heads.camera(list, 30, 0)
+    for turn = 1, 20 do
+        game_frame(E)
+        near(Heads.number(E, list[1])[1], was[1] + (turn - 1) * 40, 1, "a frame behind, as the frame has it")
+    end
+    eq(M.info().errors, 1, "one error")
+    eq(lines_with(R.files[LOG_FILE], "error enemy bars moved: "), 1, "told once")
+    eq(M.info().renderer.state, "ready", "the game's look stays")
+    gauges.place = place
+    scene_change()
+    game_frame(E)
+    game_frame(E)
+    near(Heads.number(E, list[1])[1], was[1] + 22 * 40, 1, "tried again after a scene change")
+    eq(M.info().errors, 1, "no other error")
+end)
+
 test("a script reset hides the screen, the next Lua state destroys it before it makes its own", function()
     local E = gui_world()
     local M = load()
@@ -11550,7 +11770,7 @@ test("a script reset hides the screen, the next Lua state destroys it before it 
     -- the new Lua state in the same game
     new_state()
     DD2DM = { clock = function() return W.t end }
-    W.entries, W.resets = {}, {}
+    W.entries, W.after, W.resets = {}, {}, {}
     M = load()
     until_ready(E, M)
     eq(old.dead, true, "the old one destroyed")
@@ -11568,11 +11788,14 @@ test("the game's callbacks are registered once, and drive the handlers of the la
         if e.name == "LateUpdateBehavior" then late = late + 1 end
     end
     eq(late, 1, "LateUpdateBehavior once"); eq(#W.resets, 1, "the reset once")
-    local ticks = 0
-    M.on_late_update = function() ticks = ticks + 1 end
+    eq(#W.after, 1, "and once after it"); eq(W.after[1].name, "LateUpdateBehavior", "after that")
+    local ticks = ""
+    M.on_late_update = function() ticks = ticks .. "before " end
+    M.on_late_updated = function() ticks = ticks .. "after" end
     game_frame(E)
-    eq(ticks, 1, "the latest handler")
+    eq(ticks, "before after", "the latest handlers")
     M.on_late_update = function() error("boom") end
+    M.on_late_updated = nil
     game_frame(E)
     eq(M.info().errors, 1, "one that raises is caught")
     -- a game without what the look stands on: nothing of its GUI is asked in them, and info() says what is missing

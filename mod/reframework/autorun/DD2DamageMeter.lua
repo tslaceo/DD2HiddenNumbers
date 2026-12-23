@@ -20,12 +20,14 @@
 -- (tests/main_locals_test.lua fails past 160), so new code goes into a part rather than into more top-level locals.
 -- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/), or by REFramework's
 -- imgui, by the setting `renderer` ("native", "imgui"). The ui files draw through ui/gfx.lua either way: what they draw
--- between begin_frame and end_frame of a frame is recorded, and shown in the game's LateUpdateBehavior
--- (on_late_update), the only place its GUI may be written. When the game's look cannot be had (a method or type it
--- stands on is missing, it is not ready in 10 s) or the drawing raises while it is on, imgui draws, and debug.log says
--- why; an error of reading the game or of building a model leaves it on. It is tried again when the setting is switched
--- or the scripts are reset, and one not ready in time also after a scene-type change. A script reset hides what the
--- game shows of the mod, and the next start destroys it. REFramework's own menu (ui/menu.lua) is always imgui's.
+-- between begin_frame and end_frame of a frame is recorded, and shown right before the game's next LateUpdateBehavior
+-- (on_late_update), the only place its GUI may be written but for one: the game moves the bars over heads in it, so
+-- right after it the numbers over them are put where the bars are then (on_late_updated). When the game's look cannot
+-- be had (a method or type it stands on is missing, it is not ready in 10 s) or the drawing raises while it is on,
+-- imgui draws, and debug.log says why; an error of reading the game or of building a model leaves it on. It is tried
+-- again when the setting is switched or the scripts are reset, and one not ready in time also after a scene-type
+-- change. A script reset hides what the game shows of the mod, and the next start destroys it. REFramework's own menu
+-- (ui/menu.lua) is always imgui's.
 -- Hits and heals reach only the open fight, which counts the ones that involve the party or an enemy the party fought
 -- (fight.lua); a fight ends 3 s after the game's battle mode drops, and a battle that comes back inside that time, or
 -- a party hit on one of its enemies, keeps it going; a hit on any other enemy starts a new fight (clock.lua). A fight
@@ -1602,10 +1604,16 @@ function M.on_frame()
     frame_party = nil
 end
 
--- The game's GUI is written here alone; and a pause of the mod's is given back when no frame comes any more.
+-- Right before the game's LateUpdateBehavior. The game's GUI is written here, and in on_late_updated alone; and a pause
+-- of the mod's is given back when no frame comes any more.
 function M.on_late_update()
     guard("windows", Windows.tick)
     if Gfx.available() then Gfx.tick() end
+end
+
+-- Right after it: the game has moved its bars.
+function M.on_late_updated()
+    BarsFrame.follow_bars()
 end
 
 function M.on_script_reset()
@@ -1688,6 +1696,7 @@ if not S.native_requested then
     for _, add in ipairs({
         function() if re.on_script_reset then re.on_script_reset(function() run("on_script_reset") end) end end,
         function() re.on_pre_application_entry("LateUpdateBehavior", function() run("on_late_update") end) end,
+        function() re.on_application_entry("LateUpdateBehavior", function() run("on_late_updated") end) end,
     }) do
         local ok, err = pcall(add)
         if not ok then pcall(Hook.fail, "callbacks", err) end

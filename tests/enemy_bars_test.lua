@@ -486,6 +486,31 @@ test("native: a bar's numbers once, as all texts over the scene, by the bar's ri
     end)
 end)
 
+test("native: a marked bar's text can be put over the bar's next place, as if it were drawn there", function()
+    for _, over in ipairs({ {}, { scale = 1.37, enemy_hp_size = 1.13 }, { scale = 0.5 } }) do
+        natively(over, function(rec, s)
+            local mark = {}
+            local function at(x, y, of)
+                rec.clear()
+                draw({ { x = x, y = y, hp = 12340, full = 18000, mark = of } }, s)
+                return rec.calls[1]
+            end
+            eq(at(960, 540).tie, nil, "no mark, no tie")
+            local tie = at(960, 540, mark).tie
+            eq(tie.mark, mark, "the tie has the bar's mark")
+            for i = 1, 60 do
+                local x, y = 960 + i * 3.17, 540 - i * 2.43
+                local x1, y1 = EnemyBars.over(tie, x, y)
+                local c = at(x, y)
+                eq(x1 .. " " .. y1, c.x .. " " .. c.y, "to the pixel")
+            end
+        end)
+    end
+    local s = fresh()
+    draw({ { x = 960, y = 540, hp = 1, full = 2, mark = {} } }, s)
+    eq(#texts(), 1, "imgui draws a marked bar as any")
+end)
+
 test("native: over a head as large as at the boss, at every size; imgui keeps 15 px and 18 px", function()
     local head = { x = 960, y = 540, hp = 5, full = 10 }
     local at_boss = { x = 564, y = 109.5, width = 776, hp = 5, full = 10 }

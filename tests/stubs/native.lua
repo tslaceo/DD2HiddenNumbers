@@ -108,7 +108,10 @@ local CALLS = {
         text(r, rec, x, y, color, s, px, style, alpha)
         r.rest = maybe(rest, "rest")
     end,
-    number = function(r, rec, ...) text(r, rec, ...) end,
+    number = function(r, rec, x, y, color, s, px, style, alpha, tie)
+        text(r, rec, x, y, color, s, px, style, alpha)
+        r.tie = tie
+    end,
     key = function(r, _, tag, cx, cy, px, alpha)
         r.tag, r.x, r.y, r.px = str(tag, "tag"), num(cx, "cx"), num(cy, "cy"), num(px, "px")
         r.alpha = maybe(alpha, "alpha")

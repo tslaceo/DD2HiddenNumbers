@@ -21,8 +21,11 @@
 --     units); when they are not all finite numbers, where the game has the bar (BOSS_RIGHT, BOSS_MIDDLE)
 --   EnemyBars.boss_left(bar, dw, dh) -> left, middle   the same for its left end (the enemy plate's anchor,
 --     ui/enemy_plate.lua): BOSS_LEFT, BOSS_MIDDLE when the bar cannot be read
---   EnemyBars.draw(bars, settings) -> err   bars = { { x, y (the bar's centre in GUI space), hp, full } } (an entry
---     that is not such a table is skipped). Nothing, not even an imgui call, when no bar has a text.
+--   EnemyBars.draw(bars, settings) -> err   bars = { { x, y (the bar's centre in GUI space), hp, full, mark } } (an
+--     entry that is not such a table is skipped). Nothing, not even an imgui call, when no bar has a text. mark: for a
+--     bar whose text is to go with it when it moves after the frame (the game's look alone: Gfx.follow), whatever the
+--     caller knows the bar by; its text's tie is { mark, ... }
+--   EnemyBars.over(tie, x, y) -> x, y   the left top of the text of that tie over its bar now centred at (x, y)
 --   EnemyBars.draw_boss(bar, settings) -> err   bar = { x, y, width, hp, full } (see boss_anchor), or nil for none.
 --     Nothing, not even an imgui call, when it has no text.
 --     Both never raise, whatever they are given: everything runs under one pcall and a font size pushed is popped
@@ -163,6 +166,11 @@ local function push_font(px, started)
     started.fonts = started.fonts + 1
 end
 
+function EnemyBars.over(tie, x, y)
+    local right, top = EnemyBars.anchor(x, y, tie.dw, tie.dh)
+    return round(right - tie.w), round(top - tie.gap - tie.h)
+end
+
 local function draw_all(started, bars, settings)
     local v = settings.values
     local list = {}
@@ -181,8 +189,9 @@ local function draw_all(started, bars, settings)
     for _, item in ipairs(list) do
         local text, bar = item[1], item[2]
         local w, h = SceneText.number_size(text, px)
-        local right, top = EnemyBars.anchor(bar.x, bar.y, dw, dh)
-        SceneText.number(bg, round(right - w), round(top - TEXT_GAP * scale - h), text, C.text, px)
+        local tie = { mark = bar.mark, w = w, h = h, gap = TEXT_GAP * scale, dw = dw, dh = dh }
+        local x, y = EnemyBars.over(tie, bar.x, bar.y)
+        SceneText.number(bg, x, y, text, C.text, px, nil, bar.mark and tie)
     end
 end
 

@@ -26,6 +26,9 @@
 --                          completed by the next calls (whole: false until then). A frame shown whole costs nothing.
 --                          What the host has no room for, or a list no priorities (MOST), is left out, and the host
 --                          is told (host:full)
+--   canvas:tied() -> boolean   whether the frame handed over last has a number with a `tie` (list:number)
+--   canvas:follow(host, place)   moves those numbers, after apply: place(tie) -> x, y gives where list:number would be
+--                          asked for it now, nothing: it stays where it is. Only its place is written
 --   canvas:clear()         no frame is there to be shown any more (another renderer draws)
 --   canvas:forget()        the elements are gone: the next apply makes them anew
 --
@@ -39,10 +42,11 @@
 --     text(x, y, color, s, px, style, alpha, rest)    style "scene" | "menu" (default); px: default the current size;
 --                                               rest: the size a text whose size is animated comes to rest at (default
 --                                               px)
---     number(x, y, color, s, px, style, alpha)  a text whose digits do not move when others change: each is in the
---                                               middle of a cell as wide as the widest digit. It is one text (one a
+--     number(x, y, color, s, px, style, alpha, tie)   a text whose digits do not move when others change: each is in
+--                                               the middle of a cell as wide as the widest digit. It is one text (one a
 --                                               digit would lay each one's shade over its neighbours): what a digit
---                                               lacks is spaces made small by the game's tag <SIZE n>
+--                                               lacks is spaces made small by the game's tag <SIZE n>. tie: whatever
+--                                               canvas:follow is to know it by (nil: it stays where it is drawn)
 --     key(tag, cx, cy, px, alpha)               the game's sign of a key (tag "F7", "PAGE_U": game/key_signs.lua) or
 --                                               of a gamepad's button (a whole tag, one of Skin.PAD: "R_D"), its
 --                                               middle at cx, cy, as large as words of the size px
@@ -158,6 +162,12 @@ end
 local TEXT_KIND = { scene = "text_scene", menu = "text_menu" }
 local CELLS_KIND = { scene = "cells_scene", menu = "cells_menu" }
 
+-- The element's place for a text asked for at x, y.
+local function text_at(x, y, px)
+    return round(x), round(y - px * TEXT_TOP)
+end
+
+-- The record of a text; nil when nothing of it would be seen.
 local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
     style = style or "menu"
     local kind, canvas = kinds[style], list.canvas
@@ -168,7 +178,7 @@ local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
     px = px or canvas.px()
     rest = rest or px
     local size, resting = px * FONT_K, rest * FONT_K
-    local tx, ty = round(x), round(y - px * TEXT_TOP)
+    local tx, ty = text_at(x, y, px)
     local message, width = s, nil
     if kinds == CELLS_KIND then
         message, width = canvas:padded(s, size), canvas:number_width(s, px, style, rest)
@@ -179,16 +189,22 @@ local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
     c.x, c.y, c.color, c.s, c.size = tx, ty, color, message, size
     c.w, c.h = ceil((width + 2 * px) / REGION_STEP) * REGION_STEP, ceil(1.6 * size)
     c.raster, c.shade = Skin.raster(style, resting, canvas.h), Skin.shade(style, resting)
+    return c
 end
 
 function List:text(...)
     add_message(self, TEXT_KIND, ...)
 end
 
-function List:number(x, y, color, s, ...)
+function List:number(x, y, color, s, px, style, alpha, tie)
     -- a "<" of its own could begin a tag: such a number is a text as any other
     local letter = type(s) == "string" and s:find("<", 1, true)
-    add_message(self, letter and TEXT_KIND or CELLS_KIND, x, y, color, s, ...)
+    local c = add_message(self, letter and TEXT_KIND or CELLS_KIND, x, y, color, s, px, style, alpha)
+    if tie == nil or c == nil then return end
+    local ties = self.canvas.taking.ties
+    ties.n = ties.n + 1
+    ties[ties.n] = c
+    c.tie, c.px, c.el = tie, px or self.canvas.px(), nil
 end
 
 function List:key(tag, cx, cy, px, alpha)
@@ -445,8 +461,8 @@ end
 
 local function place(host, el, x, y)
     if el.x ~= x or el.y ~= y then
-        el.x, el.y = x, y
         host:set(el, "Position", x, y)
+        el.x, el.y = x, y                    -- after it: a write that raised in follow is made again by the next apply
     end
 end
 
@@ -874,8 +890,9 @@ function Canvas.new(o)
     local self = setmetatable({ px = o.px, width = o.width, stretch = o.stretch, epoch = o.epoch,
         button = o.button or plain_button, h = DISPLAY_H, faint = 1, faint_from = { back = 0, window = 0 },
         pools = {}, line_up = {}, numbers = {}, n_numbers = 0, lent = {} }, Canvas)
-    self.taking = { back = { n = 0 }, window = { n = 0 } }
-    self.shown = { back = { n = 0 }, window = { n = 0 } }
+    -- a frame's records by list, and the ones among them that have a tie
+    self.taking = { back = { n = 0 }, window = { n = 0 }, ties = { n = 0 } }
+    self.shown = { back = { n = 0 }, window = { n = 0 }, ties = { n = 0 } }
     for _, layer in ipairs(LAYERS) do
         self[layer] = setmetatable({ native = true, canvas = self, buf = self.taking[layer] }, List)
     end
@@ -988,6 +1005,7 @@ function Canvas:begin(h)
         buf.n = 0
         self[layer].buf = buf
     end
+    self.taking.ties.n = 0
 end
 
 function Canvas:publish()
@@ -1092,6 +1110,7 @@ local function show_layer(self, host, layer)
             el = left_over(self, layer, c.kind)
             if el ~= nil then pool[n] = el else el = make(self, host, pool, kind, n) end
         end
+        c.el = el                            -- for follow
         if el ~= nil then
             pool.used = n
             kind.write(host, el, c, self)
@@ -1120,6 +1139,22 @@ function Canvas:apply(host)
     -- last: a line may have been refused just now, and the next frame draws its strip
     for art in pairs(SEAMS) do self.lent[art] = host:has("Copy", art) end
     return self.whole
+end
+
+function Canvas:tied()
+    return self:has_frame() and self.shown.ties.n > 0
+end
+
+function Canvas:follow(host, place_of)
+    if not self:tied() or self.generation ~= host.generation then return end
+    local ties = self.shown.ties
+    for i = 1, ties.n do
+        local c = ties[i]
+        if c.el ~= nil then
+            local x, y = place_of(c.tie)
+            if x ~= nil then place(host, c.el, text_at(x, y, c.px)) end
+        end
+    end
 end
 
 return Canvas
