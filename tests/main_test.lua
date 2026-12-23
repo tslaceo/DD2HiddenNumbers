@@ -8429,20 +8429,19 @@ test("the hover goes from 3502 to 3501: the next frame's panel is 3501's", funct
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("a ring with no number found, then a silent one (no game numbers read for either): no stale line", function()
+test("a ring whose line says all in its text, then a silent one: no stale line", function()
     world({ settings = { language = "ru" } })
     local M = load()
     hidden_screens()
-    W.hover = ring_hover(3554) -- Кольцо насмешки: a number should exist, none was found
+    W.hover = ring_hover(3554) -- Кольцо насмешки: its 1 is in the game's code
     frame()
-    eq(hidden_text(), "числа в игре не нашлось", "its one line")
+    eq(hidden_text(), "любой твой удар наносит ровно 1 урона", "its one line")
     W.hover = ring_hover(10213) -- Кольцо возвращения: no number to show
     frame()
     eq(hidden_text(), "", "no panel, not the last one")
     W.hover = ring_hover(3554)
     frame()
-    eq(hidden_text(), "числа в игре не нашлось", "back")
-    eq(#W.hs.ring_jobs, 0, "the game's numbers not read for either")
+    eq(hidden_text(), "любой твой удар наносит ровно 1 урона", "back")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -8803,18 +8802,18 @@ test("a ring's numbers are read by the vocation of the character the screen show
     W.hover = ring_hover(10231, "equipment", "pawn", CASCA_ID)
     frame()
     eq(W.hs.ring_jobs[#W.hs.ring_jobs], 5, "Casca's vocation")
-    eq(hidden_text(), "≈ базовый шанс 1,5% забрать реликвию обычной атакой / ≈ шанс у текущего призвания ×1"
-        .. " / ≈ другие моды не подтверждают · ? догадка", "her factor")
+    eq(table.concat(hidden_lines(), " "), "1,5% шанс забрать реликвию каждым обычным ударом, один раз с врага",
+        "her factor: 1.5 × 1")
     -- C: the next pawn, a pawn too: built again by her own numbers
     W.hover = ring_hover(10231, "equipment", "pawn", PAWN2_ID)
     frame()
     eq(W.hs.ring_jobs[#W.hs.ring_jobs], 9, "the other pawn's vocation")
-    eq(hidden_lines()[2], "≈ шанс у текущего призвания ×2,5", "her factor")
+    eq(hidden_lines()[1]:sub(1, 5), "3,75%", "her factor")
     -- the item screen: the player's
     W.hover = ring_hover(10231)
     frame()
     eq(W.hs.ring_jobs[#W.hs.ring_jobs], 4, "the player's vocation")
-    eq(hidden_lines()[2], "≈ шанс у текущего призвания ×0,4", "his factor")
+    eq(hidden_lines()[1]:sub(1, 4), "0,6%", "his factor")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -8861,7 +8860,7 @@ test("the item screen counts a ring in a pawn's bag for that pawn; a bag of no o
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("a ring on the item screen of no one known is read with no vocation: its per-vocation line is left out",
+test("a ring on the item screen of no one known is read with no vocation: its line for none",
     function()
     world({ settings = { language = "ru" } })
     local M = load()
@@ -8878,17 +8877,17 @@ test("a ring on the item screen of no one known is read with no vocation: its pe
     W.hover = ring_hover(10231, "items", "pawn", CASCA_ID)
     frame()
     eq(reads[#reads], 5, "her bag: her vocation")
-    eq(hidden_lines()[2], "≈ шанс у текущего призвания ×1", "her factor")
+    eq(hidden_lines()[1]:sub(1, 4), "1,5%", "her factor")
     W.hover = ring_hover(10231, "items", nil, nil)
     frame()
     eq(reads[#reads], "none", "no one known: no vocation, not his")
-    eq(hidden_text(), "≈ базовый шанс 1,5% забрать реликвию обычной атакой / ≈ другие моды не подтверждают · ? догадка",
+    eq(table.concat(hidden_lines(), " "), "базовый шанс 1,5% забрать реликвию обычным ударом, у призваний он разный",
         "the base chance alone, no factor")
     -- the equipment screen without a readable character: as before, the player's vocation
     W.hover = ring_hover(10231, "equipment", nil, nil)
     frame()
     eq(reads[#reads], 4, "the equipment screen: unchanged")
-    eq(hidden_lines()[2], "≈ шанс у текущего призвания ×0,4", "his factor")
+    eq(hidden_lines()[1]:sub(1, 4), "0,6%", "his factor")
     eq(M.info().errors, 0, "no error caught")
 end)
 

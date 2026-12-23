@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for checking. [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists the open lines and what would settle each, and [Help check the hidden stats](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats) says how to check them.
+        Thanks for checking. [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every line of the panel, and [Help check the hidden stats](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats) says how to check them.
   - type: input
     id: item
     attributes:

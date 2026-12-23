@@ -2,41 +2,27 @@
 
 Every ring and augment the hidden-stats panel of Hidden Numbers knows (90 rings, 52 augments), with the lines the panel shows for it in English. The names are the game's, in English and Russian. The numbers are the game's own, read from its tables at game version 4.2.0.0; only the sentence around each number is the mod's. Where a line adds a share of a base stat, the panel in the game also says what that comes to for the character on the screen; here the line points to the number in brackets on the status screen instead. A ring whose numbers depend on the vocation shows them for each vocation.
 
-Each line carries the mark the panel gives it. A line without a mark is settled by a developers' note, a field name or a check in the game, or both [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) read the number the same way. ≈ marks a line those two mods do not confirm: what the number does is clear, but one of them says nothing about it or reads its unit or formula differently. ? marks a guess: the game has the number, but what it does is not clear.
+What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and the Ring of Enervation's return. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's threat and Detection's distances were read in the running game.
 
-Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and the Ring of Enervation's return. Fortuity's chances of extra gold and meat and the steps of the Ring of Brawn and the Ring of Proximity were read in the running game. The lines still open come first, with what would settle each. How to check a line and send what you saw: [Help check the hidden stats](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats) in the README.
+No line is marked ≈ or ? at the moment. If the game does something else than a line here says, [tell me](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats).
 
-## Open
+## What the short lines leave out
 
-| English name | Russian name | Open lines | What would settle it |
-|---|---|---|---|
-| Exaltation | Возвышение | ≈ +10% stamina recovery speed | Stamina recovered per second with and without the augment, standing still. |
-| Stasis | Стаз | ≈ spoiling at 75% of the normal speed<br>? the second number 90: its meaning is unknown | What the numbers mean is not clear yet. |
-| Detection | Обнаружение | ? the game's numbers: 1.5 | What the numbers mean is not clear yet. |
-| Ring of Articulacy | Кольцо оратора | ≈ -15% spell casting time | A spell's casting time with and without the ring. |
-| Ring of Recitation | Кольцо декламации | ≈ -25% spell casting time | A spell's casting time with and without the ring. |
-| Ring of Benevolence | Кольцо благодати | ? after a hit of more than 25% of max health, heals for 3 s | Health over the few seconds after a big hit, with and without the ring. |
-| Ring of Disfavor | Кольцо немилости | ≈ +100% threat | How often enemies go for you, with and without the ring. |
-| Ring of Gallantry | Кольцо отваги | ≈ -25% damage from ranged attacks from the front<br>≈ +25% damage from hits in the back | Damage taken from ranged attacks from the front and from behind, with and without the ring. |
-| Ring of Projection | Кольцо метательности | ≈ +50% damage with thrown creatures | Damage dealt with thrown creatures, with and without the ring. |
-| Ring of Imperception | Кольцо невидимости | ? at 30% health or less hides you for 5 s, cooldown 180 s | What the numbers mean is not clear yet. |
-| Ring of Retaliation | Кольцо воздаяния | ? 10% chance to slow the attacker; 240 and 65: meaning unknown | What the numbers mean is not clear yet. |
-| Ring of Inversion | Кольцо преобразования | ≈ -50% max stamina<br>≈ +100% max health | Max health and max stamina with the ring on and off. |
-| Ring of Cunicular Curiosity | Кольцо любопытства | ? 20% chance that rabbits come | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
-| Ring of Audacity | Кольцо храбрости | ≈ 120 damage per second while you do not attack<br>≈ the damage starts 1 s after an attack, 0.3 s after a perfect dodge | Health lost per second while not attacking, with and without the ring. |
-| Ring of Serenity | Кольцо безмятежности | ≈ +20% stamina recovery speed without pawns | Stamina recovered per second after running out, without pawns, with and without the ring. |
-| Ring of Soliloquy | Кольцо монолога | ≈ -20% spell casting time without pawns | A spell's casting time with and without the ring. |
-| Ring of Virtue | Кольцо бескорыстия | ≈ +8% rare material chance | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
-| Ring of Gliding | Кольцо воздушного планирования | ? with a tailwind: jump +7, projectiles +5 (meters or %) | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
-| Ring of Contingency | Кольцо возвращения | ? 5 health left after a fatal blow | Health left after a blow that would have been fatal. |
-| Ring of Plunderage | Кольцо ограбления | ≈ base chance 1.5% to take a relic with a normal attack<br>≈ Fighter, Mage, Sorcerer, Warfarer: chance for the current vocation ×1<br>≈ Archer: chance for the current vocation ×0.9<br>≈ Thief: chance for the current vocation ×0.4<br>≈ Warrior: chance for the current vocation ×1.8<br>≈ Mystic Spearhand: chance for the current vocation ×0.8<br>≈ Magick Archer: chance for the current vocation ×0.7<br>≈ Trickster: chance for the current vocation ×2 | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
-| Ring of Rejuvenescence | Кольцо омоложения | ? Fighter: stamina per normal hit: factor 20, cap 150<br>? Archer, Warrior: stamina per normal hit: factor 10, cap 150<br>? Mage, Sorcerer: stamina per normal hit: factor 50, cap 150<br>? Thief: stamina per normal hit: factor 15, cap 100<br>? Mystic Spearhand: stamina per normal hit: factor 15, cap 150<br>? Magick Archer: stamina per normal hit: factor 20, cap 100<br>? Trickster: stamina per normal hit: factor 2 000, cap 150<br>? Warfarer: stamina per normal hit: factor 10, cap 50 | What the numbers mean is not clear yet. |
-| Ring of Wicked Appetite | Кольцо нечестивой жажды | ≈ +12% rare material chance<br>≈ wins over Satanakia for this level: 1 | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
-| Ring of Wicked Fare | Кольцо нечестивой выгоды | ≈ +12% rare material chance<br>≈ wins over Satanakia for this level: 3 | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
-| Ring of Wicked Feed | Кольцо нечестивой ненасытности | ≈ +25% rare material chance<br>≈ wins over Satanakia for this level: 6 | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
-| Ring of Wicked Feast | Кольцо нечестивого пира | ≈ +35% rare material chance<br>≈ wins over Satanakia for this level: 15 | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
-| Ring of Wicked Glut | Кольцо нечестивой жадности | ≈ +50% rare material chance<br>≈ wins over Satanakia for this level: 50 | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
-| Ring of Wicked Gore | Кольцо нечестивой крови | ≈ +100% rare material chance<br>≈ wins over Satanakia for this level: 100 | Many observations with and without the ring (it is a chance or a bonus that a single fight does not show). |
+- Ring of Requital and Ring of Reassurance: they multiply all of the attack or defense, weapon and armor included, not only the base stat. A character holds one of the two bonuses at a time, the last one given.
+- Ring of Preservation: the same, all of the defense. Only for the Arisen, and only without pawns.
+- Ring of Contingency: it answers an enemy's blow, not a fall or the weather.
+- Ring of Imperception: the 30% are of the full max health, the grey part included; the hit that sets it off already deals nothing. The 180 seconds start when the 5 seconds are over. It does not hide anyone.
+- Ring of Benevolence: the 25% and the 3% are of the max health as it is now, without the grey part. It heals for as long as you are that low, and no big hit is needed.
+- Ring of Gallantry: it counts every hit, near or far; the front is the half circle before you.
+- Ring of Disfavor: for comparison, the Warrior's Bellow gives 300 threat at once and the Fighter's Shield Summons 50.
+- Rings of Articulacy, Recitation and Soliloquy: a spell cast 15, 25 or 20% faster takes 13, 20 or 17% less time.
+- Ring of Serenity: it works from the moment your stamina runs out until you have your breath back, not on every refill.
+- Ring of Virtue and the Wicked rings: the bonus goes to the weight of the rarest loot in an enemy's table, so it is not added to the chance: 5% becomes 5.4% with the Ring of Virtue and 9.5% with the Ring of Wicked Gore. One such ring works for the whole party. A Wicked ring turns into the next one by wins over Satanakia while it is worn, counted anew for each.
+- Ring of Audacity: the drain starts again when your hits stop landing, not when you stop swinging.
+- Ring of Derision: it goes for arrows and spells too.
+- Rings of Master and Myrmidon: each does nothing without the other.
+- Prolificity: the game drops the fraction of its 1.2 and moves one weight in a hundred from "nothing" to the loot: a goblin's 60% becomes 61%.
+- Detection: the game gives it the number 1.5 and does not use it.
 
 ## Augments
 
@@ -68,7 +54,7 @@ Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and th
 | Beatitude | Блаженство | +10% healing from items and magick |
 | Intervention | Вмешательство | -30% duration of debilitations on you |
 | Perpetuation | Увековечение | +20% duration of enchantments and boons |
-| Exaltation | Возвышение | ≈ +10% stamina recovery speed |
+| Exaltation | Возвышение | +10% stamina recovery speed |
 
 ### Thief
 
@@ -95,7 +81,7 @@ Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and th
 | English name | Russian name | What the panel says |
 |---|---|---|
 | Asperity | Грубость | +20% debilitation buildup from your attacks |
-| Stasis | Стаз | ≈ spoiling at 75% of the normal speed<br>? the second number 90: its meaning is unknown |
+| Stasis | Стаз | carried items spoil at 75% of the normal speed<br>a Medusa head spoils at 90% |
 | Constancy | Стабильность | +30% knockdown resistance |
 | Catalysis | Катализ | +5% damage with the element the enemy is weak to |
 | Sagacity | Проницательность | +30 magick |
@@ -116,7 +102,7 @@ Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and th
 |---|---|---|
 | Sustainment | Устойчивость | +30 defense and magick defense for pawns |
 | Voracity | Ненасытность | +10% stamina per finishing blow |
-| Prolificity | Рог изобилия | +20% drop chance from smaller enemies |
+| Prolificity | Рог изобилия | +1 percentage point of loot chance from smaller enemies |
 | Ascendancy | Господство | +30 strength and magick for pawns |
 | Amelioration | Реанимация | -1 s to revive a fallen pawn |
 
@@ -124,7 +110,7 @@ Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and th
 
 | English name | Russian name | What the panel says |
 |---|---|---|
-| Detection | Обнаружение | ? the game's numbers: 1.5 |
+| Detection | Обнаружение | signals the nearest find from 60 m, faster from 30, 15 and 4 m |
 | Enlightenment | Просветление | 15% chance of +1 item when combining |
 | Fugacity | Мимолётность | -65% chance of an ambush at camp or on an oxcart |
 | Obfuscation | Затемнение | -15% enemy sight while you are not in a combat stance |
@@ -138,7 +124,7 @@ Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and th
 | Dynamism | Динамизм | weight class when moving: -1 |
 | Advertence | Внимательность | no number (the panel stays hidden) |
 | Fortuity | Везение | 50% chance of extra gold from chests and the like: 100 to 10 000<br>20% chance of meat from certain monsters and animals |
-| Lupinity | Волчья суть | -60% stamina use of jumps and sprints with a hound nearby |
+| Lupinity | Волчья суть | with a hound nearby: -60% stamina for sprints, and for sprint jumps out of battle |
 | Generosity | Щедрость | pawns within 10 m get 30% of a restorative's effect |
 | Proficiency | Мастерство | -15% stamina use of the top weapon skill |
 
@@ -174,65 +160,65 @@ Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and th
 | Ring of Ambition | Кольцо устремлённости | +50% experience from enemies |
 | Ring of Endeavor | Кольцо стараний | +50% discipline from enemies |
 | Ring of Regeneration | Кольцо восстановления | +50 health per enemy defeated |
-| Ring of Articulacy | Кольцо оратора | ≈ -15% spell casting time |
-| Ring of Recitation | Кольцо декламации | ≈ -25% spell casting time<br>-20% max health |
+| Ring of Articulacy | Кольцо оратора | +15% spell casting speed |
+| Ring of Recitation | Кольцо декламации | +25% spell casting speed<br>-20% max health |
 | Ring of Resolution | Кольцо решимости | +100 knockdown and stagger resistance |
 | Ring of Grit | Кольцо мужества | -25% stamina for shield blocks |
-| Ring of Requital | Кольцо воздаяния | +15% strength for 10 s after a parry |
+| Ring of Requital | Кольцо воздаяния | +15% to all your attack, physical and magick, for 10 s after a parry |
 | Ring of Brawn | Кольцо атлетичности | +20% of the base strength with a load of up to 10, +10% up to 20 |
-| Ring of Benevolence | Кольцо благодати | ? after a hit of more than 25% of max health, heals for 3 s |
+| Ring of Benevolence | Кольцо благодати | at 25% health or less: heals 3% of max health per second |
 | Ring of Recompense | Кольцо вознаграждения | at 25% health or less: +100% of the base strength (the number in brackets on the status screen) |
 | Ring of Predominance | Кольцо превосходства | at full health: +100% of the base strength (the number in brackets on the status screen) |
-| Ring of Disfavor | Кольцо немилости | ≈ +100% threat |
+| Ring of Disfavor | Кольцо немилости | in battle up to +8 threat every 1 s with enemies within 20 m |
 | Ring of Quickening | Кольцо проворства | +10% stamina recovery speed |
 | Ring of Vehemence | Кольцо бешенства | +100 knockdown power |
 | Ring of Proximity | Кольцо близости | +30% bow attack strength within 5 of the target, +20% within 10, +10% within 15 |
-| Ring of Gallantry | Кольцо отваги | ≈ -25% damage from ranged attacks from the front<br>≈ +25% damage from hits in the back |
+| Ring of Gallantry | Кольцо отваги | -25% damage from hits from the front<br>+25% damage from hits from behind |
 | Ring of Skullduggery | Кольцо надувательства | +20% damage when attacking from behind |
-| Ring of Reassurance | Кольцо уверенности | +50 defense for a pawn for 20 s after you help it up |
+| Ring of Reassurance | Кольцо уверенности | +50% to all of a pawn's defense for 20 s after you help it up |
 | Ring of Amplification | Кольцо преувеличения | +10% healing from items |
 | Turquoise Ring | Бирюзовое кольцо | no number (the panel stays hidden) |
-| Ring of Derision | Кольцо насмешки | no number found in the game |
+| Ring of Derision | Кольцо насмешки | every hit you land deals exactly 1 damage |
 | Eternal Bond | Вечные узы | +10% affinity gain while worn |
 | Ring of Assurance | Кольцо спокойствия | +10 defense<br>+10 magick defense |
 | Ring of Insulation | Кольцо громостойкости | -30% lightning damage taken |
-| Ring of Exorcism | Кольцо экзорцизма | +60% attack against: Lich, Wight, Death and 5 more |
-| Ring of Dragonsbane | Кольцо драконьей погибели | +50% attack against: Lesser Dragon, Nex, Sacred Arbor Purgener, Volcanic Island Purgener, Vermund Purgener, Island Encampment Purgener and 3 more |
-| Ring of Projection | Кольцо метательности | +50% damage with thrown objects<br>+100% damage with thrown explosives<br>≈ +50% damage with thrown creatures |
-| Ring of Imperception | Кольцо невидимости | ? at 30% health or less hides you for 5 s, cooldown 180 s |
+| Ring of Exorcism | Кольцо экзорцизма | +60% damage to: Lich, Wight, Death and 5 more |
+| Ring of Dragonsbane | Кольцо драконьей погибели | +50% damage to: Lesser Dragon, Nex, Sacred Arbor Purgener, Volcanic Island Purgener, Vermund Purgener, Island Encampment Purgener and 3 more |
+| Ring of Projection | Кольцо метательности | +50% damage with thrown objects<br>+100% damage with thrown explosives<br>+50% damage with thrown creatures |
+| Ring of Imperception | Кольцо невидимости | at 30% health or less: an enemy's hit deals no damage, then enemies can't hurt you for 5 s<br>cooldown 180 s after that |
 | Ring of Alleviation | Кольцо освобождения | +40% resistance to all 9 debilitations |
 | Frostbright Ring | Морозное кольцо | +100% frozen resistance<br>+100% cold resistance (stamina loss) |
-| Ring of Retaliation | Кольцо воздаяния | ? 10% chance to slow the attacker; 240 and 65: meaning unknown |
-| Ring of Inversion | Кольцо преобразования | ≈ -50% max stamina<br>≈ +100% max health |
+| Ring of Retaliation | Кольцо воздаяния | 10% chance when a blunt hit lands on you: the attacker is 35% slower for 4 s |
+| Ring of Inversion | Кольцо преобразования | -50% base max stamina<br>+100% base max health |
 | Ring of Reversal | Кольцо отмены | -120 health per second in battle; enemy hits heal you |
 | Ring of Nocturnality | Кольцо лунатика | -5 health per second by day, +10 per second at night |
-| Ring of Cunicular Curiosity | Кольцо любопытства | ? 20% chance that rabbits come |
-| Ring of Master | Кольцо хозяина | no number found in the game |
+| Ring of Cunicular Curiosity | Кольцо любопытства | 20% chance of rabbits when you gather outdoors, out of battle |
+| Ring of Master | Кольцо хозяина | with the Ring of Myrmidon on the pawn: your pawn is up at once, a hired one twice as fast |
 | Ring of Rearrival | Кольцо возвращения | no number (the panel stays hidden) |
-| Ring of Audacity | Кольцо храбрости | ≈ 120 damage per second while you do not attack<br>≈ the damage starts 1 s after an attack, 0.3 s after a perfect dodge |
+| Ring of Audacity | Кольцо храбрости | -120 health per second in battle while you land no hits<br>a hit stops the drain for 1 s, 0.3 s during Formless Feint<br>in battle weapon skills and blocks cost no stamina |
 | Ring of Enervation | Кольцо бессилия | 20% of the stamina spent on a weapon skill comes back when its first hit lands |
-| Ring of Serenity | Кольцо безмятежности | ≈ +20% stamina recovery speed without pawns |
-| Ring of Soliloquy | Кольцо монолога | ≈ -20% spell casting time without pawns |
+| Ring of Serenity | Кольцо безмятежности | without pawns: +20% stamina recovery speed after you run out of it |
+| Ring of Soliloquy | Кольцо монолога | without pawns: +20% spell casting speed |
 | Ring of Offense | Кольцо нападения | without pawns: +20% of the base strength (the number in brackets on the status screen) |
 | Ring of Spellcraft | Кольцо колдовства | without pawns: +20% of the base magick (the number in brackets on the status screen) |
 | Ring of Sprinting | Кольцо бега | -20% stamina for sprinting without pawns |
-| Ring of Preservation | Кольцо сохранности | without pawns: +20% of the base defense (the number in brackets on the status screen)<br>without pawns: +20% of the base magick defense (the number in brackets on the status screen) |
+| Ring of Preservation | Кольцо сохранности | without pawns: +20% to all your defense, physical and magick |
 | Ring of Avarice | Кольцо алчности | +100% gold from enemies<br>-33% experience |
-| Ring of Virtue | Кольцо бескорыстия | ≈ +8% rare material chance |
+| Ring of Virtue | Кольцо бескорыстия | +8% weight of the rarest loot: a 5% chance becomes 5.4% |
 | Ring of Brawling | Кольцо раздора | bare-handed: +50% of the base strength (the number in brackets on the status screen) |
 | Ring of Toppling | Кольцо опрокидывания | bare-handed: +100% knockdown power |
-| Ring of Evasion | Кольцо уклонения | no number found in the game |
-| Ring of Demonsbane | Кольцо погибели демонов | +20% attack against: Barbatos and 1 more |
-| Ring of Gliding | Кольцо воздушного планирования | ? with a tailwind: jump +7, projectiles +5 (meters or %) |
-| Ring of Contingency | Кольцо возвращения | ? 5 health left after a fatal blow |
-| Ring of Levity | Кольцо лёгкости | no number (the panel stays hidden) |
-| Ring of Plunderage | Кольцо ограбления | ≈ base chance 1.5% to take a relic with a normal attack<br>≈ Fighter, Mage, Sorcerer, Warfarer: chance for the current vocation ×1<br>≈ Archer: chance for the current vocation ×0.9<br>≈ Thief: chance for the current vocation ×0.4<br>≈ Warrior: chance for the current vocation ×1.8<br>≈ Mystic Spearhand: chance for the current vocation ×0.8<br>≈ Magick Archer: chance for the current vocation ×0.7<br>≈ Trickster: chance for the current vocation ×2 |
-| Ring of Rejuvenescence | Кольцо омоложения | ? Fighter: stamina per normal hit: factor 20, cap 150<br>? Archer, Warrior: stamina per normal hit: factor 10, cap 150<br>? Mage, Sorcerer: stamina per normal hit: factor 50, cap 150<br>? Thief: stamina per normal hit: factor 15, cap 100<br>? Mystic Spearhand: stamina per normal hit: factor 15, cap 150<br>? Magick Archer: stamina per normal hit: factor 20, cap 100<br>? Trickster: stamina per normal hit: factor 2 000, cap 150<br>? Warfarer: stamina per normal hit: factor 10, cap 50 |
+| Ring of Evasion | Кольцо уклонения | no number (the panel stays hidden) |
+| Ring of Demonsbane | Кольцо погибели демонов | +20% damage to: Barbatos and 1 more |
+| Ring of Gliding | Кольцо воздушного планирования | jumping with the wind: up to +7% speed<br>throwing with the wind: up to +5% speed and power |
+| Ring of Contingency | Кольцо возвращения | an enemy's fatal blow: 1 health is left, nothing hits you for 5 s, the ring breaks |
+| Ring of Levity | Кольцо лёгкости | weight class -1, even when overburdened |
+| Ring of Plunderage | Кольцо ограбления | Fighter, Mage, Sorcerer, Warfarer: 1.5% chance per normal hit to take a relic, once per enemy<br>Archer: 1.35% chance per normal hit to take a relic, once per enemy<br>Thief: 0.6% chance per normal hit to take a relic, once per enemy<br>Warrior: 2.7% chance per normal hit to take a relic, once per enemy<br>Mystic Spearhand: 1.2% chance per normal hit to take a relic, once per enemy<br>Magick Archer: 1.05% chance per normal hit to take a relic, once per enemy<br>Trickster: 3% chance per normal hit to take a relic, once per enemy |
+| Ring of Rejuvenescence | Кольцо омоложения | Fighter: stamina per normal hit: the move's power × 20, at most 150 per combo<br>Archer, Warrior: stamina per normal hit: the move's power × 10, at most 150 per combo<br>Mage, Sorcerer: stamina per normal hit: the move's power × 50, at most 150 per combo<br>Thief: stamina per normal hit: the move's power × 15, at most 100 per combo<br>Mystic Spearhand: stamina per normal hit: the move's power × 15, at most 150 per combo<br>Magick Archer: stamina per normal hit: the move's power × 20, at most 100 per combo<br>Trickster: stamina per normal hit: the move's power × 2 000, at most 150 per combo<br>Warfarer: stamina per normal hit: the move's power × 10, at most 50 per combo |
 | Ring of Clarity | Кольцо ясности сознания | +100% fainting resistance |
-| Ring of Wicked Appetite | Кольцо нечестивой жажды | ≈ +12% rare material chance<br>≈ wins over Satanakia for this level: 1 |
-| Ring of Wicked Fare | Кольцо нечестивой выгоды | ≈ +12% rare material chance<br>+1 rare materials per drop<br>≈ wins over Satanakia for this level: 3 |
-| Ring of Wicked Feed | Кольцо нечестивой ненасытности | ≈ +25% rare material chance<br>+2 rare materials per drop<br>≈ wins over Satanakia for this level: 6 |
-| Ring of Wicked Feast | Кольцо нечестивого пира | ≈ +35% rare material chance<br>+3 rare materials per drop<br>≈ wins over Satanakia for this level: 15 |
-| Ring of Wicked Glut | Кольцо нечестивой жадности | ≈ +50% rare material chance<br>+4 rare materials per drop<br>≈ wins over Satanakia for this level: 50 |
-| Ring of Wicked Gore | Кольцо нечестивой крови | ≈ +100% rare material chance<br>+5 rare materials per drop<br>≈ wins over Satanakia for this level: 100 |
-| Ring of Myrmidon | Кольцо наёмника | no number found in the game |
+| Ring of Wicked Appetite | Кольцо нечестивой жажды | +12% weight of the rarest loot: a 5% chance becomes 5.6%<br>to earn it, wins over Satanakia wearing the ring before it: 1 |
+| Ring of Wicked Fare | Кольцо нечестивой выгоды | +12% weight of the rarest loot: a 5% chance becomes 5.6%<br>extra loot tries per enemy that leaves any: 1<br>to earn it, wins over Satanakia wearing the ring before it: 3 |
+| Ring of Wicked Feed | Кольцо нечестивой ненасытности | +25% weight of the rarest loot: a 5% chance becomes 6.2%<br>extra loot tries per enemy that leaves any: 2<br>to earn it, wins over Satanakia wearing the ring before it: 6 |
+| Ring of Wicked Feast | Кольцо нечестивого пира | +35% weight of the rarest loot: a 5% chance becomes 6.6%<br>extra loot tries per enemy that leaves any: 3<br>to earn it, wins over Satanakia wearing the ring before it: 15 |
+| Ring of Wicked Glut | Кольцо нечестивой жадности | +50% weight of the rarest loot: a 5% chance becomes 7.3%<br>extra loot tries per enemy that leaves any: 4<br>to earn it, wins over Satanakia wearing the ring before it: 50 |
+| Ring of Wicked Gore | Кольцо нечестивой крови | +100% weight of the rarest loot: a 5% chance becomes 9.5%<br>extra loot tries per enemy that leaves any: 5<br>to earn it, wins over Satanakia wearing the ring before it: 100 |
+| Ring of Myrmidon | Кольцо наёмника | with the Ring of Master on you: your pawn is up at once, a hired one twice as fast |

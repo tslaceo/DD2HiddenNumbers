@@ -66,112 +66,25 @@ test("nothing for other names and items", function()
     eq(Data.ring(3502.0), Data.ring(3502), "a whole float is the id")
 end)
 
-test("silent and none entries", function()
-    for _, e in ipairs({ Data.augment("Job10_02"), Data.ring(10213), Data.ring(3553), Data.ring(10230) }) do
+test("silent entries, and the none line of an entry whose numbers cannot be read", function()
+    for _, e in ipairs({ Data.augment("Job10_02"), Data.ring(10213), Data.ring(3553), Data.ring(10226) }) do
         eq(e.silent, true, "silent")
-        eq(e.lines, nil, "no lines")
-    end
-    -- Кольцо насмешки (3554, type 29) has no number either: the minimum it brings attacks down to is not known
-    for _, e in ipairs({ Data.ring(10212), Data.ring(10240), Data.ring(10226), Data.ring(3554) }) do
-        eq(e.none, true, "none")
         eq(e.lines, nil, "no lines")
     end
     -- Везение has its lines (read from its AdditionalItemParam), and the none line when they cannot be read
     local fortuity = Data.augment("Job10_03")
-    eq(fortuity.none, nil, "Везение is not a none entry")
     eq(#fortuity.lines, 2, "its two lines")
     eq(fortuity.or_none, true, "the none line when no line can be written")
 end)
 
-test("marks: plain only where a developers' note, a field, a check in game or both other mods settle it", function()
-    local want = {
-        plain = { "Job05_00", "Job01_01", "Job03_00", "Job06_03", 3509, 10205, 3502, 3501, 3507, 3508, 3510,
-                  -- both Clear Effect Descriptions and Better Better Item Description read them as we do
-                  "Job02_00", "Job02_03", "Job04_02", "Job07_02", "Job08_02", 10201, 10202, 10227, 3530, 3531, 3532,
-                  3535, 3536, 3537, 3545, 3550, 3552, 10220, 10222,
-                  -- the ? lines both of them read as we do
-                  3538, 3540, 3548, 3551, 3555, 10210,
-                  -- both agree with each other against us: their reading taken
-                  3541, 10218, 10219, 10221, 10224, 10225, 10209, 10215, 10203,
-                  -- checked in the game (Проворство) or read where the other mods read them (Везение)
-                  3544, "Job10_03" },
-        approx = { "Job03_04", 3533, 3534, 3543, 3549, 10208, 10214, 10216, 10217, 10231, 10223 },
-        guess = { "Job09_00", 10204, 3539, 10232 },
-    }
-    for mark, list in pairs(want) do
-        for _, key in ipairs(list) do
-            local e = type(key) == "string" and Data.augment(key) or Data.ring(key)
-            eq(e.lines[1].mark, mark, tostring(key))
-        end
-    end
-    -- the found-table rings: the bane rings plain, Храбрость and Ограбление ≈ on every line
-    for _, id in ipairs({ 10201, 10202, 10227 }) do
-        for i, l in ipairs(Data.ring(id).lines) do eq(l.mark, "plain", id .. " line " .. i) end
-    end
-    for _, id in ipairs({ 10214, 10231 }) do
-        for i, l in ipairs(Data.ring(id).lines) do eq(l.mark, "approx", id .. " line " .. i) end
-    end
-    -- the drop rings: the count plain; the chance ≈ (BBID reads it as a lottery weight) and the wins over
-    -- Satanakia ≈ (BBID does not show them)
-    for _, id in ipairs({ 10223, 10234, 10239 }) do
-        local lines = Data.ring(id).lines
-        eq(lines[1].mark, "approx", id .. " chance")
-        eq(lines[2].mark, "plain", id .. " count")
-        eq(lines[3].mark, "approx", id .. " wins")
-    end
-    -- Везение: both lines plain; the curve rings: the steps and the top they fall back to, plain
-    for i, l in ipairs(Data.augment("Job10_03").lines) do eq(l.mark, "plain", "Job10_03 line " .. i) end
-    for _, id in ipairs({ 3538, 3548 }) do
-        for i, l in ipairs(Data.ring(id).lines) do eq(l.mark, "plain", id .. " line " .. i) end
-    end
-    local stasis = Data.augment("Job06_01").lines
-    eq(stasis[1].mark, "approx", "Стаз line 1")
-    eq(stasis[2].mark, "guess", "Стаз line 2")
-    -- Кольцо победы: three plain lines (flat adds, as Кольцо признания's was checked in game)
-    local triumph = Data.ring(3507).lines
-    eq(#triumph, 3, "three numbers")
-    for i = 1, 3 do eq(triumph[i].mark, "plain", "3507 line " .. i) end
-end)
-
--- Every ≈ and ? line after the cross-check with Clear Effect Descriptions 2.04 and Better Better Item Description:
--- ≈ stays where either mod is silent or reads it otherwise, ? where what the number does is not clear; where both
--- agree with each other against us, their reading; a ? line both read as we do is plain, and the drop rings' chance
--- is ≈ (BBID reads it as a lottery weight). Each line by its entry and place.
-test("every ≈ and ? line after the cross-check with the other two mods", function()
-    local found = {}
+-- The game's code, a developers' note, a field name, a check in game or both other mods settle every line, so none
+-- has ≈ or ? and no panel ends with the legend.
+test("every line is settled: plain", function()
     local function scan(label, e)
-        for i, l in ipairs(e.lines or {}) do
-            if l.mark ~= "plain" then found[#found + 1] = label .. "/" .. i .. "=" .. l.mark end
-        end
+        for i, l in ipairs(e.lines or {}) do eq(l.mark, "plain", label .. " line " .. i) end
     end
     for _, name in ipairs(AUGMENTS) do scan(name, Data.augment(name)) end
     for _, id in ipairs(RINGS) do scan(tostring(id), Data.ring(id)) end
-    table.sort(found)
-    local want = {
-        -- Возвышение (developers' note against CED's «10 в секунду»), Стаз (BBID gives no meaning), Обнаружение
-        "Job03_04/1=approx", "Job06_01/1=approx", "Job06_01/2=guess", "Job09_00/1=guess",
-        -- cast time (10, 11, 43: BBID's speed), Кольцо декламации's health is plain
-        "3533/1=approx", "3534/1=approx", "10217/1=approx",
-        -- Благодать (the mods differ)
-        "3539/1=guess",
-        -- Немилость, Преобразование (both silent); Отвага (BBID's label); Безмятежность. Проворство is plain: the
-        -- check in the game settled it
-        "3543/1=approx", "10208/1=approx", "10208/2=approx", "3549/1=approx", "3549/2=approx",
-        "10216/1=approx",
-        -- Метательность's characters (BBID only)
-        "10203/3=approx",
-        -- Невидимость, Воздаяние (Retaliation), Любопытство, Воздушное планирование, Возвращение, Омоложение
-        "10204/1=guess", "10207/1=guess", "10211/1=guess", "10228/1=guess", "10229/1=guess", "10232/1=guess",
-        -- Храбрость, Ограбление (BBID silent)
-        "10214/1=approx", "10214/2=approx", "10231/1=approx", "10231/2=approx",
-        -- the drop rings' chance (BBID: a lottery weight) and the wins over Satanakia (BBID silent)
-        "10223/1=approx", "10234/1=approx", "10235/1=approx", "10236/1=approx", "10237/1=approx", "10238/1=approx",
-        "10239/1=approx",
-        "10223/3=approx", "10234/3=approx", "10235/3=approx", "10236/3=approx", "10237/3=approx", "10238/3=approx",
-        "10239/3=approx",
-    }
-    table.sort(want)
-    eq(table.concat(found, " "), table.concat(want, " "), "the ≈ and ? lines")
 end)
 
 -- Every line can be written: a known mark and conversion, sources the raw records have, the same places in both
@@ -179,7 +92,7 @@ end)
 test("the data is well formed", function()
     local MARKS = { plain = true, approx = true, guess = true }
     local CONV = { num = true, signed = true, dec = true, pct = true, signed_pct = true, mult = true, add = true,
-                   share = true, list = true }
+                   share = true, whole = true, rest = true, frames = true, rare = true, list = true }
     local BASES = { phys_defence = true, magic_defence = true, strength = true, magic = true }
     local RING_SRC = {
         v1 = true, v2 = true, v3 = true, ["efficacy.rate"] = true, ["efficacy.kinds"] = true,
@@ -204,7 +117,7 @@ test("the data is well formed", function()
         return set, n, segments
     end
     local function check(label, e, ring)
-        if e.silent or e.none then return end
+        if e.silent then return end
         eq(type(e.lines), "table", label .. " lines")
         eq(#e.lines > 0, true, label .. " has a line")
         for i, l in ipairs(e.lines) do
@@ -217,7 +130,7 @@ test("the data is well formed", function()
                 eq(starts_with(text, "≈") or starts_with(text, "?"), false, where .. " carries no mark")
                 eq(text:find("≤", 1, true), nil, where .. " no ≤ (not checked in the game's font)")
             end
-            eq(#l.nums > 0, true, where .. " nums")
+            eq(type(l.nums), "table", where .. " nums")
             local ru_set, _, ru_seg = places(l.ru)
             local en_set, _, en_seg = places(l.en)
             eq(ru_seg, en_seg, where .. " segments in both languages")
@@ -232,6 +145,7 @@ test("the data is well formed", function()
                 if ring then
                     eq(RING_SRC[num.src] or (num.src or ""):match("^fields%.%u%a+$") ~= nil, true,
                         where .. " source " .. tostring(num.src))
+                    eq(num.by == nil or RING_SRC[num.by], true, where .. " factor " .. tostring(num.by))
                 else
                     eq(AUGMENT_SRC[num.src], true, where .. " source " .. tostring(num.src))
                 end
@@ -306,23 +220,16 @@ test("panel texts", function()
     eq(texts(ambush), "plain:+10% урона по врагам не в боевой стойке", "Засада")
     eq(ambush.legend, false, "no legend")
     local exaltation = aug("Job03_04", 0.1, 0)
-    eq(exaltation.lines[1].text, "≈ +10% к скорости восстановления выносливости", "Возвышение")
-    eq(exaltation.lines[1].mark, "approx", "approx")
-    eq(exaltation.legend, true, "legend")
-    local stasis = aug("Job06_01", 75, 90)
-    eq(#stasis.lines, 2, "Стаз: two lines")
-    eq(starts_with(stasis.lines[1].text, "≈ "), true, "Стаз line 1: " .. stasis.lines[1].text)
-    eq(starts_with(stasis.lines[2].text, "? "), true, "Стаз line 2: " .. stasis.lines[2].text)
-    eq(stasis.lines[2].text:find("90", 1, true) ~= nil, true, "Стаз line 2 names 90")
-    eq(stasis.lines[2].mark, "guess", "guess")
-    local none = Model.panel(Data.ring(10212), {})
+    eq(texts(exaltation), "plain:+10% к скорости восстановления выносливости", "Возвышение")
+    eq(exaltation.legend, false, "no legend")
+    local none = Model.panel(Data.augment("Job10_03"), {})
     eq(#none.lines, 1, "one line")
-    eq(none.lines[1].text, "числа в игре не нашлось", "Кольцо хозяина")
+    eq(none.lines[1].text, "числа в игре не нашлось", "Везение unread")
     eq(none.lines[1].mark, "none", "mark none")
     eq(none.legend, false, "no legend")
     eq(Model.panel(Data.ring(10213), {}), nil, "Кольцо возвращения (Rearrival): no panel")
     I18n.set("en")
-    eq(Model.panel(Data.ring(10212), {}).lines[1].text, "no number found in the game", "none in English")
+    eq(Model.panel(Data.augment("Job10_03"), {}).lines[1].text, "no number found in the game", "none in English")
     I18n.set("ru")
 end)
 
@@ -573,10 +480,9 @@ test("no total line when anything it needs cannot be read; none for other lines"
         "plain:+200 к макс. здоровью", "Жизненная сила")
     eq(#Model.panel(Data.augment("Job08_00"), { v1 = 30, v2 = 0 }, nil, on(1645, 1494)).lines, 1,
         "the pawns' defence augment")
-    -- Кольцо сохранности: its two lines, no total under either (the bonus holds only without pawns)
+    -- Кольцо сохранности: a % of the whole defence, no total under it (the bonus holds only without pawns)
     eq(texts(Model.panel(Data.ring(10221), ring_raw({ special = 47, v1 = 20 }), nil, on(1645, 1494))),
-        "plain:без пешек: +20% от базовой защиты (число в скобках на экране статуса)"
-        .. " | plain:без пешек: +20% от базовой маг. защиты (число в скобках на экране статуса)", "Кольцо сохранности")
+        "plain:без пешек: +20% ко всей защите, физической и магической", "Кольцо сохранности")
     I18n.set("ru")
 end)
 
@@ -680,9 +586,11 @@ test("missing numbers drop lines", function()
     eq(texts(triumph), "plain:+100 к макс. здоровью | plain:+5 кг к пределу веса", "3507 without stamina")
     -- Стаз without its second number keeps the first
     eq(#aug("Job06_01", 75, 0).lines, 1, "Стаз, v2 0")
-    -- Ограбление without a vocation: the factor's line goes, the base chance stays
-    local plunder = Model.panel(Data.ring(10231), ring_raw({ special = 57, pickpocket = { base = 1.5 } }))
-    eq(#plunder.lines, 1, "no factor: " .. texts(plunder))
+    -- Ограбление without a vocation: its chance is the base times the vocation's factor, so the base is said alone
+    eq(texts(Model.panel(Data.ring(10231), ring_raw({ special = 57, pickpocket = { base = 1.5 } }))),
+        "plain:базовый шанс 1,5% забрать реликвию обычным ударом, у призваний он разный", "no factor")
+    -- a line without places says all in its text: written whatever was read
+    eq(texts(Model.panel(Data.ring(10230), nil)), "plain:ступень веса -1, даже при перегрузе", "Лёгкость, no raw")
     -- a bane ring whose table could not be read
     eq(Model.panel(Data.ring(10201), ring_raw()), nil, "no efficacy")
     -- a line whose shown number is missing while another is there is not written half
@@ -760,45 +668,21 @@ test("the found-table rings with the numbers read on 2026-11-06", function()
     I18n.set("ru")
     local exo = Model.panel(Data.ring(10201), ring_raw({ efficacy = { rate = 60, kinds = { "Лич", "Вурдалак", "Смерть" },
                                                                        unnamed = 5 } }))
-    -- the bane rings are plain: both other mods read the same percent
-    eq(exo.lines[1].text, "+60% к атаке против: Лич, Вурдалак, Смерть и ещё 5", "Экзорцизм")
-    eq(exo.legend, false, "no legend")
+    eq(exo.lines[1].text, "+60% урона по врагам: Лич, Вурдалак, Смерть и ещё 5", "Экзорцизм")
     local dragons = Model.panel(Data.ring(10202), ring_raw({ efficacy = { rate = 50, unnamed = 3, kinds = {
         "Низший дракон", "Каратель", "Разоритель Священного сада", "Разоритель Агамена", "Губитель Вермунда",
         "Губитель островного лагеря" } } }))
-    eq(dragons.lines[1].text, "+50% к атаке против: Низший дракон, Каратель, Разоритель Священного сада, "
+    eq(dragons.lines[1].text, "+50% урона по врагам: Низший дракон, Каратель, Разоритель Священного сада, "
         .. "Разоритель Агамена, Губитель Вермунда, Губитель островного лагеря и ещё 3", "Драконья погибель")
     local demons = Model.panel(Data.ring(10227), ring_raw({ special = 53,
         efficacy = { rate = 20, kinds = { "Барбатос" }, unnamed = 1 } }))
-    eq(demons.lines[1].text, "+20% к атаке против: Барбатос и ещё 1", "Погибель демонов")
+    eq(demons.lines[1].text, "+20% урона по врагам: Барбатос и ещё 1", "Погибель демонов")
     local named = Model.panel(Data.ring(10227), ring_raw({ efficacy = { rate = 20, kinds = { "Барбатос" }, unnamed = 0 } }))
-    eq(named.lines[1].text, "+20% к атаке против: Барбатос", "no unnamed kinds: no «и ещё 0»")
+    eq(named.lines[1].text, "+20% урона по врагам: Барбатос", "no unnamed kinds: no «и ещё 0»")
     I18n.set("en")
     eq(Model.panel(Data.ring(10227), ring_raw({ efficacy = { rate = 20, kinds = { "Barbatos" }, unnamed = 1 } }))
-        .lines[1].text, "+20% attack against: Barbatos and 1 more", "en")
+        .lines[1].text, "+20% damage to: Barbatos and 1 more", "en")
     I18n.set("ru")
-    local audacity = Model.panel(Data.ring(10214), ring_raw({ special = 40,
-        always = { per_sec = 120, cool = 1.0, cool_dodge = 0.3 } }))
-    eq(#audacity.lines, 2, "Храбрость: " .. texts(audacity))
-    eq(audacity.lines[1].text:find("120", 1, true) ~= nil, true, "120 per second")
-    eq(audacity.lines[2].text:find("0,3", 1, true) ~= nil, true, "0,3 after a perfect dodge")
-    local virtue = Model.panel(Data.ring(10223), ring_raw({ special = 49, drop = { rate_up = 8, count_up = 0, defeat = 0 } }))
-    eq(#virtue.lines, 1, "Бескорыстие: only the chance: " .. texts(virtue))
-    eq(virtue.lines[1].text:find("+8%", 1, true) ~= nil, true, "+8%")
-    local wicked = Model.panel(Data.ring(10235), ring_raw({ special = 49, drop = { rate_up = 12, count_up = 1, defeat = 3 } }))
-    eq(#wicked.lines, 3, "10235: chance, count, defeats: " .. texts(wicked))
-    local blood = Model.panel(Data.ring(10239), ring_raw({ special = 49, drop = { rate_up = 100, count_up = 5, defeat = 100 } }))
-    eq(blood.lines[1].text:find("+100%", 1, true) ~= nil, true, "10239: +100%")
-    local thief = Model.panel(Data.ring(10231), ring_raw({ special = 57, pickpocket = { base = 1.5, factor = 0.4 } }))
-    eq(#thief.lines, 2, "Ограбление: " .. texts(thief))
-    eq(thief.lines[1].text:find("1,5%", 1, true) ~= nil, true, "1,5%")
-    eq(thief.lines[2].text:find("×0,4", 1, true) ~= nil, true, "×0,4 for the Thief")
-    local warfarer = Model.panel(Data.ring(10231), ring_raw({ special = 57, pickpocket = { base = 1.5, factor = 1.0 } }))
-    eq(warfarer.lines[2].text:find("×1", 1, true) ~= nil, true, "×1 for the Warfarer")
-    local rejuv = Model.panel(Data.ring(10232), ring_raw({ special = 58, rejuv = { factor = 2000, cap = 150 } }))
-    eq(rejuv.lines[1].mark, "guess", "Омоложение is a guess")
-    eq(rejuv.lines[1].text:find("2 000", 1, true) ~= nil and rejuv.lines[1].text:find("150", 1, true) ~= nil, true,
-        "2 000 and 150: " .. rejuv.lines[1].text)
     local brawn = Model.panel(Data.ring(3538), ring_raw({ special = 15, curve = { top = 20 } }))
     eq(brawn.lines[1].text:find("20", 1, true) ~= nil, true, "Атлетичность: 20")
     local prox = Model.panel(Data.ring(3548), ring_raw({ special = 23, curve = { top = 30 } }))
@@ -937,9 +821,9 @@ test("no-pawn and bare-handed rings (44, 45, 47, 50, 51): the condition first, t
         "Кольцо нападения: 20 % × 420")
     eq(ring(10219, 45, 20, PLAYER_BASE), "plain:без пешек: +20% от базовой магии (у тебя 372) — сейчас +74",
         "Кольцо колдовства: 20 % × 372,2")
-    eq(ring(10221, 47, 20, PLAYER_BASE), "plain:без пешек: +20% от базовой защиты (у тебя 380) — сейчас +76"
-        .. " | plain:без пешек: +20% от базовой маг. защиты (у тебя 373) — сейчас +75",
-        "Кольцо сохранности: one line per defence")
+    -- all the defence, not a % of its base: the percent alone
+    eq(ring(10221, 47, 20, PLAYER_BASE), "plain:без пешек: +20% ко всей защите, физической и магической",
+        "Кольцо сохранности")
     eq(ring(10224, 50, 50, PLAYER_BASE), "plain:голыми руками: +50% от базовой силы (у тебя 420) — сейчас +210",
         "Кольцо раздора: 50 % × 420")
     -- knockdown power has no base the mod reads: the percent alone
@@ -950,8 +834,7 @@ test("no-pawn and bare-handed rings (44, 45, 47, 50, 51): the condition first, t
     local PAWN_BASE = { who = "pawn", phys_defence = 375, magic_defence = 370, strength = 380, magic = 300 }
     eq(ring(10218, 44, 20, PAWN_BASE), "plain:без пешек: +20% от базовой силы", "a pawn's: 44")
     eq(ring(10219, 45, 20, PAWN_BASE), "plain:без пешек: +20% от базовой магии", "a pawn's: 45")
-    eq(ring(10221, 47, 20, PAWN_BASE),
-        "plain:без пешек: +20% от базовой защиты | plain:без пешек: +20% от базовой маг. защиты", "a pawn's: 47")
+    eq(ring(10221, 47, 20, PAWN_BASE), "plain:без пешек: +20% ко всей защите, физической и магической", "a pawn's: 47")
     eq(ring(10224, 50, 50, PAWN_BASE), "plain:голыми руками: +50% от базовой силы (у пешки 380) — сейчас +190",
         "a pawn's: 50 keeps it")
     -- a pawn's base whose numbers cannot be read: still no hint on these, the hint on the bare-handed one
@@ -959,7 +842,7 @@ test("no-pawn and bare-handed rings (44, 45, 47, 50, 51): the condition first, t
     eq(ring(10218, 44, 20, PAWN_UNREAD), "plain:без пешек: +20% от базовой силы", "a pawn's, unread: 44")
     eq(ring(10224, 50, 50, PAWN_UNREAD), "plain:голыми руками: +50% от базовой силы (число в скобках на экране статуса)",
         "a pawn's, unread: 50 gets the hint")
-    for _, id in ipairs({ 10218, 10219, 10221 }) do
+    for _, id in ipairs({ 10218, 10219 }) do
         for i, l in ipairs(Data.ring(id).lines) do eq(l.no_pawn, true, id .. " line " .. i .. " no_pawn") end
     end
     eq(Data.ring(10224).lines[1].no_pawn, nil, "50 without the flag")
@@ -972,13 +855,10 @@ test("no-pawn and bare-handed rings (44, 45, 47, 50, 51): the condition first, t
     I18n.set("en")
     eq(ring(10218, 44, 20, PLAYER_BASE), "plain:without pawns: +20% of your base strength (420) — +84 now", "en 44")
     eq(ring(10219, 45, 20, PLAYER_BASE), "plain:without pawns: +20% of your base magick (372) — +74 now", "en 45")
-    eq(ring(10221, 47, 20, PLAYER_BASE), "plain:without pawns: +20% of your base defense (380) — +76 now"
-        .. " | plain:without pawns: +20% of your base magick defense (373) — +75 now", "en 47")
+    eq(ring(10221, 47, 20, PLAYER_BASE), "plain:without pawns: +20% to all your defense, physical and magick", "en 47")
     eq(ring(10224, 50, 50, PLAYER_BASE), "plain:bare-handed: +50% of your base strength (420) — +210 now", "en 50")
     eq(ring(10225, 51, 100, PLAYER_BASE), "plain:bare-handed: +100% knockdown power", "en 51")
     eq(ring(10218, 44, 20, PAWN_BASE), "plain:without pawns: +20% of the base strength", "en 44, a pawn's")
-    eq(ring(10221, 47, 20, PAWN_BASE), "plain:without pawns: +20% of the base defense"
-        .. " | plain:without pawns: +20% of the base magick defense", "en 47, a pawn's")
     I18n.set("ru")
 end)
 
@@ -1004,19 +884,18 @@ test("Кольцо бессилия (type 41): v1 % of the stamina spent on the 
     I18n.set("ru")
 end)
 
-test("Кольцо метательности (type 31): thrown objects and explosives plain, creatures ≈", function()
+test("Кольцо метательности (type 31): thrown objects, explosives and creatures", function()
     I18n.set("ru")
     local raw = ring_raw({ special = 31, v1 = 50, v2 = 100, v3 = 50 })
     local p = Model.panel(Data.ring(10203), raw)
     eq(texts(p), "plain:+50% урона брошенными предметами | plain:+100% урона брошенной взрывчаткой"
-        .. " | approx:≈ +50% урона брошенными существами", "ru")
-    eq(p.legend, true, "the ≈ line brings the legend")
+        .. " | plain:+50% урона брошенными существами", "ru")
     -- each number its own line: one at 0 leaves the others
     eq(texts(Model.panel(Data.ring(10203), ring_raw({ special = 31, v1 = 50, v2 = 100, v3 = 0 }))),
         "plain:+50% урона брошенными предметами | plain:+100% урона брошенной взрывчаткой", "v3 0")
     I18n.set("en")
     eq(texts(Model.panel(Data.ring(10203), raw)), "plain:+50% damage with thrown objects"
-        .. " | plain:+100% damage with thrown explosives | approx:≈ +50% damage with thrown creatures", "en")
+        .. " | plain:+100% damage with thrown explosives | plain:+50% damage with thrown creatures", "en")
     I18n.set("ru")
 end)
 
@@ -1033,13 +912,102 @@ test("Кольцо проворства (type 21): +v1 % to the stamina recovery
     I18n.set("ru")
 end)
 
-test("Кольцо благодати (type 16): BBID's Lua reading, ?", function()
-    I18n.set("ru")
-    eq(texts(Model.panel(Data.ring(3539), ring_raw({ special = 16, v1 = 25, v2 = 3 }))),
-        "guess:? после удара больше 25% макс. здоровья — лечение 3 с", "ru")
-    I18n.set("en")
-    eq(texts(Model.panel(Data.ring(3539), ring_raw({ special = 16, v1 = 25, v2 = 3 }))),
-        "guess:? after a hit of more than 25% of max health, heals for 3 s", "en")
+-- What the game's code does with the numbers read on 2026-11-06 (each ring's own, a table's or the 5 % of a drop).
+test("the lines read from the game's code", function()
+    local function audacity(cool_dodge) return { always = { per_sec = 120, cool = 1.0, cool_dodge = cool_dodge } } end
+    local function drop(rate_up, count_up, defeat)
+        return { drop = { rate_up = rate_up, count_up = count_up, defeat = defeat } }
+    end
+    local function pickpocket(factor) return { pickpocket = { base = 1.5, factor = factor } } end
+    local FREE = { ru = "plain:в бою навыки оружия и блоки не тратят выносливость",
+                   en = "plain:in battle weapon skills and blocks cost no stamina" }
+    local cases = {
+        { "Job03_04", { v1 = 0.1 }, "+10% к скорости восстановления выносливости", "+10% stamina recovery speed" },
+        { "Job06_01", { v1 = 75, v2 = 90 },
+            "ноша портится со скоростью 75% от обычной | plain:голова медузы — 90% от обычной",
+            "carried items spoil at 75% of the normal speed | plain:a Medusa head spoils at 90%" },
+        -- the whole part of 1.2, in percentage points
+        { "Job08_02", { v1 = 1.2 }, "+1 процентный пункт к шансу добычи с мелких врагов",
+            "+1 percentage point of loot chance from smaller enemies" },
+        -- its own 1.5 is not shown: the code does not use it
+        { "Job09_00", { v1 = 1.5 }, "сигнал о ближайшей находке с 60 м, чаще с 30, 15 и 4 м",
+            "signals the nearest find from 60 m, faster from 30, 15 and 4 m" },
+        { "Job10_04", { v1 = 0.4 }, "рядом с гончей: -60% выносливости на рывок, а вне боя и на прыжок с рывка",
+            "with a hound nearby: -60% stamina for sprints, and for sprint jumps out of battle" },
+        { 3533, { v1 = 15 }, "+15% к скорости чтения заклинаний", "+15% spell casting speed" },
+        { 3534, { v1 = 25, v2 = 20 }, "+25% к скорости чтения заклинаний | plain:-20% макс. здоровья",
+            "+25% spell casting speed | plain:-20% max health" },
+        { 3537, { v1 = 15, v2 = 10 }, "+15% ко всей атаке, физической и магической, на 10 с после парирования",
+            "+15% to all your attack, physical and magick, for 10 s after a parry" },
+        { 3539, { v1 = 25, v2 = 3 }, "при здоровье не выше 25%: лечит 3% макс. здоровья в секунду",
+            "at 25% health or less: heals 3% of max health per second" },
+        { 3543, { v1 = 1 }, "в бою до +8 угрозы раз в 1 с у врагов в 20 м",
+            "in battle up to +8 threat every 1 s with enemies within 20 m" },
+        { 3549, { v1 = 25, v2 = 25 }, "-25% урона от ударов спереди | plain:+25% урона от ударов сзади",
+            "-25% damage from hits from the front | plain:+25% damage from hits from behind" },
+        { 3551, { v1 = 50, v2 = 20 }, "+50% ко всей защите пешки на 20 с после того, как ты её поднял",
+            "+50% to all of a pawn's defense for 20 s after you help it up" },
+        { 3554, {}, "любой твой удар наносит ровно 1 урона", "every hit you land deals exactly 1 damage" },
+        { 10204, { v1 = 30, v2 = 5, v3 = 180 },
+            "при здоровье не выше 30%: удар врага не наносит урона, потом 5 с неуязвимости"
+                .. " | plain:перезарядка 180 с после этого",
+            "at 30% health or less: an enemy's hit deals no damage, then enemies can't hurt you for 5 s"
+                .. " | plain:cooldown 180 s after that" },
+        -- 240 frames, 65 % of the speed left
+        { 10207, { v1 = 10, v2 = 240, v3 = 65 },
+            "10% шанс при дробящем ударе по тебе: враг на 35% медленнее на 4 с",
+            "10% chance when a blunt hit lands on you: the attacker is 35% slower for 4 s" },
+        { 10208, { v1 = 50, v2 = 100 }, "-50% базовой макс. выносливости | plain:+100% базового макс. здоровья",
+            "-50% base max stamina | plain:+100% base max health" },
+        { 10211, { v1 = 20 }, "20% шанс на кроликов при сборе вне боя под открытым небом",
+            "20% chance of rabbits when you gather outdoors, out of battle" },
+        { 10212, {}, "с кольцом наёмника на пешке: своя пешка встаёт сразу, наёмная — вдвое быстрее",
+            "with the Ring of Myrmidon on the pawn: your pawn is up at once, a hired one twice as fast" },
+        { 10240, {}, "с кольцом хозяина на тебе: своя пешка встаёт сразу, наёмная — вдвое быстрее",
+            "with the Ring of Master on you: your pawn is up at once, a hired one twice as fast" },
+        { 10214, audacity(0.3), "в бою -120 здоровья в секунду, пока не попадаешь по врагам | plain:попадание "
+                .. "останавливает потерю на 1 с, во время Ложного манёвра — на 0,3 с | " .. FREE.ru,
+            "-120 health per second in battle while you land no hits | plain:a hit stops the drain for 1 s, "
+                .. "0.3 s during Formless Feint | " .. FREE.en },
+        { 10214, audacity(nil), "в бою -120 здоровья в секунду, пока не попадаешь по врагам | plain:попадание "
+                .. "останавливает потерю на 1 с | " .. FREE.ru,
+            "-120 health per second in battle while you land no hits | plain:a hit stops the drain for 1 s | "
+                .. FREE.en },
+        { 10216, { v1 = 20 }, "без пешек: +20% к скорости восстановления выносливости после полного истощения",
+            "without pawns: +20% stamina recovery speed after you run out of it" },
+        { 10217, { v1 = 20 }, "без пешек: +20% к скорости чтения заклинаний",
+            "without pawns: +20% spell casting speed" },
+        -- a 5 % chance beside 95 of other loot: 5.4 of 100.4, then 10 of 105; nothing is said of what a ring does not
+        -- give (Кольцо бескорыстия has only the rate)
+        { 10223, drop(8, 0, 0), "+8% к весу самой редкой добычи: шанс 5% станет 5,4%",
+            "+8% weight of the rarest loot: a 5% chance becomes 5.4%" },
+        { 10239, drop(100, 5, 100), "+100% к весу самой редкой добычи: шанс 5% станет 9,5%"
+                .. " | plain:ещё попыток добычи с врага, оставившего хоть что-то: 5"
+                .. " | plain:получить: побед над Сатанакией с предыдущим кольцом на пальце — 100",
+            "+100% weight of the rarest loot: a 5% chance becomes 9.5%"
+                .. " | plain:extra loot tries per enemy that leaves any: 5"
+                .. " | plain:to earn it, wins over Satanakia wearing the ring before it: 100" },
+        { 10228, { v1 = 7, v2 = 5 }, "прыжок по ветру: до +7% скорости | plain:бросок по ветру: до +5% скорости и силы",
+            "jumping with the wind: up to +7% speed | plain:throwing with the wind: up to +5% speed and power" },
+        { 10229, { v1 = 5 }, "смертельный удар врага: остаётся 1 здоровья, 5 с по тебе не попадают, кольцо ломается",
+            "an enemy's fatal blow: 1 health is left, nothing hits you for 5 s, the ring breaks" },
+        { 10230, {}, "ступень веса -1, даже при перегрузе", "weight class -1, even when overburdened" },
+        -- the base chance times the vocation's factor: Thief ×0.4, Archer ×0.9
+        { 10231, pickpocket(0.4), "0,6% шанс забрать реликвию каждым обычным ударом, один раз с врага",
+            "0.6% chance per normal hit to take a relic, once per enemy" },
+        { 10231, pickpocket(0.9), "1,35% шанс забрать реликвию каждым обычным ударом, один раз с врага",
+            "1.35% chance per normal hit to take a relic, once per enemy" },
+        { 10232, { rejuv = { factor = 20, cap = 150 } },
+            "выносливость за обычный удар: сила приёма × 20, не больше 150 за серию",
+            "stamina per normal hit: the move's power × 20, at most 150 per combo" },
+    }
+    for _, c in ipairs(cases) do
+        local entry = type(c[1]) == "string" and Data.augment(c[1]) or Data.ring(c[1])
+        for i, lang in ipairs({ "ru", "en" }) do
+            I18n.set(lang)
+            eq(texts(Model.panel(entry, ring_raw(c[2]))), "plain:" .. c[2 + i], c[1] .. " " .. lang)
+        end
+    end
     I18n.set("ru")
 end)
 
@@ -1053,7 +1021,7 @@ test("Яркость: the light ×2 in neutral words, plain", function()
     I18n.set("ru")
 end)
 
-test("the ? lines both other mods read as we do are plain; Лунатик per second; the drop chance ≈", function()
+test("the lines both other mods read as we do; Лунатик per second", function()
     I18n.set("ru")
     local function ring(id, o) return Model.panel(Data.ring(id), ring_raw(o)) end
     -- 15 and 17: both mods say % of the base strength; 15 and 23 by their curve's top when no steps
@@ -1063,19 +1031,11 @@ test("the ? lines both other mods read as we do are plain; Лунатик per se
         "plain:при здоровье не выше 25%: +100% от базовой силы (число в скобках на экране статуса)", "Вознаграждение")
     eq(texts(ring(3548, { special = 23, curve = { top = 30 } })), "plain:до +30% к силе выстрела из лука вблизи цели",
         "Близость")
-    eq(texts(ring(3551, { special = 26, v1 = 50, v2 = 20 })),
-        "plain:+50 к защите пешки на 20 с после того, как ты её поднял", "Уверенность")
     eq(texts(ring(3555, { special = 30, v1 = 10 })), "plain:+10% к росту симпатии, пока кольцо надето", "Вечные узы")
     -- Лунатик: both mods say per second, so it says per second
     local night = ring(10210, { special = 36, v1 = 5, v2 = 10 })
     eq(texts(night), "plain:днём -5 здоровья в секунду, ночью +10 в секунду", "Лунатик")
     eq(night.legend, false, "plain")
-    -- the drop rings' chance: BBID reads DropRateUp as a lottery weight, not a chance
-    local virtue = ring(10223, { special = 49, drop = { rate_up = 8, count_up = 0, defeat = 0 } })
-    eq(texts(virtue), "approx:≈ +8% к шансу редких материалов", "Бескорыстие")
-    eq(texts(ring(10235, { special = 49, drop = { rate_up = 12, count_up = 1, defeat = 3 } })),
-        "approx:≈ +12% к шансу редких материалов | plain:+1 к количеству редких материалов"
-        .. " | approx:≈ побед над Сатанакией для этого уровня: 3", "нечестивая выгода")
     I18n.set("en")
     eq(texts(ring(10210, { special = 36, v1 = 5, v2 = 10 })),
         "plain:-5 health per second by day, +10 per second at night", "en Лунатик")

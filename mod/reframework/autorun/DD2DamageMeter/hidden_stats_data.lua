@@ -1,35 +1,37 @@
 -- The meanings of the augments' and rings' hidden numbers (the hidden-stats panel): what each line says and how
--- sure its reading is. The readings come from the game's descriptions and field names, the developers' notes and
--- checks in the game, cross-checked with two other mods (see `mark` below); the
--- numbers are not here: they are the game's, read live (game/hidden_stats.lua), and only placed by these texts.
+-- sure its reading is. The readings come from the game's code (what it does with each number), its descriptions and
+-- field names, the developers' notes and checks in the game, cross-checked with two other mods (see `mark` below);
+-- the numbers are not here: they are the game's, read live (game/hidden_stats.lua), and only placed by these texts.
+-- The few the game keeps in its code or in a table the mod does not read are words of a text, with a comment.
 -- Pure data, no game access; hidden_stats_model.lua writes the lines.
 --
 --   HiddenStatsData.augment(name) -> Entry | nil   name "Job01_00".."Job10_06" (app.HumanAbilityID), the 52 augments
 --   HiddenStatsData.ring(id) -> Entry | nil        the 90 rings (EquipCategory 6) by item id
 --   Entry = { silent = true }          no panel: the effect has no number (Внимательность, Кольцо возвращения 10213,
---                                      Бирюзовое кольцо, Кольцо лёгкости)
---         | { none = true }            the one line «числа в игре не нашлось»: a number should exist, none was found
+--                                      Бирюзовое кольцо, Кольцо уклонения)
 --         | { lines = { Line, ... }, or_none = true | nil }
 --                                      one line per effect, in the order of the game's description; or_none: the
---                                      none line when none of them can be written (Везение unread)
---   Line = { mark, ru, en, nums = { { src, as }, ... }, base = BaseKey | nil, base_pct = src | nil,
+--                                      one line «числа в игре не нашлось» when none of them can be written (Везение
+--                                      unread)
+--   Line = { mark, ru, en, nums = { { src, as, by }, ... }, base = BaseKey | nil, base_pct = src | nil,
 --            base_add = src | nil, total = "phys" | "magic" | nil, total_add = src | nil, no_pawn = true | nil,
 --            fallback = true | nil }
---     mark: "plain" when a developers' note, a field name or an in-game check settles the line, or
+--     mark: "plain" when the game's code, a developers' note, a field name or an in-game check settles the line, or
 --       when both Clear Effect Descriptions 2.04 (Filipe Ramos) and Better Better Item Description (xyzkljl1) read
 --       its number as we do: the same meaning, unit and scale (each number compared with both on 2026-11-07);
---       "approx" (≈) when the meaning is clear but either mod is silent or reads it otherwise; "guess" (?) when
---       what the number means is not clear. Where both mods agreed with each other against us, their reading is
---       taken.
+--       "approx" (≈) when the meaning is clear but nothing of that confirms it; "guess" (?) when what the number means
+--       is not clear. Every line is plain now; the other two are for a number a game update brings.
 --     ru / en: the text without its mark, "{n}" for nums[n]; a "[...]" part is left out when a number it shows is
 --       0 or missing (hidden_stats_model.lua); "{whose}" (an English text with a base only) is whose base it is
 --       ("your", "the pawn's", "the"): Russian says it in the brackets after the line
+--     nums: empty for a line whose text says all (its number is in the game's code): it is always written
 --     src: a dotted path into the game's record: an augment's v1 / v2, Везение's additional.cash / meat / cash_min /
 --       cash_max; a ring's v1 / v2 / v3, fields.<Name>, efficacy.rate / kinds / unnamed, drop.rate_up / count_up /
 --       defeat, always.per_sec / cool / cool_dodge, pickpocket.base / factor, rejuv.factor / cap, curve.top,
 --       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4)
---     as: num | signed | dec | pct | signed_pct | mult | add | share | list (hidden_stats_model.lua says how each is
---       shown)
+--     as: num | signed | dec | pct | signed_pct | mult | add | share | whole | rest | frames | rare | list
+--       (hidden_stats_model.lua says how each is shown)
+--     by: the path of a second number the first is multiplied by before it is shown, or nil
 --     base: "phys_defence" | "magic_defence" | "strength" | "magic", for a line that is a % of a base
 --       stat: the line ends with that base in brackets and base_add + base × base_pct / 100 for the one whose
 --       augments the screen shows; its flat part is in a "[...]" part, so a 0 is not written
@@ -42,13 +44,13 @@
 -- The tables are shared: not to be changed by the caller.
 local HiddenStatsData = {}
 
-local P, A, G = "plain", "approx", "guess"
-local SILENT, NONE = { silent = true }, { none = true }
+local P = "plain"
+local SILENT = { silent = true }
 
--- A line: its mark, its ru and en texts, then one { src, as } per place {1}, {2}, ...
+-- A line: its mark, its ru and en texts, then one { src, as } or { src, as, by } per place {1}, {2}, ...
 local function L(mark, ru, en, ...)
     local nums = {}
-    for i, n in ipairs({ ... }) do nums[i] = { src = n[1], as = n[2] } end
+    for i, n in ipairs({ ... }) do nums[i] = { src = n[1], as = n[2], by = n[3] } end
     return { mark = mark, ru = ru, en = en, nums = nums }
 end
 
@@ -90,11 +92,10 @@ local function step_nums()
 end
 
 -- augments -----------------------------------------------------------------------------------------------------------
--- The 52 augments. Plain: a developers' note gives the formula or the unit, or a check in game
--- (Стойкость, Изгнание, Мускулатура, the flat adds); and the lines both other mods read as we do (Засада,
--- Летальность, Равновесие, Полярность, Рог изобилия) and Яркость's light in neutral words, ×2, as all three say;
--- Везение from its own table. ≈: Возвышение (its note against CED's «10 в секунду»; ours kept), Стаз's
--- first number (BBID gives no meaning). ?: Стаз's second number, Обнаружение.
+-- The 52 augments, all plain: a developers' note gives the formula or the unit, or a check in game (Стойкость,
+-- Изгнание, Мускулатура, the flat adds); the lines both other mods read as we do (Засада, Летальность, Равновесие,
+-- Полярность) and Яркость's light in neutral words, ×2, as all three say; Везение from its own table; Возвышение,
+-- Стаз, Рог изобилия, Обнаружение and Волчья суть from the game's code, whatever the other mods say.
 
 local AUGMENTS = {
     -- Боец (Fighter)
@@ -123,7 +124,8 @@ local AUGMENTS = {
     Job03_02 = E(L(P, "{1} к длительности недугов на тебе", "{1} duration of debilitations on you", { "v1", "mult" })),
     Job03_03 = E(L(P, "{1} к длительности чар и воодушевления", "{1} duration of enchantments and boons",
         { "v1", "mult" })),
-    Job03_04 = E(L(A, "{1} к скорости восстановления выносливости", "{1} stamina recovery speed", { "v1", "add" })),
+    -- added to the same multiplier as Кольцо проворства's
+    Job03_04 = E(L(P, "{1} к скорости восстановления выносливости", "{1} stamina recovery speed", { "v1", "add" })),
     -- Вор (Thief)
     Job04_00 = E(L(P, "{1} к постоянной угрозе", "{1} constant threat", { "v1", "mult" })),
     Job04_01 = E(L(P, "{1} здоровья за добивание", "{1} health per finishing blow", { "v1", "signed_pct" })),
@@ -143,8 +145,10 @@ local AUGMENTS = {
     -- Чародей (Sorcerer)
     Job06_00 = E(L(P, "{1} к накоплению недугов от твоих атак", "{1} debilitation buildup from your attacks",
         { "v1", "signed_pct" })),
-    Job06_01 = E(L(A, "скорость порчи {1} от обычной", "spoiling at {1} of the normal speed", { "v1", "pct" }),
-        L(G, "второе число {1} — смысл не известен", "the second number {1}: its meaning is unknown", { "v2", "dec" })),
+    -- by who carries the item; v2 is for the game's separate list of Medusa's heads
+    Job06_01 = E(L(P, "ноша портится со скоростью {1} от обычной", "carried items spoil at {1} of the normal speed",
+        { "v1", "pct" }),
+        L(P, "голова медузы — {1} от обычной", "a Medusa head spoils at {1}", { "v2", "pct" })),
     Job06_02 = E(L(P, "{1} к сопротивлению сбиванию", "{1} knockdown resistance", { "v1", "signed_pct" })),
     Job06_03 = E(L(P, "{1} урона стихией, к которой враг уязвим", "{1} damage with the element the enemy is weak to",
         { "v1", "signed_pct" })),
@@ -163,11 +167,17 @@ local AUGMENTS = {
     -- Маг-лучник (Magick Archer)
     Job08_00 = E(L(P, "{1} к физ. и маг. защите пешек", "{1} defense and magick defense for pawns", { "v1", "signed" })),
     Job08_01 = E(L(P, "{1} выносливости за добивание", "{1} stamina per finishing blow", { "v1", "signed_pct" })),
-    Job08_02 = E(L(P, "{1} к шансу добычи с мелких врагов", "{1} drop chance from smaller enemies", { "v1", "mult" })),
+    -- the whole part of v1 (1.2) moves from the weight of "nothing" to that of the loot, and the weights of a small
+    -- enemy's loot add up to 100: one percentage point, not the +20 % both other mods show
+    Job08_02 = E(L(P, "{1} процентный пункт к шансу добычи с мелких врагов",
+        "{1} percentage point of loot chance from smaller enemies", { "v1", "whole" })),
     Job08_03 = E(L(P, "{1} к силе и магии пешек", "{1} strength and magick for pawns", { "v1", "signed" })),
     Job08_04 = E(L(P, "-{1} с на подъём павшей пешки", "-{1} s to revive a fallen pawn", { "v1", "dec" })),
     -- Иллюзионист (Trickster)
-    Job09_00 = E(L(G, "числа игры: {1}", "the game's numbers: {1}", { "v1", "dec" })),
+    -- its v1 (1.5) is not used: the code asks only whether the augment is on. The distances are those of the hint's
+    -- own data, the same for every find (read in the running game)
+    Job09_00 = E(L(P, "сигнал о ближайшей находке с 60 м, чаще с 30, 15 и 4 м",
+        "signals the nearest find from 60 m, faster from 30, 15 and 4 m")),
     Job09_01 = E(L(P, "{1} шанс получить +1 изделие при сочетании", "{1} chance of +1 item when combining",
         { "v1", "pct" })),
     Job09_02 = E(L(P, "{1} к шансу нападения в лагере и на повозке", "{1} chance of an ambush at camp or on an oxcart",
@@ -190,8 +200,9 @@ local AUGMENTS = {
             { "additional.cash", "pct" }, { "additional.cash_min", "num" }, { "additional.cash_max", "num" }),
         L(P, "{1} шанс получить мясо с определённых чудовищ и животных",
             "{1} chance of meat from certain monsters and animals", { "additional.meat", "pct" }))),
-    Job10_04 = E(L(P, "{1} к расходу выносливости на прыжки и рывки рядом с гончей",
-        "{1} stamina use of jumps and sprints with a hound nearby", { "v1", "mult" })),
+    -- the jump is the one out of a sprint
+    Job10_04 = E(L(P, "рядом с гончей: {1} выносливости на рывок, а вне боя и на прыжок с рывка",
+        "with a hound nearby: {1} stamina for sprints, and for sprint jumps out of battle", { "v1", "mult" })),
     -- Щедрость: pawns get v2 of the effect, a share of it, not a bonus on it
     Job10_05 = E(L(P, "пешки в {1} м получают {2} эффекта лечащего предмета",
         "pawns within {1} m get {2} of a restorative's effect", { "v1", "dec" }, { "v2", "share" })),
@@ -236,18 +247,17 @@ local function fields(...)
 end
 
 -- Экзорцизм, Драконья погибель (Special 0, no fields) and Погибель демонов (53): ArmorSpecialEfficacyParam's
--- AttackRate against its kinds, named by the game; plain, both other mods read the same percent.
-local BANE = E(L(P, "{1} к атаке против:[ {2}][ и ещё {3}]", "{1} attack against:[ {2}][ and {3} more]",
+-- AttackRate against its kinds, named by the game; the code adds it to the hit's damage, not to the attack.
+local BANE = E(L(P, "{1} урона по врагам:[ {2}][ и ещё {3}]", "{1} damage to:[ {2}][ and {3} more]",
     { "efficacy.rate", "signed_pct" }, { "efficacy.kinds", "list" }, { "efficacy.unnamed", "num" }))
 
 -- rings: by Special type -------------------------------------------------------------------------------------------
--- The rings by their Special type. Plain: types 1-6 (Кольцо признания gave +200 max HP in
--- game); the lines both other mods read as we do (7, 8, 9, 11's health, 12, 13, 14, 22, 25, 27, 46, 48, 49's
--- count, and the former ? lines 15, 17, 23, 26, 30, 36); the reading both share, taken over ours, for 18, 31's objects
--- and explosives, 35, 41, 44, 45, 47, 50, 51; checked in the game on 2026-11-07: 21, 35's drain, 41. ≈: one of them
--- silent or reading it otherwise (10, 11's cast time, 20, 24, 31's creatures, 34, 40, 42, 43, 49's chance and wins,
--- 57). ?: what the number does is not clear (16, 32, 33, 37, 54, 55, 58). The numbers of 40, 49, 53, 57, 58 and of
--- the curves (15, 23) are in the game's other tables (read by game/hidden_stats.lua).
+-- The rings by their Special type, all plain: types 1-6 (Кольцо признания gave +200 max HP in game); the lines both
+-- other mods read as we do (7, 8, 9, 11's health, 12, 13, 15, 17, 22, 23, 25, 27, 30, 36, 46, 48); the reading both
+-- share, taken over ours, for 18, 35, 41, 44, 45, 50, 51; checked in the game on 2026-11-07: 21, 35's drain, 41; read
+-- from the game's code, whatever the other mods say: 10, 11, 14, 16, 20, 24, 26, 29, 31, 32, 33, 34, 37, 38, 40, 42,
+-- 43, 47, 49, 53 to 59. The numbers of 40, 49, 53, 57, 58 and of the curves (15, 23) are in the game's other tables
+-- (read by game/hidden_stats.lua).
 
 local TYPES = {
     [1] = E(L(P, "{1} к макс. здоровью", "{1} max health", { "v1", "signed" })),
@@ -261,15 +271,17 @@ local TYPES = {
     [7] = E(L(P, "{1} опыта за врагов", "{1} experience from enemies", { "v1", "signed_pct" })),
     [8] = E(L(P, "{1} дисциплины за врагов", "{1} discipline from enemies", { "v1", "signed_pct" })),
     [9] = E(L(P, "{1} здоровья за победу над врагом", "{1} health per enemy defeated", { "v1", "signed" })),
-    -- cast time: BBID reads v1 as a cast speed (+15 % speed is -13 % time), so ≈ (ours kept)
-    [10] = E(L(A, "-{1} времени чтения заклинаний", "-{1} spell casting time", { "v1", "pct" })),
-    [11] = E(L(A, "-{1} времени чтения заклинаний", "-{1} spell casting time", { "v1", "pct" }),
+    -- a % of the speed: +15 % speed is 13 % less time
+    [10] = E(L(P, "{1} к скорости чтения заклинаний", "{1} spell casting speed", { "v1", "signed_pct" })),
+    [11] = E(L(P, "{1} к скорости чтения заклинаний", "{1} spell casting speed", { "v1", "signed_pct" }),
         L(P, "-{1} макс. здоровья", "-{1} max health", { "v2", "pct" })),
     [12] = E(L(P, "{1} к сопротивлению сбиванию и оглушению", "{1} knockdown and stagger resistance",
         { "v1", "signed" })),
     [13] = E(L(P, "-{1} выносливости на блок щитом", "-{1} stamina for shield blocks", { "v1", "pct" })),
-    [14] = E(L(P, "{1} силы на {2} с после парирования", "{1} strength for {2} s after a parry",
-        { "v1", "signed_pct" }, { "v2", "dec" })),
+    -- multiplies the whole attack: the stat, the weapon and what is added to them
+    [14] = E(L(P, "{1} ко всей атаке, физической и магической, на {2} с после парирования",
+        "{1} to all your attack, physical and magick, for {2} s after a parry", { "v1", "signed_pct" },
+        { "v2", "dec" })),
     -- Кольцо атлетичности: a % of the base strength as both other mods read it, by the steps of its curve over
     -- the carried weight, the number the party screen shows (read live on 2026-11-07: up to 10 → 20, up to 20 → 10,
     -- then 0, as CED and BBID give them); no personal number, since each step holds only at its own load. Its curve's
@@ -279,9 +291,9 @@ local TYPES = {
             step_nums()),
         fallback(L(P, "до {1} от базовой силы при лёгкой поклаже", "up to {1} of the base strength with a light load",
             { "curve.top", "signed_pct" }))),
-    -- Кольцо благодати: BBID's Lua reading (its JSON and CED read it otherwise), ?
-    [16] = E(L(G, "после удара больше {1} макс. здоровья — лечение {2} с",
-        "after a hit of more than {1} of max health, heals for {2} s", { "v1", "pct" }, { "v2", "dec" })),
+    -- Кольцо благодати: of the max health without its grey part, both the threshold and the heal
+    [16] = E(L(P, "при здоровье не выше {1}: лечит {2} макс. здоровья в секунду",
+        "at {1} health or less: heals {2} of max health per second", { "v1", "pct" }, { "v2", "pct" })),
     -- Кольцо вознаграждения: v1 the health threshold, v2 a % of the base strength, as both other mods read it (BBID
     -- cites the game's getJewelryPhysicalAttackStatusFactor, like 18's), with its personal number; the
     -- condition first
@@ -291,7 +303,10 @@ local TYPES = {
     -- getJewelryPhysicalAttackStatusFactor); the condition first
     [18] = E(based(L(P, "при полном здоровье: {1} от базовой силы", "at full health: {1} of {whose} base strength",
         { "v1", "signed_pct" }), "strength", "v1")),
-    [20] = E(L(A, "{1} к угрозе", "{1} threat", { "v1", "add" })),
+    -- Кольцо немилости: v1 is the period; the threat (8, less with the distance) and the 20 m are the row of the
+    -- game's threat table that the code names here (read in the running game)
+    [20] = E(L(P, "в бою до +8 угрозы раз в {1} с у врагов в 20 м",
+        "in battle up to +8 threat every {1} s with enemies within 20 m", { "v1", "dec" })),
     -- Кольцо проворства: checked in the game on 2026-11-07: with the ring the stamina refilled ≈ 12 % faster in
     -- both phases (after exhaustion 45.7 → 51.0 a second, then 88.6 → 100.0), so v1 adds to a multiplier; CED's
     -- "10 per second" is wrong
@@ -307,28 +322,34 @@ local TYPES = {
             step_nums()),
         fallback(L(P, "до {1} к силе выстрела из лука вблизи цели", "up to {1} bow attack strength close to the target",
             { "curve.top", "signed_pct" }))),
-    -- Кольцо отваги: ours, by the game's description; BBID's label reads both as damage dealt / taken
-    [24] = E(L(A, "-{1} урона от дальних атак спереди", "-{1} damage from ranged attacks from the front",
-        { "v1", "pct" }),
-        L(A, "{1} урона от попаданий в спину", "{1} damage from hits in the back", { "v2", "signed_pct" })),
+    -- Кольцо отваги: any hit, near or far; the front is the half circle before the wearer
+    [24] = E(L(P, "-{1} урона от ударов спереди", "-{1} damage from hits from the front", { "v1", "pct" }),
+        L(P, "{1} урона от ударов сзади", "{1} damage from hits from behind", { "v2", "signed_pct" })),
     [25] = E(L(P, "{1} урона при атаке в спину", "{1} damage when attacking from behind", { "v1", "signed_pct" })),
-    [26] = E(L(P, "{1} к защите пешки на {2} с после того, как ты её поднял",
-        "{1} defense for a pawn for {2} s after you help it up", { "v1", "signed" }, { "v2", "dec" })),
+    -- multiplies the pawn's whole defense, physical and magick, with its armor
+    [26] = E(L(P, "{1} ко всей защите пешки на {2} с после того, как ты её поднял",
+        "{1} to all of a pawn's defense for {2} s after you help it up", { "v1", "signed_pct" }, { "v2", "dec" })),
     [27] = E(L(P, "{1} к лечению от предметов", "{1} healing from items", { "v1", "signed_pct" })),
     [28] = SILENT,
-    [29] = NONE,
+    -- Кольцо насмешки: the 1 is in the code, for blows and projectiles
+    [29] = E(L(P, "любой твой удар наносит ровно 1 урона", "every hit you land deals exactly 1 damage")),
     [30] = E(L(P, "{1} к росту симпатии, пока кольцо надето", "{1} affinity gain while worn", { "v1", "signed_pct" })),
-    -- Кольцо метательности: thrown objects and explosives (both other mods), creatures (BBID only)
+    -- Кольцо метательности: v3 is for a body thrown at others
     [31] = E(L(P, "{1} урона брошенными предметами", "{1} damage with thrown objects", { "v1", "signed_pct" }),
         L(P, "{1} урона брошенной взрывчаткой", "{1} damage with thrown explosives", { "v2", "signed_pct" }),
-        L(A, "{1} урона брошенными существами", "{1} damage with thrown creatures", { "v3", "signed_pct" })),
-    [32] = E(L(G, "при здоровье не выше {1} скрывает на {2} с, перезарядка {3} с",
-        "at {1} health or less hides you for {2} s, cooldown {3} s", { "v1", "pct" }, { "v2", "dec" }, { "v3", "dec" })),
-    [33] = E(L(G, "{1} шанс замедлить нападающего; {2} и {3} — смысл не известен",
-        "{1} chance to slow the attacker; {2} and {3}: meaning unknown", { "v1", "pct" }, { "v2", "dec" },
-        { "v3", "dec" })),
-    [34] = E(L(A, "-{1} макс. выносливости", "-{1} max stamina", { "v1", "pct" }),
-        L(A, "{1} макс. здоровья", "{1} max health", { "v2", "signed_pct" })),
+        L(P, "{1} урона брошенными существами", "{1} damage with thrown creatures", { "v3", "signed_pct" })),
+    -- Кольцо невидимости: hides nobody; the threshold is of the full max health, with its grey part
+    [32] = E(L(P, "при здоровье не выше {1}: удар врага не наносит урона, потом {2} с неуязвимости",
+        "at {1} health or less: an enemy's hit deals no damage, then enemies can't hurt you for {2} s",
+        { "v1", "pct" }, { "v2", "dec" }),
+        L(P, "перезарядка {1} с после этого", "cooldown {1} s after that", { "v3", "dec" })),
+    -- Кольцо воздаяния (Retaliation): v2 in frames, v3 the speed left to the attacker
+    [33] = E(L(P, "{1} шанс при дробящем ударе по тебе: враг на {2} медленнее на {3} с",
+        "{1} chance when a blunt hit lands on you: the attacker is {2} slower for {3} s", { "v1", "pct" },
+        { "v3", "rest" }, { "v2", "frames" })),
+    -- of the maximums without what other rings and augments add
+    [34] = E(L(P, "-{1} базовой макс. выносливости", "-{1} base max stamina", { "v1", "pct" }),
+        L(P, "{1} базового макс. здоровья", "{1} base max health", { "v2", "signed_pct" })),
     -- Кольцо отмены: v1 is the health lost each second in battle; the heal from enemy hits has no number. The
     -- drain is checked in the game on 2026-11-07: from the battle's start the wearer lost 120 health a second
     -- (the hired pawn Alex, 11 s steady); the heal from enemy hits was not settled by it and stays as both other mods
@@ -338,61 +359,79 @@ local TYPES = {
     -- Кольцо лунатика: per second, as both other mods read it
     [36] = E(L(P, "днём -{1} здоровья в секунду, ночью +{2} в секунду",
         "-{1} health per second by day, +{2} per second at night", { "v1", "dec" }, { "v2", "dec" })),
-    [37] = E(L(G, "{1} шанс, что подойдут кролики", "{1} chance that rabbits come", { "v1", "pct" })),
-    [38] = NONE,
+    [37] = E(L(P, "{1} шанс на кроликов при сборе вне боя под открытым небом",
+        "{1} chance of rabbits when you gather outdoors, out of battle", { "v1", "pct" })),
+    -- Кольцо хозяина and Кольцо наёмника (59): one effect of the two together, its numbers in the code: no time for the
+    -- main pawn, half of it for a hired one
+    [38] = E(L(P, "с кольцом наёмника на пешке: своя пешка встаёт сразу, наёмная — вдвое быстрее",
+        "with the Ring of Myrmidon on the pawn: your pawn is up at once, a hired one twice as fast")),
     [39] = SILENT,
-    [40] = E(L(A, "{1} урона в секунду, пока не атакуешь", "{1} damage per second while you do not attack",
-        { "always.per_sec", "num" }),
-        L(A, "урон начинается через {1} с после атаки[, через {2} с после идеального уклонения]",
-            "the damage starts {1} s after an attack[, {2} s after a perfect dodge]",
-            { "always.cool", "dec" }, { "always.cool_dodge", "dec" })),
+    -- Кольцо храбрости: what stops the drain is a hit that lands on an enemy; the shorter stop holds while the
+    -- Thief's Formless Feint is in effect. What it gives for the drain has no number
+    [40] = E(L(P, "в бою -{1} здоровья в секунду, пока не попадаешь по врагам",
+        "-{1} health per second in battle while you land no hits", { "always.per_sec", "num" }),
+        L(P, "попадание останавливает потерю на {1} с[, во время Ложного манёвра — на {2} с]",
+            "a hit stops the drain for {1} s[, {2} s during Formless Feint]",
+            { "always.cool", "dec" }, { "always.cool_dodge", "dec" }),
+        L(P, "в бою навыки оружия и блоки не тратят выносливость",
+            "in battle weapon skills and blocks cost no stamina")),
     -- Кольцо бессилия: v1 % of the stamina the skill cost comes back (both other mods). Checked in the game on
     -- 2026-11-07: each weapon skill cost 104.5 stamina and about a second later 20.9 (20 %) came back, every time
     [41] = E(L(P, "возвращает {1} выносливости, потраченной на навык, если его первый удар попал",
         "{1} of the stamina spent on a weapon skill comes back when its first hit lands", { "v1", "pct" })),
-    -- Кольцо безмятежности: ≈ on its own. The "%" is read as type 21's, which the check in the game showed to be
-    -- a % on the recovery speed, and as BBID's "Stamina Recovery when exhausted +v1%" (another condition);
-    -- CED's 7,5 % has no source in the ring's data. The ring itself is not checked
-    [42] = E(L(A, "{1} к скорости восстановления выносливости без пешек", "{1} stamina recovery speed without pawns",
+    -- Кольцо безмятежности: only from the moment the stamina runs out until a part of it is back
+    [42] = E(L(P, "без пешек: {1} к скорости восстановления выносливости после полного истощения",
+        "without pawns: {1} stamina recovery speed after you run out of it", { "v1", "signed_pct" })),
+    [43] = E(L(P, "без пешек: {1} к скорости чтения заклинаний", "without pawns: {1} spell casting speed",
         { "v1", "signed_pct" })),
-    [43] = E(L(A, "-{1} времени чтения заклинаний без пешек", "-{1} spell casting time without pawns",
-        { "v1", "pct" })),
-    -- 44, 45, 47, 50: a % of the base stat, as both other mods read them, with its personal number;
-    -- 47 one line per defence; 51's knockdown power has no base the mod reads. 44, 45, 47 hold only without pawns:
-    -- none for a pawn. The condition first, so that the base in brackets follows the stat (as for 17 and 18)
+    -- 44, 45, 50: a % of the base stat, as both other mods read them, with its personal number; 51's knockdown power
+    -- has no base the mod reads. 44 and 45 hold only without pawns: none for a pawn. The condition first, so that the
+    -- base in brackets follows the stat (as for 17 and 18)
     [44] = E(no_pawn(based(L(P, "без пешек: {1} от базовой силы", "without pawns: {1} of {whose} base strength",
         { "v1", "signed_pct" }), "strength", "v1"))),
     [45] = E(no_pawn(based(L(P, "без пешек: {1} от базовой магии", "without pawns: {1} of {whose} base magick",
         { "v1", "signed_pct" }), "magic", "v1"))),
     [46] = E(L(P, "-{1} выносливости на рывок без пешек", "-{1} stamina for sprinting without pawns", { "v1", "pct" })),
-    [47] = E(no_pawn(based(L(P, "без пешек: {1} от базовой защиты", "without pawns: {1} of {whose} base defense",
-            { "v1", "signed_pct" }), "phys_defence", "v1")),
-        no_pawn(based(L(P, "без пешек: {1} от базовой маг. защиты", "without pawns: {1} of {whose} base magick defense",
-            { "v1", "signed_pct" }), "magic_defence", "v1"))),
+    -- multiplies the whole defense, armor included: no base to count it from
+    [47] = E(L(P, "без пешек: {1} ко всей защите, физической и магической",
+        "without pawns: {1} to all your defense, physical and magick", { "v1", "signed_pct" })),
     [48] = E(L(P, "{1} золота с врагов", "{1} gold from enemies", { "v1", "signed_pct" }),
         L(P, "-{1} опыта", "-{1} experience", { "v2", "pct" })),
-    -- the chance ≈: BBID reads DropRateUp as a weight in the drop lottery, not a chance; the wins over
-    -- Satanakia ≈: BBID does not show them
-    [49] = E(L(A, "{1} к шансу редких материалов", "{1} rare material chance", { "drop.rate_up", "signed_pct" }),
-        L(P, "{1} к количеству редких материалов", "{1} rare materials per drop", { "drop.count_up", "signed" }),
-        L(A, "побед над Сатанакией для этого уровня: {1}", "wins over Satanakia for this level: {1}",
-            { "drop.defeat", "num" })),
+    -- the rate raises the lottery weight of the rarest loot, the count adds tries to an enemy that has any; the wins
+    -- are those that turn the ring before it into this one, counted while that one is worn
+    [49] = E(L(P, "{1} к весу самой редкой добычи: шанс 5% станет {2}",
+            "{1} weight of the rarest loot: a 5% chance becomes {2}", { "drop.rate_up", "signed_pct" },
+            { "drop.rate_up", "rare" }),
+        L(P, "ещё попыток добычи с врага, оставившего хоть что-то: {1}",
+            "extra loot tries per enemy that leaves any: {1}", { "drop.count_up", "num" }),
+        L(P, "получить: побед над Сатанакией с предыдущим кольцом на пальце — {1}",
+            "to earn it, wins over Satanakia wearing the ring before it: {1}", { "drop.defeat", "num" })),
     [50] = E(based(L(P, "голыми руками: {1} от базовой силы", "bare-handed: {1} of {whose} base strength",
         { "v1", "signed_pct" }), "strength", "v1")),
     [51] = E(L(P, "голыми руками: {1} к силе сбивания", "bare-handed: {1} knockdown power", { "v1", "signed_pct" })),
-    [52] = NONE,
+    [52] = SILENT,
     [53] = BANE,
-    [54] = E(L(G, "с попутным ветром: прыжок +{1}, снаряды +{2} (метры или %)",
-        "with a tailwind: jump +{1}, projectiles +{2} (meters or %)", { "v1", "dec" }, { "v2", "dec" })),
-    [55] = E(L(G, "после смертельного удара останется {1} здоровья", "{1} health left after a fatal blow",
-        { "v1", "num" })),
-    [56] = SILENT,
-    [57] = E(L(A, "базовый шанс {1} забрать реликвию обычной атакой", "base chance {1} to take a relic with a normal "
-        .. "attack", { "pickpocket.base", "pct" }),
-        L(A, "шанс у текущего призвания ×{1}", "chance for the current vocation ×{1}", { "pickpocket.factor", "dec" })),
-    [58] = E(L(G, "выносливость за обычный удар: множитель {1}, предел {2}",
-        "stamina per normal hit: factor {1}, cap {2}", { "rejuv.factor", "dec" }, { "rejuv.cap", "dec" })),
-    [59] = NONE,
+    -- Кольцо воздушного планирования: a share of the speed, whole with a strong wind right behind
+    [54] = E(L(P, "прыжок по ветру: до {1} скорости", "jumping with the wind: up to {1} speed", { "v1", "signed_pct" }),
+        L(P, "бросок по ветру: до {1} скорости и силы", "throwing with the wind: up to {1} speed and power",
+            { "v2", "signed_pct" })),
+    -- Кольцо возвращения (Contingency): the 1 health is in the code; a fall or the weather still kills
+    [55] = E(L(P, "смертельный удар врага: остаётся 1 здоровья, {1} с по тебе не попадают, кольцо ломается",
+        "an enemy's fatal blow: 1 health is left, nothing hits you for {1} s, the ring breaks", { "v1", "dec" })),
+    -- Кольцо лёгкости: the step is in the code
+    [56] = E(L(P, "ступень веса -1, даже при перегрузе", "weight class -1, even when overburdened")),
+    -- the base chance times the vocation's factor; the base alone when no vocation is known
+    [57] = E(L(P, "{1} шанс забрать реликвию каждым обычным ударом, один раз с врага",
+        "{1} chance per normal hit to take a relic, once per enemy",
+        { "pickpocket.base", "pct", "pickpocket.factor" }),
+        fallback(L(P, "базовый шанс {1} забрать реликвию обычным ударом, у призваний он разный",
+            "base chance {1} per normal hit to take a relic, different by vocation", { "pickpocket.base", "pct" }))),
+    -- the power is the attack's own (the number its damage is made from); the cap counts over one run of attacks
+    [58] = E(L(P, "выносливость за обычный удар: сила приёма × {1}, не больше {2} за серию",
+        "stamina per normal hit: the move's power × {1}, at most {2} per combo", { "rejuv.factor", "dec" },
+        { "rejuv.cap", "dec" })),
+    [59] = E(L(P, "с кольцом хозяина на тебе: своя пешка встаёт сразу, наёмная — вдвое быстрее",
+        "with the Ring of Master on you: your pawn is up at once, a hired one twice as fast")),
 }
 
 -- rings: by id -----------------------------------------------------------------------------------------------------

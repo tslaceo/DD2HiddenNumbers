@@ -119,9 +119,8 @@ numbers and the health numbers stay; the health numbers have switches of their o
 ### Hidden stats of augments and rings
 
 On the vocation guild's augments screen, the item screen and the equipment screen, a small panel by the game's
-description says what the augment or ring under the cursor gives, in the game's own numbers ("+200 max health"), each
-line marked by how sure its reading is. See "Hidden stats" below. `hidden_stats` switches it off; `hidden_stats_size`
-sets its size.
+description says what the augment or ring under the cursor gives, in the game's own numbers ("+200 max health"). See "Hidden
+stats" below. `hidden_stats` switches it off; `hidden_stats_size` sets its size.
 
 ### Everywhere
 
@@ -249,14 +248,14 @@ size it can cover the last lines of a long description). The numbers come from t
 so a patch that changes them changes the panel too; only the sentence around each number is the mod's. The panel
 shows on those three screens only, also while they pause the game.
 
-Each line says how sure that reading is. The readings were cross-checked against two other mods that show these
-numbers: [Clear Effect Descriptions 2.0](https://www.nexusmods.com/dragonsdogma2/mods/314) by Filipe Ramos and
-[Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) by xyzkljl1. A line without a mark
-is settled by a developers' note, a field name or a check in the game, or both of those mods read the number the same
-way I do. ≈ marks a line they do not confirm: what the number does is clear, but one of them says nothing about it or
-reads its unit or formula differently. ? marks a guess: the game has the number, but what it does is not clear. A
-panel with a ≈ or ? line ends with a grey line that repeats this. "no number found in the game" means the effect
-should have a number and none was found.
+What each number does comes from the developers' notes and field names in the game's data, from checks in the game and
+from the game's own code, read to see what it does with the number. The readings were cross-checked against two other
+mods that show these numbers: [Clear Effect Descriptions 2.0](https://www.nexusmods.com/dragonsdogma2/mods/314) by
+Filipe Ramos and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) by xyzkljl1. Where
+the code says something else than they do, the panel says what the code does. A line that none of this settles would
+start with ≈ (what the number does is clear, but not confirmed) or ? (a guess), and its panel would end with a grey
+line that repeats this; at the moment there are none. "no number found in the game" means the effect has numbers and
+the mod could not read them.
 
 For an augment or ring that adds a share of a base stat, the line also says what that comes to for the character the
 screen shows, you or a pawn (not for a pawn on a ring that works only without pawns). On the item screen that is
@@ -270,20 +269,20 @@ character the screen shows.
 
 ## Help check the hidden stats
 
-A line marked ≈ or ? is not settled yet. With ≈ the number is the game's and what it does is clear, but Clear Effect
-Descriptions or Better Better Item Description says nothing about it or reads it otherwise, and nobody has checked it
-in the game yet. With ? I only guess what the number does.
+Every line of the panel is settled now, the last ones by reading the game's code. Reading is not the same as
+trying: only a few were also checked in the game. If you see a ring or an augment do something else than its line says,
+tell me.
 
 [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment with the
-panel's lines and their marks. The open lines come first, each with what would settle it.
+panel's lines, and the details the short lines leave out.
 
 Checked in the game so far: the Ring of Quickening (its panel says +10%, and timed with and without it, stamina
 refilled about 12 % faster: a percentage on the refill speed, not 10 a second), the Ring of Reversal's drain (120
 health a second in battle) and the Ring of Enervation's return (20 % of a weapon skill's stamina cost, about a second
-after the skill). Fortuity's chances of extra gold and meat and the steps of the rings of Brawn and Proximity were read
-in the running game. All these lines are plain.
+after the skill). Fortuity's chances of extra gold and meat, the steps of the rings of Brawn and Proximity, the
+Ring of Disfavor's threat and Detection's distances were read in the running game.
 
-Lines that change your own numbers take a minute to settle:
+A line that changes your own numbers takes a minute to check:
 
 1. Turn on Debug in the settings window (F8, under Other).
 2. Change one augment at a vocation guild, or one ring on the equipment screen.
@@ -303,13 +302,12 @@ so it writes nothing.
 Other lines change nothing the status screen shows and need a fight or a stopwatch. If you try one of these, tell me
 what you saw:
 
-- The Ring of Gallantry: the damage you take from ranged attacks from the front and from hits in the back. Take the
-  same enemy's attack both ways, each in a fight of its own; the journal's Defense tab says how much you took from it.
-- The Ring of Audacity: how much health it takes each second while you do not attack, and how soon after an attack.
-- The Ring of Imperception: at how much health it hides you, for how many seconds, and how long until it works again.
-- The Ring of Benevolence: how big a hit starts the healing and how long the healing lasts.
+- The Ring of Gallantry: the damage you take from hits from the front and from behind. Take the same enemy's attack
+  both ways, each in a fight of its own; the journal's Defense tab says how much you took from it.
+- The Ring of Derision: whether every hit of yours really deals 1.
+- The Ring of Benevolence: whether your health climbs by itself below a quarter, and how fast.
+- The Ring of Imperception: whether the hit that finds you below 30 % deals nothing.
 - The Ring of Reversal: how much an enemy's hit heals you.
-- Exaltation: how much faster your stamina refills, timed from empty to full with and without it.
 
 The signs at the boss and the enemy plate mark Blind with ? too, and the journal leaves it out. The game keeps a Blind
 flag for each enemy, but nothing I tried builds it up: a censer, Warfarer skills, items, pawns, enemies. If you play a

@@ -13,18 +13,22 @@
 --   Panel = { lines = { { text, mark = "plain" | "approx" | "guess" | "none" } }, legend = boolean }
 --     text carries its mark's prefix: none for plain, "≈ " for approx, "? " for guess; legend: whether a line
 --     is approx or guess (the drawing adds the hs_legend line)
---     nil for a silent entry, no entry, or when no line is left. A none entry gives its one hs_none line, and so does
---     an or_none entry when none of its lines can be written (Везение unread).
+--     nil for a silent entry, no entry, or when no line is left. An or_none entry gives the one hs_none line when
+--     none of its lines can be written (Везение unread).
 --   Texts are the current I18n.lang()'s, else English.
 --
 -- A line (HiddenStatsData's Line) is written from its text's places: "{n}" is its nums[n]'s value, read from raw by
--- the dotted path src (a part that is a whole number is an index: "curve.steps.2.to") and converted by its `as`:
+-- the dotted path src (a part that is a whole number is an index: "curve.steps.2.to"), multiplied by the value at
+-- the path `by` when it has one, and converted by its `as`:
 --   num: whole, grouped ("1 234")       signed: "+0,3" / "-5", up to 2 decimals    dec: I18n.dec ("1,5")
 --   pct: a percent number, 30 -> "30%"  signed_pct: 30 -> "+30%"                    list: names joined by ", "
 --   mult: a multiplier, 0.85 -> "-15%", 1.1 -> "+10%"                               add: 0.1 -> "+10%"
---   share: a share of a whole, unsigned, 0.3 -> "30%"
+--   share: a share of a whole, unsigned, 0.3 -> "30%"                               whole: 1.2 -> "+1", its whole part
+--   rest: what a percent leaves of 100, 65 -> "35%"     frames: the game's frames, 60 a second, as seconds, 240 -> "4"
+--   rare: what a 5 % chance in a weighted lottery becomes when its weight is raised by the value in %, 100 -> "9,5%"
 -- A value is missing when it is not a finite number (for list: not a table); it is 0 when it is 0 (an empty list).
---   - A line whose values are all missing or 0 is dropped: the game gave no number for it.
+--   - A line whose values are all missing or 0 is dropped: the game gave no number for it. A line without places
+--     says all in its text and is always written, also when raw could not be read.
 --   - A "[...]" part of the text is kept only when every value it shows is there and not 0 («и ещё 0» is never
 --     written); a place outside such a part whose value is missing drops the line (no "nil", never half a line).
 --   - A fallback line is written only when no line before it in its entry was (a curve's top, when its steps
@@ -84,6 +88,13 @@ local CONV = {
     mult = function(x) return signed(I18n.dec((x - 1) * 100)) .. "%" end,
     add = function(x) return signed(I18n.dec(x * 100)) .. "%" end,
     share = function(x) return I18n.dec(x * 100) .. "%" end,
+    whole = function(x) return signed(I18n.num(x < 0 and math.ceil(x) or math.floor(x))) end,
+    rest = function(x) return I18n.dec(100 - x) .. "%" end,
+    frames = function(x) return I18n.dec(x / 60) end,
+    rare = function(x)
+        local weight = 5 * (1 + x / 100)
+        return I18n.dec(math.floor(1000 * weight / (95 + weight) + 0.5) / 10) .. "%"
+    end,
 }
 
 -- The num's shown text, or nil when its value is missing; and whether the value is 0.
@@ -98,8 +109,10 @@ local function value_of(num, raw)
         return table.concat(names, ", "), #names == 0
     end
     v = finite(v)
-    local conv = CONV[num.as]
-    if v == nil or conv == nil then return nil, false end
+    local conv, by = CONV[num.as], 1
+    if num.by ~= nil then by = finite(get(raw, num.by)) end
+    if v == nil or by == nil or conv == nil then return nil, false end
+    v = v * by
     return conv(v), v == 0
 end
 
@@ -177,7 +190,7 @@ local function write(line, raw, base)
         shown[i], zero[i] = value_of(num, raw)
         if shown[i] ~= nil and not zero[i] then any = true end
     end
-    if not any then return nil end
+    if not any and #line.nums > 0 then return nil end
     text = text:gsub("%[(.-)%]", function(part)
         for n in part:gmatch("{(%d+)}") do
             local i = tonumber(n)
@@ -196,12 +209,11 @@ local function write(line, raw, base)
     return text
 end
 
--- The one hs_none line: a number should exist, none was found (or read).
+-- The one hs_none line: a number should exist, none was read.
 local function none_panel() return { lines = { { text = I18n.t("hs_none"), mark = "none" } }, legend = false } end
 
 function HiddenStatsModel.panel(entry, raw, base, total)
     if type(entry) ~= "table" or entry.silent then return nil end
-    if entry.none then return none_panel() end
     local lines, legend, written = {}, false, false
     local function add(text, mark)
         lines[#lines + 1] = { text = PREFIX[mark] .. text, mark = mark }

@@ -68,6 +68,14 @@
   kill the game did not mark as a won battle did not. Hunting deer or oxen is not a victory. Fights saved before get
   the right title too.
 - A fight that started with a hit and was cut short by a load or a return to the title ends at its last hit.
+- Hidden stats: the panel now says what the game's code does with each number, and no line is a guess any more. Several
+  were wrong. The Ring of Reassurance gives a pawn +50 % of all its defense, not +50 points; the Ring of Requital and the
+  Ring of Preservation also count weapon and armor, not only the base stat. The Ring of Contingency leaves you 1 health
+  and 5 seconds when nothing hits you, not 5 health. The Ring of Imperception does not hide you, it makes you
+  invulnerable. The Ring of Benevolence heals 3 % a second whenever you are below a quarter of your health. The Ring of
+  Gallantry works against every hit from the front, not only ranged ones. Prolificity is +1 percentage point of loot
+  chance, not +20 %. The rings of Levity, Derision, Master and Myrmidon and the augment Detection have a line now.
+  RINGS.md lists them all.
 - Debug: errors that keep happening are written to `debug.log` even if they began before Debug was switched on, and
   nothing is lost when Debug is the first setting you ever change.
 
