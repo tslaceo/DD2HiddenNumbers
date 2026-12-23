@@ -28,6 +28,8 @@
 --   R.enter(hook, args) / R.leave(ret)        one hooked call in two halves, so that other calls can run inside
 --                                             it (R.fire = enter + leave); R.leave ends the innermost entered call
 --   R.obj_slot(o), R.null_slot(), R.int_slot(i), R.f32_slot(x)   raw argument slots
+--   R.is_wrapper(v)                           whether v stands for something REFramework gives by a wrapper of its
+--                                             own: a managed object, a type, a method, a field (stubs/keepers.lua)
 --   R.state.drawing_ui, R.state.keys_down[vk]   what reframework:is_drawing_ui() / is_key_down(vk) answer
 --   R.state.project(p) -> { x, y } | nil       what draw.world_to_screen(p) answers (none: nil, off screen)
 --
@@ -114,6 +116,8 @@ function FD:get_data(obj)
     return obj.fields[self.name]
 end
 
+local RUNTIME_TYPE = {}   -- what sdk.typeof gives: { runtime_type = the type's name }
+
 local MO = {}
 MO.__index = MO
 function MO:call(name, ...)
@@ -138,6 +142,12 @@ end
 function MO:get_type_definition() return self.td end
 function MO:get_elements() return as_game(self.items or {}) end
 
+function R.is_wrapper(v)
+    if raw_type(v) ~= "table" then return false end
+    local mt = getmetatable(v)
+    return mt == MO or mt == TD or mt == MD or mt == FD or mt == RUNTIME_TYPE
+end
+
 local function ty(name)
     local td = W.types[name]
     if not td then
@@ -158,11 +168,15 @@ function R.undeclare(name) W.types[name] = nil end
 
 function R.method(type_name, sig, fn, opts)
     local td = ty(type_name)
+    -- declared again it is the same method doing something else: whoever has it already gets that too
+    for _, known in ipairs(td.methods) do
+        if known.sig == sig then
+            known.fn, known.static = fn, opts and opts.static or false
+            return known
+        end
+    end
     local m = setmetatable({ owner = type_name, sig = sig, name = sig:match("^[^(]+"), fn = fn,
                              static = opts and opts.static or false }, MD)
-    for i, old in ipairs(td.methods) do
-        if old.sig == sig then table.remove(td.methods, i) break end
-    end
     td.methods[#td.methods + 1] = m
     return m
 end
@@ -315,7 +329,9 @@ local function install()
             local m = find_method(td, name)
             return m and m:call(nil, ...) or nil
         end,
-        typeof = function(name) return W.types[name] and { runtime_type = name } or nil end,
+        typeof = function(name)
+            return W.types[name] and setmetatable({ runtime_type = name }, RUNTIME_TYPE) or nil
+        end,
         hook = function(m, pre, post) W.hooks[#W.hooks + 1] = { m = m, pre = pre, post = post } end,
         to_managed_object = function(p)
             if type(p) == "table" and p.null then return nil end
@@ -397,6 +413,9 @@ function R.new(opts)
           next_addr = 0x10000, state = { drawing_ui = false, keys_down = {} }, containers = opts and opts.containers }
     R.calls, R.hooks, R.files, R.json_files, R.logs, R.bad = W.calls, W.hooks, W.files, W.json_files, W.logs, W.bad
     R.state = W.state
+    -- another game has other types: a Safe that a test keeps over R.new asks for them anew
+    local safe = package.loaded["DD2DamageMeter/game/safe"]
+    if raw_type(safe) == "table" and safe.reset then safe.reset() end
     install()
     if opts and opts.io then
         io = {
