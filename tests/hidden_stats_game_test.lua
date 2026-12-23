@@ -403,7 +403,11 @@ test("Ограбление: the base chance and the factor of the given vocation
     eq(p.base, 1.5, "BaseProbability")
     eq(p.factor, 0.4, "Thief's factor")
     eq(HiddenStatsGame.ring(10231, 9).pickpocket.factor, 2.0, "Trickster's factor")
-    eq(HiddenStatsGame.ring(10231, 10).pickpocket.factor, 1.0, "the Warfarer has no row: the Job 0 row's")
+    eq(HiddenStatsGame.ring(10231, 0).pickpocket.factor, 1.0, "bare hands: the Job 0 row's")
+    -- the game looks for the row of the weapon in hand and takes no other
+    local warfarer = HiddenStatsGame.ring(10231, 10).pickpocket
+    eq(warfarer.base, 1.5, "no row for 10: the base")
+    eq(warfarer.factor, nil, "and no factor, never the bare hands' row")
     local none = HiddenStatsGame.ring(10231).pickpocket
     eq(none.base, 1.5, "the base without a vocation")
     eq(none.factor, nil, "no vocation, no factor")
@@ -418,9 +422,10 @@ test("Омоложение: the factor and the cap of the vocation's own row (10
     local thief = HiddenStatsGame.ring(10232, 4).rejuv
     eq(thief.factor, 15, "Thief's MultipleFactor")
     eq(thief.cap, 100, "Thief's MaxValue")
-    local warfarer = HiddenStatsGame.ring(10232, 10).rejuv
-    eq(warfarer.factor, 10, "the Warfarer has no row: the Job 0 row's factor")
-    eq(warfarer.cap, 50, "and its cap")
+    local bare = HiddenStatsGame.ring(10232, 0).rejuv
+    eq(bare.factor, 10, "bare hands: the Job 0 row's factor")
+    eq(bare.cap, 50, "and its cap")
+    eq(HiddenStatsGame.ring(10232, 10).rejuv, nil, "no row for 10: no numbers, never the bare hands' row")
     eq(HiddenStatsGame.ring(10232).rejuv, nil, "no vocation, no row: no numbers")
 end)
 

@@ -13,7 +13,8 @@
 --   HiddenStatsGame.ring(id, job) -> RingRaw | nil
 --     the item `id` of app.ItemManager:get_ItemDataDict() (all the game's items, owned or not); nil when it is not a
 --     ring (get_EquipParam()._EquipCategory other than 6, Jewelry), not in the table, or cannot be read. `job` is the
---     current app.Character.JobEnum 1..10, or nil. From get_ArmorParam():
+--     app.Character.JobEnum the game takes the ring's numbers by (HiddenScreens.ring_job), or nil. From
+--     get_ArmorParam():
 --       special = _Special (app.EquipSpecial), v1 / v2 / v3 = _SpecialValue / 2 / 3;
 --       fields = { [Name] = number }: app.ItemArmorParam's non-zero numeric fields (the type's own, read from the
 --         type), without the leading "_" and without the _Special* ones (PhysicalDefence, PoisonResist, ...);
@@ -23,15 +24,17 @@
 --         list's order, each name once; a kind with no name (nil, "", "<REF ...>") counts in `unnamed`;
 --       from <JewelryAdditionalData>k__BackingField:
 --       always = { per_sec, cool, cool_dodge } (Special 40): AlwaysDamageButStaminaSavingParam DamagePerSec,
---         SecDamageCoolTime, SecDamageCoolTimeOnAbsoluteAvoidance (the cool time after a perfect dodge);
+--         SecDamageCoolTime, SecDamageCoolTimeOnAbsoluteAvoidance (the cool time while the Thief's Formless Feint,
+--         Job04AbsoluteAvoidance, is in effect);
 --       drop = { rate_up, count_up, defeat } (Special 49): the DropUpParam.Settings row whose ItemID is the ring:
 --         DropRateUp, DropCountUp, DefeatCount;
 --       pickpocket = { base, factor } (Special 57): PickPocketParam BaseProbability, and the MultipleFactor of
---         `job`'s JobDataList row (nil without a job);
+--         `job`'s JobDataList row (nil without a job or its row);
 --       rejuv = { factor, cap } (Special 58): RecoverStaminaOnNormalAttackParam, the MultipleFactor and
---         the MaxValue of `job`'s JobDataList row; nil without a job;
---       `job`'s row: the row whose Job is `job`, else the row whose Job is 0 (JobEnum None): the lists
---         have rows 1..9 and 0, so the Warfarer (10) takes the 0 row;
+--         the MaxValue of `job`'s JobDataList row; nil without a job or its row;
+--       `job`'s row: the row whose Job is `job` and no other, as the game looks it up (PickPocketParameter's
+--         getSuccessProbability, RecoverStaminaOnNormalAttackParameter's getJobData): the lists have rows 1..9, and 0
+--         for bare hands; none for 10, since the game asks by the weapon in hand;
 --       curve = { top, steps } (a Special with a curve, 15 and 23): the _JewelryParameters entry of that _Type's
 --         via.AnimationCurve, read by evaluate(Single) every 0.5 over its get_MinTime..get_MaxTime (0..100 when those
 --         cannot be read or the range is empty; a coarser step past 400 points) and one step past it:
@@ -74,7 +77,6 @@ local EDGE_TRIES = 64            -- at most this many halvings per edge (no loop
 local TRANSITION = 0.25          -- the longest ramp from one step's value to the next's that is a step
 -- app.EquipSpecial types whose numbers are in JewelryAdditionalData
 local ALWAYS, DROP, PICKPOCKET, REJUV = 40, 49, 57, 58
-local NO_JOB = 0                 -- app.Character.JobEnum None: the job lists' row for a vocation without its own
 
 local augments = {}       -- name -> AugmentRaw, or false (no row)
 local rings = {}          -- "id|job" -> RingRaw, or false (not a ring)
@@ -237,17 +239,13 @@ local function drop(jewelry, id)
     return nil
 end
 
--- The JobDataList row of `job`: the row whose Job is `job`, else the one whose Job is 0 (None); nil
--- without a job or such a row.
+-- The JobDataList row whose Job is `job`; nil without a job or such a row.
 local function job_row(param, job)
     if job == nil then return nil end
-    local none
     for _, row in ipairs(elements(param, "JobDataList")) do
-        local row_job = Safe.enum(Safe.field(row, "Job"))
-        if row_job == job then return row end
-        if row_job == NO_JOB then none = row end
+        if Safe.enum(Safe.field(row, "Job")) == job then return row end
     end
-    return none
+    return nil
 end
 
 local function pickpocket(jewelry, job)

@@ -283,10 +283,13 @@ end
 
 -- The app.Human of a character whose JobContext's CurrentJob is `job`; with `slots`, its AbilityContext's
 -- (ability_context), none without.
-local function human(job, slots)
+-- With `weapon`, its app.Character's WeaponJob (the vocation of the weapon in hand).
+local function human(job, slots, weapon)
     local ctx = R.object("app.JobContext", { CurrentJob = job })
-    return R.object("app.Human", { [AC_FIELD] = slots and ability_context(slots) or nil },
-        { get_JobContext = function() return ctx end })
+    return R.object("app.Human", {
+        [AC_FIELD] = slots and ability_context(slots) or nil,
+        ["<Chara>k__BackingField"] = weapon ~= nil and R.object("app.Character", { WeaponJob = weapon }) or nil,
+    }, { get_JobContext = function() return ctx end })
 end
 
 -- An item in an equipment slot (app.ItemDefine.StorageData).
@@ -1539,6 +1542,32 @@ test("job(chara_id) is that character's vocation by its calculator's Human; else
     eq(HS.job(CASCA_ID), 5, "the player's unreadable: Casca's still")
     G.calcs[2][2] = calculator({ def = 375.0, mdef = 440.0, atk = 410.0, matk = 440.0 })
     eq(HS.job(CASCA_ID), nil, "neither readable: nil")
+end)
+
+test("ring_job: a vocation's own number, and for a Warfarer the vocation of the weapon in hand", function()
+    local HS = fresh()
+    G.calcs[2][2] = calculator({ def = 375.0, mdef = 440.0, atk = 410.0, matk = 440.0, job = 5 })
+    local casca = G.calcs[2][2].fields
+    eq(HS.ring_job(CASCA_ID), 5, "a Warrior")
+    eq(HS.ring_job(), 4, "no id: the player's")
+    casca.Human = human(5, nil, 1)
+    eq(HS.ring_job(CASCA_ID), 5, "a Warrior by the vocation")
+    casca.Human = human(10, nil, 3)
+    eq(HS.job(CASCA_ID), 10, "a Warfarer")
+    eq(HS.ring_job(CASCA_ID), 3, "with a staff: the Mage's")
+    casca.Human = human(10, nil, 0)
+    eq(HS.ring_job(CASCA_ID), 0, "with no weapon: 0")
+    casca.Human = human(10, nil, R.object("app.Character.JobEnum", { value__ = 6 }))
+    eq(HS.ring_job(CASCA_ID), 6, "boxed")
+    -- not read: unknown, never the bare hands' 0 nor another character's
+    casca.Human = human(10)
+    eq(HS.ring_job(CASCA_ID), nil, "no app.Character")
+    casca.Human = human(10, nil, 3)
+    casca.Human.fields["<Chara>k__BackingField"].poison = true
+    eq(HS.ring_job(CASCA_ID), nil, "WeaponJob raises")
+    -- the player, by get_ManualPlayer
+    G.job = 10
+    eq(HS.ring_job(), nil, "the player a Warfarer, his WeaponJob unread")
 end)
 
 -- the totals and what is on, for the total line ---------------------------------------------------------------------

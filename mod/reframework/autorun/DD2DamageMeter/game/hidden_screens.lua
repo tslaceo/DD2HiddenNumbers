@@ -110,6 +110,11 @@
 --     with chara_id, that character's: the Human field of the calculator base() reads for it, get_JobContext()
 --     .CurrentJob; without chara_id, or when that cannot be read (no calculator, no Human, None), the player's:
 --     get_ManualPlayer():get_Human():get_JobContext().CurrentJob; nil when that is unreadable or None (0) too.
+--   HiddenScreens.ring_job(chara_id) -> integer | nil   the vocation the game takes a ring's per-vocation numbers by
+--     (HiddenStatsGame.ring's `job`), for the character job() answers for: its vocation, and for a Warfarer (10) that
+--     of the weapon in hand, 0 with none: the WeaponJob of the Human's <Chara>k__BackingField (app.Character). The
+--     game reads WeaponJob for everyone; the others hold the weapons of their own vocation only. nil when job() gives
+--     nil, and for a Warfarer whose WeaponJob cannot be read.
 --   HiddenScreens.reset()   forgets the screens found and the texts read (a new game session)
 --   HiddenScreens.forget()  forgets the screens found and their elements, not the texts read; the next call looks at
 --     once (the world may be going, a scene change, no player character)
@@ -159,6 +164,7 @@ local GET_COMPONENT = "getComponent(System.Type)"
 local ABILITY_ID = "app.HumanAbilityID"
 local GET_DETAIL = "getAbilityDetail(app.HumanAbilityID)"
 local GET_ABILITY = "getAbility(app.Character.JobEnum, app.AbilityContext.AbilitySlot)"
+local WARFARER = 10              -- app.Character.JobEnum Job10
 local ABILITY_CONTEXT = "<AbilityContext>k__BackingField"
 
 local SCREENS = { ui040101_00 = "augments", ui060301_00 = "items", ui060401_00 = "equipment" }
@@ -710,16 +716,27 @@ end
 local function chara_job(chara_id)
     local id = chara(chara_id)
     if id == nil then return nil end
-    return job_of(Safe.field(calculator(id), "Human"))
+    local human = Safe.field(calculator(id), "Human")
+    return job_of(human), human
 end
 
-function HiddenScreens.job(chara_id)
+-- The vocation job() gives and the Human it was read from.
+local function job_and_human(chara_id)
     if chara_id ~= nil then
-        local ok, job = pcall(chara_job, chara_id)
+        local ok, job, human = pcall(chara_job, chara_id)
         if not ok then Hook.fail("hidden_screens", job) end
-        if ok and job ~= nil then return job end
+        if ok and job ~= nil then return job, human end
     end
-    return job_of(Safe.call(manual_player(), "get_Human"))
+    local human = Safe.call(manual_player(), "get_Human")
+    return job_of(human), human
+end
+
+function HiddenScreens.job(chara_id) return (job_and_human(chara_id)) end
+
+function HiddenScreens.ring_job(chara_id)
+    local job, human = job_and_human(chara_id)
+    if job ~= WARFARER then return job end
+    return Safe.enum(Safe.field(Safe.field(human, "<Chara>k__BackingField"), "WeaponJob"))
 end
 
 -- the totals and what is on ---------------------------------------------------------------------------------------

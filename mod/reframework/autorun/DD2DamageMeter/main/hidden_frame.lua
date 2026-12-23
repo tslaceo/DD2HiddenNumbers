@@ -122,12 +122,12 @@ end
 
 -- The hidden-stats panel this frame, paused or not: what is hovered on the guild's augments screen, the item screen or
 -- the equipment screen (HiddenScreens.current), its meaning (HiddenStatsData), the game's numbers for it
--- (HiddenStatsGame; a ring's by the vocation of the character the screen shows, by none on the item screen while
--- whose it is is unknown) and, for an entry with a personal number, that character's base
--- (HiddenScreens.base(chara_id), only whose when it cannot be read; none while whose it is is unknown); for an entry
--- with a total line, that character's totals and whether the thing is on them (hidden_total; not read for the
--- others). The Panel is built again only when one of them (the base and the totals by their numbers) or the language
--- changed, and drawn every frame by the game's description (Hover.anchor).
+-- (HiddenStatsGame; a ring's by the vocation of the character the screen shows, a Warfarer's by the weapon in hand
+-- (HiddenScreens.ring_job), by none on the item screen while whose it is is unknown) and, for an entry with a personal
+-- number, that character's base (HiddenScreens.base(chara_id), only whose when it cannot be read; none while whose it
+-- is is unknown); for an entry with a total line, that character's totals and whether the thing is on them
+-- (hidden_total; not read for the others). The Panel is built again only when one of them (the base and the totals by
+-- their numbers) or the language changed, and drawn every frame by the game's description (Hover.anchor).
 -- Gives whether something was hovered and whether the panel was built.
 local function hidden_stats_frame(t)
     local hover = HiddenScreens.current(t)
@@ -148,9 +148,11 @@ local function hidden_stats_frame(t)
             -- rather than the player's shown, and a ring whose only line hangs on the vocation (Special 58, ring
             -- 10232) then shows no panel at all. Elsewhere an unknown character still falls back to his, as before;
             -- and a character known whose vocation cannot be read (its calculator has no Human) falls back to his
-            -- through HiddenScreens.job on every screen, the item screen now too (older behaviour, left as it is)
+            -- through HiddenScreens.ring_job on every screen, the item screen now too (older behaviour, left as it is)
             local job = nil
-            if hover.chara_id ~= nil or hover.screen ~= "items" then job = HiddenScreens.job(hover.chara_id) end
+            if hover.chara_id ~= nil or hover.screen ~= "items" then
+                job = HiddenScreens.ring_job(hover.chara_id)
+            end
             raw = HiddenStatsGame.ring(id, job)
         end
     end

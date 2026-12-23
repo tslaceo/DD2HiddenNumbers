@@ -251,9 +251,15 @@ item screen and the equipment screen, the mod puts a small panel by the game's d
 augment or ring under the cursor gives, in numbers: "+200 max health", "+45 and +30% of your base defense (380) —
 +159 now". On the item and equipment screens it sits under the description. On the guild's screen it sits at the
 bottom of the description's area, right above the header of the augments in use, and grows upwards (at a large panel
-size it can cover the last lines of a long description). The numbers come from the game's own tables while you play,
-so a patch that changes them changes the panel too; only the sentence around each number is the mod's. The panel
-shows on those three screens only, also while they pause the game.
+size it can cover the last lines of a long description). The panel shows on those three screens only, also while they
+pause the game.
+
+Almost all the numbers come from the game's own tables while you play, so a patch that changes them changes the panel
+too. A few are written into the lines as they are in game version 4.2.0.0, because the game keeps them in its code or in
+a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the
+Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of
+the Ring of Levity, the 9 debilitations of the Ring of Alleviation, and how much faster a pawn is up with the Rings of
+Master and Myrmidon. A patch that changes one of these makes its line wrong until the mod is updated.
 
 What each number does comes from the developers' notes and field names in the game's data, from checks in the game and
 from the game's own code, read to see what it does with the number. The readings were cross-checked against two other
@@ -272,7 +278,7 @@ that adds to defense or magick defense is followed by what it does to that chara
 with or without it ("defense 1486 → 1645 (+11%)"), and by what that does to the damage the character takes ("-10%
 physical damage taken"). That is the game's own damage formula with this character's defense in it, and it is the same
 against every enemy. A ring whose numbers depend on the vocation is read for the vocation of the character the screen
-shows.
+shows; for a Warfarer the game goes by the weapon in hand, and so does the panel.
 
 ## Help check the hidden stats
 

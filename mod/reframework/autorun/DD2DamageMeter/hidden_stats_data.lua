@@ -15,7 +15,7 @@
 --                                      unread)
 --   Line = { mark, ru, en, nums = { { src, as, by }, ... }, base = BaseKey | nil, base_pct = src | nil,
 --            base_add = src | nil, total = "phys" | "magic" | nil, total_add = src | nil, no_pawn = true | nil,
---            fallback = true | nil }
+--            fallback = true | nil, follows = true | nil }
 --     mark: "plain" when the game's code, a developers' note, a field name or an in-game check settles the line, or
 --       when both Clear Effect Descriptions 2.04 (Filipe Ramos) and Better Better Item Description (xyzkljl1) read
 --       its number as we do: the same meaning, unit and scale (each number compared with both on 2026-11-07);
@@ -29,7 +29,7 @@
 --       cash_max; a ring's v1 / v2 / v3, fields.<Name>, efficacy.rate / kinds / unnamed, drop.rate_up / count_up /
 --       defeat, always.per_sec / cool / cool_dodge, pickpocket.base / factor, rejuv.factor / cap, curve.top,
 --       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4)
---     as: num | signed | dec | pct | signed_pct | mult | add | share | whole | rest | frames | rare | list
+--     as: num | signed | dec | pct | signed_pct | mult | add | share | points | wins | rest | frames | rare | list
 --       (hidden_stats_model.lua says how each is shown)
 --     by: the path of a second number the first is multiplied by before it is shown, or nil
 --     base: "phys_defence" | "magic_defence" | "strength" | "magic", for a line that is a % of a base
@@ -38,6 +38,7 @@
 --     no_pawn: a line with a base whose bonus holds only without pawns; on a pawn's screen it has no personal
 --       number (that pawn is in the party)
 --     fallback: written only when no line before it was (a curve's top when its steps cannot be read)
+--     follows: written only when a line before it was (a text without numbers that belongs to that line)
 --     total: the line is followed by the line of that total ("защита 1486 → 1645 (+11%)") and of the damage
 --       taken; what the line adds to the total is its personal number (a line with a base) or total_add's
 --       value (a ring's armour field). Стойкость, Изгнание and the defence rings 3509, 3511, 8600 only.
@@ -69,6 +70,12 @@ end
 -- A line that stands in for the lines before it when none of them can be written.
 local function fallback(line)
     line.fallback = true
+    return line
+end
+
+-- A line that belongs to the lines before it: not written when none of them can be.
+local function follows(line)
+    line.follows = true
     return line
 end
 
@@ -169,8 +176,8 @@ local AUGMENTS = {
     Job08_01 = E(L(P, "{1} выносливости за добивание", "{1} stamina per finishing blow", { "v1", "signed_pct" })),
     -- the whole part of v1 (1.2) moves from the weight of "nothing" to that of the loot, and the weights of a small
     -- enemy's loot add up to 100: one percentage point, not the +20 % both other mods show
-    Job08_02 = E(L(P, "{1} процентный пункт к шансу добычи с мелких врагов",
-        "{1} percentage point of loot chance from smaller enemies", { "v1", "whole" })),
+    Job08_02 = E(L(P, "{1} к шансу добычи с мелких врагов", "{1} of loot chance from smaller enemies",
+        { "v1", "points" })),
     Job08_03 = E(L(P, "{1} к силе и магии пешек", "{1} strength and magick for pawns", { "v1", "signed" })),
     Job08_04 = E(L(P, "-{1} с на подъём павшей пешки", "-{1} s to revive a fallen pawn", { "v1", "dec" })),
     -- Иллюзионист (Trickster)
@@ -305,8 +312,8 @@ local TYPES = {
         { "v1", "signed_pct" }), "strength", "v1")),
     -- Кольцо немилости: v1 is the period; the threat (8, less with the distance) and the 20 m are the row of the
     -- game's threat table that the code names here (read in the running game)
-    [20] = E(L(P, "в бою до +8 угрозы раз в {1} с у врагов в 20 м",
-        "in battle up to +8 threat every {1} s with enemies within 20 m", { "v1", "dec" })),
+    [20] = E(L(P, "в бою враги в 20 м получают до +8 угрозы каждые {1} с",
+        "in battle, enemies within 20 m gain up to +8 threat every {1} s", { "v1", "dec" })),
     -- Кольцо проворства: checked in the game on 2026-11-07: with the ring the stamina refilled ≈ 12 % faster in
     -- both phases (after exhaustion 45.7 → 51.0 a second, then 88.6 → 100.0), so v1 adds to a multiplier; CED's
     -- "10 per second" is wrong
@@ -344,7 +351,7 @@ local TYPES = {
         { "v1", "pct" }, { "v2", "dec" }),
         L(P, "перезарядка {1} с после этого", "cooldown {1} s after that", { "v3", "dec" })),
     -- Кольцо воздаяния (Retaliation): v2 in frames, v3 the speed left to the attacker
-    [33] = E(L(P, "{1} шанс при дробящем ударе по тебе: враг на {2} медленнее на {3} с",
+    [33] = E(L(P, "{1} шанс при дробящем ударе по тебе: враг замедлен на {2}, {3} с",
         "{1} chance when a blunt hit lands on you: the attacker is {2} slower for {3} s", { "v1", "pct" },
         { "v3", "rest" }, { "v2", "frames" })),
     -- of the maximums without what other rings and augments add
@@ -373,8 +380,8 @@ local TYPES = {
         L(P, "попадание останавливает потерю на {1} с[, во время Ложного манёвра — на {2} с]",
             "a hit stops the drain for {1} s[, {2} s during Formless Feint]",
             { "always.cool", "dec" }, { "always.cool_dodge", "dec" }),
-        L(P, "в бою навыки оружия и блоки не тратят выносливость",
-            "in battle weapon skills and blocks cost no stamina")),
+        follows(L(P, "в бою навыки оружия и блоки не тратят выносливость",
+            "in battle weapon skills and blocks cost no stamina"))),
     -- Кольцо бессилия: v1 % of the stamina the skill cost comes back (both other mods). Checked in the game on
     -- 2026-11-07: each weapon skill cost 104.5 stamina and about a second later 20.9 (20 %) came back, every time
     [41] = E(L(P, "возвращает {1} выносливости, потраченной на навык, если его первый удар попал",
@@ -399,13 +406,12 @@ local TYPES = {
         L(P, "-{1} опыта", "-{1} experience", { "v2", "pct" })),
     -- the rate raises the lottery weight of the rarest loot, the count adds tries to an enemy that has any; the wins
     -- are those that turn the ring before it into this one, counted while that one is worn
-    [49] = E(L(P, "{1} к весу самой редкой добычи: шанс 5% станет {2}",
-            "{1} weight of the rarest loot: a 5% chance becomes {2}", { "drop.rate_up", "signed_pct" },
-            { "drop.rate_up", "rare" }),
+    [49] = E(L(P, "самая редкая добыча падает чаще: шанс 5% станет {1}",
+            "the rarest loot drops more often: a 5% chance becomes {1}", { "drop.rate_up", "rare" }),
         L(P, "ещё попыток добычи с врага, оставившего хоть что-то: {1}",
             "extra loot tries per enemy that leaves any: {1}", { "drop.count_up", "num" }),
-        L(P, "получить: побед над Сатанакией с предыдущим кольцом на пальце — {1}",
-            "to earn it, wins over Satanakia wearing the ring before it: {1}", { "drop.defeat", "num" })),
+        L(P, "чтобы получить: {1} над Сатанакией с предыдущим кольцом",
+            "to earn it: {1} over Satanakia wearing the ring before it", { "drop.defeat", "wins" })),
     [50] = E(based(L(P, "голыми руками: {1} от базовой силы", "bare-handed: {1} of {whose} base strength",
         { "v1", "signed_pct" }), "strength", "v1")),
     [51] = E(L(P, "голыми руками: {1} к силе сбивания", "bare-handed: {1} knockdown power", { "v1", "signed_pct" })),
@@ -420,16 +426,19 @@ local TYPES = {
         "an enemy's fatal blow: 1 health is left, nothing hits you for {1} s, the ring breaks", { "v1", "dec" })),
     -- Кольцо лёгкости: the step is in the code
     [56] = E(L(P, "ступень веса -1, даже при перегрузе", "weight class -1, even when overburdened")),
-    -- the base chance times the vocation's factor; the base alone when no vocation is known
+    -- the base chance times the vocation's factor; the base alone when no vocation is known (a Warfarer's whose weapon
+    -- in hand cannot be read)
     [57] = E(L(P, "{1} шанс забрать реликвию каждым обычным ударом, один раз с врага",
         "{1} chance per normal hit to take a relic, once per enemy",
         { "pickpocket.base", "pct", "pickpocket.factor" }),
         fallback(L(P, "базовый шанс {1} забрать реликвию обычным ударом, у призваний он разный",
             "base chance {1} per normal hit to take a relic, different by vocation", { "pickpocket.base", "pct" }))),
-    -- the power is the attack's own (the number its damage is made from); the cap counts over one run of attacks
-    [58] = E(L(P, "выносливость за обычный удар: сила приёма × {1}, не больше {2} за серию",
-        "stamina per normal hit: the move's power × {1}, at most {2} per combo", { "rejuv.factor", "dec" },
-        { "rejuv.cap", "dec" })),
+    -- the power is the attack's own (the number its damage is made from); the cap counts over one run of melee
+    -- attacks, and for each arrow or spell alone
+    [58] = E(L(P,
+        "выносливость за обычный удар: сила приёма × {1}, не больше {2} за серию ударов, стрелу или заклинание",
+        "stamina per normal hit: the move's power × {1}, at most {2} per melee combo, arrow or spell",
+        { "rejuv.factor", "dec" }, { "rejuv.cap", "dec" })),
     [59] = E(L(P, "с кольцом хозяина на тебе: своя пешка встаёт сразу, наёмная — вдвое быстрее",
         "with the Ring of Master on you: your pawn is up at once, a hired one twice as fast")),
 }

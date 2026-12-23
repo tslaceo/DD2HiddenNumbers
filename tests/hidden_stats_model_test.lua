@@ -92,7 +92,7 @@ end)
 test("the data is well formed", function()
     local MARKS = { plain = true, approx = true, guess = true }
     local CONV = { num = true, signed = true, dec = true, pct = true, signed_pct = true, mult = true, add = true,
-                   share = true, whole = true, rest = true, frames = true, rare = true, list = true }
+                   share = true, points = true, wins = true, rest = true, frames = true, rare = true, list = true }
     local BASES = { phys_defence = true, magic_defence = true, strength = true, magic = true }
     local RING_SRC = {
         v1 = true, v2 = true, v3 = true, ["efficacy.rate"] = true, ["efficacy.kinds"] = true,
@@ -173,6 +173,8 @@ test("the data is well formed", function()
                 eq(l.fallback, true, where .. " fallback true")
                 eq(i > 1, true, where .. " fallback after a line")
             end
+            -- a text without numbers beside others: only with the line it belongs to, never left alone
+            eq(l.follows, #l.nums == 0 and i > 1 and true or nil, where .. " follows")
         end
         eq(e.or_none == nil or e.or_none == true, true, label .. " or_none true")
     end
@@ -324,6 +326,8 @@ test("damage_left: half of the base and all of the rest, against 100, as two hit
     -- the multiplier takes the whole defence: 100 / (100 + 1455 × 1,5)
     eq(left(1645, 380, 1.5), "0.04381", "with half again as much")
     eq(left(100, 380, 1), "1.00000", "never a defence below 0")
+    -- the magick part of such a hit, 4500 → 191,756 at 1494,94 (373,8): a round 0,6 is left for the resistance
+    eq(string.format("%.4f", 191.756 / 4500 / Model.damage_left(1494.94, 373.8, 1)), "0.6000", "magick")
 end)
 
 test("the total line: under a defence line, the total before → after and the percent", function()
@@ -462,9 +466,9 @@ test("a percent below 1 on the total and damage lines has a decimal: a small bon
     p = Model.panel(Data.ring(8600), calm, nil, off(700, nil))
     eq(p.lines[2].text, "защита 700 → 710 (+1%)", "1,43 %: whole")
     eq(p.lines[3].text, "-2% физ. урона по тебе", "1,61 %: whole")
-    -- below a twentieth it is 0 as before, with no sign: +1 on 3000 is 0,033 % and 0,034 %
+    -- below a twentieth it is 0 as before, with no sign: +1 on 3000 is 0,033 % and 0,034 %; no damage line of 0
     eq(texts(Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 1 } }), nil, off(3000, nil))),
-        "plain:+1 к физ. защите | plain:защита 3000 → 3001 (0%) | plain:0% физ. урона по тебе", "0 on both")
+        "plain:+1 к физ. защите | plain:защита 3000 → 3001 (0%)", "0 on both")
     I18n.set("en")
     p = Model.panel(Data.ring(8600), calm, nil, on(2010, 2010))
     eq(p.lines[2].text, "defense 2000 → 2010 (+0.5%)", "en")
@@ -957,6 +961,17 @@ test("Кольцо проворства (type 21): +v1 % to the stamina recovery
 end)
 
 -- What the game's code does with the numbers read on 2026-11-06 (each ring's own, a table's or the 5 % of a drop).
+test("a line without numbers goes only with the line it belongs to", function()
+    -- Кольцо храбрости with its table unread: not the good half alone
+    eq(Model.panel(Data.ring(10214), {}), nil, "no table, no panel")
+    eq(Model.panel(Data.ring(10214), nil), nil, "nothing read")
+    eq(#Model.panel(Data.ring(10214), { always = { per_sec = 120, cool = 1.0 } }).lines, 3, "read: all three")
+    -- alone in its entry it is always written
+    eq(#Model.panel(Data.ring(3554), nil).lines, 1, "Кольцо насмешки")
+    -- less than one percentage point is nothing
+    eq(Model.panel(Data.augment("Job08_02"), { v1 = 0.9 }), nil, "Рог изобилия below 1")
+end)
+
 test("the lines read from the game's code", function()
     local function audacity(cool_dodge) return { always = { per_sec = 120, cool = 1.0, cool_dodge = cool_dodge } } end
     local function drop(rate_up, count_up, defeat)
@@ -973,6 +988,10 @@ test("the lines read from the game's code", function()
         -- the whole part of 1.2, in percentage points
         { "Job08_02", { v1 = 1.2 }, "+1 процентный пункт к шансу добычи с мелких врагов",
             "+1 percentage point of loot chance from smaller enemies" },
+        { "Job08_02", { v1 = 2 }, "+2 процентных пункта к шансу добычи с мелких врагов",
+            "+2 percentage points of loot chance from smaller enemies" },
+        { "Job08_02", { v1 = 5.9 }, "+5 процентных пунктов к шансу добычи с мелких врагов",
+            "+5 percentage points of loot chance from smaller enemies" },
         -- its own 1.5 is not shown: the code does not use it
         { "Job09_00", { v1 = 1.5 }, "сигнал о ближайшей находке с 60 м, чаще с 30, 15 и 4 м",
             "signals the nearest find from 60 m, faster from 30, 15 and 4 m" },
@@ -985,8 +1004,8 @@ test("the lines read from the game's code", function()
             "+15% to all your attack, physical and magick, for 10 s after a parry" },
         { 3539, { v1 = 25, v2 = 3 }, "при здоровье не выше 25%: лечит 3% макс. здоровья в секунду",
             "at 25% health or less: heals 3% of max health per second" },
-        { 3543, { v1 = 1 }, "в бою до +8 угрозы раз в 1 с у врагов в 20 м",
-            "in battle up to +8 threat every 1 s with enemies within 20 m" },
+        { 3543, { v1 = 1 }, "в бою враги в 20 м получают до +8 угрозы каждые 1 с",
+            "in battle, enemies within 20 m gain up to +8 threat every 1 s" },
         { 3549, { v1 = 25, v2 = 25 }, "-25% урона от ударов спереди | plain:+25% урона от ударов сзади",
             "-25% damage from hits from the front | plain:+25% damage from hits from behind" },
         { 3551, { v1 = 50, v2 = 20 }, "+50% ко всей защите пешки на 20 с после того, как ты её поднял",
@@ -999,7 +1018,7 @@ test("the lines read from the game's code", function()
                 .. " | plain:cooldown 180 s after that" },
         -- 240 frames, 65 % of the speed left
         { 10207, { v1 = 10, v2 = 240, v3 = 65 },
-            "10% шанс при дробящем ударе по тебе: враг на 35% медленнее на 4 с",
+            "10% шанс при дробящем ударе по тебе: враг замедлен на 35%, 4 с",
             "10% chance when a blunt hit lands on you: the attacker is 35% slower for 4 s" },
         { 10208, { v1 = 50, v2 = 100 }, "-50% базовой макс. выносливости | plain:+100% базового макс. здоровья",
             "-50% base max stamina | plain:+100% base max health" },
@@ -1023,14 +1042,22 @@ test("the lines read from the game's code", function()
             "without pawns: +20% spell casting speed" },
         -- a 5 % chance beside 95 of other loot: 5.4 of 100.4, then 10 of 105; nothing is said of what a ring does not
         -- give (Кольцо бескорыстия has only the rate)
-        { 10223, drop(8, 0, 0), "+8% к весу самой редкой добычи: шанс 5% станет 5,4%",
-            "+8% weight of the rarest loot: a 5% chance becomes 5.4%" },
-        { 10239, drop(100, 5, 100), "+100% к весу самой редкой добычи: шанс 5% станет 9,5%"
+        { 10223, drop(8, 0, 0), "самая редкая добыча падает чаще: шанс 5% станет 5,4%",
+            "the rarest loot drops more often: a 5% chance becomes 5.4%" },
+        { 10234, drop(12, 0, 1), "самая редкая добыча падает чаще: шанс 5% станет 5,6%"
+                .. " | plain:чтобы получить: 1 победа над Сатанакией с предыдущим кольцом",
+            "the rarest loot drops more often: a 5% chance becomes 5.6%"
+                .. " | plain:to earn it: 1 win over Satanakia wearing the ring before it" },
+        { 10235, drop(12, 0, 3), "самая редкая добыча падает чаще: шанс 5% станет 5,6%"
+                .. " | plain:чтобы получить: 3 победы над Сатанакией с предыдущим кольцом",
+            "the rarest loot drops more often: a 5% chance becomes 5.6%"
+                .. " | plain:to earn it: 3 wins over Satanakia wearing the ring before it" },
+        { 10239, drop(100, 5, 100), "самая редкая добыча падает чаще: шанс 5% станет 9,5%"
                 .. " | plain:ещё попыток добычи с врага, оставившего хоть что-то: 5"
-                .. " | plain:получить: побед над Сатанакией с предыдущим кольцом на пальце — 100",
-            "+100% weight of the rarest loot: a 5% chance becomes 9.5%"
+                .. " | plain:чтобы получить: 100 побед над Сатанакией с предыдущим кольцом",
+            "the rarest loot drops more often: a 5% chance becomes 9.5%"
                 .. " | plain:extra loot tries per enemy that leaves any: 5"
-                .. " | plain:to earn it, wins over Satanakia wearing the ring before it: 100" },
+                .. " | plain:to earn it: 100 wins over Satanakia wearing the ring before it" },
         { 10228, { v1 = 7, v2 = 5 }, "прыжок по ветру: до +7% скорости | plain:бросок по ветру: до +5% скорости и силы",
             "jumping with the wind: up to +7% speed | plain:throwing with the wind: up to +5% speed and power" },
         { 10229, { v1 = 5 }, "смертельный удар врага: остаётся 1 здоровья, 5 с по тебе не попадают, кольцо ломается",
@@ -1042,8 +1069,8 @@ test("the lines read from the game's code", function()
         { 10231, pickpocket(0.9), "1,35% шанс забрать реликвию каждым обычным ударом, один раз с врага",
             "1.35% chance per normal hit to take a relic, once per enemy" },
         { 10232, { rejuv = { factor = 20, cap = 150 } },
-            "выносливость за обычный удар: сила приёма × 20, не больше 150 за серию",
-            "stamina per normal hit: the move's power × 20, at most 150 per combo" },
+            "выносливость за обычный удар: сила приёма × 20, не больше 150 за серию ударов, стрелу или заклинание",
+            "stamina per normal hit: the move's power × 20, at most 150 per melee combo, arrow or spell" },
     }
     for _, c in ipairs(cases) do
         local entry = type(c[1]) == "string" and Data.augment(c[1]) or Data.ring(c[1])

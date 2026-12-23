@@ -27,7 +27,9 @@
 --   num: whole, grouped ("1 234")       signed: "+0,3" / "-5", up to 2 decimals    dec: I18n.dec ("1,5")
 --   pct: a percent number, 30 -> "30%"  signed_pct: 30 -> "+30%"                    list: names joined by ", "
 --   mult: a multiplier, 0.85 -> "-15%", 1.1 -> "+10%"                               add: 0.1 -> "+10%"
---   share: a share of a whole, unsigned, 0.3 -> "30%"                               whole: 1.2 -> "+1", its whole part
+--   share: a share of a whole, unsigned, 0.3 -> "30%"
+--   points: the whole part in percentage points, 1.2 -> "+1 percentage point", missing when it is 0 (count_points_*)
+--   wins: a count of wins in its plural form, 3 -> "3 wins" (count_wins_*)
 --   rest: what a percent leaves of 100, 65 -> "35%"     frames: the game's frames, 60 a second, as seconds, 240 -> "4"
 --   rare: what a 5 % chance in a weighted lottery becomes when its weight is raised by the value in %, 100 -> "9,5%"
 -- A value is missing when it is not a finite number (for list: not a table); it is 0 when it is 0 (an empty list).
@@ -36,7 +38,8 @@
 --   - A "[...]" part of the text is kept only when every value it shows is there and not 0 («и ещё 0» is never
 --     written); a place outside such a part whose value is missing drops the line (no "nil", never half a line).
 --   - A fallback line is written only when no line before it in its entry was (a curve's top, when its steps
---     cannot be read).
+--     cannot be read). A follows line, the other way round, only when a line before it was: what it says belongs to
+--     that one (what Кольцо храбрости gives for its drain).
 --   - A line with a base ends with that base as the status screen shows it (floored, through I18n.num) and
 --     the personal number base_add + base[base] × base_pct / 100 through I18n.num: «(у тебя 380) — сейчас +159»
 --     (hs_yours) or «(у пешки 375) — сейчас +158» (hs_pawns) by base.who, and its English "{whose}" is "your" or
@@ -56,7 +59,7 @@
 --     and the resistances are multiplied in apart from it. What the game adds only at the hit is not in it: ring
 --     10221's +0.2 to the multiplier (without pawns; −10,2 % becomes −10,3 % at a defence of 1645) and the defence an
 --     armour ability gives by the light. Left out with the total line, and when who, the base or the multiplier is
---     not known.
+--     not known, or when it rounds to 0.
 local I18n = require("DD2DamageMeter/i18n")
 
 local HiddenStatsModel = {}
@@ -94,7 +97,12 @@ local CONV = {
     mult = function(x) return signed(I18n.dec((x - 1) * 100)) .. "%" end,
     add = function(x) return signed(I18n.dec(x * 100)) .. "%" end,
     share = function(x) return I18n.dec(x * 100) .. "%" end,
-    whole = function(x) return signed(I18n.num(x < 0 and math.ceil(x) or math.floor(x))) end,
+    points = function(x)
+        local whole = x < 0 and math.ceil(x) or math.floor(x)
+        if whole == 0 then return nil end
+        return signed(I18n.tn("count_points", whole))
+    end,
+    wins = function(x) return I18n.tn("count_wins", x) end,
     rest = function(x) return I18n.dec(100 - x) .. "%" end,
     frames = function(x) return I18n.dec(x / 60) end,
     rare = function(x)
@@ -190,6 +198,7 @@ local function total_lines(line, raw, bonus, total)
     if not (who and base and factor) then return text, nil end
     local left = HiddenStatsModel.damage_left
     local change = percent((left(after, base, factor) / left(before, base, factor) - 1) * 100)
+    if change == 0 then return text, nil end
     return text, I18n.t("hs_damage_" .. line.total .. "_" .. who.damage, signed(I18n.dec(change)) .. "%")
 end
 
@@ -233,7 +242,8 @@ function HiddenStatsModel.panel(entry, raw, base, total)
     end
     for _, line in ipairs(entry.lines or {}) do
         local text, bonus = nil, nil
-        if PREFIX[line.mark] and not (line.fallback and written) then text, bonus = write(line, raw, base) end
+        local due = not (line.fallback and written) and not (line.follows and not written)
+        if PREFIX[line.mark] and due then text, bonus = write(line, raw, base) end
         if text then
             written = true
             add(text, line.mark)

@@ -85,6 +85,13 @@ local HS_TEXTS = {
     hs_whose_yours = { "", "your" },
     hs_whose_pawns = { "", "the pawn's" },
     hs_whose_none = { "", "the" },
+    -- counts within a line
+    count_points_one = { "%s процентный пункт", "%s percentage point" },
+    count_points_few = { "%s процентных пункта", "%s percentage points" },
+    count_points_many = { "%s процентных пунктов", "%s percentage points" },
+    count_wins_one = { "%s победа", "%s win" },
+    count_wins_few = { "%s победы", "%s wins" },
+    count_wins_many = { "%s побед", "%s wins" },
     -- the total before → after; what it does to the damage taken
     hs_total_phys = { "защита %s → %s (%s)", "defense %s → %s (%s)" },
     hs_total_magic = { "маг. защита %s → %s (%s)", "magick defense %s → %s (%s)" },

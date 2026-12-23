@@ -8368,7 +8368,7 @@ end
 -- The hidden-stats screens and the game's numbers faked at the modules' edge (game/hidden_screens.lua and
 -- game/hidden_stats.lua have their own tests); the data, the model and the panel's drawing are the mod's own.
 -- HiddenScreens.current gives W.hover (its calls counted in W.hs.current); base(chara_id) W.bases[chara_id] (each
--- chara_id asked in W.hs.base); job(chara_id) W.jobs[chara_id], else W.jobs.player (the fallback);
+-- chara_id asked in W.hs.base); ring_job(chara_id) W.jobs[chara_id], else W.jobs.player (the fallback);
 -- HiddenStatsGame.ring(id, job) W.rings[id], or W.rings[id](job) when it is a function (each job in
 -- W.hs.ring_jobs); augment(name) W.augments[name]; totals(chara_id) a copy of W.totals[chara_id] (read anew each
 -- call, as the game's; the bases 380 and 373.8 and the multipliers 1 unless it says else) and equipped(chara_id)
@@ -8398,7 +8398,7 @@ local function hidden_screens()
         W.hs.equipped[#W.hs.equipped + 1] = id
         return W.equipped[id]
     end
-    HS.job = function(id) return id ~= nil and W.jobs[id] or W.jobs.player end
+    HS.ring_job = function(id) return id ~= nil and W.jobs[id] or W.jobs.player end
     HG.ring = function(id, job)
         W.hs.ring_jobs[#W.hs.ring_jobs + 1] = job
         local r = W.rings[id]
