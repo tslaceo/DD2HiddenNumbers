@@ -8,6 +8,10 @@
 --   HiddenFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S,
 --     settings, log_line (the entry file's debug.log line) }. Starts the panel kept and its cost afresh.
 --   HiddenFrame.reset()     a new world: the screens found, the game's numbers read and the panel kept are forgotten
+--   HiddenFrame.SWITCHES = { [setting] = Hover.kind }   the setting of each part of the hidden stats
+--   HiddenFrame.wanted() -> boolean   whether any part is on, by the settings now; asked before each frame here
+--   HiddenFrame.switched()  a part was switched: the screens found are looked for anew, for the parts on now, and the
+--     panel kept is forgotten
 --   HiddenFrame.forget_hidden(), HiddenFrame.measured_hidden_stats_frame(t)   below
 local i18n = require("DD2DamageMeter/i18n")
 local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
@@ -23,6 +27,10 @@ local HiddenFrame = {}
 
 -- The entry file's, set by HiddenFrame.init: its state, its settings and its debug.log line.
 local S, settings, log_line
+
+HiddenFrame.SWITCHES = { hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",
+    hidden_camp = "camp" }
+local parts = {} -- HiddenScreens.current's: the parts on, as of the last HiddenFrame.wanted
 
 -- The hidden-stats panel kept (hidden_stats_frame): what it was built from (kind; id: the augment's name or the item's
 -- id; lang; who; raw: the game's numbers as read, the same table while they are; shown: HiddenStatsModel.panel's
@@ -139,7 +147,8 @@ local function camp_frame(hover)
 end
 
 -- The hidden-stats panel this frame, paused or not: what is hovered on the guild's augments screen, the item screen or
--- the equipment screen (HiddenScreens.current), its meaning (HiddenStatsData), the game's numbers for it
+-- the equipment screen (HiddenScreens.current, for the parts that are on), its meaning (HiddenStatsData), the game's
+-- numbers for it
 -- (HiddenStatsGame; a ring's by the vocation of the character the screen shows, a Warfarer's by the weapon in hand
 -- (HiddenScreens.ring_job), by none on the item screen while whose it is is unknown; a weapon's, an armour's and
 -- food's (HiddenFood) are the same for all) and what the entry's rows take of that character's numbers (shown_of; a
@@ -148,7 +157,7 @@ end
 -- card there has no place for it (no anchor).
 -- Gives whether something was hovered and whether the panel was built.
 local function hidden_stats_frame(t)
-    local hover = HiddenScreens.current(t)
+    local hover = HiddenScreens.current(t, parts)
     if hover == nil then
         if next(S.hidden_view) ~= nil then forget_hidden() end
         return false, false
@@ -227,6 +236,20 @@ function HiddenFrame.init(env)
     S.hidden_cost = hidden_cost()
     -- With `debug` on, the screens whose fallen-back anchor debug.log has told in this game session (tell_anchor).
     S.anchor_told = S.anchor_told or {}
+end
+
+function HiddenFrame.wanted()
+    local any = false
+    for key, kind in pairs(HiddenFrame.SWITCHES) do
+        parts[kind] = settings.values[key]
+        any = any or parts[kind]
+    end
+    return any
+end
+
+function HiddenFrame.switched()
+    HiddenScreens.forget()
+    forget_hidden()
 end
 
 function HiddenFrame.reset()

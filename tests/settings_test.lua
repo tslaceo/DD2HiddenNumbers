@@ -14,7 +14,7 @@ local KEYS = {
     "boss_hp_numbers", "enemy_hp_numbers", "enemy_hp_size", "buildup_bars", "player_numbers",
     "damage_numbers", "damage_numbers_style", "damage_numbers_size",
     "enemy_plate", "enemy_plate_size",
-    "hidden_stats", "hidden_stats_size",
+    "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp", "hidden_stats_size",
     "meter_in_fight",
     "renderer", "enemy_info", "signs_weak", "signs_resist", "signs_status",
 }
@@ -660,13 +660,47 @@ test("who draws and what a fight says of an enemy: the new look by default, one 
     end
 end)
 
-test("the hidden-stats panel: on, 100 % by default; the size a factor from 0.5 to 3, clamped", function()
+local PARTS = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp" }
+
+test("each part of the hidden stats has a switch of its own, on by default", function()
+    local function load(t) return Settings.load(memory_store(t)).values end
+    eq(table.concat(Settings.HIDDEN_PARTS, " "), table.concat(PARTS, " "), "the five, in this order")
+    for _, key in ipairs(PARTS) do
+        eq(Settings.DEFAULTS[key], true, key .. " on by default"); eq(load(nil)[key], true, "loaded without a file")
+        local off = load({ [key] = false })
+        for _, other in ipairs(PARTS) do eq(off[other], other ~= key, key .. " off, alone: " .. other) end
+        eq(load({ [key] = "no" })[key], true, "a text falls back"); eq(Settings.LIMITS[key], nil, "a switch, no range")
+        local s = Settings.load(memory_store(nil))
+        eq(s:set(key, false), true, "switched off"); eq(s.values[key], false, "off")
+        eq(s:set(key, 0), false, "a number is not a switch")
+    end
+end)
+
+test("a file with the one switch the hidden stats had: off, all five are off; on or missing, on; it is not saved again",
+    function()
+    local store = memory_store({ hidden_stats = false, hidden_stats_size = 1.5 })
+    local s = Settings.load(store)
+    for _, key in ipairs(PARTS) do eq(s.values[key], false, key .. " off") end
+    eq(s.values.hidden_stats, nil, "no such setting"); eq(s:set("hidden_stats", true), false, "nor can it be set")
+    eq(s.values.hidden_stats_size, 1.5, "the size stays"); eq(s.dirty, false, "nothing is written by loading")
+    s:set("hidden_rings", true)
+    eq(s:flush(), true, "written at the next change")
+    local saved = store.read()
+    eq(saved.hidden_stats, nil, "without the old key"); eq(saved.hidden_rings, true, "with the new ones")
+    eq(saved.hidden_camp, false, "each as it is")
+    local again = Settings.load(store).values
+    eq(again.hidden_rings, true, "on"); eq(again.hidden_augments, false, "off")
+    for _, old in ipairs({ { hidden_stats = true }, {}, { hidden_stats = "no" }, { hidden_stats_size = 2 } }) do
+        local v = Settings.load(memory_store(old)).values
+        for _, key in ipairs(PARTS) do eq(v[key], true, key .. " on") end
+    end
+    eq(Settings.load(memory_store({ hidden_stats = false, hidden_food = true })).values.hidden_food, true,
+        "a new key in the file has the last word")
+end)
+
+test("the size of the hidden-stats panel: 100 % by default, a factor from 0.5 to 3, clamped", function()
     local function load(t) return Settings.load(memory_store(t)).values end
     local D = Settings.DEFAULTS
-    eq(D.hidden_stats, true, "on by default"); eq(load(nil).hidden_stats, true, "loaded without a file")
-    eq(load({ hidden_stats = false }).hidden_stats, false, "off kept")
-    eq(load({ hidden_stats = "no" }).hidden_stats, true, "a text falls back")
-    eq(Settings.LIMITS.hidden_stats, nil, "a switch, no range")
     eq(D.hidden_stats_size, 1.0, "100 % by default"); eq(load(nil).hidden_stats_size, 1.0, "loaded")
     local L = Settings.LIMITS.hidden_stats_size
     near(L.min, 0.5, 1e-12, "min 0.5"); near(L.max, 3, 1e-12, "max 3")
@@ -677,8 +711,6 @@ test("the hidden-stats panel: on, 100 % by default; the size a factor from 0.5 t
     eq(load({ hidden_stats_size = "2" }).hidden_stats_size, 1.0, "a text falls back")
     eq(load({ hidden_stats_size = 0 / 0 }).hidden_stats_size, 1.0, "nan falls back")
     local s = Settings.load(memory_store(nil))
-    eq(s:set("hidden_stats", false), true, "switched off"); eq(s.values.hidden_stats, false, "off")
-    eq(s:set("hidden_stats", 0), false, "a number is not a switch")
     eq(s:set("hidden_stats_size", 2.5), true, "set"); near(s.values.hidden_stats_size, 2.5, 1e-12, "kept")
     eq(s:set("hidden_stats_size", 9), true, "clamped, not refused"); near(s.values.hidden_stats_size, 3, 1e-12, "to 3")
     eq(s:set("hidden_stats_size", -1), true, "clamped"); near(s.values.hidden_stats_size, 0.5, 1e-12, "to 0.5")

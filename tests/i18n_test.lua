@@ -64,7 +64,9 @@ local KEYS = {
     "hs_lasts_value", "hs_minutes", "hs_minutes_seconds", "hs_seconds", "hs_one_day",
     "camp_use", "camp_loss", "camp_length",
     -- the hidden-stats panel's settings group
-    "sgroup_hidden_stats", "setting_hidden_stats", "setting_hidden_stats_size", "setting_help_hidden_stats",
+    "sgroup_hidden_stats", "setting_hidden_augments", "setting_hidden_rings", "setting_hidden_gear",
+    "setting_hidden_food", "setting_hidden_camp", "setting_hidden_stats_size", "setting_help_hidden_augments",
+    "setting_help_hidden_rings", "setting_help_hidden_gear", "setting_help_hidden_food", "setting_help_hidden_camp",
     "setting_help_hidden_stats_size",
     -- who draws the mod, and what a fight says of an enemy: the clean view's signs or the full view
     "setting_renderer", "renderer_native", "renderer_imgui", "setting_help_renderer", "setting_enemy_info",
@@ -157,7 +159,11 @@ local SETTINGS_TEXTS = {
     setting_buildup_bars = { "Накопление статусов", "Status buildup" },
     setting_enemy_plate_size = { "Размер", "Size" },
     sgroup_hidden_stats = { "Скрытые числа", "Hidden stats" },
-    setting_hidden_stats = { "Показывать", "Show" },
+    setting_hidden_augments = { "Усилители", "Augments" },
+    setting_hidden_rings = { "Кольца", "Rings" },
+    setting_hidden_gear = { "Оружие и броня", "Weapons and armor" },
+    setting_hidden_food = { "Еда и зелья", "Food and potions" },
+    setting_hidden_camp = { "Ужин у костра", "Campfire meal" },
     setting_hidden_stats_size = { "Размер", "Size" },
     sgroup_journal = { "Журнал", "Journal" },
     setting_journal = { "Вести журнал", "Keep a journal" },
@@ -277,11 +283,23 @@ local SETTINGS_TEXTS = {
         "How far each status is from setting off and how many more hits it takes. Only with “Details”." },
     setting_help_enemy_plate_size = { "Размер знаков у босса и плашки врагов.",
         "The size of the signs at the boss and of the enemy plate." },
-    setting_help_hidden_stats = {
-        "Сколько на деле даёт усилитель, кольцо, оружие или броня под курсором: в гильдии, в предметах и при "
-            .. "смене снаряжения.",
-        "What the augment, ring, weapon or armor under the cursor really gives: at the guild, in your items and "
-            .. "when changing equipment." },
+    setting_help_hidden_augments = {
+        "Сколько на деле даёт усилитель под курсором: в гильдии, под его описанием.",
+        "What the augment under the cursor really gives: at the guild, under its description." },
+    setting_help_hidden_rings = {
+        "Сколько на деле даёт кольцо под курсором: под его описанием в предметах и при смене снаряжения.",
+        "What the ring under the cursor really gives: under its description in your items and when changing "
+            .. "equipment." },
+    setting_help_hidden_gear = {
+        "Чего игра не пишет об оружии и броне: под их описанием в предметах и при смене снаряжения.",
+        "What the game leaves out about weapons and armor: under their description in your items and when changing "
+            .. "equipment." },
+    setting_help_hidden_food = {
+        "Сколько лечат и что усиливают еда, зелья и экстракты: под их описанием в предметах.",
+        "What food, potions and extracts heal and boost: under their description in your items." },
+    setting_help_hidden_camp = {
+        "Сколько даёт ужин и на сколько его хватит: в окне эффектов, где выбирают мясо.",
+        "What the meal gives and how long it lasts: in the window of effects where you choose the meat." },
     setting_help_hidden_stats_size = { "Размер панели, когда рисует REFramework. Когда рисует игра, буквы такие же, "
         .. "как у неё.",
         "The size of the panel when REFramework draws. When the game does, the letters are as large as its own." },

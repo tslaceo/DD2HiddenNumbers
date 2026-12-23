@@ -28,8 +28,10 @@
 --     the description keeps its last text;
 --   ui041901 "camp"          the campfire's choice of meat.
 --
---   HiddenScreens.current(t) -> Hover | nil   (t: seconds)
---     at the campfire CampScreen.hover's, { kind = "camp", ... }; on the other three
+--   HiddenScreens.current(t, parts) -> Hover | nil   (t: seconds)
+--     parts = { [Hover.kind] = true }: the kinds wanted (nil: all). A screen that has none of them is neither looked
+--     for nor asked, and a thing of another kind is told by its id alone. When they change the caller calls forget.
+--     At the campfire CampScreen.hover's, { kind = "camp", ... }; on the other three
 --     Hover = { kind = "augment", name = "Job05_00" } | { kind = "ring", id = 3502 } | { kind = "gear", id = 1010 }
 --       (a weapon or armour with an entry in hidden_stats_data.lua) | { kind = "food", id = 1 } (food, a potion or an
 --       extract with one), each with
@@ -78,9 +80,9 @@
 --           table's right edge) is read from the drawn screen when the hover changes (the screen, the thing, whose)
 --           or the screen is drawn again, and again at most every SCAN_EVERY seconds while it cannot be read; the
 --           number is kept for that hover, the row is not.
---     nil when none of the four is drawn, when nothing is hovered (no item, an id of 0 or less, an empty or unmatched
---     description), when the guild's Augments panel or its description is not shown, when the hovered item has no
---     entry as a weapon or armour (HiddenStatsData.gear) or as food (HiddenStatsData.food) and is no ring
+--     nil when none of the screens wanted is drawn, when nothing is hovered (no item, an id of 0 or less, an empty or
+--     unmatched description), when the guild's Augments panel or its description is not shown, when the hovered item
+--     has no entry as a weapon or armour (HiddenStatsData.gear) or as food (HiddenStatsData.food) and is no ring
 --     (HiddenStatsGame.ring(id, HiddenScreens.job()) gives nil for it), or for a t that is not a finite number.
 --   HiddenScreens.base(chara_id) -> Base | nil
 --     Base = { who, phys_defence, magic_defence, strength, magic }: the numbers in brackets on the status screen of
@@ -201,6 +203,10 @@ local ABILITY_CONTEXT = "<AbilityContext>k__BackingField"
 
 local SCREENS = { ui040101_00 = "augments", ui060301_00 = "items", ui060401_00 = "equipment", ui041901 = "camp" }
 local ORDER = { "ui040101_00", "ui060301_00", "ui060401_00", "ui041901" }
+-- The kinds of things each screen has.
+local KINDS = { augments = { "augment" }, items = { "ring", "gear", "food" }, equipment = { "ring", "gear" },
+    camp = { "camp" } }
+local ALL = { augment = true, ring = true, gear = true, food = true, camp = true }
 
 -- The item screens' elements, each name a direct child of the one before (as read in the game): PNL_ItemInfo under the
 -- view, then the description's name and the first storage row under PNL_ItemInfo.
@@ -394,9 +400,16 @@ end
 
 local function m_elements(arr) return arr:get_elements() end
 
--- The four screens among the scene's GUIs (of two of one name, the first drawn one, else the first); one found again
+local function wanted(screen, parts)
+    for _, kind in ipairs(KINDS[screen]) do
+        if parts[kind] then return true end
+    end
+    return false
+end
+
+-- The screens wanted among the scene's GUIs (of two of one name, the first drawn one, else the first); one found again
 -- at the address of the one kept stays the one kept.
-local function look(t)
+local function look(t, parts)
     looked_at = t
     local found = {}
     local gui_type = Safe.try(sdk.typeof, "via.gui.GUI")
@@ -406,7 +419,7 @@ local function look(t)
         local go = gui and Safe.game_object(gui) or nil
         local name = go ~= nil and Safe.call(go, "get_Name") or nil
         local screen = type(name) == "string" and SCREENS[name] or nil
-        if screen and not (found[name] and found[name].drawn) then
+        if screen and wanted(screen, parts) and not (found[name] and found[name].drawn) then
             local drawn = Safe.call(go, "get_DrawSelf") == true
             if found[name] == nil or drawn then
                 local comp_type = Safe.try(sdk.typeof, "app." .. name)
@@ -688,19 +701,20 @@ local function hovered_item(comp)
 end
 
 -- What the hovered item is: "gear" for a weapon or armour the data knows, "food" for food or a potion it knows, "ring",
--- nil for anything else.
-local function kind_of(id)
-    if HiddenStatsData.gear(id) then return "gear" end
-    if HiddenStatsData.food(id) then return "food" end
+-- nil for anything else and for a kind not wanted.
+local function kind_of(id, parts)
+    if HiddenStatsData.gear(id) then return parts.gear and "gear" or nil end
+    if HiddenStatsData.food(id) then return parts.food and "food" or nil end
+    if not parts.ring then return nil end
     -- whether it is a ring does not hang on the vocation: the player's, the one the panel reads the player's rings by
     -- (a pawn's are read by the pawn's), so his ring is read once
     if HiddenStatsGame.ring(id, HiddenScreens.job()) then return "ring" end
     return nil
 end
 
-local function item_hover(s, t)
+local function item_hover(s, t, parts)
     local id, storage = hovered_item(s.comp)
-    local kind = id and kind_of(id)
+    local kind = id and kind_of(id, parts)
     if kind == nil then return nil end
     local chara_id
     if s.screen == "items" then
@@ -720,10 +734,10 @@ local function player_augments()
     return on and on.augments
 end
 
-local function current(t)
+local function current(t, parts)
     local s = drawn_screen()
     if (s == nil or s.screen == "camp") and due(looked_at, t, SCAN_EVERY) then
-        look(t)
+        look(t, parts)
         s = drawn_screen()
     end
     -- a screen drawn again (or after another) reads its scroll list's row and its block's last line anew
@@ -734,12 +748,12 @@ local function current(t)
     if s == nil then return nil end
     if s.screen == "camp" then return CampScreen.hover(s, t, player_augments) end
     if s.screen == "augments" then return augment_hover(s, t) end
-    return item_hover(s, t)
+    return item_hover(s, t, parts)
 end
 
-function HiddenScreens.current(t)
+function HiddenScreens.current(t, parts)
     if not finite(t) then return nil end
-    local ok, hover = pcall(current, t)
+    local ok, hover = pcall(current, t, parts or ALL)
     if ok then return hover end
     Hook.fail("hidden_screens", hover)
     return nil

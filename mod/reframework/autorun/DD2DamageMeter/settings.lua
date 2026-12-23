@@ -70,11 +70,19 @@ Settings.DEFAULTS = {
     buildup_bars = true,    -- sized by enemy_hp_size
     enemy_plate_size = 1.0, -- of the plate, a factor of its 14 px × scale, and of the signs, a factor of their sizes,
                             -- which follow the display's height and not the scale
-    -- the hidden-stats panel on the guild's augments, item and equipment screens (what the hovered augment, ring,
-    -- weapon or armour gives, in numbers): shown or not, its size (a factor of its 14 px × scale)
-    hidden_stats = true,
+    -- the hidden stats, each part by itself (Settings.HIDDEN_PARTS): what the augment, the ring, the weapon or armour,
+    -- the food or potion under the cursor gives, on the guild's augments, item and equipment screens, and what a meal
+    -- gives at the campfire; the size of the first four's panel when imgui draws, a factor of its 14 px × scale
+    hidden_augments = true,
+    hidden_rings = true,
+    hidden_gear = true,
+    hidden_food = true,
+    hidden_camp = true,
     hidden_stats_size = 1.0,
 }
+
+-- The switches of the hidden stats, in the order shown. Before 2.0 they were one, `hidden_stats`.
+Settings.HIDDEN_PARTS = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp" }
 
 -- What the HP numbers show, over heads and at the boss bar alike.
 local HP_FORMATS = { values = { off = true, current = true, current_max = true, percent = true, current_percent = true,
@@ -171,11 +179,12 @@ local SPARE_FIRST, SPARE_LAST = 0x76, 0x7B -- F7..F12, tried in turn when a key 
 -- `store.read()` returns the saved table or nil; `store.write(table)` saves the whole table.
 -- A store that fails never breaks the mod: an unreadable file counts as missing, a failed
 -- write leaves the new value live (and the settings dirty, to be written by a later flush).
--- Four things are mended while loading, without writing: a file from before the summary had its own
+-- Five things are mended while loading, without writing: a file from before the summary had its own
 -- allies switch gives it the saved show_allies; a file of a version whose meter could stand on a dark
 -- panel (`style`, which is no setting any more) turns the backdrop on where it did; a journal key equal
 -- to the toggle key, or a settings key equal to either of them, moves to the first of F7..F12 that no
--- other key has; a saved scale without its mark is one in pixels, until follow_display turns it.
+-- other key has; a saved scale without its mark is one in pixels, until follow_display turns it; a file with the one
+-- switch the hidden stats had (`hidden_stats`, which is no setting any more) off has all of their parts off.
 function Settings.load(store)
     local ok, saved = pcall(store.read)
     if not ok or type(saved) ~= "table" then saved = {} end
@@ -190,6 +199,11 @@ function Settings.load(store)
         if shown ~= nil then values.summary_allies = shown end
     end
     if saved.style == "panel" then values.halo = true end
+    if saved.hidden_stats == false then
+        for _, key in ipairs(Settings.HIDDEN_PARTS) do
+            if normalize(key, saved[key]) == nil then values[key] = false end
+        end
+    end
     local fresh = normalize("scale", saved.scale) == nil
     values.scale_by_display = saved.scale_by_display == true or fresh
     local placed = normalize("window_x", saved.window_x) ~= nil or normalize("window_y", saved.window_y) ~= nil

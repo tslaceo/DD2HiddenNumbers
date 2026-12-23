@@ -1005,6 +1005,49 @@ test("the campfire's screen is found with the others, by its own reader, with th
     eq(HS.current(0.4), nil, "gone"); eq(HS.invalid(), 1, "told by its get_Valid"); eq(HS.kept(), 0, "not kept")
 end)
 
+test("only the kinds wanted: the screens of the others are neither looked for nor asked", function()
+    -- the screens whose GameObject was asked for anything but its name, and whose component was asked for at all
+    local function touched(list)
+        local out = {}
+        for name, s in pairs(list) do
+            for _, c in ipairs(R.calls) do
+                if c.this == s.go and c.sig ~= "get_Name" then out[name] = true end
+            end
+        end
+        return out
+    end
+    for _, kind in ipairs({ "augment", "ring", "gear", "food", "camp" }) do
+        local HS = fresh()
+        local all = {
+            augments = guild({ message = detail("Job01_00", "ru") }),
+            items = item_screen("ui060301_00", { item = 3502 }),
+            equipment = item_screen("ui060401_00", { item = 3502 }),
+            camp = campfire({ id = 29 }),
+        }
+        local on = { [kind] = true }
+        local item = { ring = 3502, gear = 1010, food = 1 }
+        for _, screen in ipairs({ "augments", "items", "equipment", "camp" }) do
+            for name, s in pairs(all) do s.o.drawn = name == screen end
+            for wanted, id in pairs(item) do
+                all.items.o.item, all.equipment.o.item = id, id
+                all.items.specs.lower.visible, all.equipment.specs.lower.visible = true, true
+                HS.forget()
+                local h = HS.current(0, on)
+                local has = screen == "augments" and kind == "augment" or screen == "camp" and kind == "camp"
+                    or (screen == "items" or screen == "equipment" and kind ~= "food") and kind == wanted
+                eq(h and h.kind, has and kind or nil, kind .. " on, " .. screen .. " with " .. id)
+            end
+        end
+        local want = { augment = { augments = true }, camp = { camp = true }, food = { items = true } }
+        local asked = touched(all)
+        for name in pairs(all) do
+            eq(asked[name] == true, (want[kind] or { items = true, equipment = true })[name] == true,
+                kind .. " on: is " .. name .. " asked")
+        end
+        if kind ~= "ring" then eq(#R.calls_of("get_EquipParam"), 0, kind .. " on: a ring is not asked for") end
+    end
+end)
+
 test("while the campfire's screen is drawn the others are looked for, and come first", function()
     local HS = fresh()
     campfire({ id = 29, flow = 6 })

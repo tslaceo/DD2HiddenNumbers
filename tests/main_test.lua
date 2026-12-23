@@ -8486,7 +8486,8 @@ end
 
 -- The hidden-stats screens and the game's numbers faked at the modules' edge (game/hidden_screens.lua and
 -- game/hidden_stats.lua have their own tests); the data, the model and the panel's drawing are the mod's own.
--- HiddenScreens.current gives W.hover (its calls counted in W.hs.current); base(chara_id) W.bases[chara_id] (each
+-- HiddenScreens.current gives W.hover (its calls counted in W.hs.current, the kinds it was last asked for, sorted, in
+-- W.hs.parts); its forget is counted in W.hs.forgotten; base(chara_id) W.bases[chara_id] (each
 -- chara_id asked in W.hs.base); ring_job(chara_id) W.jobs[chara_id], else W.jobs.player (the fallback);
 -- HiddenStatsGame.ring(id, job) W.rings[id], or W.rings[id](job) when it is a function (each job in W.hs.ring_jobs);
 -- augment(name) W.augments[name]; gear(id) W.gear[id]; HiddenFood.food(id) W.food[id]; totals(chara_id) a copy of
@@ -8495,12 +8496,23 @@ end
 -- W.equipped[chara_id] (each chara_id asked in W.hs.totals / W.hs.equipped); max_health(chara_id) W.health[chara_id].
 local function hidden_screens()
     local HS, HG = mod("game/hidden_screens"), mod("game/hidden_stats")
-    W.hs = { current = 0, base = {}, ring_jobs = {}, totals = {}, equipped = {} }
+    W.hs = { current = 0, forgotten = 0, base = {}, ring_jobs = {}, totals = {}, equipped = {} }
     W.rings, W.augments, W.gear, W.food, W.bases, W.jobs = {}, {}, {}, {}, {}, { player = 4 }
     W.totals, W.equipped, W.health = {}, {}, {}
-    HS.current = function()
+    HS.current = function(_, parts)
         W.hs.current = W.hs.current + 1
+        local on = {}
+        for kind, wanted in pairs(parts) do
+            if wanted then on[#on + 1] = kind end
+        end
+        table.sort(on)
+        W.hs.parts = table.concat(on, " ")
         return W.hover
+    end
+    local forget = HS.forget
+    HS.forget = function()
+        W.hs.forgotten = W.hs.forgotten + 1
+        forget()
     end
     HS.base = function(id)
         W.hs.base[#W.hs.base + 1] = id
@@ -8603,8 +8615,12 @@ test("paused, Кольцо признания hovered on the item screen: the pa
     eq(#M.info().hidden_stats_missing, 0, "no imgui call missing")
 end)
 
-test("with hidden_stats off, HiddenScreens.current is never called; on, it is; off again, the panel is forgotten",
+local PARTS = { hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",
+    hidden_camp = "camp" }
+
+test("with every part off, HiddenScreens.current is never called; one on, it is, for that; off again, it is forgotten",
     function()
+    -- as a file of a version with one switch says it
     world({ settings = { language = "ru", hidden_stats = false } })
     local M = load()
     hidden_screens()
@@ -8614,18 +8630,37 @@ test("with hidden_stats off, HiddenScreens.current is never called; on, it is; o
     eq(W.hs.current, 0, "never called")
     eq(hidden_text(), "", "no panel")
     -- switched on in the settings window
-    window_set("hidden_stats", true)
-    eq(M.state.settings.values.hidden_stats, true, "on")
+    window_set("hidden_rings", true)
+    eq(M.state.settings.values.hidden_rings, true, "on")
     frame()
-    eq(W.hs.current > 0, true, "called")
+    eq(W.hs.current > 0, true, "called"); eq(W.hs.parts, "ring", "for the rings alone")
     eq(hidden_text(), "Макс. здоровье: +200", "the panel, by the settings window")
-    window_set("hidden_stats", false)
-    eq(M.state.settings.values.hidden_stats, false, "off")
+    local forgotten = W.hs.forgotten
+    window_set("hidden_rings", false)
+    eq(M.state.settings.values.hidden_rings, false, "off")
     eq(M.state.hidden_view.panel, nil, "the panel kept is forgotten")
+    eq(W.hs.forgotten > forgotten, true, "and the screens found")
     local calls = W.hs.current
     for _ = 1, 5 do frame() end
     eq(W.hs.current, calls, "not called again")
     eq(hidden_text(), "", "no panel")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("each part of the hidden stats is switched by itself", function()
+    world({ settings = { language = "ru" } })
+    local M = load()
+    hidden_screens()
+    frame()
+    eq(W.hs.parts, "augment camp food gear ring", "all of them on")
+    for key, kind in pairs(PARTS) do
+        window_set(key, false)
+        frame()
+        eq(W.hs.parts, (("augment camp food gear ring "):gsub(kind .. " ", ""):gsub(" $", "")), key .. " off")
+        window_set(key, true)
+        frame()
+        eq(W.hs.parts, "augment camp food gear ring", key .. " on again")
+    end
     eq(M.info().errors, 0, "no error caught")
 end)
 

@@ -22,7 +22,7 @@ local WANT = {
     { "numbers", "damage_numbers +damage_numbers_style +damage_numbers_size boss_hp_numbers enemy_hp_numbers "
         .. "+enemy_hp_size player_numbers" },
     { "enemy", "enemy_info +signs_weak +signs_resist +signs_status +enemy_plate +buildup_bars enemy_plate_size" },
-    { "hidden_stats", "hidden_stats +hidden_stats_size" },
+    { "hidden_stats", "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp hidden_stats_size" },
     { "journal", "journal +history_size +history_file" },
     { "keys", "toggle_key journal_key pad_open settings_key" },
 }
@@ -44,7 +44,8 @@ local KINDS = {
     key = "toggle_key journal_key settings_key",
     number = "summary_autohide scale opacity shadow bar_px bar_size window_x window_y history_size enemy_hp_size "
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
-    switch = "debug outline halo journal history_file damage_numbers enemy_plate player_numbers hidden_stats "
+    switch = "debug outline halo journal history_file damage_numbers enemy_plate player_numbers "
+        .. "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
         .. "meter_in_fight buildup_bars signs_weak signs_resist signs_status",
 }
 
@@ -148,7 +149,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Здоровье врагов HP и макс., Размер 100 %, Моё здоровье Включено",
         "Враг в бою: Показывать Знаки, Слабости Включено, Стойкость Включено, Статус Включено, "
             .. "Плашка врагов Включено, Накопление статусов Включено, Размер 100 %",
-        "Скрытые числа: Показывать Включено, Размер 100 %",
+        "Скрытые числа: Усилители Включено, Кольца Включено, Оружие и броня Включено, Еда и зелья Включено, "
+            .. "Ужин у костра Включено, Размер 100 %",
         "Журнал: Вести журнал Включено, Хранить боёв 10, Сохранять в файл Включено",
         "Клавиши: Метр F6, Журнал F7, Журнал, геймпад L1 + R3, Настройки F8",
     })
@@ -163,7 +165,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Size 100%, My health On",
         "Enemy in a fight: Show Signs, Weaknesses On, Resistances On, Status On, Enemy plate On, Status buildup On, "
             .. "Size 100%",
-        "Hidden stats: Show On, Size 100%",
+        "Hidden stats: Augments On, Rings On, Weapons and armor On, Food and potions On, Campfire meal On, "
+            .. "Size 100%",
         "Journal: Keep a journal On, Fights kept 10, Save to a file On",
         "Keys: Meter F6, Journal F7, Journal, gamepad L1 + R3, Settings F8",
     })
@@ -236,8 +239,15 @@ test("a row without an effect stays, dim, and its help says so", function()
     local rest = "opacity enemy_plate buildup_bars"
     eq(off_rows({ damage_numbers = false }), "opacity damage_numbers_style damage_numbers_size enemy_plate buildup_bars"
         .. size, "no damage numbers")
-    eq(off_rows({ hidden_stats = false }), rest .. size, "no hidden stats")
-    eq(off_rows({ hidden_stats = false }, "imgui"), rest .. size, "nor in the old look")
+    -- the campfire's numbers are as large as the game's words in both looks: no size without the other four
+    local parts = { hidden_augments = false, hidden_rings = false, hidden_gear = false, hidden_food = false }
+    eq(off_rows(parts), rest .. size, "no hidden stats but the campfire's")
+    eq(off_rows(parts, "imgui"), rest .. size, "nor in the old look")
+    for key in pairs(parts) do
+        parts[key] = true
+        eq(off_rows(parts, "imgui"), rest, key .. " alone has a size")
+        parts[key] = false
+    end
     eq(off_rows({ enemy_info = "off" }), "opacity signs_weak signs_resist signs_status enemy_plate buildup_bars "
         .. "enemy_plate_size" .. size, "nothing of the enemies")
     eq(off_rows({ signs_weak = false, signs_resist = false }), rest .. size, "one sign left has a size")
@@ -343,7 +353,7 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     -- the enemy plate: the switch flips; the player's numbers too
     eq(step(s, "enemy_plate", 1), false, "the plate on: off")
     eq(step(s, "player_numbers", 1), false, "the player's numbers on: off")
-    eq(step(s, "hidden_stats", 1), false, "the hidden-stats panel on: off")
+    eq(step(s, "hidden_rings", 1), false, "the rings' hidden stats on: off")
     -- a key row has no step: Enter waits for a key
     eq(step(s, "toggle_key", 1), nil, "a key"); eq(step(s, "settings_key", -1), nil, "the settings key")
     -- a step through the settings is valid

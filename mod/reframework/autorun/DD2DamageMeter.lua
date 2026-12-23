@@ -172,19 +172,19 @@
 -- after the buildup bars and before the enemy plate; none while the journal is open. Off, neither the HUD, the fade
 -- nor the numbers are read, nothing is drawn, and the bars found are forgotten.
 -- The hidden-stats panel (ui/hidden_stats.lua; its model hidden_stats_model.lua, its rows hidden_stats_rows.lua,
--- its reads game/hidden_screens.lua, game/hidden_stats.lua and game/hidden_food.lua; the settings `hidden_stats` and
--- `hidden_stats_size`): on the guild's augments screen, the item screen and the equipment screen, by the game's
--- description, what the hovered augment, ring, weapon, armour, food or potion gives in the game's own numbers, in short
--- rows of a name and a number.
--- Read and drawn in each frame the setting is on, the journal is not drawn (closed, or open and waiting for a pause's
--- end) and the player character is there, paused or not (the item and equipment screens pause the game); its screens
--- are looked for at most every 0.5 s while none of them is drawn. A ring's numbers are read by the vocation of the
--- character the screen shows (by none on the item screen while whose it is is unknown), a share of a stat as what it
--- comes to by that character's base (the share itself while whose it is is unknown).
+-- its reads game/hidden_screens.lua, game/hidden_stats.lua and game/hidden_food.lua; a switch for each part,
+-- Settings.HIDDEN_PARTS, and the setting `hidden_stats_size`): on the guild's augments screen, the item screen and the
+-- equipment screen, by the game's description, what the hovered augment, ring, weapon, armour, food or potion gives in
+-- the game's own numbers, in short rows of a name and a number.
+-- Read and drawn in each frame one of its parts is on, the journal is not drawn (closed, or open and waiting for a
+-- pause's end) and the player character is there, paused or not (the item and equipment screens pause the game); its
+-- screens are looked for at most every 0.5 s while none of them is drawn. A ring's numbers are read by the vocation of
+-- the character the screen shows (by none on the item screen while whose it is is unknown), a share of a stat as what
+-- it comes to by that character's base (the share itself while whose it is is unknown).
 -- The panel is built again only when the thing hovered, whose it is, the game's numbers, that character's or the
--- language changed; drawn after the damage numbers, under the meter and the settings window. Off, nothing of it is
--- read or drawn, and the panel and the screens found are forgotten (also when the world is new, with the game's
--- numbers read).
+-- language changed; drawn after the damage numbers, under the meter and the settings window. With a part off its
+-- screen is not read for it and nothing of it is drawn; when one is switched, the panel and the screens found are
+-- forgotten (also when the world is new, with the game's numbers read).
 -- At the campfire, where the meat for the meal is chosen (it does not pause the game), the same frame puts the meal's
 -- numbers and its length into the game's own rows of effects (game/camp_screen.lua, camp_model.lua, ui/camp_rows.lua).
 -- While one of the two windows is there to be seen the game is held (main/windows.lua, game/hold.lua): its HUD hidden
@@ -1194,12 +1194,8 @@ local function apply_changes(changed)
         elseif key == "player_numbers" then
             -- off: the bars found are forgotten, as when the HP numbers go off
             if not settings.values.player_numbers then gauges.reset() end
-        elseif key == "hidden_stats" then
-            -- off: the panel kept and the screens found are forgotten
-            if not settings.values.hidden_stats then
-                HiddenScreens.reset()
-                HiddenFrame.forget_hidden()
-            end
+        elseif HiddenFrame.SWITCHES[key] then
+            HiddenFrame.switched()
         elseif key == "meter_in_fight" then
             -- off: the window hides at once, and so does what a fight that is not kept goes back to (else a summary
             -- shown before the fight would come back by itself); on: nothing until the next fight or the toggle key
@@ -1426,7 +1422,7 @@ local function window_frame(t)
         end
         -- the hidden-stats panel, paused or not (the item and equipment screens pause the game): over those, under
         -- the meter's backdrop and the settings window; while the world is not there, nothing
-        if settings.values.hidden_stats then
+        if HiddenFrame.wanted() then
             if world then
                 guard("hidden stats", HiddenFrame.measured_hidden_stats_frame, S.now)
                 DebugLog.note_gone()

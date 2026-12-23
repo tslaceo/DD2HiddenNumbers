@@ -105,7 +105,11 @@ return {
     setting_buildup_bars = "Status buildup",
     setting_enemy_plate_size = "Size",
     sgroup_hidden_stats = "Hidden stats",
-    setting_hidden_stats = "Show",
+    setting_hidden_augments = "Augments",
+    setting_hidden_rings = "Rings",
+    setting_hidden_gear = "Weapons and armor",
+    setting_hidden_food = "Food and potions",
+    setting_hidden_camp = "Campfire meal",
     setting_hidden_stats_size = "Size",
     sgroup_journal = "Journal",
     setting_journal = "Keep a journal",
@@ -209,8 +213,15 @@ return {
     setting_help_buildup_bars = "How far each status is from setting off and how many more hits it takes. Only with "
         .. "“Details”.",
     setting_help_enemy_plate_size = "The size of the signs at the boss and of the enemy plate.",
-    setting_help_hidden_stats = "What the augment, ring, weapon or armor under the cursor really gives: at the guild, "
-        .. "in your items and when changing equipment.",
+    setting_help_hidden_augments = "What the augment under the cursor really gives: at the guild, under its "
+        .. "description.",
+    setting_help_hidden_rings = "What the ring under the cursor really gives: under its description in your items and "
+        .. "when changing equipment.",
+    setting_help_hidden_gear = "What the game leaves out about weapons and armor: under their description in your "
+        .. "items and when changing equipment.",
+    setting_help_hidden_food = "What food, potions and extracts heal and boost: under their description in your items.",
+    setting_help_hidden_camp = "What the meal gives and how long it lasts: in the window of effects where you choose "
+        .. "the meat.",
     setting_help_hidden_stats_size = "The size of the panel when REFramework draws. When the game does, the letters are "
         .. "as large as its own.",
     setting_help_journal = "Remember fights for the journal.",

@@ -101,7 +101,11 @@ return {
     setting_buildup_bars = "Накопление статусов",
     setting_enemy_plate_size = "Размер",
     sgroup_hidden_stats = "Скрытые числа",
-    setting_hidden_stats = "Показывать",
+    setting_hidden_augments = "Усилители",
+    setting_hidden_rings = "Кольца",
+    setting_hidden_gear = "Оружие и броня",
+    setting_hidden_food = "Еда и зелья",
+    setting_hidden_camp = "Ужин у костра",
     setting_hidden_stats_size = "Размер",
     sgroup_journal = "Журнал",
     setting_journal = "Вести журнал",
@@ -201,8 +205,13 @@ return {
         .. "виде «Подробно».",
     setting_help_buildup_bars = "Сколько до каждого статуса и сколько ещё ударов. Только в виде «Подробно».",
     setting_help_enemy_plate_size = "Размер знаков у босса и плашки врагов.",
-    setting_help_hidden_stats = "Сколько на деле даёт усилитель, кольцо, оружие или броня под курсором: в гильдии, в "
-        .. "предметах и при смене снаряжения.",
+    setting_help_hidden_augments = "Сколько на деле даёт усилитель под курсором: в гильдии, под его описанием.",
+    setting_help_hidden_rings = "Сколько на деле даёт кольцо под курсором: под его описанием в предметах и при смене "
+        .. "снаряжения.",
+    setting_help_hidden_gear = "Чего игра не пишет об оружии и броне: под их описанием в предметах и при смене "
+        .. "снаряжения.",
+    setting_help_hidden_food = "Сколько лечат и что усиливают еда, зелья и экстракты: под их описанием в предметах.",
+    setting_help_hidden_camp = "Сколько даёт ужин и на сколько его хватит: в окне эффектов, где выбирают мясо.",
     setting_help_hidden_stats_size = "Размер панели, когда рисует REFramework. Когда рисует игра, буквы такие же, как "
         .. "у неё.",
     setting_help_journal = "Запоминать бои для журнала.",

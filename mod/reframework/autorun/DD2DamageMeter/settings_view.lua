@@ -60,7 +60,8 @@ SettingsView.GROUPS = {
         "enemy_hp_numbers", "enemy_hp_size", "player_numbers" } },
     { id = "enemy", keys = { "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate",
         "buildup_bars", "enemy_plate_size" } },
-    { id = "hidden_stats", keys = { "hidden_stats", "hidden_stats_size" } },
+    { id = "hidden_stats", keys = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp",
+        "hidden_stats_size" } },
     { id = "journal", keys = { "journal", "history_size", "history_file" } },
     { id = "keys", keys = { "toggle_key", "journal_key", "pad_open", "settings_key" } },
 }
@@ -68,8 +69,8 @@ SettingsView.GROUPS = {
 -- The rows that belong to the one above them.
 local SUB = {
     opacity = true, damage_numbers_style = true, damage_numbers_size = true, enemy_hp_size = true, signs_weak = true,
-    signs_resist = true, signs_status = true, enemy_plate = true, buildup_bars = true, hidden_stats_size = true,
-    history_size = true, history_file = true,
+    signs_resist = true, signs_status = true, enemy_plate = true, buildup_bars = true, history_size = true,
+    history_file = true,
 }
 
 -- The rows of one look: the bars are lines of some pixels when imgui draws and the game's own, larger or smaller, when
@@ -92,8 +93,11 @@ local WORKS = {
     enemy_plate_size = function(v)
         return (signs(v) and (v.signs_weak or v.signs_resist or v.signs_status)) or (full(v) and v.enemy_plate)
     end,
-    -- in the game's look the hidden stats are a part of the game's own block, as large as its texts
-    hidden_stats_size = function(v, look) return v.hidden_stats and look ~= "native" end,
+    -- in the game's look the hidden stats are a part of the game's own block, as large as its texts; at the campfire
+    -- they are so in both looks
+    hidden_stats_size = function(v, look)
+        return look ~= "native" and (v.hidden_augments or v.hidden_rings or v.hidden_gear or v.hidden_food)
+    end,
 }
 
 -- What the HP numbers show, over heads and at the boss bar alike.
