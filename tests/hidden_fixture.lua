@@ -328,8 +328,8 @@ stuns(1304, "Black Matter", 150)
 -- v1: a bonus of its own, bonus_ru, bonus_en: its row
 local RITES, TRIALS = "забытых обрядах", "Землях испытаний"
 local function aura(id, name, rate, ru, special, v1, bonus_ru, bonus_en)
-    ru = "Урон в " .. ru .. ": -" .. rate .. "%"
-    local en = "Damage in the Lost Rites: -" .. rate .. "%"
+    ru = "Урон по тебе в " .. ru .. ": -" .. rate .. "%"
+    local en = "Damage to you in Lost Rites: -" .. rate .. "%"
     if bonus_ru then ru, en = bonus_ru .. " | " .. ru, bonus_en .. " | " .. en end
     G(id, name, { special = special or 0, v1 = v1 or 0, aura = { rate = rate } }, ru, en)
 end

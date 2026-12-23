@@ -892,9 +892,29 @@ test("a weapon or armour of the 68: under the last line of the card's lower part
         eq(read_flags(h), "read read read", "every part read"); eq(a.read.line, true, "the line read")
         s.o.item = 10410
         eq(HS.current(1).kind, "gear", "armour")
-        -- a piece with special skills has one more panel
-        s.o.item, s.specs.low.mat_Line09.visible = 1100, true
-        near(HS.current(2).anchor.section.y, 950, 1e-9, screen .. ": under the panel of the skills")
+    end
+end)
+
+test("the lower part's two states: without and with its last panel, on both item screens", function()
+    -- as read on the item screen: mat_Line09 hidden, the standing lines 512 long; as read on the equipment screen: it
+    -- is shown, and they are 560 long
+    local STATES = { { shown = false, long = 512, y = 888 }, { shown = true, long = 560, y = 950 } }
+    for screen, name in pairs(ITEM_SCREENS) do
+        for _, state in ipairs(STATES) do
+            local HS = fresh()
+            local s = item_screen(name, { item = 1100, chara = PLAYER_ID })
+            local low = s.specs.low
+            s.specs.lower.visible, low.mat_Line09.visible = true, state.shown
+            low.mat_Line0.size, low.mat_Line1.size = { state.long, 3 }, { state.long, 3 }
+            local a, what = HS.current(0).anchor, screen .. ", standing lines of " .. state.long
+            near(a.section.y, state.y, 1e-9, what .. ": the lowest line shown")
+            near(a.section.line.x, 1199.6, 1e-9, what .. ": its left end")
+            near(a.section.line.w, 520, 1e-9, what .. ": a line across, not a standing one")
+            near(a.y, state.y, 1e-9, what .. ": the old look's")
+            -- from one state to the other with the next thing hovered
+            low.mat_Line09.visible, s.o.item = not state.shown, 10410
+            near(HS.current(1).anchor.section.y, state.shown and 888 or 950, 1e-9, what .. ": then the other")
+        end
     end
 end)
 

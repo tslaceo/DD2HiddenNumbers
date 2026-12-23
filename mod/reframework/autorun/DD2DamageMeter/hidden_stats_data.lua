@@ -621,8 +621,8 @@ end
 -- Armour: the aura's cut goes for the enemies of the Lost Rites only and adds up over the pieces worn; the Russian game
 -- calls that place two ways, a piece's row as its description does.
 local function aura(words, ru)
-    return { rows = { Rows.aura[words] }, lines = { L(P, "-{1} урона от врагов " .. ru,
-        "-{1} damage from the enemies of the Lost Rites", { "aura.rate", "pct" }) } }
+    return { rows = { Rows.aura[words] }, lines = { L(P, "-{1} получаемого урона от врагов " .. ru,
+        "-{1} damage taken from the enemies of the Lost Rites", { "aura.rate", "pct" }) } }
 end
 local RITES, TRIALS = aura("rites", "забытых обрядов"), aura("trials", "Земель испытаний")
 for first, last in pairs({ [10300] = 10311, [10313] = 10313, [10400] = 10408, [10500] = 10511 }) do

@@ -1,8 +1,8 @@
 # Hidden Numbers - Damage Meter, Boss and Enemy HP, Weaknesses, Augment Stats
 
 Shows the numbers Dragon's Dogma 2 keeps to itself: enemy HP, what each enemy is weak to, boss stagger and
-debilitation buildup, a damage meter for your party, and what augments and rings really give. It does not touch damage,
-healing or your saves.
+debilitation buildup, a damage meter for your party, and what augments, rings, weapons and armor really give. It does
+not touch damage, healing or your saves.
 
 A REFramework Lua mod. It watches what the game reports and reads the game's own tables. To draw itself, it adds a
 screen of its own to the game's interface. It does one thing to the game itself: while the journal or the settings
@@ -296,7 +296,8 @@ is in; for one in the storage chest, the character selected on the left.
 ## Help check the hidden stats
 
 Every number is settled now, the last ones by reading the game's code. Reading is not the same as trying: only a few
-were also checked in the game. If you see a ring or an augment do something else than its rows say, tell me.
+were also checked in the game. If you see a ring, an augment, a weapon or a piece of armor do something else than its
+rows say, tell me.
 
 [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment and
 the weapons and armor that get rows, with what each does in whole sentences, and the details the short rows leave out.

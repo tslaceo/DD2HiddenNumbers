@@ -322,7 +322,7 @@ Rows.stun = R("Оглушение", "Stun", "{1}", { "stun", "num" })
 
 -- Armour --------------------------------------------------------------------------------------------------------------
 
-Rows.aura.rites = R("Урон в забытых обрядах", "Damage in the Lost Rites", "-{1}", { "aura.rate", "pct" })
-Rows.aura.trials = R("Урон в Землях испытаний", "Damage in the Lost Rites", "-{1}", { "aura.rate", "pct" })
+Rows.aura.rites = R("Урон {whom} в забытых обрядах", "Damage {whom} in Lost Rites", "-{1}", { "aura.rate", "pct" })
+Rows.aura.trials = R("Урон {whom} в Землях испытаний", "Damage {whom} in Lost Rites", "-{1}", { "aura.rate", "pct" })
 
 return Rows

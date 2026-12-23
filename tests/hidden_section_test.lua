@@ -287,11 +287,14 @@ local function description_lines(id)
     return tonumber(LINES[job]:sub(n + 1, n + 1)) or error("not known: " .. id)
 end
 
--- Names that are clearer whole than short: a little smaller than the game's rows, so that they stand apart from the value.
+-- Names that are clearer whole than short: a little smaller than the game's rows, so that they stand apart from the
+-- value; with a value named, only beside that one.
 local LONG = { ["Вся атака после парирования"] = true, ["Здоровье без попаданий"] = true,
     ["Strength with a load up to 10 kg"] = true, ["Strength with a load up to 20 kg"] = true,
     ["Сила при здоровье до 25%"] = true, ["Strength at health up to 25%"] = true,
-    ["Магия при здоровье от 90%"] = true, ["Здоровье, пока стоишь"] = true }
+    ["Магия при здоровье от 90%"] = true, ["Здоровье, пока стоишь"] = true,
+    ["Урон по пешке в забытых обрядах"] = true, ["Урон по пешке в Землях испытаний"] = true,
+    ["Урон по тебе в Землях испытаний"] = "-10%", ["Damage to the pawn in Lost Rites"] = true }
 
 -- Every augment, ring, weapon and armour as it is shown, on every display, in both languages, for a character at the
 -- end of the game, a pawn and one nobody knows: fn(item, panel's picture, what)
@@ -329,7 +332,7 @@ test("everything there is, in both languages, on every display: no name near its
             if r.name then
                 local name, value = p.texts[i + 1], p.texts[i + 2]
                 eq(name.text .. "|" .. value.text, r.name .. "|" .. r.value, what .. ": whole")
-                if LONG[r.name] then
+                if LONG[r.name] == true or LONG[r.name] == r.value then
                     eq(name.size < 24 and name.size > 22, true, what .. ": a little smaller: " .. r.name .. " "
                         .. name.size)
                 else

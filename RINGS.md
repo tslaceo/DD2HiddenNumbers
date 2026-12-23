@@ -290,40 +290,40 @@ Bane of Bones, Labyrinthus, Eyecrusher and Dragon's Flight above stun too.
 
 | English name | Russian name | What it gives |
 |---|---|---|
-| Glory Laurel | Лавры славы | -5% damage from the enemies of the Lost Rites |
-| Thorns of Agony | Шипы агонии | -5% damage from the enemies of the Lost Rites |
-| Wyrmhorne Helm | Змиерогий шлем | -5% damage from the enemies of the Lost Rites |
-| Horns of Moloch | Рога Молоха | -5% damage from the enemies of the Lost Rites |
-| Ophidian Diadem | Офидианская диадема | -5% damage from the enemies of the Lost Rites |
-| Crown of Blades | Корона клинков | -5% damage from the enemies of the Lost Rites |
-| Azurequill Circlet | Перистая лазурная диадема | -5% damage from the enemies of the Lost Rites |
-| Glasrew Galea | Шелом измороси | -5% damage from the enemies of the Lost Rites |
-| Canopy of Plenty | Крона изобилия | -5% damage from the enemies of the Lost Rites |
-| Geirolul's Helm | Шлем Гейрорул | -5% damage from the enemies of the Lost Rites |
-| Band of Dunscaith | Обруч Данскейта | -5% damage from the enemies of the Lost Rites |
-| Mystic Eye | Мистическое око | -5% damage from the enemies of the Lost Rites |
-| Crown of the Mad Sovran | Корона Владыки Безумного | -5% damage from the enemies of the Lost Rites |
-| Triumpher's Guerdon | Награда победителя | -10% damage from the enemies of the Lost Rites |
-| Allegoric Plate | Латы иноречия | -10% damage from the enemies of the Lost Rites |
-| Kibisis Coat | Плащ из кожи горгоны | -10% damage from the enemies of the Lost Rites |
-| Lex Talionis | Око за око | -10% damage from the enemies of the Lost Rites |
-| Catamount Jacket | Дублет пумы | -10% damage from the enemies of the Lost Rites |
-| Wyrmscale Cuirass | Змиечешуйчатая кираса | -10% damage from the enemies of the Lost Rites |
-| Circumventor's Burthen | Бремя защитника | -10% damage from the enemies of the Lost Rites |
-| Eldritch Threnody | Жуткий плач | -10% damage from the enemies of the Lost Rites |
-| Dragonscoil Harness | Драконья сбруя | -10% damage from the enemies of the Lost Rites |
+| Glory Laurel | Лавры славы | -5% damage taken from the enemies of the Lost Rites |
+| Thorns of Agony | Шипы агонии | -5% damage taken from the enemies of the Lost Rites |
+| Wyrmhorne Helm | Змиерогий шлем | -5% damage taken from the enemies of the Lost Rites |
+| Horns of Moloch | Рога Молоха | -5% damage taken from the enemies of the Lost Rites |
+| Ophidian Diadem | Офидианская диадема | -5% damage taken from the enemies of the Lost Rites |
+| Crown of Blades | Корона клинков | -5% damage taken from the enemies of the Lost Rites |
+| Azurequill Circlet | Перистая лазурная диадема | -5% damage taken from the enemies of the Lost Rites |
+| Glasrew Galea | Шелом измороси | -5% damage taken from the enemies of the Lost Rites |
+| Canopy of Plenty | Крона изобилия | -5% damage taken from the enemies of the Lost Rites |
+| Geirolul's Helm | Шлем Гейрорул | -5% damage taken from the enemies of the Lost Rites |
+| Band of Dunscaith | Обруч Данскейта | -5% damage taken from the enemies of the Lost Rites |
+| Mystic Eye | Мистическое око | -5% damage taken from the enemies of the Lost Rites |
+| Crown of the Mad Sovran | Корона Владыки Безумного | -5% damage taken from the enemies of the Lost Rites |
+| Triumpher's Guerdon | Награда победителя | -10% damage taken from the enemies of the Lost Rites |
+| Allegoric Plate | Латы иноречия | -10% damage taken from the enemies of the Lost Rites |
+| Kibisis Coat | Плащ из кожи горгоны | -10% damage taken from the enemies of the Lost Rites |
+| Lex Talionis | Око за око | -10% damage taken from the enemies of the Lost Rites |
+| Catamount Jacket | Дублет пумы | -10% damage taken from the enemies of the Lost Rites |
+| Wyrmscale Cuirass | Змиечешуйчатая кираса | -10% damage taken from the enemies of the Lost Rites |
+| Circumventor's Burthen | Бремя защитника | -10% damage taken from the enemies of the Lost Rites |
+| Eldritch Threnody | Жуткий плач | -10% damage taken from the enemies of the Lost Rites |
+| Dragonscoil Harness | Драконья сбруя | -10% damage taken from the enemies of the Lost Rites |
 | Sovran's Plate | Латы Владыки | +5 kg max carry weight |
-| Plate of the Mad Sovran | Латы Владыки Безумного | +200 max health<br>-10% damage from the enemies of the Lost Rites |
-| Meteoric Cuisses | Метеоритные набедренники | -5% damage from the enemies of the Lost Rites |
-| Steelsilk Sabatons | Сталешёлковые сабатоны | -5% damage from the enemies of the Lost Rites |
-| Sanctified Boots | Освящённые сапоги | -5% damage from the enemies of the Lost Rites |
-| Wildskirl Breeches | Штаны дикого воя | -5% damage from the enemies of the Lost Rites |
-| Reaper's Tread | Поступь жнеца | -5% damage from the enemies of the Lost Rites |
-| Insidiator's Boots | Сапоги предателя | -5% damage from the enemies of the Lost Rites |
-| Pyrolytic Cloth | Антрацитовая ткань | -5% damage from the enemies of the Lost Rites |
-| Greaves of the Mad Sovran | Наголенники Владыки Безумного | +90 max stamina<br>-5% damage from the enemies of the Lost Rites |
-| Padarn's Wrap | Двуслойный саронг | -5% damage from the enemies of the Lost Rites |
-| Fleetstride Cuisses | Набедренник стремительного шага | -5% damage from the enemies of the Lost Rites |
-| Archaic Boots | Древние ботинки | -5% damage from the enemies of the Lost Rites |
-| Staunch Sabatons | Сабатоны наступления | -5% damage from the enemies of the Lost Rites |
+| Plate of the Mad Sovran | Латы Владыки Безумного | +200 max health<br>-10% damage taken from the enemies of the Lost Rites |
+| Meteoric Cuisses | Метеоритные набедренники | -5% damage taken from the enemies of the Lost Rites |
+| Steelsilk Sabatons | Сталешёлковые сабатоны | -5% damage taken from the enemies of the Lost Rites |
+| Sanctified Boots | Освящённые сапоги | -5% damage taken from the enemies of the Lost Rites |
+| Wildskirl Breeches | Штаны дикого воя | -5% damage taken from the enemies of the Lost Rites |
+| Reaper's Tread | Поступь жнеца | -5% damage taken from the enemies of the Lost Rites |
+| Insidiator's Boots | Сапоги предателя | -5% damage taken from the enemies of the Lost Rites |
+| Pyrolytic Cloth | Антрацитовая ткань | -5% damage taken from the enemies of the Lost Rites |
+| Greaves of the Mad Sovran | Наголенники Владыки Безумного | +90 max stamina<br>-5% damage taken from the enemies of the Lost Rites |
+| Padarn's Wrap | Двуслойный саронг | -5% damage taken from the enemies of the Lost Rites |
+| Fleetstride Cuisses | Набедренник стремительного шага | -5% damage taken from the enemies of the Lost Rites |
+| Archaic Boots | Древние ботинки | -5% damage taken from the enemies of the Lost Rites |
+| Staunch Sabatons | Сабатоны наступления | -5% damage taken from the enemies of the Lost Rites |
 | Sovran's Greaves | Наголенники Владыки | +5 kg max carry weight |

@@ -372,6 +372,12 @@ test("who is hit: you, or the pawn on the screen", function()
     eq(rows_of(3549, PAWN), "Урон по пешке спереди: -25% | Урон по пешке сзади: +25%", "front and behind")
     eq(rows_of(3549, PAWN, "en"),
         "Damage taken from the front: -25% | Damage taken from behind: +25%", "en")
+    -- the aura of a piece of armour: what its wearer takes, not what they deal
+    eq(rows_of(10401, PLAYER), "Урон по тебе в забытых обрядах: -10%", "the Lost Rites")
+    eq(rows_of(10401, PAWN), "Урон по пешке в забытых обрядах: -10%", "a pawn")
+    eq(rows_of(10400, PAWN), "Урон по пешке в Землях испытаний: -10%", "by its other name")
+    eq(rows_of(10400, PLAYER, "en"), "Damage to you in Lost Rites: -10%", "en")
+    eq(rows_of(10401, PAWN, "en"), "Damage to the pawn in Lost Rites: -10%", "en, a pawn")
 end)
 
 test("damage_left: half of the base and all of the rest, against 100, as two hits in the game measured it", function()
@@ -796,10 +802,10 @@ test("the lines read from the game's code and tables", function()
                 .. " | plain:удар добавляет 200 × коэффициент приёма к накоплению оглушения у врага",
             "+150% damage to cyclopes | plain:a hit adds 200 × the move's factor to the enemy's stun buildup" },
         { 10410, { v1 = 200, aura = { rate = 10 } },
-            "+200 к макс. здоровью | plain:-10% урона от врагов забытых обрядов",
-            "+200 max health | plain:-10% damage from the enemies of the Lost Rites" },
-        { 10400, { aura = { rate = 10 } }, "-10% урона от врагов Земель испытаний",
-            "-10% damage from the enemies of the Lost Rites" },
+            "+200 к макс. здоровью | plain:-10% получаемого урона от врагов забытых обрядов",
+            "+200 max health | plain:-10% damage taken from the enemies of the Lost Rites" },
+        { 10400, { aura = { rate = 10 } }, "-10% получаемого урона от врагов Земель испытаний",
+            "-10% damage taken from the enemies of the Lost Rites" },
     }
     for _, c in ipairs(cases) do
         local entry = type(c[1]) == "string" and Data.augment(c[1]) or Data.ring(c[1]) or Data.gear(c[1])
