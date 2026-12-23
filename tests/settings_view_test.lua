@@ -15,7 +15,7 @@ end
 
 -- The pages and their rows; in brackets the settings of the file a row is of, where its key is not that of one.
 local WANT = {
-    { "general", "scale language renderer fight_journal(journal history_file) debug" },
+    { "general", "scale language renderer fight_journal(journal history_file) debug reset()" },
     { "meter", "when_shown(meter_in_fight summary_after_fight) summary_autohide backdrop(halo opacity) bar_size "
         .. "bar_px move_meter(window_x window_y) shadow outline" },
     { "sections", "section_enemies(summary_enemies) section_damage(live_damage summary_damage) "
@@ -44,7 +44,7 @@ local KINDS = {
     choice = "language renderer fight_journal when_shown boss_hp_numbers enemy_hp_numbers hit_numbers enemy_info "
         .. "pad_open meal_time",
     key = "toggle_key journal_key settings_key",
-    action = "move_meter",
+    action = "move_meter reset",
     number = "summary_autohide scale backdrop shadow bar_px bar_size enemy_hp_size "
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
     switch = "debug outline player_numbers hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
@@ -144,7 +144,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
     end
     values("ru", "native", {
         "Общее: Размер всего мода 105 %, Язык Как в игре, Вид мода Как в игре, Журнал боёв Сохранять на диск, "
-            .. "Лог для разработчика Выключено",
+            .. "Лог для разработчика Выключено, Сбросить настройки ",
         "Метр: Когда показывать В бою и после, Убирать сводку через 10 с, Тёмный фон 78 %, Толщина полос 100 %, "
             .. "Передвинуть метр ",
         "Что в метре: Список врагов -/Включено, Урон по врагам Включено/Включено, Урон по группе Включено/-, "
@@ -161,7 +161,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
     s:set("summary_autohide", 0); s:set("live_heal", false); s:set("enemy_info", "full"); s:set("halo", false)
     local m = values("en", "imgui", {
         "General: Overall size 105%, Language Same as game, Look Like the game, Fight journal Saved to disk, "
-            .. "Developer log Off",
+            .. "Developer log Off, Reset settings ",
         "Meter: Show it In a fight and after, Hide the summary after Never, Dark backdrop Off, Bar thickness 3 px, "
             .. "Move the meter , Shadow 80%, Outline On",
         "Inside the meter: Enemies -/On, Damage to enemies On/On, Damage to the party On/-, Healing Off/On, "
@@ -365,7 +365,7 @@ test("only the rows that do something now are there: by the other settings", fun
     end
     -- the keys are always there: none can be taken twice, whatever it does now
     eq(rows_of("keys", { journal = false }), "toggle_key journal_key settings_key pad_open", "without a journal")
-    eq(rows_of("general", { journal = false }), "scale language renderer fight_journal debug", "nor here")
+    eq(rows_of("general", { journal = false }), "scale language renderer fight_journal debug reset", "nor here")
 end)
 
 test("the help of every row, in both languages and both looks, in words a player knows", function()
@@ -591,6 +591,7 @@ test("left, right and confirm on a value: a switch, a choice, a number, a key", 
     eq(act(s, on("keys", "journal_key"), RIGHT), "keys > journal_key", "and has no steps")
     eq(act(s, on("meter", "move_meter"), ENTER), "meter > move_meter : run move_meter", "an action is run")
     eq(act(s, on("meter", "move_meter"), RIGHT), "meter > move_meter", "by confirm alone")
+    eq(act(s, on("general", "reset"), ENTER), "general > reset : run reset", "the other one")
     eq(act(s, { page = "general" }, { row = "move_meter", activate = true }), "meter > move_meter",
         "nor by a click from among the pages")
     eq(act(s, on("meter", "outline"), { row = "move_meter", activate = true }), "meter > move_meter : run move_meter",

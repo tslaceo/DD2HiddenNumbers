@@ -15,6 +15,7 @@ local ENTRY = "mod/reframework/autorun/DD2DamageMeter.lua"
 local SETTINGS_FILE = "DD2DamageMeter/settings.json"
 local JOURNAL, SETTINGS, OVERLAY = "DD2DamageMeter journal", "DD2DamageMeter settings", "DD2DamageMeter overlay"
 local HINTS = "DD2DamageMeter move"
+local HISTORY_FILE = "DD2DamageMeter/history.json"
 local F6, F7, F8, LEFT, UP, RIGHT, DOWN = 0x75, 0x76, 0x77, 0x25, 0x26, 0x27, 0x28
 local ENTER, BACK = 0x0D, 0x08
 local B = { up = 1, down = 2, left = 4, right = 8, triangle = 16, cross = 32, circle = 128, l1 = 256, r1 = 1024,
@@ -929,7 +930,7 @@ test("the journal opened right after a battle has that fight, as it is kept when
         eq(M.state.history:count(), 1, "kept once")
         local kept = M.state.history:get(1)
         near(kept.duration, to - from, 1e-6, "as long"); eq(dealt(kept), 1000, "the same damage")
-        eq(R.files["DD2DamageMeter/history.json"] ~= nil or R.json_files["DD2DamageMeter/history.json"] ~= nil, true,
+        eq(R.files[HISTORY_FILE] ~= nil or R.json_files["DD2DamageMeter/history.json"] ~= nil, true,
             "written")
         eq(errors(M), "0 nil", "no error")
     end
@@ -1620,7 +1621,7 @@ local function known(M)
     local S = M.state
     local total = S.session:total()
     return table.concat({ tostring(S.fight), S.history:count(), total and total.session.fights or 0,
-        #S.numbers.items, tostring(R.json_files["DD2DamageMeter/history.json"]), S.mode, tostring(S.hidden),
+        #S.numbers.items, tostring(R.files[HISTORY_FILE]), S.mode, tostring(S.hidden),
         tostring(S.history_write_due) }, " ")
 end
 
@@ -1839,7 +1840,7 @@ end)
 
 test("with a summary to show the example stands in for it, by the switches of the live window, and is gone after it",
     function()
-    local M = world({ settings = { live_heal = false, show_allies = false, live_other = false } })
+    local M = world({ settings = { live_heal = false, show_allies = false, live_other = false, history_file = true } })
     W.mode = 2
     frames(3)
     blow(1000)
@@ -1849,13 +1850,15 @@ test("with a summary to show the example stands in for it, by the switches of th
     press(F8)
     frames(20)
     eq(ui.has_text("Fight over"), true, "its summary beside the settings")
+    local before = known(M)
+    eq(before:find("Goblin", 1, true) ~= nil, true, "the file has the fight")
     moving(nil, M)
     eq(example(), true, "the example"); eq(ui.has_text("Fight over"), false, "not the summary")
     eq(ui.has_text(mod("i18n").t("damage_to_party")), true, "a block that is on")
     for _, off in ipairs({ "Healing", "Ally", "Falls and environment" }) do eq(ui.has_text(off), false, off) end
     press(BACK)
     frames(25)
-    eq(ui.has_text("Fight over"), true, "the summary again"); eq(M.info().history, 1, "one fight still")
+    eq(ui.has_text("Fight over"), true, "the summary again"); eq(known(M), before, "one fight still, in the file too")
     eq(errors(M), "0 nil", "no error")
 end)
 
@@ -1961,6 +1964,128 @@ test("by the gamepad alone: its cross moves it; what is held on moves nothing af
     chord()
     frames(20)
     eq(held(), FREE, "closed"); eq(errors(M), "0 nil", "no error")
+end)
+
+-- The reset of the settings --------------------------------------------------------------------------
+
+local SURE = "Sure? Press again"
+
+-- The settings open on the reset's row, with settings that are not the defaults.
+local function on_reset(o)
+    o = o or {}
+    o.settings = { language = "en", toggle_key = F7, journal_key = F6, scale = 1.5, window_x = 700, window_y = 100,
+        damage_numbers = false, enemy_info = "off", history_file = true, summary_after_fight = false,
+        renderer = o.native and "native" or "imgui" }
+    local M = world(o)
+    W.mode = 2
+    frames(3)
+    blow(1000)
+    W.mode = 0
+    frames(300)
+    eq(M.info().history, 1, "a fight in the journal")
+    press(F8)
+    M.state.settings_window.page, M.state.settings_window.inside = "general", true
+    M.state.settings_window.rows = { general = "reset" }
+    frames(30)
+    return M
+end
+
+local function is_reset(M)
+    for key, default in pairs(mod("settings").DEFAULTS) do
+        if key:find("^window_") then default = math.floor(default * ui.display.y / 1080 + 0.5) end
+        if key ~= "language" then eq(M.state.settings.values[key], default, key) end
+    end
+    eq(M.state.settings.values.language, "en", "the language stays")
+end
+
+local function asked(M) return M.state.settings_window.sure ~= nil end
+
+local function not_reset(M, what) eq(M.state.settings.values.window_x, 700, what) end
+
+test("the reset: a confirm asks, a second one gives every setting its default; the fights stay", function()
+    for _, native in ipairs({ false, true }) do
+        local M = on_reset({ native = native })
+        local file = R.files[HISTORY_FILE]
+        eq(file ~= nil, true, "the fight is on the disk")
+        press(ENTER)
+        not_reset(M, "asked first"); eq(asked(M), true, "for three seconds")
+        press(ENTER)
+        is_reset(M)
+        eq(asked(M), false, "asked no more")
+        frames(30)
+        eq(choice(), "rows: general reset", "on the same row"); eq(held(), HELD, "the window is there, the game held")
+        eq(M.info().history, 1, "the fight is still in the journal"); eq(M.state.session:total() ~= nil, true, "both")
+        eq(R.files[HISTORY_FILE], file, "and in its file")
+        eq(M.state.settings_window.model.pages[2].rows[1].value, "In a fight and after", "the window shows it")
+        -- the keys are the first ones again
+        press(F8)
+        frames(30)
+        eq(held(), FREE, "closed by its key"); eq(R.json_files[SETTINGS_FILE].toggle_key, F6, "saved")
+        press(F7)
+        frames(20)
+        eq(M.state.journal.open, true, "the journal by F7 again")
+        press(F7)
+        frames(20)
+        local hidden = M.state.hidden
+        press(F6)
+        eq(M.state.hidden, not hidden, "the meter by F6"); eq(errors(M), "0 nil", "no error")
+    end
+end)
+
+test("the reset is not done by a second confirm that comes late, or after anything else", function()
+    local M = on_reset()
+    press(ENTER)
+    eq(ui.has_text(SURE), true, "it asks in its row")
+    frames(170)
+    eq(ui.has_text(SURE), true, "still")
+    frames(15)
+    eq(ui.has_text(SURE), false, "three seconds, in a paused game too")
+    press(ENTER)
+    not_reset(M, "too late: it asks anew")
+    for name, go in pairs({
+        ["another row"] = function() press(UP) press(DOWN) end,
+        ["back"] = function() press(BACK) press(ENTER) end,
+        ["left and right"] = function() press(LEFT) end,
+        ["closed and opened"] = function()
+            press(F8) frames(20) press(F8) frames(20)
+            eq(ui.has_text("Reset settings"), true, "there again"); eq(ui.has_text(SURE), false, "without the question")
+            press(RIGHT)
+        end,
+    }) do
+        frames(200)
+        press(ENTER)
+        eq(asked(M), true, name .. ": asked")
+        go()
+        eq(choice(), "rows: general reset", name .. ": there again")
+        press(ENTER)
+        not_reset(M, name)
+    end
+    press(ENTER)
+    is_reset(M)
+    eq(errors(M), "0 nil", "no error")
+end)
+
+test("the reset by the gamepad and by the mouse, on a small display as a new install there", function()
+    local M = on_reset({ native = true })
+    pad(B.cross | 131072) pad(B.cross | 131072)
+    is_reset(M)
+    chord()
+    frames(20)
+    eq(held(), FREE, "closed")
+    M = on_reset()
+    ui.drawing_ui = true
+    ui.display = { x = 1280, y = 720 }
+    frames(3)
+    ui.press("dd2dm_srow:reset")
+    frames(3)
+    not_reset(M, "a click asks")
+    ui.press("dd2dm_srow:reset")
+    frames(3)
+    local v = M.state.settings.values
+    eq(v.window_x .. " " .. v.window_y .. " " .. v.scale, "27 200 1.5", "the place and the size of that display")
+    eq(errors(M), "0 nil", "no error")
+    ui.drawing_ui = false
+    frame()
 end)
 
 test("nothing the running mod keeps of the game's objects can be freed by Lua meanwhile (stubs/keepers.lua)",

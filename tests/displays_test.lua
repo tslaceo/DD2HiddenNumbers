@@ -102,7 +102,7 @@ local function settings_window(s, picture)
                 local page, row, col = SettingsView.place(s, at)
                 picture.clear()
                 local _, e = SettingsUI.draw({ model = SettingsView.build(s, i18n), page = page, row = row, col = col,
-                    inside = at.inside, motion = motion,
+                    inside = at.inside, motion = motion, sure = "reset",
                     sign = function(vk) return vk == 0x77 and "F8" or nil, "k" .. vk end }, s)
                 if e then error(e) end
                 picture.take()

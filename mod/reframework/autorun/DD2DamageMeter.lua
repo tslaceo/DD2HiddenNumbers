@@ -16,7 +16,7 @@
 -- journal_window.lua (the journal), windows.lua (the journal and the settings window as they come and go, and the hold
 -- on the game meanwhile), pad_keys.lua (the gamepad on them), move_meter.lua (the meter moved by hand);
 -- draw_failed.lua is what they and this file do with an error of the drawing. Lua compiles a chunk with at most 200
--- local variables active at once, and each top-level local here keeps its place to the end of the file: 154 are used
+-- local variables active at once, and each top-level local here keeps its place to the end of the file: 155 are used
 -- (tests/main_locals_test.lua fails past 160), so new code goes into a part rather than into more top-level locals.
 -- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/), or by REFramework's
 -- imgui, by the setting `renderer` ("native", "imgui"). The ui files draw through ui/gfx.lua either way: what they draw
@@ -126,7 +126,9 @@
 -- The place of the meter is no number there but a row that lets the player move it (main/move_meter.lua): the settings
 -- window stays open as far as the hold on the game goes, but is not drawn and has no keys, until the place is kept or
 -- given up. Without an open fight the meter shows an example of its live window (example_fight.lua) meanwhile, which
--- only that window is ever given.
+-- only that window is ever given. The row of the reset asks for a second confirm (press_again.lua) and then gives
+-- every setting but the language its default (Settings:reset), with the same side effects as a change by hand; the
+-- fights kept and their file stay.
 -- The enemy HP numbers (ui/enemy_bars.lua; the settings `enemy_hp_numbers` and `boss_hp_numbers`, each "off" or a
 -- format, and `enemy_hp_size`, the size of both): over each HP bar the game draws now above a hostile character's
 -- head, and right of the boss bar it draws at the top of the screen (game/gauges.lua), that character's HP as the
@@ -281,6 +283,7 @@ local i18n = require("DD2DamageMeter/i18n")
 local Names = require("DD2DamageMeter/names")
 local View = require("DD2DamageMeter/view")
 local Settings = require("DD2DamageMeter/settings")
+local PressAgain = require("DD2DamageMeter/press_again")
 local FightSigns = require("DD2DamageMeter/fight_signs")
 local Safe = require("DD2DamageMeter/game/safe")
 local Hook = require("DD2DamageMeter/game/hook")
@@ -422,8 +425,8 @@ S.journal.dirty, S.journal.model = true, nil
 -- The settings window: open or not; page, inside, rows, col: where the choice is (SettingsView.place), all but `inside`
 -- kept while it is closed; from_journal: whether it was opened from the journal; dirty: its model is built again the
 -- next time it is drawn, also one of an older load; motion: where its columns and its strip are
--- (ui/settings_window.lua), empty as it opens; keys: its keys' last state (unknown right after it opened). While the
--- meter is moved from it, S.move (main/move_meter.lua).
+-- (ui/settings_window.lua), empty as it opens; keys: its keys' last state (unknown right after it opened); sure:
+-- the reset's (press_again.lua). While the meter is moved from it, S.move (main/move_meter.lua).
 if type(S.settings_window) ~= "table" then S.settings_window = {} end
 for k, v in pairs({ open = false, inside = false, rows = {}, col = 1, dirty = true, motion = {}, keys = {} }) do
     if S.settings_window[k] == nil then S.settings_window[k] = v end
@@ -1135,7 +1138,7 @@ end
 local function close_settings(t)
     local SW = S.settings_window
     MoveMeter.cancel()
-    SW.open, SW.from_journal, SW.keys = false, false, {}
+    SW.open, SW.from_journal, SW.keys, SW.sure = false, false, {}, nil
     if type(SW.shows) == "table" then show_by_settings(SW.shows.in_fight, SW.shows.after) end
     SW.shows = nil
     if select(2, Menu.waiting_for()) == "window" then Menu.cancel() end
@@ -1311,10 +1314,15 @@ local function apply_settings(a, t)
         if a.back or a.row == waiting then return end
     end
     local what = SettingsView.act(settings, SW, a)
+    if what == nil or what.run ~= "reset" then SW.sure = nil end -- anything else done takes the question back
     if what == nil then return end
     if what.set then change(what.set) end
     if what.wait then Menu.capture(what.wait, "window") end
-    if what.run then MoveMeter.start() end
+    if what.run == "move_meter" then MoveMeter.start() end
+    if what.run == "reset" and PressAgain.press(SW, S.now) then
+        local f, known = Gfx.factor()
+        apply_changes(settings:reset(known and f or nil))
+    end
     if what.leave then leave_settings(t) end
 end
 
@@ -1348,8 +1356,8 @@ local function settings_frame(t)
     local page, row, col = SettingsView.place(settings, SW)
     local waiting = Menu.waiting_for()
     local actions, err = SettingsUI.draw({ model = SW.model, page = page, row = row, col = col, inside = SW.inside,
-        waiting = waiting, from_journal = to_journal(), sign = JournalWindow.sign, pad = S.pad.used,
-        key_sign = key_sign, motion = SW.motion }, settings)
+        waiting = waiting, sure = PressAgain.waits(SW, S.now) and "reset" or nil, from_journal = to_journal(),
+        sign = JournalWindow.sign, pad = S.pad.used, key_sign = key_sign, motion = SW.motion }, settings)
     if err then draw_failed("settings window", err) end
     if type(actions) == "table" then apply_settings(actions, t) end
 end

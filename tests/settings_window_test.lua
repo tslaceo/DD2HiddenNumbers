@@ -44,9 +44,9 @@ end
 local X, Y, SIZE = { "x", "x0", "x1" }, { "y", "y0", "y1" }, { "w", "h", "size", "px" }
 
 -- A window that is drawn frame after frame. o: look ("native"), lang ("ru"), display ({ 2560, 1440 }: a unit is a pixel
--- at the scale 1.05), scale, set (settings), page (id), row, col, inside, waiting, from_journal, menu (REFramework's
--- open), sign, still (nothing moves: each frame is at its end). show.frame(more) draws one with the fields of `more`
--- changed for good; seconds pass with show.wait(s).
+-- at the scale 1.05), scale, set (settings), page (id), row, col, inside, waiting, sure, from_journal, menu
+-- (REFramework's open), sign, still (nothing moves: each frame is at its end). show.frame(more) draws one with the
+-- fields of `more` changed for good; seconds pass with show.wait(s).
 -- -> shot = { actions, err, window = { x, y, w, h } and u in pixels, calls, texts, buttons (all in units, a text with
 --    x1 and its middle), raw = the native calls, model = the chosen row's }
 local function open(o)
@@ -73,8 +73,8 @@ local function open(o)
         local at = { page = o.page, rows = { [o.page or "general"] = o.row }, col = o.col }
         local page, row, col = SettingsView.place(s, at)
         local state = { model = SettingsView.build(s, i18n), page = page, row = row, col = col,
-            inside = o.inside == true, waiting = o.waiting, from_journal = o.from_journal, sign = o.sign or sign_of,
-            pad = o.pad, key_sign = o.key_sign, motion = not o.still and show.motion or nil }
+            inside = o.inside == true, waiting = o.waiting, sure = o.sure, from_journal = o.from_journal,
+            sign = o.sign or sign_of, pad = o.pad, key_sign = o.key_sign, motion = not o.still and show.motion or nil }
         local ok, actions, err = pcall(SettingsUI.draw, state, s)
         Gfx.clock = clock
         if rec then rec.remove() end
@@ -277,7 +277,8 @@ test("the help of every row is whole, over the hints; the longest value and prom
                     end
                     local cuts, stop = Bounds.cuts(Kit)
                     local shot = draw({ look = look, lang = lang, page = id, row = row.key, inside = true,
-                        set = { enemy_info = info }, waiting = row.kind == "key" and row.key or nil })
+                        set = { enemy_info = info }, waiting = row.kind == "key" and row.key or nil,
+                        sure = row.key == "reset" and row.key or nil })
                     stop()
                     eq(#cuts, 0, row.key .. " " .. lang .. ": " .. (cuts[1] and cuts[1].text or ""))
                     local bottom, words = 0, {}
@@ -504,6 +505,22 @@ test("the keys: the game's signs of the keyboard as values; the row that waits s
         eq(said, "Открыть настройки | Нажми клавишу (Esc: отмена)", "it waits")
         eq(list[2].color, GOLD, "it stands out")
         eq(list[2].x1 <= 846, true, "in the row")
+    end
+end)
+
+test("a reset asks for a second confirm in its own row, in both looks and languages", function()
+    for _, look in ipairs(LOOKS) do
+        for lang, want in pairs({ ru = { "Сбросить настройки", "Точно? Ещё раз" },
+            en = { "Reset settings", "Sure? Press again" } }) do
+            local shot = draw({ look = look, lang = lang, page = "general", row = "reset", inside = true })
+            eq(line(shot, 6, 0, 860), want[1], "nothing beside its name")
+            shot = draw({ look = look, lang = lang, page = "general", row = "reset", inside = true, sure = "reset" })
+            local said, list = line(shot, 6, 0, 860)
+            eq(said, want[1] .. " | " .. want[2], "it asks")
+            eq(list[2].color, GOLD, "it stands out"); eq(list[2].x1 <= 846, true, "in the row")
+            eq(list[2].x > list[1].x1, true, "beside the name")
+            eq(hints(shot):find(lang == "ru" and "Выбрать" or "Select", 1, true) ~= nil, true, "the hints stay")
+        end
     end
 end)
 

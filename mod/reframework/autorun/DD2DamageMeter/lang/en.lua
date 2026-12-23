@@ -75,6 +75,7 @@ return {
     setting_renderer = "Look", -- who draws the mod: the game itself or REFramework
     setting_fight_journal = "Fight journal", -- whether there is one, and whether it is kept on the disk
     setting_debug = "Developer log",
+    setting_reset = "Reset settings", -- a confirm on it asks "jsure", a second one does it
     sgroup_meter = "Meter",
     setting_when_shown = "Show it", -- when the meter comes up by itself
     setting_summary_autohide = "Hide the summary after",
@@ -180,6 +181,8 @@ return {
     setting_help_fight_journal = "The journal keeps the last 100 fights: while the game runs or, saved to disk, after "
         .. "you quit it too.",
     setting_help_debug = "Writes what the mod does into files, for the developer to find a bug. Usually not needed.",
+    setting_help_reset = "Puts every setting, the keys and the meter's place back to how they were at first. The "
+        .. "language and the journal's fights stay.",
     -- %s: the key's name
     setting_help_when_shown = "When the meter comes up by itself: in a fight, after it with a summary, or never. The "
         .. "%s key shows and hides it at any time.",
@@ -415,7 +418,7 @@ return {
     jcol_total = "Total damage",
     jbosses = "Bosses",
     jstart_over = "Start over",
-    jsure = "Sure? Press again", -- the same key's hint for a moment after the first press
+    jsure = "Sure? Press again", -- instead of its name for a moment after the first press
 
     -- the journal: the last row of a list that is longer than its place (%s: the count, I18n.tn picks the form; few
     -- and many are Russian forms)

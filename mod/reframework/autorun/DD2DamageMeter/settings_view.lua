@@ -5,15 +5,15 @@
 -- A row is a setting of the file by its key, or two of them as the one thing the player sees (MERGED: when the meter
 -- shows itself, the journal, the backdrop, the damage numbers). Only the view puts those together: the file keeps both,
 -- and a pair of values that no choice here makes stays as it is until the player changes the row. An "action" row has
--- no value: a confirm on it does something (ACTIONS: the meter is moved by hand).
+-- no value: a confirm on it does something (ACTIONS: the meter is moved by hand, all the settings are reset).
 --
 --   SettingsView.GROUPS = { { id, keys = { row key... }, table = true|nil } }   the groups of settings, each a page of
 --                       the window, in the order drawn; a `table` one has two columns of switches
 --   SettingsView.ROWS = { { key, kind, group, cells, sets } }   every row once, in that order; kind "switch" |
 --                       "choice" | "number" | "key" | "pair" | "action"; group: its index in GROUPS; sets: the keys of
---                       the settings that it is of. A "pair" row (key "section_<id>") is a section of the meter:
---                       cells = { the fight window's switch | false, the summary's | false } (false: that one has no
---                       such section)
+--                       the settings that it is of (none of the reset's). A "pair" row (key "section_<id>") is a
+--                       section of the meter: cells = { the fight window's switch | false, the summary's | false }
+--                       (false: that one has no such section)
 --   SettingsView.STEPS = { [key] = step }   what one Left/Right adds to a number
 --   SettingsView.shown(settings, key) -> boolean   whether the row is there: not one of the look that does not draw
 --                       now, nor one without an effect as the other settings are
@@ -58,7 +58,7 @@ local PAIRS = {
 }
 
 SettingsView.GROUPS = {
-    { id = "general", keys = { "scale", "language", "renderer", "fight_journal", "debug" } },
+    { id = "general", keys = { "scale", "language", "renderer", "fight_journal", "debug", "reset" } },
     { id = "meter", keys = { "when_shown", "summary_autohide", "backdrop", "bar_size", "bar_px", "move_meter", "shadow",
         "outline" } },
     { id = "sections", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
@@ -106,8 +106,8 @@ local MERGED = {
     },
 }
 
--- What a row without a value does, by the settings that come of it.
-local ACTIONS = { move_meter = { "window_x", "window_y" } }
+-- What a row without a value does, by the settings that have no other row.
+local ACTIONS = { move_meter = { "window_x", "window_y" }, reset = {} }
 
 -- The rows of one look: the bars are lines of some pixels when imgui draws and the game's own, larger or smaller, when
 -- the game does; the game's own text styles have no outline or shadow to set.

@@ -1046,6 +1046,52 @@ test("a new install on a display smaller than 1920 x 1080 starts with texts as l
     near(s.values.scale, 0.5, 1e-12, "turned as ever")
 end)
 
+test("a reset: everything as a new install has it on this display, but the language", function()
+    local other = { language = "ru", toggle_key = 0x77, journal_key = 0x75, settings_key = 0x76, summary_autohide = 5,
+        window_x = 900, window_y = 800, opacity = 0.5, scale = 1.5, pad_open = "off", renderer = "imgui", bar_px = 6,
+        bar_size = 2.0, shadow = 0.2, enemy_hp_numbers = "off", boss_hp_numbers = "percent", enemy_hp_size = 2.0,
+        meal_time = "off", damage_numbers_style = "plates", damage_numbers_size = 2.0, enemy_info = "off",
+        enemy_plate_size = 2.0, hidden_stats_size = 2.0 }
+    for key, default in pairs(Settings.DEFAULTS) do
+        if type(default) == "boolean" and key ~= "scale_by_display" then other[key] = not default end
+    end
+    for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 3440, 1440 }, { 3840, 2160 } }) do
+        local new = Settings.load(memory_store(nil))
+        new:follow_display(factor(d[1], d[2]))
+        for name, was in pairs({ ["everything changed"] = other, ["one in pixels"] = { scale = 2, language = "ru" },
+                ["a new one"] = { language = "ru" } }) do
+            local store = memory_store(was)
+            local s = Settings.load(store)
+            s:follow_display(factor(d[1], d[2]))
+            s:flush()
+            local before, writes = {}, #store.writes
+            for key, value in pairs(s.values) do before[key] = value end
+            local changed = {}
+            for _, key in ipairs(s:reset(factor(d[1], d[2]))) do changed[key] = true end
+            for key in pairs(Settings.DEFAULTS) do
+                local want = key == "language" and "ru" or new.values[key]
+                eq(s.values[key], want, name .. " " .. d[1] .. " " .. key)
+                eq(changed[key] == true, before[key] ~= want, name .. " " .. d[1] .. " told: " .. key)
+            end
+            eq(#store.writes, writes, "not written by itself"); eq(s.dirty, next(changed) ~= nil, "but to be")
+            -- the next start has the same
+            s:flush()
+            local again = Settings.load(memory_store(s.values))
+            eq(again:follow_display(factor(d[1], d[2])), false, "nothing more to turn")
+            for key, value in pairs(s.values) do eq(again.values[key], value, "then too: " .. key) end
+        end
+    end
+end)
+
+test("a reset before the display is known, and twice", function()
+    local s = Settings.load(memory_store({ window_x = 900, scale = 1.5, scale_by_display = true }))
+    s:reset(nil)
+    eq(s.values.window_x, 40, "the default for now"); eq(s.values.scale, 1.0, "of both")
+    eq(s:follow_display(factor(3840, 2160)), true, "it gets known"); eq(s.values.window_x, 80, "in proportion")
+    eq(#s:reset(factor(3840, 2160)), 0, "again: nothing changes")
+    eq(s:set("toggle_key", 0x78), true, "a key is free to be chosen as ever")
+end)
+
 test("the meter's place: the default one is of the display too, a saved or a chosen one stays", function()
     local store = memory_store(nil)
     local s = Settings.load(store)

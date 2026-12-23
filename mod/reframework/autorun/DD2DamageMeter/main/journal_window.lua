@@ -17,6 +17,7 @@
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local JournalUI = require("DD2DamageMeter/ui/journal")
+local PressAgain = require("DD2DamageMeter/press_again")
 local Session = require("DD2DamageMeter/session")
 local actors = require("DD2DamageMeter/game/actors")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
@@ -41,8 +42,6 @@ local KEY_NAMES = {
 -- The entry file's, set by JournalWindow.init: its state, its settings, its models' ctx, its guard and its closing of
 -- the settings window, its opening, and the keeping of a fight that just ended.
 local S, settings, ctx, guard, close_settings, open_settings, keep_ended
-
-local SURE = 3 -- seconds the second press of "start over" is waited for, of the clock: the game stands meanwhile
 
 -- The page of the whole session stands before the newest fight (S.journal.session: it is the one shown, and the index
 -- is 1). It has no tab of the enemies: a player who comes from a fight's is on the summary there, and back on the
@@ -175,12 +174,9 @@ end
 -- "Start over" on the page of the session: asked twice, it empties the session; the fights in the journal stay.
 local function start_over(J)
     if not J.session or S.session:total() == nil then return end
-    if J.sure == nil then
-        J.sure = S.now + SURE
-        return
-    end
+    if not PressAgain.press(J, S.now) then return end
     S.session:clear()
-    J.sure, J.sel, J.dirty = nil, {}, true
+    J.sel, J.dirty = {}, true
 end
 
 -- The actions of the journal's window or keys (ui/journal.lua). A step stops at the first and the last tab, fight and
@@ -218,10 +214,9 @@ local function journal_frame(t)
     local J = S.journal
     local pressed = J.open and PadKeys.pressed(JournalUI.KEYS, J.keys) or {}
     if J.dirty then guard("journal models", build_journal) end
-    if J.sure ~= nil and S.now >= J.sure then J.sure = nil end
     local m = J.model or {}
     local actions, err = JournalUI.draw({ tab = J.tab, header = m.header, body = m.body, sign = sign,
-        session = J.session and { sure = J.sure ~= nil } or nil }, settings)
+        session = J.session and { sure = PressAgain.waits(J, S.now) } or nil }, settings)
     if err then draw_failed("journal", err) end
     if type(actions) == "table" then apply_journal(actions, t) end
     apply_journal(JournalUI.key_actions(pressed), t)

@@ -87,6 +87,7 @@ local SETTINGS_TEXTS = {
     setting_renderer = { "Вид мода", "Look" },
     setting_fight_journal = { "Журнал боёв", "Fight journal" },
     setting_debug = { "Лог для разработчика", "Developer log" },
+    setting_reset = { "Сбросить настройки", "Reset settings" },
     sgroup_meter = { "Метр", "Meter" },
     setting_when_shown = { "Когда показывать", "Show it" },
     setting_summary_autohide = { "Убирать сводку через", "Hide the summary after" },

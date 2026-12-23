@@ -259,6 +259,23 @@ function Settings:follow_display(f)
     return self.dirty
 end
 
+-- Every setting as a new install has it, the keys and the meter's place too; only the language stays. `f`: the
+-- display's factor, nil while it is not known (follow_display gives the place and the scale then, as ever).
+-- -> { key... }, sorted: the settings that changed. Nothing is written yet.
+function Settings:reset(f)
+    local new, changed = Settings.load({ read = function() return nil end }), {}
+    if f then new:follow_display(f) end
+    for key, value in pairs(new.values) do
+        if key ~= "language" and self.values[key] ~= value then
+            self.values[key], changed[#changed + 1] = value, key
+        end
+    end
+    self.fresh, self.placed, self.followed = new.fresh, new.placed, new.followed
+    self.dirty = self.dirty or #changed > 0
+    table.sort(changed)
+    return changed
+end
+
 -- Whether the end of a fight hides the meter window: the fight opened it, and no summary is wanted after it. With
 -- neither wanted the window is the toggle key's alone, and the end of a fight leaves it as it is.
 function Settings.hides_after_fight(values)
