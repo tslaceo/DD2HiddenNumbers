@@ -1,26 +1,26 @@
--- Drawing helpers of the journal window (ui/journal.lua, its pen ui/journal_pen.lua) and the settings window
--- (ui/settings_window.lua), and the colours and small shapes of the other ui files: a window (a dark panel of its own),
--- text at a font size, measuring and fitting, rectangles, bars, buttons, and pieces laid out one under another over
--- pages. Draws on an imgui draw list with REFramework's binding; no game logic and no texts of its own.
+-- Drawing helpers of the journal's window (ui/journal.lua) and the settings window (ui/settings_window.lua), both drawn
+-- with the pen of ui/journal_pen.lua, and the colours and small shapes of the other ui files: a window (a dark panel of
+-- its own), text at a font size, measuring and fitting, rectangles, bars, buttons. Draws on an imgui draw list with
+-- REFramework's binding; no game logic and no texts of its own.
 -- Two looks: REFramework's imgui, and the game's own menus when the game draws the mod (ui/gfx.lua, k.native): leather
--- with vines in two corners in place of the panel, plain text with bronze lines in place of bands and boxes, the
--- game's bar for a share, the menu's light for a selection. The same calls draw both; what is said below of a look is
--- of imgui's unless it names the game's ("native:"). The native lists do not clip, so nothing may be drawn outside of
--- the window there.
+-- with vines in two corners in place of the panel, bronze lines, the game's bar for a share, the menu's light for a
+-- selection. The same calls draw both; what is said below of a look is of imgui's unless it names the game's
+-- ("native:"). The native lists do not clip, so nothing may be drawn outside of the window there.
 --
---   Kit.panel{ name, place, fill, missing, actions } -> err   one frame of a window with the mod's look, under
+--   Kit.panel{ name, place, fill, missing, actions, over } -> err   one frame of a window with the mod's look, under
 --                pcall: place() -> x, y, w, h, scale (inside the protection); then the window there (imgui paints
 --                no background or border; no mouse while the REFramework menu is closed; its content as its size
 --                when set_next_window_size is missing), the font size 14 × scale pushed, the dark panel with its 1 px
---                edge on the background draw list, and fill(k, frame): k a kit over the window (interactive with the
---                menu open, its actions `actions`), frame a kit on the background list (or k). Never raises:
---                whatever was begun (window, font sizes, colour) is ended again; err = nil or the message. A window
---                that could not begin leaves its place and size to an empty window, not to the next one begun.
+--                edge on the background draw list, and fill(k): k a kit over the window (interactive with the
+--                menu open, its actions `actions`). Never raises: whatever was begun (window, font sizes, colour) is
+--                ended again; err = nil or the message. A window that could not begin leaves its place and size to an
+--                empty window, not to the next one begun.
 --                native: the leather with its vines (o.vine: their size as a share of the window's width) goes under
---                what fill drew, as tall as the height fill returned (h when it returned none), and frame is k. What
---                an error means for the look is the caller's to say (main/draw_failed.lua), who knows the part's name
---   Kit.vines(share, w, h) -> { size, top, left, right, bottom }   the vines of a window w wide (h high, or nil): their
---                size and how far they reach in from each edge of the window: what is drawn stays inside of that
+--                what fill drew, as tall as the height fill returned (h when it returned none). What an error means
+--                for the look is the caller's to say (main/draw_failed.lua), who knows the part's name
+--                over: the window lies on another window of the mod drawn before it (the meter), whose texts must not
+--                show through: its panel is on its own list too (native: its leather, h high, is there alone), and
+--                imgui puts it in front
 --   Kit.try(missing, name, ...) -> ok, result   imgui[name](...) under pcall; false when it is missing or fails,
 --                and then noted in `missing` (a set) and not tried again
 --   Kit.display_size(missing) -> w, h | nil   the display's size (get_display_size through Kit.try)
@@ -29,9 +29,8 @@
 --                add_quad_filled). native: an error goes to the caller, the look is given up for it
 --   Kit.round(v) -> the nearest whole number
 --
---   Kit.COLORS   Overlay.COLORS plus panel, border, ok, mid, selected, hover (all ImU32), and faint (native: a menu
---                entry that is not the current one). native: text, dim and mid are drawn as the game's own menu white
---                and beiges (k:text)
+--   Kit.COLORS   Overlay.COLORS plus panel, border, selected, hover (all ImU32). native: text and dim are drawn as
+--                the game's own menu white and beige (k:text)
 --   Kit.actor_color(kind, job, shade) -> ImU32   a character's colour, as the bars of the meter window
 --   Kit.bar_bright(kind, shade) -> number   how bright a bar of his is where the game draws it, which makes every
 --                colour equally bright: less than 1 for the darker shade of a vocation
@@ -39,39 +38,29 @@
 --                enemy's light purple, an ally's and Other's grey (C.dim)
 --   Kit.tint(color, t) -> ImU32   color towards white (t > 0) or black (t < 0) by |t| (0..1), its alpha kept
 --   Kit.mix(color, other, t) -> ImU32   color t (0..1) of the way to `other`, its own alpha kept
---   Kit.new{ dl, x, y, w, h, scale, interactive, actions, page, started } -> k
---     fields k.x, k.y, k.w, k.h, k.px (the base font size, 14 px times scale), k.scale, k.page, k.interactive,
+--   Kit.new{ dl, x, y, w, h, scale, interactive, actions, started } -> k
+--     fields k.x, k.y, k.w, k.h, k.px (the base font size, 14 px times scale), k.scale, k.interactive,
 --     k.actions (where a drawer puts what its buttons did), k.dl. The caller has pushed the font size k.px;
 --     `started` counts the font sizes the kit pushes ({ fonts = n }), so a failure can pop them.
---     k.native: the game draws; k.edge: on screen, what the thin line under a row takes of its height there
---   k:unit(h, draw) -> page   a piece h high under the previous one: draw(x, y, w) runs when the piece falls on
---                             k.page, else it is only counted; a piece that does not fit starts the next page
---   k:fits(h) -> boolean      whether a piece h high would go on under the previous one (false: it starts a page)
---   k:pages() -> integer      pages taken so far (at least 1); k:height() -> the height used on the last page
---   k:sub{ x, y, w, h, page } -> k   a kit over another area (missing fields: this kit's), nothing used yet
+--     k.native: the game draws
 --   k:text(x, y, color, s, px); k:width(s, px) -> number; k:fit(s, w, px, mark) -> s cut with `mark` (default "..") to
 --                        be at most w wide ("" when not even the mark fits). native: whole also when it is wider by a
 --                        rounding error, so that the width measured of a text is always room enough for it
 --   k:rect(x0, y0, x1, y1, color, rounding)
 --   k:line(x0, x1, y)    a thin line across, y its top; native: the menu's bronze line
---   k:rule(x0, x1, y, h)   native only: the game's ornamental line, y its middle
 --   k:selected(x0, y0, x1, y1, mark, alpha)   what is selected: lighter, a 3 px mark of the colour `mark` at its left;
---                        native: the menu's light, at `alpha` (0..1, default 1)
+--                        native: the menu's light; at `alpha` (0..1, default 1)
 --   k:bar(x, y, w, h, color, share, alpha, bright)   a dark track and its coloured part share (0..1), at least 2 px of
 --                        it; native: the game's bar in `color`, at `alpha` (0..1, default 1), `bright` as
 --                        Kit.bar_bright gives it (default 1)
---   k:band(block, title, total)   a unit: 4 px, then the 20 px band: dark, fading out to the right, a mark and the
---                        title in the block's colours (block: a key of COLORS.block, or { mark, title } colours).
---                        native: the title and the total over a thin line
 --   k:button(id, x, y, w, h) -> boolean   an invisible button, lighter while hovered; false unless interactive
---   k:glyph(id, g, x, y, w, h) -> boolean   the glyph g centred in the box, a button with the menu open (dim without)
---   Kit.FONT_SIZE        the base font size at scale 1; Kit.ROW_H, Kit.BAND_H the heights of a row and of a band's unit
---                        (its gap above included) at scale 1; Kit.NATIVE = { ROW_H, BAND_H } the native look's
+--   Kit.FONT_SIZE        the base font size at scale 1
 -- Positions, widths and px are pixels on screen; the kit's own sizes are at scale 1 times k.scale.
--- Kit.missing() -> { name } the draw-list calls found missing (the gradient), Kit.reset() forgets them and the widths;
--- so does another epoch of the drawing (Gfx.epoch: the look changed, or a width).
+-- Kit.reset() forgets the widths measured; so does another epoch of the drawing (Gfx.epoch: the look changed, or a
+-- width).
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Overlay = require("DD2DamageMeter/ui/overlay")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
 
 local imgui = Gfx.imgui
 
@@ -88,11 +77,8 @@ local C = {}
 for key, value in pairs(Overlay.COLORS) do C[key] = value end
 C.panel = abgr(0x171414, 250) -- nearly opaque: the game's own menus do not show through
 C.border = abgr(0x4A3A2C)
-C.ok = abgr(0x9FD07A)
-C.mid = abgr(0xCFC7B8)
 C.selected = abgr(0xFFFFFF, 18) -- a selected row, lighter than the panel
 C.hover = abgr(0xFFFFFF, 24)    -- a button under the mouse
-C.faint = abgr(0xECD6B6, 0x99)  -- native: a menu entry that is not the current one
 Kit.COLORS = C
 local PARTY = { player = true, pawn = true }
 
@@ -132,102 +118,38 @@ end
 
 -- Sizes at scale 1.
 local FONT_SIZE = 14
-local ROW_H = 20
-local BAND_H, BAND_GAP = 20, 4
-local BAND_SOLID = 0.65 -- the band is solid over this share of its width, then fades out
-local MARK_W = 3
-local INDENT = 8        -- where a band's title starts
 Kit.FONT_SIZE = FONT_SIZE
-Kit.ROW_H, Kit.BAND_H = ROW_H, BAND_GAP + BAND_H
-local FADE_STEPS = 4
 local SEL_MARK = 3
 local MAX_WIDTHS = 4000 -- texts measured before the width cache starts over
 
--- The native look, sizes at scale 1 in the proportions of the game's own menus.
-local NATIVE = { ROW_H = 26, BAND_H = 34 }
-Kit.NATIVE = NATIVE
-local N_BAND_TEXT, N_BAND_LINE = 17, 30     -- a band: its title's middle and its line, from the unit's top
-local N_HOVER = 0.35                         -- the menu's light on what the mouse is over
+local N_HOVER = 0.35    -- native: the menu's light on what the mouse is over
 -- The game's text widths are fractions of a pixel (imgui's are whole ones): what is left of a sum of them, added up in
 -- another order, can be short of a text by the last digits of a float. Fitting overlooks this much.
 local N_SLACK = 0.01
 -- The text colours as the game's menus have them.
-local INK = { [C.text] = 0xFFF3FBFF, [C.dim] = 0xC8B6D6EC, [C.mid] = 0xE6D4E8F5 }
--- How far the vines' leaves reach from the window's edges, as shares of the picture's size (measured in the game).
-local VINE_TOP, VINE_LEFT, VINE_RIGHT, VINE_BOTTOM = 0.185, 0.215, 0.29, 0.14
+local INK = { [C.text] = 0xFFF3FBFF, [C.dim] = 0xC8B6D6EC }
 local VINE_MAX_H = 0.75                      -- the vines of a low window are at most this share of its height
 
--- Text widths by font size, the draw-list calls found missing, and the epoch of the drawing they belong to.
+-- Text widths by font size, and the epoch of the drawing they belong to.
 local widths, n_widths
-local missing
 local epoch
 
 function Kit.reset()
     widths, n_widths = {}, 0
-    missing = {}
     epoch = Gfx.epoch()
 end
 Kit.reset()
 
--- Another epoch: other widths, and a call missing under one look can be there under the other.
-local function refresh()
-    if epoch ~= Gfx.epoch() then Kit.reset() end
-end
-
-function Kit.missing()
-    refresh()
-    local list = {}
-    for name in pairs(missing) do list[#list + 1] = name end
-    table.sort(list)
-    return list
-end
-
 local K = {}
 K.__index = K
 
--- `cur`: where the next piece goes (at: its page, cy: its offset on that page).
 function Kit.new(o)
-    refresh()
+    if epoch ~= Gfx.epoch() then Kit.reset() end
     local scale = o.scale or 1
-    local native = Gfx.native()
     return setmetatable({
-        native = native, edge = math.max(2, math.floor(2 * scale + 0.5)),
-        dl = o.dl, x = o.x, y = o.y, w = o.w, h = o.h, scale = scale, px = FONT_SIZE * scale,
-        interactive = o.interactive == true, actions = o.actions or {}, page = o.page or 1,
-        started = o.started or { fonts = 0 }, cur = { at = 1, cy = 0 },
+        native = Gfx.native(), dl = o.dl, x = o.x, y = o.y, w = o.w, h = o.h, scale = scale, px = FONT_SIZE * scale,
+        interactive = o.interactive == true, actions = o.actions or {}, started = o.started or { fonts = 0 },
     }, K)
-end
-
-function K:sub(o)
-    return Kit.new({
-        dl = self.dl, x = o.x or self.x, y = o.y or self.y, w = o.w or self.w, h = o.h or self.h,
-        scale = self.scale, interactive = self.interactive, actions = self.actions,
-        page = o.page or self.page, started = self.started,
-    })
-end
-
-function K:unit(h, draw)
-    local cur = self.cur
-    if cur.cy > 0 and cur.cy + h > self.h then
-        cur.at, cur.cy = cur.at + 1, 0
-    end
-    local page = cur.at
-    if draw and page == self.page then draw(self.x, self.y + cur.cy, self.w) end
-    cur.cy = cur.cy + h
-    return page
-end
-
-function K:fits(h)
-    local cur = self.cur
-    return cur.cy == 0 or cur.cy + h <= self.h
-end
-
-function K:pages()
-    return self.cur.at
-end
-
-function K:height()
-    return self.cur.cy
 end
 
 -- Runs fn at the font size px (pushed unless it is the base one, and counted so that a failure pops it).
@@ -312,38 +234,14 @@ function K:line(x0, x1, y)
     if self.native then self.dl:line(x0, x1, y) else self:rect(x0, y, x1, y + 1, C.border) end
 end
 
-function K:rule(x0, x1, y, h)
-    if self.native and x1 > x0 then self.dl:rule(x0, x1, y, h) end
-end
-
 function K:selected(x0, y0, x1, y1, mark, alpha)
     if self.native then
         if x1 > x0 and y1 > y0 then self.dl:select(x0, y0, x1, y1, alpha) end
         return
     end
-    self:rect(x0, y0, x1, y1, C.selected)
-    if mark then self:rect(x0, y0, x0 + math.max(1, math.floor(SEL_MARK * self.scale + 0.5)), y1, mark) end
-end
-
--- The band fades out from `color` at its left to clear at its right; in steps of falling alpha when the gradient
--- call is missing (it is not tried again until Kit.reset).
-local function gradient(dl, color, clear)
-    dl:add_rect_filled_multi_color(P, Q, color, clear, clear, color)
-end
-
-local function fade(self, x0, y0, x1, y1, color)
-    if x1 <= x0 then return end
-    local clear = color & 0xFFFFFF
-    if not missing.add_rect_filled_multi_color then
-        P[1], P[2], Q[1], Q[2] = x0, y0, x1, y1
-        if pcall(gradient, self.dl, color, clear) then return end
-        missing.add_rect_filled_multi_color = true
-    end
-    local alpha, step = color >> 24, (x1 - x0) / FADE_STEPS
-    for i = 1, FADE_STEPS do
-        local a = math.floor(alpha * (FADE_STEPS - i + 0.5) / FADE_STEPS + 0.5)
-        self:rect(x0 + (i - 1) * step, y0, x0 + i * step, y1, (a << 24) | clear)
-    end
+    self:rect(x0, y0, x1, y1, SceneText.faded(C.selected, alpha))
+    if not mark then return end
+    self:rect(x0, y0, x0 + math.max(1, math.floor(SEL_MARK * self.scale + 0.5)), y1, SceneText.faded(mark, alpha))
 end
 
 function K:bar(x, y, w, h, color, share, alpha, bright)
@@ -357,39 +255,6 @@ function K:bar(x, y, w, h, color, share, alpha, bright)
     if share > 0 then self:rect(x, y, x + math.min(w, math.max(2, w * share)), y + h, color) end
 end
 
-local function band_native(self, colors, title, total)
-    local s = self.scale
-    self:unit(NATIVE.BAND_H * s, function(x, y, w)
-        local middle, right = y + N_BAND_TEXT * s, x + w
-        local ty = middle - self.px / 2
-        local tw = self:width(total)
-        self:text(x, ty, colors.title, self:fit(title, right - x - tw - 2 * INDENT * s))
-        self:text(right - tw, ty, C.text, total)
-        self:line(x, right, y + N_BAND_LINE * s)
-    end)
-end
-
-function K:band(block, title, total)
-    local s = self.scale
-    if self.native then
-        return band_native(self, type(block) == "table" and block or C.block[block] or C.block.other, title, total)
-    end
-    self:unit((BAND_GAP + BAND_H) * s, function(x, y, w)
-        local colors = type(block) == "table" and block or C.block[block] or C.block.other
-        local h = BAND_H * s
-        y = y + BAND_GAP * s
-        local xs = x + w * BAND_SOLID
-        self:rect(x, y, xs, y + h, C.band)
-        fade(self, xs, y, x + w, y + h, C.band)
-        self:rect(x, y, x + math.max(1, math.floor(MARK_W * s + 0.5)), y + h, colors.mark)
-        local ty = y + (h - self.px) / 2
-        local tw = self:width(total)
-        local pad = INDENT * s
-        self:text(x + pad, ty, colors.title, self:fit(title, w - tw - 3 * pad))
-        self:text(x + w - pad - tw, ty, C.text, total)
-    end)
-end
-
 -- `id` must be unique within the window (imgui tells buttons apart by it).
 function K:button(id, x, y, w, h)
     if not self.interactive then return false end
@@ -400,19 +265,6 @@ function K:button(id, x, y, w, h)
         else self:rect(x, y, x + w, y + h, C.hover) end
     end
     return clicked == true
-end
-
-function K:glyph(id, g, x, y, w, h)
-    local clicked = self:button(id, x, y, w, h)
-    self:text(x + (w - self:width(g)) / 2, y + (h - self.px) / 2, self.interactive and C.text or C.dim, g)
-    return clicked
-end
-
-function Kit.vines(share, w, h)
-    local size = share * w
-    if h then size = math.min(size, VINE_MAX_H * h) end
-    return { size = size, top = VINE_TOP * size, left = VINE_LEFT * size, right = VINE_RIGHT * size,
-             bottom = VINE_BOTTOM * size }
 end
 
 -- The window --------------------------------------------------------------------------------------
@@ -434,10 +286,10 @@ local WIN_NO_NAV = 196608 -- NoNavInputs | NoNavFocus
 local COND_ALWAYS = 1     -- ImGuiCond_Always
 local COL_BORDER = 5      -- ImGuiCol_Border
 
--- imgui paints no background and no border: the panel is the window's own.
+-- imgui paints no background and no border: the panel is the window's own. It keeps the windows with
+-- NoBringToFrontOnFocus under those without.
 local WINDOW_FLAGS = WIN_NO_TITLE_BAR | WIN_NO_RESIZE | WIN_NO_MOVE | WIN_NO_SCROLLBAR | WIN_NO_SCROLL_WITH_MOUSE
     | WIN_NO_COLLAPSE | WIN_NO_BACKGROUND | WIN_NO_SAVED_SETTINGS | WIN_NO_FOCUS_ON_APPEARING
-    | WIN_NO_BRING_TO_FRONT_ON_FOCUS
 -- With the REFramework menu closed the mouse goes to the game.
 local CLICK_THROUGH_FLAGS = WIN_NO_MOUSE_INPUTS | WIN_NO_NAV
 local WINDOW_PADDING = 8 -- imgui's, around the content of a window that sizes itself
@@ -497,7 +349,8 @@ local function panel_frame(o, started)
     imgui.set_next_window_pos({ x, y }, COND_ALWAYS, { 0, 0 })
     started.placed = true
     local sized = Kit.try(o.missing, "set_next_window_size", { w, h }, COND_ALWAYS)
-    local flags = WINDOW_FLAGS | (interactive and 0 or CLICK_THROUGH_FLAGS) | (sized and 0 or WIN_ALWAYS_AUTO_RESIZE)
+    local flags = WINDOW_FLAGS | (o.over and 0 or WIN_NO_BRING_TO_FRONT_ON_FOCUS)
+        | (interactive and 0 or CLICK_THROUGH_FLAGS) | (sized and 0 or WIN_ALWAYS_AUTO_RESIZE)
     imgui.begin_window(o.name, nil, flags)
     started.window = true
     imgui.pop_style_color(1)
@@ -511,11 +364,18 @@ local function panel_frame(o, started)
     local get_bg = imgui.get_background_draw_list
     local bg = type(get_bg) == "function" and get_bg() or nil
     if k.native then
-        -- the background list lies under the window's whichever is drawn on first: the leather comes last, as tall as
-        -- what is on it (h is what the window held a frame ago, and nothing clips to it here)
-        local height = o.fill(k, k) or h
-        bg:leather(x, y, x + w, y + height)
-        bg:corners(x, y, x + w, y + height, Kit.vines(o.vine or VINE_SHARE, w, height).size)
+        local function leather(list, height)
+            list:leather(x, y, x + w, y + height)
+            list:corners(x, y, x + w, y + height, math.min((o.vine or VINE_SHARE) * w, VINE_MAX_H * height))
+        end
+        if o.over then
+            leather(k.dl, h)
+            o.fill(k)
+        else
+            -- the background list lies under the window's whichever is drawn on first: the leather comes last, as tall
+            -- as what is on it (h is what the window held a frame ago, and nothing clips to it here)
+            leather(bg, o.fill(k) or h)
+        end
     else
         local frame = bg and Kit.new({ dl = bg, x = x, y = y, w = w, h = h, scale = scale, started = started }) or k
         frame:rect(x, y, x + w, y + h, C.panel)
@@ -523,7 +383,9 @@ local function panel_frame(o, started)
         frame:rect(x, y + h - 1, x + w, y + h, C.border)
         frame:rect(x, y + 1, x + 1, y + h - 1, C.border)
         frame:rect(x + w - 1, y + 1, x + w, y + h - 1, C.border)
-        o.fill(k, frame)
+        -- its own list may cut a few pixels at the edges: what is on the background list shows there
+        if o.over then k:rect(x + 1, y + 1, x + w - 1, y + h - 1, C.panel) end
+        o.fill(k)
     end
     -- a window that sizes itself (no set_next_window_size): its content is the whole window
     if not sized then
@@ -540,7 +402,8 @@ function Kit.panel(o)
     for _ = 1, started.fonts do pcall(imgui.pop_font_size) end
     if started.placed and not started.window then
         -- the border colour is still pushed: the empty window has no visible edge either
-        if pcall(imgui.begin_window, SPARE, nil, WINDOW_FLAGS | CLICK_THROUGH_FLAGS) then pcall(imgui.end_window) end
+        if pcall(imgui.begin_window, SPARE, nil,
+            WINDOW_FLAGS | WIN_NO_BRING_TO_FRONT_ON_FOCUS | CLICK_THROUGH_FLAGS) then pcall(imgui.end_window) end
     end
     if started.colour then pcall(imgui.pop_style_color, 1) end
     if started.window then pcall(imgui.end_window) end

@@ -8,10 +8,12 @@
 --   Bounds.box(call) -> x0, y0, x1, y1   what a call of stubs/native.lua covers (a text: its glyphs with descenders; a
 --                                   bar: its dark base, without its glow)
 --   Bounds.seen(call) -> boolean    false for an icon of no colour: such a one is only asked for
---   Bounds.leather(rec) -> call     the window's leather; raises unless there is exactly one, on the back list
---   Bounds.problems(rec, display_h[, buttons]) -> { string }   what is outside of the leather or over a vine: the calls
---                                   of the window list and the buttons ({ id, x, y, w, h }: the light of the mouse is
---                                   as large as they are); empty when all is well
+--   Bounds.leather(rec) -> call     the window's leather; raises unless there is exactly one, on the back list or first
+--                                   of all on the window's (one that lies over another window)
+--   Bounds.problems(rec, display_h[, buttons, frame_only]) -> { string }   what is outside of the leather or over a
+--                                   vine (not looked at with frame_only): the calls of the window list and the buttons
+--                                   ({ id, x, y, w, h }: the light of the mouse is as large as they are); empty when
+--                                   all is well
 local Bounds = {}
 
 local WIDE = { ["ж"] = 0.85, ["ш"] = 0.9, ["щ"] = 0.9, ["ю"] = 0.85, ["м"] = 0.72, ["ы"] = 0.78, ["ф"] = 0.7,
@@ -82,7 +84,8 @@ end
 
 function Bounds.leather(rec)
     local list = rec.calls_of("leather")
-    if #list ~= 1 or list[1].layer ~= "back" then error("one leather on the back list expected, got " .. #list, 2) end
+    if #list ~= 1 then error("one leather expected, got " .. #list, 2) end
+    if list[1].layer ~= "back" and rec.calls[1] ~= list[1] then error("the leather over what was drawn before it", 2) end
     return list[1]
 end
 
@@ -90,7 +93,9 @@ end
 -- left of the first, up the right and along the bottom of the second.
 local function vines(rec, display_h)
     local list = rec.calls_of("corners")
-    if #list ~= 1 or list[1].layer ~= "back" then error("the vines once on the back list expected: " .. #list, 2) end
+    if #list ~= 1 or list[1].layer ~= Bounds.leather(rec).layer then
+        error("the vines once on the leather's list expected: " .. #list, 2)
+    end
     local c = list[1]
     local z, out = c.size, 6 * display_h / 1440
     local x, y, x1, y1 = c.x0 - out, c.y0 - out, c.x1 + out, c.y1 + out
@@ -100,8 +105,10 @@ local function vines(rec, display_h)
     }
 end
 
-function Bounds.problems(rec, display_h, buttons)
-    local l, areas, list = Bounds.leather(rec), vines(rec, display_h), {}
+local FRAME = { leather = true, corners = true }
+
+function Bounds.problems(rec, display_h, buttons, frame_only)
+    local l, areas, list = Bounds.leather(rec), frame_only and {} or vines(rec, display_h), {}
     local function check(what, x0, y0, x1, y1)
         local at = string.format("%s at %.1f %.1f %.1f %.1f", what, x0, y0, x1, y1)
         local e = 0.51 -- places are whole pixels in the end
@@ -115,7 +122,9 @@ function Bounds.problems(rec, display_h, buttons)
         end
     end
     for _, c in ipairs(rec.calls) do
-        if c.layer == "window" and Bounds.seen(c) then check(c.fn .. " " .. tostring(c.text or ""), Bounds.box(c)) end
+        if c.layer == "window" and not FRAME[c.fn] and Bounds.seen(c) then
+            check(c.fn .. " " .. tostring(c.text or ""), Bounds.box(c))
+        end
     end
     for _, b in ipairs(buttons or {}) do check("button " .. b.id, b.x, b.y, b.x + b.w, b.y + b.h) end
     return list

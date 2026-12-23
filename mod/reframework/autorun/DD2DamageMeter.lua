@@ -6,7 +6,7 @@
 --   each frame battle mode -> fight clock -> Fight -> history, the party's HP poll, the overlay and the toggle key,
 --              the journal's key, the settings window's key, the game's pause and the hidden-stats panel; while the
 --              journal is open, its keys, models and window instead of the overlay (and no panel);
---              while the settings window is open, its keys, model and window by the overlay;
+--              while the settings window is open, its keys, and its model and window over the overlay;
 --   menu       in REFramework's own window a line that says where the settings are, a button that opens the
 --              settings window and the settings key's button (ui/menu.lua).
 -- Some of this file's own code is in main/, each part given this file's state and settings at load (its init):
@@ -105,14 +105,16 @@
 -- The settings window (ui/settings_window.lua, its model settings_view.lua) holds every setting. It opens and closes
 -- on the press of `settings_key` (also with the journal off; not while a key wait holds the keys back, nor in the
 -- game's own menus) or with the menu's button (in a menu of the game it comes up after it). It and the journal never
--- open together: opening one closes the other. While it is open the meter is
--- shown, hidden or not (the open fight, else the last kept fight's summary), so that each change is seen at once, and
--- the keys of SettingsUI.KEYS move its selection and change values (a key that is also the toggle key or the journal
--- key acts only for it; the game receives them too). A key wait ends when REFramework's menu opens or closes. A change
--- from it or from the menu goes through settings:set, then apply_changes (the language, the history, history.json, the
--- models). Its model is built only while it is open and a value or the language changed; closed, it costs one key read
--- per frame. The settings are saved when it and REFramework's menu are both closed again, every 5 s while one of them
--- is open, and at once when `debug` or `history_file` is switched on (saving them makes the folder of its files).
+-- open together: opening one closes the other. It opens among its pages, on the page it was left on; back leads from
+-- the rows of a page to the pages and from there out of the window: to the journal when it was opened from it, on what
+-- was shown there. While it is open the meter is shown, hidden or not (the open fight, else the last kept fight's
+-- summary), so that each change is seen at once, and the keys of SettingsUI.KEYS move its choice and change values (a
+-- key that is also the toggle key or the journal key acts only for it; the game receives them too). A key wait ends when
+-- REFramework's menu opens or closes. A change from it or from the menu goes through settings:set, then apply_changes
+-- (the language, the history, history.json, the models). Its model is built only while it is open and a value or the
+-- language changed; closed, it costs one key read per frame. The settings are saved when it and REFramework's menu are
+-- both closed again, every 5 s while one of them is open, and at once when `debug` or `history_file` is switched on
+-- (saving them makes the folder of its files).
 -- The enemy HP numbers (ui/enemy_bars.lua; the settings `enemy_hp_numbers` and `boss_hp_numbers`, each "off" or a
 -- format, and `enemy_hp_size`, the size of both): over each HP bar the game draws now above a hostile character's
 -- head, and right of the boss bar it draws at the top of the screen (game/gauges.lua), that character's HP as the
@@ -125,7 +127,7 @@
 -- `damage_numbers_style`, `damage_numbers_size`): each hit on an enemy that the open fight counts becomes the HP it
 -- counted, at the hit's point (read by game/hits.lua only while they are on, the journal is closed, the game is not
 -- paused and a fight is open), in the attacker's colour as in the meter, or over a line of it; drawn after the enemy
--- HP numbers, before the settings window and the meter, none while the journal is open. Off, nothing is read or drawn,
+-- HP numbers, before the meter and the settings window, none while the journal is open. Off, nothing is read or drawn,
 -- and the numbers live are forgotten (also when the style changes, the journal opens, the game pauses or the world is
 -- new).
 -- What a fight tells of the enemies goes by the setting `enemy_info` (PlateFrame.view in main/plate_frame.lua):
@@ -178,7 +180,7 @@
 -- screen shows (by none on the item screen while whose it is is unknown), a personal number by that character's base
 -- (none while whose it is is unknown).
 -- The panel is built again only when the thing hovered, whose it is, the game's numbers, the base's numbers or the
--- language changed; drawn after the damage numbers, under the settings window and the meter. Off, nothing of it is
+-- language changed; drawn after the damage numbers, under the meter and the settings window. Off, nothing of it is
 -- read or drawn, and the panel and the screens found are forgotten (also when the world is new, with the game's
 -- numbers read).
 -- While the game is paused in a menu (game/pause.lua: the pause menu, the map...; read once per frame, before the
@@ -248,6 +250,7 @@ local heals = require("DD2DamageMeter/game/heals")
 local gauges = require("DD2DamageMeter/game/gauges")
 local pause = require("DD2DamageMeter/game/pause")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
+local KeySigns = require("DD2DamageMeter/game/key_signs")
 local Badges = require("DD2DamageMeter/game/badges")
 local Weapon = require("DD2DamageMeter/game/weapon")
 local Buildup = require("DD2DamageMeter/game/buildup")
@@ -364,11 +367,12 @@ for k, v in pairs({ open = false, tab = "enemies", index = 1, sel = {}, keys = {
     if S.journal[k] == nil then S.journal[k] = v end
 end
 S.journal.dirty, S.journal.model = true, nil
--- The settings window: open or not, its selected row (an index of SettingsView.ROWS) and on a table row its selected
--- cell (col); dirty: its model is built again the next time it is drawn; keys: its keys' last state (unknown right
--- after it opened).
+-- The settings window: open or not; page, inside, rows, col: where the choice is (SettingsView.place), all but `inside`
+-- kept while it is closed; from_journal: whether it was opened from the journal; dirty: its model is built again the
+-- next time it is drawn; motion: where its columns and its strip are (ui/settings_window.lua), empty as it opens; keys:
+-- its keys' last state (unknown right after it opened).
 if type(S.settings_window) ~= "table" then S.settings_window = {} end
-for k, v in pairs({ open = false, sel = 1, col = 1, dirty = true, keys = {} }) do
+for k, v in pairs({ open = false, inside = false, rows = {}, col = 1, dirty = true, motion = {}, keys = {} }) do
     if S.settings_window[k] == nil then S.settings_window[k] = v end
 end
 -- The damage numbers live: made anew by each load (they last a second or so).
@@ -1025,7 +1029,7 @@ end
 -- Its own key wait ends with it.
 local function close_settings(t)
     local SW = S.settings_window
-    SW.open, SW.keys = false, {}
+    SW.open, SW.from_journal, SW.keys = false, false, {}
     if select(2, Menu.waiting_for()) == "window" then Menu.cancel() end
     S.summary_at = t                          -- the summary's auto-hide counts from here
 end
@@ -1143,12 +1147,29 @@ local function apply_changes(changed)
     end
 end
 
--- The journal closes; the meter's models are built again (it can show a summary it did not show).
-local function open_settings()
+-- Among its pages. The journal closes; from_journal: the window's back leads to it again. The meter's models are built
+-- again (it can show a summary it did not show).
+local function open_settings(from_journal)
     local SW = S.settings_window
     if S.journal.open then JournalWindow.close_journal(S.t) end
-    SW.open, SW.dirty, SW.keys = true, true, {}
+    SW.open, SW.from_journal, SW.dirty, SW.keys = true, from_journal == true, true, {}
+    SW.inside, SW.motion = false, {}
     S.models_dirty = true
+end
+
+-- Whether the window's back leads to the journal.
+local function to_journal()
+    return S.settings_window.from_journal and settings.values.journal
+end
+
+-- Back from the pages: the window closes; the journal it was opened from is there again as it was left.
+local function leave_settings(t)
+    local J, back = S.journal, to_journal()
+    close_settings(t)
+    if not back then return end
+    local index, sel = J.index, J.sel
+    JournalWindow.open_journal()
+    J.index, J.sel = index, sel
 end
 
 -- Noted as built first, so a build that raises is not tried again on every frame (the window is then not drawn).
@@ -1164,31 +1185,30 @@ local function change(key, value)
     if settings:set(key, value) and settings.values[key] ~= old then apply_changes({ key }) end
 end
 
--- The actions of the settings window or of its keys (ui/settings_window.lua) on the open window: the selection
--- first (on a table row Left/Right move it between the row's cells), then a step or Enter on the selected setting (a
--- switch or a table cell flips; a key row waits for a key, or gives the wait up).
+-- The actions of the settings window or of its keys (ui/settings_window.lua) on the open window: where the choice goes
+-- (SettingsView.act), and what that asks for. Anything done in the window ends a key wait; back and a click on the row
+-- that waits do no more than that.
 local function apply_settings(a, t)
     local SW = S.settings_window
     if not SW.open then return end
-    SW.sel, SW.col = SettingsView.move(settings, SW.sel, SW.col, a)
-    local key, kind = SettingsView.target(SW.sel, SW.col)
-    if key ~= nil and kind ~= "cell" and a.step ~= nil and a.step ~= 0 then
-        local value = SettingsView.step(settings, key, a.step)
-        if value ~= nil then change(key, value) end
+    if a.page == nil and a.row == nil and a.select_step == 0 and a.step == 0 and not a.activate and not a.back then
+        return
     end
-    if key ~= nil and a.activate then
-        if kind == "switch" or kind == "cell" then
-            change(key, not settings.values[key])
-        elseif kind == "key" then
-            if Menu.waiting_for() == key then Menu.cancel() else Menu.capture(key, "window") end
-        end
+    local waiting = Menu.waiting_for()
+    if waiting ~= nil then
+        Menu.cancel()
+        if a.back or a.row == waiting then return end
     end
-    if a.close then close_settings(t) end
+    local what = SettingsView.act(settings, SW, a)
+    if what == nil then return end
+    if what.set then change(what.set, what.value) end
+    if what.wait then Menu.capture(what.wait, "window") end
+    if what.leave then leave_settings(t) end
 end
 
--- The open settings window: its keys on their press edges (a key held when it opened counts once it was seen up; none
--- while a key wait holds them back), its own key wait, its model when something changed, its window.
-local function settings_frame(t)
+-- The open settings window's keys on their press edges (a key held when it opened counts once it was seen up; none
+-- while a key wait holds them back), and its own key wait.
+local function settings_keys(t)
     local SW = S.settings_window
     local pressed = {}
     for vk in pairs(SettingsUI.KEYS) do
@@ -1201,15 +1221,26 @@ local function settings_frame(t)
         local changed = Menu.poll(settings)
         if changed then apply_changes({ changed }) end
     end
-
-    if SW.dirty then guard("settings models", build_settings) end
-    if SW.model then
-        local actions, err = SettingsUI.draw({ model = SW.model, sel = SW.sel, col = SW.col,
-            waiting = Menu.waiting_for() }, settings)
-        if err then draw_failed("settings window", err) end
-        if type(actions) == "table" then apply_settings(actions, t) end
-    end
     apply_settings(SettingsUI.key_actions(pressed), t)
+end
+
+-- The sign of a key that is a value of the window: always the keyboard's.
+local function key_sign(vk)
+    return KeySigns.tag(vk), Menu.key_name(vk)
+end
+
+-- The open settings window: its model when something changed, its window.
+local function settings_frame(t)
+    local SW = S.settings_window
+    if SW.dirty then guard("settings models", build_settings) end
+    if SW.model == nil then return end
+    local page, row, col = SettingsView.place(settings, SW)
+    local waiting = Menu.waiting_for()
+    local actions, err = SettingsUI.draw({ model = SW.model, page = page, row = row, col = col, inside = SW.inside,
+        waiting = waiting, from_journal = to_journal(), sign = JournalWindow.sign, key_sign = key_sign,
+        motion = SW.motion }, settings)
+    if err then draw_failed("settings window", err) end
+    if type(actions) == "table" then apply_settings(actions, t) end
 end
 
 local function window_frame(t)
@@ -1243,9 +1274,11 @@ local function window_frame(t)
     local sdown = reframework:is_key_down(sk) == true
     if sdown and not S.settings_key_down and sk == S.settings_key_vk and not waiting and not paused
             and not (journal_was and JournalUI.KEYS[sk]) then
-        if SW.open then close_settings(t) else open_settings() end
+        if SW.open then close_settings(t) else open_settings(J.open) end
     end
     S.settings_key_vk, S.settings_key_down = sk, sdown
+    -- its own keys, before anything is drawn: a change they make is in the meter of the same frame
+    if SW.open and not paused then guard("settings", settings_keys, t) end
     -- in a menu of the game an open window waits unseen
     local journal, setup = J.open and not paused, SW.open and not paused
     -- the player character there this frame (world_frame); without him nothing kept is read
@@ -1262,7 +1295,7 @@ local function window_frame(t)
     local vk = settings.values.toggle_key
     local down = reframework:is_key_down(vk) == true
     if down and not S.key_down and vk == S.key_vk and not waiting
-            and not (J.open and JournalUI.KEYS[vk]) and not (SW.open and SettingsUI.KEYS[vk]) then
+            and not (J.open and JournalUI.KEYS[vk]) and not ((SW.open or setup_was) and SettingsUI.KEYS[vk]) then
         set_hidden(not S.hidden)
         if not S.hidden then S.summary_at = t end
     end
@@ -1279,7 +1312,7 @@ local function window_frame(t)
     else
         -- the enemy numbers before both, then the buildup bars, then the player's numbers, then the enemy plate or
         -- the signs (after the plate's model, which they read), then the damage numbers over them: the background
-        -- list draws in call order, so the settings window's panel and the meter's are in front of them; none while
+        -- list draws in call order, so the meter's panel and the settings window's are in front of them; none while
         -- the game is paused or the world is not there. The game's bars are read once for the HP numbers, the buildup
         -- bars, the plate and the signs, only when one wants them; the player's HUD only for his numbers.
         if not paused and world then
@@ -1307,7 +1340,7 @@ local function window_frame(t)
             if v.damage_numbers then guard("damage numbers", damage_numbers_frame, t) end
         end
         -- the hidden-stats panel, paused or not (the item and equipment screens pause the game): over those, under
-        -- the settings window's panel and the meter's; while the world is not there, nothing
+        -- the meter's panel and the settings window's; while the world is not there, nothing
         if settings.values.hidden_stats then
             if world then
                 guard("hidden stats", HiddenFrame.measured_hidden_stats_frame, t)
@@ -1316,13 +1349,13 @@ local function window_frame(t)
                 HiddenFrame.forget_hidden()
             end
         end
-        -- the settings window first: a change it makes is in the meter of the same frame
-        if setup then guard("settings", settings_frame, t) end
-        local mode, hidden = meter_mode(setup and SW.open, paused)
+        local mode, hidden = meter_mode(setup, paused)
         if not hidden then guard("models", build_models, t, mode) end
         local actions, err = Overlay.draw(overlay_state(mode, hidden), settings)
         if err then draw_failed("overlay", err) end
         if type(actions) == "table" then apply_actions(actions, t) end
+        -- the settings window over the meter
+        if setup then guard("settings", settings_frame, t) end
     end
     DebugLog.note_draw_missing()
     save_while_editing(t, open or SW.open)
@@ -1401,7 +1434,7 @@ function M.on_draw_ui()
     if err then Hook.fail("menu", err) end
     if type(actions) ~= "table" then actions = {} end
     apply_changes(type(actions.changed) == "table" and actions.changed or {})
-    if actions.open_settings and not S.settings_window.open then open_settings() end
+    if actions.open_settings and not S.settings_window.open then open_settings(S.journal.open) end
     if S.notice then imgui.text(S.notice) end
 end
 

@@ -8,8 +8,8 @@
 --   actions = { changed = { key... }, open_settings = boolean }   the settings changed this frame; the open button
 --   err     = nil, or the message of an error caught while drawing; draw never raises
 -- Menu.key_name(vk) -> "F7", "PageUp", ... the name of a virtual-key code
--- Menu.TITLE      the mod's name as players see it: this header, the settings window's title and the line REFramework's
---                 log gets at a load. Files, folders, data paths, window ids and require paths keep DD2DamageMeter.
+-- Menu.TITLE      the mod's name as players see it: this header and the line REFramework's log gets at a load. Files,
+--                 folders, data paths, window ids and require paths keep DD2DamageMeter.
 -- The key capture: one wait at a time for the next key press, for one of the key settings, started by the settings
 -- key's button here ("menu") or by the settings window ("window"). Whoever started it polls it: Menu.draw a wait of
 -- the menu's (and drops it when the menu was closed or the header folded), the settings window its own.
@@ -34,7 +34,8 @@ local ID_PREFIX = "##dd2dm_"
 local VK_FIRST, VK_LAST = 8, 254
 local VK_ESCAPE = 0x1B
 local KEY_NAMES = {
-    [0x09] = "Tab", [0x0D] = "Enter", [0x20] = "Space", [0x21] = "PageUp", [0x22] = "PageDown",
+    [0x08] = "Backspace", [0x09] = "Tab", [0x0D] = "Enter", [0x1B] = "Esc", [0x20] = "Space",
+    [0x21] = "PageUp", [0x22] = "PageDown",
     [0x23] = "End", [0x24] = "Home", [0x2D] = "Insert", [0x2E] = "Delete",
 }
 

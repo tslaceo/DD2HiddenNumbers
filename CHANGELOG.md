@@ -3,13 +3,13 @@
 ## Unreleased
 
 - The game itself now draws the mod: its own font, frames, crests and bars, for the meter, the journal, the settings
-  window and every number over the scene. The look before is one setting away: "Drawn by" under "Meter look" in the
+  window and every number over the scene. The look before is one setting away: "Drawn by" under "General" in the
   settings (F8). If the game's look cannot start, for example after a game update, the mod goes back to the old one by
   itself.
 - In the game's look the numbers stay in place while they change: totals, damage per second and percent stand in
   columns, and the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are
   orange for damage to enemies, light purple for damage to the party and green for healing.
-- In the game's look a damage number stays where the hit landed instead of rising. "Style" under "Damage numbers" is a
+- In the game's look a damage number stays where the hit landed instead of rising. "Style" under "Numbers" is a
   choice of Numbers, in the attacker's colour, or Plates, white with a line of that colour under them. The one you have
   set stays: Numbers used to be called Rise. A hit with a bonus for the enemy's state has a gold diamond before it
   instead of the "!" after it, a weak-point hit a white one.
@@ -28,6 +28,14 @@
   28").
 - The journal has new keys: Left and Right for the tabs, Up and Down to choose in the list, PgUp and PgDn for a newer or
   an older fight. Home and End do nothing there any more. The window shows the keys as the game draws them.
+- The settings window (F8) works like the game's own Options now: eight pages at the left, the settings of the chosen
+  one beside them, and once you go into a page, a few words at the right on what the chosen setting does. Enter goes in,
+  Backspace goes back; PgUp and PgDn do nothing there any more. The window opens in the middle of the screen, wherever
+  the meter is. Opened from the journal, it leads back there.
+- A setting that has no effect as the others are set stays in its place, dim, instead of leaving the list.
+- Some settings have new names, and what you have set stays: the meter's "Style" is a switch now, "Panel"; "Background"
+  is "Opacity", "Position X" and "Position Y" are "Left" and "Top", "What to show" is "Meter sections", and "Save
+  between sessions" is "Save to a file".
 - In the game's own menus F7 and F8 no longer open anything, and an open journal or settings window is hidden until
   you are back in the game.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
@@ -38,13 +46,13 @@
   status in effect or closest to setting off (from 30 % on). The enemy plate and the status buildup rows are no longer
   shown by default: set "Show" under "Enemy in a fight" to "Details" to get them back. This also applies if you update
   from an earlier version.
-- New settings under "Enemy in a fight": "Show" (Signs, Details, Nothing) and a switch for each part of the row
+- New settings under "Enemy in a fight": "Show" (Signs, Details, Off) and a switch for each part of the row
   (Weaknesses, Resistances, Status). "Enemy plate" and "Status buildup" moved there; "Size" there now sets the signs
   too.
 - Debilitations are called what the game calls them, everywhere: Caught Fire, Torched, Tarred, Blighted, Unconscious,
   Ice-Bound and so on. The status buildup and the enemy plate had words of the mod's own for them.
 - "Shadow" and "Outline" are listed only when REFramework draws the mod: the game's own text does not use them.
-- "Bars" under "Meter look" is now a percent in the game's look (50 to 300 %, 100 % to start with). The thickness in
+- "Bars" under "Meter" is now a percent in the game's look (50 to 300 %, 100 % to start with). The thickness in
   pixels you may have set before counts only when REFramework draws.
 - The size of everything the mod draws now goes with the screen, so that 100 % looks the same at 720p, 1080p, 1440p and
   4K; until now the text was small at 1440p and tiny at 4K. The "Size" you have set is converted once, the next time you

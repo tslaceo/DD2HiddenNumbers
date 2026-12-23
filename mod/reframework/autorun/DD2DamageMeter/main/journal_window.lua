@@ -7,6 +7,7 @@
 --     settings, ctx (the entry file's: { names, i18n, badge } for the models), guard (the entry file's: guard(where,
 --     fn, ...)), close_settings (the entry file's: close_settings(t) closes the settings window) }
 --   JournalWindow.open_journal(), JournalWindow.close_journal(t), JournalWindow.journal_frame(t)   below
+--   JournalWindow.sign(vk) -> tag|nil, name   the sign of a key at the bottom of a window, the settings window's too
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local JournalUI = require("DD2DamageMeter/ui/journal")
@@ -152,5 +153,6 @@ end
 
 JournalWindow.open_journal, JournalWindow.close_journal, JournalWindow.journal_frame = open_journal, close_journal,
     journal_frame
+JournalWindow.sign = sign
 
 return JournalWindow

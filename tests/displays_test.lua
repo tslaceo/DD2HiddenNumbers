@@ -86,19 +86,34 @@ local function meter_cases()
     }
 end
 
--- Every page of a window, each settled: `draw(page)` -> how many pages there are.
-local function paged(draw)
-    return function(s, picture)
-        local page, pages = 1, 1
-        repeat
-            for _ = 1, 3 do
+-- The settings window: each page beside its rows, then its rows with a row in the middle chosen; and on the way between
+-- the two, frame after frame.
+local function settings_window(s, picture)
+    local clock, now = Gfx.clock, 0
+    Gfx.clock = function() return now end
+    local ok, err = pcall(function()
+        for _, g in ipairs(SettingsView.GROUPS) do
+            local motion = {}
+            local at = { page = g.id, rows = { [g.id] = g.keys[#g.keys // 2 + 1] } }
+            local function frame()
+                local page, row, col = SettingsView.place(s, at)
                 picture.clear()
-                pages = draw(s, page) or 1
+                local _, e = SettingsUI.draw({ model = SettingsView.build(s, i18n), page = page, row = row, col = col,
+                    inside = at.inside, motion = motion,
+                    sign = function(vk) return vk == 0x77 and "F8" or nil, "k" .. vk end }, s)
+                if e then error(e) end
+                picture.take()
             end
-            picture.take()
-            page = page + 1
-        until page > pages
-    end
+            frame()
+            at.inside = true
+            for _ = 1, 4 do
+                frame()
+                now = now + 3 / 60
+            end
+        end
+    end)
+    Gfx.clock = clock
+    if not ok then error(err) end
 end
 
 local function window_cases(lang)
@@ -110,16 +125,7 @@ local function window_cases(lang)
             sign = function(vk) return vk == 0x76 and "F7" or nil, string.format("%02X", vk) end }
         list[#list + 1] = { "journal " .. tab, function(s) return JournalUI.draw(state, s) end }
     end
-    -- the settings window turns its pages with the selection
-    list[#list + 1] = { "settings window", pages = paged(function(s, page)
-        local model, shown = SettingsView.build(s, i18n), {}
-        for _, g in ipairs(model.groups) do
-            for _, r in ipairs(g.rows) do shown[#shown + 1] = r.index end
-        end
-        local _, err = SettingsUI.draw({ model = model, sel = shown[page], col = 1 }, s)
-        if err then error(err) end
-        return #shown
-    end) }
+    list[#list + 1] = { "settings window", pages = settings_window }
     return list
 end
 

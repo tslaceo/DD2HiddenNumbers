@@ -1,44 +1,43 @@
--- The settings window's model (ui/settings_window.lua draws it): the rows of every group, each row's label, value as
--- text and help line, what Left/Right make of a value, and the moves of the selection. Pure Lua: labels, headings and
--- help lines come from i18n (`setting_<row key>`, `sgroup_<group>`, `setting_help_<key>`), ranges from
+-- The settings window's model (ui/settings_window.lua draws it): its pages and the rows of each, a row's label, value
+-- as text and help, what Left/Right make of a value, and where in the window the choice is and goes. Pure Lua: names
+-- and helps come from i18n (`sgroup_<page>`, `setting_<row key>`, `setting_help_<row key>`), ranges from
 -- Settings.LIMITS, key names from Menu.key_name.
 --
---   SettingsView.GROUPS = { { id, keys = { row key... }, table = true|nil } }   the groups in the order drawn; a
---                       `table` group starts with the table of the meter's sections
---   SettingsView.ROWS = { { key, kind, group, cells } }   every row once, in that order; kind "switch" | "choice" |
---                       "number" | "key" | "pair"; group: its index in GROUPS. A "pair" row (key "section_<id>") is
---                       a line of that table: cells = { the fight window's switch | false, the summary's | false }
---                       (false: that window has no such section). A row's index here is its index everywhere.
+--   SettingsView.GROUPS = { { id, keys = { row key... }, table = true|nil } }   the groups of settings, each a page of
+--                       the window, in the order drawn; a `table` one has two columns of switches
+--   SettingsView.ROWS = { { key, kind, group, sub, cells } }   every row once, in that order; kind "switch" | "choice" |
+--                       "number" | "key" | "pair"; group: its index in GROUPS; sub: whether it belongs to the row above
+--                       it (drawn indented). A "pair" row (key "section_<id>") is a section of the meter: cells = {
+--                       the fight window's switch | false, the summary's | false } (false: that one has no such section)
 --   SettingsView.STEPS = { [key] = step }   what one Left/Right adds to a number
---   SettingsView.shown(settings, index) -> boolean   whether the row is shown: some are only while other settings have
---                       the values they belong to (the halo and the bars: the style without the panel; the outline,
---                       the shadow and the bars in pixels: imgui draws, the bars' size: the game does; the signs, the
---                       plate: what is told of the enemies)
---   SettingsView.build(settings, i18n) -> { title, groups = { { heading, columns = { fight, summary } (a table
---                       group), rows = { { index, key, kind, label, help, value, on, cells } } } }, hint }
---                       the shown rows only; value: the value as text; on: whether a switch is on; help: the row's
---                       help line; a pair row has cells = { { key, value, on } | false, ... } instead of value and on
+--   SettingsView.shown(settings, key) -> boolean   false for a row of the look that does not draw now
+--   SettingsView.off(settings, key) -> boolean     whether it has no effect as the other settings are: such a row stays
+--                       in its place, dim, and does not change
+--   SettingsView.build(settings, i18n) -> { title, pages = { { id, name, columns = { fight, summary } (a table's),
+--                       rows = { { key, kind, sub, off, label, help, value, on, vk, cells } } } } }
+--                       the shown rows only; value: the value as text; on: whether a switch is on; vk: a key row's key;
+--                       a pair row has cells = { { key, value, on } | false, ... } instead of value and on
 --   SettingsView.step(settings, key, dir) -> value | nil   one step (dir -1 | 1) from the current value: a switch
 --                       flipped, the previous / next choice (round from the last to the first), a number by its step
---                       within its limits; nil when there is none (a key or a pair row, a number at its end)
---   SettingsView.move(settings, sel, col, a) -> sel, col   a = { select = row index | nil, col = 1|2|nil,
---                       select_step = -1|0|1, group_step = -1|0|1, step = -1|0|1 }: a row clicked (and its cell),
---                       the shown row above / below (stopping at the ends), the first row of the previous / next group
---                       (none before the first or after the last); in that order, within the rows. On a pair row
---                       Left/Right (step) go to its other cell, skipping a cell without a switch, and col always
---                       names a cell with one. A row hidden under the selection gives way to the nearest one above.
---   SettingsView.target(sel, col) -> key, kind   the setting the selection changes: the row's own (its kind), or on
---                       a pair row its cell's (kind "cell": a switch that Left/Right do not flip)
---   SettingsView.texts(i18n) -> { { key, kind, label, values = { text... } } }   every row, shown or not, with every
---                       value text it can show: each choice's name, a switch either way, a number at both ends, each
---                       key's name; none for a pair row (its cells are switches). The window measures its width with
---                       them.
+--                       within its limits; nil when there is none (a key, a number at its end)
+--
+-- Where the choice is: at = { page = id, inside, rows = { [page id] = row key }, col = 1|2 }, any field of it nil or out
+-- of date: the page chosen; whether the choice is in its rows (else among the pages); the row each page was left on; the
+-- column of a table.
+--   SettingsView.place(settings, at) -> page, key, col   the page's index, its chosen row (one hidden since gives way to
+--                       the nearest above it) and, on a pair row, the chosen cell (the other one where it has no switch)
+--   SettingsView.act(settings, at, a) -> what   moves `at` by the window's actions and says what else is to be done:
+--                       { set = key, value }, { wait = key } (it waits for a key), { leave = true }, or nil
+--                       a = { page = index|nil, row = key|nil, col = 1|2|nil (clicked), select_step = -1|0|1 (up, down),
+--                             step = -1|0|1 (left, right), activate, back }, any field nil: none
+--                       among the pages up and down choose one, confirm, right or a click on the chosen one goes into
+--                       its rows, back leaves the window; among the rows up and down choose one, left and right change
+--                       its value (in a table: choose the column), confirm flips a switch or waits for a key, back goes
+--                       out to the pages. A row clicked from among the pages is only gone into.
 local Settings = require("DD2DamageMeter/settings")
 local Menu = require("DD2DamageMeter/ui/menu")
 
 local SettingsView = {}
-
-local TITLE = Menu.TITLE
 
 -- The table's rows: each section of the meter, its switch in the fight window and in the summary.
 local PAIRS = {
@@ -52,39 +51,50 @@ local PAIRS = {
 }
 
 SettingsView.GROUPS = {
-    { id = "look", keys = { "renderer", "style", "scale", "opacity", "shadow", "outline", "halo", "bar_px",
-        "bar_size", "window_x", "window_y" } },
-    { id = "show", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
-        "section_armor", "section_allies", "section_other", "meter_in_fight", "summary_autohide" } },
-    { id = "damage_numbers", keys = { "damage_numbers", "damage_numbers_style", "damage_numbers_size" } },
-    { id = "hp_numbers", keys = { "boss_hp_numbers", "enemy_hp_numbers", "player_numbers", "enemy_hp_size" } },
-    { id = "enemy_plate", keys = { "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate",
+    { id = "general", keys = { "scale", "language", "renderer", "debug" } },
+    { id = "meter", keys = { "meter_in_fight", "summary_autohide", "bar_px", "bar_size", "shadow", "outline", "halo",
+        "style", "opacity", "window_x", "window_y" } },
+    { id = "sections", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
+        "section_armor", "section_allies", "section_other" } },
+    { id = "numbers", keys = { "damage_numbers", "damage_numbers_style", "damage_numbers_size", "boss_hp_numbers",
+        "enemy_hp_numbers", "enemy_hp_size", "player_numbers" } },
+    { id = "enemy", keys = { "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate",
         "buildup_bars", "enemy_plate_size" } },
     { id = "hidden_stats", keys = { "hidden_stats", "hidden_stats_size" } },
     { id = "journal", keys = { "journal", "history_size", "history_file" } },
     { id = "keys", keys = { "toggle_key", "journal_key", "settings_key" } },
-    { id = "other", keys = { "language", "debug" } },
 }
 
--- Rows shown only while other settings have certain values: a list of conditions, all to be met, each a setting and
--- the values it may have. The halo and the bars belong to the look without the panel, whose bars are lines of some
--- pixels when imgui draws and the game's own, larger or smaller, when the game does; the game's own text styles have no
--- outline or shadow to set; the enemies' rows belong to one of the two views, their size to both.
--- drawn_by is no setting: who draws now ("native" | "imgui", kept in settings.drawn_by by the entry file), also when
--- the game's look has failed and the setting `renderer`, which stands in while that is nil, still says "native". Of the
--- bars' two rows one takes the other's place then; the outline's and the shadow's follow the setting alone, so that the
--- window does not get longer and shorter by itself.
-local FRAMELESS = { style = { frameless = true } }
-local BY_IMGUI = { renderer = { imgui = true } }
-local SIGNS, FULL = { enemy_info = { signs = true } }, { enemy_info = { full = true } }
-local SHOWN_WHEN = {
-    halo = FRAMELESS,
-    bar_px = { style = { frameless = true }, drawn_by = { imgui = true } },
-    bar_size = { style = { frameless = true }, drawn_by = { native = true } },
-    outline = BY_IMGUI, shadow = BY_IMGUI,
-    signs_weak = SIGNS, signs_resist = SIGNS, signs_status = SIGNS,
-    enemy_plate = FULL, buildup_bars = FULL,
-    enemy_plate_size = { enemy_info = { signs = true, full = true } },
+-- The rows that belong to the one above them.
+local SUB = {
+    opacity = true, damage_numbers_style = true, damage_numbers_size = true, enemy_hp_size = true, signs_weak = true,
+    signs_resist = true, signs_status = true, enemy_plate = true, buildup_bars = true, hidden_stats_size = true,
+    history_size = true, history_file = true,
+}
+
+-- The rows of one look: the bars are lines of some pixels when imgui draws and the game's own, larger or smaller, when
+-- the game does; the game's own text styles have no outline or shadow to set.
+local LOOK = { bar_px = "imgui", outline = "imgui", shadow = "imgui", bar_size = "native" }
+
+local function no_panel(v) return v.style == "frameless" end
+local function signs(v) return v.enemy_info == "signs" end
+local function full(v) return v.enemy_info == "full" end
+
+-- When a row has an effect; any other always has.
+local WORKS = {
+    bar_px = no_panel, bar_size = no_panel, halo = no_panel,
+    opacity = function(v) return not no_panel(v) or v.halo end,
+    damage_numbers_style = function(v) return v.damage_numbers end,
+    damage_numbers_size = function(v) return v.damage_numbers end,
+    enemy_hp_size = function(v)
+        return v.boss_hp_numbers ~= "off" or v.enemy_hp_numbers ~= "off" or v.player_numbers
+            or (full(v) and v.buildup_bars)
+    end,
+    signs_weak = signs, signs_resist = signs, signs_status = signs, enemy_plate = full, buildup_bars = full,
+    enemy_plate_size = function(v)
+        return (signs(v) and (v.signs_weak or v.signs_resist or v.signs_status)) or (full(v) and v.enemy_plate)
+    end,
+    hidden_stats_size = function(v) return v.hidden_stats end,
 }
 
 -- What the HP numbers show, over heads and at the boss bar alike.
@@ -98,13 +108,15 @@ local HP_FORMATS = {
 local CHOICES = {
     language = { values = { "auto", "en", "ru" }, labels = { "lang_auto", "lang_en", "lang_ru" } },
     renderer = { values = { "native", "imgui" }, labels = { "renderer_native", "renderer_imgui" } },
-    style = { values = { "frameless", "panel" }, labels = { "style_frameless", "style_panel" } },
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
     damage_numbers_style = { values = { "rise", "plates" }, labels = { "dnum_rise", "dnum_plates" } },
     enemy_info = { values = { "signs", "full", "off" },
         labels = { "enemy_info_signs", "enemy_info_full", "enemy_info_off" } },
 }
+
+-- The settings of two values that are a switch here: { the value when it is on, when it is off }.
+local AS_SWITCH = { style = { "panel", "frameless" } }
 
 SettingsView.STEPS = {
     summary_autohide = 1, history_size = 1, bar_px = 1, -- seconds, fights, pixels
@@ -118,8 +130,7 @@ SettingsView.STEPS = {
 local UNITS = {
     scale = "pct", opacity = "pct", shadow = "pct", bar_size = "pct", enemy_hp_size = "pct",
     damage_numbers_size = "pct", enemy_plate_size = "pct", hidden_stats_size = "pct",
-    bar_px = "px", window_x = "px", window_y = "px",
-    summary_autohide = "sec",
+    bar_px = "px", summary_autohide = "sec",
 }
 
 local function kind_of(key)
@@ -127,31 +138,41 @@ local function kind_of(key)
     if CHOICES[key] then return "choice" end
     local limit = Settings.LIMITS[key]
     if limit and limit.code then return "key" end
-    if type(Settings.DEFAULTS[key]) == "boolean" then return "switch" end
+    if AS_SWITCH[key] or type(Settings.DEFAULTS[key]) == "boolean" then return "switch" end
     return "number"
 end
 
-local ROWS, FIRST = {}, {} -- FIRST[group] = the index of its first row
+local ROWS, BY_KEY = {}, {}
 for gi, g in ipairs(SettingsView.GROUPS) do
-    FIRST[gi] = #ROWS + 1
     for _, key in ipairs(g.keys) do
-        ROWS[#ROWS + 1] = { key = key, kind = kind_of(key), group = gi, cells = PAIRS[key] }
+        local row = { key = key, kind = kind_of(key), group = gi, sub = SUB[key] == true, cells = PAIRS[key] }
+        ROWS[#ROWS + 1], BY_KEY[key] = row, row
     end
 end
 SettingsView.ROWS = ROWS
 
-function SettingsView.shown(settings, index)
-    local row = ROWS[index]
-    if row == nil then return false end
-    local conditions = SHOWN_WHEN[row.key]
-    if conditions ~= nil then
-        for key, allowed in pairs(conditions) do
-            local value = settings.values[key]
-            if key == "drawn_by" then value = settings.drawn_by or settings.values.renderer end
-            if not allowed[value] then return false end
-        end
-    end
-    return true
+-- drawn_by is no setting: who draws now ("native" | "imgui", kept in settings.drawn_by by the entry file), also when the
+-- game's look has failed and the setting `renderer`, which stands in while that is nil, still says "native".
+function SettingsView.shown(settings, key)
+    if BY_KEY[key] == nil then return false end
+    return LOOK[key] == nil or LOOK[key] == (settings.drawn_by or settings.values.renderer)
+end
+
+function SettingsView.off(settings, key)
+    local works = WORKS[key]
+    return works ~= nil and not works(settings.values)
+end
+
+local function is_on(v, key)
+    local as = AS_SWITCH[key]
+    if as then return v[key] == as[1] end
+    return v[key] == true
+end
+
+local function flipped(v, key)
+    local as, on = AS_SWITCH[key], not is_on(v, key)
+    if as then return on and as[1] or as[2] end
+    return on
 end
 
 local function number_text(key, value, i18n)
@@ -163,70 +184,62 @@ local function number_text(key, value, i18n)
     return string.format("%d", value)
 end
 
-local function value_text(key, kind, value, i18n)
-    if kind == "switch" then return i18n.t(value and "switch_on" or "switch_off") end
+local function value_text(key, kind, v, i18n)
+    local value = v[key]
+    if kind == "switch" then return i18n.t(is_on(v, key) and "switch_on" or "switch_off") end
     if kind == "key" then return Menu.key_name(value) end
     if kind == "choice" then
         local choice = CHOICES[key]
-        for i, v in ipairs(choice.values) do
-            if v == value then return i18n.t(choice.labels[i]) end
+        for i, x in ipairs(choice.values) do
+            if x == value then return i18n.t(choice.labels[i]) end
         end
         return tostring(value)
     end
     return number_text(key, value, i18n)
 end
 
--- The help line: setting_help_<key>; shared by the table's rows (naming the row; the Other row also says what else it
--- covers), by the key rows (after what the key does) and by the two HP number rows (the chosen format as it looks).
-local function help_text(row, label, v, i18n)
-    local key = row.key
-    if row.kind == "pair" then
-        local text = i18n.t("setting_help_section", label)
-        if key == "section_other" then text = text .. " " .. i18n.t("setting_help_section_other") end
-        return text
-    end
-    if row.kind == "key" then return i18n.t("setting_help_key", i18n.t("setting_help_" .. key)) end
+-- The help of a row; the HP numbers' has the chosen format as it looks in it.
+local function help_text(key, off, v, i18n)
+    local text
     if CHOICES[key] == HP_FORMATS then
-        return i18n.t("setting_help_hp_numbers", i18n.t("hpnum_" .. tostring(v[key])))
+        text = i18n.t("setting_help_" .. key, i18n.t("hpnum_" .. tostring(v[key])))
+    else
+        text = i18n.t("setting_help_" .. key)
     end
-    if key == "journal" then return i18n.t("setting_help_journal", Menu.key_name(v.journal_key)) end
-    if key == "history_size" then return i18n.t("setting_help_history_size", Settings.LIMITS.history_size.max) end
-    return i18n.t("setting_help_" .. key)
+    return off and text .. " " .. i18n.t("settings_no_effect") or text
 end
 
-local function row_model(row, index, v, i18n)
-    local label = i18n.t("setting_" .. row.key)
-    local r = { index = index, key = row.key, kind = row.kind, label = label, help = help_text(row, label, v, i18n) }
-    if row.kind == "pair" then
+local function row_model(settings, row, i18n)
+    local v, key, kind = settings.values, row.key, row.kind
+    local off = SettingsView.off(settings, key)
+    local r = { key = key, kind = kind, sub = row.sub, off = off, label = i18n.t("setting_" .. key),
+        help = help_text(key, off, v, i18n) }
+    if kind == "pair" then
         r.cells = {}
         for c = 1, 2 do
-            local key = row.cells[c]
-            r.cells[c] = key and { key = key, value = value_text(key, "switch", v[key], i18n), on = v[key] == true }
+            local cell = row.cells[c]
+            r.cells[c] = cell and { key = cell, value = value_text(cell, "switch", v, i18n), on = is_on(v, cell) }
                 or false
         end
         return r
     end
-    r.value = value_text(row.key, row.kind, v[row.key], i18n)
-    if row.kind == "switch" then r.on = v[row.key] == true end
+    r.value = value_text(key, kind, v, i18n)
+    if kind == "switch" then r.on = is_on(v, key) end
+    if kind == "key" then r.vk = v[key] end
     return r
 end
 
 function SettingsView.build(settings, i18n)
-    local v = settings.values
-    local groups = {}
+    local pages = {}
     for gi, g in ipairs(SettingsView.GROUPS) do
         local rows = {}
-        for i = FIRST[gi], FIRST[gi] + #g.keys - 1 do
-            if SettingsView.shown(settings, i) then rows[#rows + 1] = row_model(ROWS[i], i, v, i18n) end
+        for _, key in ipairs(g.keys) do
+            if SettingsView.shown(settings, key) then rows[#rows + 1] = row_model(settings, BY_KEY[key], i18n) end
         end
-        groups[gi] = { heading = i18n.t("sgroup_" .. g.id), rows = rows }
-        if g.table then groups[gi].columns = { i18n.t("scol_live"), i18n.t("scol_summary") } end
+        pages[gi] = { id = g.id, name = i18n.t("sgroup_" .. g.id), rows = rows }
+        if g.table then pages[gi].columns = { i18n.t("scol_live"), i18n.t("scol_summary") } end
     end
-    return {
-        title = TITLE .. " · " .. i18n.t("settings_title"),
-        groups = groups,
-        hint = i18n.t("settings_hint", Menu.key_name(v.settings_key)),
-    }
+    return { title = i18n.t("settings_title"), pages = pages }
 end
 
 local function sign(n)
@@ -236,82 +249,126 @@ end
 
 function SettingsView.step(settings, key, dir)
     dir = sign(dir)
-    local value = settings.values[key]
+    local v = settings.values
     local kind = kind_of(key)
     if dir == 0 or kind == "key" or kind == "pair" then return nil end
-    if kind == "switch" then return not value end
+    if kind == "switch" then return flipped(v, key) end
     if kind == "choice" then
         local values, at = CHOICES[key].values, 1
-        for i, v in ipairs(values) do
-            if v == value then at = i end
+        for i, x in ipairs(values) do
+            if x == v[key] then at = i end
         end
         return values[(at - 1 + dir) % #values + 1]
     end
     local limit = Settings.LIMITS[key]
-    local new = value + dir * SettingsView.STEPS[key]
+    local new = v[key] + dir * SettingsView.STEPS[key]
     if not limit.integer then new = math.floor(new * 100 + 0.5) / 100 end -- no float dust: 0.8 + 0.1 is 0.9
     new = math.max(limit.min, math.min(limit.max, new))
-    if new == value then return nil end
+    if new == v[key] then return nil end
     return new
 end
 
-function SettingsView.move(settings, sel, col, a)
-    local n = #ROWS
-    local function clamp(i) return math.max(1, math.min(n, i)) end
-    local function shown(i) return SettingsView.shown(settings, i) end
-    sel = clamp(math.tointeger(sel) or 1)
-    col = col == 2 and 2 or 1
-    local picked = math.tointeger(a.select)
-    if picked then
-        sel = clamp(picked)
-        if a.col == 1 or a.col == 2 then col = a.col end
+-- Where the choice is -------------------------------------------------------------------------------
+
+local function page_of(id)
+    for i, g in ipairs(SettingsView.GROUPS) do
+        if g.id == id then return i end
     end
-    local dir = sign(a.select_step)
-    if dir ~= 0 then
-        local i = sel + dir
-        while ROWS[i] and not shown(i) do i = i + dir end
-        if ROWS[i] then sel = i end
+    return 1
+end
+
+-- The nearest row of the page from the i-th on, going by `dir`, that is shown.
+local function shown_from(settings, keys, i, dir)
+    while keys[i] and not SettingsView.shown(settings, keys[i]) do i = i + dir end
+    return keys[i], i
+end
+
+local function chosen_row(settings, g, key)
+    local i = 1
+    for j, k in ipairs(g.keys) do
+        if k == key then i = j end
     end
-    local g = ROWS[sel].group + sign(a.group_step)
-    if g ~= ROWS[sel].group and FIRST[g] then
-        local i = FIRST[g]
-        while ROWS[i + 1] and ROWS[i + 1].group == g and not shown(i) do i = i + 1 end
-        sel = i
-    end
-    while sel > 1 and not shown(sel) do sel = sel - 1 end
-    local cells = ROWS[sel].cells
+    local row, at = shown_from(settings, g.keys, i, -1)
+    if row then return row, at end
+    return shown_from(settings, g.keys, 1, 1)
+end
+
+function SettingsView.place(settings, at)
+    local page = page_of(at.page)
+    local g = SettingsView.GROUPS[page]
+    local key = chosen_row(settings, g, type(at.rows) == "table" and at.rows[g.id] or nil)
+    local cells, col = BY_KEY[key].cells, nil
     if cells then
-        local to = col + sign(a.step)
-        if cells[to] then col = to end
+        col = at.col == 2 and 2 or 1
         if not cells[col] then col = 3 - col end
     end
-    return sel, col
+    return page, key, col
 end
 
-function SettingsView.target(sel, col)
-    local row = ROWS[sel]
-    if row == nil then return nil end
-    if row.cells then return row.cells[col] or nil, "cell" end
-    return row.key, row.kind
-end
-
-function SettingsView.texts(i18n)
-    local list = {}
-    for _, row in ipairs(ROWS) do
-        local key, kind, values = row.key, row.kind, {}
-        local limit = Settings.LIMITS[key]
-        if kind == "choice" then
-            for _, label in ipairs(CHOICES[key].labels) do values[#values + 1] = i18n.t(label) end
-        elseif kind == "switch" then
-            values = { i18n.t("switch_on"), i18n.t("switch_off") }
-        elseif kind == "number" then
-            values = { number_text(key, limit.min, i18n), number_text(key, limit.max, i18n) }
-        elseif kind == "key" then
-            for vk = limit.min, limit.max do values[#values + 1] = Menu.key_name(vk) end
-        end
-        list[#list + 1] = { key = key, kind = kind, label = i18n.t("setting_" .. key), values = values }
+-- The mouse: what was clicked is chosen. -> whether a confirm that came with it counts
+local function choose_clicked(settings, at, a)
+    local page = SettingsView.place(settings, at)
+    if a.page and SettingsView.GROUPS[a.page] then
+        at.inside = at.inside or a.page == page
+        at.page = SettingsView.GROUPS[a.page].id
     end
-    return list
+    local row = BY_KEY[a.row]
+    if row == nil then return true end
+    local was = at.inside
+    at.page, at.inside = SettingsView.GROUPS[row.group].id, true
+    at.rows[at.page] = row.key
+    if a.col then at.col = a.col end
+    return was
+end
+
+-- Up and down: to the next page or row, stopping at the ends.
+local function choose_next(settings, at, dir)
+    local page, key = SettingsView.place(settings, at)
+    local groups = SettingsView.GROUPS
+    if not at.inside then
+        at.page = groups[math.max(1, math.min(#groups, page + dir))].id
+        return
+    end
+    local g = groups[page]
+    local _, i = chosen_row(settings, g, key)
+    at.rows[g.id] = shown_from(settings, g.keys, i + dir, dir) or key
+end
+
+function SettingsView.act(settings, at, a)
+    if type(at.rows) ~= "table" then at.rows = {} end
+    local confirm = choose_clicked(settings, at, a) and a.activate == true
+    local dir = sign(a.step)
+    if sign(a.select_step) ~= 0 then choose_next(settings, at, sign(a.select_step)) end
+    if a.back then
+        if not at.inside then return { leave = true } end
+        at.inside = false
+        return nil
+    end
+    if not at.inside then
+        at.inside = confirm or dir > 0
+        return nil
+    end
+    local _, key, col = SettingsView.place(settings, at)
+    local row = BY_KEY[key]
+    if row.cells then
+        if dir ~= 0 and row.cells[col + dir] then
+            at.col = col + dir
+        elseif confirm then
+            local cell = row.cells[col]
+            return { set = cell, value = flipped(settings.values, cell) }
+        end
+        return nil
+    end
+    if SettingsView.off(settings, key) then return nil end
+    if row.kind == "key" then return confirm and { wait = key } or nil end
+    local value
+    if dir ~= 0 then
+        value = SettingsView.step(settings, key, dir)
+    elseif confirm and row.kind == "switch" then
+        value = flipped(settings.values, key)
+    end
+    if value == nil then return nil end
+    return { set = key, value = value }
 end
 
 return SettingsView

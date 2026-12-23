@@ -1,9 +1,8 @@
 -- The journal's window: the row of tabs, the fight's line with the switch between the fights, the current tab's page
 -- (ui/journal_tabs.lua) and the hints of the keys, drawn from the models of journal.lua and journal_tabs.lua as one of
 -- the game's own menus. No game logic and no texts of its own.
--- One window for every tab, Pen.W x Pen.H units (ui/journal_pen.lua) at the setting's scale, as large as what fits a
--- 16:9 display put into this one less EDGE at each side, in the middle, its top TOP_SHARE of the display's height from
--- the top (less where it is too high for that). It never changes its size with what it shows.
+-- One window for every tab, Pen.W x Pen.H units (ui/journal_pen.lua: Pen.place) at the setting's scale, in the middle,
+-- its top TOP_SHARE of the display's height from the top. It never changes its size with what it shows.
 -- The mouse works while the REFramework menu is open (the buttons exist only then): the tabs, the rows of a list and
 -- every key's sign, which does what its key does. Without the menu the window is only a picture and the journal follows
 -- its keys (JournalUI.KEYS), which the game receives too.
@@ -31,12 +30,8 @@ local Tabs = require("DD2DamageMeter/ui/journal_tabs")
 local JournalUI = {}
 
 local C = Pen.COLORS
-local W, L, R = Pen.W, Pen.LEFT, Pen.RIGHT
+local L, R = Pen.LEFT, Pen.RIGHT
 
-local WIDTH = 80 * Kit.FONT_SIZE            -- the window's in pixels at the scale 1
-local UNIT = WIDTH / W
-local BASE_W, BASE_H, EDGE = 1920, 1080, 16
-local MOST = math.min((BASE_W - 2 * EDGE) / W, (BASE_H - 2 * EDGE) / Pen.H) -- the units of the largest window there
 local TOP_SHARE = 0.075
 local VINES = 0.138                         -- their size as a share of the window's width: clear of the row of tabs
 
@@ -55,10 +50,7 @@ local TABS_Y0, TABS_Y1, CELL, TAB_PX = 40, 90, 50, 22
 local LINE_W, POST_OUT = 1.5, 4             -- how thick the lines are; how far the outer uprights reach past them
 -- The fight's line.
 local FIGHT_Y, FIGHT_PX, NAMES_PX = 114, 24, 20
--- The hints at the bottom right: a word, before it its keys.
-local HINT_Y, HINT_PX, SIGN_PX = 926, 19, 20
-local SIGN_GAP, SIGN_APART, HINT_APART = 10, 3, 22
-local SIGN_HALF = 15                        -- how far a sign reaches up and down, and its button
+local HINT_Y = 926                          -- the hints at the bottom right
 
 local function new_actions()
     return { tab = nil, tab_step = 0, history = 0, select = nil, select_step = 0, close = false }
@@ -89,16 +81,6 @@ function JournalUI.missing()
     return list
 end
 
--- The window's place and size on the display, and the pixels a unit takes.
-local function geometry(values)
-    local f = Gfx.factor()
-    local dw, dh = Kit.display_size(missing)
-    if not dw then dw, dh = BASE_W * f, BASE_H * f end
-    local u = math.min(Gfx.scale(values) * UNIT, f * MOST)
-    local w, h = Kit.round(W * u), Kit.round(Pen.H * u)
-    return Kit.round((dw - w) / 2), Kit.round(math.min(dh * TOP_SHARE, (dh - h) / 2)), w, h, u
-end
-
 -- The names in the middle of equal parts between two lines, a key's sign in a cell of its own at each end.
 local function tab_row(p, current, actions)
     local y0, y1 = TABS_Y0, TABS_Y1
@@ -127,23 +109,15 @@ local function tab_row(p, current, actions)
     end
 end
 
--- A key's sign with its right end at x, its middle at y, a button; returns where it starts, and whether it was clicked.
-local function sign_button(p, id, vk, x, y)
-    local w = p:sign_width(vk, SIGN_PX)
-    local clicked = p:button(id, x - w, y - SIGN_HALF, x, y + SIGN_HALF)
-    p:sign(vk, x - w / 2, y, SIGN_PX)
-    return x - w, clicked
-end
-
 -- The fight's outcome, time and enemies; at the right end the switch between the fights, when there are several.
 local function fight_line(p, h, actions)
     local right = R
     if h.fight then
         local y, clicked = FIGHT_Y + 13, nil
-        right, clicked = sign_button(p, "jhist_next", OLDER_KEY, right, y)
+        right, clicked = p:sign_button("jhist_next", OLDER_KEY, right, y)
         if clicked then actions.history = 1 end
-        right = p:right(right - SIGN_GAP, FIGHT_Y + 3, h.fight, NAMES_PX, C.sand)
-        right, clicked = sign_button(p, "jhist_prev", NEWER_KEY, right - SIGN_GAP, y)
+        right = p:right(right - Pen.SIGN_GAP, FIGHT_Y + 3, h.fight, NAMES_PX, C.sand)
+        right, clicked = p:sign_button("jhist_prev", NEWER_KEY, right - Pen.SIGN_GAP, y)
         if clicked then actions.history = -1 end
     end
     local x = p:text(L, FIGHT_Y, h.outcome or "", FIGHT_PX, C.white, right - L)
@@ -159,32 +133,17 @@ local function fight_line(p, h, actions)
     end
 end
 
--- What the keys at the bottom do: from the right, a word and before it the signs of its keys.
+-- What the keys at the bottom do.
 local function hints(p, tab, close_key, actions)
-    local y = HINT_Y + Pen.TEXT_MIDDLE * HINT_PX
-    local close, select = i18n.t("jclose"), i18n.t("jselect")
-    local at = R - p:width(close, HINT_PX)
-    local w = p:sign_width(close_key, SIGN_PX)
-    local x = at - SIGN_GAP - w
-    -- the word is as good as its key's sign for the mouse
-    if p:button("jclose", x, y - SIGN_HALF, R, y + SIGN_HALF) then actions.close = true end
-    p:sign(close_key, x + w / 2, y, SIGN_PX)
-    p:text(at, HINT_Y, close, HINT_PX, C.hint)
-    if not LISTS[tab] then return end
-    x = p:right(x - HINT_APART, HINT_Y, select, HINT_PX, C.hint) - SIGN_GAP
-    local down, up
-    x, down = sign_button(p, "jsel_next", DOWN_KEY, x, y)
-    x, up = sign_button(p, "jsel_prev", UP_KEY, x - SIGN_APART, y)
-    if down then actions.select_step = 1 elseif up then actions.select_step = -1 end
-end
-
--- A key without a sign and without a name given: its number, so that the place is not empty.
-local function plain_sign(vk)
-    return nil, string.format("0x%02X", vk)
+    local list = { { i18n.t("jclose"), { "jclose", close_key } } }
+    if LISTS[tab] then list[2] = { i18n.t("jselect"), { "jsel_prev", UP_KEY }, { "jsel_next", DOWN_KEY } } end
+    local id = p:hints(R, HINT_Y, list)
+    if id == "jclose" then actions.close = true end
+    if id == "jsel_next" then actions.select_step = 1 elseif id == "jsel_prev" then actions.select_step = -1 end
 end
 
 local function fill(k, state, actions, settings, u, h)
-    local p = Pen.new(k, u, state.sign or plain_sign, missing)
+    local p = Pen.new(k, u, state.sign, missing)
     tab_row(p, state.tab, actions)
     fight_line(p, state.header or {}, actions)
     local page = Tabs[state.tab]
@@ -200,10 +159,10 @@ function JournalUI.draw(state, settings)
     local err = Kit.panel({
         name = "DD2DamageMeter journal", missing = missing, actions = actions, vine = VINES,
         place = function()
-            local x, y, w, h
-            x, y, w, h, u = geometry(settings.values)
+            local x, y, w, h, scale
+            x, y, w, h, u, scale = Pen.place(settings.values, missing, Pen.W, Pen.H, TOP_SHARE)
             height = h
-            return x, y, w, h, u / UNIT
+            return x, y, w, h, scale
         end,
         fill = function(k) return fill(k, state, actions, settings, u, height) end,
     })

@@ -57,19 +57,29 @@ return {
     type_NonMagicElement = "Elemental",
     type_Fixed = "Fixed",
 
-    -- the settings window: the names of its rows, short (the group's heading says what they are about)
-    setting_renderer = "Drawn by", -- who draws the mod: the game itself or REFramework
-    setting_style = "Style",
+    -- the settings window: its title, its pages, the names of their rows, short (the page's name says what they are
+    -- about; an indented one belongs to the one above it)
+    settings_title = "Settings",
+    sgroup_general = "General",
     setting_scale = "Size", -- of everything the mod draws, a percent
-    setting_opacity = "Background", -- how dark the panel (or the halo) is, a percent
+    setting_language = "Language",
+    setting_renderer = "Drawn by", -- who draws the mod: the game itself or REFramework
+    setting_debug = "Debug",
+    sgroup_meter = "Meter",
+    setting_meter_in_fight = "Opens in a fight", -- whether a new fight shows the meter by itself
+    setting_summary_autohide = "Summary hides after",
+    setting_bar_px = "Bars", -- their thickness in px, when REFramework draws
+    setting_bar_size = "Bars", -- their thickness as a percent, when the game draws
     setting_shadow = "Shadow",
     setting_outline = "Outline",
     setting_halo = "Halo",
-    setting_bar_px = "Bars", -- their thickness in px, when REFramework draws
-    setting_bar_size = "Bars", -- their thickness as a percent, when the game draws
-    setting_window_x = "Position X",
-    setting_window_y = "Position Y",
-    -- the rows of the table "What to show": a section of the meter, its cells the fight window's and the summary's
+    setting_style = "Panel", -- the dark backing under the meter, a switch
+    setting_opacity = "Opacity", -- how dark the panel (or the halo) is, a percent
+    setting_window_x = "Left", -- where the meter is, in px
+    setting_window_y = "Top",
+    sgroup_sections = "Meter sections", -- a table: a section of the meter, whether it is there in a fight and after it
+    scol_live = "In a fight",
+    scol_summary = "After it",
     setting_section_enemies = "Enemies",
     setting_section_damage = "Dealt",
     setting_section_taken = "Taken",
@@ -77,15 +87,15 @@ return {
     setting_section_armor = "Armor",
     setting_section_allies = "Allies",
     setting_section_other = "Other",
-    setting_meter_in_fight = "Meter opens in a fight", -- under the table: whether a new fight shows the meter by itself
-    setting_summary_autohide = "Summary hides after",
-    setting_damage_numbers = "Show",
+    sgroup_numbers = "Numbers",
+    setting_damage_numbers = "Damage to enemies",
     setting_damage_numbers_style = "Style",
     setting_damage_numbers_size = "Size",
-    setting_boss_hp_numbers = "At the boss",
-    setting_enemy_hp_numbers = "Over enemies",
+    setting_boss_hp_numbers = "Boss health",
+    setting_enemy_hp_numbers = "Enemy health",
     setting_enemy_hp_size = "Size",
-    setting_player_numbers = "My health and stamina",
+    setting_player_numbers = "My health",
+    sgroup_enemy = "Enemy in a fight",
     setting_enemy_info = "Show", -- what a fight tells of the enemies
     setting_signs_weak = "Weaknesses",
     setting_signs_resist = "Resistances",
@@ -93,16 +103,17 @@ return {
     setting_enemy_plate = "Enemy plate",
     setting_buildup_bars = "Status buildup",
     setting_enemy_plate_size = "Size",
+    sgroup_hidden_stats = "Hidden stats",
     setting_hidden_stats = "Show",
     setting_hidden_stats_size = "Size",
+    sgroup_journal = "Journal",
     setting_journal = "Keep a journal",
     setting_history_size = "Fights kept",
-    setting_history_file = "Save between sessions",
-    setting_toggle_key = "Meter", -- under "Keys": the key that shows / hides the meter
+    setting_history_file = "Save to a file",
+    sgroup_keys = "Keys",
+    setting_toggle_key = "Meter", -- the key that shows / hides the meter
     setting_journal_key = "Journal",
     setting_settings_key = "Settings",
-    setting_language = "Language",
-    setting_debug = "Debug",
     -- the switches of the meter's sections by their own names (the window shows them as the cells of its table)
     setting_live_damage = "Damage to enemies",
     setting_live_taken = "Damage to party",
@@ -123,28 +134,26 @@ return {
     lang_ru = "Russian",
     renderer_native = "The game",
     renderer_imgui = "REFramework",
-    style_frameless = "No panel",
-    style_panel = "Panel",
     dnum_rise = "Numbers",
     dnum_plates = "Plates",
     enemy_info_signs = "Signs",
     enemy_info_full = "Details",
-    enemy_info_off = "Nothing",
-    hpfmt_off = "off",
+    enemy_info_off = "Off",
+    hpfmt_off = "Off",
     hpfmt_current = "HP",
-    hpfmt_current_max = "HP / max",
+    hpfmt_current_max = "HP and max",
     hpfmt_percent = "%",
     hpfmt_current_percent = "HP and %",
-    hpfmt_all = "HP / max and %",
-    switch_on = "on",
-    switch_off = "off",
+    hpfmt_all = "HP, max and %",
+    switch_on = "On",
+    switch_off = "Off",
     svalue_pct = "%d%%",
     svalue_px = "%d px",
     svalue_sec = "%d s",
-    svalue_never = "never",
-    press_a_key = "Press a key (Esc cancels)", -- shown on the key row while it waits
+    svalue_never = "Never",
+    press_a_key = "Press a key (Esc cancels)", -- on the key's row while it waits, and on REFramework's button
 
-    -- the HP numbers, each format as it looks (in the help line of its rows; an example: 12 340 HP of 18 000)
+    -- the HP numbers, each format as it looks (in the help of its rows; an example: 12 340 HP of 18 000)
     hpnum_off = "off",
     hpnum_current = "12 340",
     hpnum_current_max = "12 340 / 18 000",
@@ -152,74 +161,67 @@ return {
     hpnum_current_percent = "12 340 · 69%",
     hpnum_all = "12 340 / 18 000 · 69%",
 
-    -- the settings window: its title (after the mod's name), the headings of its groups, the columns of its table,
-    -- the help line of the selected row (setting_help_section: the row's name; setting_help_hp_numbers: the format as
-    -- it looks; setting_help_journal: the journal key's name; setting_help_history_size: the most fights;
-    -- setting_help_key: what the key does), the hint lines (one per "\n"; %s: the settings key's name, e.g. "F8")
-    settings_title = "Settings",
-    sgroup_look = "Meter look",
-    sgroup_show = "What to show",
-    sgroup_damage_numbers = "Damage numbers",
-    sgroup_hp_numbers = "Health numbers",
-    sgroup_enemy_plate = "Enemy in a fight",
-    sgroup_hidden_stats = "Hidden stats",
-    sgroup_journal = "Journal",
-    sgroup_keys = "Keys",
-    sgroup_other = "Other",
-    scol_live = "Fight",
-    scol_summary = "Summary",
-    setting_help_renderer = "The game: its own font and frames. REFramework: the look before 2.0, also used if the "
-        .. "game's cannot start.",
-    setting_help_style = "Panel: a dark backing under the meter. No panel: only the text and the bars.",
+    -- the settings window: the help of the chosen row (%s: the HP numbers' format as it looks); settings_no_effect
+    -- comes after it on a row that does nothing as the other settings are
     setting_help_scale = "The size of everything the mod draws except the signs at the boss. Looks the same at any "
         .. "resolution.",
-    setting_help_opacity = "How dark the backing is: more is darker. Without the panel, how dense the halo is.",
+    setting_help_language = "The mod's language. “Same as game”: the one the game is in.",
+    setting_help_renderer = "The game draws the mod in its own font and frames. REFramework: the look before 2.0, also "
+        .. "the fallback.",
+    setting_help_debug = "Write a debug log for the developer. Usually not needed.",
+    setting_help_meter_in_fight = "When off, a fight does not open the meter by itself, its key shows it.",
+    setting_help_summary_autohide = "How many seconds after a fight the summary hides.",
+    setting_help_bar_px = "How thick the meter's bars are. Only without the panel.",
+    setting_help_bar_size = "How thick the meter's bars are. Only without the panel.",
     setting_help_shadow = "A shadow under the text and the numbers.",
     setting_help_outline = "A dark outline around the numbers, so they read on a bright background.",
     setting_help_halo = "A soft dark patch behind the text. Only without the panel.",
-    setting_help_bar_px = "How thick the damage bars are. Only without the panel.",
-    setting_help_bar_size = "How thick the meter's bars are. The game's bar gets no thinner than a certain limit, so "
-        .. "low values may look the same. Only without the panel.",
+    setting_help_style = "A dark backing under the meter. Without it there are only the text and the bars.",
+    setting_help_opacity = "How dark the backing or the halo is.",
     setting_help_window_x = "The meter's left edge from the left of the screen.",
     setting_help_window_y = "The meter's top edge from the top of the screen.",
-    setting_help_section = "“%s”: whether the meter shows this section in a fight and in the summary after it. — "
-        .. "means none there.",
-    setting_help_section_other = "It also covers “Falls and environment”.", -- after setting_help_section on that row
-    setting_help_meter_in_fight = "Off: a fight does not open the meter. The “Meter” key shows it.",
-    setting_help_summary_autohide = "How many seconds after a fight the summary hides. 0: never.",
+    setting_help_section_enemies = "Who was killed and how much health each had. There is no such section in a fight.",
+    setting_help_section_damage = "The party's damage to enemies.",
+    setting_help_section_taken = "The enemies' damage to the party. After a fight it is in the journal.",
+    setting_help_section_heal = "How much each one healed.",
+    setting_help_section_armor = "How much damage the armor took off. There is no such section in a fight.",
+    setting_help_section_allies = "The damage of those who fought nearby but are not in the party.",
+    setting_help_section_other = "Falls and the environment count here too.",
     setting_help_damage_numbers = "Damage numbers where a hit lands on an enemy.",
     setting_help_damage_numbers_style = "Numbers or plates in the color of whoever hits.",
     setting_help_damage_numbers_size = "The size of the damage numbers.",
-    setting_help_hp_numbers = "How health is shown. Now: “%s”.",
-    setting_help_enemy_hp_size = "The size of the health numbers at the boss and over enemies.",
-    setting_help_buildup_bars = "Under the boss's bar: how far each status is from setting off and about how many "
-        .. "more hits; once set off, how long it still lasts and the resistance.",
-    setting_help_player_numbers = "Numbers by your health and stamina bars: now / max, with the full max in brackets "
+    setting_help_boss_hp_numbers = "Numbers at the boss's bar. Now: %s.",
+    setting_help_enemy_hp_numbers = "Numbers over enemies. Now: %s.",
+    setting_help_enemy_hp_size = "The size of all the health numbers and of the status buildup.",
+    setting_help_player_numbers = "Numbers by your health and stamina bars: now and max, with the full max in brackets "
         .. "when it is cut.",
     setting_help_enemy_info = "Signs: one row under the boss's bar. Details: the enemy plate and the status buildup.",
     setting_help_signs_weak = "The boss's weak part and how many times more a melee hit does there than on the body. "
-        .. "Green: the elements and weapons that work best on him.",
-    setting_help_signs_resist = "Red: the elements and weapons that work worst on the boss.",
-    setting_help_signs_status = "The status in effect on the boss, or the one closest to setting off, once it is about "
-        .. "a third of the way there.",
-    setting_help_enemy_plate = "In a fight: what the enemies near you are weak to, what does not work on them and how "
-        .. "your damage fares.",
+        .. "Green: the elements and weapons that work better than the rest.",
+    setting_help_signs_resist = "Red: the elements and weapons that work clearly worse on the boss than the rest.",
+    setting_help_signs_status = "The status that is on the boss or will set off soon.",
+    setting_help_enemy_plate = "What the enemies near you are weak to, what does not work on them and how your damage "
+        .. "fares. Only with “Details”.",
+    setting_help_buildup_bars = "How far each status is from setting off and how many more hits it takes. Only with "
+        .. "“Details”.",
     setting_help_enemy_plate_size = "The size of the signs at the boss and of the enemy plate.",
-    setting_help_hidden_stats = "What the augment or ring under the cursor really gives, in numbers: at the guild, in "
-        .. "your items and when changing equipment.",
+    setting_help_hidden_stats = "What the augment or ring under the cursor really gives: at the guild, in your items "
+        .. "and when changing equipment.",
     setting_help_hidden_stats_size = "The size of the hidden stats panel.",
-    setting_help_journal = "Remember fights for the journal (%s).",
-    setting_help_history_size = "How many recent fights to remember, up to %d.",
-    setting_help_history_file = "Keep the fights in history.json, so they are still there after you quit the game.",
+    setting_help_journal = "Remember fights for the journal.",
+    setting_help_history_size = "How many recent fights to remember.",
+    setting_help_history_file = "So that the fights are still there after you quit the game.",
     setting_help_toggle_key = "Show or hide the meter.",
     setting_help_journal_key = "Open the fight journal.",
     setting_help_settings_key = "Open this window.",
-    setting_help_key = "%s Enter: choose another key.",
-    setting_help_language = "The mod's language. “Same as game”: the one the game is in.",
-    setting_help_debug = "Write a debug log for the developer. Usually not needed.",
-    settings_hint = "Up/Down — select · Left/Right — change\nEnter — on/off · PgUp/PgDn — groups\n"
-        .. "%s — close · mouse — with the REFramework menu",
-    jpage = "page %d of %d", -- the settings window's pages
+    settings_no_effect = "Has no effect now.",
+    -- what the keys at the bottom of the settings window do (with "Select" and "Close", as in the journal)
+    hint_confirm = "Confirm",
+    hint_change = "Change",
+    hint_column = "Column", -- of the table of the meter's sections
+    hint_assign = "Assign", -- another key
+    hint_cancel = "Cancel", -- the wait for one
+    hint_back = "Back",
     -- REFramework's menu: where the settings are (%s: the settings key's name), the button that opens the window, the
     -- label of the settings key's button
     settings_in_window = "The settings are in the mod's own window, key %s",

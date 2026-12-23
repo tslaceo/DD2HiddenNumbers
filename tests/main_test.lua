@@ -179,7 +179,7 @@ end
 
 local F7, F9, F10 = 0x76, 0x78, 0x79
 local PGUP, PGDN, HOME, END, UP, DOWN, LEFT, RIGHT = 0x21, 0x22, 0x24, 0x23, 0x26, 0x28, 0x25, 0x27
-local ENTER, ESC = 0x0D, 0x1B
+local ENTER, ESC, BACK = 0x0D, 0x1B, 0x08
 local JOURNAL_WINDOW, OVERLAY_WINDOW, SETTINGS_WINDOW = "DD2DamageMeter journal", "DD2DamageMeter overlay",
     "DD2DamageMeter settings"
 
@@ -203,11 +203,30 @@ local function press(vk)
     frame()
 end
 
--- A click on the settings window's button `id` ("dd2dm_srow:<key>", "dd2dm_snext:<key>"...) with the REFramework
--- menu open; the window is opened with F8 first when it is closed (and left open). The click is one frame.
+-- The settings window's choice on the row of `key` (a row of the model or a cell's switch), among its page's rows and
+-- at its place; the window is opened with F8 first when it is closed.
+local function window_row(key)
+    local SW = DD2DM.state.settings_window
+    if not SW.open then press(F8) end
+    for _, row in ipairs(mod("settings_view").ROWS) do
+        for col, cell in ipairs({ row.key, table.unpack(row.cells or {}) }) do
+            if cell == key then
+                SW.page, SW.inside, SW.motion = mod("settings_view").GROUPS[row.group].id, true, {}
+                SW.rows[SW.page] = row.key
+                if col > 1 then SW.col = col - 1 end
+                return
+            end
+        end
+    end
+    error("no row " .. key, 2)
+end
+
+-- A click on the button `id` of a row of the settings window ("dd2dm_srow:<key>", "dd2dm_snext:<key>"...), the choice
+-- being on it, with the REFramework menu open; the window is left open. The click is one frame, and the meter drawn
+-- after it shows what it changed.
 local function window_click(id)
     ui.drawing_ui = true
-    if not DD2DM.state.settings_window.open then press(F8) end
+    window_row(id:match(":(.+)$"))
     ui.press(id)
     frame()
 end
@@ -1306,13 +1325,11 @@ test("a missing method shows a one-line notice in the window, the rest keeps wor
     eq(ui.has_text(notice), true, "and under the summary")
     near(party_dealt(M.state.history:get(1)), 405.134, 1e-6, "hits are still counted")
 
-    -- in Russian too, uncut (auto -> en -> ru in the settings window). On the stub's 1920 × 1080 the window pages
-    -- by design and the Language row is on page 2 since the player's numbers' row came in; 1200 px give it one
-    -- page, as a 1440p screen does
-    ui.display = { x = 1920, y = 1200 }
+    -- in Russian too, uncut (auto -> en -> ru in the settings window)
     window_click("dd2dm_snext:language")
     window_click("dd2dm_snext:language")
     eq(mod("i18n").lang(), "ru", "in Russian")
+    frame()
     eq(ui.has_text(mod("i18n").t("missing_methods", 1)), true, "the Russian notice fits the window")
 end)
 
@@ -1323,10 +1340,11 @@ test("the language follows the game; the settings window changes it at once and 
     local i18n = mod("i18n")
     eq(i18n.lang(), "ru", "auto: the game's Russian")
 
-    -- the settings window with its keys, the REFramework menu closed: the language is the first row of its last group
+    -- the settings window with its keys, the REFramework menu closed: the language is on its first page
     frame()
     press(F8)
-    for _ = 1, 8 do press(PGDN) end
+    press(ENTER)
+    press(DOWN)
     press(RIGHT) -- auto -> en
     eq(i18n.lang(), "en", "English at once")
     frame(1)
@@ -1503,11 +1521,16 @@ test("a switch change rebuilds the windows at once", function()
     frame()
     fight(strike)
     eq(M.state.summary_model.heal ~= nil, true, "the summary has a healing block")
-    window_set("summary_heal", false)
-    eq(M.state.summary_model.heal, nil, "the summary is rebuilt without the block, in the frame of the click")
+    window_row("summary_heal")
+    ui.keys_down[ENTER] = true
+    frame()
+    ui.keys_down[ENTER] = nil
+    eq(M.state.summary_model.heal, nil, "the summary is rebuilt without the block, in the frame of the key")
     eq(ui.has_text(i18n.t("healed")), false, "and drawn without it")
+    frame()
     window_set("summary_heal", true)
-    eq(M.state.summary_model.heal ~= nil, true, "and with it again")
+    frame()
+    eq(M.state.summary_model.heal ~= nil, true, "and with it again, a frame after a click")
 
     -- every switch rebuilds the models, and a look setting does not
     local keys = { "live_damage", "live_taken", "live_heal", "show_allies", "live_other", "summary_enemies",
@@ -1516,15 +1539,17 @@ test("a switch change rebuilds the windows at once", function()
         frame()
         local before = M.state.summary_model
         window_set(key, not M.state.settings.values[key])
+        frame()
         eq(M.state.summary_model ~= before, true, key .. " rebuilds the summary")
     end
     frame()
     local before = M.state.summary_model
     window_set("outline", false)
+    frame()
     eq(M.state.settings.values.outline, false, "the outline is off")
     eq(M.state.summary_model, before, "the look of the window needs no rebuild")
 
-    -- in a fight the live window changes within the frame, not within 0.1 s
+    -- in a fight the live window changes with the next frame, not within 0.1 s
     world()
     M = load()
     frame()
@@ -1534,7 +1559,8 @@ test("a switch change rebuilds the windows at once", function()
     frame(1)
     eq(M.state.live_model.taken ~= nil, true, "the damage to the party is there")
     window_set("live_taken", false)
-    eq(M.state.live_model.taken, nil, "gone in the frame of the click")
+    frame()
+    eq(M.state.live_model.taken, nil, "gone in the frame after the click")
 end)
 
 test("the live window is rebuilt at most 10 times a second", function()
@@ -1651,9 +1677,10 @@ test("the toggle key does nothing while the settings window waits for a new key,
     frame()
     fight(strike)
     eq(shown(), true, "summary")
-    -- the settings window with its keys: PgDn to the keys group (the toggle key its first row), Enter waits for a key
+    -- the settings window with its keys: the last page's first row, Enter waits for a key
     press(F8)
-    for _ = 1, 7 do press(PGDN) end
+    for _ = 1, 7 do press(DOWN) end
+    press(ENTER)
     press(ENTER)
     eq(Menu.waiting_for(), "toggle_key", "the window waits for the toggle key")
     ui.keys_down[F6] = true
@@ -2621,7 +2648,6 @@ end)
 
 test("errors caught before Debug is switched on use up none of its lines in debug.log", function()
     world()
-    ui.display = { x = 1920, y = 1240 } -- the settings window on one page, its Debug row drawn
     local M = load()
     frame()
     W.mode = 2
@@ -3475,9 +3501,7 @@ test("a key capture does not reach the journal", function()
     local Menu = mod("ui/menu")
     frame()
     fight(strike)
-    -- the settings window waits for the journal key (its row clicked with the menu open; on the stub's 1080 px the
-    -- window pages and the keys are on page 2 since the hidden stats' group: 1200 px give it one page)
-    ui.display = { x = 1920, y = 1200 }
+    -- the settings window waits for the journal key (its row clicked with the menu open)
     window_click("dd2dm_srow:journal_key")
     eq(Menu.waiting_for(), "journal_key", "the window waits for a key")
     ui.keys_down[F9] = true
@@ -3634,11 +3658,10 @@ test("a language switch rebuilds the journal", function()
     local status = J.model.body.card.status
     eq(status:find("убит", 1, true) ~= nil or status:find("жив", 1, true) ~= nil, true,
         "the card in Russian: " .. J.model.body.card.status)
-    -- the settings window (it closes the journal): the language, first row of the last group: ru -> auto -> en, then
-    -- the journal again
+    -- the settings window (it closes the journal): the language ru -> auto -> en, then the journal again
     press(F8)
     eq(M.info().journal, false, "the settings window closed the journal")
-    for _ = 1, 8 do press(PGDN) end
+    window_row("language")
     press(RIGHT)
     press(RIGHT)
     eq(i18n.lang(), "en", "English")
@@ -5019,11 +5042,13 @@ end)
 
 -- The settings window ----------------------------------------------------------------------------------
 
--- The settings window's row of `key`: its index.
-local function row_index(key)
-    for i, row in ipairs(mod("settings_view").ROWS) do
-        if row.key == key then return i end
-    end
+-- Where the choice of the settings window is: "pages: <page>", "rows: <page> <row>", with the column on a row of the
+-- table.
+local function choice()
+    local view, SW = mod("settings_view"), DD2DM.state.settings_window
+    local page, row, col = view.place(DD2DM.state.settings, SW)
+    if not SW.inside then return "pages: " .. view.GROUPS[page].id end
+    return "rows: " .. view.GROUPS[page].id .. " " .. row .. (col and " " .. col or "")
 end
 
 test("F8 opens and closes the settings window, also with the journal off", function()
@@ -5039,12 +5064,12 @@ test("F8 opens and closes the settings window, also with the journal off", funct
     ui.keys_down[F8] = nil
     frame()
     eq(settings_shown(), true, "released: still open")
-    eq(ui.has_text("Hidden Numbers · " .. mod("i18n").t("settings_title")), true, "its title")
+    eq(ui.has_text(mod("i18n").t("settings_title")), true, "its title")
     press(F8)
     eq(settings_shown(), false, "pressed again: closed")
     eq(M.state.settings_window.open, false, "closed")
 
-    -- the button in REFramework's menu opens it; the × in the window closes it
+    -- the button in REFramework's menu opens it; the hint in the window closes it
     ui.drawing_ui = true
     frame()
     ui.press("dd2dm_open_settings")
@@ -5058,7 +5083,7 @@ test("F8 opens and closes the settings window, also with the journal off", funct
     ui.press("dd2dm_sclose")
     frame()
     frame()
-    eq(settings_shown(), false, "× closes it")
+    eq(settings_shown(), false, "a click on Close closes it")
     ui.drawing_ui = false
     frame()
 
@@ -5068,7 +5093,7 @@ test("F8 opens and closes the settings window, also with the journal off", funct
     eq(settings_shown(), false, "F8 is no longer the key")
     press(F10)
     eq(settings_shown(), true, "F10 is")
-    eq(ui.has_text(mod("i18n").t("settings_hint", "F10"):match("[^\n]+$")), true, "and the hint says so")
+    eq(ui.has_text("F10") and not ui.has_text("F8"), true, "and the hint says so")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -5369,110 +5394,183 @@ test("a toggle key that is one of the settings window's keys acts only for the w
     M.state.settings:set("toggle_key", DOWN)
     press(F8)
     press(DOWN)
-    eq(M.state.settings_window.sel, 2, "the window takes Down")
+    eq(choice(), "pages: meter", "the window takes Down")
     eq(M.state.hidden, false, "the meter does not hide")
     press(F8)
     press(DOWN)
     eq(M.state.hidden, true, "closed: Down is the toggle key again")
-    eq(M.state.settings_window.sel, 2, "and leaves the window alone")
-end)
-
-test("the settings window's keys: select, change, groups; only while it is open", function()
-    world({ settings = { renderer = "imgui" } }) -- the outline is a setting of that look alone
-    local M = load()
-    local SW = M.state.settings_window
-    frame()
+    eq(choice(), "pages: meter", "and leaves the window alone")
+    -- the key that closes the window is still the window's in that frame
     press(DOWN)
-    eq(SW.sel, 1, "Down with the window closed: nothing")
+    M.state.settings:set("toggle_key", BACK)
     press(F8)
-    eq(SW.sel, row_index("renderer"), "it opens on the first row, who draws")
-    press(DOWN)
-    eq(SW.sel, row_index("style"), "Down: the style")
-    press(DOWN)
-    eq(SW.sel, row_index("scale"), "Down")
-    press(RIGHT)
-    eq(M.state.settings.values.scale, 1.05, "Right: scale + 0.05")
-    press(LEFT)
-    press(LEFT)
-    eq(M.state.settings.values.scale, 0.95, "Left twice")
-    press(PGUP)
-    eq(SW.sel, row_index("scale"), "PgUp in the first group: nothing")
-    for _ = 1, 3 do press(UP) end
-    eq(SW.sel, 1, "Up on the first row stays")
-    -- Enter flips a switch, Left/Right too
-    for _ = 1, 5 do press(DOWN) end
-    eq(SW.sel, row_index("outline"), "the outline switch")
-    press(ENTER)
-    eq(M.state.settings.values.outline, false, "Enter: off")
-    press(ENTER)
-    eq(M.state.settings.values.outline, true, "and on")
-    press(RIGHT)
-    eq(M.state.settings.values.outline, false, "Right flips it too")
-    press(DOWN)
-    eq(SW.sel, row_index("halo"), "without the panel: the halo next")
-    -- the panel: the halo and the bars are skipped
-    for _ = 1, 5 do press(UP) end
-    press(RIGHT)
-    eq(M.state.settings.values.style, "panel", "the panel")
-    for _ = 1, 5 do press(DOWN) end
-    eq(SW.sel, row_index("window_x"), "Down from the outline: the position, past the halo and the bars")
-    -- closed: the keys are the game's again
-    press(F8)
-    press(RIGHT)
-    eq(M.state.settings.values.window_x, 40, "closed: nothing changes")
-    press(F8)
-    eq(SW.sel, row_index("window_x"), "opened again on the row it had")
+    press(BACK)
+    eq(settings_shown(), false, "back closes the window"); eq(M.state.hidden, false, "and hides no meter")
+    press(BACK)
+    eq(M.state.hidden, true, "the next press does")
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("the settings window's table: Left/Right between cells, past a «—»; Enter flips the cell", function()
+test("the settings window's keys: the pages, the rows of one, back; only while it is open", function()
+    world({ settings = { renderer = "imgui" } }) -- the outline is a setting of that look alone
+    local M = load()
+    local v = M.state.settings.values
+    frame()
+    press(DOWN)
+    eq(choice(), "pages: general", "Down with the window closed: nothing")
+    press(F8)
+    press(LEFT)
+    eq(choice(), "pages: general", "it opens among the pages, on the first")
+    press(ENTER)
+    eq(choice(), "rows: general scale", "Enter goes in"); eq(v.scale, 1, "and changes nothing")
+    press(RIGHT)
+    eq(v.scale, 1.05, "Right: scale + 0.05")
+    press(LEFT)
+    press(LEFT)
+    eq(v.scale, 0.95, "Left twice")
+    press(ENTER)
+    eq(v.scale, 0.95, "Enter: nothing on a number")
+    press(UP)
+    eq(choice(), "rows: general scale", "Up on the first row stays")
+    press(PGDN)
+    press(PGUP)
+    eq(choice(), "rows: general scale", "PgUp and PgDn turn no page")
+    press(BACK)
+    eq(choice(), "pages: general", "back to the pages")
+    press(DOWN)
+    press(RIGHT)
+    eq(choice(), "rows: meter meter_in_fight", "Right goes in too"); eq(v.meter_in_fight, true, "and flips nothing")
+    for _ = 1, 4 do press(DOWN) end
+    eq(choice(), "rows: meter outline", "the outline switch")
+    press(ENTER)
+    eq(v.outline, false, "Enter: off")
+    press(RIGHT)
+    eq(v.outline, true, "Right flips it too")
+    -- the panel is on: the bars and the halo stay where they are and do not change
+    for _ = 1, 2 do press(DOWN) end
+    press(ENTER)
+    eq(v.style, "panel", "the panel")
+    press(UP)
+    eq(choice(), "rows: meter halo", "the halo is still there")
+    press(ENTER)
+    press(RIGHT)
+    eq(v.halo, false, "but has no effect and does not change")
+    -- closed: the keys are the game's again; opened again, on the page and the row it had
+    press(F8)
+    press(DOWN)
+    press(RIGHT)
+    press(F8)
+    eq(choice(), "pages: meter", "opened again among the pages")
+    press(ENTER)
+    eq(choice(), "rows: meter halo", "and in the page on its row")
+    press(BACK)
+    press(BACK)
+    eq(settings_shown(), false, "back from the pages closes it"); eq(M.info().journal, false, "and opens nothing")
+    eq(R.json_files[SETTINGS_FILE].style, "panel", "the changes are saved")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the settings window's table: Left/Right between columns, past a «—»; Enter flips the cell", function()
     world()
     local M = load()
-    local SW = M.state.settings_window
     local v = M.state.settings.values
     frame()
     press(F8)
-    press(PGDN)
-    eq(SW.sel, row_index("section_enemies"), "PgDn: the table's first row")
-    eq(SW.col, 2, "on its only cell, the summary's")
+    press(DOWN)
+    press(DOWN)
+    press(ENTER)
+    eq(choice(), "rows: sections section_enemies 2", "its first row, the summary's switch")
     press(LEFT)
-    eq(SW.col, 2, "Left: no fight cell there")
-    eq(v.summary_enemies, true, "nothing flipped")
+    eq(choice(), "rows: sections section_enemies 2", "Left: no such section in a fight")
     press(ENTER)
     eq(v.summary_enemies, false, "Enter flips the summary's enemies")
     press(DOWN)
-    eq(SW.sel, row_index("section_damage"), "Down: the next row of the table")
-    eq(SW.col, 2, "the same column")
+    press(RIGHT)
     press(LEFT)
-    eq(SW.col, 1, "Left: the fight cell")
-    eq(v.live_damage, true, "Left flips nothing")
+    eq(choice(), "rows: sections section_damage 1", "Left: the fight's switch")
+    eq(v.live_damage and v.summary_damage, true, "the arrows flip nothing")
     press(ENTER)
-    eq(v.live_damage, false, "Enter flips the fight's damage")
-    eq(v.summary_damage, true, "not the summary's")
-    press(DOWN)
-    eq(SW.sel, row_index("section_taken"), "the damage taken")
+    eq(v.live_damage, false, "Enter flips the fight's damage"); eq(v.summary_damage, true, "not the summary's")
     press(RIGHT)
-    eq(SW.col, 1, "Right: no summary cell there")
-    press(ENTER)
-    eq(v.live_taken, false, "Enter flips the fight's damage taken")
     press(DOWN)
+    eq(choice(), "rows: sections section_taken 1", "the damage taken is only the fight's")
     press(DOWN)
-    eq(SW.sel, row_index("section_armor"), "the armor")
-    eq(SW.col, 2, "its only cell, the summary's")
+    eq(choice(), "rows: sections section_heal 2", "the healing: the column that was chosen")
     press(ENTER)
-    eq(v.summary_armor, false, "flipped")
-    press(UP)
-    eq(SW.col, 2, "the healing: the summary cell kept")
-    press(ENTER)
-    eq(v.summary_heal, false, "the summary's healing")
-    eq(v.live_heal, true, "not the fight's")
-    -- the other rows of the table, then Meter opens in a fight under it, then the auto-hide
-    for _ = 1, 4 do press(DOWN) end
-    eq(SW.sel, row_index("meter_in_fight"), "under the table: Meter opens in a fight")
-    press(DOWN)
-    eq(SW.sel, row_index("summary_autohide"), "then the auto-hide")
+    eq(v.summary_heal, false, "the summary's healing"); eq(v.live_heal, true, "not the fight's")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the settings window by the mouse: a page, a row, an arrow, a cell, back, close", function()
+    world()
+    local M = load()
+    local v = M.state.settings.values
+    frame()
+    press(F8)
+    ui.drawing_ui = true
+    frame()
+    -- a click, and time for the columns to be there
+    local function click(id)
+        ui.press("dd2dm_s" .. id)
+        frame()
+        eq(#ui.pressed, 0, id .. " was there")
+        frame(0.3)
+        frame()
+    end
+    click("page:numbers")
+    eq(choice(), "pages: numbers", "a page")
+    click("row:enemy_hp_size")
+    eq(choice(), "rows: numbers enemy_hp_size", "a row beside the pages: into them, on it")
+    click("next:enemy_hp_size")
+    eq(v.enemy_hp_size, 1.1, "an arrow")
+    click("row:damage_numbers")
+    eq(v.damage_numbers, false, "a switch flips where it is clicked")
+    click("back")
+    eq(choice(), "pages: numbers", "the hint")
+    click("page:sections")
+    click("page:sections")
+    eq(choice(), "rows: sections section_enemies 2", "the chosen page once more: into it")
+    click("row:live_heal")
+    eq(v.live_heal, false, "a cell of the table"); eq(choice(), "rows: sections section_heal 1", "and it is chosen")
+    click("back")
+    click("close")
+    eq(settings_shown(), false, "the hint of the pages closes the window")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("opened from the journal, the settings window's back leads there again, on what was shown", function()
+    world()
+    local M = load()
+    local J = M.state.journal
+    frame()
+    for _ = 1, 3 do fight(strike) end
+    press(F7)
+    press(PGDN)
     press(RIGHT)
-    eq(v.summary_autohide, 1, "Right steps it: 1 s")
+    press(DOWN)
+    local tab, row = J.tab, J.sel[J.tab]
+    eq(J.index, 2, "the second fight"); eq(row, 2, "a row of " .. tab)
+    press(F8)
+    eq(settings_shown() and not journal_shown(), true, "the settings in its place")
+    press(ENTER)
+    press(BACK)
+    eq(settings_shown(), true, "back from the rows: the pages")
+    press(BACK)
+    eq(journal_shown() and not settings_shown(), true, "back from the pages: the journal")
+    eq(J.index .. " " .. J.tab .. " " .. J.sel[J.tab], "2 " .. tab .. " " .. row, "as it was left")
+    press(F8)
+    press(F8)
+    eq(settings_shown() or journal_shown(), false, "the settings key closes it, wherever it came from")
+    press(F8)
+    press(BACK)
+    eq(settings_shown() or journal_shown(), false, "opened by itself: back closes it")
+    -- the journal switched off in it is not opened again
+    press(F7)
+    press(F8)
+    window_set("journal", false)
+    press(BACK)
+    press(BACK)
+    eq(settings_shown() or journal_shown(), false, "no journal to go back to")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -5486,15 +5584,12 @@ test("a change from the settings window has the side effects of one from the men
     -- the language: at once, and the journal is rebuilt
     local J = M.state.journal
     J.dirty = false
-    -- one page for the whole window, as on a 1440p screen: on the stub's 1920 × 1080 it pages by design and
-    -- the Language row is on page 2 since the player's numbers' row came in
-    ui.display = { x = 1920, y = 1200 }
     window_click("dd2dm_snext:language") -- auto -> en
     window_click("dd2dm_snext:language") -- en -> ru
     eq(i18n.lang(), "ru", "Russian at once")
     eq(J.dirty, true, "the journal will be built again")
     frame()
-    eq(ui.has_text("Hidden Numbers · Настройки"), true, "the window itself in Russian, from the next frame")
+    eq(ui.has_text("Настройки"), true, "the window itself in Russian, from the next frame")
     -- history_size: the history shrinks
     ui.press("history_next")
     frame()
@@ -5521,7 +5616,8 @@ test("the settings window's key wait: the next new key; Esc gives up; another ke
     local v = M.state.settings.values
     frame()
     press(F8)
-    for _ = 1, 7 do press(PGDN) end -- the keys group, the toggle key first
+    for _ = 1, 7 do press(DOWN) end -- the keys' page, the toggle key first
+    press(ENTER)
     -- Enter waits; the Enter still held is not taken
     ui.keys_down[ENTER] = true
     frame()
@@ -5540,16 +5636,16 @@ test("the settings window's key wait: the next new key; Esc gives up; another ke
     eq(M.info().journal, false, "F7 does not open the journal")
     eq(v.toggle_key, F6, "F7 not taken")
     eq(Menu.capturing(), true, "still waiting")
-    -- the window's own keys do nothing while it waits; PgDn is free, so it is taken
-    press(PGDN)
-    eq(M.state.settings_window.sel, row_index("toggle_key"), "PgDn while waiting: no move")
-    eq(v.toggle_key, PGDN, "PgDn taken as the toggle key")
+    -- the window's own keys do nothing while it waits; Down is free, so it is taken
+    press(DOWN)
+    eq(choice(), "rows: keys toggle_key", "Down while waiting: no move")
+    eq(v.toggle_key, DOWN, "Down taken as the toggle key")
     -- Esc gives up
     press(ENTER)
     eq(Menu.capturing(), true, "waiting again")
     press(ESC)
     eq(Menu.capturing(), false, "Esc: the wait is over")
-    eq(v.toggle_key, PGDN, "unchanged")
+    eq(v.toggle_key, DOWN, "unchanged")
     -- a free key is taken
     press(ENTER)
     eq(Menu.capturing(), true, "waiting")
@@ -5558,7 +5654,7 @@ test("the settings window's key wait: the next new key; Esc gives up; another ke
     eq(Menu.capturing(), false, "the wait is over")
     eq(ui.has_text("A"), true, "the row shows it")
     press(DOWN)
-    eq(M.state.settings_window.sel, row_index("journal_key"), "the keys move the selection again")
+    eq(choice(), "rows: keys journal_key", "the keys move the choice again")
     -- the settings key itself, from its row
     press(DOWN)
     press(ENTER)
@@ -5570,29 +5666,36 @@ test("the settings window's key wait: the next new key; Esc gives up; another ke
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("closing the settings window ends its key wait, not the menu's", function()
+test("a click in the settings window ends a key wait", function()
     world()
     local M = load()
     local Menu = mod("ui/menu")
     frame()
-    ui.display = { x = 1920, y = 1200 } -- one page: the keys' rows drawn
     window_click("dd2dm_srow:journal_key")
     eq(Menu.waiting_for(), "journal_key", "the window waits")
-    ui.press("dd2dm_sclose")
+    -- a click on anything else ends the wait, one on the row or its hint does only that
+    ui.press("dd2dm_sback")
     frame()
-    eq(Menu.capturing(), false, "× closed it, and its wait")
+    eq(Menu.capturing(), false, "Cancel"); eq(choice(), "rows: keys journal_key", "on the same row")
+    window_click("dd2dm_srow:journal_key")
+    window_click("dd2dm_srow:journal_key")
+    eq(Menu.capturing(), false, "the row again")
+    window_click("dd2dm_srow:journal_key")
+    ui.press("dd2dm_srow:settings_key")
     frame()
-    eq(settings_shown(), false, "not drawn")
-    -- a wait of the menu's button stays through the window's closing
+    eq(Menu.waiting_for(), "settings_key", "another row: it waits instead")
     window_click("dd2dm_srow:scale")
+    eq(Menu.capturing(), false, "another page's row: no wait")
+    -- a wait of the menu's button is seen in the window and ends there as its own
+    window_row("settings_key")
     ui.press("dd2dm_settings_key")
     draw_ui()
     eq(Menu.waiting_for(), "settings_key", "the menu waits")
-    ui.press("dd2dm_sclose")
     frame()
+    eq(ui.has_text(mod("i18n").t("press_a_key")), true, "the row says so")
+    ui.press("dd2dm_sback")
     frame()
-    eq(settings_shown(), false, "closed")
-    eq(Menu.waiting_for(), "settings_key", "the menu still waits")
+    eq(Menu.capturing(), false, "Cancel"); eq(settings_shown(), true, "the window stays")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -5632,12 +5735,9 @@ test("window closed: one more key read a frame; open: its model only when someth
     eq(built, 1, "built once while nothing changes")
     for vk in pairs(mod("ui/settings_window").KEYS) do eq(asked[vk] ~= nil, true, "its key " .. vk .. " is read") end
     press(DOWN)
-    eq(built, 1, "a move of the selection builds nothing")
-    press(PGDN)
+    press(ENTER)
     press(DOWN)
-    press(LEFT) -- the table: from the summary cell to the fight cell
-    eq(built, 1, "nor a move between groups or between a table row's cells")
-    for _ = 1, 7 do press(DOWN) end -- past the table and Meter opens in a fight
+    eq(built, 1, "a move of the choice, into a page or in it, builds nothing")
     press(RIGHT) -- summary_autohide 0 -> 1
     eq(M.state.settings.values.summary_autohide, 1, "a change")
     eq(built, 2, "builds it again")
@@ -5689,18 +5789,13 @@ test("a key wait ends when REFramework's menu opens or closes", function()
     eq(ui.has_text(i18n.t("press_a_key")), false, "no key prompt in it")
     press(F10)
     eq(v.settings_key, F8, "F10 does not become the settings key")
-    for _ = 1, 7 do press(PGDN) end
-    press(DOWN)
-    press(DOWN)
-    eq(M.state.settings_window.sel, row_index("settings_key"), "the settings key's row")
+    window_row("settings_key")
     press(ENTER)
     local key, by = Menu.waiting_for()
     eq(key, "settings_key", "Enter starts a fresh wait"); eq(by, "window", "the window's")
     press(ESC)
 
-    -- a wait started by a click: the Insert that closes the menu does not become the key (1200 px: one page, the
-    -- keys' rows drawn)
-    ui.display = { x = 1920, y = 1200 }
+    -- a wait started by a click: the Insert that closes the menu does not become the key
     window_click("dd2dm_srow:toggle_key")
     eq(Menu.waiting_for(), "toggle_key", "a click waits")
     ui.keys_down[INSERT] = true
@@ -5713,7 +5808,7 @@ test("a key wait ends when REFramework's menu opens or closes", function()
     eq(settings_shown(), true, "the window stays open")
 
     -- a wait started by Enter with the menu closed goes on until a key; opening the menu ends it
-    eq(M.state.settings_window.sel, row_index("toggle_key"), "the toggle key's row, from the click")
+    eq(choice(), "rows: keys toggle_key", "the toggle key's row, from the click")
     press(ENTER)
     for _ = 1, 5 do frame() end
     eq(Menu.waiting_for(), "toggle_key", "still waiting after five frames")
@@ -5736,7 +5831,7 @@ test("the journal key and the settings key act only for the window that has them
     M.state.settings:set("journal_key", DOWN)
     press(F8)
     press(DOWN)
-    eq(M.state.settings_window.sel, 2, "the window takes Down")
+    eq(choice(), "pages: meter", "the window takes Down")
     eq(M.info().journal, false, "the journal does not open")
     eq(settings_shown(), true, "the window stays")
     press(F8)
@@ -5779,17 +5874,16 @@ test("a settings window that cannot begin leaves its place and size to no other 
     frame()
     fight(strike)
     local begin = imgui.begin_window
-    local pending
+    press(F8)
+    ui.next_pos, ui.next_size = nil, nil
     imgui.begin_window = function(name, ...)
         if name == SETTINGS_WINDOW then error("no window") end
-        if name == OVERLAY_WINDOW then pending = { pos = ui.next_pos, size = ui.next_size } end
         return begin(name, ...)
     end
-    press(F8)
+    frame()
     imgui.begin_window = begin
-    eq(pending ~= nil, true, "the meter was drawn after it")
-    eq(pending.size, nil, "the meter gets no size of the settings window's")
-    eq(pending.pos, nil, "nor its place")
+    eq(ui.next_size, nil, "the next window gets no size of the settings window's")
+    eq(ui.next_pos, nil, "nor its place")
     eq(M.info().errors > 0, true, "the failure is caught")
     eq(ui.balanced(), true, "balanced")
 end)
@@ -5937,10 +6031,8 @@ test("a settings window open as a menu of the game comes up waits unseen and is 
     local Menu = mod("ui/menu")
     frame()
     fight(strike)
-    ui.display = { x = 1920, y = 1200 }
-    window_click("dd2dm_srow:journal_key")
-    eq(Menu.waiting_for(), "journal_key", "it waits for a key")
-    local sel = M.state.settings_window.sel
+    window_click("dd2dm_srow:toggle_key")
+    eq(Menu.waiting_for(), "toggle_key", "it waits for a key")
     W.paused = true
     frame()
     eq(settings_shown(), false, "not drawn"); eq(overlay_shown(), false, "nor the meter beside it")
@@ -5948,12 +6040,12 @@ test("a settings window open as a menu of the game comes up waits unseen and is 
     press(F9)
     press(DOWN)
     press(F8)
-    eq(M.state.settings.values.journal_key, F7, "no key taken"); eq(M.state.settings_window.sel, sel, "no row moved")
+    eq(M.state.settings.values.toggle_key, F6, "no key taken"); eq(choice(), "rows: keys toggle_key", "no row moved")
     W.paused = false
     frame()
     eq(settings_shown() and overlay_shown(), true, "both back")
     press(DOWN)
-    eq(M.state.settings_window.sel, sel + 1, "Down: the next row")
+    eq(choice(), "rows: keys journal_key", "Down: the next row")
     press(F8)
     eq(settings_shown(), false, "F8 closes it")
     -- the button of REFramework's menu, pressed in a menu of the game: the window comes after it
@@ -7999,7 +8091,6 @@ end)
 
 test("Debug as the first setting ever changed: the data folder is made before anything is written into it", function()
     world()
-    ui.display = { x = 1920, y = 1240 } -- the settings window on one page, its Debug row drawn
     armed("wp01_000_00")
     -- a fresh install: no data folder; json.dump_file makes it (REFramework), io.open does not
     local folder, lost = false, {}
@@ -8459,9 +8550,7 @@ test("the language set from ru to en between frames: the next frame's text is en
     mod("i18n").set("en")
     frame()
     eq(hidden_text(), "+200 max health", "en at once")
-    -- through the settings window as well: ru -> en (the language already en), then en -> ru; 1200 px give the
-    -- window one page, its Language row drawn
-    ui.display = { x = 1920, y = 1200 }
+    -- through the settings window as well: ru -> en (the language already en), then en -> ru
     window_click("dd2dm_sprev:language")
     eq(M.state.settings.values.language, "en", "the setting en")
     frame()
@@ -9227,8 +9316,6 @@ test("hidden-stats evidence: Debug off and on again starts afresh: what changed 
     world({ settings = { debug = true } })
     local M = load()
     stat_snapshots()
-    -- 1240 px: the settings window on one page, its Debug row drawn
-    ui.display = { x = 1920, y = 1240 }
     W.snap = stat_snap({ 10223, 10227 }, 3100)
     frame()
     eq(W.snaps, 1, "a snapshot")
@@ -9841,8 +9928,8 @@ test("the settings window offers what the look that draws now has, also after th
     press(F8)
     game_frame(E)
     local function has(key)
-        for _, g in ipairs(M.state.settings_window.model.groups) do
-            for _, r in ipairs(g.rows) do
+        for _, page in ipairs(M.state.settings_window.model.pages) do
+            for _, r in ipairs(page.rows) do
                 if r.key == key then return true end
             end
         end

@@ -1,14 +1,21 @@
--- The pen of the journal's window (ui/journal.lua, ui/journal_tabs.lua): what its pages are made of, texts, section
--- titles, bars, crests, badges, key signs, the list at the left and its chosen row, placed in the window's own units.
--- No game logic and no texts of its own.
--- A unit is a pixel of the design (a window Pen.W x Pen.H units on a 1440 px high display) times what the window is
--- drawn at; every place and size below is in units from the window's top left corner, and px is a font size in units.
--- So a page is laid out once and is the same on every display; only the widths of the texts are measured.
+-- The pen of the journal's window (ui/journal.lua, ui/journal_tabs.lua) and of the settings window
+-- (ui/settings_window.lua): what their pages are made of, texts, section titles, bars, crests, badges, key signs and
+-- the hints of the keys, the list at the left and the strip a chosen row lies on, placed in the window's own units, and
+-- where such a window goes. No game logic and no texts of its own.
+-- A unit is a pixel of the design (the journal is Pen.W x Pen.H units on a 1440 px high display) times what the window
+-- is drawn at; every place and size below is in units from the window's top left corner, and px is a font size in
+-- units. So a page is laid out once and is the same on every display; only the widths of the texts are measured.
 -- Draws through a kit (ui/kit.lua) in both looks. What the old one (imgui) has no pictures for keeps its place, empty:
 -- there a member's name has his colour, a key's sign is its name in letters.
 --
+--   Pen.place(values, missing, w, h, top, share) -> x, y, w, h, u, scale    where a window of w x h units goes, in
+--                                pixels, how many a unit takes and the scale of its kit: at the setting's scale, as
+--                                large as what fits a 16:9 display put into this one less EDGE at each side, and at
+--                                most `share` of that one's width (nil: no such limit); in the middle, its top `top` of
+--                                the display's height from the top (less where it is too high for that)
 --   Pen.new(k, u, sign, missing) -> p    k: the kit of the window; u: pixels a unit; sign(vk) -> tag|nil, name: a key's
---                                sign in the game (game/key_signs.lua) and its name in letters; missing: as Kit.try's
+--                                sign in the game (game/key_signs.lua) and its name in letters (nil: a key's number);
+--                                missing: as Kit.try's
 --   p:width(s, px) -> units;  p:fit(s, w, px) -> s, cut with "…" to be at most w wide
 --   p:text(x, y, s, px, color[, w]) -> where it ends    at most w wide (nil: as it is)
 --   p:right(x, y, s, px, color[, w]) -> where it starts    the same with its right end at x
@@ -27,6 +34,13 @@
 --   p:sign(vk, cx, cy, px, room)       a key's sign, its middle at cx, cy, by words of the size px; room: how wide its
 --                                name may be, smaller to fit it;  p:sign_width(vk, px) -> how wide it is
 --   p:button(id, x0, y0, x1, y1) -> whether it was clicked
+--   p:sign_button(id, vk, x, y) -> where it starts, whether it was clicked    a key's sign with its right end at x, its
+--                                middle at y, by words of a hint's size
+--   p:hints(x, y, list) -> id|nil    what the keys at the bottom do, the last one's right end at x, the words' top at
+--                                y: list = { { word, { id, vk }[, { id, vk }] } } from the right, a word and before it
+--                                the signs of its keys; the id of the button clicked: a pair's signs are a button each,
+--                                a single key's sign is one with its word
+--   p:strip(x0, y0, x1, y1, alpha)    what is chosen lies on it; alpha: 0..1, default 1
 --   p:list(rows, sel, y)         the list at the left, from y down, the chosen row on its strip: rows = { { name,
 --                                times|nil, under, note|nil, badge|nil | who|nil } }; what is chosen by a click goes to
 --                                the kit's actions (select). With more than Pen.LIST_ROWS rows it goes along with the
@@ -36,6 +50,7 @@
 --   Pen.TEXT_MIDDLE              a text's middle from its top, in font sizes
 --   Pen.COLORS                   the colours of the pages
 local Skin = require("DD2DamageMeter/native/skin")
+local Gfx = require("DD2DamageMeter/ui/gfx")
 local Kit = require("DD2DamageMeter/ui/kit")
 
 local Pen = {}
@@ -75,11 +90,35 @@ local SCROLL_X, SCROLL_W = 22, 3          -- right of the list
 local TEXT_MIDDLE = 0.485                 -- a text's middle from its top, in font sizes
 Pen.TEXT_MIDDLE = TEXT_MIDDLE
 
+-- The hints: a word, before it the signs of its keys.
+local HINT_PX, SIGN_PX = 19, 20
+local SIGN_GAP, SIGN_APART, HINT_APART = 10, 3, 22
+local SIGN_HALF = 15                      -- how far a sign reaches up and down, and its button
+Pen.SIGN_GAP = SIGN_GAP
+
+local UNIT = 80 * Kit.FONT_SIZE / Pen.W   -- pixels a unit at the scale 1
+local BASE_W, BASE_H, EDGE = 1920, 1080, 16
+
 local PARTY = { player = true, pawn = true }
 local GREY = 0x28                         -- a colour is a grey one when its channels are closer than this
 
+function Pen.place(values, missing, w, h, top, share)
+    local f = Gfx.factor()
+    local dw, dh = Kit.display_size(missing)
+    if not dw then dw, dh = BASE_W * f, BASE_H * f end
+    local most = math.min((BASE_W - 2 * EDGE) / w, (BASE_H - 2 * EDGE) / h, (share or 1) * BASE_W / w)
+    local u = math.min(Gfx.scale(values) * UNIT, f * most)
+    w, h = Kit.round(w * u), Kit.round(h * u)
+    return Kit.round((dw - w) / 2), Kit.round(math.min(dh * top, (dh - h) / 2)), w, h, u, u / UNIT
+end
+
+-- A key without a sign and without a name given: its number, so that the place is not empty.
+local function plain_sign(vk)
+    return nil, string.format("0x%02X", vk)
+end
+
 function Pen.new(k, u, sign, missing)
-    return setmetatable({ k = k, u = u, asked = sign, missing = missing }, Pen)
+    return setmetatable({ k = k, u = u, asked = sign or plain_sign, missing = missing }, Pen)
 end
 
 -- Texts ---------------------------------------------------------------------------------------------
@@ -223,13 +262,47 @@ function Pen:button(id, x0, y0, x1, y1)
     return k:button(id, k.x + x0 * u, k.y + y0 * u, (x1 - x0) * u, (y1 - y0) * u)
 end
 
--- The list ------------------------------------------------------------------------------------------
+function Pen:sign_button(id, vk, x, y)
+    local w = self:sign_width(vk, SIGN_PX)
+    local clicked = self:button(id, x - w, y - SIGN_HALF, x, y + SIGN_HALF)
+    self:sign(vk, x - w / 2, y, SIGN_PX)
+    return x - w, clicked
+end
 
-local function strip(self, x0, y0, x1, y1)
+function Pen:hints(x, y, list)
+    local middle, picked = y + TEXT_MIDDLE * HINT_PX, nil
+    for _, hint in ipairs(list) do
+        local word, n = hint[1], #hint
+        local at = x - self:width(word, HINT_PX)
+        local from = at - SIGN_GAP
+        if n == 2 then
+            local id, vk = hint[2][1], hint[2][2]
+            from = from - self:sign_width(vk, SIGN_PX)
+            -- the word is as good as its key's sign for the mouse
+            if self:button(id, from, middle - SIGN_HALF, x, middle + SIGN_HALF) then picked = id end
+            self:sign(vk, (from + at - SIGN_GAP) / 2, middle, SIGN_PX)
+        else
+            for i = n, 2, -1 do
+                local clicked
+                if i < n then from = from - SIGN_APART end
+                from, clicked = self:sign_button(hint[i][1], hint[i][2], from, middle)
+                if clicked then picked = hint[i][1] end
+            end
+        end
+        self:text(at, y, word, HINT_PX, C.hint)
+        x = from - HINT_APART
+    end
+    return picked
+end
+
+function Pen:strip(x0, y0, x1, y1, alpha)
     local k, u = self.k, self.u
     x0, y0, x1, y1 = k.x + x0 * u, k.y + y0 * u, k.x + x1 * u, k.y + y1 * u
-    if k.native then k.dl:strip(x0, y0, x1, y1) else k:selected(x0, y0, x1, y1, Kit.COLORS.bronze) end
+    if k.native then k.dl:strip(x0, y0, x1, y1, alpha)
+    else k:selected(x0, y0, x1, y1, Kit.COLORS.bronze, alpha) end
 end
+
+-- The list ------------------------------------------------------------------------------------------
 
 local function list_row(self, r, y, on)
     local x, middle = Pen.LEFT, y + MIDDLE
@@ -257,7 +330,7 @@ function Pen:list(rows, sel, y)
     local x0, x1 = Pen.LEFT - STRIP_OUT, Pen.LEFT + LIST_W + STRIP_OUT
     for i = top, math.min(n, top + shown - 1) do
         local ry = y + (i - top) * ROW
-        if i == sel then strip(self, x0, ry, x1, ry + STRIP) end
+        if i == sel then self:strip(x0, ry, x1, ry + STRIP) end
         if self:button("jrow:" .. i, x0, ry, x1, ry + STRIP) then self.k.actions.select = i end
         list_row(self, rows[i], ry, i == sel)
     end

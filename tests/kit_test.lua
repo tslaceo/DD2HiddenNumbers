@@ -7,11 +7,12 @@ local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Kit = require("DD2DamageMeter/ui/kit")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Native = require("stubs/native")
 local Bounds = require("window_bounds")
 
 local C = Kit.COLORS
-local WHITE, DIM, FAINT = 0xFFF3FBFF, 0xC8B6D6EC, 0x99B6D6EC -- the menus' white and beiges
+local WHITE, DIM = 0xFFF3FBFF, 0xC8B6D6EC -- the menus' white and beige
 
 -- `fn(rec, new)` with the game drawing; new(over) -> a kit of 400 × 300 px at 100, 50, its base font size pushed as its
 -- caller has to; a text is half its size a letter wide.
@@ -30,10 +31,6 @@ local function native(fn)
     if not ok then error(err, 0) end
 end
 
-local function button(id)
-    for _, b in ipairs(ui.calls_of("invisible_button")) do if b.id == id then return b end end
-end
-
 test("widths are kept within an epoch and dropped with the next one", function()
     native(function(rec, new)
         local asked = 0
@@ -50,59 +47,47 @@ test("widths are kept within an epoch and dropped with the next one", function()
     end)
 end)
 
-test("a call missing under one look is not missing under the other, either way", function()
-    local function imgui_band(dl)
-        Kit.new({ dl = dl, x = 0, y = 0, w = 400, h = 300, scale = 1 }):band("damage", "Title", "1")
-    end
-    local tried, filled = 0, 0
-    local broken = { add_text = function() end, add_rect_filled = function() filled = filled + 1 end,
-        add_rect_filled_multi_color = function()
-            tried = tried + 1
-            error("no gradient")
-        end }
-    ui.reset()
-    Kit.reset()
-    imgui.push_font_size(14)
-    imgui_band(broken)
-    imgui_band(broken)
-    eq(tried, 1, "imgui's gradient tried once"); eq(T.str(Kit.missing()), "add_rect_filled_multi_color", "noted")
-    eq(filled > 4, true, "steps in its place")
-    local rec = Native.install()
-    eq(#Kit.missing(), 0, "the game's look starts with nothing missing")
-    rec.remove()
-    imgui_band(broken)
-    eq(tried, 2, "and imgui's is tried again when it is back")
-    imgui.pop_font_size()
-    Kit.reset()
-end)
-
 test("texts in the menus' style and colours, at the size asked for", function()
     native(function(rec, new)
         local k = new()
-        k:text(1, 2, C.text, "a"); k:text(1, 2, C.dim, "b", 20); k:text(1, 2, C.ok, "c"); k:text(1, 2, C.text, "")
+        k:text(1, 2, C.text, "a"); k:text(1, 2, C.dim, "b", 20); k:text(1, 2, C.enemy, "c"); k:text(1, 2, C.text, "")
         local a, b, c = rec.find_text("a"), rec.find_text("b"), rec.find_text("c")
         eq(a.fn, "text", "the native call"); eq(a.style, "menu", "style"); eq(a.px, 14, "the base size")
         eq(a.color, WHITE, "white"); eq(b.color, DIM, "beige"); eq(b.px, 20, "its own size")
-        eq(c.color, C.ok, "a colour that says something stays"); eq(#rec.calls, 3, "nothing for an empty text")
+        eq(c.color, C.enemy, "a colour that says something stays"); eq(#rec.calls, 3, "nothing for an empty text")
         eq(#ui.calls_of("push_font_size"), 1, "no font size pushed for them")
     end)
 end)
 
-test("a band: the title in its colour, the total at the right, a line under them", function()
+test("a line: the menu's bronze one, imgui's a pixel high; none without a length", function()
     native(function(rec, new)
-        local k = new()
-        k:band("heal", "Healing", "1 234")
-        k:band({ mark = C.bronze, title = C.bronze }, "Guts", "7")
-        eq(k:height(), 2 * Kit.NATIVE.BAND_H, "34 px each")
-        local title, total, line = rec.find_text("Healing"), rec.find_text("1 234"), rec.calls_of("line")
-        eq(title.x, 100, "no indent"); eq(title.color, C.block.heal.title, "the block's colour")
-        eq(total.x + 5 * 7, 500, "the total at the right"); eq(total.color, WHITE, "white")
-        eq(total.y, title.y, "beside the title")
-        eq(line[1].y > title.y + 14 and line[1].y < 84, true, "the line under them, inside the unit")
-        eq(#rec.calls_of("add_rect_filled"), 0, "no band")
-        eq(rec.find_text("Guts").color, C.bronze, "colours of its own")
-        eq(line[2].x0, 100, "the line under both")
+        new():line(110, 300, 70)
+        new():line(110, 110, 70)
+        local line = rec.calls_of("line")
+        eq(#line, 1, "one"); eq(line[1].x0 .. " " .. line[1].x1 .. " " .. line[1].y, "110 300 70", "its place")
     end)
+    ui.reset()
+    local k = Kit.new({ dl = imgui.get_window_draw_list(), x = 0, y = 0, w = 400, h = 300 })
+    k:line(110, 300, 70)
+    local r = ui.find("add_rect_filled")
+    eq(r.x0 .. " " .. r.y0 .. " " .. r.x1 .. " " .. r.y1, "110 70 300 71", "imgui's"); eq(r.col, C.border, "its colour")
+end)
+
+test("what is selected: the menu's light, or a lighter box with a mark, as strong as alpha says", function()
+    native(function(rec, new)
+        new():selected(110, 60, 300, 90, C.bronze, 0.5)
+        new():selected(110, 60, 110, 90)
+        local light = rec.calls_of("select")
+        eq(#light, 1, "none without a size"); eq(light[1].alpha, 0.5, "at half")
+    end)
+    ui.reset()
+    local k = Kit.new({ dl = imgui.get_window_draw_list(), x = 0, y = 0, w = 400, h = 300 })
+    k:selected(110, 60, 300, 90, C.bronze)
+    k:selected(110, 60, 300, 90, C.bronze, 0.5)
+    local r = ui.calls_of("add_rect_filled")
+    eq(#r, 4, "a box and a mark each"); eq(r[1].col, C.selected, "the box"); eq(r[2].col, C.bronze, "the mark")
+    eq(r[2].x1 - r[2].x0, 3, "3 px")
+    eq(r[3].col, SceneText.faded(C.selected, 0.5), "the box at half"); eq(r[4].col, SceneText.faded(C.bronze, 0.5), "")
 end)
 
 test("what a text was measured at is room enough for it, at any scale, in fractions of a pixel", function()
@@ -132,29 +117,6 @@ test("under imgui, where widths are whole pixels, a text is cut as before", func
     eq(k:fit("abcdef", 10), "", "no room for «..»"); eq(k:fit("abcdef", 14), "..", "just «..»")
     imgui.pop_font_size()
     Kit.reset()
-end)
-
-test("pieces fill a page, then the next", function()
-    ui.reset()
-    local dl = imgui.get_window_draw_list()
-    local drawn = {}
-    local k = Kit.new({ dl = dl, x = 10, y = 100, w = 300, h = 50, scale = 1, page = 2 })
-    eq(k.px, 14, "base font"); eq(k.x, 10, "x"); eq(k.y, 100, "y"); eq(k.w, 300, "w")
-    for i = 1, 5 do
-        eq(k:fits(20), i % 2 == 1 and i == 1 or i % 2 == 0, "room for piece " .. i)
-        k:unit(20, function(x, y, w) drawn[#drawn + 1] = { i = i, x = x, y = y, w = w } end)
-    end
-    eq(k:pages(), 3, "two pieces a page"); eq(k:height(), 20, "the last page 20")
-    eq(#drawn, 2, "only page 2 drawn")
-    eq(drawn[1].i, 3, "the third piece first"); eq(drawn[1].y, 100, "at the top")
-    eq(drawn[2].i, 4, "then the fourth"); eq(drawn[2].y, 120, "under it")
-    eq(drawn[1].x, 10, "x"); eq(drawn[1].w, 300, "w")
-    -- a piece taller than the page takes a page of its own
-    k = Kit.new({ dl = dl, x = 0, y = 0, w = 100, h = 50, scale = 1, page = 1 })
-    k:unit(80)
-    k:unit(10)
-    eq(k:pages(), 2, "tall piece alone")
-    eq(Kit.new({ dl = dl, x = 0, y = 0, w = 100, h = 50, scale = 1, page = 1 }):pages(), 1, "an empty kit: one page")
 end)
 
 test("a character's colours, tints and mixes", function()
@@ -201,6 +163,37 @@ test("the window: the leather as tall as fill says, h when it says nothing; an e
         eq(type(err), "string", "the message"); eq(told, nil, "the look is not given up here, without the part's name")
         eq(ui.balanced(), true, "balanced")
     end)
+end)
+
+test("a window over another one: its panel lies on its own list, under what it holds", function()
+    local function panel(over, fill)
+        ui.clear_calls()
+        return Kit.panel({ name = "w", missing = {}, over = over, fill = fill,
+            place = function() return 10, 20, 400, 300, 1 end })
+    end
+    native(function(rec)
+        eq(panel(true, function(k) k:text(30, 40, C.text, "a"); return 120 end), nil, "no error")
+        local said = {}
+        for i, c in ipairs(rec.calls) do said[i] = c.fn .. " " .. c.layer end
+        eq(table.concat(said, ", "), "leather window, corners window, text window", "the leather first")
+        eq(rec.calls[1].y1, 320, "as high as the window: it is drawn before its content is known")
+    end)
+    ui.reset()
+    local flags = {}
+    for _, over in ipairs({ false, true }) do
+        eq(panel(over, function(k) k:text(30, 40, C.text, "a") end), nil, "no error")
+        flags[over] = ui.find("begin_window")[3]
+        local own = {}
+        for _, c in ipairs(ui.calls) do
+            if c.layer == "window" and c.fn:find("^add_") then own[#own + 1] = c end
+        end
+        eq(#own, over and 2 or 1, "on its own list")
+        if over then
+            eq(own[1].col, C.panel, "the panel, then the text")
+            eq(own[1].x0 .. " " .. own[1].y0 .. " " .. own[1].x1 .. " " .. own[1].y1, "11 21 409 319", "in its edge")
+        end
+    end
+    eq(flags[false] - flags[true], 8192, "imgui may bring it to the front")
 end)
 
 T.finish()
