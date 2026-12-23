@@ -150,9 +150,10 @@ Skin.DONORS = {
     guild_line = { path = "Gui/ui04/ui0401/ui040101_00.gui", kind = "Material", name = "mat_Line000" },
 }
 
--- Such a line, at 1080: so high is the game's, and so much of its end is faded out: it is made that much longer than
--- the line to be seen. strip: how thick a plain one of the same colour is where the game's cannot be had.
-Skin.SEAM = { h = 3, tail = 10, strip = 2, color = 0xFF2D3A4B }
+-- Such a line, at 1080: h: how high the game's is; seen: how much of the length it is drawn at is to be seen, by its
+-- screen: the rest fades out at its end, a share of the length and not a piece of one size. strip: how thick a plain one
+-- of the same colour is where the game's cannot be had.
+Skin.SEAM = { h = 3, seen = { items_line = 0.957, guild_line = 0.957 }, strip = 2, color = 0xFF2D3A4B }
 
 -- The bar: the one by a pawn's name in the game, in any colour. In units u, the game's pixels at 1080 (h / HEIGHT,
 -- at least MIN_U px): asked for HEIGHT px × the display's height / 1080 it is as thick as the game's. `glow`: the

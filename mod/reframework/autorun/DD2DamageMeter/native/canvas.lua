@@ -53,9 +53,9 @@
 --     vine(x0, x1, y, h, alpha)                 a vine that thins out to the right, y: its middle
 --     line(x0, x1, y, alpha)                    a thin bronze line, y: its top
 --     seam(art, x0, y0, x1, y1, alpha)          a line between the rows of a block of the game's, its own (art:
---                                               "items_line" or "guild_line", Skin.DONORS), its middle from the first
---                                               point to the second, to the right or down; without the game's look a
---                                               plain strip of its colour
+--                                               "items_line" or "guild_line", Skin.DONORS), its middle to be seen from
+--                                               the first point to the second, to the right or down; without the
+--                                               game's look a plain strip of its colour
 --     select(x0, y0, x1, y1, alpha)             the menus' light on what is selected
 --     strip(x0, y0, x1, y1, alpha)              the same in dim grey, under the chosen row of a list
 --     crest(job, x, y, size, alpha)             a vocation's shield; the "?" for no or an unknown one
@@ -346,11 +346,11 @@ function List:line(x0, x1, y, alpha)
     rect(self, x0, y, x1, y + h, faded(Skin.LINE.color, alpha))
 end
 
-local SEAMS = { items_line = true, guild_line = true }
+local SEAMS = Skin.SEAM.seen
 
 function List:seam(art, x0, y0, x1, y1, alpha)
-    if not SEAMS[art] then error("no line of the game's: " .. tostring(art), 2) end
-    local S, down = Skin.SEAM, x0 == x1
+    local S, share, down = Skin.SEAM, SEAMS[art], x0 == x1
+    if share == nil then error("no line of the game's: " .. tostring(art), 2) end
     if down and y1 <= y0 or not down and x1 <= x0 then return end
     if self.canvas.lent[art] == false then
         local t = max(2, round(at_1080(self, S.strip)))
@@ -365,7 +365,7 @@ function List:seam(art, x0, y0, x1, y1, alpha)
     local color, length = faded(WHITE, alpha), down and y1 - y0 or x1 - x0
     round(x0 + y0 + length)               -- raises when one of them is no finite number
     if color >> 24 == 0 then return end
-    add_box(self, art, x0, y0, length + at_1080(self, S.tail), at_1080(self, S.h), color).turn = down and 90 or 0
+    add_box(self, art, x0, y0, length / share, at_1080(self, S.h), color).turn = down and 90 or 0
 end
 
 local function light(list, x0, y0, x1, y1, color, alpha)

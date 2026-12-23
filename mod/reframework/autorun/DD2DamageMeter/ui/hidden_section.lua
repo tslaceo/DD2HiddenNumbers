@@ -27,10 +27,11 @@ local PAD = 9                  -- between a standing line and the words
 local APART = 20               -- the least between a name and its value
 local GOLD = 0x66B6D6EC
 
--- By the screen: x, y where it is when it could not be read; w: how long the lines across are; left, right: the middles
--- of the standing ones; row: a row's height; line: whose lines they are (Skin.DONORS); name, value: the colours of a
--- row's two texts, as the elements of the game's rows have them (at the guild those of a row that is not chosen).
-local ITEMS = { x = 1193.7, y = 408, w = 520, left = 16, right = 502, row = 48, line = "items_line",
+-- By the screen: x, y where it is when it could not be read; w: how far the lines across are to be seen, as the game's
+-- own beside them; left, right: the middles of the standing ones; row: a row's height; line: whose lines they are
+-- (Skin.DONORS); name, value: the colours of a row's two texts, as the elements of the game's rows have them (at the
+-- guild those of a row that is not chosen).
+local ITEMS = { x = 1193.7, y = 408, w = 507, left = 16, right = 502, row = 48, line = "items_line",
     name = 0x66F3FBFF, value = 0x59FFFFFF }
 local GUILD = { x = 967.4, y = 567, w = 528, left = 4, right = 524, row = 45, line = "guild_line",
     name = 0x59F3FBFF, value = 0x59F3FBFF }

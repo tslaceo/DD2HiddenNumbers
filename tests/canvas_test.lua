@@ -875,7 +875,10 @@ local function seam_at(el, x, y, w, h, turn, what)
     eq(el.p.MaskType[1], 1, what .. ": cut by nothing")
 end
 
-test("the game's own lines: right or down, a little longer than asked, as their ends fade out", function()
+-- How much of the length it is drawn at a line of the game's is to be seen: the rest of it fades out at its end.
+local SEEN = 0.957
+
+test("the game's own lines: right or down, each to be seen to where it is asked to end", function()
     world(1440)
     local function draw(dl)
         dl:seam("items_line", 100.5, 200.25, 700.5, 200.25)
@@ -887,14 +890,32 @@ test("the game's own lines: right or down, a little longer than asked, as their 
     local lines = seen("Copy")
     eq(#lines, 3, "three"); eq(#seen("Rect"), 0, "and no plain ones")
     eq(lines[1].art .. " " .. lines[2].art .. " " .. lines[3].art, "items_line items_line guild_line", "each screen's")
-    seam_at(lines[1], 100.5, 200.25, 600 + 10 * k, 3 * k, 0, "across")
-    seam_at(lines[2], 100, 200, 60 + 10 * k, 3 * k, 90, "down")
+    seam_at(lines[1], 100.5, 200.25, 600 / SEEN, 3 * k, 0, "across")
+    seam_at(lines[2], 100, 200, 60 / SEEN, 3 * k, 90, "down")
     eq(lines[1].p.Color[1], 0xFFFFFFFF, "as it is"); eq(lines[2].p.Color[1], 0x80FFFFFF, "faded")
     frame(draw)
     eq(#host.log, 0, "nothing more to write")
     frame(function(dl) dl:seam("items_line", 100, 200, 100, 200) dl:seam("items_line", 100, 200, 100, 260, 0) end)
     eq(#seen(), 0, "none without a length or a strength")
     eq(pcall(function() canvas.window:seam("leather", 1, 2, 3, 2) end), false, "no line of the game's")
+end)
+
+test("a line of the game's ends where it is asked to, short or long, on a display of any height", function()
+    for _, h in ipairs({ 720, 1080, 1440, 2160 }) do
+        for art in pairs(Skin.SEAM.seen) do
+            for _, length in ipairs({ 30, 49.5, 194.5, 527, 1054 }) do
+                world(h)
+                frame(function(dl)
+                    dl:seam(art, 100, 300, 100 + length, 300)
+                    dl:seam(art, 100, 300, 100, 300 + length)
+                end)
+                for i, el in ipairs(seen("Copy")) do
+                    local what = table.concat({ h, art, length, i == 1 and "across" or "down" }, " ")
+                    near(el.p.Size[1] * SEEN, length, 1e-6, what); near(el.p.Size[2], 3 * h / 1080, 1e-9, what)
+                end
+            end
+        end
+    end
 end)
 
 test("without the game's lines plain strips in their colour, whole pixels, two at least", function()

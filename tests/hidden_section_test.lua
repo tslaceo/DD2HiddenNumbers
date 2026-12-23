@@ -7,6 +7,7 @@ local I18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local Model = require("DD2DamageMeter/hidden_stats_model")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
+local Canvas = require("DD2DamageMeter/native/canvas")
 local Bounds = require("window_bounds")
 local Fixture = require("hidden_fixture")
 
@@ -35,7 +36,37 @@ local function natively(d, fn)
     if not ok then error(err, 0) end
 end
 
--- What a frame drew: horizontal = { call } and vertical = { call } lines, texts = { call }, all in GUI units from the
+-- How much of the length it is drawn at a line of the game's is to be seen: the rest of it fades out at its end.
+local SEEN = 0.957
+
+-- The lines asked for by `calls` as the player sees them on a display dh high: { { art, x0, y0, x1, y1 } } in px, from
+-- the elements the canvas makes of them.
+local function seen_lines(calls, dh)
+    local host, made = { generation = 1 }, {}
+    function host:room() return 1000 end
+    function host:has() return true end
+    function host:add(_, art)
+        made[#made + 1] = { art = art, p = {} }
+        return made[#made]
+    end
+    function host:set(el, name, a, b) el.p[name] = { a, b } end
+    local canvas = Canvas.new({ px = function() return 20 end, width = function() return 0 end,
+        stretch = function() return 1 end, epoch = function() return 0 end })
+    canvas:begin(dh)
+    for _, c in ipairs(calls) do canvas.back:seam(c.art, c.x0, c.y0, c.x1, c.y1, c.alpha) end
+    canvas:publish()
+    eq(canvas:apply(host), true, "shown whole"); eq(#made, #calls, "every line")
+    table.sort(made, function(a, b) return a.p.Priority[1] < b.p.Priority[1] end)
+    local out = {}
+    for i, el in ipairs(made) do
+        local x, y, length = el.p.Position[1], el.p.Position[2], el.p.Size[1] * SEEN
+        local down = el.p.Rotation[1] == 90
+        out[i] = { art = el.art, x0 = x, y0 = y, x1 = down and x or x + length, y1 = down and y + length or y }
+    end
+    return out
+end
+
+-- What the player sees of a frame: across = { line } and down = { line }, texts = { text }, all in GUI units from the
 -- section's left end (x) and from the display's top (y).
 local function draw(rec, d, rows, anchor)
     rec.clear()
@@ -43,12 +74,13 @@ local function draw(rec, d, rows, anchor)
     if err then error("draw failed: " .. err, 2) end
     local u, left = d[2] / 1080, anchor.section.x * d[1] / 1920
     local out = { across = {}, down = {}, texts = {}, u = u }
+    for _, c in ipairs(seen_lines(rec.calls_of("seam"), d[2])) do
+        local l = { art = c.art, x0 = (c.x0 - left) / u, x1 = (c.x1 - left) / u, y0 = c.y0 / u, y1 = c.y1 / u }
+        local list = c.y0 == c.y1 and out.across or out.down
+        list[#list + 1] = l
+    end
     for _, c in ipairs(rec.calls) do
-        if c.fn == "seam" then
-            local l = { art = c.art, x0 = (c.x0 - left) / u, x1 = (c.x1 - left) / u, y0 = c.y0 / u, y1 = c.y1 / u }
-            local list = c.y0 == c.y1 and out.across or out.down
-            list[#list + 1] = l
-        else
+        if c.fn ~= "seam" then
             local x0, y0, x1, y1 = Bounds.box(c)
             out.texts[#out.texts + 1] = { text = c.text, color = c.color, size = c.px * FONT_K / u, style = c.style,
                 x0 = (x0 - left) / u, x1 = (x1 - left) / u, y0 = y0 / u, y1 = y1 / u,
@@ -69,11 +101,12 @@ test("items: under the block's last line, its standing lines and one under each 
             for i, x in ipairs({ 16, 502 }) do
                 near(p.down[i].x0, x, 1e-6, what .. "where the block's are")
                 near(p.down[i].y0, 408, 1e-6, what .. "from its last line")
-                near(p.down[i].y1, 504, 1e-6, what .. "to the end")
+                near(p.down[i].y1, 504, 1e-6, what .. "to the last line")
             end
             eq(#p.across, 2, what .. "one under each row, none at the top: the game's is there")
             for i, l in ipairs(p.across) do
-                near(l.x0, 0, 1e-6, what .. "from the left end"); near(l.x1, 520, 1e-6, what .. "to the right one")
+                near(l.x0, 0, 1e-6, what .. "from the left end")
+                near(l.x1, 507, 1e-6, what .. "as far as the game's line over them")
                 near(l.y0, 408 + 48 * i, 1e-6, what .. "48 a row")
             end
             for _, l in ipairs(p.across) do eq(l.art, "items_line", what .. "this screen's lines") end
