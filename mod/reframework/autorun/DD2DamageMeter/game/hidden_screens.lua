@@ -73,12 +73,16 @@
 --     character, found as base() finds it (game/stat_check.lua reads the player's); nil when chara_id is not a number
 --     or has none.
 --   HiddenScreens.player_id() -> integer | nil   the player's app.CharacterID as Hover's chara_id gives it.
---   HiddenScreens.totals(chara_id) -> { phys, magic } | nil   that character's defence and magick defence as the status
---     screen shows them before its floor, read anew on each call from the calculator base() reads for it:
+--   HiddenScreens.totals(chara_id) -> { phys, magic, phys_base, magic_base, phys_factor, magic_factor } | nil
+--     phys, magic: that character's defence and magick defence as the status screen shows them before its floor, read
+--     anew on each call from the calculator base() reads for it:
 --     calcAttackDefenceWithEquipmentAndBuff()'s <BasicDefence> + <AdditionalDefence> + <ArmorDefence> and the same
 --     three of MagicDefence (k__BackingFields; in the game 380 + 159 + 1106 = 1645, the screen's «1645 (380)»); each
 --     nil when one of its three is not a finite number; nil when chara_id is not a number, has no calculator or no
---     struct, or neither can be read: never another character's.
+--     struct, or neither can be read: never another character's. What else the game's damage step takes from that
+--     struct, each nil when it is not a finite number: phys_base, magic_base: the <BasicDefence> and
+--     <BasicMagicDefence> in the totals; phys_factor, magic_factor: <PhysicalDefenceMultipleFactor> and
+--     <MagicalDefenceMultipleFactor>, 1 without a buff or armour that changes it.
 --   HiddenScreens.equipped(chara_id) -> { augments, items } | nil   what that character has on, read anew; a
 --     part is nil, unknown, unless it was read whole (what is not read is never taken as "not on"):
 --     augments = { [name] = true }: HiddenScreens.augments of its Human's <AbilityContext>k__BackingField for its
@@ -187,6 +191,12 @@ local TOTAL_PARTS = {
     phys = { "<BasicDefence>k__BackingField", "<AdditionalDefence>k__BackingField", "<ArmorDefence>k__BackingField" },
     magic = { "<BasicMagicDefence>k__BackingField", "<AdditionalMagicDefence>k__BackingField",
               "<ArmorMagicDefence>k__BackingField" },
+}
+-- What else of that struct the damage step takes, by totals()'s key.
+local DAMAGE_FIELDS = {
+    phys_base = "<BasicDefence>k__BackingField", magic_base = "<BasicMagicDefence>k__BackingField",
+    phys_factor = "<PhysicalDefenceMultipleFactor>k__BackingField",
+    magic_factor = "<MagicalDefenceMultipleFactor>k__BackingField",
 }
 
 -- The 52 augments: five a vocation, seven the Warfarer's.
@@ -733,6 +743,10 @@ local function read_totals(chara_id)
         out[key] = sum
     end
     if out.phys == nil and out.magic == nil then return nil end
+    for key, field in pairs(DAMAGE_FIELDS) do
+        local v = Safe.field(status, field)
+        if finite(v) then out[key] = v end
+    end
     return out
 end
 

@@ -308,10 +308,10 @@ return {
     hs_whose_none = "",
     hs_total_phys = "защита %s → %s (%s)",
     hs_total_magic = "маг. защита %s → %s (%s)",
-    hs_damage_phys_yours = "до %s физ. урона по тебе",
-    hs_damage_phys_pawns = "до %s физ. урона по пешке",
-    hs_damage_magic_yours = "до %s маг. урона по тебе",
-    hs_damage_magic_pawns = "до %s маг. урона по пешке",
+    hs_damage_phys_yours = "%s физ. урона по тебе",
+    hs_damage_phys_pawns = "%s физ. урона по пешке",
+    hs_damage_magic_yours = "%s маг. урона по тебе",
+    hs_damage_magic_pawns = "%s маг. урона по пешке",
 
     -- the journal: vocations (the game's JobEnum order)
     job_1 = "Боец",

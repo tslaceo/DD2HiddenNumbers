@@ -76,6 +76,9 @@
   Gallantry works against every hit from the front, not only ranged ones. Prolificity is +1 percentage point of loot
   chance, not +20 %. The rings of Levity, Derision, Master and Myrmidon and the augment Detection have a line now.
   RINGS.md lists them all.
+- Hidden stats: the line under a defense total is exact now. It reads "-10% physical damage taken", without "up to": it
+  is worked out by the game's own damage formula from the defense of the character shown, and it is the same against
+  every enemy.
 - Debug: errors that keep happening are written to `debug.log` even if they began before Debug was switched on, and
   nothing is lost when Debug is the first setting you ever change.
 

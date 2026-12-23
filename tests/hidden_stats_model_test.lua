@@ -304,9 +304,27 @@ test("the personal number's words: the base in brackets, then what it gives now"
 end)
 
 -- The shown character's totals, whether the thing is on them and whose they are, as the wiring passes them;
--- `who` "player" unless given.
-local function on(phys, magic, who) return { phys = phys, magic = magic, equipped = true, who = who or "player" } end
-local function off(phys, magic, who) return { phys = phys, magic = magic, equipped = false, who = who or "player" } end
+-- `who` "player" unless given; the bases the player's, 380 and 373,8, and no multiplier.
+local function on(phys, magic, who)
+    return { phys = phys, magic = magic, phys_base = 380, magic_base = 373.8, phys_factor = 1, magic_factor = 1,
+             equipped = true, who = who or "player" }
+end
+local function off(phys, magic, who)
+    local total = on(phys, magic, who)
+    total.equipped = false
+    return total
+end
+
+test("damage_left: half of the base and all of the rest, against 100, as two hits in the game measured it", function()
+    -- an enemy's hits before and after the defence step, the resistance to their type taken out: 0,06431 of them left
+    -- at the status screen's 1645 (380), 0,06845 at 1548,5 (375)
+    local function left(total, base, factor) return string.format("%.5f", Model.damage_left(total, base, factor)) end
+    eq(left(1645, 380, 1), "0.06431", "the player's")
+    eq(left(1548.5, 375, 1), "0.06845", "the pawn's")
+    -- the multiplier takes the whole defence: 100 / (100 + 1455 × 1,5)
+    eq(left(1645, 380, 1.5), "0.04381", "with half again as much")
+    eq(left(100, 380, 1), "1.00000", "never a defence below 0")
+end)
 
 test("the total line: under a defence line, the total before → after and the percent", function()
     I18n.set("ru")
@@ -314,7 +332,7 @@ test("the total line: under a defence line, the total before → after and the p
     -- equipped: the status screen's 1645 has the 159 in it; then the damage taken
     local p = Model.panel(mettle, raw, base, on(1645, 1494.94))
     eq(texts(p), "plain:+45 и +30% от базовой защиты (у тебя 380) — сейчас +159 | plain:защита 1486 → 1645 (+11%)"
-        .. " | plain:до -10% физ. урона по тебе", "Стойкость equipped")
+        .. " | plain:-10% физ. урона по тебе", "Стойкость equipped")
     -- not equipped: the 159 comes on top of the total
     eq(Model.panel(mettle, raw, base, off(1486, 1337.8)).lines[2].text, "защита 1486 → 1645 (+11%)",
         "Стойкость not equipped")
@@ -329,12 +347,12 @@ test("the total line: under a defence line, the total before → after and the p
         "защита 1443 → 1600 (+11%)", "a pawn equipped")
     -- the rings: the ArmorParam's field is what they add
     local steel = Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1486, 1337))
-    eq(texts(steel), "plain:+50 к физ. защите | plain:защита 1486 → 1536 (+3%) | plain:до -3% физ. урона по тебе",
+    eq(texts(steel), "plain:+50 к физ. защите | plain:защита 1486 → 1536 (+3%) | plain:-3% физ. урона по тебе",
         "Кольцо стойкости not equipped")
     eq(Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } }), nil, on(1536, 1337)).lines[2]
         .text, "защита 1486 → 1536 (+3%)", "Кольцо стойкости equipped")
     eq(texts(Model.panel(Data.ring(3511), ring_raw({ fields = { MagicDefence = 50 } }), nil, on(1645, 1494.94))),
-        "plain:+50 к маг. защите | plain:маг. защита 1444 → 1494 (+3%) | plain:до -3% маг. урона по тебе",
+        "plain:+50 к маг. защите | plain:маг. защита 1444 → 1494 (+3%) | plain:-4% маг. урона по тебе",
         "Кольцо сохранения equipped")
     I18n.set("en")
     eq(Model.panel(mettle, raw, base, on(1645, 1494.94)).lines[2].text, "defense 1486 → 1645 (+11%)", "en")
@@ -343,32 +361,32 @@ test("the total line: under a defence line, the total before → after and the p
     I18n.set("ru")
 end)
 
-test("the damage taken: «до», under each total line, 1 − before / after, for you or the pawn", function()
+test("the damage taken: under each total line, by the game's formula, for you or the pawn", function()
     I18n.set("ru")
     local mettle, raw = Data.augment("Job01_01"), { v1 = 45, v2 = 30 }
     local player, pawn = { who = "player", phys_defence = 380 }, { who = "pawn", phys_defence = 380 }
-    -- Стойкость equipped, 1486 → 1645: 1 − 1486 / 1645 = 9,67 %, whole and with its sign
+    -- Стойкость equipped, 1486 → 1645: 1396 / 1555 of the damage, 10,2 % less, whole and with its sign
     local p = Model.panel(mettle, raw, player, on(1645, 1494.94))
     eq(#p.lines, 3, "the line, its total, the damage")
-    eq(p.lines[3].text, "до -10% физ. урона по тебе", "the player")
+    eq(p.lines[3].text, "-10% физ. урона по тебе", "the player")
     eq(p.lines[3].mark, "plain", "Стойкость's mark: plain")
     eq(p.legend, false, "nothing marked: no legend")
-    eq(Model.panel(mettle, raw, pawn, on(1645, 1494.94, "pawn")).lines[3].text, "до -10% физ. урона по пешке",
+    eq(Model.panel(mettle, raw, pawn, on(1645, 1494.94, "pawn")).lines[3].text, "-10% физ. урона по пешке",
         "the pawn")
     -- not equipped: the same before and after
-    eq(Model.panel(mettle, raw, player, off(1486, 0)).lines[3].text, "до -10% физ. урона по тебе", "not equipped")
-    -- the magick form: Изгнание, 1337,8 → 1494,94 = 10,5 %
+    eq(Model.panel(mettle, raw, player, off(1486, 0)).lines[3].text, "-10% физ. урона по тебе", "not equipped")
+    -- the magick form: Изгнание, 1337,8 → 1494,94: 1250,9 / 1408,04, 11,2 % less
     local apo, mbase = Data.augment("Job03_00"), { who = "player", magic_defence = 373.8 }
-    eq(Model.panel(apo, raw, mbase, on(1645, 1494.94)).lines[3].text, "до -11% маг. урона по тебе", "magick")
+    eq(Model.panel(apo, raw, mbase, on(1645, 1494.94)).lines[3].text, "-11% маг. урона по тебе", "magick")
     eq(Model.panel(apo, raw, { who = "pawn", magic_defence = 373.8 }, on(1645, 1494.94, "pawn")).lines[3].text,
-        "до -11% маг. урона по пешке", "magick, the pawn")
+        "-11% маг. урона по пешке", "magick, the pawn")
     I18n.set("en")
-    eq(Model.panel(mettle, raw, player, on(1645, 1494.94)).lines[3].text, "up to -10% physical damage taken", "en")
+    eq(Model.panel(mettle, raw, player, on(1645, 1494.94)).lines[3].text, "-10% physical damage taken", "en")
     eq(Model.panel(mettle, raw, pawn, on(1645, 1494.94, "pawn")).lines[3].text,
-        "up to -10% physical damage the pawn takes", "en pawn")
-    eq(Model.panel(apo, raw, mbase, on(1645, 1494.94)).lines[3].text, "up to -11% magick damage taken", "en magick")
+        "-10% physical damage the pawn takes", "en pawn")
+    eq(Model.panel(apo, raw, mbase, on(1645, 1494.94)).lines[3].text, "-11% magick damage taken", "en magick")
     eq(Model.panel(apo, raw, { who = "pawn", magic_defence = 373.8 }, on(1645, 1494.94, "pawn")).lines[3].text,
-        "up to -11% magick damage the pawn takes", "en magick, the pawn")
+        "-11% magick damage the pawn takes", "en magick, the pawn")
     I18n.set("ru")
     -- no total line, no damage line
     eq(#Model.panel(mettle, raw, player, nil).lines, 1, "no totals")
@@ -382,56 +400,82 @@ test("the damage taken: «до», under each total line, 1 − before / after, f
     eq(steel.legend, false, "no legend then")
 end)
 
+test("the damage taken goes by the base in the total and by the game's multiplier", function()
+    I18n.set("ru")
+    local e, raw = Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } })
+    local function damage(change)
+        local total = off(400, 400)
+        for key, v in pairs(change) do total[key] = v end
+        return Model.panel(e, raw, nil, total).lines[3]
+    end
+    -- the same 400 → 450: 310 / 360 with 380 of it base, 450 / 500 with 100, 500 / 550 with none
+    eq(damage({}).text, "-14% физ. урона по тебе", "380 of it base")
+    eq(damage({ phys_base = 100 }).text, "-10% физ. урона по тебе", "100 of it base")
+    eq(damage({ phys_base = 0 }).text, "-9% физ. урона по тебе", "none of it base")
+    -- 415 / 490
+    eq(damage({ phys_factor = 1.5 }).text, "-15% физ. урона по тебе", "the multiplier")
+    -- the magick ones are the other stat's
+    eq(damage({ magic_base = 0, magic_factor = 3 }).text, "-14% физ. урона по тебе", "not by the magick ones")
+    -- unknown: the total line stays, no damage line (never guessed)
+    for _, key in ipairs({ "phys_base", "phys_factor" }) do
+        eq(damage({ [key] = 0 / 0 }), nil, key .. " not a finite number")
+        local total = off(400, 400)
+        total[key] = nil
+        eq(texts(Model.panel(e, raw, nil, total)), "plain:+50 к физ. защите | plain:защита 400 → 450 (+13%)",
+            key .. " unknown")
+    end
+end)
+
 test("Кольцо спокойствия (8600) has two total lines, each under its own line, each with its damage line", function()
     I18n.set("ru")
     local calm = ring_raw({ fields = { PhysicalDefence = 10, MagicDefence = 10 } })
     eq(texts(Model.panel(Data.ring(8600), calm, nil, on(1645, 1494.94))),
-        "plain:+10 к физ. защите | plain:защита 1635 → 1645 (+0,6%) | plain:до -0,6% физ. урона по тебе"
-        .. " | plain:+10 к маг. защите | plain:маг. защита 1484 → 1494 (+0,7%) | plain:до -0,7% маг. урона по тебе",
+        "plain:+10 к физ. защите | plain:защита 1635 → 1645 (+0,6%) | plain:-0,6% физ. урона по тебе"
+        .. " | plain:+10 к маг. защите | plain:маг. защита 1484 → 1494 (+0,7%) | plain:-0,7% маг. урона по тебе",
         "equipped")
     eq(texts(Model.panel(Data.ring(8600), calm, nil, off(1645, nil))),
-        "plain:+10 к физ. защите | plain:защита 1645 → 1655 (+0,6%) | plain:до -0,6% физ. урона по тебе"
+        "plain:+10 к физ. защите | plain:защита 1645 → 1655 (+0,6%) | plain:-0,6% физ. урона по тебе"
         .. " | plain:+10 к маг. защите", "the magick total unread: its line only")
     I18n.set("ru")
 end)
 
 test("a percent below 1 on the total and damage lines has a decimal: a small bonus on a big total is not 0", function()
     I18n.set("ru")
-    -- Кольцо спокойствия's +10 on 2000: 0,5 % and 1 − 2000 / 2010 = 0,4975 %, each 0 when whole
+    -- Кольцо спокойствия's +10 on 2000: 0,5 % and 0,52 %, neither 0 nor 1
     local calm = ring_raw({ fields = { PhysicalDefence = 10, MagicDefence = 10 } })
     eq(texts(Model.panel(Data.ring(8600), calm, nil, on(2010, 2010))),
-        "plain:+10 к физ. защите | plain:защита 2000 → 2010 (+0,5%) | plain:до -0,5% физ. урона по тебе"
-        .. " | plain:+10 к маг. защите | plain:маг. защита 2000 → 2010 (+0,5%) | plain:до -0,5% маг. урона по тебе",
+        "plain:+10 к физ. защите | plain:защита 2000 → 2010 (+0,5%) | plain:-0,5% физ. урона по тебе"
+        .. " | plain:+10 к маг. защите | plain:маг. защита 2000 → 2010 (+0,5%) | plain:-0,5% маг. урона по тебе",
         "equipped")
     eq(texts(Model.panel(Data.ring(8600), calm, nil, off(2000, nil, "pawn"))),
-        "plain:+10 к физ. защите | plain:защита 2000 → 2010 (+0,5%) | plain:до -0,5% физ. урона по пешке"
+        "plain:+10 к физ. защите | plain:защита 2000 → 2010 (+0,5%) | plain:-0,5% физ. урона по пешке"
         .. " | plain:+10 к маг. защите", "not equipped, the pawn")
-    -- 0,97 % and 0,96 % come to 1,0: shown as 1, as a whole percent is
+    -- 0,97 % comes to 1,0: shown as 1, as a whole percent is
     local p = Model.panel(Data.ring(8600), calm, nil, off(1030, nil))
     eq(p.lines[2].text, "защита 1030 → 1040 (+1%)", "0,97 %: 1, not 1,0")
-    eq(p.lines[3].text, "до -1% физ. урона по тебе", "0,96 %: 1, not 1,0")
-    -- each percent on its own: 0,957 % comes to 1, 0,948 % to 0,9
-    p = Model.panel(Data.ring(8600), calm, nil, off(1045, nil))
-    eq(p.lines[2].text, "защита 1045 → 1055 (+1%)", "0,957 %: 1")
-    eq(p.lines[3].text, "до -0,9% физ. урона по тебе", "0,948 %: 0,9")
-    -- from 1 up, whole as before: 1,43 % and 1,41 % are 1
+    eq(p.lines[3].text, "-1% физ. урона по тебе", "1,05 %: whole")
+    -- each percent on its own: 0,89 % comes to 0,9, 0,96 % to 1
+    p = Model.panel(Data.ring(8600), calm, nil, off(1121, nil))
+    eq(p.lines[2].text, "защита 1121 → 1131 (+0,9%)", "0,89 %: 0,9")
+    eq(p.lines[3].text, "-1% физ. урона по тебе", "0,96 %: 1, not 1,0")
+    -- from 1 up, whole as before: 1,43 % is 1, 1,61 % is 2
     p = Model.panel(Data.ring(8600), calm, nil, off(700, nil))
     eq(p.lines[2].text, "защита 700 → 710 (+1%)", "1,43 %: whole")
-    eq(p.lines[3].text, "до -1% физ. урона по тебе", "1,41 %: whole")
-    -- below a twentieth it is 0 as before, with no sign: +1 on 3000 is 0,033 %
+    eq(p.lines[3].text, "-2% физ. урона по тебе", "1,61 %: whole")
+    -- below a twentieth it is 0 as before, with no sign: +1 on 3000 is 0,033 % and 0,034 %
     eq(texts(Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 1 } }), nil, off(3000, nil))),
-        "plain:+1 к физ. защите | plain:защита 3000 → 3001 (0%) | plain:до 0% физ. урона по тебе", "0,033 %: 0")
+        "plain:+1 к физ. защите | plain:защита 3000 → 3001 (0%) | plain:0% физ. урона по тебе", "0 on both")
     I18n.set("en")
     p = Model.panel(Data.ring(8600), calm, nil, on(2010, 2010))
     eq(p.lines[2].text, "defense 2000 → 2010 (+0.5%)", "en")
-    eq(p.lines[3].text, "up to -0.5% physical damage taken", "en damage")
+    eq(p.lines[3].text, "-0.5% physical damage taken", "en damage")
     eq(p.lines[5].text, "magick defense 2000 → 2010 (+0.5%)", "en magick")
-    eq(p.lines[6].text, "up to -0.5% magick damage taken", "en magick damage")
+    eq(p.lines[6].text, "-0.5% magick damage taken", "en magick damage")
     eq(Model.panel(Data.ring(8600), calm, nil, on(2010, 2010, "pawn")).lines[3].text,
-        "up to -0.5% physical damage the pawn takes", "en pawn")
+        "-0.5% physical damage the pawn takes", "en pawn")
     p = Model.panel(Data.ring(8600), calm, nil, off(1030, nil))
     eq(p.lines[2].text, "defense 1030 → 1040 (+1%)", "en 0.97 %: 1, not 1.0")
-    eq(p.lines[3].text, "up to -1% physical damage taken", "en 0.96 %: 1, not 1.0")
+    eq(p.lines[3].text, "-1% physical damage taken", "en 1.05 %: whole")
     I18n.set("ru")
 end)
 
@@ -441,16 +485,16 @@ test("a bonus below 0 (no line in the data has one) is rounded the same way, by 
                             nums = { { src = "fields.PhysicalDefence", as = "signed" } }, total = "phys",
                             total_add = "fields.PhysicalDefence" } } }
     local minus = ring_raw({ fields = { PhysicalDefence = -10 } })
-    -- 2000 → 1990: −0,5 % and 1 − 2000 / 1990 = −0,5025 %: the damage taken goes up
+    -- 2000 → 1990: −0,5 % and 0,53 % more: the damage taken goes up
     eq(texts(Model.panel(e, minus, nil, off(2000, nil))),
-        "plain:-10 к физ. защите | plain:защита 2000 → 1990 (-0,5%) | plain:до +0,5% физ. урона по тебе", "ru")
-    -- 2000 → 1975: −1,25 % and −1,27 %, from 1 up in size: whole
+        "plain:-10 к физ. защите | plain:защита 2000 → 1990 (-0,5%) | plain:+0,5% физ. урона по тебе", "ru")
+    -- 2000 → 1975: −1,25 % and 1,33 % more, from 1 up in size: whole
     eq(texts(Model.panel(e, ring_raw({ fields = { PhysicalDefence = -25 } }), nil, off(2000, nil))),
-        "plain:-25 к физ. защите | plain:защита 2000 → 1975 (-1%) | plain:до +1% физ. урона по тебе",
+        "plain:-25 к физ. защите | plain:защита 2000 → 1975 (-1%) | plain:+1% физ. урона по тебе",
         "from 1 up: whole")
     I18n.set("en")
     eq(Model.panel(e, minus, nil, off(2000, nil)).lines[2].text, "defense 2000 → 1990 (-0.5%)", "en")
-    eq(Model.panel(e, minus, nil, off(2000, nil)).lines[3].text, "up to +0.5% physical damage taken", "en damage")
+    eq(Model.panel(e, minus, nil, off(2000, nil)).lines[3].text, "+0.5% physical damage taken", "en damage")
     I18n.set("ru")
 end)
 
@@ -492,12 +536,12 @@ test("the total line and the damage line keep the mark of the line they follow",
                             nums = { { src = "fields.PhysicalDefence", as = "signed" } }, total = "phys",
                             total_add = "fields.PhysicalDefence" } } }
     local p = Model.panel(e, ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1000, 900))
-    eq(texts(p), "approx:≈ +50 к физ. защите | approx:≈ защита 1000 → 1050 (+5%) | approx:≈ до -5% физ. урона по тебе",
+    eq(texts(p), "approx:≈ +50 к физ. защите | approx:≈ защита 1000 → 1050 (+5%) | approx:≈ -5% физ. урона по тебе",
         "≈ on all three")
     eq(p.legend, true, "legend")
     e.lines[1].mark = "guess"
     p = Model.panel(e, ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1000, 900))
-    eq(texts(p), "guess:? +50 к физ. защите | guess:? защита 1000 → 1050 (+5%) | guess:? до -5% физ. урона по тебе",
+    eq(texts(p), "guess:? +50 к физ. защите | guess:? защита 1000 → 1050 (+5%) | guess:? -5% физ. урона по тебе",
         "? on all three")
     eq(p.legend, true, "legend")
     I18n.set("ru")
@@ -511,65 +555,65 @@ local function marked(mark, who)
     return Model.panel(e, ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1000, 900, who))
 end
 
-test("the damage line under a plain line: plain, «до» / \"up to\", and no legend of its own", function()
+test("the damage line under a plain line: plain, no prefix and no legend of its own", function()
     I18n.set("ru")
     local p = marked("plain")
-    eq(p.lines[3].text, "до -5% физ. урона по тебе", "no prefix")
+    eq(p.lines[3].text, "-5% физ. урона по тебе", "no prefix")
     eq(p.lines[3].mark, "plain", "plain")
     eq(p.legend, false, "nothing else marked: no legend")
     -- Кольцо стойкости, as the game has it
     local steel = Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1486, 1337))
-    eq(steel.lines[3].text, "до -3% физ. урона по тебе", "Кольцо стойкости")
+    eq(steel.lines[3].text, "-3% физ. урона по тебе", "Кольцо стойкости")
     eq(steel.lines[3].mark, "plain", "Кольцо стойкости: plain")
     eq(steel.legend, false, "Кольцо стойкости: no legend")
     I18n.set("en")
     p = marked("plain")
-    eq(p.lines[3].text, "up to -5% physical damage taken", "en")
+    eq(p.lines[3].text, "-5% physical damage taken", "en")
     eq(p.lines[3].mark, "plain", "en plain")
     eq(p.legend, false, "en no legend")
     I18n.set("ru")
 end)
 
-test("the damage line under a ≈ line: «≈ до», approx", function()
+test("the damage line under a ≈ line: ≈, approx", function()
     I18n.set("ru")
     local p = marked("approx")
-    eq(p.lines[3].text, "≈ до -5% физ. урона по тебе", "≈ до")
+    eq(p.lines[3].text, "≈ -5% физ. урона по тебе", "≈")
     eq(p.lines[3].mark, "approx", "approx")
     eq(p.legend, true, "the legend")
     I18n.set("en")
-    eq(marked("approx").lines[3].text, "≈ up to -5% physical damage taken", "en")
+    eq(marked("approx").lines[3].text, "≈ -5% physical damage taken", "en")
     I18n.set("ru")
 end)
 
-test("the damage line under a ? line: «? до», guess (a guessed bonus keeps its ? on what comes of it)", function()
+test("the damage line under a ? line: ?, guess (a guessed bonus keeps its ? on what comes of it)", function()
     I18n.set("ru")
     local p = marked("guess")
-    eq(p.lines[3].text, "? до -5% физ. урона по тебе", "? до")
+    eq(p.lines[3].text, "? -5% физ. урона по тебе", "?")
     eq(p.lines[3].mark, "guess", "guess")
     eq(p.legend, true, "the legend")
     I18n.set("en")
-    eq(marked("guess").lines[3].text, "? up to -5% physical damage taken", "en")
+    eq(marked("guess").lines[3].text, "? -5% physical damage taken", "en")
     I18n.set("ru")
 end)
 
 test("the pawn's damage line, in both languages, by each mark", function()
     I18n.set("ru")
-    eq(marked("plain", "pawn").lines[3].text, "до -5% физ. урона по пешке", "plain")
-    eq(marked("approx", "pawn").lines[3].text, "≈ до -5% физ. урона по пешке", "≈")
-    eq(marked("guess", "pawn").lines[3].text, "? до -5% физ. урона по пешке", "?")
+    eq(marked("plain", "pawn").lines[3].text, "-5% физ. урона по пешке", "plain")
+    eq(marked("approx", "pawn").lines[3].text, "≈ -5% физ. урона по пешке", "≈")
+    eq(marked("guess", "pawn").lines[3].text, "? -5% физ. урона по пешке", "?")
     eq(marked("plain", "pawn").legend, false, "plain: no legend")
     -- Изгнание on the pawn: the magick form
     local apo = Model.panel(Data.augment("Job03_00"), { v1 = 45, v2 = 30 }, { who = "pawn", magic_defence = 373.8 },
         on(1645, 1494.94, "pawn"))
     eq(texts(apo), "plain:+45 и +30% от базовой маг. защиты (у пешки 373) — сейчас +157"
-        .. " | plain:маг. защита 1337 → 1494 (+12%) | plain:до -11% маг. урона по пешке", "Изгнание, the pawn")
+        .. " | plain:маг. защита 1337 → 1494 (+12%) | plain:-11% маг. урона по пешке", "Изгнание, the pawn")
     eq(apo.legend, false, "Изгнание: no legend")
     I18n.set("en")
-    eq(marked("plain", "pawn").lines[3].text, "up to -5% physical damage the pawn takes", "en plain")
-    eq(marked("approx", "pawn").lines[3].text, "≈ up to -5% physical damage the pawn takes", "en ≈")
-    eq(marked("guess", "pawn").lines[3].text, "? up to -5% physical damage the pawn takes", "en ?")
+    eq(marked("plain", "pawn").lines[3].text, "-5% physical damage the pawn takes", "en plain")
+    eq(marked("approx", "pawn").lines[3].text, "≈ -5% physical damage the pawn takes", "en ≈")
+    eq(marked("guess", "pawn").lines[3].text, "? -5% physical damage the pawn takes", "en ?")
     eq(Model.panel(Data.augment("Job03_00"), { v1 = 45, v2 = 30 }, { who = "pawn", magic_defence = 373.8 },
-        on(1645, 1494.94, "pawn")).lines[3].text, "up to -11% magick damage the pawn takes", "en Изгнание, the pawn")
+        on(1645, 1494.94, "pawn")).lines[3].text, "-11% magick damage the pawn takes", "en Изгнание, the pawn")
     I18n.set("ru")
 end)
 

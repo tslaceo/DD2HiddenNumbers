@@ -6,16 +6,20 @@
 --     entry: HiddenStatsData.augment / .ring's Entry; raw: the game's AugmentRaw / RingRaw (nil when not read);
 --     base: { who = "player" | "pawn", phys_defence, magic_defence, strength, magic } | nil, the numbers in brackets
 --       on the status screen of the one whose augments or ring the screen shows (only who when they cannot be read)
---     total: { phys, magic, equipped, who } | nil, for the total lines: that one's defence and magick
---       defence as the status screen shows them before its floor (each nil when unknown); equipped: whether the
---       hovered augment or ring is on that one (true / false, else unknown); who: "player" | "pawn" as Hover's (else
---       unknown)
+--     total: { phys, magic, phys_base, magic_base, phys_factor, magic_factor, equipped, who } | nil, for the total
+--       lines: that one's defence and magick defence as the status screen shows them before its floor, the base in
+--       each and the game's multiplier of each in its damage step (HiddenScreens.totals; each nil when unknown);
+--       equipped: whether the hovered augment or ring is on that one (true / false, else unknown); who: "player" |
+--       "pawn" as Hover's (else unknown)
 --   Panel = { lines = { { text, mark = "plain" | "approx" | "guess" | "none" } }, legend = boolean }
 --     text carries its mark's prefix: none for plain, "≈ " for approx, "? " for guess; legend: whether a line
 --     is approx or guess (the drawing adds the hs_legend line)
 --     nil for a silent entry, no entry, or when no line is left. An or_none entry gives the one hs_none line when
 --     none of its lines can be written (Везение unread).
 --   Texts are the current I18n.lang()'s, else English.
+--   HiddenStatsModel.damage_left(total, base, factor) -> number   the share of a hit's damage that the game's defence
+--     step leaves: 100 / (100 + D), D = (total - base / 2) * factor, never below 0. The total is the status
+--     screen's; the game counts only half of the base in it, and all of the rest.
 --
 -- A line (HiddenStatsData's Line) is written from its text's places: "{n}" is its nums[n]'s value, read from raw by
 -- the dotted path src (a part that is a whole number is an index: "curve.steps.2.to"), multiplied by the value at
@@ -45,12 +49,14 @@
 --     («+0,5%»). The bonus is the line's personal number, else total_add's value (a ring's field); equipped: before =
 --     total − bonus, after = total; not: before = total, after = total + bonus. Left out when the total, the bonus or
 --     whether it is equipped is unknown, or when before or after is not above 0: never guessed.
---   - Under a total line, the most damage taken it can cut, with the line's mark as the total line has it: «до -10%
---     физ. урона по тебе» (hs_damage_<phys|magic>_<yours|pawns> by total.who), −round((1 − before / after) × 100)
---     with its sign, the cut rounded as the total line's percent: whole, or to one decimal below 1 in size
---     («до -0,5%»). "Up to" («до»): the game's step is damage × C / (C + D), D the total defence, C about 113 against
---     the enemy measured (its attack, probably), and this is its C-free form, the cut's upper bound: for Стойкость's
---     −10 % the real cut is 7 to 10 %, by the enemy. Left out with the total line, and when who is not known.
+--   - Under a total line, what it does to the damage taken, with the line's mark as the total line has it: «-10%
+--     физ. урона по тебе» (hs_damage_<phys|magic>_<yours|pawns> by total.who), (damage_left after / damage_left
+--     before − 1) × 100 with its sign, rounded as the total line's percent: whole, or to one decimal below 1 in size
+--     («-0,5%»). The same for every enemy and every hit the defence counts against: the enemy is not in the step,
+--     and the resistances are multiplied in apart from it. What the game adds only at the hit is not in it: ring
+--     10221's +0.2 to the multiplier (without pawns; −10,2 % becomes −10,3 % at a defence of 1645) and the defence an
+--     armour ability gives by the light. Left out with the total line, and when who, the base or the multiplier is
+--     not known.
 local I18n = require("DD2DamageMeter/i18n")
 
 local HiddenStatsModel = {}
@@ -162,6 +168,10 @@ local function with_base(text, line, raw, base)
     return text .. " " .. I18n.t(who.ending, I18n.num(floored(stat)), signed(I18n.num(n))), n
 end
 
+function HiddenStatsModel.damage_left(total, base, factor)
+    return 100 / (100 + math.max(total - base / 2, 0) * factor)
+end
+
 -- The total line and the damage line under a written line with a total; each nil when it is left out.
 -- `bonus`: the line's personal number (a line with a base).
 local function total_lines(line, raw, bonus, total)
@@ -176,9 +186,11 @@ local function total_lines(line, raw, bonus, total)
     local function shown(x) return string.format("%.0f", floored(x)) end
     local text = I18n.t(key, shown(before), shown(after), signed(I18n.dec(percent((after / before - 1) * 100))) .. "%")
     local who = WHO[total.who]
-    if who == nil then return text, nil end
-    local cut = percent((1 - before / after) * 100)
-    return text, I18n.t("hs_damage_" .. line.total .. "_" .. who.damage, signed(I18n.dec(-cut)) .. "%")
+    local base, factor = finite(total[line.total .. "_base"]), finite(total[line.total .. "_factor"])
+    if not (who and base and factor) then return text, nil end
+    local left = HiddenStatsModel.damage_left
+    local change = percent((left(after, base, factor) / left(before, base, factor) - 1) * 100)
+    return text, I18n.t("hs_damage_" .. line.total .. "_" .. who.damage, signed(I18n.dec(change)) .. "%")
 end
 
 -- The line's text in the current language, or nil when it is dropped; and its personal number, when it has one.

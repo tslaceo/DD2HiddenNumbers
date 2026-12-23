@@ -262,10 +262,10 @@ screen shows, you or a pawn (not for a pawn on a ring that works only without pa
 whoever's bag the ring is in; for a ring in the storage chest, the character selected on the left. When the mod
 cannot read that character's base, the line points to the number in brackets on the status screen instead. A line
 that adds to defense or magick defense is followed by what it does to that character's total on the status screen,
-with or without it ("defense 1486 → 1645 (+11%)"), and by the most it can cut from the damage that character takes
-("up to -10% physical damage taken"). The real cut is a bit smaller: the game's damage formula also depends on the
-enemy, and the mod leaves that part out. A ring whose numbers depend on the vocation is read for the vocation of the
-character the screen shows.
+with or without it ("defense 1486 → 1645 (+11%)"), and by what that does to the damage the character takes ("-10%
+physical damage taken"). That is the game's own damage formula with this character's defense in it, and it is the same
+against every enemy. A ring whose numbers depend on the vocation is read for the vocation of the character the screen
+shows.
 
 ## Help check the hidden stats
 

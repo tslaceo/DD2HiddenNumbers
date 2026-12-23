@@ -315,8 +315,10 @@ local function calculator(n)
             return R.object("app.PlayerAttackDefenceStatus", {
                 ["<BasicDefence>k__BackingField"] = d[1], ["<AdditionalDefence>k__BackingField"] = d[2],
                 ["<ArmorDefence>k__BackingField"] = d[3],
+                ["<PhysicalDefenceMultipleFactor>k__BackingField"] = d[4] or 1,
                 ["<BasicMagicDefence>k__BackingField"] = m[1], ["<AdditionalMagicDefence>k__BackingField"] = m[2],
                 ["<ArmorMagicDefence>k__BackingField"] = m[3],
+                ["<MagicalDefenceMultipleFactor>k__BackingField"] = m[4] or 1,
                 ["<BasicAttack>k__BackingField"] = n.atk, ["<ArmorAttack>k__BackingField"] = 1261.0,
             })
         end,
@@ -1566,6 +1568,22 @@ test("totals(chara_id): Basic + Additional + Armor of calcAttackDefenceWithEquip
     eq(HS.totals(nil), nil, "no id")
     eq(HS.totals("2891076981"), nil, "not a number")
     eq(HS.totals(PAWN2_ID), nil, "no struct")
+end)
+
+test("totals: the base in each total and the game's multiplier of it, for the damage line; nil when unread", function()
+    local HS = fresh()
+    local n = G.calcs[1][2].n
+    n.total = { { 380.0, 159.0, 1106.0, 1.5 }, { 373.8, 157.14, 964.0, 0.7 } }
+    local t = HS.totals(PLAYER_ID)
+    eq(t.phys_base, 380.0, "BasicDefence")
+    eq(t.magic_base, 373.8, "BasicMagicDefence")
+    eq(t.phys_factor, 1.5, "PhysicalDefenceMultipleFactor")
+    eq(t.magic_factor, 0.7, "MagicalDefenceMultipleFactor")
+    n.total[1][4] = 0 / 0
+    t = HS.totals(PLAYER_ID)
+    eq(t.phys_factor, nil, "a NaN multiplier is not known")
+    near(t.phys, 1645, 1e-9, "the total still")
+    eq(t.magic_factor, 0.7, "the other's still")
 end)
 
 test("totals: a stat with a part that cannot be read is nil, the other stays; neither readable gives nil", function()

@@ -15,6 +15,7 @@ No line is marked ≈ or ? at the moment. If the game does something else than a
 - Ring of Benevolence: the 25% and the 3% are of the max health as it is now, without the grey part. It heals for as long as you are that low, and no big hit is needed.
 - Ring of Gallantry: it counts every hit, near or far; the front is the half circle before you.
 - Ring of Disfavor: for comparison, the Warrior's Bellow gives 300 threat at once and the Fighter's Shield Summons 50.
+- Mettle, Apotropaism and the Rings of Resiliency, Conservation and Assurance: in the game the panel adds what the bonus does to your total and to the damage you take. That cut depends on your whole defense, with the base in it counted by half, and not on the enemy: the more you already have, the less the same bonus cuts.
 - Rings of Articulacy, Recitation and Soliloquy: a spell cast 15, 25 or 20% faster takes 13, 20 or 17% less time.
 - Ring of Serenity: it works from the moment your stamina runs out until you have your breath back, not on every refill.
 - Ring of Virtue and the Wicked rings: the bonus goes to the weight of the rarest loot in an enemy's table, so it is not added to the chance: 5% becomes 5.4% with the Ring of Virtue and 9.5% with the Ring of Wicked Gore. One such ring works for the whole party. A Wicked ring turns into the next one by wins over Satanakia while it is worn, counted anew for each.

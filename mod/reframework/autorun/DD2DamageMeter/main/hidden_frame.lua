@@ -59,7 +59,7 @@ local function wants_base(entry)
 end
 
 local BASE_KEYS = { "who", "phys_defence", "magic_defence", "strength", "magic" }
-local TOTAL_KEYS = { "phys", "magic", "equipped", "who" }
+local TOTAL_KEYS = { "phys", "magic", "phys_base", "magic_base", "phys_factor", "magic_factor", "equipped", "who" }
 
 -- Whether two tables (or nils) hold the same values at `keys`.
 local function same_values(a, b, keys)
@@ -93,7 +93,10 @@ local function hidden_total(hover)
     end
     local equipped = nil
     if type(set) == "table" then equipped = set[key] == true end
-    return { phys = sums.phys, magic = sums.magic, equipped = equipped, who = hover.who }
+    return {
+        phys = sums.phys, magic = sums.magic, phys_base = sums.phys_base, magic_base = sums.magic_base,
+        phys_factor = sums.phys_factor, magic_factor = sums.magic_factor, equipped = equipped, who = hover.who,
+    }
 end
 
 -- With `debug` on, the first time in a game session a screen's panel is placed by an anchor with a part that fell back
