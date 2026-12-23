@@ -37,8 +37,8 @@
 - The journal keeps the last 100 fights. The setting "Fights kept" is gone.
 - "Summary after a fight" under "Meter" is a new setting. On, the end of a fight shows its summary, also when the meter
   does not open in fights. Off, the meter hides as the fight ends, and F6 shows the summary. If you have "Opens in a
-  fight" off, it is off for you too after the update, and nothing changes: the window shows only when you
-  press F6.
+  fight" off, it is off for you too after the update, and nothing changes: the window
+  shows only when you press F6.
 - While the journal or the settings window is open the game is paused and its HUD is hidden. Close the window and the
   game goes on.
 - The journal and the settings work with a gamepad. L1 + R3 (LB + RS on an Xbox one) opens and closes the journal;

@@ -187,8 +187,8 @@ does the window react to the mouse:
 
 - click a character's name or bar: that character's details; the ‹ at the top left goes back;
 - the arrows ‹ › in the summary's header page through the last fights (they show once there are two);
-- the × at the top right hides the window (F6 shows it again; a new fight brings it back by itself unless "Meter
-  opens in a fight" is off);
+- the × at the top right hides the window (F6 shows it again; a new fight brings it back by itself unless "Opens
+  in a fight" is off);
 - drag the window to move it; the place is saved.
 
 ## The journal
