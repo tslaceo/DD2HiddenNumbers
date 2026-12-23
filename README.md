@@ -1,8 +1,8 @@
 # Hidden Numbers - Damage Meter, Boss and Enemy HP, Weaknesses, Augment Stats
 
 Shows the numbers Dragon's Dogma 2 keeps to itself: enemy HP, what each enemy is weak to, boss stagger and
-debilitation buildup, a damage meter for your party, and what augments, rings, weapons and armor really give. It does
-not touch damage, healing or your saves.
+debilitation buildup, a damage meter for your party, and what augments, rings, weapons, armor and food really give. It
+does not touch damage, healing or your saves.
 
 A REFramework Lua mod. It watches what the game reports and reads the game's own tables. To draw itself, it adds a
 screen of its own to the game's interface. It does one thing to the game itself: while the journal or the settings
@@ -118,11 +118,13 @@ two parts:
 Show set to Off hides all of these: the row of signs, the enemy plate and the status buildup. The meter, the damage
 numbers and the health numbers stay; the health numbers have settings of their own (Numbers in F8).
 
-### Hidden stats of augments, rings, weapons and armor
+### Hidden stats of augments, rings, weapons, armor and food
 
 On the vocation guild's augments screen, the item screen and the equipment screen, the game's description of an augment
 or a ring has a few more rows: what it gives, in the game's own numbers ("Max health +200"). So has the card of a weapon
-or a piece of armor that leaves a number out. See "Hidden stats" below. `hidden_stats` switches them off.
+or a piece of armor that leaves a number out, and the card of food, a potion or an extract. At the campfire the game's
+list of effects says how much a meal gives and how long it lasts. See "Hidden stats" below. Each part has a switch of
+its own in the settings.
 
 ### Everywhere
 
@@ -259,6 +261,15 @@ under it "Physical damage to you -9%". The mod only shows the numbers; which rin
 A weapon or a piece of armor gets one or two rows too, if its card leaves a number out: "Damage to dragons +150%",
 "Stun 150", "Strength per hit now +21". The abilities of appraised pieces are not covered.
 
+Food, potions and extracts say how much health or stamina they give, what fresh food turns into and after how many days
+("After 3 days +200"), how much the poison of rotten food takes, and what an extract or a drink boosts and for how long
+("All attack +20%, 5 min"). The numbers are the thing's own, without what a ring or an augment adds to healing.
+
+At the campfire, where you choose the meat, the numbers of the meal stand at the right end of the game's own rows,
+beside its pluses: "+15%", "use -15%" for stamina, "loss -15%" for the max health a hit takes. How long the meal lasts
+is in the empty row under them. With an Orienteer among your pawns they are the stronger numbers the meal then gives;
+the game's pluses stay the same.
+
 The rows are one more part of the game's own block, with its lines and letters: under the last line of the thing's card
 on the item and equipment screens, and at the guild a table of their own right above the header of the augments in use,
 like the game's table below it. When REFramework draws the mod ("Drawn by" under General), they are in a small dark
@@ -269,8 +280,8 @@ too. A few are written into the mod as they are in game version 4.2.0.0, because
 a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the
 Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of
 the Ring of Levity, the 9 debilitations of the Ring of Alleviation, how much faster a pawn is up with the Rings of
-Master and Myrmidon, and which enemies a weapon is made against. A patch that changes one of these makes its row wrong
-until the mod is updated.
+Master and Myrmidon, which enemies a weapon is made against, and which meal a meat makes. A patch that changes one of
+these makes its row wrong until the mod is updated.
 
 What each number does comes from the developers' notes and field names in the game's data, from checks in the game and
 from the game's own code, read to see what it does with the number. The readings were cross-checked against two other
@@ -290,17 +301,20 @@ is in; for one in the storage chest, the character selected on the left.
 - Strength and magick: how much a fixed bonus adds to all of the character's attack ("To attack now +1.8%"). With two
   weapons of different attack, such as a sword and a shield, this row is left out.
 - The Ring of Reversal: how many seconds all of the health lasts.
+- Rotten food: how much health its poison takes a second. It is counted for a game that runs at 60 frames a second and
+  has not been timed yet.
 - A ring whose numbers depend on the vocation is read for that character's vocation; for a Warfarer the game goes by the
   weapon in hand, and so do the rows.
 
 ## Help check the hidden stats
 
 Every number is settled now, the last ones by reading the game's code. Reading is not the same as trying: only a few
-were also checked in the game. If you see a ring, an augment, a weapon or a piece of armor do something else than its
-rows say, tell me.
+were also checked in the game. If you see a ring, an augment, a weapon, a piece of armor, food or a meal do something
+else than its rows say, tell me.
 
 [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment and
-the weapons and armor that get rows, with what each does in whole sentences, and the details the short rows leave out.
+the weapons, armor and food that get rows, with what each does in whole sentences, the camp meals, and the details the
+short rows leave out.
 
 Checked in the game so far: the Ring of Quickening (its row says +10%, and timed with and without it, stamina
 refilled about 12 % faster: a percentage on the refill speed, not 10 a second), the Ring of Reversal's drain (120
@@ -435,7 +449,11 @@ Hidden stats (see "Hidden stats" above):
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Show | `hidden_stats` | `true` | The numbers of the augment, ring, weapon or armor under the cursor on the guild's augments screen, the item screen and the equipment screen. Off: those screens are not read and nothing is drawn |
+| Augments | `hidden_augments` | `true` | The numbers of the augment under the cursor on the guild's augments screen. This one and the four below: off, nothing is read from the game for it and nothing is drawn |
+| Rings | `hidden_rings` | `true` | The numbers of a ring, on the item screen and the equipment screen |
+| Weapons and armor | `hidden_gear` | `true` | What the card of a weapon or a piece of armor leaves out, on the same two screens |
+| Food and potions | `hidden_food` | `true` | The numbers of food, potions and extracts, on the item screen |
+| Campfire meal | `hidden_camp` | `true` | What a meal gives and how long it lasts, where you choose the meat at a campfire |
 | Size | `hidden_stats_size` | `1.0` | Size of the panel's text when REFramework draws the mod (50 to 300 %), on top of Size under General. When the game draws, the letters are as large as its own and this has no effect |
 
 Journal, the journal and the history:

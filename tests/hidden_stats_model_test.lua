@@ -6,6 +6,7 @@ local I18n = require("DD2DamageMeter/i18n")
 local Data = require("DD2DamageMeter/hidden_stats_data")
 local Model = require("DD2DamageMeter/hidden_stats_model")
 local Fixture = require("hidden_fixture")
+local Tables = require("food_tables")
 
 -- The 52 augments: Job01_00..Job09_04 and Job10_00..Job10_06.
 local AUGMENTS = {}
@@ -649,7 +650,7 @@ end)
 
 -- The whole sentences ---------------------------------------------------------------------------------------------
 
-test("RINGS.md says of every augment, ring, weapon and armour what the data says", function()
+test("RINGS.md says of every augment, ring, weapon, armour, food and potion what the data says", function()
     I18n.set("en")
     -- the rows of its tables: the English name -> what it gives
     local file = assert(io.open("RINGS.md", "rb"))
@@ -661,12 +662,8 @@ test("RINGS.md says of every augment, ring, weapon and armour what the data says
         end
     end
     file:close()
-    local listed = {}
+    eq(count, #Fixture.LIST, "a row each")
     for _, item in ipairs(Fixture.LIST) do
-        if item.kind ~= "food" then listed[#listed + 1] = item end
-    end
-    eq(count, #listed, "a row each")
-    for _, item in ipairs(listed) do
         local lines, entry = {}, Fixture.entry(item)
         for i, l in ipairs(Model.sentences(entry, item.raw("en")) or {}) do lines[i] = l.text end
         local text = entry.silent and "no number (the mod shows nothing)" or table.concat(lines, "<br>")
@@ -680,6 +677,38 @@ test("RINGS.md says of every augment, ring, weapon and armour what the data says
         end
     end
     I18n.set("ru")
+end)
+
+test("RINGS.md says of the twelve meals what the game's tables say, usual and with an Orienteer", function()
+    local names, kinds = {}, { [27] = 0, [30] = 1, [41] = 2, [25] = 3, [28] = 4, [26] = 5, [29] = 6, [114] = 7,
+        [729] = 8, [730] = 9, [731] = 10, [631] = 11 }
+    for id, kind in pairs(kinds) do names[Fixture.of(id).name] = kind end
+    local function row_of(list, kind)
+        for _, row in ipairs(list) do
+            if row.Type == kind then return row end
+        end
+    end
+    local function cell(sign, usual, more)
+        if more == 0 then return "—" end
+        return (usual == 0 and "—" or string.format("%s%d%%", sign, usual)) .. string.format(" (%s%d%%)", sign, more)
+    end
+    local count = 0
+    for line in io.lines("RINGS.md") do
+        local name, both, stamina, health = line:gsub("\r$", "")
+            :match("^| ([^|]+) | [^|]+ | ([^|]+) | ([^|]+) | ([^|]+) |$")
+        if names[name] then
+            count = count + 1
+            local usual = row_of(Tables.BUFFS.CampParams, names[name])
+            local more = row_of(Tables.BUFFS.SpecialCampParams, names[name])
+            eq(usual.AttackFactor, usual.DefenceFactor, "one number for both")
+            eq(more.AttackFactor, more.DefenceFactor, "with an Orienteer too")
+            eq(both, cell("+", usual.AttackFactor, more.AttackFactor), name .. ": attack and defense")
+            eq(stamina, cell("-", usual.StaminaFactor, more.StaminaFactor), name .. ": stamina")
+            eq(health, cell("-", usual.MaxHpDamageFactor, more.MaxHpDamageFactor), name .. ": max health")
+            eq(usual.ColdResistFactor + more.ColdResistFactor, 60, name .. ": +30 cold resistance")
+        end
+    end
+    eq(count, 12, "a row each"); eq(Tables.BUFFS.CampSec, 1440, "24 minutes")
 end)
 
 test("conversions", function()

@@ -1,8 +1,8 @@
-# Rings, augments, weapons and armor
+# Rings, augments, weapons, armor and food
 
-Every ring and augment Hidden Numbers knows (90 rings, 52 augments), the 68 weapons and pieces of armor whose card in the game leaves a number out, and what each of them gives. In the game the mod shows only short rows, a name and a number ("Max health +200"), because the game's description above them already says what the thing does; here it is in whole sentences. The names are the game's, in English and Russian. The numbers are the game's own, at game version 4.2.0.0. The mod reads almost all of them from the game's tables while you play; a few are written into it instead, because the game keeps them in its code or in a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of the Ring of Levity, the 9 debilitations of the Ring of Alleviation, how much faster a pawn is up with the Rings of Master and Myrmidon, and the name of the enemies a weapon is made against. Where something adds a share of a base stat, the row in the game says what that comes to for the character on the screen ("now +159"); here the line points to the number in brackets on the status screen instead. A ring whose numbers depend on the vocation shows them for each vocation; a Warfarer counts as the vocation of the weapon in hand.
+Every ring and augment Hidden Numbers knows (90 rings, 52 augments), the 68 weapons and pieces of armor whose card in the game leaves a number out, the 115 kinds of food, potions, extracts and forgeries that do something in numbers, the camp meals, and what each of them gives. In the game the mod shows only short rows, a name and a number ("Max health +200"), because the game's description above them already says what the thing does; here it is in whole sentences. The names are the game's, in English and Russian. The numbers are the game's own, at game version 4.2.0.0. The mod reads almost all of them from the game's tables while you play; a few are written into it instead, because the game keeps them in its code or in a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of the Ring of Levity, the 9 debilitations of the Ring of Alleviation, how much faster a pawn is up with the Rings of Master and Myrmidon, the name of the enemies a weapon is made against, and which meal a meat makes. Where something adds a share of a base stat, the row in the game says what that comes to for the character on the screen ("now +159"); here the line points to the number in brackets on the status screen instead. A ring whose numbers depend on the vocation shows them for each vocation; a Warfarer counts as the vocation of the weapon in hand.
 
-What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and the Ring of Enervation's return. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's threat, Detection's distances and the numbers of the weapons and armor were read in the running game.
+What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and the Ring of Enervation's return. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's threat, Detection's distances and the numbers of the weapons, the armor and the food were read in the running game. An Aged Beast-Steak was cooked: the game then had its +15% attack and defense, -15% stamina use and +30 cold resistance, and its time ran by the clock.
 
 No line is marked ≈ or ? at the moment. If the game does something else than a line here says, [tell me](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats).
 
@@ -34,6 +34,11 @@ No line is marked ≈ or ? at the moment. If the game does something else than a
 - Stun: the number is the weapon's own, and each move multiplies it by a factor of its own.
 - Armor against the Lost Rites: it counts for every enemy there, and the pieces add up: body, legs and head together -20%. The Russian game calls the place by two names, the number is the same.
 - Triumpher's Guerdon, Lex Talionis and Circumventor's Burthen: they raise knockdown resistance by 200, 170 and 90 too. The card has that in its own number already.
+- Food heals points, not a share of your health; only the Regeneration Elixir gives a share. The numbers are the thing's own: healing bonuses, such as Beatitude's +10%, are not in them.
+- Food that turns: a day is 48 minutes of play, and time slept through counts too. The days are a fresh piece's; one you have carried for a while has less left. Stasis makes it last longer.
+- Poison of rotten food: the row in the game says what it takes a second from the character on the screen, 0.5% of the full max health. That takes the game for 60 frames a second and has not been timed yet. It goes on for up to 15 minutes unless it is cured.
+- Extracts, Fruit Wine and Newt Liqueur: one of them works at a time, the next one takes the place of the one before. A camp meal adds to them. Perpetuation makes them last 20% longer.
+- Medicine that only cures, such as the Detoxifying Decoction, has no row: its card says all of it.
 
 ## Augments
 
@@ -327,3 +332,167 @@ Bane of Bones, Labyrinthus, Eyecrusher and Dragon's Flight above stun too.
 | Archaic Boots | Древние ботинки | -5% damage taken from the enemies of the Lost Rites |
 | Staunch Sabatons | Сабатоны наступления | -5% damage taken from the enemies of the Lost Rites |
 | Sovran's Greaves | Наголенники Владыки | +5 kg max carry weight |
+
+## Food, potions and extracts
+
+### Fruit, vegetables, fish and meat
+
+| English name | Russian name | What it gives |
+|---|---|---|
+| Apple | Яблоко | +80 health<br>after 3 days it gives +200 health |
+| Ripened Apple | Спелое яблоко | +200 health<br>after 2 days it gives +40 health and poison |
+| Rotten Apple | Гнилое яблоко | +40 health<br>poisons: -1.5% of the full max health every 3 s |
+| Grapes | Виноград | +80 health<br>after 3 days it gives +200 health |
+| Ripened Grapes | Спелый виноград | +200 health<br>after 2 days it gives +40 health and poison |
+| Rotten Grapes | Гнилой виноград | +40 health<br>poisons: -1.5% of the full max health every 3 s |
+| Quince | Айва | +80 health<br>after 3 days it gives +200 health |
+| Ripened Quince | Спелая айва | +200 health<br>after 2 days it gives +40 health and poison |
+| Rotten Quince | Гнилая айва | +40 health<br>poisons: -1.5% of the full max health every 3 s |
+| Fig | Инжир | +90 health<br>after 3 days it gives +210 health |
+| Ripened Fig | Спелый инжир | +210 health<br>after 2 days it gives +45 health and poison |
+| Rotten Fig | Гнилой инжир | +45 health<br>poisons: -1.5% of the full max health every 3 s |
+| Raspberry | Малина | +70 health<br>after 3 days it gives +160 health |
+| Ripened Raspberry | Спелая малина | +160 health<br>after 2 days it gives +35 health and poison |
+| Rotten Raspberry | Гнилая малина | +35 health<br>poisons: -1.5% of the full max health every 3 s |
+| Cranberry | Клюква | +70 health<br>after 3 days it gives +160 health |
+| Ripened Cranberry | Спелая клюква | +160 health<br>after 2 days it gives +35 health and poison |
+| Rotten Cranberry | Гнилая клюква | +35 health<br>poisons: -1.5% of the full max health every 3 s |
+| Blueberry | Голубика | +70 health<br>after 3 days it gives +160 health |
+| Ripened Blueberry | Спелая голубика | +160 health<br>after 2 days it gives +35 health and poison |
+| Rotten Blueberry | Гнилая голубика | +35 health<br>poisons: -1.5% of the full max health every 3 s |
+| Strawberry | Земляника | +70 health<br>after 3 days it gives +160 health |
+| Ripened Strawberry | Спелая земляника | +160 health<br>after 2 days it gives +35 health and poison |
+| Rotten Strawberry | Гнилая земляника | +35 health<br>poisons: -1.5% of the full max health every 3 s |
+| Scrag of Beast | Ошеек животного | +110 health<br>after 2 days it gives +230 health<br>as a camp meal: +5% to all attack and defense |
+| Aged Scrag of Beast | Выдержанный ошеек животного | +230 health<br>after 1 day it gives +55 health and poison<br>as a camp meal: +10% to all attack and defense |
+| Rotten Scrag of Beast | Гнилой ошеек дикого животного | +55 health<br>poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
+| Beast-Steak | Вырезка зверя | +160 health<br>after 2 days it gives +300 health<br>as a camp meal: +10% to all attack and defense |
+| Aged Beast-Steak | Выдержанная вырезка зверя | +300 health<br>after 1 day it gives +55 health and poison<br>as a camp meal: +15% to all attack and defense |
+| Rotten Beast-Steak | Гнилая вырезка зверя | +55 health<br>poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
+| Shorefish | Окунь | +110 health<br>after 2 days it gives +210 health |
+| Aged Shorefish | Выдержанный окунь | +210 health<br>after 1 day it gives +55 health and poison |
+| Rotten Shorefish | Гнилой окунь | +55 health<br>poisons: -1.5% of the full max health every 3 s |
+| Tideswimmer | Приливник | +120 health<br>after 2 days it gives +230 health |
+| Aged Tideswimmer | Выдержанный приливник | +230 health<br>after 1 day it gives +55 health and poison |
+| Rotten Tideswimmer | Гнилой приливник | +55 health<br>poisons: -1.5% of the full max health every 3 s |
+| Norgan Salmon | Норганский лосось | +200 health<br>after 3 days it gives +400 health |
+| Aged Norgan Salmon | Выдержанный норганский лосось | +400 health<br>after 2 days it gives +50 health and poison |
+| Rotten Norgan Salmon | Тухлый норганский лосось | +50 health<br>poisons: -1.5% of the full max health every 3 s |
+| Alpine Hare Meat | Мясо зайца-беляка | +50 health<br>after 3 days it gives +100 health<br>as a camp meal: +5% to all attack and defense |
+| Aged Alpine Hare Meat | Выдержанное мясо зайца-беляка | +100 health<br>after 2 days it gives +25 health and poison<br>as a camp meal: +10% to all attack and defense |
+| Rotten Alpine Hare Meat | Тухлое мясо зайца-беляка | +25 health<br>poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
+| Harspud | Картофель | +150 stamina<br>after 3 days it gives +300 stamina |
+| Ripened Harspud | Спелый картофель | +300 stamina<br>after 2 days it gives +70 stamina and poison |
+| Rotten Harspud | Гнилой картофель | +70 stamina<br>poisons: -1.5% of the full max health every 3 s |
+| Princess Harspud | Королевский картофель | +200 stamina<br>after 3 days it gives +350 stamina |
+| Ripened Princess Harspud | Спелый королевский картофель | +350 stamina<br>after 2 days it gives +70 stamina and poison |
+| Rotten Princess Harspud | Гнилой королевский картофель | +70 stamina<br>poisons: -1.5% of the full max health every 3 s |
+| Boreal Tuber | Северный клубень | +100 stamina<br>after 3 days it gives +300 stamina |
+| Ripened Boreal Tuber | Спелый северный клубень | +300 stamina<br>after 2 days it gives +70 stamina and poison |
+| Rotten Boreal Tuber | Гнилой северный клубень | +70 stamina<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Soft-Boiled Egg | Тухлое яйцо всмятку | +10 health<br>poisons: -1.5% of the full max health every 3 s<br>-10% stamina recovery speed for 5 min |
+
+### Dried food and roborants
+
+| English name | Russian name | What it gives |
+|---|---|---|
+| Dried Fruit | Сухофрукт | +250 health |
+| Nomad's Dried Fruit | Сухофрукт кочевника | +500 health |
+| Fruit Roborant | Фруктовые пилюли | +550 health |
+| Fine Fruit Roborant | Хорошие фруктовые пилюли | +900 health |
+| Dried Meat | Вяленое мясо | +300 health<br>as a camp meal: +5% to all attack and defense |
+| Exquisite Dried Meat | Изысканное вяленое мясо | +400 health<br>as a camp meal: +10% to all attack and defense |
+| Dried Hare Meat | Вяленое мясо зайца-беляка | +150 health<br>as a camp meal: +5% to all attack and defense |
+| Mincemeat Roborant | Пилюли из фарша | +650 health |
+| Fine Mincemeat Roborant | Пилюли из хорошего фарша | +850 health |
+| Dried Fish | Вяленая рыба | +270 health |
+| Exquisite Dried Fish | Изысканная вяленая рыба | +350 health |
+| Roe Roborant | Пилюли из икры | +600 health |
+| Fine Roe Roborant | Пилюли из хорошей икры | +800 health |
+| Dried Spud | Вяленый картофель | +400 stamina |
+| Exquisite Dried Spud | Изысканный вяленый картофель | +500 stamina |
+| Harspud Roborant | Картофельные пилюли | +600 stamina |
+| Fine Harspud Roborant | Отличные картофельные пилюли | +900 stamina |
+| Mighty Roborant | Сильнодействующие пилюли | +900 health<br>+250 stamina |
+| Exquisite Roborant | Совершенная пилюля | +1 200 health<br>+600 stamina |
+| Miracle Roborant | Чудотворные пилюли | +1 500 health<br>+1 000 stamina |
+
+### Medicine, herbs, extracts and drinks
+
+| English name | Russian name | What it gives |
+|---|---|---|
+| Greenwarish | Зеленушка | +200 health |
+| Winterweed | Зимнецвет | +200 health |
+| Norgan Maple Sap | Норганский кленовый сок | +200 health |
+| Salubrious Draught | Целебное снадобье | +300 health |
+| Panacea | Панацея | +1 000 health<br>+1 000 stamina |
+| Vitalic Drench | Жизнетворная микстура | +200 stamina<br>+200 of the max stamina lost |
+| Fine Vitalic Drench | Отличная жизнетворная микстура | +400 stamina<br>+400 of the max stamina lost |
+| Allheal Elixir | Всеисцеляющий эликсир | the max health lost, in full<br>the max stamina lost, in full |
+| Regeneration Elixir | Восстанавливающий эликсир | +40% of the max health for everyone<br>as much of the max health lost: +40% |
+| Fungal Cure-All | Грибная панацея | +200 health<br>+200 of the max health lost |
+| Stability Extract | Экстракт стабильности | +75% resistance to all debilitations for 5 min |
+| Savagery Extract | Экстракт свирепости | +20% to all your attack, physical and magick, for 5 min |
+| Stoutness Extract | Экстракт отваги | +25% to all your defense, armor included, for 5 min |
+| Fruit Wine | Фруктовое вино | +15% to all your attack, physical and magick, for 3 min<br>+15% to all your defense, armor included, for 3 min |
+| Newt Liqueur | Тритоновая настойка | +35% to all your attack, physical and magick, for 1 min<br>+35% to all your defense, armor included, for 1 min<br>then -30% stamina recovery speed for 5 min |
+| Liquid Vim | Жидкость прыти | nothing costs stamina for 1 min |
+| Coldstool | Северная поганка | a 25% chance of poison, else it works as one of the extracts: Stability, Savagery or Stoutness |
+| Heatstone | Жар-камень | +100 cold resistance for 3 min<br>works on the whole party |
+
+### Forgeries
+
+Counterfeits of other things; the card in the game says so. The real things have no row.
+
+| English name | Russian name | What it gives |
+|---|---|---|
+| Partcrystal | Кристалл разлада | health in full<br>stamina in full<br>the max health lost, in full<br>the max stamina lost, in full |
+| Norgan Partcrystal | Норганский кристалл разлада | +100 cold resistance for 3 min<br>works on the whole party |
+| Seeder's Token | Жетон собирателя | +80 health |
+| Golden Stove Beetle | Жук-золотарь | +80 health |
+| Soldier's Cord | Солдатский кодекс | +150 stamina |
+| Enchanter's Alarm | Аль-монах заклинателя | +150 stamina |
+| Paladin's Energizer | Засадка паладина | +150 stamina |
+| Pesterer's Handbook | Справочник жора | +150 stamina |
+| Legend's Hocus | Легендарный корпус | +150 stamina |
+| Hunter's Sonnet | Охотничьи приметы | +150 stamina |
+| Champion's Foible | Побасёнка о победителе | +150 stamina |
+| Myrddin's Cubicle | Летопись Мурддина | +150 stamina |
+| Conjurer's Jabberings | Пометки фокусника | +150 stamina |
+| Spellbow's Parabola | Парадокс магического люка | +150 stamina |
+| Theurgist's Rote | Отряды чудотворца | +150 stamina |
+| Grandmother's Path | Путь великого мастера | +150 stamina |
+| Wooden Wordsmith's Tome | Свиток «Поток лесной речи» | +50 health<br>+50 of the max health lost |
+| Surgeon's Tome | Свиток «Пекарь» | +50 health<br>+50 of the max health lost |
+| Logician's Tome | Свиток «Саженец» | +50 health<br>+50 of the max health lost |
+| Gawker's Tome | Свиток «Глупец» | +50 health<br>+50 of the max health lost |
+| Forayer's Tome | Свиток «Созерцатель» | +50 health<br>+50 of the max health lost |
+| Aphony's Tome | Свиток «Ворчун» | +50 health<br>+50 of the max health lost |
+| Arkanist's Tome | Свиток «Органист» | +50 health<br>+50 of the max health lost |
+| Orienter's Tome | Свиток «Слепопыт» | +50 health<br>+50 of the max health lost |
+| Gourdian's Tome | Свиток «Зачинщик» | +50 health<br>+50 of the max health lost |
+
+## Camp meals
+
+Only meat can be cooked at a campfire, these twelve kinds. Where you choose it, the game shows pluses, and the mod puts the numbers at the right end of the same rows: "+15%" for attack and for defense, "use -15%" for stamina and "loss -15%" for the last one, which means that a hit takes less of your max health. The fifth row says how long the meal lasts.
+
+- In brackets: with an Orienteer among your pawns. The mod then shows these numbers; the game's pluses stay as they are.
+- Attack is all of it, physical and magick; defense is all of it, armor included.
+- Every meal also gives +30 cold resistance, which the game does not show.
+- A meal lasts 24 minutes, with Perpetuation 28 minutes 48 seconds, and does not run out while you are in camp. It works on you and your pawns, and a new one takes the place of the one before.
+- By the game's code, rotten meat does not poison you when it is cooked.
+
+| English name | Russian name | Attack and defense | Stamina use | Max health lost to hits |
+|---|---|---|---|---|
+| Scrag of Beast | Ошеек животного | +5% (+10%) | -5% (-10%) | — |
+| Aged Scrag of Beast | Выдержанный ошеек животного | +10% (+15%) | -10% (-15%) | -10% (-15%) |
+| Rotten Scrag of Beast | Гнилой ошеек дикого животного | +2% (+5%) | — | — |
+| Beast-Steak | Вырезка зверя | +10% (+15%) | -10% (-15%) | — |
+| Aged Beast-Steak | Выдержанная вырезка зверя | +15% (+20%) | -15% (-20%) | -15% (-20%) |
+| Rotten Beast-Steak | Гнилая вырезка зверя | +2% (+5%) | — | — |
+| Dried Meat | Вяленое мясо | +5% (+10%) | -5% (-10%) | — |
+| Exquisite Dried Meat | Изысканное вяленое мясо | +10% (+15%) | -10% (-15%) | — |
+| Dried Hare Meat | Вяленое мясо зайца-беляка | +5% (+10%) | -5% (-10%) | — |
+| Alpine Hare Meat | Мясо зайца-беляка | +5% (+10%) | -5% (-10%) | — (-10%) |
+| Aged Alpine Hare Meat | Выдержанное мясо зайца-беляка | +10% (+15%) | -10% (-15%) | -10% (-15%) |
+| Rotten Alpine Hare Meat | Тухлое мясо зайца-беляка | +2% (+5%) | — | — |
