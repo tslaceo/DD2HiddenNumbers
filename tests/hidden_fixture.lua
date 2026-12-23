@@ -157,7 +157,7 @@ R(3534, "Ring of Recitation", 11, 25, 20, 0, "Чтение заклинаний:
     "Casting speed: +25% | Max health: -20%", "whole")
 R(3535, "Ring of Resolution", 12, 100, 0, 0, "Сопротивление сбиванию: +100", "Knockdown resistance: +100")
 R(3536, "Ring of Grit", 13, 25, 0, 0, "Расход на блок щитом: -25%", "Stamina per shield block: -25%")
-R(3537, "Ring of Requital", 14, 15, 10, 0, "Атака после парирования: +15%, 10 с",
+R(3537, "Ring of Requital", 14, 15, 10, 0, "Вся атака после парирования: +15%, 10 с",
     "All attack after a parry: +15%, 10 s")
 O(3538, "Ring of Brawn", { special = 15, curve = { top = 20, steps = { { y = 20, to = 10 }, { y = 10, to = 20 } } } },
     "Сила при грузе до 10: +20% | Сила при грузе до 20: +10%",
@@ -228,7 +228,7 @@ R(10212, "Ring of Master", 38, 0, 0, 0, "Своя пешка: встаёт ср�
     "Your pawn: up at once | A hired one: twice as fast")
 R(10213, "Ring of Rearrival", 39, 0, 0, 0)
 O(10214, "Ring of Audacity", { special = 40, always = { per_sec = 120, cool = 1.0, cool_dodge = 0.3 } },
-    "Здоровье до попадания: -120 в секунду | Пауза за попадание: 1 с",
+    "Здоровье без попаданий: -120 в секунду | Пауза за попадание: 1 с",
     "Health while you miss: -120 per second | Pause per hit: 1 s", "late")
 R(10215, "Ring of Enervation", 41, 20, 0, 0, "Возврат выносливости: 20%", "Stamina returned: 20%", "whole")
 R(10216, "Ring of Serenity", 42, 20, 0, 0, "Восстановление без пешек: +20%", "Recovery without pawns: +20%")

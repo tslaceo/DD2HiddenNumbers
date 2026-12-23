@@ -209,7 +209,7 @@ T[11] = { R("Чтение заклинаний", "Casting speed", "{1}", { "v1",
     R("Макс. здоровье", "Max health", "-{1}", { "v2", "pct" }) }
 T[12] = { R("Сопротивление сбиванию", "Knockdown resistance", "{1}", { "v1", "signed" }) }
 T[13] = { R("Расход на блок щитом", "Stamina per shield block", "-{1}", { "v1", "pct" }) }
-T[14] = { R("Атака после парирования", "All attack after a parry", FOR_SECONDS, { "v1", "signed_pct" },
+T[14] = { R("Вся атака после парирования", "All attack after a parry", FOR_SECONDS, { "v1", "signed_pct" },
     { "v2", "dec" }) }
 T[15] = steps("Сила при грузе до {2}", "Strength with a load up to {2}")
 T[15][5] = fallback(R("Сила с лёгким грузом", "Strength with a light load", UP_TO, { "curve.top", "signed_pct" }))
@@ -246,7 +246,7 @@ T[37] = { R("Шанс на кроликов", "Chance of rabbits", "{1}", { "v1"
 T[38] = { R("Своя пешка", "Your pawn", { ru = "встаёт сразу", en = "up at once" }),
     R("Наёмная", "A hired one", { ru = "вдвое быстрее", en = "twice as fast" }) }
 T[59] = T[38]
-T[40] = { R("Здоровье до попадания", "Health while you miss", LOSS, { "always.per_sec", "num" }),
+T[40] = { R("Здоровье без попаданий", "Health while you miss", LOSS, { "always.per_sec", "num" }),
     R("Пауза за попадание", "Pause per hit", SECONDS, { "always.cool", "dec" }) }
 T[41] = { R("Возврат выносливости", "Stamina returned", "{1}", { "v1", "pct" }) }
 T[42] = { R("Восстановление без пешек", "Recovery without pawns", "{1}", { "v1", "signed_pct" }) }
