@@ -1509,14 +1509,14 @@ test("the table of the sections and the page of the keys by the D-pad, confirm a
     pad(CANCEL)
     eq(choice(), "pages: sections", "back among the pages")
     for _ = 1, 5 do pad(B.down) end
-    pad(OK) pad(B.down) pad(B.down)
+    pad(OK) pad(B.down) pad(B.down) pad(B.down)
     eq(choice(), "rows: keys pad_open", "what opens the journal on it")
     pad(B.right)
     eq(v.pad_open, "off", "changed")
     pad(B.right)
     eq(v.pad_open, "l1_r3", "and back")
     -- a key's row: no button is the new key, the press that asks for it neither
-    pad(B.down)
+    pad(B.up)
     pad(OK)
     local Menu = mod("ui/menu")
     eq(Menu.waiting_for(), "settings_key", "waiting for a key")

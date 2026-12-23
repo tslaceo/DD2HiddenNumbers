@@ -64,8 +64,8 @@
 -- off is not built, and a change in the settings window rebuilds them at once.
 -- Each new fight shows the window, unless the setting `meter_in_fight` is off: then the fight starts with it hidden
 -- (the data are collected all the same), and the toggle key shows it (and the settings window while it is open).
--- Switched off, the setting hides the window at once; switched on, it waits for the next fight. What the end of a kept
--- fight does to the window:
+-- Switched off, the setting hides the window as the settings window closes; switched on, it waits for the next fight.
+-- What the end of a kept fight does to the window:
 --   `summary_after_fight` on: it shows the summary, unless the player hid the window during the fight (S.unopened: it
 --     is hidden only because the fight did not open it);
 --   off, `meter_in_fight` on: it hides the window, and a summary the toggle key shows then knows no auto-hide;
@@ -1103,10 +1103,31 @@ local function menu_open_or_closed(t, open)
     S.ui_open = open
 end
 
--- Its own key wait ends with it.
+-- What another choice of when the meter shows itself does to the meter as it is, by the two settings as they were.
+-- Not in fights any more: the window hides, and so does what a fight that is not kept goes back to (else a summary
+-- shown before the fight would come back by itself); in them again: nothing until the next fight or the toggle key. No
+-- summary any more: a summary shown hides, and none comes back after a fight that is not kept; nothing hides while the
+-- window is the toggle key's alone.
+local function show_by_settings(in_fight, after)
+    local v = settings.values
+    if in_fight and not v.meter_in_fight then
+        local unopened = not S.hidden or S.unopened -- in a fight: its summary may still come
+        set_hidden(true)
+        S.unopened = unopened
+    end
+    if after and Settings.hides_after_fight(v) then
+        if S.mode == "summary" then set_hidden(true) end
+        if S.before_fight ~= nil then S.before_fight.hidden = true end
+    end
+end
+
+-- Its own key wait ends with it, and the choice of when the meter shows itself counts as it is left (SW.shows, taken as
+-- it opened): the meter is there while the window is open, and a choice passed on the way to another one hides nothing.
 local function close_settings(t)
     local SW = S.settings_window
     SW.open, SW.from_journal, SW.keys = false, false, {}
+    if type(SW.shows) == "table" then show_by_settings(SW.shows.in_fight, SW.shows.after) end
+    SW.shows = nil
     if select(2, Menu.waiting_for()) == "window" then Menu.cancel() end
     S.summary_at = t                          -- the summary's auto-hide counts from here
 end
@@ -1167,6 +1188,7 @@ local function open_settings(from_journal)
     if S.journal.open then JournalWindow.close_journal(S.t) end
     SW.open, SW.from_journal, SW.dirty, SW.keys = true, from_journal == true, true, {}
     SW.inside, SW.motion = false, {}
+    SW.shows = { in_fight = settings.values.meter_in_fight, after = settings.values.summary_after_fight }
     S.models_dirty = true
 end
 
@@ -1177,7 +1199,8 @@ JournalWindow.init({ S = S, settings = settings, ctx = ctx, guard = guard, close
 
 -- The side effects of settings that changed (each one through settings:set), in the settings window or in the
 -- REFramework menu: the language, history.json, the models of the switches, the hidden-stats evidence's last snapshot
--- (Debug switched) and what debug.log has told (Debug switched on).
+-- (Debug switched) and what debug.log has told (Debug switched on). When the meter shows itself has its effect as the
+-- window closes (close_settings).
 local function apply_changes(changed)
     if #changed == 0 then return end
     -- any change rebuilds the journal and the settings window (it shows the values)
@@ -1215,21 +1238,6 @@ local function apply_changes(changed)
             end
         elseif HiddenFrame.SWITCHES[key] then
             HiddenFrame.switched()
-        elseif key == "meter_in_fight" then
-            -- off: the window hides at once, and so does what a fight that is not kept goes back to (else a summary
-            -- shown before the fight would come back by itself); on: nothing until the next fight or the toggle key
-            if settings.values.meter_in_fight == false then
-                local unopened = not S.hidden or S.unopened -- in a fight: its summary may still come
-                set_hidden(true)
-                S.unopened = unopened
-            end
-        elseif key == "summary_after_fight" then
-            -- off: a summary shown hides at once, and none comes back after a fight that is not kept; nothing hides
-            -- while the window is the toggle key's alone
-            if Settings.hides_after_fight(settings.values) then
-                if S.mode == "summary" then set_hidden(true) end
-                if S.before_fight ~= nil then S.before_fight.hidden = true end
-            end
         elseif key == "damage_numbers" or key == "damage_numbers_style" then
             S.numbers:clear()
         elseif key == "debug" then
@@ -1264,10 +1272,15 @@ local function build_settings()
     SW.model = SettingsView.build(settings, i18n)
 end
 
--- A value for `key` from the settings window: through settings:set, then the side effects when it changed.
-local function change(key, value)
-    local old = settings.values[key]
-    if settings:set(key, value) and settings.values[key] ~= old then apply_changes({ key }) end
+-- Values from the settings window, { { key, value }, ... }: all of them through settings:set, then the side effects of
+-- those that changed.
+local function change(list)
+    local v, changed = settings.values, {}
+    for _, x in ipairs(list) do
+        local old = v[x[1]]
+        if settings:set(x[1], x[2]) and v[x[1]] ~= old then changed[#changed + 1] = x[1] end
+    end
+    apply_changes(changed)
 end
 
 -- The actions of the settings window or of its keys (ui/settings_window.lua) on the open window: where the choice goes
@@ -1286,7 +1299,7 @@ local function apply_settings(a, t)
     end
     local what = SettingsView.act(settings, SW, a)
     if what == nil then return end
-    if what.set then change(what.set, what.value) end
+    if what.set then change(what.set) end
     if what.wait then Menu.capture(what.wait, "window") end
     if what.leave then leave_settings(t) end
 end

@@ -2,24 +2,27 @@
 -- as text and help, what Left/Right make of a value, and where in the window the choice is and goes. Pure Lua: names
 -- and helps come from i18n (`sgroup_<page>`, `setting_<row key>`, `setting_help_<row key>`), ranges from
 -- Settings.LIMITS, key names from Menu.key_name.
+-- A row is a setting of the file by its key, or two of them as the one thing the player sees (MERGED: when the meter
+-- shows itself, the journal, the backdrop, the damage numbers). Only the view puts those together: the file keeps both,
+-- and a pair of values that no choice here makes stays as it is until the player changes the row.
 --
 --   SettingsView.GROUPS = { { id, keys = { row key... }, table = true|nil } }   the groups of settings, each a page of
 --                       the window, in the order drawn; a `table` one has two columns of switches
---   SettingsView.ROWS = { { key, kind, group, sub, cells } }   every row once, in that order; kind "switch" | "choice" |
---                       "number" | "key" | "pair"; group: its index in GROUPS; sub: whether it belongs to the row above
---                       it (drawn indented). A "pair" row (key "section_<id>") is a section of the meter: cells = {
---                       the fight window's switch | false, the summary's | false } (false: that one has no such section)
+--   SettingsView.ROWS = { { key, kind, group, cells, sets } }   every row once, in that order; kind "switch" |
+--                       "choice" | "number" | "key" | "pair"; group: its index in GROUPS; sets: the settings' keys that
+--                       it is of. A "pair" row (key "section_<id>") is a section of the meter: cells = { the fight
+--                       window's switch | false, the summary's | false } (false: that one has no such section)
 --   SettingsView.STEPS = { [key] = step }   what one Left/Right adds to a number
---   SettingsView.shown(settings, key) -> boolean   false for a row of the look that does not draw now
---   SettingsView.off(settings, key) -> boolean     whether it has no effect as the other settings are: such a row stays
---                       in its place, dim, and does not change
+--   SettingsView.shown(settings, key) -> boolean   whether the row is there: not one of the look that does not draw
+--                       now, nor one without an effect as the other settings are
 --   SettingsView.build(settings, i18n) -> { title, pages = { { id, name, columns = { fight, summary } (a table's),
---                       rows = { { key, kind, sub, off, label, help, value, on, vk, cells } } } } }
---                       the shown rows only; value: the value as text; on: whether a switch is on; vk: a key row's key;
---                       a pair row has cells = { { key, value, on } | false, ... } instead of value and on
---   SettingsView.step(settings, key, dir) -> value | nil   one step (dir -1 | 1) from the current value: a switch
---                       flipped, the previous / next choice (round from the last to the first), a number by its step
---                       within its limits; nil when there is none (a key, a number at its end)
+--                       rows = { { key, kind, label, help, value, on, vk, cells } } } } }
+--                       the shown rows only; value: the value as text; on: whether a switch is on (the backdrop, a
+--                       number, has it too: 0 is off); vk: a key row's key; a pair row has cells = { { key, value, on }
+--                       | false, ... } instead of value and on
+--   SettingsView.step(settings, key, dir) -> value | nil   the row's value one step (dir -1 | 1) from the current one:
+--                       a switch flipped, the previous / next choice (round from the last to the first), a number by
+--                       its step within its limits; nil when there is none (a key, a number at its end)
 --
 -- Where the choice is: at = { page = id, inside, rows = { [page id] = row key }, col = 1|2 }, any field of it nil or out
 -- of date: the page chosen; whether the choice is in its rows (else among the pages); the row each page was left on; the
@@ -27,13 +30,14 @@
 --   SettingsView.place(settings, at) -> page, key, col   the page's index, its chosen row (one hidden since gives way to
 --                       the nearest above it) and, on a pair row, the chosen cell (the other one where it has no switch)
 --   SettingsView.act(settings, at, a) -> what   moves `at` by the window's actions and says what else is to be done:
---                       { set = key, value }, { wait = key } (it waits for a key), { leave = true }, or nil
+--                       { set = { { key, value }, ... } } (settings of the file), { wait = key } (it waits for a key),
+--                       { leave = true }, or nil
 --                       a = { page = index|nil, row = key|nil, col = 1|2|nil (clicked), select_step = -1|0|1 (up, down),
 --                             step = -1|0|1 (left, right), activate, back }, any field nil: none
 --                       among the pages up and down choose one, confirm, right or a click on the chosen one goes into
 --                       its rows, back leaves the window; among the rows up and down choose one, left and right change
---                       its value (in a table: choose the column), confirm flips a switch or waits for a key, back goes
---                       out to the pages. A row clicked from among the pages is only gone into.
+--                       its value (in a table: choose the column), confirm flips a switch (and the backdrop) or waits
+--                       for a key, back goes out to the pages. A row clicked from among the pages is only gone into.
 local Settings = require("DD2DamageMeter/settings")
 local Menu = require("DD2DamageMeter/ui/menu")
 
@@ -51,25 +55,52 @@ local PAIRS = {
 }
 
 SettingsView.GROUPS = {
-    { id = "general", keys = { "scale", "language", "renderer", "debug" } },
-    { id = "meter", keys = { "meter_in_fight", "summary_after_fight", "summary_autohide", "bar_px", "bar_size",
-        "shadow", "outline", "halo", "opacity", "window_x", "window_y" } },
+    { id = "general", keys = { "scale", "language", "renderer", "fight_journal", "debug" } },
+    { id = "meter", keys = { "when_shown", "summary_autohide", "backdrop", "bar_size", "bar_px", "window_x", "window_y",
+        "shadow", "outline" } },
     { id = "sections", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
         "section_armor", "section_allies", "section_other" } },
-    { id = "numbers", keys = { "damage_numbers", "damage_numbers_style", "damage_numbers_size", "boss_hp_numbers",
-        "enemy_hp_numbers", "enemy_hp_size", "player_numbers" } },
+    { id = "numbers", keys = { "hit_numbers", "damage_numbers_size", "boss_hp_numbers", "enemy_hp_numbers",
+        "player_numbers", "enemy_hp_size" } },
     { id = "enemy", keys = { "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate",
         "buildup_bars", "enemy_plate_size" } },
     { id = "hidden_stats", keys = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp",
         "meal_time", "hidden_stats_size" } },
-    { id = "journal", keys = { "journal", "history_file" } },
-    { id = "keys", keys = { "toggle_key", "journal_key", "pad_open", "settings_key" } },
+    { id = "keys", keys = { "toggle_key", "journal_key", "settings_key", "pad_open" } },
 }
 
--- The rows that belong to the one above them.
-local SUB = {
-    opacity = true, damage_numbers_style = true, damage_numbers_size = true, enemy_hp_size = true, signs_weak = true,
-    signs_resist = true, signs_status = true, enemy_plate = true, buildup_bars = true, history_file = true,
+-- Two settings as one row: their keys, the row's value by theirs, and theirs by the row's (nil: that one stays).
+local MERGED = {
+    when_shown = {
+        keys = { "meter_in_fight", "summary_after_fight" },
+        read = function(v)
+            if v.meter_in_fight then return v.summary_after_fight and "both" or "fight" end
+            return v.summary_after_fight and "after" or "key"
+        end,
+        write = function(x) return x == "both" or x == "fight", x == "both" or x == "after" end,
+    },
+    fight_journal = {
+        keys = { "journal", "history_file" },
+        read = function(v) return not v.journal and "off" or v.history_file and "disk" or "game" end,
+        write = function(x) return x ~= "off", x == "disk" end,
+    },
+    -- off, the backdrop keeps how dark it was; a confirm brings that back
+    backdrop = {
+        keys = { "halo", "opacity" },
+        read = function(v) return v.halo and v.opacity or 0 end,
+        write = function(x)
+            if x == 0 then return false, nil end
+            return true, x
+        end,
+    },
+    hit_numbers = {
+        keys = { "damage_numbers", "damage_numbers_style" },
+        read = function(v) return v.damage_numbers and v.damage_numbers_style or "off" end,
+        write = function(x)
+            if x == "off" then return false, nil end
+            return true, x
+        end,
+    },
 }
 
 -- The rows of one look: the bars are lines of some pixels when imgui draws and the game's own, larger or smaller, when
@@ -79,11 +110,10 @@ local LOOK = { bar_px = "imgui", outline = "imgui", shadow = "imgui", bar_size =
 local function signs(v) return v.enemy_info == "signs" end
 local function full(v) return v.enemy_info == "full" end
 
--- When a row has an effect, by the values and the look that draws ("native" | "imgui"); any other always has.
+-- When a row has an effect, by the values and the look that draws ("native" | "imgui"); any other always has. The
+-- journal's key stays with the journal off: no other row can take it.
 local WORKS = {
     summary_autohide = function(v) return not Settings.hides_after_fight(v) end,
-    opacity = function(v) return v.halo end,
-    damage_numbers_style = function(v) return v.damage_numbers end,
     damage_numbers_size = function(v) return v.damage_numbers end,
     enemy_hp_size = function(v)
         return v.boss_hp_numbers ~= "off" or v.enemy_hp_numbers ~= "off" or v.player_numbers
@@ -100,38 +130,43 @@ local WORKS = {
     end,
 }
 
--- What the HP numbers show, over heads and at the boss bar alike.
+-- What the HP numbers show, over heads and at the boss bar alike: each as it looks there.
 local HP_FORMATS = {
     values = { "off", "current", "current_max", "percent", "current_percent", "all" },
-    labels = { "hpfmt_off", "hpfmt_current", "hpfmt_current_max", "hpfmt_percent", "hpfmt_current_percent",
-        "hpfmt_all" },
+    labels = { "switch_off", "hpnum_current", "hpnum_current_max", "hpnum_percent", "hpnum_current_percent",
+        "hpnum_all" },
 }
 
--- Settings chosen from a list: the values in order, and the i18n keys of their names.
+-- Rows chosen from a list: the values in order, and the i18n keys of their names.
 local CHOICES = {
     language = { values = { "auto", "en", "ru" }, labels = { "lang_auto", "lang_en", "lang_ru" } },
     renderer = { values = { "native", "imgui" }, labels = { "renderer_native", "renderer_imgui" } },
+    fight_journal = { values = { "off", "game", "disk" }, labels = { "keep_off", "keep_game", "keep_disk" } },
+    when_shown = { values = { "both", "fight", "after", "key" },
+        labels = { "shown_both", "shown_fight", "shown_after", "shown_key" } },
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
-    damage_numbers_style = { values = { "rise", "plates" }, labels = { "dnum_rise", "dnum_plates" } },
+    hit_numbers = { values = { "off", "rise", "plates" }, labels = { "switch_off", "dnum_rise", "dnum_plates" } },
     pad_open = { values = { "l1_r3", "off" }, labels = { "pad_open_l1_r3", "pad_open_off" } },
     enemy_info = { values = { "signs", "full", "off" },
         labels = { "enemy_info_signs", "enemy_info_full", "enemy_info_off" } },
     meal_time = { values = { "picture", "number", "both", "off" },
         labels = { "meal_time_picture", "meal_time_number", "meal_time_both", "meal_time_off" } },
 }
+-- imgui has no picture for the meal: whatever is chosen but off is the number there.
+local IMGUI_MEAL = { values = { "picture", "off" }, labels = { "meal_time_number", "meal_time_off" } }
 
 SettingsView.STEPS = {
     summary_autohide = 1, bar_px = 1,                   -- seconds, pixels
     window_x = 10, window_y = 10,                       -- pixels
-    opacity = 0.05, scale = Settings.SCALE_STEP, shadow = 0.1,
+    backdrop = 0.05, scale = Settings.SCALE_STEP, shadow = 0.1,
     bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1, enemy_plate_size = 0.1, -- 10 %
     hidden_stats_size = 0.1,
 }
 
 -- The unit of a number's text: a factor as a percent, pixels, seconds (0: never); any other a whole number alone.
 local UNITS = {
-    scale = "pct", opacity = "pct", shadow = "pct", bar_size = "pct", enemy_hp_size = "pct",
+    scale = "pct", backdrop = "pct", shadow = "pct", bar_size = "pct", enemy_hp_size = "pct",
     damage_numbers_size = "pct", enemy_plate_size = "pct", hidden_stats_size = "pct",
     bar_px = "px", summary_autohide = "sec",
 }
@@ -145,10 +180,19 @@ local function kind_of(key)
     return "number"
 end
 
+local function sets_of(key)
+    if MERGED[key] then return MERGED[key].keys end
+    local sets = {}
+    for _, cell in ipairs(PAIRS[key] or { key }) do
+        if cell then sets[#sets + 1] = cell end
+    end
+    return sets
+end
+
 local ROWS, BY_KEY = {}, {}
 for gi, g in ipairs(SettingsView.GROUPS) do
     for _, key in ipairs(g.keys) do
-        local row = { key = key, kind = kind_of(key), group = gi, sub = SUB[key] == true, cells = PAIRS[key] }
+        local row = { key = key, kind = kind_of(key), group = gi, cells = PAIRS[key], sets = sets_of(key) }
         ROWS[#ROWS + 1], BY_KEY[key] = row, row
     end
 end
@@ -160,16 +204,39 @@ local function look_of(settings) return settings.drawn_by or settings.values.ren
 
 function SettingsView.shown(settings, key)
     if BY_KEY[key] == nil then return false end
-    return LOOK[key] == nil or LOOK[key] == look_of(settings)
+    local look, works = look_of(settings), WORKS[key]
+    if LOOK[key] ~= nil and LOOK[key] ~= look then return false end
+    return works == nil or not not works(settings.values, look)
 end
 
-function SettingsView.off(settings, key)
-    local works = WORKS[key]
-    return works ~= nil and not works(settings.values, look_of(settings))
+-- The row's value now, and the settings { { key, value }, ... } that make it `value`.
+local function value_of(settings, key)
+    if MERGED[key] then return MERGED[key].read(settings.values) end
+    return settings.values[key]
+end
+
+local function writes(key, value)
+    local merged = MERGED[key]
+    if merged == nil then return { { key, value } } end
+    local a, b = merged.write(value)
+    local list = { { merged.keys[1], a } }
+    if b ~= nil then list[2] = { merged.keys[2], b } end
+    return list
+end
+
+-- A choice row's list and where in it the value is.
+local function choice_of(settings, key)
+    local choice = key == "meal_time" and look_of(settings) == "imgui" and IMGUI_MEAL or CHOICES[key]
+    local value = value_of(settings, key)
+    for i, x in ipairs(choice.values) do
+        if x == value then return choice, i end
+    end
+    return choice, 1
 end
 
 local function number_text(key, value, i18n)
     local unit = UNITS[key]
+    if key == "backdrop" and value == 0 then return i18n.t("switch_off") end
     if unit == "pct" then return i18n.t("svalue_pct", math.floor(value * 100 + 0.5)) end
     value = math.tointeger(value) or math.floor(value + 0.5)
     if unit == "px" then return i18n.t("svalue_px", value) end
@@ -177,47 +244,49 @@ local function number_text(key, value, i18n)
     return string.format("%d", value)
 end
 
-local function value_text(key, kind, v, i18n)
-    local value = v[key]
-    if kind == "switch" then return i18n.t(v[key] and "switch_on" or "switch_off") end
+local function switch_text(on, i18n) return i18n.t(on and "switch_on" or "switch_off") end
+
+local function value_text(settings, key, kind, i18n)
+    local value = value_of(settings, key)
+    if kind == "switch" then return switch_text(value, i18n) end
     if kind == "key" then return Menu.key_name(value) end
     if kind == "choice" then
-        local choice = CHOICES[key]
-        for i, x in ipairs(choice.values) do
-            if x == value then return i18n.t(choice.labels[i]) end
-        end
-        return tostring(value)
+        local choice, i = choice_of(settings, key)
+        return i18n.t(choice.labels[i])
     end
     return number_text(key, value, i18n)
 end
 
--- The help of a row; the HP numbers' has the chosen format as it looks in it, held together by no-break spaces.
-local function help_text(key, off, v, i18n)
-    local text
+-- Rows whose help is another one in the look before 2.0, or in the full view of the enemies.
+local OLD_HELP = { scale = "setting_help_scale_old", hit_numbers = "setting_help_hit_numbers_old",
+    meal_time = "setting_help_meal_time_old" }
+
+-- The help of a row. The HP numbers' says in words what the chosen format is, the meter's which key shows it.
+local function help_text(settings, key, i18n)
+    local v = settings.values
+    if OLD_HELP[key] and look_of(settings) == "imgui" then return i18n.t(OLD_HELP[key]) end
+    if key == "enemy_plate_size" and full(v) then return i18n.t("setting_help_enemy_plate_size_full") end
     if CHOICES[key] == HP_FORMATS then
-        text = i18n.t("setting_help_" .. key, (i18n.t("hpnum_" .. tostring(v[key])):gsub(" ", "\u{A0}")))
-    else
-        text = i18n.t("setting_help_" .. key)
+        return i18n.t("setting_help_" .. key, i18n.t("hpfmt_" .. tostring(v[key])))
     end
-    return off and text .. " " .. i18n.t("settings_no_effect") or text
+    if key == "when_shown" then return i18n.t("setting_help_when_shown", Menu.key_name(v.toggle_key)) end
+    return i18n.t("setting_help_" .. key)
 end
 
 local function row_model(settings, row, i18n)
     local v, key, kind = settings.values, row.key, row.kind
-    local off = SettingsView.off(settings, key)
-    local r = { key = key, kind = kind, sub = row.sub, off = off, label = i18n.t("setting_" .. key),
-        help = help_text(key, off, v, i18n) }
+    local r = { key = key, kind = kind, label = i18n.t("setting_" .. key), help = help_text(settings, key, i18n) }
     if kind == "pair" then
         r.cells = {}
         for c = 1, 2 do
             local cell = row.cells[c]
-            r.cells[c] = cell and { key = cell, value = value_text(cell, "switch", v, i18n), on = v[cell] }
-                or false
+            r.cells[c] = cell and { key = cell, value = switch_text(v[cell], i18n), on = v[cell] } or false
         end
         return r
     end
-    r.value = value_text(key, kind, v, i18n)
+    r.value = value_text(settings, key, kind, i18n)
     if kind == "switch" then r.on = v[key] end
+    if key == "backdrop" then r.on = v.halo end
     if kind == "key" then r.vk = v[key] end
     return r
 end
@@ -242,22 +311,24 @@ end
 
 function SettingsView.step(settings, key, dir)
     dir = sign(dir)
-    local v = settings.values
     local kind = kind_of(key)
     if dir == 0 or kind == "key" or kind == "pair" then return nil end
-    if kind == "switch" then return not v[key] end
+    local value = value_of(settings, key)
+    if kind == "switch" then return not value end
     if kind == "choice" then
-        local values, at = CHOICES[key].values, 1
-        for i, x in ipairs(values) do
-            if x == v[key] then at = i end
-        end
-        return values[(at - 1 + dir) % #values + 1]
+        local choice, at = choice_of(settings, key)
+        return choice.values[(at - 1 + dir) % #choice.values + 1]
     end
     local limit = Settings.LIMITS[key]
-    local new = v[key] + dir * SettingsView.STEPS[key]
+    if key == "backdrop" then -- off, then from the least dark to the darkest
+        limit = Settings.LIMITS.opacity
+        if value == 0 then return dir > 0 and limit.min or nil end
+        if dir < 0 and value <= limit.min then return 0 end
+    end
+    local new = value + dir * SettingsView.STEPS[key]
     if not limit.integer then new = math.floor(new * 100 + 0.5) / 100 end -- no float dust: 0.8 + 0.1 is 0.9
     new = math.max(limit.min, math.min(limit.max, new))
-    if new == v[key] then return nil end
+    if new == value then return nil end
     return new
 end
 
@@ -348,20 +419,21 @@ function SettingsView.act(settings, at, a)
             at.col = col + dir
         elseif confirm then
             local cell = row.cells[col]
-            return { set = cell, value = not settings.values[cell] }
+            return { set = { { cell, not settings.values[cell] } } }
         end
         return nil
     end
-    if SettingsView.off(settings, key) then return nil end
     if row.kind == "key" then return confirm and { wait = key } or nil end
-    local value
-    if dir ~= 0 then
-        value = SettingsView.step(settings, key, dir)
-    elseif confirm and row.kind == "switch" then
-        value = not settings.values[key]
+    if dir == 0 then
+        if not confirm then return nil end
+        -- the backdrop as dark as it was before it went off
+        if key == "backdrop" then return { set = { { "halo", not settings.values.halo } } } end
+        if row.kind ~= "switch" then return nil end
+        return { set = { { key, not settings.values[key] } } }
     end
+    local value = SettingsView.step(settings, key, dir)
     if value == nil then return nil end
-    return { set = key, value = value }
+    return { set = writes(key, value) }
 end
 
 return SettingsView

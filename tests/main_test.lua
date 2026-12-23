@@ -206,18 +206,18 @@ local function press(vk)
     frame()
 end
 
--- The settings window's choice on the row of `key` (a row of the model or a cell's switch), among its page's rows and
--- at its place; the window is opened with F8 first when it is closed.
+-- The settings window's choice on the row of `key` (a row of the model, a cell's switch or one of the settings that the
+-- row is of), among its page's rows and at its place; the window is opened with F8 first when it is closed. -> the row
 local function window_row(key)
     local SW = DD2DM.state.settings_window
     if not SW.open then press(F8) end
     for _, row in ipairs(mod("settings_view").ROWS) do
-        for col, cell in ipairs({ row.key, table.unpack(row.cells or {}) }) do
+        for col, cell in ipairs({ row.key, table.unpack(row.cells or row.sets) }) do
             if cell == key then
                 SW.page, SW.inside, SW.motion = mod("settings_view").GROUPS[row.group].id, true, {}
                 SW.rows[SW.page] = row.key
-                if col > 1 then SW.col = col - 1 end
-                return
+                if row.cells and col > 1 then SW.col = col - 1 end
+                return row
             end
         end
     end
@@ -234,14 +234,31 @@ local function window_click(id)
     frame()
 end
 
--- A switch set to `value` in the settings window (a click on its row when it differs).
+-- A setting made `value` in the settings window, when it differs: a click on its switch; where its row is of two
+-- settings, clicks on the arrows until this one is `value` and the other as it was.
 local function window_set(key, value)
-    if DD2DM.state.settings.values[key] ~= value then
-        window_click("dd2dm_srow:" .. key)
-    elseif not DD2DM.state.settings_window.open then
-        ui.drawing_ui = true
-        press(F8)
+    local v = DD2DM.state.settings.values
+    if v[key] == value then
+        if not DD2DM.state.settings_window.open then
+            ui.drawing_ui = true
+            press(F8)
+        end
+        return
     end
+    local row = window_row(key)
+    if #row.sets == 1 or row.cells then return window_click("dd2dm_srow:" .. key) end
+    local other = row.sets[1] == key and row.sets[2] or row.sets[1]
+    local as_it_was = v[other]
+    -- one step back where that does it, else on round
+    local at = { page = DD2DM.state.settings_window.page, inside = true, rows = DD2DM.state.settings_window.rows }
+    local back = {}
+    for _, x in ipairs(mod("settings_view").act(DD2DM.state.settings, at, { step = -1 }).set) do back[x[1]] = x[2] end
+    local way = back[key] == value and (back[other] == nil or back[other] == as_it_was) and "prev" or "next"
+    for _ = 1, 4 do
+        window_click("dd2dm_s" .. way .. ":" .. row.key)
+        if v[key] == value and v[other] == as_it_was then return end
+    end
+    error("no way to " .. key .. " " .. tostring(value) .. " beside " .. other .. " " .. tostring(as_it_was), 2)
 end
 
 local function contains(list, value)
@@ -5229,7 +5246,7 @@ test("damage numbers off, or the journal open: the hit point is not read and not
     eq(#R.calls_of("get_Transform"), 0, "nor the victim's position")
     eq(texts_in(first), "", "nothing drawn")
     -- on from the settings window: read and drawn
-    window_click("dd2dm_srow:damage_numbers")
+    window_set("damage_numbers", true)
     eq(M.state.settings.values.damage_numbers, true, "on")
     press(F8)
     ui.drawing_ui = false
@@ -5251,7 +5268,7 @@ test("damage numbers off, or the journal open: the hit point is not read and not
     frame()
     eq(texts_in(first), "10", "closed: a new hit is drawn")
     -- off again: forgotten, nothing read or drawn
-    window_click("dd2dm_srow:damage_numbers")
+    window_set("damage_numbers", false)
     eq(M.state.settings.values.damage_numbers, false, "off")
     eq(#M.state.numbers.items, 0, "forgotten")
     press(F8)
@@ -5280,7 +5297,7 @@ test("damage numbers: the style and the size from the settings window; a crit an
     eq(texts_in(mod("ui/kit").actor_color("player", 1, 1)), "220", "the incense: no «!»")
     eq(#ui.calls_of("add_quad_filled") >= 2, true, "a weak point: its diamond")
     -- plates
-    window_click("dd2dm_snext:damage_numbers_style")
+    window_click("dd2dm_snext:hit_numbers")
     eq(M.state.settings.values.damage_numbers_style, "plates", "rise -> plates")
     eq(#M.state.numbers.items, 0, "a new style starts afresh")
     press(F8)
@@ -5512,7 +5529,7 @@ test("a load builds the settings window's model anew: the older one may be of an
     local SW = M.state.settings_window
     eq(SW, old, "the same state"); eq(SW.model, nil, "without the older load's model")
     frame()
-    eq(SW.open and settings_shown(), true, "it is still open"); eq(#SW.model.pages, 8, "with its own model")
+    eq(SW.open and settings_shown(), true, "it is still open"); eq(#SW.model.pages, 7, "with its own model")
     eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
 end)
 
@@ -5688,7 +5705,7 @@ test("Meter opens in a fight off: the auto-hide, the × and a fight not kept nev
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("Meter opens in a fight: switched off it hides the meter at once; switched on, it waits for a fight or F6",
+test("the meter not in fights any more: hidden as the settings close; in them again, it waits for a fight or F6",
     function()
     world()
     local M = load()
@@ -5699,9 +5716,9 @@ test("Meter opens in a fight: switched off it hides the meter at once; switched 
     frame()
     eq(overlay_shown(), true, "on: a fight shows the live window")
     -- switched off in the settings window: shown while it is open, hidden once it closes
-    window_click("dd2dm_srow:meter_in_fight")
+    window_set("meter_in_fight", false)
     eq(M.state.settings.values.meter_in_fight, false, "switched off")
-    eq(M.state.hidden, true, "hidden at once")
+    eq(M.state.settings.values.summary_after_fight, true, "the summary stays")
     eq(overlay_shown(), true, "the settings window still shows it")
     ui.drawing_ui = false
     press(F8)
@@ -5712,7 +5729,7 @@ test("Meter opens in a fight: switched off it hides the meter at once; switched 
     eq(M.state.mode, "summary", "the summary's mode again")
     eq(overlay_shown(), false, "still hidden")
     -- switched on again: nothing changes until F6 or the next fight
-    window_click("dd2dm_srow:meter_in_fight")
+    window_set("meter_in_fight", true)
     eq(M.state.settings.values.meter_in_fight, true, "switched on")
     ui.drawing_ui = false
     press(F8)
@@ -5723,8 +5740,8 @@ test("Meter opens in a fight: switched off it hides the meter at once; switched 
     eq(overlay_shown(), true, "the next fight shows it")
     end_battle()
     eq(overlay_shown(), true, "on: its summary")
-    -- switched off with the summary shown: hidden at once too, F6 shows it
-    window_click("dd2dm_srow:meter_in_fight")
+    -- switched off with the summary shown: hidden too, F6 shows it
+    window_set("meter_in_fight", false)
     ui.drawing_ui = false
     press(F8)
     eq(overlay_shown(), false, "switched off: hidden")
@@ -5825,7 +5842,7 @@ test("Summary after a fight switched off with a meter that does not open in figh
     frame()
     fight(strike)
     eq(overlay_shown(), true, "its summary")
-    window_click("dd2dm_srow:summary_after_fight")
+    window_set("summary_after_fight", false)
     eq(M.state.settings.values.summary_after_fight, false, "switched off")
     ui.drawing_ui = false
     press(F8)
@@ -5834,7 +5851,7 @@ test("Summary after a fight switched off with a meter that does not open in figh
     M.state.settings:set("summary_after_fight", true)
     W.mode = 2
     frame()
-    window_click("dd2dm_srow:summary_after_fight")
+    window_set("summary_after_fight", false)
     ui.drawing_ui = false
     press(F8)
     end_battle()
@@ -5889,7 +5906,7 @@ test("Summary after a fight, the meter in fights: hidden by F6 it stays hidden; 
     -- the meter switched off during a fight, in the settings window: its summary comes all the same
     fight_open()
     eq(overlay_shown(), true, "the next fight shows it")
-    window_click("dd2dm_srow:meter_in_fight")
+    window_set("meter_in_fight", false)
     ui.drawing_ui = false
     press(F8)
     eq(overlay_shown(), false, "hidden by the setting")
@@ -5899,7 +5916,7 @@ test("Summary after a fight, the meter in fights: hidden by F6 it stays hidden; 
     M.state.settings:set("meter_in_fight", true)
     fight_open()
     press(F6)
-    window_click("dd2dm_srow:meter_in_fight")
+    window_set("meter_in_fight", false)
     ui.drawing_ui = false
     press(F8)
     end_battle()
@@ -5927,7 +5944,7 @@ test("Summary after a fight off: the meter goes with the fight; F6 shows the sum
     fight_open()
     eq(overlay_shown(), true, "a fight shows the live window")
     -- switched on during it: its end shows the summary, and the 5 s count again
-    window_click("dd2dm_srow:summary_after_fight")
+    window_set("summary_after_fight", true)
     eq(M.state.settings.values.summary_after_fight, true, "switched on")
     ui.drawing_ui = false
     press(F8)
@@ -5935,8 +5952,8 @@ test("Summary after a fight off: the meter goes with the fight; F6 shows the sum
     eq(overlay_shown(), true, "the summary"); frame(5.1)
     eq(overlay_shown(), false, "5 s later gone")
     press(F6)
-    -- switched off with the summary shown: hidden at once
-    window_click("dd2dm_srow:summary_after_fight")
+    -- switched off with the summary shown: hidden
+    window_set("summary_after_fight", false)
     ui.drawing_ui = false
     press(F8)
     eq(overlay_shown(), false, "switched off: hidden")
@@ -5951,7 +5968,7 @@ test("Summary after a fight switched off during battle music: the summary before
     eq(overlay_shown(), true, "a summary")
     W.mode = 2
     frame()
-    window_click("dd2dm_srow:summary_after_fight")
+    window_set("summary_after_fight", false)
     ui.drawing_ui = false
     press(F8)
     eq(overlay_shown(), true, "the live window stays: the fight goes on")
@@ -5960,6 +5977,54 @@ test("Summary after a fight switched off during battle music: the summary before
     eq(overlay_shown(), false, "no summary by itself")
     eq(M.info().errors, 0, "no error caught")
 end)
+
+-- "Show it", each choice by the two settings it is of.
+local SHOWN = { both = { true, true }, fight = { true, false }, after = { false, true }, key = { false, false } }
+
+test("when the meter shows itself, from every choice to every other: what is on the screen as the settings close",
+    function()
+        for from, was in pairs(SHOWN) do
+            for to, now in pairs(SHOWN) do
+                for _, during in ipairs({ "a fight", "its summary" }) do
+                    local what = from .. " to " .. to .. " in " .. during .. ": "
+                    world({ settings = { meter_in_fight = was[1], summary_after_fight = was[2] } })
+                    local M = load()
+                    frame()
+                    fight_open()
+                    eq(overlay_shown(), was[1], what .. "the fight")
+                    if during == "its summary" then
+                        end_battle()
+                        eq(overlay_shown(), was[2], what .. "after it")
+                    end
+                    window_row("when_shown")
+                    ui.drawing_ui = true
+                    local v = M.state.settings.values
+                    -- on to it, the long way round when it is the same
+                    for n = 1, 4 do
+                        window_click("dd2dm_snext:when_shown")
+                        eq(overlay_shown(), true, what .. "the meter is there while the settings are open")
+                        if v.meter_in_fight == now[1] and v.summary_after_fight == now[2] then break end
+                        eq(n < 4, true, what .. "a choice of the row")
+                    end
+                    ui.drawing_ui = false
+                    press(F8)
+                    if during == "a fight" then
+                        eq(overlay_shown(), was[1] and now[1], what .. "the live window")
+                        end_battle()
+                        eq(overlay_shown(), now[2], what .. "the end of the fight")
+                    else
+                        eq(overlay_shown(), was[2] and (now[1] or not was[1]) and (now[2] or not now[1]),
+                            what .. "the summary")
+                    end
+                    fight_open()
+                    eq(overlay_shown(), now[1], what .. "the next fight")
+                    end_battle()
+                    eq(overlay_shown(), now[2], what .. "and its end")
+                    eq(M.info().errors, 0, what .. "no error caught")
+                end
+            end
+        end
+    end)
 
 test("Summary after a fight: settings of an older version's load, without the key, take the meter's switch", function()
     for _, meter in ipairs({ true, false }) do
@@ -6064,22 +6129,27 @@ test("the settings window's keys: the pages, the rows of one, back; only while i
     eq(choice(), "pages: general", "back to the pages")
     press(DOWN)
     press(RIGHT)
-    eq(choice(), "rows: meter meter_in_fight", "Right goes in too"); eq(v.meter_in_fight, true, "and flips nothing")
-    for _ = 1, 5 do press(DOWN) end
-    eq(choice(), "rows: meter outline", "the outline switch")
+    eq(choice(), "rows: meter when_shown", "Right goes in too")
+    eq(v.meter_in_fight and v.summary_after_fight, true, "and changes nothing")
+    for _ = 1, 9 do press(DOWN) end
+    eq(choice(), "rows: meter outline", "the outline switch, the last one")
     press(ENTER)
     eq(v.outline, false, "Enter: off")
     press(RIGHT)
     eq(v.outline, true, "Right flips it too")
-    -- the backdrop is off: its opacity stays where it is and does not change
-    for _ = 1, 2 do press(DOWN) end
-    eq(choice(), "rows: meter opacity", "the opacity is there")
-    press(ENTER)
+    for _ = 1, 9 do press(UP) end
+    -- one row for two settings: both at once
+    press(LEFT)
+    eq(tostring(v.meter_in_fight) .. " " .. tostring(v.summary_after_fight), "false false", "by the key only")
     press(RIGHT)
-    eq(v.opacity, 0.78, "but has no effect and does not change")
-    press(UP)
+    eq(v.meter_in_fight and v.summary_after_fight, true, "and back")
+    press(DOWN)
+    press(DOWN)
+    eq(choice(), "rows: meter backdrop", "the backdrop")
     press(ENTER)
-    eq(v.halo, true, "the backdrop")
+    eq(v.halo, true, "Enter: there"); eq(v.opacity, 0.78, "as dark as it was")
+    press(RIGHT)
+    eq(v.opacity, 0.83, "Right: darker")
     -- closed: the keys are the game's again; opened again, on the page and the row it had
     press(F8)
     press(DOWN)
@@ -6087,7 +6157,7 @@ test("the settings window's keys: the pages, the rows of one, back; only while i
     press(F8)
     eq(choice(), "pages: meter", "opened again among the pages")
     press(ENTER)
-    eq(choice(), "rows: meter halo", "and in the page on its row")
+    eq(choice(), "rows: meter backdrop", "and in the page on its row")
     press(BACK)
     press(BACK)
     eq(settings_shown(), false, "back from the pages closes it"); eq(M.info().journal, false, "and opens nothing")
@@ -6148,8 +6218,8 @@ test("the settings window by the mouse: a page, a row, an arrow, a cell, back, c
     eq(choice(), "rows: numbers enemy_hp_size", "a row beside the pages: into them, on it")
     click("next:enemy_hp_size")
     eq(v.enemy_hp_size, 1.1, "an arrow")
-    click("row:damage_numbers")
-    eq(v.damage_numbers, false, "a switch flips where it is clicked")
+    click("row:player_numbers")
+    eq(v.player_numbers, false, "a switch flips where it is clicked")
     click("back")
     eq(choice(), "pages: numbers", "the hint")
     click("page:sections")
@@ -6249,7 +6319,7 @@ test("the settings window's key wait: the next new key; Esc gives up; another ke
     local v = M.state.settings.values
     frame()
     press(F8)
-    for _ = 1, 7 do press(DOWN) end -- the keys' page, the toggle key first
+    for _ = 1, 6 do press(DOWN) end -- the keys' page, the toggle key first
     press(ENTER)
     -- Enter waits; the Enter still held is not taken
     ui.keys_down[ENTER] = true
@@ -6289,7 +6359,6 @@ test("the settings window's key wait: the next new key; Esc gives up; another ke
     press(DOWN)
     eq(choice(), "rows: keys journal_key", "the keys move the choice again")
     -- the settings key itself, from its row
-    press(DOWN)
     press(DOWN)
     press(ENTER)
     press(F10)
@@ -6370,7 +6439,6 @@ test("window closed: one more key read a frame; open: its model only when someth
     for vk in pairs(mod("ui/settings_window").KEYS) do eq(asked[vk] ~= nil, true, "its key " .. vk .. " is read") end
     press(DOWN)
     press(ENTER)
-    press(DOWN)
     press(DOWN)
     eq(built, 1, "a move of the choice, into a page or in it, builds nothing")
     press(RIGHT) -- summary_autohide 0 -> 1
@@ -7481,7 +7549,7 @@ test("the journal's boss bar and the meal's HUD: each read once a frame, neither
     local function click(what, key, value)       -- in the settings window, which stays closed before and after
         ui.drawing_ui = true
         press(F8)
-        window_click(what .. key)
+        if what then window_click(what .. key) else window_set(key, value) end
         eq(M.state.settings.values[key], value, key)
         press(F8)
         ui.drawing_ui = false
@@ -7501,9 +7569,9 @@ test("the journal's boss bar and the meal's HUD: each read once a frame, neither
     bar.drawn = true
     frame(0.5)
     eq(M.state.fight:enemy(mod("game/actors").of(ogre).key).boss, true, "the boss is noted all the same")
-    click("dd2dm_snext:", "meal_time", "picture"); click("dd2dm_srow:", "journal", false)
+    click("dd2dm_snext:", "meal_time", "picture"); click(nil, "journal", false)
     costs("the journal off", 0, 1, "12 min")
-    click("dd2dm_srow:", "journal", true)
+    click(nil, "journal", true)
     costs("both on again", 1, 1, "12 min")
     eq(M.info().errors, 0, "no error caught")
 end)

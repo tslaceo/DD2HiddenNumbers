@@ -48,7 +48,7 @@ local X, Y, SIZE = { "x", "x0", "x1" }, { "y", "y0", "y1" }, { "w", "h", "size",
 -- open), sign, still (nothing moves: each frame is at its end). show.frame(more) draws one with the fields of `more`
 -- changed for good; seconds pass with show.wait(s).
 -- -> shot = { actions, err, window = { x, y, w, h } and u in pixels, calls, texts, buttons (all in units, a text with
---    x1 and its middle), raw = the native calls }
+--    x1 and its middle), raw = the native calls, model = the chosen row's }
 local function open(o)
     local show = { now = 100, motion = {} }
     local function pass_on(more)
@@ -85,6 +85,9 @@ local function open(o)
         local pos, size = ui.calls_of("set_next_window_pos")[1], ui.calls_of("set_next_window_size")[1]
         local win = pos and size and { x = pos.x, y = pos.y, w = size.w, h = size.h } or nil
         local shot = { actions = actions, err = err, window = win, calls = {}, texts = {}, buttons = {}, raw = rec }
+        for _, x in ipairs(state.model.pages[page].rows) do
+            if x.key == row then shot.model = x end -- the chosen row's
+        end
         if not win then return shot end
         local f = Gfx.factor()
         local u = math.min(Gfx.scale(s.values) * 1120 / 1568, f * 1280 / W)
@@ -267,9 +270,11 @@ test("the help of every row is whole, over the hints; the longest value and prom
     for _, look in ipairs(LOOKS) do
         for _, lang in ipairs(LANGS) do
             for _, row in ipairs(SettingsView.ROWS) do
-                local there = SettingsView.shown(settings({ look = look }), row.key)
-                for _, info in ipairs(there and { "signs", "full" } or {}) do
+                for _, info in ipairs({ "signs", "full" }) do
                     local id = SettingsView.GROUPS[row.group].id
+                    if not SettingsView.shown(settings({ look = look, set = { enemy_info = info } }), row.key) then
+                        goto next
+                    end
                     local cuts, stop = Bounds.cuts(Kit)
                     local shot = draw({ look = look, lang = lang, page = id, row = row.key, inside = true,
                         set = { enemy_info = info }, waiting = row.kind == "key" and row.key or nil })
@@ -285,9 +290,8 @@ test("the help of every row is whole, over the hints; the longest value and prom
                     eq(bottom > 100 and bottom < 600, true, row.key .. ": its help")
                     i18n.set(lang)
                     eq(table.concat(words):find("\u{A0}", 1, true), nil, "no such space reaches the font")
-                    if row.kind ~= "pair" and not row.key:find("_hp_numbers$") then
-                        eq(table.concat(words, " "):find(i18n.t("setting_help_" .. row.key), 1, true), 1, row.key)
-                    end
+                    eq(table.concat(words, " "), (shot.model.help:gsub("\u{A0}", " ")), row.key .. ": all of it")
+                    ::next::
                 end
             end
         end
@@ -295,31 +299,58 @@ test("the help of every row is whole, over the hints; the longest value and prom
     i18n.set("en")
 end)
 
-test("the help of the health numbers: the example is whole on a line, in every format, at every scale", function()
+-- The settings that make a row show each value it can have: the row's own steps from its first one round to it again.
+local function all_values(look, row)
+    local s, list = settings({ look = look, set = { enemy_info = "full" } }), {}
+    if not SettingsView.shown(s, row.key) then s:set("enemy_info", "signs") end
+    local at = { page = SettingsView.GROUPS[row.group].id, inside = true, rows = {} }
+    at.rows[at.page] = row.key
+    for _ = 1, 12 do
+        local copy = {}
+        for k, v in pairs(s.values) do copy[k] = v end
+        list[#list + 1] = copy
+        local what = SettingsView.shown(s, row.key) and SettingsView.act(s, at, { step = 1 })
+        for _, x in ipairs(what and what.set or {}) do s:set(x[1], x[2]) end
+    end
+    return list
+end
+
+test("every value of every row and its name are whole and clear of the arrows, at every size", function()
+    local seen = {}
     for _, look in ipairs(LOOKS) do
         for _, lang in ipairs(LANGS) do
-            i18n.set(lang)
-            for _, format in ipairs({ "off", "current", "current_max", "percent", "current_percent", "all" }) do
-                local example = i18n.t("hpnum_" .. format) .. "."
-                for _, key in ipairs({ "boss_hp_numbers", "enemy_hp_numbers" }) do
-                    for _, scale in ipairs({ 0.5, 0.85, 1.05, 1.45 }) do
-                        local shot = draw({ look = look, lang = lang, page = "numbers", row = key, inside = true,
-                            scale = scale, set = { [key] = format } })
-                        local found, lines = false, {}
-                        for _, c in ipairs(shot.texts) do
-                            if c.x > 880 and c.middle < 700 then
-                                lines[#lines + 1] = c.text
-                                found = found or c.text:sub(-#example) == example
-                                eq(c.x1 <= R + 0.01, true, c.text .. ": in its place")
-                            end
+            for _, row in ipairs(SettingsView.ROWS) do
+                for _, set in ipairs(row.kind == "pair" and {} or all_values(look, row)) do
+                    for _, scale in ipairs({ 0.5, 1.05 }) do
+                        set.scale = row.key == "scale" and set.scale or scale
+                        local o = { look = look, lang = lang, page = SettingsView.GROUPS[row.group].id, row = row.key,
+                            inside = true, set = set }
+                        local cuts, stop = Bounds.cuts(Kit)
+                        local shot = draw(o)
+                        stop()
+                        if shot.model == nil or shot.model.key ~= row.key then goto next end -- not in this look
+                        local what = table.concat({ look, lang, row.key, shot.model.value }, " ")
+                        eq(cuts[1] and cuts[1].text, nil, what .. ": whole")
+                        eq(has(shot, shot.model.label), true, what)
+                        seen[lang .. " " .. row.key .. " " .. shot.model.value] = true
+                        if row.kind ~= "key" then
+                            local value, name = text(shot, shot.model.value), text(shot, shot.model.label)
+                            local left, right = text(shot, look == "native" and "◀" or "‹"),
+                                text(shot, look == "native" and "▶" or "›")
+                            eq(left.x1 <= value.x and value.x1 <= right.x, true, what .. ": between its arrows")
+                            eq(name.x1 < left.x, true, what .. ": its name before them")
                         end
-                        eq(found, true, table.concat({ look, lang, key, scale, "" }, " ") .. table.concat(lines, " | "))
+                        ::next::
                     end
                 end
             end
         end
     end
-    i18n.set("en")
+    for _, x in ipairs({ "ru when_shown Только по клавише", "en when_shown In a fight and after",
+                         "ru fight_journal Сохранять на диск", "en boss_hp_numbers 12 340 / 18 000 · 69%",
+                         "ru backdrop Выключено", "ru meal_time Значок и число", "en hit_numbers Plates" }) do
+        eq(seen[x], true, x .. " was among them")
+    end
 end)
 
 -- What it shows ----------------------------------------------------------------------------------------
@@ -328,27 +359,26 @@ test("among the pages: the chosen one on its strip, its rows beside them, the ro
     for _, look in ipairs(LOOKS) do
         local shot = draw({ look = look, page = "enemy", row = "signs_resist" })
         eq(text(shot, "Настройки").x, L, "the title"); eq(text(shot, "Настройки").px, 30, "its size")
-        local names = { "Общее", "Метр", "Разделы метра", "Цифры", "Враг в бою", "Скрытые числа", "Журнал", "Клавиши" }
+        local names = { "Общее", "Метр", "Что в метре", "Цифры на экране", "Слабости врагов", "Скрытые числа",
+            "Клавиши" }
         for i, name in ipairs(names) do
             local said, list = line(shot, i, 0, 360)
             eq(said, name, "page " .. i); near(list[1].x, L + 8, 0.01, "its place"); eq(list[1].px, 22, "its size")
             eq(list[1].color, i == 5 and WHITE or GREY, name .. ": the chosen one white")
         end
+        eq(line(shot, 8, 0, 360), "", "seven pages")
         local said, list = line(shot, 1, 390)
-        eq(said, "Показывать | Знаки", "its rows"); near(list[1].x, 394 + 8, 0.01, "320 right of the pages")
-        near((list[2].x + list[2].x1) / 2, R - 130, 0.01, "the value in its column")
+        eq(said, "Подсказки | Кратко", "its rows"); near(list[1].x, 394 + 8, 0.01, "320 right of the pages")
+        near((list[2].x + list[2].x1) / 2, R - 178, 0.01, "the value in its column")
         said, list = line(shot, 3, 390)
-        eq(said, look == "native" and "Стойкость | ◀ | Включено | ▶" or "Стойкость | ‹ | Включено | ›",
+        eq(said, look == "native" and "Что не берёт | ◀ | Включено | ▶" or "Что не берёт | ‹ | Включено | ›",
             "the arrows at the row it was left on")
         eq(list[1].color, WHITE, "it is white"); eq(list[2].color, HINT, "its arrows quieter")
-        near(list[1].x, 394 + 34, 0.01, "a row under another is indented")
-        near((list[2].x + list[2].x1) / 2, R - 130 - 112, 0.01, "left"); near((list[4].x + list[4].x1) / 2, R - 18,
+        near(list[1].x, 394 + 8, 0.01, "all rows begin at one line")
+        near((list[2].x + list[2].x1) / 2, R - 178 - 162, 0.01, "left"); near((list[4].x + list[4].x1) / 2, R - 16,
             0.01, "right")
-        said, list = line(shot, 5, 390)
-        eq(said, "Плашка врагов | Включено", "a row of the other view")
-        eq(list[1].color .. " " .. list[2].color, DIM .. " " .. DIM, "is dim")
-        eq(select(2, line(shot, 7, 390))[1].color, GREY, "and the others grey")
-        eq(line(shot, 8, 390), "", "seven rows")
+        eq(select(2, line(shot, 5, 390))[1].color, GREY, "and the others grey")
+        eq(line(shot, 5, 390) .. line(shot, 6, 390), "Размер подсказок | 100 %", "none of the other view's")
         eq(has(shot, "Красные:"), false, "no help there")
         if look == "native" then
             local strip = of(shot, "strip")
@@ -361,12 +391,13 @@ end)
 test("in the rows: they are at the left with the page's name over them, the strip, the help at the right", function()
     for _, look in ipairs(LOOKS) do
         local shot = draw({ look = look, page = "enemy", row = "signs_resist", inside = true })
-        local title, name = text(shot, "Настройки"), text(shot, "Враг в бою")
+        local title, name = text(shot, "Настройки"), text(shot, "Слабости врагов")
         near(name.x, title.x1 + 22, 0.01, "the page's name after the title"); eq(name.color, SAND, "in sand")
         eq(has(shot, "Общее"), false, "no pages")
         local said, list = line(shot, 3, 0, 860)
-        eq(said:find("Стойкость | . *| Включено", 1) ~= nil or said:find("Стойкость") == 1, true, said)
-        near(list[1].x, L + 34, 0.01, "at the left side"); near((list[3].x + list[3].x1) / 2, 846 - 130, 0.01, "its value")
+        eq(said:find("Что не берёт", 1, true), 1, said)
+        near(list[1].x, L + 8, 0.01, "at the left side")
+        near((list[3].x + list[3].x1) / 2, 846 - 178, 0.01, "its value")
         local help = {}
         for _, c in ipairs(shot.texts) do
             if c.x >= 880 and c.middle < 700 then
@@ -375,7 +406,7 @@ test("in the rows: they are at the left with the page's name over them, the stri
                 near(c.y, TOP + 11 + 28 * (#help - 1), 0.01, "each under the one before")
             end
         end
-        eq(table.concat(help, " "), "Красные: стихии и оружие, которые бьют по боссу заметно хуже прочих.", "the help")
+        eq(table.concat(help, " "), "Красные: стихии и оружие, которые бьют босса хуже прочих.", "the help")
         local lines = 0
         for _, c in ipairs(of(shot, "add_rect_filled")) do
             if c.color == LINE then
@@ -383,7 +414,7 @@ test("in the rows: they are at the left with the page's name over them, the stri
                 near(c.x0, L, 0.6, "from side"); near(c.x1, 846, 0.6, "to side"); near(c.y1 - c.y0, 2, 0.01, "thin")
             end
         end
-        eq(lines, 8, "a line over the rows and one under each")
+        eq(lines, 6, "a line over the rows and one under each")
         if look == "native" then
             local strip = of(shot, "strip")[1]
             near(strip.x0, L - 10, 0.01, "under the row"); near(strip.x1, 856, 0.01, ""); eq(strip.alpha, 1, "in full")
@@ -392,23 +423,21 @@ test("in the rows: they are at the left with the page's name over them, the stri
     end
 end)
 
-test("a chosen row without an effect: on its strip, no arrows, no hint of a change, its help says why", function()
-    local shot = draw({ page = "meter", row = "opacity", inside = true })
-    local said, list = line(shot, 6, 0, 860)
-    eq(said, "Плотность | 78 %", "no arrows"); eq(list[1].color, GREY, "readable on the strip, not white")
-    eq(hints(shot), "ARROW_U ARROW_D Выбрать BACK Назад", "nothing to change")
-    local help = {}
-    for _, c in ipairs(shot.texts) do
-        if c.x > 880 and c.middle < 700 then help[#help + 1] = c.text end
-    end
-    eq(table.concat(help, " "):find(" Сейчас не действует.", 1, true) ~= nil, true, table.concat(help, " "))
+test("the backdrop's row: its arrows go from off to 100 %, a confirm switches it and is told so", function()
+    local select, change = "ARROW_U ARROW_D Выбрать ", "ARROW_L ARROW_R Изменить BACK Назад"
+    local shot = draw({ page = "meter", row = "backdrop", inside = true })
+    eq(line(shot, 3, 0, 860), "Тёмный фон | ◀ | Выключено | ▶", "off")
+    eq(hints(shot), select .. "ENTER_L Включить " .. change, "a confirm brings it")
+    shot = draw({ page = "meter", row = "backdrop", inside = true, set = { halo = true } })
+    eq(line(shot, 3, 0, 860), "Тёмный фон | ◀ | 78 % | ▶", "on")
+    eq(hints(shot), select .. "ENTER_L Выключить " .. change, "a confirm takes it away")
 end)
 
 test("the table: two columns with names, the strip on the chosen cell alone, a dash where there is no section", function()
     for _, look in ipairs(LOOKS) do
         local shot = draw({ look = look, page = "sections", row = "section_heal", col = 2, inside = true,
             set = { live_heal = false } })
-        local c1, c2 = 846 - 310, 846 - 130
+        local c1, c2 = 846 - 298, 846 - 108
         for x, name in pairs({ [c1] = "В бою", [c2] = "После боя" }) do
             local head = text(shot, name)
             near((head.x + head.x1) / 2, x, 0.01, name); eq(head.color, SAND, "in sand"); eq(head.y, TOP - 26, "over them")
@@ -419,10 +448,10 @@ test("the table: two columns with names, the strip on the chosen cell alone, a d
             "the row's name and the chosen cell white")
         near((list[2].x + list[2].x1) / 2, c1, 0.01, "in its column")
         said, list = line(shot, 1, 0, 860)
-        eq(said, "Враги | — | Включено", "no such section in a fight"); eq(list[2].color, DIM, "a dim dash")
+        eq(said, "Список врагов | — | Включено", "no such section in a fight"); eq(list[2].color, DIM, "a dim dash")
         if look == "native" then
             local strip = of(shot, "strip")[1]
-            near(strip.x0, c2 - 90, 0.01, "the strip"); near(strip.x1, c2 + 90, 0.01, "on the cell")
+            near(strip.x0, c2 - 95, 0.01, "the strip"); near(strip.x1, c2 + 95, 0.01, "on the cell")
         end
         eq(has(shot, "Кто сколько вылечил."), true, "the section's help")
     end
@@ -457,27 +486,28 @@ test("the keys: the game's signs of the keyboard as values; the row that waits s
     for _, c in ipairs(of(shot, "key")) do
         if c.y < 700 then
             signs[#signs + 1] = c.tag
-            near(c.x, 716, 0.01, "in the values' column")
-            near(c.y, TOP + (({ 1, 2, 4 })[#signs] - 0.5) * ROW, 0.01, "in its row")
+            near(c.x, 846 - 178, 0.01, "in the values' column")
+            near(c.y, TOP + (#signs - 0.5) * ROW, 0.01, "in its row")
         else eq(c.tag, "R_D", "a hint's") end
     end
     eq(table.concat(signs, " "), "F6 F7 F8", "the keyboard's")
-    eq(line(shot, 2, 0, 860), "Журнал", "no arrows")
+    eq(line(shot, 2, 0, 860), "Открыть журнал", "no arrows")
     shot = draw({ look = "imgui", page = "keys", inside = true })
-    eq(line(shot, 1, 0, 860), "Метр | F6", "the old look writes them")
+    eq(line(shot, 1, 0, 860), "Показать или скрыть метр | F6", "the old look writes them")
     shot = draw({ page = "keys", inside = true, set = { toggle_key = 0xC0 } })
-    eq(line(shot, 1, 0, 860), "Метр | 0xC0", "and so does the game's for a key without a sign")
+    eq(line(shot, 1, 0, 860), "Показать или скрыть метр | 0xC0", "and so does the game's for a key without a sign")
     for _, look in ipairs(LOOKS) do
         shot = draw({ look = look, page = "keys", row = "settings_key", inside = true, waiting = "settings_key" })
-        local said, list = line(shot, 4, 0, 860)
-        eq(said, "Настройки | Нажми клавишу (Esc: отмена)", "it waits"); eq(list[2].color, GOLD, "it stands out")
+        local said, list = line(shot, 3, 0, 860)
+        eq(said, "Открыть настройки | Нажми клавишу (Esc: отмена)", "it waits")
+        eq(list[2].color, GOLD, "it stands out")
         eq(list[2].x1 <= 846, true, "in the row")
     end
 end)
 
 test("what opens the journal on a gamepad is a choice among the keys", function()
     local shot = draw({ page = "keys", row = "pad_open", inside = true, menu = true })
-    eq(line(shot, 3, 0, 860), "Журнал, геймпад | ◀ | L1 + R3 | ▶", "with its arrows")
+    eq(line(shot, 4, 0, 860), "Журнал с геймпада | ◀ | L1 + R3 | ▶", "with its arrows")
     eq(hints(shot), "ARROW_U ARROW_D Выбрать ARROW_L ARROW_R Изменить BACK Назад", "and its own hint")
     eq(button(shot, "next:pad_open") ~= nil, true, "for the mouse too")
 end)
@@ -510,7 +540,8 @@ test("with a gamepad: its signs, two ways of its cross as one, and a wait for a 
     for _, look in ipairs(LOOKS) do
         local shot = with({ look = look, page = "keys", row = "toggle_key", inside = true, waiting = "toggle_key" })
         local said, list = line(shot, 1, 0, 860)
-        eq(said, "Метр | Нажми клавишу на клавиатуре", "the row"); eq(list[2].x1 <= 846, true, "in the row")
+        eq(said, "Показать или скрыть метр | Нажми клавишу на клавиатуре", "the row")
+        eq(list[2].x1 <= 846, true, "in the row")
         eq(hints(shot), (look == "native" and "R_R" or "Circle") .. " Отмена", "what gives the wait up")
         -- each half of the cross is the button of its key
         for id, want in pairs({ up = { "select_step", -1 }, down = { "select_step", 1 }, left = { "step", -1 },
@@ -541,15 +572,15 @@ end)
 
 -- Movement ----------------------------------------------------------------------------------------------
 
-local function rows_x(shot) return text(shot, "Открывать в бою").x - 8 end
+local function rows_x(shot) return text(shot, "Размер урона").x - 8 end
 
 test("a confirm: all columns slide left in 11/60 s, evenly; back is the same the other way", function()
     for _, look in ipairs(LOOKS) do
-        local show = open({ look = look, page = "meter", row = "halo" })
+        local show = open({ look = look, page = "numbers", row = "boss_hp_numbers" })
         eq(rows_x(show.frame()), 394, "as it opens it stands")
         show.wait(3)
         near(rows_x(show.frame({ inside = true })), 394 - 320, 0.01, "after a long gap it is there")
-        show = open({ look = look, page = "meter", row = "halo" })
+        show = open({ look = look, page = "numbers", row = "boss_hp_numbers" })
         show.frame()
         local last = 394
         show.frame({ inside = true })
@@ -580,7 +611,7 @@ end)
 test("the movement goes by time: the same at 30, 60 and 240 frames a second, and through a pause", function()
     local places = {}
     for _, fps in ipairs({ 30, 60, 240 }) do
-        local show = open({ page = "meter", row = "window_y" })
+        local show = open({ page = "numbers", row = "enemy_hp_size" })
         show.frame()
         show.frame({ inside = true })
         for _ = 1, fps / 30 * 2 do
@@ -595,10 +626,10 @@ end)
 
 test("the strip flies in 6/60 s from where it is: to another row, column or layer", function()
     local function strip(shot) return of(shot, "strip")[1] end
-    local show = open({ page = "meter", row = "meter_in_fight", inside = true })
+    local show = open({ page = "numbers", row = "hit_numbers", inside = true })
     show.frame()
     show.wait(1)
-    local first = strip(show.frame({ row = "summary_autohide" }))
+    local first = strip(show.frame({ row = "boss_hp_numbers" }))
     near(first.y0 - 2, TOP + 2 * ROW / 6, 0.01, "the first frame has its first step")
     for n = 2, 6 do
         show.wait(1 / 60)
@@ -607,19 +638,19 @@ test("the strip flies in 6/60 s from where it is: to another row, column or laye
     show.wait(1 / 60)
     near(strip(show.frame()).y0 - 2, TOP + 2 * ROW, 0.01, "there")
     -- another choice on the way: from where it is
-    show.frame({ row = "meter_in_fight" })
+    show.frame({ row = "hit_numbers" })
     show.wait(2 / 60)
     near(strip(show.frame()).y0 - 2, TOP + ROW, 0.01, "half way up")
-    near(strip(show.frame({ row = "summary_autohide" })).y0 - 2, TOP + ROW + ROW / 6, 0.01, "and down from there")
+    near(strip(show.frame({ row = "boss_hp_numbers" })).y0 - 2, TOP + ROW + ROW / 6, 0.01, "and down from there")
     -- a column of the table
     show = open({ page = "sections", row = "section_damage", col = 1, inside = true })
-    near(strip(show.frame()).x0, 846 - 310 - 90, 0.01, "the first column")
+    near(strip(show.frame()).x0, 846 - 298 - 95, 0.01, "the first column")
     show.wait(1)
     show.frame({ col = 2 })
     show.wait(2 / 60)
-    near(strip(show.frame()).x0, 846 - 310 - 90 + 90, 0.01, "half way to the second")
+    near(strip(show.frame()).x0, 846 - 298 - 95 + 95, 0.01, "half way to the second")
     -- from the pages to the row: along with the rows, which are on their way too
-    show = open({ page = "meter", row = "window_x" })
+    show = open({ page = "numbers", row = "player_numbers" })
     local from = strip(show.frame())
     near(from.x0, 64, 0.01, "under the page")
     show.frame({ inside = true })
@@ -627,7 +658,7 @@ test("the strip flies in 6/60 s from where it is: to another row, column or laye
     local there, shot = nil, show.frame()
     there = strip(shot)
     near(there.x0, rows_x(shot) - 10, 0.01, "at the row while that still moves")
-    near(there.y0 - 2, TOP + 6 * ROW, 0.01, "at its height")
+    near(there.y0 - 2, TOP + 4 * ROW, 0.01, "at its height")
     -- another page, and back out of the rows: under the page again, seen only when the pages are
     show.wait(1)
     show.frame({ inside = false })
@@ -645,20 +676,20 @@ end)
 
 test("a clock that goes back: the strip stays in its column and sets off anew from where it is", function()
     local function strip(shot) return of(shot, "strip")[1] end
-    local show = open({ page = "meter", row = "meter_in_fight", inside = true })
+    local show = open({ page = "numbers", row = "hit_numbers", inside = true })
     show.frame()
     show.wait(1)
-    show.frame({ row = "window_y" })
+    show.frame({ row = "enemy_hp_size" })
     show.wait(2 / 60)
     local before = strip(show.frame()).y0
-    near(before - 2, TOP + 3.5 * ROW, 0.01, "half way down seven rows")
+    near(before - 2, TOP + 2.5 * ROW, 0.01, "half way down five rows")
     show.wait(-50)
     local first = strip(show.frame()).y0
-    near(first, before + 3.5 * ROW / 6, 0.01, "its first step from there")
+    near(first, before + 2.5 * ROW / 6, 0.01, "its first step from there")
     show.wait(5 / 60)
-    near(strip(show.frame()).y0 - 2, TOP + 7 * ROW, 0.01, "and there in time")
+    near(strip(show.frame()).y0 - 2, TOP + 5 * ROW, 0.01, "and there in time")
     show.wait(-50)
-    near(strip(show.frame()).y0 - 2, TOP + 7 * ROW, 0.01, "one that stands stays where it is")
+    near(strip(show.frame()).y0 - 2, TOP + 5 * ROW, 0.01, "one that stands stays where it is")
     show.wait(-50)
     show.frame({ inside = false })
     show.wait(-50)
@@ -693,19 +724,19 @@ test("on the way: the page's name and the help come in, nothing ever leaves the 
     local function alpha_of(s)
         local shot = show.frame()
         for _, c in ipairs(shot.texts) do
-            if c.text:sub(1, #s) == s and (s ~= "Враг в бою" or c.x > 200) then return c.color >> 24 end
+            if c.text:sub(1, #s) == s and (s ~= "Слабости врагов" or c.x > 200) then return c.color >> 24 end
         end
         return 0
     end
     show.wait(5 / 60)
-    eq(alpha_of("Враг в бою") .. " " .. alpha_of("Знаки: "), "0 0", "neither before the half of the way")
+    eq(alpha_of("Слабости врагов") .. " " .. alpha_of("Кратко: "), "0 0", "neither before the half of the way")
     show.wait(3.5 / 60)
-    local name = alpha_of("Враг в бою")
-    eq(name > 60 and name < 200, true, "the page's name comes in"); eq(alpha_of("Знаки: "), 0, "the help not yet")
+    local name = alpha_of("Слабости врагов")
+    eq(name > 60 and name < 200, true, "the page's name comes in"); eq(alpha_of("Кратко: "), 0, "the help not yet")
     show.wait(1.5 / 60)
-    local help = alpha_of("Знаки: ")
+    local help = alpha_of("Кратко: ")
     eq(help > 60 and help < 200, true, "then the help"); show.wait(1)
-    eq(alpha_of("Враг в бою") .. " " .. alpha_of("Знаки: "), "255 255", "in full at the end")
+    eq(alpha_of("Слабости врагов") .. " " .. alpha_of("Кратко: "), "255 255", "in full at the end")
 end)
 
 -- Keys and the mouse ------------------------------------------------------------------------------------
@@ -736,7 +767,7 @@ test("the mouse: a page, a row, a cell, an arrow and every hint, while REFramewo
         return told(shot.actions)
     end
     local numbers = { page = "numbers", row = "damage_numbers_size" }
-    eq(click(numbers, "page:journal"), "page 7", "a page")
+    eq(click(numbers, "page:keys"), "page 7", "a page")
     eq(click(numbers, "page:numbers"), "page 4", "the chosen one")
     eq(click(numbers, "row:player_numbers"), "row player_numbers, activate true", "a switch beside the pages")
     eq(click(numbers, "next:damage_numbers_size"), "row damage_numbers_size, step 1", "an arrow there")
@@ -744,7 +775,7 @@ test("the mouse: a page, a row, a cell, an arrow and every hint, while REFramewo
     eq(click(numbers, "enter"), "activate true", ""); eq(click(numbers, "close"), "back true", "")
     numbers.inside = true
     eq(click(numbers, "row:boss_hp_numbers"), "row boss_hp_numbers", "a choice is only chosen")
-    eq(click(numbers, "row:damage_numbers"), "row damage_numbers, activate true", "a switch")
+    eq(click(numbers, "row:player_numbers"), "row player_numbers, activate true", "a switch")
     eq(click(numbers, "prev:damage_numbers_size"), "row damage_numbers_size, step -1", "an arrow")
     eq(click(numbers, "left"), "step -1", "hints"); eq(click(numbers, "right"), "step 1", "")
     eq(click(numbers, "back"), "back true", "")
@@ -809,7 +840,7 @@ end)
 
 test("the help is wrapped once for a text and a size", function()
     local s = settings({})
-    local state = { model = SettingsView.build(s, i18n), page = 2, row = "halo", inside = true, sign = sign_of }
+    local state = { model = SettingsView.build(s, i18n), page = 2, row = "backdrop", inside = true, sign = sign_of }
     local rec = Native.install()
     local measured = 0
     rec.width = function(t, px)
@@ -834,10 +865,10 @@ test("the help is wrapped once for a text and a size", function()
     i18n.set("en")
     state.model = SettingsView.build(s, i18n)
     local help = lines()
-    eq(table.concat(help, " "):find(i18n.t("setting_help_halo"), 1, true), 1, "the backdrop's help")
+    eq(table.concat(help, " "):find(i18n.t("setting_help_backdrop"), 1, true), 1, "the backdrop's help")
     state.row = "summary_autohide"
     eq(table.concat(lines(), " "), i18n.t("setting_help_summary_autohide"), "another row's")
-    state.row = "halo"
+    state.row = "backdrop"
     eq(#lines(), #help, "the backdrop's again")
     rec.width = function(t, px) return Bounds.width(t, px) * (px > 25 and 1.5 or 1) end
     s:set("scale", 1.4)

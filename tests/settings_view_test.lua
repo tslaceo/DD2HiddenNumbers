@@ -13,20 +13,20 @@ local function make_settings(saved)
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
 
--- The pages and their rows, an indented one with a "+".
+-- The pages and their rows; in brackets the settings of the file a row is of, where its key is not that of one.
 local WANT = {
-    { "general", "scale language renderer debug" },
-    { "meter", "meter_in_fight summary_after_fight summary_autohide bar_px bar_size shadow outline halo +opacity "
-        .. "window_x window_y" },
-    { "sections", "section_enemies section_damage section_taken section_heal section_armor section_allies "
-        .. "section_other" },
-    { "numbers", "damage_numbers +damage_numbers_style +damage_numbers_size boss_hp_numbers enemy_hp_numbers "
-        .. "+enemy_hp_size player_numbers" },
-    { "enemy", "enemy_info +signs_weak +signs_resist +signs_status +enemy_plate +buildup_bars enemy_plate_size" },
+    { "general", "scale language renderer fight_journal(journal history_file) debug" },
+    { "meter", "when_shown(meter_in_fight summary_after_fight) summary_autohide backdrop(halo opacity) bar_size "
+        .. "bar_px window_x window_y shadow outline" },
+    { "sections", "section_enemies(summary_enemies) section_damage(live_damage summary_damage) "
+        .. "section_taken(live_taken) section_heal(live_heal summary_heal) section_armor(summary_armor) "
+        .. "section_allies(show_allies summary_allies) section_other(live_other summary_other)" },
+    { "numbers", "hit_numbers(damage_numbers damage_numbers_style) damage_numbers_size boss_hp_numbers "
+        .. "enemy_hp_numbers player_numbers enemy_hp_size" },
+    { "enemy", "enemy_info signs_weak signs_resist signs_status enemy_plate buildup_bars enemy_plate_size" },
     { "hidden_stats", "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp meal_time "
         .. "hidden_stats_size" },
-    { "journal", "journal +history_file" },
-    { "keys", "toggle_key journal_key pad_open settings_key" },
+    { "keys", "toggle_key journal_key settings_key pad_open" },
 }
 
 -- The table of the meter's sections: each one's switch in the fight window and in the summary (false: «—»).
@@ -41,14 +41,13 @@ local CELLS = {
 }
 
 local KINDS = {
-    choice = "language boss_hp_numbers enemy_hp_numbers damage_numbers_style renderer enemy_info "
+    choice = "language renderer fight_journal when_shown boss_hp_numbers enemy_hp_numbers hit_numbers enemy_info "
         .. "pad_open meal_time",
     key = "toggle_key journal_key settings_key",
-    number = "summary_autohide scale opacity shadow bar_px bar_size window_x window_y enemy_hp_size "
+    number = "summary_autohide scale backdrop shadow bar_px bar_size window_x window_y enemy_hp_size "
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
-    switch = "debug outline halo journal history_file damage_numbers enemy_plate player_numbers "
-        .. "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
-        .. "meter_in_fight summary_after_fight buildup_bars signs_weak signs_resist signs_status",
+    switch = "debug outline player_numbers hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
+        .. "enemy_plate buildup_bars signs_weak signs_resist signs_status",
 }
 
 local function row_of(m, key)
@@ -71,9 +70,9 @@ local function page_of(id)
     end
 end
 
-test("pages and rows in order, every setting once: a row or a cell of the table", function()
-    eq(#SettingsView.GROUPS, #WANT, "eight pages")
-    local n = 0
+test("pages and rows in order, every setting once: a row, a cell of the table or one of a row's two", function()
+    eq(#SettingsView.GROUPS, #WANT, "seven pages")
+    local n, seen, kinds = 0, {}, {}
     for gi, want in ipairs(WANT) do
         local g, rows = SettingsView.GROUPS[gi], {}
         eq(g.id, want[1], "page " .. gi)
@@ -81,30 +80,24 @@ test("pages and rows in order, every setting once: a row or a cell of the table"
         for _ in ipairs(g.keys) do
             n = n + 1
             local row = SettingsView.ROWS[n]
+            local sets = table.concat(row.sets, " ")
             eq(row.group, gi, row.key .. " on page " .. gi)
-            rows[#rows + 1] = (row.sub and "+" or "") .. row.key
+            rows[#rows + 1] = row.key .. (sets ~= row.key and "(" .. sets .. ")" or "")
+            kinds[row.key] = row.kind
+            for _, key in ipairs(row.sets) do
+                eq(seen[key], nil, key .. " once")
+                seen[key] = true
+            end
+            if CELLS[row.key] then
+                eq(row.kind, "pair", row.key)
+                for c = 1, 2 do eq(row.cells[c], CELLS[row.key][c], row.key .. " cell " .. c) end
+            else
+                eq(row.cells, nil, row.key .. " has no cells")
+            end
         end
         eq(table.concat(rows, " "), want[2], "the rows of " .. want[1])
     end
     eq(#SettingsView.ROWS, n, "the rows are the pages' rows")
-    local seen, kinds = {}, {}
-    local function see(key)
-        eq(seen[key], nil, key .. " once")
-        seen[key] = true
-    end
-    for _, row in ipairs(SettingsView.ROWS) do
-        kinds[row.key] = row.kind
-        if CELLS[row.key] then
-            eq(row.kind, "pair", row.key)
-            for c = 1, 2 do
-                eq(row.cells[c], CELLS[row.key][c], row.key .. " cell " .. c)
-                if row.cells[c] then see(row.cells[c]) end
-            end
-        else
-            eq(row.cells, nil, row.key .. " has no cells")
-            see(row.key)
-        end
-    end
     for key in pairs(Settings.DEFAULTS) do
         eq(seen[key], key ~= "scale_by_display" or nil, key .. " is in the window") -- a mark, nothing to choose
         seen[key] = nil
@@ -119,62 +112,70 @@ test("pages and rows in order, every setting once: a row or a cell of the table"
     for key, kind in pairs(kinds) do eq(kind, "pair", key .. ": its kind is told above") end
 end)
 
+-- The model as text: a page a line, "name: row value, ...".
+local function said(m)
+    local pages = {}
+    for gi, page in ipairs(m.pages) do
+        eq(page.id, WANT[gi][1], "page " .. gi)
+        local out = {}
+        for _, r in ipairs(page.rows) do
+            if r.cells then
+                out[#out + 1] = r.label .. " " .. (r.cells[1] and r.cells[1].value or "-") .. "/"
+                    .. (r.cells[2] and r.cells[2].value or "-")
+            else
+                out[#out + 1] = r.label .. " " .. r.value
+            end
+        end
+        pages[gi] = page.name .. ": " .. table.concat(out, ", ")
+    end
+    return pages
+end
+
 test("the model: names, values with their units, switches, keys, the table's cells", function()
     local s = make_settings({ window_x = 2935, summary_autohide = 10, scale = 1.05, history_file = true,
         damage_numbers_style = "plates", enemy_hp_numbers = "current_max", halo = true })
-    s.drawn_by = "native"
-    local function values(lang, want)
+    local function values(lang, by, want)
+        s.drawn_by = by
         local m = build(s, lang)
         eq(m.title, lang == "ru" and "Настройки" or "Settings", "the title")
-        for gi, page in ipairs(m.pages) do
-            eq(page.id, WANT[gi][1], "page " .. gi)
-            local out = {}
-            for _, r in ipairs(page.rows) do
-                if r.cells then
-                    out[#out + 1] = r.label .. " " .. (r.cells[1] and r.cells[1].value or "-") .. "/"
-                        .. (r.cells[2] and r.cells[2].value or "-")
-                else
-                    out[#out + 1] = r.label .. " " .. r.value
-                end
-            end
-            eq(page.name .. ": " .. table.concat(out, ", "), want[gi], lang .. " page " .. gi)
-        end
+        for gi, text in ipairs(said(m)) do eq(text, want[gi], lang .. " " .. by .. " page " .. gi) end
         return m
     end
-    values("ru", {
-        "Общее: Размер 105 %, Язык Как в игре, Чем рисовать Игра, Отладка Выключено",
-        "Метр: Открывать в бою Включено, Сводка после боя Включено, Сводка гаснет через 10 с, Полосы 100 %, "
-            .. "Подложка Включено, Плотность 78 %, Слева 2935, Сверху 300",
-        "Разделы метра: Враги -/Включено, Нанесено Включено/Включено, Получено Включено/-, "
-            .. "Лечение Включено/Включено, Поглощено -/Включено, Союзники Включено/Включено, Прочее Включено/Включено",
-        "Цифры: Урон по врагам Включено, Вид Плашки, Размер 100 %, Здоровье босса HP, макс. и %, "
-            .. "Здоровье врагов HP и макс., Размер 100 %, Моё здоровье Включено",
-        "Враг в бою: Показывать Знаки, Слабости Включено, Стойкость Включено, Статус Включено, "
-            .. "Плашка врагов Включено, Накопление статусов Включено, Размер 100 %",
+    values("ru", "native", {
+        "Общее: Размер всего мода 105 %, Язык Как в игре, Вид мода Как в игре, Журнал боёв Сохранять на диск, "
+            .. "Лог для разработчика Выключено",
+        "Метр: Когда показывать В бою и после, Убирать сводку через 10 с, Тёмный фон 78 %, Толщина полос 100 %, "
+            .. "Отступ слева 2935, Отступ сверху 300",
+        "Что в метре: Список врагов -/Включено, Урон по врагам Включено/Включено, Урон по группе Включено/-, "
+            .. "Лечение Включено/Включено, Поглотила броня -/Включено, Союзники не из группы Включено/Включено, "
+            .. "Падения и прочее Включено/Включено",
+        "Цифры на экране: Урон по врагам Плашки, Размер урона 100 %, Здоровье босса 12 340 / 18 000 · 69%, "
+            .. "Здоровье врагов 12 340 / 18 000, Здоровье и силы героя Включено, Размер здоровья 100 %",
+        "Слабости врагов: Подсказки Кратко, Куда и чем бить Включено, Что не берёт Включено, "
+            .. "Горит, спит, отравлен… Включено, Размер подсказок 100 %",
         "Скрытые числа: Усилители Включено, Кольца Включено, Оружие и броня Включено, Еда и зелья Включено, "
-            .. "Ужин у костра Включено, Таймер еды Значок, Размер 100 %",
-        "Журнал: Вести журнал Включено, Сохранять в файл Включено",
-        "Клавиши: Метр F6, Журнал F7, Журнал, геймпад L1 + R3, Настройки F8",
+            .. "Ужин у костра Включено, Таймер еды Значок",
+        "Клавиши: Показать или скрыть метр F6, Открыть журнал F7, Открыть настройки F8, Журнал с геймпада L1 + R3",
     })
-    s:set("summary_autohide", 0)
-    s:set("live_heal", false)
-    local m = values("en", {
-        "General: Size 105%, Language Same as game, Drawn by The game, Debug Off",
-        "Meter: Opens in a fight On, Summary after a fight On, Summary hides after Never, Bars 100%, Backdrop On, "
-            .. "Opacity 78%, Left 2935, Top 300",
-        "Meter sections: Enemies -/On, Dealt On/On, Taken On/-, Healing Off/On, Absorbed -/On, Allies On/On, Other On/On",
-        "Numbers: Damage to enemies On, Style Plates, Size 100%, Boss health HP, max and %, Enemy health HP and max, "
-            .. "Size 100%, My health On",
-        "Enemy in a fight: Show Signs, Weaknesses On, Resistances On, Status On, Enemy plate On, Status buildup On, "
-            .. "Size 100%",
+    s:set("summary_autohide", 0); s:set("live_heal", false); s:set("enemy_info", "full"); s:set("halo", false)
+    local m = values("en", "imgui", {
+        "General: Overall size 105%, Language Same as game, Look Like the game, Fight journal Saved to disk, "
+            .. "Developer log Off",
+        "Meter: Show it In a fight and after, Hide the summary after Never, Dark backdrop Off, Bar thickness 3 px, "
+            .. "From the left 2935, From the top 300, Shadow 80%, Outline On",
+        "Inside the meter: Enemies -/On, Damage to enemies On/On, Damage to the party On/-, Healing Off/On, "
+            .. "Absorbed by armor -/On, Allies outside the party On/On, Falls and other On/On",
+        "Numbers on screen: Damage to enemies Plates, Damage number size 100%, Boss health 12 340 / 18 000 · 69%, "
+            .. "Enemy health 12 340 / 18 000, Your health and stamina On, Health number size 100%",
+        "Enemy weaknesses: Hints Full, Table of enemies nearby On, Debilitation buildup On, Hint size 100%",
         "Hidden stats: Augments On, Rings On, Weapons and armor On, Food and potions On, Campfire meal On, "
-            .. "Food buff timer Picture, Size 100%",
-        "Journal: Keep a journal On, Save to a file On",
-        "Keys: Meter F6, Journal F7, Journal, gamepad L1 + R3, Settings F8",
+            .. "Food buff timer Number, Panel size 100%",
+        "Keys: Show or hide the meter F6, Open the journal F7, Open the settings F8, Journal on a gamepad L1 + R3",
     })
     -- what goes with the values
     eq(row_of(m, "toggle_key").vk, 0x75, "the key itself, for its sign"); eq(row_of(m, "scale").vk, nil, "no key")
-    eq(row_of(m, "halo").on, true, "a switch that is on"); eq(row_of(m, "debug").on, false, "off")
+    eq(row_of(m, "outline").on, true, "a switch that is on"); eq(row_of(m, "debug").on, false, "off")
+    eq(row_of(m, "backdrop").on, false, "the backdrop is one too"); eq(row_of(m, "scale").on, nil, "no other number")
     local cells = row_of(m, "section_heal").cells
     eq(cells[1].key .. " " .. tostring(cells[1].on), "live_heal false", "a cell and its switch")
     eq(cells[2].key .. " " .. tostring(cells[2].on), "summary_heal true", "the other")
@@ -183,123 +184,241 @@ test("the model: names, values with their units, switches, keys, the table's cel
     eq(m.pages[2].columns, nil, "no other page has any")
     -- the names of the rows' values that were not seen yet
     i18n.set("en")
+    s.drawn_by = "native"
     local function value(key, v)
         eq(s:set(key, v), true, key)
         return row_of(SettingsView.build(s, i18n), key).value
     end
-    eq(value("enemy_info", "full"), "Details", "in full"); eq(value("enemy_info", "off"), "Off", "nothing")
-    eq(value("boss_hp_numbers", "off"), "Off", "no numbers"); eq(value("boss_hp_numbers", "current"), "HP", "HP")
-    eq(value("boss_hp_numbers", "percent"), "%", "a percent")
-    eq(value("boss_hp_numbers", "current_percent"), "HP and %", "both")
-    eq(value("language", "ru"), "Russian", "a language"); eq(value("renderer", "imgui"), "REFramework", "who draws")
+    eq(value("enemy_info", "off"), "Off", "nothing of the enemies")
+    eq(value("boss_hp_numbers", "off"), "Off", "no numbers"); eq(value("boss_hp_numbers", "current"), "12 340", "HP")
+    eq(value("boss_hp_numbers", "percent"), "69%", "a percent")
+    eq(value("boss_hp_numbers", "current_percent"), "12 340 · 69%", "both")
+    eq(value("language", "ru"), "Russian", "a language"); eq(value("renderer", "imgui"), "Old", "who draws")
+    eq(value("meal_time", "both"), "Both", "the meal"); eq(value("meal_time", "off"), "Off", "nor that")
     eq(value("toggle_key", 0xC0), "0xC0", "a key without a name")
 end)
 
-test("the summary's time to hide has no effect where the end of a fight hides the window", function()
-    local s = make_settings()
-    eq(row_of(build(s, "ru"), "summary_autohide").off == true, false, "with one")
-    s:set("summary_after_fight", false)
-    eq(row_of(build(s, "ru"), "summary_autohide").off, true, "dim")
-    eq(SettingsView.off(s, "summary_autohide"), true, "and not to be changed")
-    s:set("meter_in_fight", false)
-    eq(row_of(build(s, "ru"), "summary_autohide").off == true, false, "the window is the key's alone")
-    s:set("summary_after_fight", true)
-    eq(row_of(build(s, "ru"), "summary_autohide").off == true, false, "a summary without a meter")
-end)
+-- Two settings of the file as one row: every pair of theirs, how it reads, and what each step makes of it (the settings
+-- it sets, "a b" as in the file). A player's file is any of these pairs.
+local PAIRS = {
+    { row = "when_shown", keys = { "meter_in_fight", "summary_after_fight" }, "true true: both", "true false: fight",
+        "false true: after", "false false: key",
+        steps = { both = { "true false", "false false" }, fight = { "false true", "true true" },
+            after = { "false false", "true false" }, key = { "true true", "false true" } } },
+    { row = "fight_journal", keys = { "journal", "history_file" }, "false false: off", "false true: off",
+        "true false: game", "true true: disk",
+        steps = { off = { "true false", "true true" }, game = { "true true", "false false" },
+            disk = { "false false", "true false" } } },
+    { row = "hit_numbers", keys = { "damage_numbers", "damage_numbers_style" }, "false rise: off", "false plates: off",
+        "true rise: rise", "true plates: plates",
+        steps = { off = { "true rise", "true plates" }, rise = { "true plates", "false" },
+            plates = { "false", "true rise" } } },
+}
+local READS = { both = "In a fight and after", fight = "Only in a fight", after = "Only after a fight",
+    key = "Only by its key", off = "Off", game = "Until you quit", disk = "Saved to disk", rise = "Numbers",
+    plates = "Plates" }
 
-test("the rows of the look that does not draw are not there", function()
-    local s = make_settings()
-    local function there(by)
-        s.drawn_by = by
-        local out, m = {}, build(s)
-        for _, key in ipairs({ "bar_px", "bar_size", "shadow", "outline", "halo" }) do
-            eq(SettingsView.shown(s, key), row_of(m, key) ~= nil, key .. ": as the model has it")
-            if row_of(m, key) then out[#out + 1] = key end
+local function of_file(x)
+    if x == "true" then return true end
+    if x == "false" then return false end
+    return x
+end
+
+test("two settings as one row: every pair in the file reads as what it does, and stays till the row is changed",
+    function()
+        for _, c in ipairs(PAIRS) do
+            for _, pair in ipairs(c) do
+                local a, b, want = pair:match("^(%S+) (%S+): (%S+)$")
+                local s = make_settings({ [c.keys[1]] = of_file(a), [c.keys[2]] = of_file(b) })
+                local what = c.row .. " " .. pair
+                eq(row_of(build(s), c.row).value, READS[want], what)
+                eq(tostring(s.values[c.keys[1]]) .. " " .. tostring(s.values[c.keys[2]]), a .. " " .. b,
+                    what .. ": as it was")
+                eq(s.dirty, false, what .. ": nothing to save")
+                for dir, i in pairs({ [1] = 1, [-1] = 2 }) do
+                    local at = { page = SettingsView.GROUPS[1].id, inside = true, rows = {} }
+                    for _, r in ipairs(SettingsView.ROWS) do
+                        if r.key == c.row then
+                            at.page = SettingsView.GROUPS[r.group].id
+                            at.rows[at.page] = c.row
+                        end
+                    end
+                    local did = {}
+                    for n, x in ipairs(SettingsView.act(s, at, { step = dir }).set) do
+                        eq(x[1], c.keys[n], what .. ": the settings in order"); did[n] = tostring(x[2])
+                    end
+                    eq(table.concat(did, " "), c.steps[want][i], what .. (dir > 0 and " right" or " left"))
+                    eq(SettingsView.act(s, at, { activate = true }), nil, what .. ": confirm changes nothing")
+                end
+            end
         end
-        return table.concat(out, " ")
+    end)
+
+test("the backdrop and how dark it is, one row: off, 20 to 100 %; a confirm switches it, as dark as it was", function()
+    local at = { page = "meter", inside = true, rows = { meter = "backdrop" } }
+    local function did(s, a)
+        local what = SettingsView.act(s, at, a)
+        if what == nil then return "" end
+        local out = {}
+        for _, x in ipairs(what.set) do
+            out[#out + 1] = x[1] .. " " .. tostring(x[2])
+            eq(s:set(x[1], x[2]), true, "accepted")
+        end
+        return table.concat(out, ", ")
     end
-    eq(there("native"), "bar_size halo", "the game draws")
-    eq(there("imgui"), "bar_px shadow outline halo", "REFramework draws, though the setting says the game")
-    eq(there(nil), "bar_size halo", "not known yet: by the setting")
-    s:set("renderer", "imgui")
-    eq(there(nil), "bar_px shadow outline halo", "the setting says REFramework")
-    eq(SettingsView.shown(s, "no_such_row"), false, "no row")
+    for _, opacity in ipairs({ 0.2, 0.23, 0.6, 0.78, 1 }) do
+        for _, halo in ipairs({ true, false }) do
+            local s = make_settings({ halo = halo, opacity = opacity })
+            local m = row_of(build(s), "backdrop")
+            local shown = string.format("%d%%", math.floor(opacity * 100 + 0.5))
+            eq(m.value, halo and shown or "Off", "how it reads"); eq(m.on, halo, "whether it is there")
+            eq(did(s, { activate = true }), "halo " .. tostring(not halo), "a confirm")
+            eq(row_of(build(s), "backdrop").value, halo and "Off" or shown, "as dark as it was")
+        end
+    end
+    local s = make_settings()
+    eq(did(s, { step = -1 }), "", "off: nothing under it")
+    eq(did(s, { step = 1 }), "halo true, opacity 0.2", "the least"); eq(did(s, { step = 1 }), "halo true, opacity 0.25",
+        "5 % more")
+    eq(did(s, { step = -1 }), "halo true, opacity 0.2", "back"); eq(did(s, { step = -1 }), "halo false", "and off")
+    eq(s.values.opacity, 0.2, "how dark it was stays")
+    s:set("halo", true); s:set("opacity", 0.22)
+    eq(did(s, { step = -1 }), "halo true, opacity 0.2", "one between two steps goes to the least first")
+    s:set("opacity", 0.97)
+    eq(did(s, { step = 1 }), "halo true, opacity 1", "the most"); eq(did(s, { step = 1 }), "", "nothing over it")
 end)
 
--- The rows that have no effect with the settings `saved`, in order.
-local function off_rows(saved, by)
+-- The rows of a page with the settings `saved`, in order.
+local function rows_of(id, saved, by)
     local s = make_settings(saved)
     s.drawn_by = by or "native"
     local out, m = {}, build(s)
-    for _, page in ipairs(m.pages) do
+    for gi, page in ipairs(m.pages) do
+        local there = {}
         for _, r in ipairs(page.rows) do
-            eq(r.off, SettingsView.off(s, r.key), r.key .. ": as the model has it")
-            eq(r.help:find("Has no effect now.", 1, true) ~= nil, r.off, r.key .. ": its help says so")
-            if r.off then out[#out + 1] = r.key end
+            there[r.key] = true
+            if page.id == id then out[#out + 1] = r.key end
+        end
+        for _, key in ipairs(SettingsView.GROUPS[gi].keys) do
+            eq(SettingsView.shown(s, key), there[key] == true, key .. ": as the model has it")
         end
     end
     return table.concat(out, " ")
 end
 
-test("a row without an effect stays, dim, and its help says so", function()
-    -- the hidden stats are a part of the game's own block when it draws: no size of their own
-    local size = " hidden_stats_size"
-    eq(off_rows({}), "opacity enemy_plate buildup_bars" .. size, "as the mod comes")
-    eq(off_rows({}, "imgui"), "opacity enemy_plate buildup_bars", "the old look's panel has a size")
-    eq(off_rows({ halo = true, enemy_info = "full" }), "signs_weak signs_resist signs_status" .. size,
-        "the backdrop has an opacity, the full view its parts")
-    eq(off_rows({ enemy_info = "full" }, "imgui"), "opacity signs_weak signs_resist signs_status",
-        "without one it has none; the old look's bars, shadow and outline always have an effect")
-    local rest = "opacity enemy_plate buildup_bars"
-    eq(off_rows({ damage_numbers = false }), "opacity damage_numbers_style damage_numbers_size enemy_plate buildup_bars"
-        .. size, "no damage numbers")
-    -- the campfire's numbers are as large as the game's words in both looks: no size without the other four
-    local parts = { hidden_augments = false, hidden_rings = false, hidden_gear = false, hidden_food = false }
-    eq(off_rows(parts), rest .. size, "no hidden stats but the campfire's")
-    eq(off_rows(parts, "imgui"), rest .. size, "nor in the old look")
-    for key in pairs(parts) do
-        parts[key] = true
-        eq(off_rows(parts, "imgui"), rest, key .. " alone has a size")
-        parts[key] = false
-    end
-    eq(off_rows({ enemy_info = "off" }), "opacity signs_weak signs_resist signs_status enemy_plate buildup_bars "
-        .. "enemy_plate_size" .. size, "nothing of the enemies")
-    eq(off_rows({ signs_weak = false, signs_resist = false }), rest .. size, "one sign left has a size")
-    eq(off_rows({ signs_weak = false, signs_resist = false, signs_status = false }), rest .. " enemy_plate_size" .. size,
-        "no sign left")
-    eq(off_rows({ halo = true, enemy_info = "full", enemy_plate = false }),
-        "signs_weak signs_resist signs_status enemy_plate_size" .. size, "no plate")
-    -- the size of the health numbers: theirs, the player's and the buildup's
-    local none = { halo = true, boss_hp_numbers = "off", enemy_hp_numbers = "off", player_numbers = false,
-        enemy_info = "full", meal_time = "off" }
-    local signs = "signs_weak signs_resist signs_status" .. size
-    eq(off_rows(none), signs, "the buildup has it"); none.buildup_bars = false
-    eq(off_rows(none), "enemy_hp_size " .. signs, "nothing has it"); none.player_numbers = true
-    eq(off_rows(none), signs, "the player's numbers have it"); none.player_numbers, none.boss_hp_numbers = false, "all"
-    eq(off_rows(none), signs, "the boss's"); none.boss_hp_numbers, none.meal_time = "off", "picture"
-    eq(off_rows(none), signs, "the food buff timer's")
-    -- the journal's rows keep their effect with the journal off: the history is the summaries' too
-    eq(off_rows({ journal = false }), rest .. size, "the history")
+test("only the rows that do something now are there: by the look that draws", function()
+    local native, imgui = "when_shown summary_autohide backdrop bar_size window_x window_y",
+        "when_shown summary_autohide backdrop bar_px window_x window_y shadow outline"
+    eq(rows_of("meter", {}), native, "the game draws")
+    eq(rows_of("meter", {}, "imgui"), imgui, "REFramework draws, though the setting says the game")
+    local s = make_settings()
+    s.drawn_by = nil
+    eq(SettingsView.shown(s, "bar_size"), true, "not known yet: by the setting")
+    s:set("renderer", "imgui")
+    eq(SettingsView.shown(s, "bar_size"), false, "the setting says REFramework")
+    eq(SettingsView.shown(s, "no_such_row"), false, "no row")
 end)
 
-test("the help of every row, in both languages", function()
-    local s = make_settings({ enemy_hp_numbers = "off", boss_hp_numbers = "current_percent" })
+test("only the rows that do something now are there: by the other settings", function()
+    -- the summary's time to hide: not where the end of a fight hides the window
+    for pair, there in pairs({ ["true true"] = true, ["true false"] = false, ["false true"] = true,
+                               ["false false"] = true }) do
+        local a, b = pair:match("(%S+) (%S+)")
+        eq(rows_of("meter", { meter_in_fight = a == "true", summary_after_fight = b == "true" })
+            :find("summary_autohide", 1, true) ~= nil, there, "a time for the summary with " .. pair)
+    end
+    -- the damage numbers' size; the health numbers' size: theirs, the player's, the buildup's and the meal timer's
+    local all = "hit_numbers damage_numbers_size boss_hp_numbers enemy_hp_numbers player_numbers enemy_hp_size"
+    eq(rows_of("numbers", {}), all, "all of them")
+    eq(rows_of("numbers", { damage_numbers = false }), (all:gsub("damage_numbers_size ", "")), "no damage numbers")
+    local none = { boss_hp_numbers = "off", enemy_hp_numbers = "off", player_numbers = false, meal_time = "off" }
+    eq(rows_of("numbers", none), (all:gsub(" enemy_hp_size", "")), "nothing has it")
+    for key, value in pairs({ boss_hp_numbers = "percent", enemy_hp_numbers = "all", player_numbers = true,
+                              meal_time = "number", enemy_info = "full" }) do
+        local was = none[key]
+        none[key] = value
+        eq(rows_of("numbers", none), all, key .. " has it")
+        none[key] = was
+    end
+    none.enemy_info, none.buildup_bars = "full", false
+    eq(rows_of("numbers", none), (all:gsub(" enemy_hp_size", "")), "a table alone has not")
+    -- the hints: each view its own parts, and a size while a part of it is on
+    local short, long = "enemy_info signs_weak signs_resist signs_status", "enemy_info enemy_plate buildup_bars"
+    eq(rows_of("enemy", {}), short .. " enemy_plate_size", "short")
+    eq(rows_of("enemy", { enemy_info = "full" }), long .. " enemy_plate_size", "in full")
+    eq(rows_of("enemy", { enemy_info = "off" }), "enemy_info", "none")
+    eq(rows_of("enemy", { signs_weak = false, signs_resist = false }), short .. " enemy_plate_size", "one sign left")
+    eq(rows_of("enemy", { signs_weak = false, signs_resist = false, signs_status = false }), short, "no sign left")
+    eq(rows_of("enemy", { enemy_info = "full", enemy_plate = false }), long, "no table")
+    -- the hidden stats are a part of the game's own block when it draws: no size of their own; the campfire's are as
+    -- large as the game's words in both looks
+    local parts = "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp meal_time"
+    eq(rows_of("hidden_stats", {}), parts, "the game draws")
+    eq(rows_of("hidden_stats", {}, "imgui"), parts .. " hidden_stats_size", "the old look's panel has a size")
+    local off = { hidden_augments = false, hidden_rings = false, hidden_gear = false, hidden_food = false }
+    eq(rows_of("hidden_stats", off, "imgui"), parts, "but not without a part in it")
+    for key in pairs(off) do
+        off[key] = true
+        eq(rows_of("hidden_stats", off, "imgui"), parts .. " hidden_stats_size", key .. " alone has one")
+        off[key] = false
+    end
+    -- the keys are always there: none can be taken twice, whatever it does now
+    eq(rows_of("keys", { journal = false }), "toggle_key journal_key settings_key pad_open", "without a journal")
+    eq(rows_of("general", { journal = false }), "scale language renderer fight_journal debug", "nor here")
+end)
+
+test("the help of every row, in both languages and both looks, in words a player knows", function()
     for _, lang in ipairs({ "ru", "en" }) do
-        local m = build(s, lang)
-        for _, page in ipairs(m.pages) do
-            for _, r in ipairs(page.rows) do
-                eq(#r.help > 10 and r.help:find("^setting_") == nil and r.help:find("%%[sd]") == nil, true,
-                    lang .. " " .. r.key .. ": " .. r.help)
-                eq(r.help:sub(-1), ".", r.key .. " ends with a stop")
+        for _, by in ipairs({ "native", "imgui" }) do
+            for _, info in ipairs({ "signs", "full" }) do
+                local s = make_settings({ enemy_hp_numbers = "off", enemy_info = info })
+                s.drawn_by = by
+                for _, page in ipairs(build(s, lang).pages) do
+                    for _, r in ipairs(page.rows) do
+                        local what = lang .. " " .. by .. " " .. r.key .. ": " .. r.help
+                        eq(#r.help > 10 and r.help:find("setting_", 1, true) == nil and r.help:find("%%[sd]") == nil,
+                            true, what)
+                        eq(r.help:sub(-1), ".", what); eq(r.label:find("setting_", 1, true), nil, r.label)
+                        for _, word in ipairs({ "REFramework", "HP", "imgui", "Debug", "статус", "Статус", "status",
+                                                "Status", "Плашка врагов", "плашка врагов", "enemy plate" }) do
+                            eq(r.help:find(word, 1, true), nil, what); eq(r.label:find(word, 1, true), nil, r.label)
+                        end
+                    end
+                end
             end
         end
     end
-    local m = build(s, "ru")
-    eq(row_of(m, "boss_hp_numbers").help, "Числа на полосе босса. Сейчас: 12\u{A0}340\u{A0}·\u{A0}69%.",
-        "as the numbers look, held together")
-    eq(row_of(m, "enemy_hp_numbers").help, "Числа над врагами. Сейчас: выключено.", "none")
-    eq(row_of(m, "opacity").help, "Насколько тёмная подложка. Сейчас не действует.", "no effect")
-    eq(row_of(m, "section_other").help, "Сюда же входят падения и среда.", "a section's own")
+    local s = make_settings({ enemy_hp_numbers = "off", toggle_key = 0x4D })
+    local function help(key, by)
+        s.drawn_by = by or "native"
+        return row_of(build(s, "ru"), key).help
+    end
+    eq(help("boss_hp_numbers"), "Цифры справа от полосы босса. Сейчас: сколько здоровья осталось, сколько всего и "
+        .. "процент.", "the sample in words")
+    eq(help("enemy_hp_numbers"), "Цифры над головой врага. Сейчас: выключены.", "none")
+    eq(help("when_shown"):find("Клавиша M покажет", 1, true) ~= nil, true, "the key it is")
+    -- true for the look that draws
+    eq(help("scale"):find("скрытых чисел", 1, true) ~= nil, true, "the hidden stats are as large as the game's words")
+    eq(help("scale", "imgui"):find("скрытых чисел", 1, true), nil, "not in the old look")
+    eq(help("meal_time"):find("Картинка", 1, true) ~= nil, true, "a picture"); eq(help("meal_time", "imgui")
+        :find("Картинка", 1, true), nil, "the old look has none")
+    eq(help("hit_numbers") ~= help("hit_numbers", "imgui"), true, "other plates")
+    -- the size of what the hints are now
+    eq(help("enemy_plate_size"), "Размер строки под полосой босса.", "the row")
+    s:set("enemy_info", "full")
+    eq(help("enemy_plate_size"):find("Размер таблицы врагов", 1, true), 1, "the table")
+end)
+
+test("the meal's timer in the old look: a number or nothing, whatever the game's look would show", function()
+    for _, value in ipairs({ "picture", "number", "both", "off" }) do
+        local s = make_settings({ meal_time = value })
+        s.drawn_by = "imgui"
+        eq(row_of(build(s), "meal_time").value, value == "off" and "Off" or "Number", value)
+        for _, dir in ipairs({ -1, 1 }) do
+            eq(SettingsView.step(s, "meal_time", dir), value == "off" and "picture" or "off", value .. ": the other")
+        end
+        eq(s.values.meal_time, value, "nothing changed by looking")
+    end
 end)
 
 test("Left/Right: a switch flips, a choice wraps round, a number steps within its limits", function()
@@ -313,7 +432,7 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     s:set("language", "ru")
     eq(step(s, "language", 1), "auto", "ru -> auto (round)"); eq(step(s, "language", -1), "en", "ru <- en")
     -- numbers: the step of each, from the defaults
-    local want = { summary_autohide = 1, window_x = 10, window_y = 10, opacity = 0.05, scale = 0.05,
+    local want = { summary_autohide = 1, window_x = 10, window_y = 10, backdrop = 0.05, scale = 0.05,
         shadow = 0.1, bar_px = 1, bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1,
         enemy_plate_size = 0.1, hidden_stats_size = 0.1 }
     for key, by in pairs(want) do near(SettingsView.STEPS[key], by, 1e-12, "the step of " .. key) end
@@ -325,7 +444,8 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     eq(step(s, "summary_autohide", 1), 1, "0 + 1 s")
     eq(math.type(step(s, "summary_autohide", 1)), "integer", "a whole number")
     eq(step(s, "bar_px", 1), 4, "3 + 1")
-    near(step(s, "opacity", 1), 0.83, 1e-12, "0.78 + 0.05"); near(step(s, "opacity", -1), 0.73, 1e-12, "0.78 - 0.05")
+    s:set("halo", true)
+    near(step(s, "backdrop", 1), 0.83, 1e-12, "0.78 + 0.05"); near(step(s, "backdrop", -1), 0.73, 1e-12, "0.78 - 0.05")
     near(step(s, "scale", 1), 1.05, 1e-12, "1 + 0.05"); near(step(s, "shadow", 1), 0.9, 1e-12, "0.8 + 0.1")
     eq(step(s, "shadow", 1), 0.9, "no float dust: exactly 0.9")
     -- clamped by the limits; at an end there is no step
@@ -333,7 +453,7 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     s:set("summary_autohide", 600); eq(step(s, "summary_autohide", 1), nil, "600 is the most")
     s:set("scale", 2); eq(step(s, "scale", 1), nil, "scale 2 is the most")
     s:set("scale", 1.98); near(step(s, "scale", 1), 2, 1e-12, "a step past the end stops at it")
-    s:set("opacity", 0.22); near(step(s, "opacity", -1), 0.2, 1e-12, "and at the least")
+    s:set("scale", 0.52); near(step(s, "scale", -1), 0.5, 1e-12, "and at the least")
     s:set("window_x", 5); eq(step(s, "window_x", -1), 0, "window_x stops at 0")
     s:set("bar_px", 8); eq(step(s, "bar_px", 1), nil, "bar_px 8")
     s:set("shadow", 1); eq(step(s, "shadow", 1), nil, "shadow 1")
@@ -358,24 +478,18 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
         s:set(key, 0.5); eq(step(s, key, -1), nil, "50 % is the least")
         eq(step(s, key, 1), 0.6, "0.5 + 0.1")
     end
-    -- the damage numbers: the switch flips, the style goes round its two
-    eq(step(s, "damage_numbers", 1), false, "on: off")
-    eq(step(s, "damage_numbers_style", 1), "plates", "rise -> plates")
-    eq(step(s, "damage_numbers_style", -1), "plates", "rise <- plates (round)")
-    s:set("damage_numbers_style", "plates")
-    eq(step(s, "damage_numbers_style", 1), "rise", "plates -> rise (round)")
-    -- the enemy plate: the switch flips; the player's numbers too
-    eq(step(s, "enemy_plate", 1), false, "the plate on: off")
-    eq(step(s, "player_numbers", 1), false, "the player's numbers on: off")
-    eq(step(s, "hidden_rings", 1), false, "the rings' hidden stats on: off")
     -- a key row has no step: Enter waits for a key
     eq(step(s, "toggle_key", 1), nil, "a key"); eq(step(s, "settings_key", -1), nil, "the settings key")
-    -- a step through the settings is valid
+    -- every step from every row is something the settings take
     local s2 = make_settings()
+    s2.drawn_by = "native"
     for _, row in ipairs(SettingsView.ROWS) do
         for _, dir in ipairs({ -1, 1 }) do
-            local v = step(s2, row.key, dir)
-            if v ~= nil then eq(s2:set(row.key, v), true, row.key .. " " .. dir .. " is accepted") end
+            local id = SettingsView.GROUPS[row.group].id
+            local what = SettingsView.act(s2, { page = id, inside = true, rows = { [id] = row.key } }, { step = dir })
+            for _, x in ipairs(what and what.set or {}) do
+                eq(s2:set(x[1], x[2]), true, row.key .. " " .. dir .. " is accepted")
+            end
         end
     end
 end)
@@ -387,24 +501,26 @@ local function act(s, at, ...)
     local page, key, col = SettingsView.place(s, at)
     local where = SettingsView.GROUPS[page].id .. (at.inside and " > " or " | ") .. key .. (col and " " .. col or "")
     if what == nil then return where end
-    return where .. " : " .. (what.leave and "leave" or what.wait and "wait " .. what.wait
-        or what.set .. " = " .. tostring(what.value))
+    if what.set == nil then return where .. " : " .. (what.leave and "leave" or "wait " .. what.wait) end
+    local sets = {}
+    for i, x in ipairs(what.set) do sets[i] = x[1] .. " = " .. tostring(x[2]) end
+    return where .. " : " .. table.concat(sets, ", ")
 end
 
 local UP, DOWN, LEFT, RIGHT = { select_step = -1 }, { select_step = 1 }, { step = -1 }, { step = 1 }
 local ENTER, BACK = { activate = true }, { back = true }
 
-test("among the pages: up and down stop at the ends, confirm and right go in, left does nothing, back leaves", function()
+test("among the pages: up and down stop at the ends, confirm and right go in, back leaves", function()
     local s = make_settings()
     s.drawn_by = "native"
     local at = {}
     eq(act(s, at), "general | scale", "nothing told: the first page and row")
     eq(act(s, at, UP), "general | scale", "up on the first"); eq(act(s, at, LEFT), "general | scale", "left")
-    eq(act(s, at, DOWN), "meter | meter_in_fight", "down")
-    eq(act(s, at, RIGHT), "meter > meter_in_fight", "right goes in and changes nothing")
-    eq(act(s, at, BACK), "meter | meter_in_fight", "back to the pages")
-    eq(act(s, at, ENTER), "meter > meter_in_fight", "confirm goes in and changes nothing")
-    eq(act(s, at, BACK, BACK), "meter | meter_in_fight : leave", "back once more leaves the window")
+    eq(act(s, at, DOWN), "meter | when_shown", "down")
+    eq(act(s, at, RIGHT), "meter > when_shown", "right goes in and changes nothing")
+    eq(act(s, at, BACK), "meter | when_shown", "back to the pages")
+    eq(act(s, at, ENTER), "meter > when_shown", "confirm goes in and changes nothing")
+    eq(act(s, at, BACK, BACK), "meter | when_shown : leave", "back once more leaves the window")
     for _ = 1, 9 do act(s, at, DOWN) end
     eq(act(s, at), "keys | toggle_key", "down stops at the last page")
 end)
@@ -413,44 +529,64 @@ test("among the rows: up and down over the rows there are, each page remembers i
     local s = make_settings()
     s.drawn_by = "native"
     local at = { page = "meter", inside = true }
-    eq(act(s, at, UP), "meter > meter_in_fight", "up on the first")
-    eq(act(s, at, DOWN, DOWN, DOWN), "meter > bar_size", "the old look's bars are passed over")
-    eq(act(s, at, DOWN), "meter > halo", "and its shadow and outline")
+    eq(act(s, at, UP), "meter > when_shown", "up on the first")
+    eq(act(s, at, DOWN, DOWN, DOWN), "meter > bar_size", "one after another")
+    eq(act(s, at, DOWN), "meter > window_x", "the old look's bars are passed over")
     eq(act(s, at, UP), "meter > bar_size", "the way back too")
     eq(act(s, at, BACK, DOWN, DOWN, DOWN, RIGHT, DOWN, DOWN), "enemy > signs_resist", "another page")
     eq(act(s, at, BACK, UP, UP, UP), "meter | bar_size", "the page is on its row")
     eq(act(s, at, DOWN, DOWN, DOWN, ENTER), "enemy > signs_resist", "and the other on its own")
     for _ = 1, 9 do act(s, at, DOWN) end
-    eq(act(s, at), "enemy > enemy_plate_size", "down stops at the last row")
-    -- the look changes under the choice: the nearest row above, the chosen one again when it is back
+    eq(act(s, at), "enemy > enemy_plate_size", "down stops at the last row, over the other view's")
+    -- what an older load or a hand left there
+    eq(act(s, { page = "look", inside = true, rows = 5, col = 9 }), "general > scale", "no such page")
+    eq(act(s, { page = "journal", rows = { journal = "history_file" } }), "general | scale", "a page that was")
+    eq(act(s, { page = "meter", rows = { meter = "gone" } }), "meter | when_shown", "no such row")
+end)
+
+test("the chosen row stays as rows below it come and go; one that goes gives way to the nearest above", function()
+    local s = make_settings()
+    s.drawn_by = "native"
+    local function change(at, a)
+        local what = SettingsView.act(s, at, a)
+        for _, x in ipairs(what.set) do s:set(x[1], x[2]) end
+        return act(s, at)
+    end
+    local at = { page = "enemy", inside = true }
+    for _, value in ipairs({ "full", "off", "signs" }) do
+        eq(change(at, RIGHT), "enemy > enemy_info", value); eq(s.values.enemy_info, value, "changed")
+    end
+    at = { page = "meter", inside = true }
+    for _ = 1, 4 do eq(change(at, RIGHT), "meter > when_shown", "round all four") end
+    -- its last sign off: the size under it goes
+    at = { page = "enemy", inside = true, rows = { enemy = "enemy_plate_size" } }
+    for _, key in ipairs({ "signs_weak", "signs_resist", "signs_status" }) do s:set(key, false) end
+    eq(act(s, at), "enemy > signs_status", "the nearest above"); s:set("signs_weak", true)
+    eq(act(s, at), "enemy > enemy_plate_size", "there again: chosen again")
+    -- the look changes under the choice
     s.drawn_by = "imgui"
     at = { page = "meter", inside = true, rows = { meter = "outline" } }
     eq(act(s, at), "meter > outline", "there with the old look")
     s.drawn_by = "native"
-    eq(act(s, at), "meter > bar_size", "gone: the nearest above it")
-    eq(act(s, at, DOWN), "meter > halo", "and on from there")
-    -- what an older load or a hand left there
-    eq(act(s, { page = "look", inside = true, rows = 5, col = 9 }), "general > scale", "no such page")
-    eq(act(s, { page = "meter", rows = { meter = "gone" } }), "meter | meter_in_fight", "no such row")
+    eq(act(s, at), "meter > window_y", "gone: the nearest above it")
+    eq(act(s, at, UP), "meter > window_x", "on from there")
 end)
 
-test("left, right and confirm on a value: a switch, a choice, a number, a key, a row without an effect", function()
+test("left, right and confirm on a value: a switch, a choice, a number, a key", function()
     local s = make_settings()
-    s.drawn_by = "native"
+    s.drawn_by = "imgui"
     local function on(page, key) return { page = page, inside = true, rows = { [page] = key } } end
-    eq(act(s, on("meter", "halo"), RIGHT), "meter > halo : halo = true", "a switch by an arrow")
-    eq(act(s, on("meter", "halo"), ENTER), "meter > halo : halo = true", "and by confirm")
-    eq(act(s, on("numbers", "damage_numbers_style"), LEFT), "numbers > damage_numbers_style : "
-        .. "damage_numbers_style = plates", "a choice")
-    eq(act(s, on("numbers", "damage_numbers_style"), ENTER), "numbers > damage_numbers_style", "not by confirm")
+    eq(act(s, on("meter", "outline"), RIGHT), "meter > outline : outline = false", "a switch by an arrow")
+    eq(act(s, on("meter", "outline"), ENTER), "meter > outline : outline = false", "and by confirm")
+    eq(act(s, on("numbers", "boss_hp_numbers"), LEFT), "numbers > boss_hp_numbers : "
+        .. "boss_hp_numbers = current_percent", "a choice")
+    eq(act(s, on("numbers", "boss_hp_numbers"), ENTER), "numbers > boss_hp_numbers", "not by confirm")
+    eq(act(s, on("numbers", "hit_numbers"), RIGHT), "numbers > hit_numbers : damage_numbers = true, "
+        .. "damage_numbers_style = plates", "one of two settings")
     eq(act(s, on("meter", "window_x"), RIGHT), "meter > window_x : window_x = 50", "a number")
     eq(act(s, on("meter", "summary_autohide"), LEFT), "meter > summary_autohide", "at its end")
     eq(act(s, on("keys", "journal_key"), ENTER), "keys > journal_key : wait journal_key", "a key waits")
     eq(act(s, on("keys", "journal_key"), RIGHT), "keys > journal_key", "and has no steps")
-    for _, a in ipairs({ LEFT, RIGHT, ENTER }) do
-        eq(act(s, on("meter", "opacity"), a), "meter > opacity", "nothing to be darker")
-        eq(act(s, on("enemy", "enemy_plate"), a), "enemy > enemy_plate", "a switch of the other view")
-    end
 end)
 
 test("the table: left and right choose the column, confirm flips it, a section without one is passed", function()
@@ -473,8 +609,8 @@ test("the mouse: a page, a row, a cell, an arrow, from the pages and among the r
     local s = make_settings()
     s.drawn_by = "native"
     local at = {}
-    eq(act(s, at, { page = page_of("numbers") }), "numbers | damage_numbers", "a page is chosen")
-    eq(act(s, at, { page = page_of("numbers") }), "numbers > damage_numbers", "the chosen one is gone into")
+    eq(act(s, at, { page = page_of("numbers") }), "numbers | hit_numbers", "a page is chosen")
+    eq(act(s, at, { page = page_of("numbers") }), "numbers > hit_numbers", "the chosen one is gone into")
     eq(act(s, at, { row = "player_numbers", activate = true }), "numbers > player_numbers : player_numbers = false",
         "a switch is chosen and flips")
     eq(act(s, at, { row = "enemy_hp_size" }), "numbers > enemy_hp_size", "a number is chosen")

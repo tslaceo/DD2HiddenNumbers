@@ -13,35 +13,15 @@ local KEYS = {
     "allies", "other", "normal_attacks", "skill", "item", "killed", "history", "details_hits",
     "details_total", "details_max", "type_Slash", "type_Blow", "type_Shoot", "type_Magic", "type_Enchant",
     "type_NonMagicElement", "type_Fixed",
-    "setting_language", "setting_toggle_key", "setting_summary_autohide",
-    "setting_window_x", "setting_window_y", "setting_opacity", "setting_scale", "setting_show_allies",
-    "setting_debug", "lang_auto", "lang_en", "lang_ru",
+    "lang_auto", "lang_en", "lang_ru",
     -- the character details
     "details_perfect", "details_full_damage", "details_armor_saved", "details_guard",
     -- DoT rows in the character details
     "dot_burn", "dot_poison", "dot_shock", "dot_frost", "dot",
-    -- the look of the window: its settings
-    "setting_halo", "setting_bar_px", "setting_bar_size", "setting_outline", "setting_shadow",
-    -- 0.2: the block switches and the journal's settings; the settings window and the menu's line about it
-    "settings_title", "sgroup_journal",
-    "switch_on", "switch_off", "settings_in_window", "open_settings", "setting_settings_key",
-    "setting_live_damage", "setting_live_taken", "setting_live_heal", "setting_live_other",
-    "setting_summary_enemies", "setting_summary_damage", "setting_summary_armor", "setting_summary_heal",
-    "setting_summary_allies", "setting_summary_other",
-    "setting_journal", "setting_journal_key", "setting_history_file",
-    -- the numbers over the enemies' HP bars: their setting and its six choices as they look
-    "setting_enemy_hp_numbers", "hpnum_off", "hpnum_current", "hpnum_current_max",
-    "hpnum_percent", "hpnum_current_percent", "hpnum_all", "setting_enemy_hp_size", "setting_boss_hp_numbers",
-    -- the damage numbers at the hit point: their settings and the two styles
-    "setting_damage_numbers", "setting_damage_numbers_style", "setting_damage_numbers_size",
-    "dnum_rise", "dnum_plates",
-    -- the settings window: pages, the table, values with units, the HP formats by name, the menu's label
-    "sgroup_general", "sgroup_meter", "sgroup_sections", "sgroup_numbers", "sgroup_enemy", "sgroup_keys", "scol_live",
-    "scol_summary", "settings_no_effect",
-    "svalue_pct", "svalue_px", "svalue_sec", "svalue_never", "hpfmt_off", "hpfmt_current", "hpfmt_current_max",
-    "hpfmt_percent", "hpfmt_current_percent", "hpfmt_all", "menu_settings_key",
+    -- the settings window (its pages, rows, values and help: "every text the code asks for") and the menu's line on it
+    "settings_title", "settings_in_window", "open_settings", "menu_settings_key",
     -- the enemies' own damage, a party member's own damage and heals by source
-    "env", "own_blood_pact", "own_self", "own_lifesteal", "own_regen", "setting_help_section_other",
+    "env", "own_blood_pact", "own_self", "own_lifesteal", "own_regen",
     -- the enemy plate's texts, and its table's column headers
     "plate_more", "plate_immune", "plate_you", "plate_head", "plate_weak", "plate_enchant", "plate_no_data",
     "plate_others", "plate_col_Slash", "plate_col_Blow", "plate_col_Shoot", "plate_col_Fire", "plate_col_Ice",
@@ -49,32 +29,15 @@ local KEYS = {
     -- the enemy's state next to its name
     "plate_state_Angry", "plate_state_Injured", "plate_state_Down", "plate_state_Flight", "plate_state_HeartExposure",
     "plate_state_Rampage", "plate_state_Possess", "plate_state_GhostWrapped",   -- seen by the collector
-    -- the status buildup bars under the boss bar: their switch, and the hits left in every plural form
-    "setting_buildup_bars", "setting_help_buildup_bars", "buildup_hits_one", "buildup_hits_few", "buildup_hits_many",
-    "buildup_hits_other", "status_WetElectric", "buildup_lean", "buildup_blown",
+    -- the status buildup bars under the boss bar: the hits left in every plural form
+    "buildup_hits_one", "buildup_hits_few", "buildup_hits_many", "buildup_hits_other", "status_WetElectric",
+    "buildup_lean", "buildup_blown",
     -- an active status's time left and the resistance
     "buildup_left", "buildup_resist",
-    -- the player's own numbers by the HUD's bars: their switch
-    "setting_player_numbers", "setting_help_player_numbers",
-    -- the enemy plate's settings
-    "setting_enemy_plate", "setting_enemy_plate_size", "setting_help_enemy_plate",
-    "setting_help_enemy_plate_size",
     -- the hidden-stats panel's own texts
     "hs_none", "hs_now", "hs_to_you", "hs_to_pawn", "hs_damage_phys", "hs_damage_magic", "hs_attack", "hs_lasts",
     "hs_lasts_value", "hs_minutes", "hs_minutes_seconds", "hs_seconds", "hs_one_day",
     "camp_use", "camp_loss", "camp_length",
-    -- the hidden-stats panel's settings group
-    "sgroup_hidden_stats", "setting_hidden_augments", "setting_hidden_rings", "setting_hidden_gear",
-    "setting_hidden_food", "setting_hidden_camp", "setting_hidden_stats_size", "setting_meal_time",
-    "setting_help_meal_time", "meal_time_picture", "meal_time_number", "meal_time_both", "meal_time_off",
-    "setting_help_hidden_augments",
-    "setting_help_hidden_rings", "setting_help_hidden_gear", "setting_help_hidden_food", "setting_help_hidden_camp",
-    "setting_help_hidden_stats_size",
-    -- who draws the mod, and what a fight says of an enemy: the clean view's signs or the full view
-    "setting_renderer", "renderer_native", "renderer_imgui", "setting_help_renderer", "setting_enemy_info",
-    "enemy_info_signs", "enemy_info_full", "enemy_info_off", "setting_help_enemy_info", "setting_signs_weak",
-    "setting_signs_resist", "setting_signs_status", "setting_help_signs_weak", "setting_help_signs_resist",
-    "setting_help_signs_status",
 }
 
 -- The hidden-stats panel's texts, key -> { ru, en }.
@@ -107,7 +70,7 @@ local HS_TEXTS = {
     count_wins_many = { "%s побед", "%s wins" },
 }
 
--- The settings window's texts, key -> { ru, en }.
+-- The settings window's texts but the help of its rows (settings_view_test looks at that), key -> { ru, en }.
 local SETTINGS_TEXTS = {
     settings_title = { "Настройки", "Settings" },
     switch_on = { "Включено", "On" },
@@ -119,48 +82,46 @@ local SETTINGS_TEXTS = {
     press_a_key = { "Нажми клавишу (Esc: отмена)", "Press a key (Esc cancels)" },
     -- the pages and their rows
     sgroup_general = { "Общее", "General" },
-    setting_scale = { "Размер", "Size" },
+    setting_scale = { "Размер всего мода", "Overall size" },
     setting_language = { "Язык", "Language" },
-    setting_renderer = { "Чем рисовать", "Drawn by" },
-    setting_debug = { "Отладка", "Debug" },
+    setting_renderer = { "Вид мода", "Look" },
+    setting_fight_journal = { "Журнал боёв", "Fight journal" },
+    setting_debug = { "Лог для разработчика", "Developer log" },
     sgroup_meter = { "Метр", "Meter" },
-    setting_meter_in_fight = { "Открывать в бою", "Opens in a fight" },
-    setting_summary_after_fight = { "Сводка после боя", "Summary after a fight" },
-    setting_summary_autohide = { "Сводка гаснет через", "Summary hides after" },
-    setting_bar_px = { "Полосы", "Bars" },
-    setting_bar_size = { "Полосы", "Bars" },
+    setting_when_shown = { "Когда показывать", "Show it" },
+    setting_summary_autohide = { "Убирать сводку через", "Hide the summary after" },
+    setting_backdrop = { "Тёмный фон", "Dark backdrop" },
+    setting_bar_size = { "Толщина полос", "Bar thickness" },
+    setting_bar_px = { "Толщина полос", "Bar thickness" },
+    setting_window_x = { "Отступ слева", "From the left" },
+    setting_window_y = { "Отступ сверху", "From the top" },
     setting_shadow = { "Тень", "Shadow" },
     setting_outline = { "Обводка", "Outline" },
-    setting_halo = { "Подложка", "Backdrop" },
-    setting_opacity = { "Плотность", "Opacity" },
-    setting_window_x = { "Слева", "Left" },
-    setting_window_y = { "Сверху", "Top" },
-    sgroup_sections = { "Разделы метра", "Meter sections" },
+    sgroup_sections = { "Что в метре", "Inside the meter" },
     scol_live = { "В бою", "In a fight" },
     scol_summary = { "После боя", "After it" },
-    setting_section_enemies = { "Враги", "Enemies" },
-    setting_section_damage = { "Нанесено", "Dealt" },
-    setting_section_taken = { "Получено", "Taken" },
+    setting_section_enemies = { "Список врагов", "Enemies" },
+    setting_section_damage = { "Урон по врагам", "Damage to enemies" },
+    setting_section_taken = { "Урон по группе", "Damage to the party" },
     setting_section_heal = { "Лечение", "Healing" },
-    setting_section_armor = { "Поглощено", "Absorbed" },
-    setting_section_allies = { "Союзники", "Allies" },
-    setting_section_other = { "Прочее", "Other" },
-    sgroup_numbers = { "Цифры", "Numbers" },
-    setting_damage_numbers = { "Урон по врагам", "Damage to enemies" },
-    setting_damage_numbers_style = { "Вид", "Style" },
-    setting_damage_numbers_size = { "Размер", "Size" },
+    setting_section_armor = { "Поглотила броня", "Absorbed by armor" },
+    setting_section_allies = { "Союзники не из группы", "Allies outside the party" },
+    setting_section_other = { "Падения и прочее", "Falls and other" },
+    sgroup_numbers = { "Цифры на экране", "Numbers on screen" },
+    setting_hit_numbers = { "Урон по врагам", "Damage to enemies" },
+    setting_damage_numbers_size = { "Размер урона", "Damage number size" },
     setting_boss_hp_numbers = { "Здоровье босса", "Boss health" },
     setting_enemy_hp_numbers = { "Здоровье врагов", "Enemy health" },
-    setting_enemy_hp_size = { "Размер", "Size" },
-    setting_player_numbers = { "Моё здоровье", "My health" },
-    sgroup_enemy = { "Враг в бою", "Enemy in a fight" },
-    setting_enemy_info = { "Показывать", "Show" },
-    setting_signs_weak = { "Слабости", "Weaknesses" },
-    setting_signs_resist = { "Стойкость", "Resistances" },
-    setting_signs_status = { "Статус", "Status" },
-    setting_enemy_plate = { "Плашка врагов", "Enemy plate" },
-    setting_buildup_bars = { "Накопление статусов", "Status buildup" },
-    setting_enemy_plate_size = { "Размер", "Size" },
+    setting_player_numbers = { "Здоровье и силы героя", "Your health and stamina" },
+    setting_enemy_hp_size = { "Размер здоровья", "Health number size" },
+    sgroup_enemy = { "Слабости врагов", "Enemy weaknesses" },
+    setting_enemy_info = { "Подсказки", "Hints" },
+    setting_signs_weak = { "Куда и чем бить", "Where to hit and with what" },
+    setting_signs_resist = { "Что не берёт", "What it resists" },
+    setting_signs_status = { "Горит, спит, отравлен…", "Burning, asleep, poisoned…" },
+    setting_enemy_plate = { "Таблица врагов рядом", "Table of enemies nearby" },
+    setting_buildup_bars = { "Накопление недугов", "Debilitation buildup" },
+    setting_enemy_plate_size = { "Размер подсказок", "Hint size" },
     sgroup_hidden_stats = { "Скрытые числа", "Hidden stats" },
     setting_hidden_augments = { "Усилители", "Augments" },
     setting_hidden_rings = { "Кольца", "Rings" },
@@ -168,160 +129,49 @@ local SETTINGS_TEXTS = {
     setting_hidden_food = { "Еда и зелья", "Food and potions" },
     setting_hidden_camp = { "Ужин у костра", "Campfire meal" },
     setting_meal_time = { "Таймер еды", "Food buff timer" },
-    setting_hidden_stats_size = { "Размер", "Size" },
-    sgroup_journal = { "Журнал", "Journal" },
-    setting_journal = { "Вести журнал", "Keep a journal" },
-    setting_history_file = { "Сохранять в файл", "Save to a file" },
+    setting_hidden_stats_size = { "Размер панели", "Panel size" },
     sgroup_keys = { "Клавиши", "Keys" },
-    setting_toggle_key = { "Метр", "Meter" },
-    setting_journal_key = { "Журнал", "Journal" },
-    setting_settings_key = { "Настройки", "Settings" },
-    -- the switches of the sections keep their own names
-    setting_summary_enemies = { "Враги", "Enemies" },
-    setting_live_damage = { "Урон по врагам", "Damage to enemies" },
-    setting_summary_damage = { "Нанесено", "Dealt" },
-    setting_live_taken = { "Урон по группе", "Damage to party" },
-    setting_live_heal = { "Лечение", "Healing" },
-    setting_summary_heal = { "Лечение", "Healing" },
-    setting_summary_armor = { "Поглощено", "Absorbed" },
-    setting_show_allies = { "Союзники", "Allies" },
-    setting_summary_allies = { "Союзники", "Allies" },
-    setting_live_other = { "Прочее", "Other" },
-    setting_summary_other = { "Прочее", "Other" },
+    setting_toggle_key = { "Показать или скрыть метр", "Show or hide the meter" },
+    setting_journal_key = { "Открыть журнал", "Open the journal" },
+    setting_settings_key = { "Открыть настройки", "Open the settings" },
+    setting_pad_open = { "Журнал с геймпада", "Journal on a gamepad" },
     -- the values
-    renderer_native = { "Игра", "The game" },
-    renderer_imgui = { "REFramework", "REFramework" },
-    enemy_info_signs = { "Знаки", "Signs" },
-    enemy_info_full = { "Подробно", "Details" },
+    lang_auto = { "Как в игре", "Same as game" },
+    renderer_native = { "Как в игре", "Like the game" },
+    renderer_imgui = { "Старый", "Old" },
+    keep_off = { "Выключен", "Off" },
+    keep_game = { "До выхода из игры", "Until you quit" },
+    keep_disk = { "Сохранять на диск", "Saved to disk" },
+    shown_both = { "В бою и после", "In a fight and after" },
+    shown_fight = { "Только в бою", "Only in a fight" },
+    shown_after = { "Только после боя", "Only after a fight" },
+    shown_key = { "Только по клавише", "Only by its key" },
+    dnum_rise = { "Цифры", "Numbers" },
+    dnum_plates = { "Плашки", "Plates" },
+    enemy_info_signs = { "Кратко", "Short" },
+    enemy_info_full = { "Подробно", "Full" },
     enemy_info_off = { "Выключено", "Off" },
     meal_time_picture = { "Значок", "Picture" },
     meal_time_number = { "Число", "Number" },
     meal_time_both = { "Значок и число", "Both" },
     meal_time_off = { "Не показывать", "Off" },
-    lang_auto = { "Как в игре", "Same as game" },
-    dnum_rise = { "Цифры", "Numbers" },
-    dnum_plates = { "Плашки", "Plates" },
-    hpfmt_off = { "Выключено", "Off" },
-    hpfmt_current = { "HP", "HP" },
-    hpfmt_current_max = { "HP и макс.", "HP and max" },
-    hpfmt_percent = { "%", "%" },
-    hpfmt_current_percent = { "HP и %", "HP and %" },
-    hpfmt_all = { "HP, макс. и %", "HP, max and %" },
     svalue_pct = { "%d %%", "%d%%" },
     svalue_px = { "%d px", "%d px" },
     svalue_sec = { "%d с", "%d s" },
     svalue_never = { "Никогда", "Never" },
-    -- each HP format as it looks (the help of the HP rows shows it)
-    hpnum_off = { "выключено", "off" },
+    -- each HP format as it looks, and in words
     hpnum_current = { "12 340", "12 340" },
     hpnum_current_max = { "12 340 / 18 000", "12 340 / 18 000" },
     hpnum_percent = { "69%", "69%" },
     hpnum_current_percent = { "12 340 · 69%", "12 340 · 69%" },
     hpnum_all = { "12 340 / 18 000 · 69%", "12 340 / 18 000 · 69%" },
-    -- the help of the rows
-    setting_help_scale = { "Размер всего, что рисует мод. Не меняет знаки у босса и, когда рисует игра, скрытые числа. "
-        .. "На любом экране выглядит одинаково.",
-        "The size of everything the mod draws, except the signs at the boss and, when the game draws, the hidden "
-        .. "stats. Looks the same at any resolution." },
-    setting_help_language = { "Язык мода. «Как в игре»: тот же, что выбран в игре.",
-        "The mod's language. “Same as game”: the one the game is in." },
-    setting_help_renderer = { "Игра рисует мод своим шрифтом и рамками. REFramework: прежний вид, он же запасной.",
-        "The game draws the mod in its own font and frames. REFramework: the look before 2.0, also the fallback." },
-    setting_help_debug = { "Записывать отладочный лог для разработчика. Обычно не нужно.",
-        "Write a debug log for the developer. Usually not needed." },
-    setting_help_meter_in_fight = { "Если выключить, бой сам не открывает метр, показать его можно клавишей.",
-        "When off, a fight does not open the meter by itself, its key shows it." },
-    setting_help_summary_after_fight = {
-        "Если выключить, метр прячется с концом боя, сводку можно показать клавишей.",
-        "When off, the meter hides as the fight ends, its key shows the summary." },
-    setting_help_summary_autohide = { "Через сколько секунд после боя прятать сводку.",
-        "How many seconds after a fight the summary hides." },
-    setting_help_bar_px = { "Толщина полос в метре.", "How thick the meter's bars are." },
-    setting_help_bar_size = { "Толщина полос в метре.", "How thick the meter's bars are." },
-    setting_help_shadow = { "Тень под текстом и цифрами.", "A shadow under the text and the numbers." },
-    setting_help_outline = { "Тёмная обводка вокруг цифр, чтобы читались на светлом фоне.",
-        "A dark outline around the numbers, so they read on a bright background." },
-    setting_help_halo = { "Мягкое тёмное пятно за текстом.", "A soft dark patch behind the text." },
-    setting_help_opacity = { "Насколько тёмная подложка.", "How dark the backdrop is." },
-    setting_help_window_x = { "Левый край метра от левого края экрана.",
-        "The meter's left edge from the left of the screen." },
-    setting_help_window_y = { "Верхний край метра от верха экрана.",
-        "The meter's top edge from the top of the screen." },
-    setting_help_section_enemies = { "Кого убили и сколько у кого было здоровья. В бою этого раздела нет.",
-        "Who was killed and how much health each had. There is no such section in a fight." },
-    setting_help_section_damage = { "Урон группы по врагам.", "The party's damage to enemies." },
-    setting_help_section_taken = { "Урон врагов по группе. После боя он в журнале.",
-        "The enemies' damage to the party. After a fight it is in the journal." },
-    setting_help_section_heal = { "Кто сколько вылечил.", "How much each one healed." },
-    setting_help_section_armor = { "Сколько урона поглотила броня. В бою этого раздела нет.",
-        "How much damage the armor absorbed. There is no such section in a fight." },
-    setting_help_section_allies = { "Урон тех, кто дрался рядом, но не в группе.",
-        "The damage of those who fought nearby but are not in the party." },
-    setting_help_section_other = { "Сюда же входят падения и среда.", "Falls and the environment count here too." },
-    setting_help_damage_numbers = { "Числа урона в точке удара по врагу.",
-        "Damage numbers where a hit lands on an enemy." },
-    setting_help_damage_numbers_style = { "Цифры или плашки цвета того, кто бьёт.",
-        "Numbers or plates in the color of whoever hits." },
-    setting_help_damage_numbers_size = { "Размер чисел урона.", "The size of the damage numbers." },
-    setting_help_boss_hp_numbers = { "Числа на полосе босса. Сейчас: %s.", "Numbers at the boss's bar. Now: %s." },
-    setting_help_enemy_hp_numbers = { "Числа над врагами. Сейчас: %s.", "Numbers over enemies. Now: %s." },
-    setting_help_enemy_hp_size = { "Размер всех цифр здоровья, накопления статусов и числа в таймере еды.",
-        "The size of all the health numbers, of the status buildup and of the food buff timer's number." },
-    setting_help_player_numbers = {
-        "Числа у твоих полос здоровья и выносливости: сейчас и предел, в скобках полный предел, когда он "
-            .. "урезан.",
-        "Numbers by your health and stamina bars: now and max, with the full max in brackets when it is "
-            .. "cut." },
-    setting_help_enemy_info = {
-        "Знаки: одна строка под полосой босса. Подробно: плашка врагов и накопление статусов.",
-        "Signs: one row under the boss's bar. Details: the enemy plate and the status buildup." },
-    setting_help_signs_weak = {
-        "Слабое место босса и во сколько раз удар в ближнем бою туда сильнее, чем по телу. Зелёные: "
-            .. "стихии и оружие, которые бьют лучше прочих.",
-        "The boss's weak part and how many times more a melee hit does there than on the body. Green: "
-            .. "the elements and weapons that work better than the rest." },
-    setting_help_signs_resist = { "Красные: стихии и оружие, которые бьют по боссу заметно хуже прочих.",
-        "Red: the elements and weapons that work clearly worse on the boss than the rest." },
-    setting_help_signs_status = { "Статус, который действует на босса или скоро сработает.",
-        "The status that is on the boss or will set off soon." },
-    setting_help_enemy_plate = {
-        "К чему уязвимы враги рядом, что их не берёт и как по ним проходит твой урон. Только в виде "
-            .. "«Подробно».",
-        "What the enemies near you are weak to, what does not work on them and how your damage fares. "
-            .. "Only with “Details”." },
-    setting_help_buildup_bars = { "Сколько до каждого статуса и сколько ещё ударов. Только в виде «Подробно».",
-        "How far each status is from setting off and how many more hits it takes. Only with “Details”." },
-    setting_help_enemy_plate_size = { "Размер знаков у босса и плашки врагов.",
-        "The size of the signs at the boss and of the enemy plate." },
-    setting_help_hidden_augments = {
-        "Сколько на деле даёт усилитель под курсором: в гильдии, под его описанием.",
-        "What the augment under the cursor really gives: at the guild, under its description." },
-    setting_help_hidden_rings = {
-        "Сколько на деле даёт кольцо под курсором: под его описанием в предметах и при смене снаряжения.",
-        "What the ring under the cursor really gives: under its description in your items and when changing "
-            .. "equipment." },
-    setting_help_hidden_gear = {
-        "Чего игра не пишет об оружии и броне: под их описанием в предметах и при смене снаряжения.",
-        "What the game leaves out about weapons and armor: under their description in your items and when changing "
-            .. "equipment." },
-    setting_help_hidden_food = {
-        "Сколько лечат и что усиливают еда, зелья и экстракты: под их описанием в предметах.",
-        "What food, potions and extracts heal and boost: under their description in your items." },
-    setting_help_hidden_camp = {
-        "Сколько даёт ужин и на сколько его хватит: в окне эффектов, где выбирают мясо.",
-        "What the meal gives and how long it lasts: in the window of effects where you choose the meat." },
-    setting_help_meal_time = { "Сколько ещё действует ужин у костра: справа от значков над твоей полосой здоровья.",
-        "How much longer the campfire meal works: to the right of the signs over your health bar." },
-    setting_help_hidden_stats_size = { "Размер панели, когда рисует REFramework. Когда рисует игра, буквы такие же, "
-        .. "как у неё.",
-        "The size of the panel when REFramework draws. When the game does, the letters are as large as its own." },
-    setting_help_journal = { "Запоминать бои для журнала.", "Remember fights for the journal." },
-    setting_help_history_file = { "Чтобы бои не пропадали после выхода из игры.",
-        "So that the fights are still there after you quit the game." },
-    setting_help_toggle_key = { "Показать или скрыть метр.", "Show or hide the meter." },
-    setting_help_journal_key = { "Открыть журнал боёв.", "Open the fight journal." },
-    setting_help_settings_key = { "Открыть это окно.", "Open this window." },
-    settings_no_effect = { "Сейчас не действует.", "Has no effect now." },
+    hpfmt_off = { "выключены", "off" },
+    hpfmt_current = { "сколько здоровья осталось", "the health left" },
+    hpfmt_current_max = { "сколько здоровья осталось и сколько всего", "the health left and the full health" },
+    hpfmt_percent = { "сколько здоровья осталось в процентах", "the health left in percent" },
+    hpfmt_current_percent = { "сколько здоровья осталось, числом и в процентах", "the health left, also in percent" },
+    hpfmt_all = { "сколько здоровья осталось, сколько всего и процент",
+        "the health left, the full health and the percent" },
     -- what the keys do
     hint_confirm = { "Подтвердить", "Confirm" },
     hint_change = { "Изменить", "Change" },
@@ -329,6 +179,8 @@ local SETTINGS_TEXTS = {
     hint_assign = { "Назначить", "Assign" },
     hint_cancel = { "Отмена", "Cancel" },
     hint_back = { "Назад", "Back" },
+    hint_turn_on = { "Включить", "Turn on" },
+    hint_turn_off = { "Выключить", "Turn off" },
 }
 
 -- The journal's texts, key -> { ru, en }.
@@ -398,7 +250,7 @@ local REDESIGN_TEXTS = {
     armor = { "Поглощено", "Absorbed" }, absorbed_enemies = { "Враги", "Enemies" }, absorbed_party = { "Группа", "Party" },
     unknown_skill = { "Неизвестный навык", "Unknown skill" },
     -- the meter keeps its own words for the damage to the party
-    damage_to_party = { "Урон по группе", "Damage to party" }, setting_live_taken = { "Урон по группе", "Damage to party" },
+    damage_to_party = { "Урон по группе", "Damage to party" },
 }
 
 -- The enemy plate's table, key -> { ru, en }: the short column headers, the immunity line with its kind's name.
@@ -581,7 +433,7 @@ local function families()
         dot_ = { "burn", "poison", "shock", "frost" },
         element_ = { "Fire", "Ice", "Thunder", "Light", "Dark" },
         type_ = { "Slash", "Blow", "Shoot", "Magic" },
-        hpnum_ = { "off", "current", "current_max", "percent", "current_percent", "all" },
+        hpfmt_ = { "off", "current", "current_max", "percent", "current_percent", "all" },
         hs_damage_ = { "phys", "magic" },
         job_ = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" },
         jtab_ = Journal.TABS,
@@ -595,8 +447,8 @@ local function families()
 end
 
 -- Keys that reach i18n.t in a variable, from a table or a parameter: all the texts in quotes that begin so.
-local HELD = { "jcol_", "jtop_", "own_", "hpfmt_", "lang_", "renderer_", "enemy_info_", "dnum_", "hs_",
-    "pad_open_" }
+local HELD = { "jcol_", "jtop_", "own_", "hpnum_", "lang_", "renderer_", "enemy_info_", "dnum_", "hs_",
+    "pad_open_", "keep_", "shown_", "meal_time_", "setting_help_" }
 
 test("every text the code asks for is there in both languages", function()
     local asked, prefixes, n = {}, {}, 0
@@ -644,18 +496,21 @@ test("the settings' texts, word for word", function()
         eq(ru[key], text[1], "ru." .. key)
         eq(en[key], text[2], "en." .. key)
     end
-    -- what the window no longer says is gone
-    for _, key in ipairs({ "sgroup_look", "sgroup_show", "sgroup_damage_numbers", "sgroup_hp_numbers",
-        "sgroup_enemy_plate", "sgroup_other", "style_frameless", "style_panel", "setting_style", "setting_help_style", "settings_hint", "setting_help_key",
-        "setting_help_section", "setting_help_hp_numbers", "jpage" }) do
-        eq(ru[key], nil, "ru." .. key .. " gone"); eq(en[key], nil, "en." .. key .. " gone")
+end)
+
+test("the settings window's texts are those of its rows and pages alone: none is left of a row that went", function()
+    local SettingsView = require("DD2DamageMeter/settings_view")
+    local known = {}
+    for _, row in ipairs(SettingsView.ROWS) do
+        known["setting_" .. row.key], known["setting_help_" .. row.key] = true, true
     end
-    -- a label for every setting of the file but the mark that is no choice
-    local Settings = require("DD2DamageMeter/settings")
-    for key in pairs(Settings.DEFAULTS) do
-        local want = key ~= "scale_by_display" and "string" or "nil"
-        eq(type(en["setting_" .. key]), want, "en.setting_" .. key)
-        eq(type(ru["setting_" .. key]), want, "ru.setting_" .. key)
+    for _, g in ipairs(SettingsView.GROUPS) do known["sgroup_" .. g.id] = true end
+    for lang, texts in pairs({ ru = ru, en = en }) do
+        for key in pairs(texts) do
+            if key:find("^setting_") or key:find("^sgroup_") then
+                eq(known[key] or known[key:match("^(setting_help_.+)_%l+$")], true, lang .. "." .. key)
+            end
+        end
     end
 end)
 

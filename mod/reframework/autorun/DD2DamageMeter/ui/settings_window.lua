@@ -6,8 +6,8 @@
 -- display, its top TOP_SHARE of the display's height from the top; at most WIDEST of a 16:9 display's width, so that the
 -- meter, which shows every change at once, is seen beside it. It lies over the meter where the two meet (Kit.panel's
 -- `over`) and is drawn after it; SettingsUI.introduce puts it over the meter for the mouse too.
--- A row: its name, its value, a thin line under it; the arrows at the value of the chosen one, which is white; one that
--- has no effect now is dim and has no arrows. In the table of the meter's sections the strip lies on the chosen cell.
+-- A row: its name, its value, a thin line under it; the arrows at the value of the chosen one, which is white. In the
+-- table of the meter's sections the strip lies on the chosen cell.
 -- The movement goes by the time that has passed, whatever the frames: the columns slide evenly for SLIDE s, the strip
 -- under what is chosen flies there from where it is for FLY s, the pages fade out before they reach the window's edge.
 -- The mouse works while the REFramework menu is open (the buttons exist only then): a page, a row, its arrows, a cell,
@@ -63,10 +63,11 @@ local LINE_W = 1.5
 local PAGE_PX, NAME_PX, KEY_PX, ARROW_PX, HEAD_PX = 22, 20, 22, 17, 17
 -- The texts of a row by its middle.
 local PAGE_UP, NAME_UP, ARROW_UP, HEAD_UP = 12.5, 11.5, 9.5, 26
-local NAME_X, SUB_X, ROOM_GAP = 8, 34, 10
--- A value's middle from the rows' right end, its arrows' from there; the table's first column left of the second: its
--- name stands clear of the page's, which is over the rows' left half.
-local VALUE_X, ARROW_X, COLUMN = 130, 112, 180
+local NAME_X, ROOM_GAP = 8, 10
+-- A value's middle from the rows' right end, its arrows' from there. The table: its second column's middle from the
+-- rows' right end, the first one left of it; their names stand clear of the page's, which is over the rows' left half.
+local VALUE_X, ARROW_X = 178, 162
+local CELL_X, COLUMN = 108, 190
 local ARROW_HALF, CELL_HALF = 18, COLUMN / 2
 -- The help: its place right of the rows, its lines.
 local HELP_X, HELP_Y, HELP_LINE = 40, 11, 28
@@ -210,7 +211,7 @@ end
 local function draw_cells(V, row, y, on)
     local p, a = V.p, V.a
     for c = 1, 2 do
-        local cell, x = row.cells[c], V.right - VALUE_X - (2 - c) * COLUMN
+        local cell, x = row.cells[c], V.right - CELL_X - (2 - c) * COLUMN
         if cell and p:button(ID .. "row:" .. cell.key, x - CELL_HALF, y, x + CELL_HALF, y + ROW) then
             click(a, row.key, "activate", true)
             a.col = c
@@ -218,7 +219,7 @@ local function draw_cells(V, row, y, on)
         local color = not cell and DIM or on and c == V.state.col and C.white or C.name
         centred(p, x, y + ROW / 2 - NAME_UP, cell and cell.value or DASH, NAME_PX, color, 2 * CELL_HALF - ROOM_GAP)
     end
-    local name_end = V.right - VALUE_X - COLUMN - CELL_HALF
+    local name_end = V.right - CELL_X - COLUMN - CELL_HALF
     if p:button(ID .. "row:" .. row.key, V.rows_x - STRIP_OUT, y, name_end, y + ROW) then click(a, row.key) end
     return name_end
 end
@@ -229,7 +230,7 @@ local function draw_value(V, row, y, on, color)
     local p, a = V.p, V.a
     local x, middle, end_x = V.right - VALUE_X, y + ROW / 2, V.right + STRIP_OUT
     local steps = row.kind == "choice" or row.kind == "number"
-    local arrows = on and not row.off and row.kind ~= "key"
+    local arrows = on and row.kind ~= "key"
     local button_end = end_x
     if arrows and steps then
         button_end = x - ARROW_X - ARROW_HALF
@@ -264,14 +265,13 @@ local function draw_rows(V)
     local p, page = V.p, V.state.model.pages[V.state.page]
     if page.columns then
         for c, name in ipairs(page.columns) do
-            centred(p, V.right - VALUE_X - (2 - c) * COLUMN, TOP - HEAD_UP, name, HEAD_PX, C.sand, 2 * CELL_HALF)
+            centred(p, V.right - CELL_X - (2 - c) * COLUMN, TOP - HEAD_UP, name, HEAD_PX, C.sand, 2 * CELL_HALF)
         end
     end
     line(V, V.rows_x, V.right, TOP)
     for i, row in ipairs(page.rows) do
         local y, on = TOP + (i - 1) * ROW, row.key == V.state.row
-        local color = row.off and (on and C.name or DIM) or on and C.white or C.name
-        local x = V.rows_x + (row.sub and SUB_X or NAME_X)
+        local color, x = on and C.white or C.name, V.rows_x + NAME_X
         local name_end = row.cells and draw_cells(V, row, y, on) or draw_value(V, row, y, on, color)
         p:text(x, y + ROW / 2 - NAME_UP, row.label, NAME_PX, color, name_end - ROOM_GAP - x)
         line(V, V.rows_x, V.right, y + ROW)
@@ -289,7 +289,7 @@ local function draw_strip(V, now)
             if row.key == state.row then n = i end
         end
         if state.col then
-            local x = V.right - VALUE_X - (2 - state.col) * COLUMN
+            local x = V.right - CELL_X - (2 - state.col) * COLUMN
             what, x0, x1 = what .. "." .. state.col, x - CELL_HALF, x + CELL_HALF
         end
     else
@@ -346,8 +346,11 @@ local function draw_hints(V, chosen, close_key)
         elseif chosen.cells then
             list[2] = { i18n.t("hint_change"), { ID .. "enter", ENTER } }
             if chosen.cells[1] and chosen.cells[2] then list[3] = { i18n.t("hint_column"), sides[1], sides[2] } end
-        elseif not chosen.off then
+        else
             list[2] = { i18n.t("hint_change"), sides[1], sides[2] }
+            if chosen.kind == "number" and chosen.on ~= nil then
+                list[3] = { i18n.t(chosen.on and "hint_turn_off" or "hint_turn_on"), { ID .. "enter", ENTER } }
+            end
         end
         list[#list + 1] = select
     end
