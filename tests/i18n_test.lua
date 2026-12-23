@@ -60,10 +60,8 @@ local KEYS = {
     "setting_enemy_plate", "setting_enemy_plate_size", "setting_help_enemy_plate",
     "setting_help_enemy_plate_size",
     -- the hidden-stats panel's own texts
-    "hs_none", "hs_legend", "hs_yours", "hs_pawns", "hs_base_hint",
-    -- whose base in English, the total line, what it does to the damage taken
-    "hs_whose_yours", "hs_whose_pawns", "hs_whose_none", "hs_total_phys", "hs_total_magic", "hs_damage_phys_yours",
-    "hs_damage_phys_pawns", "hs_damage_magic_yours", "hs_damage_magic_pawns",
+    "hs_none", "hs_now", "hs_to_you", "hs_to_pawn", "hs_damage_phys", "hs_damage_magic", "hs_attack", "hs_lasts",
+    "hs_lasts_value", "hs_useful", "hs_useful_early", "hs_useful_whole", "hs_useful_late",
     -- the hidden-stats panel's settings group
     "sgroup_hidden_stats", "setting_hidden_stats", "setting_hidden_stats_size", "setting_help_hidden_stats",
     "setting_help_hidden_stats_size",
@@ -77,14 +75,18 @@ local KEYS = {
 -- The hidden-stats panel's texts, key -> { ru, en }.
 local HS_TEXTS = {
     hs_none = { "числа в игре не нашлось", "no number found in the game" },
-    hs_legend = { "≈ другие моды не подтверждают · ? догадка", "≈ not confirmed by other mods · ? a guess" },
-    -- the base in brackets, then what it gives now; English says whose base before the stat
-    hs_yours = { "(у тебя %s) — сейчас %s", "(%s) — %s now" },
-    hs_pawns = { "(у пешки %s) — сейчас %s", "(%s) — %s now" },
-    hs_base_hint = { "(число в скобках на экране статуса)", "(the number in brackets on the status screen)" },
-    hs_whose_yours = { "", "your" },
-    hs_whose_pawns = { "", "the pawn's" },
-    hs_whose_none = { "", "the" },
+    hs_now = { "сейчас %s", "now %s" },
+    hs_to_you = { "по тебе", "to you" },
+    hs_to_pawn = { "по пешке", "to the pawn" },
+    hs_damage_phys = { "Физ. урон %s", "Physical damage %s" },
+    hs_damage_magic = { "Маг. урон %s", "Magick damage %s" },
+    hs_attack = { "К атаке сейчас", "To attack now" },
+    hs_lasts = { "Хватит сейчас", "Lasts now" },
+    hs_lasts_value = { "на %s с", "%s s" },
+    hs_useful = { "Полезно", "Useful" },
+    hs_useful_early = { "начало игры", "early game" },
+    hs_useful_whole = { "вся игра", "whole game" },
+    hs_useful_late = { "конец игры", "late game" },
     -- counts within a line
     count_points_one = { "%s процентный пункт", "%s percentage point" },
     count_points_few = { "%s процентных пункта", "%s percentage points" },
@@ -92,13 +94,6 @@ local HS_TEXTS = {
     count_wins_one = { "%s победа", "%s win" },
     count_wins_few = { "%s победы", "%s wins" },
     count_wins_many = { "%s побед", "%s wins" },
-    -- the total before → after; what it does to the damage taken
-    hs_total_phys = { "защита %s → %s (%s)", "defense %s → %s (%s)" },
-    hs_total_magic = { "маг. защита %s → %s (%s)", "magick defense %s → %s (%s)" },
-    hs_damage_phys_yours = { "%s физ. урона по тебе", "%s physical damage taken" },
-    hs_damage_phys_pawns = { "%s физ. урона по пешке", "%s physical damage the pawn takes" },
-    hs_damage_magic_yours = { "%s маг. урона по тебе", "%s magick damage taken" },
-    hs_damage_magic_pawns = { "%s маг. урона по пешке", "%s magick damage the pawn takes" },
 }
 
 -- The settings window's texts, key -> { ru, en }.
@@ -530,7 +525,7 @@ local function families()
         element_ = { "Fire", "Ice", "Thunder", "Light", "Dark" },
         type_ = { "Slash", "Blow", "Shoot", "Magic" },
         hpnum_ = { "off", "current", "current_max", "percent", "current_percent", "all" },
-        hs_damage_ = { "phys_yours", "phys_pawns", "magic_yours", "magic_pawns" },
+        hs_damage_ = { "phys", "magic" }, hs_useful_ = { "early", "whole", "late" },
         job_ = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" },
         jtab_ = Journal.TABS,
         plate_col_ = require("DD2DamageMeter/ui/enemy_plate").COLUMNS,

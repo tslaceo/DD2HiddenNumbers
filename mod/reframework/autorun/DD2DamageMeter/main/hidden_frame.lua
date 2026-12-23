@@ -21,8 +21,8 @@ local HiddenFrame = {}
 local S, settings, log_line
 
 -- The hidden-stats panel kept (hidden_stats_frame): what it was built from (kind; id: the augment's name or the ring's
--- id; lang; who; raw: the game's numbers as read, the same table while they are; base: the base read, nil without
--- one; total: hidden_total's, nil without a total line) and panel, the Panel built (nil: none for it); empty while
+-- id; lang; who; raw: the game's numbers as read, the same table while they are; shown: HiddenStatsModel.panel's
+-- `shown`, of the character the screen shows) and panel, the Panel built (nil: none for it); empty while
 -- nothing is hovered. forget_hidden starts it afresh.
 local function forget_hidden()
     S.hidden_view = {}
@@ -49,17 +49,8 @@ local function log_hidden_cost()
     S.hidden_cost = hidden_cost()
 end
 
--- Whether the Entry has a line with a personal number.
-local function wants_base(entry)
-    if type(entry) ~= "table" or type(entry.lines) ~= "table" then return false end
-    for _, line in ipairs(entry.lines) do
-        if line.base ~= nil then return true end
-    end
-    return false
-end
-
 local BASE_KEYS = { "who", "phys_defence", "magic_defence", "strength", "magic" }
-local TOTAL_KEYS = { "phys", "magic", "phys_base", "magic_base", "phys_factor", "magic_factor", "equipped", "who" }
+local TOTAL_KEYS = { "phys", "magic", "phys_base", "magic_base", "phys_factor", "magic_factor", "equipped" }
 
 -- Whether two tables (or nils) hold the same values at `keys`.
 local function same_values(a, b, keys)
@@ -70,19 +61,9 @@ local function same_values(a, b, keys)
     return true
 end
 
--- Whether the Entry has a line followed by a total line.
-local function wants_total(entry)
-    if type(entry) ~= "table" or type(entry.lines) ~= "table" then return false end
-    for _, line in ipairs(entry.lines) do
-        if line.total ~= nil then return true end
-    end
-    return false
-end
-
--- What the total lines need, HiddenStatsModel.panel's `total`: the shown character's totals
--- (HiddenScreens.totals(chara_id)), whether the hovered augment or ring is on that character (by
--- HiddenScreens.equipped(chara_id): unknown when that part cannot be read) and whose; nil when the totals cannot be
--- read (what is on is not read then).
+-- HiddenStatsModel.panel's `shown.total`: the shown character's totals (HiddenScreens.totals(chara_id)) and whether the
+-- hovered augment or ring is on that character (by HiddenScreens.equipped(chara_id): unknown when that part cannot be
+-- read); nil when the totals cannot be read (what is on is not read then).
 local function hidden_total(hover)
     local sums = HiddenScreens.totals(hover.chara_id)
     if type(sums) ~= "table" then return nil end
@@ -95,8 +76,23 @@ local function hidden_total(hover)
     if type(set) == "table" then equipped = set[key] == true end
     return {
         phys = sums.phys, magic = sums.magic, phys_base = sums.phys_base, magic_base = sums.magic_base,
-        phys_factor = sums.phys_factor, magic_factor = sums.magic_factor, equipped = equipped, who = hover.who,
+        phys_factor = sums.phys_factor, magic_factor = sums.magic_factor, equipped = equipped,
     }
+end
+
+-- HiddenStatsModel.panel's `shown`: whose augments or ring the screen shows, and of that character's numbers those
+-- the entry's rows take (HiddenStatsModel.needs); nothing else is read.
+local function shown_of(hover, entry)
+    local base, total = HiddenStatsModel.needs(entry)
+    return {
+        who = hover.who,
+        base = base and hover.who ~= nil and HiddenScreens.base(hover.chara_id) or nil,
+        total = total and hidden_total(hover) or nil,
+    }
+end
+
+local function same_shown(a, b)
+    return a.who == b.who and same_values(a.base, b.base, BASE_KEYS) and same_values(a.total, b.total, TOTAL_KEYS)
 end
 
 -- With `debug` on, the first time in a game session a screen's panel is placed by an anchor with a part that fell back
@@ -123,11 +119,10 @@ end
 -- The hidden-stats panel this frame, paused or not: what is hovered on the guild's augments screen, the item screen or
 -- the equipment screen (HiddenScreens.current), its meaning (HiddenStatsData), the game's numbers for it
 -- (HiddenStatsGame; a ring's by the vocation of the character the screen shows, a Warfarer's by the weapon in hand
--- (HiddenScreens.ring_job), by none on the item screen while whose it is is unknown) and, for an entry with a personal
--- number, that character's base (HiddenScreens.base(chara_id), only whose when it cannot be read; none while whose it
--- is is unknown); for an entry with a total line, that character's totals and whether the thing is on them
--- (hidden_total; not read for the others). The Panel is built again only when one of them (the base and the totals by
--- their numbers) or the language changed, and drawn every frame by the game's description (Hover.anchor).
+-- (HiddenScreens.ring_job), by none on the item screen while whose it is is unknown) and what the entry's rows take
+-- of that character's numbers (shown_of; a base is not read while whose it is is unknown). The Panel is built again
+-- only when one of them (the character's by their values) or the language changed, and drawn every frame by the game's
+-- description (Hover.anchor).
 -- Gives whether something was hovered and whether the panel was built.
 local function hidden_stats_frame(t)
     local hover = HiddenScreens.current(t)
@@ -144,8 +139,8 @@ local function hidden_stats_frame(t)
         id = hover.id
         entry = HiddenStatsData.ring(id)
         if entry and entry.lines then
-            -- a ring of no one known on the item screen gets no vocation: its per-vocation lines are left out
-            -- rather than the player's shown, and a ring whose only line hangs on the vocation (Special 58, ring
+            -- a ring of no one known on the item screen gets no vocation: its per-vocation rows are left out
+            -- rather than the player's shown, and a ring whose only rows hang on the vocation (Special 58, ring
             -- 10232) then shows no panel at all. Elsewhere an unknown character still falls back to his, as before;
             -- and a character known whose vocation cannot be read (its calculator has no Human) falls back to his
             -- through HiddenScreens.ring_job on every screen, the item screen now too (older behaviour, left as it is)
@@ -156,18 +151,13 @@ local function hidden_stats_frame(t)
             raw = HiddenStatsGame.ring(id, job)
         end
     end
-    local who, base, total = hover.who, nil, nil
-    -- a base that cannot be read still says whose it is (a pawn's line of a ring without pawns gets no hint)
-    if who ~= nil and wants_base(entry) then base = HiddenScreens.base(hover.chara_id) or { who = who } end
-    if wants_total(entry) then total = hidden_total(hover) end
-    local lang = i18n.lang()
+    local shown, lang = shown_of(hover, entry), i18n.lang()
     local V, built = S.hidden_view, false
-    if V.kind ~= kind or V.id ~= id or V.lang ~= lang or V.who ~= who or V.raw ~= raw
-            or not same_values(V.base, base, BASE_KEYS) or not same_values(V.total, total, TOTAL_KEYS) then
+    if V.kind ~= kind or V.id ~= id or V.lang ~= lang or V.raw ~= raw or not same_shown(V.shown, shown) then
         -- noted first: a build that raises is not tried again on every frame
-        V = { kind = kind, id = id, lang = lang, who = who, raw = raw, base = base, total = total }
+        V = { kind = kind, id = id, lang = lang, raw = raw, shown = shown }
         S.hidden_view, built = V, true
-        V.panel = HiddenStatsModel.panel(entry, raw, base, total)
+        V.panel = HiddenStatsModel.panel(entry, raw, shown)
     end
     if V.panel ~= nil then
         local err = HiddenStatsUI.draw(V.panel, hover.anchor, settings)

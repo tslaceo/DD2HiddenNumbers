@@ -7,6 +7,7 @@ local NamesGame = require("DD2DamageMeter/game/names_game")
 local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
 local I18n = require("DD2DamageMeter/i18n")
 local Data = require("DD2DamageMeter/hidden_stats_data")
+local Fixture = require("hidden_fixture")
 local Model = require("DD2DamageMeter/hidden_stats_model")
 
 -- app.ItemArmorParam's own fields in the game's order (as read in game); the fake declares them on the type, so that
@@ -602,18 +603,11 @@ test("the live curves: steps that end in short ramps give their steps; the edge 
     local brawn_raw, prox_raw = HiddenStatsGame.ring(3538), HiddenStatsGame.ring(3548)
     eq(steps(brawn_raw.curve), "20<10 10<20", "Brawn: up to 10 and up to 20")
     eq(steps(prox_raw.curve), "30<5 20<10 10<15", "Proximity: up to 5, 10, 15")
-    -- and the panel says so, not the top-only line
+    -- and the panel says so, not the top alone
     I18n.set("ru")
-    local function text(id, raw)
-        local p = Model.panel(Data.ring(id), raw)
-        return p and p.lines[1].text
+    for _, c in ipairs({ { 3538, brawn_raw }, { 3548, prox_raw } }) do
+        eq(Fixture.text(Model.panel(Data.ring(c[1]), c[2])), Fixture.of(c[1]).ru, "the rows of " .. c[1])
     end
-    eq(text(3538, brawn_raw), "+20% от базовой силы при поклаже до 10, +10% — до 20", "Brawn's line")
-    eq(text(3548, prox_raw), "+30% к силе выстрела из лука на расстоянии до 5 от цели, +20% — до 10, +10% — до 15",
-        "Proximity's line")
-    I18n.set("en")
-    eq(text(3538, brawn_raw), "+20% of the base strength with a load of up to 10, +10% up to 20", "en Brawn")
-    I18n.set("ru")
 end)
 
 test("a step's ramp to the next value is taken up to 0.25 long; a longer one gives no steps", function()

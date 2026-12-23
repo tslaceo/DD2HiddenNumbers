@@ -5,6 +5,8 @@ local test, eq = T.test, T.eq
 local I18n = require("DD2DamageMeter/i18n")
 local Data = require("DD2DamageMeter/hidden_stats_data")
 local Model = require("DD2DamageMeter/hidden_stats_model")
+local Rows = require("DD2DamageMeter/hidden_stats_rows")
+local Fixture = require("hidden_fixture")
 
 -- The 52 augments: Job01_00..Job09_04 and Job10_00..Job10_06.
 local AUGMENTS = {}
@@ -23,8 +25,6 @@ local RINGS = {
     10231, 10232, 10240,
 }
 
-local function aug(name, v1, v2) return Model.panel(Data.augment(name), { v1 = v1, v2 = v2 or 0 }) end
-
 -- A ring's raw record (game/hidden_stats.lua's RingRaw); `o` adds or overrides fields.
 local function ring_raw(o)
     local r = { special = 0, v1 = 0, v2 = 0, v3 = 0, fields = {} }
@@ -32,15 +32,43 @@ local function ring_raw(o)
     return r
 end
 
-local function texts(panel)
-    if panel == nil then return "nil" end
+-- The sentences of an entry as "mark:text | mark:text".
+local function said(entry, raw)
+    local lines = Model.sentences(entry, raw)
+    if lines == nil then return "nil" end
     local out = {}
-    for _, l in ipairs(panel.lines) do out[#out + 1] = l.mark .. ":" .. l.text end
+    for _, l in ipairs(lines) do out[#out + 1] = l.mark .. ":" .. l.text end
     return table.concat(out, " | ")
 end
 
-local function ends_with(s, tail) return type(s) == "string" and s:sub(-#tail) == tail end
-local function starts_with(s, head) return type(s) == "string" and s:sub(1, #head) == head end
+-- The rows of an item of the fixture for the character `shown`, in `lang`, without the row "Useful".
+local function rows_of(id, shown, lang)
+    I18n.set(lang or "ru")
+    local item = Fixture.of(id)
+    local panel = Model.panel(Fixture.entry(item), item.raw(I18n.lang()), shown)
+    local rows = panel and panel.rows or {}
+    if #rows > 0 and rows[#rows].useful then rows[#rows] = nil end
+    local text = Fixture.text(panel)
+    I18n.set("ru")
+    return text
+end
+
+-- A copy of the fixture's character with `changes` in its `part` ("base" | "total"), or in itself.
+local NONE = {}
+local function like(shown, part, changes)
+    local out = {}
+    for k, v in pairs(shown) do out[k] = v end
+    local target = out
+    if part then
+        target = {}
+        for k, v in pairs(shown[part]) do target[k] = v end
+        out[part] = target
+    end
+    for k, v in pairs(changes) do target[k] = v end
+    for k, v in pairs(target) do if v == NONE then target[k] = nil end end
+    return out
+end
+local PLAYER, PAWN, UNKNOWN = Fixture.PLAYER, Fixture.PAWN, Fixture.UNKNOWN
 
 test("every augment and ring has an entry", function()
     eq(#AUGMENTS, 52, "52 augments")
@@ -66,19 +94,20 @@ test("nothing for other names and items", function()
     eq(Data.ring(3502.0), Data.ring(3502), "a whole float is the id")
 end)
 
-test("silent entries, and the none line of an entry whose numbers cannot be read", function()
+test("silent entries: no rows, no sentences, no panel", function()
     for _, e in ipairs({ Data.augment("Job10_02"), Data.ring(10213), Data.ring(3553), Data.ring(10226) }) do
         eq(e.silent, true, "silent")
         eq(e.lines, nil, "no lines")
+        eq(e.rows, nil, "no rows")
+        eq(Model.panel(e, { v1 = 1 }, PLAYER), nil, "no panel")
+        eq(Model.sentences(e, { v1 = 1 }), nil, "no sentences")
     end
-    -- Везение has its lines (read from its AdditionalItemParam), and the none line when they cannot be read
-    local fortuity = Data.augment("Job10_03")
-    eq(#fortuity.lines, 2, "its two lines")
-    eq(fortuity.or_none, true, "the none line when no line can be written")
+    eq(Model.panel(nil, { v1 = 1 }, PLAYER), nil, "no entry")
+    eq(Model.sentences(nil, { v1 = 1 }), nil, "no entry, no sentences")
 end)
 
 -- The game's code, a developers' note, a field name, a check in game or both other mods settle every line, so none
--- has ≈ or ? and no panel ends with the legend.
+-- has ≈ or ?.
 test("every line is settled: plain", function()
     local function scan(label, e)
         for i, l in ipairs(e.lines or {}) do eq(l.mark, "plain", label .. " line " .. i) end
@@ -87,12 +116,13 @@ test("every line is settled: plain", function()
     for _, id in ipairs(RINGS) do scan(tostring(id), Data.ring(id)) end
 end)
 
--- Every line can be written: a known mark and conversion, sources the raw records have, the same places in both
+-- Every line and row can be written: a known mark and conversion, sources the raw records have, the same places in both
 -- languages, no mark of its own (the model adds it).
 test("the data is well formed", function()
     local MARKS = { plain = true, approx = true, guess = true }
     local CONV = { num = true, signed = true, dec = true, pct = true, signed_pct = true, mult = true, add = true,
-                   share = true, points = true, wins = true, rest = true, frames = true, rare = true, list = true }
+                   share = true, points = true, whole = true, wins = true, rest = true, frames = true, rare = true,
+                   list = true }
     local BASES = { phys_defence = true, magic_defence = true, strength = true, magic = true }
     local RING_SRC = {
         v1 = true, v2 = true, v3 = true, ["efficacy.rate"] = true, ["efficacy.kinds"] = true,
@@ -127,7 +157,7 @@ test("the data is well formed", function()
             eq(type(l.en), "string", where .. " en")
             eq(l.en:find("[\208\209]"), nil, where .. " en has no Cyrillic")
             for _, text in ipairs({ l.ru, l.en }) do
-                eq(starts_with(text, "≈") or starts_with(text, "?"), false, where .. " carries no mark")
+                eq(text:find("^≈") or text:find("^%?"), nil, where .. " carries no mark")
                 eq(text:find("≤", 1, true), nil, where .. " no ≤ (not checked in the game's font)")
             end
             eq(type(l.nums), "table", where .. " nums")
@@ -150,24 +180,7 @@ test("the data is well formed", function()
                     eq(AUGMENT_SRC[num.src], true, where .. " source " .. tostring(num.src))
                 end
             end
-            if l.base ~= nil then
-                eq(BASES[l.base], true, where .. " base")
-                eq(type(l.base_pct), "string", where .. " base_pct")
-                -- English says whose base it is before the stat
-                eq(l.en:find("{whose}", 1, true) ~= nil, true, where .. " en has {whose}")
-            else
-                eq(l.en:find("{whose}", 1, true), nil, where .. " {whose} only with a base")
-            end
-            eq(l.ru:find("{whose}", 1, true), nil, where .. " ru says whose in the brackets")
-            -- no_pawn only on a line with a base, and only true
-            if l.no_pawn ~= nil then
-                eq(l.no_pawn, true, where .. " no_pawn true")
-                eq(l.base ~= nil, true, where .. " no_pawn with a base")
-            end
-            if l.total ~= nil then
-                eq(l.total == "phys" or l.total == "magic", true, where .. " total")
-                eq(l.base ~= nil or type(l.total_add) == "string", true, where .. " a bonus for the total")
-            end
+            eq((l.ru .. l.en):find("{whose}", 1, true), nil, where .. " no place without a number")
             -- fallback: only true, never on the first line (it stands in for the lines before it)
             if l.fallback ~= nil then
                 eq(l.fallback, true, where .. " fallback true")
@@ -176,146 +189,165 @@ test("the data is well formed", function()
             -- a text without numbers beside others: only with the line it belongs to, never left alone
             eq(l.follows, #l.nums == 0 and i > 1 and true or nil, where .. " follows")
         end
+        eq(type(e.rows) == "table" and #e.rows > 0, true, label .. " has a row")
+        for i, r in ipairs(e.rows) do
+            local where = label .. " row " .. i
+            local live = r.taken or r.attack or r.lasts
+            local function source(path)
+                if path == nil then return end
+                local known = ring and (RING_SRC[path] or path:match("^fields%.%u%a+$") ~= nil) or AUGMENT_SRC[path]
+                eq(known, true, where .. " source " .. path)
+            end
+            for _, path in ipairs({ r.pct or false, r.add or false, r.lasts or false }) do source(path or nil) end
+            if r.stat ~= nil then
+                eq(BASES[r.stat], true, where .. " stat")
+                eq(type(r.pct), "string", where .. " its percent")
+            end
+            if r.no_pawn ~= nil then eq(r.stat ~= nil, true, where .. " no_pawn with a stat") end
+            if live then
+                eq(r.ru or r.en or r.value or r.text, nil, where .. " a live row has the words of the language files")
+            else
+                eq(type(r.nums), "table", where .. " nums")
+                for _, num in ipairs(r.nums) do
+                    eq(CONV[num.as], true, where .. " conversion " .. tostring(num.as))
+                    source(num.src)
+                    source(num.by)
+                end
+                -- every number is shown, in the same places in both languages
+                local function shows(lang)
+                    local value = r.text or r.value
+                    local set = places((r[lang] or "") .. (type(value) == "table" and value[lang] or value))
+                    for n = 1, #r.nums do eq(set[n], true, where .. " " .. lang .. " shows {" .. n .. "}") end
+                    for n in pairs(set) do eq(r.nums[n] ~= nil, true, where .. " " .. lang .. " {" .. n .. "}") end
+                end
+                shows("ru")
+                shows("en")
+                if r.text == nil then
+                    eq(r.en:find("[\208\209]"), nil, where .. " en has no Cyrillic")
+                    eq((r.en:find("{whom}", 1, true) ~= nil), (r.ru:find("{whom}", 1, true) ~= nil), where .. " whom")
+                end
+            end
+            if r.fallback or r.follows then eq(i > 1, true, where .. " after a row") end
+        end
+        eq(e.useful == nil or e.useful == "early" or e.useful == "whole" or e.useful == "late", true,
+            label .. " useful")
         eq(e.or_none == nil or e.or_none == true, true, label .. " or_none true")
     end
     for _, name in ipairs(AUGMENTS) do check(name, Data.augment(name), false) end
     for _, id in ipairs(RINGS) do check(tostring(id), Data.ring(id), true) end
 end)
 
-test("the total lines are Стойкость's, Изгнание's and the defence rings', nothing else", function()
-    local found = {}
-    local function scan(label, e)
-        for i, l in ipairs(e.lines or {}) do
-            if l.total ~= nil then found[#found + 1] = label .. "/" .. i .. "=" .. l.total end
+-- What the panel shows ----------------------------------------------------------------------------------------------
+
+test("the rows of every augment and ring, for a character nobody knows, in both languages", function()
+    local seen = {}
+    for _, item in ipairs(Fixture.LIST) do
+        seen[item.id] = true
+        for _, lang in ipairs({ "ru", "en" }) do
+            eq(rows_of(item.id, UNKNOWN, lang), item[lang] or "nil", item.name .. " (" .. item.id .. ") " .. lang)
         end
     end
-    for _, name in ipairs(AUGMENTS) do scan(name, Data.augment(name)) end
-    for _, id in ipairs(RINGS) do scan(tostring(id), Data.ring(id)) end
-    table.sort(found)
-    eq(table.concat(found, " "), "3509/1=phys 3511/1=magic 8600/1=phys 8600/2=magic Job01_01/1=phys "
-        .. "Job03_00/1=magic", "the lines with a total")
-    eq(Data.ring(3509).lines[1].total_add, "fields.PhysicalDefence", "a ring adds its field")
-    eq(Data.ring(8600).lines[2].total_add, "fields.MagicDefence", "8600's second")
-    eq(Data.augment("Job01_01").lines[1].total_add, nil, "an augment adds its personal number")
+    for _, list in ipairs({ AUGMENTS, RINGS }) do
+        for _, id in ipairs(list) do eq(seen[id], true, "in the fixture: " .. id) end
+    end
+    eq(#Fixture.LIST, #AUGMENTS + #RINGS, "and nothing else")
 end)
 
-test("panel texts", function()
+test("the last row says how much of the game it is worth its place for; none for what works in a situation", function()
+    local WORDS = { ru = { early = "начало игры", whole = "вся игра", late = "конец игры" },
+                    en = { early = "early game", whole = "whole game", late = "late game" } }
+    for _, item in ipairs(Fixture.LIST) do
+        for lang, words in pairs(WORDS) do
+            I18n.set(lang)
+            local panel = Model.panel(Fixture.entry(item), item.raw(lang), PLAYER)
+            local rows = panel and panel.rows or {}
+            for i = 1, #rows - 1 do eq(rows[i].useful, nil, item.name .. " only the last") end
+            local last = rows[#rows] or {}
+            eq(last.useful, item.useful and true or nil, item.name .. " " .. lang)
+            if item.useful then
+                eq(last.name, lang == "ru" and "Полезно" or "Useful", item.name .. " name")
+                eq(last.value, words[item.useful], item.name .. " word")
+            end
+        end
+    end
     I18n.set("ru")
-    local p = aug("Job05_00", 200, 0)
-    eq(p.lines[1].text, "+200 к макс. здоровью", "Жизненная сила")
-    eq(p.lines[1].mark, "plain", "plain")
-    eq(#p.lines, 1, "one line")
-    eq(p.legend, false, "no legend")
-    I18n.set("en")
-    eq(aug("Job05_00", 200, 0).lines[1].text, "+200 max health", "Vitality in English")
-    I18n.set("ru")
-    local mettle = Model.panel(Data.augment("Job01_01"), { v1 = 45, v2 = 30 }, { who = "player", phys_defence = 380 })
-    eq(mettle.lines[1].text, "+45 и +30% от базовой защиты (у тебя 380) — сейчас +159", "Стойкость, the player")
-    eq(mettle.legend, false, "Стойкость is plain")
-    local pawn = Model.panel(Data.augment("Job01_01"), { v1 = 45, v2 = 30 }, { who = "pawn", phys_defence = 380 })
-    eq(ends_with(pawn.lines[1].text, "(у пешки 380) — сейчас +159"), true, "the pawn: " .. pawn.lines[1].text)
-    local nobase = Model.panel(Data.augment("Job01_01"), { v1 = 45, v2 = 30 }, nil)
-    eq(ends_with(nobase.lines[1].text, "от базовой защиты (число в скобках на экране статуса)"), true,
-        "no base: " .. nobase.lines[1].text)
-    -- Засада: both other mods read +10 %
-    local ambush = aug("Job02_00", 0.1, 0)
-    eq(texts(ambush), "plain:+10% урона по врагам не в боевой стойке", "Засада")
-    eq(ambush.legend, false, "no legend")
-    local exaltation = aug("Job03_04", 0.1, 0)
-    eq(texts(exaltation), "plain:+10% к скорости восстановления выносливости", "Возвышение")
-    eq(exaltation.legend, false, "no legend")
-    local none = Model.panel(Data.augment("Job10_03"), {})
-    eq(#none.lines, 1, "one line")
-    eq(none.lines[1].text, "числа в игре не нашлось", "Везение unread")
-    eq(none.lines[1].mark, "none", "mark none")
-    eq(none.legend, false, "no legend")
-    eq(Model.panel(Data.ring(10213), {}), nil, "Кольцо возвращения (Rearrival): no panel")
-    I18n.set("en")
-    eq(Model.panel(Data.augment("Job10_03"), {}).lines[1].text, "no number found in the game", "none in English")
-    I18n.set("ru")
+    -- not alone: no number, no word
+    eq(Model.panel(Data.ring(3508), ring_raw(), PLAYER), nil, "nothing but the word: no panel")
 end)
 
-test("Щедрость (Job10_05): pawns get a share of the effect, not a bonus on it", function()
-    I18n.set("ru")
-    local bounty = aug("Job10_05", 10, 0.3)
-    eq(texts(bounty), "plain:пешки в 10 м получают 30% эффекта лечащего предмета", "ru")
-    eq(bounty.legend, false, "plain")
-    -- the numbers stay the game's: the range from v1, the share from v2
-    eq(aug("Job10_05", 15, 0.5).lines[1].text, "пешки в 15 м получают 50% эффекта лечащего предмета", "other numbers")
-    I18n.set("en")
-    eq(aug("Job10_05", 10, 0.3).lines[1].text, "pawns within 10 m get 30% of a restorative's effect", "en")
-    I18n.set("ru")
+-- A fixed amount is "early" when it is less than a twentieth of what a character has at the end of the game.
+test("the word of a fixed amount goes by a twentieth of what a character has at the end", function()
+    local END = { ["Max health"] = 2600, ["Max stamina"] = 1200, ["Max carry weight"] = 50, ["Strength"] = 1681,
+        ["Magick"] = 1657, ["Defense"] = 1645, ["Magick defense"] = 1494 }
+    local counted = 0
+    for _, item in ipairs(Fixture.LIST) do
+        local best
+        for name, sign, n, unit in (item.en or ""):gmatch("([%a ]+): ([+])(%d+)([^|]*)") do
+            name = name:gsub("^ ", "")
+            if END[name] and not unit:find("%", 1, true) then
+                best = best or (n / END[name] >= 0.05)
+            end
+        end
+        if best ~= nil then
+            counted = counted + 1
+            eq(item.useful, best and "whole" or "early", item.name)
+        end
+    end
+    eq(counted, 17, "the fixed amounts")
 end)
 
-test("the personal number's words: the base in brackets, then what it gives now", function()
-    I18n.set("ru")
-    local mettle = Data.augment("Job01_01")
-    local raw = { v1 = 45, v2 = 30 }
-    eq(texts(Model.panel(mettle, raw, { who = "player", phys_defence = 380 })),
-        "plain:+45 и +30% от базовой защиты (у тебя 380) — сейчас +159", "Стойкость, the player")
-    -- the personal number as before: 45 + 30 % × 375 = 157,5, whole
-    eq(texts(Model.panel(mettle, raw, { who = "pawn", phys_defence = 375 })),
-        "plain:+45 и +30% от базовой защиты (у пешки 375) — сейчас +158", "Стойкость, a pawn")
-    eq(texts(Model.panel(mettle, raw, nil)),
-        "plain:+45 и +30% от базовой защиты (число в скобках на экране статуса)", "no base")
-    -- the base in brackets as the status screen shows it: floored, grouped as I18n.num groups
-    local apo = Model.panel(Data.augment("Job03_00"), raw, { who = "player", magic_defence = 373.8 })
-    eq(apo.lines[1].text, "+45 и +30% от базовой маг. защиты (у тебя 373) — сейчас +157",
-        "Изгнание: 373,8 floored in brackets, 157,14 as a whole")
-    eq(Model.panel(mettle, raw, { who = "player", phys_defence = 1234.9 }).lines[1].text,
-        "+45 и +30% от базовой защиты (у тебя 1 234) — сейчас +415", "a base of four digits")
-    -- Полярность: its flat part is 0 in the game, so no «+0 и»; plain since both other mods read it so
-    local base = { who = "player", strength = 420, magic = 372.2 }
-    local pol = Model.panel(Data.augment("Job07_02"), { v1 = 0, v2 = 5 }, base)
-    eq(texts(pol), "plain:+5% от базовой силы днём (у тебя 420) — сейчас +21"
-        .. " | plain:+5% от базовой магии ночью (у тебя 372) — сейчас +19", "day and night")
-    eq(pol.legend, false, "no ≈ line")
-    eq(texts(Model.panel(Data.augment("Job07_02"), { v1 = 0, v2 = 5 }, nil)),
-        "plain:+5% от базовой силы днём (число в скобках на экране статуса)"
-        .. " | plain:+5% от базовой магии ночью (число в скобках на экране статуса)", "Полярность, no base")
-    -- its flat part v1 counts in the personal number, as Стойкость's and Изгнание's do, and is shown
-    eq(Data.augment("Job07_02").lines[1].base_add, "v1", "day: base_add v1")
-    eq(Data.augment("Job07_02").lines[2].base_add, "v1", "night: base_add v1")
-    local flat = Model.panel(Data.augment("Job07_02"), { v1 = 10, v2 = 5 }, base)
-    eq(flat.lines[1].text, "+10 и +5% от базовой силы днём (у тебя 420) — сейчас +31", "day: 10 + 5 % × 420")
-    eq(flat.lines[2].text, "+10 и +5% от базовой магии ночью (у тебя 372) — сейчас +29", "night: 10 + 5 % × 372.2")
-    -- Стойкость's flat part 0 is not written either
-    eq(Model.panel(mettle, { v1 = 0, v2 = 30 }, { who = "player", phys_defence = 380 }).lines[1].text,
-        "+30% от базовой защиты (у тебя 380) — сейчас +114", "no «+0 и» for Стойкость")
-    -- a base without that stat, or of nobody known: the hint, never another stat's number
-    local hint = "от базовой защиты (число в скобках на экране статуса)"
-    local other = Model.panel(mettle, raw, { who = "player", magic_defence = 373.8 })
-    eq(ends_with(other.lines[1].text, hint), true, "no phys_defence: " .. other.lines[1].text)
-    local who = Model.panel(mettle, raw, { phys_defence = 380 })
-    eq(ends_with(who.lines[1].text, hint), true, "no who: " .. who.lines[1].text)
-    local nan = Model.panel(mettle, raw, { who = "pawn", phys_defence = 0 / 0 })
-    eq(ends_with(nan.lines[1].text, hint), true, "NaN base: " .. nan.lines[1].text)
-    I18n.set("en")
-    eq(Model.panel(mettle, raw, { who = "player", phys_defence = 380 }).lines[1].text,
-        "+45 and +30% of your base defense (380) — +159 now", "en player")
-    eq(Model.panel(mettle, raw, { who = "pawn", phys_defence = 375 }).lines[1].text,
-        "+45 and +30% of the pawn's base defense (375) — +158 now", "en pawn")
-    eq(Model.panel(mettle, raw).lines[1].text,
-        "+45 and +30% of the base defense (the number in brackets on the status screen)", "en no base")
-    eq(Model.panel(Data.augment("Job03_00"), raw, { who = "player", magic_defence = 373.8 }).lines[1].text,
-        "+45 and +30% of your base magick defense (373) — +157 now", "en Изгнание")
-    eq(texts(Model.panel(Data.augment("Job07_02"), { v1 = 0, v2 = 5 }, base)),
-        "plain:+5% of your base strength by day (420) — +21 now"
-        .. " | plain:+5% of your base magick at night (372) — +19 now", "en Полярность")
-    I18n.set("ru")
+test("one switch in the data leaves the word out of every augment, and of no ring", function()
+    local path = package.searchpath("DD2DamageMeter/hidden_stats_rows", package.path)
+    local file = assert(io.open(path, "rb"))
+    local source = file:read("a")
+    file:close()
+    local switched, n = source:gsub("USEFUL_FOR_AUGMENTS = true", "USEFUL_FOR_AUGMENTS = false")
+    eq(n, 1, "one switch")
+    local off = assert(load(switched, "@switched"))()
+    for _, name in ipairs(AUGMENTS) do eq(off.useful[name], nil, name) end
+    for _, id in ipairs(RINGS) do eq(off.useful[id], Rows.useful[id], "ring " .. id) end
+    eq(Rows.useful.Job01_01, "whole", "on")
 end)
 
--- The shown character's totals, whether the thing is on them and whose they are, as the wiring passes them;
--- `who` "player" unless given; the bases the player's, 380 and 373,8, and no multiplier.
-local function on(phys, magic, who)
-    return { phys = phys, magic = magic, phys_base = 380, magic_base = 373.8, phys_factor = 1, magic_factor = 1,
-             equipped = true, who = who or "player" }
-end
-local function off(phys, magic, who)
-    local total = on(phys, magic, who)
-    total.equipped = false
-    return total
-end
+test("a share of a stat is what it comes to now, for the one on the screen; the share itself when unknown", function()
+    -- 45 + 30 % of 380; 45 + 30 % of 375 = 157,5; 45 + 30 % of 373,8
+    eq(rows_of("Job01_01", like(PLAYER, nil, { total = NONE })), "Физ. защита: сейчас +159", "the player")
+    eq(rows_of("Job01_01", like(PAWN, nil, { total = NONE })), "Физ. защита: сейчас +158", "a pawn")
+    eq(rows_of("Job03_00", like(PLAYER, nil, { total = NONE })), "Маг. защита: сейчас +157", "magick")
+    eq(rows_of("Job01_01", like(PLAYER, nil, { total = NONE }), "en"), "Defense: now +159", "en")
+    eq(rows_of("Job07_02", PLAYER), "Сила днём: сейчас +21 | Магия ночью: сейчас +19", "Полярность")
+    eq(rows_of("Job07_02", PLAYER, "en"), "Strength by day: now +21 | Magick at night: now +19", "en Полярность")
+    eq(rows_of(3540, PLAYER), "Порог здоровья: 25% | Сила: сейчас +420", "Кольцо вознаграждения")
+    eq(rows_of(3541, PAWN), "Сила при полном здоровье: сейчас +380", "Кольцо превосходства, a pawn")
+    eq(rows_of(10224, PLAYER), "Сила голыми руками: сейчас +210", "Кольцо раздора")
+    -- without pawns: a pawn on the screen means a party with pawns
+    eq(rows_of(10218, PLAYER), "Сила без пешек: сейчас +84", "Кольцо нападения")
+    eq(rows_of(10219, PLAYER), "Магия без пешек: сейчас +78", "Кольцо колдовства")
+    eq(rows_of(10218, PAWN), "Сила без пешек: +20%", "a pawn: the share")
+    eq(rows_of(10219, PAWN), "Магия без пешек: +20%", "a pawn: the share, magick")
+    -- never another stat's number, and nobody's when whose it is is not known
+    local share = "Физ. защита: +45 и +30%"
+    eq(rows_of("Job01_01", like(PLAYER, "base", { phys_defence = NONE })), share, "that stat unread")
+    eq(rows_of("Job01_01", like(PLAYER, "base", { phys_defence = 0 / 0 })), share, "not a number")
+    eq(rows_of("Job01_01", like(PLAYER, "base", { who = NONE })), share, "whose unknown")
+    eq(rows_of("Job01_01", nil), share, "no character at all")
+    -- the fixed part counts, and is not written when it is 0
+    I18n.set("ru")
+    local polarity = Data.augment("Job07_02")
+    eq(Fixture.text(Model.panel(polarity, { v1 = 10, v2 = 5 }, PLAYER)),
+        "Сила днём: сейчас +31 | Магия ночью: сейчас +29", "10 and 5 %")
+    eq(Fixture.text(Model.panel(polarity, { v1 = 10, v2 = 5 })), "Сила днём: +10 и +5% | Магия ночью: +10 и +5%",
+        "10 and 5 %, unknown")
+end)
+
+test("who is hit: you, or the pawn on the screen", function()
+    eq(rows_of(3512, PLAYER), "Рубящий урон по тебе: -15%", "slash")
+    eq(rows_of(3512, PAWN), "Рубящий урон по пешке: -15%", "slash, a pawn")
+    eq(rows_of(3513, PAWN, "en"), "Blunt damage to the pawn: -15%", "blunt, a pawn")
+    eq(rows_of(3549, PAWN), "Урон по пешке спереди: -25% | Урон по пешке сзади: +25%", "front and behind")
+    eq(rows_of(3549, PAWN, "en"),
+        "Damage to the pawn from the front: -25% | Damage to the pawn from behind: +25%", "en")
+end)
 
 test("damage_left: half of the base and all of the rest, against 100, as two hits in the game measured it", function()
     -- an enemy's hits before and after the defence step, the resistance to their type taken out: 0,06431 of them left
@@ -330,330 +362,171 @@ test("damage_left: half of the base and all of the rest, against 100, as two hit
     eq(string.format("%.4f", 191.756 / 4500 / Model.damage_left(1494.94, 373.8, 1)), "0.6000", "magick")
 end)
 
-test("the total line: under a defence line, the total before → after and the percent", function()
-    I18n.set("ru")
-    local mettle, raw, base = Data.augment("Job01_01"), { v1 = 45, v2 = 30 }, { who = "player", phys_defence = 380 }
-    -- equipped: the status screen's 1645 has the 159 in it; then the damage taken
-    local p = Model.panel(mettle, raw, base, on(1645, 1494.94))
-    eq(texts(p), "plain:+45 и +30% от базовой защиты (у тебя 380) — сейчас +159 | plain:защита 1486 → 1645 (+11%)"
-        .. " | plain:-10% физ. урона по тебе", "Стойкость equipped")
-    -- not equipped: the 159 comes on top of the total
-    eq(Model.panel(mettle, raw, base, off(1486, 1337.8)).lines[2].text, "защита 1486 → 1645 (+11%)",
-        "Стойкость not equipped")
-    -- Изгнание: magick defence, the totals floored as the status screen floors them (1494,94 shows as 1494)
-    local apo = Model.panel(Data.augment("Job03_00"), raw, { who = "player", magic_defence = 373.8 },
-        on(1645, 373.8 + 157.14 + 964))
-    eq(apo.lines[2].text, "маг. защита 1337 → 1494 (+12%)", "Изгнание equipped")
-    eq(Model.panel(Data.augment("Job03_00"), raw, { who = "pawn", magic_defence = 373.8 }, off(1645, 1337.8, "pawn"))
-        .lines[2].text, "маг. защита 1337 → 1494 (+12%)", "Изгнание not equipped, a pawn's")
-    -- a pawn's personal number is her own: 45 + 30 % × 375 = 157,5
-    eq(Model.panel(mettle, raw, { who = "pawn", phys_defence = 375 }, on(1600.5, 1400, "pawn")).lines[2].text,
-        "защита 1443 → 1600 (+11%)", "a pawn equipped")
-    -- the rings: the ArmorParam's field is what they add
-    local steel = Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1486, 1337))
-    eq(texts(steel), "plain:+50 к физ. защите | plain:защита 1486 → 1536 (+3%) | plain:-3% физ. урона по тебе",
-        "Кольцо стойкости not equipped")
-    eq(Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } }), nil, on(1536, 1337)).lines[2]
-        .text, "защита 1486 → 1536 (+3%)", "Кольцо стойкости equipped")
-    eq(texts(Model.panel(Data.ring(3511), ring_raw({ fields = { MagicDefence = 50 } }), nil, on(1645, 1494.94))),
-        "plain:+50 к маг. защите | plain:маг. защита 1444 → 1494 (+3%) | plain:-4% маг. урона по тебе",
-        "Кольцо сохранения equipped")
-    I18n.set("en")
-    eq(Model.panel(mettle, raw, base, on(1645, 1494.94)).lines[2].text, "defense 1486 → 1645 (+11%)", "en")
-    eq(Model.panel(Data.augment("Job03_00"), raw, { who = "player", magic_defence = 373.8 }, on(1645, 1494.94))
-        .lines[2].text, "magick defense 1337 → 1494 (+12%)", "en magick")
-    I18n.set("ru")
-end)
-
-test("the damage taken: under each total line, by the game's formula, for you or the pawn", function()
-    I18n.set("ru")
-    local mettle, raw = Data.augment("Job01_01"), { v1 = 45, v2 = 30 }
-    local player, pawn = { who = "player", phys_defence = 380 }, { who = "pawn", phys_defence = 380 }
-    -- Стойкость equipped, 1486 → 1645: 1396 / 1555 of the damage, 10,2 % less, whole and with its sign
-    local p = Model.panel(mettle, raw, player, on(1645, 1494.94))
-    eq(#p.lines, 3, "the line, its total, the damage")
-    eq(p.lines[3].text, "-10% физ. урона по тебе", "the player")
-    eq(p.lines[3].mark, "plain", "Стойкость's mark: plain")
-    eq(p.legend, false, "nothing marked: no legend")
-    eq(Model.panel(mettle, raw, pawn, on(1645, 1494.94, "pawn")).lines[3].text, "-10% физ. урона по пешке",
-        "the pawn")
-    -- not equipped: the same before and after
-    eq(Model.panel(mettle, raw, player, off(1486, 0)).lines[3].text, "-10% физ. урона по тебе", "not equipped")
-    -- the magick form: Изгнание, 1337,8 → 1494,94: 1250,9 / 1408,04, 11,2 % less
-    local apo, mbase = Data.augment("Job03_00"), { who = "player", magic_defence = 373.8 }
-    eq(Model.panel(apo, raw, mbase, on(1645, 1494.94)).lines[3].text, "-11% маг. урона по тебе", "magick")
-    eq(Model.panel(apo, raw, { who = "pawn", magic_defence = 373.8 }, on(1645, 1494.94, "pawn")).lines[3].text,
-        "-11% маг. урона по пешке", "magick, the pawn")
-    I18n.set("en")
-    eq(Model.panel(mettle, raw, player, on(1645, 1494.94)).lines[3].text, "-10% physical damage taken", "en")
-    eq(Model.panel(mettle, raw, pawn, on(1645, 1494.94, "pawn")).lines[3].text,
-        "-10% physical damage the pawn takes", "en pawn")
-    eq(Model.panel(apo, raw, mbase, on(1645, 1494.94)).lines[3].text, "-11% magick damage taken", "en magick")
-    eq(Model.panel(apo, raw, { who = "pawn", magic_defence = 373.8 }, on(1645, 1494.94, "pawn")).lines[3].text,
-        "-11% magick damage the pawn takes", "en magick, the pawn")
-    I18n.set("ru")
-    -- no total line, no damage line
-    eq(#Model.panel(mettle, raw, player, nil).lines, 1, "no totals")
-    eq(Model.panel(mettle, raw, player, nil).legend, false, "no ≈ line: no legend")
-    eq(#Model.panel(mettle, raw, player, { phys = 1645, equipped = nil, who = "player" }).lines, 1,
-        "the equipped check unknown")
-    -- whose unknown: the total line, no damage line (never guessed)
-    local steel = Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } }), nil,
-        { phys = 1486, equipped = false })
-    eq(texts(steel), "plain:+50 к физ. защите | plain:защита 1486 → 1536 (+3%)", "whose unknown")
-    eq(steel.legend, false, "no legend then")
+test("a defence bonus: what it adds, then the change of the damage taken, by the game's formula", function()
+    -- equipped or not, the same bonus on the same defence is the same cut
+    local off = like(PLAYER, "total", { phys = 1486, magic = 1337.8, equipped = false })
+    local on = like(PLAYER, "total", { equipped = true })
+    for label, shown in pairs({ off = off, on = on }) do
+        eq(rows_of("Job01_01", shown), "Физ. защита: сейчас +159 | Физ. урон по тебе: -10%", "Стойкость " .. label)
+        eq(rows_of("Job03_00", shown), "Маг. защита: сейчас +157 | Маг. урон по тебе: -11%", "Изгнание " .. label)
+    end
+    eq(rows_of("Job01_01", off, "en"), "Defense: now +159 | Physical damage to you: -10%", "en")
+    eq(rows_of("Job03_00", off, "en"), "Magick defense: now +157 | Magick damage to you: -11%", "en magick")
+    -- a pawn: 1080 / 1237,5 of it is left, and 999 / 1155 of the magick
+    eq(rows_of("Job01_01", PAWN), "Физ. защита: сейчас +158 | Физ. урон по пешке: -13%", "a pawn")
+    eq(rows_of("Job03_00", PAWN, "en"), "Magick defense: now +156 | Magick damage to the pawn: -14%", "en, a pawn")
+    -- the rings add their field
+    eq(rows_of(3509, off), "Физ. защита: +50 | Физ. урон по тебе: -3%", "Кольцо стойкости")
+    eq(rows_of(3511, on), "Маг. защита: +50 | Маг. урон по тебе: -4%", "Кольцо сохранения")
+    eq(rows_of(8600, on), "Физ. защита: +10 | Физ. урон по тебе: -0,6% | Маг. защита: +10 | Маг. урон по тебе: -0,7%",
+        "Кольцо спокойствия: each under its own")
+    eq(rows_of(8600, like(PLAYER, "total", { magic = NONE })),
+        "Физ. защита: +10 | Физ. урон по тебе: -0,6% | Маг. защита: +10", "one total unread: its row only")
+    -- the other defences have none
+    eq(rows_of("Job08_00", on), "Защита пешек: +30", "the pawns' defence")
+    eq(rows_of(10221, on), "Вся защита без пешек: +20%", "without pawns")
 end)
 
 test("the damage taken goes by the base in the total and by the game's multiplier", function()
-    I18n.set("ru")
-    local e, raw = Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } })
-    local function damage(change)
-        local total = off(400, 400)
-        for key, v in pairs(change) do total[key] = v end
-        return Model.panel(e, raw, nil, total).lines[3]
+    local function taken(changes)
+        local total = { phys = 400, phys_base = 380, equipped = false }
+        for k, v in pairs(changes) do total[k] = v end
+        return (rows_of(3509, like(PLAYER, "total", total)):match("| (.*)"))
     end
     -- the same 400 → 450: 310 / 360 with 380 of it base, 450 / 500 with 100, 500 / 550 with none
-    eq(damage({}).text, "-14% физ. урона по тебе", "380 of it base")
-    eq(damage({ phys_base = 100 }).text, "-10% физ. урона по тебе", "100 of it base")
-    eq(damage({ phys_base = 0 }).text, "-9% физ. урона по тебе", "none of it base")
-    -- 415 / 490
-    eq(damage({ phys_factor = 1.5 }).text, "-15% физ. урона по тебе", "the multiplier")
-    -- the magick ones are the other stat's
-    eq(damage({ magic_base = 0, magic_factor = 3 }).text, "-14% физ. урона по тебе", "not by the magick ones")
-    -- unknown: the total line stays, no damage line (never guessed)
-    for _, key in ipairs({ "phys_base", "phys_factor" }) do
-        eq(damage({ [key] = 0 / 0 }), nil, key .. " not a finite number")
-        local total = off(400, 400)
-        total[key] = nil
-        eq(texts(Model.panel(e, raw, nil, total)), "plain:+50 к физ. защите | plain:защита 400 → 450 (+13%)",
-            key .. " unknown")
+    eq(taken({}), "Физ. урон по тебе: -14%", "380 of it base")
+    eq(taken({ phys_base = 100 }), "Физ. урон по тебе: -10%", "100 of it base")
+    eq(taken({ phys_base = 0 }), "Физ. урон по тебе: -9%", "none of it base")
+    eq(taken({ phys_factor = 1.5 }), "Физ. урон по тебе: -15%", "the multiplier")
+    eq(taken({ magic_base = 0, magic_factor = 3 }), "Физ. урон по тебе: -14%", "not by the magick ones")
+    -- below 1 % with a decimal, from 1 whole; a change that rounds to 0 is no row
+    eq(taken({ phys = 1645 }), "Физ. урон по тебе: -3%", "whole")
+    eq(rows_of(8600, like(PLAYER, "total", { phys = 2000, magic = NONE, equipped = false })),
+        "Физ. защита: +10 | Физ. урон по тебе: -0,5% | Маг. защита: +10", "0,52 %")
+    eq(rows_of(8600, like(PLAYER, "total", { phys = 1121, magic = NONE, equipped = false })),
+        "Физ. защита: +10 | Физ. урон по тебе: -1% | Маг. защита: +10", "0,96 %: 1, not 1,0")
+    eq(taken({ phys = 200000 }), nil, "0,02 %: nothing to say")
+end)
+
+test("the damage taken is left out when anything it needs is unknown: never guessed", function()
+    local only = "Физ. защита: сейчас +159"
+    for label, changes in pairs({ ["no total"] = { phys = NONE }, ["a NaN"] = { phys = 0 / 0 },
+        ["infinite"] = { phys = math.huge }, ["a text"] = { phys = "1645" }, ["equipped unknown"] = { equipped = NONE },
+        ["equipped no boolean"] = { equipped = "yes" }, ["no base in it"] = { phys_base = NONE },
+        ["no multiplier"] = { phys_factor = NONE }, ["nothing left before it"] = { phys = 159, equipped = true } }) do
+        eq(rows_of("Job01_01", like(PLAYER, "total", changes)), only, label)
     end
+    eq(rows_of("Job01_01", like(PLAYER, nil, { base = NONE })), "Физ. защита: +45 и +30%", "no base: no bonus")
+    eq(rows_of(3509, like(PLAYER, nil, { who = NONE })), "Физ. защита: +50", "whose damage unknown")
 end)
 
-test("Кольцо спокойствия (8600) has two total lines, each under its own line, each with its damage line", function()
-    I18n.set("ru")
-    local calm = ring_raw({ fields = { PhysicalDefence = 10, MagicDefence = 10 } })
-    eq(texts(Model.panel(Data.ring(8600), calm, nil, on(1645, 1494.94))),
-        "plain:+10 к физ. защите | plain:защита 1635 → 1645 (+0,6%) | plain:-0,6% физ. урона по тебе"
-        .. " | plain:+10 к маг. защите | plain:маг. защита 1484 → 1494 (+0,7%) | plain:-0,7% маг. урона по тебе",
-        "equipped")
-    eq(texts(Model.panel(Data.ring(8600), calm, nil, off(1645, nil))),
-        "plain:+10 к физ. защите | plain:защита 1645 → 1655 (+0,6%) | plain:-0,6% физ. урона по тебе"
-        .. " | plain:+10 к маг. защите", "the magick total unread: its line only")
-    I18n.set("ru")
-end)
-
-test("a percent below 1 on the total and damage lines has a decimal: a small bonus on a big total is not 0", function()
-    I18n.set("ru")
-    -- Кольцо спокойствия's +10 on 2000: 0,5 % and 0,52 %, neither 0 nor 1
-    local calm = ring_raw({ fields = { PhysicalDefence = 10, MagicDefence = 10 } })
-    eq(texts(Model.panel(Data.ring(8600), calm, nil, on(2010, 2010))),
-        "plain:+10 к физ. защите | plain:защита 2000 → 2010 (+0,5%) | plain:-0,5% физ. урона по тебе"
-        .. " | plain:+10 к маг. защите | plain:маг. защита 2000 → 2010 (+0,5%) | plain:-0,5% маг. урона по тебе",
-        "equipped")
-    eq(texts(Model.panel(Data.ring(8600), calm, nil, off(2000, nil, "pawn"))),
-        "plain:+10 к физ. защите | plain:защита 2000 → 2010 (+0,5%) | plain:-0,5% физ. урона по пешке"
-        .. " | plain:+10 к маг. защите", "not equipped, the pawn")
-    -- 0,97 % comes to 1,0: shown as 1, as a whole percent is
-    local p = Model.panel(Data.ring(8600), calm, nil, off(1030, nil))
-    eq(p.lines[2].text, "защита 1030 → 1040 (+1%)", "0,97 %: 1, not 1,0")
-    eq(p.lines[3].text, "-1% физ. урона по тебе", "1,05 %: whole")
-    -- each percent on its own: 0,89 % comes to 0,9, 0,96 % to 1
-    p = Model.panel(Data.ring(8600), calm, nil, off(1121, nil))
-    eq(p.lines[2].text, "защита 1121 → 1131 (+0,9%)", "0,89 %: 0,9")
-    eq(p.lines[3].text, "-1% физ. урона по тебе", "0,96 %: 1, not 1,0")
-    -- from 1 up, whole as before: 1,43 % is 1, 1,61 % is 2
-    p = Model.panel(Data.ring(8600), calm, nil, off(700, nil))
-    eq(p.lines[2].text, "защита 700 → 710 (+1%)", "1,43 %: whole")
-    eq(p.lines[3].text, "-2% физ. урона по тебе", "1,61 %: whole")
-    -- below a twentieth it is 0 as before, with no sign: +1 on 3000 is 0,033 % and 0,034 %; no damage line of 0
-    eq(texts(Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 1 } }), nil, off(3000, nil))),
-        "plain:+1 к физ. защите | plain:защита 3000 → 3001 (0%)", "0 on both")
-    I18n.set("en")
-    p = Model.panel(Data.ring(8600), calm, nil, on(2010, 2010))
-    eq(p.lines[2].text, "defense 2000 → 2010 (+0.5%)", "en")
-    eq(p.lines[3].text, "-0.5% physical damage taken", "en damage")
-    eq(p.lines[5].text, "magick defense 2000 → 2010 (+0.5%)", "en magick")
-    eq(p.lines[6].text, "-0.5% magick damage taken", "en magick damage")
-    eq(Model.panel(Data.ring(8600), calm, nil, on(2010, 2010, "pawn")).lines[3].text,
-        "-0.5% physical damage the pawn takes", "en pawn")
-    p = Model.panel(Data.ring(8600), calm, nil, off(1030, nil))
-    eq(p.lines[2].text, "defense 1030 → 1040 (+1%)", "en 0.97 %: 1, not 1.0")
-    eq(p.lines[3].text, "-1% physical damage taken", "en 1.05 %: whole")
-    I18n.set("ru")
-end)
-
-test("a bonus below 0 (no line in the data has one) is rounded the same way, by its size, with its sign", function()
-    I18n.set("ru")
-    local e = { lines = { { mark = "plain", ru = "{1} к физ. защите", en = "{1} defense",
-                            nums = { { src = "fields.PhysicalDefence", as = "signed" } }, total = "phys",
-                            total_add = "fields.PhysicalDefence" } } }
-    local minus = ring_raw({ fields = { PhysicalDefence = -10 } })
-    -- 2000 → 1990: −0,5 % and 0,53 % more: the damage taken goes up
-    eq(texts(Model.panel(e, minus, nil, off(2000, nil))),
-        "plain:-10 к физ. защите | plain:защита 2000 → 1990 (-0,5%) | plain:+0,5% физ. урона по тебе", "ru")
-    -- 2000 → 1975: −1,25 % and 1,33 % more, from 1 up in size: whole
-    eq(texts(Model.panel(e, ring_raw({ fields = { PhysicalDefence = -25 } }), nil, off(2000, nil))),
-        "plain:-25 к физ. защите | plain:защита 2000 → 1975 (-1%) | plain:+1% физ. урона по тебе",
-        "from 1 up: whole")
-    I18n.set("en")
-    eq(Model.panel(e, minus, nil, off(2000, nil)).lines[2].text, "defense 2000 → 1990 (-0.5%)", "en")
-    eq(Model.panel(e, minus, nil, off(2000, nil)).lines[3].text, "+0.5% physical damage taken", "en damage")
-    I18n.set("ru")
-end)
-
-test("no total line when anything it needs cannot be read; none for other lines", function()
-    I18n.set("ru")
-    local mettle, raw, base = Data.augment("Job01_01"), { v1 = 45, v2 = 30 }, { who = "player", phys_defence = 380 }
-    local function count(total, b)
-        if b == nil then b = base elseif b == false then b = nil end
-        return #Model.panel(mettle, raw, b, total).lines
+test("a fixed amount of strength or magick: its share of all of the attack now", function()
+    -- 1681 with the 30 in it or without: 1,8 %; to one decimal below 10, whole from there
+    eq(rows_of("Job04_04", PLAYER), "Сила: +30 | К атаке сейчас: +1,8%", "Пылкость")
+    eq(rows_of("Job06_04", PLAYER, "en"), "Magick: +30 | To attack now: +1.8%", "Проницательность")
+    eq(rows_of(3508, PAWN, "en"), "Strength: +30 | To attack now: +2%", "Кольцо агрессии on a pawn: 30 of 1470")
+    eq(rows_of(3510, like(PLAYER, "total", { magic_attack = 330, equipped = true })),
+        "Магия: +30 | К атаке сейчас: +10%", "30 of 300")
+    eq(rows_of(3510, like(PLAYER, "total", { magic_attack = 200, equipped = false })),
+        "Магия: +30 | К атаке сейчас: +15%", "30 of 200")
+    -- not from the other attack, and nothing when it is unknown
+    for label, changes in pairs({ ["unread"] = { attack = NONE }, ["equipped unknown"] = { equipped = NONE },
+        ["a NaN"] = { attack = 0 / 0 }, ["nothing without it"] = { attack = 30, equipped = true } }) do
+        eq(rows_of(3508, like(PLAYER, "total", changes)), "Сила: +30", label)
     end
-    eq(count(nil), 1, "no totals")
-    eq(count({ equipped = true, who = "player" }), 1, "no phys total")
-    eq(count(on(0 / 0, 1494)), 1, "a NaN total")
-    eq(count(on(math.huge, 1494)), 1, "an infinite total")
-    eq(count(on("1645", 1494)), 1, "not a number")
-    eq(count({ phys = 1645, magic = 1494, who = "player" }), 1, "the equipped check unknown")
-    eq(count({ phys = 1645, magic = 1494, equipped = "yes", who = "player" }), 1, "the equipped check not a boolean")
-    eq(count(on(1645, 1494), false), 1, "no base: no bonus")
-    eq(count(on(1645, 1494), { who = "player", magic_defence = 373.8 }), 1, "the base lacks that stat")
-    eq(count(on(1645, 1494), { phys_defence = 380 }), 1, "whose unknown")
-    eq(count(on(159, 1494)), 1, "nothing left before it: no percent")
-    eq(count(on(1645, 1494)), 3, "all there: the total line and the damage line")
-    -- a ring whose field is missing has no line, so no total line
-    eq(Model.panel(Data.ring(3509), ring_raw(), nil, on(1645, 1494)), nil, "3509 without its field")
-    -- the lines without a total get none
-    eq(texts(Model.panel(Data.augment("Job05_00"), { v1 = 200, v2 = 0 }, nil, on(1645, 1494))),
-        "plain:+200 к макс. здоровью", "Жизненная сила")
-    eq(#Model.panel(Data.augment("Job08_00"), { v1 = 30, v2 = 0 }, nil, on(1645, 1494)).lines, 1,
-        "the pawns' defence augment")
-    -- Кольцо сохранности: a % of the whole defence, no total under it (the bonus holds only without pawns)
-    eq(texts(Model.panel(Data.ring(10221), ring_raw({ special = 47, v1 = 20 }), nil, on(1645, 1494))),
-        "plain:без пешек: +20% ко всей защите, физической и магической", "Кольцо сохранности")
-    I18n.set("ru")
+    eq(rows_of("Job08_03", PLAYER), "Сила и магия пешек: +30", "the pawns' own: not the player's attack")
 end)
 
-test("the total line and the damage line keep the mark of the line they follow", function()
-    I18n.set("ru")
-    local e = { lines = { { mark = "approx", ru = "{1} к физ. защите", en = "{1} defense",
-                            nums = { { src = "fields.PhysicalDefence", as = "signed" } }, total = "phys",
-                            total_add = "fields.PhysicalDefence" } } }
-    local p = Model.panel(e, ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1000, 900))
-    eq(texts(p), "approx:≈ +50 к физ. защите | approx:≈ защита 1000 → 1050 (+5%) | approx:≈ -5% физ. урона по тебе",
-        "≈ on all three")
-    eq(p.legend, true, "legend")
-    e.lines[1].mark = "guess"
-    p = Model.panel(e, ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1000, 900))
-    eq(texts(p), "guess:? +50 к физ. защите | guess:? защита 1000 → 1050 (+5%) | guess:? -5% физ. урона по тебе",
-        "? on all three")
-    eq(p.legend, true, "legend")
-    I18n.set("ru")
+test("Кольцо отмены: how long the health lasts now", function()
+    eq(rows_of(10209, PLAYER), "Здоровье в бою: -120 в секунду | Хватит сейчас: на 26 с", "3100 / 120")
+    eq(rows_of(10209, PAWN, "en"), "Health in battle: -120 per second | Lasts now: 24 s", "2900 / 120")
+    eq(rows_of(10209, like(PLAYER, nil, { health = NONE })), "Здоровье в бою: -120 в секунду", "unread")
+    eq(rows_of(10209, like(PLAYER, nil, { health = 0 })), "Здоровье в бою: -120 в секунду", "0")
 end)
 
--- A made-up defence line with this mark, its bonus 50 from the ring field PhysicalDefence; the total 1000 → 1050.
-local function marked(mark, who)
-    local e = { lines = { { mark = mark, ru = "{1} к физ. защите", en = "{1} defense",
-                            nums = { { src = "fields.PhysicalDefence", as = "signed" } }, total = "phys",
-                            total_add = "fields.PhysicalDefence" } } }
-    return Model.panel(e, ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1000, 900, who))
-end
+test("needs: what of the character a panel takes, so that nothing else is read", function()
+    local function needs(entry)
+        local base, total, health = Model.needs(entry)
+        return (base and "base " or "") .. (total and "total " or "") .. (health and "health" or "")
+    end
+    eq(needs(Data.augment("Job01_01")), "base total ", "Стойкость")
+    eq(needs(Data.ring(3509)), "total ", "Кольцо стойкости")
+    eq(needs(Data.ring(3508)), "total ", "Кольцо агрессии")
+    eq(needs(Data.ring(10218)), "base ", "Кольцо нападения")
+    eq(needs(Data.ring(10209)), "health", "Кольцо отмены")
+    eq(needs(Data.ring(3502)), "", "Кольцо признания")
+    eq(needs(Data.ring(10213)), "", "a silent one")
+    eq(needs(nil), "", "none")
+end)
 
-test("the damage line under a plain line: plain, no prefix and no legend of its own", function()
+test("rows whose numbers are missing or 0 are left out", function()
     I18n.set("ru")
-    local p = marked("plain")
-    eq(p.lines[3].text, "-5% физ. урона по тебе", "no prefix")
-    eq(p.lines[3].mark, "plain", "plain")
-    eq(p.legend, false, "nothing else marked: no legend")
-    -- Кольцо стойкости, as the game has it
-    local steel = Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } }), nil, off(1486, 1337))
-    eq(steel.lines[3].text, "-3% физ. урона по тебе", "Кольцо стойкости")
-    eq(steel.lines[3].mark, "plain", "Кольцо стойкости: plain")
-    eq(steel.legend, false, "Кольцо стойкости: no legend")
+    local function shown(id, raw) return Fixture.text(Model.panel(Data.ring(id) or Data.augment(id), raw)) end
+    eq(shown(3507, ring_raw({ v1 = 100, v2 = 0, v3 = 5 })),
+        "Макс. здоровье: +100 | Предел веса: +5 кг | Полезно: вся игра", "Кольцо победы without stamina")
+    eq(shown("Job05_00", nil), "nil", "nothing read: no panel, not the word alone")
+    eq(shown("Job05_00", { v1 = 0 / 0 }), "nil", "NaN is no number")
+    eq(shown(10201, ring_raw()), "nil", "a bane ring whose table could not be read")
+    -- its enemies unread: the damage stays; none without a name: no «и ещё 0»
+    eq(shown(10201, ring_raw({ efficacy = { rate = 60, kinds = {}, unnamed = 5 } })), "Урон: +60%", "no names")
+    eq(shown(10227, ring_raw({ efficacy = { rate = 20, kinds = { "Барбатос" }, unnamed = 0 } })),
+        "Урон: +20% | Барбатос", "no unnamed ones")
+    -- a row without numbers is always there, one that belongs to another only with it
+    eq(shown(3554, nil), "Урон любого удара: 1", "Кольцо насмешки")
+    eq(shown(3543, ring_raw()), "nil", "Кольцо немилости: the distance not alone")
+    eq(shown(10214, {}), "nil", "Кольцо храбрости with its table unread")
+    eq(shown("Job08_02", { v1 = 0.9 }), "nil", "less than one enemy in a hundred")
+    -- a curve's top when its steps cannot be read, never beside them
+    eq(shown(3538, ring_raw({ curve = { top = 20 } })), "Сила с лёгким грузом: до +20%", "Кольцо атлетичности")
+    eq(shown(3548, ring_raw({ curve = { top = 30, steps = {} } })), "Выстрел вблизи: до +30%", "Кольцо близости")
+    -- the vocation unknown: the chance it is a share of
+    eq(shown(10231, ring_raw({ pickpocket = { base = 1.5 } })), "Базовый шанс реликвии: 1,5%", "Кольцо ограбления")
+    eq(shown(10231, ring_raw({ pickpocket = { base = 1.5, factor = 0.9 } })), "Шанс реликвии за удар: 1,35%", "Archer")
+    -- Везение unread: said so, in one line of words
+    local none = Model.panel(Data.augment("Job10_03"), {})
+    eq(#none.rows, 1, "one row")
+    eq(none.rows[1].text, "числа в игре не нашлось", "Везение unread")
     I18n.set("en")
-    p = marked("plain")
-    eq(p.lines[3].text, "-5% physical damage taken", "en")
-    eq(p.lines[3].mark, "plain", "en plain")
-    eq(p.legend, false, "en no legend")
+    eq(Model.panel(Data.augment("Job10_03"), nil).rows[1].text, "no number found in the game", "en")
     I18n.set("ru")
 end)
 
-test("the damage line under a ≈ line: ≈, approx", function()
-    I18n.set("ru")
-    local p = marked("approx")
-    eq(p.lines[3].text, "≈ -5% физ. урона по тебе", "≈")
-    eq(p.lines[3].mark, "approx", "approx")
-    eq(p.legend, true, "the legend")
+-- The whole sentences ---------------------------------------------------------------------------------------------
+
+test("RINGS.md says of every augment and ring what the data says", function()
     I18n.set("en")
-    eq(marked("approx").lines[3].text, "≈ -5% physical damage taken", "en")
+    local file = assert(io.open("RINGS.md", "rb"))
+    local by_name, count = {}, 0
+    for line in file:lines() do
+        local name, says = line:gsub("\r$", ""):match("^| ([^|]+) | [^|]+ | ([^|]+) |")
+        if name and name ~= "English name" then
+            by_name[name], count = says, count + 1
+        end
+    end
+    file:close()
+    eq(count, #Fixture.LIST, "a row each")
+    for _, item in ipairs(Fixture.LIST) do
+        local lines, entry = {}, Fixture.entry(item)
+        for i, l in ipairs(Model.sentences(entry, item.raw("en")) or {}) do lines[i] = l.text end
+        local text = entry.silent and "no number (the panel stays hidden)" or table.concat(lines, "<br>")
+        local says = by_name[item.name]
+        eq(type(says), "string", "in RINGS.md: " .. item.name)
+        if entry == Data.ring(10231) or entry == Data.ring(10232) then
+            -- a line for each vocation, the Fighter's is the fixture's
+            eq(says:match("^Fighter[%a, ]*: (.-)<br>"), text, item.name)
+        else
+            eq(says, text, item.name)
+        end
+    end
     I18n.set("ru")
-end)
-
-test("the damage line under a ? line: ?, guess (a guessed bonus keeps its ? on what comes of it)", function()
-    I18n.set("ru")
-    local p = marked("guess")
-    eq(p.lines[3].text, "? -5% физ. урона по тебе", "?")
-    eq(p.lines[3].mark, "guess", "guess")
-    eq(p.legend, true, "the legend")
-    I18n.set("en")
-    eq(marked("guess").lines[3].text, "? -5% physical damage taken", "en")
-    I18n.set("ru")
-end)
-
-test("the pawn's damage line, in both languages, by each mark", function()
-    I18n.set("ru")
-    eq(marked("plain", "pawn").lines[3].text, "-5% физ. урона по пешке", "plain")
-    eq(marked("approx", "pawn").lines[3].text, "≈ -5% физ. урона по пешке", "≈")
-    eq(marked("guess", "pawn").lines[3].text, "? -5% физ. урона по пешке", "?")
-    eq(marked("plain", "pawn").legend, false, "plain: no legend")
-    -- Изгнание on the pawn: the magick form
-    local apo = Model.panel(Data.augment("Job03_00"), { v1 = 45, v2 = 30 }, { who = "pawn", magic_defence = 373.8 },
-        on(1645, 1494.94, "pawn"))
-    eq(texts(apo), "plain:+45 и +30% от базовой маг. защиты (у пешки 373) — сейчас +157"
-        .. " | plain:маг. защита 1337 → 1494 (+12%) | plain:-11% маг. урона по пешке", "Изгнание, the pawn")
-    eq(apo.legend, false, "Изгнание: no legend")
-    I18n.set("en")
-    eq(marked("plain", "pawn").lines[3].text, "-5% physical damage the pawn takes", "en plain")
-    eq(marked("approx", "pawn").lines[3].text, "≈ -5% physical damage the pawn takes", "en ≈")
-    eq(marked("guess", "pawn").lines[3].text, "? -5% physical damage the pawn takes", "en ?")
-    eq(Model.panel(Data.augment("Job03_00"), { v1 = 45, v2 = 30 }, { who = "pawn", magic_defence = 373.8 },
-        on(1645, 1494.94, "pawn")).lines[3].text, "-11% magick damage the pawn takes", "en Изгнание, the pawn")
-    I18n.set("ru")
-end)
-
-test("missing numbers drop lines", function()
-    I18n.set("ru")
-    eq(Model.panel(Data.augment("Job05_00"), nil), nil, "no raw")
-    eq(Model.panel(Data.ring(3509), ring_raw()), nil, "a defence ring with no fields")
-    eq(aug("Job05_00", 0, 0), nil, "all 0")
-    eq(Model.panel(nil, { v1 = 1 }), nil, "no entry")
-    eq(Model.panel(Data.augment("Job05_00"), {}), nil, "an empty raw")
-    eq(Model.panel(Data.augment("Job05_00"), { v1 = 0 / 0, v2 = 0 }), nil, "NaN is no number")
-    -- one line per effect: Кольцо победы with its stamina at 0 keeps the other two
-    local triumph = Model.panel(Data.ring(3507), ring_raw({ special = 4, v1 = 100, v2 = 0, v3 = 5 }))
-    eq(texts(triumph), "plain:+100 к макс. здоровью | plain:+5 кг к пределу веса", "3507 without stamina")
-    -- Стаз without its second number keeps the first
-    eq(#aug("Job06_01", 75, 0).lines, 1, "Стаз, v2 0")
-    -- Ограбление without a vocation: its chance is the base times the vocation's factor, so the base is said alone
-    eq(texts(Model.panel(Data.ring(10231), ring_raw({ special = 57, pickpocket = { base = 1.5 } }))),
-        "plain:базовый шанс 1,5% забрать реликвию обычным ударом, у призваний он разный", "no factor")
-    -- a line without places says all in its text: written whatever was read
-    eq(texts(Model.panel(Data.ring(10230), nil)), "plain:ступень веса -1, даже при перегрузе", "Лёгкость, no raw")
-    -- a bane ring whose table could not be read
-    eq(Model.panel(Data.ring(10201), ring_raw()), nil, "no efficacy")
-    -- a line whose shown number is missing while another is there is not written half
-    local half = { lines = { { mark = "plain", ru = "{1} и {2}", en = "{1} and {2}",
-                               nums = { { src = "v1", as = "num" }, { src = "v2", as = "num" } } } } }
-    eq(Model.panel(half, { v1 = 5 }), nil, "v2 missing")
-    eq(Model.panel(half, { v1 = 5, v2 = 0 }).lines[1].text, "5 и 0", "a 0 next to a number is written")
 end)
 
 test("conversions", function()
     I18n.set("ru")
     local function conv(as, value)
         local e = { lines = { { mark = "plain", ru = "{1}", en = "{1}", nums = { { src = "v1", as = as } } } } }
-        local p = Model.panel(e, { v1 = value })
-        return p and p.lines[1].text
+        local lines = Model.sentences(e, { v1 = value })
+        return lines and lines[1].text
     end
     eq(conv("mult", 0.85), "-15%", "mult 0.85")
     eq(conv("mult", 1.1), "+10%", "mult 1.1")
@@ -667,6 +540,8 @@ test("conversions", function()
     eq(conv("share", 0.05), "5%", "share 0.05")
     eq(conv("share", 1), "100%", "share 1")
     eq(conv("share", 0.125), "12,5%", "share with decimals")
+    eq(conv("whole", 1.2), "+1", "whole: without its fraction")
+    eq(conv("whole", 0.9), nil, "whole: nothing left")
     eq(conv("num", 200), "200", "num")
     eq(conv("num", 1234.4), "1 234", "num groups and rounds")
     eq(conv("signed", 200), "+200", "signed")
@@ -681,8 +556,8 @@ test("conversions", function()
     eq(conv("pct", 1.5), "1.5%", "en decimal mark")
     eq(conv("signed", 0.3), "+0.3", "en signed")
     local list = { lines = { { mark = "plain", ru = "{1}", en = "{1}", nums = { { src = "kinds", as = "list" } } } } }
-    eq(Model.panel(list, { kinds = { "A", "B", "C" } }).lines[1].text, "A, B, C", "list")
-    eq(Model.panel(list, { kinds = {} }), nil, "an empty list is a 0")
+    eq(Model.sentences(list, { kinds = { "A", "B", "C" } })[1].text, "A, B, C", "list")
+    eq(Model.sentences(list, { kinds = {} }), nil, "an empty list is a 0")
     I18n.set("ru")
     eq(I18n.dec(1.5), "1,5", "dec ru")
     eq(I18n.dec(62.7), "62,7", "62.7")
@@ -697,279 +572,39 @@ test("optional parts of a line", function()
     I18n.set("ru")
     local e = { lines = { { mark = "plain", ru = "{1}[ и {2}]", en = "{1}[ and {2}]",
                             nums = { { src = "v1", as = "num" }, { src = "v2", as = "num" } } } } }
-    eq(Model.panel(e, { v1 = 1, v2 = 2 }).lines[1].text, "1 и 2", "kept")
-    eq(Model.panel(e, { v1 = 1, v2 = 0 }).lines[1].text, "1", "a 0 drops the part")
-    eq(Model.panel(e, { v1 = 1 }).lines[1].text, "1", "a missing number drops the part")
-    eq(Model.panel(e, { v2 = 2 }), nil, "the line's own number missing")
+    eq(Model.sentences(e, { v1 = 1, v2 = 2 })[1].text, "1 и 2", "kept")
+    eq(Model.sentences(e, { v1 = 1, v2 = 0 })[1].text, "1", "a 0 drops the part")
+    eq(Model.sentences(e, { v1 = 1 })[1].text, "1", "a missing number drops the part")
+    eq(Model.sentences(e, { v2 = 2 }), nil, "the line's own number missing")
 end)
 
 test("the language: the current one, else English", function()
     local e = { lines = { { mark = "plain", en = "{1} only English", nums = { { src = "v1", as = "num" } } } } }
     I18n.set("ru")
-    eq(Model.panel(e, { v1 = 3 }).lines[1].text, "3 only English", "no ru text: en")
+    eq(Model.sentences(e, { v1 = 3 })[1].text, "3 only English", "no ru text: en")
     I18n.set("de")
-    eq(aug("Job05_00", 200).lines[1].text, "+200 max health", "an unknown language is English")
+    eq(Model.sentences(Data.augment("Job05_00"), { v1 = 200 })[1].text, "+200 max health", "an unknown language is English")
     I18n.set("ru")
 end)
 
-test("the found-table rings with the numbers read on 2026-11-06", function()
-    I18n.set("ru")
-    local exo = Model.panel(Data.ring(10201), ring_raw({ efficacy = { rate = 60, kinds = { "Лич", "Вурдалак", "Смерть" },
-                                                                       unnamed = 5 } }))
-    eq(exo.lines[1].text, "+60% урона по врагам: Лич, Вурдалак, Смерть и ещё 5", "Экзорцизм")
-    local dragons = Model.panel(Data.ring(10202), ring_raw({ efficacy = { rate = 50, unnamed = 3, kinds = {
-        "Низший дракон", "Каратель", "Разоритель Священного сада", "Разоритель Агамена", "Губитель Вермунда",
-        "Губитель островного лагеря" } } }))
-    eq(dragons.lines[1].text, "+50% урона по врагам: Низший дракон, Каратель, Разоритель Священного сада, "
-        .. "Разоритель Агамена, Губитель Вермунда, Губитель островного лагеря и ещё 3", "Драконья погибель")
-    local demons = Model.panel(Data.ring(10227), ring_raw({ special = 53,
-        efficacy = { rate = 20, kinds = { "Барбатос" }, unnamed = 1 } }))
-    eq(demons.lines[1].text, "+20% урона по врагам: Барбатос и ещё 1", "Погибель демонов")
-    local named = Model.panel(Data.ring(10227), ring_raw({ efficacy = { rate = 20, kinds = { "Барбатос" }, unnamed = 0 } }))
-    eq(named.lines[1].text, "+20% урона по врагам: Барбатос", "no unnamed kinds: no «и ещё 0»")
-    I18n.set("en")
-    eq(Model.panel(Data.ring(10227), ring_raw({ efficacy = { rate = 20, kinds = { "Barbatos" }, unnamed = 1 } }))
-        .lines[1].text, "+20% damage to: Barbatos and 1 more", "en")
-    I18n.set("ru")
-    local brawn = Model.panel(Data.ring(3538), ring_raw({ special = 15, curve = { top = 20 } }))
-    eq(brawn.lines[1].text:find("20", 1, true) ~= nil, true, "Атлетичность: 20")
-    local prox = Model.panel(Data.ring(3548), ring_raw({ special = 23, curve = { top = 30 } }))
-    eq(prox.lines[1].text:find("30", 1, true) ~= nil, true, "Близость: 30")
-end)
-
--- The curves' steps as evaluate gave them on 2026-11-07: x the carried weight (the party screen's number) for
--- Brawn, the distance to the target for Proximity, with no unit claimed (no source names one).
-local BRAWN = { top = 20, steps = { { y = 20, to = 10 }, { y = 10, to = 20 } } }
-local PROXIMITY = { top = 30, steps = { { y = 30, to = 5 }, { y = 20, to = 10 }, { y = 10, to = 15 } } }
-
-test("Кольцо атлетичности and Кольцо близости (types 15, 23): each step of the curve, plain", function()
-    I18n.set("ru")
-    -- a base given: still no personal number (each step holds only at its own load)
-    local base = { who = "player", strength = 420 }
-    local brawn = Model.panel(Data.ring(3538), ring_raw({ special = 15, curve = BRAWN }), base)
-    eq(texts(brawn), "plain:+20% от базовой силы при поклаже до 10, +10% — до 20", "Атлетичность")
-    eq(brawn.legend, false, "plain")
-    local prox = Model.panel(Data.ring(3548), ring_raw({ special = 23, curve = PROXIMITY }))
-    eq(texts(prox), "plain:+30% к силе выстрела из лука на расстоянии до 5 от цели, +20% — до 10, +10% — до 15",
-        "Близость, in the game's words for what it raises")
-    eq(prox.legend, false, "plain")
-    -- one step, four steps, an edge between whole numbers
-    eq(texts(Model.panel(Data.ring(3538), ring_raw({ curve = { top = 20, steps = { { y = 20, to = 7.5 } } } }))),
-        "plain:+20% от базовой силы при поклаже до 7,5", "one step")
-    local four = { top = 40, steps = { { y = 40, to = 5 }, { y = 30, to = 10 }, { y = 20, to = 15 },
-                                       { y = 10, to = 20 } } }
-    eq(texts(Model.panel(Data.ring(3548), ring_raw({ curve = four }))),
-        "plain:+40% к силе выстрела из лука на расстоянии до 5 от цели, +30% — до 10, +20% — до 15, +10% — до 20",
-        "four steps")
-    -- places for four steps: as many as game/hidden_stats.lua gives (a curve with more has none)
-    for _, id in ipairs({ 3538, 3548 }) do
-        eq(#Data.ring(id).lines[1].nums, 8, id .. ": four steps, a value and an edge each")
-        eq(Data.ring(id).lines[2].fallback, true, id .. ": the top line falls back")
-    end
-    I18n.set("en")
-    eq(texts(Model.panel(Data.ring(3538), ring_raw({ special = 15, curve = BRAWN }), base)),
-        "plain:+20% of the base strength with a load of up to 10, +10% up to 20", "en Brawn")
-    eq(texts(Model.panel(Data.ring(3548), ring_raw({ special = 23, curve = PROXIMITY }))),
-        "plain:+30% bow attack strength within 5 of the target, +20% within 10, +10% within 15", "en Proximity")
-    I18n.set("ru")
-end)
-
-test("the curve rings fall back to the curve's top when its steps cannot be read", function()
-    I18n.set("ru")
-    local function ring(id, curve) return texts(Model.panel(Data.ring(id), ring_raw({ curve = curve }))) end
-    eq(ring(3538, { top = 20 }), "plain:до +20% от базовой силы при лёгкой поклаже", "Атлетичность, the top only")
-    eq(ring(3548, { top = 30 }), "plain:до +30% к силе выстрела из лука вблизи цели", "Близость, the top only")
-    -- steps there: only the steps line, never both
-    eq(#Model.panel(Data.ring(3538), ring_raw({ curve = BRAWN })).lines, 1, "the steps, not the top too")
-    -- an empty list of steps is no steps
-    eq(ring(3538, { top = 20, steps = {} }), "plain:до +20% от базовой силы при лёгкой поклаже", "empty steps")
-    eq(ring(3538, nil), "nil", "no curve: no panel")
-    I18n.set("en")
-    eq(ring(3538, { top = 20 }), "plain:up to +20% of the base strength with a light load", "en Brawn's top")
-    eq(ring(3548, { top = 30 }), "plain:up to +30% bow attack strength close to the target", "en Proximity's top")
-    I18n.set("ru")
-end)
-
-test("a fallback line is written only when no line before it was; or_none gives the none line", function()
+test("a sentence's marks, its fallback, what follows it, and the none line", function()
     I18n.set("ru")
     local e = { lines = {
         { mark = "plain", ru = "А {1}", en = "A {1}", nums = { { src = "v1", as = "num" } } },
         { mark = "approx", ru = "Б {1}", en = "B {1}", nums = { { src = "v2", as = "num" } }, fallback = true },
+        { mark = "guess", ru = "В", en = "C", nums = {}, follows = true },
     } }
-    eq(texts(Model.panel(e, { v1 = 1, v2 = 2 })), "plain:А 1", "the first line written: no fallback")
-    eq(texts(Model.panel(e, { v2 = 2 })), "approx:≈ Б 2", "the first dropped: the fallback")
-    eq(Model.panel(e, { v2 = 2 }).legend, true, "the fallback's mark brings the legend")
-    eq(texts(Model.panel(e, {})), "nil", "neither: no panel")
+    eq(said(e, { v1 = 1, v2 = 2 }), "plain:А 1 | guess:? В", "the first line written: no fallback")
+    eq(said(e, { v2 = 2 }), "approx:≈ Б 2 | guess:? В", "the first dropped: the fallback")
+    eq(said(e, {}), "nil", "neither, and what follows them not alone")
     e.or_none = true
-    eq(texts(Model.panel(e, {})), "none:числа в игре не нашлось", "or_none: the none line")
-    eq(Model.panel(e, {}).legend, false, "no legend with it")
-    eq(texts(Model.panel(e, nil)), "none:числа в игре не нашлось", "no raw at all")
-    eq(texts(Model.panel(e, { v1 = 1 })), "plain:А 1", "a line written: no none line")
-end)
-
-test("Везение (Job10_03): the chance of gold with its sums and the chance of meat; none when unread", function()
-    I18n.set("ru")
-    local fortuity = Data.augment("Job10_03")
-    local raw = { additional = { cash = 50, meat = 20, cash_min = 100, cash_max = 10000 } }
-    local p = Model.panel(fortuity, raw)
-    eq(texts(p), "plain:50% шанс получить дополнительное золото из сундуков и тому подобного: от 100 до 10 000"
-        .. " | plain:20% шанс получить мясо с определённых чудовищ и животных", "ru")
-    eq(p.legend, false, "plain")
-    -- the game's numbers, whatever they are
-    eq(texts(Model.panel(fortuity, { additional = { cash = 35, meat = 12.5, cash_min = 50, cash_max = 2500 } })),
-        "plain:35% шанс получить дополнительное золото из сундуков и тому подобного: от 50 до 2 500"
-        .. " | plain:12,5% шанс получить мясо с определённых чудовищ и животных", "other numbers")
-    -- unread: the none line, as before
-    eq(texts(Model.panel(fortuity, nil)), "none:числа в игре не нашлось", "not read")
-    eq(texts(Model.panel(fortuity, {})), "none:числа в игре не нашлось", "an empty raw")
-    I18n.set("en")
-    eq(texts(Model.panel(fortuity, raw)), "plain:50% chance of extra gold from chests and the like: 100 to 10 000"
-        .. " | plain:20% chance of meat from certain monsters and animals", "en")
-    eq(texts(Model.panel(fortuity, nil)), "none:no number found in the game", "en not read")
-    I18n.set("ru")
-end)
-
--- Where Clear Effect Descriptions and Better Better Item Description agree with each other against us, their
--- reading; the numbers are the game's as read on 2026-11-06.
-local PLAYER_BASE = { who = "player", phys_defence = 380, magic_defence = 373.8, strength = 420, magic = 372.2 }
-
-test("Кольцо превосходства (type 18): at full health, +v1 % of the base strength; v2 not shown", function()
-    I18n.set("ru")
-    local predominance = Data.ring(3541)
-    local raw = ring_raw({ special = 18, v1 = 100, v2 = 10 })
-    local p = Model.panel(predominance, raw, PLAYER_BASE)
-    eq(texts(p), "plain:при полном здоровье: +100% от базовой силы (у тебя 420) — сейчас +420", "the player")
-    eq(p.legend, false, "plain")
-    -- v2 is not read: another v2 gives the same text
-    eq(texts(Model.panel(predominance, ring_raw({ special = 18, v1 = 100, v2 = 0 }), PLAYER_BASE)), texts(p),
-        "v2 not shown")
-    eq(texts(Model.panel(predominance, raw, { who = "pawn", strength = 380 })),
-        "plain:при полном здоровье: +100% от базовой силы (у пешки 380) — сейчас +380", "a pawn")
-    eq(texts(Model.panel(predominance, raw, nil)),
-        "plain:при полном здоровье: +100% от базовой силы (число в скобках на экране статуса)", "no base")
-    eq(predominance.lines[1].base, "strength", "its base")
-    eq(predominance.lines[1].base_pct, "v1", "v1 is the percent")
-    eq(predominance.lines[1].base_add, nil, "no flat part")
-    I18n.set("en")
-    eq(Model.panel(predominance, raw, PLAYER_BASE).lines[1].text,
-        "at full health: +100% of your base strength (420) — +420 now", "en")
-    eq(Model.panel(predominance, raw, { who = "pawn", strength = 380 }).lines[1].text,
-        "at full health: +100% of the pawn's base strength (380) — +380 now", "en pawn")
-    eq(Model.panel(predominance, raw, nil).lines[1].text,
-        "at full health: +100% of the base strength (the number in brackets on the status screen)", "en no base")
-    I18n.set("ru")
-end)
-
-test("no-pawn and bare-handed rings (44, 45, 47, 50, 51): the condition first, then % of the base", function()
-    I18n.set("ru")
-    local function ring(id, special, v1, base)
-        return texts(Model.panel(Data.ring(id), ring_raw({ special = special, v1 = v1 }), base))
-    end
-    eq(ring(10218, 44, 20, PLAYER_BASE), "plain:без пешек: +20% от базовой силы (у тебя 420) — сейчас +84",
-        "Кольцо нападения: 20 % × 420")
-    eq(ring(10219, 45, 20, PLAYER_BASE), "plain:без пешек: +20% от базовой магии (у тебя 372) — сейчас +74",
-        "Кольцо колдовства: 20 % × 372,2")
-    -- all the defence, not a % of its base: the percent alone
-    eq(ring(10221, 47, 20, PLAYER_BASE), "plain:без пешек: +20% ко всей защите, физической и магической",
-        "Кольцо сохранности")
-    eq(ring(10224, 50, 50, PLAYER_BASE), "plain:голыми руками: +50% от базовой силы (у тебя 420) — сейчас +210",
-        "Кольцо раздора: 50 % × 420")
-    -- knockdown power has no base the mod reads: the percent alone
-    eq(ring(10225, 51, 100, PLAYER_BASE), "plain:голыми руками: +100% к силе сбивания", "Кольцо опрокидывания")
-    eq(Data.ring(10225).lines[1].base, nil, "no base for knockdown power")
-    -- a pawn on the screen means a party with pawns: the rings without pawns give it nothing, so no personal number
-    -- and no hint; the bare-handed ring keeps the pawn's own
-    local PAWN_BASE = { who = "pawn", phys_defence = 375, magic_defence = 370, strength = 380, magic = 300 }
-    eq(ring(10218, 44, 20, PAWN_BASE), "plain:без пешек: +20% от базовой силы", "a pawn's: 44")
-    eq(ring(10219, 45, 20, PAWN_BASE), "plain:без пешек: +20% от базовой магии", "a pawn's: 45")
-    eq(ring(10221, 47, 20, PAWN_BASE), "plain:без пешек: +20% ко всей защите, физической и магической", "a pawn's: 47")
-    eq(ring(10224, 50, 50, PAWN_BASE), "plain:голыми руками: +50% от базовой силы (у пешки 380) — сейчас +190",
-        "a pawn's: 50 keeps it")
-    -- a pawn's base whose numbers cannot be read: still no hint on these, the hint on the bare-handed one
-    local PAWN_UNREAD = { who = "pawn" }
-    eq(ring(10218, 44, 20, PAWN_UNREAD), "plain:без пешек: +20% от базовой силы", "a pawn's, unread: 44")
-    eq(ring(10224, 50, 50, PAWN_UNREAD), "plain:голыми руками: +50% от базовой силы (число в скобках на экране статуса)",
-        "a pawn's, unread: 50 gets the hint")
-    for _, id in ipairs({ 10218, 10219 }) do
-        for i, l in ipairs(Data.ring(id).lines) do eq(l.no_pawn, true, id .. " line " .. i .. " no_pawn") end
-    end
-    eq(Data.ring(10224).lines[1].no_pawn, nil, "50 without the flag")
-    eq(Data.ring(3541).lines[1].no_pawn, nil, "18 without the flag")
-    -- whose unknown: the hint, as for any line with a base
-    eq(ring(10218, 44, 20, { strength = 380 }),
-        "plain:без пешек: +20% от базовой силы (число в скобках на экране статуса)", "whose unknown: 44")
-    eq(ring(10224, 50, 50, nil), "plain:голыми руками: +50% от базовой силы (число в скобках на экране статуса)",
-        "no base")
-    I18n.set("en")
-    eq(ring(10218, 44, 20, PLAYER_BASE), "plain:without pawns: +20% of your base strength (420) — +84 now", "en 44")
-    eq(ring(10219, 45, 20, PLAYER_BASE), "plain:without pawns: +20% of your base magick (372) — +74 now", "en 45")
-    eq(ring(10221, 47, 20, PLAYER_BASE), "plain:without pawns: +20% to all your defense, physical and magick", "en 47")
-    eq(ring(10224, 50, 50, PLAYER_BASE), "plain:bare-handed: +50% of your base strength (420) — +210 now", "en 50")
-    eq(ring(10225, 51, 100, PLAYER_BASE), "plain:bare-handed: +100% knockdown power", "en 51")
-    eq(ring(10218, 44, 20, PAWN_BASE), "plain:without pawns: +20% of the base strength", "en 44, a pawn's")
-    I18n.set("ru")
-end)
-
-test("Кольцо отмены (type 35): health lost each second in battle, enemy hits heal", function()
-    I18n.set("ru")
-    local p = Model.panel(Data.ring(10209), ring_raw({ special = 35, v1 = 120 }))
-    eq(texts(p), "plain:в бою -120 здоровья в секунду, а удары врагов лечат", "ru")
-    eq(p.legend, false, "plain")
-    I18n.set("en")
-    eq(texts(Model.panel(Data.ring(10209), ring_raw({ special = 35, v1 = 120 }))),
-        "plain:-120 health per second in battle; enemy hits heal you", "en")
-    I18n.set("ru")
-end)
-
-test("Кольцо бессилия (type 41): v1 % of the stamina spent on the skill comes back", function()
-    I18n.set("ru")
-    local p = Model.panel(Data.ring(10215), ring_raw({ special = 41, v1 = 20 }))
-    eq(texts(p), "plain:возвращает 20% выносливости, потраченной на навык, если его первый удар попал", "ru")
-    eq(p.legend, false, "plain")
-    I18n.set("en")
-    eq(texts(Model.panel(Data.ring(10215), ring_raw({ special = 41, v1 = 20 }))),
-        "plain:20% of the stamina spent on a weapon skill comes back when its first hit lands", "en")
-    I18n.set("ru")
-end)
-
-test("Кольцо метательности (type 31): thrown objects, explosives and creatures", function()
-    I18n.set("ru")
-    local raw = ring_raw({ special = 31, v1 = 50, v2 = 100, v3 = 50 })
-    local p = Model.panel(Data.ring(10203), raw)
-    eq(texts(p), "plain:+50% урона брошенными предметами | plain:+100% урона брошенной взрывчаткой"
-        .. " | plain:+50% урона брошенными существами", "ru")
-    -- each number its own line: one at 0 leaves the others
-    eq(texts(Model.panel(Data.ring(10203), ring_raw({ special = 31, v1 = 50, v2 = 100, v3 = 0 }))),
-        "plain:+50% урона брошенными предметами | plain:+100% урона брошенной взрывчаткой", "v3 0")
-    I18n.set("en")
-    eq(texts(Model.panel(Data.ring(10203), raw)), "plain:+50% damage with thrown objects"
-        .. " | plain:+100% damage with thrown explosives | plain:+50% damage with thrown creatures", "en")
-    I18n.set("ru")
-end)
-
--- Checked in the game on 2026-11-07: ≈ +12 % faster in both phases of the refill, so v1 adds to a multiplier (not
--- CED's flat 10 per second, the reading once taken from it)
-test("Кольцо проворства (type 21): +v1 % to the stamina recovery speed, plain", function()
-    I18n.set("ru")
-    local p = Model.panel(Data.ring(3544), ring_raw({ special = 21, v1 = 10 }))
-    eq(texts(p), "plain:+10% к скорости восстановления выносливости", "ru: as Возвышение and Безмятежность say it")
-    eq(p.legend, false, "plain")
-    I18n.set("en")
-    eq(texts(Model.panel(Data.ring(3544), ring_raw({ special = 21, v1 = 10 }))),
-        "plain:+10% stamina recovery speed", "en")
-    I18n.set("ru")
-end)
-
--- What the game's code does with the numbers read on 2026-11-06 (each ring's own, a table's or the 5 % of a drop).
-test("a line without numbers goes only with the line it belongs to", function()
-    -- Кольцо храбрости with its table unread: not the good half alone
-    eq(Model.panel(Data.ring(10214), {}), nil, "no table, no panel")
-    eq(Model.panel(Data.ring(10214), nil), nil, "nothing read")
-    eq(#Model.panel(Data.ring(10214), { always = { per_sec = 120, cool = 1.0 } }).lines, 3, "read: all three")
-    -- alone in its entry it is always written
-    eq(#Model.panel(Data.ring(3554), nil).lines, 1, "Кольцо насмешки")
-    -- less than one percentage point is nothing
-    eq(Model.panel(Data.augment("Job08_02"), { v1 = 0.9 }), nil, "Рог изобилия below 1")
+    eq(said(e, {}), "none:числа в игре не нашлось", "or_none: the none line")
+    eq(said(e, { v1 = 1 }), "plain:А 1 | guess:? В", "a line written: no none line")
+    -- a line whose shown number is missing while another is there is not written half
+    local half = { lines = { { mark = "plain", ru = "{1} и {2}", en = "{1} and {2}",
+                               nums = { { src = "v1", as = "num" }, { src = "v2", as = "num" } } } } }
+    eq(said(half, { v1 = 5 }), "nil", "v2 missing")
+    eq(said(half, { v1 = 5, v2 = 0 }), "plain:5 и 0", "a 0 next to a number is written")
 end)
 
 test("the lines read from the game's code", function()
@@ -981,6 +616,28 @@ test("the lines read from the game's code", function()
     local FREE = { ru = "plain:в бою навыки оружия и блоки не тратят выносливость",
                    en = "plain:in battle weapon skills and blocks cost no stamina" }
     local cases = {
+        -- a share of a base stat, with where the game shows that one
+        { "Job01_01", { v1 = 45, v2 = 30 }, "+45 и +30% от базовой защиты (число в скобках на экране статуса)",
+            "+45 and +30% of the base defense (the number in brackets on the status screen)" },
+        { "Job07_02", { v1 = 0, v2 = 5 }, "+5% от базовой силы днём (число в скобках на экране статуса)"
+                .. " | plain:+5% от базовой магии ночью (число в скобках на экране статуса)",
+            "+5% of the base strength by day (the number in brackets on the status screen)"
+                .. " | plain:+5% of the base magick at night (the number in brackets on the status screen)" },
+        { 10218, { v1 = 20 }, "без пешек: +20% от базовой силы (число в скобках на экране статуса)",
+            "without pawns: +20% of the base strength (the number in brackets on the status screen)" },
+        -- a curve by its steps, by its top when they cannot be read
+        { 3538, { curve = { top = 20, steps = { { y = 20, to = 7.5 }, { y = 10, to = 20 } } } },
+            "+20% от базовой силы при поклаже до 7,5, +10% — до 20",
+            "+20% of the base strength with a load of up to 7.5, +10% up to 20" },
+        { 3548, { curve = { top = 30 } }, "до +30% к силе выстрела из лука вблизи цели",
+            "up to +30% bow attack strength close to the target" },
+        { 10231, { pickpocket = { base = 1.5 } }, "базовый шанс 1,5% забрать реликвию обычным ударом, у призваний он разный",
+            nil },
+        { "Job10_03", { additional = { cash = 35, meat = 12.5, cash_min = 50, cash_max = 2500 } },
+            "35% шанс получить дополнительное золото из сундуков и тому подобного: от 50 до 2 500"
+                .. " | plain:12,5% шанс получить мясо с определённых чудовищ и животных",
+            "35% chance of extra gold from chests and the like: 50 to 2 500"
+                .. " | plain:12.5% chance of meat from certain monsters and animals" },
         { "Job03_04", { v1 = 0.1 }, "+10% к скорости восстановления выносливости", "+10% stamina recovery speed" },
         { "Job06_01", { v1 = 75, v2 = 90 },
             "ноша портится со скоростью 75% от обычной | plain:голова медузы — 90% от обычной",
@@ -1076,92 +733,10 @@ test("the lines read from the game's code", function()
         local entry = type(c[1]) == "string" and Data.augment(c[1]) or Data.ring(c[1])
         for i, lang in ipairs({ "ru", "en" }) do
             I18n.set(lang)
-            eq(texts(Model.panel(entry, ring_raw(c[2]))), "plain:" .. c[2 + i], c[1] .. " " .. lang)
+            if c[2 + i] then eq(said(entry, ring_raw(c[2])), "plain:" .. c[2 + i], c[1] .. " " .. lang) end
         end
     end
     I18n.set("ru")
-end)
-
-test("Яркость: the light ×2 in neutral words, plain", function()
-    I18n.set("ru")
-    local p = aug("Job02_02", 0.66, 2)
-    eq(texts(p), "plain:-34% к расходу масла | plain:свет ×2", "ru")
-    eq(p.legend, false, "plain")
-    I18n.set("en")
-    eq(texts(aug("Job02_02", 0.66, 2)), "plain:-34% lantern oil use | plain:light ×2", "en")
-    I18n.set("ru")
-end)
-
-test("the lines both other mods read as we do; Лунатик per second", function()
-    I18n.set("ru")
-    local function ring(id, o) return Model.panel(Data.ring(id), ring_raw(o)) end
-    -- 15 and 17: both mods say % of the base strength; 15 and 23 by their curve's top when no steps
-    eq(texts(ring(3538, { special = 15, curve = { top = 20 } })), "plain:до +20% от базовой силы при лёгкой поклаже",
-        "Атлетичность")
-    eq(texts(ring(3540, { special = 17, v1 = 25, v2 = 100 })),
-        "plain:при здоровье не выше 25%: +100% от базовой силы (число в скобках на экране статуса)", "Вознаграждение")
-    eq(texts(ring(3548, { special = 23, curve = { top = 30 } })), "plain:до +30% к силе выстрела из лука вблизи цели",
-        "Близость")
-    eq(texts(ring(3555, { special = 30, v1 = 10 })), "plain:+10% к росту симпатии, пока кольцо надето", "Вечные узы")
-    -- Лунатик: both mods say per second, so it says per second
-    local night = ring(10210, { special = 36, v1 = 5, v2 = 10 })
-    eq(texts(night), "plain:днём -5 здоровья в секунду, ночью +10 в секунду", "Лунатик")
-    eq(night.legend, false, "plain")
-    I18n.set("en")
-    eq(texts(ring(10210, { special = 36, v1 = 5, v2 = 10 })),
-        "plain:-5 health per second by day, +10 per second at night", "en Лунатик")
-    I18n.set("ru")
-end)
-
-test("Кольцо вознаграждения, the condition first, then +v2 % of the base strength with its personal number",
-    function()
-    I18n.set("ru")
-    local recompense, raw = Data.ring(3540), ring_raw({ special = 17, v1 = 25, v2 = 100 })
-    local p = Model.panel(recompense, raw, PLAYER_BASE)
-    eq(texts(p), "plain:при здоровье не выше 25%: +100% от базовой силы (у тебя 420) — сейчас +420", "the player")
-    eq(p.legend, false, "plain")
-    eq(texts(Model.panel(recompense, raw, { who = "pawn", strength = 380 })),
-        "plain:при здоровье не выше 25%: +100% от базовой силы (у пешки 380) — сейчас +380", "a pawn")
-    eq(texts(Model.panel(recompense, raw, nil)),
-        "plain:при здоровье не выше 25%: +100% от базовой силы (число в скобках на экране статуса)", "no base")
-    eq(recompense.lines[1].base, "strength", "its base")
-    eq(recompense.lines[1].base_pct, "v2", "v2 is the percent")
-    eq(recompense.lines[1].base_add, nil, "no flat part")
-    -- v1 is the health threshold, not the bonus: another v1 changes only the threshold
-    eq(texts(Model.panel(recompense, ring_raw({ special = 17, v1 = 30, v2 = 100 }), PLAYER_BASE)),
-        "plain:при здоровье не выше 30%: +100% от базовой силы (у тебя 420) — сейчас +420", "v1 the threshold")
-    -- Атлетичность: no personal number, steps or top (each holds only at its own load)
-    local brawn = Model.panel(Data.ring(3538), ring_raw({ special = 15, curve = { top = 20 } }), PLAYER_BASE)
-    eq(texts(brawn), "plain:до +20% от базовой силы при лёгкой поклаже", "Атлетичность, a base given")
-    for i, l in ipairs(Data.ring(3538).lines) do eq(l.base, nil, "15 has no base line: " .. i) end
-    I18n.set("en")
-    eq(texts(Model.panel(recompense, raw, PLAYER_BASE)),
-        "plain:at 25% health or less: +100% of your base strength (420) — +420 now", "en")
-    eq(texts(Model.panel(recompense, raw, { who = "pawn", strength = 380 })),
-        "plain:at 25% health or less: +100% of the pawn's base strength (380) — +380 now", "en pawn")
-    eq(texts(Model.panel(recompense, raw, nil)),
-        "plain:at 25% health or less: +100% of the base strength (the number in brackets on the status screen)",
-        "en no base")
-    eq(texts(Model.panel(Data.ring(3538), ring_raw({ special = 15, curve = { top = 20 } }))),
-        "plain:up to +20% of the base strength with a light load", "en Атлетичность")
-    I18n.set("ru")
-end)
-
-test("the ring's own numbers read on 2026-11-06", function()
-    I18n.set("ru")
-    eq(texts(Model.panel(Data.ring(3502), ring_raw({ special = 1, v1 = 200 }))), "plain:+200 к макс. здоровью",
-        "Кольцо признания: a plain flat add")
-    eq(texts(Model.panel(Data.ring(3507), ring_raw({ special = 4, v1 = 100, v2 = 100, v3 = 5 }))),
-        "plain:+100 к макс. здоровью | plain:+100 к макс. выносливости | plain:+5 кг к пределу веса", "Кольцо победы")
-    eq(texts(Model.panel(Data.ring(3509), ring_raw({ fields = { PhysicalDefence = 50 } }))), "plain:+50 к физ. защите",
-        "Кольцо стойкости")
-    local nine = {}
-    for _, f in ipairs({ "FireResist", "IceResist", "PoisonResist", "SleepResist", "SilentResist", "StoneResist",
-                         "WaterResist", "OilResist", "FaintResist" }) do nine[f] = 40 end
-    eq(texts(Model.panel(Data.ring(10205), ring_raw({ fields = nine }))), "plain:+40% устойчивости ко всем 9 недугам",
-        "Кольцо освобождения")
-    local frost = Model.panel(Data.ring(10206), ring_raw({ fields = { IceResist = 100, ColdResist = 100 } }))
-    eq(#frost.lines, 2, "Морозное кольцо: two fields")
 end)
 
 T.finish()

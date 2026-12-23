@@ -1,48 +1,41 @@
--- The meanings of the augments' and rings' hidden numbers (the hidden-stats panel): what each line says and how
--- sure its reading is. The readings come from the game's code (what it does with each number), its descriptions and
--- field names, the developers' notes and checks in the game, cross-checked with two other mods (see `mark` below);
--- the numbers are not here: they are the game's, read live (game/hidden_stats.lua), and only placed by these texts.
--- The few the game keeps in its code or in a table the mod does not read are words of a text, with a comment.
--- Pure data, no game access; hidden_stats_model.lua writes the lines.
+-- The meanings of the augments' and rings' hidden numbers (the hidden-stats panel): what each number says, in a whole
+-- sentence, and how sure its reading is. The readings come from the game's code (what it does with each number), its
+-- descriptions and field names, the developers' notes and checks in the game, cross-checked with two other mods (see
+-- `mark` below); the numbers are not here: they are the game's, read live (game/hidden_stats.lua), and only placed by
+-- these texts. The few the game keeps in its code or in a table the mod does not read are words of a text, with a
+-- comment. The panel itself shows short rows (hidden_stats_rows.lua), which come with an entry; the sentences are what
+-- RINGS.md is made of. Pure data, no game access; hidden_stats_model.lua writes both.
 --
 --   HiddenStatsData.augment(name) -> Entry | nil   name "Job01_00".."Job10_06" (app.HumanAbilityID), the 52 augments
 --   HiddenStatsData.ring(id) -> Entry | nil        the 90 rings (EquipCategory 6) by item id
 --   Entry = { silent = true }          no panel: the effect has no number (Внимательность, Кольцо возвращения 10213,
 --                                      Бирюзовое кольцо, Кольцо уклонения)
---         | { lines = { Line, ... }, or_none = true | nil }
---                                      one line per effect, in the order of the game's description; or_none: the
---                                      one line «числа в игре не нашлось» when none of them can be written (Везение
---                                      unread)
---   Line = { mark, ru, en, nums = { { src, as, by }, ... }, base = BaseKey | nil, base_pct = src | nil,
---            base_add = src | nil, total = "phys" | "magic" | nil, total_add = src | nil, no_pawn = true | nil,
---            fallback = true | nil, follows = true | nil }
+--         | { lines = { Line, ... }, rows = { Row, ... }, useful = "early" | "whole" | "late" | nil,
+--             or_none = true | nil }
+--                                      lines: one sentence per effect, in the order of the game's description; rows
+--                                      and useful: hidden_stats_rows.lua; or_none: the one line «числа в игре не
+--                                      нашлось» when nothing can be written (Везение unread)
+--   Line = { mark, ru, en, nums = { { src, as, by }, ... }, fallback = true | nil, follows = true | nil }
 --     mark: "plain" when the game's code, a developers' note, a field name or an in-game check settles the line, or
 --       when both Clear Effect Descriptions 2.04 (Filipe Ramos) and Better Better Item Description (xyzkljl1) read
 --       its number as we do: the same meaning, unit and scale (each number compared with both on 2026-11-07);
 --       "approx" (≈) when the meaning is clear but nothing of that confirms it; "guess" (?) when what the number means
 --       is not clear. Every line is plain now; the other two are for a number a game update brings.
 --     ru / en: the text without its mark, "{n}" for nums[n]; a "[...]" part is left out when a number it shows is
---       0 or missing (hidden_stats_model.lua); "{whose}" (an English text with a base only) is whose base it is
---       ("your", "the pawn's", "the"): Russian says it in the brackets after the line
+--       0 or missing (hidden_stats_model.lua)
 --     nums: empty for a line whose text says all (its number is in the game's code): it is always written
 --     src: a dotted path into the game's record: an augment's v1 / v2, Везение's additional.cash / meat / cash_min /
 --       cash_max; a ring's v1 / v2 / v3, fields.<Name>, efficacy.rate / kinds / unnamed, drop.rate_up / count_up /
 --       defeat, always.per_sec / cool / cool_dodge, pickpocket.base / factor, rejuv.factor / cap, curve.top,
 --       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4)
---     as: num | signed | dec | pct | signed_pct | mult | add | share | points | wins | rest | frames | rare | list
---       (hidden_stats_model.lua says how each is shown)
+--     as: num | signed | dec | pct | signed_pct | mult | add | share | points | whole | wins | rest | frames | rare |
+--       list (hidden_stats_model.lua says how each is shown)
 --     by: the path of a second number the first is multiplied by before it is shown, or nil
---     base: "phys_defence" | "magic_defence" | "strength" | "magic", for a line that is a % of a base
---       stat: the line ends with that base in brackets and base_add + base × base_pct / 100 for the one whose
---       augments the screen shows; its flat part is in a "[...]" part, so a 0 is not written
---     no_pawn: a line with a base whose bonus holds only without pawns; on a pawn's screen it has no personal
---       number (that pawn is in the party)
 --     fallback: written only when no line before it was (a curve's top when its steps cannot be read)
 --     follows: written only when a line before it was (a text without numbers that belongs to that line)
---     total: the line is followed by the line of that total ("защита 1486 → 1645 (+11%)") and of the damage
---       taken; what the line adds to the total is its personal number (a line with a base) or total_add's
---       value (a ring's armour field). Стойкость, Изгнание and the defence rings 3509, 3511, 8600 only.
 -- The tables are shared: not to be changed by the caller.
+local Rows = require("DD2DamageMeter/hidden_stats_rows")
+
 local HiddenStatsData = {}
 
 local P = "plain"
@@ -55,15 +48,10 @@ local function L(mark, ru, en, ...)
     return { mark = mark, ru = ru, en = en, nums = nums }
 end
 
--- The line with the personal number of a % of the base stat `base`; `total`: the total line under it.
-local function based(line, base, base_pct, base_add, total)
-    line.base, line.base_pct, line.base_add, line.total = base, base_pct, base_add, total
-    return line
-end
-
--- A line with a base whose bonus holds only without pawns: no personal number for a pawn.
-local function no_pawn(line)
-    line.no_pawn = true
+-- A line that is a % of a base stat: it ends with where the game shows that one.
+local function of_base(line)
+    line.ru = line.ru .. " (число в скобках на экране статуса)"
+    line.en = line.en .. " (the number in brackets on the status screen)"
     return line
 end
 
@@ -107,8 +95,8 @@ end
 local AUGMENTS = {
     -- Боец (Fighter)
     Job01_00 = E(L(P, "{1} к постоянной угрозе", "{1} constant threat", { "v1", "mult" })),
-    Job01_01 = E(based(L(P, "[{1} и ]{2} от базовой защиты", "[{1} and ]{2} of {whose} base defense",
-        { "v1", "signed" }, { "v2", "signed_pct" }), "phys_defence", "v2", "v1", "phys")),
+    Job01_01 = E(of_base(L(P, "[{1} и ]{2} от базовой защиты", "[{1} and ]{2} of the base defense",
+        { "v1", "signed" }, { "v2", "signed_pct" }))),
     Job01_02 = E(L(P, "{1} кг к пределу веса", "{1} kg max carry weight", { "v1", "signed" })),
     Job01_03 = E(L(P, "{1} с к удержанию поднятого врага", "{1} s holding a lifted enemy", { "v1", "signed" }),
         L(P, "{1} с к удержанию прижатого врага", "{1} s pinning an enemy down", { "v2", "signed" })),
@@ -125,8 +113,8 @@ local AUGMENTS = {
     Job02_04 = E(L(P, "{1} к скорости подъёма на уступы", "{1} speed climbing ledges", { "v1", "mult" }),
         L(P, "{1} к скорости лазания по врагу", "{1} speed climbing an enemy", { "v2", "mult" })),
     -- Маг (Mage)
-    Job03_00 = E(based(L(P, "[{1} и ]{2} от базовой маг. защиты", "[{1} and ]{2} of {whose} base magick defense",
-        { "v1", "signed" }, { "v2", "signed_pct" }), "magic_defence", "v2", "v1", "magic")),
+    Job03_00 = E(of_base(L(P, "[{1} и ]{2} от базовой маг. защиты", "[{1} and ]{2} of the base magick defense",
+        { "v1", "signed" }, { "v2", "signed_pct" }))),
     Job03_01 = E(L(P, "{1} к лечению предметами и магией", "{1} healing from items and magick", { "v1", "signed_pct" })),
     Job03_02 = E(L(P, "{1} к длительности недугов на тебе", "{1} duration of debilitations on you", { "v1", "mult" })),
     Job03_03 = E(L(P, "{1} к длительности чар и воодушевления", "{1} duration of enchantments and boons",
@@ -165,10 +153,10 @@ local AUGMENTS = {
         { "v1", "mult" })),
     Job07_01 = E(L(P, "{1} золота из мешочков", "{1} gold from pouches", { "v1", "mult" })),
     Job07_02 = E(
-        based(L(P, "[{1} и ]{2} от базовой силы днём", "[{1} and ]{2} of {whose} base strength by day",
-            { "v1", "signed" }, { "v2", "signed_pct" }), "strength", "v2", "v1"),
-        based(L(P, "[{1} и ]{2} от базовой магии ночью", "[{1} and ]{2} of {whose} base magick at night",
-            { "v1", "signed" }, { "v2", "signed_pct" }), "magic", "v2", "v1")),
+        of_base(L(P, "[{1} и ]{2} от базовой силы днём", "[{1} and ]{2} of the base strength by day",
+            { "v1", "signed" }, { "v2", "signed_pct" })),
+        of_base(L(P, "[{1} и ]{2} от базовой магии ночью", "[{1} and ]{2} of the base magick at night",
+            { "v1", "signed" }, { "v2", "signed_pct" }))),
     Job07_03 = E(L(P, "{1} кристаллов Разлома", "{1} Rift Crystals", { "v1", "mult" })),
     Job07_04 = E(L(P, "{1} к расходу выносливости на рывок", "{1} stamina use when sprinting", { "v1", "mult" })),
     -- Маг-лучник (Magick Archer)
@@ -219,11 +207,10 @@ local AUGMENTS = {
 
 -- rings: Special 0 ------------------------------------------------------------------------------------------------
 -- The ring's armour fields, named by the game: plain (checked: Кольцо очищения's poison resist +5 % -> +105 %).
--- The two defences are followed by their total line: the field's value is what the ring adds.
 
 local FIELDS = {
-    PhysicalDefence = { "{1} к физ. защите", "{1} defense", "signed", "phys" },
-    MagicDefence = { "{1} к маг. защите", "{1} magick defense", "signed", "magic" },
+    PhysicalDefence = { "{1} к физ. защите", "{1} defense", "signed" },
+    MagicDefence = { "{1} к маг. защите", "{1} magick defense", "signed" },
     SlashDefenceRate = { "-{1} получаемого рубящего урона", "-{1} slash damage taken", "pct" },
     StrikeDefenceRate = { "-{1} получаемого дробящего урона", "-{1} blunt damage taken", "pct" },
     FireDefence = { "-{1} урона от огня", "-{1} fire damage taken", "pct" },
@@ -242,21 +229,22 @@ local FIELDS = {
         "signed_pct" },
 }
 
--- One plain line per named field (a defence with its total line).
+-- One plain line per named field, and the fields' rows one after the other.
 local function fields(...)
-    local lines = {}
+    local lines, rows = {}, {}
     for i, name in ipairs({ ... }) do
         local f = FIELDS[name]
         lines[i] = L(P, f[1], f[2], { "fields." .. name, f[3] })
-        if f[4] ~= nil then lines[i].total, lines[i].total_add = f[4], "fields." .. name end
+        table.move(Rows.fields[name], 1, #Rows.fields[name], #rows + 1, rows)
     end
-    return { lines = lines }
+    return { lines = lines, rows = rows }
 end
 
 -- Экзорцизм, Драконья погибель (Special 0, no fields) and Погибель демонов (53): ArmorSpecialEfficacyParam's
 -- AttackRate against its kinds, named by the game; the code adds it to the hit's damage, not to the attack.
 local BANE = E(L(P, "{1} урона по врагам:[ {2}][ и ещё {3}]", "{1} damage to:[ {2}][ and {3} more]",
     { "efficacy.rate", "signed_pct" }, { "efficacy.kinds", "list" }, { "efficacy.unnamed", "num" }))
+BANE.rows = Rows.bane
 
 -- rings: by Special type -------------------------------------------------------------------------------------------
 -- The rings by their Special type, all plain: types 1-6 (Кольцо признания gave +200 max HP in game); the lines both
@@ -291,7 +279,7 @@ local TYPES = {
         { "v2", "dec" })),
     -- Кольцо атлетичности: a % of the base strength as both other mods read it, by the steps of its curve over
     -- the carried weight, the number the party screen shows (read live on 2026-11-07: up to 10 → 20, up to 20 → 10,
-    -- then 0, as CED and BBID give them); no personal number, since each step holds only at its own load. Its curve's
+    -- then 0, as CED and BBID give them); not what it comes to, since each step holds only at its own load. Its curve's
     -- top when the steps cannot be read.
     [15] = E(L(P, "{1} от базовой силы при поклаже до {2}[, {3} — до {4}][, {5} — до {6}][, {7} — до {8}]",
             "{1} of the base strength with a load of up to {2}[, {3} up to {4}][, {5} up to {6}][, {7} up to {8}]",
@@ -302,14 +290,14 @@ local TYPES = {
     [16] = E(L(P, "при здоровье не выше {1}: лечит {2} макс. здоровья в секунду",
         "at {1} health or less: heals {2} of max health per second", { "v1", "pct" }, { "v2", "pct" })),
     -- Кольцо вознаграждения: v1 the health threshold, v2 a % of the base strength, as both other mods read it (BBID
-    -- cites the game's getJewelryPhysicalAttackStatusFactor, like 18's), with its personal number; the
+    -- cites the game's getJewelryPhysicalAttackStatusFactor, like 18's); the
     -- condition first
-    [17] = E(based(L(P, "при здоровье не выше {1}: {2} от базовой силы", "at {1} health or less: {2} of {whose} base "
-        .. "strength", { "v1", "pct" }, { "v2", "signed_pct" }), "strength", "v2")),
+    [17] = E(of_base(L(P, "при здоровье не выше {1}: {2} от базовой силы", "at {1} health or less: {2} of the base "
+        .. "strength", { "v1", "pct" }, { "v2", "signed_pct" }))),
     -- Кольцо превосходства: v1 is the bonus at full health, v2 is not used (both other mods; BBID cites the game's
     -- getJewelryPhysicalAttackStatusFactor); the condition first
-    [18] = E(based(L(P, "при полном здоровье: {1} от базовой силы", "at full health: {1} of {whose} base strength",
-        { "v1", "signed_pct" }), "strength", "v1")),
+    [18] = E(of_base(L(P, "при полном здоровье: {1} от базовой силы", "at full health: {1} of the base strength",
+        { "v1", "signed_pct" }))),
     -- Кольцо немилости: v1 is the period; the threat (8, less with the distance) and the 20 m are the row of the
     -- game's threat table that the code names here (read in the running game)
     [20] = E(L(P, "в бою враги в 20 м получают до +8 угрозы каждые {1} с",
@@ -391,13 +379,12 @@ local TYPES = {
         "without pawns: {1} stamina recovery speed after you run out of it", { "v1", "signed_pct" })),
     [43] = E(L(P, "без пешек: {1} к скорости чтения заклинаний", "without pawns: {1} spell casting speed",
         { "v1", "signed_pct" })),
-    -- 44, 45, 50: a % of the base stat, as both other mods read them, with its personal number; 51's knockdown power
-    -- has no base the mod reads. 44 and 45 hold only without pawns: none for a pawn. The condition first, so that the
-    -- base in brackets follows the stat (as for 17 and 18)
-    [44] = E(no_pawn(based(L(P, "без пешек: {1} от базовой силы", "without pawns: {1} of {whose} base strength",
-        { "v1", "signed_pct" }), "strength", "v1"))),
-    [45] = E(no_pawn(based(L(P, "без пешек: {1} от базовой магии", "without pawns: {1} of {whose} base magick",
-        { "v1", "signed_pct" }), "magic", "v1"))),
+    -- 44, 45, 50: a % of the base stat, as both other mods read them; 51's knockdown power has no base the mod reads.
+    -- The condition first, so that the brackets follow the stat (as for 17 and 18)
+    [44] = E(of_base(L(P, "без пешек: {1} от базовой силы", "without pawns: {1} of the base strength",
+        { "v1", "signed_pct" }))),
+    [45] = E(of_base(L(P, "без пешек: {1} от базовой магии", "without pawns: {1} of the base magick",
+        { "v1", "signed_pct" }))),
     [46] = E(L(P, "-{1} выносливости на рывок без пешек", "-{1} stamina for sprinting without pawns", { "v1", "pct" })),
     -- multiplies the whole defense, armor included: no base to count it from
     [47] = E(L(P, "без пешек: {1} ко всей защите, физической и магической",
@@ -412,8 +399,8 @@ local TYPES = {
             "extra loot tries per enemy that leaves any: {1}", { "drop.count_up", "num" }),
         L(P, "чтобы получить: {1} над Сатанакией с предыдущим кольцом",
             "to earn it: {1} over Satanakia wearing the ring before it", { "drop.defeat", "wins" })),
-    [50] = E(based(L(P, "голыми руками: {1} от базовой силы", "bare-handed: {1} of {whose} base strength",
-        { "v1", "signed_pct" }), "strength", "v1")),
+    [50] = E(of_base(L(P, "голыми руками: {1} от базовой силы", "bare-handed: {1} of the base strength",
+        { "v1", "signed_pct" }))),
     [51] = E(L(P, "голыми руками: {1} к силе сбивания", "bare-handed: {1} knockdown power", { "v1", "signed_pct" })),
     [52] = SILENT,
     [53] = BANE,
@@ -442,6 +429,9 @@ local TYPES = {
     [59] = E(L(P, "с кольцом хозяина на тебе: своя пешка встаёт сразу, наёмная — вдвое быстрее",
         "with the Ring of Master on you: your pawn is up at once, a hired one twice as fast")),
 }
+for special, entry in pairs(TYPES) do
+    if not entry.silent then entry.rows = Rows.types[special] end
+end
 
 -- rings: by id -----------------------------------------------------------------------------------------------------
 
@@ -534,6 +524,16 @@ local RINGS = {
     [10232] = TYPES[58],                                 -- омоложения
     [10240] = TYPES[59],                                 -- наёмника
 }
+
+RINGS[10205].rows = Rows.all_debilitations
+
+for name, entry in pairs(AUGMENTS) do
+    if not entry.silent then entry.rows, entry.useful = Rows.augments[name], Rows.useful[name] end
+end
+-- rings of one type share its lines and rows, not how long they are useful
+for id, entry in pairs(RINGS) do
+    if not entry.silent then RINGS[id] = { lines = entry.lines, rows = entry.rows, useful = Rows.useful[id] } end
+end
 
 function HiddenStatsData.augment(name)
     return type(name) == "string" and AUGMENTS[name] or nil

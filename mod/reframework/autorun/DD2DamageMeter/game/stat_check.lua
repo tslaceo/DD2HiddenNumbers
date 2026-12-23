@@ -29,7 +29,7 @@
 --       job: the player's current vocation (HiddenScreens.job());
 --       augments: the app.HumanAbilityID names ("Job05_00"; an id without a name, its number as text) of his Human's
 --         <AbilityContext>k__BackingField getAbility(job, slot) for slots No0..No6, an empty slot (0) left out,
---         sorted: HiddenScreens.augments, which the hidden-stats panel's total line reads too (it takes them only
+--         sorted: HiddenScreens.augments, which the hidden-stats panel's live rows read too (it takes them only
 --         whole: an id without a name is unknown there, its number here);
 --       rings / items: of getEquipData().Data.Equips (app.ItemDefine.StorageData[], a game array: read by
 --         get_elements, its get_Item gives nil), each get_ItemId() above 0 (HiddenScreens.equips, read whole): the

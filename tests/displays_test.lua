@@ -147,9 +147,8 @@ local function scene_cases()
             return nil, BuildupBars.draw(BOSS, { { id = 3, name = "Faint", value = 313, max = 1000 } }, s)
         end },
         { "hidden stats", function(s)
-            local lines = { { text = "≈ +50%: Lich, Dragon, Skeleton, Drake" } }
-            return nil, HiddenStatsUI.draw({ lines = lines, legend = true },
-                { x = 1212, y = 423, width = 470 }, s)
+            local rows = { { name = "Damage", value = "+50%" }, { text = "Lich, Dragon, Skeleton, Drake" } }
+            return nil, HiddenStatsUI.draw({ rows = rows }, { x = 1212, y = 423, width = 470 }, s)
         end },
         -- sized by the display's height alone, as the game's own bar above them
         { "boss signs", function(s) return nil, BossSigns.draw(SIGNS, BOSS, s) end, by_height = true },

@@ -312,17 +312,24 @@ return {
     signs_place_heart = "Heart",
     signs_place_spot = "Weak spot",
 
-    -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua): the line of a thing with no
-    -- number in the game, the legend of the marks (≈ not confirmed by other mods, ? a guess); after a % of a
-    -- base stat the base in brackets and the personal number (%s: "380", "+159") for the player or the
-    -- pawn, and the hint when the base is not known; the word for whose base it is ({whose} of the data's English
-    -- texts: "of your base defense"); under a defence line the total before → after and its percent, then the most
-    -- damage taken it can cut (%s: "-10%")
+    -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua; the names of its other rows are
+    -- in hidden_stats_rows.lua): the line of a thing whose number was not found in the game; a share of a stat as what
+    -- it comes to now (%s: "+159"); the change of the damage taken by the player or the pawn; what a fixed amount is of
+    -- all of the attack now; how long the health lasts (%s: "26"); how much of the game the thing is worth its place
     hs_none = "no number found in the game",
-    hs_legend = "≈ not confirmed by other mods · ? a guess",
-    hs_yours = "(%s) — %s now",
-    hs_pawns = "(%s) — %s now",
-    hs_base_hint = "(the number in brackets on the status screen)",
+    hs_now = "now %s",
+    hs_to_you = "to you",
+    hs_to_pawn = "to the pawn",
+    hs_damage_phys = "Physical damage %s",
+    hs_damage_magic = "Magick damage %s",
+    hs_attack = "To attack now",
+    hs_lasts = "Lasts now",
+    hs_lasts_value = "%s s",
+    hs_useful = "Useful",
+    hs_useful_early = "early game",
+    hs_useful_whole = "whole game",
+    hs_useful_late = "late game",
+    -- counts in the whole sentences of the same numbers (RINGS.md)
     count_points_one = "%s percentage point",
     count_points_few = "%s percentage points",
     count_points_many = "%s percentage points",
@@ -331,15 +338,6 @@ return {
     count_wins_few = "%s wins",
     count_wins_many = "%s wins",
     count_wins_other = "%s wins",
-    hs_whose_yours = "your",
-    hs_whose_pawns = "the pawn's",
-    hs_whose_none = "the",
-    hs_total_phys = "defense %s → %s (%s)",
-    hs_total_magic = "magick defense %s → %s (%s)",
-    hs_damage_phys_yours = "%s physical damage taken",
-    hs_damage_phys_pawns = "%s physical damage the pawn takes",
-    hs_damage_magic_yours = "%s magick damage taken",
-    hs_damage_magic_pawns = "%s magick damage the pawn takes",
 
     -- the journal: vocations (the game's JobEnum order)
     job_1 = "Fighter",

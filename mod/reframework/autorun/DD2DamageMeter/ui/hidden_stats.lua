@@ -4,46 +4,44 @@
 -- (ui/enemy_plate.lua):
 -- a translucent black panel with a thin border and small rounded corners (its COLORS back and border, its ROUNDING
 -- px × the meter's scale), the text PAD_X / PAD_Y px × the meter's scale in from its edge, the lines LINE_GAP px ×
--- the font's factor apart; the plain and ≈ lines in its "name" beige, the ?, none and legend lines in its "immune"
--- grey (a mark it does not know too, as the least sure). Each text in ui/scene_text.lua's look (outline and shadow),
--- measured there, at FONT_SIZE px × the meter's scale × the setting `hidden_stats_size` (1 while the setting is
--- missing or not a number), the font pushed as ui/enemy_bars.lua does, on imgui's background draw list (under every
--- window). No game access; the legend's text from i18n (hs_legend), the lines' as the Panel has them.
+-- the font's factor apart; a row's name at the left and its number at the right in the plate's "name" beige, the word
+-- of the last row and the lines of words in its "immune" grey. Each text in ui/scene_text.lua's look (outline and
+-- shadow), measured there, at FONT_SIZE px × the meter's scale × the setting `hidden_stats_size` (1 while the setting
+-- is missing or not a number), the font pushed as ui/enemy_bars.lua does, on imgui's background draw list (under every
+-- window). No game access; the texts are the Panel's.
 -- When the game draws the mod (ui/gfx.lua): the game's soft dark backing with a thin bronze line at its top and at its
--- bottom instead of a border, the texts as the game's own menus have them, each once: the plain and ≈ lines in their
--- bright white, the others in their faint beige; a little roomier (NATIVE).
+-- bottom instead of a border, the texts as the game's own menus have them, each once, the beige ones in their bright
+-- white, the grey ones in their faint beige; a little roomier (NATIVE).
 --
 --   HiddenStatsUI.draw(panel, anchor, settings) -> err
---     panel: HiddenStatsModel.panel's Panel, { lines = { { text, mark = "plain" | "approx" | "guess" | "none" } },
---       legend = boolean }: its lines in their order (a line that is not a table, or whose text is not a string with
---       something other than spaces in it, is skipped), then, when legend is true, the hs_legend line.
+--     panel: HiddenStatsModel.panel's Panel, { rows = { { name, value, useful = true | nil } | { text } } }, drawn in
+--       its order; a row that is neither, or whose words are blank, is skipped.
 --     anchor: Hover.anchor (game/hidden_screens.lua), { x, y, width, up } in GUI space (1920 × 1080): the left end, the
 --       top of the room under the game's description (up: the bottom of the room above y) and the
 --       description box's width.
 --     The panel's top left lands GAP px × the meter's scale under (x, y) put on the display by EnemyBars.to_screen;
 --     when anchor.up is true, its bottom lands GAP px × the meter's scale above that point instead, so that it grows
---     upwards with its lines. It is as wide as the anchor's width × H / 1080. Each line is wrapped into the panel's
---     inside (its width less PAD_X × scale on both sides): at spaces, as many words on a line as fit, but never
---     inside a number grouped as I18n.num groups it (a group of three digits after a digit: "2 000"); a word wider
---     than a line alone is broken between UTF-8 characters, never inside one (at least one character a line; a word
---     that is not valid UTF-8 is kept whole). A line's continuation lines stand an em (the font size) in, as the enemy
---     plate's. The panel never leaves the screen: when its bottom would go below the display it moves up until it is
+--     upwards with its lines. It is as wide as the anchor's width × H / 1080. A name and its number stand on one line
+--     while an em (the font size) is left between them inside the panel (its width less PAD_X × scale on both sides);
+--     else the name is wrapped (ui/wrap.lua, its continuation lines an em in) and the number follows at the right of
+--     its last line, or of the next one when there is no room there either. A line of words is wrapped the same way. The
+--     panel never leaves the screen: when its bottom would go below the display it moves up until it is
 --     at the bottom, and its top is never above 0 (a panel taller than the screen leaves at the bottom; an up panel
 --     taller than the room above y reaches below y); when its right edge would pass the display's it moves left (its
 --     left never below 0). All in whole pixels.
---     Nothing, not even an imgui call, without a line to show or without an anchor whose x, y and width are finite
+--     Nothing, not even an imgui call, without a row to show or without an anchor whose x, y and width are finite
 --     numbers and width above 0. Never raises, whatever it is given: everything runs under one pcall and the font
 --     size pushed is popped again; err = nil or the message of the error caught.
 --   HiddenStatsUI.FONT_SIZE, HiddenStatsUI.GAP   the constants below
 --   HiddenStatsUI.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list,
 --     add_rect: the border is four strips with square corners without it), in order, not tried again until
 --     Gfx.epoch() grows or HiddenStatsUI.reset(), which also forgets the measured widths
-local i18n = require("DD2DamageMeter/i18n")
 local Kit = require("DD2DamageMeter/ui/kit")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
+local Wrap = require("DD2DamageMeter/ui/wrap")
 local imgui = Gfx.imgui
 
 local HiddenStatsUI = {}
@@ -61,8 +59,6 @@ local IMGUI = { pad_x = PAD_X, pad_y = PAD_Y, line_gap = LINE_GAP }
 local NATIVE = { pad_x = 13, pad_y = 11, line_gap = 8 }
 
 local C = EnemyPlate.COLORS
--- A line's colour by its mark; any other mark grey.
-local MARK_COLOR = { plain = C.name, approx = C.name, guess = C.immune, none = C.immune }
 -- The two when the game draws: its menus' bright white and faint beige.
 local MENU_COLOR = { [C.name] = 0xFFF3FBFF, [C.immune] = 0x99B6D6EC }
 
@@ -89,82 +85,25 @@ local function round(v)
     return math.floor(v + 0.5)
 end
 
--- The Panel's lines to draw, { { text, color } } with the legend last when it has one; nil when none is left.
-local function lines_of(panel)
-    if type(panel) ~= "table" or type(panel.lines) ~= "table" then return nil end
+local function words(s)
+    return type(s) == "string" and s:find("%S") ~= nil
+end
+
+-- The Panel's rows that can be drawn; nil when none is left.
+local function rows_of(panel)
+    if type(panel) ~= "table" or type(panel.rows) ~= "table" then return nil end
     local out = {}
-    for _, line in ipairs(panel.lines) do
-        if type(line) == "table" and type(line.text) == "string" and line.text:find("%S") then
-            out[#out + 1] = { line.text, MARK_COLOR[line.mark] or C.immune }
+    for _, row in ipairs(panel.rows) do
+        if type(row) == "table" and (words(row.text) or words(row.name) and words(row.value)) then
+            out[#out + 1] = row
         end
     end
-    if #out == 0 then return nil end
-    if panel.legend == true then out[#out + 1] = { i18n.t("hs_legend"), C.immune } end
-    return out
+    return out[1] and out or nil
 end
 
 local function placed(anchor)
     return type(anchor) == "table" and finite(anchor.x) and finite(anchor.y) and finite(anchor.width)
         and anchor.width > 0
-end
-
--- The longest head of `word` (at least its first character) that is at most `avail` px wide, and the rest; nil when
--- the word is not valid UTF-8 or is one character.
-local function split(word, avail, measure)
-    local n = utf8.len(word)
-    if not n or n < 2 then return nil end
-    local function head(keep) return word:sub(1, utf8.offset(word, keep + 1) - 1) end
-    local lo, hi = 1, n - 1
-    while lo < hi do
-        local mid = (lo + hi + 1) // 2
-        if measure(head(mid)) <= avail then lo = mid else hi = mid - 1 end
-    end
-    local h = head(lo)
-    return h, word:sub(#h + 1)
-end
-
--- The words of `text`, its runs of non-spaces; a number's groups of three digits after a digit ("2 000", as I18n.num
--- writes it) stay with it as one word.
-local function words_of(text)
-    local list = {}
-    for word in text:gmatch("%S+") do
-        local last = list[#list]
-        if last and last:find("%d$") and word:find("^%d%d%d%f[%D]") then
-            list[#list] = last .. " " .. word
-        else
-            list[#list + 1] = word
-        end
-    end
-    return list
-end
-
--- `text` in lines at most `width` px wide, the continuations `em` px less (they stand an em in): at spaces, as many
--- words as fit; a word too wide for a line alone broken between characters. measure(s) -> px.
-local function wrap(text, width, em, measure)
-    local out, line = {}, nil
-    local function avail() return #out == 0 and width or width - em end
-    for _, word in ipairs(words_of(text)) do
-        if line then
-            local try = line .. " " .. word
-            if measure(try) <= avail() then
-                line = try
-            else
-                out[#out + 1] = line
-                line = nil
-            end
-        end
-        if not line then
-            while measure(word) > avail() do
-                local h, rest = split(word, avail(), measure)
-                if not h then break end
-                out[#out + 1] = h
-                word = rest
-            end
-            line = word
-        end
-    end
-    if line then out[#out + 1] = line end
-    return out
 end
 
 -- The display's size and the background list, nil when either is missing.
@@ -213,9 +152,41 @@ local function place(anchor, w, h, dw, dh, scale)
     return math.max(0, x), math.max(0, y)
 end
 
+-- The rows in lines `width` px wide: { left, left_color, indent, right, right_color }, either text nil.
+local function lines_of(rows, width, px, measure)
+    local out = {}
+    local function wrapped(text, color)
+        for i, part in ipairs(Wrap.lines(text, width, px, measure)) do
+            out[#out + 1] = { left = part, left_color = color, indent = i > 1 and px or 0 }
+        end
+    end
+    for _, row in ipairs(rows) do
+        if words(row.text) then
+            wrapped(row.text, C.immune)
+        else
+            local color = row.useful and C.immune or C.name
+            local value_w = measure(row.value)
+            if measure(row.name) + px + value_w <= width then
+                out[#out + 1] = { left = row.name, left_color = C.name, indent = 0 }
+            else
+                wrapped(row.name, C.name)
+            end
+            local last = out[#out]
+            if last.indent + measure(last.left) + px + value_w <= width then
+                last.right, last.right_color = row.value, color
+            else
+                for _, part in ipairs(Wrap.lines(row.value, width, 0, measure)) do
+                    out[#out + 1] = { right = part, right_color = color }
+                end
+            end
+        end
+    end
+    return out
+end
+
 local function draw_panel(started, panel, anchor, settings)
-    local lines = lines_of(panel)
-    if not lines or not placed(anchor) then return end
+    local rows = rows_of(panel)
+    if not rows or not placed(anchor) then return end
     local v = settings.values
     local scale = Gfx.scale(v)
     local size = v.hidden_stats_size
@@ -230,17 +201,15 @@ local function draw_panel(started, panel, anchor, settings)
     local pad_x, pad_y = look.pad_x * scale, look.pad_y * scale
     local w = round(anchor.width * dh / GUI_H)
     local function measure(text) return (SceneText.size(text, px, "menu")) end
-    -- the lines wrapped: { text, color, continued }, and the tallest one's height
-    local rows, line_h = {}, 0
+    local lines, line_h = lines_of(rows, w - 2 * pad_x, px, measure), 0
     for _, line in ipairs(lines) do
-        for i, text in ipairs(wrap(line[1], w - 2 * pad_x, px, measure)) do
-            rows[#rows + 1] = { text, line[2], i > 1 }
+        for _, text in ipairs({ line.left or line.right, line.right }) do
             local _, th = SceneText.size(text, px, "menu")
             line_h = math.max(line_h, th)
         end
     end
     local gap = look.line_gap * px / FONT_SIZE
-    local h = round(#rows * line_h + (#rows - 1) * gap + 2 * pad_y)
+    local h = round(#lines * line_h + (#lines - 1) * gap + 2 * pad_y)
     local x0, y0 = place(anchor, w, h, dw, dh, scale)
     local x1, y1 = x0 + w, y0 + h
     if native then
@@ -252,10 +221,13 @@ local function draw_panel(started, panel, anchor, settings)
         rect(bg, x0, y0, x1, y1, C.back, rounding)
         border(bg, x0, y0, x1, y1, rounding)
     end
-    local left, y = x0 + pad_x, y0 + pad_y
-    for _, row in ipairs(rows) do
-        local color = native and MENU_COLOR[row[2]] or row[2]
-        SceneText.draw(bg, round(left + (row[3] and px or 0)), round(y), row[1], color, px, nil, "menu")
+    local function text(x, y, s, color)
+        SceneText.draw(bg, round(x), round(y), s, native and MENU_COLOR[color] or color, px, nil, "menu")
+    end
+    local y = y0 + pad_y
+    for _, line in ipairs(lines) do
+        if line.left then text(x0 + pad_x + line.indent, y, line.left, line.left_color) end
+        if line.right then text(x1 - pad_x - measure(line.right), y, line.right, line.right_color) end
         y = y + line_h + gap
     end
 end

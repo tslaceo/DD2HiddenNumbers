@@ -301,17 +301,24 @@ return {
     signs_place_heart = "Сердце",
     signs_place_spot = "Слабое место",
 
-    -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua): the line of a thing with no
-    -- number in the game, the legend of the marks (≈ not confirmed by other mods, ? a guess); after a % of a
-    -- base stat the base in brackets and the personal number (%s: "380", "+159") for the player or the
-    -- pawn, and the hint when the base is not known; the word for whose base it is ({whose} of the data's English
-    -- texts: the Russian ones say it in the brackets, so these are empty); under a defence line the total before →
-    -- after and its percent, then the most damage taken it can cut (%s: "-10%")
+    -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua; the names of its other rows are
+    -- in hidden_stats_rows.lua): the line of a thing whose number was not found in the game; a share of a stat as what
+    -- it comes to now (%s: "+159"); the change of the damage taken by the player or the pawn; what a fixed amount is of
+    -- all of the attack now; how long the health lasts (%s: "26"); how much of the game the thing is worth its place
     hs_none = "числа в игре не нашлось",
-    hs_legend = "≈ другие моды не подтверждают · ? догадка",
-    hs_yours = "(у тебя %s) — сейчас %s",
-    hs_pawns = "(у пешки %s) — сейчас %s",
-    hs_base_hint = "(число в скобках на экране статуса)",
+    hs_now = "сейчас %s",
+    hs_to_you = "по тебе",
+    hs_to_pawn = "по пешке",
+    hs_damage_phys = "Физ. урон %s",
+    hs_damage_magic = "Маг. урон %s",
+    hs_attack = "К атаке сейчас",
+    hs_lasts = "Хватит сейчас",
+    hs_lasts_value = "на %s с",
+    hs_useful = "Полезно",
+    hs_useful_early = "начало игры",
+    hs_useful_whole = "вся игра",
+    hs_useful_late = "конец игры",
+    -- counts in the whole sentences of the same numbers (RINGS.md)
     count_points_one = "%s процентный пункт",
     count_points_few = "%s процентных пункта",
     count_points_many = "%s процентных пунктов",
@@ -320,15 +327,6 @@ return {
     count_wins_few = "%s победы",
     count_wins_many = "%s побед",
     count_wins_other = "%s побед",
-    hs_whose_yours = "",
-    hs_whose_pawns = "",
-    hs_whose_none = "",
-    hs_total_phys = "защита %s → %s (%s)",
-    hs_total_magic = "маг. защита %s → %s (%s)",
-    hs_damage_phys_yours = "%s физ. урона по тебе",
-    hs_damage_phys_pawns = "%s физ. урона по пешке",
-    hs_damage_magic_yours = "%s маг. урона по тебе",
-    hs_damage_magic_pawns = "%s маг. урона по пешке",
 
     -- the journal: vocations (the game's JobEnum order)
     job_1 = "Боец",
