@@ -69,8 +69,9 @@ How a fight is counted:
   of its bar ("1 202 / 1 300"). Only yours, not your pawns', and only while the game shows its own bars. They are
   hidden while the screen is black or fading (when you wake up after sleeping, for one) and fade in with the bars.
   In the game's look they are as large and as see-through as the game's button hints. `player_numbers` switches them
-  off; `enemy_hp_size` sets their size. In the game's look they stop growing at about 150 %, below the subtitles, and
-  are smaller while the game's row of signs over your health bar is so long that it would reach them.
+  off; `enemy_hp_size` sets their size. In the game's look they stop growing where they would reach the subtitles: at
+  about 150 % with "Overall size" at 100 %, sooner with a larger one (at about 100 % with it at 150 %). They are smaller
+  while the game's row of signs over your health bar is so long that it would reach them.
 
 ### Weaknesses and buildup
 

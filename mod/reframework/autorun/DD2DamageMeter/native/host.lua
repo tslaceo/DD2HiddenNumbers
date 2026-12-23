@@ -4,8 +4,9 @@
 -- (native/canvas.lua) and never writes to, copies whole or keeps an element of the game's own screens. The objects and
 -- the view it keeps between ticks are in holders (Safe.hold: go.it, gui.it, view.it), its methods Safe.method's.
 --
--- Everything here but em, start, fail, scene_changed and display runs from LateUpdateBehavior (Gfx.tick): the GUI may
--- be written only there. hide() is the one exception: a script reset hides from wherever it comes.
+-- Everything here but em, start, fail, scene_changed and display runs right before LateUpdateBehavior (Gfx.tick), and
+-- set also right after it (Gfx.follow, which writes places): the GUI may be written only there. hide() is the one
+-- exception: a script reset hides from wherever it comes.
 --
 --   Host.new({ clock }) -> host      clock() -> seconds
 --   host.state = "off" | "opening" | "ready" | "failed";  host.error = why it failed, else nil
