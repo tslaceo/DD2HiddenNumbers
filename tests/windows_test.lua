@@ -1,8 +1,8 @@
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
 -- The mod's windows in the running mod (main/windows.lua, main/pad_keys.lua, game/hold.lua through the entry file): the
--- game is held while one of them is there to be seen and never longer, whatever ends it; the gamepad drives them; they
--- fade in and out; the world's clock stands meanwhile.
+-- game is held while one of them is there to be seen and never longer, whatever ends it, its HUD first and the pause
+-- when that is gone; the gamepad drives them; they fade in and out; the world's clock stands meanwhile.
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
@@ -97,6 +97,7 @@ end
 
 local function frame(dt)
     W.t = W.t + (dt or DT)
+    if G then G.pass(dt or DT) end
     for i = #W.entries, 1, -1 do
         local e = W.entries[i]
         if e.name == "BeginRendering" and e.fn() == re.CallbackNextAction.STOP then table.remove(W.entries, i) end
@@ -154,7 +155,7 @@ end
 
 local function asked() return table.concat(G.asked, " ") end
 local function held() return G.ours() .. "|" .. G.hidden() end
-local HELD, FREE = "1|1 2", "0|"
+local HELD, FADING, FREE = "1|1 2", "0|1 2", "0|"        -- FADING: the HUD is on its way out, no pause yet
 
 local function errors(M) return M.info().errors .. " " .. tostring(M.info().last_error) end
 
@@ -176,6 +177,16 @@ local function open(name, o)
     return M
 end
 
+-- A window that has just opened: the HUD fades, the pause is still to come.
+local function opening(name, o)
+    local M = world(o)
+    frames(3)
+    press(name == "journal" and F7 or F8)
+    frames(4)
+    eq(held(), FADING, name .. ": the HUD first"); eq(asked(), "", name .. ": no pause yet")
+    return M
+end
+
 -- Where the choice is in the settings window: "pages: general", "rows: sections section_damage 2".
 local function choice()
     local view, SW = mod("settings_view"), DD2DM.state.settings_window
@@ -192,10 +203,56 @@ test("a window open: the game paused once in the mod's name and its HUD hidden, 
             local M = open(name, { native = native })
             frames(300)
             eq(held(), HELD, "as long as it is open"); eq(asked(), "+", "asked for once")
-            eq(table.concat(G.set, " "), "+1 +2", "and the HUD")
+            eq(table.concat(G.set, " "), "+1 +2", "and the HUD"); eq(G.hud(), 0, "which is not to be seen any more")
             eq(M.state.paused, false, "no pause of a menu's to the mod"); eq(errors(M), "0 nil", "no error")
         end
     end
+end)
+
+test("the HUD goes as the window opens, the pause comes a quarter of a second later; the game goes on till then",
+    function()
+        for _, name in ipairs({ "journal", "settings" }) do
+            local M = world({ settings = { damage_numbers = true } })
+            frames(3)
+            blow(1000)
+            frames(3)
+            eq(#M.state.numbers.items, 0, "a blow without a place has no number")
+            ui.keys_down[name == "journal" and F7 or F8] = true
+            frame()
+            eq(held(), FADING, name .. ": hidden in the first frame")
+            local from, world_from = W.t, M.state.t
+            local read = 0
+            mod("game/gauges").boss = function() read = read + 1 end
+            while held() == FADING do
+                eq(W.t - from < 0.25, true, name .. ": not longer than it takes")
+                blow(10, nil, nil, { x = 1, y = 2, z = 3 })
+                frame()
+            end
+            eq(held(), HELD, name .. ": then the pause"); eq(G.hud(), 0, name .. ": the HUD is gone")
+            near(W.t - from, 0.25, DT + 1e-6, name .. ": after a quarter of a second")
+            near(M.state.t - world_from, W.t - from, 1e-6, name .. ": which is time of the world's")
+            eq(read, 0, name .. ": what the mod draws in the world is gone with the HUD")
+            eq(#M.state.numbers.items, 0, name .. ": no number for a blow meanwhile")
+            local stood = M.state.t
+            frames(30)
+            near(M.state.t - stood, 0, 1e-6, name .. ": and then the world stands")
+            eq(errors(M), "0 nil", "no error")
+        end
+    end)
+
+test("a HUD that somebody else hides already: the pause comes at once", function()
+    local M = world()
+    frames(3)
+    G.bits[1], G.bits[2] = true, true
+    ui.keys_down[F7] = true
+    frame()
+    eq(held(), HELD, "in the first frame"); eq(table.concat(G.set, " "), "", "the HUD not touched")
+    ui.keys_down[F7] = nil
+    frames(20)
+    press(F7)
+    frames(30)
+    eq(held(), FADING, "the pause is gone, the other's bits are not"); eq(asked(), "+ -", "once")
+    eq(errors(M), "0 nil", "no error")
 end)
 
 -- L1, then R3 with it, on a gamepad that is not PlayStation's.
@@ -246,6 +303,50 @@ test("whatever closes a window, the game goes on after it: given back once, the 
         end
     end
 end)
+
+test("closed again before the pause came: the HUD is back in that frame, and no pause comes", function()
+    for _, c in ipairs({
+        { "journal", "its key", function() ui.keys_down[F7] = true end },
+        { "journal", "cancel on the pad", function() G.buttons = CANCEL end },
+        { "journal", "the touchpad", function() G.buttons = B.touch end },
+        { "journal", "the journal switched off", function(M) M.state.settings:set("journal", false) end },
+        { "settings", "their key", function() ui.keys_down[F8] = true end },
+        { "settings", "the touchpad", function() G.buttons = B.touch end },
+    }) do
+        local M = opening(c[1])
+        c[3](M)
+        frame()
+        local name = c[1] .. ", " .. c[2]
+        eq(M.state.window.shown, c[1], name .. ": it is still going"); eq(held(), FREE, name .. ": the HUD is back")
+        for _ = 1, 60 do
+            frame()
+            eq(held(), FREE, name .. ": and stays")
+        end
+        eq(asked(), "", name .. ": never a pause"); eq(table.concat(G.set, " "), "+1 +2 -1 -2", name .. ": once")
+        eq(errors(M), "0 nil", name .. ": no error")
+    end
+    -- one opened again while it goes has its own quarter of a second
+    local M = opening("journal")
+    press(F7)
+    eq(held(), FREE, "closed")
+    press(F7)
+    eq(held(), FADING, "opened again"); eq(M.state.window.shown, "journal", "it never went")
+    frames(20)
+    eq(held(), HELD, "held"); eq(G.hud(), 0, "with the HUD gone"); eq(asked(), "+", "one pause")
+end)
+
+test("from the journal to the settings before the pause came: the HUD stays hidden, one pause comes in its time",
+    function()
+        local M = opening("journal")
+        press(F8)
+        for _ = 1, 9 do
+            eq(held(), FADING, "still hidden")
+            frame()
+        end
+        frames(4)
+        eq(drawn(SETTINGS), true, "the settings"); eq(held(), HELD, "held"); eq(asked(), "+", "one pause")
+        eq(table.concat(G.set, " "), "+1 +2", "the HUD hidden once"); eq(errors(M), "0 nil", "no error")
+    end)
 
 test("the pause goes back when the last button is up, a tilted stick or not, and at the latest after 3 s", function()
     local M = open("journal")
@@ -331,6 +432,85 @@ test("a pause never outlives what it is for: given back in the very frame", func
         end
     end
 end)
+
+test("the same before the pause came: the HUD back in the very frame, and no pause comes after it", function()
+    for _, name in ipairs({ "journal", "settings" }) do
+        for _, c in ipairs(LOST) do
+            local M = opening(name)
+            G.buttons = 64
+            c[2](name == "journal" and JOURNAL or SETTINGS, M)
+            if not c.now then frame() end
+            eq(held(), FREE, name .. ", " .. c[1] .. ": the HUD is back"); eq(asked(), "", c[1] .. ": no pause")
+            if not c.now then
+                frames(120)
+                eq(held(), FREE, name .. ", " .. c[1] .. ": nor later"); eq(asked(), "", "never")
+                eq(table.concat(G.set, " "), "+1 +2 -1 -2", c[1] .. ": the HUD once")
+            end
+        end
+    end
+    -- no frame comes any more
+    opening("journal")
+    for _ = 1, 31 do late() end
+    eq(held(), FREE, "the game's update gives the HUD back")
+    for _ = 1, 100 do late() end
+    eq(asked(), "", "and asks for no pause")
+    frames(30)
+    eq(held(), HELD, "the frames are back: held"); eq(G.hud(), 0, "with the HUD gone")
+end)
+
+test("a game that refuses the pause, or its word on it, once the HUD is hidden: it is back, and that was that",
+    function()
+        for _, sig in ipairs({ Pauses.REQUEST, Pauses.OURS }) do
+            local M = opening("journal")
+            G.raising[sig] = true
+            frames(12)
+            eq(held(), FREE, sig .. ": the HUD is back")
+            G.raising = {}
+            frames(200)
+            eq(held(), FREE, "not held again"); eq(table.concat(G.set, " "), "+1 +2 -1 -2", "the HUD once")
+            eq(drawn(JOURNAL), true, "the window goes on"); eq(errors(M), "0 nil", "no error")
+            press(F7)
+            frames(30)
+            press(F7)
+            frames(30)
+            eq(held(), HELD, "closed and opened again: held")
+        end
+    end)
+
+test("a HUD that would come and go stays: somebody else twice there before the pause, and it is not hidden again",
+    function()
+        for _, how in ipairs({ "a menu", "no manager as it would come" }) do
+            local M = world()
+            frames(3)
+            press(F8)
+            for i = 1, 2 do
+                eq(G.hidden(), "1 2", how .. ": hidden, time " .. i)
+                if how == "a menu" then
+                    frames(5)
+                    G.menu(true)
+                    frames(3)
+                    eq(held(), FREE, how .. ": the HUD is back")
+                    G.menu(false)
+                else
+                    frames(10)
+                    G.gone("app.PauseManager")
+                    while G.hidden() ~= "" do frame() end
+                    G.back("app.PauseManager")
+                end
+                frames(2)
+            end
+            for _ = 1, 100 do
+                eq(held(), FREE, how .. ": not hidden again")
+                frame()
+            end
+            eq(drawn(SETTINGS), true, how .. ": the window goes on"); eq(asked(), "", how .. ": never a pause")
+            press(F8)
+            frames(30)
+            press(F8)
+            frames(30)
+            eq(held(), HELD, how .. ": closed and opened again: held"); eq(errors(M), "0 nil", "no error")
+        end
+    end)
 
 test("after an error the window goes on without a pause; the next one opened has it again", function()
     local M = open("journal")
@@ -498,13 +678,14 @@ test("an error in the holding itself: the game's update gives the pause back, an
         frames(200)
         eq(asked(), "+ -", c[2] .. ": once")
     end
-    -- right after it was taken
+    -- as the game begins to be held
     local M = world()
     frames(3)
     M.state.numbers.clear = function() error("boom") end
     press(F8)
     frames(200)
-    eq(held(), FREE, "given back"); eq(asked(), "+ -", "once"); eq(drawn(SETTINGS), true, "the window goes on")
+    eq(held(), FREE, "given back"); eq(table.concat(G.set, " "), "+1 +2 -1 -2", "the HUD once")
+    eq(asked(), "", "no pause came"); eq(drawn(SETTINGS), true, "the window goes on")
 end)
 
 test("a scene change with the player there leaves the window and its pause; the managers may be new ones", function()
@@ -529,7 +710,7 @@ test("no frame comes any more: the game's own update gives the pause back, and a
         eq(held(), FREE, "given back")
         for _ = 1, 100 do late() end
         eq(asked(), "+ -", "once")
-        frames(10)
+        frames(20)
         eq(held(), HELD, "the frames are back"); eq(errors(M), "0 nil", "no error")
     end
     -- what the game did not take back is tried again there as well
@@ -671,7 +852,8 @@ test("reading the journal in the middle of a fight: its time, its end after quie
         if by == "the mod" then press(F7) else G.menu(true) end
         for _ = 1, 300 do frame(0.1) end         -- 30 s
         eq(M.state.fight, fight, by .. ": still open after 30 s of reading")
-        near(M.state.t - fight_from, 4, 0.2, by .. ": the world stood")
+        local till = by == "the mod" and 0.3 or 0         -- it goes on until the HUD is gone
+        near(M.state.t - fight_from, 4 + till, 0.2, by .. ": the world stood")
         near(M.state.now - fight_from, 34, 0.3, by .. ": the clock did not")
         if by == "the mod" then press(F7) else G.menu(false) end
         for _ = 1, 20 do frame(0.1) end
@@ -679,7 +861,7 @@ test("reading the journal in the middle of a fight: its time, its end after quie
         for _ = 1, 105 do frame(0.1) end
         eq(M.state.fight, nil, by .. ": over 10 s after the last blow")
         local snap = M.state.history:get(1)
-        near(snap.duration, 6, 0.3, by .. ": 6 s of fighting, none of reading")
+        near(snap.duration, 6 + till, 0.3, by .. ": 6 s of fighting, none of reading")
         eq(errors(M), "0 nil", "no error")
     end
 end)
@@ -951,8 +1133,10 @@ test("a window comes in 10/60 s and goes in as long; the game stands until it is
         for i = 1, 14 do
             frame()
             near(strength(c[2]), math.min(1, i / 10), 0.01, "coming, frame " .. i)
-            eq(held(), HELD, "held from the first frame on")
+            eq(G.hidden(), "1 2", "the HUD hidden from the first frame on")
         end
+        frames(6)
+        eq(held(), HELD, "and the game paused")
         ui.keys_down[c[1]] = nil
         frame()
         ui.keys_down[c[1]] = true

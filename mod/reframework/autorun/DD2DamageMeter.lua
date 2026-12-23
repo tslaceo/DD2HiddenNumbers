@@ -184,18 +184,20 @@
 -- language changed; drawn after the damage numbers, under the meter and the settings window. Off, nothing of it is
 -- read or drawn, and the panel and the screens found are forgotten (also when the world is new, with the game's
 -- numbers read).
--- While one of the two windows is there to be seen the game is held (main/windows.lua, game/hold.lua): paused in the
--- mod's name, its HUD hidden. That pause is nobody's menu (game/pause.lua tells them apart), and the keys and buttons
--- pressed for the window do nothing in the game, which gets them too. The numbers, bars, plate and signs in the world
--- are neither read nor drawn meanwhile, nor does the debug collector go on; the meter beside the settings window does.
--- The pause is given back when the window has gone and every button of the gamepad is up; at once when the window
--- failed, the player character is gone, a menu of the game opened or the scripts are reset; and by the game's own
--- update when no frame of the mod's comes any more. A window that was open without the player character, or that the
--- game refuses it, has none until it is closed. They fade in and out (Gfx.fade), the one that goes before the one that
--- comes; one that is going takes no keys, and one that waits for it to go only the gamepad's buttons that close it or
--- lead from the journal to the settings. The gamepad (main/pad_keys.lua; the setting `pad_open`: what opens the
--- journal) is read only while one of them is open or it may open one, never over a menu of the game; the signs beside
--- the hints are the pad's while it was the last thing touched.
+-- While one of the two windows is there to be seen the game is held (main/windows.lua, game/hold.lua): its HUD hidden
+-- and, Hold.FADE s later, when that has faded out, paused in the mod's name. That pause is nobody's menu
+-- (game/pause.lua tells them apart), and the keys and buttons pressed for the window do nothing in the game, which gets
+-- them too (in the moment before the pause they do). The numbers, bars, plate and signs in the world are neither read
+-- nor drawn while the HUD is hidden, nor does the debug collector go on in the pause; the meter beside the settings
+-- window does. Both are given back when the window has gone and every button of the gamepad is up; at once when it is
+-- closed before the pause came, when the window failed, the player character is gone, a menu of the game opened or the
+-- scripts are reset; and by the game's own update when no frame of the mod's comes any more. A window that was open
+-- without the player character, or that the game refuses the pause, has neither until it is closed. The windows fade in
+-- and out (Gfx.fade), the one that goes before the one that comes; one that is going takes no keys, and one that waits
+-- for it to go only the gamepad's buttons that close it or lead from the journal to the settings. The gamepad
+-- (main/pad_keys.lua; the setting `pad_open`: what opens the journal) is read only while one of them is open or it may
+-- open one, never over a menu of the game; the signs beside the hints are the pad's while it was the last thing
+-- touched.
 -- There are two times (world_time). S.now is the clock's: the windows, the keys, saving, the language. S.t, the `t`
 -- handed to nearly everything here, is the world's: it stands while the game is paused, by a menu or by the mod, so a
 -- fight's length, its end after quiet and its damage per second, the heals' sources and the summary's auto-hide know
@@ -414,8 +416,9 @@ local function guard(where, fn, ...)
     return ok
 end
 
--- The game held for a window of the mod's, or no longer (main/windows.lua). As for a menu's pause (set_paused): the
--- damage numbers live are forgotten, the summary's auto-hide counts from its end, and the hidden-stats evidence waits.
+-- The game held for a window of the mod's, from the hiding of its HUD on, or no longer (main/windows.lua). As for a
+-- menu's pause (set_paused): the damage numbers live are forgotten (what the mod draws in the world goes with the HUD,
+-- not with the pause a moment later), the summary's auto-hide counts from its end, and the hidden-stats evidence waits.
 local function held(on)
     if on then
         S.numbers:clear()
@@ -740,11 +743,11 @@ end
 
 local hit_sink = {
     now = frame_time, frame = frame_no,
-    -- the damage numbers' reads of a hit on an enemy: only while they are on, the journal is closed, the game is not
-    -- paused and a fight is open (a party hit opens it before its own hit comes)
+    -- the damage numbers' reads of a hit on an enemy: only while they are on, the journal is closed, the game is
+    -- neither paused nor held and a fight is open (a party hit opens it before its own hit comes)
     points = function()
         return settings.values.damage_numbers == true and not S.journal.open and not S.paused
-            and not S.hold.paused and S.fight ~= nil
+            and not Hold.on(S.hold) and S.fight ~= nil
     end,
     -- the debug collector's reads of a hit on an enemy, the enemy it meets and the part a party member's blow lands on
     debug = collecting,
@@ -1385,7 +1388,7 @@ local function window_frame(t)
     S.key_vk, S.key_down = vk, down
 
     local hide_after = settings.values.summary_autohide
-    if S.mode == "summary" and not S.hidden and not open and shown == nil and not paused and not S.hold.paused
+    if S.mode == "summary" and not S.hidden and not open and shown == nil and not paused and not Hold.on(S.hold)
             and hide_after > 0 and t - (S.summary_at or t) >= hide_after then
         S.hidden = true
     end
@@ -1399,7 +1402,7 @@ local function window_frame(t)
         -- the game is paused (also for the settings window) or the world is not there. The game's bars are read once
         -- for the HP numbers, the buildup bars, the plate and the signs, only when one wants them; the player's
         -- HUD only for his numbers.
-        if not paused and not S.hold.paused and world then
+        if not paused and not Hold.on(S.hold) and world then
             local v, view = settings.values, PlateFrame.view()
             local over, at_boss, plate = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off", view.plate
             local buildup, model, signs = view.buildup, view.model, view.signs
@@ -1510,7 +1513,7 @@ function M.on_frame()
     note_drawn_by()
     local ok, err = pcall(window_frame, t)
     if not ok then draw_failed("window", err) end -- one that no part caught
-    -- whatever became of them above; when even this raises, no pause any more
+    -- whatever became of them above; when even this raises, the game is not held any more
     if not guard("windows", Windows.hold, S.now) then Windows.refuse() end
     guard("renderer", Gfx.end_frame) -- also after an error: the frame as far as it came
     guard("renderer", DebugLog.note_renderer)

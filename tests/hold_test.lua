@@ -1,7 +1,7 @@
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
--- game/hold.lua and what game/pause.lua makes of a pause in the mod's name: asked for once, given back once, until the
--- game says it is gone.
+-- game/hold.lua and what game/pause.lua makes of a pause in the mod's name: the HUD hidden first, the pause when it has
+-- faded out; asked for once, given back once, until the game says it is gone.
 local T = require("testlib")
 local test, eq = T.test, T.eq
 local R = require("stubs/reframework")
@@ -9,22 +9,35 @@ local Pauses = require("stubs/pauses")
 local Hold = require("DD2DamageMeter/game/hold")
 local Pause = require("DD2DamageMeter/game/pause")
 
-local G, h
+local DT = 1 / 60
+local G, h, clock
 
 local function game()
     R.new()
     G = Pauses.install(R)
-    h = Hold.new()
+    h, clock = Hold.new(), 100
 end
 
 -- One frame as the entry file runs it: the read, then what is noted.
 local function frame(n)
     local others, ours
     for _ = 1, n or 1 do
+        clock = clock + DT
+        G.pass(DT)
         others, ours = Hold.look(h)
         Hold.tend(h, ours)
     end
     return others, ours
+end
+
+-- Asked for in every frame, as the windows do, until the pause is there or it is refused.
+local function take()
+    for _ = 1, 100 do
+        local taken, why = Hold.take(h, clock)
+        if h.paused or not taken then return taken, why end
+        frame()
+    end
+    error("the pause never came")
 end
 
 local function asked() return table.concat(G.asked, " ") end
@@ -33,8 +46,8 @@ local function set() return table.concat(G.set, " ") end
 test("taken once and given back once, the HUD with it", function()
     game()
     frame()
-    for _ = 1, 5 do
-        eq(Hold.take(h), true, "taken")
+    for _ = 1, 30 do
+        eq(Hold.take(h, clock), true, "taken")
         frame()
     end
     eq(asked(), "+", "asked for once"); eq(set(), "+1 +2", "both bits once")
@@ -49,6 +62,129 @@ test("taken once and given back once, the HUD with it", function()
     eq(asked(), "+ -", "once"); eq(set(), "+1 +2 -1 -2", "and the bits"); eq(G.below, nil, "never below none")
 end)
 
+-- The HUD goes, then the pause ----------------------------------------------------------------------
+
+test("the HUD is hidden at once and the pause comes when it has faded out, by the clock and not by the frames",
+    function()
+        for _, fps in ipairs({ 20, 60, 85, 240 }) do
+            game()
+            eq(Hold.take(h, clock), true, "held"); eq(Hold.on(h), true, "from now on")
+            eq(G.hidden(), "1 2", "the HUD hidden"); eq(asked(), "", "no pause yet"); eq(h.paused, false, "and known")
+            local from = clock
+            while not h.paused do
+                eq(asked(), "", "none while it fades")
+                clock = clock + 1 / fps
+                G.pass(1 / fps)
+                eq(Hold.take(h, clock), true, "held")
+            end
+            local after = clock - from
+            eq(after >= Hold.FADE and after < Hold.FADE + 1 / fps + 1e-9, true, fps .. " frames a second: " .. after)
+            eq(asked(), "+", "the pause"); eq(set(), "+1 +2", "the HUD once"); eq(G.hud(), 0, "not to be seen")
+            Hold.give_back(h)
+            eq(Hold.on(h), false, "over"); eq(G.ours() .. G.hidden(), "0", "all is back")
+        end
+    end)
+
+test("nothing to wait for: a HUD that somebody else hides, or that cannot be hidden", function()
+    for what, on in pairs({
+        ["hidden already"] = function() G.bits[1], G.bits[2], G.level = true, true, { 0, 0 } end,
+        ["no manager of the HUD"] = function() G.gone("app.GuiManager") end,
+        ["no word on what is hidden"] = function() G.raising[Pauses.IS_HIDDEN] = true end,
+    }) do
+        game()
+        on()
+        eq(Hold.take(h, clock), true, what); eq(h.paused, true, what .. ": paused at once")
+        eq(asked(), "+", what .. ": asked for"); eq(set(), "", what .. ": the HUD not touched")
+        Hold.give_back(h)
+        G.raising = {}
+        frame(30)
+        eq(set(), "", what .. ": nor afterwards"); eq(G.ours(), 0, what .. ": given back")
+    end
+end)
+
+test("given back before the pause came: the HUD at once, no pause ever", function()
+    game()
+    Hold.take(h, clock)
+    frame(5)
+    Hold.give_back(h)
+    eq(G.hidden(), "", "back"); eq(Hold.on(h), false, "not held")
+    -- a menu right after it is seen, and the next hold has its whole fade
+    G.menu(true)
+    eq((frame()), true, "the menu is seen at once")
+    G.menu(false)
+    frame(60)
+    eq(asked(), "", "no pause came of it")
+    eq(Hold.take(h, clock), true, "held again"); eq(h.paused, false, "the HUD first, as ever")
+    eq(take(), true, "then the pause"); eq(G.hud(), 0, "with the HUD gone")
+    -- the game does not show the HUD when it is asked to: later
+    game()
+    Hold.take(h, clock)
+    G.raising[Pauses.HIDE] = true
+    Hold.give_back(h)
+    frame(20)
+    eq(G.hidden(), "1 2", "still hidden")
+    G.raising = {}
+    frame(15)
+    eq(G.hidden(), "", "shown"); eq(asked(), "", "and nothing else asked for")
+end)
+
+test("somebody else pauses by the time the pause would come: none is asked for, and the HUD is back", function()
+    for what, c in pairs({
+        ["a menu"] = { on = function() G.menu(true) end, off = function() G.menu(false) end },
+        ["no manager"] = { on = function() G.gone("app.PauseManager") end,
+            off = function() G.back("app.PauseManager") end },
+        ["no word on whose a pause is"] = { on = function() G.raising[Pauses.OURS] = true end, why = true,
+            off = function() G.raising = {} end },
+        ["the game refuses it"] = { on = function() G.raising[Pauses.REQUEST] = true end, why = true,
+            off = function() G.raising = {} end },
+    }) do
+        game()
+        frame(20)
+        Hold.take(h, clock)
+        frame(5)
+        eq(Hold.take(h, clock), true, what .. ": held")
+        c.on()
+        local taken, why = take()
+        eq(taken, false, what .. ": not taken"); eq(why ~= nil, c.why == true, what .. ": for good or not")
+        eq(G.hidden(), "", what .. ": the HUD is back"); eq(Hold.on(h), false, what .. ": not held")
+        frame(30)
+        c.off()
+        frame(30)
+        eq(G.ours() .. G.hidden(), "0", what .. ": nothing is left"); eq(G.below, nil, what .. ": never below none")
+        eq(take(), true, what .. ": and later it can be taken")
+    end
+end)
+
+test("a clock that jumps does not make the waiting endless", function()
+    for jump, most in pairs({ [-1000] = 1, [1000] = 1, [-0.05] = 20 }) do
+        game()
+        Hold.take(h, clock)
+        frame(2)
+        clock = clock + jump
+        local n = 0
+        while not h.paused and n < 100 do
+            frame()
+            n = n + 1
+            eq(Hold.take(h, clock), true, "held")
+        end
+        eq(n <= most, true, "a jump of " .. jump .. " s: the pause came after " .. n .. " frames")
+    end
+end)
+
+test("a pause in the mod's name that nothing here holds, seen while the HUD fades: the HUD is back, then that goes",
+    function()
+        game()
+        frame(20)
+        Hold.take(h, clock)
+        frame(3)
+        G.counts.HiddenNumbers = 1
+        eq(take(), false, "not beside it"); eq(G.hidden(), "", "the HUD is back")
+        frame(30)
+        eq(G.ours() .. G.hidden(), "0", "all is given back"); eq(G.below, nil, "never below none")
+    end)
+
+-- The pause ------------------------------------------------------------------------------------------
+
 test("the mod's own pause is no pause of somebody else's; a menu's beside it is", function()
     game()
     local function look() return table.concat({ tostring((Pause.look())), tostring(select(2, Pause.look())) }, " ") end
@@ -56,7 +192,7 @@ test("the mod's own pause is no pause of somebody else's; a menu's beside it is"
     G.menu(true)
     eq(look(), "true false", "a menu of the same kind"); eq(Pause.paused(), true, "paused")
     G.menu(false)
-    Hold.take(h)
+    take()
     eq(look(), "false true", "the mod alone"); eq(Pause.paused(), false, "not in a menu")
     G.menu(true)
     eq(look(), "true true", "both"); eq(Pause.paused(), true, "in a menu again")
@@ -70,11 +206,13 @@ end)
 test("somebody else's pause, or a hide bit somebody else set, is not touched", function()
     game()
     G.menu(true)
-    eq(Hold.take(h), false, "not while a menu is open"); eq(select(2, Hold.take(h)), nil, "but later perhaps")
+    eq(Hold.take(h, clock), false, "not while a menu is open")
+    eq(select(2, Hold.take(h, clock)), nil, "but later perhaps")
     eq(asked() .. set(), "", "nothing asked for")
     G.menu(false)
     G.bits[2] = true
-    eq(Hold.take(h), true, "taken"); eq(set(), "+1", "the bit that was not set")
+    eq(Hold.take(h, clock), true, "taken"); eq(set(), "+1", "the bit that was not set")
+    eq(h.paused, false, "which fades out first"); eq(take(), true, "paused"); eq(set(), "+1", "and no other")
     Hold.give_back(h)
     eq(G.hidden(), "2", "the other one stays"); eq(set(), "+1 -1", "never touched")
 end)
@@ -82,44 +220,45 @@ end)
 test("a game without the pause is not asked again and again: it says why", function()
     game()
     R.undeclare("app.PauseManager")
-    local taken, why = Hold.take(h)
+    local taken, why = Hold.take(h, clock)
     eq(taken, false, "not taken"); eq(type(why), "string", "why")
-    eq(h.paused, false, "nothing held"); eq(set(), "", "the HUD stays")
+    eq(Hold.on(h), false, "nothing held"); eq(set(), "", "the HUD stays")
     -- no manager yet: later perhaps
     game()
     G.gone("app.PauseManager")
-    taken, why = Hold.take(h)
-    eq(taken, false, "not now"); eq(why, nil, "ask again")
+    taken, why = Hold.take(h, clock)
+    eq(taken, false, "not now"); eq(why, nil, "ask again"); eq(set(), "", "the HUD stays")
 end)
 
 test("a pause that raises as it is asked for is given back if it is there after all", function()
     for how, left in pairs({ [true] = "", after = "+ -" }) do
         game()
         G.raising[Pauses.REQUEST] = how
-        local taken, why = Hold.take(h)
-        eq(taken, false, "not taken"); eq(type(why), "string", "why"); eq(set(), "", "the HUD stays")
+        local taken, why = take()
+        eq(taken, false, "not taken"); eq(type(why), "string", "why")
+        eq(set(), "+1 +2 -1 -2", "the HUD is back at once")
         G.raising = {}
         frame(30)
         eq(G.ours(), 0, "none left"); eq(asked(), left, "given back only when there was one")
-        eq(G.below, nil, "never below none")
+        eq(G.below, nil, "never below none"); eq(set(), "+1 +2 -1 -2", "once")
     end
 end)
 
 test("what the game does not take back now is given back later", function()
     -- the call raises
     game()
-    Hold.take(h)
+    take()
     G.raising[Pauses.REQUEST], G.raising[Pauses.HIDE] = true, true
     Hold.give_back(h)
     frame(100)
     eq(G.ours(), 1, "still held"); eq(G.hidden(), "1 2", "still hidden")
-    eq(Hold.take(h), false, "not taken anew meanwhile")
+    eq(Hold.take(h, clock), false, "not taken anew meanwhile")
     G.raising = {}
     frame(15)
     eq(G.ours(), 0, "given back"); eq(G.hidden(), "", "shown")
     -- it raises only after it has given it back: not twice
     game()
-    Hold.take(h)
+    take()
     G.raising[Pauses.REQUEST] = "after"
     Hold.give_back(h)
     G.raising = {}
@@ -128,7 +267,7 @@ test("what the game does not take back now is given back later", function()
     -- a manager that is not there for a while
     for _, name in ipairs({ "app.PauseManager", "app.GuiManager" }) do
         game()
-        Hold.take(h)
+        take()
         G.gone(name)
         Hold.give_back(h)
         frame(40)
@@ -141,7 +280,7 @@ end)
 
 test("managers the game made anew hold nothing of the mod's: nothing is given back on them", function()
     game()
-    Hold.take(h)
+    take()
     frame(20)
     G.renew()
     G.bits[1] = true                     -- somebody else's, on the new one
@@ -149,7 +288,15 @@ test("managers the game made anew hold nothing of the mod's: nothing is given ba
     frame(50)
     eq(asked(), "+", "no pause given back that is not there"); eq(G.below, nil, "never below none")
     eq(G.hidden(), "1", "the other's bit stays"); eq(set(), "+1 +2", "not touched")
-    eq(Hold.take(h), true, "and it can be taken again")
+    eq(take(), true, "and it can be taken again")
+    -- made anew a moment after the pause was asked for, before the game's word on it is taken
+    game()
+    take()
+    frame(3)
+    G.renew()
+    Hold.give_back(h)
+    frame(50)
+    eq(asked(), "+", "nor then"); eq(G.below, nil, "never below none"); eq(G.hidden(), "", "the HUD is there")
 end)
 
 test("a game that carries a request out later: nobody else's pause, neither way, nothing given back twice", function()
@@ -158,17 +305,17 @@ test("a game that carries a request out later: nobody else's pause, neither way,
             game()
             G.lag, G.late = lag, late
             frame(20)
-            Hold.take(h)
+            take()
             for i = 1, 30 do eq((frame()), false, "taken: frame " .. i .. " at a lag of " .. lag) end
             Hold.give_back(h)
             for i = 1, 30 do eq((frame()), false, "given back: frame " .. i) end
             eq(asked(), "+ -", "once each"); eq(G.below, nil, "never below none")
             -- taken again before it is through: when it is
-            Hold.take(h)
+            take()
             frame(30)
             Hold.give_back(h)
             for _ = 1, 30 do
-                eq(select(2, Hold.take(h)), nil, "never a reason not to ask again")
+                eq(select(2, Hold.take(h, clock)), nil, "never a reason not to ask again")
                 frame()
             end
             eq(G.ours(), 1, "held again"); eq(asked(), "+ - + - +", "each once")
@@ -180,7 +327,7 @@ test("a game that carries a request out later: nobody else's pause, neither way,
             -- the scripts reset right after it was given back: the next load waits for the game's word
             G.menu(false)
             frame(30)
-            Hold.take(h)
+            take()
             frame(30)
             G.lag = lag
             Hold.give_back(h)
@@ -197,7 +344,7 @@ test("a record that holds a pause while the game counts none is nobody's; one mo
     for stray = 0, 3 do
         game()
         G.stray = stray
-        eq((frame(5)), false, "nobody"); eq(Hold.take(h), true, "taken beside " .. stray)
+        eq((frame(5)), false, "nobody"); eq(take(), true, "taken beside " .. stray)
         for i = 1, 60 do eq((frame()), false, "frame " .. i .. ": nobody else's") end
         G.menu(true)
         eq((frame()), true, "a menu is")
@@ -220,7 +367,7 @@ end)
 
 test("the game does not say whether the mod's pause is there: held on, a menu seen, given back once", function()
     game()
-    Hold.take(h)
+    take()
     frame(20)
     G.raising[Pauses.OURS] = true
     local others, ours = frame(30)
@@ -232,16 +379,16 @@ test("the game does not say whether the mod's pause is there: held on, a menu se
     frame(50)
     eq(G.ours(), 0, "given back"); eq(asked(), "+ -", "once"); eq(G.below, nil, "never below none")
     -- one that does not say so before it is asked for a pause is not asked
-    local taken, why = Hold.take(h)
+    local taken, why = Hold.take(h, clock)
     eq(taken, false, "not taken"); eq(type(why), "string", "why"); eq(asked(), "+ -", "not asked for")
 end)
 
 test("a pause in the mod's name from an earlier load is given back, with the HUD", function()
     game()
-    Hold.take(h)
+    take()
     h = Hold.new()                       -- a new Lua state that knows nothing
-    eq(Hold.take(h), false, "not taken over: it is another's to this one")
-    eq(select(2, Hold.take(h)), nil, "but later perhaps")
+    eq(Hold.take(h, clock), false, "not taken over: it is another's to this one")
+    eq(select(2, Hold.take(h, clock)), nil, "but later perhaps")
     frame(12)
     eq(G.ours(), 0, "given back in the first frames"); eq(G.hidden(), "", "the HUD shown")
     frame(50)

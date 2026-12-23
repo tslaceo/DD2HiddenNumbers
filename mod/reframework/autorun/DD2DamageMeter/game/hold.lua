@@ -1,22 +1,32 @@
--- The game held still while one of the mod's windows is open: a pause in the mod's name (game/pause.lua) and with it
--- the game's HUD hidden, as in its own menus. The one part of the mod that sets anything in the game's play, so what it
--- took is noted before it is asked for, and given back until the game says it is gone. When to hold is not decided here
+-- The game held still while one of the mod's windows is open: its HUD hidden, as in its own menus, and then a pause in
+-- the mod's name (game/pause.lua). The one part of the mod that sets anything in the game's play, so what it took is
+-- noted before it is asked for, and given back until the game says it is gone. When to hold is not decided here
 -- (main/windows.lua).
 --
+-- The HUD goes first: it fades out in the game's own time, so a pause that came with it would leave it on the screen
+-- half gone. The pause is asked for FADE s after the HUD was hidden; the game goes on until then. Whatever ends the
+-- hold ends that time as well.
+--
 --   Hold.new() -> h             what is held: plain values, no object of the game
---   Hold.take(h) -> true        the pause was asked for (once, however often this is called) and the HUD hidden
---                -> false       not now: somebody else holds the game, or an earlier pause of the mod's is still there
---                -> false, why  this game does not do it: do not ask again
---   Hold.give_back(h)           both are given back at once. What the game does not take now is noted
+--   Hold.take(h, t) -> true     the game is held: the HUD is hidden, and the pause was asked for (once, however often
+--                               this is called) or will be, by the first call FADE s later. So call it every frame. t:
+--                               seconds, also in a pause; one that goes back ends the waiting
+--                   -> false    not now: somebody else holds the game, or an earlier pause of the mod's is still there.
+--                               Also after the waiting: then the HUD was given back
+--                   -> false, why  this game does not do it: do not ask again
+--   Hold.on(h) -> boolean       whether the game is held now, from the hiding of the HUD on
+--   Hold.give_back(h)           all is given back at once. What the game does not take now is noted
 --   Hold.look(h) -> others, ours   who holds the game now (Pause.look), once a frame
 --   Hold.tend(h, ours)          every frame, with what Hold.look said of the mod's own pause: gives back again what
 --                               was noted, and a pause in the mod's name that nothing here holds (left by an earlier
 --                               load of the scripts), every AGAIN frames until it is gone
 --   h.paused                    whether the pause is held now
+--   Hold.FADE                   seconds from the hiding of the HUD to the pause
 --
 -- The pause: app.PauseManager.requestPause counts by kind and name, so it is asked for once and given back once. The
 -- HUD: app.GuiManager's hide bits are no counts, one bit serves all who ask: each is set only while it is not, and only
--- one set here is taken back, on the manager it was set on. The managers are looked up by name at each use.
+-- one set here is taken back, on the manager it was set on. With none to set (somebody else hides the HUD already, or
+-- the game has no such bits) there is no fade to wait for. The managers are looked up by name at each use.
 --
 -- The game may carry a request out some frames after it is asked. So nothing is made of its word for AGAIN frames after
 -- one, nor in the first frames of a load: the load before may have given its pause back in its last moment, and it is
@@ -24,7 +34,7 @@
 local Safe = require("DD2DamageMeter/game/safe")
 local Pause = require("DD2DamageMeter/game/pause")
 
-local Hold = {}
+local Hold = { FADE = 0.25 }     -- at 85 frames a second the HUD is still dimly there after 0.14 s, gone after 0.24 s
 
 local PAUSES, SCREENS = "app.PauseManager", "app.GuiManager"
 local REQUEST = "requestPause(System.Boolean, app.PauseManager.PauseType, System.String, System.Action)"
@@ -35,6 +45,11 @@ local AGAIN = 10                -- frames between two tries to give back, and un
 
 function Hold.new()
     return { paused = false, owed = false, bits = {}, wait = AGAIN, before = 0 }
+end
+
+-- h.since: when the HUD was hidden for a pause that is still to come; nil at any other time.
+function Hold.on(h)
+    return h.paused or h.since ~= nil
 end
 
 -- A load that has asked for nothing yet takes the game at its word. A record from before that is gone counts no more:
@@ -76,45 +91,75 @@ local function show_hud(h)
 end
 
 -- `settled`: the game's word on whether the pause is there can be taken. One that is not there any more (the game
--- dropped it itself) is not given back: a count may not go below none.
+-- dropped it itself) is not given back: a count may not go below none. Until its word can be taken, one asked of a
+-- manager that is no more is gone with it.
 local function let_go(h, settled)
     h.wait = AGAIN
     if h.owed then
         local manager = Safe.singleton(PAUSES)
         if manager ~= nil then
-            local gone = settled and Safe.call(manager, Pause.HELD, Pause.KIND, Pause.OWNER) == false
+            local here, gone = Safe.address(manager), nil
+            if settled then
+                gone = Safe.call(manager, Pause.HELD, Pause.KIND, Pause.OWNER) == false
+            else
+                gone = h.at ~= nil and here ~= nil and h.at ~= here
+            end
             if gone or request(manager, false) then h.owed = false end
         end
     end
     show_hud(h)
 end
 
-function Hold.take(h)
-    if h.paused then return true end
-    if h.owed then return false end
+-- Whether the pause may be asked for now: its manager, or nil and, when it never may, why.
+local function free(h)
+    if h.owed then return nil end
     if Safe.method(PAUSES, REQUEST) == nil or Safe.method(PAUSES, Pause.HELD) == nil then
-        return false, "the game has no such pause"
+        return nil, "the game has no such pause"
     end
     local manager = Safe.singleton(PAUSES)
-    if manager == nil or Safe.call(manager, "isPausedAny") ~= false then return false end
+    if manager == nil or Safe.call(manager, "isPausedAny") ~= false then return nil end
     local there = Safe.call(manager, Pause.HELD, Pause.KIND, Pause.OWNER)
-    if there == true then return false end
-    if there ~= false then return false, "the game does not say whose a pause is" end
+    if there == true then return nil end
+    if there ~= false then return nil, "the game does not say whose a pause is" end
+    return manager
+end
+
+-- The HUD is given back where the pause does not come after it.
+local function not_taken(h, why)
+    h.since = nil
+    show_hud(h)
+    return false, why
+end
+
+function Hold.take(h, t)
+    if h.paused then return true end
+    if h.since ~= nil and t >= h.since and t - h.since < Hold.FADE then return true end
+    local manager, why = free(h)
+    if manager == nil then
+        if h.since == nil then return false, why end
+        return not_taken(h, why)
+    end
+    if h.since == nil then
+        h.since = t
+        hide_hud(h)
+        if next(h.bits) ~= nil then return true end
+    end
+    h.since = nil
     h.before = Pause.records(manager) or 0
-    h.paused, h.wait, h.took = true, AGAIN, true
+    h.paused, h.wait, h.took, h.at = true, AGAIN, true, Safe.address(manager)
     if not request(manager, true) then
         -- it may be there all the same: Hold.tend looks
         h.paused, h.owed = false, true
-        return false, "the game did not take the pause"
+        return not_taken(h, "the game did not take the pause")
     end
-    hide_hud(h)
     return true
 end
 
 function Hold.give_back(h)
-    if not h.paused and not h.owed and next(h.bits) == nil then return end
+    h.since = nil
     if h.paused then h.paused, h.owed = false, true end
-    let_go(h, h.wait == 0)
+    -- without a pause to give back the game's word on who pauses it needs no time to settle
+    if h.owed then let_go(h, h.wait == 0) else show_hud(h) end
 end
 
 function Hold.tend(h, ours)
@@ -122,7 +167,7 @@ function Hold.tend(h, ours)
         h.wait = h.wait - 1
         return
     end
-    if h.paused then return end
+    if Hold.on(h) then return end
     if ours then
         h.owed = true
         -- an earlier load's: it hid the HUD too, and what it knew of that is lost

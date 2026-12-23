@@ -5,6 +5,9 @@
 --
 --   G.ours() -> integer    how often the game holds a pause in the mod's name now
 --   G.hidden() -> string   the hide bits set now ("1 2", "")
+--   G.pass(dt)             the game goes on for dt seconds: what a hide bit takes away fades out in FADE s, and comes
+--                          back in as long. A game held by a pause stands, and that fade with it
+--   G.hud() -> number      how much of the HUD the player sees now, 0..1
 --   G.menu(on)             a menu of the game pauses it (the same kind under another name), or no longer
 --   G.asked, G.set         what was asked for, in order: "+" / "-" a pause taken / given back; "+1", "-2" the bits
 --   G.renew()              the game makes its managers anew: nothing is held on them
@@ -26,10 +29,11 @@ M.HIDE = "setHideHudBit(app.GuiDefine.HideHudBits, System.Boolean)"
 
 local PAUSES, SCREENS = "app.PauseManager", "app.GuiManager"
 local NAME, KIND, GAME = "HiddenNumbers", 5, "PauseMenu"
+local FADE = 0.24
 
 function M.install(R)
     local G = { asked = {}, set = {}, raising = {}, lag = 0, stray = 0, buttons = 0, suffix = "_PS", decide = "R_D",
-        cancel = "R_R", counts = {}, seen = {}, bits = {}, managers = {} }
+        cancel = "R_R", counts = {}, seen = {}, bits = {}, managers = {}, level = { 1, 1 } }
 
     local function record(owner, count)
         return R.object("app.PauseManager.PauseInfo", { ["<Type>k__BackingField"] = KIND,
@@ -121,6 +125,13 @@ function M.install(R)
         end
         return table.concat(list, " ")
     end
+    function G.pass(dt)
+        for _, n in pairs(G.counts) do if n > 0 then return end end
+        for bit, level in ipairs(G.level) do
+            G.level[bit] = math.max(0, math.min(1, level + (G.bits[bit] and -dt or dt) / FADE))
+        end
+    end
+    function G.hud() return math.max(table.unpack(G.level)) end
     G.renew()
     return G
 end
