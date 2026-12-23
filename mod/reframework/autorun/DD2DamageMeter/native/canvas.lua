@@ -64,7 +64,8 @@
 --     gauge(x, y, w, h, share, color, alpha, bright)    the bar; h: the height of a plain bar here, whose middle it
 --                                               keeps (Skin.GAUGE has how high its dark base is then). Any colour is
 --                                               made as bright as the bar goes, × bright (0..1, nil: 1): the canvas
---                                               cannot tell a darker shade from a dark colour
+--                                               cannot tell a darker shade from a dark colour. Without the game's look
+--                                               of its base or its colour a plain strip is in that place
 --     icon(name, x, y, size, color, alpha) -> boolean    the sign of a damage type or a status; false: there is none.
 --                                               An element's has a second colour of its own in its corner
 --                                               (Skin.CORNER), where the game can do that
@@ -654,20 +655,31 @@ function GAUGE.make(host)
     return p
 end
 
--- What the bar has of the game's: the two frames lent by its bars and the pictures. One that comes late joins the bars
--- already made. True when one was added.
+-- One of the two frames lent by the game's bars. While its look is not there, or when it was refused, a plain strip
+-- has its place, which is hidden once the look comes: the colour says whose bar it is. True when another element has
+-- the place now.
+local function gauge_frame(host, p, art, priority)
+    local old = p[art]
+    if old and not old.plain and not old.refused then return false end
+    local el = gauge_part(host, p, "Copy", art, priority)
+    if el and not el.refused then
+        if old then see(host, old, false) end
+    else
+        if old and old.plain then return false end
+        el = gauge_part(host, p, "Rect", nil, priority)
+        if el == nil then return false end
+        el.plain = true
+    end
+    p[art] = el
+    return true
+end
+
+-- What the bar has of the game's: the two frames and the pictures. One that comes late joins the bars already made.
+-- True when one was added.
 local function gauge_looks(host, p)
-    if p.base and p.glow and p.light and p.mark and p.mark2 then return false end
-    local added = false
-    if p.base == nil then
-        p.base = gauge_part(host, p, "Copy", "base", 0)
-        if p.base then paint(host, p.base, G.base.color) end
-        added = p.base ~= nil
-    end
-    if p.glow == nil then
-        p.glow = gauge_part(host, p, "Copy", "glow", 10)
-        added = added or p.glow ~= nil
-    end
+    local added = gauge_frame(host, p, "base", 0)
+    if added then paint(host, p.base, G.base.color) end
+    added = gauge_frame(host, p, "glow", 10) or added
     if p.light == nil then
         p.light = gauge_picture(host, p, G.light, 30)
         added = added or p.light ~= nil
@@ -698,8 +710,10 @@ function GAUGE.write(host, p, c)
     if p.glow then
         see(host, p.glow, fill > 0)
         if fill > 0 then
-            box(host, p.glow, 0, (h - G.glow.h * u) / 2, fill, G.glow.h * u)
-            paint(host, p.glow, lit(c.color, G.glow.bright * c.bright, G.glow.alpha))
+            local plain = p.glow.plain
+            local glow_h = plain and h or G.glow.h * u
+            box(host, p.glow, 0, (h - glow_h) / 2, fill, glow_h)
+            paint(host, p.glow, lit(c.color, G.glow.bright * c.bright, plain and G.glow.plain or G.glow.alpha))
         end
     end
     if p.light then

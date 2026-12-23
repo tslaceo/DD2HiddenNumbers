@@ -163,11 +163,12 @@ Skin.SEAM = { h = 3, seen = { items_line = 0.957, guild_line = 0.957 }, strip = 
 -- at least MIN_U px): asked for HEIGHT px × the display's height / 1080 it is as thick as the game's. `glow`: the
 -- colour, a line as high as the bar whose edges fade out past it; `line`: white, along the fill's middle; `light` ends
 -- the fill. Where nothing is filled the dark base is alone. bright: how bright the caller's colour is made in them (the
--- pawn's own bar comes out as in the game); past 1 it gets paler.
+-- pawn's own bar comes out as in the game); past 1 it gets paler. Without the game's look `glow` is a plain strip as
+-- high as the base, `plain` its alpha: the colour is then the one the look has beside the line.
 Skin.GAUGE = {
     HEIGHT = 6.1875, MIN_U = 0.8, MIN_FILL = 4,
     base = { h = 8, color = 0xE61B1B1B },
-    glow = { h = 24, bright = 0.9, alpha = 0x4D },
+    glow = { h = 24, bright = 0.9, alpha = 0x4D, plain = 0x88 },
     line = { h = 2, color = 0x40FFFFFF },
     light = { pattern = 28, w = 18, h = 4, bright = 1.4, alpha = 0x4D },
     mark = { pattern = 30, w = 2, color = 0xCCFFFFFF },                      -- one at each end, as high as the base

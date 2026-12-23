@@ -1271,14 +1271,15 @@ test("a dial that the game cannot draw is refused and nothing is drawn; one refu
     eq(pcall(canvas.window.dial, canvas.window, 38, 0 / 0, 2, 3, 4), false, "and a place")
 end)
 
--- A gauge's parts by what they are: marks = the marks at its ends, from the left.
+-- A gauge's parts by what they are: marks = the marks at its ends, from the left; plain_base, plain_glow = the strips
+-- in the places of the two looks.
 local function gauge_parts(p)
     local g = { marks = {} }
     for _, el in ipairs(parts(p)) do
         if el.kind == "Copy" then
             g[el.art] = el
         elseif el.kind == "Rect" then
-            g.line = el
+            g[({ [0] = "plain_base", [10] = "plain_glow", [20] = "line" })[el.p.Priority[1]]] = el
         elseif el.p.Pattern[2] == 30 then
             g.marks[#g.marks + 1] = el
         else
@@ -1393,6 +1394,48 @@ test("a bar made without its frames gets them when they come", function()
     at(g.base, 0, 0, 400, 16, "base"); at(g.glow, 0, -16, 200, 48, "glow")
     frame(draw)
     eq(#host.log, 0, "and then nothing more")
+end)
+
+test("a bar without its frames has its colour all the same: plain strips in their places, until they come", function()
+    for _, art in ipairs({ "base", "glow" }) do
+        world()
+        host.lacks[art] = true
+        local share, color = 0.5, 0xFF4080FF
+        local function draw(dl) dl:gauge(100, 50, 400, H, share, color, 1) end
+        frame(draw)
+        local p = seen("Panel")[1]
+        local g = gauge_parts(p)
+        local strip, other = g["plain_" .. art], art == "base" and "glow" or "base"
+        eq(#parts(p), 6, art .. ": as many parts as ever"); eq(g["plain_" .. other], nil, art .. ": one strip")
+        eq(g[other] ~= nil, true, art .. ": the other look is there")
+        eq(strip.p.Visible[1], true, art .. ": seen"); eq(strip.p.MaskType[1], 1, art .. ": cut by nothing")
+        if art == "base" then
+            at(strip, 0, 0, 400, 16, "as the base"); eq(strip.p.Color[1], 0xE61B1B1B, "as dark")
+        else
+            at(strip, 0, 0, 200, 16, "as high as the base, as far as the fill")
+            eq(strip.p.Color[1], 0x883A73E6, "in the bar's colour, as the look has it beside the line")
+            share, color = 0.25, RED
+            frame(draw)
+            at(strip, 0, 0, 100, 16, "less"); eq(strip.p.Color[1], 0x880000E6, "another colour")
+            share = 0
+            frame(draw)
+            eq(strip.p.Visible[1], false, "nothing filled: the dark base alone")
+            share = 0.5
+        end
+        frame(draw)
+        frame(draw)
+        eq(#host.log, 0, art .. ": nothing is written while the look is missing")
+        host.lacks = {}
+        frame(draw)
+        g = gauge_parts(p)
+        eq(strip.p.Visible[1], false, art .. ": the strip is gone"); eq(g[art].p.Visible[1], true, art .. ": the look")
+        if art == "base" then at(g.base, 0, 0, 400, 16, "base") else at(g.glow, 0, -16, 200, 48, "glow") end
+        share = 0.75
+        frame(draw)
+        eq(strip.p.Visible[1], false, art .. ": and stays away"); eq(#parts(p), 7, art .. ": nothing made twice")
+        frame(draw)
+        eq(#host.log, 0, art .. ": and then nothing more")
+    end
 end)
 
 test("a bar made before its pictures gets them when they come", function()

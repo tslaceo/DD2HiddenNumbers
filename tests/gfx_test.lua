@@ -437,6 +437,81 @@ test("the leather and the bar's frames refused: only they are missing, and the g
     eq(texts_seen(), "Guts", "the text on it")
 end)
 
+-- The strips on the bar's panel that are seen and lie under its line, and its looks of the game's.
+local function on_the_bar()
+    local strips, looks = 0, 0
+    for _, panel in ipairs(screen().gui.view.children) do
+        for _, o in ipairs(panel.class == "Panel" and panel.children or {}) do
+            local seen = o.props.Visible ~= false
+            if seen and o.class == "Rect" and o.props.Priority < 20 then strips = strips + 1 end
+            if seen and o.class == "Scale9Grid" then looks = looks + 1 end
+        end
+    end
+    return strips, looks
+end
+
+test("a bar's frames that the game refuses: plain strips at once, from the next frame on if they were shown",
+    function()
+    local when_shown = { set_Position = true, set_Size = true, set_Color = true }
+    for name, on in pairs(REFUSALS) do
+        world()
+        on("Scale9Grid")(true)
+        ready()
+        local function draw_bar() imgui.get_window_draw_list():gauge(200, 200, 300, 6, 0.5, WHITE, 1) end
+        frame(draw_bar)
+        if when_shown[name] then frame(draw_bar) end
+        eq(Gfx.state(), "ready", name .. ": the game goes on drawing"); eq((on_the_bar()), 2, name .. ": two strips")
+    end
+    for _, name in ipairs({ "set_Size", "set_Color", "set_Visible" }) do
+        world()
+        local refuse = REFUSALS[name]("Scale9Grid")
+        ready()
+        local share, color = 0.5, WHITE
+        local function draw() imgui.get_window_draw_list():gauge(200, 200, 300, 6, share, color, 1) end
+        frame(draw)
+        local strips, looks = on_the_bar()
+        eq(strips, 0, name .. ": no strips"); eq(looks, 2, name .. ": the game's")
+        refuse(true)
+        share, color = name == "set_Visible" and 0 or 0.25, 0xFF0000FF
+        frame(draw)
+        share = 0.75
+        frames(2, draw)
+        eq(Gfx.state(), "ready", name .. ": the game goes on drawing")
+        local lost = {}
+        for _, art in ipairs(Gfx.status().lost) do lost[art] = true end
+        strips, looks = on_the_bar()
+        eq(lost.glow, true, name .. ": the colour is refused"); eq(strips, lost.base and 2 or 1, name .. ": strips")
+    end
+end)
+
+test("looks whose screens the game loads only minutes after the world is there: the bars and lines drawn get them",
+    function()
+    world()
+    local DONORS = require("DD2DamageMeter/native/skin").DONORS
+    for art, donor in pairs(DONORS) do E.unloaded[donor.path] = art ~= "leather" or nil end
+    ready()
+    local function draw()
+        imgui.get_window_draw_list():gauge(200, 200, 300, 6, 0.5, WHITE, 1)
+        draw_lines(600)
+    end
+    frames(40, draw, 0.25)
+    Gfx.scene_changed()
+    for _, when in ipairs({ "at once", "ten seconds later", "minutes later" }) do
+        frames(2, draw)
+        local strips, looks = on_the_bar()
+        eq(strips, 2, when .. ": the bar has its colour and its dark base"); eq(looks, 0, when .. ": not the game's")
+        eq(count_seen("Rect"), 2, when .. ": plain lines"); eq(count_seen("Material"), 0, when .. ": not the game's")
+        frames(when == "at once" and 44 or 400, draw, 0.25)
+    end
+    eq(select(3, Gfx.state()), 4, "four are missing")
+    E.unloaded = {}
+    frames(24, draw, 0.25)
+    local strips, looks = on_the_bar()
+    eq(strips, 0, "no strips any more"); eq(looks, 2, "the bar's own")
+    eq(count_seen("Rect"), 0, "no plain lines"); eq(count_seen("Material"), 2, "the game's")
+    eq(select(3, Gfx.state()), 0, "nothing is missing")
+end)
+
 test("a drawing part that raised in a native frame hands the next frame to imgui", function()
     world()
     Gfx.fail("outside of a frame")
