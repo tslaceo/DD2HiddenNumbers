@@ -114,6 +114,9 @@
   extract or a drink boosts and for how long.
 - At the campfire the game's list of effects now says how much a meal gives, beside the game's pluses, and how long it
   lasts. With an Orienteer in the party these are the stronger numbers.
+- After the campfire you see how much longer the meal works: the picture of the meat, to the right of the signs over your
+  health bar, turns grey as the time runs out. "Food buff timer" under "Hidden stats" makes it a number, both, or
+  nothing.
 - The hidden stats have a switch for each part instead of one for all: Augments, Rings, Weapons and armor, Food and
   potions, Campfire meal. If you had them off, all five are off.
 - Hidden stats: the lines that were guesses were settled by reading the game's code, and none of them is marked any

@@ -286,6 +286,10 @@ beside its pluses: "+15%", "use -15%" for stamina, "loss -15%" for the max healt
 is in the empty row under them. With an Orienteer among your pawns they are the stronger numbers the meal then gives;
 the game's pluses stay the same.
 
+While your meal works, the picture of the meat stands to the right of the game's signs over your health bar and turns
+grey clockwise as its time runs out; in the last minute the seconds stand beside it. "Food buff timer" in the settings
+makes it a number of minutes, both, or nothing.
+
 The rows are one more part of the game's own block, with its lines and letters: under the last line of the thing's card
 on the item and equipment screens, and at the guild a table of their own right above the header of the augments in use,
 like the game's table below it. When REFramework draws the mod ("Drawn by" under General), they are in a small dark
@@ -471,6 +475,7 @@ Hidden stats (see "Hidden stats" above):
 | Weapons and armor | `hidden_gear` | `true` | What the card of a weapon or a piece of armor leaves out, on the same two screens |
 | Food and potions | `hidden_food` | `true` | The numbers of food, potions and extracts, on the item screen |
 | Campfire meal | `hidden_camp` | `true` | What a meal gives and how long it lasts, where you choose the meat at a campfire |
+| Food buff timer | `meal_time` | `picture` | How much longer your campfire meal works, by the signs over your health bar: `picture` (Picture), `number` (Number), `both` (Both), `off` (Off). When REFramework draws the mod there is no picture, only the number. `enemy_hp_size` sets the size of the number |
 | Size | `hidden_stats_size` | `1.0` | Size of the panel's text when REFramework draws the mod (50 to 300 %), on top of Size under General. When the game draws, the letters are as large as its own and this has no effect |
 
 Journal, the journal and the history:
