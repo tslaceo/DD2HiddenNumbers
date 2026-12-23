@@ -10,7 +10,9 @@ local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
 local Bounds = require("window_bounds")
 local Fixture = require("hidden_fixture")
 
-local GREY, GOLD = 0x99F3FBFF, 0x66B6D6EC
+local GOLD = 0x66B6D6EC
+-- a row's name and its number, as the elements of the game's own rows have them
+local NAME, NUMBER, GUILD_GREY = 0x66F3FBFF, 0x59FFFFFF, 0x59F3FBFF
 local FONT_K = 1.2
 local DISPLAYS = { { 1280, 720 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 },
     { 5120, 1440 } }
@@ -79,7 +81,7 @@ test("items: under the block's last line, its standing lines and one under each 
             for i, c in ipairs(p.texts) do
                 near(c.size, 24, 1e-6, what .. "as large as the game's rows"); eq(c.style, "menu", "its letters")
                 near(c.middle, 408 + 48 * ((i + 1) // 2) - 24, 1e-6, what .. "in the middle of its row")
-                eq(c.color, i == 4 and GOLD or GREY, what .. "grey, the word in gold")
+                eq(c.color, ({ NAME, NUMBER, NAME, GOLD })[i], what .. "the game's greys, the word in gold: " .. i)
                 if i % 2 == 1 then near(c.x0, 25, 1e-6, what .. "the names at the left")
                 else near(c.x1, 493, 1e-6, what .. "the numbers at the right") end
             end
@@ -106,6 +108,9 @@ test("the guild: on the header's line, growing up, with a line of its own at the
             end
             near(p.texts[1].x0, 13, 1e-6, what .. "the names"); near(p.texts[2].x1, 515, 1e-6, what .. "the numbers")
             near(p.texts[1].middle, top + 22.5, 1e-6, what .. "in the middle of its row")
+            for i, c in ipairs(p.texts) do
+                eq(c.color, i == 4 and GOLD or GUILD_GREY, what .. "one grey, the table's, the word in gold: " .. i)
+            end
         end)
     end
 end)

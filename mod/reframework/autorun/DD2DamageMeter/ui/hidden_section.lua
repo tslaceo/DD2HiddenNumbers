@@ -8,9 +8,9 @@
 --   HiddenSection.draw(bg, rows, anchor, dw, dh)
 --     bg: the native background list; dw, dh: the display's size in px
 --     rows: { { name, value, useful = true | nil } | { text } } (HiddenStatsModel.panel's, checked by the caller). A
---       name stands at the left and its value at the right, both in the grey of the game's rows, the value of a
---       `useful` one in the gold of its descriptions. A name and its value too long for one line are drawn smaller, so
---       that APART units stay between them. A text is wrapped, smaller and all in that gold.
+--       name stands at the left and its value at the right, both in the greys of that screen's own rows, the value of
+--       a `useful` one in the gold of its descriptions. A name and its value too long for one line are drawn smaller,
+--       so that APART units stay between them. A text is wrapped, smaller and all in that gold.
 --     anchor: Hover.anchor (game/hidden_screens.lua): `up` (true: the guild), `section` = { x, y } in GUI space, the
 --       left end and the line the section hangs on or stands on; the measured place when it is missing
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
@@ -25,12 +25,15 @@ local BIG, SMALL = 24, 20      -- the font sizes of a row and of a text
 local TEXT_LINE, AIR = 27, 11  -- a line of a text, and the room over the first and under the last
 local PAD = 9                  -- between a standing line and the words
 local APART = 20               -- the least between a name and its value
-local GREY, GOLD = 0x99F3FBFF, 0x66B6D6EC
+local GOLD = 0x66B6D6EC
 
 -- By the screen: x, y where it is when it could not be read; w: how long the lines across are; left, right: the middles
--- of the standing ones; row: a row's height; line: whose lines they are (Skin.DONORS).
-local ITEMS = { x = 1193.7, y = 408, w = 520, left = 16, right = 502, row = 48, line = "items_line" }
-local GUILD = { x = 967.4, y = 567, w = 528, left = 4, right = 524, row = 45, line = "guild_line" }
+-- of the standing ones; row: a row's height; line: whose lines they are (Skin.DONORS); name, value: the colours of a
+-- row's two texts, as the elements of the game's rows have them (at the guild those of a row that is not chosen).
+local ITEMS = { x = 1193.7, y = 408, w = 520, left = 16, right = 502, row = 48, line = "items_line",
+    name = 0x66F3FBFF, value = 0x59FFFFFF }
+local GUILD = { x = 967.4, y = 567, w = 528, left = 4, right = 524, row = 45, line = "guild_line",
+    name = 0x59F3FBFF, value = 0x59F3FBFF }
 
 local function text_height(lines)
     return lines * TEXT_LINE + 2 * AIR
@@ -71,8 +74,8 @@ function HiddenSection.draw(bg, rows, anchor, dw, dh)
             local px, long = big, width(r.name, big) + width(r.value, big)
             if long > right - left - APART * u then px = big * (right - left - APART * u) / long end
             local middle = row_top + heights[i] / 2
-            text(left, middle, r.name, GREY, px)
-            text(right - width(r.value, px), middle, r.value, r.useful and GOLD or GREY, px)
+            text(left, middle, r.name, B.name, px)
+            text(right - width(r.value, px), middle, r.value, r.useful and GOLD or B.value, px)
         end
         row_top = row_top + heights[i]
         if not up or i < #rows then bg:seam(B.line, x, row_top, x + B.w * u, row_top) end
