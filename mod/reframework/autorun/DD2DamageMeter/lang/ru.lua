@@ -369,6 +369,22 @@ return {
     jselect = "Выбрать",
     jclose = "Закрыть",
 
+    jsession = "Вся сессия",
+    jno_session = "В этой сессии боёв пока нет",
+    jfights_one = "%s бой",
+    jfights_few = "%s боя",
+    jfights_many = "%s боёв",
+    jfights_other = "%s боя",
+    jfights_kinds = "с боссами %s, остальных %s",
+    jcol_fought = "В бою",
+    jcol_share = "Доля",
+    jcol_boss = "С боссами",
+    jcol_rest = "С остальными",
+    jcol_total = "Всего урона",
+    jbosses = "Боссы",
+    jstart_over = "Начать заново",
+    jsure = "Точно? Ещё раз",
+
     -- the journal: the last row of a list that is longer than its place (I18n.tn: one 1, 21, 101; few 2-4, 22-24;
     -- many 0, 5-20, 111; other is for fractions, never shown)
     jmore = "Ещё %d",

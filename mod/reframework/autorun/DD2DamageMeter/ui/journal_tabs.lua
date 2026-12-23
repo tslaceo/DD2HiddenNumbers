@@ -4,6 +4,7 @@
 -- list at the left goes along with its choice.
 --
 --   Tabs.summary(p, m), Tabs.enemies(p, m), Tabs.skills(p, m), Tabs.defense(p, m)   p: the pen, m: the tab's model
+--   Tabs.session(p, m)   the whole session's, in place of the summary (JournalTabs.session)
 local i18n = require("DD2DamageMeter/i18n")
 local Journal = require("DD2DamageMeter/journal")
 local Pen = require("DD2DamageMeter/ui/journal_pen")
@@ -25,15 +26,16 @@ end
 local TOTALS_H = 78            -- the totals over a table
 
 -- A list's row "name ×4" at most w wide: the name gives way, how many stays.
-local function counted(p, x, y, name, times, px, color, w)
+local function counted(p, x, y, name, times, px, color, w, times_color)
     if times == nil then return p:text(x, y, name, px, color, w) end
     local space = p:width(" ", px)
     local ends = p:text(x, y, name, px, color, w - space - p:width(times, px))
-    return p:text(ends + space, y, times, px, color)
+    return p:text(ends + space, y, times, px, times_color or color)
 end
 
 -- Of `n` rows how many are drawn whole in `room`, `last` high the one for the rest: n, or fewer and then that one.
 local function whole_rows(n, h, room, last)
+    room = room + 0.01 -- a room that was a sum of parts may miss a hair of the whole
     if n * h <= room then return n end
     return math.max(0, math.floor((room - last) / h))
 end
@@ -126,6 +128,90 @@ function Tabs.summary(p, m)
     end
     y = math.max(y, TOP + TOTALS_H + PEOPLE_H) + 12
     fallen(p, m, y)
+    highlights(p, m, y)
+end
+
+-- The whole session ---------------------------------------------------------------------------------
+
+-- The columns' right ends, the seconds' two in the lower left block, and how many lines the lower blocks keep.
+local FOUGHT, RATE, PART, WITH_BOSS, WITHOUT = L + 434, L + 604, L + 714, L + 899, L + 1124
+local BOSS_TIME = L + 414
+local LEAST_LINES, REST_H = 4, 35
+local BLOCK_H = 54             -- a block's title and the air under it
+local BIG_PX, SMALL_PX = 26, 22
+
+-- How much lower a smaller text goes to stand on the line of a larger one.
+local function on_line(px, small)
+    return (px - small) * 0.78
+end
+
+local function session_totals(p, m)
+    p:text(L, TOP + 33, i18n.t("jparty"), PARTY_PX, C.sand)
+    for _, c in ipairs({ { FOUGHT, "jcol_fought", m.time, SMALL_PX, C.sand, 180 },
+                         { RATE, "jcol_per_sec", m.per_sec, TOTAL_PX, C.gold, 156 }, { PART, "jcol_share" },
+                         { WITH_BOSS, "jcol_boss", m.boss or "—", BIG_PX, m.boss and C.white or C.dim, 170 },
+                         { WITHOUT, "jcol_rest", m.rest or "—", BIG_PX, m.rest and C.white or C.dim, 210 },
+                         { R, "jcol_total", m.dealt, SMALL_PX, C.sand, 250 } }) do
+        p:right(c[1], TOP, i18n.t(c[2]), LABEL_PX, C.sand)
+        if c[3] then p:number(c[1], TOP + 24 + on_line(TOTAL_PX, c[4]), c[3], c[4], c[5], c[6]) end
+    end
+end
+
+local function session_row(p, m, y, h)
+    local tight = (FULL - h) / (FULL - LEAST)
+    local ty, crest = y + 6 - 4 * tight, math.min(54, h - 4)
+    p:crest(m, L, y + 2, crest)
+    local left = p:number(FOUGHT, ty + 2, m.time, 19, C.sand, 120)
+    local x = p:text(L + 72, ty, m.name, 22, p:name_color(m), left - GAP - (L + 72))
+    local room = left - GAP - (x + GAP)
+    if m.job_label and room > 60 then p:text(x + GAP, ty + 3, m.job_label, TEXT_PX, C.sand, room) end
+    p:number(RATE, ty, m.per_sec, 22, C.white, 156)
+    p:right(PART, ty + 2, m.share, 19, C.sand)
+    p:number(WITH_BOSS, ty + 1, m.boss or "—", 21, m.boss and C.white or C.dim, 170)
+    p:number(WITHOUT, ty + 1, m.rest or "—", 21, m.rest and C.white or C.dim, 210)
+    p:number(R, ty + 2, m.dealt, 19, C.sand, 250)
+    p:share(L + 72, y + 42 - 8 * tight, R - L - 72, m, m.fill)
+end
+
+-- The members from y down: as many as leave the blocks under them LEAST_LINES lines, then one row for the others.
+-- -> where they end
+local function session_people(p, m, y)
+    local n, room = #m.people, BOTTOM - BLOCK_H - LEAST_LINES * TOP_H - 12 - y
+    local rows = whole_rows(n, LEAST, room, REST_H)
+    local h = math.min(FULL, (room - (rows < n and REST_H or 0)) / math.max(1, rows))
+    for i = 1, rows do
+        session_row(p, m.people[i], y, h)
+        y = y + h
+    end
+    local rest = m.people_rest[rows + 1]
+    if rest == nil then return y end
+    p:text(L + 72, y + 6, rest.name, TEXT_PX, C.sand)
+    p:number(R, y + 6, rest.dealt, TEXT_PX, C.sand, 250)
+    return y + REST_H
+end
+
+local function boss_block(p, m, y)
+    local n = #m.bosses
+    if n == 0 then return end
+    p:title(L, HALF, y, i18n.t("jbosses"), C.lilac, i18n.t("jcol_per_sec"))
+    p:right(BOSS_TIME, y + 1, i18n.t("jcol_fought"), TEXT_PX, C.sand)
+    y = y + BLOCK_H
+    local shown = whole_rows(n, TOP_H, BOTTOM - y, TOP_H)
+    for i = 1, math.min(n, shown + 1) do
+        local b = i > shown and m.bosses_rest[i] or m.bosses[i]
+        local color = i > shown and C.sand or C.white
+        local left = p:number(BOSS_TIME, y, b.time, TEXT_PX, C.sand, 120)
+        p:number(HALF, y, b.per_sec, 20, color, 200)
+        counted(p, L, y, b.name, b.times, 20, color, left - GAP - L, C.sand)
+        y = y + TOP_H
+    end
+end
+
+function Tabs.session(p, m)
+    session_totals(p, m)
+    local y = TOP + TOTALS_H
+    y = math.max(session_people(p, m, y), y + PEOPLE_H) + 12
+    boss_block(p, m, y)
     highlights(p, m, y)
 end
 

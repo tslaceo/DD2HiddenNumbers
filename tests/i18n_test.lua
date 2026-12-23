@@ -341,6 +341,16 @@ local JOURNAL_TEXTS = {
     jtab_defense = { "Защита", "Defense" },
     jfight_of = { "Бой %d из %d", "Fight %d of %d" }, jno_fights = { "Боёв пока нет", "No fights yet" },
     jmore_kinds = { "ещё %d", "%d more" }, jselect = { "Выбрать", "Select" }, jclose = { "Закрыть", "Close" },
+    -- the page of the whole session
+    jsession = { "Вся сессия", "Whole session" },
+    jno_session = { "В этой сессии боёв пока нет", "No fights in this session yet" },
+    jfights_one = { "%s бой", "%s fight" }, jfights_few = { "%s боя", "%s fights" },
+    jfights_many = { "%s боёв", "%s fights" }, jfights_other = { "%s боя", "%s fights" },
+    jfights_kinds = { "с боссами %s, остальных %s", "with bosses %s, without %s" },
+    jcol_fought = { "В бою", "In fight" }, jcol_share = { "Доля", "Share" },
+    jcol_boss = { "С боссами", "With bosses" }, jcol_rest = { "С остальными", "Without" },
+    jcol_total = { "Всего урона", "Total damage" }, jbosses = { "Боссы", "Bosses" },
+    jstart_over = { "Начать заново", "Start over" }, jsure = { "Точно? Ещё раз", "Sure? Press again" },
     -- rows that did not fit
     jmore = { "Ещё %d", "%d more" },
     jmore_skills_one = { "Ещё %s навык", "%s more skill" }, jmore_skills_few = { "Ещё %s навыка", "%s more skills" },
@@ -429,6 +439,12 @@ test("num, time and pct survive nil and non-finite input", function()
     eq(i18n.time(0 / 0), "0:00", "time nan")
     eq(i18n.pct(0 / 0), "0%", "pct nan")
     eq(i18n.pct(nil), "0%", "pct nil")
+end)
+
+test("a long time has its hours", function()
+    eq(i18n.long_time(3149.4), "52:29", "less than one"); eq(i18n.long_time(3599.9), "59:59", "to the last second")
+    eq(i18n.long_time(3600), "1:00:00", "one"); eq(i18n.long_time(4350), "1:12:30", "and some minutes")
+    eq(i18n.long_time(36000 + 61), "10:01:01", "ten"); eq(i18n.long_time(0 / 0), "0:00", "nan")
 end)
 
 test("time", function()

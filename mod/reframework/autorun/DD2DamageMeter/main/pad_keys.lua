@@ -28,20 +28,21 @@ local Pad = require("DD2DamageMeter/game/pad")
 local PadKeys = {}
 
 local B = Pad.B
-local LEFT, UP, RIGHT, DOWN, PAGE_UP, PAGE_DOWN, ENTER, BACK, ESC =
-    0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x0D, 0x08, 0x1B
+local LEFT, UP, RIGHT, DOWN, PAGE_UP, PAGE_DOWN, ENTER, BACK, ESC, R =
+    0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x0D, 0x08, 0x1B, 0x52
 local CHORD = B.l1 | B.r3
 local AGAIN_AFTER, AGAIN_EVERY = 0.4, 0.1   -- seconds a button of the D-pad is held until it counts again, and then
 
 -- The D-pad's, in every window; then each window's own.
 local WAYS = { [B.up] = UP, [B.down] = DOWN, [B.left] = LEFT, [B.right] = RIGHT }
 local KEYS = {
-    journal = { [B.l1] = LEFT, [B.r1] = RIGHT, [B.l2] = PAGE_UP, [B.r2] = PAGE_DOWN },
+    journal = { [B.l1] = LEFT, [B.r1] = RIGHT, [B.l2] = PAGE_UP, [B.r2] = PAGE_DOWN, [B.square] = R },
     settings = { [B.decide] = ENTER, [B.cancel] = BACK },
 }
 -- The buttons by the key they stand for, as KeySigns.pad has them.
 local NAMES = {
-    journal = { [LEFT] = "l1", [RIGHT] = "r1", [PAGE_UP] = "l2", [PAGE_DOWN] = "r2", [UP] = "up", [DOWN] = "down" },
+    journal = { [LEFT] = "l1", [RIGHT] = "r1", [PAGE_UP] = "l2", [PAGE_DOWN] = "r2", [UP] = "up", [DOWN] = "down",
+        [R] = "square" },
     settings = { [LEFT] = "left", [RIGHT] = "right", [UP] = "up", [DOWN] = "down", [ENTER] = "decide",
         [BACK] = "cancel", [ESC] = "cancel" },
 }

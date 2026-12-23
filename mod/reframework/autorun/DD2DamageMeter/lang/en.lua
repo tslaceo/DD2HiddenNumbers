@@ -381,6 +381,23 @@ return {
     jselect = "Select",
     jclose = "Close",
 
+    -- the journal: the page of the whole session, in the row of the fights before the newest
+    jsession = "Whole session", -- where a fight has jfight_of
+    jno_session = "No fights in this session yet",
+    jfights_one = "%s fight",
+    jfights_few = "%s fights",
+    jfights_many = "%s fights",
+    jfights_other = "%s fights",
+    jfights_kinds = "with bosses %s, without %s", -- how many of them, after their number and time
+    jcol_fought = "In fight", -- the time
+    jcol_share = "Share",
+    jcol_boss = "With bosses", -- the damage a second in those fights
+    jcol_rest = "Without", -- and in the others
+    jcol_total = "Total damage",
+    jbosses = "Bosses",
+    jstart_over = "Start over",
+    jsure = "Sure? Press again", -- the same key's hint for a moment after the first press
+
     -- the journal: the last row of a list that is longer than its place (%s: the count, I18n.tn picks the form; few
     -- and many are Russian forms)
     jmore = "%d more",

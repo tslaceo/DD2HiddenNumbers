@@ -17,7 +17,8 @@
 --   Journal.header(snap|nil, ctx, index, count) -> { outcome, time|nil, names|nil, fight|nil }
 --     outcome "Победа" (Fight.victory: the biggest enemy killed) or "Бой окончен"; time "4:15"; names = the kinds of
 --     enemy, the biggest first, as a list from the fullest line to the shortest: { "Огр, Ящер ×2, Волк, ещё 1",
---     "Огр, Ящер ×2, ещё 2", "Огр, ещё 3" } (at most MAX_KINDS named); fight = jfight_of(index, count) when count > 1.
+--     "Огр, Ящер ×2, ещё 2", "Огр, ещё 3" } (at most MAX_KINDS named); fight = jfight_of(index, count) when there are
+--     any: also the only one has the whole session before it.
 --     nil snap: outcome jno_fights alone.
 --   Journal.groups(snap) -> { Group }   the fight's enemies, those of one kind (Fight.kind_key) and one full HP
 --     together: by full HP, the largest first and an unknown one last; on equal ones the one the party's side hit last
@@ -239,7 +240,7 @@ end
 function Journal.header(snap, ctx, index, count)
     local i18n = ctx.i18n
     local h = {}
-    if count and count > 1 then h.fight = i18n.t("jfight_of", index or 1, count) end
+    if count and count > 0 then h.fight = i18n.t("jfight_of", index or 1, count) end
     if snap == nil then
         h.outcome = i18n.t("jno_fights")
         return h

@@ -125,6 +125,12 @@ local function window_cases(lang)
             sign = function(vk) return vk == 0x76 and "F7" or nil, string.format("%02X", vk) end }
         list[#list + 1] = { "journal " .. tab, function(s) return JournalUI.draw(state, s) end }
     end
+    local total = F.crowd_session(9, 6)
+    local names = F.crowd_ctx(lang)
+    local whole = { tab = "summary", header = JournalTabs.session_header(total, names),
+        body = JournalTabs.session(total, names), session = { sure = false },
+        sign = function(vk) return vk == 0x76 and "F7" or nil, string.format("%02X", vk) end }
+    list[#list + 1] = { "journal session", function(s) return JournalUI.draw(whole, s) end }
     list[#list + 1] = { "settings window", pages = settings_window }
     return list
 end

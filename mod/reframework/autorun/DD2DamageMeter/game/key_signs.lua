@@ -4,8 +4,8 @@
 --   KeySigns.tag(vk) -> string | nil   "F7", "PAGE_U", "ARROW_L" of a key by its virtual key code; nil for a key the
 --     game has no sign of (Pause), and while it gives no answer: write the key's name in letters then. Asked of the
 --     game once a key, at most MAX_TRIES times while it does not answer.
---   KeySigns.pad(name) -> tag, letters   a button's: "l1", "r1", "l2", "r2", "triangle", "up", "down", "left",
---     "right", and "decide" and "cancel", which the game puts on one button or another. The tag is a whole one
+--   KeySigns.pad(name) -> tag, letters   a button's: "l1", "r1", "l2", "r2", "triangle", "square", "up", "down",
+--     "left", "right", and "decide" and "cancel", which the game puts on one button or another. The tag is a whole one
 --     (Skin.PAD: "LT_T"); the letters are PlayStation's names ("L1", "Cross") while the game draws that pad's signs,
 --     else Xbox's ("LB", "A")
 --   KeySigns.message(tag) -> string    the text whose tag draws the picture of a whole one, PlayStation's or Xbox's
@@ -22,7 +22,7 @@ local MAX_TRIES = 3
 local PAD_EVERY = 2
 
 local BUTTONS = {
-    l1 = "LT_T", r1 = "RT_T", l2 = "LT_B", r2 = "RT_B", triangle = "R_U",
+    l1 = "LT_T", r1 = "RT_T", l2 = "LT_B", r2 = "RT_B", triangle = "R_U", square = "R_L",
     up = "POV_U", down = "POV_D", left = "POV_L", right = "POV_R",
 }
 -- The game's bit of each, and the button it is on when the game does not say.

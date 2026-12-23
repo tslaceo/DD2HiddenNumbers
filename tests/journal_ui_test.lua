@@ -11,6 +11,8 @@ local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
+local Fight = require("DD2DamageMeter/fight")
+local Session = require("DD2DamageMeter/session")
 local Skin = require("DD2DamageMeter/native/skin")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Kit = require("DD2DamageMeter/ui/kit")
@@ -31,26 +33,33 @@ end
 
 -- The keys the journal draws, as game/key_signs.lua and the entry file name them.
 local TAGS = { [0x21] = "PAGE_U", [0x22] = "PAGE_D", [0x25] = "ARROW_L", [0x26] = "ARROW_U", [0x27] = "ARROW_R",
-    [0x28] = "ARROW_D", [0x76] = "F7", [0x77] = "F8", [0x78] = "F9" }
+    [0x28] = "ARROW_D", [0x76] = "F7", [0x77] = "F8", [0x78] = "F9", [0x52] = "R" }
 local NAMES = { [0x21] = "PgUp", [0x22] = "PgDn", [0x25] = "Left", [0x26] = "Up", [0x27] = "Right", [0x28] = "Down",
-    [0x76] = "F7", [0x77] = "F8", [0x78] = "F9" }
+    [0x76] = "F7", [0x77] = "F8", [0x78] = "F9", [0x52] = "R" }
 
 local function sign_of(vk) return TAGS[vk], NAMES[vk] end
 -- The same while a gamepad is in use.
 local PAD_TAGS = { [0x21] = "LT_B", [0x22] = "RT_B", [0x25] = "LT_T", [0x26] = "POV_U", [0x27] = "RT_T",
-    [0x28] = "POV_D", [0x76] = "R_R", [0x77] = "R_U" }
+    [0x28] = "POV_D", [0x76] = "R_R", [0x77] = "R_U", [0x52] = "R_L" }
 local PAD_NAMES = { [0x21] = "L2", [0x22] = "R2", [0x25] = "L1", [0x26] = "Up", [0x27] = "R1", [0x28] = "Down",
-    [0x76] = "Circle", [0x77] = "Triangle" }
+    [0x76] = "Circle", [0x77] = "Triangle", [0x52] = "Square" }
 local function pad_sign(vk) return PAD_TAGS[vk], PAD_NAMES[vk] end
 local function letters_of(vk) return nil, NAMES[vk] end
 
 local BUILD = { summary = JournalTabs.summary, enemies = Journal.enemies, skills = JournalTabs.skills,
     defense = JournalTabs.defense }
 
+-- o.session: the page of the whole session of this sum, "none" for one without a fight; o.sure: its second question.
 local function state(o)
     o = o or {}
     local snap, ctx = o.snap or F.snap, (o.ctx or F.ctx)(o.lang or "ru")
     local tab = o.tab or "summary"
+    if o.session then
+        local total = o.session ~= "none" and o.session or nil
+        local build = tab == "summary" and JournalTabs.session or BUILD[tab]
+        return { tab = tab, header = JournalTabs.session_header(total, ctx), sign = o.sign or sign_of,
+            body = total and build(total, ctx, o.sel or 1), session = { sure = o.sure == true } }
+    end
     return { tab = tab, header = Journal.header(snap, ctx, o.index or 2, o.count or 32),
         body = BUILD[tab](snap, ctx, o.sel or 1), sign = o.sign or sign_of }
 end
@@ -316,17 +325,19 @@ test("no dot separates anything, in any tab, look and language", function()
     end)
 end)
 
-test("the switch between the fights: a sign, «Бой 2 из 32», a sign, at the right end; one fight has none", function()
+test("the switch between the fights: a sign, «Бой 2 из 32», a sign, at the right end; no fight, none", function()
     for _, look in ipairs(LOOKS) do
         local shot = draw({ look = look, menu = true })
         local t, newer, older = text(shot, "Бой 2 из 32"), button(shot, "jhist_prev"), button(shot, "jhist_next")
         near(older.x + older.w, R, 0.01, "its end is the side's")
         eq(newer.x + newer.w <= t.x and t.x1 <= older.x, true, "the text between the signs")
         eq(t.color, C.sand, "in sand")
-        local one = draw({ look = look, menu = true, index = 1, count = 1 })
-        for _, x in ipairs(one.texts) do eq(x.text:find("Бой ", 1, true), nil, "no text") end
-        for _, b in ipairs(one.buttons) do eq(b.id:find("jhist", 1, true), nil, "no signs") end
-        if look == "native" then eq(#of(one, "key"), 4, "the tabs', Close's and Settings' only") end
+        eq(has(draw({ look = look, index = 1, count = 1 }), "Бой 1 из 1"), true, "the session is beside the only one")
+        local none = draw({ look = look, menu = true,
+            st = { tab = "summary", header = Journal.header(nil, F.ctx("ru"), 1, 0), sign = sign_of } })
+        for _, x in ipairs(none.texts) do eq(x.text:find("Бой ", 1, true), nil, "no text") end
+        for _, b in ipairs(none.buttons) do eq(b.id:find("jhist", 1, true), nil, "no signs") end
+        if look == "native" then eq(#of(none, "key"), 4, "the tabs', Close's and Settings' only") end
     end
 end)
 
@@ -404,7 +415,7 @@ test("with a gamepad every sign is the button's, and the choice's two ways are o
     end
 end)
 
-test("keys: Left and Right the tabs, PgUp and PgDn the fights, Up and Down the choice, nothing else", function()
+test("keys: Left and Right the tabs, PgUp and PgDn the fights, Up and Down the choice, R starts over", function()
     local function act(...)
         local down = {}
         for _, vk in ipairs({ ... }) do down[vk] = true end
@@ -418,8 +429,10 @@ test("keys: Left and Right the tabs, PgUp and PgDn the fights, Up and Down the c
     eq(act(0x25, 0x27), "0 0 0", "two at once cancel out"); eq(act(0x27, 0x28), "1 0 1", "two of different fields")
     local n = 0
     for _ in pairs(JournalUI.KEYS) do n = n + 1 end
-    eq(n, 6, "six keys")
+    eq(n, 7, "seven keys")
+    eq(JournalUI.key_actions({ [0x52] = true }).start_over, true, "R")
     eq(JournalUI.key_actions(nil).tab_step, 0, "none pressed")
+    eq(JournalUI.key_actions({ [0x25] = true }).start_over, false, "another key: not that")
 end)
 
 test("the mouse: a click on a tab, a row or a sign does what its key does", function()
@@ -654,6 +667,136 @@ test("summary: more than four people stand closer, more than eight end in «ещ
         for i = 3, 11 do st.body.people[i] = st.body.people[2] end
         eq(has(draw({ look = look, st = st }), "Ещё 4"), true, "eleven: seven and one line for four")
     end
+end)
+
+-- The whole session ---------------------------------------------------------------------------------
+
+-- A session of three fights: two with a boss (300 s), one without (100 s), Torinald in none of the last.
+local function sum_of_three()
+    local f = Fight.new(0)
+    F.hit(f, 1, F.GUTS, F.LIZ1, 7600, 0, { skill = F.NORMAL })
+    f:finish(100, "win")
+    local rest = f:snapshot(100, true)
+    local big, small = F.build(), F.build_chart()
+    big:note_boss("a10", 75000)
+    small:note_boss("a10", 75000)
+    local s = Session.new()
+    s:keep(big:snapshot(255, true))
+    s:keep(small:snapshot(100, true))
+    s:keep(rest)
+    return s:total()
+end
+local THREE = sum_of_three()
+
+test("session: the switch says so, the header its fights; the tab of the enemies is dim and no button", function()
+    for _, look in ipairs(LOOKS) do
+        local shot = draw({ look = look, session = THREE, menu = true })
+        eq(has(shot, "Вся сессия"), true, "where a fight has its number")
+        eq(button(shot, "jhist_next").x > text(shot, "Вся сессия").x1, true, "its signs beside it")
+        eq(line(shot, text(shot, "3 боя").middle, 0, 800), "3 боя | 7:35 | с боссами 2, остальных 1", "the header")
+        eq(text(shot, "Враги").color, C.tab_off, "dim"); eq(text(shot, "Навыки").color, C.tab, "another as ever")
+        for _, b in ipairs(shot.buttons) do eq(b.id == "jtab:enemies", false, "no button") end
+        eq(draw({ look = look, session = THREE, menu = true, press = "jtab:skills" }).actions.tab, "skills", "a click")
+        eq(text(draw({ look = look, tab = "summary" }), "Враги").color, C.tab, "a fight has it")
+    end
+    eq(JournalUI.has_tab("enemies", true), false, "not there"); eq(JournalUI.has_tab("enemies", false), true, "there")
+    eq(JournalUI.has_tab("defense", true), true, "the others are")
+end)
+
+test("session: the party's row over the members', each number under its column's name", function()
+    for _, look in ipairs(LOOKS) do
+        local shot = draw({ look = look, session = THREE })
+        local heads = { "В бою", "В секунду", "Доля", "С боссами", "С остальными", "Всего урона" }
+        local ends = {}
+        for i, s in ipairs(heads) do ends[i] = text(shot, s).x1 end
+        near(ends[6], R, 0.01, "the last at the side")
+        local all = line(shot, text(shot, "7:35", 2).middle, 200)
+        eq(all, "7:35 | 233 | 277 | 76 | 106 100", "the party's")
+        eq(text(shot, "233").color, C.gold, "a second: the main one"); eq(text(shot, "233").px > 26, true, "and large")
+        for _, name in ipairs({ "Torinald", "Guts" }) do
+            local t = text(shot, name)
+            local _, row = line(shot, t.middle, t.x1 + 1)
+            eq(#row, 7, name .. ": his vocation and six numbers")
+            for i = 1, 6 do near(row[i + 1].x1, ends[i], 0.6, name .. " under " .. heads[i]) end
+        end
+        local none = text(shot, "—")
+        near(none.x1, ends[5], 0.6, "Torinald in no fight without a boss"); eq(none.color, C.dim, "dim")
+    end
+end)
+
+test("session: the bosses and the highlights under the members; without a boss the highlights alone", function()
+    for _, look in ipairs(LOOKS) do
+        local shot = draw({ look = look, session = THREE })
+        eq(line(shot, text(shot, "Боссы").middle, 0, Pen.W), "Боссы | В бою | В секунду | Главное", "the two titles")
+        local ogre = text(shot, "Огр")
+        eq(line(shot, ogre.middle, 0, L + 725), "Огр | ×2 | 5:55 | 277", "one of them")
+        eq(ogre.y > text(shot, "Guts").y + 40, true, "under the members")
+        eq(has(shot, "Самый сильный удар") and has(shot, "Больше всех получил"), true, "the highlights")
+        eq(has(shot, "Поглощено группой") or has(shot, "Поглощено врагами"), false, "without the armor's")
+        local plain = draw({ look = look, session = F.crowd_session(4, 0), ctx = F.crowd_ctx })
+        eq(has(plain, "Боссы"), false, "none"); eq(has(plain, "Главное"), true, "the highlights")
+    end
+end)
+
+-- How many lines the lower left block has, by the damage a second at its right end.
+local function lines_under(shot, title)
+    local head, n = text(shot, title), 0
+    for _, c in ipairs(shot.texts) do
+        if c.y > head.y + 30 and c.y < 920 and math.abs(c.x1 - (L + 720)) < 0.6 then n = n + 1 end
+    end
+    return n
+end
+
+test("session: as many members as leave four lines under them, then «Ещё N» with their damage", function()
+    for _, look in ipairs(LOOKS) do
+        for people = 1, 16 do
+            local st = state({ session = F.crowd_session(people, 9), ctx = F.crowd_ctx })
+            local shot = draw({ look = look, st = st })
+            local where = look .. ", " .. people .. " people: "
+            local shown = 0
+            for _, c in ipairs(shot.texts) do
+                if c.text:find("%d%%$") then shown = shown + 1 end
+            end
+            eq(shown, people <= 8 and people or 8, where .. "members drawn")
+            if people > 8 then
+                local rest, sum = text(shot, "Ещё " .. people - 8), 0
+                for i = 9, people do sum = sum + tonumber((st.body.people[i].dealt:gsub("%s", ""))) end
+                local _, row = line(shot, rest.middle)
+                eq(#row, 2, where .. "one more line and its damage"); near(row[2].x1, R, 0.6, "under «Всего урона»")
+                near(tonumber((row[2].text:gsub("%s", ""))), sum, people, where .. "theirs together")
+            end
+            local lines = lines_under(shot, "Боссы")
+            eq(lines >= 4 and lines <= 9, true, where .. lines .. " lines of bosses")
+            local rest = st.body.bosses_rest[lines]
+            eq(has(shot, rest.name) and has(shot, rest.per_sec), true, where .. "the last of them for the rest")
+        end
+        local four = draw({ look = look, session = F.crowd_session(8, 4), ctx = F.crowd_ctx })
+        eq(lines_under(four, "Боссы"), 4, look .. ": four bosses, each its line")
+    end
+end)
+
+test("session: the hint to start over, asked for the second time; none without a fight or on a fight's page", function()
+    for _, look in ipairs(LOOKS) do
+        for _, tab in ipairs({ "summary", "skills", "defense" }) do
+            local shot = draw({ look = look, tab = tab, session = THREE, menu = true })
+            local t = text(shot, "Начать заново")
+            local next_one = tab == "skills" and "Выбрать" or "Настройки"
+            eq(t.x1 < text(shot, next_one).x - 30, true, tab .. ": left of the others"); near(t.middle,
+                text(shot, "Закрыть").middle, 0.01, "in line")
+            local a = draw({ look = look, tab = tab, session = THREE, menu = true, press = "jstart_over" }).actions
+            eq(a.start_over, true, "a click"); eq(a.settings or a.close, false, "nothing else")
+        end
+        local sure = draw({ look = look, session = THREE, sure = true })
+        eq(has(sure, "Точно? Ещё раз"), true, "asked again"); eq(has(sure, "Начать заново"), false, "in its place")
+        eq(has(draw({ look = look }), "Начать заново"), false, "not of a fight")
+        local none = draw({ look = look, session = "none" })
+        eq(has(none, "В этой сессии боёв пока нет"), true, "no fight yet"); eq(has(none, "Вся сессия"), true, "where")
+        eq(has(none, "Начать заново"), false, "nothing to start over")
+        eq(has(draw({ look = look, lang = "en", session = THREE }), "Start over"), true, "English")
+        eq(has(draw({ look = look, session = THREE, sign = pad_sign }), look == "native" and "Square" or "R"), false,
+            "the pad's button")
+    end
+    eq(of(draw({ session = THREE, sign = pad_sign }), "key")[7].tag, "R_L", "its sign")
 end)
 
 -- Enemies -------------------------------------------------------------------------------------------
@@ -965,38 +1108,53 @@ end
 
 local function first_of(list) return #list .. ": " .. table.concat(list, "\n", 1, math.min(#list, 12)) end
 
-test("a crowded fight on every display, at every scale: nothing overlaps, nothing leaves the frame", function()
+test("a crowded fight and session on every display, at every scale: nothing overlaps or leaves the frame", function()
     local over, out, looked = {}, {}, 0
+    local function look_at(st, what)
+        for _, look in ipairs(LOOKS) do
+            for _, d in ipairs(DISPLAYS) do
+                for _, scale in ipairs({ 0.5, 1, 2 }) do
+                    local where = string.format("%s %s, %dx%d x%s", look, what, d[1], d[2], scale)
+                    local shot = draw({ look = look, st = st, display = d, scale = scale, menu = true })
+                    looked = looked + overlaps(shot, where, over)
+                    if look == "native" then
+                        local buttons = ui.calls_of("invisible_button")
+                        for _, p in ipairs(Bounds.problems(shot.raw, d[2], buttons)) do
+                            out[#out + 1] = where .. ": " .. p
+                        end
+                    end
+                    for _, c in ipairs(shot.calls) do
+                        local x0, y0, x1, y1 = seen(c)
+                        if x0 and (x0 < 0 or y0 < 0 or x1 > Pen.W or y1 > Pen.H) then
+                            out[#out + 1] = where .. ": " .. name_of(c)
+                        end
+                    end
+                end
+            end
+        end
+    end
     for _, people in ipairs({ 4, 7 }) do
         local snap = F.crowd(people)
         for _, lang in ipairs({ "ru", "en" }) do
             for _, tab in ipairs(Journal.TABS) do
                 for _, sel in ipairs(tab == "enemies" and { 1, 2, 9, 20 } or tab == "skills" and { 1, 3 } or { 1 }) do
-                    local st = state({ tab = tab, sel = sel, snap = snap, ctx = F.crowd_ctx, lang = lang, index = 128,
-                        count = 1000 })
-                    for _, look in ipairs(LOOKS) do
-                        for _, d in ipairs(DISPLAYS) do
-                            for _, scale in ipairs({ 0.5, 1, 2 }) do
-                                local where = string.format("%s %s %s %d, %d people, %dx%d x%s", look, lang, tab, sel,
-                                    people, d[1], d[2], scale)
-                                local shot = draw({ look = look, st = st, display = d, scale = scale, menu = true })
-                                looked = looked + overlaps(shot, where, over)
-                                if look == "native" then
-                                    local buttons = ui.calls_of("invisible_button")
-                                    for _, p in ipairs(Bounds.problems(shot.raw, d[2], buttons)) do
-                                        out[#out + 1] = where .. ": " .. p
-                                    end
-                                end
-                                for _, c in ipairs(shot.calls) do
-                                    local x0, y0, x1, y1 = seen(c)
-                                    if x0 and (x0 < 0 or y0 < 0 or x1 > Pen.W or y1 > Pen.H) then
-                                        out[#out + 1] = where .. ": " .. name_of(c)
-                                    end
-                                end
-                            end
-                        end
-                    end
+                    look_at(state({ tab = tab, sel = sel, snap = snap, ctx = F.crowd_ctx, lang = lang, index = 128,
+                        count = 1000 }), string.format("%s %s %d, %d people", lang, tab, sel, people))
                 end
+            end
+        end
+    end
+    for _, size in ipairs({ { 4, 14 }, { 7, 5 }, { 16, 0 } }) do
+        local total = F.crowd_session(size[1], size[2])
+        -- a hundred hours of it
+        total.session.time, total.session.fights, total.session.rest.fights = 360000, 1234, 1234
+        for _, a in pairs(total.actors) do
+            if a.session then a.session.time = 359999 end
+        end
+        for _, lang in ipairs({ "ru", "en" }) do
+            for _, tab in ipairs({ "summary", "skills", "defense" }) do
+                look_at(state({ tab = tab, session = total, ctx = F.crowd_ctx, lang = lang, sure = lang == "ru" }),
+                    string.format("session %s %s, %d people", lang, tab, size[1]))
             end
         end
     end
@@ -1016,6 +1174,10 @@ test("only names are cut, with «…»; a number, a word of the table or a label
                         for _, sel in ipairs({ 1, 5, 9 }) do
                             draw({ look = look, lang = lang, tab = tab, sel = sel, snap = snap, ctx = F.crowd_ctx })
                         end
+                    end
+                    for _, tab in ipairs({ "summary", "skills", "defense" }) do
+                        draw({ look = look, lang = lang, tab = tab, session = F.crowd_session(people * 2, 5),
+                            ctx = F.crowd_ctx })
                     end
                 end
             end

@@ -1,7 +1,9 @@
 -- The models of the journal's tabs besides Enemies: the Summary, the Skills table and the Defense of a fight's
--- Snapshot, ready-to-draw strings like journal.lua. Pure functions, no game and no drawing; snap nil (no fight yet)
--- gives an empty model. ctx as journal.lua's. No row shows a value of 0 (Journal.shows_zero: a blocked blow, a grab);
--- totals and shares still count it. A party member in a row has { key, name, kind, job, order, shade }.
+-- Snapshot, and the Summary of the whole session, ready-to-draw strings like journal.lua. Pure functions, no game and
+-- no drawing; snap nil (no fight yet) gives an empty model. The Skills and the Defense take the session's sum as well
+-- (session.lua: Session:total()). ctx as journal.lua's. No row shows a value of 0 (Journal.shows_zero: a blocked blow,
+-- a grab), but for a member's own sums; totals and shares still count it. A party member in a row has { key, name,
+-- kind, job, order, shade }.
 --
 --   JournalTabs.summary(snap|nil, ctx) -> { dealt, per_sec, taken, healed, people, killed, rows, rest, top }
 --     dealt, per_sec, taken, healed: the party's totals
@@ -31,6 +33,20 @@
 --              healed: the healing spot by the game's message, a skill by its name, an item, a member's own heal by its
 --              source (Lifesteal, Regeneration)
 --     hurts_rest[n], heals_rest[n] = { name = "Ещё 3", value }, what stands for the n-th and those after it
+--   JournalTabs.session_header(total|nil, ctx) -> what Journal.header gives of a fight: outcome = "21 бой", time =
+--     "52:29" or "1:12:30", names = { "с боссами 11, остальных 10" }, fight = jsession; without a fight outcome =
+--     jno_session and fight
+--   JournalTabs.session(total, ctx) -> { time, per_sec, boss|nil, rest|nil, dealt, people, people_rest, bosses,
+--                                        bosses_rest, top }
+--     the party's: the time of all the fights, the damage a second of all, of those with a boss and of the others (nil
+--     without such a fight), all the damage
+--     people = { a member and vocation + { job_label|nil, time, per_sec, share, boss|nil, rest|nil, dealt, fill } }: by
+--              the damage dealt, the most first; time: of the fights he was in, share: of the party's damage in them,
+--              fill: his damage a second against the best one's
+--     bosses = { { name, times|nil = "×4" fights, time, per_sec } }: by name, the most time first; per_sec: the party's
+--     people_rest[n] = { name = "Ещё 3", dealt }, bosses_rest[n] = { name, time, per_sec }: what stands for the n-th
+--              and those after it
+--     top    = the first three lines of the summary's
 local Fight = require("DD2DamageMeter/fight")
 local Journal = require("DD2DamageMeter/journal")
 local View = require("DD2DamageMeter/view")
@@ -169,7 +185,8 @@ local function hurts_of(snap, m, ctx)
         if actor and (g.key == nil or tostring(akey) < tostring(g.key)) then
             g.key, g.name = akey, View.actor_name(actor, ctx)
         end
-        if enemy then g.enemies = g.enemies + 1 end
+        -- in a session's sum one key stands for all of a kind (session.lua)
+        if enemy then g.enemies = g.enemies + (m.stats.taken_by and m.stats.taken_by[akey] or 1) end
     end
     local shown = {}
     for _, g in ipairs(list) do
@@ -247,8 +264,8 @@ local function job_label(m, i18n)
     return i18n.t("job_" .. job)
 end
 
--- The fight's best numbers, each with whose it is.
-local function top_of(snap, members, ctx)
+-- The best numbers, each with whose it is.
+local function best_of(snap, members, ctx)
     local i18n, top = ctx.i18n, {}
     local hit, skill, hurt
     for _, m in ipairs(members) do
@@ -271,6 +288,12 @@ local function top_of(snap, members, ctx)
     add("jtop_hit", hit)
     add("jtop_skill", skill)
     add("jtop_taken", hurt)
+    return top
+end
+
+-- With what the armor absorbed.
+local function top_of(snap, members, ctx)
+    local i18n, top = ctx.i18n, best_of(snap, members, ctx)
     local function add_cut(label, field)
         local before, after = sum_of(members, field .. "_before"), sum_of(members, field .. "_after")
         local share = cut_of(before, after, i18n)
@@ -308,6 +331,76 @@ function JournalTabs.summary(snap, ctx)
         healed = i18n.num(sum_of(members, "heal_done")), people = people,
         killed = i18n.t("jkilled_count", killed, count),
         rows = rows, rest = Journal.rest(groups, ctx), top = snap and top_of(snap, members, ctx) or {},
+    }
+end
+
+-- The whole session -------------------------------------------------------------------------------------------------
+
+-- The damage a second of a sum { time, dealt }; nil without any time.
+local function rate(p, i18n)
+    return p.time > 0 and i18n.num(p.dealt / p.time) or nil
+end
+
+function JournalTabs.session_header(total, ctx)
+    local i18n = ctx.i18n
+    if total == nil then return { outcome = i18n.t("jno_session"), fight = i18n.t("jsession") } end
+    local s = total.session
+    return { outcome = i18n.tn("jfights", s.fights), time = i18n.long_time(s.time), fight = i18n.t("jsession"),
+             names = { i18n.t("jfights_kinds", i18n.num(s.boss.fights), i18n.num(s.rest.fights)) } }
+end
+
+-- The session's bosses, those of one name together (the game has a kind of its own for some of them), the most time
+-- first.
+local function bosses_of(total, ctx)
+    local by, list = {}, {}
+    for _, b in pairs(total.session.bosses) do
+        local name = View.actor_name(b.actor, ctx)
+        local r = by[name]
+        if r == nil then
+            r = { name = name, fights = 0, time = 0, dealt = 0 }
+            by[name], list[#list + 1] = r, r
+        end
+        r.fights, r.time, r.dealt = r.fights + b.fights, r.time + b.time, r.dealt + b.dealt
+    end
+    table.sort(list, function(a, b)
+        if a.time ~= b.time then return a.time > b.time end
+        return a.name < b.name
+    end)
+    return list
+end
+
+function JournalTabs.session(total, ctx)
+    local i18n, all = ctx.i18n, total.session
+    local members = most_first(members_of(total, ctx), "dealt")
+    local people, people_rest, best, sum = {}, {}, 0, 0
+    for _, m in ipairs(members) do best = math.max(best, counter(m, "dealt") / m.stats.session.time) end
+    for i, m in ipairs(members) do
+        local v, s = counter(m, "dealt"), m.stats.session
+        people[i] = row_of(m, {
+            job_label = job_label(m, i18n), time = i18n.long_time(s.time), per_sec = i18n.num(v / s.time),
+            share = share_of(v, s.party, i18n), boss = rate(s.boss, i18n), rest = rate(s.rest, i18n),
+            dealt = i18n.num(v), fill = fill_of(v / s.time, best),
+        })
+    end
+    for n = #members, 1, -1 do
+        sum = sum + counter(members[n], "dealt")
+        people_rest[n] = { name = i18n.t("jmore", #members - n + 1), dealt = i18n.num(sum) }
+    end
+    local bosses, bosses_rest, some = {}, {}, { time = 0, dealt = 0 }
+    local list = bosses_of(total, ctx)
+    for i, b in ipairs(list) do
+        bosses[i] = { name = b.name, times = View.times(b.fights, i18n), time = i18n.long_time(b.time),
+                      per_sec = rate(b, i18n) }
+    end
+    for n = #list, 1, -1 do
+        some.time, some.dealt = some.time + list[n].time, some.dealt + list[n].dealt
+        bosses_rest[n] = { name = i18n.t("jmore", #list - n + 1), time = i18n.long_time(some.time),
+                           per_sec = rate(some, i18n) }
+    end
+    return {
+        time = i18n.long_time(all.time), per_sec = rate(all, i18n), boss = rate(all.boss, i18n),
+        rest = rate(all.rest, i18n), dealt = i18n.num(all.dealt), people = people, people_rest = people_rest,
+        bosses = bosses, bosses_rest = bosses_rest, top = best_of(total, members, ctx),
     }
 end
 

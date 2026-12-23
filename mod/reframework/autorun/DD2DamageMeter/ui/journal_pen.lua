@@ -69,7 +69,7 @@ local C = {
     heal = 0xFF78C88C, rest = 0xFF8A8F96,
     name = 0xFF969C9F,                    -- in a list, not chosen
     hint = 0xFFBEC4C7, line = 0xFF33465A, thumb = 0xFF6A726E,
-    tab_on = 0xFFBFC8CA, tab = 0xFF5F6E78,
+    tab_on = 0xFFBFC8CA, tab = 0xFF5F6E78, tab_off = 0xFF343D43,
 }
 Pen.COLORS = C
 

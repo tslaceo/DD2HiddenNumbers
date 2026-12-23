@@ -9,6 +9,8 @@
 --                                     an ally, falls, heals of every kind, long names and numbers of seven digits;
 --                                     Fixture.crowd_ctx(lang) the ctx with its names, some kinds with a badge;
 --                                     Fixture.is_crowd_name(s)   whether s is a name of somebody or something in it
+--   Fixture.crowd_session(people, bosses) -> total   the sum of a session of such fights (session.lua) with that many
+--                                     party members (1 to 16) and kinds of bosses (0 to 14)
 --   Fixture.ctx(lang) -> ctx          { names, i18n } with the language set (default "ru")
 --   Fixture.hit(fight, t, attacker, victim, hp0, hp1, o)   one more hit (o: Hit fields such as skill, region, element)
 --   Fixture.region(before, after, part) -> Hit.region
@@ -16,6 +18,7 @@
 local i18n = require("DD2DamageMeter/i18n")
 local Names = require("DD2DamageMeter/names")
 local Fight = require("DD2DamageMeter/fight")
+local Session = require("DD2DamageMeter/session")
 
 local F = {}
 
@@ -210,6 +213,31 @@ function F.crowd(people)
         c2002 = { weak = {}, resist = { "Thunder" } },
     }
     return snap
+end
+
+-- `snap` with another table of enemies: a boss bar for the enemy `key`.
+local function with_boss(snap, key)
+    local copy, enemies, boss = {}, {}, { boss = true }
+    for k, v in pairs(snap) do copy[k] = v end
+    for k, v in pairs(snap.enemies) do enemies[k] = v end
+    for k, v in pairs(enemies[key]) do boss[k] = v end
+    enemies[key], copy.enemies = boss, enemies
+    return copy
+end
+
+function F.crowd_session(people, bosses)
+    local s, fights = Session.new(), {}
+    for from = 1, people, 8 do
+        local snap = F.crowd(math.min(8, people - from + 1))
+        -- the second eight are the same people with other vocations
+        for _, a in pairs(snap.actors) do
+            if from > 1 and a.actor.job then a.actor.job = a.actor.job % 10 + 1 end
+        end
+        fights[#fights + 1] = snap
+    end
+    for _, snap in ipairs(fights) do s:keep(snap) end
+    for i = 1, bosses do s:keep(with_boss(fights[1], "e" .. i)) end
+    return s:total()
 end
 
 return F

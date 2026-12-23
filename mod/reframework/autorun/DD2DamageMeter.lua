@@ -100,7 +100,8 @@
 -- toggle key or the settings key acts only for the journal). Its models are built only while it is open and something
 -- changed (its tab, fight or selection, the language, a setting, a kept fight); closed, it costs one key read per
 -- frame. Another fight than the one shown starts its selections afresh, whatever brought it (its keys, its opening, a
--- kept fight); a fight continued that takes its own entry's place changes no index, and the selections stay.
+-- kept fight); a fight continued that takes its own entry's place changes no index, and the selections stay. Before
+-- the newest fight stands the page of the whole session (S.session), which a key of its own starts over.
 -- What the row of signs under the boss bar says of a kind of enemy is kept with the fight for the journal
 -- (fight_signs.lua): with the setting `journal` on, a kind's table is read when an enemy of it is hit, until its usual
 -- one is known (EnemyTable.learn: a few reads a kind at most, and a look at its state now and then while it is in
@@ -389,10 +390,11 @@ S.history:resize(History.KEPT)
 S.attrib = S.attrib or Attrib.new()
 -- The journal: open or not, its tab, the history index of its fight, per tab the selection; dirty: its models (model =
 -- { header, body }) are built again the next time it is drawn, also those of an older load; keys: its keys' last state
--- (unknown right after it opened and after a pause); rows = { tab, index, n }: the rows the selection of the last
--- built body can take (nil without one).
+-- (unknown right after it opened and after a pause); rows = { tab, index, session, n }: the rows the selection of the
+-- last built body can take (nil without one); session: whether the page of the whole session is shown, and back_tab and
+-- sure of it (main/journal_window.lua).
 if type(S.journal) ~= "table" then S.journal = {} end
-for k, v in pairs({ open = false, tab = "enemies", index = 1, sel = {}, keys = {} }) do
+for k, v in pairs({ open = false, tab = "enemies", index = 1, session = false, sel = {}, keys = {} }) do
     if S.journal[k] == nil then S.journal[k] = v end
 end
 S.journal.dirty, S.journal.model = true, nil
@@ -1211,12 +1213,9 @@ end
 
 -- Back from the pages: the window closes; the journal it was opened from is there again as it was left.
 local function leave_settings(t)
-    local J, back = S.journal, to_journal()
+    local back = to_journal()
     close_settings(t)
-    if not back then return end
-    local index, sel = J.index, J.sel
-    JournalWindow.open_journal()
-    J.index, J.sel = index, sel
+    if back then JournalWindow.open_journal(true) end
 end
 
 -- Noted as built first, so a build that raises is not tried again on every frame (the window is then not drawn).
@@ -1351,7 +1350,7 @@ local function window_frame(t)
     local sk = settings.values.settings_key
     local sdown = reframework:is_key_down(sk) == true
     if sdown and not S.settings_key_down and sk == S.settings_key_vk and not waiting and not paused
-            and not (journal_was and JournalUI.KEYS[sk]) then
+            and not (journal_was and JournalWindow.takes(sk)) then
         if SW.open then
             close_settings(t)
             PadKeys.key_used()
@@ -1380,7 +1379,7 @@ local function window_frame(t)
     local vk = settings.values.toggle_key
     local down = reframework:is_key_down(vk) == true
     if down and not S.key_down and vk == S.key_vk and not waiting
-            and not (J.open and JournalUI.KEYS[vk]) and not ((SW.open or setup_was) and SettingsUI.KEYS[vk]) then
+            and not (J.open and JournalWindow.takes(vk)) and not ((SW.open or setup_was) and SettingsUI.KEYS[vk]) then
         set_hidden(not S.hidden)
         if not S.hidden then S.summary_at = t end
     end

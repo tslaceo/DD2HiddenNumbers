@@ -52,8 +52,8 @@ test("header: the outcome, the time, the enemies' names and which fight it is, e
     end
 end)
 
-test("header: one fight has no number; no fight at all", function()
-    eq(Journal.header(F.snap, F.ctx("ru"), 1, 1).fight, nil, "one fight")
+test("header: the only fight has its number too, the session is before it; no fight at all", function()
+    eq(Journal.header(F.snap, F.ctx("ru"), 1, 1).fight, "Бой 1 из 1", "one fight")
     local h = Journal.header(nil, F.ctx("ru"), 1, 0)
     eq(h.outcome, "Боёв пока нет", "said so"); eq(h.time, nil, "no time"); eq(h.names, nil, "no names")
     eq(h.fight, nil, "no number")

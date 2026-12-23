@@ -19,7 +19,7 @@ local LEFT, UP, RIGHT, DOWN, PGUP, PGDN, ENTER, BACK = 0x25, 0x26, 0x27, 0x28, 0
 local F7, F8 = 0x76, 0x77
 local TOUCHPAD, CHORD, CANCEL = 65536, B.l1 | B.r3, B.circle | B.cancel
 local ALL = {}
-for _, vk in ipairs({ LEFT, UP, RIGHT, DOWN, PGUP, PGDN, ENTER, BACK }) do ALL[vk] = true end
+for _, vk in ipairs({ LEFT, UP, RIGHT, DOWN, PGUP, PGDN, ENTER, BACK, 0x52 }) do ALL[vk] = true end
 
 local G, S, settings, clock, held
 
@@ -76,10 +76,11 @@ test("the buttons and whose signs the game draws; nothing readable is no button"
 end)
 
 test("the signs: whole tags the canvas knows, and the names of the pad in use", function()
-    local names = { "l1", "r1", "l2", "r2", "triangle", "decide", "cancel", "up", "down", "left", "right" }
+    local names = { "l1", "r1", "l2", "r2", "triangle", "square", "decide", "cancel", "up", "down", "left",
+        "right" }
     local want = {
-        _PS = "LT_T=L1 RT_T=R1 LT_B=L2 RT_B=R2 R_U=Triangle R_D=Cross R_R=Circle",
-        [""] = "LT_T=LB RT_T=RB LT_B=LT RT_B=RT R_U=Y R_D=A R_R=B",
+        _PS = "LT_T=L1 RT_T=R1 LT_B=L2 RT_B=R2 R_U=Triangle R_L=Square R_D=Cross R_R=Circle",
+        [""] = "LT_T=LB RT_T=RB LT_B=LT RT_B=RT R_U=Y R_L=X R_D=A R_R=B",
     }
     for suffix, first in pairs(want) do
         game()
@@ -195,7 +196,7 @@ end)
 test("in the journal: the shoulders are its tabs and fights, cancel closes, triangle opens the settings", function()
     game()
     for bits, want in pairs({ [B.l1] = "25", [B.r1] = "27", [B.l2] = "21", [B.r2] = "22", [B.up] = "26",
-                              [B.down] = "28", [B.left] = "25", [B.right] = "27", [B.square] = "",
+                              [B.down] = "28", [B.left] = "25", [B.right] = "27", [B.square] = "52",
                               [B.cross | B.decide] = "" }) do
         local what, keys = tap(bits, "journal")
         eq(keys, want, "button " .. bits); eq(what, nil, "nothing else")

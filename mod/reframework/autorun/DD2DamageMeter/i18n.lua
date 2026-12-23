@@ -69,6 +69,13 @@ function I18n.time(sec)
     return string.format("%d:%02d", whole // 60, whole % 60)
 end
 
+-- Seconds -> "52:29", from an hour on "1:12:30".
+function I18n.long_time(sec)
+    local whole = math.max(0, math.floor(finite(sec)))
+    if whole < 3600 then return I18n.time(whole) end
+    return string.format("%d:%02d:%02d", whole // 3600, whole % 3600 // 60, whole % 60)
+end
+
 -- A share from 0 to 1 -> "43%".
 function I18n.pct(x)
     return string.format("%d%%", math.floor(finite(x) * 100 + 0.5))

@@ -7,6 +7,7 @@ local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local Names = require("DD2DamageMeter/names")
 local HistoryFile = require("DD2DamageMeter/history_file")
+local Session = require("DD2DamageMeter/session")
 local F = require("journal_fixture")
 local json_decode = require("json_decode")
 
@@ -96,6 +97,100 @@ test("summary: a highlight without a value is left out; no fight, an empty one",
     eq(#JournalTabs.summary(f:snapshot(10, true), F.ctx("ru")).top, 0, "nothing at all")
     local m = JournalTabs.summary(nil, F.ctx("ru"))
     eq(#m.people + #m.rows + #m.top, 0, "no fight"); eq(m.dealt, "0", "nothing dealt")
+end)
+
+-- The whole session -------------------------------------------------------------------------------------------------
+
+-- A fight of `seconds`: blows = { { attacker, victim, damage } }; boss = the one of the victims with a boss bar.
+local function fought(seconds, blows, boss)
+    local f = Fight.new(0)
+    for i, b in ipairs(blows) do
+        F.hit(f, i * 0.001, b[1], b[2], b[2].max_hp, b[2].max_hp - b[3], { skill = F.NORMAL })
+    end
+    if boss then f:note_boss(boss.key, boss.max_hp) end
+    f:finish(seconds, "win")
+    return f:snapshot(seconds, true)
+end
+
+local function total_of(...)
+    local s = Session.new()
+    for _, snap in ipairs({ ... }) do s:keep(snap) end
+    return s:total()
+end
+
+-- One more kind of enemy the names know as an ogre.
+local OGRE_TOO = { key = "a20", name = "x", kind = "enemy", base_id = "ch230000_00", chara_id = 2301, max_hp = 75000 }
+
+test("session: the fights, their time and how many with a boss, in the right plural", function()
+    local one = fought(10, { { F.GUTS, F.OGRE, 500 } })
+    local function header(total, lang)
+        local h = JournalTabs.session_header(total, F.ctx(lang or "ru"))
+        return table.concat({ h.outcome, tostring(h.time), h.names and h.names[1] or "nil", h.fight }, " | ")
+    end
+    eq(header(total_of(one)), "1 бой | 0:10 | с боссами 0, остальных 1 | Вся сессия", "one")
+    local list = {}
+    for i = 1, 21 do
+        list[i] = fought(200, { { F.GUTS, F.OGRE, 500 } }, i <= 11 and F.OGRE or nil)
+    end
+    eq(header(total_of(table.unpack(list, 1, 3))), "3 боя | 10:00 | с боссами 3, остальных 0 | Вся сессия", "three")
+    eq(header(total_of(table.unpack(list, 1, 12))), "12 боёв | 40:00 | с боссами 11, остальных 1 | Вся сессия", "12")
+    eq(header(total_of(table.unpack(list))), "21 бой | 1:10:00 | с боссами 11, остальных 10 | Вся сессия", "21")
+    eq(header(total_of(one), "en"), "1 fight | 0:10 | with bosses 0, without 1 | Whole session", "English")
+    eq(header(total_of(one, one), "en"), "2 fights | 0:20 | with bosses 0, without 2 | Whole session", "English, two")
+    eq(header(nil), "В этой сессии боёв пока нет | nil | nil | Вся сессия", "none yet")
+    eq(header(nil, "en"), "No fights in this session yet | nil | nil | Whole session", "English, none")
+end)
+
+test("session: the party's numbers, then each member's by the damage dealt, the bar by the damage a second", function()
+    -- 20 s with a boss, 100 s without one; Torinald only in the first
+    local m = JournalTabs.session(total_of(
+        fought(20, { { F.GUTS, F.OGRE, 4000 }, { F.TORI, F.OGRE, 6000 } }, F.OGRE),
+        fought(100, { { F.GUTS, F.OGRE, 5000 } })), F.ctx("ru"))
+    eq(m.time, "2:00", "the time"); eq(m.per_sec, "125", "15 000 in 120 s"); eq(m.dealt, "15 000", "the damage")
+    eq(m.boss, "500", "with a boss"); eq(m.rest, "50", "without one")
+    eq(field(m.people, "name"), "Guts | Torinald", "the most damage first, not the most a second")
+    eq(field(m.people, "job_label"), "Лучник | Вор", "vocations")
+    eq(field(m.people, "time"), "2:00 | 0:20", "the time each was there")
+    eq(field(m.people, "per_sec"), "75 | 300", "over his own time")
+    eq(field(m.people, "share"), "60% | 60%", "of the party's damage in his fights")
+    eq(field(m.people, "boss"), "200 | 300", "with a boss"); eq(field(m.people, "rest"), "50 | nil", "nothing: none")
+    eq(field(m.people, "dealt"), "9 000 | 6 000", "all of it")
+    near(m.people[1].fill, 0.25, 1e-9, "against the best"); near(m.people[2].fill, 1, 1e-9, "the best")
+    eq(m.people_rest[2].name .. " " .. m.people_rest[2].dealt, "Ещё 1 6 000", "the last one as a row for the rest")
+    eq(m.people_rest[1].name .. " " .. m.people_rest[1].dealt, "Ещё 2 15 000", "both")
+end)
+
+test("session: the bosses by name, the longest first, those of one name together", function()
+    local a, b = fought(20, { { F.GUTS, F.OGRE, 4000 } }, F.OGRE), fought(30, { { F.GUTS, OGRE_TOO, 1000 } }, OGRE_TOO)
+    local c = fought(60, { { F.TORI, F.LIZ1, 7200 } }, F.LIZ1)
+    local m = JournalTabs.session(total_of(a, b, c, fought(99, { { F.GUTS, F.LIZ1, 10 } })), F.ctx("ru"))
+    eq(field(m.bosses, "name"), "Ящер | Огр", "two kinds with one name are one row"); eq(m.rest, "0", "the rest")
+    eq(field(m.bosses, "times"), "nil | ×2", "how many"); eq(field(m.bosses, "time"), "1:00 | 0:50", "their time")
+    eq(field(m.bosses, "per_sec"), "120 | 100", "the party's damage a second")
+    local r = m.bosses_rest[1]
+    eq(r.name .. " " .. r.time .. " " .. r.per_sec, "Ещё 2 1:50 111", "all as one row: 12 200 in 110 s")
+    eq(#JournalTabs.session(total_of(fought(9, { { F.GUTS, F.OGRE, 1 } })), F.ctx("ru")).bosses, 0, "no boss")
+end)
+
+test("session: the highlights are the fights' without the two of the armor", function()
+    local fight_top = JournalTabs.summary(F.snap, F.ctx("ru")).top
+    local m = JournalTabs.session(total_of(F.snap, F.snap), F.ctx("ru"))
+    eq(field(m.top, "label"), "Самый сильный удар | Больше всего урона | Больше всех получил", "three lines")
+    eq(m.top[1].value, fight_top[1].value, "the strongest hit is one hit")
+    eq(m.top[2].value, "162 800", "the skill's damage in both")
+    eq(m.top[3].value, "1 400", "what the ogre did in both")
+    eq(m.top[3].name, "Огр ×2", "two of them")
+end)
+
+test("session: the skills and the defense take the sum as they take a fight", function()
+    local ctx, all = F.ctx("ru"), total_of(F.snap, F.snap)
+    local one, two = JournalTabs.skills(F.snap, ctx, 1), JournalTabs.skills(all, ctx, 1)
+    eq(#two.rows, #one.rows, "the same skills"); eq(two.rows[1].hits, "6", "twice the hits")
+    eq(two.rows[1].share, one.rows[1].share, "the same share")
+    local d = JournalTabs.defense(all, ctx)
+    eq(field(d.people, "name"), "Guts | Torinald", "the one who took most first")
+    eq(lines(d.people[1].hurts), "Огр ×2 1 400", "from both ogres, one row")
+    eq(d.people[1].heals[1].name, "Фруктовые пилюли", "the heals"); eq(d.people[1].heals[1].value, "462", "of both")
 end)
 
 -- The Skills --------------------------------------------------------------------------------------------------------
