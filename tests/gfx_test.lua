@@ -130,6 +130,38 @@ test("the first frame is the game's already: recorded while the host opens, show
     eq(ui.has_text("Guts"), false, "imgui never drew it")
 end)
 
+test("a first frame too large for one tick: nothing shows until all of it is there; a later one shows as it comes",
+    function()
+        world()
+        local function many(n)
+            return function()
+                local dl = imgui.get_window_draw_list()
+                for i = 1, n do dl:add_rect_filled({ i, 0 }, { i + 5, 5 }, WHITE) end
+                draw_some()
+            end
+        end
+        local function there()
+            local n = 0
+            for _, o in ipairs(screen().gui.view.children) do
+                if o.props.Visible ~= false then n = n + 1 end
+            end
+            return n
+        end
+        local waited = 0
+        for _ = 1, 100 do
+            frame(many(200))
+            if Gfx.state() == "ready" then
+                if screen().drawn then break end
+                waited = waited + 1
+            end
+        end
+        eq(waited > 0, true, "it takes more than one tick"); eq(screen().drawn, true, "shown in the end")
+        eq(there(), 201, "the first time it shows, every strip and the text are there")
+        frame(many(500))
+        eq(there() < 501, true, "a larger frame is not whole in a tick either")
+        eq(screen().drawn, true, "the screen stays")
+    end)
+
 test("the settings of an older load, without the key, mean the default", function()
     world()
     settings.values.renderer = nil

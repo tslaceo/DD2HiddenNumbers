@@ -787,6 +787,59 @@ test("self-effects: Blood Pact's cost and a member's sourceless heals are his ow
     eq(#R.bad, 0, "no slot read with the wrong kind")
 end)
 
+-- A loaded save, the battle music on in it at once: another player character, the pawn and the goblin at the
+-- addresses they had.
+local function load_a_save()
+    W.player = char("ch000000_00", { name = "Guts", chara_id = 2891076981, hp = 2000, max_hp = 2400 })
+    scene_change()
+    frame()
+end
+
+test("a new world forgets the blow before it: an enemy that falls right after a load was not knocked down", function()
+    world()
+    local M = load()
+    local actors = mod("game/actors")
+    frame()
+    W.mode = 2
+    frame()
+    strike()
+    own_tick(W.goblin, 300)             -- right after Casca's blow: hers
+    load_a_save()
+    own_tick(W.goblin, 200)             -- a frame later, but in another world
+    hit(W.player, W.goblin, 20, W.goblin.hp - 20)
+    end_battle()
+    eq(M.info().history, 2, "a fight in each world")
+    local before, after = M.state.history:get(2), M.state.history:get(1)
+    local casca = actors.of(W.casca).key
+    near(before.actors[casca].dealt, 310, 1e-6, "her blow and the fall after it")
+    near(after.actors.env and after.actors.env.dealt or 0, 200, 1e-6, "the fall after the load: the enemy's own")
+    eq(after.actors[casca] and after.actors[casca].dealt or 0, 0, "not hers")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a new world forgets the party's health before it: more of it after a load is no heal", function()
+    world()
+    local M = load()
+    local actors = mod("game/actors")
+    frame()
+    W.mode = 2
+    frame()
+    strike()
+    W.casca.hp = W.casca.hp + 100       -- no heal call: seen by her health alone
+    frame()
+    W.casca.hp = W.casca.hp + 150       -- the save was made with more of it
+    load_a_save()
+    strike()
+    W.casca.hp = W.casca.hp + 30
+    frame()
+    end_battle()
+    eq(M.info().history, 2, "a fight in each world")
+    local casca = actors.of(W.casca).key
+    near(M.state.history:get(2).actors[casca].heal_done, 100, 1e-6, "the rise in the fight before")
+    near(M.state.history:get(1).actors[casca].heal_done, 30, 1e-6, "the one after the load, not the load's")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 -- Lifesteal is a heal the game asked to be at least 10 HP (logged in game: 30-507 HP; regeneration 1-4 HP).
 test("self-effects: a heal of less than 10 HP right after his hit is regeneration; the amount asked decides", function()
     world()

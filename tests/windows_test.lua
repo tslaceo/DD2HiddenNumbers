@@ -439,6 +439,18 @@ test("a pause never outlives what it is for: given back in the very frame", func
     end
 end)
 
+test("the player gone while the button that closed the window is down: the pause goes back in that frame", function()
+    for _, name in ipairs({ "journal", "settings" }) do
+        local M = open(name)
+        G.buttons = CANCEL
+        frames(60)
+        eq(M.state.window.shown, nil, name .. ": the window is gone"); eq(held(), HELD, "the button is still down")
+        W.player = nil
+        frame()
+        eq(held(), FREE, name .. ": given back"); eq(asked(), "+ -", "once"); eq(errors(M), "0 nil", "no error")
+    end
+end)
+
 test("the same before the pause came: the HUD back in the very frame, and no pause comes after it", function()
     for _, name in ipairs({ "journal", "settings" }) do
         for _, c in ipairs(LOST) do

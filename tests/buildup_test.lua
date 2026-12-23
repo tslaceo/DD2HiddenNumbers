@@ -166,6 +166,29 @@ test("the rises are kept per character and status", function()
     eq(Buildup.read(cb, 2)[1].hits, 1, "the second: a rise of 500, ceil(500 / 500)")
 end)
 
+test("the rises of 16 characters are kept; with one more they are forgotten", function()
+    world()
+    local o = { id = 3, value = 0, max = 1000 }
+    local first, t = boss({ o }), 1
+    local function read(c)
+        t = t + 0.2
+        return Buildup.read(c, t)[1].hits
+    end
+    local function others(n)
+        for _ = 1, n do read(boss({ { id = 3, value = 50, max = 1000 } })) end
+    end
+    o.value = 10
+    read(first)
+    o.value = 100
+    eq(read(first), 10, "a rise of 90: ceil(900 / 90)")
+    others(15)
+    eq(read(first), 10, "16 characters: still known")
+    others(1)
+    eq(read(first), nil, "one more: forgotten")
+    o.value = 200
+    eq(read(first), 8, "and counted anew, a rise of 100: ceil(800 / 100)")
+end)
+
 test("the resistance and immunity level are read with the row; the name is nil for an id the enum lacks", function()
     world()
     local rows = Buildup.read(boss({ { id = 3, value = 10, max = 100, resist = 0.2, level = 1 },
