@@ -16,7 +16,7 @@ return {
     own_regen = "Regeneration",
 
     -- summary (what became of its enemies, and "Fight 1 of 28" are the journal's texts: jof, jalive,
-    -- jalive_all, jupto, jmore, jfight_of)
+    -- jalive_left, jalive_all, jupto, jmore, jfight_of)
     fight_over = "Fight over",
     victory = "Victory",
     enemies = "Enemies",
@@ -423,6 +423,7 @@ return {
     jof = "%d of %d", -- killed, all of that kind
     jkilled_count = "killed %d of %d",
     jalive = "alive",
+    jalive_left = "alive, %s", -- in the summary after a fight: the HP it has left, " HP" follows where there is room
     jalive_all = "alive", -- several of a kind, none killed
     jalive_hp = "alive, %s of %s HP",
     jkilled_at = "killed at %s", -- fight time, e.g. "4:12"

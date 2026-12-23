@@ -273,12 +273,7 @@ end
 
 -- The card -----------------------------------------------------------------------------------------------------------
 
--- HP left (0 once killed, the full HP while unknown) and the full HP of an enemy entry.
-local function hp_of(e)
-    local max = finite(e.max_hp) and e.max_hp or 0
-    if e.killed then return 0, max end
-    return finite(e.hp) and e.hp or max, max
-end
+local hp_of = View.health -- of an enemy entry
 
 -- When and by whom it was killed, or the health it has left; of several how many are killed.
 local function status_text(snap, g, ctx)

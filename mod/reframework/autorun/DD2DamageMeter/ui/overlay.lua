@@ -780,16 +780,25 @@ local function diamond(c, cx, cy, r, hollow)
 end
 
 -- The summary's enemies: a diamond, the name in light purple, the full HP, dim, and what became of them. When a name has
--- no room beside its HP, the HP of all lose their unit, so that their digits stay in line.
+-- no room beside its HP, the HP of all lose their unit, so that their digits stay in line; when that is not enough, the
+-- HP a living one has left lose it too.
+local ENEMY_FACTS = { { "hp", "status" }, { "hp_short", "status" }, { "hp_short", "status_short" } }
+
 local function enemy_lines(c, rows)
-    local last, hp = last_column(c, rows, "status"), "hp"
-    for _, e in ipairs(rows) do
-        local name = e.times and e.name .. " " .. e.times or e.name
-        if text_width(c, name) > name_room(c, c.enemy_indent, e.hp, last) then hp = "hp_short" end
+    local last, hp, status
+    for _, facts in ipairs(ENEMY_FACTS) do
+        hp, status = facts[1], facts[2]
+        last = last_column(c, rows, status)
+        local whole = true
+        for _, e in ipairs(rows) do
+            local name = e.times and e.name .. " " .. e.times or e.name
+            whole = whole and text_width(c, name) <= name_room(c, c.enemy_indent, e[hp], last)
+        end
+        if whole then break end
     end
     local ink, r = { c.ink.enemy, c.ink.dim, c.ink.value }, DIAMOND * c.scale
     for _, e in ipairs(rows) do
-        local x, middle = fact_line(c, c.enemy_indent, e.name, e.times, e[hp], e.status, last, ink)
+        local x, middle = fact_line(c, c.enemy_indent, e.name, e.times, e[hp], e[status], last, ink)
         diamond(c, x + c.indent + r, middle, r, e.killed == true)
     end
 end

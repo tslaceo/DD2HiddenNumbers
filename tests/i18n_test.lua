@@ -368,6 +368,7 @@ local JOURNAL_TEXTS = {
     -- the enemies
     jof = { "%d из %d", "%d of %d" }, jkilled_count = { "убито %d из %d", "killed %d of %d" },
     jalive = { "жив", "alive" }, jalive_all = { "живы", "alive" },
+    jalive_left = { "жив, %s", "alive, %s" },
     jalive_hp = { "жив, %s из %s HP", "alive, %s of %s HP" },
     jkilled_at = { "убит на %s", "killed at %s" }, jkilled_by = { "добил %s", "killed by %s" },
     jkilled_at_by = { "убит на %s, добил %s", "killed at %s, by %s" }, jupto = { "до %s", "up to %s" },

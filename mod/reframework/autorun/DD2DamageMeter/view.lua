@@ -21,12 +21,16 @@
 --   View.actor_name(actor, ctx) -> string
 --   View.own_name(key, i18n) -> string | nil   the name of a member's own source ("self:blood_pact", "self:self",
 --     "self:lifesteal", "self:regen": Fight's taken_from and heal source keys), nil for any other key
---   View.enemies_row(some, ctx) -> { name, times = "×23"|nil, hp, hp_short, status, killed }   a line about some of the
---     fight's enemies: some = { n = how many, killed = how many of them, lo, hi = their smallest and largest full HP (0
---     unknown), first = an enemy entry when they are of one kind, nil for enemies of any }
+--   View.health(entry) -> left, full   an enemy entry's { max_hp, hp, killed }: the health it has left (0 once killed,
+--     all of it while not known) and its full health (0 unknown)
+--   View.enemies_row(some, ctx) -> { name, times = "×23"|nil, hp, hp_short, status, status_short, killed }   a line
+--     about some of the fight's enemies: some = { n = how many, killed = how many of them, lo, hi = their smallest and
+--     largest full HP (0 unknown), first = an enemy entry when they are of one kind, nil for enemies of any, left = the
+--     health a single living one has left (nil: not told) }
 --       name: the kind's, or "Ещё 4";  hp: "8 000 HP", "до 22 400 HP" of different ones, "" unknown;  hp_short: the
---       same without the unit;  status: when it was killed ("3:48", without a time the word), "жив"; of several "20 из
---       23", "живы" while none of a kind is killed;  killed: whether all of them were
+--       same without the unit;  status: when it was killed ("3:48", without a time the word), "жив, 21 982 HP", or
+--       "жив" without `left`; of several "20 из 23", "живы" while none of a kind is killed;  status_short: the same
+--       without the unit;  killed: whether all of them were
 --   View.times(n, i18n) -> "×23" | nil   nil for one
 --   View.shades(snap) -> table<tostring(actor key), integer>   which member of its vocation each party member is
 --   View.last_hit(snap.enemies entry) -> number   when the party's side last hit it, 0 for never (or not kept);
@@ -348,14 +352,24 @@ local function finite(x)
     return type(x) == "number" and x == x and x ~= math.huge and x ~= -math.huge
 end
 
--- What became of the enemies of a line.
+function View.health(e)
+    local full = finite(e.max_hp) and e.max_hp or 0
+    if e.killed then return 0, full end
+    return finite(e.hp) and e.hp or full, full
+end
+
+-- What became of the enemies of a line; the second answer, where there is one, is the same without the unit.
 local function status_of(some, i18n)
     local e = some.first
     if e == nil then return i18n.t("jof", some.killed, some.n) end
     if some.n > 1 then
         return some.killed > 0 and i18n.t("jof", some.killed, some.n) or i18n.t("jalive_all")
     end
-    if some.killed == 0 then return i18n.t("jalive") end
+    if some.killed == 0 then
+        if some.left == nil then return i18n.t("jalive") end
+        local short = i18n.t("jalive_left", i18n.num(some.left))
+        return short .. " HP", short
+    end
     return finite(e.killed_at) and i18n.time(e.killed_at) or i18n.t("killed")
 end
 
@@ -363,11 +377,12 @@ function View.enemies_row(some, ctx)
     local i18n, short = ctx.i18n, ""
     if some.hi > 0 then short = i18n.num(some.hi) end
     if some.lo < some.hi then short = i18n.t("jupto", short) end
+    local status, status_short = status_of(some, i18n)
     return {
         name = some.first and actor_name(some.first.actor, ctx) or i18n.t("jmore", some.n),
         times = some.first and View.times(some.n, i18n) or nil,
         hp = short ~= "" and short .. " HP" or "", hp_short = short,
-        status = status_of(some, i18n), killed = some.killed == some.n,
+        status = status, status_short = status_short or status, killed = some.killed == some.n,
     }
 end
 
@@ -377,6 +392,10 @@ local function row_of(list, ctx, any)
     for _, e in ipairs(list) do
         some.lo, some.hi = math.min(some.lo, e.max_hp), math.max(some.hi, e.max_hp)
         if e.killed then some.killed = some.killed + 1 end
+    end
+    if #list == 1 and some.killed == 0 then
+        local left, full = View.health(list[1])
+        if full > 0 then some.left = left end
     end
     return View.enemies_row(some, ctx)
 end

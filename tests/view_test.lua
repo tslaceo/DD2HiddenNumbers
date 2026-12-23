@@ -674,7 +674,7 @@ test("an enemy that only hit the party is in the header and the summary", functi
     eq(h.hp_text, "80 000 / 80 000", "its HP is not known: shown as full")
     local s = View.summary(f:snapshot(10), ctx())
     eq(#s.enemies, 1, "one enemy")
-    eq(told(s.enemies[1]), "Химера | 80 000 HP | alive", "named, its full HP")
+    eq(told(s.enemies[1]), "Химера | 80 000 HP | alive, 80 000 HP", "named; nobody took any of its HP")
     -- next to goblins the party did hit, it is still the main enemy, and the goblins keep their HP
     local strike = striker(f)
     strike(GUTS, goblin(1), "N_軽", 3700)
@@ -825,14 +825,14 @@ test("summary merges same enemies and counts the rest", function()
     local list, enemies = crowd()
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx())
     eq(#s.enemies, 5, "the main enemy, three kinds, one row for the rest")
-    eq(told(s.enemies[1]), "Химера | 80 000 HP | alive", "the main enemy: its full HP, and that it lived")
+    eq(told(s.enemies[1]), "Химера | 80 000 HP | alive, 31 200 HP", "the main enemy: its full HP, what it had left")
     eq(told(s.enemies[2]), "Гоблин ×3 | 3 700 HP | 2 of 3", "the most numerous kind (ties: the bigger HP) comes first")
     eq(told(s.enemies[3]), "Волк ×3 | 3 000 HP | 3 of 3", "second kind of three, all killed")
     eq(told(s.enemies[4]), "Огр ×2 | 9 000 HP | alive", "then two of a kind, the bigger HP first; none killed")
     eq(told(s.enemies[5]), "4 more | up to 1 200 HP | 1 of 4", "the remaining kinds: the count, the largest full HP")
     eq(s.enemies[5].times, nil, "how many is said once")
     s = View.summary(snapshot(list, { enemies = enemies }), ctx("ru"))
-    eq(told(s.enemies[1]), "Химера | 80 000 HP | жив", "Russian")
+    eq(told(s.enemies[1]), "Химера | 80 000 HP | жив, 31 200 HP", "Russian")
     eq(told(s.enemies[2]), "Гоблин ×3 | 3 700 HP | 2 из 3", "Russian group")
     eq(told(s.enemies[4]), "Огр ×2 | 9 000 HP | живы", "none killed")
     eq(told(s.enemies[5]), "Ещё 4 | до 1 200 HP | 1 из 4", "Russian rest")
@@ -876,7 +876,7 @@ test("summary: at most three group rows, the other kinds go to the rest row", fu
     eq(#s.enemies, 5, "main, three groups, rest")
     eq(told(s.enemies[2]), "Огр ×2 | 9 000 HP | alive", "count 2, bigger HP")
     eq(told(s.enemies[3]), "Волк ×2 | 3 000 HP | alive", "count 2, smaller HP")
-    eq(told(s.enemies[4]), "Гоблин | 3 700 HP | alive", "count 1, biggest HP: one enemy has no count")
+    eq(told(s.enemies[4]), "Гоблин | 3 700 HP | alive, 3 700 HP", "count 1, biggest HP: one enemy has no count")
     eq(told(s.enemies[5]), "2 more | up to 1 200 HP | 0 of 2", "the two kinds that did not make it, none killed")
 end)
 
@@ -912,7 +912,7 @@ test("summary: the main kind merges too, «up to» the largest when their full H
     add_mobs(list, enemies, "ch221001_00", 1, 900, 0)
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx("ru"))
     eq(told(s.enemies[1]), "Гоблин ×3 | 3 700 HP | 2 из 3", "merged, how many were killed")
-    eq(told(s.enemies[2]), "Волк | 900 HP | жив", "a second kind with one enemy is a plain named row")
+    eq(told(s.enemies[2]), "Волк | 900 HP | жив, 900 HP", "a second kind with one enemy is a plain named row")
     eq(s.enemies[1].hp_short, "3 700", "the HP without its unit")
 
     enemies["ch220003_00_2"].max_hp = 3000
@@ -940,9 +940,38 @@ test("summary: a single enemy: when it was killed, as the journal tells it, or t
     snap.enemies[CHIMERA.key].killed_at = 0 / 0
     eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 HP | killed", "no time")
     snap.enemies[CHIMERA.key] = foe(CHIMERA, { hp = 1200 })
-    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 HP | alive", "still alive")
+    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 HP | alive, 1 200 HP", "still alive")
     snap.enemies = { [gob.key] = foe(gob) }
-    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Гоблин | 3 700 HP | alive", "no count for one")
+    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Гоблин | 3 700 HP | alive, 3 700 HP", "no count for one")
+end)
+
+test("summary: a single living enemy says the HP it has left, the journal's number", function()
+    local snap = snapshot({ stats(CHIMERA) }, { enemies = { [CHIMERA.key] = foe(CHIMERA, { hp = 21981.6 }) } })
+    for lang, want in pairs({ ru = "жив, 21 982 HP", en = "alive, 21 982 HP" }) do
+        local e = View.summary(snap, ctx(lang)).enemies[1]
+        eq(told(e), "Химера | 80 000 HP | " .. want, lang)
+        eq(e.status_short, want:sub(1, -4), "for a line without room: no unit"); eq(e.killed, false, "not killed")
+        eq(Journal.enemies(snap, ctx(lang), 1).card.status:find("21 982", 1, true) ~= nil, true, "as its card has it")
+    end
+end)
+
+test("summary: several living enemies of a kind are «живы», without a number", function()
+    local list, enemies = {}, {}
+    add_mobs(list, enemies, "ch220003_00", 2, 3700, 0)
+    for lang, want in pairs({ ru = "живы", en = "alive" }) do
+        local e = View.summary(snapshot(list, { enemies = enemies }), ctx(lang)).enemies[1]
+        eq(told(e), "Гоблин ×2 | 3 700 HP | " .. want, lang); eq(e.status_short, want, "the same")
+    end
+end)
+
+test("summary: a living enemy whose HP is not known is «жив» alone", function()
+    local snap = snapshot({ stats(CHIMERA) }, { enemies = { [CHIMERA.key] = foe(CHIMERA) } })
+    snap.enemies[CHIMERA.key].hp, snap.enemies[CHIMERA.key].max_hp = nil, nil
+    for lang, want in pairs({ ru = "жив", en = "alive" }) do
+        local e = View.summary(snap, ctx(lang)).enemies[1]
+        eq(told(e), "Химера |  | " .. want, lang); eq(e.status_short, want, "the same")
+        eq(Journal.enemies(snap, ctx(lang), 1).card.status, want, "as its card says")
+    end
 end)
 
 test("the summary's enemies are the journal's rows, the last line its line for the rest", function()
@@ -955,7 +984,9 @@ test("the summary's enemies are the journal's rows, the last line its line for t
             local row = Journal.row(g, c)
             theirs[row.name] = told(row)
         end
-        for i = 1, 4 do eq(told(mine[i]), theirs[mine[i].name], lang .. " " .. mine[i].name) end
+        -- the journal has what a living one has left on its card
+        eq(told(mine[1]), theirs[mine[1].name] .. ", 31 200 HP", lang .. " " .. mine[1].name)
+        for i = 2, 4 do eq(told(mine[i]), theirs[mine[i].name], lang .. " " .. mine[i].name) end
         -- the harpies and the skeletons are the journal's last ones too
         eq(told(mine[5]), told(Journal.rest(groups, c)[5]), lang .. ": the rest")
     end

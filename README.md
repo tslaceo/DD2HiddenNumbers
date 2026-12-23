@@ -20,10 +20,10 @@ recalculation.
   enemies are added up) and Healing (total, per second, a bar for everyone who healed). The header shows the biggest
   enemy that is still alive with its health ("31 200 / 80 000") and the fight timer.
 - After a fight the window turns into a summary: the enemies with their full health and what became of them (when in
-  the fight a single one was killed, how many of a kind were, or that they are alive); how much each character dealt
-  and healed, with healing by items counted for whoever used the item; and under "Absorbed" what the enemies' armor
-  took off your hits and your party's off theirs: the health it saved ("≈ 1 032") and its share of the damage. The
-  summary stays until you hide it, or until it hides itself (see Settings).
+  the fight a single one was killed or how much health it had left, how many of a kind were killed, or that they are
+  alive); how much each character dealt and healed, with healing by items counted for whoever used the item; and under
+  "Absorbed" what the enemies' armor took off your hits and your party's off theirs: the health it saved ("≈ 1 032")
+  and its share of the damage. The summary stays until you hide it, or until it hides itself (see Settings).
 - Character details. With REFramework's menu open, click a character in the window: a table of its skills, normal
   attacks (one row) and status damage (burning, poison, shock, frost) with hits, total, max, share and perfect-timing
   hits, then the full damage with overkill, what the enemies absorbed of it, what the character's own armor absorbed

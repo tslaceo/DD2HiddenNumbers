@@ -410,6 +410,7 @@ return {
     jof = "%d из %d",
     jkilled_count = "убито %d из %d",
     jalive = "жив",
+    jalive_left = "жив, %s",
     jalive_all = "живы",
     jalive_hp = "жив, %s из %s HP",
     jkilled_at = "убит на %s",

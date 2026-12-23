@@ -2657,10 +2657,10 @@ local LONGEST = {
 }
 
 -- A line of the summary as view.lua makes it: `n` enemies named `name` (nil: of any kind), `killed` of them, of `lo` to
--- `hi` full HP; at: when a lone one was killed.
-local function foes(name, n, killed, lo, hi, at)
+-- `hi` full HP; at: when a lone one was killed; left: the HP a living one has left.
+local function foes(name, n, killed, lo, hi, at, left)
     local names = { enemy = function(_, base) return base end }
-    return View.enemies_row({ n = n, killed = killed, lo = lo, hi = hi,
+    return View.enemies_row({ n = n, killed = killed, lo = lo, hi = hi, left = left,
         first = name and { actor = { kind = "enemy", base_id = name }, killed_at = at } or nil },
         { names = names, i18n = i18n })
 end
@@ -2773,6 +2773,29 @@ test("the summary at the usual width: nothing cut, nothing over another, no dots
                 at(list, e.hp, e.hp_short); at(list, e.status)
             end
             at(list, i18n.t("jfight_of", 28, 32)); at(list, "125:48")
+        end
+    end)
+end)
+
+test("a living enemy's HP in the summary: beside the longest names its unit goes, no name is cut", function()
+    in_both_looks(function(show, lang)
+        for _, name in ipairs(LONGEST[lang]) do
+            for _, hp in ipairs({ { 3700, 900 }, { 75000, 21982 }, { 288000, 273575 }, { 1200000, 1100200 } }) do
+                local m = summary_model()
+                local one = foes(name, 1, 0, hp[1], hp[1], nil, hp[2])
+                m.enemies = { one, foes("Goblin", 3, 2, 3700, 3700) }
+                local list = show({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
+                none_over_another(list)
+                at(list, name)
+                local full = at(list, one.hp, one.hp_short)
+                local left = at(list, one.status, one.status_short)
+                eq(left.text == one.status or full.text == one.hp_short, true, "the full HP's goes first: " .. name)
+            end
+            -- a short name has room for all of it
+            local m = summary_model()
+            m.enemies = { foes("Griffin", 1, 0, 288000, 288000, nil, 273575) }
+            local list = show({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
+            at(list, "288 000 HP"); at(list, i18n.t("jalive_left", "273 575") .. " HP")
         end
     end)
 end)
