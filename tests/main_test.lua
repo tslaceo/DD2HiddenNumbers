@@ -5740,11 +5740,28 @@ test("the meter not in fights any more: hidden as the settings close; in them ag
     eq(overlay_shown(), true, "the next fight shows it")
     end_battle()
     eq(overlay_shown(), true, "on: its summary")
-    -- switched off with the summary shown: hidden too, F6 shows it
+    -- switched off with the summary shown: that stays, only fights do not show the meter any more
     window_set("meter_in_fight", false)
     ui.drawing_ui = false
     press(F8)
-    eq(overlay_shown(), false, "switched off: hidden")
+    eq(overlay_shown(), true, "switched off: the summary stays")
+    -- hidden by F6 before the settings are open it stays hidden
+    press(F6)
+    window_set("meter_in_fight", true)
+    window_set("meter_in_fight", false)
+    ui.drawing_ui = false
+    press(F8)
+    eq(overlay_shown(), false, "hidden by F6")
+    -- with no summaries wanted either it goes
+    window_set("meter_in_fight", true)
+    ui.drawing_ui = false
+    press(F8)
+    press(F6)
+    window_set("meter_in_fight", false)
+    window_set("summary_after_fight", false)
+    ui.drawing_ui = false
+    press(F8)
+    eq(overlay_shown(), false, "by its key alone: hidden")
     press(F6)
     eq(overlay_shown(), true, "F6 shows it")
     eq(M.info().errors, 0, "no error caught")
@@ -6013,8 +6030,7 @@ test("when the meter shows itself, from every choice to every other: what is on 
                         end_battle()
                         eq(overlay_shown(), now[2], what .. "the end of the fight")
                     else
-                        eq(overlay_shown(), was[2] and (now[1] or not was[1]) and (now[2] or not now[1]),
-                            what .. "the summary")
+                        eq(overlay_shown(), was[2] and (now[2] or not was[1] and not now[1]), what .. "the summary")
                     end
                     fight_open()
                     eq(overlay_shown(), now[1], what .. "the next fight")

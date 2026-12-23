@@ -34,7 +34,8 @@
 -- be off the display there, it is put where all of it is seen (as far as it fits); the settings keep the place, and on
 -- a display that has room for it the window is back there. Where the player drags or sets it, it stays. While he moves
 -- it by the keys (state.at, main/move_meter.lua) it stands there and nowhere else, and the mouse can take it anywhere:
--- it has no buttons then. After that it is where the settings say, or, when they say what they said, where it stood.
+-- it has no buttons then. After that it is where the settings say, or, when they say what they said, where it stood; a
+-- mouse that still holds it then has no hold on it until the button was up.
 --
 -- Overlay.draw(state, settings) -> actions, err
 --   state   = { mode = "live"|"summary"|"hidden", live, fight, summary, details, history_index, history_count,
@@ -49,6 +50,8 @@
 --             whatever it had started (window, font sizes, colour) is ended again, and the
 --             actions gathered up to the failure are returned.
 -- Overlay.place(settings) -> x, y: where the window stands, or will as soon as it is drawn; not where state.at has it.
+-- Overlay.mouse() -> down, dragged: whether the mouse's button is down now (it counts only while the REFramework menu
+-- is open), and whether a drag of the window is not told yet (actions.moved, in the frame it is let go).
 -- Overlay.extent() -> left, right, down | nil: how far what was drawn last reaches from that place to each side (left:
 -- 0 or more); nil before anything was.
 -- Overlay.WIDTH: the width of the window's content at scale 1 (imgui's padding comes on each side; the details of a
@@ -255,7 +258,8 @@ local BACK = { id = "back", glyph = "‹" }
 
 -- Where the window is, for which place of the settings, and whether a drag is under way (place_window, follow_drag,
 -- keep_inside), how large what is in it is (Overlay.extent), and while the player moves it which place was asked for
--- last (st.at) and where it stood before (st.stood); the shadow and outline copies of the last shadow strength; what
+-- last (st.at) and where it stood before (st.stood), and after that whether the mouse may still hold it (st.let_go);
+-- the shadow and outline copies of the last shadow strength; what
 -- was measured of each model drawn (weak keys, so a model that is gone takes its widths with it); the draw-list calls
 -- that failed; Gfx.epoch() as of these two; what the game's look keeps of a view from one frame to the next
 -- (keep_view).
@@ -1166,7 +1170,11 @@ local function place_window(v, at)
             x, y = at.x, at.y
         end
     else
-        if st.stood ~= nil then x, y = st.stood.x, st.stood.y end
+        if st.stood ~= nil then
+            x, y, st.let_go = st.stood.x, st.stood.y, true
+        elseif st.let_go then
+            x, y = x or st.x, y or st.y -- imgui takes it along with the mouse until the button is up
+        end
         st.at, st.stood = nil, nil
     end
     if at == nil and (st.for_x ~= v.window_x or st.for_y ~= v.window_y) then
@@ -1198,7 +1206,9 @@ end
 local function follow_drag(actions, interactive)
     local wp = imgui.get_window_pos()
     local held = interactive and imgui.is_mouse_down(0)
-    if held then
+    if st.let_go then
+        st.let_go = held
+    elseif held then
         if math.abs(wp.x - st.x) >= 1 or math.abs(wp.y - st.y) >= 1 then st.dragging = true end
     elseif st.dragging then
         st.dragging = false
@@ -1240,6 +1250,10 @@ function Overlay.place(settings)
     if st.for_x ~= v.window_x or st.for_y ~= v.window_y then return v.window_x, v.window_y end
     local at = st.stood or st
     return at.x, at.y
+end
+
+function Overlay.mouse()
+    return reframework:is_drawing_ui() and imgui.is_mouse_down(0), st.dragging == true
 end
 
 function Overlay.extent()

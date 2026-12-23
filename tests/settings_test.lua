@@ -1046,7 +1046,7 @@ test("a new install on a display smaller than 1920 x 1080 starts with texts as l
     near(s.values.scale, 0.5, 1e-12, "turned as ever")
 end)
 
-test("a reset: everything as a new install has it on this display, but the language", function()
+test("a reset: everything as a new install has it on this display, but the language and the journal", function()
     local other = { language = "ru", toggle_key = 0x77, journal_key = 0x75, settings_key = 0x76, summary_autohide = 5,
         window_x = 900, window_y = 800, opacity = 0.5, scale = 1.5, pad_open = "off", renderer = "imgui", bar_px = 6,
         bar_size = 2.0, shadow = 0.2, enemy_hp_numbers = "off", boss_hp_numbers = "percent", enemy_hp_size = 2.0,
@@ -1069,9 +1069,15 @@ test("a reset: everything as a new install has it on this display, but the langu
             local changed = {}
             for _, key in ipairs(s:reset(factor(d[1], d[2]))) do changed[key] = true end
             for key in pairs(Settings.DEFAULTS) do
-                local want = key == "language" and "ru" or new.values[key]
+                local kept = key == "language" or key == "journal" or key == "history_file"
+                local want = new.values[key]
+                if kept then want = before[key] end
                 eq(s.values[key], want, name .. " " .. d[1] .. " " .. key)
                 eq(changed[key] == true, before[key] ~= want, name .. " " .. d[1] .. " told: " .. key)
+            end
+            eq(s.values.language, "ru", "the language")
+            if was == other then
+                eq(s.values.journal, false, "no journal"); eq(s.values.history_file, true, "but the fights saved")
             end
             eq(#store.writes, writes, "not written by itself"); eq(s.dirty, next(changed) ~= nil, "but to be")
             -- the next start has the same

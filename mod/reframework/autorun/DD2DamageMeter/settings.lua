@@ -259,14 +259,18 @@ function Settings:follow_display(f)
     return self.dirty
 end
 
--- Every setting as a new install has it, the keys and the meter's place too; only the language stays. `f`: the
+-- What a reset leaves as it is: the language, and whether there is a fight journal and it is kept on the disk (off, the
+-- fights saved there would not be read at the next start).
+local KEPT = { language = true, journal = true, history_file = true }
+
+-- Every setting as a new install has it, the keys and the meter's place too; only those of KEPT stay. `f`: the
 -- display's factor, nil while it is not known (follow_display gives the place and the scale then, as ever).
 -- -> { key... }, sorted: the settings that changed. Nothing is written yet.
 function Settings:reset(f)
     local new, changed = Settings.load({ read = function() return nil end }), {}
     if f then new:follow_display(f) end
     for key, value in pairs(new.values) do
-        if key ~= "language" and self.values[key] ~= value then
+        if not KEPT[key] and self.values[key] ~= value then
             self.values[key], changed[#changed + 1] = value, key
         end
     end

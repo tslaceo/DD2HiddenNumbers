@@ -172,8 +172,8 @@ return {
     hpfmt_all = "the health left, the full health and the percent",
 
     -- the settings window: the help of the chosen row; _old: when REFramework draws, where that is not the same
-    setting_help_scale = "The size of everything the mod draws, except the row under the boss's bar and the hidden "
-        .. "stats.",
+    setting_help_scale = "The size of everything the mod draws, except the row under the boss's bar, the hidden stats "
+        .. "and the picture of the food buff timer.",
     setting_help_scale_old = "The size of everything the mod draws, except the row under the boss's bar.",
     setting_help_language = "The mod's language. “Same as game”: the one the game is in.",
     setting_help_renderer = "Like the game: in the game's own font, frames and bars. Old: as the mod looked before "
@@ -182,7 +182,7 @@ return {
         .. "you quit it too.",
     setting_help_debug = "Writes what the mod does into files, for the developer to find a bug. Usually not needed.",
     setting_help_reset = "Puts every setting, the keys and the meter's place back to how they were at first. The "
-        .. "language and the journal's fights stay.",
+        .. "language, the fight journal and its fights stay.",
     -- %s: the key's name
     setting_help_when_shown = "When the meter comes up by itself: in a fight, after it with a summary, or never. The "
         .. "%s key shows and hides it at any time.",

@@ -66,7 +66,7 @@
 - "Move the meter": the settings step aside, and you move the meter over the paused game with the arrows, the D-pad or
   the mouse. Without a fight you see an example of it. Enter keeps the place, Backspace puts the meter back.
 - "Reset settings" under "General": press it twice, and every setting, the keys and the meter's place are as in a new
-  install. The language and the journal's fights stay.
+  install. The language, the fight journal and its fights stay.
 - The meter no longer has a dark panel to choose, and its setting "Style" is gone. If you had the panel, the soft dark
   backdrop behind the text is on after the update; "Dark backdrop" under "Meter" switches it off.
 - The summary's "Armor" is called "Absorbed", with two lines: "Enemies", what their armor took off your hits, and

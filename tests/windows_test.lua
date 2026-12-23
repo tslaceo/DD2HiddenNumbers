@@ -5,6 +5,7 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 -- when that is gone; the gamepad drives them; they fade in and out; the world's clock stands meanwhile. And the meter
 -- moved by hand from the settings (main/move_meter.lua).
 local T = require("testlib")
+local json_decode = require("json_decode")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
 local Keepers = require("stubs/keepers")
@@ -1616,6 +1617,19 @@ end
 
 local function example() return table.concat(ui.texts(), " "):find("Example", 1, true) ~= nil end
 
+-- The mod in a Lua state of its own, after "Reset scripts" or in a new session of the game: only the files are left.
+local function start_anew()
+    local text = R.files[HISTORY_FILE]
+    R.json_files[HISTORY_FILE] = text and json_decode(text) or nil
+    for name in pairs(package.loaded) do
+        if name:find("^DD2DamageMeter/") then package.loaded[name] = nil end
+    end
+    DD2DM, DD2DM_HOOKS = nil, nil
+    callbacks()
+    DD2DM = { clock = function() return W.t end }
+    return dofile(ENTRY)
+end
+
 -- What a fight, the journal, its session, the damage numbers and the files know.
 local function known(M)
     local S = M.state
@@ -1805,13 +1819,7 @@ test("the scripts reset while the meter is moved: the pause is given back, the n
     hold_keys({ RIGHT }, 30)
     for _, fn in ipairs(W.resets) do fn() end
     eq(held(), FREE, "given back")
-    for name in pairs(package.loaded) do
-        if name:find("^DD2DamageMeter/") then package.loaded[name] = nil end
-    end
-    DD2DM, DD2DM_HOOKS = nil, nil
-    callbacks()
-    DD2DM = { clock = function() return W.t end }
-    local M = dofile(ENTRY)
+    local M = start_anew()
     frames(30)
     eq(M.state.move, nil, "not moved"); eq(example(), false, "no example"); eq(held(), FREE, "not held")
     eq(kept(M), "40 300", "its place"); eq(errors(M), "0 nil", "no error")
@@ -1938,6 +1946,117 @@ test("the mouse: the row by a click, the meter dragged, the line's words clicked
     frame()
 end)
 
+-- The meter being moved with the mouse holding it at x, y; let go with ui.mouse_down = false. A fight is kept, so its
+-- summary is drawn beside the settings after that.
+local function grabbed(x, y)
+    local M = world()
+    W.mode = 2
+    frames(3)
+    blow(1000)
+    W.mode = 0
+    frames(300)
+    press(F8)
+    frames(20)
+    M.state.settings_window.page, M.state.settings_window.inside = "meter", true
+    ui.drawing_ui = true
+    frame()
+    ui.press("dd2dm_srow:move_meter")
+    frames(28)
+    eq(M.state.move ~= nil, true, "it is being moved")
+    ui.mouse_down = true
+    frame()
+    ui.places[OVERLAY] = { x = x, y = y }
+    frame()
+    return M
+end
+
+test("a confirm with the mouse: none while it holds the meter, the new place from the moment it is let go", function()
+    -- while it is held
+    local M = grabbed(700, 200)
+    press(ENTER)
+    frames(3)
+    eq(M.state.move ~= nil, true, "held: still being moved"); eq(kept(M), "40 300", "nothing kept")
+    ui.mouse_down = false
+    frames(3)
+    eq(M.state.move ~= nil, true, "let go: that confirm is not remembered")
+    press(ENTER)
+    eq(M.state.move, nil, "now it is done"); eq(kept(M), "700 200", "where it was let go")
+    frames(3)
+    eq(stands(), "700 200", "there it stands")
+    -- in the very frame it is let go, and in each of the next ones
+    for later = 0, 2 do
+        M = grabbed(700, 200)
+        ui.mouse_down = false
+        frames(later)
+        press(ENTER)
+        eq(M.state.move, nil, later .. " frames later: done"); eq(kept(M), "700 200", later .. ": the new place")
+        frames(3)
+        eq(stands(), "700 200", later .. ": there it stands")
+    end
+    -- let go beyond the edge: inside, also in the settings
+    M = grabbed(-300, 5000)
+    ui.mouse_down = false
+    frame()
+    press(ENTER)
+    frames(3)
+    local x, y = kept(M):match("(%-?%d+) (%d+)")
+    eq(x, "0", "not beyond the left"); eq(tonumber(y) < 1080 - 100, true, "nor the bottom: " .. y)
+    eq(stands(), kept(M), "there it stands"); eq(errors(M), "0 nil", "no error")
+    ui.drawing_ui = false
+    frame()
+end)
+
+test("a cancel while the mouse still holds the meter: back at once, and letting go of it moves nothing", function()
+    for name, out in pairs({ back = function() press(BACK) end,
+        ["a menu of the game"] = function() G.menu(true) frames(2) G.menu(false) frames(2) end }) do
+        local M = grabbed(700, 200)
+        out()
+        eq(M.state.move, nil, name .. ": cancelled")
+        for i = 1, 5 do -- imgui goes on taking the window along
+            ui.places[OVERLAY] = { x = 700 + i, y = 200 }
+            frame()
+            eq(stands(), "40 300", name .. ": not with the mouse")
+        end
+        ui.mouse_down = false
+        frames(30)
+        eq(kept(M), "40 300", name .. ": the settings as they were")
+        eq(drawn(OVERLAY), true, "the summary"); eq(stands(), "40 300", name .. ": and so is its place")
+        -- the mouse takes it as ever after that
+        ui.mouse_down = true
+        frames(2)
+        ui.places[OVERLAY] = { x = 500, y = 400 }
+        frames(2)
+        ui.mouse_down = false
+        frames(2)
+        eq(stands(), "500 400", name .. ": dragged again"); eq(errors(M), "0 nil", "no error")
+        ui.drawing_ui = false
+        frame()
+    end
+end)
+
+test("at the left edge the meter's ornament is whole too, at the right, the top and the bottom all of it", function()
+    for _, native in ipairs({ true, false }) do
+        for _, scale in ipairs({ 1, 2 }) do
+            local what = (native and "native " or "imgui ") .. scale .. ": "
+            local M = moving({ native = native, settings = { scale = scale, scale_by_display = true } })
+            local function at_edge(keys)
+                hold_keys(keys, 260)
+                local left, right, down = mod("ui/overlay").extent()
+                local x, y = stands():match("(%d+) (%d+)")
+                return tonumber(x), tonumber(y), left, right, down
+            end
+            local x, y, left = at_edge({ LEFT, UP })
+            eq(x, math.ceil(left), what .. "the left"); eq(y, 0, what .. "the top")
+            if native then eq(left > 0, true, what .. "it reaches out to the left of its place") end
+            local _, right, down
+            x, y, _, right, down = at_edge({ RIGHT, DOWN })
+            eq(x, math.floor(ui.display.x - right), what .. "the right")
+            eq(y, math.floor(ui.display.y - down), what .. "the bottom")
+            eq(errors(M), "0 nil", what .. "no error")
+        end
+    end
+end)
+
 test("by the gamepad alone: its cross moves it; what is held on moves nothing after it", function()
     local M = open("settings", { native = true })
     local OK = B.cross | 131072
@@ -1993,9 +2112,10 @@ end
 local function is_reset(M)
     for key, default in pairs(mod("settings").DEFAULTS) do
         if key:find("^window_") then default = math.floor(default * ui.display.y / 1080 + 0.5) end
-        if key ~= "language" then eq(M.state.settings.values[key], default, key) end
+        if key ~= "language" and key ~= "history_file" then eq(M.state.settings.values[key], default, key) end
     end
     eq(M.state.settings.values.language, "en", "the language stays")
+    eq(M.state.settings.values.history_file, true, "the fights go on being saved")
 end
 
 local function asked(M) return M.state.settings_window.sure ~= nil end
@@ -2030,6 +2150,31 @@ test("the reset: a confirm asks, a second one gives every setting its default; t
         press(F6)
         eq(M.state.hidden, not hidden, "the meter by F6"); eq(errors(M), "0 nil", "no error")
     end
+end)
+
+test("the fights saved on the disk are there at the next start after a reset", function()
+    local M = on_reset()
+    press(ENTER) press(ENTER)
+    is_reset(M)
+    press(F8)
+    frames(20)
+    M = start_anew()
+    frames(5)
+    eq(M.state.settings.values.window_x, 40, "the settings of the reset")
+    eq(M.info().history, 1, "the fight is there")
+    press(F7)
+    frames(20)
+    eq(M.state.journal.open, true, "the journal opens")
+    local said = table.concat(ui.texts(), " ")
+    for _, text in ipairs({ "Fight 1 of 1", "alive, 99 000 of 100 000 HP", "Guts" }) do
+        eq(said:find(text, 1, true) ~= nil, true, text .. " in: " .. said)
+    end
+    eq(errors(M), "0 nil", "no error")
+    -- a journal that is off stays off
+    M = on_reset()
+    M.state.settings:set("journal", false)
+    press(ENTER) press(ENTER)
+    eq(M.state.settings.values.window_x, 40, "reset"); eq(M.state.settings.values.journal, false, "the journal is off")
 end)
 
 test("the reset is not done by a second confirm that comes late, or after anything else", function()

@@ -64,7 +64,8 @@
 -- off is not built, and a change in the settings window rebuilds them at once.
 -- Each new fight shows the window, unless the setting `meter_in_fight` is off: then the fight starts with it hidden
 -- (the data are collected all the same), and the toggle key shows it (and the settings window while it is open).
--- Switched off, the setting hides the window as the settings window closes; switched on, it waits for the next fight.
+-- Switched off, the setting hides the window as the settings window closes, but for a summary while
+-- `summary_after_fight` is on; switched on, it waits for the next fight.
 -- What the end of a kept fight does to the window:
 --   `summary_after_fight` on: it shows the summary, unless the player hid the window during the fight (S.unopened: it
 --     is hidden only because the fight did not open it);
@@ -127,8 +128,8 @@
 -- window stays open as far as the hold on the game goes, but is not drawn and has no keys, until the place is kept or
 -- given up. Without an open fight the meter shows an example of its live window (example_fight.lua) meanwhile, which
 -- only that window is ever given. The row of the reset asks for a second confirm (press_again.lua) and then gives
--- every setting but the language its default (Settings:reset), with the same side effects as a change by hand; the
--- fights kept and their file stay.
+-- every setting its default, but not the language nor the two of the fight journal (Settings:reset), with the same side
+-- effects as a change by hand; the fights kept and their file stay.
 -- The enemy HP numbers (ui/enemy_bars.lua; the settings `enemy_hp_numbers` and `boss_hp_numbers`, each "off" or a
 -- format, and `enemy_hp_size`, the size of both): over each HP bar the game draws now above a hostile character's
 -- head, and right of the boss bar it draws at the top of the screen (game/gauges.lua), that character's HP as the
@@ -1116,13 +1117,13 @@ local function menu_open_or_closed(t, open)
 end
 
 -- What another choice of when the meter shows itself does to the meter as it is, by the two settings as they were.
--- Not in fights any more: the window hides, and so does what a fight that is not kept goes back to (else a summary
--- shown before the fight would come back by itself); in them again: nothing until the next fight or the toggle key. No
--- summary any more: a summary shown hides, and none comes back after a fight that is not kept; nothing hides while the
--- window is the toggle key's alone.
+-- Not in fights any more: the window hides (but no summary, while those are wanted), and so does what a fight that is
+-- not kept goes back to (else a summary shown before the fight would come back by itself); in them again: nothing until
+-- the next fight or the toggle key. No summary any more: a summary shown hides, and none comes back after a fight that
+-- is not kept; nothing hides while the window is the toggle key's alone.
 local function show_by_settings(in_fight, after)
     local v = settings.values
-    if in_fight and not v.meter_in_fight then
+    if in_fight and not v.meter_in_fight and not (S.mode == "summary" and v.summary_after_fight) then
         local unopened = not S.hidden or S.unopened -- in a fight: its summary may still come
         set_hidden(true)
         S.unopened = unopened

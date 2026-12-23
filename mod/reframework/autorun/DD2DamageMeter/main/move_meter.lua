@@ -59,15 +59,6 @@ function MoveMeter.cancel()
     return was
 end
 
--- Where he left it alone the settings keep their place, also one that this display has no room for.
-local function confirm(M)
-    if M.moved then
-        settings:set("window_x", M.at.x)
-        settings:set("window_y", M.at.y)
-    end
-    S.move = nil
-end
-
 -- All of it on the display, by its size as it was drawn last (it was not yet in the frame it was begun in). One larger
 -- than the display has its upper left corner there.
 local function keep_inside(M)
@@ -78,6 +69,16 @@ local function keep_inside(M)
         M.y = math.max(0, math.min(M.y, math.floor(h - down)))
     end
     M.at.x, M.at.y = math.floor(M.x + 0.5), math.floor(M.y + 0.5)
+end
+
+-- Where he left it alone the settings keep their place, also one that this display has no room for.
+local function confirm(M)
+    keep_inside(M) -- a drag's end was told after this was done last
+    if M.moved then
+        settings:set("window_x", M.at.x)
+        settings:set("window_y", M.at.y)
+    end
+    S.move = nil
 end
 
 local function move_by(M, dx, dy)
@@ -110,7 +111,13 @@ end
 function MoveMeter.keys(pressed)
     local M = S.move
     if pressed[BACK] or (S.world == true) ~= M.world or not M.dead and dead() then return MoveMeter.cancel() end
-    if pressed[ENTER] then return confirm(M) end
+    -- not while the mouse holds it; a confirm in the frame it is let go waits for the place, told as that one is drawn
+    local down, dragged = Overlay.mouse()
+    if pressed[ENTER] and not down then M.done = true end
+    if M.done then
+        if not dragged then confirm(M) end
+        return
+    end
     local passed = math.max(0, math.min(LONGEST_FRAME, S.now - M.clock))
     M.clock = S.now
     held_on(M, passed)

@@ -407,12 +407,12 @@ General:
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Overall size | `scale` | `1.0` | Size of everything the mod draws, except the signs at the boss and, when the game draws, the hidden stats (50 to 200 %). It goes with the screen: 100 % looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p a new install starts with more (150 % at 720p), so that the text is as large as at 1080p |
+| Overall size | `scale` | `1.0` | Size of everything the mod draws, except the signs at the boss and, when the game draws, the hidden stats and the picture of the food buff timer (50 to 200 %). It goes with the screen: 100 % looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p a new install starts with more (150 % at 720p), so that the text is as large as at 1080p |
 | Language | `language` | `auto` | `auto` (Same as game) follows the game's language (English or Russian; any other game language gives English), or `en`, `ru` |
 | Look | `renderer` | `native` | `native` (Like the game): the game itself draws the mod, with its own font and frames; `imgui` (Old): REFramework draws it, as before 2.0. It covers the whole mod, not only the meter |
-| Fight journal | `journal`, `history_file` | `true`, `false` | Until you quit: the last 100 finished fights are kept for the summary and the journal while the game runs. Saved to disk: also in `history.json`, so that they are still there after a restart of the game, see "Files the mod writes". Off: the journal key does nothing, and the fights do not count for the whole session. The whole session is never saved |
+| Fight journal | `journal`, `history_file` | `true`, `false` | Until you quit: the last 100 finished fights are kept for the summary and the journal while the game runs. Saved to disk: also in `history.json`, so that they are still there after a restart of the game, see "Files the mod writes". Off: the journal key does nothing, and the fights do not count for the whole session. The whole session is never saved. An older settings file with the journal off and saving on goes on saving until you change this row |
 | Developer log | `debug` | `false` | Writes `debug.log` and `collect.jsonl`, see below |
-| Reset settings | | | Puts every setting back to its default, the keys and the meter's place too, when you press Enter twice within 3 seconds. The language stays, and so do the journal's fights and their file |
+| Reset settings | | | Puts every setting back to its default, the keys and the meter's place too, when you press Enter twice within 3 seconds. The language, the fight journal and its fights stay |
 
 `scale_by_display` in the file is not a setting: it marks that `scale` already goes with the screen, so that a size from
 an older version is converted only once.
