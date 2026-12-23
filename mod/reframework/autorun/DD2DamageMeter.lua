@@ -1398,7 +1398,7 @@ local function window_frame(t)
     else
         -- the enemy numbers before both, then the buildup bars, then the player's numbers, then the enemy plate or
         -- the signs (after the plate's model, which they read), then the damage numbers over them: the background
-        -- list draws in call order, so the meter's panel and the settings window's are in front of them; none while
+        -- list draws in call order, so the meter's backdrop and the settings window are in front of them; none while
         -- the game is paused (also for the settings window) or the world is not there. The game's bars are read once
         -- for the HP numbers, the buildup bars, the plate and the signs, only when one wants them; the player's
         -- HUD only for his numbers.
@@ -1427,7 +1427,7 @@ local function window_frame(t)
             if v.damage_numbers then guard("damage numbers", damage_numbers_frame, t) end
         end
         -- the hidden-stats panel, paused or not (the item and equipment screens pause the game): over those, under
-        -- the meter's panel and the settings window's; while the world is not there, nothing
+        -- the meter's backdrop and the settings window; while the world is not there, nothing
         if settings.values.hidden_stats then
             if world then
                 guard("hidden stats", HiddenFrame.measured_hidden_stats_frame, S.now)

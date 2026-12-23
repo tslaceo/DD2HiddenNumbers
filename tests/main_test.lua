@@ -5550,15 +5550,15 @@ test("the settings window's keys: the pages, the rows of one, back; only while i
     eq(v.outline, false, "Enter: off")
     press(RIGHT)
     eq(v.outline, true, "Right flips it too")
-    -- the panel is on: the bars and the halo stay where they are and do not change
+    -- the backdrop is off: its opacity stays where it is and does not change
     for _ = 1, 2 do press(DOWN) end
-    press(ENTER)
-    eq(v.style, "panel", "the panel")
-    press(UP)
-    eq(choice(), "rows: meter halo", "the halo is still there")
+    eq(choice(), "rows: meter opacity", "the opacity is there")
     press(ENTER)
     press(RIGHT)
-    eq(v.halo, false, "but has no effect and does not change")
+    eq(v.opacity, 0.78, "but has no effect and does not change")
+    press(UP)
+    press(ENTER)
+    eq(v.halo, true, "the backdrop")
     -- closed: the keys are the game's again; opened again, on the page and the row it had
     press(F8)
     press(DOWN)
@@ -5570,7 +5570,7 @@ test("the settings window's keys: the pages, the rows of one, back; only while i
     press(BACK)
     press(BACK)
     eq(settings_shown(), false, "back from the pages closes it"); eq(M.info().journal, false, "and opens nothing")
-    eq(R.json_files[SETTINGS_FILE].style, "panel", "the changes are saved")
+    eq(R.json_files[SETTINGS_FILE].halo, true, "the changes are saved")
     eq(M.info().errors, 0, "no error caught")
 end)
 

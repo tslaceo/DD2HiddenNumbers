@@ -21,7 +21,7 @@ local KEYS = {
     -- DoT rows in the character details
     "dot_burn", "dot_poison", "dot_shock", "dot_frost", "dot",
     -- the look of the window: its settings
-    "setting_style", "setting_halo", "setting_bar_px", "setting_bar_size", "setting_outline", "setting_shadow",
+    "setting_halo", "setting_bar_px", "setting_bar_size", "setting_outline", "setting_shadow",
     -- 0.2: the block switches and the journal's settings; the settings window and the menu's line about it
     "settings_title", "sgroup_journal",
     "switch_on", "switch_off", "settings_in_window", "open_settings", "setting_settings_key",
@@ -124,8 +124,7 @@ local SETTINGS_TEXTS = {
     setting_bar_size = { "Полосы", "Bars" },
     setting_shadow = { "Тень", "Shadow" },
     setting_outline = { "Обводка", "Outline" },
-    setting_halo = { "Ореол", "Halo" },
-    setting_style = { "Панель", "Panel" },
+    setting_halo = { "Подложка", "Backdrop" },
     setting_opacity = { "Плотность", "Opacity" },
     setting_window_x = { "Слева", "Left" },
     setting_window_y = { "Сверху", "Top" },
@@ -217,18 +216,13 @@ local SETTINGS_TEXTS = {
         "When off, a fight does not open the meter by itself, its key shows it." },
     setting_help_summary_autohide = { "Через сколько секунд после боя прятать сводку.",
         "How many seconds after a fight the summary hides." },
-    setting_help_bar_px = { "Толщина полос в метре. Только без панели.",
-        "How thick the meter's bars are. Only without the panel." },
-    setting_help_bar_size = { "Толщина полос в метре. Только без панели.",
-        "How thick the meter's bars are. Only without the panel." },
+    setting_help_bar_px = { "Толщина полос в метре.", "How thick the meter's bars are." },
+    setting_help_bar_size = { "Толщина полос в метре.", "How thick the meter's bars are." },
     setting_help_shadow = { "Тень под текстом и цифрами.", "A shadow under the text and the numbers." },
     setting_help_outline = { "Тёмная обводка вокруг цифр, чтобы читались на светлом фоне.",
         "A dark outline around the numbers, so they read on a bright background." },
-    setting_help_halo = { "Мягкое тёмное пятно за текстом. Только без панели.",
-        "A soft dark patch behind the text. Only without the panel." },
-    setting_help_style = { "Тёмная подложка под метром. Без неё остаются только текст и полосы.",
-        "A dark backing under the meter. Without it there are only the text and the bars." },
-    setting_help_opacity = { "Насколько тёмная подложка или ореол.", "How dark the backing or the halo is." },
+    setting_help_halo = { "Мягкое тёмное пятно за текстом.", "A soft dark patch behind the text." },
+    setting_help_opacity = { "Насколько тёмная подложка.", "How dark the backdrop is." },
     setting_help_window_x = { "Левый край метра от левого края экрана.",
         "The meter's left edge from the left of the screen." },
     setting_help_window_y = { "Верхний край метра от верха экрана.",
@@ -598,7 +592,7 @@ test("the settings' texts, word for word", function()
     end
     -- what the window no longer says is gone
     for _, key in ipairs({ "sgroup_look", "sgroup_show", "sgroup_damage_numbers", "sgroup_hp_numbers",
-        "sgroup_enemy_plate", "sgroup_other", "style_frameless", "style_panel", "settings_hint", "setting_help_key",
+        "sgroup_enemy_plate", "sgroup_other", "style_frameless", "style_panel", "setting_style", "setting_help_style", "settings_hint", "setting_help_key",
         "setting_help_section", "setting_help_hp_numbers", "jpage" }) do
         eq(ru[key], nil, "ru." .. key .. " gone"); eq(en[key], nil, "en." .. key .. " gone")
     end

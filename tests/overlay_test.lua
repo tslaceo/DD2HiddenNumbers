@@ -10,7 +10,6 @@ local Overlay = require("DD2DamageMeter/ui/overlay")
 local Bounds = require("window_bounds")
 
 local C = Overlay.COLORS
-local STYLES = { "frameless", "panel" }
 
 -- ImGuiWindowFlags (ImGui 1.92.0), as the overlay passes them.
 local NO_TITLE_BAR, NO_MOVE, NO_BACKGROUND, NO_MOUSE_INPUTS, NO_FOCUS_ON_APPEARING, NO_NAV = 1, 4, 128, 512, 4096, 196608
@@ -94,24 +93,17 @@ local function details_model()
     }
 end
 
-local function fresh(style)
+local function fresh()
     ui.reset()
     Overlay.reset()
     i18n.set("en")
-    return make_settings({ style = style })
+    return make_settings()
 end
 
 -- Draws one frame and returns the actions.
 local function draw(state, settings)
     ui.clear_calls()
     return Overlay.draw(state, settings)
-end
-
--- The text that heads a block of the live window: on the panel the title with its total ("Healing · 8 243 · 26/s");
--- without a background, and in the summary, the title alone (the total is a text of its own at the right).
-local function heading(style, title, total)
-    if style == "panel" then return total and (title .. " · " .. total) or title end
-    return title
 end
 
 local function index_of(list, text)
@@ -205,7 +197,7 @@ local function bar_of(text, nth)
     for _, r in ipairs(window_rects()) do
         if r.y0 >= it.y - 2 and r.y1 <= it.y + it.h + 2 then
             rows[#rows + 1] = r
-            if not track and (r.col == C.track or r.col == C.panel_track) then track = r end
+            if not track and r.col == C.track then track = r end
         end
     end
     if not track then return {} end
@@ -235,152 +227,142 @@ local function brightness(col)
 end
 
 test("hidden draws nothing", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local a = draw({ mode = "hidden", live = live_model(), summary = summary_model(), details = details_model(),
-            history_index = 1, history_count = 1 }, s)
-        eq(#ui.calls, 0, style .. ": no imgui call at all")
-        eq(a.select_actor, nil, "select_actor")
-        eq(a.history, 0, "history")
-        eq(a.hide, false, "hide")
-        eq(a.back, false, "back")
-        eq(a.moved, nil, "moved")
+    local s = fresh()
+    local a = draw({ mode = "hidden", live = live_model(), summary = summary_model(), details = details_model(),
+        history_index = 1, history_count = 1 }, s)
+    eq(#ui.calls, 0, "no imgui call at all")
+    eq(a.select_actor, nil, "select_actor")
+    eq(a.history, 0, "history")
+    eq(a.hide, false, "hide")
+    eq(a.back, false, "back")
+    eq(a.moved, nil, "moved")
 
-        -- nothing to show yet: a mode without its model draws nothing either
-        draw({ mode = "live", history_index = 1, history_count = 0 }, s)
-        eq(#ui.calls, 0, "live without a model")
-        draw({ mode = "summary", live = live_model(), history_index = 1, history_count = 0 }, s)
-        eq(#ui.calls, 0, "summary without a model")
-    end
+    -- nothing to show yet: a mode without its model draws nothing either
+    draw({ mode = "live", history_index = 1, history_count = 0 }, s)
+    eq(#ui.calls, 0, "live without a model")
+    draw({ mode = "summary", live = live_model(), history_index = 1, history_count = 0 }, s)
+    eq(#ui.calls, 0, "summary without a model")
 end)
 
-test("live draws three blocks with formatted rows, in both styles", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-        eq(#ui.calls_of("begin_window"), 1, style .. ": one window")
-        eq(#ui.calls_of("end_window"), 1, "closed once")
-        eq(ui.balanced(), true, "pushes and pops balance")
+test("live draws three blocks with formatted rows", function()
+    local s = fresh()
+    draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
+    eq(#ui.calls_of("begin_window"), 1, "one window")
+    eq(#ui.calls_of("end_window"), 1, "closed once")
+    eq(ui.balanced(), true, "pushes and pops balance")
 
-        local list = texts()
-        -- header: title, HP, time
-        for _, t in ipairs({ "Chimera", "31 200 / 80 000", "5:18" }) do eq(has_text(t), true, style .. ": header " .. t) end
-        -- three blocks, in order, with their totals
-        local damage = index_of(list, heading(style, "Damage to enemies", "130 642 · 410/s"))
-        local taken = index_of(list, heading(style, "Damage to party", "6 844"))
-        local heal = index_of(list, heading(style, "Healing", "8 243 · 26/s"))
-        eq(damage ~= nil and taken ~= nil and heal ~= nil, true, "block titles drawn")
-        eq(damage < taken and taken < heal, true, "damage, then taken, then healing")
-        if style == "frameless" then
-            eq(index_of(list, "130 642 · 410/s"), damage + 1, "the damage total right after its title")
-            eq(index_of(list, "6 844"), taken + 1, "the damage to the party has its total too")
-            eq(index_of(list, "8 243 · 26/s"), heal + 1, "the healing total right after its title")
-        end
-        -- rows: name on the left, formatted numbers on the right, on one line
-        eq(index_of(list, "Guts") > damage and index_of(list, "Guts") < taken, true, "Guts in the damage block")
-        eq(has_text("52 898 · 166/s · 40%"), true, "damage numbers")
-        eq(has_text("908 · 3/s"), true, "an ally row has no share")
-        eq(has_text("Chimera → Guts"), true, "taken label")
-        eq(has_text("3 817"), true, "taken value")
-        eq(has_text("7 012 · 22/s · 85%"), true, "heal numbers")
-        eq(text_call("Guts").x < text_call("52 898 · 166/s · 40%").x, true, "name left, numbers right")
-        eq(text_call("Guts").y, text_call("52 898 · 166/s · 40%").y, "on one line")
-        -- every row has a bar: the party, the ally, the taken rows, the healers
-        for _, t in ipairs({ "Guts", "Torinald", "Casca", "Yves", "Guard", "Chimera → Guts", "Chimera → Casca" }) do
-            eq(#bar_of(t), 2, style .. ": a bar for " .. t)
-        end
-        eq(#bar_of("Yves", 2), 2, "a bar for the healer")
-        -- rows do not overlap
-        local rows = ui.items
-        for i = 2, #rows do eq(rows[i].y >= rows[i - 1].y + rows[i - 1].h, true, "item " .. i .. " below item " .. (i - 1)) end
-        -- every text is the window's (the background layer has only the backdrop)
-        for _, c in ipairs(ui.calls_of("add_text")) do eq(c.layer, "window", "text on the window: " .. c.text) end
+    local list = texts()
+    -- header: title, HP, time
+    for _, t in ipairs({ "Chimera", "31 200 / 80 000", "5:18" }) do eq(has_text(t), true, "header " .. t) end
+    -- three blocks, in order, with their totals
+    local damage = index_of(list, "Damage to enemies")
+    local taken = index_of(list, "Damage to party")
+    local heal = index_of(list, "Healing")
+    eq(damage ~= nil and taken ~= nil and heal ~= nil, true, "block titles drawn")
+    eq(damage < taken and taken < heal, true, "damage, then taken, then healing")
+    eq(index_of(list, "130 642 · 410/s"), damage + 1, "the damage total right after its title")
+    eq(index_of(list, "6 844"), taken + 1, "the damage to the party has its total too")
+    eq(index_of(list, "8 243 · 26/s"), heal + 1, "the healing total right after its title")
+    -- rows: name on the left, formatted numbers on the right, on one line
+    eq(index_of(list, "Guts") > damage and index_of(list, "Guts") < taken, true, "Guts in the damage block")
+    eq(has_text("52 898 · 166/s · 40%"), true, "damage numbers")
+    eq(has_text("908 · 3/s"), true, "an ally row has no share")
+    eq(has_text("Chimera → Guts"), true, "taken label")
+    eq(has_text("3 817"), true, "taken value")
+    eq(has_text("7 012 · 22/s · 85%"), true, "heal numbers")
+    eq(text_call("Guts").x < text_call("52 898 · 166/s · 40%").x, true, "name left, numbers right")
+    eq(text_call("Guts").y, text_call("52 898 · 166/s · 40%").y, "on one line")
+    -- every row has a bar: the party, the ally, the taken rows, the healers
+    for _, t in ipairs({ "Guts", "Torinald", "Casca", "Yves", "Guard", "Chimera → Guts", "Chimera → Casca" }) do
+        eq(#bar_of(t), 2, "a bar for " .. t)
     end
+    eq(#bar_of("Yves", 2), 2, "a bar for the healer")
+    -- rows do not overlap
+    local rows = ui.items
+    for i = 2, #rows do eq(rows[i].y >= rows[i - 1].y + rows[i - 1].h, true, "item " .. i .. " below item " .. (i - 1)) end
+    -- every text is the window's (the background layer has only the backdrop)
+    for _, c in ipairs(ui.calls_of("add_text")) do eq(c.layer, "window", "text on the window: " .. c.text) end
 end)
 
 test("bars are filled by row.fill", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-        local guts = bar_of("Guts")
-        near(width(guts[2]), width(guts[1]), 1e-9, style .. ": fill 1 spans the row")
-        near(width(bar_of("Torinald")[2]), 0.84 * width(guts[1]), 1e-6, "fill 0.84")
-        near(width(bar_of("Casca")[2]), 0.47 * width(guts[1]), 1e-6, "fill 0.47")
-        near(width(bar_of("Chimera → Casca")[2]), 0.79 * width(guts[1]), 1e-6, "taken fill 0.79")
+    local s = fresh()
+    draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
+    local guts = bar_of("Guts")
+    near(width(guts[2]), width(guts[1]), 1e-9, "fill 1 spans the row")
+    near(width(bar_of("Torinald")[2]), 0.84 * width(guts[1]), 1e-6, "fill 0.84")
+    near(width(bar_of("Casca")[2]), 0.47 * width(guts[1]), 1e-6, "fill 0.47")
+    near(width(bar_of("Chimera → Casca")[2]), 0.79 * width(guts[1]), 1e-6, "taken fill 0.79")
 
-        -- a missing or silly fill never breaks the bar
-        local odd = live_model()
-        odd.damage.rows[1].fill = 7
-        odd.damage.rows[2].fill = nil
-        odd.damage.rows[3].fill = -1
-        draw({ mode = "live", live = odd, history_index = 1, history_count = 0 }, s)
-        near(width(bar_of("Guts")[2]), width(bar_of("Guts")[1]), 1e-9, "fill above 1 is clamped")
-        eq(#bar_of("Torinald"), 1, "no fill, no coloured part")
-        eq(#bar_of("Casca"), 1, "negative fill, no coloured part")
+    -- a missing or silly fill never breaks the bar
+    local odd = live_model()
+    odd.damage.rows[1].fill = 7
+    odd.damage.rows[2].fill = nil
+    odd.damage.rows[3].fill = -1
+    draw({ mode = "live", live = odd, history_index = 1, history_count = 0 }, s)
+    near(width(bar_of("Guts")[2]), width(bar_of("Guts")[1]), 1e-9, "fill above 1 is clamped")
+    eq(#bar_of("Torinald"), 1, "no fill, no coloured part")
+    eq(#bar_of("Casca"), 1, "negative fill, no coloured part")
 
-        -- a tiny share still shows: at least 2 px; nothing at 0
-        local tiny = live_model()
-        tiny.damage.rows[5].fill = 0.001
-        tiny.taken.rows[2].fill = 0.0001
-        tiny.damage.rows[4].fill = 0
-        draw({ mode = "live", live = tiny, history_index = 1, history_count = 0 }, s)
-        near(width(bar_of("Guard")[2]), 2, 1e-9, style .. ": 0.001 of the bar is 2 px")
-        near(width(bar_of("Chimera → Casca")[2]), 2, 1e-9, "a taken row too")
-        eq(#bar_of("Yves"), 1, "0: no coloured part")
-        near(width(bar_of("Guts")[2]), width(bar_of("Guts")[1]), 1e-9, "a full bar stays full")
-    end
+    -- a tiny share still shows: at least 2 px; nothing at 0
+    local tiny = live_model()
+    tiny.damage.rows[5].fill = 0.001
+    tiny.taken.rows[2].fill = 0.0001
+    tiny.damage.rows[4].fill = 0
+    draw({ mode = "live", live = tiny, history_index = 1, history_count = 0 }, s)
+    near(width(bar_of("Guard")[2]), 2, 1e-9, "0.001 of the bar is 2 px")
+    near(width(bar_of("Chimera → Casca")[2]), 2, 1e-9, "a taken row too")
+    eq(#bar_of("Yves"), 1, "0: no coloured part")
+    near(width(bar_of("Guts")[2]), width(bar_of("Guts")[1]), 1e-9, "a full bar stays full")
 end)
 
 test("party bars take the colour of the vocation, a second of the same vocation a shade", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-        local mage = C.vocation[MAGE]
-        eq(bar_of("Guts")[2].col, C.vocation[WARRIOR], style .. ": the player, a warrior")
-        eq(bar_of("Torinald")[2].col, C.vocation[FIGHTER], "a fighter")
-        eq(bar_of("Casca")[2].col, mage, "the first mage of the party")
-        local yves = bar_of("Yves")[2].col
-        eq(yves, Overlay.shade(mage, 2), "the second mage: the second shade")
-        eq(yves ~= mage, true, "told apart from Casca")
-        eq(brightness(yves) > brightness(mage), true, "a lighter shade")
-        eq(bar_of("Yves", 2)[2].col, yves, "the same colour in the healing block")
-        -- the other kinds
-        eq(bar_of("Guard")[2].col, C.ally, "an ally")
-        eq(bar_of("Chimera → Guts")[2].col, C.enemy, "damage to the party: enemy purple")
+    local s = fresh()
+    draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
+    local mage = C.vocation[MAGE]
+    eq(bar_of("Guts")[2].col, C.vocation[WARRIOR], "the player, a warrior")
+    eq(bar_of("Torinald")[2].col, C.vocation[FIGHTER], "a fighter")
+    eq(bar_of("Casca")[2].col, mage, "the first mage of the party")
+    local yves = bar_of("Yves")[2].col
+    eq(yves, Overlay.shade(mage, 2), "the second mage: the second shade")
+    eq(yves ~= mage, true, "told apart from Casca")
+    eq(brightness(yves) > brightness(mage), true, "a lighter shade")
+    eq(bar_of("Yves", 2)[2].col, yves, "the same colour in the healing block")
+    -- the other kinds
+    eq(bar_of("Guard")[2].col, C.ally, "an ally")
+    eq(bar_of("Chimera → Guts")[2].col, C.enemy, "damage to the party: enemy purple")
 
-        -- the shade is the model's (view.lua ranks the whole party of the fight): the window does not rank the rows
-        -- it shows, so a character keeps its colour when another one joins the list or the rows change places
-        local gone = live_model()
-        table.remove(gone.damage.rows, 3) -- Casca has no row (yet)
-        gone.damage.rows[1], gone.damage.rows[3] = gone.damage.rows[3], gone.damage.rows[1]
-        draw({ mode = "live", live = gone, history_index = 1, history_count = 0 }, s)
-        eq(bar_of("Yves")[2].col, yves, "Yves keeps the second shade")
-        local third = live_model()
-        third.damage.rows[4].shade = 3
-        draw({ mode = "live", live = third, history_index = 1, history_count = 0 }, s)
-        eq(bar_of("Yves")[2].col, Overlay.shade(mage, 3), "a third: darker")
-        eq(brightness(bar_of("Yves")[2].col) < brightness(mage), true, "darker than the first")
-        local none = live_model()
-        none.damage.rows[4].shade = nil
-        draw({ mode = "live", live = none, history_index = 1, history_count = 0 }, s)
-        eq(bar_of("Yves")[2].col, mage, "no shade: the vocation's colour")
+    -- the shade is the model's (view.lua ranks the whole party of the fight): the window does not rank the rows
+    -- it shows, so a character keeps its colour when another one joins the list or the rows change places
+    local gone = live_model()
+    table.remove(gone.damage.rows, 3) -- Casca has no row (yet)
+    gone.damage.rows[1], gone.damage.rows[3] = gone.damage.rows[3], gone.damage.rows[1]
+    draw({ mode = "live", live = gone, history_index = 1, history_count = 0 }, s)
+    eq(bar_of("Yves")[2].col, yves, "Yves keeps the second shade")
+    local third = live_model()
+    third.damage.rows[4].shade = 3
+    draw({ mode = "live", live = third, history_index = 1, history_count = 0 }, s)
+    eq(bar_of("Yves")[2].col, Overlay.shade(mage, 3), "a third: darker")
+    eq(brightness(bar_of("Yves")[2].col) < brightness(mage), true, "darker than the first")
+    local none = live_model()
+    none.damage.rows[4].shade = nil
+    draw({ mode = "live", live = none, history_index = 1, history_count = 0 }, s)
+    eq(bar_of("Yves")[2].col, mage, "no shade: the vocation's colour")
 
-        -- a vocation that could not be read is grey, shaded the same way
-        local unknown = live_model()
-        unknown.damage.rows[2].job = nil
-        unknown.damage.rows[1].job = 0
-        unknown.damage.rows[3].job, unknown.damage.rows[3].shade = 11, 2
-        draw({ mode = "live", live = unknown, history_index = 1, history_count = 0 }, s)
-        eq(bar_of("Guts")[2].col, C.unknown, "JobEnum 0: unknown")
-        eq(bar_of("Torinald")[2].col, C.unknown, "nil: unknown")
-        eq(bar_of("Casca")[2].col, Overlay.shade(C.unknown, 2), "a value outside the enum: unknown, with its shade")
+    -- a vocation that could not be read is grey, shaded the same way
+    local unknown = live_model()
+    unknown.damage.rows[2].job = nil
+    unknown.damage.rows[1].job = 0
+    unknown.damage.rows[3].job, unknown.damage.rows[3].shade = 11, 2
+    draw({ mode = "live", live = unknown, history_index = 1, history_count = 0 }, s)
+    eq(bar_of("Guts")[2].col, C.unknown, "JobEnum 0: unknown")
+    eq(bar_of("Torinald")[2].col, C.unknown, "nil: unknown")
+    eq(bar_of("Casca")[2].col, Overlay.shade(C.unknown, 2), "a value outside the enum: unknown, with its shade")
 
-        -- the summary colours the same way
-        draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
-        eq(bar_of("Torinald")[2].col, C.vocation[FIGHTER], "summary: by vocation")
-        eq(bar_of("Yves")[2].col, Overlay.shade(mage, 2), "summary: the healer is the second mage")
-        eq(bar_of("Guard")[2].col, C.ally, "summary: the ally")
-    end
+    -- the summary colours the same way
+    draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
+    eq(bar_of("Torinald")[2].col, C.vocation[FIGHTER], "summary: by vocation")
+    eq(bar_of("Yves")[2].col, Overlay.shade(mage, 2), "summary: the healer is the second mage")
+    eq(bar_of("Guard")[2].col, C.ally, "summary: the ally")
 end)
 
 test("how bright the game's bar of the n-th member of a vocation is: less for the darker shade alone", function()
@@ -416,322 +398,306 @@ test("the shades of a colour", function()
 end)
 
 test("no input flags while the REFramework menu is closed", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        ui.drawing_ui = false
-        ui.press("damage:ch000000_00")
-        local a = draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-        local flags = ui.calls_of("begin_window")[1][3]
-        eq(flags & NO_MOUSE_INPUTS, NO_MOUSE_INPUTS, style .. ": mouse passes through")
-        eq(flags & NO_NAV, NO_NAV, "no navigation focus")
-        eq(flags & NO_FOCUS_ON_APPEARING, NO_FOCUS_ON_APPEARING, "does not take focus")
-        eq(flags & NO_TITLE_BAR, NO_TITLE_BAR, "no title bar")
-        eq(flags & NO_BACKGROUND, NO_BACKGROUND, "imgui draws no background nor border: the overlay paints its own")
-        eq(flags & NO_BRING_TO_FRONT_ON_FOCUS, NO_BRING_TO_FRONT_ON_FOCUS, "stays behind the REFramework windows")
-        eq(#ui.calls_of("invisible_button"), 0, "no clickable rows")
-        eq(#ui.calls_of("button"), 0, "no buttons")
-        eq(a.select_actor, nil, "a click cannot select anything")
-        eq(a.hide, false, "nor hide")
+    local s = fresh()
+    ui.drawing_ui = false
+    ui.press("damage:ch000000_00")
+    local a = draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
+    local flags = ui.calls_of("begin_window")[1][3]
+    eq(flags & NO_MOUSE_INPUTS, NO_MOUSE_INPUTS, "mouse passes through")
+    eq(flags & NO_NAV, NO_NAV, "no navigation focus")
+    eq(flags & NO_FOCUS_ON_APPEARING, NO_FOCUS_ON_APPEARING, "does not take focus")
+    eq(flags & NO_TITLE_BAR, NO_TITLE_BAR, "no title bar")
+    eq(flags & NO_BACKGROUND, NO_BACKGROUND, "imgui draws no background nor border: the overlay paints its own")
+    eq(flags & NO_BRING_TO_FRONT_ON_FOCUS, NO_BRING_TO_FRONT_ON_FOCUS, "stays behind the REFramework windows")
+    eq(#ui.calls_of("invisible_button"), 0, "no clickable rows")
+    eq(#ui.calls_of("button"), 0, "no buttons")
+    eq(a.select_actor, nil, "a click cannot select anything")
+    eq(a.hide, false, "nor hide")
 
-        -- the same window with the menu open takes input and can be dragged
-        ui.drawing_ui = true
-        draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-        flags = ui.calls_of("begin_window")[1][3]
-        eq(flags & NO_MOUSE_INPUTS, 0, "mouse input on")
-        eq(flags & NO_NAV, 0, "navigation on")
-        eq(flags & NO_MOVE, 0, "movable")
-        eq(flags & NO_TITLE_BAR, NO_TITLE_BAR, "still no title bar")
-        eq(flags & NO_FOCUS_ON_APPEARING, NO_FOCUS_ON_APPEARING, "still does not steal focus when it appears")
-        eq(flags & NO_BRING_TO_FRONT_ON_FOCUS, NO_BRING_TO_FRONT_ON_FOCUS, "still behind the REFramework windows")
-        eq(#ui.calls_of("invisible_button") > 0, true, "rows are clickable now")
-    end
+    -- the same window with the menu open takes input and can be dragged
+    ui.drawing_ui = true
+    draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
+    flags = ui.calls_of("begin_window")[1][3]
+    eq(flags & NO_MOUSE_INPUTS, 0, "mouse input on")
+    eq(flags & NO_NAV, 0, "navigation on")
+    eq(flags & NO_MOVE, 0, "movable")
+    eq(flags & NO_TITLE_BAR, NO_TITLE_BAR, "still no title bar")
+    eq(flags & NO_FOCUS_ON_APPEARING, NO_FOCUS_ON_APPEARING, "still does not steal focus when it appears")
+    eq(flags & NO_BRING_TO_FRONT_ON_FOCUS, NO_BRING_TO_FRONT_ON_FOCUS, "still behind the REFramework windows")
+    eq(#ui.calls_of("invisible_button") > 0, true, "rows are clickable now")
 end)
 
 test("click on a name returns select_actor when the menu is open", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        ui.drawing_ui = true
-        local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
+    local s = fresh()
+    ui.drawing_ui = true
+    local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
 
-        local a = draw(state, s)
-        eq(a.select_actor, nil, style .. ": no click, no selection")
+    local a = draw(state, s)
+    eq(a.select_actor, nil, "no click, no selection")
 
-        ui.press("damage:ch111007_00")
-        a = draw(state, s)
-        eq(a.select_actor, "ch111007_00", "damage row")
-        eq(a.hide, false, "only a selection")
-        eq(a.history, 0, "history untouched")
+    ui.press("damage:ch111007_00")
+    a = draw(state, s)
+    eq(a.select_actor, "ch111007_00", "damage row")
+    eq(a.hide, false, "only a selection")
+    eq(a.history, 0, "history untouched")
 
-        ui.press("heal:ch111002_00")
-        a = draw(state, s)
-        eq(a.select_actor, "ch111002_00", "heal row")
+    ui.press("heal:ch111002_00")
+    a = draw(state, s)
+    eq(a.select_actor, "ch111002_00", "heal row")
 
-        ui.press("damage:ch300659_00")
-        a = draw(state, s)
-        eq(a.select_actor, "ch300659_00", "ally row")
+    ui.press("damage:ch300659_00")
+    a = draw(state, s)
+    eq(a.select_actor, "ch300659_00", "ally row")
 
-        -- the same actor in two blocks never shares a button id
-        local ids = {}
-        for _, b in ipairs(ui.calls_of("invisible_button")) do
-            eq(ids[b.id], nil, "unique id " .. b.id)
-            ids[b.id] = true
-        end
-        eq(ids["taken:Chimera → Guts"], nil, "taken rows have no button")
-
-        -- the button is the whole row: the name, the numbers and the bar under them
-        local b = ui.find("invisible_button", "damage:ch000000_00")
-        local name, bar = text_call("Guts"), bar_of("Guts")[1]
-        eq(b.x <= name.x and name.y >= b.y and name.y < b.y + b.h, true, "the name is on the button")
-        eq(bar.y1 <= b.y + b.h + 1e-9 and bar.x1 <= b.x + b.w + 1e-9, true, "and the bar")
-
-        -- a hovered row is lit up
-        ui.hovered["damage:ch000000_00"] = true
-        draw(state, s)
-        local lit = 0
-        for _, r in ipairs(window_rects()) do
-            if r.y0 <= name.y and name.y < r.y1 and r.col ~= C.track and r.col ~= C.panel_track
-                and r.col ~= C.vocation[WARRIOR] then lit = lit + 1 end
-        end
-        eq(lit >= 1, true, "a hover highlight")
-        ui.hovered = {}
-
-        -- the summary rows work the same way
-        ui.press("damage:ch000000_00")
-        a = draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
-        eq(a.select_actor, "ch000000_00", "summary damage row")
-        ui.press("heal:ch111002_00")
-        a = draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
-        eq(a.select_actor, "ch111002_00", "summary heal row")
-        ui.press("allies:ch300659_00")
-        a = draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
-        eq(a.select_actor, "ch300659_00", "summary ally row")
+    -- the same actor in two blocks never shares a button id
+    local ids = {}
+    for _, b in ipairs(ui.calls_of("invisible_button")) do
+        eq(ids[b.id], nil, "unique id " .. b.id)
+        ids[b.id] = true
     end
+    eq(ids["taken:Chimera → Guts"], nil, "taken rows have no button")
+
+    -- the button is the whole row: the name, the numbers and the bar under them
+    local b = ui.find("invisible_button", "damage:ch000000_00")
+    local name, bar = text_call("Guts"), bar_of("Guts")[1]
+    eq(b.x <= name.x and name.y >= b.y and name.y < b.y + b.h, true, "the name is on the button")
+    eq(bar.y1 <= b.y + b.h + 1e-9 and bar.x1 <= b.x + b.w + 1e-9, true, "and the bar")
+
+    -- a hovered row is lit up
+    ui.hovered["damage:ch000000_00"] = true
+    draw(state, s)
+    local lit = 0
+    for _, r in ipairs(window_rects()) do
+        if r.y0 <= name.y and name.y < r.y1 and r.col ~= C.track and r.col ~= C.vocation[WARRIOR] then lit = lit + 1 end
+    end
+    eq(lit >= 1, true, "a hover highlight")
+    ui.hovered = {}
+
+    -- the summary rows work the same way
+    ui.press("damage:ch000000_00")
+    a = draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
+    eq(a.select_actor, "ch000000_00", "summary damage row")
+    ui.press("heal:ch111002_00")
+    a = draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
+    eq(a.select_actor, "ch111002_00", "summary heal row")
+    ui.press("allies:ch300659_00")
+    a = draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
+    eq(a.select_actor, "ch300659_00", "summary ally row")
 end)
 
 test("history buttons return -1/1", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        ui.drawing_ui = true
-        local state = { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }
+    local s = fresh()
+    ui.drawing_ui = true
+    local state = { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }
 
-        eq(draw(state, s).history, 0, style .. ": no click, no paging")
-        eq(has_text("Fight 2 of 3"), true, "which fight it is, in the journal's words")
+    eq(draw(state, s).history, 0, "no click, no paging")
+    eq(has_text("Fight 2 of 3"), true, "which fight it is, in the journal's words")
 
-        ui.press("history_prev")
-        eq(draw(state, s).history, -1, "‹")
-        ui.press("history_next")
-        eq(draw(state, s).history, 1, "›")
+    ui.press("history_prev")
+    eq(draw(state, s).history, -1, "‹")
+    ui.press("history_next")
+    eq(draw(state, s).history, 1, "›")
 
-        -- the ends have nothing to page to
-        state.history_index = 1
-        draw(state, s)
-        eq(ui.find("invisible_button", "history_prev"), nil, "no ‹ at the first entry")
-        eq(has_text("‹"), true, "a dim ‹ instead")
-        eq(ui.find("invisible_button", "history_next") ~= nil, true, "› is there")
-        state.history_index = 3
-        draw(state, s)
-        eq(ui.find("invisible_button", "history_next"), nil, "no › at the last entry")
-        eq(ui.find("invisible_button", "history_prev") ~= nil, true, "‹ is there")
+    -- the ends have nothing to page to
+    state.history_index = 1
+    draw(state, s)
+    eq(ui.find("invisible_button", "history_prev"), nil, "no ‹ at the first entry")
+    eq(has_text("‹"), true, "a dim ‹ instead")
+    eq(ui.find("invisible_button", "history_next") ~= nil, true, "› is there")
+    state.history_index = 3
+    draw(state, s)
+    eq(ui.find("invisible_button", "history_next"), nil, "no › at the last entry")
+    eq(ui.find("invisible_button", "history_prev") ~= nil, true, "‹ is there")
 
-        -- a single fight: nothing to page, nothing to count
-        state.history_index, state.history_count = 1, 1
-        draw(state, s)
-        eq(ui.find("invisible_button", "history_prev"), nil, "no ‹ with one fight")
-        eq(ui.find("invisible_button", "history_next"), nil, "no › with one fight")
-        eq(has_text("Fight 1 of 1"), false, "no counter with one fight")
+    -- a single fight: nothing to page, nothing to count
+    state.history_index, state.history_count = 1, 1
+    draw(state, s)
+    eq(ui.find("invisible_button", "history_prev"), nil, "no ‹ with one fight")
+    eq(ui.find("invisible_button", "history_next"), nil, "no › with one fight")
+    eq(has_text("Fight 1 of 1"), false, "no counter with one fight")
 
-        -- the live window has no history at all
-        draw({ mode = "live", live = live_model(), history_index = 2, history_count = 3 }, s)
-        eq(ui.find("invisible_button", "history_prev"), nil, "no ‹ in the live window")
+    -- the live window has no history at all
+    draw({ mode = "live", live = live_model(), history_index = 2, history_count = 3 }, s)
+    eq(ui.find("invisible_button", "history_prev"), nil, "no ‹ in the live window")
 
-        -- menu closed: the position is shown, the buttons are not
-        ui.drawing_ui = false
-        state.history_index, state.history_count = 2, 3
-        ui.press("history_prev")
-        eq(draw(state, s).history, 0, "no paging without the menu")
-        eq(has_text("Fight 2 of 3"), true, "the counter stays")
-        eq(#ui.calls_of("invisible_button"), 0, "no buttons")
-    end
+    -- menu closed: the position is shown, the buttons are not
+    ui.drawing_ui = false
+    state.history_index, state.history_count = 2, 3
+    ui.press("history_prev")
+    eq(draw(state, s).history, 0, "no paging without the menu")
+    eq(has_text("Fight 2 of 3"), true, "the counter stays")
+    eq(#ui.calls_of("invisible_button"), 0, "no buttons")
 end)
 
 test("the x button hides, the back button leaves the details", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        ui.drawing_ui = true
-        ui.press("hide")
-        eq(draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s).hide, true, style .. ": hide in live")
-        eq(has_text("×"), true, "the × is drawn")
-        ui.press("hide")
-        eq(draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s).hide, true, "hide in summary")
-        ui.press("hide")
-        eq(draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s).hide,
-            true, "hide in details")
+    local s = fresh()
+    ui.drawing_ui = true
+    ui.press("hide")
+    eq(draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s).hide, true, "hide in live")
+    eq(has_text("×"), true, "the × is drawn")
+    ui.press("hide")
+    eq(draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s).hide, true, "hide in summary")
+    ui.press("hide")
+    eq(draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s).hide,
+        true, "hide in details")
 
-        ui.press("back")
-        local a = draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
-        eq(a.back, true, "back from the details")
-        eq(a.hide, false, "back is not hide")
-        draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-        eq(ui.find("invisible_button", "back"), nil, "no back button without details")
+    ui.press("back")
+    local a = draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
+    eq(a.back, true, "back from the details")
+    eq(a.hide, false, "back is not hide")
+    draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
+    eq(ui.find("invisible_button", "back"), nil, "no back button without details")
 
-        ui.drawing_ui = false
-        ui.press("hide")
-        eq(draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s).hide, false, "no x without the menu")
-    end
+    ui.drawing_ui = false
+    ui.press("hide")
+    eq(draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s).hide, false, "no x without the menu")
 end)
 
 test("details replace the bars", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        ui.drawing_ui = true
-        local a = draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
-        eq(a.select_actor, nil, style .. ": nothing selected")
-        eq(has_text("Yves"), true, "character name")
-        eq(has_text(heading(style, "Damage to enemies", "130 642 · 410/s")), false, "the live blocks are gone")
-        eq(has_text(heading(style, "Healing", "8 243 · 26/s")), false, "all of them")
-        -- column headings come from the language file
-        for _, key in ipairs({ "details_hits", "details_total", "details_max", "details_perfect" }) do
-            eq(has_text(i18n.t(key)), true, "heading " .. key)
-        end
-        for _, t in ipairs({ "Normal attacks", "45", "9 100", "310", "17%", "Wild Fury", "11", "43 798", "5 100", "83%", "7",
-            "Full damage (with overkill)", "55 000" }) do
-            eq(has_text(t), true, "cell " .. t)
-        end
-        -- table cells line up: the "Total" heading is above the totals
-        local head = text_call(i18n.t("details_total"))
-        local cell = text_call("9 100")
-        near(head.x + text_w(i18n.t("details_total")), cell.x + text_w("9 100"), 1e-6, "right-aligned column")
-        eq(ui.balanced(), true, "balanced")
-
-        -- the line under the header has the character's colour: Yves is the party's second mage
-        local line
-        for _, r in ipairs(window_rects()) do
-            if r.col == Overlay.shade(C.vocation[MAGE], 2) then line = r end
-        end
-        eq(line ~= nil, true, "a line in Yves' colour")
-        eq(line.y0 > text_call("Yves").y and line.y1 < head.y, true, "between the name and the table")
-
-        -- a row with a missing cell is drawn without it
-        local gap = details_model()
-        gap.rows[1].perfect = nil
-        gap.rows[1].max = nil
-        draw({ mode = "live", live = live_model(), details = gap, history_index = 1, history_count = 0 }, s)
-        eq(has_text("Normal attacks"), true, "row with missing cells")
-        eq(ui.balanced(), true, "balanced")
-
-        -- a table with wide numbers makes the window wider instead of overflowing it
-        local wide = details_model()
-        wide.rows[2].total = "123 456 789 012"
-        wide.rows[2].max = "987 654 321"
-        wide.rows[2].hits = "1 234 567"
-        draw({ mode = "live", live = live_model(), details = wide, history_index = 1, history_count = 0 }, s)
-        local right_edge = -math.huge
-        for _, it in ipairs(ui.items) do right_edge = math.max(right_edge, it.x + it.w) end
-        for _, c in ipairs(ui.calls_of("add_text")) do
-            if not is_copy(c) then eq(c.x + text_w(c.text) <= right_edge + 1e-6, true, "inside the window: " .. c.text) end
-        end
-        -- the label never runs into the first number
-        eq(text_call("Wild Fury").x + text_w("Wild Fury") <= text_call("1 234 567").x, true, "label left of the numbers")
-
-        -- no perfect hits anywhere: no column for them
-        local m = details_model()
-        m.rows[2].perfect = ""
-        draw({ mode = "summary", summary = summary_model(), details = m, history_index = 1, history_count = 1 }, s)
-        eq(has_text(i18n.t("details_perfect")), false, "perfect column left out")
-        eq(has_text("Wild Fury"), true, "details also open from the summary")
-        eq(has_text("Dealt"), false, "the summary blocks are gone")
-
-        -- details of an older model (no kind, no job): a bronze line, no error
-        local old = details_model()
-        old.key, old.kind, old.order, old.job = nil, nil, nil, nil
-        local _, err = draw({ mode = "live", live = live_model(), details = old, history_index = 1, history_count = 0 }, s)
-        eq(err, nil, "no error")
-        local bronze = false
-        for _, r in ipairs(window_rects()) do bronze = bronze or r.col == C.bronze end
-        eq(bronze, true, "the bronze line")
-
-        -- hidden stays hidden even with details
-        draw({ mode = "hidden", details = details_model(), history_index = 1, history_count = 0 }, s)
-        eq(#ui.calls, 0, "hidden")
+    local s = fresh()
+    ui.drawing_ui = true
+    local a = draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
+    eq(a.select_actor, nil, "nothing selected")
+    eq(has_text("Yves"), true, "character name")
+    eq(has_text("Damage to enemies"), false, "the live blocks are gone")
+    eq(has_text("Healing"), false, "all of them")
+    -- column headings come from the language file
+    for _, key in ipairs({ "details_hits", "details_total", "details_max", "details_perfect" }) do
+        eq(has_text(i18n.t(key)), true, "heading " .. key)
     end
+    for _, t in ipairs({ "Normal attacks", "45", "9 100", "310", "17%", "Wild Fury", "11", "43 798", "5 100", "83%", "7",
+        "Full damage (with overkill)", "55 000" }) do
+        eq(has_text(t), true, "cell " .. t)
+    end
+    -- table cells line up: the "Total" heading is above the totals
+    local head = text_call(i18n.t("details_total"))
+    local cell = text_call("9 100")
+    near(head.x + text_w(i18n.t("details_total")), cell.x + text_w("9 100"), 1e-6, "right-aligned column")
+    eq(ui.balanced(), true, "balanced")
+
+    -- the line under the header has the character's colour: Yves is the party's second mage
+    local line
+    for _, r in ipairs(window_rects()) do
+        if r.col == Overlay.shade(C.vocation[MAGE], 2) then line = r end
+    end
+    eq(line ~= nil, true, "a line in Yves' colour")
+    eq(line.y0 > text_call("Yves").y and line.y1 < head.y, true, "between the name and the table")
+
+    -- a row with a missing cell is drawn without it
+    local gap = details_model()
+    gap.rows[1].perfect = nil
+    gap.rows[1].max = nil
+    draw({ mode = "live", live = live_model(), details = gap, history_index = 1, history_count = 0 }, s)
+    eq(has_text("Normal attacks"), true, "row with missing cells")
+    eq(ui.balanced(), true, "balanced")
+
+    -- a table with wide numbers makes the window wider instead of overflowing it
+    local wide = details_model()
+    wide.rows[2].total = "123 456 789 012"
+    wide.rows[2].max = "987 654 321"
+    wide.rows[2].hits = "1 234 567"
+    draw({ mode = "live", live = live_model(), details = wide, history_index = 1, history_count = 0 }, s)
+    local right_edge = -math.huge
+    for _, it in ipairs(ui.items) do right_edge = math.max(right_edge, it.x + it.w) end
+    for _, c in ipairs(ui.calls_of("add_text")) do
+        if not is_copy(c) then eq(c.x + text_w(c.text) <= right_edge + 1e-6, true, "inside the window: " .. c.text) end
+    end
+    -- the label never runs into the first number
+    eq(text_call("Wild Fury").x + text_w("Wild Fury") <= text_call("1 234 567").x, true, "label left of the numbers")
+
+    -- no perfect hits anywhere: no column for them
+    local m = details_model()
+    m.rows[2].perfect = ""
+    draw({ mode = "summary", summary = summary_model(), details = m, history_index = 1, history_count = 1 }, s)
+    eq(has_text(i18n.t("details_perfect")), false, "perfect column left out")
+    eq(has_text("Wild Fury"), true, "details also open from the summary")
+    eq(has_text("Dealt"), false, "the summary blocks are gone")
+
+    -- details of an older model (no kind, no job): a bronze line, no error
+    local old = details_model()
+    old.key, old.kind, old.order, old.job = nil, nil, nil, nil
+    local _, err = draw({ mode = "live", live = live_model(), details = old, history_index = 1, history_count = 0 }, s)
+    eq(err, nil, "no error")
+    local bronze = false
+    for _, r in ipairs(window_rects()) do bronze = bronze or r.col == C.bronze end
+    eq(bronze, true, "the bronze line")
+
+    -- hidden stays hidden even with details
+    draw({ mode = "hidden", details = details_model(), history_index = 1, history_count = 0 }, s)
+    eq(#ui.calls, 0, "hidden")
 end)
 
 test("a notice is one dim line at the bottom of every view", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local notice = "Game update? 2 game methods not found"
-        for _, state in ipairs({
-            { mode = "live", live = live_model() },
-            { mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 },
-            { mode = "live", live = live_model(), details = details_model() },
-        }) do
-            draw(state, s)
-            eq(has_text(notice), false, style .. ": no notice without one: " .. state.mode)
-            state.notice = notice
-            draw(state, s)
-            local list = texts()
-            eq(list[#list], notice, "the last line: " .. state.mode)
-            eq(index_of(list, notice), #list, "drawn once")
-            eq(ui.texts()[#ui.texts()], notice, "the last text call of all")
-            eq(ui.balanced(), true, "balanced")
-        end
-        -- the dim text colour, on no band
-        draw({ mode = "live", live = live_model(), notice = notice }, s)
-        eq(text_call(notice).col, C.dim, "the dim text colour")
-        if style == "panel" then eq(text_call("Damage to party · 6 844").col, C.dim, "like a section title on the panel") end
-        local at = text_call(notice)
-        for _, r in ipairs(window_rects()) do
-            eq(not (r.y0 <= at.y and at.y < r.y1), true, "nothing drawn behind the notice")
-        end
-        -- hidden stays hidden
-        draw({ mode = "hidden", live = live_model(), notice = notice }, s)
-        eq(#ui.calls, 0, "hidden draws nothing, notice or not")
+    local s = fresh()
+    local notice = "Game update? 2 game methods not found"
+    for _, state in ipairs({
+        { mode = "live", live = live_model() },
+        { mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 },
+        { mode = "live", live = live_model(), details = details_model() },
+    }) do
+        draw(state, s)
+        eq(has_text(notice), false, "no notice without one: " .. state.mode)
+        state.notice = notice
+        draw(state, s)
+        local list = texts()
+        eq(list[#list], notice, "the last line: " .. state.mode)
+        eq(index_of(list, notice), #list, "drawn once")
+        eq(ui.texts()[#ui.texts()], notice, "the last text call of all")
+        eq(ui.balanced(), true, "balanced")
     end
+    -- the dim text colour, on no band
+    draw({ mode = "live", live = live_model(), notice = notice }, s)
+    eq(text_call(notice).col, C.dim, "the dim text colour")
+    local at = text_call(notice)
+    for _, r in ipairs(window_rects()) do
+        eq(not (r.y0 <= at.y and at.y < r.y1), true, "nothing drawn behind the notice")
+    end
+    -- hidden stays hidden
+    draw({ mode = "hidden", live = live_model(), notice = notice }, s)
+    eq(#ui.calls, 0, "hidden draws nothing, notice or not")
 end)
 
 test("summary draws the summary blocks", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
-        eq(ui.balanced(), true, style .. ": balanced")
-        local list = texts()
-        local dealt, healed = "Dealt", "Healed"
-        for _, t in ipairs({ "Victory", "5:18", "Chimera", "80 000 HP", "3:48", "Goblin ×3", "3 700 HP", "2 of 3",
-            dealt, "Guts", "44 463", "43%", "Allies", "Guard", "908", healed, "7 012", "85%",
-            "Enemy defense took off", "≈ 68 640", "88%" }) do
-            eq(index_of(list, t) ~= nil, true, "summary shows " .. t)
-        end
-        eq(index_of(list, "103 428"), index_of(list, dealt) + 1, "the total after its title")
-        eq(index_of(list, "8 243"), index_of(list, healed) + 1, "the healing total after its title")
-        -- section names come from i18n
-        for _, key in ipairs({ "enemies", "armor" }) do
-            eq(has_text(i18n.t(key)), true, "section " .. key)
-        end
-        -- the order of the sections
-        local order = { i18n.t("enemies"), dealt, "Allies", healed, i18n.t("armor") }
-        local last = 0
-        for _, t in ipairs(order) do
-            local at = index_of(list, t)
-            eq(at > last, true, t .. " comes after the previous section")
-            last = at
-        end
-        -- no bars for enemies and armor
-        eq(#bar_of("Guts"), 2, "damage rows are bars")
-        eq(#bar_of("Goblin ×3"), 0, "enemy rows are plain text")
-        eq(#bar_of("Enemy defense took off"), 0, "armor rows are plain text")
-
-        -- empty blocks are not drawn
-        local m = summary_model()
-        m.heal.rows = {}
-        m.allies.rows = {}
-        m.armor = {}
-        m.enemies = {}
-        draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
-        for _, t in ipairs({ healed, "Allies", i18n.t("armor"), i18n.t("enemies") }) do
-            eq(has_text(t), false, "empty block " .. t .. " left out")
-        end
-        eq(has_text(dealt), true, "the damage block stays")
+    local s = fresh()
+    draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
+    eq(ui.balanced(), true, "balanced")
+    local list = texts()
+    local dealt, healed = "Dealt", "Healed"
+    for _, t in ipairs({ "Victory", "5:18", "Chimera", "80 000 HP", "3:48", "Goblin ×3", "3 700 HP", "2 of 3",
+        dealt, "Guts", "44 463", "43%", "Allies", "Guard", "908", healed, "7 012", "85%",
+        "Enemy defense took off", "≈ 68 640", "88%" }) do
+        eq(index_of(list, t) ~= nil, true, "summary shows " .. t)
     end
+    eq(index_of(list, "103 428"), index_of(list, dealt) + 1, "the total after its title")
+    eq(index_of(list, "8 243"), index_of(list, healed) + 1, "the healing total after its title")
+    -- section names come from i18n
+    for _, key in ipairs({ "enemies", "armor" }) do
+        eq(has_text(i18n.t(key)), true, "section " .. key)
+    end
+    -- the order of the sections
+    local order = { i18n.t("enemies"), dealt, "Allies", healed, i18n.t("armor") }
+    local last = 0
+    for _, t in ipairs(order) do
+        local at = index_of(list, t)
+        eq(at > last, true, t .. " comes after the previous section")
+        last = at
+    end
+    -- no bars for enemies and armor
+    eq(#bar_of("Guts"), 2, "damage rows are bars")
+    eq(#bar_of("Goblin ×3"), 0, "enemy rows are plain text")
+    eq(#bar_of("Enemy defense took off"), 0, "armor rows are plain text")
+
+    -- empty blocks are not drawn
+    local m = summary_model()
+    m.heal.rows = {}
+    m.allies.rows = {}
+    m.armor = {}
+    m.enemies = {}
+    draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
+    for _, t in ipairs({ healed, "Allies", i18n.t("armor"), i18n.t("enemies") }) do
+        eq(has_text(t), false, "empty block " .. t .. " left out")
+    end
+    eq(has_text(dealt), true, "the damage block stays")
 end)
 
 test("allies follow show_allies in the fight window and summary_allies in the summary", function()
@@ -764,48 +730,46 @@ local function other_row(value, fill, per_sec)
 end
 
 test("Other rows are grey, stay when show_allies is off and follow live_other", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local live = live_model()
-        table.insert(live.damage.rows, other_row("200", 0.5, "1/s"))
-        table.insert(live.heal.rows, other_row("50", 0.25, "0/s"))
-        local state = { mode = "live", live = live, history_index = 1, history_count = 0 }
+    local s = fresh()
+    local live = live_model()
+    table.insert(live.damage.rows, other_row("200", 0.5, "1/s"))
+    table.insert(live.heal.rows, other_row("50", 0.25, "0/s"))
+    local state = { mode = "live", live = live, history_index = 1, history_count = 0 }
 
-        draw(state, s)
-        eq(count_text("Other"), 2, style .. ": a damage row and a heal row")
-        local d, h = bar_of("Other", 1), bar_of("Other", 2)
-        eq(d[2].col, C.other, "the damage row is grey"); eq(h[2].col, C.other, "the heal row is grey too")
-        eq(C.other ~= C.ally, true, "a grey of its own, not the allies'")
-        near(width(d[2]), 0.5 * width(d[1]), 1e-6, "fill 0.5"); near(width(h[2]), 0.25 * width(h[1]), 1e-6, "fill 0.25")
-        eq(has_text("200 · 1/s"), true, "numbers, no share"); eq(has_text("50 · 0/s"), true, "heal numbers")
-        eq(index_of(texts(), "Other") > index_of(texts(), "Guard"), true, "after the ally row")
+    draw(state, s)
+    eq(count_text("Other"), 2, "a damage row and a heal row")
+    local d, h = bar_of("Other", 1), bar_of("Other", 2)
+    eq(d[2].col, C.other, "the damage row is grey"); eq(h[2].col, C.other, "the heal row is grey too")
+    eq(C.other ~= C.ally, true, "a grey of its own, not the allies'")
+    near(width(d[2]), 0.5 * width(d[1]), 1e-6, "fill 0.5"); near(width(h[2]), 0.25 * width(h[1]), 1e-6, "fill 0.25")
+    eq(has_text("200 · 1/s"), true, "numbers, no share"); eq(has_text("50 · 0/s"), true, "heal numbers")
+    eq(index_of(texts(), "Other") > index_of(texts(), "Guard"), true, "after the ally row")
 
-        -- the setting hides allies only
-        s:set("show_allies", false)
-        draw(state, s)
-        eq(has_text("Guard"), false, "the ally is hidden")
-        eq(count_text("Other"), 2, "both Other rows stay")
-        eq(bar_of("Other", 1)[2].col, C.other, "still grey")
-        eq(has_text("Guts"), true, "party rows stay")
+    -- the setting hides allies only
+    s:set("show_allies", false)
+    draw(state, s)
+    eq(has_text("Guard"), false, "the ally is hidden")
+    eq(count_text("Other"), 2, "both Other rows stay")
+    eq(bar_of("Other", 1)[2].col, C.other, "still grey")
+    eq(has_text("Guts"), true, "party rows stay")
 
-        -- live_other hides the Other rows, in the damage block and the healing block alike, and nothing else
-        s:set("show_allies", true)
-        s:set("live_other", false)
-        draw(state, s)
-        eq(count_text("Other"), 0, style .. ": no Other row")
-        eq(has_text("Guard"), true, "the ally stays"); eq(has_text("Guts"), true, "so do the party rows")
-        eq(has_text("Yves"), true, "and the healer")
-        eq(has_text(heading(style, "Healing", "8 243 · 26/s")), true, "the healing block keeps its title")
-        s:set("show_allies", false)
-        draw(state, s)
-        eq(has_text("Guard"), false, "allies off as well"); eq(has_text("Guts"), true, "the party stays")
+    -- live_other hides the Other rows, in the damage block and the healing block alike, and nothing else
+    s:set("show_allies", true)
+    s:set("live_other", false)
+    draw(state, s)
+    eq(count_text("Other"), 0, "no Other row")
+    eq(has_text("Guard"), true, "the ally stays"); eq(has_text("Guts"), true, "so do the party rows")
+    eq(has_text("Yves"), true, "and the healer")
+    eq(has_text("Healing"), true, "the healing block keeps its title")
+    s:set("show_allies", false)
+    draw(state, s)
+    eq(has_text("Guard"), false, "allies off as well"); eq(has_text("Guts"), true, "the party stays")
 
-        -- the summary's switch does not hide the fight window's Other rows
-        s:set("live_other", true)
-        s:set("summary_other", false)
-        draw(state, s)
-        eq(count_text("Other"), 2, "summary_other is the summary's")
-    end
+    -- the summary's switch does not hide the fight window's Other rows
+    s:set("live_other", true)
+    s:set("summary_other", false)
+    draw(state, s)
+    eq(count_text("Other"), 2, "summary_other is the summary's")
 end)
 
 test("the summary's Other rows: with the allies, alone, and without party damage", function()
@@ -872,165 +836,156 @@ test("the summary's Other rows: with the allies, alone, and without party damage
 end)
 
 test("an Other row is not a button: it has no details", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        ui.drawing_ui = true
-        local live = live_model()
-        table.insert(live.damage.rows, other_row("200", 0.5, "1/s"))
-        table.insert(live.heal.rows, other_row("50", 0.25, "0/s"))
-        ui.press("damage:other"); ui.press("heal:other")
-        local a = draw({ mode = "live", live = live, history_index = 1, history_count = 0 }, s)
-        eq(a.select_actor, nil, style .. ": nothing selected")
-        for _, b in ipairs(ui.calls_of("invisible_button")) do
-            eq(b.id ~= "damage:other" and b.id ~= "heal:other", true, "no button " .. tostring(b.id))
-        end
-        eq(count_text("Other"), 2, "the rows are drawn all the same")
-        -- real rows keep their buttons
-        ui.press("damage:ch300659_00")
-        a = draw({ mode = "live", live = live, history_index = 1, history_count = 0 }, s)
-        eq(a.select_actor, "ch300659_00", "an ally row still opens its details")
+    local s = fresh()
+    ui.drawing_ui = true
+    local live = live_model()
+    table.insert(live.damage.rows, other_row("200", 0.5, "1/s"))
+    table.insert(live.heal.rows, other_row("50", 0.25, "0/s"))
+    ui.press("damage:other"); ui.press("heal:other")
+    local a = draw({ mode = "live", live = live, history_index = 1, history_count = 0 }, s)
+    eq(a.select_actor, nil, "nothing selected")
+    for _, b in ipairs(ui.calls_of("invisible_button")) do
+        eq(b.id ~= "damage:other" and b.id ~= "heal:other", true, "no button " .. tostring(b.id))
     end
+    eq(count_text("Other"), 2, "the rows are drawn all the same")
+    -- real rows keep their buttons
+    ui.press("damage:ch300659_00")
+    a = draw({ mode = "live", live = live, history_index = 1, history_count = 0 }, s)
+    eq(a.select_actor, "ch300659_00", "an ally row still opens its details")
 end)
 
 test("switched-off live blocks are not drawn", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
-        draw(state, s)
-        eq(has_text(heading(style, "Damage to party", "6 844")), true, style .. ": all three blocks to begin with")
+    local s = fresh()
+    local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
+    draw(state, s)
+    eq(has_text("Damage to party"), true, "all three blocks to begin with")
 
-        s:set("live_taken", false)
-        draw(state, s)
-        eq(has_text(heading(style, "Damage to party", "6 844")), false, "no «Damage to party» title")
-        eq(has_text("Chimera → Guts"), false, "and no rows")
-        eq(has_text(heading(style, "Damage to enemies", "130 642 · 410/s")), true, "damage stays")
-        eq(has_text(heading(style, "Healing", "8 243 · 26/s")), true, "healing stays")
-        eq(has_text("Chimera"), true, "the header stays")
-        eq(ui.balanced(), true, "balanced")
+    s:set("live_taken", false)
+    draw(state, s)
+    eq(has_text("Damage to party"), false, "no «Damage to party» title")
+    eq(has_text("Chimera → Guts"), false, "and no rows")
+    eq(has_text("Damage to enemies"), true, "damage stays")
+    eq(has_text("Healing"), true, "healing stays")
+    eq(has_text("Chimera"), true, "the header stays")
+    eq(ui.balanced(), true, "balanced")
 
-        s:set("live_taken", true)
-        s:set("live_damage", false)
-        draw(state, s)
-        eq(has_text(heading(style, "Damage to enemies", "130 642 · 410/s")), false, "no damage title")
-        eq(count_text("Guts"), 0, "no damage rows"); eq(has_text("Guard"), false, "nor allies")
-        eq(has_text("Chimera → Guts"), true, "taken stays"); eq(count_text("Yves"), 1, "the healer stays")
+    s:set("live_taken", true)
+    s:set("live_damage", false)
+    draw(state, s)
+    eq(has_text("Damage to enemies"), false, "no damage title")
+    eq(count_text("Guts"), 0, "no damage rows"); eq(has_text("Guard"), false, "nor allies")
+    eq(has_text("Chimera → Guts"), true, "taken stays"); eq(count_text("Yves"), 1, "the healer stays")
 
-        s:set("live_damage", true)
-        s:set("live_heal", false)
-        draw(state, s)
-        eq(has_text(heading(style, "Healing", "8 243 · 26/s")), false, "no healing title")
-        eq(count_text("Yves"), 1, "only the damage row of Yves is left"); eq(has_text("Guts"), true, "damage stays")
+    s:set("live_damage", true)
+    s:set("live_heal", false)
+    draw(state, s)
+    eq(has_text("Healing"), false, "no healing title")
+    eq(count_text("Yves"), 1, "only the damage row of Yves is left"); eq(has_text("Guts"), true, "damage stays")
 
-        -- all off: the header alone
-        s:set("live_damage", false); s:set("live_taken", false)
-        draw(state, s)
-        eq(#ui.calls_of("begin_window"), 1, "the window is still drawn")
-        eq(#texts(), 3, "the header's title, HP and time are all that is left")
-        eq(has_text("Chimera") and has_text("31 200 / 80 000") and has_text("5:18"), true, "the header")
+    -- all off: the header alone
+    s:set("live_damage", false); s:set("live_taken", false)
+    draw(state, s)
+    eq(#ui.calls_of("begin_window"), 1, "the window is still drawn")
+    eq(#texts(), 3, "the header's title, HP and time are all that is left")
+    eq(has_text("Chimera") and has_text("31 200 / 80 000") and has_text("5:18"), true, "the header")
 
-        -- a block the model does not have is not drawn, and is no error, whatever the setting says
-        s:set("live_damage", true); s:set("live_taken", true); s:set("live_heal", true)
-        local m = live_model()
-        m.taken, m.heal = nil, nil
-        local _, err = draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
-        eq(err, nil, "no error")
-        eq(has_text(heading(style, "Damage to party", "6 844")), false, "no taken block in the model")
-        eq(has_text(heading(style, "Healing", "8 243 · 26/s")), false, "no healing block in the model")
-        eq(has_text("Guts"), true, "damage is drawn")
-        m.damage = nil
-        _, err = draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
-        eq(err, nil, "a model with the header only draws"); eq(has_text("Chimera"), true, "the header")
-    end
+    -- a block the model does not have is not drawn, and is no error, whatever the setting says
+    s:set("live_damage", true); s:set("live_taken", true); s:set("live_heal", true)
+    local m = live_model()
+    m.taken, m.heal = nil, nil
+    local _, err = draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
+    eq(err, nil, "no error")
+    eq(has_text("Damage to party"), false, "no taken block in the model")
+    eq(has_text("Healing"), false, "no healing block in the model")
+    eq(has_text("Guts"), true, "damage is drawn")
+    m.damage = nil
+    _, err = draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
+    eq(err, nil, "a model with the header only draws"); eq(has_text("Chimera"), true, "the header")
 end)
 
 test("switched-off summary blocks are not drawn", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local state = { mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }
-        local dealt, healed = "Dealt", "Healed"
+    local s = fresh()
+    local state = { mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }
+    local dealt, healed = "Dealt", "Healed"
 
-        s:set("summary_enemies", false)
-        draw(state, s)
-        eq(has_text(i18n.t("enemies")), false, style .. ": no enemies title"); eq(has_text("Goblin ×3"), false, "no enemy rows")
-        eq(has_text(dealt) and has_text(healed) and has_text(i18n.t("armor")), true, "the other blocks stay")
-        eq(has_text("Victory"), true, "the header stays")
+    s:set("summary_enemies", false)
+    draw(state, s)
+    eq(has_text(i18n.t("enemies")), false, "no enemies title"); eq(has_text("Goblin ×3"), false, "no enemy rows")
+    eq(has_text(dealt) and has_text(healed) and has_text(i18n.t("armor")), true, "the other blocks stay")
+    eq(has_text("Victory"), true, "the header stays")
 
-        s:set("summary_enemies", true)
-        s:set("summary_damage", false)
-        draw(state, s)
-        eq(has_text(dealt), false, "no damage title"); eq(has_text("Guts"), false, "no party rows")
-        eq(has_text("Allies"), true, "the allies block has a switch of its own"); eq(has_text("Guard"), true, "so has its row")
-        eq(has_text(healed), true, "healing stays")
+    s:set("summary_enemies", true)
+    s:set("summary_damage", false)
+    draw(state, s)
+    eq(has_text(dealt), false, "no damage title"); eq(has_text("Guts"), false, "no party rows")
+    eq(has_text("Allies"), true, "the allies block has a switch of its own"); eq(has_text("Guard"), true, "so has its row")
+    eq(has_text(healed), true, "healing stays")
 
-        s:set("summary_damage", true)
-        s:set("summary_heal", false)
-        draw(state, s)
-        eq(has_text(healed), false, "no healing title"); eq(has_text("Yves"), false, "no healer")
-        eq(has_text(dealt), true, "damage stays")
+    s:set("summary_damage", true)
+    s:set("summary_heal", false)
+    draw(state, s)
+    eq(has_text(healed), false, "no healing title"); eq(has_text("Yves"), false, "no healer")
+    eq(has_text(dealt), true, "damage stays")
 
-        s:set("summary_heal", true)
-        s:set("summary_armor", false)
-        draw(state, s)
-        eq(has_text(i18n.t("armor")), false, "no armor title")
-        eq(has_text("Enemy defense took off"), false, "no armor row")
-        eq(has_text(healed), true, "healing stays")
+    s:set("summary_heal", true)
+    s:set("summary_armor", false)
+    draw(state, s)
+    eq(has_text(i18n.t("armor")), false, "no armor title")
+    eq(has_text("Enemy defense took off"), false, "no armor row")
+    eq(has_text(healed), true, "healing stays")
 
-        -- everything off: the header alone
-        for _, key in ipairs({ "summary_enemies", "summary_damage", "summary_heal", "summary_allies" }) do s:set(key, false) end
-        draw(state, s)
-        eq(#texts(), 2, "the title and the time are all that is left")
-        eq(has_text("Victory") and has_text("5:18"), true, "the header")
-        eq(ui.balanced(), true, "balanced")
+    -- everything off: the header alone
+    for _, key in ipairs({ "summary_enemies", "summary_damage", "summary_heal", "summary_allies" }) do s:set(key, false) end
+    draw(state, s)
+    eq(#texts(), 2, "the title and the time are all that is left")
+    eq(has_text("Victory") and has_text("5:18"), true, "the header")
+    eq(ui.balanced(), true, "balanced")
 
-        -- a block the model does not have is not drawn, whatever the setting says
-        for _, key in ipairs({ "summary_enemies", "summary_damage", "summary_heal", "summary_allies", "summary_armor" }) do
-            s:set(key, true)
-        end
-        local m = summary_model()
-        m.enemies, m.heal, m.armor, m.allies = nil, nil, nil, nil
-        local _, err = draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
-        eq(err, nil, "no error")
-        eq(has_text(dealt), true, "damage is drawn"); eq(has_text(healed), false, "no healing in the model")
-        eq(has_text(i18n.t("enemies")) or has_text("Allies") or has_text(i18n.t("armor")), false, "nor the others")
-        m.damage = nil
-        _, err = draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
-        eq(err, nil, "a model with the title only draws"); eq(has_text("Victory"), true, "the title")
-
-        -- the damage block off and Other the only grey row: it still has a heading
-        s:set("summary_allies", false)
-        m = summary_model()
-        m.damage = nil
-        m.allies.rows = { other_row("200", 0.5) }
-        draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
-        eq(has_text("Allies"), false, "no allies heading"); eq(count_text("Other"), 1, "the Other row")
-        eq(has_text("Dealt"), true, "under the damage heading")
-        eq(index_of(texts(), "Dealt") < index_of(texts(), "Other"), true, "above it")
+    -- a block the model does not have is not drawn, whatever the setting says
+    for _, key in ipairs({ "summary_enemies", "summary_damage", "summary_heal", "summary_allies", "summary_armor" }) do
+        s:set(key, true)
     end
+    local m = summary_model()
+    m.enemies, m.heal, m.armor, m.allies = nil, nil, nil, nil
+    local _, err = draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
+    eq(err, nil, "no error")
+    eq(has_text(dealt), true, "damage is drawn"); eq(has_text(healed), false, "no healing in the model")
+    eq(has_text(i18n.t("enemies")) or has_text("Allies") or has_text(i18n.t("armor")), false, "nor the others")
+    m.damage = nil
+    _, err = draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
+    eq(err, nil, "a model with the title only draws"); eq(has_text("Victory"), true, "the title")
+
+    -- the damage block off and Other the only grey row: it still has a heading
+    s:set("summary_allies", false)
+    m = summary_model()
+    m.damage = nil
+    m.allies.rows = { other_row("200", 0.5) }
+    draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
+    eq(has_text("Allies"), false, "no allies heading"); eq(count_text("Other"), 1, "the Other row")
+    eq(has_text("Dealt"), true, "under the damage heading")
+    eq(index_of(texts(), "Dealt") < index_of(texts(), "Other"), true, "above it")
 end)
 
 test("no damage types in the summary", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local m = summary_model()
-        -- a v1 model still carrying its types draws without them
-        m.types = { { label = "Slash", share = "78%", fill = 1 }, { label = "Magic", share = "12%", fill = 0.15 } }
-        local _, err = draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
-        eq(err, nil, style .. ": no error")
-        eq(has_text("Damage types"), false, "no «Damage types» title")
-        eq(has_text("Slash") or has_text("Magic") or has_text("78%"), false, "no type rows")
-        eq(has_text("Healed"), true, "the rest of the summary is there")
-        i18n.set("ru")
-        draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
-        eq(has_text("Типы урона"), false, "nor in Russian")
-        i18n.set("en")
-    end
+    local s = fresh()
+    local m = summary_model()
+    -- a v1 model still carrying its types draws without them
+    m.types = { { label = "Slash", share = "78%", fill = 1 }, { label = "Magic", share = "12%", fill = 0.15 } }
+    local _, err = draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
+    eq(err, nil, "no error")
+    eq(has_text("Damage types"), false, "no «Damage types» title")
+    eq(has_text("Slash") or has_text("Magic") or has_text("78%"), false, "no type rows")
+    eq(has_text("Healed"), true, "the rest of the summary is there")
+    i18n.set("ru")
+    draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
+    eq(has_text("Типы урона"), false, "nor in Russian")
+    i18n.set("en")
 end)
 
-test("frameless: light text with a shadow, outlined numbers, no background", function()
+test("light text with a shadow, outlined numbers, no background", function()
     local s = fresh()
-    eq(s.values.style, "frameless", "the default look")
     draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-    eq(#background_rects(), 0, "nothing behind the text: no panel, the halo is off by default")
+    eq(#background_rects(), 0, "nothing behind the text: the backdrop is off by default")
     eq(#ui.calls_of("push_style_color"), 1, "one colour pushed")
     eq(ui.calls_of("push_style_color")[1][1], 5, "the border colour (ImGuiCol_Border)...")
     eq(ui.calls_of("push_style_color")[1][2] >> 24, 0, "...made transparent")
@@ -1092,82 +1047,78 @@ test("frameless: light text with a shadow, outlined numbers, no background", fun
 end)
 
 test("texts are measured once per model and font size; positions go in reused tables", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local calc, measured = imgui.calc_text_size, 0
-        imgui.calc_text_size = function(t)
-            measured = measured + 1
-            return calc(t)
-        end
-        local long = live_model()
-        long.damage.rows[1].name = string.rep("Immensely Long Name ", 8) -- fit() measures many cuts of it
-        local state = { mode = "live", live = long, history_index = 1, history_count = 0, notice = "A notice" }
-        draw(state, s)
-        eq(measured > 0, true, style .. ": measured on the first frame")
-        local x = text_call("52 898 · 166/s · 40%").x
-        local cut
-        for _, t in ipairs(texts()) do if t:sub(1, 9) == "Immensely" then cut = t end end
-        measured = 0
-        draw(state, s)
-        eq(measured, 0, "nothing measured again for the same model")
-        eq(text_call("52 898 · 166/s · 40%").x, x, "the same layout")
-        eq(has_text(cut), true, "the same cut name")
-        -- a new model (the live window rebuilds it a few times a second), a new font size
-        state.live = live_model()
-        draw(state, s)
-        eq(measured > 0, true, "a new model is measured")
-        measured = 0
-        s:set("scale", 1.5)
-        draw(state, s)
-        eq(measured > 0, true, "so is a new scale")
-        measured = 0
-        draw(state, s)
-        eq(measured, 0, "and then kept")
-        -- the summary and the details the same way
-        local summary = { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }
-        draw(summary, s)
-        measured = 0
-        draw(summary, s)
-        eq(measured, 0, "summary")
-        local details = { mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }
-        draw(details, s)
-        measured = 0
-        draw(details, s)
-        eq(measured, 0, "details")
-        imgui.calc_text_size = calc
+    local s = fresh()
+    local calc, measured = imgui.calc_text_size, 0
+    imgui.calc_text_size = function(t)
+        measured = measured + 1
+        return calc(t)
+    end
+    local long = live_model()
+    long.damage.rows[1].name = string.rep("Immensely Long Name ", 8) -- fit() measures many cuts of it
+    local state = { mode = "live", live = long, history_index = 1, history_count = 0, notice = "A notice" }
+    draw(state, s)
+    eq(measured > 0, true, "measured on the first frame")
+    local x = text_call("52 898 · 166/s · 40%").x
+    local cut
+    for _, t in ipairs(texts()) do if t:sub(1, 9) == "Immensely" then cut = t end end
+    measured = 0
+    draw(state, s)
+    eq(measured, 0, "nothing measured again for the same model")
+    eq(text_call("52 898 · 166/s · 40%").x, x, "the same layout")
+    eq(has_text(cut), true, "the same cut name")
+    -- a new model (the live window rebuilds it a few times a second), a new font size
+    state.live = live_model()
+    draw(state, s)
+    eq(measured > 0, true, "a new model is measured")
+    measured = 0
+    s:set("scale", 1.5)
+    draw(state, s)
+    eq(measured > 0, true, "so is a new scale")
+    measured = 0
+    draw(state, s)
+    eq(measured, 0, "and then kept")
+    -- the summary and the details the same way
+    local summary = { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }
+    draw(summary, s)
+    measured = 0
+    draw(summary, s)
+    eq(measured, 0, "summary")
+    local details = { mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }
+    draw(details, s)
+    measured = 0
+    draw(details, s)
+    eq(measured, 0, "details")
+    imgui.calc_text_size = calc
 
-        -- every rectangle and text position is one of a few tables, filled anew for each call
-        s:set("halo", true)
-        draw(state, s)
-        local tables, n = {}, 0
-        for _, c in ipairs(ui.calls) do
-            local list = c.fn == "add_rect_filled" and { c[1], c[2] } or c.fn == "add_text" and { c[1] } or {}
-            for _, t in ipairs(list) do
-                if not tables[t] then
-                    tables[t], n = true, n + 1
-                end
+    -- every rectangle and text position is one of a few tables, filled anew for each call
+    s:set("halo", true)
+    draw(state, s)
+    local tables, n = {}, 0
+    for _, c in ipairs(ui.calls) do
+        local list = c.fn == "add_rect_filled" and { c[1], c[2] } or c.fn == "add_text" and { c[1] } or {}
+        for _, t in ipairs(list) do
+            if not tables[t] then
+                tables[t], n = true, n + 1
             end
         end
-        eq(n <= 3, true, "three tables for all positions, got " .. n)
     end
+    eq(n <= 3, true, "three tables for all positions, got " .. n)
 end)
 
 test("the details table: cells are numbers, its headings are not", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        s:set("shadow", 0) -- the outline alone shows what is drawn as a number
-        draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
-        for _, key in ipairs({ "details_hits", "details_total", "details_max", "details_perfect" }) do
-            eq(#copies_of(i18n.t(key)), 0, style .. ": heading " .. key .. " has no outline")
-        end
-        eq(#copies_of("%"), 0, "nor the % heading")
-        eq(#copies_of("9 100"), 8, "a cell is outlined")
-        eq(#copies_of("Wild Fury"), 0, "a skill name is not")
-        eq(#copies_of("55 000"), 8, "an extra line's number is")
+    local s = fresh()
+    s:set("shadow", 0) -- the outline alone shows what is drawn as a number
+    draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
+    for _, key in ipairs({ "details_hits", "details_total", "details_max", "details_perfect" }) do
+        eq(#copies_of(i18n.t(key)), 0, "heading " .. key .. " has no outline")
     end
+    eq(#copies_of("%"), 0, "nor the % heading")
+    eq(#copies_of("9 100"), 8, "a cell is outlined")
+    eq(#copies_of("Wild Fury"), 0, "a skill name is not")
+    eq(#copies_of("55 000"), 8, "an extra line's number is")
 end)
 
-test("frameless: a bronze line under the header, thin bars on a dark track under the names", function()
+test("a bronze line under the header, thin bars on a dark track under the names", function()
     local s = fresh()
     draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
     local line
@@ -1228,7 +1179,7 @@ end)
 -- Where the window's content starts and how wide it is at scale 1 (the stub's window at 40, 300 and its 8 px padding).
 local X0, W = 48, 340
 
--- The band under the text `title` (frameless): its solid part, its fading part (the gradient call) and its mark.
+-- The band under the text `title`: its solid part, its fading part (the gradient call) and its mark.
 local function band_of(title, nth)
     local t = text_call(title, nth)
     local solid, fade, mark
@@ -1253,7 +1204,7 @@ local function item_of(t)
     end
 end
 
-test("frameless: each block starts on a dark fading band with a coloured mark, its title and its total", function()
+test("each block starts on a dark fading band with a coloured mark, its title and its total", function()
     local s = fresh()
     local B = C.block
     eq(C.band, 0x96080B0E, "the band: #0E0B08 at alpha 150")
@@ -1338,7 +1289,7 @@ test("frameless: each block starts on a dark fading band with a coloured mark, i
     end
 end)
 
-test("frameless: a REFramework without the gradient call draws the fade in steps", function()
+test("a REFramework without the gradient call draws the fade in steps", function()
     local s = fresh()
     draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
     eq(#Overlay.missing(), 0, "nothing missing")
@@ -1371,7 +1322,7 @@ test("frameless: a REFramework without the gradient call draws the fade in steps
     eq(#ui.calls_of("add_rect_filled_multi_color"), 3, "the gradient again, one per block")
 end)
 
-test("frameless: rows 8 px in, numbers flush right, the damage to the party in light purple", function()
+test("rows 8 px in, numbers flush right, the damage to the party in light purple", function()
     local s = fresh()
     draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
     for _, name in ipairs({ "Guts", "Guard", "Chimera → Guts" }) do
@@ -1393,7 +1344,7 @@ test("frameless: rows 8 px in, numbers flush right, the damage to the party in l
     eq(row_item(text_call("Enemy defense took off")).h, 20, "armor rows 20 px")
 end)
 
-test("frameless: summary enemies have a purple diamond, hollow once killed, and a light purple name", function()
+test("summary enemies have a purple diamond, hollow once killed, and a light purple name", function()
     local s = fresh()
     draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
     local function quads_at(t)
@@ -1442,7 +1393,7 @@ test("frameless: summary enemies have a purple diamond, hollow once killed, and 
     Overlay.reset()
 end)
 
-test("frameless: the header is 24 px with its title at 16 px", function()
+test("the header is 24 px with its title at 16 px", function()
     local s = fresh()
     local calc, sizes = imgui.calc_text_size, {}
     imgui.calc_text_size = function(t)
@@ -1479,7 +1430,7 @@ test("frameless: the header is 24 px with its title at 16 px", function()
     eq(text_call("Chimera").px, 32, "at scale 2"); eq(ui.items[1].h, 48, "48 px high")
 end)
 
-test("frameless details: the headings on a band without a mark, 20 px rows, every second row faintly banded", function()
+test("the details: the headings on a band without a mark, 20 px rows, every second row faintly banded", function()
     local s = fresh()
     draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
     local head = i18n.t("details_total")
@@ -1501,22 +1452,7 @@ test("frameless details: the headings on a band without a mark, 20 px rows, ever
     eq(banded("Wild Fury"), true, "the second row: a faint band")
 end)
 
-test("panel keeps its look: no bands, no diamonds, the title at 14 px", function()
-    local s = fresh("panel")
-    draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-    eq(#ui.calls_of("add_rect_filled_multi_color"), 0, "no bands")
-    eq(text_call("Chimera").px, 14, "the title at 14 px"); eq(ui.items[1].h, 20, "a 20 px header")
-    eq(text_call("Damage to enemies · 130 642 · 410/s").col, C.dim, "a dim title with its total")
-    eq(text_call("Chimera → Guts").col, C.text, "light labels")
-    eq(text_call("Guts").x, X0 + 6, "texts 6 px into the bar")
-    draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
-    eq(#ui.calls_of("add_quad_filled") + #ui.calls_of("add_quad"), 0, "no diamonds")
-    eq(text_call("Goblin ×3").x, X0 + 6, "enemies as plain rows"); eq(text_call("Goblin ×3").col, C.text, "")
-    draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
-    for _, r in ipairs(window_rects()) do eq(r.col ~= C.even_row and r.col ~= C.band, true, "no bands in the details") end
-end)
-
-test("frameless: the halo, when on, darkens the scene behind the text as much as the opacity says", function()
+test("the backdrop, when on, darkens the scene behind the text as much as the opacity says", function()
     local s = fresh()
     s:set("halo", true)
     draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
@@ -1540,64 +1476,15 @@ test("frameless: the halo, when on, darkens the scene behind the text as much as
     s:set("opacity", 0.4)
     draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
     eq(background_rects()[1].col >> 24, math.floor(255 * (1 - 0.6 ^ (1 / 8)) + 0.5), "opacity 0.4: lighter")
+    s:set("opacity", 0.2)
+    draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
+    eq(background_rects()[1].col >> 24, math.floor(255 * (1 - 0.8 ^ (1 / 8)) + 0.5), "the lowest one")
     -- in every view
     draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
     eq(#background_rects(), 8, "summary")
     draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
     eq(#background_rects(), 8, "details")
-    s:set("halo", false)
-    draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-    eq(#background_rects(), 0, "off again")
-end)
-
-test("panel: the bars on a dark warm panel at the opacity, with bronze lines", function()
-    local s = fresh("panel")
-    s:set("halo", true) -- the halo belongs to the frameless look
-    s:set("opacity", 0.5)
-    local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
-    ui.window_pos = { x = 40, y = 300 }
-    draw(state, s)
-    local bg = background_rects()
-    eq(bg[1] ~= nil, true, "the panel, behind the window")
-    eq(bg[1].col & 0xFFFFFF, 0x141417, "#171414")
-    eq(bg[1].col >> 24, 128, "alpha byte from opacity 0.5")
-    eq(bg[1].rounding, 0, "square corners")
-    eq(bg[1].x0, 40, "from the window's corner"); eq(bg[1].y0, 300, "")
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        eq(c.x >= bg[1].x0 and c.x < bg[1].x1 and c.y >= bg[1].y0 and c.y < bg[1].y1, true, "on the panel: " .. c.text)
-    end
-    for _, r in ipairs(bg) do eq(r.rounding, 0, "no halo, nothing round") end
-    eq(#bg <= 5, true, "the panel and its edge only")
-
-    -- the bars are as tall as a row, with the texts on them
-    local guts, name = bar_of("Guts"), text_call("Guts")
-    eq(guts[1].col, C.panel_track, "the panel's bar track")
-    eq(guts[1].y0 <= name.y and name.y < guts[1].y1, true, "the name on the bar")
-    eq(height(guts[1]), 20, "a row high")
-    for _, r in ipairs(window_rects()) do eq(r.rounding, 0, "square bars") end
-    -- bronze: the line under the header, dark bronze lines between the rows
-    local bronze, lines = 0, 0
-    for _, r in ipairs(window_rects()) do
-        if r.col == C.bronze then bronze = bronze + 1 end
-        if r.col == C.line then lines = lines + 1 end
-    end
-    eq(bronze, 1, "the header's line")
-    eq(lines, 8, "a line under every row: five damage rows, two taken, one healer")
-    eq(C.line & 0xFFFFFF, 0x2C3A4A, "dark bronze #4A3A2C")
-
-    -- the opacity
-    s:set("opacity", 1)
-    draw(state, s)
-    eq(background_rects()[1].col >> 24, 255, "opaque")
-    s:set("opacity", 0.2)
-    draw(state, s)
-    eq(background_rects()[1].col >> 24, 51, "the lowest opacity")
-    -- every view
-    draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
-    eq(background_rects()[1].col >> 24, 51, "summary")
-    draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
-    eq(background_rects()[1].col >> 24, 51, "details")
-    -- the panel covers the wider details table
+    -- it covers a wider details table
     local wide = details_model()
     wide.rows[2].total = "123 456 789 012"
     draw({ mode = "live", live = live_model(), details = wide, history_index = 1, history_count = 0 }, s)
@@ -1605,23 +1492,23 @@ test("panel: the bars on a dark warm panel at the opacity, with bronze lines", f
     for _, c in ipairs(ui.calls_of("add_text")) do
         if not is_copy(c) then right = math.max(right, c.x + text_w(c.text)) end
     end
-    eq(background_rects()[1].x1 >= right, true, "the panel is as wide as the table")
-    eq(ui.balanced(), true, "balanced")
+    eq(background_rects()[1].x1 >= right, true, "as wide as the table")
+    s:set("halo", false)
+    draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
+    eq(#background_rects(), 0, "off again")
 end)
 
 test("scale comes from the settings", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
-        draw(state, s)
-        local bg1 = width(bar_of("Guts")[1])
-        local px1 = ui.calls_of("push_font_size")[1][1]
-        s:set("scale", 2)
-        draw(state, s)
-        near(ui.calls_of("push_font_size")[1][1], 2 * px1, 1e-9, style .. ": font size doubles")
-        near(width(bar_of("Guts")[1]), 2 * bg1, 1e-6, "bars are twice as wide")
-        eq(ui.balanced(), true, "balanced")
-    end
+    local s = fresh()
+    local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
+    draw(state, s)
+    local bg1 = width(bar_of("Guts")[1])
+    local px1 = ui.calls_of("push_font_size")[1][1]
+    s:set("scale", 2)
+    draw(state, s)
+    near(ui.calls_of("push_font_size")[1][1], 2 * px1, 1e-9, "font size doubles")
+    near(width(bar_of("Guts")[1]), 2 * bg1, 1e-6, "bars are twice as wide")
+    eq(ui.balanced(), true, "balanced")
 end)
 
 test("the window position comes from the settings and is not forced every frame", function()
@@ -1654,34 +1541,32 @@ test("the window position comes from the settings and is not forced every frame"
 end)
 
 test("moved is reported once, when a drag ends", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        ui.drawing_ui = true
-        local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
-        eq(draw(state, s).moved, nil, style .. ": first frame")
+    local s = fresh()
+    ui.drawing_ui = true
+    local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
+    eq(draw(state, s).moved, nil, "first frame")
 
-        -- the player grabs the window and drags it: nothing is reported while the button is down
-        ui.mouse_down = true
-        ui.window_pos = { x = 70, y = 320 }
-        eq(draw(state, s).moved, nil, "dragging")
-        ui.window_pos = { x = 90.4, y = 330.6 }
-        eq(draw(state, s).moved, nil, "still dragging")
-        eq(#ui.calls_of("set_next_window_pos"), 0, "the window is not pulled back during the drag")
+    -- the player grabs the window and drags it: nothing is reported while the button is down
+    ui.mouse_down = true
+    ui.window_pos = { x = 70, y = 320 }
+    eq(draw(state, s).moved, nil, "dragging")
+    ui.window_pos = { x = 90.4, y = 330.6 }
+    eq(draw(state, s).moved, nil, "still dragging")
+    eq(#ui.calls_of("set_next_window_pos"), 0, "the window is not pulled back during the drag")
 
-        -- released: one report, whole pixels
-        ui.mouse_down = false
-        local a = draw(state, s)
-        eq(type(a.moved), "table", "drag ended")
-        eq(a.moved.x, 90, "x")
-        eq(a.moved.y, 331, "y")
+    -- released: one report, whole pixels
+    ui.mouse_down = false
+    local a = draw(state, s)
+    eq(type(a.moved), "table", "drag ended")
+    eq(a.moved.x, 90, "x")
+    eq(a.moved.y, 331, "y")
 
-        -- the caller stores it right away; the window then stays where it is
-        s:set("window_x", a.moved.x)
-        s:set("window_y", a.moved.y)
-        eq(draw(state, s).moved, nil, "reported once")
-        eq(#ui.calls_of("set_next_window_pos"), 0, "no snap after the settings follow the drag")
-        eq(draw(state, s).moved, nil, "and never again")
-    end
+    -- the caller stores it right away; the window then stays where it is
+    s:set("window_x", a.moved.x)
+    s:set("window_y", a.moved.y)
+    eq(draw(state, s).moved, nil, "reported once")
+    eq(#ui.calls_of("set_next_window_pos"), 0, "no snap after the settings follow the drag")
+    eq(draw(state, s).moved, nil, "and never again")
 end)
 
 test("a drag the settings do not follow snaps back", function()
@@ -1726,22 +1611,20 @@ test("a click without a move, or a move without the menu, is not a drag", functi
 end)
 
 -- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
-local function natively(style, fn, over)
-    local s = fresh(style)
+local function natively(fn, over)
+    local s = fresh()
     for k, v in pairs(over or {}) do s.values[k] = v end
     local rec = require("stubs/native").install()
     local ok, err = pcall(fn, rec, s)
     rec.remove()
-    if not ok then error(style .. ": " .. err, 0) end
+    if not ok then error(err, 0) end
 end
 
 test("a saved place that is off the display: the window goes where all of it is seen, the setting stays", function()
     local function both(fn)
-        for _, style in ipairs(STYLES) do
-            local s = fresh(style)
-            fn(s, style .. ", imgui")
-            natively(style, function(_, settings) fn(settings, style .. ", native") end)
-        end
+        local s = fresh()
+        fn(s, "imgui")
+        natively(function(_, settings) fn(settings, "native") end)
     end
     -- what the window covers: its texts and buttons with imgui's padding around them
     local function bottom()
@@ -1853,38 +1736,36 @@ test("a drag ending when the menu closes is still reported", function()
 end)
 
 test("long names are cut to fit their bar", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local m = live_model()
-        local long = string.rep("Immensely Long Name ", 8)
-        m.damage.rows[1].name = long
-        m.taken.rows[1].label = "Chimera → " .. long
-        draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
-        -- the drawn text that starts with `prefix`
-        local function drawn_with(prefix)
-            for _, t in ipairs(texts()) do
-                if t:sub(1, #prefix) == prefix then return t end
-            end
+    local s = fresh()
+    local m = live_model()
+    local long = string.rep("Immensely Long Name ", 8)
+    m.damage.rows[1].name = long
+    m.taken.rows[1].label = "Chimera → " .. long
+    draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
+    -- the drawn text that starts with `prefix`
+    local function drawn_with(prefix)
+        for _, t in ipairs(texts()) do
+            if t:sub(1, #prefix) == prefix then return t end
         end
-        for _, case in ipairs({
-            { prefix = "Immensely", numbers = "52 898 · 166/s · 40%" },
-            { prefix = "Chimera → Imm", numbers = "3 817" },
-        }) do
-            local drawn = drawn_with(case.prefix)
-            eq(drawn ~= nil, true, style .. " " .. case.prefix .. ": drawn, shortened")
-            eq(#drawn < #long, true, case.prefix .. ": shorter than the full text")
-            eq(drawn:sub(-2), "..", case.prefix .. ": marked as cut")
-            eq(text_call(drawn).x + text_w(drawn) <= text_call(case.numbers).x, true, case.prefix .. ": ends before the numbers start")
-        end
-        eq(ui.balanced(), true, "balanced")
+    end
+    for _, case in ipairs({
+        { prefix = "Immensely", numbers = "52 898 · 166/s · 40%" },
+        { prefix = "Chimera → Imm", numbers = "3 817" },
+    }) do
+        local drawn = drawn_with(case.prefix)
+        eq(drawn ~= nil, true, case.prefix .. ": drawn, shortened")
+        eq(#drawn < #long, true, case.prefix .. ": shorter than the full text")
+        eq(drawn:sub(-2), "..", case.prefix .. ": marked as cut")
+        eq(text_call(drawn).x + text_w(drawn) <= text_call(case.numbers).x, true, case.prefix .. ": ends before the numbers start")
+    end
+    eq(ui.balanced(), true, "balanced")
 
-        -- Cyrillic is cut on character boundaries
-        local ru = live_model()
-        ru.damage.rows[1].name = string.rep("Очень длинное имя ", 8)
-        draw({ mode = "live", live = ru, history_index = 1, history_count = 0 }, s)
-        for _, t in ipairs(ui.texts()) do
-            eq(utf8.len(t) ~= nil, true, "valid UTF-8: " .. t)
-        end
+    -- Cyrillic is cut on character boundaries
+    local ru = live_model()
+    ru.damage.rows[1].name = string.rep("Очень длинное имя ", 8)
+    draw({ mode = "live", live = ru, history_index = 1, history_count = 0 }, s)
+    for _, t in ipairs(ui.texts()) do
+        eq(utf8.len(t) ~= nil, true, "valid UTF-8: " .. t)
     end
 end)
 
@@ -1916,125 +1797,121 @@ local function safe_draw(state, settings)
 end
 
 test("a broken model never raises and the window is still closed", function()
-    for _, style in ipairs(STYLES) do
-        local s = fresh(style)
-        local m = live_model()
-        m.damage.rows = 5 -- not a list
-        local _, err = safe_draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
-        eq(type(err), "string", style .. ": the error comes back as a string")
-        eq(#ui.calls_of("begin_window"), 1, "the window had been started")
-        eq(#ui.calls_of("end_window"), 1, "and was ended")
-        eq(#ui.calls_of("pop_font_size"), #ui.calls_of("push_font_size"), "every font size was popped")
+    local s = fresh()
+    local m = live_model()
+    m.damage.rows = 5 -- not a list
+    local _, err = safe_draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
+    eq(type(err), "string", "the error comes back as a string")
+    eq(#ui.calls_of("begin_window"), 1, "the window had been started")
+    eq(#ui.calls_of("end_window"), 1, "and was ended")
+    eq(#ui.calls_of("pop_font_size"), #ui.calls_of("push_font_size"), "every font size was popped")
 
-        -- the header's title breaks while its larger font size is pushed: both sizes are popped
-        local title = live_model()
-        title.header.title = {}
-        _, err = safe_draw({ mode = "live", live = title, history_index = 1, history_count = 0 }, s)
-        eq(type(err), "string", "a title that is not a text")
-        eq(#ui.calls_of("pop_font_size"), #ui.calls_of("push_font_size"), "both font sizes popped")
-        if style == "frameless" then eq(#ui.calls_of("push_font_size"), 2, "the window's and the title's") end
+    -- the header's title breaks while its larger font size is pushed: both sizes are popped
+    local title = live_model()
+    title.header.title = {}
+    _, err = safe_draw({ mode = "live", live = title, history_index = 1, history_count = 0 }, s)
+    eq(type(err), "string", "a title that is not a text")
+    eq(#ui.calls_of("pop_font_size"), #ui.calls_of("push_font_size"), "both font sizes popped")
+    eq(#ui.calls_of("push_font_size"), 2, "the window's and the title's")
 
-        -- a broken details model, a broken summary, a state that is not a table
-        local d = details_model()
-        d.rows = false
-        _, err = safe_draw({ mode = "summary", summary = summary_model(), details = d, history_index = 1, history_count = 1 }, s)
-        eq(type(err), "string", "broken details")
-        local sm = summary_model()
-        sm.armor = 5 -- not a list
-        _, err = safe_draw({ mode = "summary", summary = sm, history_index = 1, history_count = 1 }, s)
-        eq(type(err), "string", "broken summary")
-        _, err = safe_draw(nil, s)
-        eq(type(err), "string", "no state")
-        _, err = safe_draw({ mode = "live", live = live_model() }, nil)
-        eq(type(err), "string", "no settings")
+    -- a broken details model, a broken summary, a state that is not a table
+    local d = details_model()
+    d.rows = false
+    _, err = safe_draw({ mode = "summary", summary = summary_model(), details = d, history_index = 1, history_count = 1 }, s)
+    eq(type(err), "string", "broken details")
+    local sm = summary_model()
+    sm.armor = 5 -- not a list
+    _, err = safe_draw({ mode = "summary", summary = sm, history_index = 1, history_count = 1 }, s)
+    eq(type(err), "string", "broken summary")
+    _, err = safe_draw(nil, s)
+    eq(type(err), "string", "no state")
+    _, err = safe_draw({ mode = "live", live = live_model() }, nil)
+    eq(type(err), "string", "no settings")
 
-        -- a healthy frame has no error and the next frame works after a broken one
-        _, err = safe_draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-        eq(err, nil, "no error")
-        eq(has_text("Guts"), true, "drawn")
-        _, err = safe_draw({ mode = "hidden" }, s)
-        eq(err, nil, "hidden is not an error")
-    end
+    -- a healthy frame has no error and the next frame works after a broken one
+    _, err = safe_draw({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
+    eq(err, nil, "no error")
+    eq(has_text("Guts"), true, "drawn")
+    _, err = safe_draw({ mode = "hidden" }, s)
+    eq(err, nil, "hidden is not an error")
 end)
 
 test("a failure before, in or after the window start never raises", function()
-    for _, style in ipairs(STYLES) do
-        local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
+    local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
 
-        -- settings that raise when read: nothing was started
-        local bad = { values = setmetatable({}, { __index = function() error("values exploded") end }) }
-        local _, err = safe_draw(state, bad)
-        eq(err:find("values exploded", 1, true) ~= nil, true, style .. ": message kept")
-        eq(#ui.calls_of("begin_window"), 0, "no window was started")
+    -- settings that raise when read: nothing was started
+    local bad = { values = setmetatable({}, { __index = function() error("values exploded") end }) }
+    local _, err = safe_draw(state, bad)
+    eq(err:find("values exploded", 1, true) ~= nil, true, "message kept")
+    eq(#ui.calls_of("begin_window"), 0, "no window was started")
 
-        -- the scale is missing: fails after begin_window, before the font is pushed
-        local no_scale = fresh(style)
-        no_scale.values.scale = nil
-        _, err = safe_draw(state, no_scale)
-        eq(type(err), "string", "no scale")
-        eq(#ui.calls_of("end_window"), 1, "window ended")
-        eq(#ui.calls_of("push_font_size"), 0, "no font was pushed")
+    -- the scale is missing: fails after begin_window, before the font is pushed
+    local no_scale = fresh()
+    no_scale.values.scale = nil
+    _, err = safe_draw(state, no_scale)
+    eq(type(err), "string", "no scale")
+    eq(#ui.calls_of("end_window"), 1, "window ended")
+    eq(#ui.calls_of("push_font_size"), 0, "no font was pushed")
 
-        -- the drag tracking fails right after begin_window
-        local fresh_settings = fresh(style)
-        local get_pos = imgui.get_window_pos
-        imgui.get_window_pos = function() error("no window pos") end
-        _, err = safe_draw(state, fresh_settings)
-        imgui.get_window_pos = get_pos
-        eq(err:find("no window pos", 1, true) ~= nil, true, "drag tracking failure reported")
-        eq(#ui.calls_of("end_window"), 1, "window ended")
+    -- the drag tracking fails right after begin_window
+    local fresh_settings = fresh()
+    local get_pos = imgui.get_window_pos
+    imgui.get_window_pos = function() error("no window pos") end
+    _, err = safe_draw(state, fresh_settings)
+    imgui.get_window_pos = get_pos
+    eq(err:find("no window pos", 1, true) ~= nil, true, "drag tracking failure reported")
+    eq(#ui.calls_of("end_window"), 1, "window ended")
 
-        -- the font push itself fails: window and colour are still unwound
-        local push = imgui.push_font_size
-        imgui.push_font_size = function() error("no font") end
-        _, err = safe_draw(state, fresh(style))
-        imgui.push_font_size = push
-        eq(err:find("no font", 1, true) ~= nil, true, "font push failure reported")
-        eq(#ui.calls_of("end_window"), 1, "window ended")
+    -- the font push itself fails: window and colour are still unwound
+    local push = imgui.push_font_size
+    imgui.push_font_size = function() error("no font") end
+    _, err = safe_draw(state, fresh())
+    imgui.push_font_size = push
+    eq(err:find("no font", 1, true) ~= nil, true, "font push failure reported")
+    eq(#ui.calls_of("end_window"), 1, "window ended")
 
-        -- the window cannot be started: the colour already pushed is popped, no end_window
-        local begin = imgui.begin_window
-        imgui.begin_window = function() error("no window") end
-        _, err = safe_draw(state, fresh(style))
-        imgui.begin_window = begin
-        eq(err:find("no window", 1, true) ~= nil, true, "begin failure reported")
-        eq(#ui.calls_of("end_window"), 0, "nothing to end")
-        eq(#ui.calls_of("pop_style_color"), 1, "colour popped")
+    -- the window cannot be started: the colour already pushed is popped, no end_window
+    local begin = imgui.begin_window
+    imgui.begin_window = function() error("no window") end
+    _, err = safe_draw(state, fresh())
+    imgui.begin_window = begin
+    eq(err:find("no window", 1, true) ~= nil, true, "begin failure reported")
+    eq(#ui.calls_of("end_window"), 0, "nothing to end")
+    eq(#ui.calls_of("pop_style_color"), 1, "colour popped")
 
-        -- the menu state query fails before anything is started
-        local is_drawing = reframework.is_drawing_ui
-        reframework.is_drawing_ui = function() error("no menu state") end
-        _, err = safe_draw(state, fresh(style))
-        reframework.is_drawing_ui = is_drawing
-        eq(err:find("no menu state", 1, true) ~= nil, true, "menu query failure reported")
+    -- the menu state query fails before anything is started
+    local is_drawing = reframework.is_drawing_ui
+    reframework.is_drawing_ui = function() error("no menu state") end
+    _, err = safe_draw(state, fresh())
+    reframework.is_drawing_ui = is_drawing
+    eq(err:find("no menu state", 1, true) ~= nil, true, "menu query failure reported")
 
-        -- the background layer fails (the panel or the halo is drawn last): reported, all unwound
-        local halo = fresh(style)
-        halo:set("halo", true)
-        local get_bg = imgui.get_background_draw_list
-        imgui.get_background_draw_list = function() error("no background layer") end
-        _, err = safe_draw(state, halo)
-        eq(err:find("no background layer", 1, true) ~= nil, true, "background failure reported")
-        eq(has_text("Guts"), true, "the text was drawn before")
-        -- a REFramework without it: the text alone, no error
-        imgui.get_background_draw_list = nil
-        _, err = safe_draw(state, halo)
-        imgui.get_background_draw_list = get_bg
-        eq(err, nil, "no background layer, no error")
-        eq(has_text("Guts"), true, "the text is there")
-        eq(#background_rects(), 0, "nothing behind it")
+    -- the background layer fails (the backdrop is drawn last): reported, all unwound
+    local halo = fresh()
+    halo:set("halo", true)
+    local get_bg = imgui.get_background_draw_list
+    imgui.get_background_draw_list = function() error("no background layer") end
+    _, err = safe_draw(state, halo)
+    eq(err:find("no background layer", 1, true) ~= nil, true, "background failure reported")
+    eq(has_text("Guts"), true, "the text was drawn before")
+    -- a REFramework without it: the text alone, no error
+    imgui.get_background_draw_list = nil
+    _, err = safe_draw(state, halo)
+    imgui.get_background_draw_list = get_bg
+    eq(err, nil, "no background layer, no error")
+    eq(has_text("Guts"), true, "the text is there")
+    eq(#background_rects(), 0, "nothing behind it")
 
-        -- a click recorded before the failure is not lost
-        local clicking = fresh(style)
-        ui.drawing_ui = true
-        ui.press("damage:ch000000_00")
-        local m = live_model()
-        m.taken.rows = 5 -- fails after the damage block
-        local actions
-        actions, err = safe_draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, clicking)
-        eq(type(err), "string", "failure after the damage block")
-        eq(actions.select_actor, "ch000000_00", "the click made before the failure is kept")
-    end
+    -- a click recorded before the failure is not lost
+    local clicking = fresh()
+    ui.drawing_ui = true
+    ui.press("damage:ch000000_00")
+    local m = live_model()
+    m.taken.rows = 5 -- fails after the damage block
+    local actions
+    actions, err = safe_draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, clicking)
+    eq(type(err), "string", "failure after the damage block")
+    eq(actions.select_actor, "ch000000_00", "the click made before the failure is kept")
 end)
 
 -- When the game draws the mod ---------------------------------------------------------------------------
@@ -2072,33 +1949,31 @@ local function find(list, field, value)
 end
 
 test("native: the live window's texts, each once, with the game's font as high as the rows' size", function()
-    for _, style in ipairs(STYLES) do
-        natively(style, function(rec, s)
-            draw_native(rec, LIVE, s)
-            eq(table.concat(rec.texts(), "|"), table.concat({ "5:18", "Chimera", "31 200 / 80 000",
-                "Damage to enemies", "130 642", "410/s", "Guts", "52 898", "166/s", "40%", "Torinald", "44 176",
-                "139/s", "34%", "Casca", "24 963", "78/s", "19%", "Yves", "8 604", "27/s", "7%", "Guard", "908", "3/s",
-                "Damage to party", "6 844", "Chimera → Guts", "3 817", "Chimera → Casca", "3 027", "Healing", "8 243",
-                "26/s", "Yves", "7 012", "22/s", "85%" }, "|"), "the texts, in order: no dots between the numbers")
-            for _, c in ipairs(rec.calls) do
-                if c.text then
-                    eq(c.layer, "window", "on the window's list: " .. c.text)
-                    eq(c.style, style == "panel" and "menu" or "scene", "the style: " .. c.text)
-                    eq(c.fn, c.text:find("^%d") and "number" or "text", "a number's digits in cells: " .. c.text)
-                end
+    natively(function(rec, s)
+        draw_native(rec, LIVE, s)
+        eq(table.concat(rec.texts(), "|"), table.concat({ "5:18", "Chimera", "31 200 / 80 000",
+            "Damage to enemies", "130 642", "410/s", "Guts", "52 898", "166/s", "40%", "Torinald", "44 176",
+            "139/s", "34%", "Casca", "24 963", "78/s", "19%", "Yves", "8 604", "27/s", "7%", "Guard", "908", "3/s",
+            "Damage to party", "6 844", "Chimera → Guts", "3 817", "Chimera → Casca", "3 027", "Healing", "8 243",
+            "26/s", "Yves", "7 012", "22/s", "85%" }, "|"), "the texts, in order: no dots between the numbers")
+        for _, c in ipairs(rec.calls) do
+            if c.text then
+                eq(c.layer, "window", "on the window's list: " .. c.text)
+                eq(c.style, "scene", "the style: " .. c.text)
+                eq(c.fn, c.text:find("^%d") and "number" or "text", "a number's digits in cells: " .. c.text)
             end
-            eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
-            local name, numbers = rec.find_text("Guts"), rec.find_text("52 898")
-            near(name.px * 1.2, 14, 1e-9, "14 px high at scale 1")
-            eq(numbers.px < name.px, true, "the numbers a little smaller")
-            near(middle_of(name), middle_of(numbers), 1e-6, "on one line")
-            local title, hp, time = rec.find_text("Chimera"), rec.find_text("31 200 / 80 000"), rec.find_text("5:18")
-            eq(title.px > name.px and hp.px < name.px, true, "the title larger, the HP smaller")
-            eq(title.color, WARM, "the title warm white"); eq(hp.color, FAINT, "the HP dimmer")
-            eq(time.color, DIMMER, "the time dimmer"); near(middle_of(title), middle_of(hp), 1e-6, "level")
-            eq(name.color, WARM, "a name"); eq(numbers.color, VALUE, "its numbers")
-        end)
-    end
+        end
+        eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
+        local name, numbers = rec.find_text("Guts"), rec.find_text("52 898")
+        near(name.px * 1.2, 14, 1e-9, "14 px high at scale 1")
+        eq(numbers.px < name.px, true, "the numbers a little smaller")
+        near(middle_of(name), middle_of(numbers), 1e-6, "on one line")
+        local title, hp, time = rec.find_text("Chimera"), rec.find_text("31 200 / 80 000"), rec.find_text("5:18")
+        eq(title.px > name.px and hp.px < name.px, true, "the title larger, the HP smaller")
+        eq(title.color, WARM, "the title warm white"); eq(hp.color, FAINT, "the HP dimmer")
+        eq(time.color, DIMMER, "the time dimmer"); near(middle_of(title), middle_of(hp), 1e-6, "level")
+        eq(name.color, WARM, "a name"); eq(numbers.color, VALUE, "its numbers")
+    end)
 end)
 
 test("native: the blocks' titles differ at a glance: the damage, the healing, the damage to the party; no bar's colour",
@@ -2109,19 +1984,17 @@ test("native: the blocks' titles differ at a glance: the damage, the healing, th
         for shift = 0, 16, 8 do d = d + math.abs(((a >> shift) & 0xFF) - ((b >> shift) & 0xFF)) end
         return d
     end
-    for _, style in ipairs(STYLES) do
-        natively(style, function(rec, s)
-            draw_native(rec, LIVE, s)
-            eq(rec.find_text("Damage to enemies").color, DAMAGE, "damage to enemies")
-            eq(rec.find_text("Healing").color, HEAL, "healing")
-            eq(rec.find_text("Damage to party").color, PARTY, "damage to the party")
-            local sum = summary_model()
-            draw_native(rec, { mode = "summary", summary = sum, history_index = 1, history_count = 1 }, s)
-            eq(rec.find_text(sum.damage.title).color, DAMAGE, "the summary's damage")
-            eq(rec.find_text(sum.heal.title).color, HEAL, "its healing")
-            eq(rec.find_text(i18n.t("enemies")).color, PARTY, "its enemies")
-        end)
-    end
+    natively(function(rec, s)
+        draw_native(rec, LIVE, s)
+        eq(rec.find_text("Damage to enemies").color, DAMAGE, "damage to enemies")
+        eq(rec.find_text("Healing").color, HEAL, "healing")
+        eq(rec.find_text("Damage to party").color, PARTY, "damage to the party")
+        local sum = summary_model()
+        draw_native(rec, { mode = "summary", summary = sum, history_index = 1, history_count = 1 }, s)
+        eq(rec.find_text(sum.damage.title).color, DAMAGE, "the summary's damage")
+        eq(rec.find_text(sum.heal.title).color, HEAL, "its healing")
+        eq(rec.find_text(i18n.t("enemies")).color, PARTY, "its enemies")
+    end)
     eq(apart(DAMAGE, HEAL) > 150 and apart(DAMAGE, PARTY) > 100 and apart(HEAL, PARTY) > 100, true, "far apart")
     local bright = require("DD2DamageMeter/native/skin").GAUGE.glow.bright
     for job = 1, 10 do                                                   -- as bright as the bar makes them
@@ -2134,8 +2007,8 @@ test("native: the blocks' titles differ at a glance: the damage, the healing, th
     eq(C.block.heal.title, 0xFF9BCBB7, "both")
 end)
 
-test("native, frameless: a row is the crest, the name, the numbers and the game's bar in the row's colour", function()
-    natively("frameless", function(rec, s)
+test("native: a row is the crest, the name, the numbers and the game's bar in the row's colour", function()
+    natively(function(rec, s)
         draw_native(rec, LIVE, s)
         -- the rule under the header, wider than the rows; no bands, no marks, no flat rectangles at all
         local rule = rec.calls_of("rule")
@@ -2174,11 +2047,11 @@ test("native, frameless: a row is the crest, the name, the numbers and the game'
             end
         end
         -- nothing behind it but with `halo`
-        eq(#rec.calls_of("back"), 0, "no backing")
+        eq(#rec.calls_of("back"), 0, "no backdrop")
         s.values.halo = true
         draw_native(rec, LIVE, s)
         local back = rec.calls_of("back")
-        eq(#back, 1, "the soft backing"); eq(back[1].layer, "back", "under the window")
+        eq(#back, 1, "the soft backdrop"); eq(back[1].layer, "back", "under the window")
         eq(back[1].alpha, s.values.opacity, "")
         local last = ui.items[#ui.items]
         eq(back[1].x0 < last.x and back[1].x1 > last.x + last.w and back[1].y1 > last.y + last.h, true, "around them")
@@ -2186,31 +2059,29 @@ test("native, frameless: a row is the crest, the name, the numbers and the game'
 end)
 
 test("native: each text is one call, whatever the outline and the shadow of REFramework's look are set to", function()
-    for _, style in ipairs(STYLES) do
-        natively(style, function(rec, s)
-            local views = { LIVE, { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 },
-                { mode = "live", live = live_model(), details = details_model() } }
-            for i, state in ipairs(views) do
-                s.values.outline, s.values.shadow = false, 0
-                draw_native(rec, state, s)
-                local plain = table.concat(rec.texts(), "|")
-                s.values.outline, s.values.shadow = true, 1
-                draw_native(rec, state, s)
-                eq(table.concat(rec.texts(), "|"), plain, "view " .. i .. ": no copies")
-                -- and nothing over it: two texts that are alike stand apart
-                local at = {}
-                for _, c in ipairs(rec.calls) do
-                    for _, other in ipairs(c.text and at[c.text] or {}) do
-                        eq(math.abs(c.x - other.x) + math.abs(c.y - other.y) > c.px / 2, true, "twice: " .. c.text)
-                    end
-                    if c.text then
-                        at[c.text] = at[c.text] or {}
-                        table.insert(at[c.text], c)
-                    end
+    natively(function(rec, s)
+        local views = { LIVE, { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 },
+            { mode = "live", live = live_model(), details = details_model() } }
+        for i, state in ipairs(views) do
+            s.values.outline, s.values.shadow = false, 0
+            draw_native(rec, state, s)
+            local plain = table.concat(rec.texts(), "|")
+            s.values.outline, s.values.shadow = true, 1
+            draw_native(rec, state, s)
+            eq(table.concat(rec.texts(), "|"), plain, "view " .. i .. ": no copies")
+            -- and nothing over it: two texts that are alike stand apart
+            local at = {}
+            for _, c in ipairs(rec.calls) do
+                for _, other in ipairs(c.text and at[c.text] or {}) do
+                    eq(math.abs(c.x - other.x) + math.abs(c.y - other.y) > c.px / 2, true, "twice: " .. c.text)
+                end
+                if c.text then
+                    at[c.text] = at[c.text] or {}
+                    table.insert(at[c.text], c)
                 end
             end
-        end)
-    end
+        end
+    end)
 end)
 
 -- The widths of the game's digits (em), so that a number is as wide as it is there.
@@ -2225,7 +2096,7 @@ end
 
 -- fn(rec, settings, clock) with the game's widths and a clock of the test's: clock.t.
 local function timed(fn)
-    natively("frameless", function(rec, s)
+    natively(function(rec, s)
         rec.width = game_width
         Gfx.fake(rec)
         local clock, real = { t = 100 }, Gfx.clock
@@ -2344,35 +2215,27 @@ test("native: a block's title has its total and its rate in the columns of its r
 end)
 
 test("native: each number is measured as it is drawn: in its style, at its size", function()
-    -- a face whose glyphs are a little wider in one style, and the more so the smaller they are
+    -- a face whose glyphs are a little wider over the scene, and the more so the smaller they are
     local function width(s, px, style) return utf8.len(s) * (0.5 * px + (style == "menu" and 0.1 or 0.7)) end
     local function right(rec, text)
         local c = rec.find_text(text)
         return c.x + width(text, c.px, c.style)
     end
-    for _, style in ipairs(STYLES) do
-        natively(style, function(rec, s)
-            rec.width = width
-            Gfx.fake(rec)
-            local m = live_model()
-            draw_native(rec, { mode = "live", live = m }, s)
-            local row = item_at(rec.find_text("Guts").y)
-            local inset = style == "panel" and 6 * s.values.scale or 0
-            for _, t in ipairs({ "40%", "34%", "7%", "85%", "3 817", "3 027" }) do
-                near(right(rec, t), row.x + row.w - inset, 1e-6, style .. ": to the edge: " .. t)
-            end
-            for _, t in ipairs({ "44 176", "908", "130 642" }) do
-                near(right(rec, t), right(rec, "52 898"), 1e-6, style .. ": one column: " .. t)
-            end
-            -- the same model in the other style is measured anew
-            s.values.style = style == "panel" and "frameless" or "panel"
-            local state = { mode = "live", live = m, details = details_model() }
-            draw_native(rec, state, s)
-            s.values.style = style
-            draw_native(rec, state, s)
-            near(right(rec, "43 798"), right(rec, i18n.t("details_total")), 1e-6, style .. ": the details")
-        end)
-    end
+    natively(function(rec, s)
+        rec.width = width
+        Gfx.fake(rec)
+        local m = live_model()
+        draw_native(rec, { mode = "live", live = m }, s)
+        local row = item_at(rec.find_text("Guts").y)
+        for _, t in ipairs({ "40%", "34%", "7%", "85%", "3 817", "3 027" }) do
+            near(right(rec, t), row.x + row.w, 1e-6, "to the edge: " .. t)
+        end
+        for _, t in ipairs({ "44 176", "908", "130 642" }) do
+            near(right(rec, t), right(rec, "52 898"), 1e-6, "one column: " .. t)
+        end
+        draw_native(rec, { mode = "live", live = m, details = details_model() }, s)
+        near(right(rec, "43 798"), right(rec, i18n.t("details_total")), 1e-6, "the details")
+    end)
 end)
 
 test("native: numbers that change do not move the ones beside them, nor themselves", function()
@@ -2466,7 +2329,7 @@ test("native: a rate has room for four digits from the first one on, a block wit
 end)
 
 test("native: settings without the bars' size (kept by an older load) draw them as large as ever", function()
-    natively("frameless", function(rec, s)
+    natively(function(rec, s)
         draw_native(rec, LIVE, s)
         local h = rec.calls_of("gauge")[1].h
         s.values.bar_size = nil
@@ -2516,7 +2379,7 @@ end)
 
 test("native: a full meter and ten enemies' numbers stay far under the elements that the game's screen may have",
     function()
-    natively("frameless", function(_, s)
+    natively(function(_, s)
         local canvas = require("DD2DamageMeter/native/canvas").new({ px = Gfx.px, epoch = function() return 0 end,
             stretch = function() return 1 end, width = function(text) return game_width(text, 1) end })
         local host = { generation = 1, made = 0 }
@@ -2554,7 +2417,7 @@ test("native: the names and the numbers as opaque as the one constant says", fun
     eq(full, 1, "opaque for now")
     for _, opacity in ipairs({ 1, 0.85 }) do
         Overlay.OPACITY = opacity
-        local ok, err = pcall(natively, "frameless", function(rec, s)
+        local ok, err = pcall(natively, function(rec, s)
             draw_native(rec, LIVE, s)
             local alpha = opacity == 1 and 0xFF or 0xD9
             for _, t in ipairs({ "Guts", "52 898", "166/s", "40%", "130 642", "Chimera", "Chimera → Guts", "3 817" }) do
@@ -2569,7 +2432,7 @@ test("native: the names and the numbers as opaque as the one constant says", fun
 end)
 
 test("native: the bar of a third member of a vocation is the darker one, as his shade", function()
-    natively("frameless", function(rec, s)
+    natively(function(rec, s)
         local model = live_model()
         model.damage.rows[4].shade = 3
         draw_native(rec, { mode = "live", live = model }, s)
@@ -2580,7 +2443,7 @@ test("native: the bar of a third member of a vocation is the darker one, as his 
 end)
 
 test("native: the bar is as thick as an ally's, whatever bar_px is; the row and its crest follow it", function()
-    natively("frameless", function(rec, s)
+    natively(function(rec, s)
         local G = require("DD2DamageMeter/native/skin").GAUGE
         local function show(scale, size)
             s.values.scale, s.values.bar_size = scale, size
@@ -2614,69 +2477,38 @@ test("native: the bar is as thick as an ally's, whatever bar_px is; the row and 
     end)
 end)
 
-test("native, panel: the menus' leather, the rows tinted over their whole height beside their crests", function()
-    natively("panel", function(rec, s)
+test("native: the buttons are the rows drawn; under the mouse the menus' selection light, as large as the button",
+    function()
+    natively(function(rec, s)
+        ui.drawing_ui = true
         draw_native(rec, LIVE, s)
-        local leather = rec.calls_of("leather")
-        eq(#leather, 1, "one leather"); eq(leather[1].layer, "back", "under the window")
-        eq(leather[1].x0, ui.window_pos.x, "from the window's corner")
-        eq(leather[1].alpha, s.values.opacity, "opacity")
-        eq(#rec.calls_of("gauge"), 0, "no thin bars")
-        local row = item_at(rec.find_text("Torinald").y)
-        local tinted = {}
-        for _, r in ipairs(rec.calls_of("add_rect_filled")) do
-            if r.y0 == row.y then tinted[#tinted + 1] = r end
+        eq(#rec.calls_of("select"), 0, "nothing lit without the mouse")
+        local buttons, crests = {}, rec.calls_of("crest")
+        for _, b in ipairs(ui.calls_of("invisible_button")) do buttons[b.id] = b end
+        for i, key in ipairs({ "ch000000_00", "ch111007_00", "ch100000_00", "ch111002_00" }) do
+            local b = buttons["damage:" .. key]
+            eq(crests[i].y, b.y, "the crest from the button's top")
+            near(crests[i].size, b.h, 1e-6, "to its bottom")
         end
-        eq(#tinted, 2, "the row's ground and its tint")
-        eq(tinted[2].y1 - tinted[2].y0, row.h, "as high as the row")
-        eq(tinted[2].color & 0xFFFFFF, C.vocation[FIGHTER] & 0xFFFFFF, "in the vocation's colour")
-        eq(tinted[2].color >> 24 < 255, true, "see-through")
-        near(tinted[2].x1 - tinted[2].x0, 0.84 * (tinted[1].x1 - tinted[1].x0), 1e-6, "by its share")
-        eq(tinted[1].x1, row.x + row.w, "to the row's end")
-        local crest = rec.calls_of("crest")[2]
-        eq(crest.y, row.y, "the crest"); eq(crest.size, row.h, "as high as the row")
-        eq(crest.x, row.x, "at its left"); eq(crest.x + crest.size <= tinted[1].x0, true, "beside the tint")
-        for _, c in ipairs(rec.calls) do
-            local x0, x1 = c.x0 or c.x, c.x1 or c.x and c.x + (c.w or c.size or 0)
-            if x0 then eq(x0 >= leather[1].x0 and x1 <= leather[1].x1, true, c.fn .. " on the leather") end
+        for _, id in ipairs({ "damage:ch111007_00", "hide" }) do
+            ui.hovered = { [id] = true }
+            draw_native(rec, LIVE, s)
+            local lit, b = rec.calls_of("select"), nil
+            eq(#lit, 1, "one light: " .. id)
+            for _, call in ipairs(ui.calls_of("invisible_button")) do if call.id == id then b = call end end
+            near(lit[1].x0, b.x, 1e-6, "x0"); near(lit[1].x1, b.x + b.w, 1e-6, "x1")
+            near(lit[1].y0, b.y, 1e-6, "y0"); near(lit[1].y1, b.y + b.h, 1e-6, "y1")
         end
+        ui.hovered = {}
+        ui.press("damage:ch111007_00")
+        eq(draw_native(rec, LIVE, s).select_actor, "ch111007_00", "a click on a row")
+        ui.press("hide")
+        eq(draw_native(rec, LIVE, s).hide, true, "and on the ×")
     end)
 end)
 
-test("native: the buttons are the rows drawn; under the mouse the menus' selection light, as large as the button",
-    function()
-    for _, style in ipairs(STYLES) do
-        natively(style, function(rec, s)
-            ui.drawing_ui = true
-            draw_native(rec, LIVE, s)
-            eq(#rec.calls_of("select"), 0, "nothing lit without the mouse")
-            local buttons, crests = {}, rec.calls_of("crest")
-            for _, b in ipairs(ui.calls_of("invisible_button")) do buttons[b.id] = b end
-            for i, key in ipairs({ "ch000000_00", "ch111007_00", "ch100000_00", "ch111002_00" }) do
-                local b = buttons["damage:" .. key]
-                eq(crests[i].y, b.y, "the crest from the button's top")
-                near(crests[i].size, b.h, 1e-6, "to its bottom")
-            end
-            for _, id in ipairs({ "damage:ch111007_00", "hide" }) do
-                ui.hovered = { [id] = true }
-                draw_native(rec, LIVE, s)
-                local lit, b = rec.calls_of("select"), nil
-                eq(#lit, 1, "one light: " .. id)
-                for _, call in ipairs(ui.calls_of("invisible_button")) do if call.id == id then b = call end end
-                near(lit[1].x0, b.x, 1e-6, "x0"); near(lit[1].x1, b.x + b.w, 1e-6, "x1")
-                near(lit[1].y0, b.y, 1e-6, "y0"); near(lit[1].y1, b.y + b.h, 1e-6, "y1")
-            end
-            ui.hovered = {}
-            ui.press("damage:ch111007_00")
-            eq(draw_native(rec, LIVE, s).select_actor, "ch111007_00", "a click on a row")
-            ui.press("hide")
-            eq(draw_native(rec, LIVE, s).hide, true, "and on the ×")
-        end)
-    end
-end)
-
 test("native: the summary: diamonds without an edge, hollow once killed; the armor lines", function()
-    natively("frameless", function(rec, s)
+    natively(function(rec, s)
         draw_native(rec, { mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }, s)
         local full, hollow = rec.calls_of("add_quad_filled"), rec.calls_of("add_quad")
         eq(#full, 1, "the living one's"); eq(#hollow, 1, "the killed one's")
@@ -2702,77 +2534,71 @@ test("native: the summary: diamonds without an edge, hollow once killed; the arm
 end)
 
 test("native: the details: the crest by the name, the headings over a bronze line, the columns aligned", function()
-    for _, style in ipairs(STYLES) do
-        natively(style, function(rec, s)
+    natively(function(rec, s)
+        draw_native(rec, { mode = "live", live = live_model(), details = details_model() }, s)
+        local crest, name = rec.calls_of("crest"), rec.find_text("Yves")
+        eq(#crest, 1, "one crest"); eq(crest[1].job, MAGE, "the vocation's")
+        eq(crest[1].x + crest[1].size <= name.x, true, "before the name")
+        local head, cell = rec.find_text(i18n.t("details_total")), rec.find_text("43 798")
+        near(right_of(head), right_of(cell), 1e-6, "right-aligned")
+        eq(head.px < cell.px, true, "a smaller heading")
+        eq(head.color, 0x99B6D6EC, "in the labels' faint beige"); eq(cell.color, VALUE, "a number")
+        eq(rec.find_text("Wild Fury").color, WARM, "a skill's name")
+        local line = rec.calls_of("line")[1]
+        eq(line.y > head.y and line.y < rec.find_text("Normal attacks").y, true, "a line under the headings")
+        eq(#rec.calls_of("add_rect_filled"), 0, "no bands")
+        local function places()
+            local out = {}
+            for i, c in ipairs(rec.calls) do
+                out[i] = c.fn .. " " .. table.concat({ c.x or c.x0 or 0, c.y or c.y0 or 0, c.h or 0 }, " ")
+            end
+            return table.concat(out, ", ")
+        end
+        local before = places()
+        for _, bar_px in ipairs({ 1, 8 }) do
+            s.values.bar_px = bar_px
             draw_native(rec, { mode = "live", live = live_model(), details = details_model() }, s)
-            local crest, name = rec.calls_of("crest"), rec.find_text("Yves")
-            eq(#crest, 1, "one crest"); eq(crest[1].job, MAGE, "the vocation's")
-            eq(crest[1].x + crest[1].size <= name.x, true, "before the name")
-            local head, cell = rec.find_text(i18n.t("details_total")), rec.find_text("43 798")
-            near(right_of(head), right_of(cell), 1e-6, "right-aligned")
-            eq(head.px < cell.px, true, "a smaller heading")
-            eq(head.color, 0x99B6D6EC, "in the labels' faint beige"); eq(cell.color, VALUE, "a number")
-            eq(rec.find_text("Wild Fury").color, WARM, "a skill's name")
-            local line = rec.calls_of("line")[1]
-            eq(line.y > head.y and line.y < rec.find_text("Normal attacks").y, true, "a line under the headings")
-            eq(#rec.calls_of("add_rect_filled"), 0, "no bands")
-            local function places()
-                local out = {}
-                for i, c in ipairs(rec.calls) do
-                    out[i] = c.fn .. " " .. table.concat({ c.x or c.x0 or 0, c.y or c.y0 or 0, c.h or 0 }, " ")
-                end
-                return table.concat(out, ", ")
-            end
-            local before = places()
-            for _, bar_px in ipairs({ 1, 8 }) do
-                s.values.bar_px = bar_px
-                draw_native(rec, { mode = "live", live = live_model(), details = details_model() }, s)
-                eq(places(), before, "the rule under the name has nothing of the other look's bars: " .. bar_px)
-            end
-            local other = details_model()
-            other.kind, other.job = "ally", nil
-            draw_native(rec, { mode = "live", live = live_model(), details = other }, s)
-            eq(#rec.calls_of("crest"), 0, "no crest for an ally")
-        end)
-    end
+            eq(places(), before, "the rule under the name has nothing of the other look's bars: " .. bar_px)
+        end
+        local other = details_model()
+        other.kind, other.job = "ally", nil
+        draw_native(rec, { mode = "live", live = live_model(), details = other }, s)
+        eq(#rec.calls_of("crest"), 0, "no crest for an ally")
+    end)
 end)
 
 test("native: a party member without a vocation has the unknown crest; empty blocks, 0 and huge values raise nothing",
     function()
-    for _, style in ipairs(STYLES) do
-        natively(style, function(rec, s)
-            local m = live_model()
-            m.damage.rows[1].job = nil
-            m.damage.rows[2].fill, m.damage.rows[3].fill, m.damage.rows[4].fill = nil, 0, 1e300
-            m.damage.rows[4].name = string.rep("Очень длинное имя ", 40)
-            m.damage.rows[4].value = "999 999 999 999 999"
-            m.taken.rows, m.heal.rows = {}, {}
-            m.header.hp_text, m.header.time = nil, nil
-            draw_native(rec, { mode = "live", live = m, notice = "Game update?" }, s)
-            eq(#rec.calls_of("crest"), 4, "a crest for each of the party")
-            eq(rec.calls_of("crest")[1].job, nil, "unknown")
-            if style == "frameless" then
-                local g = rec.calls_of("gauge")
-                eq(g[1].color, C.unknown, "its grey bar"); eq(g[2].share, 0, "no fill")
-                eq(g[4].share, 1, "at most full")
-            end
-            eq(rec.find_text("Game update?").color, DIMMER, "the notice")
-            draw_native(rec, { mode = "live", live = { header = { title = "" } } }, s)
-            local empty = { title = "x", enemies = {}, damage = { title = "", rows = {} } }
-            draw_native(rec, { mode = "summary", summary = empty }, s)
-            draw_native(rec, { mode = "live", live = m, details = { name = "?", rows = {}, extra = {} } }, s)
-            for _, scale in ipairs({ 0.5, 2 }) do
-                s.values.scale = scale
-                draw_native(rec, LIVE, s)
-            end
-            draw_native(rec, { mode = "hidden", live = m }, s)
-            eq(#rec.calls, 0, "hidden: nothing")
-        end)
-    end
+    natively(function(rec, s)
+        local m = live_model()
+        m.damage.rows[1].job = nil
+        m.damage.rows[2].fill, m.damage.rows[3].fill, m.damage.rows[4].fill = nil, 0, 1e300
+        m.damage.rows[4].name = string.rep("Очень длинное имя ", 40)
+        m.damage.rows[4].value = "999 999 999 999 999"
+        m.taken.rows, m.heal.rows = {}, {}
+        m.header.hp_text, m.header.time = nil, nil
+        draw_native(rec, { mode = "live", live = m, notice = "Game update?" }, s)
+        eq(#rec.calls_of("crest"), 4, "a crest for each of the party")
+        eq(rec.calls_of("crest")[1].job, nil, "unknown")
+        local g = rec.calls_of("gauge")
+        eq(g[1].color, C.unknown, "its grey bar"); eq(g[2].share, 0, "no fill")
+        eq(g[4].share, 1, "at most full")
+        eq(rec.find_text("Game update?").color, DIMMER, "the notice")
+        draw_native(rec, { mode = "live", live = { header = { title = "" } } }, s)
+        local empty = { title = "x", enemies = {}, damage = { title = "", rows = {} } }
+        draw_native(rec, { mode = "summary", summary = empty }, s)
+        draw_native(rec, { mode = "live", live = m, details = { name = "?", rows = {}, extra = {} } }, s)
+        for _, scale in ipairs({ 0.5, 2 }) do
+            s.values.scale = scale
+            draw_native(rec, LIVE, s)
+        end
+        draw_native(rec, { mode = "hidden", live = m }, s)
+        eq(#rec.calls, 0, "hidden: nothing")
+    end)
 end)
 
 test("the widths measured are dropped when the epoch grows, and what was missing is tried again", function()
-    local s = fresh("frameless")
+    local s = fresh()
     local state = { mode = "live", live = live_model(), details = details_model() }
     local gradient = ui.draw_list.add_rect_filled_multi_color
     ui.draw_list.add_rect_filled_multi_color = nil
@@ -2799,7 +2625,7 @@ test("the widths measured are dropped when the epoch grows, and what was missing
 end)
 
 test("native: a row has the room that the bar takes by the skin's numbers", function()
-    natively("frameless", function(rec, s)
+    natively(function(rec, s)
         local G = require("DD2DamageMeter/native/skin").GAUGE
         for _, size in ipairs({ 0.5, 1, 3 }) do
             for _, scale in ipairs({ 0.5, 1, 1.8 }) do
@@ -2853,13 +2679,13 @@ local function full_summary(lang)
     return m
 end
 
--- fn(show, lang, k) in both looks and styles, both languages and at three sizes; k: what the sizes are drawn times.
+-- fn(show, lang, k) in both looks, both languages and at three sizes; k: what the sizes are drawn times.
 -- show(state[, menu]) draws a frame (menu: REFramework's menu is open) with letters about as wide as they are and
 -- returns its texts, { text, x0, x1, row, color } (row: the line of the window it is in); `at(texts, s)` finds one.
 local function in_both_looks(fn)
     local measure = ui.imgui.calc_text_size
-    local function run(look, style, lang, k)
-        local s, rec = fresh(style), nil
+    local function run(look, lang, k)
+        local s, rec = fresh(), nil
         i18n.set(lang)
         s:set("scale", k)
         if look == "native" then
@@ -2897,13 +2723,11 @@ local function in_both_looks(fn)
         local ok, err = pcall(fn, show, lang, k)
         if rec then rec.remove() end
         ui.imgui.calc_text_size = measure
-        if not ok then error(string.format("%s %s %s x%s: %s", look, style, lang, k, err), 0) end
+        if not ok then error(string.format("%s %s x%s: %s", look, lang, k, err), 0) end
     end
     for _, look in ipairs({ "native", "imgui" }) do
-        for _, style in ipairs(STYLES) do
-            for _, lang in ipairs({ "en", "ru" }) do
-                for _, k in ipairs({ 0.5, 1, 2 }) do run(look, style, lang, k) end
-            end
+        for _, lang in ipairs({ "en", "ru" }) do
+            for _, k in ipairs({ 0.5, 1, 2 }) do run(look, lang, k) end
         end
     end
     fresh()

@@ -336,8 +336,8 @@ Trickster and see Blind rising under a boss's bar, tell me.
 F8 opens the mod's settings window in the middle of the screen, laid out like the game's own Options, and F8 closes it.
 The pages are at the left: General, Meter, Meter sections, Numbers, Enemy in a fight, Hidden stats, Journal, Keys. The
 settings of the chosen one are beside them. Go into a page and its settings move to the left, with a few words at the
-right on what the chosen one does. A setting that has no effect as the others are set now, such as the halo while the
-panel is on, is dim and does not change. The keys at the bottom are the ones that work at the moment.
+right on what the chosen one does. A setting that has no effect as the others are set now, such as the backdrop's
+opacity while the backdrop is off, is dim and does not change. The keys at the bottom are the ones that work at the moment.
 
 The settings window and the journal are never open together. Opened from the journal, the settings window leads back
 there.
@@ -380,13 +380,12 @@ Meter (more in "The look of the window" below):
 |---|---|---|---|
 | Opens in a fight | `meter_in_fight` | `true` | A new fight shows the window. Off: a fight starts with the window hidden, and its summary stays hidden unless you showed the window with F6 during that fight; F6 shows it until the next fight, and the settings window shows it while it is open. Switching it off hides the window at once. The data are collected either way |
 | Summary hides after | `summary_autohide` | `0` (Never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu, the journal or the settings window is open |
-| Bars | `bar_size` | `1.0` | How thick the meter's bars are in the game's look (50 to 300 %; Size makes them thicker too). The game's bar has a least thickness, so low values may look the same. Only without the panel; listed when the game draws |
-| Bars | `bar_px` | `3` | The same in REFramework's look, in pixels (1 to 8 px; Size makes them thicker too). Only without the panel; listed when REFramework draws |
+| Bars | `bar_size` | `1.0` | How thick the meter's bars are in the game's look (50 to 300 %; Size makes them thicker too). The game's bar has a least thickness, so low values may look the same. Listed when the game draws |
+| Bars | `bar_px` | `3` | The same in REFramework's look, in pixels (1 to 8 px; Size makes them thicker too). Listed when REFramework draws |
 | Shadow | `shadow` | `0.8` | How strong the dark shadow under the text is (0 = none, up to 100 %); listed when REFramework draws |
 | Outline | `outline` | `true` | A thin dark outline around the numbers; listed when REFramework draws |
-| Halo | `halo` | `false` | A dark patch behind the text that fades out at its edges, as dark as Opacity says. Only without the panel |
-| Panel | `style` | `frameless` | Off (`frameless`): text and bars straight over the scene. On (`panel`): a dark panel under them |
-| Opacity | `opacity` | `0.78` | How dark the panel, or without the panel the halo, is (20 to 100 %) |
+| Backdrop | `halo` | `false` | A soft dark patch behind the text that fades out at its edges, for bright scenes |
+| Opacity | `opacity` | `0.78` | How dark the backdrop is (20 to 100 %) |
 | Left | `window_x` | `40` | Pixels from the left edge of the screen (to start with, 40 at 1920x1080 and in proportion at other resolutions) |
 | Top | `window_y` | `300` | Pixels from the top edge of the screen (300 at 1920x1080, the same way) |
 
@@ -462,23 +461,19 @@ stand in columns, the block's own total and rate over those of its rows. The per
 updated twice a second, the totals and the bars at once. Each block has a title of its own colour: orange for damage to
 enemies, light purple for damage to the party, green for healing.
 
+The meter stands straight over the scene, without a background. For bright scenes (snow, the sky) you can turn on a
+soft dark backdrop behind the text, whoever draws: Backdrop, under Meter in the settings.
+
 What follows describes the look REFramework draws. The window is drawn in the colours of the game's own menus and
-HUD, in one of two looks (the Panel switch under Meter in the settings):
-
-- No panel (`frameless`, the default). Like the game's control hints: light warm text straight over the scene, a
-  header with a larger title and a thin bronze line under it, and under each character's name a thin bar on a dark
-  track. Each block (damage, damage to the party, healing, and in the summary the enemies, allies and armor) starts on
-  a dark band that fades out to the right, with a short coloured mark at its left and the block's title in its colour
-  (gold for damage, light purple for the damage to the party and the enemies, light green for healing, dim for the
-  rest). The damage, damage to the party and healing blocks also show their total at the right of the band. Who hit
-  your party ("Goblin → Guts") is written in light purple. In the summary each enemy has a purple diamond, an empty
-  one once it (or every enemy of its row) was killed. In a character's details the column headings sit on such a band
-  and every second row is faintly darker. For bright scenes (snow, the sky) you can turn on a soft dark halo behind
-  the text.
-- Panel (`panel`). The bars as wide as a row with the names and numbers on them, on a dark warm panel with square
-  corners and thin bronze lines between the rows.
-
-In both looks the text has a dark shadow and the numbers a thin dark outline, so they stay readable on any scene.
+HUD, like the game's control hints: light warm text, a header with a larger title and a thin bronze line under it, and
+under each character's name a thin bar on a dark track. Each block (damage, damage to the party, healing, and in the
+summary the enemies, allies and armor) starts on a dark band that fades out to the right, with a short coloured mark at
+its left and the block's title in its colour (gold for damage, light purple for the damage to the party and the enemies,
+light green for healing, dim for the rest). The damage, damage to the party and healing blocks also show their total at
+the right of the band. Who hit your party ("Goblin → Guts") is written in light purple. In the summary each enemy has a
+purple diamond, an empty one once it (or every enemy of its row) was killed. In a character's details the column
+headings sit on such a band and every second row is faintly darker. The text has a dark shadow and the numbers a thin
+dark outline, so they stay readable on any scene.
 
 The colour of a bar tells who it is. Your party's bars, for damage and for healing, have the colour of each
 character's vocation, like its crest: Fighter red, Archer gold, Mage light blue, Thief green, Warrior dark red,
@@ -490,9 +485,8 @@ game's enemy health bars. The mod reads the vocations with the party, so a fight
 it had. The journal uses the same colours on its own dark panel; there this look has no pictures of enemies, crests or
 key signs, and a member's name is written in the member's colour instead.
 
-The mouse works the same in both looks: with REFramework's menu open, click a name or its bar to see the details,
-use the ‹, the arrows and the ×, and drag the window by its header or a block's title to move it. Halo and Bars have
-an effect only without the panel.
+The mouse works the same whoever draws: with REFramework's menu open, click a name or its bar to see the details,
+use the ‹, the arrows and the ×, and drag the window by its header or a block's title to move it.
 
 ## Files the mod writes
 

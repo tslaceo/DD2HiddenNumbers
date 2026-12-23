@@ -7,7 +7,7 @@ local Settings = require("DD2DamageMeter/settings")
 local KEYS = {
     "language", "toggle_key", "summary_autohide", "history_size", "window_x", "window_y",
     "opacity", "scale", "scale_by_display", "show_allies", "debug",
-    "style", "halo", "bar_px", "bar_size", "outline", "shadow",
+    "halo", "bar_px", "bar_size", "outline", "shadow",
     "live_damage", "live_taken", "live_heal", "live_other",
     "summary_enemies", "summary_damage", "summary_armor", "summary_heal", "summary_allies", "summary_other",
     "journal", "journal_key", "history_file", "settings_key", "pad_open",
@@ -356,7 +356,7 @@ test("LIMITS exports the numeric ranges read-only", function()
     eq(L.bar_px.min, 1, "bar_px min"); eq(L.bar_px.max, 8, "bar_px max"); eq(L.bar_px.integer, true, "bar_px is integer")
     near(L.shadow.min, 0, 1e-12, "shadow min"); near(L.shadow.max, 1, 1e-12, "shadow max")
     eq(L.shadow.integer, nil, "shadow is not integer")
-    eq(L.style, nil, "the style is a choice, not a range")
+    eq(L.halo, nil, "a switch has no range")
 
     -- every key can be walked
     local n = 0
@@ -364,25 +364,23 @@ test("LIMITS exports the numeric ranges read-only", function()
     eq(n, 16, "sixteen numeric settings (bar_size the sixteenth)")
 end)
 
-test("the look of the window: style, halo, bar thickness, outline, shadow", function()
+test("the look of the window: backdrop, bar thickness, outline, shadow", function()
     local v = Settings.load(memory_store(nil)).values
-    eq(v.style, "frameless", "no background by default")
-    eq(v.halo, false, "no halo by default")
+    eq(v.halo, false, "no backdrop by default")
     eq(v.bar_px, 3, "3 px bars")
     eq(math.type(v.bar_px), "integer", "a whole number of pixels")
     eq(v.outline, true, "numbers outlined by default")
     near(v.shadow, 0.8, 1e-12, "shadow strength")
 
-    local f = Settings.load(memory_store({ style = "panel", halo = true, bar_px = 6, outline = false, shadow = 0.4 })).values
-    eq(f.style, "panel", "the panel from the file"); eq(f.halo, true, "halo on"); eq(f.bar_px, 6, "bar_px")
+    local f = Settings.load(memory_store({ halo = true, bar_px = 6, outline = false, shadow = 0.4 })).values
+    eq(f.halo, true, "the backdrop on"); eq(f.bar_px, 6, "bar_px")
     eq(f.outline, false, "outline off"); near(f.shadow, 0.4, 1e-12, "shadow")
 
-    -- wrong types and unknown styles fall back
-    local w = Settings.load(memory_store({ style = "glass", halo = "yes", bar_px = "3", outline = 1, shadow = "0.5" })).values
-    for _, k in ipairs({ "style", "halo", "bar_px", "outline", "shadow" }) do
+    -- wrong types fall back
+    local w = Settings.load(memory_store({ halo = "yes", bar_px = "3", outline = 1, shadow = "0.5" })).values
+    for _, k in ipairs({ "halo", "bar_px", "outline", "shadow" }) do
         eq(w[k], Settings.DEFAULTS[k], k .. " falls back")
     end
-    eq(Settings.load(memory_store({ style = 2 })).values.style, "frameless", "a number is no style")
 
     -- clamped and rounded
     local lo = Settings.load(memory_store({ bar_px = 0, shadow = -1 })).values
@@ -394,12 +392,33 @@ test("the look of the window: style, halo, bar thickness, outline, shadow", func
 
     -- the menu path
     local s = Settings.load(memory_store(nil))
-    eq(s:set("style", "panel"), true, "panel"); eq(s.values.style, "panel", "set")
-    eq(s:set("style", "frameless"), true, "frameless again")
-    eq(s:set("style", "Panel"), false, "the values are exact"); eq(s.values.style, "frameless", "unchanged")
-    eq(s:set("halo", true), true, "halo"); eq(s:set("outline", false), true, "outline")
+    eq(s:set("halo", true), true, "the backdrop"); eq(s:set("outline", false), true, "outline")
     eq(s:set("bar_px", 5), true, "bar_px"); eq(s:set("shadow", 0.25), true, "shadow")
     eq(s:set("halo", 1), false, "a number is not a boolean")
+end)
+
+test("a file whose meter stood on a dark panel turns the backdrop on, once, and changes nothing else", function()
+    -- as version 1.0.2 saved it: every setting there was, the panel chosen or not
+    local function old(style)
+        return { style = style, halo = false, opacity = 0.6, scale = 1.25, scale_by_display = true, bar_px = 5,
+            window_x = 100, toggle_key = 0x76, journal_key = 0x75, summary_allies = false, show_allies = true }
+    end
+    local store = memory_store(old("panel"))
+    local s = Settings.load(store)
+    eq(s.values.halo, true, "whoever chose a dark ground keeps one"); eq(s.values.style, nil, "the old choice is gone")
+    eq(#store.writes, 0, "nothing written while loading")
+    for key, value in pairs(old("panel")) do
+        if key ~= "style" and key ~= "halo" then eq(s.values[key], value, key .. ": as saved") end
+    end
+    -- switched off by the player it stays off: the file has no panel any more
+    s:set("halo", false)
+    eq(s:flush(), true, "written"); eq(store.data.style, nil, "without the old choice")
+    eq(Settings.load(store).values.halo, false, "off for good")
+    -- any other file keeps what it says
+    for _, style in ipairs({ "frameless", "glass", 2, true }) do
+        eq(Settings.load(memory_store(old(style))).values.halo, false, tostring(style) .. ": no backdrop")
+    end
+    eq(Settings.load(memory_store({ halo = true, style = "frameless" })).values.halo, true, "one that was on stays on")
 end)
 
 test("0.2 defaults", function()

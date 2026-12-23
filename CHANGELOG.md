@@ -42,9 +42,11 @@
   Backspace goes back; PgUp and PgDn do nothing there any more. The window opens in the middle of the screen, wherever
   the meter is. Opened from the journal, it leads back there.
 - A setting that has no effect as the others are set stays in its place, dim, instead of leaving the list.
-- Some settings have new names, and what you have set stays: the meter's "Style" is a switch now, "Panel"; "Background"
-  is "Opacity", "Position X" and "Position Y" are "Left" and "Top", "What to show" is "Meter sections", and "Save
-  between sessions" is "Save to a file".
+- Some settings have new names, and what you have set stays: "Halo" is "Backdrop", "Background" is "Opacity" (of the
+  backdrop), "Position X" and "Position Y" are "Left" and "Top", "What to show" is "Meter sections", and "Save between
+  sessions" is "Save to a file".
+- The meter no longer has a dark panel to choose, and the setting "Style" is gone. If you had the panel, the soft dark
+  backdrop behind the text is on after the update; "Backdrop" under "Meter" switches it off.
 - In the game's own menus F7 and F8 no longer open anything, and an open journal or settings window is hidden until
   you are back in the game.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the

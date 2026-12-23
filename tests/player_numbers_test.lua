@@ -154,7 +154,7 @@ test("in the enemy numbers' fixed look: beige over black outline copies over a b
             eq(math.max(math.abs(c.x - text.x), math.abs(c.y - text.y)), 1, "one px off")
         end
     end
-    eq(#ui.calls_of("add_rect_filled"), 0, "no halo, no plate")
+    eq(#ui.calls_of("add_rect_filled"), 0, "no backdrop, no plate")
     local function frame_of(over)
         draw(hud(), vitals(), fresh(over))
         local out = {}
@@ -164,7 +164,7 @@ test("in the enemy numbers' fixed look: beige over black outline copies over a b
         return table.concat(out, "|") .. "|" .. #ui.calls_of("add_rect_filled")
     end
     local base = frame_of({})
-    for _, over in ipairs({ { style = "panel" }, { shadow = 0 }, { outline = false }, { halo = true, opacity = 1 },
+    for _, over in ipairs({ { shadow = 0 }, { outline = false }, { halo = true, opacity = 1 },
                             { enemy_hp_numbers = "off", boss_hp_numbers = "off" } }) do
         eq(frame_of(over), base, "the same with another look of the meter or the enemy numbers off")
     end

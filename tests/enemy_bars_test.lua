@@ -158,15 +158,15 @@ test("one fixed look: the pawn names' beige over black outline copies over a bla
         seen[dx .. "," .. dy] = true
     end
     eq(n, 8, "in the eight directions")
-    eq(#ui.calls_of("add_rect_filled"), 0, "no halo, no plate")
+    eq(#ui.calls_of("add_rect_filled"), 0, "no backdrop, no plate")
 end)
 
 test("the numbers ignore the meter's look settings", function()
     local bars = { { x = 960, y = 400, hp = 12340, full = 18000 }, { x = 300, y = 700, hp = 5, full = 10 } }
     local base, rects = snapshot(fresh(), bars)
     eq(rects, 0, "no rectangle")
-    for _, over in ipairs({ { style = "panel" }, { shadow = 0 }, { shadow = 1 }, { outline = false }, { halo = true },
-                            { halo = true, opacity = 1 }, { style = "panel", halo = true, shadow = 0, outline = false,
+    for _, over in ipairs({ { shadow = 0 }, { shadow = 1 }, { outline = false }, { halo = true },
+                            { halo = true, opacity = 1 }, { halo = true, shadow = 0, outline = false,
                               opacity = 0.2, bar_px = 8 } }) do
         local keys = {}
         for k, v in pairs(over) do keys[#keys + 1] = k .. "=" .. tostring(v) end
@@ -422,7 +422,7 @@ test("the boss's numbers in the same fixed look as over heads, whatever the mete
         return table.concat(out, "|") .. "|" .. #ui.calls_of("add_rect_filled")
     end
     local base = frame_of({})
-    for _, over in ipairs({ { style = "panel" }, { shadow = 0 }, { outline = false }, { halo = true, opacity = 1 } }) do
+    for _, over in ipairs({ { shadow = 0 }, { outline = false }, { halo = true, opacity = 1 } }) do
         eq(frame_of(over), base, "the same with another look of the meter")
     end
 end)

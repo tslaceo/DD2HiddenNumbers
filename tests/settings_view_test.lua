@@ -16,7 +16,7 @@ end
 -- The pages and their rows, an indented one with a "+".
 local WANT = {
     { "general", "scale language renderer debug" },
-    { "meter", "meter_in_fight summary_autohide bar_px bar_size shadow outline halo style +opacity window_x window_y" },
+    { "meter", "meter_in_fight summary_autohide bar_px bar_size shadow outline halo +opacity window_x window_y" },
     { "sections", "section_enemies section_damage section_taken section_heal section_armor section_allies "
         .. "section_other" },
     { "numbers", "damage_numbers +damage_numbers_style +damage_numbers_size boss_hp_numbers enemy_hp_numbers "
@@ -44,7 +44,7 @@ local KINDS = {
     key = "toggle_key journal_key settings_key",
     number = "summary_autohide scale opacity shadow bar_px bar_size window_x window_y history_size enemy_hp_size "
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
-    switch = "debug style outline halo journal history_file damage_numbers enemy_plate player_numbers hidden_stats "
+    switch = "debug outline halo journal history_file damage_numbers enemy_plate player_numbers hidden_stats "
         .. "meter_in_fight buildup_bars signs_weak signs_resist signs_status",
 }
 
@@ -118,7 +118,7 @@ end)
 
 test("the model: names, values with their units, switches, keys, the table's cells", function()
     local s = make_settings({ window_x = 2935, summary_autohide = 10, scale = 1.05, history_file = true,
-        damage_numbers_style = "plates", enemy_hp_numbers = "current_max", style = "panel" })
+        damage_numbers_style = "plates", enemy_hp_numbers = "current_max", halo = true })
     s.drawn_by = "native"
     local function values(lang, want)
         local m = build(s, lang)
@@ -140,7 +140,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
     end
     values("ru", {
         "Общее: Размер 105 %, Язык Как в игре, Чем рисовать Игра, Отладка Выключено",
-        "Метр: Открывать в бою Включено, Сводка гаснет через 10 с, Полосы 100 %, Ореол Выключено, Панель Включено, "
+        "Метр: Открывать в бою Включено, Сводка гаснет через 10 с, Полосы 100 %, Подложка Включено, "
             .. "Плотность 78 %, Слева 2935, Сверху 300",
         "Разделы метра: Враги -/Включено, Нанесено Включено/Включено, Получено Включено/-, "
             .. "Лечение Включено/Включено, Броня -/Включено, Союзники Включено/Включено, Прочее Включено/Включено",
@@ -156,7 +156,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
     s:set("live_heal", false)
     local m = values("en", {
         "General: Size 105%, Language Same as game, Drawn by The game, Debug Off",
-        "Meter: Opens in a fight On, Summary hides after Never, Bars 100%, Halo Off, Panel On, Opacity 78%, Left 2935, "
+        "Meter: Opens in a fight On, Summary hides after Never, Bars 100%, Backdrop On, Opacity 78%, Left 2935, "
             .. "Top 300",
         "Meter sections: Enemies -/On, Dealt On/On, Taken On/-, Healing Off/On, Armor -/On, Allies On/On, Other On/On",
         "Numbers: Damage to enemies On, Style Plates, Size 100%, Boss health HP, max and %, Enemy health HP and max, "
@@ -169,7 +169,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
     })
     -- what goes with the values
     eq(row_of(m, "toggle_key").vk, 0x75, "the key itself, for its sign"); eq(row_of(m, "scale").vk, nil, "no key")
-    eq(row_of(m, "style").on, true, "the panel is a switch that is on"); eq(row_of(m, "debug").on, false, "off")
+    eq(row_of(m, "halo").on, true, "a switch that is on"); eq(row_of(m, "debug").on, false, "off")
     local cells = row_of(m, "section_heal").cells
     eq(cells[1].key .. " " .. tostring(cells[1].on), "live_heal false", "a cell and its switch")
     eq(cells[2].key .. " " .. tostring(cells[2].on), "summary_heal true", "the other")
@@ -195,17 +195,17 @@ test("the rows of the look that does not draw are not there", function()
     local function there(by)
         s.drawn_by = by
         local out, m = {}, build(s)
-        for _, key in ipairs({ "bar_px", "bar_size", "shadow", "outline", "halo", "style" }) do
+        for _, key in ipairs({ "bar_px", "bar_size", "shadow", "outline", "halo" }) do
             eq(SettingsView.shown(s, key), row_of(m, key) ~= nil, key .. ": as the model has it")
             if row_of(m, key) then out[#out + 1] = key end
         end
         return table.concat(out, " ")
     end
-    eq(there("native"), "bar_size halo style", "the game draws")
-    eq(there("imgui"), "bar_px shadow outline halo style", "REFramework draws, though the setting says the game")
-    eq(there(nil), "bar_size halo style", "not known yet: by the setting")
+    eq(there("native"), "bar_size halo", "the game draws")
+    eq(there("imgui"), "bar_px shadow outline halo", "REFramework draws, though the setting says the game")
+    eq(there(nil), "bar_size halo", "not known yet: by the setting")
     s:set("renderer", "imgui")
-    eq(there(nil), "bar_px shadow outline halo style", "the setting says REFramework")
+    eq(there(nil), "bar_px shadow outline halo", "the setting says REFramework")
     eq(SettingsView.shown(s, "no_such_row"), false, "no row")
 end)
 
@@ -227,11 +227,9 @@ end
 test("a row without an effect stays, dim, and its help says so", function()
     eq(off_rows({}), "opacity enemy_plate buildup_bars", "as the mod comes")
     eq(off_rows({ halo = true, enemy_info = "full" }), "signs_weak signs_resist signs_status",
-        "the halo has a density, the full view its parts")
-    eq(off_rows({ style = "panel", enemy_info = "full" }), "bar_size halo signs_weak signs_resist signs_status",
-        "with the panel no halo and no bars of another size")
-    eq(off_rows({ style = "panel", enemy_info = "full" }, "imgui"),
-        "bar_px halo signs_weak signs_resist signs_status", "the same with the old look's bars")
+        "the backdrop has an opacity, the full view its parts")
+    eq(off_rows({ enemy_info = "full" }, "imgui"), "opacity signs_weak signs_resist signs_status",
+        "without one it has none; the old look's bars, shadow and outline always have an effect")
     local rest = "opacity enemy_plate buildup_bars"
     eq(off_rows({ damage_numbers = false }), "opacity damage_numbers_style damage_numbers_size enemy_plate buildup_bars",
         "no damage numbers")
@@ -256,7 +254,7 @@ test("a row without an effect stays, dim, and its help says so", function()
 end)
 
 test("the help of every row, in both languages", function()
-    local s = make_settings({ enemy_hp_numbers = "off", boss_hp_numbers = "current_percent", style = "panel" })
+    local s = make_settings({ enemy_hp_numbers = "off", boss_hp_numbers = "current_percent" })
     for _, lang in ipairs({ "ru", "en" }) do
         local m = build(s, lang)
         for _, page in ipairs(m.pages) do
@@ -271,7 +269,7 @@ test("the help of every row, in both languages", function()
     eq(row_of(m, "boss_hp_numbers").help, "Числа на полосе босса. Сейчас: 12\u{A0}340\u{A0}·\u{A0}69%.",
         "as the numbers look, held together")
     eq(row_of(m, "enemy_hp_numbers").help, "Числа над врагами. Сейчас: выключено.", "none")
-    eq(row_of(m, "halo").help, "Мягкое тёмное пятно за текстом. Только без панели. Сейчас не действует.", "no effect")
+    eq(row_of(m, "opacity").help, "Насколько тёмная подложка. Сейчас не действует.", "no effect")
     eq(row_of(m, "section_other").help, "Сюда же входят падения и среда.", "a section's own")
 end)
 
@@ -285,10 +283,6 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     eq(step(s, "language", 1), "en", "auto -> en"); eq(step(s, "language", -1), "ru", "auto <- ru (round)")
     s:set("language", "ru")
     eq(step(s, "language", 1), "auto", "ru -> auto (round)"); eq(step(s, "language", -1), "en", "ru <- en")
-    -- the panel, a setting of two values, is a switch
-    eq(step(s, "style", 1), "panel", "off -> on"); eq(step(s, "style", -1), "panel", "either way")
-    s:set("style", "panel")
-    eq(step(s, "style", 1), "frameless", "on -> off")
     -- numbers: the step of each, from the defaults
     local want = { summary_autohide = 1, history_size = 1, window_x = 10, window_y = 10, opacity = 0.05, scale = 0.05,
         shadow = 0.1, bar_px = 1, bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1,
@@ -418,7 +412,6 @@ test("left, right and confirm on a value: a switch, a choice, a number, a key, a
     local function on(page, key) return { page = page, inside = true, rows = { [page] = key } } end
     eq(act(s, on("meter", "halo"), RIGHT), "meter > halo : halo = true", "a switch by an arrow")
     eq(act(s, on("meter", "halo"), ENTER), "meter > halo : halo = true", "and by confirm")
-    eq(act(s, on("meter", "style"), ENTER), "meter > style : style = panel", "the panel's switch")
     eq(act(s, on("numbers", "damage_numbers_style"), LEFT), "numbers > damage_numbers_style : "
         .. "damage_numbers_style = plates", "a choice")
     eq(act(s, on("numbers", "damage_numbers_style"), ENTER), "numbers > damage_numbers_style", "not by confirm")

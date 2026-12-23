@@ -41,10 +41,9 @@ Settings.DEFAULTS = {
     -- look before 2.0, which also takes over when the game's cannot start
     renderer = "native",
     -- the look of the window
-    style = "frameless",    -- "frameless": text and thin bars straight over the scene; "panel": on a dark panel
-    halo = false,           -- frameless: a soft dark halo behind the text (as dark as `opacity`)
-    bar_px = 3,             -- imgui, frameless: bar thickness, pixels at scale 1
-    bar_size = 1.0,         -- native, frameless: the same, a factor of the bars' 7.5 px × scale
+    halo = false,           -- the backdrop: a soft dark patch behind the text (as dark as `opacity`)
+    bar_px = 3,             -- imgui: bar thickness, pixels at scale 1
+    bar_size = 1.0,         -- native: the same, a factor of the bars' 7.5 px × scale
     outline = true,         -- imgui: a thin dark outline around the numbers
     shadow = 0.8,           -- imgui: strength of the text shadow, 0 = none
     -- the numbers over the game's HP bar above an enemy's head: "off", "current", "current_max", "percent",
@@ -100,7 +99,6 @@ local RULES = {
     opacity = { min = 0.2, max = 1 },
     scale = { min = 0.5, max = 2 },
     renderer = { values = { native = true, imgui = true } },
-    style = { values = { frameless = true, panel = true } },
     bar_px = { min = 1, max = 8, integer = true },
     bar_size = { min = 0.5, max = 3 },
     shadow = { min = 0, max = 1 },
@@ -173,10 +171,11 @@ local SPARE_FIRST, SPARE_LAST = 0x76, 0x7B -- F7..F12, tried in turn when a key 
 -- `store.read()` returns the saved table or nil; `store.write(table)` saves the whole table.
 -- A store that fails never breaks the mod: an unreadable file counts as missing, a failed
 -- write leaves the new value live (and the settings dirty, to be written by a later flush).
--- Three things are mended while loading, without writing: a file from before the summary had its own
--- allies switch gives it the saved show_allies; a journal key equal to the toggle key, or a settings key
--- equal to either of them, moves to the first of F7..F12 that no other key has; a saved scale without its mark is
--- one in pixels, until follow_display turns it.
+-- Four things are mended while loading, without writing: a file from before the summary had its own
+-- allies switch gives it the saved show_allies; a file of a version whose meter could stand on a dark
+-- panel (`style`, which is no setting any more) turns the backdrop on where it did; a journal key equal
+-- to the toggle key, or a settings key equal to either of them, moves to the first of F7..F12 that no
+-- other key has; a saved scale without its mark is one in pixels, until follow_display turns it.
 function Settings.load(store)
     local ok, saved = pcall(store.read)
     if not ok or type(saved) ~= "table" then saved = {} end
@@ -190,6 +189,7 @@ function Settings.load(store)
         local shown = normalize("show_allies", saved.show_allies)
         if shown ~= nil then values.summary_allies = shown end
     end
+    if saved.style == "panel" then values.halo = true end
     local fresh = normalize("scale", saved.scale) == nil
     values.scale_by_display = saved.scale_by_display == true or fresh
     local placed = normalize("window_x", saved.window_x) ~= nil or normalize("window_y", saved.window_y) ~= nil

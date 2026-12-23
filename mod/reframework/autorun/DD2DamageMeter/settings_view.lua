@@ -53,7 +53,7 @@ local PAIRS = {
 SettingsView.GROUPS = {
     { id = "general", keys = { "scale", "language", "renderer", "debug" } },
     { id = "meter", keys = { "meter_in_fight", "summary_autohide", "bar_px", "bar_size", "shadow", "outline", "halo",
-        "style", "opacity", "window_x", "window_y" } },
+        "opacity", "window_x", "window_y" } },
     { id = "sections", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
         "section_armor", "section_allies", "section_other" } },
     { id = "numbers", keys = { "damage_numbers", "damage_numbers_style", "damage_numbers_size", "boss_hp_numbers",
@@ -76,14 +76,12 @@ local SUB = {
 -- the game does; the game's own text styles have no outline or shadow to set.
 local LOOK = { bar_px = "imgui", outline = "imgui", shadow = "imgui", bar_size = "native" }
 
-local function no_panel(v) return v.style == "frameless" end
 local function signs(v) return v.enemy_info == "signs" end
 local function full(v) return v.enemy_info == "full" end
 
 -- When a row has an effect; any other always has.
 local WORKS = {
-    bar_px = no_panel, bar_size = no_panel, halo = no_panel,
-    opacity = function(v) return not no_panel(v) or v.halo end,
+    opacity = function(v) return v.halo end,
     damage_numbers_style = function(v) return v.damage_numbers end,
     damage_numbers_size = function(v) return v.damage_numbers end,
     enemy_hp_size = function(v)
@@ -117,9 +115,6 @@ local CHOICES = {
         labels = { "enemy_info_signs", "enemy_info_full", "enemy_info_off" } },
 }
 
--- The settings of two values that are a switch here: { the value when it is on, when it is off }.
-local AS_SWITCH = { style = { "panel", "frameless" } }
-
 SettingsView.STEPS = {
     summary_autohide = 1, history_size = 1, bar_px = 1, -- seconds, fights, pixels
     window_x = 10, window_y = 10,                       -- pixels
@@ -140,7 +135,7 @@ local function kind_of(key)
     if CHOICES[key] then return "choice" end
     local limit = Settings.LIMITS[key]
     if limit and limit.code then return "key" end
-    if AS_SWITCH[key] or type(Settings.DEFAULTS[key]) == "boolean" then return "switch" end
+    if type(Settings.DEFAULTS[key]) == "boolean" then return "switch" end
     return "number"
 end
 
@@ -165,18 +160,6 @@ function SettingsView.off(settings, key)
     return works ~= nil and not works(settings.values)
 end
 
-local function is_on(v, key)
-    local as = AS_SWITCH[key]
-    if as then return v[key] == as[1] end
-    return v[key] == true
-end
-
-local function flipped(v, key)
-    local as, on = AS_SWITCH[key], not is_on(v, key)
-    if as then return on and as[1] or as[2] end
-    return on
-end
-
 local function number_text(key, value, i18n)
     local unit = UNITS[key]
     if unit == "pct" then return i18n.t("svalue_pct", math.floor(value * 100 + 0.5)) end
@@ -188,7 +171,7 @@ end
 
 local function value_text(key, kind, v, i18n)
     local value = v[key]
-    if kind == "switch" then return i18n.t(is_on(v, key) and "switch_on" or "switch_off") end
+    if kind == "switch" then return i18n.t(v[key] and "switch_on" or "switch_off") end
     if kind == "key" then return Menu.key_name(value) end
     if kind == "choice" then
         local choice = CHOICES[key]
@@ -220,13 +203,13 @@ local function row_model(settings, row, i18n)
         r.cells = {}
         for c = 1, 2 do
             local cell = row.cells[c]
-            r.cells[c] = cell and { key = cell, value = value_text(cell, "switch", v, i18n), on = is_on(v, cell) }
+            r.cells[c] = cell and { key = cell, value = value_text(cell, "switch", v, i18n), on = v[cell] }
                 or false
         end
         return r
     end
     r.value = value_text(key, kind, v, i18n)
-    if kind == "switch" then r.on = is_on(v, key) end
+    if kind == "switch" then r.on = v[key] end
     if kind == "key" then r.vk = v[key] end
     return r
 end
@@ -254,7 +237,7 @@ function SettingsView.step(settings, key, dir)
     local v = settings.values
     local kind = kind_of(key)
     if dir == 0 or kind == "key" or kind == "pair" then return nil end
-    if kind == "switch" then return flipped(v, key) end
+    if kind == "switch" then return not v[key] end
     if kind == "choice" then
         local values, at = CHOICES[key].values, 1
         for i, x in ipairs(values) do
@@ -357,7 +340,7 @@ function SettingsView.act(settings, at, a)
             at.col = col + dir
         elseif confirm then
             local cell = row.cells[col]
-            return { set = cell, value = flipped(settings.values, cell) }
+            return { set = cell, value = not settings.values[cell] }
         end
         return nil
     end
@@ -367,7 +350,7 @@ function SettingsView.act(settings, at, a)
     if dir ~= 0 then
         value = SettingsView.step(settings, key, dir)
     elseif confirm and row.kind == "switch" then
-        value = flipped(settings.values, key)
+        value = not settings.values[key]
     end
     if value == nil then return nil end
     return { set = key, value = value }
