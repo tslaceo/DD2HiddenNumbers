@@ -4,6 +4,7 @@ local T = require("testlib")
 local test, eq = T.test, T.eq
 local I18n = require("DD2DamageMeter/i18n")
 local Data = require("DD2DamageMeter/hidden_stats_data")
+local Rows = require("DD2DamageMeter/hidden_stats_rows")
 local Model = require("DD2DamageMeter/hidden_stats_model")
 local Fixture = require("hidden_fixture")
 local Tables = require("food_tables")
@@ -186,11 +187,21 @@ test("silent entries: no rows, no sentences, no panel", function()
     eq(Model.sentences(nil, { v1 = 1 }), nil, "no entry, no sentences")
 end)
 
+-- The mark of the poison's row and sentence, in one place (hidden_stats_rows.lua); without it both are plain.
+local POISON_MARK = Rows.food.poison.mark or "plain"
+local ABOUT = POISON_MARK == "approx" and "≈ " or ""
+
 -- The game's code, a developers' note, a field name, a check in game or both other mods settle every line, so none
--- has ≈ or ?.
-test("every line is settled: plain", function()
+-- has ≈ or ?; but the poison's of rotten food, while its frames are not timed.
+test("every line is settled: plain, the poison's as its row is marked", function()
     local function scan(label, e)
-        for i, l in ipairs(e.lines or {}) do eq(l.mark, "plain", label .. " line " .. i) end
+        for i, l in ipairs(e.lines or {}) do
+            local poison = l.nums[1] and l.nums[1].src == "poison.rate"
+            eq(l.mark, poison and POISON_MARK or "plain", label .. " line " .. i)
+        end
+        for i, r in ipairs(e.rows or {}) do
+            eq(r.mark or "plain", r.poison and POISON_MARK or "plain", label .. " row " .. i)
+        end
     end
     for _, name in ipairs(AUGMENTS) do scan(name, Data.augment(name)) end
     for _, id in ipairs(RINGS) do scan(tostring(id), Data.ring(id)) end
@@ -544,15 +555,20 @@ test("Кольцо отмены: how long the health lasts now", function()
 end)
 
 test("poison: what it takes a second of the full max health of the one on the screen", function()
+    local POISON, POISON_EN = "Отравление: " .. ABOUT, "Poison: " .. ABOUT
     -- 1.5 % every 180 frames, 60 a second: 0.5 % a second
-    eq(rows_of(3, PLAYER), "Здоровье: +40 | Отравление: -15,5 в секунду", "of 3100")
-    eq(rows_of(3, PAWN, "en"), "Health: +40 | Poison: -14.5 a second", "of 2900")
-    eq(rows_of(3, { health = 1791.5 }), "Здоровье: +40 | Отравление: -9 в секунду", "8,96: one decimal at most")
-    eq(rows_of(3, { health = 4321 }, "en"), "Health: +40 | Poison: -21.6 a second", "21.605")
-    eq(rows_of(30, PLAYER), "Здоровье: +55 | Отравление: -15,5 в секунду | Ужин: атака и защита: +2%", "meat")
+    eq(rows_of(3, PLAYER), "Здоровье: +40 | " .. POISON .. "-15,5 в секунду", "of 3100")
+    eq(rows_of(3, PAWN, "en"), "Health: +40 | " .. POISON_EN .. "-14.5 a second", "of 2900")
+    eq(rows_of(3, { health = 1791.5 }), "Здоровье: +40 | " .. POISON .. "-9 в секунду", "8,96: one decimal at most")
+    eq(rows_of(3, { health = 4321 }, "en"), "Health: +40 | " .. POISON_EN .. "-21.6 a second", "21.605")
+    eq(rows_of(30, PLAYER), "Здоровье: +55 | " .. POISON .. "-15,5 в секунду | Ужин: атака и защита: +2%", "meat")
     eq(rows_of(302, PLAYER),
-        "Здоровье: +10 | Отравление: -15,5 в секунду | Восстановление выносливости: -10%, 5 мин", "the egg")
-    eq(rows_of(51, PLAYER, "en"), "Stamina: +70 | Poison: -15.5 a second", "a harspud")
+        "Здоровье: +10 | " .. POISON .. "-15,5 в секунду | Восстановление выносливости: -10%, 5 мин", "the egg")
+    eq(rows_of(51, PLAYER, "en"), "Stamina: +70 | " .. POISON_EN .. "-15.5 a second", "a harspud")
+    -- a mark stands before the number, of any row
+    local e = { rows = { { ru = "А", en = "A", value = "{1}", nums = { { src = "v1", as = "num" } }, mark = "approx" },
+        { ru = "Б", en = "B", value = "{1}", nums = { { src = "v2", as = "num" } }, mark = "guess" } } }
+    eq(Fixture.text(Model.panel(e, { v1 = 1, v2 = 2 })), "А: ≈ 1 | Б: ? 2", "marked")
     -- never guessed
     eq(rows_of(3, UNKNOWN), "Здоровье: +40", "nobody known")
     eq(rows_of(3, { health = 0 }), "Здоровье: +40", "no health")
@@ -563,7 +579,7 @@ test("poison: what it takes a second of the full max health of the one on the sc
     eq(with(nil), "Здоровье: +40", "its numbers unread"); eq(with({ rate = 0.015 }), "Здоровье: +40", "half of them")
     eq(with({ rate = 0.015, every = 0 }), "Здоровье: +40", "no time between"); eq(with({ rate = 0, every = 180 }),
         "Здоровье: +40", "it takes nothing")
-    eq(with({ rate = 0.03, every = 60 }), "Здоровье: +40 | Отравление: -93 в секунду", "by the game's numbers")
+    eq(with({ rate = 0.03, every = 60 }), "Здоровье: +40 | " .. POISON .. "-93 в секунду", "by the game's numbers")
 end)
 
 test("lengths of time and days, each in its form", function()

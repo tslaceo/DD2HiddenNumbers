@@ -24,7 +24,7 @@
 --       when both Clear Effect Descriptions 2.04 (Filipe Ramos) and Better Better Item Description (xyzkljl1) read
 --       its number as we do: the same meaning, unit and scale (each number compared with both on 2026-11-07);
 --       "approx" (≈) when the meaning is clear but nothing of that confirms it; "guess" (?) when what the number means
---       is not clear. Every line is plain now; the other two are for a number a game update brings.
+--       is not clear. Every line but the poison's of rotten food is plain now (Rows.food.poison says why).
 --     ru / en: the text without its mark, "{n}" for nums[n]; a "[...]" part is left out when a number it shows is
 --       0 or missing (hidden_stats_model.lua)
 --     nums: empty for a line whose text says all (its number is in the game's code): it is always written
@@ -642,7 +642,7 @@ gear(10512, TYPES[3])                                    -- Наголенник
 
 -- food, potions and extracts: by id ----------------------------------------------------------------------------------
 -- What each field does is read from the game's code, the numbers from its tables in the running game. They are the
--- item's own: what an augment or a ring adds to them is in that one's rows. All plain.
+-- item's own: what an augment or a ring adds to them is in that one's rows. All plain but the poison.
 
 local FOOD = {}
 
@@ -666,8 +666,9 @@ local MAX_HEALTH_FULL = does(F.max_health_full, "потерянное макс. 
 local MAX_STAMINA_FULL = does(F.max_stamina_full, "потерянная макс. выносливость {1}", "the max stamina lost, {1}")
 local LATER_HEALTH = does(F.later, "через {1} даёт {2} здоровья[ {3}]", "after {1} it gives {2} health[ {3}]")
 local LATER_STAMINA = does(F.later, "через {1} даёт {2} выносливости[ {3}]", "after {1} it gives {2} stamina[ {3}]")
-local POISON = { rows = { F.poison }, lines = { L(P, "отравляет: -{1} полного макс. здоровья каждые {2} с",
-    "poisons: -{1} of the full max health every {2} s", { "poison.rate", "share" }, { "poison.every", "frames" }) } }
+local POISON = { rows = { F.poison }, lines = { L(F.poison.mark or P,
+    "отравляет: -{1} полного макс. здоровья каждые {2} с", "poisons: -{1} of the full max health every {2} s",
+    { "poison.rate", "share" }, { "poison.every", "frames" }) } }
 local RESIST = does(F.resist, "{1} стойкости ко всем недугам на {2}", "{1} resistance to all debilitations for {2}")
 local ATTACK = does(F.attack, "{1} ко всей атаке, физической и магической, на {2}",
     "{1} to all your attack, physical and magick, for {2}")
@@ -709,7 +710,8 @@ food({ 302 }, HEALTH, POISON, RECOVERY)                                  -- Ту
 food({ 477, 478, 479, 480, 481, 482, 666, 667, 668, 974 }, HEALTH, MAX_HEALTH)
 food({ 708, 709 }, STAMINA, MAX_STAMINA)
 food({ 973 }, HEALTH_SHARE, MAX_HEALTH_SHARE)                            -- Восстанавливающий эликсир
-food({ 70 }, MAX_HEALTH_FULL, MAX_STAMINA_FULL)                          -- Всеисцеляющий эликсир
+-- Всеисцеляющий эликсир: what its card says already has no row
+food({ 70 }, { lines = joined(HEALTH_FULL, STAMINA_FULL).lines, rows = {} }, MAX_HEALTH_FULL, MAX_STAMINA_FULL)
 food({ 453 }, HEALTH_FULL, STAMINA_FULL, MAX_HEALTH_FULL, MAX_STAMINA_FULL)
 -- for a time
 food({ 72 }, RESIST)

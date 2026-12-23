@@ -301,16 +301,16 @@ is in; for one in the storage chest, the character selected on the left.
 - Strength and magick: how much a fixed bonus adds to all of the character's attack ("To attack now +1.8%"). With two
   weapons of different attack, such as a sword and a shield, this row is left out.
 - The Ring of Reversal: how many seconds all of the health lasts.
-- Rotten food: how much health its poison takes a second. It is counted for a game that runs at 60 frames a second and
-  has not been timed yet.
+- Rotten food: how much health its poison takes a second. It has ≈ before it, because it is counted for a game that
+  runs at 60 frames a second and has not been timed yet.
 - A ring whose numbers depend on the vocation is read for that character's vocation; for a Warfarer the game goes by the
   weapon in hand, and so do the rows.
 
 ## Help check the hidden stats
 
-Every number is settled now, the last ones by reading the game's code. Reading is not the same as trying: only a few
-were also checked in the game. If you see a ring, an augment, a weapon, a piece of armor, food or a meal do something
-else than its rows say, tell me.
+Every number but one is settled now, the last ones by reading the game's code; the one left is how fast the poison of
+rotten food takes your health (≈). Reading is not the same as trying: only a few were also checked in the game.
+If you see a ring, an augment, a weapon, a piece of armor, food or a meal do something else than its rows say, tell me.
 
 [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment and
 the weapons, armor and food that get rows, with what each does in whole sentences, the camp meals, and the details the

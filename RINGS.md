@@ -4,7 +4,7 @@ Every ring and augment Hidden Numbers knows (90 rings, 52 augments), the 68 weap
 
 What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and the Ring of Enervation's return. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's threat, Detection's distances and the numbers of the weapons, the armor and the food were read in the running game. An Aged Beast-Steak was cooked: the game then had its +15% attack and defense, -15% stamina use and +30 cold resistance, and its time ran by the clock.
 
-No line is marked ≈ or ? at the moment. If the game does something else than a line here says, [tell me](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats).
+A line with ≈ says what the thing does for certain, but its number is not settled yet. Only the poison of rotten food has it at the moment: the game counts the time between two of its hits in frames, and how many frames it counts in a second has not been timed. If the game does something else than a line here says, [tell me](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats).
 
 ## What the lines leave out
 
@@ -36,7 +36,7 @@ No line is marked ≈ or ? at the moment. If the game does something else than a
 - Triumpher's Guerdon, Lex Talionis and Circumventor's Burthen: they raise knockdown resistance by 200, 170 and 90 too. The card has that in its own number already.
 - Food heals points, not a share of your health; only the Regeneration Elixir gives a share. The numbers are the thing's own: healing bonuses, such as Beatitude's +10%, are not in them.
 - Food that turns: a day is 48 minutes of play, and time slept through counts too. The days are a fresh piece's; one you have carried for a while has less left. Stasis makes it last longer.
-- Poison of rotten food: the row in the game says what it takes a second from the character on the screen, 0.5% of the full max health. That takes the game for 60 frames a second and has not been timed yet. It goes on for up to 15 minutes unless it is cured.
+- Poison of rotten food (≈): it takes 1.5% every 180 frames, which is every 3 seconds if the game counts 60 of them in a second. The row in the game says what that comes to in a second for the character on the screen, 0.5% of the full max health. It goes on for up to 54,000 frames, 15 minutes at the same rate, unless it is cured.
 - Extracts, Fruit Wine and Newt Liqueur: one of them works at a time, the next one takes the place of the one before. A camp meal adds to them. Perpetuation makes them last 20% longer.
 - Medicine that only cures, such as the Detoxifying Decoction, has no row: its card says all of it.
 
@@ -341,56 +341,56 @@ Bane of Bones, Labyrinthus, Eyecrusher and Dragon's Flight above stun too.
 |---|---|---|
 | Apple | Яблоко | +80 health<br>after 3 days it gives +200 health |
 | Ripened Apple | Спелое яблоко | +200 health<br>after 2 days it gives +40 health and poison |
-| Rotten Apple | Гнилое яблоко | +40 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Apple | Гнилое яблоко | +40 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Grapes | Виноград | +80 health<br>after 3 days it gives +200 health |
 | Ripened Grapes | Спелый виноград | +200 health<br>after 2 days it gives +40 health and poison |
-| Rotten Grapes | Гнилой виноград | +40 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Grapes | Гнилой виноград | +40 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Quince | Айва | +80 health<br>after 3 days it gives +200 health |
 | Ripened Quince | Спелая айва | +200 health<br>after 2 days it gives +40 health and poison |
-| Rotten Quince | Гнилая айва | +40 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Quince | Гнилая айва | +40 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Fig | Инжир | +90 health<br>after 3 days it gives +210 health |
 | Ripened Fig | Спелый инжир | +210 health<br>after 2 days it gives +45 health and poison |
-| Rotten Fig | Гнилой инжир | +45 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Fig | Гнилой инжир | +45 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Raspberry | Малина | +70 health<br>after 3 days it gives +160 health |
 | Ripened Raspberry | Спелая малина | +160 health<br>after 2 days it gives +35 health and poison |
-| Rotten Raspberry | Гнилая малина | +35 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Raspberry | Гнилая малина | +35 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Cranberry | Клюква | +70 health<br>after 3 days it gives +160 health |
 | Ripened Cranberry | Спелая клюква | +160 health<br>after 2 days it gives +35 health and poison |
-| Rotten Cranberry | Гнилая клюква | +35 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Cranberry | Гнилая клюква | +35 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Blueberry | Голубика | +70 health<br>after 3 days it gives +160 health |
 | Ripened Blueberry | Спелая голубика | +160 health<br>after 2 days it gives +35 health and poison |
-| Rotten Blueberry | Гнилая голубика | +35 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Blueberry | Гнилая голубика | +35 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Strawberry | Земляника | +70 health<br>after 3 days it gives +160 health |
 | Ripened Strawberry | Спелая земляника | +160 health<br>after 2 days it gives +35 health and poison |
-| Rotten Strawberry | Гнилая земляника | +35 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Strawberry | Гнилая земляника | +35 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Scrag of Beast | Ошеек животного | +110 health<br>after 2 days it gives +230 health<br>as a camp meal: +5% to all attack and defense |
 | Aged Scrag of Beast | Выдержанный ошеек животного | +230 health<br>after 1 day it gives +55 health and poison<br>as a camp meal: +10% to all attack and defense |
-| Rotten Scrag of Beast | Гнилой ошеек дикого животного | +55 health<br>poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
+| Rotten Scrag of Beast | Гнилой ошеек дикого животного | +55 health<br>≈ poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
 | Beast-Steak | Вырезка зверя | +160 health<br>after 2 days it gives +300 health<br>as a camp meal: +10% to all attack and defense |
 | Aged Beast-Steak | Выдержанная вырезка зверя | +300 health<br>after 1 day it gives +55 health and poison<br>as a camp meal: +15% to all attack and defense |
-| Rotten Beast-Steak | Гнилая вырезка зверя | +55 health<br>poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
+| Rotten Beast-Steak | Гнилая вырезка зверя | +55 health<br>≈ poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
 | Shorefish | Окунь | +110 health<br>after 2 days it gives +210 health |
 | Aged Shorefish | Выдержанный окунь | +210 health<br>after 1 day it gives +55 health and poison |
-| Rotten Shorefish | Гнилой окунь | +55 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Shorefish | Гнилой окунь | +55 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Tideswimmer | Приливник | +120 health<br>after 2 days it gives +230 health |
 | Aged Tideswimmer | Выдержанный приливник | +230 health<br>after 1 day it gives +55 health and poison |
-| Rotten Tideswimmer | Гнилой приливник | +55 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Tideswimmer | Гнилой приливник | +55 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Norgan Salmon | Норганский лосось | +200 health<br>after 3 days it gives +400 health |
 | Aged Norgan Salmon | Выдержанный норганский лосось | +400 health<br>after 2 days it gives +50 health and poison |
-| Rotten Norgan Salmon | Тухлый норганский лосось | +50 health<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Norgan Salmon | Тухлый норганский лосось | +50 health<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Alpine Hare Meat | Мясо зайца-беляка | +50 health<br>after 3 days it gives +100 health<br>as a camp meal: +5% to all attack and defense |
 | Aged Alpine Hare Meat | Выдержанное мясо зайца-беляка | +100 health<br>after 2 days it gives +25 health and poison<br>as a camp meal: +10% to all attack and defense |
-| Rotten Alpine Hare Meat | Тухлое мясо зайца-беляка | +25 health<br>poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
+| Rotten Alpine Hare Meat | Тухлое мясо зайца-беляка | +25 health<br>≈ poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
 | Harspud | Картофель | +150 stamina<br>after 3 days it gives +300 stamina |
 | Ripened Harspud | Спелый картофель | +300 stamina<br>after 2 days it gives +70 stamina and poison |
-| Rotten Harspud | Гнилой картофель | +70 stamina<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Harspud | Гнилой картофель | +70 stamina<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Princess Harspud | Королевский картофель | +200 stamina<br>after 3 days it gives +350 stamina |
 | Ripened Princess Harspud | Спелый королевский картофель | +350 stamina<br>after 2 days it gives +70 stamina and poison |
-| Rotten Princess Harspud | Гнилой королевский картофель | +70 stamina<br>poisons: -1.5% of the full max health every 3 s |
+| Rotten Princess Harspud | Гнилой королевский картофель | +70 stamina<br>≈ poisons: -1.5% of the full max health every 3 s |
 | Boreal Tuber | Северный клубень | +100 stamina<br>after 3 days it gives +300 stamina |
 | Ripened Boreal Tuber | Спелый северный клубень | +300 stamina<br>after 2 days it gives +70 stamina and poison |
-| Rotten Boreal Tuber | Гнилой северный клубень | +70 stamina<br>poisons: -1.5% of the full max health every 3 s |
-| Rotten Soft-Boiled Egg | Тухлое яйцо всмятку | +10 health<br>poisons: -1.5% of the full max health every 3 s<br>-10% stamina recovery speed for 5 min |
+| Rotten Boreal Tuber | Гнилой северный клубень | +70 stamina<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Soft-Boiled Egg | Тухлое яйцо всмятку | +10 health<br>≈ poisons: -1.5% of the full max health every 3 s<br>-10% stamina recovery speed for 5 min |
 
 ### Dried food and roborants
 
@@ -428,7 +428,7 @@ Bane of Bones, Labyrinthus, Eyecrusher and Dragon's Flight above stun too.
 | Panacea | Панацея | +1 000 health<br>+1 000 stamina |
 | Vitalic Drench | Жизнетворная микстура | +200 stamina<br>+200 of the max stamina lost |
 | Fine Vitalic Drench | Отличная жизнетворная микстура | +400 stamina<br>+400 of the max stamina lost |
-| Allheal Elixir | Всеисцеляющий эликсир | the max health lost, in full<br>the max stamina lost, in full |
+| Allheal Elixir | Всеисцеляющий эликсир | health in full<br>stamina in full<br>the max health lost, in full<br>the max stamina lost, in full |
 | Regeneration Elixir | Восстанавливающий эликсир | +40% of the max health for everyone<br>as much of the max health lost: +40% |
 | Fungal Cure-All | Грибная панацея | +200 health<br>+200 of the max health lost |
 | Stability Extract | Экстракт стабильности | +75% resistance to all debilitations for 5 min |

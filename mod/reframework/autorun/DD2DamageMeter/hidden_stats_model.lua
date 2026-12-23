@@ -66,6 +66,7 @@
 --   - lasts: shown.health / the loss a second, in whole seconds (hs_lasts_value).
 --   - poison: shown.health × the rate / the seconds between two of its hits, to one decimal.
 --   The last four are left out when anything they need is unknown, or when they round to 0: never guessed.
+--   A row's mark stands before its number as a line's before its text: "≈ -15.5 a second".
 local I18n = require("DD2DamageMeter/i18n")
 
 local HiddenStatsModel = {}
@@ -316,12 +317,18 @@ local function plain_row(row, raw, shown)
     return { name = name:gsub("{whom}", function() return whom(shown.who) end), value = value }
 end
 
-local function write(row, raw, shown)
+local function unmarked(row, raw, shown)
     if row.taken then return taken_row(row, raw, shown) end
     if row.attack then return attack_row(row, raw, shown) end
     if row.lasts then return lasts_row(row, raw, shown) end
     if row.poison then return poison_row(row, raw, shown) end
     return plain_row(row, raw, shown)
+end
+
+local function write(row, raw, shown)
+    local out = unmarked(row, raw, shown)
+    if out and out.value and row.mark then out.value = PREFIX[row.mark] .. out.value end
+    return out
 end
 
 function HiddenStatsModel.needs(entry)

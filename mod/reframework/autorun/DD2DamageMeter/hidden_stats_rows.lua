@@ -29,6 +29,7 @@
 --     lasts: the seconds all of the health lasts at a loss of so many a second (a path)
 --     poison: the path of { rate, every }, a share of the full max health every so many frames: {1} in the value is
 --       what that takes in a second
+--     mark: "approx" for a number not settled yet, shown with "≈ " before it (hidden_stats_data.lua says when)
 local Rows = { augments = {}, types = {}, fields = {}, weapons = {}, against = {}, aura = {}, food = {} }
 
 local KG = { ru = "{1} кг", en = "{1} kg" }
@@ -349,7 +350,10 @@ heals("max_stamina", "Возврат макс. выносливости", "Max s
 -- what it gives once it has turned into the next thing
 F.later = R("Спустя {1}", "After {1}", "{2}[ {3}]", { "later.days", "days" }, { "later.heal", "signed" },
     { "later.poison", { ru = "и яд", en = "and poison" } })
-F.poison = with(R("Отравление", "Poison", { ru = "-{1} в секунду", en = "-{1} a second" }), { poison = "poison" })
+-- Its mark is its sentence's too: how many of its frames the game counts in a second (hidden_stats_model.lua's FPS) has
+-- not been timed. Once it has, the mark goes from here, and from RINGS.md, README.md and CHANGELOG.md with it.
+F.poison = with(R("Отравление", "Poison", { ru = "-{1} в секунду", en = "-{1} a second" }),
+    { poison = "poison", mark = "approx" })
 F.poison_chance = R("Шанс отравиться", "Chance of poison", "{1}", { "poison_chance", "pct" })
 
 -- For a time: the number and how long.

@@ -8908,15 +8908,16 @@ test("food: its rows, the poison's by the max health of the one the screen shows
     W.food[2] = { health = 200, later = { days = 2, heal = 40, poison = 1 } }
     W.food[3] = { health = 40, poison = { rate = 0.015, every = 180 } }
     W.health[PLAYER_ID], W.health[CASCA_ID] = 3100, 2900
+    local about = require("DD2DamageMeter/hidden_stats_rows").food.poison.mark == "approx" and "≈ " or ""
     W.hover = food_hover(2)
     frame()
     eq(hidden_text(), "Здоровье: +200 / Спустя 2 дня: +40 и яд", "a ripened apple")
     W.hover = food_hover(3)
     frame()
-    eq(hidden_text(), "Здоровье: +40 / Отравление: -15,5 в секунду", "a rotten one in his bag")
+    eq(hidden_text(), "Здоровье: +40 / Отравление: " .. about .. "-15,5 в секунду", "a rotten one in his bag")
     W.hover = food_hover(3, "items", "pawn", CASCA_ID)
     frame()
-    eq(hidden_text(), "Здоровье: +40 / Отравление: -14,5 в секунду", "in hers")
+    eq(hidden_text(), "Здоровье: +40 / Отравление: " .. about .. "-14,5 в секунду", "in hers")
     W.hover = food_hover(3, "items", nil, nil)
     frame()
     eq(hidden_text(), "Здоровье: +40", "of no one known: the poison is not guessed")
