@@ -24,6 +24,9 @@
 --     the window or the meal cannot be read. On the cancel button the meat chosen last stays, as the game's card of it
 --     does; the list is not asked for its meat then, nor while the number of its row is below 0, as it may be a moment
 --     before that step.
+--   CampScreen.up(s) -> boolean   whether that screen is there for the player now, for the meat or for the tent: it
+--     comes, he chooses, or its question is asked (FlowNow 1 to 4); it can still be drawn once it is closed. false when
+--     that cannot be read.
 --
 -- The party and the augments are asked once when the screen opens, and again every RETRY seconds while one of them
 -- cannot be read; a meat's meal and its texts once for each time the screen is opened (the language can change between
@@ -36,7 +39,7 @@ local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
 local CampScreen = {}
 
 local MEAT = 0                         -- CampMode
-local COMING, CHOOSING, CANCEL = 1, 2, 3 -- FlowNow
+local COMING, CHOOSING, CANCEL, QUESTION = 1, 2, 3, 4 -- FlowNow
 local WINDOW_PATH = { "PNL_Main", "PNL_Control", "PNL_BuffWin" }
 local RETRY = 0.5
 local MAX_PAWNS = 8
@@ -146,6 +149,11 @@ local function window_at(s, t)
     end
     if x == nil or not Elements.shown(els.window) then return nil end
     return { x = x, y = y }
+end
+
+function CampScreen.up(s)
+    local flow = Safe.enum(Safe.field(s.comp, "FlowNow"))
+    return flow ~= nil and flow >= COMING and flow <= QUESTION
 end
 
 function CampScreen.hover(s, t, worn)

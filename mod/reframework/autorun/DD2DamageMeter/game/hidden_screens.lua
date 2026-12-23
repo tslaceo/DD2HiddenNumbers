@@ -146,6 +146,9 @@
 --     of the weapon in hand, 0 with none: the WeaponJob of the Human's <Chara>k__BackingField (app.Character). The
 --     game reads WeaponJob for everyone; the others hold the weapons of their own vocation only. nil when job() gives
 --     nil, and for a Warfarer whose WeaponJob cannot be read.
+--   HiddenScreens.campfire() -> boolean   whether the campfire's screen is there for the player now (CampScreen.up).
+--     One look through the scene's GUIs at each call, for that screen alone, whatever parts current is asked for;
+--     nothing is kept, and the screens kept stay as they are. false when it cannot be read.
 --   HiddenScreens.reset()   forgets the screens found and the texts read (a new game session)
 --   HiddenScreens.forget()  forgets the screens found and their elements, not the texts read; the next call looks at
 --     once (the world may be going, a scene change, no player character)
@@ -407,10 +410,9 @@ local function wanted(screen, parts)
     return false
 end
 
--- The screens wanted among the scene's GUIs (of two of one name, the first drawn one, else the first); one found again
--- at the address of the one kept stays the one kept.
-local function look(t, parts)
-    looked_at = t
+-- The screens wanted among the scene's GUIs, by the GUI's name (of two of one name, the first drawn one, else the
+-- first), each as `screens` keeps it.
+local function in_scene(parts)
     local found = {}
     local gui_type = Safe.try(sdk.typeof, "via.gui.GUI")
     local scene = gui_type ~= nil and current_scene() or nil
@@ -431,6 +433,13 @@ local function look(t, parts)
             end
         end
     end
+    return found
+end
+
+-- One found again at the address of the one kept stays the one kept.
+local function look(t, parts)
+    looked_at = t
+    local found = in_scene(parts)
     for _, name in ipairs(ORDER) do
         local new, kept = found[name], screens[name]
         if new and kept and new.addr ~= nil and new.addr == kept.addr then new = kept end
@@ -757,6 +766,18 @@ function HiddenScreens.current(t, parts)
     if ok then return hover end
     Hook.fail("hidden_screens", hover)
     return nil
+end
+
+local function campfire()
+    local s = in_scene({ camp = true }).ui041901
+    return s ~= nil and s.drawn and CampScreen.up(s)
+end
+
+function HiddenScreens.campfire()
+    local ok, up = pcall(campfire)
+    if ok then return up end
+    Hook.fail("hidden_screens", up)
+    return false
 end
 
 -- the base ------------------------------------------------------------------------------------------------------------

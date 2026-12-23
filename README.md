@@ -131,7 +131,7 @@ its own in the settings.
 - While the game is paused in a menu (the pause menu, the map...), the window, the health numbers, the signs at the
   boss, the status buildup, your health and stamina numbers, the enemy plate and the damage numbers are hidden until it
   closes. So are an open journal and settings window: they come back with the game, and F7 and F8 open nothing until
-  then.
+  then. Nor do they, or L1 + R3, while you choose the meat at a campfire.
 - While the journal or the settings window is open the mod pauses the game and hides its HUD, so you can read in the
   middle of a fight; close the window and the game goes on. The numbers in the world are hidden meanwhile too. On the
   title screen and while the game loads the windows open without a pause, and a window open then has none until you

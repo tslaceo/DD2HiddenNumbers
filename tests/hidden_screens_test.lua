@@ -1057,6 +1057,63 @@ test("while the campfire's screen is drawn the others are looked for, and come f
     eq(HS.current(0.6).kind, "ring", "found")
 end)
 
+test("whether the campfire's screen is there: while it comes, is used and asks, for the meat and the tent", function()
+    local HS = fresh()
+    eq(HS.campfire(), false, "no such screen")
+    local s = campfire({ id = 29 })
+    for flow, want in pairs({ [0] = false, true, true, true, true, false, false }) do
+        s.o.flow = flow
+        eq(HS.campfire(), want, "step " .. flow)
+    end
+    s.o.flow, s.o.mode, s.o.id = 2, 1, 0
+    eq(HS.campfire(), true, "the tent, no meat")
+    s.o.drawn = false
+    eq(HS.campfire(), false, "not drawn")
+    s.o.drawn, G.guis = true, {}
+    eq(HS.campfire(), false, "gone from the scene")
+end)
+
+test("the campfire asked for at a press: one look, of that screen alone; the screens kept go on as before", function()
+    local HS = fresh()
+    local items, camp = item_screen("ui060301_00", { item = 3502 }), campfire({ id = 29 })
+    local rings = { ring = true }
+    local anchor = HS.current(0, rings).anchor
+    eq(scans(), 1, "the panel's look"); eq(HS.kept(), 1, "the item screen kept")
+    local asked = #R.calls
+    eq(HS.campfire(), true, "there, though its part is not wanted")
+    eq(scans(), 2, "one look")
+    for i = asked + 1, #R.calls do
+        local c = R.calls[i]
+        eq(c.this == items.comp or c.this == items.go and c.sig ~= "get_Name", false, "the item screen: " .. c.sig)
+    end
+    eq(HS.kept(), 1, "nothing more is kept")
+    near(HS.current(0.1, rings).anchor.y, anchor.y, 1e-9, "the item screen as before"); eq(scans(), 2, "without a look")
+    -- nor does it put off the next look
+    items.o.drawn = false
+    eq(HS.current(0.45, rings), nil, "closed")
+    HS.campfire()
+    HS.current(0.5, rings)
+    eq(scans(), 4, "looked for in its time")
+    eq(camp.o.drawn, true, "still there")
+end)
+
+test("a campfire's screen that cannot be read is none", function()
+    for what, spoil in pairs({
+        ["its step"] = function(s) setmetatable(s.comp.fields, nil) end,
+        ["its component"] = function(s) s.comp.poison = true end,
+        ["no component"] = function(s) s.go.methods[GET_COMPONENT] = function() return nil end end,
+        ["its GameObject"] = function(s) s.o.destroyed = true end,
+        ["the GUI"] = function(s) s.gui.poison = true end,
+        ["the scene"] = function() G.scene.poison = true end,
+        ["no scene"] = function() G.scene = nil end,
+        ["the type"] = function() sdk.typeof = function() error("typeof raised") end end,
+    }) do
+        local HS = fresh()
+        spoil(campfire({ id = 29 }))
+        eq(HS.campfire(), false, what)
+    end
+end)
+
 test("ring, weapon, ring: nothing is drawn over a card whose lower part is not there yet", function()
     local HS = fresh()
     local s = item_screen("ui060301_00", { item = 3502 })

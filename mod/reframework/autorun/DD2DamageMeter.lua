@@ -211,6 +211,9 @@
 -- the journal's and the settings window's keys open nothing, and one of the two that was open is not drawn and takes
 -- no keys (its key wait ends); it is back after the pause as it was. The hidden state of the toggle key and the fight
 -- go on unchanged, and the summary's auto-hide counts from the pause's end.
+-- The campfire's choice of meat is a menu that does not pause the game: a key or the gamepad that would open one of the
+-- two windows over it does nothing. The scene is looked through for that screen at such a press alone, whatever parts
+-- of the hidden stats are on; when it cannot be read the window opens.
 -- No game object kept from one frame to a later one is used once a scene change may have destroyed it (a game
 -- method called on such an object can fault inside the game and leave it hung). The objects kept are the
 -- hidden-stats panel's screens with their elements and the game's bars (the overhead ones, the boss bar, the player's
@@ -1308,6 +1311,12 @@ local function pause_frame(t)
     set_paused(t, others)
 end
 
+-- Whether a window may not come up now because the game's choice of meat at a campfire is there: a menu of the game
+-- that does not pause it. Asked only for a press that would open one while none is open.
+local function at_campfire()
+    return Windows.open() == nil and S.world == true and HiddenScreens.campfire()
+end
+
 -- The gamepad on the windows: it opens the journal while the player character is there, closes either window, and goes
 -- from the journal to the settings.
 local function pad_frame(t)
@@ -1315,7 +1324,7 @@ local function pad_frame(t)
     local ready = settings.values.journal and S.world == true
     local what = PadKeys.read(S.now, Windows.open(), ready)
     if what == "open" then
-        JournalWindow.open_journal()
+        if not at_campfire() then JournalWindow.open_journal() end
     elseif what == "settings" then
         open_settings(true)
     elseif what == "close" then
@@ -1339,8 +1348,13 @@ local function window_frame(t)
         local jdown = reframework:is_key_down(jk) == true
         if jdown and not S.journal_key_down and jk == S.journal_key_vk and not waiting and not paused
                 and not (setup_was and SettingsUI.KEYS[jk]) then
-            if J.open then JournalWindow.close_journal(t) else JournalWindow.open_journal() end
-            PadKeys.key_used()
+            if J.open then
+                JournalWindow.close_journal(t)
+                PadKeys.key_used()
+            elseif not at_campfire() then
+                JournalWindow.open_journal()
+                PadKeys.key_used()
+            end
         end
         S.journal_key_vk, S.journal_key_down = jk, jdown
     else
@@ -1352,8 +1366,13 @@ local function window_frame(t)
     local sdown = reframework:is_key_down(sk) == true
     if sdown and not S.settings_key_down and sk == S.settings_key_vk and not waiting and not paused
             and not (journal_was and JournalUI.KEYS[sk]) then
-        if SW.open then close_settings(t) else open_settings(J.open) end
-        PadKeys.key_used()
+        if SW.open then
+            close_settings(t)
+            PadKeys.key_used()
+        elseif not at_campfire() then
+            open_settings(J.open)
+            PadKeys.key_used()
+        end
     end
     S.settings_key_vk, S.settings_key_down = sk, sdown
     -- its own keys, before anything is drawn: a change they make is in the meter of the same frame

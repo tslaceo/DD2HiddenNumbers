@@ -1396,6 +1396,99 @@ test("the gamepad opens nothing in a menu, at the title or with the journal off"
     eq(M.state.journal.open, true, "else it does")
 end)
 
+-- The campfire's choice of meat in the scene, drawn at the step W.flow (a function is asked); the looks through the
+-- scene are counted in W.looks.
+local function campfire(flow)
+    W.flow, W.looks = flow, 0
+    R.type("via.gui.GUI")
+    R.type("app.ui041901")
+    local comp = R.object("app.ui041901", {})
+    setmetatable(comp.fields, { __index = function(_, k)
+        if k ~= "FlowNow" then return nil end
+        if type(W.flow) == "function" then return W.flow() end
+        return W.flow
+    end })
+    local go = R.object("via.GameObject", {}, { get_Name = function() return "ui041901" end,
+        get_DrawSelf = function() return true end, ["getComponent(System.Type)"] = function() return comp end })
+    local gui = R.object("via.gui.GUI", {}, { get_GameObject = function() return go end })
+    local scene = R.object("via.Scene", {}, { [SCENE] = function()
+        W.looks = W.looks + 1
+        if W.flow == nil then error("Invoke threw an exception") end
+        return R.array({ gui }, "via.gui.GUI[]")
+    end })
+    R.method("via.SceneManager", "get_CurrentScene", function() return scene end, STATIC)
+    R.native("via.SceneManager", R.object("via.SceneManager"))
+end
+
+local ALL_OFF = { hidden_augments = false, hidden_rings = false, hidden_gear = false, hidden_food = false,
+    hidden_camp = false, enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false, enemy_info = "off" }
+-- The three ways a window opens: what goes down, and the window.
+local WAYS_IN = {
+    { "F7", function(on) ui.keys_down[F7] = on or nil end, "journal" },
+    { "F8", function(on) ui.keys_down[F8] = on or nil end, "settings" },
+    { "L1 + R3", function(on) G.buttons = on and B.l1 | B.r3 or 0 end, "journal" },
+}
+
+test("over the campfire's choice of meat no window opens, by F7, F8 or L1 + R3, nor when it closes", function()
+    for _, way in ipairs(WAYS_IN) do
+        for _, off in ipairs({ true, false }) do
+            local M = world({ settings = off and ALL_OFF or {} })
+            campfire(2)
+            local what = way[1] .. (off and ", every part off: " or ": ")
+            local function now_open() return mod("main/windows").open() end
+            frames(120)
+            if off then eq(W.looks, 0, what .. "not looked for") end
+            local looks = W.looks
+            way[2](true)
+            frame()
+            eq(now_open(), nil, what .. "nothing opens")
+            if off then eq(W.looks - looks, 1, what .. "one look at the press") end
+            frames(30)
+            eq(held(), FREE, what .. "nothing held"); eq(asked(), "", what .. "no pause asked for")
+            -- the screen closes with the button still down, and it comes up
+            W.flow = 6
+            frames(5)
+            eq(now_open(), nil, what .. "none later")
+            way[2](false)
+            frames(5)
+            eq(now_open(), nil, what .. "nor after it")
+            if off then eq(W.looks, 1, what .. "no look but that one") end
+            way[2](true)
+            frame()
+            eq(now_open(), way[3], what .. "the next press opens it, though the screen is still drawn")
+            looks = W.looks
+            way[2](false)
+            frames(3)
+            way[2](true)
+            frame()
+            eq(now_open(), nil, what .. "and closes it")
+            if off then eq(W.looks, looks, what .. "without a look") end
+            eq(errors(M), "0 nil", what .. "no error")
+        end
+    end
+end)
+
+test("a campfire's screen that cannot be read keeps no window shut; without the player there is no look", function()
+    for _, way in ipairs(WAYS_IN) do
+        for what, flow in pairs({ ["its step"] = function() end, ["it raises"] = function() error("no field") end,
+            ["the scene"] = false }) do
+            local M = world({ settings = ALL_OFF })
+            campfire(flow or nil)
+            frames(3)
+            way[2](true)
+            frame()
+            eq(mod("main/windows").open(), way[3], way[1] .. ", unread: " .. what)
+            eq(errors(M), "0 nil", "no error")
+        end
+    end
+    world({ settings = ALL_OFF })
+    campfire(2)
+    W.player = nil
+    frames(3)
+    press(F8)
+    eq(mod("main/windows").open(), "settings", "no player there"); eq(W.looks, 0, "the scene is not read")
+end)
+
 test("the table of the sections and the page of the keys by the D-pad, confirm and cancel alone", function()
     local M = open("settings")
     local v = M.state.settings.values

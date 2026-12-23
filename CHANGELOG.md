@@ -51,7 +51,7 @@
 - The summary's "Armor" is called "Absorbed", with two lines: "Enemies", what their armor took off your hits, and
   "Party", what yours took off theirs. In a character's details they are "Absorbed by enemies" and "Absorbed by armor".
 - In the game's own menus F7 and F8 no longer open anything, and an open journal or settings window is hidden until
-  you are back in the game.
+  you are back in the game. Nor do they open anything while you choose the meat at a campfire.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
   fight went on.
 - A cleaner fight. By default a boss now has one row of signs under its health bar. A white diamond with "Head ×1.5"
