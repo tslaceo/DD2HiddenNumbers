@@ -77,13 +77,33 @@ test("the HUD is hidden at once and the pause comes when it has faded out, by th
                 G.pass(1 / fps)
                 eq(Hold.take(h, clock), true, "held")
             end
-            local after = clock - from
-            eq(after >= Hold.FADE and after < Hold.FADE + 1 / fps + 1e-9, true, fps .. " frames a second: " .. after)
+            local after = clock - from - 1 / fps         -- counted from the frame after the one that hid it
+            eq(after > Hold.FADE - 1e-9 and after < Hold.FADE + 1 / fps + 1e-9, true,
+                fps .. " frames a second: " .. after)
             eq(asked(), "+", "the pause"); eq(set(), "+1 +2", "the HUD once"); eq(G.hud(), 0, "not to be seen")
             Hold.give_back(h)
             eq(Hold.on(h), false, "over"); eq(G.ours() .. G.hidden(), "0", "all is back")
         end
     end)
+
+-- The HUD is hidden at the end of a frame, whose time is told as it began: what that frame took is no time of the fade.
+test("a long frame that hides the HUD takes nothing from the time it has to fade", function()
+    for _, fps in ipairs({ 20, 60, 240 }) do
+        for _, longer in ipairs({ 0, 0.1, 1 }) do
+            game()
+            Hold.take(h, clock)
+            clock = clock + 1 / fps + longer
+            local faded, n = 0, 0
+            while n < 100 and Hold.take(h, clock) and not h.paused do
+                clock, faded, n = clock + 1 / fps, faded + 1 / fps, n + 1
+                G.pass(1 / fps)
+            end
+            local name = string.format("%d frames a second, the first %.1f s longer: %.3f", fps, longer, faded)
+            eq(h.paused, true, name .. ": paused"); eq(G.hud(), 0, name .. ": the HUD is gone")
+            eq(faded > Hold.FADE - 1e-9 and faded < Hold.FADE + 1 / fps + 1e-9, true, name .. ": its whole time")
+        end
+    end
+end)
 
 test("nothing to wait for: a HUD that somebody else hides, or that cannot be hidden", function()
     for what, on in pairs({
@@ -157,18 +177,33 @@ end)
 
 test("a clock that jumps does not make the waiting endless", function()
     for jump, most in pairs({ [-1000] = 1, [1000] = 1, [-0.05] = 20 }) do
-        game()
-        Hold.take(h, clock)
-        frame(2)
-        clock = clock + jump
-        local n = 0
-        while not h.paused and n < 100 do
-            frame()
-            n = n + 1
-            eq(Hold.take(h, clock), true, "held")
+        for calls = 0, 5 do                  -- after the one that hid the HUD, until the clock jumps
+            game()
+            Hold.take(h, clock)
+            for _ = 1, calls do
+                frame()
+                Hold.take(h, clock)
+            end
+            clock = clock + jump
+            local n = 0
+            while not h.paused and n < 100 do
+                frame()
+                n = n + 1
+                eq(Hold.take(h, clock), true, "held")
+            end
+            -- the time counts from the first of these calls: a jump before it is none
+            eq(n <= (calls == 0 and 17 or most), true,
+                "a jump of " .. jump .. " s after " .. calls .. " calls: the pause came after " .. n .. " frames")
         end
-        eq(n <= most, true, "a jump of " .. jump .. " s: the pause came after " .. n .. " frames")
     end
+    -- one that goes back in every frame
+    game()
+    local n = 0
+    repeat
+        Hold.take(h, clock)
+        clock, n = clock - DT, n + 1
+    until h.paused or n > 100
+    eq(n <= 3, true, "always back: " .. n .. " calls")
 end)
 
 test("a pause in the mod's name that nothing here holds, seen while the HUD fades: the HUD is back, then that goes",

@@ -4,13 +4,14 @@
 -- (main/windows.lua).
 --
 -- The HUD goes first: it fades out in the game's own time, so a pause that came with it would leave it on the screen
--- half gone. The pause is asked for FADE s after the HUD was hidden; the game goes on until then. Whatever ends the
--- hold ends that time as well.
+-- half gone. The pause is asked for FADE s after the first frame that begins with the HUD hidden; the game goes on
+-- until then. Whatever ends the hold ends that time as well.
 --
 --   Hold.new() -> h             what is held: plain values, no object of the game
 --   Hold.take(h, t) -> true     the game is held: the HUD is hidden, and the pause was asked for (once, however often
---                               this is called) or will be, by the first call FADE s later. So call it every frame. t:
---                               seconds, also in a pause; one that goes back ends the waiting
+--                               this is called) or will be: the next call starts the waiting, the first one FADE s
+--                               after that asks. So call it every frame. t: seconds, as the frame began, also in a
+--                               pause; one that goes back ends the waiting
 --                   -> false    not now: somebody else holds the game, or an earlier pause of the mod's is still there.
 --                               Also after the waiting: then the HUD was given back
 --                   -> false, why  this game does not do it: do not ask again
@@ -21,7 +22,7 @@
 --                               was noted, and a pause in the mod's name that nothing here holds (left by an earlier
 --                               load of the scripts), every AGAIN frames until it is gone
 --   h.paused                    whether the pause is held now
---   Hold.FADE                   seconds from the hiding of the HUD to the pause
+--   Hold.FADE                   seconds the HUD has to fade out before the pause
 --
 -- The pause: app.PauseManager.requestPause counts by kind and name, so it is asked for once and given back once. The
 -- HUD: app.GuiManager's hide bits are no counts, one bit serves all who ask: each is set only while it is not, and only
@@ -47,7 +48,9 @@ function Hold.new()
     return { paused = false, owed = false, bits = {}, wait = AGAIN, before = 0 }
 end
 
--- h.since: when the HUD was hidden for a pause that is still to come; nil at any other time.
+-- h.since: while the HUD is hidden for a pause that is still to come, when its fade began; false until the call after
+-- the one that hid it: the frame that opens a window may be a long one, and the HUD is hidden at its end. nil at any
+-- other time.
 function Hold.on(h)
     return h.paused or h.since ~= nil
 end
@@ -133,6 +136,7 @@ end
 
 function Hold.take(h, t)
     if h.paused then return true end
+    if h.since == false then h.since = t end
     if h.since ~= nil and t >= h.since and t - h.since < Hold.FADE then return true end
     local manager, why = free(h)
     if manager == nil then
@@ -140,7 +144,7 @@ function Hold.take(h, t)
         return not_taken(h, why)
     end
     if h.since == nil then
-        h.since = t
+        h.since = false
         hide_hud(h)
         if next(h.bits) ~= nil then return true end
     end

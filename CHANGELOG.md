@@ -45,8 +45,9 @@
 - Some settings have new names, and what you have set stays: "Halo" is "Backdrop", "Background" is "Opacity" (of the
   backdrop), "Position X" and "Position Y" are "Left" and "Top", "What to show" is "Meter sections", and "Save between
   sessions" is "Save to a file".
-- The meter no longer has a dark panel to choose, and the setting "Style" is gone. If you had the panel, the soft dark
-  backdrop behind the text is on after the update; "Backdrop" under "Meter" switches it off.
+- The meter no longer has a dark panel to choose, and its setting "Style" is gone (the one of the damage numbers
+  stays). If you had the panel, the soft dark backdrop behind the text is on after the update; "Backdrop" under "Meter"
+  switches it off.
 - The summary's "Armor" is called "Absorbed", with two lines: "Enemies", what their armor took off your hits, and
   "Party", what yours took off theirs. In a character's details they are "Absorbed by enemies" and "Absorbed by armor".
 - In the game's own menus F7 and F8 no longer open anything, and an open journal or settings window is hidden until

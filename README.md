@@ -337,7 +337,8 @@ F8 opens the mod's settings window in the middle of the screen, laid out like th
 The pages are at the left: General, Meter, Meter sections, Numbers, Enemy in a fight, Hidden stats, Journal, Keys. The
 settings of the chosen one are beside them. Go into a page and its settings move to the left, with a few words at the
 right on what the chosen one does. A setting that has no effect as the others are set now, such as the backdrop's
-opacity while the backdrop is off, is dim and does not change. The keys at the bottom are the ones that work at the moment.
+opacity while the backdrop is off, is dim and does not change. The keys at the bottom are the ones that work at the
+moment.
 
 The settings window and the journal are never open together. Opened from the journal, the settings window leads back
 there.
@@ -470,10 +471,10 @@ under each character's name a thin bar on a dark track. Each block (damage, dama
 summary the enemies, the allies and what was absorbed) starts on a dark band that fades out to the right, with a short
 coloured mark at its left and the block's title in its colour (gold for damage, light purple for the damage to the party
 and the enemies, light green for healing, dim for the rest). The damage, damage to the party and healing blocks also
-show their total at the right of the band. Who hit your party ("Goblin → Guts") is written in light purple. In the summary each enemy has a
-purple diamond, an empty one once it (or every enemy of its row) was killed. In a character's details the column
-headings sit on such a band and every second row is faintly darker. The text has a dark shadow and the numbers a thin
-dark outline, so they stay readable on any scene.
+show their total at the right of the band. Who hit your party ("Goblin → Guts") is written in light purple. In the
+summary each enemy has a purple diamond, an empty one once it (or every enemy of its row) was killed. In a character's
+details the column headings sit on such a band and every second row is faintly darker. The text has a dark shadow and
+the numbers a thin dark outline, so they stay readable on any scene.
 
 The colour of a bar tells who it is. Your party's bars, for damage and for healing, have the colour of each
 character's vocation, like its crest: Fighter red, Archer gold, Mage light blue, Thief green, Warrior dark red,

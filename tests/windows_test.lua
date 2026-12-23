@@ -224,12 +224,12 @@ test("the HUD goes as the window opens, the pause comes a quarter of a second la
             local read = 0
             mod("game/gauges").boss = function() read = read + 1 end
             while held() == FADING do
-                eq(W.t - from < 0.25, true, name .. ": not longer than it takes")
+                eq(W.t - from < 0.25 + DT, true, name .. ": not longer than it takes")
                 blow(10, nil, nil, { x = 1, y = 2, z = 3 })
                 frame()
             end
             eq(held(), HELD, name .. ": then the pause"); eq(G.hud(), 0, name .. ": the HUD is gone")
-            near(W.t - from, 0.25, DT + 1e-6, name .. ": after a quarter of a second")
+            near(W.t - from, 0.25 + DT, DT + 1e-6, name .. ": after a quarter of a second, from the next frame on")
             near(M.state.t - world_from, W.t - from, 1e-6, name .. ": which is time of the world's")
             eq(read, 0, name .. ": what the mod draws in the world is gone with the HUD")
             eq(#M.state.numbers.items, 0, name .. ": no number for a blow meanwhile")
@@ -463,8 +463,9 @@ test("a game that refuses the pause, or its word on it, once the HUD is hidden: 
         for _, sig in ipairs({ Pauses.REQUEST, Pauses.OURS }) do
             local M = opening("journal")
             G.raising[sig] = true
-            frames(12)
+            while held() == FADING do frame() end
             eq(held(), FREE, sig .. ": the HUD is back")
+            eq(M.state.summary_at, M.state.t, sig .. ": and what counts from the end of a hold does from here")
             G.raising = {}
             frames(200)
             eq(held(), FREE, "not held again"); eq(table.concat(G.set, " "), "+1 +2 -1 -2", "the HUD once")
@@ -496,6 +497,7 @@ test("a HUD that would come and go stays: somebody else twice there before the p
                     G.gone("app.PauseManager")
                     while G.hidden() ~= "" do frame() end
                     G.back("app.PauseManager")
+                    eq(M.state.summary_at, M.state.t, how .. ": what counts from the end of a hold does from here")
                 end
                 frames(2)
             end

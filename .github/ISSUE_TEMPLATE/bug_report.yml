@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before you fill this in: turn on Debug in the settings window (F8, under Other) and repeat what went wrong.
+        Before you fill this in: turn on Debug in the settings window (F8, under General) and repeat what went wrong.
   - type: textarea
     id: what
     attributes:
