@@ -1,5 +1,5 @@
 -- The last `max` finished fights, newest first; the newest can be replaced by the same fight continued. History.KEPT:
--- how many the mod keeps (with their detail about a third of a megabyte each).
+-- how many the mod keeps (with their detail about 70 KB of memory each, a crowded one 350).
 local History = {}
 History.__index = History
 

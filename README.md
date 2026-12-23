@@ -566,8 +566,9 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 - `history.json` - only with "Fight journal" set to "Saved to disk": the kept fights, newest first, with everything the
   journal shows. It is written again after every kept fight and when you switch the setting on, and read once per
   game session (when the game starts, or when you switch the setting on); its fights come after the ones of this
-  session, 100 in all at most. It never grows past 4 MB: the oldest fights that do not fit are left out,
-  and so is a fight larger than that by itself.
+  session, 100 in all at most. It never grows past 4 MB. That is enough for the 100, unless many of them had dozens of
+  enemies: a fight with a few enemies takes up to 30 KB, one with thirty about 130 KB. The oldest fights that do not fit
+  are left out, and so is a fight larger than 4 MB by itself.
   A file that cannot be read (cut off because the game stopped in the middle of a write, or of another format) is
   kept as `history.unreadable.json`, and the mod starts a new `history.json`; REFramework's log says so. If that copy
   cannot be written either, the mod leaves `history.json` as it is and saves no fights to it in that game session;

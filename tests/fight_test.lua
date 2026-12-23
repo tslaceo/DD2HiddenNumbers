@@ -3,7 +3,6 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local Fight = require("DD2DamageMeter/fight")
-local Ledger = require("DD2DamageMeter/ledger")
 
 local function actor(key, name, kind, base_id, max_hp, order)
     return { key = key, name = name, kind = kind, base_id = base_id, max_hp = max_hp, order = order }
@@ -255,10 +254,6 @@ test("a member's own damage is his own: taken from its source, never dealt, neve
     eq(snap.actors.other, nil, "no Other entry"); eq(snap.actors.env, nil, "nor the environment's")
     near(snap.types.Slash, 100, 1e-9, "party types: the blow only")
     eq(snap.enemies[P0.key], nil, "no enemy made of it")
-    local r = snap.detail.record
-    eq(#r, 4, "every hit recorded")
-    eq(r[2].a, P0.key, "his own: under him"); eq(r[2].v, P0.key, "on him"); eq(r[2].s, "self:blood_pact", "its source")
-    eq(r[4].a, PL.key, "the player's own"); eq(r[4].s, "self:self", "its source")
     eq(snap.detail.foes[P0.key], nil, "no foe")
 end)
 
@@ -287,8 +282,6 @@ test("an enemy's own damage is «Falls and environment»'s, its kill too; a tick
     near(snap.detail.foes[GOB.key].by.env.dealt, 3590, 1e-9, "the card's dealer"); eq(snap.detail.foes[GOB.key].by.env.hits, 3, "hits")
     eq(snap.detail.foes[GOB.key].by.other.hits, 1, "Other's tick")
     eq(snap.types.Other, nil, "not the party's types")
-    local r = snap.detail.record
-    eq(r[1].a, "env", "the record"); eq(r[#r].kill, true, "the kill"); eq(r[#r].a, "env", "by the row")
 end)
 
 -- A knock hit (game/hits.lua) is an enemy's own damage that comes with the friend who knocked it as its attacker
@@ -318,9 +311,6 @@ test("a knock hit is its friend's: dealt, the knocking skill, taken_from, the ki
     eq(snap.enemies[GOB.key].killer, P0.key, "the pawn's kill"); eq(snap.enemies[GOB.key].last_hit, 5.5, "hit last")
     eq(snap.actors.env, nil, "no «Falls and environment» row"); eq(snap.actors.other, nil, "nor Other")
     near(snap.detail.foes[GOB.key].by[ALLY.key].dealt, 1400, 1e-9, "the enemy card: the ally's")
-    local r = snap.detail.record
-    eq(r[3].a, ALLY.key, "the record: the ally's")
-    eq(r[#r].a, P0.key, "the kill: the pawn's"); eq(r[#r].kill, true, "a kill")
 end)
 
 test("a member's own heal: he is its healer, by its source", function()
@@ -333,7 +323,6 @@ test("a member's own heal: he is its healer, by its source", function()
     near(p0.heal_sources["self:lifesteal"], 250, 1e-9, "lifesteal"); near(p0.heal_sources["self:regen"], 1.5, 1e-9, "regen")
     eq(snap.actors.other, nil, "not Other")
     near(snap.detail.heals[P0.key][P0.key]["self:lifesteal"].amount, 250, 1e-9, "the detail, by source")
-    eq(snap.detail.record[2].a, P0.key, "the record: his"); eq(snap.detail.record[2].s, "self:regen", "its source")
 end)
 
 -- The Evil Eye, two bodies of one CharaID with one HP pool; a hit on one is mirrored on the other.
@@ -365,7 +354,6 @@ test("linked bodies: a mirror is never counted; the mirrored body joins the one 
     eq(snap.actors[EYE_B.key], nil, "the other body has no entry"); eq(snap.enemies[EYE_B.key], nil, "and is no enemy")
     eq(snap.actors.env, nil, "nothing for «Падения и среда»"); eq(snap.actors.other, nil, "nor Other")
     near(snap.actors[P0.key].dealt + snap.actors[PL.key].dealt, 3500, 1e-9, "dealt once")
-    eq(#snap.detail.record, 3, "three lines in the record")
     eq(snap.enemies[EYE_A.key].hp, 646500, "the pool's HP")
     eq(f.enemies[EYE_A.key].hit_hp, 646500, "the HP its hits left, the same")
 end)
@@ -391,9 +379,6 @@ test("linked bodies: after the link the other body's hits and blows are the kept
     near(snap.detail.foes[EYE_A.key].by[PL.key].dealt, 5000, 1e-9, "the card has the hit on B")
     eq(snap.detail.foes[EYE_B.key], nil, "B has no card")
     near(snap.detail.foes[EYE_A.key].attacks[PL.key].dealt, 100, 1e-9, "A's attack on the player")
-    for _, e in ipairs(snap.detail.record) do
-        if e.a == EYE_B.key or e.v == EYE_B.key then error("the record names B") end
-    end
     eq(snap.actors.env, nil, "nothing for «Падения и среда»")
 end)
 
@@ -416,7 +401,6 @@ test("linked bodies: a mirror before its hit links too; the body the party hit f
     eq(f.enemies[EYE_B.key].hit_hp, 646000, "the HP its hits left: the lower of the two too")
     near(snap.detail.foes[EYE_B.key].by[P0.key].dealt, 3000, 1e-9, "the card has the hit on A")
     near(snap.detail.foes[EYE_B.key].by[PL.key].dealt, 1000, 1e-9, "and the first one")
-    eq(snap.detail.record[2].v, EYE_B.key, "the record names B")
     eq(f:is_engaged(EYE_A.key), true, "A is engaged as B")
 end)
 
@@ -427,7 +411,6 @@ test("linked bodies: a sync with no loss is ignored; a mirror with nobody to joi
                 frame = 300 })
     local snap = f:snapshot(5, true)
     eq(snap.enemies[EYE_B.key], nil, "nothing for B"); eq(snap.actors.env, nil, "nor «Падения и среда»")
-    eq(#snap.detail.record, 1, "one line")
     -- a mirror on an enemy whose kind nobody hit: dropped, nothing linked
     f = Fight.new(0)
     f:add_hit(hit(P0, GOB, { frame = 100, hp0 = 3700, hp1 = 3600 }))
@@ -1180,12 +1163,10 @@ test("3000 hits stay aggregated", function()
         local key = ai .. sk
         skill_total[key] = (skill_total[key] or 0) + removed
     end
-    -- every attacker, enemy and skill has been seen by hit 300; the ledger's record fills up to its cap and stays there,
-    -- so the entries are counted once it is full
-    local warm = Ledger.RECORD_MAX + 299
-    for i = 0, warm do fire(i) end
+    -- every attacker, enemy and skill has been seen by hit 300
+    for i = 0, 299 do fire(i) end
     local after_warm = count_entries(f, skip)
-    for i = warm + 1, 2999 do fire(i) end
+    for i = 300, 2999 do fire(i) end
     local after_3000 = count_entries(f, skip)
 
     eq(after_3000, after_warm, "entries must not grow with the number of hits")
@@ -1334,7 +1315,6 @@ test("full snapshot carries the detail, a live one does not", function()
     local d = f:snapshot(5, true).detail
     eq(type(d), "table", "full")
     eq(d.foes[GOB.key].by[P0.key].hits, 1, "the foe"); eq(d.foes[GOB.key].types.Slash.dealt, 100, "its types")
-    eq(#d.record, 1, "the record"); eq(d.record_dropped, 0, "nothing dropped")
     eq(type(d.kinds), "table", "kinds"); eq(type(d.heals), "table", "heals")
 end)
 
@@ -1343,27 +1323,24 @@ test("held hits reach the detail when the enemy is engaged", function()
     f:add_hit(hit(ALLY, GOB, { hp0 = 1000, hp1 = 950 }))
     eq(f:held(), 1, "held")
     eq(f:snapshot(1, true).detail.foes[GOB.key], nil, "not in the detail while held")
-    eq(#f:snapshot(1, true).detail.record, 0, "nor in the record")
     f:add_hit(hit(P0, GOB, { hp0 = 950, hp1 = 900 }))
     local d = f:snapshot(2, true).detail
     eq(d.foes[GOB.key].by[ALLY.key].hits, 1, "the ally's hit is replayed"); eq(d.foes[GOB.key].by[P0.key].hits, 1, "the party's")
-    eq(#d.record, 2, "both are in the record, the held one first"); eq(d.record[1].a, ALLY.key, "order")
 end)
 
 test("the ledger takes the roles of the counted hits", function()
     local f = Fight.new(0)
     f:add_hit(hit(ALLY, GOB, { hp0 = 1000, hp1 = 990 }))  -- held
     f:add_hit(hit(GOB, PL, { hp0 = 2000, hp1 = 1960 }))   -- the enemy hits the player: engages, "attack"
-    f:add_hit(hit(P0, PL, { hp0 = 2000, hp1 = 1990 }))    -- friendly fire: record only
+    f:add_hit(hit(P0, PL, { hp0 = 2000, hp1 = 1990 }))    -- friendly fire: nothing of it
     f:add_hit(hit(GOB, GOB2, { hp0 = 300, hp1 = 250 }))   -- the party has not met GOB2: held, then replayed
     f:add_hit(hit(P1, GOB2, { hp0 = 300, hp1 = 250 }))    -- the party hits GOB2
-    f:add_hit(hit(GOB, GOB2, { hp0 = 250, hp1 = 200 }))   -- enemy on enemy: record only
+    f:add_hit(hit(GOB, GOB2, { hp0 = 250, hp1 = 200 }))   -- enemy on enemy: nothing of it
     local d = f:snapshot(1, true).detail
     eq(d.foes[GOB.key].by[ALLY.key].dealt, 10, "the replayed ally hit"); eq(d.foes[GOB.key].attacks[PL.key].dealt, 40, "the attack")
     eq(d.foes[GOB2.key].by[P1.key].dealt, 50, "the party's hit"); eq(next(d.foes[GOB2.key].attacks), nil, "GOB2 attacked nobody")
     eq(d.foes[GOB.key].attacks[GOB2.key], nil, "an enemy on an enemy is no attack")
     eq(d.foes[GOB2.key].by[GOB.key], nil, "nor damage dealt")
-    eq(#d.record, 6, "ally, attack, friendly fire, enemy on enemy (replayed), party, enemy on enemy")
 end)
 
 test("kind key prefers the CharaID", function()
@@ -1468,9 +1445,6 @@ test("a reopened fight goes on; the time it stood still is in neither its durati
     near(snap.duration, 75 - 10 - 15.5, 1e-9, "duration without the gap")
     near(snap.paused, 15.5, 1e-9, "the gap told")
     near(snap.enemies[MINO.key].killed_at, 70 - 10 - 15.5, 1e-9, "killed at, in fighting time")
-    local r = snap.detail.record
-    near(r[1].t, 10, 1e-9, "the record before the gap")
-    near(r[2].t, 70 - 10 - 15.5, 1e-9, "and after it, in fighting time")
     -- reopened twice: both gaps add up
     f:reopen(80)
     f:finish(90, "end")

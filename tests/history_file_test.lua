@@ -71,12 +71,23 @@ test("round trip keeps a fight", function()
     near(s.detail.foes[GOB.key].by_part.head.Slash.before, 339.45, 1e-6, "the head's damage by type, before")
     near(s.detail.foes[GOB.key].by_part.head.Slash.after, 339.45, 1e-6, "and after the region step")
     eq(type(s.detail.foes[GOB.key].by_part.body), "table", "the body, not hit, still there")
-    eq(#s.detail.record, 3, "the record")
     eq(s.detail.foes[GOB.key].by[CASCA.key].skills["連なり撃ち_近距離"].ref.id, "CS_01", "a skill's name")
     eq(s.detail.kinds.c52.weak, 3, "the enemy's data")
     eq(s.detail.heals[CASCA.key][PL.key]["skill:Bolt\"Mend\\"].n, 1, "a heal with a key that needs escaping")
     eq(s.v, nil, "a snapshot in memory has no version")
     same(snap, s)
+end)
+
+test("no record of the hits is kept, and one in an older file is dropped as it is read", function()
+    local snap = sample_snapshot()
+    local text = HistoryFile.encode_fight(snap)
+    eq(count(text, '"record'), 0, "not in what is written")
+    local old = json_decode(text)
+    old.detail.record, old.detail.record_dropped = {}, 7
+    for i = 1, 2000 do old.detail.record[i] = { t = i, k = "hit", a = CASCA.key, v = GOB.key, s = "x", n = 1 } end
+    local loaded = HistoryFile.unpack({ old })[1]
+    same(snap, loaded)
+    eq(#HistoryFile.encode_fight(loaded) < 2 * #text, true, "so the file shrinks as it is written again")
 end)
 
 test("round trip keeps the time of an enemy's latest hit; an entry kept without it loads", function()
@@ -415,7 +426,6 @@ test("a fight with «Падения и среда» and a member's own entries r
     eq(people.Guts.hurts[1].name, "Пакт крови", "the journal's «Защита»")
     eq(people.Casca.hurts[1].name, "Сам себе", "Casca's")
     eq(people.Guts.heals[1].name .. ", " .. people.Guts.heals[2].name, "Вампиризм, Восстановление", "his own heals")
-    eq(#loaded.detail.record, 6, "the record is kept as it is")
     i18n.set("en")
 end)
 

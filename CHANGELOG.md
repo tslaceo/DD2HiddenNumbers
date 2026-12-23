@@ -98,7 +98,8 @@
   as large there as at 1080p.
 - If the place you gave the meter is off the screen, for example after a switch to a smaller resolution, the meter is
   now shown at the edge. The place is kept: back on the larger screen the meter is where it was.
-- Saved fights take much less room in `history.json`, so more of them fit.
+- Saved fights take much less room in `history.json`: it holds the last 100 now, fewer only if many of them had dozens of
+  enemies. It used to hold about 25. A file from before shrinks with the next fight.
 - A slam or a part breaking off an enemy that burns, is poisoned or frozen goes to whoever hit it last, as it should,
   and no longer to whoever set the status.
 - A burning enemy that only touches a pawn no longer starts a fight of 0:00.

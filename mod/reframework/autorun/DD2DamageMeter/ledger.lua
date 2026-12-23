@@ -1,12 +1,6 @@
 -- The per-enemy detail of one fight, for the journal: what each enemy took (by damage type, part, attacker and skill,
--- with the multiplier the game applied), what each enemy did to the friends, heals by healer, target and source, and
--- the latest events. Counters only, no hit list: memory depends on the enemies, attackers and distinct skills, plus a
--- record of at most RECORD_MAX events (older ones are only counted).
--- Ticks (heals, a member's own damage, status damage) can come every frame, and a few such effects would push every
--- blow out of the record within seconds. So a tick joins the latest event of the same kind, attacker, victim and
--- source when that one began at most TICK_JOIN seconds before it: a steady effect is about one event a second. A direct
--- hit is always an event of its own, and so is a tick that killed: joined, the kill would show at the first tick's
--- time, ahead of blows that landed before it.
+-- with the multiplier the game applied), what each enemy did to the friends, and heals by healer, target and source.
+-- Counters only, no hit list: memory depends on the enemies, attackers and distinct skills.
 -- Fight feeds it from count_hit and add_heal and hands out Ledger:snapshot() as snap.detail.
 --
 -- A journal damage type (jt) is one of Ledger.TYPES. The game's raw types (Slash Blow Shoot Magic Enchant
@@ -16,8 +10,6 @@
 --
 --   Ledger.TYPES         { "Slash", "Blow", "Shoot", "Fire", "Ice", "Thunder", "Light", "Dark", "Magic", "Status",
 --                          "Other" } (display order)
---   Ledger.RECORD_MAX    2000
---   Ledger.TICK_JOIN     1 (seconds)
 --   Ledger.split(hit) -> table<jt, { w, before, after }>
 --     w is the weight the HP removed is shared out by: the damage after the region step (before it when all of
 --     those are 0) of the hit's region; else the value of hit.types; else Status for a DoT tick, else Other
@@ -25,63 +17,41 @@
 --   Ledger.main_type(hit) -> jt              the type of the largest w, ties by Ledger.TYPES order
 --   Ledger.round_mult(x) -> number           2 decimals
 --   Ledger.vote_ref(sk, ref)                 names the skill entry sk by the leading vote of the refs of its hits
---   Ledger.new(t0) -> ledger
+--   Ledger.new() -> ledger
 --   ledger:hit(hit, o)    o = { removed, role = "dealt" | "attack" | "other", skill = raw skill key, killed,
 --                               enemy = enemy actor key | nil, kind = Fight.kind_key of that enemy | nil,
 --                               by = actor key | nil }
 --     "dealt": damage the enemy took (a friend's hit, or a hit with no attacker: by[o.by], by.other without one);
---     "attack": the enemy hit a friend; "other": recorded only. o.by: whom a hit with no attacker is credited to (the
---     fight's pseudo-actor "env" for an enemy's own damage, the member himself for his own). hit.foe (the enemy's
---     data) is kept per kind, the first one met. A hit that removed no HP (a blocked blow, a grab) is no attack and no
---     event, unless it killed; as "dealt" it still counts.
+--     "attack": the enemy hit a friend; "other": not counted here. o.by: whom a hit with no attacker is credited to (the
+--     fight's pseudo-actor "env" for an enemy's own damage). hit.foe (the enemy's data) is kept per kind, the first one
+--     met. A hit that removed no HP (a blocked blow, a grab) is no attack, unless it killed; as "dealt" it still counts.
 --   ledger:heal(heal, o)  o = { healer = actor key | "other", source = "item:<id>" | "skill:<attack>" |
 --                               "skill_id:<HumanCustomSkillID name>" | "self:<name>" (a member's own: lifesteal,
 --                               regen) | "other" }
 --   ledger:fold(from, to)  enemy `from` is the same enemy as `to` (linked bodies, fight.lua): its Foe is summed into
---                          to's, its heals (as a healer and as a target) are to's, and the record names `to` where it
---                          named `from`
---   ledger:pause(seconds)  the fight stood still for `seconds` (a fight continued): later events are timed
---                          without them
+--                          to's, its heals (as a healer and as a target) are to's
 --   ledger:snapshot() -> Detail (an independent copy)
 --
 --   Detail = { foes = table<enemy key, Foe>, kinds = table<kind key, EnemyData>,
---              heals = table<healer key, table<target key, table<source, { amount, n }>>>,
---              record = { Event } oldest first, record_dropped = the events older than the record, joined ticks as
---                       the one event they were }
+--              heals = table<healer key, table<target key, table<source, { amount, n }>>> }
 --   Foe    = { types = table<jt, { dealt, before, after, hits }>,
 --              by_part = { head = table<jt, { before, after }>, body = table<jt, { before, after }> }: the damage of
 --                  each type before / after the region step on a hit part ("other" counts as body),
 --              by = table<attacker key | "env" | "other", { dealt, hits, skills = table<raw skill key,
 --                  { ref, hits, total, max, before, after, types = table<jt, number> }> }>,
 --              attacks = table<victim key, { dealt, hits, types = table<jt, integer> }> }
---   Event  = { t = seconds since t0 (without the time the fight stood still; the first tick's), k = "hit" | "heal",
---              a = actor key (the attacker, else o.by) | nil, v = victim or target key,
---              s = raw skill key (a friend's hit) | "status:<name>" (a status tick of anyone but an enemy) |
---                  "self:<source>" (a member's own damage, Fight) |
---                  "t:" .. main type (any other hit: an enemy's, a neutral character's, an object's, nobody's) |
---                  the heal's source,
---              n = HP removed or healed (by all its ticks), kill = true | nil }
 local Ledger = {}
 Ledger.__index = Ledger
 
 Ledger.TYPES = { "Slash", "Blow", "Shoot", "Fire", "Ice", "Thunder", "Light", "Dark", "Magic", "Status", "Other" }
-Ledger.RECORD_MAX = 2000
-Ledger.TICK_JOIN = 1
 
 local TYPES = Ledger.TYPES
 local RAW = { "Slash", "Blow", "Shoot", "Magic", "Enchant", "NonMagicElement", "Fixed" }
 local ELEMENTS = { Fire = true, Ice = true, Thunder = true, Light = true, Dark = true }
 local PART = { head = "head", body = "body", other = "body" } -- region part -> Foe.by_part key
-local FRIEND = { player = true, pawn = true, ally = true }
 
 local function positive(v)
     return type(v) == "number" and v > 0 and v or 0
-end
-
-local function copy_flat(t)
-    local c = {}
-    for k, v in pairs(t) do c[k] = v end
-    return c
 end
 
 local function deep_copy(v)
@@ -179,55 +149,8 @@ function Ledger.vote_ref(sk, ref)
     end
 end
 
-function Ledger.new(t0)
-    return setmetatable({
-        t0 = t0 or 0,
-        paused = 0, -- seconds the fight stood still (ledger:pause)
-        foes = {}, kinds = {}, heals = {},
-        ring = {}, ring_first = 1, ring_n = 0, -- the record: a ring, ring_first is its oldest event
-        record_dropped = 0,
-        ticks = {}, -- tick_key -> the latest event of that key, while the record has it
-    }, Ledger)
-end
-
-local function since(self, t)
-    return math.max(0, (t or self.t0) - self.t0 - self.paused)
-end
-
-function Ledger:pause(seconds)
-    self.paused = self.paused + seconds
-end
-
--- What the ticks of one event have in common, nil for a direct hit.
-local function tick_key(e)
-    if e.k == "hit" and e.s:sub(1, 5) ~= "self:" and e.s:sub(1, 7) ~= "status:" then return nil end
-    return e.k .. "\0" .. (e.a or "") .. "\0" .. e.v .. "\0" .. e.s
-end
-
-local function push(self, event)
-    local key = tick_key(event)
-    local last = key and self.ticks[key]
-    if last and not (event.kill or last.kill) then
-        -- a held hit counted late can be older than the latest event: it starts its own
-        local after = event.t - last.t
-        if after >= 0 and after <= Ledger.TICK_JOIN then
-            last.n = last.n + event.n
-            return
-        end
-    end
-    local max = Ledger.RECORD_MAX
-    if self.ring_n < max then
-        self.ring_n = self.ring_n + 1
-        self.ring[self.ring_n] = event
-    else
-        local old = self.ring[self.ring_first]
-        local old_key = tick_key(old)
-        if old_key and self.ticks[old_key] == old then self.ticks[old_key] = nil end
-        self.ring[self.ring_first] = event
-        self.ring_first = self.ring_first % max + 1
-        self.record_dropped = self.record_dropped + 1
-    end
-    if key then self.ticks[key] = event end
+function Ledger.new()
+    return setmetatable({ foes = {}, kinds = {}, heals = {} }, Ledger)
 end
 
 local function foe_for(self, key)
@@ -309,36 +232,15 @@ local function add_attack(foe, hit, parts, removed)
     a.types[main] = (a.types[main] or 0) + 1
 end
 
--- What the record says a hit was made with. The game has only internal names for the attacks of anyone but the
--- friends: a friend's hit keeps its raw skill key; a status tick of anyone but an enemy its status, a member's own
--- damage its source; everything else (an enemy's hit, its status ticks included, a neutral character's or an
--- object's, a hit with no attacker) its main type.
-local function event_key(attacker, skill, parts)
-    if attacker and FRIEND[attacker.kind] then return skill or "?" end
-    local enemy = attacker ~= nil and attacker.kind == "enemy"
-    if type(skill) == "string" and not enemy
-        and (skill:sub(1, 7) == "status:" or (attacker == nil and skill:sub(1, 5) == "self:")) then
-        return skill
-    end
-    return "t:" .. main_of(parts)
-end
-
 function Ledger:hit(hit, o)
     local parts = Ledger.split(hit)
     local removed = o.removed or 0
-    local attacker = hit.attacker
     if o.kind and hit.foe and self.kinds[o.kind] == nil then self.kinds[o.kind] = hit.foe end
-    local counts = removed > 0 or o.killed
     if o.enemy and o.role == "dealt" then
         add_dealt(foe_for(self, o.enemy), hit, o, parts, removed)
-    elseif o.enemy and o.role == "attack" and counts then
+    elseif o.enemy and o.role == "attack" and (removed > 0 or o.killed) then
         add_attack(foe_for(self, o.enemy), hit, parts, removed)
     end
-    if not counts then return end
-    push(self, {
-        t = since(self, hit.t), k = "hit", a = attacker and attacker.key or o.by, v = hit.victim.key,
-        s = event_key(attacker, o.skill, parts), n = removed, kill = o.killed and true or nil,
-    })
 end
 
 function Ledger:heal(heal, o)
@@ -360,10 +262,6 @@ function Ledger:heal(heal, o)
         by_source[source] = cell
     end
     cell.amount, cell.n = cell.amount + heal.effective, cell.n + 1
-    push(self, {
-        t = since(self, heal.t), k = "heal", a = healer ~= "other" and healer or nil, v = target, s = source,
-        n = heal.effective,
-    })
 end
 
 local function sum_into(t, f, fields)
@@ -446,15 +344,6 @@ function Ledger:fold(from, to)
             into(by_target, to, by_source)
         end
     end
-    -- the new names give the ticks new keys; oldest first, so of two events that meet in one the later goes on
-    self.ticks = {}
-    for i = 1, self.ring_n do
-        local e = self.ring[(self.ring_first + i - 2) % self.ring_n + 1]
-        if e.a == from then e.a = to end
-        if e.v == from then e.v = to end
-        local key = tick_key(e)
-        if key then self.ticks[key] = e end
-    end
 end
 
 function Ledger:snapshot()
@@ -466,14 +355,7 @@ function Ledger:snapshot()
         end
         foes[key] = c
     end
-    local record = {}
-    for i = 1, self.ring_n do
-        record[i] = copy_flat(self.ring[(self.ring_first + i - 2) % self.ring_n + 1])
-    end
-    return {
-        foes = foes, kinds = deep_copy(self.kinds), heals = deep_copy(self.heals),
-        record = record, record_dropped = self.record_dropped,
-    }
+    return { foes = foes, kinds = deep_copy(self.kinds), heals = deep_copy(self.heals) }
 end
 
 return Ledger

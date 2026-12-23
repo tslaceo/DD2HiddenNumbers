@@ -199,7 +199,7 @@ test("enemy attacks by main type", function() -- GOB -> P0: 5 x types{Blow=100},
     eq(next(f.types), nil, "the enemy took nothing"); eq(next(f.by), nil, "from nobody")
 end)
 
-test("a hit that removed no HP: no enemy attack, no event, unless it killed; the rest still counts", function()
+test("a hit that removed no HP: no enemy attack; the rest still counts", function()
     -- in game: blocked blows and grabs, «Kratos · Прочее ×10, Дробящий ×2» in «Кого бил сам»
     local f = Fight.new(0)
     f:add_hit(hit{ attacker = GOB, victim = P0, hp0 = 2500, hp1 = 2500 })
@@ -210,9 +210,8 @@ test("a hit that removed no HP: no enemy attack, no event, unless it killed; the
     eq(a[P1.key], nil, "a victim hit for 0 HP only is not there")
     eq(a[P0.key].hits, 1, "only the hit that took HP"); eq(a[P0.key].types.Blow, 1, "its type")
     eq(a[P0.key].types.Other, nil, "no type count for the 0-HP hit"); eq(a[P0.key].dealt, 100, "dealt")
-    eq(#d.record, 1, "one event"); eq(d.record[1].n, 100, "the hit that took HP")
 
-    -- a friend's 0-HP hit on an enemy: still counted for the enemy, not in the record; a 0-HP kill is
+    -- a friend's 0-HP hit on an enemy: still counted for the enemy
     f = Fight.new(0)
     f:add_hit(hit{ t = 1, attacker = P0, victim = HOB, hp0 = 1000, hp1 = 990, types = { Slash = 10 } })
     f:add_hit(hit{ t = 2, attacker = P0, victim = HOB, hp0 = 990, hp1 = 990, types = { Slash = 50 } })
@@ -222,8 +221,6 @@ test("a hit that removed no HP: no enemy attack, no event, unless it killed; the
     local foe = d.foes[HOB.key]
     eq(foe.by[P0.key].hits, 2, "the dealer's hits keep the 0-HP one"); eq(foe.types.Slash.hits, 2, "so do the types")
     eq(foe.by[P1.key].hits, 1, "the killing blow")
-    eq(#d.record, 2, "the first hit and the kill"); eq(d.record[1].n, 10, "first")
-    eq(d.record[2].kill, true, "a 0-HP hit that killed is recorded"); eq(d.record[2].n, 0, "with 0")
 end)
 
 test("heals by healer, target and source", function()
@@ -241,77 +238,14 @@ test("heals by healer, target and source", function()
     eq(heals[P2.key][P1.key]["skill:?"].amount, 7, "a skill heal with no attack name")
 end)
 
-test("the record keeps the latest 2000", function() -- 2500 hits with removed i
-    local f = Fight.new(0)
-    for i = 1, 2500 do f:add_hit(hit{ t = i, attacker = P0, victim = HOB, hp0 = 1e9, hp1 = 1e9 - i }) end
-    local d = f:snapshot(3000, true).detail
-    eq(#d.record, 2000, "size"); eq(d.record_dropped, 500, "dropped")
-    eq(d.record[1].n, 501, "oldest"); eq(d.record[2000].n, 2500, "newest"); eq(d.record[1].k, "hit", "kind")
-    for i = 2, 2000 do
-        if d.record[i].n ~= d.record[i - 1].n + 1 then error("not in order at " .. i) end
-    end
-    eq(d.foes[HOB.key].by[P0.key].hits, 2500, "the counters keep every hit")
-end)
-
-test("a short record is oldest first, and heals share it", function()
-    local f = Fight.new(0)
-    f:add_hit(hit{ t = 1, attacker = P0, victim = HOB, hp0 = 1000, hp1 = 990 })
-    f:add_heal({ t = 2, target = P0, healer = P2, amount = 40, effective = 40, source = { kind = "skill", name = "heal" } })
-    f:add_hit(hit{ t = 3, attacker = P1, victim = HOB, hp0 = 990, hp1 = 970 })
-    local d = f:snapshot(10, true).detail
-    eq(#d.record, 3, "size"); eq(d.record_dropped, 0, "nothing dropped")
-    eq(d.record[1].t, 1, "first"); eq(d.record[2].k, "heal", "the heal"); eq(d.record[3].t, 3, "last")
-    local e = d.record[2]
-    eq(e.a, P2.key, "healer"); eq(e.v, P0.key, "target"); eq(e.s, "skill:heal", "source"); eq(e.n, 40, "amount")
-    f:add_heal({ t = 4, target = P0, healer = nil, amount = 5, effective = 5, source = { kind = "other" } })
-    e = f:snapshot(10, true).detail.record[4]
-    eq(e.k, "heal", "kind"); eq(e.a, nil, "no healer"); eq(e.s, "other", "source")
-end)
-
-test("events: skill key of a friend, main type of an enemy, kill flag, time since the start", function()
-    local f = Fight.new(2)
-    f:add_hit(hit{ t = 12, attacker = P1, victim = GOB, skill = { attack = "slash_1" }, hp0 = 100, hp1 = 40 })
-    f:add_hit(hit{ t = 13, attacker = GOB, victim = P1, element = "Fire", hp0 = 2000, hp1 = 1970, types = { Magic = 50 } })
-    f:add_hit(hit{ t = 14, attacker = P1, victim = GOB, skill = { attack = "slash_2" }, hp0 = 40, hp1 = 0 })
-    f:add_hit(hit{ t = 15, attacker = nil, victim = P1, status = "Poison", skill = { status = "Poison" }, hp0 = 1970, hp1 = 1960 })
-    local r = f:snapshot(20, true).detail.record
-    eq(r[1].t, 10, "time since t0"); eq(r[1].a, P1.key, "attacker"); eq(r[1].v, GOB.key, "victim")
-    eq(r[1].s, "slash_1", "a friend's hit: the raw skill key"); eq(r[1].n, 60, "HP removed"); eq(r[1].kill, nil, "no kill")
-    eq(r[2].s, "t:Fire", "an enemy's hit: its main type"); eq(r[2].a, GOB.key, "enemy attacker")
-    eq(r[3].kill, true, "the killing hit"); eq(r[3].n, 40, "no overkill")
-    eq(r[4].a, nil, "a tick with no attacker"); eq(r[4].s, "status:Poison", "its skill key")
-end)
-
-test("events: anyone but a friend is recorded by the main type, a status tick by its status, never by an attack name",
-        function()
-    local NPC = actor("ch300100_00", "Villager", "other", "ch300100_00", 500)
-    local f = Fight.new(0)
-    f:add_hit(hit{ attacker = NPC, victim = P0, skill = { attack = "Atk_村人_殴り" }, hp0 = 1000, hp1 = 950,
-        types = { Blow = 50 } })
-    f:add_hit(hit{ attacker = BARREL, victim = PL, skill = { attack = "obj_explode" }, hp0 = 1000, hp1 = 900,
-        element = "Fire", types = { NonMagicElement = 100 } })
-    f:add_hit(hit{ attacker = P0, victim = PL, skill = { attack = "slash_1" }, hp0 = 900, hp1 = 880 })
-    f:add_hit(hit{ attacker = NPC, victim = P0, status = "Poison", skill = { status = "Poison" }, hp0 = 950, hp1 = 940 })
-    f:add_hit(hit{ attacker = nil, victim = P0, skill = {}, hp0 = 940, hp1 = 900, types = { Blow = 40 } })
-    f:add_hit(hit{ attacker = GOB, victim = P0, status = "Poison", skill = { status = "Poison" }, hp0 = 900, hp1 = 890 })
-    local r = f:snapshot(1, true).detail.record
-    eq(#r, 6, "six events")
-    eq(r[1].s, "t:Blow", "a neutral character's hit: its main type")
-    eq(r[2].s, "t:Fire", "an object's: its main type")
-    eq(r[3].s, "slash_1", "friendly fire keeps the friend's raw skill key")
-    eq(r[4].s, "status:Poison", "a neutral character's status tick: its status")
-    eq(r[5].s, "t:Blow", "a hit with no attacker and no status (a fall): its main type")
-    eq(r[6].s, "t:Status", "an enemy's tick stays an enemy's hit: its main type")
-end)
-
-test("a hit with no attacker goes to whom the fight credits it; a member's own is recorded by its source", function()
-    local l = Ledger.new(0)
-    -- an enemy's fall: «Falls and environment» took the HP off; the record names it and the hit's main type
+test("a hit with no attacker goes to whom the fight credits it; a member's own makes no foe", function()
+    local l = Ledger.new()
+    -- an enemy's fall: «Falls and environment» took the HP off
     l:hit(hit{ victim = GOB, skill = {}, hp0 = 1000, hp1 = 0, types = { Fixed = 1000 }, own = "self" },
         { removed = 1000, role = "dealt", skill = "?", killed = true, enemy = GOB.key, kind = "c52", by = "env" })
-    -- a member's own HP cost: recorded under him, by its source; no foe
+    -- a member's own HP cost: no foe
     l:hit(hit{ victim = P0, skill = {}, hp0 = 900, hp1 = 898, own = "blood_pact" },
-        { removed = 2, role = "other", skill = "self:blood_pact", by = P0.key })
+        { removed = 2, role = "other", skill = "self:blood_pact" })
     -- a tick nobody caused stays Other's
     l:hit(hit{ victim = GOB, skill = { status = "Poison" }, status = "Poison", hp0 = 0, hp1 = 0 },
         { removed = 0, role = "dealt", skill = "status:Poison", enemy = GOB.key, kind = "c52" })
@@ -319,20 +253,15 @@ test("a hit with no attacker goes to whom the fight credits it; a member's own i
     local foe = d.foes[GOB.key]
     eq(foe.by.env.dealt, 1000, "the enemy's fall by «env»"); eq(foe.by.env.hits, 1, "one hit")
     eq(foe.by.other.dealt, 0, "the tick is Other's"); eq(foe.by.other.hits, 1, "one tick")
-    eq(d.record[1].a, "env", "the record: who"); eq(d.record[1].s, "t:Other", "its main type")
-    eq(d.record[1].kill, true, "it killed")
-    eq(d.record[2].a, P0.key, "the member himself"); eq(d.record[2].v, P0.key, "on himself")
-    eq(d.record[2].s, "self:blood_pact", "by its source"); eq(d.record[2].n, 2, "the HP")
-    eq(d.foes[P0.key], nil, "no foe"); eq(#d.record, 2, "the tick of 0 HP is no event")
+    eq(d.foes[P0.key], nil, "no foe")
 end)
 
-test("friendly fire and hits on objects are recorded and build no foe", function()
+test("friendly fire and hits on objects build no foe", function()
     local f = Fight.new(0)
     f:add_hit(hit{ attacker = P0, victim = PL, hp0 = 1000, hp1 = 970 })
     f:add_hit(hit{ attacker = PL, victim = BARREL, hp0 = 200, hp1 = 150 })
     local d = f:snapshot(1, true).detail
-    eq(next(d.foes), nil, "no foes"); eq(#d.record, 2, "two events")
-    eq(d.record[1].n, 30, "friendly fire"); eq(d.record[2].v, BARREL.key, "the object")
+    eq(next(d.foes), nil, "no foes")
 end)
 
 test("a kind keeps the first enemy data met", function()
@@ -350,172 +279,6 @@ test("a kind keeps the first enemy data met", function()
     eq(f:snapshot(2, true).detail.kinds["b:ch300000_00"].name, "wolf", "no CharaID: the base id")
 end)
 
--- Ticks and blows straight into the ledger l, as the fight passes them on: a member's Blood Pact cost, his own
--- regeneration, P0's burn on a victim, P0's blow on the hobgoblin.
-local function pact(l, t, n, who)
-    who = who or P0
-    l:hit(hit{ t = t, victim = who, skill = {}, hp0 = 2000, hp1 = 2000 - n, own = "blood_pact" },
-        { removed = n, role = "other", skill = "self:blood_pact", by = who.key })
-end
-
-local function regen(l, t, n)
-    l:heal({ t = t, target = P0, healer = P0, amount = n, effective = n }, { healer = P0.key, source = "self:regen" })
-end
-
-local function burn(l, t, n, victim, killed)
-    l:hit(hit{ t = t, attacker = P0, victim = victim, status = "FireSpread", skill = { status = "FireSpread" },
-        hp0 = 2000, hp1 = 2000 - n }, { removed = n, role = "other", skill = "status:FireSpread", killed = killed })
-end
-
-local function blow(l, t, n)
-    l:hit(hit{ t = t, attacker = P0, victim = HOB, hp0 = 2000, hp1 = 2000 - n },
-        { removed = n, role = "other", skill = "atk" })
-end
-
--- The record as "time source amount[ kill]", oldest first.
-local function lines(l)
-    local out = {}
-    for i, e in ipairs(l:snapshot().record) do
-        out[i] = string.format("%g %s %g%s", e.t, e.s, e.n, e.kill and " kill" or "")
-    end
-    return table.concat(out, " | ")
-end
-
-test("ticks of one source are one event a second, at the first one's time", function()
-    local l = Ledger.new(0)
-    for i = 0, 59 do pact(l, 5 + i / 64, 2) end
-    pact(l, 6, 2)      -- a second after the first one: still its event
-    pact(l, 6.125, 2)  -- later: the next event
-    pact(l, 7, 2)
-    eq(lines(l), "5 self:blood_pact 122 | 6.125 self:blood_pact 4", "62 ticks, two events")
-    local e = l:snapshot().record[1]
-    eq(e.k, "hit", "kind"); eq(e.a, P0.key, "who"); eq(e.v, P0.key, "whom"); eq(e.kill, nil, "no kill")
-    -- another kind, member, victim or source is an event of its own
-    l = Ledger.new(0)
-    for i = 0, 3 do
-        local t = 1 + i / 8
-        pact(l, t, 1); pact(l, t, 2, P1); regen(l, t, 0.25); burn(l, t, 4, HOB); burn(l, t, 5, GOB)
-        l:heal({ t = t, target = P1, effective = 6 }, { healer = P0.key, source = "skill:spot" })
-        l:heal({ t = t, target = P1, effective = 7 }, { healer = "other", source = "skill:spot" })
-    end
-    eq(lines(l), "1 self:blood_pact 4 | 1 self:blood_pact 8 | 1 self:regen 1 | 1 status:FireSpread 16 | "
-        .. "1 status:FireSpread 20 | 1 skill:spot 24 | 1 skill:spot 28", "seven streams")
-    -- the counters still count every heal
-    local cell = l:snapshot().heals[P0.key][P0.key]["self:regen"]
-    eq(cell.n, 4, "four heals"); eq(cell.amount, 1, "1 HP")
-end)
-
-test("direct hits are never joined, a lone heal is a line of its own", function()
-    local l = Ledger.new(0)
-    blow(l, 1, 10); blow(l, 1, 10); blow(l, 1.5, 10)
-    for _ = 1, 2 do
-        l:hit(hit{ t = 2, attacker = GOB, victim = P0, hp0 = 100, hp1 = 90, types = { Blow = 10 } },
-            { removed = 10, role = "attack", skill = "atk", enemy = GOB.key })
-    end
-    local function item(t) l:heal({ t = t, target = P0, effective = 200 }, { healer = P0.key, source = "item:38" }) end
-    item(3); item(4.5); item(5)
-    eq(lines(l), "1 atk 10 | 1 atk 10 | 1.5 atk 10 | 2 t:Blow 10 | 2 t:Blow 10 | 3 item:38 200 | "
-        .. "4.5 item:38 400", "only the two items used within a second are one line")
-end)
-
-test("a killing tick is an event of its own, after what came before it", function()
-    local l = Ledger.new(0)
-    burn(l, 1, 5, HOB); blow(l, 1.25, 30); burn(l, 1.5, 5, HOB); burn(l, 1.75, 3, HOB, true); burn(l, 1.875, 1, HOB)
-    eq(lines(l), "1 status:FireSpread 10 | 1.25 atk 30 | 1.75 status:FireSpread 3 kill | 1.875 status:FireSpread 1",
-        "the kill at its own time with its own HP; what follows does not join it")
-end)
-
-test("a tick never joins an event the record dropped, and no tick is remembered past its event", function()
-    local l = Ledger.new(0)
-    burn(l, 1, 5, HOB)
-    for _ = 1, Ledger.RECORD_MAX do blow(l, 1.25, 10) end
-    burn(l, 1.5, 7, HOB)
-    local d = l:snapshot()
-    eq(#d.record, Ledger.RECORD_MAX, "full"); eq(d.record_dropped, 2, "the first tick and the first blow")
-    eq(d.record[#d.record].s, "status:FireSpread", "the tick is in the record"); eq(d.record[#d.record].n, 7, "its HP")
-    -- an older event of a tick leaves alone: the newer one goes on
-    l = Ledger.new(0)
-    burn(l, 1, 5, HOB); burn(l, 3, 7, HOB)
-    for _ = 1, Ledger.RECORD_MAX - 1 do blow(l, 3.25, 10) end
-    burn(l, 3.5, 2, HOB)
-    d = l:snapshot()
-    eq(d.record_dropped, 1, "the older one"); eq(d.record[1].n, 9, "the newer one took the tick")
-    -- a new victim every tick: what the ledger holds stops growing with the record
-    local function entries(t)
-        local n = 0
-        for _, v in pairs(t) do n = n + 1 + (type(v) == "table" and entries(v) or 0) end
-        return n
-    end
-    local function burn_on(i) burn(l, 2 + i / 60, 1, actor("obj_" .. i, "Barrel", "other", "obj_barrel", 200)) end
-    for i = 1, 3000 do burn_on(i) end
-    local full = entries(l)
-    for i = 3001, 9000 do burn_on(i) end
-    eq(entries(l), full, "no more after 9000 victims than after 3000")
-end)
-
-test("ticks on two linked bodies: the record keeps both lines, later ticks join the latest", function()
-    local l = Ledger.new(0)
-    burn(l, 1, 5, HOB); burn(l, 1.25, 7, GOB)
-    l:fold(GOB.key, HOB.key)
-    burn(l, 1.75, 3, HOB); burn(l, 2.25, 2, HOB); burn(l, 2.5, 1, HOB)
-    eq(lines(l), "1 status:FireSpread 5 | 1.25 status:FireSpread 12 | 2.5 status:FireSpread 1", "the later one goes on")
-    for _, e in ipairs(l:snapshot().record) do eq(e.v, HOB.key, "the body kept") end
-    -- the same once the record's ring has turned
-    l = Ledger.new(0)
-    for _ = 1, Ledger.RECORD_MAX - 1 do blow(l, 0, 1) end
-    burn(l, 1, 5, HOB); burn(l, 1.25, 7, GOB)
-    l:fold(GOB.key, HOB.key)
-    burn(l, 1.5, 3, HOB)
-    local r = l:snapshot().record
-    eq(r[#r - 1].n, 5, "the earlier line"); eq(r[#r].n, 10, "the later one took the tick")
-end)
-
-test("ticks are joined in fighting time; one timed before the latest event starts another", function()
-    local l = Ledger.new(0)
-    pact(l, 10, 2)
-    l:pause(15)
-    pact(l, 25.5, 2)   -- 10.5 without the pause
-    pact(l, 26.5, 2)   -- 11.5
-    l:pause(1)
-    pact(l, 26.75, 2)  -- 10.75: the clock went back to the fight's end
-    pact(l, 27, 2)
-    eq(lines(l), "10 self:blood_pact 4 | 11.5 self:blood_pact 2 | 10.75 self:blood_pact 4", "three events")
-end)
-
-test("ten minutes of ticks at 60 frames a second push no direct hit out of the record", function()
-    local l = Ledger.new(0)
-    for i = 0, 600 * 60 - 1 do
-        local t = i / 60
-        pact(l, t, 1.5); regen(l, t, 0.4)
-        if i % 60 == 30 then blow(l, t, 10 + i // 60) end
-    end
-    local d = l:snapshot()
-    local blows, pacts, regens = 0, 0, 0
-    for _, e in ipairs(d.record) do
-        if e.s == "atk" then
-            blows = blows + 1
-            if e.n ~= 9 + blows then error("a blow missing before " .. e.t) end
-        elseif e.k == "heal" then
-            regens = regens + e.n
-        else
-            pacts = pacts + e.n
-        end
-    end
-    eq(blows, 600, "every blow"); eq(d.record_dropped, 0, "nothing dropped of 72 600 events")
-    near(pacts, 54000, 1e-6, "the cost's HP"); near(regens, 14400, 1e-6, "the regeneration's HP")
-end)
-
-test("a tick after a snapshot changes the ledger's event, not the snapshot's", function()
-    local l = Ledger.new(0)
-    regen(l, 1, 2)
-    local before = l:snapshot()
-    regen(l, 1.5, 3)
-    eq(before.record[1].n, 2, "as it was"); eq(#before.record, 1, "one line")
-    before.record[1].n = 99
-    regen(l, 1.75, 1)
-    eq(lines(l), "1 self:regen 6", "the ledger's own went on")
-end)
-
 test("a snapshot of the ledger is independent of later hits and of its own edits", function()
     local f = Fight.new(0)
     f:add_hit(hit{ attacker = P0, victim = HOB, hp0 = 1000, hp1 = 900, types = { Slash = 100 } })
@@ -524,11 +287,10 @@ test("a snapshot of the ledger is independent of later hits and of its own edits
     f:add_hit(hit{ attacker = P0, victim = HOB, hp0 = 900, hp1 = 800, types = { Slash = 100 } })
     f:add_heal({ t = 3, target = P0, healer = P2, amount = 40, effective = 40, source = { kind = "skill", name = "heal" } })
     eq(d.foes[HOB.key].types.Slash.dealt, 100, "types"); eq(d.foes[HOB.key].by[P0.key].hits, 1, "by")
-    eq(d.heals[P2.key][P0.key]["skill:heal"].amount, 40, "heals"); eq(#d.record, 2, "record")
+    eq(d.heals[P2.key][P0.key]["skill:heal"].amount, 40, "heals")
     d.foes[HOB.key].types.Slash.dealt = -1
-    d.record[1].n = -1
     local d2 = f:snapshot(6, true).detail
-    eq(d2.foes[HOB.key].types.Slash.dealt, 200, "a second snapshot"); eq(d2.record[1].n, 100, "its record")
+    eq(d2.foes[HOB.key].types.Slash.dealt, 200, "a second snapshot")
 end)
 
 test("a multiplier rounded to what is shown", function()

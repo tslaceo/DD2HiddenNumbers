@@ -21,7 +21,8 @@
 --                                               that by itself is left out, and the older ones follow
 --   HistoryFile.unpack(decoded) -> { Snapshot }, readable
 --     the fights of a decoded file, newest first: tables with v == 2, table actors and enemies and a number duration;
---     anything else is dropped. Never raises; not an array, or not a table: {}. readable: whether `decoded` is a
+--     anything else is dropped, and of a fight kept by an older version the record of its hits (most of its text), which
+--     nothing reads any more. Never raises; not an array, or not a table: {}. readable: whether `decoded` is a
 --     history of this format at all, that is an empty one ([], as written with no fight kept) or one with at least one
 --     fight among its items; false for nothing (a file that did not decode), a value that is not a table, and a
 --     non-empty table with no fight in it (another format, a newer version's fights): main/history_json.lua keeps a
@@ -200,6 +201,7 @@ function HistoryFile.unpack(decoded)
             local item = decoded[i]
             if is_fight(item) then
                 item.v = nil -- a snapshot in memory has no version: encode_fight adds it
+                if type(item.detail) == "table" then item.detail.record, item.detail.record_dropped = nil, nil end
                 whole_chara_ids(item)
                 out[#out + 1] = item
             end

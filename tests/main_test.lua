@@ -2850,7 +2850,6 @@ test("a kept fight writes history.json", function()
     eq(#back, 1, "one fight")
     near(back[1].actors[casca].dealt, 10, 1e-6, "Casca's damage")
     near(back[1].detail.foes[goblin].by[casca].dealt, 10, 1e-6, "the detail is there")
-    eq(#back[1].detail.record, 1, "with the record")
     eq(#seen.opens, 1, "one write")
     eq(seen.opens[1], "w", "that replaces the file")
 
@@ -3362,7 +3361,6 @@ test("a kept fight takes one full snapshot, a dropped one and the live window no
     local detail = M.state.history:get(1).detail
     eq(type(detail), "table", "the kept fight carries its detail")
     eq(detail.foes[goblin] ~= nil, true, "with the enemy")
-    eq(#detail.record, 1, "and the record")
     fight()
     eq(full, 1, "a dropped fight takes none")
     Fight.snapshot = snapshot

@@ -6,10 +6,10 @@
 -- between others waits in its enemy's pending list (bounded, see MAX_PENDING_*) until the party engages that enemy,
 -- and is dropped when it has no enemy at all. Pending hits never reach a snapshot; Fight:held() tells how many were
 -- held and not counted.
--- The per-enemy detail (damage by type, part, attacker and skill, enemy attacks, heals by target, the record) is
+-- The per-enemy detail (damage by type, part, attacker and skill, enemy attacks, heals by target) is
 -- kept by the Ledger, which every counted hit and heal is passed to; a full snapshot carries it as snap.detail.
 -- Linked bodies: an enemy of two bodies with one HP pool (the Evil Eye) loses on its other body, by a link mirror
--- (Hit.mirror, game/hits.lua), what the hit body lost. A mirror is never counted (no damage, no kill, no record).
+-- (Hit.mirror, game/hits.lua), what the hit body lost. A mirror is never counted (no damage, no kill).
 -- A mirror on body B within LINK_FRAMES frames of a counted hit on a living enemy A of the same kind (Fight.kind_key;
 -- either comes first) whose HP drop matches the mirror's within LINK_HP links the two for the rest of the fight: the
 -- one the party hit first is kept, the other's counters, held hits and heals are folded into it (the lower HP of the
@@ -18,7 +18,7 @@
 -- enemies that never mirror, are as before.
 -- A fight continued (DD2DamageMeter.lua): a finished fight can be reopened, and goes on as if it never ended; the
 -- time between its finish and the reopen is paused, out of its duration and of every time it counts since t0 (its
--- kills', its record's). An alias makes a returning enemy's new object (a new key) count as one of its enemies: every
+-- kills'). An alias makes a returning enemy's new object (a new key) count as one of its enemies: every
 -- hit or heal of or on it is counted as that enemy's, as a linked body's is, and it never becomes an enemy of its own.
 --
 --   Hit  { t, attacker: Actor|nil, victim: Actor, skill = { id, attack, normal, status }, final, hp0, hp1, before, after,
@@ -162,7 +162,7 @@ function Fight.new(t0)
         engaged = {},                    -- enemy key -> true once the party fought it
         pending = {}, pending_n = 0,     -- enemy key -> held hits (arrival order), their total
         dropped = 0,                     -- held hits lost to a cap
-        ledger = Ledger.new(t0),
+        ledger = Ledger.new(),
         links = {},                      -- enemy key of a linked body -> the Actor of the body kept
         kind_hits = {},                  -- kind key -> { enemy key -> { frame, drop } of its latest counted hit while
                                          -- alive }
@@ -245,7 +245,7 @@ local function track_enemy(self, victim, hit, by)
 end
 
 -- How the ledger sees a counted hit: "dealt" is damage an enemy took (from a friend, or from nobody: a DoT tick),
--- "attack" an enemy's hit on a friend, "other" anything else (friendly fire, objects, enemy on enemy): recorded only.
+-- "attack" an enemy's hit on a friend, "other" anything else (friendly fire, objects, enemy on enemy): none of it.
 local function role_of(attacker, victim)
     if victim.kind == "enemy" and (attacker == nil or side(attacker) == "friend") then return "dealt" end
     if attacker and attacker.kind == "enemy" and side(victim) == "friend" then return "attack" end
@@ -282,7 +282,7 @@ local function count_one(self, hit)
     self.ledger:hit(hit, {
         removed = removed, role = role, skill = key, killed = killed,
         enemy = enemy and enemy.key, kind = enemy and Fight.kind_key(enemy),
-        by = (env and ENV.key) or (source and victim.key) or nil,
+        by = env and ENV.key or nil,
     })
     -- a hit on an enemy, whoever's (so that no kill falls after the fight's end), or an enemy's on a friend keeps the
     -- fight going (last_hit); one with no enemy in it (a member's fall, friendly fire, a tick on a member, a blow on
@@ -611,12 +611,11 @@ function Fight:finish(t1, outcome)
     self.outcome = outcome
 end
 
--- The finished fight goes on from `t`; the time since its finish is paused (out of its duration, its kills' and
--- its record's times), its end and outcome are to come.
+-- The finished fight goes on from `t`; the time since its finish is paused (out of its duration and its kills' times),
+-- its end and outcome are to come.
 function Fight:reopen(t)
     local gap = math.max(0, t - (self.t1 or t))
     self.paused = self.paused + gap
-    self.ledger:pause(gap)
     self.t1, self.outcome = nil, nil
 end
 

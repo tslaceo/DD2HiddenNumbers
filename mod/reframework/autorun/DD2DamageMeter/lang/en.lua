@@ -179,7 +179,7 @@ return {
     setting_help_renderer = "Like the game: in the game's own font, frames and bars. Old: as the mod looked before "
         .. "version 2.0.",
     setting_help_fight_journal = "The journal keeps the last 100 fights: while the game runs or, saved to disk, after "
-        .. "you quit it too.",
+        .. "you quit it too (fewer if many of them had dozens of enemies).",
     setting_help_debug = "Writes what the mod does into files, for the developer to find a bug. Usually not needed.",
     setting_help_reset = "Puts every setting, the keys and the meter's place back to how they were at first. The "
         .. "language, the fight journal and its fights stay.",
