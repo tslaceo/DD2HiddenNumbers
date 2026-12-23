@@ -339,21 +339,6 @@ end
 
 local function m_elements(arr) return arr:get_elements() end
 
--- via.Component's get_Valid, looked up at the first GUI a look meets: the method, false when the game has none.
-local get_valid = nil
-local function m_valid(method, component) return method:call(component) end
-
--- The GameObject of a GUI the look found; nil when the GUI's get_Valid gives false or raises. The scene still lists a
--- GUI the game is destroying, get_GameObject throws on it, and REFramework logs that even though it is caught here.
-local function game_object(gui)
-    if get_valid == nil then get_valid = Safe.method("via.Component", "get_Valid") or false end
-    if get_valid then
-        local ok, valid = pcall(m_valid, get_valid, gui)
-        if not ok or valid == false then return nil end
-    end
-    return Safe.call(gui, "get_GameObject")
-end
-
 -- The three screens among the scene's GUIs (of two of one name, the first drawn one, else the first); one found again
 -- at the address of the one kept stays the one kept.
 local function look(t)
@@ -363,7 +348,7 @@ local function look(t)
     local scene = gui_type ~= nil and current_scene() or nil
     local guis = scene ~= nil and Safe.call(scene, "findComponents(System.Type)", gui_type) or nil
     for _, gui in ipairs(Safe.items(guis ~= nil and Safe.try(m_elements, guis) or nil, MAX_GUIS)) do
-        local go = gui and game_object(gui) or nil
+        local go = gui and Safe.game_object(gui) or nil
         local name = go ~= nil and Safe.call(go, "get_Name") or nil
         local screen = type(name) == "string" and SCREENS[name] or nil
         if screen and not (found[name] and found[name].drawn) then

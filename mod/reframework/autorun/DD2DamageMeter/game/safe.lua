@@ -2,6 +2,14 @@
 -- missing or the call fails (each call runs under pcall).
 -- The mod only asks the game. The one thing it sets is what its open windows hold, the pause and the hidden HUD
 -- (game/hold.lua, through Safe.done); the game's GUI is written by native/ alone.
+--
+-- Keeping what the game gave. REFramework gives an object, a type or a method by a wrapper, and some builds of it give
+-- one they still have in their cache in a state that Lua's garbage collector does not see: put straight into a table or
+-- an upvalue that was there before it, it is freed while it is still held, and the next use of it crashes the game.
+-- Whether it comes from the cache hangs on every script there is. A table made after the wrapper was got holds it, and
+-- that table can be put anywhere. So what is kept longer than the call it was got in is kept either in a new table made
+-- with it (local go = ...; bars[n] = { go = go }) or in a holder of its own (Safe.hold), and a method always comes
+-- from Safe.method. The wrapper goes into a local first: { get() } makes the table before it calls.
 local Safe = {}
 
 function Safe.try(fn, ...)
@@ -21,7 +29,14 @@ local function s_type(name) return sdk.find_type_definition(name) end
 local function s_native(name, method)
     local obj = sdk.get_native_singleton(name)
     if obj == nil then return nil end
-    return sdk.call_native_func(obj, sdk.find_type_definition(name), method)
+    return sdk.call_native_func(obj, Safe.type(name), method)
+end
+
+-- A new holder of `obj`: { it = obj }, to be kept anywhere and for as long as `obj` may be; nil for nil. A hot path
+-- makes one only when it has another object to keep.
+function Safe.hold(obj)
+    if obj == nil then return nil end
+    return { it = obj }
 end
 
 function Safe.call(obj, name, ...)
@@ -73,16 +88,41 @@ function Safe.native(name, method)
     return Safe.try(s_native, name, method)
 end
 
+-- Each type and each method is asked of REFramework once; one it does not have is asked for again each time.
+local types = {}     -- type name -> its holder
+local methods = {}   -- type name -> signature -> Method
+
+-- The type definition, for the call it is asked for in: ask again instead of keeping it.
 function Safe.type(name)
-    return Safe.try(s_type, name)
+    local known = types[name]
+    if known ~= nil then return known.it end
+    local td = Safe.try(s_type, name)
+    if td ~= nil then types[name] = Safe.hold(td) end
+    return td
 end
 
+-- A method in its holder: m:call(obj, ...) calls it, m.it is REFramework's own (for sdk.hook).
+local Method = {}
+Method.__index = Method
+function Method:call(...) return self.it:call(...) end
+
 -- The method `type:get_method(sig)`, nil when the type or the method is missing; `sig` needs ", " between parameter
--- types (or is the bare name).
+-- types (or is the bare name). It can be kept anywhere, and each ask gives the same one.
 function Safe.method(type_name, sig)
+    local of_type = methods[type_name]
+    local known = of_type and of_type[sig]
+    if known ~= nil then return known end
     local td = Safe.type(type_name)
     if td == nil then return nil end
-    return Safe.try(t_method, td, sig)
+    local method = Safe.try(t_method, td, sig)
+    if method == nil then return nil end
+    known = setmetatable(Safe.hold(method), Method)
+    if of_type == nil then
+        of_type = {}
+        methods[type_name] = of_type
+    end
+    of_type[sig] = known
+    return known
 end
 
 -- A static method called as `type:get_method(sig):call(nil, ...)`; `sig` needs ", " between parameter types.
@@ -92,21 +132,42 @@ function Safe.static(type_name, sig, ...)
     return Safe.try(m_static, method, ...)
 end
 
--- via.GameObject's get_Valid, looked up the first time Safe.valid needs it: the method, false when the game has none.
-local get_valid = nil
-local function m_valid(method, go) return method:call(go) end
+-- type name -> its get_Valid, false when the game has none; looked up the first time one of the type is asked.
+local valids = {}
+local function m_valid(method, obj) return method:call(obj) end
+
+local function valid(type_name, obj)
+    if obj == nil then return nil end
+    local method = valids[type_name]
+    if method == nil then
+        method = Safe.method(type_name, "get_Valid") or false
+        valids[type_name] = method
+    end
+    if not method then return true end
+    local ok, v = pcall(m_valid, method, obj)
+    if not ok then return nil end
+    return v ~= false
+end
 
 -- Whether a GameObject kept from an earlier frame is still there, asked before anything else is read on it (the game
 -- logs an "Internal game exception" for a method called on one it destroyed; get_Valid is how other DD2 mods ask):
 -- false when get_Valid gives false; true when it gives anything else, and when the game has no get_Valid (the caller
 -- reads the object as it would without asking); nil when the call raises or `go` is nil. One call a GameObject.
 function Safe.valid(go)
-    if go == nil then return nil end
-    if get_valid == nil then get_valid = Safe.method("via.GameObject", "get_Valid") or false end
-    if not get_valid then return true end
-    local ok, v = pcall(m_valid, get_valid, go)
-    if not ok then return nil end
-    return v ~= false
+    return valid("via.GameObject", go)
+end
+
+-- The GameObject of a component the scene lists; nil when the component's get_Valid (via.Component's) gives false or
+-- raises. The scene still lists one the game is destroying, get_GameObject throws on it, and REFramework logs that even
+-- though it is caught here.
+function Safe.game_object(component)
+    if not valid("via.Component", component) then return nil end
+    return Safe.call(component, "get_GameObject")
+end
+
+-- Forgets the types and the methods (tests).
+function Safe.reset()
+    types, methods, valids = {}, {}, {}
 end
 
 local function c_len(c) return #c end

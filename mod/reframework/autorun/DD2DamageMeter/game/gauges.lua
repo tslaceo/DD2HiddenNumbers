@@ -123,21 +123,6 @@ end
 
 local function elements(arr) return arr:get_elements() end
 
--- via.Component's get_Valid, looked up at the first GUI a look meets: the method, false when the game has none.
-local get_valid = nil
-local function m_valid(method, component) return method:call(component) end
-
--- The GameObject of a GUI the look found; nil when the GUI's get_Valid gives false or raises. The scene still lists a
--- GUI the game is destroying, get_GameObject throws on it, and REFramework logs that even though it is caught here.
-local function game_object(gui)
-    if get_valid == nil then get_valid = Safe.method("via.Component", "get_Valid") or false end
-    if get_valid then
-        local ok, valid = pcall(m_valid, get_valid, gui)
-        if not ok or valid == false then return nil end
-    end
-    return Safe.call(gui, "get_GameObject")
-end
-
 -- The bars over heads (at most MAX_BARS) and, when they are wanted, the boss bar and the player's HUD among the
 -- scene's first MAX_GUIS GUIs; the walk ends once it has all it can take.
 local function look()
@@ -153,7 +138,7 @@ local function look()
     if guis == nil then return found end
     for _, gui in ipairs(Safe.items(Safe.try(elements, guis), MAX_GUIS)) do
         if gui then
-            local go = game_object(gui)
+            local go = Safe.game_object(gui)
             local name = go ~= nil and Safe.call(go, "get_Name") or nil
             if name == BAR_NAME and bar_type ~= nil and #found < MAX_BARS then
                 local comp = Safe.call(go, GET_COMPONENT, bar_type)

@@ -3,6 +3,7 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq = T.test, T.eq
 local R = require("stubs/reframework")
+local Keepers = require("stubs/keepers")
 local Safe = require("DD2DamageMeter/game/safe")
 
 local function joined(list)
@@ -145,7 +146,7 @@ test("method: the type's method by its signature or bare name, nil when the type
     R.new()
     local m = R.method("app.X", "getA(System.Int32, System.Single)", function() end)
     R.method("app.X", "get_B", function() end)
-    eq(Safe.method("app.X", "getA(System.Int32, System.Single)"), m, "by its signature")
+    eq(Safe.method("app.X", "getA(System.Int32, System.Single)").it, m, "by its signature")
     eq(Safe.method("app.X", "get_B") ~= nil, true, "by its bare name")
     eq(Safe.method("app.X", "get_C"), nil, "no such method")
     eq(Safe.method("app.Missing", "get_B"), nil, "no such type")
@@ -210,6 +211,89 @@ test("valid: without get_Valid in the game, true for every GameObject, without a
     eq(S.valid({}), true, "no type")
     eq(S.valid({}), true, "still")
     eq(lookups.n, 1, "looked up once")
+end)
+
+test("a type and a method are asked of REFramework once; a missing one again each time", function()
+    local S, lookups = fresh_safe()
+    declare_valid()
+    local asked, get_method = 0, nil
+    local td = sdk.find_type_definition("via.GameObject")
+    get_method = td.get_method
+    td.get_method = function(self, sig)
+        asked = asked + 1
+        return get_method(self, sig)
+    end
+    lookups.n = 0
+    local first = S.method("via.GameObject", "get_Valid")
+    for _ = 1, 3 do
+        eq(S.type("via.GameObject"), td, "the type")
+        eq(S.method("via.GameObject", "get_Valid"), first, "the same method")
+    end
+    eq(lookups.n, 1, "the type once"); eq(asked, 1, "the method once")
+    for _ = 1, 2 do eq(S.method("via.GameObject", "get_Late"), nil, "not there yet") end
+    eq(asked, 3, "asked again")
+    R.method("via.GameObject", "get_Late", function() return 5 end)
+    eq(S.method("via.GameObject", "get_Late"):call(R.object("via.GameObject")), 5, "there now")
+    eq(S.type("app.Late"), nil, "no such type yet")
+    R.type("app.Late")
+    eq(S.type("app.Late") ~= nil, true, "there now")
+end)
+
+test("a method is called through its holder as REFramework's own: the arguments, the result, a raise", function()
+    local S = fresh_safe()
+    R.method("app.X", "sum(System.Int32, System.Int32)", function(this, a, b) return this.n + a + b end)
+    R.method("app.X", "boom", function() error("Invoke threw an exception") end)
+    local x = R.object("app.X")
+    x.n = 1
+    eq(S.method("app.X", "sum(System.Int32, System.Int32)"):call(x, 20, 300), 321, "called")
+    eq(pcall(S.method("app.X", "boom").call, S.method("app.X", "boom"), x), false, "a raise is the caller's")
+end)
+
+test("hold: a new holder of the object, nil for nil", function()
+    R.new()
+    local x = R.object("app.X")
+    eq(Safe.hold(x).it, x, "the object"); eq(Safe.hold(x) ~= Safe.hold(x), true, "a new one each time")
+    eq(Safe.hold(nil), nil, "nothing to hold")
+end)
+
+test("game_object: a component's, unless its get_Valid gives false or raises; without a get_Valid, each one's",
+    function()
+    local S = fresh_safe()
+    local go = R.object("via.GameObject")
+    local gui = R.object("via.Component", {}, { get_GameObject = function() return go end })
+    eq(S.game_object(gui), go, "no get_Valid in the game: asked at once")
+    S = fresh_safe()
+    R.method("via.Component", "get_Valid", function(c)
+        if c.valid == "raise" then error("Invoke threw an exception") end
+        return c.valid
+    end)
+    gui = R.object("via.Component", {}, { get_GameObject = function() return go end })
+    gui.valid = true
+    eq(S.game_object(gui), go, "valid")
+    for _, v in ipairs({ false, "raise" }) do
+        gui.valid = v
+        eq(S.game_object(gui), nil, tostring(v))
+    end
+    eq(S.game_object(nil), nil, "none")
+    eq(#R.calls_of("get_GameObject"), 1, "not asked of one the game is destroying")
+end)
+
+test("what Safe keeps is held so that Lua cannot free it (stubs/keepers.lua)", function()
+    local S = fresh_safe()
+    declare_valid()
+    R.method("via.Component", "get_Valid", function() return true end)
+    local K = Keepers.new(R, { safe = S })
+    for _ = 1, 3 do K.collect() end
+    for _ = 1, 4 do
+        S.valid(R.object("via.GameObject"))
+        eq(table.concat(K.collect(), " "), "", "a GameObject's get_Valid")
+        S.game_object(R.object("via.Component"))
+        eq(table.concat(K.collect(), " "), "", "a component's")
+        S.method("via.Component", "get_Valid")
+        S.type("via.Component")
+        eq(table.concat(K.collect(), " "), "", "a type and a method")
+    end
+    eq(K.held(), 4, "two types and two methods")
 end)
 
 T.finish()

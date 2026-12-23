@@ -133,12 +133,11 @@ end
 -- Fills `into` (type -> bare method name -> method) from a list; the first one missing, nil when all are there.
 local function look_up(list, into)
     for type_name, names in pairs(list) do
-        local td = find_type(type_name)
         local methods = into[type_name] or {}
         into[type_name] = methods
         for _, sig in ipairs(names) do
-            local method = td ~= nil and Safe.try(function() return td:get_method(sig) end) or nil
-            methods[sig:match("^[^(]+")] = method or nil
+            local method = Safe.method(type_name, sig)
+            methods[sig:match("^[^(]+")] = method
             if method == nil then into.first_missing = into.first_missing or (type_name .. "." .. sig) end
         end
     end
@@ -779,14 +778,11 @@ function Host:sweep()
     if ok and scene == nil then return end
     self.swept = true
     pcall(function()
-        local component_valid = Safe.method("via.Component", "get_Valid")
         local object = self.m["via.GameObject"]
         local left = {}
         for _, gui in ipairs(elements_of(scene:call("findComponents(System.Type)", sdk.typeof("via.gui.GUI")))) do
             -- one the game is destroying is still listed and must not be asked for its GameObject
-            local fine = gui and (component_valid == nil
-                or Safe.try(function() return component_valid:call(gui) end) == true)
-            local go = fine and Safe.call(gui, "get_GameObject") or nil
+            local go = gui and Safe.game_object(gui) or nil
             if go ~= nil and Safe.call(go, "get_Name") == Skin.OBJECT_NAME then left[#left + 1] = go end
         end
         for _, go in ipairs(left) do

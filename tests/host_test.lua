@@ -15,7 +15,6 @@ local E, host, now
 
 -- A fresh game and a host that knows the display.
 local function world()
-    package.loaded["DD2DamageMeter/game/safe"] = nil
     R.new()
     E = Engine.install(R)
     now = 100
