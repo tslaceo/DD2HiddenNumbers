@@ -416,6 +416,10 @@ test("rows whose numbers are missing or 0 are left out", function()
     eq(shown(3543, ring_raw()), "nil", "Кольцо немилости: the distance not alone")
     eq(shown(10214, {}), "nil", "Кольцо храбрости with its table unread")
     eq(shown("Job08_02", { v1 = 0.9 }), "nil", "less than one enemy in a hundred")
+    -- the distance is a part of the share's name, and the share stands without it
+    eq(shown("Job10_05", { v1 = 8, v2 = 0.3 }), "Доля для пешек до 8 м: 30%", "Щедрость: the game's distance")
+    eq(shown("Job10_05", { v2 = 0.3 }), "Доля для пешек: 30%", "its distance unread")
+    eq(shown("Job10_05", { v1 = 10 }), "nil", "its share unread")
     -- a curve's top when its steps cannot be read, never beside them
     eq(shown(3538, ring_raw({ curve = { top = 20 } })), "Сила с лёгким грузом: до +20%", "Кольцо атлетичности")
     eq(shown(3548, ring_raw({ curve = { top = 30, steps = {} } })), "Выстрел вблизи: до +30%", "Кольцо близости")

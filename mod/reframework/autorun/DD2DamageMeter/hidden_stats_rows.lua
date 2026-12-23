@@ -24,7 +24,6 @@ local Rows = { augments = {}, types = {}, fields = {} }
 local KG = { ru = "{1} кг", en = "{1} kg" }
 local SECONDS, LESS_SECONDS = { ru = "{1} с", en = "{1} s" }, { ru = "-{1} с", en = "-{1} s" }
 local FOR_SECONDS = { ru = "{1}, {2} с", en = "{1}, {2} s" }
-local METRES = { ru = "{1} м", en = "{1} m" }
 local LOSS, GAIN = { ru = "-{1} в секунду", en = "-{1} per second" }, { ru = "+{1} в секунду", en = "+{1} per second" }
 local UP_TO = { ru = "до {1}", en = "up to {1}" }
 
@@ -137,8 +136,9 @@ A.Job10_01 = { R("Ступень веса", "Weight class", "-{1}", { "v1", "num
 A.Job10_03 = { R("Шанс золота / мяса", "Chance of gold / meat", "{1} / {2}", { "additional.cash", "pct" },
     { "additional.meat", "pct" }) }
 A.Job10_04 = { R("Расход выносливости", "Stamina use", "{1}", { "v1", "mult" }) }
-A.Job10_05 = { R("Доля для пешек", "Pawns' share", "{1}", { "v2", "share" }),
-    R("Расстояние", "Distance", METRES, { "v1", "dec" }) }
+-- one row too: in some of the game's languages its description is four lines long
+A.Job10_05 = { R("Доля для пешек[ до {2} м]", "Pawns' share[ within {2} m]", "{1}", { "v2", "share" },
+    { "v1", "dec" }) }
 A.Job10_06 = { R("Расход выносливости", "Stamina use", "{1}", { "v1", "mult" }) }
 
 -- Rings by an armour field --------------------------------------------------------------------------------------------

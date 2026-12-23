@@ -219,8 +219,8 @@ end)
 -- languages. By vocation, a digit an augment.
 local LINES = { Job01 = "21122", Job02 = "21222", Job03 = "13222", Job04 = "22231", Job05 = "12212", Job06 = "22121",
     Job07 = "22231", Job08 = "22222", Job09 = "33332", Job10 = "2235345" }
--- Two rows, and four lines above them in German and in Arabic: the one that does not fit.
-local TOO_LONG = { Job10_05 = true }
+-- How many rows there is room for under one line, two, and so on.
+local ROOM_FOR = { 3, 3, 2, 1, 1 }
 
 local function description_lines(id)
     local job, n = id:match("^(Job%d%d)_(%d%d)$")
@@ -318,8 +318,9 @@ end)
 
 test("the guild: the section stays clear of the description in every language of the game", function()
     each(function(item, p, _, what)
-        if item.kind ~= "augment" or TOO_LONG[item.id] then return end
-        local lines = description_lines(item.id)
+        if item.kind ~= "augment" then return end
+        local lines, rows = description_lines(item.id), #p.across - 1
+        eq(rows <= ROOM_FOR[lines], true, what .. ": " .. rows .. " rows under " .. lines .. " lines")
         -- thirty units a line; the lowest letters of the first one end at 382.5
         local room = p.across[1].y0 - (352.5 + 30 * lines)
         if room < 3 then error(string.format("%s: %.1f under %d lines of description", what, room, lines), 0) end

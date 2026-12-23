@@ -105,7 +105,7 @@ A("Job10_02", "Advertence", 0, 0)
 add("augment", "Job10_03", "Fortuity", { additional = { cash = 50, meat = 20, cash_min = 100, cash_max = 10000 } },
     "Шанс золота / мяса: 50% / 20%", "Chance of gold / meat: 50% / 20%")
 A("Job10_04", "Lupinity", 0.4, 0, "Расход выносливости: -60%", "Stamina use: -60%")
-A("Job10_05", "Generosity", 10, 0.3, "Доля для пешек: 30% | Расстояние: 10 м", "Pawns' share: 30% | Distance: 10 m")
+A("Job10_05", "Generosity", 10, 0.3, "Доля для пешек до 10 м: 30%", "Pawns' share within 10 m: 30%")
 A("Job10_06", "Proficiency", 0.85, 0, "Расход выносливости: -15%", "Stamina use: -15%")
 
 -- rings
