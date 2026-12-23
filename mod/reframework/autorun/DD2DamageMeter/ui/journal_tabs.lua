@@ -60,14 +60,22 @@ local HP_X = L + 520
 local BIG, SMALL = 70, 35      -- an enemy's row with a medallion and without
 local TOP_H, TOP_CREST = 40, 30
 
+-- A member's vocation after his name: smaller before it is cut, and beside a crest, which says it too, none rather than
+-- a cut one.
+local function vocation(p, x, y, label, room, crested)
+    if room <= 60 then return end
+    local px = px_in(p, label, room)
+    if crested and p:width(label, px) > room then return end
+    p:text(x, y + (TEXT_PX - px) * TEXT_MIDDLE, label, px, C.sand, room)
+end
+
 local function person_row(p, m, y, h)
     local tight = (FULL - h) / (FULL - LEAST)
     local ty, crest = y + 6 - 4 * tight, math.min(54, h - 4)
-    p:crest(m, L, y + 2, crest)
+    local crested = p:crest(m, L, y + 2, crest)
     local left = p:number(DEALT, ty, m.dealt, 22, C.white, 160)
     local x = p:text(L + 72, ty, m.name, 22, p:name_color(m), left - GAP - (L + 72))
-    local room = left - GAP - (x + GAP)
-    if m.job_label and room > 60 then p:text(x + GAP, ty + 3, m.job_label, TEXT_PX, C.sand, room) end
+    if m.job_label then vocation(p, x + GAP, ty + 3, m.job_label, left - GAP - (x + GAP), crested) end
     p:right(SHARE, ty + 3, m.share, TEXT_PX, C.sand)
     p:number(PER_SEC, ty, m.per_sec, 22, C.white, 180)
     p:number(TAKEN, ty, m.taken, 22, C.white, 220)
@@ -166,15 +174,6 @@ local function session_totals(p, m)
         p:right(c[1], TOP, i18n.t(c[2]), LABEL_PX, C.sand)
         if c[3] then p:number(c[1], TOP + 24 + on_line(TOTAL_PX, c[4]), c[3], c[4], c[5], c[6]) end
     end
-end
-
--- A member's vocation after his name: smaller before it is cut, and beside a crest, which says it too, none rather than
--- a cut one.
-local function vocation(p, x, y, label, room, crested)
-    if room <= 60 then return end
-    local px = px_in(p, label, room)
-    if crested and p:width(label, px) > room then return end
-    p:text(x, y + (TEXT_PX - px) * TEXT_MIDDLE, label, px, C.sand, room)
 end
 
 local function session_row(p, m, y, h)

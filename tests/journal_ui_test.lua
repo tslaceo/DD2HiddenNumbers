@@ -676,6 +676,31 @@ test("summary: a highlight's label and the longest names beside it are whole, a 
     end
 end)
 
+test("summary: the longest vocation is whole beside a long name, smaller; without room the crest says it", function()
+    local function seen(look, name, dealt)
+        local st = state({})
+        local m = st.body.people[1]
+        m.name, m.dealt, m.job, m.job_label = name, dealt, 7, "Мистический копейщик"
+        local shot = draw({ look = look, st = st })
+        local at = text(shot, name)
+        local _, on = line(shot, at.middle, at.x)
+        return on
+    end
+    for _, look in ipairs(LOOKS) do
+        for _, c in ipairs({ { "Guts", "1 591 895" }, { "Merigold", "1 591 895" }, { "Основная пешка", "71 362" } }) do
+            local on = seen(look, c[1], c[2])
+            eq(on[2].text, "Мистический копейщик", look .. ": whole beside " .. c[1])
+            eq(on[2].px >= 15 and on[2].px <= 18, true, "not too small: " .. on[2].px)
+            eq(on[3].x - on[2].x1 >= 13.9, true, "clear of the damage")
+        end
+    end
+    eq(seen("native", "Merigold", "1 591 895")[2].px, 18, "with the room as large as ever")
+    eq(seen("native", "Основная пешка", "71 362")[2].px < 18, true, "smaller beside the long one")
+    eq(seen("native", "Alexandrina-Marie", "1 591 895")[2].text, "1 591 895", "left out: the damage is next")
+    local on = seen("imgui", "Alexandrina-Marie Elisabeth", "1 591 895")
+    eq(on[2].text:find("^Мист.*…$") ~= nil, true, "no crest in the old look, a part of the word: " .. on[2].text)
+end)
+
 test("summary: more than four people stand closer, more than eight end in «ещё»", function()
     for _, look in ipairs(LOOKS) do
         local six = draw({ look = look, snap = F.crowd(6), ctx = F.crowd_ctx })
