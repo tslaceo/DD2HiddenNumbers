@@ -40,8 +40,10 @@ recalculation.
   sets their size (50 to 300 %). With the old look (Drawn by: REFramework) Numbers rise and fade within a second and
   Plates are small plates of the attacker's colour; there a marked hit has a "!" after it, or a gold border on its
   plate, instead of the gold diamond, and the diamond of a weak-point hit has the colour of its number.
-- History. The last fights (10 by default, up to 32) can be paged with the arrows in the summary's header and in the
-  journal. If you want, they are kept in a file and are still there after a restart of the game.
+- History. The last 100 fights can be paged with the arrows in the summary's header and in the journal. If you want,
+  they are kept in a file and are still there after a restart of the game.
+- The whole session. A page of the journal adds up every fight since you started the game: who did how much a second,
+  against bosses and against the rest.
 
 How a fight is counted:
 
@@ -200,7 +202,7 @@ is in it already. A fight the game never made a battle of (blows, but no battle 
 last blow, and those seconds do not pass while the journal has the game paused.
 
 At the top are the tabs, and under them the fight: how it ended, how long it took, its enemies ("Ogre, Saurian ×2") and
-which of the kept fights it is ("Fight 2 of 10"). A fight is a "Victory" when its biggest enemy, the one with the most
+which of the kept fights it is ("Fight 2 of 28"). A fight is a "Victory" when its biggest enemy, the one with the most
 full health, was killed; otherwise, or when loading a save or going back to the title cut it short, it is "Fight over".
 Animals such as deer and oxen do not count: a hunt is a "Fight over", and beside other enemies the biggest of those
 decides.
@@ -236,6 +238,19 @@ Most large enemies have a picture, taken from the game's pawn badges; the others
 goes along with your choice; any other that does not fit ends in a line such as "5 more", with the rest added up. When
 an enemy's page has room for only one skill of a party member, it shows the strongest one, without such a line.
 
+Before the newest fight, one PgUp from it, is the page of the whole session. It adds up every fight since you started
+the game, also those the journal no longer keeps, and is empty again when you leave the game. Its Summary has the
+number of fights, how many of them were with a boss (an enemy the game shows its boss health bar for), and the time you
+fought. For the party and for each member it shows the time in a fight, the damage per second in all of them, in those
+with bosses and in those without, the share and the total damage. The damage per second is all the damage over all the
+time, so a short fight weighs less than a long one. A pawn counts only the fights it was in, and its share is of the
+party's damage in those; after a change of vocation a character has a second row. Below are the bosses, with the time
+and the party's damage per second against each, and the highlights. Skills and Defense show the sums of the session;
+Enemies is only there for a single fight.
+
+To compare two setups, play some fights with one, start the session over with R and play with the other. The comparison
+is fair only against similar enemies: the same party does more damage per second to one enemy than to another.
+
 While the journal is open:
 
 | Key | Gamepad | What it does |
@@ -244,7 +259,8 @@ While the journal is open:
 | F8 | Triangle (Y) | Open the settings |
 | Left / Right | L1 / R1 (LB / RB) | The previous / next tab |
 | Up / Down | D-pad up / down | Choose an enemy in Enemies, the whole party or one member in Skills |
-| PgUp / PgDn | L2 / R2 (LT / RT) | A newer / an older fight |
+| PgUp / PgDn | L2 / R2 (LT / RT) | A newer / an older fight; before the newest one is the whole session |
+| R | Square (X) | On the page of the whole session: start it over, when you press it twice within 3 seconds. The fights in the journal stay |
 
 The window shows these keys where they work, with the game's own signs: the gamepad's after you press a button on it,
 the keyboard's after a key. If your game confirms with Circle, Cross closes. With REFramework's menu open (Insert) the
@@ -401,8 +417,9 @@ Meter (more in "The look of the window" below):
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Opens in a fight | `meter_in_fight` | `true` | A new fight shows the window. Off: a fight starts with the window hidden, and its summary stays hidden unless you showed the window with F6 during that fight; F6 shows it until the next fight, and the settings window shows it while it is open. Switching it off hides the window at once. The data are collected either way |
-| Summary hides after | `summary_autohide` | `0` (Never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu, the journal or the settings window is open |
+| Opens in a fight | `meter_in_fight` | `true` | A new fight shows the window. Off: a fight starts with the window hidden; F6 shows it until the next fight, and the settings window shows it while it is open. Switching it off hides the window at once. The data are collected either way |
+| Summary after a fight | `summary_after_fight` | `true` | The end of a fight shows its summary, also with "Opens in a fight" off, unless you hid the window with F6 during that fight. Off: the window hides as the fight ends, and F6 shows the summary. In a settings file from an older version it starts as "Opens in a fight" is set |
+| Summary hides after | `summary_autohide` | `0` (Never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu, the journal or the settings window is open. No effect while "Summary after a fight" is off |
 | Bars | `bar_size` | `1.0` | How thick the meter's bars are in the game's look (50 to 300 %; Size makes them thicker too). The game's bar has a least thickness, so low values may look the same. Listed when the game draws |
 | Bars | `bar_px` | `3` | The same in REFramework's look, in pixels (1 to 8 px; Size makes them thicker too). Listed when REFramework draws |
 | Shadow | `shadow` | `0.8` | How strong the dark shadow under the text is (0 = none, up to 100 %); listed when REFramework draws |
@@ -460,11 +477,11 @@ Journal, the journal and the history:
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Keep a journal | `journal` | `true` | Off: the journal key does nothing and the journal is never drawn |
-| Fights kept | `history_size` | `10` | How many finished fights are kept for the summary and the journal (1 to 32) |
+| Keep a journal | `journal` | `true` | Off: the journal key does nothing, the journal is never drawn, and the fights do not count for the whole session |
 | Save to a file | `history_file` | `false` | Keeps the fights in `history.json`, so that they are still there after a restart of the game, see "Files the mod writes" |
 
-Without "Save to a file" the history is kept only while the game runs; it is empty after a restart.
+The last 100 finished fights are kept for the summary and the journal. Without "Save to a file" that is only while the
+game runs; after a restart there are none. The whole session is never saved.
 
 Keys:
 
@@ -547,7 +564,7 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 - `history.json` - only with "Save to a file" on: the kept fights, newest first, with everything the
   journal shows. It is written again after every kept fight and when you switch the setting on, and read once per
   game session (when the game starts, or when you switch the setting on); its fights come after the ones of this
-  session, as many as "Fights kept" allows. It never grows past 4 MB: the oldest fights that do not fit are left out,
+  session, 100 in all at most. It never grows past 4 MB: the oldest fights that do not fit are left out,
   and so is a fight larger than that by itself.
   A file that cannot be read (cut off because the game stopped in the middle of a write, or of another format) is
   kept as `history.unreadable.json`, and the mod starts a new `history.json`; REFramework's log says so. If that copy

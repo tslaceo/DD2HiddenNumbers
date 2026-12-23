@@ -28,6 +28,16 @@
   28").
 - The journal has new keys: Left and Right for the tabs, Up and Down to choose in the list, PgUp and PgDn for a newer or
   an older fight. Home and End do nothing there any more. The window shows the keys as the game draws them.
+- The journal has a page for the whole session: PgUp from the newest fight (L2 on a gamepad). It counts every fight
+  since you started the game and shows for the party and each member the time in a fight, the damage per second, also
+  apart for the fights with bosses and the others, the share and the total damage; below are the bosses and the
+  highlights. Skills and Defense add up the session too. It starts over when you leave the game, or when you press R
+  (Square on a gamepad) twice on that page. To compare two setups with it, fight similar enemies with both: the damage
+  per second depends on the enemy.
+- The journal keeps the last 100 fights. The setting "Fights kept" is gone.
+- "Summary after a fight" under "Meter" is a new setting. On, the end of a fight shows its summary, also when the meter
+  does not open in fights. Off, the meter hides as the fight ends, and F6 shows the summary. If you have "Opens in a
+  fight" off, it is off for you too after the update.
 - While the journal or the settings window is open the game is paused and its HUD is hidden. Close the window and the
   game goes on.
 - The journal and the settings work with a gamepad. L1 + R3 (LB + RS on an Xbox one) opens and closes the journal;
