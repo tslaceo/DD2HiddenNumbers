@@ -239,7 +239,7 @@ end
 
 -- The victim: the character of updateDamage's hit controller, else of the DamageInfo's.
 local function victim_of(ctx, di)
-    local c = Safe.call(ctx.hc, "get_CachedCharacter")
+    local c = Safe.call(ctx.hc and ctx.hc.it, "get_CachedCharacter")
     if c ~= nil then return c end
     return Safe.call(Safe.field(di, "<DamageHitController>k__BackingField"), "get_CachedCharacter")
 end
@@ -673,13 +673,14 @@ local function update_post(_, st)
         -- hit keeps the first one's (dropping it would lose the whole hit); the HP after it is read all the same, so
         -- the HP taken (and a kill) stays the game's
         local addr = Safe.address(u.hc)
-        if addr ~= nil and addr == Safe.address(ctx.hc) then
+        if addr ~= nil and addr == Safe.address(ctx.hc and ctx.hc.it) then
             if ctx.final and u.final then ctx.final = ctx.final + u.final end
             ctx.hp1 = hp1
         end
     else
         ctx.updated = true
-        ctx.final, ctx.hp0, ctx.hp1, ctx.hc = u.final, u.hp0, hp1, u.hc
+        ctx.final, ctx.hp0, ctx.hp1 = u.final, u.hp0, hp1
+        ctx.hc = Safe.hold(u.hc)   -- a hit left open is a table older than this wrapper; one holder a hit
     end
 end
 

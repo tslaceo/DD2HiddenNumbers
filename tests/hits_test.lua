@@ -13,6 +13,7 @@ local Names = require("DD2DamageMeter/names")
 local i18n = require("DD2DamageMeter/i18n")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
 local hits = require("DD2DamageMeter/game/hits")
+local Keepers = require("stubs/keepers")
 
 local STATIC = { static = true }
 local HC, PDC, EDC, CDC = "app.HitController", "app.PlayerDamageCalculator", "app.ExceptPlayerDamageCalculator",
@@ -2571,6 +2572,32 @@ test("with sink.debug, a party member's blow on a part of a living enemy goes to
     local n = #s.hits
     blow({ attacker = W.casca, aud = aud("N_軽") })
     eq(#s.hits, n + 1, "the hit still comes")
+end)
+
+test("a hit left open holds its hit controller so that Lua cannot free it meanwhile (stubs/keepers.lua)", function()
+    world()
+    local s = new_sink()
+    hits.install(s)
+    local K = Keepers.new(R)
+    W.goblin.hp = 3000
+    local di = damage_info({ attacker = W.player, victim = W.goblin, aud = aud("N_軽") })
+    local function update(final)
+        R.enter(hook(HC, "updateDamage"), { R.CTX, slot(W.goblin.hc), slot(di), R.int_slot(0), R.f32_slot(final),
+            R.int_slot(0) })
+        W.goblin.hp = W.goblin.hp - final
+        R.leave(nil)
+    end
+    -- its post-hook does not come, and long after it the game damages by a DamageInfo at the same address
+    R.enter(hook(HC, "damageProc"), { R.CTX, slot(W.goblin.hc), slot(di) })
+    for _ = 1, 3 do K.collect() end
+    for i, final in ipairs({ 40, 60, 100 }) do
+        update(final)
+        eq(table.concat(K.collect(), " "), "", "damage " .. i)
+        eq(table.concat(select(2, K.held()), " "):find("hc", 1, true) ~= nil, true, "it is kept, and watched")
+    end
+    R.leave(true)
+    eq(#s.hits, 1, "one hit"); eq(s.hits[1].victim, actors.of(W.goblin), "the goblin's")
+    near(s.hits[1].final, 200, 1e-9, "all three on the same controller"); near(s.hits[1].hp1, 2800, 1e-9, "HP after it")
 end)
 
 test("many hits whose damageProc never ends keep memory bounded", function()
