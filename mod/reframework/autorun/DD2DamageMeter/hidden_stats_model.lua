@@ -1,11 +1,11 @@
--- The hidden-stats panel's model: the meaning of an augment, a ring, a weapon or a piece of armour
--- (hidden_stats_data.lua with hidden_stats_rows.lua) and the game's own numbers (game/hidden_stats.lua) as the panel's
--- short rows, and as the whole sentences RINGS.md is made of. Pure Lua: no game access, no drawing (ui/hidden_stats.lua
--- draws the Panel).
+-- The hidden-stats panel's model: the meaning of an augment, a ring, a weapon, a piece of armour, food or a potion
+-- (hidden_stats_data.lua with hidden_stats_rows.lua) and the game's own numbers (game/hidden_stats.lua,
+-- game/hidden_food.lua) as the panel's short rows, and as the whole sentences RINGS.md is made of. Pure Lua: no game
+-- access, no drawing (ui/hidden_stats.lua draws the Panel).
 --
 --   HiddenStatsModel.panel(entry, raw, shown) -> Panel | nil
---     entry: HiddenStatsData.augment / .ring / .gear's Entry; raw: the game's AugmentRaw / RingRaw / GearRaw (nil when
---       not read);
+--     entry: HiddenStatsData.augment / .ring / .gear / .food's Entry; raw: the game's AugmentRaw / RingRaw / GearRaw /
+--       FoodRaw (nil when not read);
 --     shown: { who, base, total, health } | nil, the character whose augments or things the screen shows, each part
 --       nil when unknown:
 --       who: "player" | "pawn"
@@ -27,6 +27,7 @@
 --   HiddenStatsModel.damage_left(total, base, factor) -> number   the share of a hit's damage that the game's defence
 --     step leaves: 100 / (100 + D), D = (total - base / 2) * factor, never below 0. The total is the status
 --     screen's; the game counts only half of the base in it, and all of the rest.
+--   HiddenStatsModel.length(seconds) -> string   a length of time as `length` below shows it
 --   Texts are the current I18n.lang()'s, else English.
 --
 -- How a number is shown. nums[n] of a line or a row is the value at the dotted path src (a part that is a whole number
@@ -39,7 +40,10 @@
 --   whole: the whole part with its sign, 1.2 -> "+1", missing when it is 0
 --   points: the same in percentage points, 1.2 -> "+1 percentage point" (count_points_*)
 --   wins: a count of wins in its plural form, 3 -> "3 wins" (count_wins_*)
---   rest: what a percent leaves of 100, 65 -> "35%"     frames: the game's frames, 60 a second, as seconds, 240 -> "4"
+--   rest: what a percent leaves of 100, 65 -> "35%"     frames: the game's frames (FPS) as seconds, 240 -> "4"
+--   length: seconds as minutes, 300 -> "5 min", 1728 -> "28 min 48 s", 45 -> "45 s"
+--   days: a count of days after "after", 3 -> "3 days" (count_days_*; Russian says one without its number)
+--   { ru, en }: these words, whatever the number is
 --   rare: what a 5 % chance in a weighted lottery becomes when its weight is raised by the value in %, 100 -> "9,5%"
 -- A value is missing when it is not a finite number (for list: no names); it is 0 when it is 0 (an empty list).
 --   - A line or a row whose values are all missing or 0 is dropped: the game gave no number for it. One without places
@@ -60,12 +64,17 @@
 --     pawns; −10,2 % becomes −10,3 % at a defence of 1645) and the defence an armour ability gives by the light.
 --   - attack: what `add` is of the attack without it, «+1,8%», to one decimal below 10.
 --   - lasts: shown.health / the loss a second, in whole seconds (hs_lasts_value).
---   The last three are left out when anything they need is unknown, or when they round to 0: never guessed.
+--   - poison: shown.health × the rate / the seconds between two of its hits, to one decimal.
+--   The last four are left out when anything they need is unknown, or when they round to 0: never guessed.
 local I18n = require("DD2DamageMeter/i18n")
 
 local HiddenStatsModel = {}
 
 local PREFIX = { plain = "", approx = "≈ ", guess = "? " }
+
+-- The game's frames in a second of what it counts in frames. Not timed by the clock yet: when it turns out otherwise,
+-- this is the one place to change.
+local FPS = 60
 
 local function finite(v)
     if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return nil end
@@ -116,12 +125,20 @@ local CONV = {
     end,
     wins = function(x) return I18n.tn("count_wins", x) end,
     rest = function(x) return I18n.dec(100 - x) .. "%" end,
-    frames = function(x) return I18n.dec(x / 60) end,
+    frames = function(x) return I18n.dec(x / FPS) end,
+    length = function(x) return HiddenStatsModel.length(x) end,
+    days = function(x) return x == 1 and I18n.t("hs_one_day") or I18n.tn("count_days", x) end,
     rare = function(x)
         local weight = 5 * (1 + x / 100)
         return I18n.dec(math.floor(1000 * weight / (95 + weight) + 0.5) / 10) .. "%"
     end,
 }
+
+-- Of a text or { ru, en }, the current language's.
+local function in_language(texts)
+    if type(texts) ~= "table" then return texts end
+    return texts[I18n.lang()] or texts.en
+end
 
 -- The num's shown text, or nil when its value is missing; and whether the value is 0.
 local function value_of(num, raw)
@@ -136,6 +153,7 @@ local function value_of(num, raw)
         return table.concat(names, ", "), false
     end
     v = finite(v)
+    if type(num.as) == "table" then return v and in_language(num.as), v == 0 end
     local conv, by = CONV[num.as], 1
     if num.by ~= nil then by = finite(get(raw, num.by)) end
     if v == nil or by == nil or conv == nil then return nil, false end
@@ -171,12 +189,6 @@ local function fill(text, shown, zero)
     end)
     if missing then return nil end
     return text
-end
-
--- Of a text or { ru, en }, the current language's.
-local function in_language(texts)
-    if type(texts) ~= "table" then return texts end
-    return texts[I18n.lang()] or texts.en
 end
 
 -- Whether a line or a row is to be tried, `written`: whether one before it was.
@@ -230,6 +242,14 @@ local function bonus_of(row, raw, base)
     return add + stat * pct / 100
 end
 
+function HiddenStatsModel.length(seconds)
+    local whole = math.floor(seconds + 0.5)
+    local minutes, rest = whole // 60, whole % 60
+    if minutes == 0 then return I18n.t("hs_seconds", I18n.num(rest)) end
+    if rest == 0 then return I18n.t("hs_minutes", I18n.num(minutes)) end
+    return I18n.t("hs_minutes_seconds", I18n.num(minutes), I18n.num(rest))
+end
+
 function HiddenStatsModel.damage_left(total, base, factor)
     return 100 / (100 + math.max(total - base / 2, 0) * factor)
 end
@@ -269,6 +289,15 @@ local function lasts_row(row, raw, shown)
     return seconds > 0 and { name = I18n.t("hs_lasts"), value = I18n.t("hs_lasts_value", I18n.num(seconds)) } or nil
 end
 
+local function poison_row(row, raw, shown)
+    local health = finite(shown.health)
+    local rate, every = finite(get(raw, row.poison .. ".rate")), finite(get(raw, row.poison .. ".every"))
+    if not (health and rate and every) or every <= 0 then return nil end
+    local loss = math.floor(health * rate * FPS / every * 10 + 0.5) / 10
+    if loss <= 0 then return nil end
+    return { name = in_language(row), value = fill(in_language(row.value), { I18n.dec(loss) }, {}) }
+end
+
 local function plain_row(row, raw, shown)
     local texts, zero = numbers(row.nums, raw)
     if texts == nil then return nil end
@@ -291,6 +320,7 @@ local function write(row, raw, shown)
     if row.taken then return taken_row(row, raw, shown) end
     if row.attack then return attack_row(row, raw, shown) end
     if row.lasts then return lasts_row(row, raw, shown) end
+    if row.poison then return poison_row(row, raw, shown) end
     return plain_row(row, raw, shown)
 end
 
@@ -299,7 +329,7 @@ function HiddenStatsModel.needs(entry)
     for _, row in ipairs(type(entry) == "table" and entry.rows or {}) do
         base = base or row.stat ~= nil
         total = total or row.taken ~= nil or row.attack ~= nil
-        health = health or row.lasts ~= nil
+        health = health or row.lasts ~= nil or row.poison ~= nil
     end
     return base, total, health
 end

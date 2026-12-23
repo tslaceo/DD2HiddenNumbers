@@ -28,7 +28,8 @@
 --
 --   HiddenScreens.current(t) -> Hover | nil   (t: seconds)
 --     Hover = { kind = "augment", name = "Job05_00" } | { kind = "ring", id = 3502 } | { kind = "gear", id = 1010 }
---       (a weapon or armour with an entry in hidden_stats_data.lua), each with
+--       (a weapon or armour with an entry in hidden_stats_data.lua) | { kind = "food", id = 1 } (food, a potion or an
+--       extract with one), each with
 --       screen = "augments" | "items" | "equipment";
 --       chara_id: the shown character's app.CharacterID as a non-negative integer (the item screen: the bag's
 --         owner, else the character selected), nil when it cannot be read; on the item screen also when neither
@@ -57,11 +58,11 @@
 --           the item screens: the block's left end, its panel's global x (1193.7), and the y of its last line, under
 --             which the section hangs: the lowest of the lines across it (via.gui.Material mat_Line.., ACROSS wide at
 --             least, not turned, shown) among the children of the panel and of the panels shown under it. A ring's card
---             is PNL_ItemInfo. A weapon's and an armour's goes on under it in a second panel, a sibling of that one
---             (LOWER: PNL_EQinfo on the item screen, PNL_Info on the equipment screen; its last line at 888, at 950
---             under special skills): theirs is that panel, and while it is hidden (the card is still another thing's)
---             they have no anchor. The line is read when the hover changes and for half a second after (LINE_READS),
---             only its numbers kept; else y is the storage row's y + 25 (408), for the lower part 888;
+--             and food's is PNL_ItemInfo. A weapon's and an armour's goes on under it in a second panel, a sibling of
+--             that one (LOWER: PNL_EQinfo on the item screen, PNL_Info on the equipment screen; its last line at 888,
+--             at 950 under special skills): theirs is that panel, and while it is hidden (the card is still another
+--             thing's) they have no anchor. The line is read when the hover changes and for half a second after
+--             (LINE_READS), only its numbers kept; else y is the storage row's y + 25 (408), for the lower part 888;
 --             line = { x, w }: where that line begins and how long it is drawn, nil when not read. x goes with the
 --             card, which slides to the left for its page of skills: the panel's own on every call and the line's
 --             kept distance from it;
@@ -75,9 +76,9 @@
 --           or the screen is drawn again, and again at most every SCAN_EVERY seconds while it cannot be read; the
 --           number is kept for that hover, the row is not.
 --     nil when none of the three is drawn, when nothing is hovered (no item, an id of 0 or less, an empty or unmatched
---     description), when the guild's Augments panel or its description is not shown, when the hovered item is
---     neither a weapon or armour with an entry (HiddenStatsData.gear) nor a ring (HiddenStatsGame.ring(id,
---     HiddenScreens.job()) gives nil for it), or for a t that is not a finite number.
+--     description), when the guild's Augments panel or its description is not shown, when the hovered item has no
+--     entry as a weapon or armour (HiddenStatsData.gear) or as food (HiddenStatsData.food) and is no ring
+--     (HiddenStatsGame.ring(id, HiddenScreens.job()) gives nil for it), or for a t that is not a finite number.
 --   HiddenScreens.base(chara_id) -> Base | nil
 --     Base = { who, phys_defence, magic_defence, strength, magic }: the numbers in brackets on the status screen of
 --     that character, read anew on each call from app.CharacterManager:get_PlayerStatusCalculatorHolder()'s
@@ -728,9 +729,11 @@ local function hovered_item(comp)
     return id, storage
 end
 
--- What the hovered item is: "gear" for a weapon or armour the data knows, "ring", nil for anything else.
+-- What the hovered item is: "gear" for a weapon or armour the data knows, "food" for food or a potion it knows, "ring",
+-- nil for anything else.
 local function kind_of(id)
     if HiddenStatsData.gear(id) then return "gear" end
+    if HiddenStatsData.food(id) then return "food" end
     -- whether it is a ring does not hang on the vocation: the player's, the one the panel reads the player's rings by
     -- (a pawn's are read by the pawn's), so his ring is read once
     if HiddenStatsGame.ring(id, HiddenScreens.job()) then return "ring" end

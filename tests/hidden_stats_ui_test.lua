@@ -273,7 +273,7 @@ test("everything there is, both languages, small to large: nothing leaves the pa
                 local p = Model.panel(Fixture.entry(item), item.raw(lang), Fixture.PAWN)
                 if p then
                     local what = table.concat({ item.name, lang, case[1], case[2] }, " ")
-                    local anchor = ({ augment = GUILD, ring = RING, gear = GEAR })[item.kind]
+                    local anchor = ({ augment = GUILD, ring = RING, food = RING, gear = GEAR })[item.kind]
                     draw(p, anchor, s)
                     local back, last = ui.calls_of("add_rect_filled")[1], nil
                     if anchor.bottom and (back.y0 < anchor.y or back.y1 > anchor.bottom + 1) then

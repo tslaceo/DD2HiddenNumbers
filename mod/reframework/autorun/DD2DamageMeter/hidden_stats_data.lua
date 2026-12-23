@@ -1,15 +1,18 @@
--- The meanings of the hidden numbers of augments, rings, weapons and armour (the hidden-stats panel): what each number
--- says, in a whole sentence, and how sure its reading is. The readings come from the game's code (what it does with
--- each number), its descriptions and field names, the developers' notes and checks in the game, cross-checked with two
--- other mods (see `mark` below); the numbers are not here: they are the game's, read live (game/hidden_stats.lua), and
--- only placed by these texts. The few the game keeps in its code or in a table the mod does not read are words of a
--- text, with a comment. The panel itself shows short rows (hidden_stats_rows.lua), which come with an entry; the
--- sentences are what RINGS.md is made of. Pure data, no game access; hidden_stats_model.lua writes both.
+-- The meanings of the hidden numbers of augments, rings, weapons, armour, food and potions (the hidden-stats panel):
+-- what each number says, in a whole sentence, and how sure its reading is. The readings come from the game's code (what
+-- it does with each number), its descriptions and field names, the developers' notes and checks in the game,
+-- cross-checked with two other mods (see `mark` below); the numbers are not here: they are the game's, read live
+-- (game/hidden_stats.lua, game/hidden_food.lua), and only placed by these texts. The few the game keeps in its code or
+-- in a table the mod does not read are words of a text, with a comment. The panel itself shows short rows
+-- (hidden_stats_rows.lua), which come with an entry; the sentences are what RINGS.md is made of. Pure data, no game
+-- access; hidden_stats_model.lua writes both.
 --
 --   HiddenStatsData.augment(name) -> Entry | nil   name "Job01_00".."Job10_06" (app.HumanAbilityID), the 52 augments
 --   HiddenStatsData.ring(id) -> Entry | nil        the 90 rings (EquipCategory 6) by item id
 --   HiddenStatsData.gear(id) -> Entry | nil        the 68 weapons and pieces of armour whose card in the game is
 --                                      silent about a number, by item id; at most two rows each
+--   HiddenStatsData.food(id) -> Entry | nil        the 115 things to eat, drink or use up that have a number, by item
+--                                      id; at most four rows each. None for a cure alone: its description says it all
 --   Entry = { silent = true }          no panel: the effect has no number (Внимательность, Кольцо возвращения 10213,
 --                                      Бирюзовое кольцо, Кольцо уклонения, Мощь легиона 1513)
 --         | { lines = { Line, ... }, rows = { Row, ... }, or_none = true | nil }
@@ -30,9 +33,9 @@
 --       wins, always.per_sec / cool / cool_dodge, pickpocket.base / factor, rejuv.factor / cap, curve.top,
 --       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4); a weapon's v1 / v2,
 --       efficacy.rate, stun, health.add / to / from, gold.<n>.chance / gold (n 1..3), gold.limit / rest, glow.range;
---       a piece of armour's v1, aura.rate
+--       a piece of armour's v1, aura.rate; food's: game/hidden_food.lua's FoodRaw
 --     as: num | signed | dec | pct | signed_pct | mult | add | times | share | points | whole | wins | rest | frames |
---       rare | list (hidden_stats_model.lua says how each is shown)
+--       rare | list | length | days, or { ru, en } (hidden_stats_model.lua says how each is shown)
 --     by: the path of a second number the first is multiplied by before it is shown, or nil
 --     fallback: written only when no line before it was (a curve's top when its steps cannot be read)
 --     follows: written only when a line before it was (a text without numbers that belongs to that line)
@@ -551,15 +554,17 @@ RINGS[10205].rows = Rows.all_debilitations
 
 local GEAR = {}
 
--- The item `id` with its lines and rows, one part after the other; each part { lines, rows }.
-local function gear(id, ...)
+-- An entry with the lines and rows of its parts, one after the other; each part { lines, rows }.
+local function joined(...)
     local entry = { lines = {}, rows = {} }
     for _, part in ipairs({ ... }) do
         table.move(part.lines, 1, #part.lines, #entry.lines + 1, entry.lines)
         table.move(part.rows, 1, #part.rows, #entry.rows + 1, entry.rows)
     end
-    GEAR[id] = entry
+    return entry
 end
+
+local function gear(id, ...) GEAR[id] = joined(...) end
 
 -- A weapon with a rule of its own.
 local function weapon(id, ...) gear(id, { lines = { ... }, rows = Rows.weapons[id] }) end
@@ -635,6 +640,87 @@ gear(10507, TYPES[2], RITES)                             -- Наголенник
 gear(10409, TYPES[3])                                    -- Латы Владыки
 gear(10512, TYPES[3])                                    -- Наголенники Владыки
 
+-- food, potions and extracts: by id ----------------------------------------------------------------------------------
+-- What each field does is read from the game's code, the numbers from its tables in the running game. They are the
+-- item's own: what an augment or a ring adds to them is in that one's rows. All plain.
+
+local FOOD = {}
+
+-- One thing an item does: its row and its sentence, the row's numbers in both.
+local function does(row, ru, en)
+    return { rows = { row }, lines = { { mark = P, ru = ru, en = en, nums = row.nums } } }
+end
+
+local F = Rows.food
+local HEALTH = does(F.health, "{1} здоровья", "{1} health")
+local STAMINA = does(F.stamina, "{1} выносливости", "{1} stamina")
+-- it gives as much as it restores of the maximum lost: the first is said by HEALTH or STAMINA before it
+local MAX_HEALTH = does(F.max_health, "{1} к потерянному макс. здоровью", "{1} of the max health lost")
+local MAX_STAMINA = does(F.max_stamina, "{1} к потерянной макс. выносливости", "{1} of the max stamina lost")
+local HEALTH_SHARE = does(F.health_share, "{1} макс. здоровья каждому в отряде", "{1} of the max health for everyone")
+local MAX_HEALTH_SHARE = does(F.max_health_share, "столько же потерянного макс. здоровья: {1}",
+    "as much of the max health lost: {1}")
+local HEALTH_FULL = does(F.health_full, "здоровье {1}", "health {1}")
+local STAMINA_FULL = does(F.stamina_full, "выносливость {1}", "stamina {1}")
+local MAX_HEALTH_FULL = does(F.max_health_full, "потерянное макс. здоровье {1}", "the max health lost, {1}")
+local MAX_STAMINA_FULL = does(F.max_stamina_full, "потерянная макс. выносливость {1}", "the max stamina lost, {1}")
+local LATER_HEALTH = does(F.later, "через {1} даёт {2} здоровья[ {3}]", "after {1} it gives {2} health[ {3}]")
+local LATER_STAMINA = does(F.later, "через {1} даёт {2} выносливости[ {3}]", "after {1} it gives {2} stamina[ {3}]")
+local POISON = { rows = { F.poison }, lines = { L(P, "отравляет: -{1} полного макс. здоровья каждые {2} с",
+    "poisons: -{1} of the full max health every {2} s", { "poison.rate", "share" }, { "poison.every", "frames" }) } }
+local RESIST = does(F.resist, "{1} стойкости ко всем недугам на {2}", "{1} resistance to all debilitations for {2}")
+local ATTACK = does(F.attack, "{1} ко всей атаке, физической и магической, на {2}",
+    "{1} to all your attack, physical and magick, for {2}")
+local DEFENCE = does(F.defence, "{1} ко всей защите, вместе с бронёй, на {2}",
+    "{1} to all your defense, armor included, for {2}")
+local RECOVERY = does(F.recovery, "{1} к скорости восстановления выносливости на {2}",
+    "{1} stamina recovery speed for {2}")
+local RECOVERY_AFTER = does(F.recovery_after, "потом {1} к скорости восстановления выносливости на {2}",
+    "then {1} stamina recovery speed for {2}")
+local COLD = does(F.cold, "{1} к стойкости к холоду на {2}", "{1} cold resistance for {2}")
+local PARTY = { rows = { F.party }, lines = { follows(L(P, "действует на весь отряд", "works on the whole party")) } }
+local NO_SPEND = does(F.no_spend, "ничто не тратит выносливость {1}", "nothing costs stamina for {1}")
+-- the other three times in four it is one of the extracts 72, 73, 74, each as likely
+local POISON_CHANCE = does(F.poison_chance,
+    "с шансом {1} отравляет, иначе действует как один из экстрактов: стабильности, свирепости или отваги",
+    "a {1} chance of poison, else it works as one of the extracts: Stability, Savagery or Stoutness")
+local MEAL = does(F.meal, "ужин из него: {1} ко всей атаке и защите", "as a camp meal: {1} to all attack and defense")
+
+-- The items `ids` with the same parts.
+local function food(ids, ...)
+    local entry = joined(...)
+    for _, id in ipairs(ids) do FOOD[id] = entry end
+end
+
+-- dried food, roborants, herbs, draughts, a token and a beetle; harspuds and the forged grimoires
+food({ 37, 38, 39, 42, 43, 45, 46, 47, 115, 184, 469, 474, 500, 501, 712, 804 }, HEALTH)
+food({ 55, 56, 57, 116, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467 }, STAMINA)
+food({ 67, 502, 503, 504 }, HEALTH, STAMINA)
+-- what spoils: fruit, fish and meat, fresh and ripened, then rotten
+food({ 1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 19, 20, 22, 23, 31, 32, 34, 35, 800, 966 }, HEALTH, LATER_HEALTH)
+food({ 49, 50, 52, 53, 801, 970 }, STAMINA, LATER_STAMINA)
+food({ 3, 6, 9, 12, 15, 18, 21, 24, 33, 36, 967 }, HEALTH, POISON)
+food({ 51, 54, 971 }, STAMINA, POISON)
+food({ 25, 26, 28, 29, 729, 730 }, HEALTH, LATER_HEALTH, MEAL)
+food({ 27, 30, 731 }, HEALTH, POISON, MEAL)
+food({ 41, 114, 631 }, HEALTH, MEAL)
+food({ 302 }, HEALTH, POISON, RECOVERY)                                  -- Тухлое яйцо всмятку
+-- what gives back a lost maximum: tomes, the cure-all, drenches, the elixirs, the forgery of one
+food({ 477, 478, 479, 480, 481, 482, 666, 667, 668, 974 }, HEALTH, MAX_HEALTH)
+food({ 708, 709 }, STAMINA, MAX_STAMINA)
+food({ 973 }, HEALTH_SHARE, MAX_HEALTH_SHARE)                            -- Восстанавливающий эликсир
+food({ 70 }, MAX_HEALTH_FULL, MAX_STAMINA_FULL)                          -- Всеисцеляющий эликсир
+food({ 453 }, HEALTH_FULL, STAMINA_FULL, MAX_HEALTH_FULL, MAX_STAMINA_FULL)
+-- for a time
+food({ 72 }, RESIST)
+food({ 73 }, ATTACK)
+food({ 74 }, DEFENCE)
+food({ 350 }, ATTACK, DEFENCE)                                           -- Фруктовое вино
+food({ 361 }, ATTACK, DEFENCE, RECOVERY_AFTER)                           -- Тритоновая настойка
+food({ 636, 806 }, COLD, PARTY)
+food({ 623 }, NO_SPEND)
+food({ 803 }, POISON_CHANCE)
+
 for name, entry in pairs(AUGMENTS) do
     if not entry.silent then entry.rows = Rows.augments[name] end
 end
@@ -653,5 +739,7 @@ end
 function HiddenStatsData.ring(id) return by_id(RINGS, id) end
 
 function HiddenStatsData.gear(id) return by_id(GEAR, id) end
+
+function HiddenStatsData.food(id) return by_id(FOOD, id) end
 
 return HiddenStatsData

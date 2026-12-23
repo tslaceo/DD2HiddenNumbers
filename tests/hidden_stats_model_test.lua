@@ -36,6 +36,16 @@ local GEAR = {
     10409, 10512,
 }
 
+-- The 115 things to eat, drink or use up that have a number: food fresh, ripened and rotten, dried food and roborants,
+-- the elixirs and extracts, herbs, forgeries that taste, wine and the rest.
+local FOOD = {
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+    32, 33, 34, 35, 36, 37, 38, 39, 41, 42, 43, 45, 46, 47, 49, 50, 51, 52, 53, 54, 55, 56, 57, 67, 70, 72, 73, 74,
+    114, 115, 116, 184, 302, 350, 361, 453, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 469, 474, 477,
+    478, 479, 480, 481, 482, 500, 501, 502, 503, 504, 623, 631, 636, 666, 667, 668, 708, 709, 712, 729, 730, 731, 800,
+    801, 803, 804, 806, 966, 967, 970, 971, 973, 974,
+}
+
 -- A ring's raw record (game/hidden_stats.lua's RingRaw); `o` adds or overrides fields.
 local function ring_raw(o)
     local r = { special = 0, v1 = 0, v2 = 0, v3 = 0, fields = {} }
@@ -111,6 +121,39 @@ test("the weapons and armour with an entry are exactly the 68, with at most two 
     eq(found, 68, "all of them")
 end)
 
+test("the food and potions with an entry are exactly the 115, each with rows and with at most four", function()
+    eq(#FOOD, 115, "115 of them")
+    local mine = {}
+    for _, id in ipairs(FOOD) do
+        eq(mine[id], nil, "listed once: " .. id)
+        mine[id] = true
+    end
+    for id = 0, 12000 do
+        local entry = Data.food(id)
+        eq(entry ~= nil, mine[id] == true, "an entry for " .. id)
+        if entry then
+            eq(#entry.rows >= 1 and #entry.rows <= 4, true, id .. ": one to four rows")
+            eq(Data.ring(id) or Data.gear(id), nil, id .. " is nothing to wear")
+        end
+    end
+    -- what only cures says so in its description
+    for _, id in ipairs({ 59, 60, 61, 62, 64, 65, 66, 68, 69, 713 }) do eq(Data.food(id), nil, "a cure: " .. id) end
+    -- every row of theirs is shown and says something, for one whose numbers are known
+    for _, lang in ipairs({ "ru", "en" }) do
+        I18n.set(lang)
+        for _, id in ipairs(FOOD) do
+            local item = Fixture.of(id)
+            local rows = Model.panel(Data.food(id), item.raw(lang), PLAYER).rows
+            eq(#rows, #Data.food(id).rows, item.name .. " " .. lang .. ": all of its rows")
+            for _, r in ipairs(rows) do
+                eq(r.name:find("%S") ~= nil and r.value:find("%S") ~= nil, true, item.name .. ": no empty " .. r.name)
+                eq((r.name .. r.value):find("[%[%]{}]"), nil, item.name .. ": every place filled: " .. r.value)
+            end
+        end
+    end
+    I18n.set("ru")
+end)
+
 test("nothing for other names and items", function()
     eq(Data.augment("Job11_00"), nil, "no such augment")
     eq(Data.augment("Job01_05"), nil, "Fighter has 5")
@@ -126,6 +169,7 @@ test("nothing for other names and items", function()
     eq(Data.gear("1010"), nil, "a string id of a weapon")
     eq(Data.gear(1010.5), nil, "not a whole id of a weapon")
     eq(Data.gear(1010.0), Data.gear(1010), "a whole float is the weapon's id")
+    eq(Data.food(nil), nil, "nil id of food"); eq(Data.food("1"), nil, "a string id of food")
 end)
 
 test("silent entries: no rows, no sentences, no panel", function()
@@ -150,6 +194,7 @@ test("every line is settled: plain", function()
     for _, name in ipairs(AUGMENTS) do scan(name, Data.augment(name)) end
     for _, id in ipairs(RINGS) do scan(tostring(id), Data.ring(id)) end
     for _, id in ipairs(GEAR) do scan(tostring(id), Data.gear(id)) end
+    for _, id in ipairs(FOOD) do scan(tostring(id), Data.food(id)) end
 end)
 
 -- Every line and row can be written: a known mark and conversion, sources the raw records have, the same places in both
@@ -158,7 +203,12 @@ test("the data is well formed", function()
     local MARKS = { plain = true, approx = true, guess = true }
     local CONV = { num = true, signed = true, dec = true, pct = true, signed_pct = true, mult = true, add = true,
                    share = true, points = true, whole = true, wins = true, rest = true, frames = true, rare = true,
-                   times = true, list = true }
+                   times = true, list = true, length = true, days = true }
+    -- a known one, or words in both languages
+    local function conversion(as)
+        if type(as) == "table" then return type(as.ru) == "string" and type(as.en) == "string" end
+        return CONV[as]
+    end
     local BASES = { phys_defence = true, magic_defence = true, strength = true, magic = true }
     local RING_SRC = {
         v1 = true, v2 = true, v3 = true, ["efficacy.rate"] = true, ["efficacy.kinds"] = true,
@@ -177,6 +227,14 @@ test("the data is well formed", function()
         ["aura.rate"] = true,
     }
     for n = 1, 3 do GEAR_SRC["gold." .. n .. ".chance"], GEAR_SRC["gold." .. n .. ".gold"] = true, true end
+    local FOOD_SRC = {
+        health = true, stamina = true, max_health = true, max_stamina = true, ["full.health"] = true,
+        ["full.stamina"] = true, ["full.max_health"] = true, ["full.max_stamina"] = true, party = true,
+        ["later.days"] = true, ["later.heal"] = true, ["later.poison"] = true, ["poison.rate"] = true,
+        ["poison.every"] = true, ["boost.attack"] = true, ["boost.defence"] = true, ["boost.resist"] = true,
+        ["boost.recovery"] = true, ["boost.seconds"] = true, ["after.recovery"] = true, ["after.seconds"] = true,
+        ["cold.resist"] = true, ["cold.seconds"] = true, no_spend = true, poison_chance = true, meal = true,
+    }
     -- an augment's row, or Везение's AdditionalItemParam
     local AUGMENT_SRC = { v1 = true, v2 = true, ["additional.cash"] = true, ["additional.meat"] = true,
                           ["additional.cash_min"] = true, ["additional.cash_max"] = true }
@@ -215,7 +273,7 @@ test("the data is well formed", function()
             for n in pairs(ru_set) do eq(l.nums[n] ~= nil, true, where .. " ru {" .. n .. "} has a num") end
             for n in pairs(en_set) do eq(l.nums[n] ~= nil, true, where .. " en {" .. n .. "} has a num") end
             for _, num in ipairs(l.nums) do
-                eq(CONV[num.as], true, where .. " conversion " .. tostring(num.as))
+                eq(conversion(num.as), true, where .. " conversion " .. tostring(num.as))
                 eq(known(num.src), true, where .. " source " .. tostring(num.src))
                 eq(num.by == nil or known(num.by), true, where .. " factor " .. tostring(num.by))
             end
@@ -244,10 +302,16 @@ test("the data is well formed", function()
             if r.known ~= nil then eq(r.stat ~= nil and r.known, true, where .. " known with a stat") end
             if live then
                 eq(r.ru or r.en or r.value or r.text, nil, where .. " a live row has the words of the language files")
+            elseif r.poison then
+                source(r.poison .. ".rate")
+                source(r.poison .. ".every")
+                for _, lang in ipairs({ "ru", "en" }) do
+                    eq(places(r[lang] .. r.value[lang])[1], true, where .. " " .. lang .. " shows what it takes")
+                end
             else
                 eq(type(r.nums), "table", where .. " nums")
                 for _, num in ipairs(r.nums) do
-                    eq(CONV[num.as], true, where .. " conversion " .. tostring(num.as))
+                    eq(conversion(num.as), true, where .. " conversion " .. tostring(num.as))
                     source(num.src)
                     source(num.by)
                 end
@@ -277,11 +341,14 @@ test("the data is well formed", function()
     for _, name in ipairs(AUGMENTS) do check(name, Data.augment(name), augment_src) end
     for _, id in ipairs(RINGS) do check(tostring(id), Data.ring(id), ring_src) end
     for _, id in ipairs(GEAR) do check(tostring(id), Data.gear(id), gear_src) end
+    for _, id in ipairs(FOOD) do
+        check(tostring(id), Data.food(id), function(path) return FOOD_SRC[path] == true end)
+    end
 end)
 
 -- What the panel shows ----------------------------------------------------------------------------------------------
 
-test("the rows of every augment, ring, weapon and armour, for a character nobody knows, in both languages", function()
+test("the rows of everything there is, for a character nobody knows, in both languages", function()
     local seen = {}
     for _, item in ipairs(Fixture.LIST) do
         seen[item.id] = true
@@ -289,10 +356,10 @@ test("the rows of every augment, ring, weapon and armour, for a character nobody
             eq(rows_of(item.id, UNKNOWN, lang), item[lang] or "nil", item.name .. " (" .. item.id .. ") " .. lang)
         end
     end
-    for _, list in ipairs({ AUGMENTS, RINGS, GEAR }) do
+    for _, list in ipairs({ AUGMENTS, RINGS, GEAR, FOOD }) do
         for _, id in ipairs(list) do eq(seen[id], true, "in the fixture: " .. id) end
     end
-    eq(#Fixture.LIST, #AUGMENTS + #RINGS + #GEAR, "and nothing else")
+    eq(#Fixture.LIST, #AUGMENTS + #RINGS + #GEAR + #FOOD, "and nothing else")
 end)
 
 test("a share of a stat is what it comes to now, for the one on the screen; the share itself when unknown", function()
@@ -475,6 +542,49 @@ test("Кольцо отмены: how long the health lasts now", function()
     eq(rows_of(10209, like(PLAYER, nil, { health = 0 })), "Здоровье в бою: -120 в секунду", "0")
 end)
 
+test("poison: what it takes a second of the full max health of the one on the screen", function()
+    -- 1.5 % every 180 frames, 60 a second: 0.5 % a second
+    eq(rows_of(3, PLAYER), "Здоровье: +40 | Отравление: -15,5 в секунду", "of 3100")
+    eq(rows_of(3, PAWN, "en"), "Health: +40 | Poison: -14.5 a second", "of 2900")
+    eq(rows_of(3, { health = 1791.5 }), "Здоровье: +40 | Отравление: -9 в секунду", "8,96: one decimal at most")
+    eq(rows_of(3, { health = 4321 }, "en"), "Health: +40 | Poison: -21.6 a second", "21.605")
+    eq(rows_of(30, PLAYER), "Здоровье: +55 | Отравление: -15,5 в секунду | Ужин: атака и защита: +2%", "meat")
+    eq(rows_of(302, PLAYER),
+        "Здоровье: +10 | Отравление: -15,5 в секунду | Восстановление выносливости: -10%, 5 мин", "the egg")
+    eq(rows_of(51, PLAYER, "en"), "Stamina: +70 | Poison: -15.5 a second", "a harspud")
+    -- never guessed
+    eq(rows_of(3, UNKNOWN), "Здоровье: +40", "nobody known")
+    eq(rows_of(3, { health = 0 }), "Здоровье: +40", "no health")
+    I18n.set("ru")
+    local function with(poison)
+        return Fixture.text(Model.panel(Data.food(3), { health = 40, poison = poison }, PLAYER))
+    end
+    eq(with(nil), "Здоровье: +40", "its numbers unread"); eq(with({ rate = 0.015 }), "Здоровье: +40", "half of them")
+    eq(with({ rate = 0.015, every = 0 }), "Здоровье: +40", "no time between"); eq(with({ rate = 0, every = 180 }),
+        "Здоровье: +40", "it takes nothing")
+    eq(with({ rate = 0.03, every = 60 }), "Здоровье: +40 | Отравление: -93 в секунду", "by the game's numbers")
+end)
+
+test("lengths of time and days, each in its form", function()
+    I18n.set("ru")
+    eq(Model.length(300), "5 мин", "whole minutes"); eq(Model.length(1440), "24 мин", "more")
+    eq(Model.length(1728), "28 мин 48 с", "and seconds"); eq(Model.length(45), "45 с", "less than one")
+    eq(Model.length(59.7), "1 мин", "rounded")
+    local function later(days, poison)
+        local raw = { health = 1, later = { days = days, heal = 40, poison = poison } }
+        return Fixture.text(Model.panel(Data.food(1), raw, PLAYER))
+    end
+    eq(later(1), "Здоровье: +1 | Спустя день: +40", "one"); eq(later(2), "Здоровье: +1 | Спустя 2 дня: +40", "few")
+    eq(later(5, 1), "Здоровье: +1 | Спустя 5 дней: +40 и яд", "many")
+    eq(later(21), "Здоровье: +1 | Спустя 21 день: +40", "one again")
+    I18n.set("en")
+    eq(Model.length(300), "5 min", "en"); eq(Model.length(1728), "28 min 48 s", "en")
+    eq(Model.length(45), "45 s", "en")
+    eq(later(1, 1), "Health: +1 | After 1 day: +40 and poison", "en")
+    eq(later(3), "Health: +1 | After 3 days: +40", "en")
+    I18n.set("ru")
+end)
+
 test("needs: what of the character a panel takes, so that nothing else is read", function()
     local function needs(entry)
         local base, total, health = Model.needs(entry)
@@ -489,6 +599,8 @@ test("needs: what of the character a panel takes, so that nothing else is read",
     eq(needs(Data.ring(10213)), "", "a silent one")
     eq(needs(Data.gear(1010)), "base ", "Драконья догма")
     eq(needs(Data.gear(1100)), "", "Костолом")
+    eq(needs(Data.food(3)), "health", "Гнилое яблоко, for its poison")
+    eq(needs(Data.food(2)), "", "Спелое яблоко")
     eq(needs(nil), "", "none")
 end)
 
@@ -519,6 +631,13 @@ test("rows whose numbers are missing or 0 are left out", function()
     -- the vocation unknown: the chance it is a share of
     eq(shown(10231, ring_raw({ pickpocket = { base = 1.5 } })), "Базовый шанс реликвии: 1,5%", "Кольцо ограбления")
     eq(shown(10231, ring_raw({ pickpocket = { base = 1.5, factor = 0.9 } })), "Шанс реликвии за удар: 1,35%", "Archer")
+    -- food: a table that could not be read leaves its row out, never half of it
+    local function food(id, raw) return Fixture.text(Model.panel(Data.food(id), raw)) end
+    eq(food(361, { boost = { attack = 35, seconds = 60 } }), "Вся атака: +35%, 1 мин", "no defence, nothing after")
+    eq(food(361, { boost = { attack = 35, defence = 35 } }), "nil", "its length unread")
+    eq(food(25, { health = 110 }), "Здоровье: +110", "what it turns into and its meal unread")
+    eq(food(70, { full = { max_health = 1 } }), "Возврат макс. здоровья: полностью", "one of the two")
+    eq(food(1, nil), "nil", "nothing read")
     -- Везение unread: said so, in one line of words
     local none = Model.panel(Data.augment("Job10_03"), {})
     eq(#none.rows, 1, "one row")
@@ -542,8 +661,12 @@ test("RINGS.md says of every augment, ring, weapon and armour what the data says
         end
     end
     file:close()
-    eq(count, #Fixture.LIST, "a row each")
+    local listed = {}
     for _, item in ipairs(Fixture.LIST) do
+        if item.kind ~= "food" then listed[#listed + 1] = item end
+    end
+    eq(count, #listed, "a row each")
+    for _, item in ipairs(listed) do
         local lines, entry = {}, Fixture.entry(item)
         for i, l in ipairs(Model.sentences(entry, item.raw("en")) or {}) do lines[i] = l.text end
         local text = entry.silent and "no number (the mod shows nothing)" or table.concat(lines, "<br>")

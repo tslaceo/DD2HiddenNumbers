@@ -1,0 +1,237 @@
+package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
+
+local T = require("testlib")
+local test, eq = T.test, T.eq
+local R = require("stubs/reframework")
+local HiddenFood = require("DD2DamageMeter/game/hidden_food")
+local Data = require("DD2DamageMeter/hidden_stats_data")
+local Fixture = require("hidden_fixture")
+local Tables = require("food_tables")
+
+local w -- the current fake world: items (id -> its fields), buffs, params (the type and the fields of each object made)
+
+-- A List as the game gives it: get_Count, get_Item. `array`: a T[], whose get_Item gives nil.
+local function list(name, items, array)
+    if array then return R.array(items, name .. "[]") end
+    return R.object("System.Collections.Generic.List`1<" .. name .. ">", {}, {
+        get_Count = function() return #items end,
+        get_Item = function(_, i) return items[i + 1] end,
+    })
+end
+
+local function copy(t)
+    local out = {}
+    for k, v in pairs(t) do out[k] = v end
+    return out
+end
+
+-- A game with the tables of food_tables.lua. Its rows may be changed before the first read: w.items, w.buffs (each
+-- list's rows as objects), w.slip. o.arrays: the lists are arrays.
+local function world(o)
+    o = o or {}
+    R.new({ containers = true })
+    HiddenFood.reset()
+    w = { items = {}, buffs = {} }
+    for id, fields in pairs(Tables.ITEMS) do
+        local all = { _Id = id }
+        for _, name in ipairs({ "HealWhiteHp", "HealBlackHp", "HealStamina", "HealBlackStamina", "UseAttr", "AddStatus",
+            "RemoveStatus", "Decay", "DecayedItemId" }) do all["_" .. name] = fields[name] or 0 end
+        w.items[id] = R.object("app.ItemDataParam", all)
+    end
+    w.items[1001] = R.object("app.ItemWeaponParam", { _Id = 1001 })
+    w.dict = R.object("System.Collections.Generic.Dictionary`2<System.Int32,app.ItemCommonParam>", {}, {
+        ContainsKey = function(_, id) return w.items[id] ~= nil end,
+        get_Item = function(_, id) return w.items[id] end,
+    })
+    R.singleton("app.ItemManager", R.object("app.ItemManager", {}, { get_ItemDataDict = function() return w.dict end }))
+
+    local fields = {}
+    for name, v in pairs(Tables.BUFFS) do
+        if type(v) ~= "table" then
+            fields[name] = v
+        elseif v[1] then
+            local rows = {}
+            for i, row in ipairs(v) do rows[i] = R.object("app." .. name:gsub("s$", ""), copy(row)) end
+            w.buffs[name] = rows
+            fields[name] = list("app." .. name:gsub("s$", ""), rows, o.arrays)
+        else
+            fields[name] = R.object("app." .. name, copy(v))
+        end
+    end
+    w.params = R.object("app.HumanSpecialBuffParameter", fields)
+    w.slip = R.object("app.StatusConditionActionParamSlipDamage", copy(Tables.POISON))
+    local function status(id, actions)
+        return R.object("app.StatusConditionParam", { _StatusConditionId = id,
+            _ActionParamList = list("app.StatusConditionActionParam", actions, o.arrays) })
+    end
+    local statuses = {
+        status(2, { R.object("app.StatusConditionActionParamSlipDamage", { DamageRate = 0.5, IntervalFrame = 1.0 }) }),
+        status(1, { R.object("app.StatusConditionActionParamTimeRecover", { ActiveTimerMaxFrame = 54000.0 }), w.slip }),
+    }
+    local ctrl = R.object("app.StatusConditionCtrl", { StatusConditionData = R.object("app.StatusConditionUserData",
+        { _StatusConditionParamList = list("app.StatusConditionParam", statuses, o.arrays) }) })
+    w.player = R.object("app.Character", { ["<StatusConditionCtrl>k__BackingField"] = ctrl })
+    R.singleton("app.CharacterManager", R.object("app.CharacterManager",
+        { ["<HumanParam>k__BackingField"] = R.object("app.HumanParameter", { SpecialBuffParam = w.params }) },
+        { get_ManualPlayer = function() return w.player end }))
+end
+
+-- A table as text, its keys in order, so that two of them compare whole.
+local function text(v)
+    if type(v) ~= "table" then
+        return type(v) == "number" and string.format("%.9g", v) or tostring(v)
+    end
+    local keys, out = {}, {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for i, k in ipairs(keys) do out[i] = k .. "=" .. text(v[k]) end
+    return "{" .. table.concat(out, " ") .. "}"
+end
+
+test("each of the 115 gives the numbers its rows are made of, from Lists and from arrays", function()
+    for _, arrays in ipairs({ false, true }) do
+        world({ arrays = arrays })
+        local n = 0
+        for _, item in ipairs(Fixture.LIST) do
+            if item.kind == "food" then
+                n = n + 1
+                eq(text(HiddenFood.food(item.id)), text(item.raw()), item.name .. " (" .. item.id .. ")")
+            end
+        end
+        eq(n, 115, "all of them")
+    end
+end)
+
+test("a cure alone, a weapon and no item give nothing", function()
+    world()
+    for id in pairs(Tables.ITEMS) do
+        if Data.food(id) == nil then eq(HiddenFood.food(id), nil, "only cures: " .. id) end
+    end
+    eq(HiddenFood.food(1001), nil, "a weapon"); eq(HiddenFood.food(4999), nil, "not in the table")
+    eq(HiddenFood.food(nil), nil, "nil"); eq(HiddenFood.food("1"), nil, "a string")
+    eq(HiddenFood.food(1.5), nil, "half")
+end)
+
+test("what a food turns into: the item its field names, else the next id; its heal and its poison are that one's",
+    function()
+    world()
+    w.items[1].fields._DecayedItemId = 0
+    w.items[2].fields._HealWhiteHp = 222
+    eq(text(HiddenFood.food(1).later), "{days=3 heal=222}", "the next id")
+    w.items[4].fields._DecayedItemId = 51
+    eq(text(HiddenFood.food(4).later), "{days=3 heal=70 poison=1}", "another one, of stamina, rotten")
+    w.items[7].fields._DecayedItemId = 4999
+    eq(text(HiddenFood.food(7)), "{health=80}", "one that is not there")
+    eq(HiddenFood.food(41).later, nil, "what does not spoil")
+end)
+
+test("a boost is told by the tables' own ids; one of 0 is none", function()
+    world()
+    w.buffs.ItemParams[2].fields.DefenceFactor = 7
+    w.buffs.ItemParams[2].fields.Sec = 90.0
+    eq(text(HiddenFood.food(73).boost), "{attack=20 defence=7 seconds=90}", "the game's numbers now")
+    w.buffs.DrinkingParams[1].fields.StaminaRecoverFactor = -5
+    w.buffs.DrinkingParams[1].fields.SecDebuff = 30.0
+    local wine = HiddenFood.food(350)
+    eq(text(wine.after), "{recovery=-5 seconds=30}", "a drink's comes afterwards")
+    eq(wine.boost.recovery, nil, "and not with the boost")
+    eq(HiddenFood.food(37).boost, nil, "food has none")
+end)
+
+test("a camp meal: both sets and its length for each of the 12 meats, nothing for the rest", function()
+    world()
+    local function meal(id)
+        local m = HiddenFood.meal(id)
+        if m == nil then return "nil" end
+        local out = {}
+        for _, set in ipairs({ m.usual, m.orienteer }) do
+            out[#out + 1] = table.concat({ set.attack, set.defence, set.stamina, set.max_health, set.cold }, "/")
+        end
+        return table.concat(out, " ") .. " " .. string.format("%g", m.seconds)
+    end
+    for id, want in pairs({
+        [27] = "2/2/0/0/30 5/5/0/0/30", [30] = "2/2/0/0/30 5/5/0/0/30", [731] = "2/2/0/0/30 5/5/0/0/30",
+        [25] = "5/5/5/0/30 10/10/10/0/30", [41] = "5/5/5/0/30 10/10/10/0/30", [631] = "5/5/5/0/30 10/10/10/0/30",
+        [729] = "5/5/5/0/30 10/10/10/10/30", [28] = "10/10/10/0/30 15/15/15/0/30",
+        [114] = "10/10/10/0/30 15/15/15/0/30", [26] = "10/10/10/10/30 15/15/15/15/30",
+        [730] = "10/10/10/10/30 15/15/15/15/30", [29] = "15/15/15/15/30 20/20/20/20/30",
+    }) do eq(meal(id), want .. " 1440", "meat " .. id) end
+    for id = 0, 1000 do
+        if Data.food(id) and HiddenFood.meal(id) == nil then
+            eq(HiddenFood.food(id).meal, nil, "no meat, no meal on its card: " .. id)
+        end
+    end
+    eq(HiddenFood.meal(31), nil, "fish"); eq(HiddenFood.meal(nil), nil, "none")
+end)
+
+test("a meal with a number missing is nil, not kept, and read when it is there", function()
+    world()
+    local row = w.buffs.SpecialCampParams[8]
+    eq(row.fields.Type, 6, "the aged steak's")
+    row.fields.StaminaFactor = nil
+    eq(HiddenFood.meal(29), nil, "not in part")
+    row.fields.StaminaFactor = 20
+    eq(HiddenFood.meal(29).orienteer.stamina, 20, "read now")
+    -- an attack and a defence that differ are not said in one number
+    world()
+    w.buffs.CampParams[1].fields.DefenceFactor = 3
+    eq(HiddenFood.food(27).meal, nil, "2 and 3"); eq(HiddenFood.food(27).health, 55, "the rest stays")
+end)
+
+test("the poison is the entry of that status, its slip damage and no other part", function()
+    world()
+    eq(text(HiddenFood.food(3).poison), "{every=180 rate=0.0149999997}", "of the second entry")
+    -- another item's is the same table: read once
+    local asked = #R.calls_of("get_ManualPlayer")
+    HiddenFood.food(6)
+    eq(#R.calls_of("get_ManualPlayer"), asked, "read once a session")
+    world()
+    w.player = nil
+    eq(text(HiddenFood.food(3)), "{health=40}", "no player: without it")
+    world()
+    w.slip.fields.IntervalFrame = 0
+    eq(HiddenFood.food(3).poison, nil, "no time between two hits")
+end)
+
+test("an item is read once a session; what could not be read is tried again; reset forgets", function()
+    world()
+    local first = HiddenFood.food(1)
+    local asked = #R.calls_of("get_ItemDataDict")
+    for _ = 1, 5 do eq(HiddenFood.food(1), first, "the same table") end
+    eq(#R.calls_of("get_ItemDataDict"), asked, "not read again")
+    w.items[1].fields._HealWhiteHp = 90
+    HiddenFood.reset()
+    eq(HiddenFood.food(1).health, 90, "read anew")
+    local dict = w.dict
+    w.dict = nil
+    eq(HiddenFood.food(2), nil, "no table yet")
+    w.dict = dict
+    eq(HiddenFood.food(2).health, 200, "there now")
+end)
+
+test("a game whose calls raise gives nil and never raises", function()
+    world()
+    R.singleton("app.ItemManager", R.object("app.ItemManager", {}, { get_ItemDataDict = function() error("gone") end }))
+    eq(HiddenFood.food(1), nil, "the items")
+    world()
+    R.singleton("app.CharacterManager", nil)
+    eq(text(HiddenFood.food(29)), "{health=300 later={days=1 heal=55 poison=1}}", "no tables: the item's own fields")
+    eq(HiddenFood.meal(29), nil, "no meal")
+end)
+
+test("it only reads: no method that makes or changes a thing of the game is called", function()
+    world()
+    for _, item in ipairs(Fixture.LIST) do
+        if item.kind == "food" then HiddenFood.food(item.id) end
+    end
+    local READS = { get_ItemDataDict = true, ContainsKey = true, get_Item = true, get_Count = true,
+        get_ManualPlayer = true }
+    local n = 0
+    for _, c in ipairs(R.calls) do
+        n = n + 1
+        eq(READS[c.sig], true, "a read: " .. tostring(c.sig))
+    end
+    eq(n > 100, true, "calls seen: " .. n)
+end)
+
+T.finish()

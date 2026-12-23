@@ -1,7 +1,8 @@
--- What the hidden-stats panel shows for each augment, ring, weapon and armour: short rows, a name and a number. The
--- game's own description over the panel says what the thing does, so a row says only how much. What each number means
--- in full, and where that is known from, is in hidden_stats_data.lua, which hands these rows out with its entries; the
--- numbers are the game's, read live (game/hidden_stats.lua) and placed by hidden_stats_model.lua. Pure data.
+-- What the hidden-stats panel shows for each augment, ring, weapon and armour, for food, potions and extracts: short
+-- rows, a name and a number. The game's own description over the panel says what the thing does, so a row says only how
+-- much. What each number means in full, and where that is known from, is in hidden_stats_data.lua, which hands these
+-- rows out with its entries; the numbers are the game's, read live (game/hidden_stats.lua, game/hidden_food.lua) and
+-- placed by hidden_stats_model.lua. Pure data.
 --
 --   Rows.augments[name], Rows.types[special], Rows.fields[field], Rows.bane, Rows.all_debilitations -> { Row, ... }
 --     for an augment, a ring by its Special type, a ring by an armour field, a ring against a list of enemies, the
@@ -10,8 +11,10 @@
 --   Rows.against[id], Rows.stun, Rows.aura[words] -> Row   a weapon against a kind of enemies, a weapon's stun, a piece
 --     of armour with the aura of the Lost Rites (words: "rites" | "trials", what its Russian description calls them);
 --     hidden_stats_data.lua puts these together with each other and with a ring's by the item
+--   Rows.food[what] -> Row   one thing food, a potion or an extract does; put together by the item too
 --   Row = { ru, en, value, nums, ... }  the name in both languages and the number: a text for both or { ru, en };
---     "{n}" in them stands for nums[n] = { src, as, by }, as in hidden_stats_data.lua, a "[...]" part is left out when
+--     "{n}" in them stands for nums[n] = { src, as, by }, as in hidden_stats_data.lua (as = { ru, en }: these words
+--     when the number is there and not 0, for what the game keeps as a yes or no), a "[...]" part is left out when
 --     a number in it is 0 or missing. "{whom}" in a name: "to you", or "to the pawn" when the screen shows one.
 --     A row whose numbers are all 0 or missing is left out, one without numbers is always there.
 --     text = { ru, en } in place of a name and a number: a line of words
@@ -24,7 +27,9 @@
 --     taken = "phys" | "magic": the change of the damage taken (with stat, pct, add or add alone as what is added)
 --     attack = "attack" | "magic_attack": what the fixed amount `add` is of all of the attack now
 --     lasts: the seconds all of the health lasts at a loss of so many a second (a path)
-local Rows = { augments = {}, types = {}, fields = {}, weapons = {}, against = {}, aura = {} }
+--     poison: the path of { rate, every }, a share of the full max health every so many frames: {1} in the value is
+--       what that takes in a second
+local Rows = { augments = {}, types = {}, fields = {}, weapons = {}, against = {}, aura = {}, food = {} }
 
 local KG = { ru = "{1} кг", en = "{1} kg" }
 local SECONDS, LESS_SECONDS = { ru = "{1} с", en = "{1} s" }, { ru = "-{1} с", en = "-{1} s" }
@@ -324,5 +329,45 @@ Rows.stun = R("Оглушение", "Stun", "{1}", { "stun", "num" })
 
 Rows.aura.rites = R("Урон {whom} в забытых обрядах", "Damage {whom} in Lost Rites", "-{1}", { "aura.rate", "pct" })
 Rows.aura.trials = R("Урон {whom} в Землях испытаний", "Damage {whom} in Lost Rites", "-{1}", { "aura.rate", "pct" })
+
+-- Food, potions and extracts ------------------------------------------------------------------------------------------
+
+local F = Rows.food
+local IN_FULL = { ru = "полностью", en = "in full" }
+
+-- What an item gives in points, as the share of the maximum that 973 gives (its own number is one), and in full.
+local function heals(key, ru, en)
+    F[key] = R(ru, en, "{1}", { key, "signed" })
+    F[key .. "_share"] = R(ru, en, "{1}", { key, "signed_pct" })
+    F[key .. "_full"] = R(ru, en, "{1}", { "full." .. key, IN_FULL })
+end
+heals("health", "Здоровье", "Health")
+heals("stamina", "Выносливость", "Stamina")
+heals("max_health", "Возврат макс. здоровья", "Max health restored")
+heals("max_stamina", "Возврат макс. выносливости", "Max stamina restored")
+
+-- what it gives once it has turned into the next thing
+F.later = R("Спустя {1}", "After {1}", "{2}[ {3}]", { "later.days", "days" }, { "later.heal", "signed" },
+    { "later.poison", { ru = "и яд", en = "and poison" } })
+F.poison = with(R("Отравление", "Poison", { ru = "-{1} в секунду", en = "-{1} a second" }), { poison = "poison" })
+F.poison_chance = R("Шанс отравиться", "Chance of poison", "{1}", { "poison_chance", "pct" })
+
+-- For a time: the number and how long.
+local function for_a_time(key, ru, en, path)
+    F[key] = R(ru, en, "{1}, {2}", { path .. "." .. key, "signed_pct" }, { path .. ".seconds", "length" })
+end
+for_a_time("resist", "Стойкость ко всем недугам", "All debilitations", "boost")
+for_a_time("attack", "Вся атака", "All attack", "boost")
+for_a_time("defence", "Вся защита", "All defense", "boost")
+for_a_time("recovery", "Восстановление выносливости", "Stamina recovery", "boost")
+F.recovery_after = R("Восстановление выносливости потом", "Stamina recovery afterwards", "{1}, {2}",
+    { "after.recovery", "signed_pct" }, { "after.seconds", "length" })
+F.cold = R("Стойкость к холоду", "Cold resistance", "{1}, {2}", { "cold.resist", "signed" },
+    { "cold.seconds", "length" })
+F.party = R("Кому", "Works on", "{1}", { "party", { ru = "всему отряду", en = "the whole party" } })
+F.no_spend = R("Выносливость не тратится", "Stamina is not spent", "{1}", { "no_spend", "length" })
+
+-- the rest of what a meal gives is shown at the campfire
+F.meal = R("Ужин: атака и защита", "Camp meal: attack and defense", "{1}", { "meal", "signed_pct" })
 
 return Rows

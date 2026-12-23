@@ -172,9 +172,10 @@
 -- after the buildup bars and before the enemy plate; none while the journal is open. Off, neither the HUD, the fade
 -- nor the numbers are read, nothing is drawn, and the bars found are forgotten.
 -- The hidden-stats panel (ui/hidden_stats.lua; its model hidden_stats_model.lua, its rows hidden_stats_rows.lua,
--- its reads game/hidden_screens.lua and game/hidden_stats.lua; the settings `hidden_stats` and `hidden_stats_size`):
--- on the guild's augments screen, the item screen and the equipment screen, by the game's description, what the
--- hovered augment, ring, weapon or armour gives in the game's own numbers, in short rows of a name and a number.
+-- its reads game/hidden_screens.lua, game/hidden_stats.lua and game/hidden_food.lua; the settings `hidden_stats` and
+-- `hidden_stats_size`): on the guild's augments screen, the item screen and the equipment screen, by the game's
+-- description, what the hovered augment, ring, weapon, armour, food or potion gives in the game's own numbers, in short
+-- rows of a name and a number.
 -- Read and drawn in each frame the setting is on, the journal is not drawn (closed, or open and waiting for a pause's
 -- end) and the player character is there, paused or not (the item and equipment screens pause the game); its screens
 -- are looked for at most every 0.5 s while none of them is drawn. A ring's numbers are read by the vocation of the
@@ -287,7 +288,6 @@ local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local Collector = require("DD2DamageMeter/game/collector")
-local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
 -- This file's own parts (main/): each takes its state and settings at load (its init, below).
@@ -827,10 +827,7 @@ local function reset_world()
     S.plate:clear()
     PlateFrame.forget_plate()
     BarsFrame.forget_signs()
-    HiddenScreens.reset()
-    HiddenStatsGame.reset()
-    HiddenStatsUI.reset()
-    HiddenFrame.forget_hidden()
+    HiddenFrame.reset()
     -- a loaded save's equipment is no change of the player's (the hidden-stats evidence)
     Collector.stat_forget()
     S.full_told, S.full_told_n = {}, 0

@@ -316,7 +316,12 @@ return {
     hs_attack = "К атаке сейчас",
     hs_lasts = "Хватит сейчас",
     hs_lasts_value = "на %s с",
-    -- counts in the whole sentences of the same numbers (RINGS.md)
+    -- how long a boost lasts (hidden_stats_model.lua's length); one day after "after"
+    hs_minutes = "%s мин",
+    hs_minutes_seconds = "%s мин %s с",
+    hs_seconds = "%s с",
+    hs_one_day = "день",
+    -- counts in the whole sentences of the same numbers (RINGS.md); the days also in a row's name
     count_points_one = "%s процентный пункт",
     count_points_few = "%s процентных пункта",
     count_points_many = "%s процентных пунктов",
@@ -325,6 +330,10 @@ return {
     count_wins_few = "%s победы",
     count_wins_many = "%s побед",
     count_wins_other = "%s побед",
+    count_days_one = "%s день",
+    count_days_few = "%s дня",
+    count_days_many = "%s дней",
+    count_days_other = "%s дней",
 
     -- the journal: vocations (the game's JobEnum order)
     job_1 = "Боец",

@@ -66,6 +66,9 @@
 --     Of armour: special, v1 as a ring's, and
 --       aura = { rate }: ReduceRate of the get_ArmorAdditionalData()._ArmorCharaSpecialDefenceParameters row whose
 --         ItemIDList has it, nil when the row is not for all the enemies of the Lost Rites (IsAllRDLCharaID).
+--   HiddenStatsGame.item(id) -> app.ItemCommonParam | false | nil
+--     the item `id` of the same table, read anew and not to be kept: false when the table has no such id, nil when it
+--     cannot be read now (game/hidden_food.lua reads food with it).
 --   HiddenStatsGame.reset()  forgets everything read (a new game session)
 --
 -- Kept for the session: an augment by name, a ring by (id, job), a weapon or armour by id, each the same table on later
@@ -393,6 +396,7 @@ local function item_of(id)
     if has ~= true then return nil end
     return Safe.call(dict, "get_Item", id)
 end
+HiddenStatsGame.item = item_of
 
 -- RingRaw, false when the item is not a ring (or not in the table), nil when it cannot be read now.
 local function read_ring(id, job)

@@ -1,8 +1,9 @@
--- Every augment, ring, weapon and piece of armour of the hidden-stats panel with the numbers the game has for it
--- (version 4.2.0.0) and the rows the panel shows for them, for the tests of the model, of the drawing and of RINGS.md.
+-- Every augment, ring, weapon, piece of armour, food and potion of the hidden-stats panel with the numbers the game has
+-- for it (version 4.2.0.0) and the rows the panel shows for them, for the tests of the model, of the drawing and of
+-- RINGS.md. (The fields and tables food's numbers are read from: food_tables.lua.)
 --
---   Fixture.LIST = { { kind = "augment" | "ring" | "gear", id, name (English, as in RINGS.md), raw(lang) -> the record
---     game/hidden_stats.lua gives, ru, en } }
+--   Fixture.LIST = { { kind = "augment" | "ring" | "gear" | "food", id, name (English, as in RINGS.md), raw(lang) ->
+--     the record game/hidden_stats.lua or game/hidden_food.lua gives, ru, en } }
 --     ru, en: the rows as Fixture.text writes them, for a character nobody knows (Fixture.UNKNOWN); an entry without
 --     rows then (a silent one, or one whose number hangs on the character) has neither.
 --   Fixture.PLAYER, Fixture.PAWN, Fixture.UNKNOWN   HiddenStatsModel.panel's `shown`: a character at the end of the
@@ -373,5 +374,263 @@ aura(10510, "Archaic Boots", 5, RITES)
 aura(10511, "Staunch Sabatons", 5, RITES)
 G(10409, "Sovran's Plate", { special = 3, v1 = 5 }, "Предел веса: +5 кг", "Max carry weight: +5 kg")
 G(10512, "Sovran's Greaves", { special = 3, v1 = 5 }, "Предел веса: +5 кг", "Max carry weight: +5 kg")
+
+-- food, potions and extracts, as game/hidden_food.lua gives them; the row of the poison is not there for a character
+-- nobody knows
+local function C(id, name, raw, ru, en) add("food", id, name, raw, ru, en) end
+local POISON = { rate = 0.014999999664723873, every = 180 }
+local FULL = { health = 1, stamina = 1, max_health = 1, max_stamina = 1 }
+
+C(1, "Apple", { health = 80, later = { days = 3, heal = 200 } },
+    "Здоровье: +80 | Спустя 3 дня: +200",
+    "Health: +80 | After 3 days: +200")
+C(2, "Ripened Apple", { health = 200, later = { days = 2, heal = 40, poison = 1 } },
+    "Здоровье: +200 | Спустя 2 дня: +40 и яд",
+    "Health: +200 | After 2 days: +40 and poison")
+C(3, "Rotten Apple", { health = 40, poison = POISON }, "Здоровье: +40", "Health: +40")
+C(4, "Grapes", { health = 80, later = { days = 3, heal = 200 } },
+    "Здоровье: +80 | Спустя 3 дня: +200",
+    "Health: +80 | After 3 days: +200")
+C(5, "Ripened Grapes", { health = 200, later = { days = 2, heal = 40, poison = 1 } },
+    "Здоровье: +200 | Спустя 2 дня: +40 и яд",
+    "Health: +200 | After 2 days: +40 and poison")
+C(6, "Rotten Grapes", { health = 40, poison = POISON }, "Здоровье: +40", "Health: +40")
+C(7, "Quince", { health = 80, later = { days = 3, heal = 200 } },
+    "Здоровье: +80 | Спустя 3 дня: +200",
+    "Health: +80 | After 3 days: +200")
+C(8, "Ripened Quince", { health = 200, later = { days = 2, heal = 40, poison = 1 } },
+    "Здоровье: +200 | Спустя 2 дня: +40 и яд",
+    "Health: +200 | After 2 days: +40 and poison")
+C(9, "Rotten Quince", { health = 40, poison = POISON }, "Здоровье: +40", "Health: +40")
+C(10, "Fig", { health = 90, later = { days = 3, heal = 210 } },
+    "Здоровье: +90 | Спустя 3 дня: +210",
+    "Health: +90 | After 3 days: +210")
+C(11, "Ripened Fig", { health = 210, later = { days = 2, heal = 45, poison = 1 } },
+    "Здоровье: +210 | Спустя 2 дня: +45 и яд",
+    "Health: +210 | After 2 days: +45 and poison")
+C(12, "Rotten Fig", { health = 45, poison = POISON }, "Здоровье: +45", "Health: +45")
+C(13, "Raspberry", { health = 70, later = { days = 3, heal = 160 } },
+    "Здоровье: +70 | Спустя 3 дня: +160",
+    "Health: +70 | After 3 days: +160")
+C(14, "Ripened Raspberry", { health = 160, later = { days = 2, heal = 35, poison = 1 } },
+    "Здоровье: +160 | Спустя 2 дня: +35 и яд",
+    "Health: +160 | After 2 days: +35 and poison")
+C(15, "Rotten Raspberry", { health = 35, poison = POISON }, "Здоровье: +35", "Health: +35")
+C(16, "Cranberry", { health = 70, later = { days = 3, heal = 160 } },
+    "Здоровье: +70 | Спустя 3 дня: +160",
+    "Health: +70 | After 3 days: +160")
+C(17, "Ripened Cranberry", { health = 160, later = { days = 2, heal = 35, poison = 1 } },
+    "Здоровье: +160 | Спустя 2 дня: +35 и яд",
+    "Health: +160 | After 2 days: +35 and poison")
+C(18, "Rotten Cranberry", { health = 35, poison = POISON }, "Здоровье: +35", "Health: +35")
+C(19, "Blueberry", { health = 70, later = { days = 3, heal = 160 } },
+    "Здоровье: +70 | Спустя 3 дня: +160",
+    "Health: +70 | After 3 days: +160")
+C(20, "Ripened Blueberry", { health = 160, later = { days = 2, heal = 35, poison = 1 } },
+    "Здоровье: +160 | Спустя 2 дня: +35 и яд",
+    "Health: +160 | After 2 days: +35 and poison")
+C(21, "Rotten Blueberry", { health = 35, poison = POISON }, "Здоровье: +35", "Health: +35")
+C(22, "Strawberry", { health = 70, later = { days = 3, heal = 160 } },
+    "Здоровье: +70 | Спустя 3 дня: +160",
+    "Health: +70 | After 3 days: +160")
+C(23, "Ripened Strawberry", { health = 160, later = { days = 2, heal = 35, poison = 1 } },
+    "Здоровье: +160 | Спустя 2 дня: +35 и яд",
+    "Health: +160 | After 2 days: +35 and poison")
+C(24, "Rotten Strawberry", { health = 35, poison = POISON }, "Здоровье: +35", "Health: +35")
+C(25, "Scrag of Beast", { health = 110, later = { days = 2, heal = 230 }, meal = 5 },
+    "Здоровье: +110 | Спустя 2 дня: +230 | Ужин: атака и защита: +5%",
+    "Health: +110 | After 2 days: +230 | Camp meal: attack and defense: +5%")
+C(26, "Aged Scrag of Beast", { health = 230, later = { days = 1, heal = 55, poison = 1 }, meal = 10 },
+    "Здоровье: +230 | Спустя день: +55 и яд | Ужин: атака и защита: +10%",
+    "Health: +230 | After 1 day: +55 and poison | Camp meal: attack and defense: +10%")
+C(27, "Rotten Scrag of Beast", { health = 55, poison = POISON, meal = 2 },
+    "Здоровье: +55 | Ужин: атака и защита: +2%",
+    "Health: +55 | Camp meal: attack and defense: +2%")
+C(28, "Beast-Steak", { health = 160, later = { days = 2, heal = 300 }, meal = 10 },
+    "Здоровье: +160 | Спустя 2 дня: +300 | Ужин: атака и защита: +10%",
+    "Health: +160 | After 2 days: +300 | Camp meal: attack and defense: +10%")
+C(29, "Aged Beast-Steak", { health = 300, later = { days = 1, heal = 55, poison = 1 }, meal = 15 },
+    "Здоровье: +300 | Спустя день: +55 и яд | Ужин: атака и защита: +15%",
+    "Health: +300 | After 1 day: +55 and poison | Camp meal: attack and defense: +15%")
+C(30, "Rotten Beast-Steak", { health = 55, poison = POISON, meal = 2 },
+    "Здоровье: +55 | Ужин: атака и защита: +2%",
+    "Health: +55 | Camp meal: attack and defense: +2%")
+C(31, "Shorefish", { health = 110, later = { days = 2, heal = 210 } },
+    "Здоровье: +110 | Спустя 2 дня: +210",
+    "Health: +110 | After 2 days: +210")
+C(32, "Aged Shorefish", { health = 210, later = { days = 1, heal = 55, poison = 1 } },
+    "Здоровье: +210 | Спустя день: +55 и яд",
+    "Health: +210 | After 1 day: +55 and poison")
+C(33, "Rotten Shorefish", { health = 55, poison = POISON }, "Здоровье: +55", "Health: +55")
+C(34, "Tideswimmer", { health = 120, later = { days = 2, heal = 230 } },
+    "Здоровье: +120 | Спустя 2 дня: +230",
+    "Health: +120 | After 2 days: +230")
+C(35, "Aged Tideswimmer", { health = 230, later = { days = 1, heal = 55, poison = 1 } },
+    "Здоровье: +230 | Спустя день: +55 и яд",
+    "Health: +230 | After 1 day: +55 and poison")
+C(36, "Rotten Tideswimmer", { health = 55, poison = POISON }, "Здоровье: +55", "Health: +55")
+C(37, "Dried Fruit", { health = 250 }, "Здоровье: +250", "Health: +250")
+C(38, "Fruit Roborant", { health = 550 }, "Здоровье: +550", "Health: +550")
+C(39, "Fine Fruit Roborant", { health = 900 }, "Здоровье: +900", "Health: +900")
+C(41, "Dried Meat", { health = 300, meal = 5 },
+    "Здоровье: +300 | Ужин: атака и защита: +5%",
+    "Health: +300 | Camp meal: attack and defense: +5%")
+C(42, "Mincemeat Roborant", { health = 650 }, "Здоровье: +650", "Health: +650")
+C(43, "Fine Mincemeat Roborant", { health = 850 }, "Здоровье: +850", "Health: +850")
+C(45, "Dried Fish", { health = 270 }, "Здоровье: +270", "Health: +270")
+C(46, "Roe Roborant", { health = 600 }, "Здоровье: +600", "Health: +600")
+C(47, "Fine Roe Roborant", { health = 800 }, "Здоровье: +800", "Health: +800")
+C(49, "Harspud", { stamina = 150, later = { days = 3, heal = 300 } },
+    "Выносливость: +150 | Спустя 3 дня: +300",
+    "Stamina: +150 | After 3 days: +300")
+C(50, "Ripened Harspud", { stamina = 300, later = { days = 2, heal = 70, poison = 1 } },
+    "Выносливость: +300 | Спустя 2 дня: +70 и яд",
+    "Stamina: +300 | After 2 days: +70 and poison")
+C(51, "Rotten Harspud", { stamina = 70, poison = POISON }, "Выносливость: +70", "Stamina: +70")
+C(52, "Princess Harspud", { stamina = 200, later = { days = 3, heal = 350 } },
+    "Выносливость: +200 | Спустя 3 дня: +350",
+    "Stamina: +200 | After 3 days: +350")
+C(53, "Ripened Princess Harspud", { stamina = 350, later = { days = 2, heal = 70, poison = 1 } },
+    "Выносливость: +350 | Спустя 2 дня: +70 и яд",
+    "Stamina: +350 | After 2 days: +70 and poison")
+C(54, "Rotten Princess Harspud", { stamina = 70, poison = POISON }, "Выносливость: +70", "Stamina: +70")
+C(55, "Dried Spud", { stamina = 400 }, "Выносливость: +400", "Stamina: +400")
+C(56, "Harspud Roborant", { stamina = 600 }, "Выносливость: +600", "Stamina: +600")
+C(57, "Fine Harspud Roborant", { stamina = 900 }, "Выносливость: +900", "Stamina: +900")
+C(67, "Panacea", { health = 1000, stamina = 1000 },
+    "Здоровье: +1 000 | Выносливость: +1 000",
+    "Health: +1 000 | Stamina: +1 000")
+C(70, "Allheal Elixir", { full = FULL },
+    "Возврат макс. здоровья: полностью | Возврат макс. выносливости: полностью",
+    "Max health restored: in full | Max stamina restored: in full")
+C(72, "Stability Extract", { boost = { resist = 75, seconds = 300 } },
+    "Стойкость ко всем недугам: +75%, 5 мин",
+    "All debilitations: +75%, 5 min")
+C(73, "Savagery Extract", { boost = { attack = 20, seconds = 300 } },
+    "Вся атака: +20%, 5 мин",
+    "All attack: +20%, 5 min")
+C(74, "Stoutness Extract", { boost = { defence = 25, seconds = 300 } },
+    "Вся защита: +25%, 5 мин",
+    "All defense: +25%, 5 min")
+C(114, "Exquisite Dried Meat", { health = 400, meal = 10 },
+    "Здоровье: +400 | Ужин: атака и защита: +10%",
+    "Health: +400 | Camp meal: attack and defense: +10%")
+C(115, "Exquisite Dried Fish", { health = 350 }, "Здоровье: +350", "Health: +350")
+C(116, "Exquisite Dried Spud", { stamina = 500 }, "Выносливость: +500", "Stamina: +500")
+C(184, "Greenwarish", { health = 200 }, "Здоровье: +200", "Health: +200")
+C(302, "Rotten Soft-Boiled Egg", { health = 10, poison = POISON, boost = { recovery = -10, seconds = 300 } },
+    "Здоровье: +10 | Восстановление выносливости: -10%, 5 мин",
+    "Health: +10 | Stamina recovery: -10%, 5 min")
+C(350, "Fruit Wine", { boost = { attack = 15, defence = 15, seconds = 180 } },
+    "Вся атака: +15%, 3 мин | Вся защита: +15%, 3 мин",
+    "All attack: +15%, 3 min | All defense: +15%, 3 min")
+C(361, "Newt Liqueur",
+    { boost = { attack = 35, defence = 35, seconds = 60 }, after = { recovery = -30, seconds = 300 } },
+    "Вся атака: +35%, 1 мин | Вся защита: +35%, 1 мин | Восстановление выносливости потом: -30%, 5 мин",
+    "All attack: +35%, 1 min | All defense: +35%, 1 min | Stamina recovery afterwards: -30%, 5 min")
+C(453, "Partcrystal", { full = FULL },
+    "Здоровье: полностью | Выносливость: полностью | Возврат макс. здоровья: полностью"
+        .. " | Возврат макс. выносливости: полностью",
+    "Health: in full | Stamina: in full | Max health restored: in full | Max stamina restored: in full")
+C(456, "Soldier's Cord", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(457, "Enchanter's Alarm", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(458, "Paladin's Energizer", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(459, "Pesterer's Handbook", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(460, "Legend's Hocus", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(461, "Hunter's Sonnet", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(462, "Champion's Foible", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(463, "Myrddin's Cubicle", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(464, "Conjurer's Jabberings", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(465, "Spellbow's Parabola", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(466, "Theurgist's Rote", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(467, "Grandmother's Path", { stamina = 150 }, "Выносливость: +150", "Stamina: +150")
+C(469, "Seeder's Token", { health = 80 }, "Здоровье: +80", "Health: +80")
+C(474, "Golden Stove Beetle", { health = 80 }, "Здоровье: +80", "Health: +80")
+C(477, "Wooden Wordsmith's Tome", { health = 50, max_health = 50 },
+    "Здоровье: +50 | Возврат макс. здоровья: +50",
+    "Health: +50 | Max health restored: +50")
+C(478, "Surgeon's Tome", { health = 50, max_health = 50 },
+    "Здоровье: +50 | Возврат макс. здоровья: +50",
+    "Health: +50 | Max health restored: +50")
+C(479, "Logician's Tome", { health = 50, max_health = 50 },
+    "Здоровье: +50 | Возврат макс. здоровья: +50",
+    "Health: +50 | Max health restored: +50")
+C(480, "Gawker's Tome", { health = 50, max_health = 50 },
+    "Здоровье: +50 | Возврат макс. здоровья: +50",
+    "Health: +50 | Max health restored: +50")
+C(481, "Forayer's Tome", { health = 50, max_health = 50 },
+    "Здоровье: +50 | Возврат макс. здоровья: +50",
+    "Health: +50 | Max health restored: +50")
+C(482, "Aphony's Tome", { health = 50, max_health = 50 },
+    "Здоровье: +50 | Возврат макс. здоровья: +50",
+    "Health: +50 | Max health restored: +50")
+C(500, "Salubrious Draught", { health = 300 }, "Здоровье: +300", "Health: +300")
+C(501, "Nomad's Dried Fruit", { health = 500 }, "Здоровье: +500", "Health: +500")
+C(502, "Mighty Roborant", { health = 900, stamina = 250 },
+    "Здоровье: +900 | Выносливость: +250",
+    "Health: +900 | Stamina: +250")
+C(503, "Exquisite Roborant", { health = 1200, stamina = 600 },
+    "Здоровье: +1 200 | Выносливость: +600",
+    "Health: +1 200 | Stamina: +600")
+C(504, "Miracle Roborant", { health = 1500, stamina = 1000 },
+    "Здоровье: +1 500 | Выносливость: +1 000",
+    "Health: +1 500 | Stamina: +1 000")
+C(623, "Liquid Vim", { no_spend = 60 }, "Выносливость не тратится: 1 мин", "Stamina is not spent: 1 min")
+C(631, "Dried Hare Meat", { health = 150, meal = 5 },
+    "Здоровье: +150 | Ужин: атака и защита: +5%",
+    "Health: +150 | Camp meal: attack and defense: +5%")
+C(636, "Norgan Partcrystal", { party = 1, cold = { resist = 100, seconds = 180 } },
+    "Стойкость к холоду: +100, 3 мин | Кому: всему отряду",
+    "Cold resistance: +100, 3 min | Works on: the whole party")
+C(666, "Arkanist's Tome", { health = 50, max_health = 50 },
+    "Здоровье: +50 | Возврат макс. здоровья: +50",
+    "Health: +50 | Max health restored: +50")
+C(667, "Orienter's Tome", { health = 50, max_health = 50 },
+    "Здоровье: +50 | Возврат макс. здоровья: +50",
+    "Health: +50 | Max health restored: +50")
+C(668, "Gourdian's Tome", { health = 50, max_health = 50 },
+    "Здоровье: +50 | Возврат макс. здоровья: +50",
+    "Health: +50 | Max health restored: +50")
+C(708, "Vitalic Drench", { stamina = 200, max_stamina = 200 },
+    "Выносливость: +200 | Возврат макс. выносливости: +200",
+    "Stamina: +200 | Max stamina restored: +200")
+C(709, "Fine Vitalic Drench", { stamina = 400, max_stamina = 400 },
+    "Выносливость: +400 | Возврат макс. выносливости: +400",
+    "Stamina: +400 | Max stamina restored: +400")
+C(712, "Winterweed", { health = 200 }, "Здоровье: +200", "Health: +200")
+C(729, "Alpine Hare Meat", { health = 50, later = { days = 3, heal = 100 }, meal = 5 },
+    "Здоровье: +50 | Спустя 3 дня: +100 | Ужин: атака и защита: +5%",
+    "Health: +50 | After 3 days: +100 | Camp meal: attack and defense: +5%")
+C(730, "Aged Alpine Hare Meat", { health = 100, later = { days = 2, heal = 25, poison = 1 }, meal = 10 },
+    "Здоровье: +100 | Спустя 2 дня: +25 и яд | Ужин: атака и защита: +10%",
+    "Health: +100 | After 2 days: +25 and poison | Camp meal: attack and defense: +10%")
+C(731, "Rotten Alpine Hare Meat", { health = 25, poison = POISON, meal = 2 },
+    "Здоровье: +25 | Ужин: атака и защита: +2%",
+    "Health: +25 | Camp meal: attack and defense: +2%")
+C(800, "Norgan Salmon", { health = 200, later = { days = 3, heal = 400 } },
+    "Здоровье: +200 | Спустя 3 дня: +400",
+    "Health: +200 | After 3 days: +400")
+C(801, "Boreal Tuber", { stamina = 100, later = { days = 3, heal = 300 } },
+    "Выносливость: +100 | Спустя 3 дня: +300",
+    "Stamina: +100 | After 3 days: +300")
+C(803, "Coldstool", { poison_chance = 25 }, "Шанс отравиться: 25%", "Chance of poison: 25%")
+C(804, "Norgan Maple Sap", { health = 200 }, "Здоровье: +200", "Health: +200")
+C(806, "Heatstone", { party = 1, cold = { resist = 100, seconds = 180 } },
+    "Стойкость к холоду: +100, 3 мин | Кому: всему отряду",
+    "Cold resistance: +100, 3 min | Works on: the whole party")
+C(966, "Aged Norgan Salmon", { health = 400, later = { days = 2, heal = 50, poison = 1 } },
+    "Здоровье: +400 | Спустя 2 дня: +50 и яд",
+    "Health: +400 | After 2 days: +50 and poison")
+C(967, "Rotten Norgan Salmon", { health = 50, poison = POISON }, "Здоровье: +50", "Health: +50")
+C(970, "Ripened Boreal Tuber", { stamina = 300, later = { days = 2, heal = 70, poison = 1 } },
+    "Выносливость: +300 | Спустя 2 дня: +70 и яд",
+    "Stamina: +300 | After 2 days: +70 and poison")
+C(971, "Rotten Boreal Tuber", { stamina = 70, poison = POISON }, "Выносливость: +70", "Stamina: +70")
+C(973, "Regeneration Elixir", { health = 40, max_health = 40, party = 1 },
+    "Здоровье: +40% | Возврат макс. здоровья: +40%",
+    "Health: +40% | Max health restored: +40%")
+C(974, "Fungal Cure-All", { health = 200, max_health = 200 },
+    "Здоровье: +200 | Возврат макс. здоровья: +200",
+    "Health: +200 | Max health restored: +200")
 
 return Fixture

@@ -930,6 +930,40 @@ test("a ring's section keeps to the upper part, whose line it says too", functio
     end
 end)
 
+test("food, a potion or an extract: where a ring's section is, in anyone's bag and in the storage chest", function()
+    for screen, name in pairs(ITEM_SCREENS) do
+        local HS = fresh()
+        local s = item_screen(name, { item = 3502, chara = PLAYER_ID })
+        s.specs.lower.visible = true  -- still that of the thing before
+        local ring = HS.current(0).anchor
+        for i, id in ipairs({ 1, 27, 73, 453, 973 }) do
+            s.o.item = id
+            local h = HS.current(i)
+            eq(h.kind, "food", screen .. ": " .. id); eq(h.id, id, "id"); eq(h.screen, screen, "screen")
+            eq(h.who, "player", "who"); eq(h.chara_id, PLAYER_ID, "chara_id")
+            near(h.anchor.section.x, ring.section.x, 1e-9, "the ring's left end")
+            near(h.anchor.section.y, ring.section.y, 1e-9, "under the same line")
+            near(h.anchor.section.line.x, ring.section.line.x, 1e-9, "which begins there")
+            near(h.anchor.section.line.w, ring.section.line.w, 1e-9, "as long")
+            near(h.anchor.x, ring.x, 1e-9, "the old look's x"); near(h.anchor.y, ring.y, 1e-9, "its y")
+            near(h.anchor.width, ring.width, 1e-9, "its width"); near(h.anchor.bottom, 974, 1e-9, "the room")
+        end
+        eq(#R.calls_of("get_EquipParam"), 1, "food is not asked whether it is a ring: only the ring was")
+        s.o.item = 59
+        eq(HS.current(10), nil, "an antidote says all in its description")
+    end
+    local HS = fresh()
+    local s = item_screen("ui060301_00", { item = 3, owner = CASCA_ID })
+    local h = HS.current(0)
+    eq(h.who, "pawn", "her bag"); eq(h.chara_id, CASCA_ID, "hers")
+    s.o.owner, s.o.selected = 65535, PAWN2_ID
+    h = HS.current(1)
+    eq(h.kind, "food", "in the chest"); eq(h.chara_id, PAWN2_ID, "the one selected at the left")
+    s.o.selected = nil
+    h = HS.current(2)
+    eq(h.kind, "food", "nobody's"); eq(h.chara_id, nil, "nobody's id"); eq(h.who, nil, "unknown")
+end)
+
 test("ring, weapon, ring: nothing is drawn over a card whose lower part is not there yet", function()
     local HS = fresh()
     local s = item_screen("ui060301_00", { item = 3502 })

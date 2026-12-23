@@ -288,16 +288,20 @@ local function description_lines(id)
 end
 
 -- Names that are clearer whole than short: a little smaller than the game's rows, so that they stand apart from the
--- value; with a value named, only beside that one.
-local LONG = { ["Вся атака после парирования"] = true, ["Здоровье без попаданий"] = true,
-    ["Strength with a load up to 10 kg"] = true, ["Strength with a load up to 20 kg"] = true,
-    ["Сила при здоровье до 25%"] = true, ["Strength at health up to 25%"] = true,
-    ["Магия при здоровье от 90%"] = true, ["Здоровье, пока стоишь"] = true,
-    ["Урон по пешке в забытых обрядах"] = true, ["Урон по пешке в Землях испытаний"] = true,
-    ["Урон по тебе в Землях испытаний"] = "-10%", ["Damage to the pawn in Lost Rites"] = true }
+-- value; by name, or by name and value, the size they stay above (the letters of a line of words are 20).
+local LONG = { ["Вся атака после парирования"] = 22, ["Здоровье без попаданий"] = 22,
+    ["Strength with a load up to 10 kg"] = 22, ["Strength with a load up to 20 kg"] = 22,
+    ["Сила при здоровье до 25%"] = 22, ["Strength at health up to 25%"] = 22,
+    ["Магия при здоровье от 90%"] = 22, ["Здоровье, пока стоишь"] = 22,
+    ["Урон по пешке в забытых обрядах"] = 22, ["Урон по пешке в Землях испытаний"] = 22,
+    ["Урон по тебе в Землях испытаний: -10%"] = 22, ["Damage to the pawn in Lost Rites"] = 22,
+    ["Возврат макс. выносливости: полностью"] = 22, ["Стойкость ко всем недугам: +75%, 5 мин"] = 22,
+    ["Восстановление выносливости: -10%, 5 мин"] = 21, ["Stamina recovery afterwards"] = 21,
+    -- of one item only, the newt liqueur
+    ["Восстановление выносливости потом"] = 18 }
 
--- Every augment, ring, weapon and armour as it is shown, on every display, in both languages, for a character at the
--- end of the game, a pawn and one nobody knows: fn(item, panel's picture, what)
+-- Every augment, ring, weapon, armour, food and potion as it is shown, on every display, in both languages, for a
+-- character at the end of the game, a pawn and one nobody knows: fn(item, panel's picture, what)
 local SHOWN = { player = Fixture.PLAYER, pawn = Fixture.PAWN, unknown = Fixture.UNKNOWN }
 local function each(fn)
     for _, d in ipairs(DISPLAYS) do
@@ -308,7 +312,7 @@ local function each(fn)
                     for who, shown in pairs(SHOWN) do
                         local panel = Model.panel(Fixture.entry(item), item.raw(lang), shown)
                         if panel then
-                            local anchor = ({ augment = GUILD, ring = ITEMS, gear = GEAR })[item.kind]
+                            local anchor = ({ augment = GUILD, ring = ITEMS, food = ITEMS, gear = GEAR })[item.kind]
                             fn(item, draw(rec, d, panel.rows, anchor), panel, table.concat({ item.name, lang, who,
                                 d[1] .. "x" .. d[2] }, " "), lang)
                         end
@@ -332,9 +336,10 @@ test("everything there is, in both languages, on every display: no name near its
             if r.name then
                 local name, value = p.texts[i + 1], p.texts[i + 2]
                 eq(name.text .. "|" .. value.text, r.name .. "|" .. r.value, what .. ": whole")
-                if LONG[r.name] == true or LONG[r.name] == r.value then
-                    eq(name.size < 24 and name.size > 22, true, what .. ": a little smaller: " .. r.name .. " "
-                        .. name.size)
+                local least = LONG[r.name] or LONG[r.name .. ": " .. r.value]
+                if least then
+                    eq(name.size < 24 and name.size > least, true, what .. ": a little smaller: " .. r.name
+                        .. " " .. name.size)
                 else
                     near(name.size, 24, 1e-6, what .. ": as large as the game's rows: " .. r.name)
                 end

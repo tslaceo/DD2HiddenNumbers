@@ -61,7 +61,7 @@ local KEYS = {
     "setting_help_enemy_plate_size",
     -- the hidden-stats panel's own texts
     "hs_none", "hs_now", "hs_to_you", "hs_to_pawn", "hs_damage_phys", "hs_damage_magic", "hs_attack", "hs_lasts",
-    "hs_lasts_value",
+    "hs_lasts_value", "hs_minutes", "hs_minutes_seconds", "hs_seconds", "hs_one_day",
     -- the hidden-stats panel's settings group
     "sgroup_hidden_stats", "setting_hidden_stats", "setting_hidden_stats_size", "setting_help_hidden_stats",
     "setting_help_hidden_stats_size",
@@ -83,6 +83,13 @@ local HS_TEXTS = {
     hs_attack = { "К атаке сейчас", "To attack now" },
     hs_lasts = { "Хватит сейчас", "Lasts now" },
     hs_lasts_value = { "на %s с", "%s s" },
+    hs_minutes = { "%s мин", "%s min" },
+    hs_minutes_seconds = { "%s мин %s с", "%s min %s s" },
+    hs_seconds = { "%s с", "%s s" },
+    hs_one_day = { "день", "1 day" },
+    count_days_one = { "%s день", "%s day" },
+    count_days_few = { "%s дня", "%s days" },
+    count_days_many = { "%s дней", "%s days" },
     -- counts within a line
     count_points_one = { "%s процентный пункт", "%s percentage point" },
     count_points_few = { "%s процентных пункта", "%s percentage points" },

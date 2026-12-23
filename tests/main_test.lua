@@ -8489,13 +8489,14 @@ end
 -- HiddenScreens.current gives W.hover (its calls counted in W.hs.current); base(chara_id) W.bases[chara_id] (each
 -- chara_id asked in W.hs.base); ring_job(chara_id) W.jobs[chara_id], else W.jobs.player (the fallback);
 -- HiddenStatsGame.ring(id, job) W.rings[id], or W.rings[id](job) when it is a function (each job in W.hs.ring_jobs);
--- augment(name) W.augments[name]; gear(id) W.gear[id]; totals(chara_id) a copy of W.totals[chara_id] (read anew each
--- call, as the game's; the bases 380 and 373.8 and the multipliers 1 unless it says else) and equipped(chara_id)
+-- augment(name) W.augments[name]; gear(id) W.gear[id]; HiddenFood.food(id) W.food[id]; totals(chara_id) a copy of
+-- W.totals[chara_id] (read anew each call, as the game's; the bases 380 and 373.8 and the multipliers 1 unless it says
+-- else) and equipped(chara_id)
 -- W.equipped[chara_id] (each chara_id asked in W.hs.totals / W.hs.equipped); max_health(chara_id) W.health[chara_id].
 local function hidden_screens()
     local HS, HG = mod("game/hidden_screens"), mod("game/hidden_stats")
     W.hs = { current = 0, base = {}, ring_jobs = {}, totals = {}, equipped = {} }
-    W.rings, W.augments, W.gear, W.bases, W.jobs = {}, {}, {}, {}, { player = 4 }
+    W.rings, W.augments, W.gear, W.food, W.bases, W.jobs = {}, {}, {}, {}, {}, { player = 4 }
     W.totals, W.equipped, W.health = {}, {}, {}
     HS.current = function()
         W.hs.current = W.hs.current + 1
@@ -8527,6 +8528,7 @@ local function hidden_screens()
     end
     HG.augment = function(name) return W.augments[name] end
     HG.gear = function(id) return W.gear[id] end
+    mod("game/hidden_food").food = function(id) return W.food[id] end
 end
 
 -- A ring hovered on `screen` (`who`, `chara_id`: whose); without `screen`, on the item screen in the player's bag.
@@ -8540,6 +8542,13 @@ local function gear_hover(id, ...)
     local h = ring_hover(id, ...)
     h.kind = "gear"
     h.anchor = { x = 1212, y = 888, width = 480, bottom = 974, section = { x = 1193.7, y = 888 } }
+    return h
+end
+
+-- Food or a potion, as a ring.
+local function food_hover(id, ...)
+    local h = ring_hover(id, ...)
+    h.kind = "food"
     return h
 end
 
@@ -8852,6 +8861,32 @@ test("a weapon and armour: their rows by the character shown, by no vocation; no
     frame()
     eq(hidden_text(), "", "nothing to say")
     W.hover = gear_hover(1100)
+    frame()
+    eq(hidden_text(), "", "its numbers unread")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("food: its rows, the poison's by the max health of the one the screen shows", function()
+    world({ settings = { language = "ru" } })
+    local M = load()
+    hidden_screens()
+    W.food[2] = { health = 200, later = { days = 2, heal = 40, poison = 1 } }
+    W.food[3] = { health = 40, poison = { rate = 0.015, every = 180 } }
+    W.health[PLAYER_ID], W.health[CASCA_ID] = 3100, 2900
+    W.hover = food_hover(2)
+    frame()
+    eq(hidden_text(), "Здоровье: +200 / Спустя 2 дня: +40 и яд", "a ripened apple")
+    W.hover = food_hover(3)
+    frame()
+    eq(hidden_text(), "Здоровье: +40 / Отравление: -15,5 в секунду", "a rotten one in his bag")
+    W.hover = food_hover(3, "items", "pawn", CASCA_ID)
+    frame()
+    eq(hidden_text(), "Здоровье: +40 / Отравление: -14,5 в секунду", "in hers")
+    W.hover = food_hover(3, "items", nil, nil)
+    frame()
+    eq(hidden_text(), "Здоровье: +40", "of no one known: the poison is not guessed")
+    eq(#W.hs.ring_jobs, 0, "no ring read"); eq(#W.hs.base, 0, "no base"); eq(#W.hs.totals, 0, "nor the totals")
+    W.hover = food_hover(4)
     frame()
     eq(hidden_text(), "", "its numbers unread")
     eq(M.info().errors, 0, "no error caught")
@@ -9191,7 +9226,8 @@ test("a new world resets the hidden-stats modules and forgets the panel kept", f
     world({ settings = { language = "ru" } })
     local M = load()
     local resets = {}
-    for _, name in ipairs({ "game/hidden_screens", "game/hidden_stats", "ui/hidden_stats" }) do
+    for _, name in ipairs({ "game/hidden_screens", "game/hidden_stats", "game/hidden_food",
+        "ui/hidden_stats" }) do
         local m = mod(name)
         local reset = m.reset
         m.reset = function(...)
@@ -9208,6 +9244,7 @@ test("a new world resets the hidden-stats modules and forgets the panel kept", f
     scene_change()
     eq(resets["game/hidden_screens"], 1, "the screens forgotten")
     eq(resets["game/hidden_stats"], 1, "the game's numbers read forgotten")
+    eq(resets["game/hidden_food"], 1, "food's too")
     eq(resets["ui/hidden_stats"], 1, "the panel's drawing reset")
     eq(M.state.hidden_view.panel, nil, "the panel kept forgotten")
     eq(M.info().errors, 0, "no error caught")
