@@ -194,12 +194,16 @@ test("the model: names, values with their units, switches, keys, the table's cel
     eq(value("toggle_key", 0xC0), "0xC0", "a key without a name")
 end)
 
-test("without a summary after a fight its time to hide has no effect", function()
+test("the summary's time to hide has no effect where the end of a fight hides the window", function()
     local s = make_settings()
     eq(row_of(build(s, "ru"), "summary_autohide").off == true, false, "with one")
     s:set("summary_after_fight", false)
     eq(row_of(build(s, "ru"), "summary_autohide").off, true, "dim")
     eq(SettingsView.off(s, "summary_autohide"), true, "and not to be changed")
+    s:set("meter_in_fight", false)
+    eq(row_of(build(s, "ru"), "summary_autohide").off == true, false, "the window is the key's alone")
+    s:set("summary_after_fight", true)
+    eq(row_of(build(s, "ru"), "summary_autohide").off == true, false, "a summary without a meter")
 end)
 
 test("the rows of the look that does not draw are not there", function()

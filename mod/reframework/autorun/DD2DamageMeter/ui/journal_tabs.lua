@@ -50,6 +50,7 @@ local MID = L + 780            -- where the lower right one starts
 local HP_X = L + 520
 local BIG, SMALL = 70, 35      -- an enemy's row with a medallion and without
 local TOP_H, TOP_CREST = 40, 30
+local LEAST_NAME = 15          -- a highlight's long name is drawn as small as this before it is cut
 
 local function person_row(p, m, y, h)
     local tight = (FULL - h) / (FULL - LEAST)
@@ -104,7 +105,9 @@ local function highlights(p, m, y)
         p:crest(t, crest, y - 3, TOP_CREST)
         local room = crest - GAP - MID
         local ends = p:text(MID, y, t.label, TEXT_PX, C.sand, room * 0.6)
-        p:right(crest - GAP, y, t.name, TEXT_PX, p:name_color(t, C.sand), crest - GAP - ends - GAP)
+        local most, px = crest - GAP - ends - GAP, TEXT_PX
+        while px > LEAST_NAME and p:width(t.name, px) > most do px = px - 1 end
+        p:right(crest - GAP, y + (TEXT_PX - px) * TEXT_MIDDLE, t.name, px, p:name_color(t, C.sand), most)
         y = y + TOP_H
     end
 end

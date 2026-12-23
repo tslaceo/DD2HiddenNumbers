@@ -656,6 +656,26 @@ test("summary: the highlights, each with whose it is; a line without a value is 
     eq(has(draw({ st = st }), "Больше всего урона"), false, "a line that is not there")
 end)
 
+test("summary: a highlight's label and the longest names beside it are whole, a longer one is cut", function()
+    for _, look in ipairs(LOOKS) do
+        for _, display in ipairs({ { 1280, 720 }, { 2560, 1440 }, { 3840, 2160 } }) do
+            for _, name in ipairs({ "Пакт крови", "Норганский великан", "Кровавый минотавр ×2", "Блуждающий огонь ×12",
+                                    "Норганский великан и все его братья" }) do
+                local st = state({})
+                st.body.top = { { label = i18n.t("jtop_taken"), name = name, value = "1 286 458", kind = "pawn",
+                                  job = 2 } }
+                local shot = draw({ look = look, display = display, st = st })
+                local label = text(shot, "Больше всего получено")
+                local on = select(2, line(shot, label.middle, Pen.W / 2))
+                local shown = on[2]
+                eq(shown.text == name, name ~= "Норганский великан и все его братья", look .. ": " .. shown.text)
+                eq(shown.x - label.x1 >= 13.9, true, look .. ": apart from the label: " .. name)
+                eq(on[3].text, "1 286 458", "its value on the same line")
+            end
+        end
+    end
+end)
+
 test("summary: more than four people stand closer, more than eight end in «ещё»", function()
     for _, look in ipairs(LOOKS) do
         local six = draw({ look = look, snap = F.crowd(6), ctx = F.crowd_ctx })
@@ -731,7 +751,7 @@ test("session: the bosses and the highlights under the members; without a boss t
         local ogre = text(shot, "Огр")
         eq(line(shot, ogre.middle, 0, L + 725), "Огр | ×2 | 5:55 | 277", "one of them")
         eq(ogre.y > text(shot, "Guts").y + 40, true, "under the members")
-        eq(has(shot, "Самый сильный удар") and has(shot, "Больше всех получил"), true, "the highlights")
+        eq(has(shot, "Самый сильный удар") and has(shot, "Больше всего получено"), true, "the highlights")
         eq(has(shot, "Поглощено группой") or has(shot, "Поглощено врагами"), false, "without the armor's")
         local plain = draw({ look = look, session = F.crowd_session(4, 0), ctx = F.crowd_ctx })
         eq(has(plain, "Боссы"), false, "none"); eq(has(plain, "Главное"), true, "the highlights")

@@ -9,8 +9,7 @@ Settings.DEFAULTS = {
     toggle_key = 0x75,      -- virtual-key code, F6
     summary_autohide = 0,   -- seconds, 0 = never
     meter_in_fight = true,  -- a new fight shows the meter window; off: it starts hidden, the toggle key shows it
-    summary_after_fight = true, -- the end of a fight shows its summary; off: it hides the window, the toggle key
-                            -- shows it
+    summary_after_fight = true, -- the end of a fight shows its summary; off: see hides_after_fight
     window_x = 40,          -- pixels; the default place is the one on 1920 x 1080, see follow_display
     window_y = 300,
     opacity = 0.78,
@@ -254,6 +253,12 @@ function Settings:follow_display(f)
         self:set("scale", to_step(v.scale / f))
     end
     return self.dirty
+end
+
+-- Whether the end of a fight hides the meter window: the fight opened it, and no summary is wanted after it. With
+-- neither wanted the window is the toggle key's alone, and the end of a fight leaves it as it is.
+function Settings.hides_after_fight(values)
+    return values.meter_in_fight ~= false and not values.summary_after_fight
 end
 
 -- true when the value was accepted (quantities are clamped, not refused), false when it was not

@@ -81,7 +81,7 @@ local function full(v) return v.enemy_info == "full" end
 
 -- When a row has an effect, by the values and the look that draws ("native" | "imgui"); any other always has.
 local WORKS = {
-    summary_autohide = function(v) return v.summary_after_fight end,
+    summary_autohide = function(v) return not Settings.hides_after_fight(v) end,
     opacity = function(v) return v.halo end,
     damage_numbers_style = function(v) return v.damage_numbers end,
     damage_numbers_size = function(v) return v.damage_numbers end,

@@ -76,7 +76,7 @@ test("summary: the highlights, each with whose it is", function()
     F.hit(f, 6, nil, F.TORI, 2400, 2150, { own = "blood_pact" })
     local snap = f:snapshot(10, true)
     local top = JournalTabs.summary(snap, F.ctx("ru")).top
-    eq(field(top, "label"), "Самый сильный удар | Больше всего урона | Больше всех получил | Поглощено группой | "
+    eq(field(top, "label"), "Самый сильный удар | Больше всего урона | Больше всего получено | Поглощено группой | "
         .. "Поглощено врагами", "labels")
     eq(field(top, "value"), "7 000 | 10 000 | 300 | 90% | 50%", "values")
     eq(top[1].name, "Мороз", "the skill of the hit"); eq(top[1].kind, "player", "whose")
@@ -91,7 +91,7 @@ end)
 
 test("summary: a highlight without a value is left out; no fight, an empty one", function()
     local top = JournalTabs.summary(F.snap, F.ctx("ru")).top
-    eq(field(top, "label"), "Самый сильный удар | Больше всего урона | Больше всех получил", "no armor, no defense")
+    eq(field(top, "label"), "Самый сильный удар | Больше всего урона | Больше всего получено", "no armor, no defense")
     local f = Fight.new(0)
     F.hit(f, 1, F.OGRE, F.GUTS, 2000, 2000, { types = { Blow = 100 } })
     eq(#JournalTabs.summary(f:snapshot(10, true), F.ctx("ru")).top, 0, "nothing at all")
@@ -175,7 +175,7 @@ end)
 test("session: the highlights are the fights' without the two of the armor", function()
     local fight_top = JournalTabs.summary(F.snap, F.ctx("ru")).top
     local m = JournalTabs.session(total_of(F.snap, F.snap), F.ctx("ru"))
-    eq(field(m.top, "label"), "Самый сильный удар | Больше всего урона | Больше всех получил", "three lines")
+    eq(field(m.top, "label"), "Самый сильный удар | Больше всего урона | Больше всего получено", "three lines")
     eq(m.top[1].value, fight_top[1].value, "the strongest hit is one hit")
     eq(m.top[2].value, "162 800", "the skill's damage in both")
     eq(m.top[3].value, "1 400", "what the ogre did in both")

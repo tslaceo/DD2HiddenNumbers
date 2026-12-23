@@ -377,7 +377,7 @@ local JOURNAL_TEXTS = {
     jno_hits = { "Ударов не было", "No hits" }, jno_damage = { "Урона не было", "No damage" },
     -- the highlights
     jtop = { "Главное", "Highlights" }, jtop_hit = { "Самый сильный удар", "Strongest hit" },
-    jtop_skill = { "Больше всего урона", "Most damage" }, jtop_taken = { "Больше всех получил", "Most taken" },
+    jtop_skill = { "Больше всего урона", "Most damage" }, jtop_taken = { "Больше всего получено", "Most taken" },
     jtop_armor = { "Поглощено группой", "Absorbed by the party" },
     jtop_defence = { "Поглощено врагами", "Absorbed by enemies" },
 }
