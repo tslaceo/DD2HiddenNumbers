@@ -89,15 +89,20 @@ function NamesGame.language()
     return LANG_CODE[Safe.static("via.gui.GUISystem", "get_MessageLanguage")]
 end
 
+-- The name a pawn's creator gave it (app.PawnDataContext._Name), always the same one, while the HUD goes back and forth
+-- between it and the _Nickname for a hired pawn; nil when it cannot be read, and for anybody but a pawn.
+function NamesGame.pawn_name(character)
+    local human = Safe.call(character, "get_Human")
+    return text_of(Safe.field(Safe.call(human, "get_PawnDataContext"), "_Name"))
+end
+
 -- The name the party HUD shows: app.GUIBase.getName(character), else the pawn's own _Name, else the game object's
 -- name. The second result tells a display name (true) from that last fallback (false).
 function NamesGame.character_name(character)
     if character == nil then return nil end
     local name = text_of(Safe.static("app.GUIBase", "getName(app.Character)", character))
     if name then return name, true end
-    local human = Safe.call(character, "get_Human")
-    local pawn_data = Safe.call(human, "get_PawnDataContext")
-    name = text_of(Safe.field(pawn_data, "_Name"))
+    name = NamesGame.pawn_name(character)
     if name then return name, true end
     name = Safe.go_name(character)
     if name then return name, false end

@@ -7,6 +7,7 @@
 --   session:keep(snap, continued, party)   a finished fight; continued = the snapshot it takes the place of (the same
 --                       fight before it went on), nil for a new one; party = { Actor }: the party as it ended, also
 --                       those who neither did nor took anything: it was their fight as well
+--   session:has(snap) -> boolean   whether this snapshot is the newest fight of the session
 --   session:clear()     the session starts over. The fight kept last does not come back with its real end, only when it
 --                       went on after this
 --   session:total() -> Total | nil   nil without a fight. Built when asked for after a change, the same table until the
@@ -14,7 +15,8 @@
 --
 -- An actor's key is an address and says nothing in another fight, so what was one in the fights is one here by its row
 -- id: a party member by kind, name and vocation (a new vocation is a row of its own), an enemy by its kind
--- (Fight.kind_key), anybody else by kind and name; "other" and "env" (fight.lua) stay.
+-- (Fight.kind_key), anybody else by kind and name; "other" and "env" (fight.lua) stay. A pawn's name is the constant
+-- one (pawn_name) where it is known, and the row shows the one the game showed last.
 --
 --   Total = a Snapshot as the journal's models of the skills and the defense read it (journal_tabs.lua):
 --     { actors = table<row id, Row>, enemies = {} (none), duration = session.time, detail = { heals }, session = Sums }
@@ -77,7 +79,7 @@ end
 local function row_id(actor)
     if actor.kind == "enemy" then return Fight.kind_key(actor) end
     if actor.key == "other" or actor.key == "env" then return actor.key end
-    local id = actor.kind .. ":" .. tostring(actor.name or actor.key)
+    local id = actor.kind .. ":" .. tostring(actor.pawn_name or actor.name or actor.key)
     return PARTY[actor.kind] and id .. ":" .. tostring(actor.job or "?") or id
 end
 
@@ -219,6 +221,10 @@ function Session:keep(snap, continued, party)
     -- copied: an Actor changes with the game, and this fight is summed up later
     for i, actor in ipairs(party or {}) do there[i] = named(actor, actor.key) end
     self.last, self.emptied, self.whole = { snap = snap, party = there }, nil, nil
+end
+
+function Session:has(snap)
+    return self.last ~= nil and self.last.snap == snap
 end
 
 function Session:clear()

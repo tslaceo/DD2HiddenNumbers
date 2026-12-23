@@ -95,7 +95,9 @@ local function fight_kept(snap, continued)
         if (index == 1 or index > count) and not J.session then J.sel = {} end
         J.index = math.min(index, count)
     end
-    if settings.values.journal then S.session:keep(snap, continued, actors.party()) end
+    -- with the journal off no fight is counted, but one that is counted already goes on: left as it was, it would be a
+    -- second one when it ends with the journal on again
+    if settings.values.journal or S.session:has(continued) then S.session:keep(snap, continued, actors.party()) end
 end
 
 -- The place of the current tab in Journal.TABS; the first one's for a tab there is no more (an older load's).

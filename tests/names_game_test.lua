@@ -162,6 +162,14 @@ test("character_name: the HUD name, then _Name, then the game object", function(
     W.names[pawn] = ""
     eq(names_game.character_name(pawn), "Torinald", "empty string")
 
+    -- whatever the HUD shows, it is the pawn's constant name
+    W.names[pawn] = "Godwin"
+    eq(names_game.pawn_name(pawn), "Torinald", "pawn_name")
+    pdc.fields._Name = ""
+    eq(names_game.pawn_name(pawn), nil, "an empty one is none")
+    pdc.fields._Name, W.names[pawn] = "Torinald", nil
+    eq(names_game.pawn_name(R.character{ go = "ch254000_00_1" }), nil, "nobody's but a pawn's")
+
     -- no pawn data (an enemy): the game object name
     local goblin = R.character{ go = "ch220003_00_15" }
     eq(names_game.character_name(goblin), "ch220003_00_15", "game object")

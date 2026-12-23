@@ -81,6 +81,17 @@ test("a fight a member of the party neither did nor took anything in is his too"
     eq(a["pawn:Casca:3"].session.time, 5, "one who only stood by"); eq(a["pawn:Casca:3"].session.rest.time, 5, "there")
 end)
 
+test("one who only stood by and then changed his vocation keeps the time of the fight before under the old one",
+    function()
+    local alex, s = pawn("Alex", 1), Session.new()
+    s:keep(fight(10, { { guts(), foe(1), 1000 } }), nil, { alex })
+    alex.job = 4 -- his Actor changes with the game
+    eq(s:total().actors["pawn:Alex:1"].session.time, 10, "at once")
+    s:keep(fight(3, { { guts(), foe(1), 300 } }), nil, { alex })
+    local a = s:total().actors
+    eq(a["pawn:Alex:1"].session.time, 10, "the fight before"); eq(a["pawn:Alex:4"].session.time, 3, "the next")
+end)
+
 test("a new vocation is a row of its own, with its own time", function()
     local s = session_of(fight(10, { { guts(5), foe(1), 1000 } }), fight(20, { { guts(10), foe(1), 4000 } }),
         fight(5, { { guts(5), foe(1), 200 } }))
@@ -89,6 +100,28 @@ test("a new vocation is a row of its own, with its own time", function()
     eq(a["player:Guts:5"].dealt, 1200, "their damage")
     eq(a["player:Guts:10"].session.time, 20, "the second"); eq(a["player:Guts:10"].dealt, 4000, "its damage")
     eq(a["player:Guts:10"].session.party, 4000, "the party's damage in it alone")
+end)
+
+test("a hired pawn the game shows under two names is one row, under the name shown last", function()
+    local function torinald(shown) return actor(shown, "pawn", { pawn_name = "Torinald", job = 1, order = 1 }) end
+    local s = Session.new()
+    for i, shown in ipairs({ "Godwin", "Torinald", "Godwin" }) do
+        local p, ogre = torinald(shown), foe(1)
+        s:keep(fight(10 * i, { { guts(), ogre, 1000 }, { p, ogre, 100 * i }, { ogre, p, 7 } }), nil, { p })
+        eq(s:total().actors["pawn:Torinald:1"].actor.name, shown, "the name shown in fight " .. i)
+    end
+    s:keep(fight(5, { { guts(), foe(1), 50 } }), nil, { torinald("Torinald") })
+    local all, rows = s:total(), 0
+    for id in pairs(all.actors) do
+        if id:find("^pawn:") then rows = rows + 1 end
+    end
+    eq(rows, 1, "one row")
+    local r = all.actors["pawn:Torinald:1"]
+    eq(r.session.time, 65, "the time of all four, the one he only stood by in too"); eq(r.dealt, 600, "his damage")
+    eq(r.taken, 21, "what he took"); eq(r.session.party, 3650, "the party's damage in his fights")
+    -- a fight in which the constant name could not be read, under the name that is the same
+    s:keep(fight(1, { { actor("Torinald", "pawn", { job = 1 }), foe(1), 5 } }))
+    eq(s:total().actors["pawn:Torinald:1"].dealt, 605, "his too")
 end)
 
 test("a pawn of the player's name and vocation is not the player; two pawns alike are one row, one time", function()
@@ -114,6 +147,17 @@ test("a fight that goes on takes its own place, and the ones after it are added"
     -- one that goes on although this session never had it is a fight like any other
     s:keep(fight(5, { { guts(), foe(1), 2 } }), fight(1, { { guts(), foe(1), 1 } }))
     eq(s:total().session.fights, 4, "a fourth")
+end)
+
+test("has: the newest fight by its snapshot, no other and none after a start over", function()
+    local s, a, b = Session.new(), fight(10, { { guts(), foe(1), 1 } }), fight(10, { { guts(), foe(1), 1 } })
+    eq(s:has(nil), false, "nothing in nothing"); eq(s:has(a), false, "not kept")
+    s:keep(a)
+    eq(s:has(a), true, "the newest"); eq(s:has(b), false, "another"); eq(s:has(nil), false, "none")
+    s:keep(b)
+    eq(s:has(a), false, "not the newest any more")
+    s:clear()
+    eq(s:has(b), false, "started over")
 end)
 
 test("the sum keeps nothing of the fights and changes nothing in them; asked twice it is the same table", function()

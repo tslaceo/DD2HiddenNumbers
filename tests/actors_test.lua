@@ -381,6 +381,30 @@ test("refresh falls back to the creator's name and keeps max HP current", functi
     eq(a.max_hp, 2500, "max hp")
 end)
 
+test("a pawn's constant name is kept beside the one the HUD shows now", function()
+    world()
+    local c, name = W.pawns[2], "Torinald"
+    c.methods.get_Human = function()
+        return R.object("app.Human", {}, { get_PawnDataContext = function()
+            return R.object("app.PawnDataContext", { _Name = name, _Nickname = "Godwin" }, {})
+        end })
+    end
+    actors.refresh()
+    local a = actors.of(c)
+    eq(a.name, "Godwin", "the shown one"); eq(a.pawn_name, "Torinald", "the constant one")
+    W.names[c] = "Torinald"
+    actors.refresh()
+    eq(a.name, "Torinald", "shown now"); eq(a.pawn_name, "Torinald", "the same")
+    name = nil
+    actors.refresh()
+    eq(a.pawn_name, "Torinald", "kept after a failed read")
+    name = "Ysnin"
+    actors.refresh()
+    eq(a.pawn_name, "Ysnin", "read anew: the place can be another pawn's now")
+    eq(actors.of(W.pawns[1]).pawn_name, nil, "one that cannot be read has none")
+    eq(actors.of(W.player).pawn_name, nil, "nor has the player")
+end)
+
 test("reset drops the cache", function()
     world()
     actors.refresh()

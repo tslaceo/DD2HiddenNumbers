@@ -175,6 +175,7 @@ local function build(character, addr, go, kind, order, id)
         key = key, name = name or base_id, kind = kind, base_id = base_id,
         max_hp = max_hp_of(character), order = order,
         job = is_party(kind) and job_of(character) or nil,
+        pawn_name = kind == "pawn" and names_game.pawn_name(character) or nil,
         chara_id = id or chara_id_of(character),
     }
     if kind == "enemy" and critter(actor) then actor.kind = "other" end
@@ -247,10 +248,10 @@ local function listed_before(actor, index)
 end
 
 -- Everything about a roster member is re-read: its role, the name the HUD shows now (a support pawn flips between
--- _Name and _Nickname), its maximum HP, its vocation. A failed name or vocation read keeps the one already known.
--- An address that is no party member's yet (none cached, or one of somebody else's: met before the party had it) is
--- the member's of its CharaID when he has an actor, else as before. `index`: the place in the roster; a member
--- listed before it keeps the order of his first place, the one party() and address() answer for.
+-- _Name and _Nickname) and a pawn's constant one (pawn_name), its maximum HP, its vocation. A failed name or vocation
+-- read keeps the one already known. An address that is no party member's yet (none cached, or one of somebody else's:
+-- met before the party had it) is the member's of its CharaID when he has an actor, else as before. `index`: the place
+-- in the roster; a member listed before it keeps the order of his first place, which party() and address() answer for.
 local function sync_member(character, addr, go, kind, order, index)
     local entry, id = entry_for(addr, go), nil
     if not (entry and members[entry.actor]) then
@@ -264,6 +265,7 @@ local function sync_member(character, addr, go, kind, order, index)
     if not listed_before(actor, index) then actor.order = order end
     local name, real = names_game.character_name(character)
     if real then actor.name = name end
+    if kind == "pawn" then actor.pawn_name = names_game.pawn_name(character) or actor.pawn_name end
     actor.max_hp = max_hp_of(character) or actor.max_hp
     actor.job = job_of(character) or actor.job
     actor.chara_id = id or chara_id_of(character) or actor.chara_id

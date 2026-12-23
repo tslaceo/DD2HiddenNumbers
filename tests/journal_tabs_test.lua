@@ -193,6 +193,26 @@ test("session: the skills and the defense take the sum as they take a fight", fu
     eq(d.people[1].heals[1].name, "Фруктовые пилюли", "the heals"); eq(d.people[1].heals[1].value, "462", "of both")
 end)
 
+test("session: a hired pawn whose name went to and fro is one member on every page", function()
+    local fights = {}
+    for i, shown in ipairs({ "Godwin", "Torinald", "Godwin" }) do
+        local tori = { pawn_name = "Torinald", key = "p" .. i, name = shown }
+        for k, v in pairs(F.TORI) do tori[k] = tori[k] or v end
+        fights[i] = fought(20, { { F.GUTS, F.OGRE, 4000 }, { tori, F.OGRE, 1000 }, { F.OGRE, tori, 200 } })
+    end
+    local all, ctx = total_of(table.unpack(fights)), F.ctx("ru")
+    local people = JournalTabs.session(all, ctx).people
+    eq(field(people, "name"), "Guts | Godwin", "Summary: one row, the name shown last")
+    eq(field(people, "time"), "1:00 | 1:00", "all of the time")
+    eq(field(people, "dealt"), "12 000 | 3 000", "all of the damage")
+    eq(field(people, "per_sec"), "200 | 50", "a second")
+    eq(field(JournalTabs.skills(all, ctx, 1).choices, "name"), "Вся группа | Guts | Godwin", "Skills")
+    eq(JournalTabs.skills(all, ctx, 3).rows[1].value, "3 000", "with all of the damage")
+    local d = JournalTabs.defense(all, ctx)
+    eq(field(d.people, "name"):find("Torinald", 1, true), nil, "Defense: no second one")
+    eq(lines(d.people[1].hurts), "Огр ×3 600", "all he took")
+end)
+
 -- The Skills --------------------------------------------------------------------------------------------------------
 
 test("skills: the whole party first, then the members by the damage dealt, each with his share", function()

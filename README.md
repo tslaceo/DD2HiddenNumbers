@@ -260,7 +260,7 @@ While the journal is open:
 | Left / Right | L1 / R1 (LB / RB) | The previous / next tab |
 | Up / Down | D-pad up / down | Choose an enemy in Enemies, the whole party or one member in Skills |
 | PgUp / PgDn | L2 / R2 (LT / RT) | A newer / an older fight; before the newest one is the whole session |
-| R | Square (X) | On the page of the whole session: start it over, when you press it twice within 3 seconds. The fights in the journal stay |
+| R | Square (X) | On the page of the whole session: start it over, when you press it twice within 3 seconds. The fights in the journal stay. A fight that goes on after that counts whole |
 
 The window shows these keys where they work, with the game's own signs: the gamepad's after you press a button on it,
 the keyboard's after a key. If your game confirms with Circle, Cross closes. With REFramework's menu open (Insert) the

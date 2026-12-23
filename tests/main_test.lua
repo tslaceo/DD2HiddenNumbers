@@ -3391,6 +3391,71 @@ test("a fight continued by a returning enemy is one fight of the session, as it 
     eq(M.info().errors, 0, "no error caught")
 end)
 
+-- The demon of demon_fight comes back with `hp`, takes a blow that leaves it `left`, and the battle ends at `t` + 10.
+local function goes_on(t, hp, left)
+    local back = demon(hp)
+    W.mode = 2
+    frame_at(t)
+    hit(W.player, back, hp - left, left)
+    W.mode, W.ending = 0, true
+    frame_at(t + 10)
+    frame_at(t + 13.1)
+    W.ending = false
+end
+
+test("a fight counted once stays one when the journal is off for a part of it", function()
+    -- the switch in the first part, in the second and in the third
+    for _, on in ipairs({ { true, false, true }, { false, true, true }, { true, false, false }, { false, false, true },
+                          { false, true, false }, { true, true, false } }) do
+        local what = string.format("%s, %s, %s: ", tostring(on[1]), tostring(on[2]), tostring(on[3]))
+        world({ settings = { journal = on[1] } })
+        local M = load()
+        frame()
+        demon_fight()
+        M.state.settings:set("journal", on[2])
+        goes_on(110, 22612, 12612)
+        M.state.settings:set("journal", on[3])
+        goes_on(130, 12612, 0)
+        eq(M.info().history, 1, what .. "one fight")
+        local all = M.state.session:total().session
+        eq(all.fights, 1, what .. "one of the session"); eq(all.dealt, 260000, what .. "whole")
+        near(all.time, M.state.history:get(1).duration, 1e-6, what .. "its time")
+        eq(M.info().errors, 0, what .. "no error caught")
+    end
+    -- off all along: none
+    world({ settings = { journal = false } })
+    local M = load()
+    frame()
+    demon_fight()
+    goes_on(110, 22612, 0)
+    eq(M.state.session:total(), nil, "never counted")
+end)
+
+test("a hired pawn the game shows under two names in turn is one row of the session", function()
+    world()
+    local human = R.object("app.Human", {}, {
+        get_PawnDataContext = function()
+            return R.object("app.PawnDataContext", { _Name = "Torinald", _Nickname = "Godwin" }, {})
+        end,
+        get_JobContext = function() return R.object("app.JobContext", { CurrentJob = 1 }) end,
+    })
+    W.casca.methods.get_Human = function() return human end
+    local M = load()
+    for _, shown in ipairs({ "Godwin", "Torinald", "Godwin" }) do
+        W.names[W.casca] = shown
+        frame(2)
+        fight(strike)
+    end
+    local all, rows = M.state.session:total(), {}
+    for id, row in pairs(all.actors) do
+        if row.actor.kind == "pawn" then rows[#rows + 1] = id .. " " .. row.actor.name end
+    end
+    eq(table.concat(rows, ", "), "pawn:Torinald:1 Godwin", "one row, under the name shown last")
+    near(all.actors["pawn:Torinald:1"].dealt, 30, 1e-6, "all of the damage")
+    eq(all.actors["pawn:Torinald:1"].session.time, all.session.time, "and of the time")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 -- The journal ---------------------------------------------------------------------------------------
 
 -- The keys the mod asks reframework:is_key_down about from now on: vk -> times asked.
