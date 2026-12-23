@@ -154,6 +154,8 @@
 - Fixed a way the mod could crash the game with REFramework builds from before 21 November 2026.
 - Developer log: errors that keep happening are written to `debug.log` even if they began before it was switched on, and
   nothing is lost when it is the first setting you ever change.
+- The first error of each part of the mod that fails is now in REFramework's log too (`re2_framework_log.txt` in the
+  game folder), without "Developer log". If the settings window does not open, that file is enough to report the bug.
 
 ## 1.0.2
 

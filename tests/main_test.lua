@@ -397,6 +397,15 @@ local function lines_with(text, needle)
     return n
 end
 
+-- The lines of REFramework's log that hold `needle`.
+local function logged(needle)
+    local n = 0
+    for _, line in ipairs(R.logs) do
+        if line:find(needle, 1, true) then n = n + 1 end
+    end
+    return n
+end
+
 test("loads with no game types and reports them missing", function()
     world({ game = false })
     local M = load()
@@ -2840,7 +2849,46 @@ test("errors caught before Debug is switched on use up none of its lines in debu
     window_set("debug", true)
     strike()
     eq(lines_with(R.files[LOG_FILE], "the game changed"), 11, "on again: told again")
-    eq(#R.logs, ref_log, "nothing of it in REFramework's log")
+    eq(#R.logs, ref_log + 2, "REFramework's log: the first error of each time Debug came on, no draw call")
+end)
+
+test("the first error of each place is in REFramework's log, also with Debug off", function()
+    world()
+    local M = load()
+    frame()
+    W.mode = 2
+    frame()
+    eq(logged("error "), 0, "no error, nothing said")
+    mod("fight").add_hit = function() error("the game changed") end
+    strike()
+    eq(logged("[DD2DamageMeter] error hits sink.hit: "), 1, "the first one, with its place")
+    eq(logged("the game changed"), 1, "and its message")
+    for _ = 1, 25 do strike() end
+    eq(M.info().errors, 26, "the later ones are caught")
+    eq(logged("the game changed"), 1, "and not said")
+    local begin_window = imgui.begin_window
+    imgui.begin_window = function() error("boom") end
+    for _ = 1, 5 do frame() end
+    imgui.begin_window = begin_window
+    eq(logged("[DD2DamageMeter] error overlay: "), 1, "another place: its first one")
+    eq(logged("error "), 2, "nothing else")
+    eq(R.files[LOG_FILE], nil, "Debug off: no debug.log")
+end)
+
+test("without REFramework's log an error is caught as ever", function()
+    world({ settings = { debug = true } })
+    log = nil
+    local M = load()
+    frame()
+    W.mode = 2
+    frame()
+    mod("fight").add_hit = function() error("the game changed") end
+    strike()
+    eq(M.info().errors, 1, "caught")
+    eq(lines_with(R.files[LOG_FILE], "the game changed"), 1, "in debug.log")
+    local ok, err = pcall(DD2DM_HOOKS.on_error, "another place", "boom", 1)
+    eq(ok, true, "telling it raises nothing: " .. tostring(err))
+    eq(lines_with(R.files[LOG_FILE], "error another place: boom"), 1, "and it is in debug.log")
 end)
 
 -- history.json ---------------------------------------------------------------------------------------
@@ -2912,15 +2960,6 @@ local function history_on_disk(text)
     R.files[HISTORY_FILE] = text
     local ok, decoded = pcall(json_decode, text)
     R.json_files[HISTORY_FILE] = ok and decoded or nil
-end
-
--- The lines of REFramework's log that hold `needle`.
-local function logged(needle)
-    local n = 0
-    for _, line in ipairs(R.logs) do
-        if line:find(needle, 1, true) then n = n + 1 end
-    end
-    return n
 end
 
 test("history_file off: nothing read or written", function()

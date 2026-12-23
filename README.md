@@ -543,7 +543,8 @@ use the ‹, the arrows and the ×, and drag the window by its header or a block
 ## Files the mod writes
 
 The mod's own files are only under `reframework\data\DD2DamageMeter\`. It also writes a few lines to REFramework's
-log, `re2_framework_log.txt` in the game folder, such as its name and version when it loads.
+log, `re2_framework_log.txt` in the game folder, such as its name and version when it loads, and the first error of each
+part of the mod that fails.
 
 - `settings.json` - your settings.
 - `debug.log` - only with "Developer log" on: notes for the developer. A line for every finished or dropped fight,
@@ -664,7 +665,8 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 
 ## Report a bug
 
-1. In the settings window (F8) turn on "Developer log" (under General).
+1. In the settings window (F8) turn on "Developer log" (under General). If that window does not open, go on without it:
+   `re2_framework_log.txt` is then enough, the mod's first error is in it.
 2. Repeat what went wrong.
 3. Report it in the Bugs tab of the mod's Nexus page or in the [Issues of its GitHub
    repository](https://github.com/tslaceo/DD2HiddenNumbers/issues), and attach

@@ -77,7 +77,8 @@
 -- one with the enemy plate's cost since the last such line), per resume after a short break of the battle, per fight
 -- continued by a returning enemy, per caught error and per address the game gave to another character (tell_reuse in
 -- main/debug_log.lua, at most 20 of each kind a game session); it starts afresh in each game session and stops at
--- 5 MB. With it on, and never while the game is paused in a menu, the debug collector (game/collector.lua) also writes
+-- 5 MB. The first error of each place is in REFramework's log too, whatever `debug` says. With `debug` on, and never
+-- while the game is paused in a menu, the debug collector (game/collector.lua) also writes
 -- what the mod meets in the game to reframework/data/DD2DamageMeter/collect.jsonl: each enemy kind's table in each
 -- state, the first time the plate (a kind in sight, met after the plate's frame) or a hit on a living one meets it; the
 -- player's weapons and enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on enemies,
@@ -478,11 +479,14 @@ local log_line, collecting = DebugLog.log_line, DebugLog.collecting
 Collector.output(DebugLog.write_collect)
 
 -- Every caught error comes here through Hook.fail: the first ones of each place, then every 1000th, counted again from
--- each time `debug` is switched on (DebugLog.tell_afresh).
+-- each time `debug` is switched on (DebugLog.tell_afresh). They go to debug.log (only with `debug` on), and the first
+-- one of a count to REFramework's log as well, whatever `debug` says: a player whose settings window does not open
+-- cannot switch it on.
 Hook.on_error(function(where, err, count)
     local text = "error " .. tostring(where) .. ": " .. tostring(err)
     if type(count) == "number" and count > 1 then text = text .. " (" .. count .. " so far)" end
     log_line(text)
+    if count == 1 and log then pcall(log.warn, "[DD2DamageMeter] " .. text) end
 end)
 
 -- "fight end 12.3s dealt=..." for a kept fight, "dropped end ..." for one that was not kept; held = hits that waited
