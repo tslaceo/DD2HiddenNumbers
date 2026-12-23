@@ -108,6 +108,53 @@ test("it opens over several ticks: hidden, over every menu, its units the displa
     eq(E.refused, 0, "no child refused")
 end)
 
+test("the game's menus do not cover it: its view is in the GUI's buffer before a frame is shown, each time", function()
+    world()
+    E.ready[Skin.SCREEN] = 3      -- its view comes some ticks after its object
+    -- opens, and shows itself as soon as it can; the view on the screen then
+    local function shown()
+        for _ = 1, 150 do
+            if host.state == "ready" then E.late(host.show, host, true) end
+            local go = screen()
+            if go and go.drawn then return go.gui.view end
+            tick()
+        end
+        error("never shown: " .. tostring(host.phase))
+    end
+    host:start()
+    local first = shown()
+    eq(first.props.GUIBuffer, true, "on")
+    for _, go in ipairs(E.live(NAME)) do E.kill(go) end
+    tick()
+    local second = shown()
+    eq(second ~= first, true, "another world, another screen"); eq(second.props.GUIBuffer, true, "on again")
+    host:close()
+    host:start()
+    eq(shown().props.GUIBuffer, true, "switched off and on again"); eq(#host.lost, 0, "nothing was not found")
+end)
+
+test("a game whose views have no such buffer, or refuse it, has the mod under its menus, and that is told", function()
+    for what, why in pairs({ missing = "no method", raising = "not now" }) do
+        world()
+        local methods = sdk.find_type_definition("via.gui.View").methods
+        for i = #methods, 1, -1 do
+            if methods[i].sig:find("^set_GUIBuffer") then table.remove(methods, i) end
+        end
+        if what == "raising" then
+            R.method("via.gui.View", "set_GUIBuffer(System.Boolean)", function() error("not now") end)
+        end
+        ready()
+        E.late(host.show, host, true)
+        eq(screen().drawn, true, what .. ": it draws as before")
+        eq(table.concat(host.lost, ","), "GUIBuffer", what .. ": told")
+        eq(host.reasons.GUIBuffer:find(why, 1, true) ~= nil, true, what .. ": why: " .. host.reasons.GUIBuffer)
+        tick(650)
+        host:scene_changed()
+        tick(650)
+        eq(table.concat(host.lost, ","), "GUIBuffer", what .. ": once"); eq(host.state, "ready", what .. ": and goes on")
+    end
+end)
+
 test("glyphs are measured, at most 60 a tick, and widths are sums of them", function()
     world()
     E.widths["i"], E.widths["Ж"], E.widths["—"] = 0.25, 0.9, 1.1

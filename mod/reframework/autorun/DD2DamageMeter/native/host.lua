@@ -9,8 +9,9 @@
 --   Host.new({ clock }) -> host      clock() -> seconds
 --   host.state = "off" | "opening" | "ready" | "failed";  host.error = why it failed, else nil
 --   host.elements    elements on the screen, never fewer until it is opened anew;  host.lost = { name }: the donor
---                    looks and picture sheets the game did not have (only what is drawn with them is missing). One
---                    that is looked for again stays here till it is found;  host.reasons[name] = why ("no file")
+--                    looks and picture sheets the game did not have (only what is drawn with them is missing), and
+--                    "GUIBuffer" when the game's menus cover the mod. One that is looked for again stays here till it
+--                    is found;  host.reasons[name] = why ("no file")
 --   host.limit       nil, or the most elements there can be once there was no room for one more
 --   host.epoch       grows when a text width asked before may be wrong (a glyph or a stretch learned late, another
 --                    face in the font's slot, another display size) and when it gets ready
@@ -101,6 +102,7 @@ local NEEDS = {
 }
 -- What only makes it look better: a missing one is not written.
 local WISHES = {
+    ["via.gui.View"] = { "set_GUIBuffer" },
     ["via.gui.Rect"] = { "set_MaskType" },
     ["via.gui.Texture"] = { "set_MaskType" },
     ["via.gui.Scale9Grid"] = { "set_MaskType" },
@@ -883,6 +885,15 @@ function Host:display(w, h)
     self.w, self.h, self.resized = w, h, true
 end
 
+-- Every screen the game draws has its view in the GUI's buffer. The game's menus cover one that has not, whatever its
+-- segment.
+local function over_menus(self)
+    local method = self.m["via.gui.View"].set_GUIBuffer
+    if method == nil then return add_lost(self, "GUIBuffer", "no method") end
+    local ok, err = pcall(function() method:call(self.view, true) end)
+    if not ok then add_lost(self, "GUIBuffer", err) end
+end
+
 local function fit_display(self)
     if not self.resized then return end
     self.m["via.gui.View"].set_ScreenSize:call(self.view, size(self, self.w, self.h))
@@ -905,6 +916,7 @@ local PHASES = {
         self.view = gui_m.get_View:call(self.gui)
         if self.view == nil then return "the screen is not ready" end
         if self.ruler == nil then
+            over_menus(self)
             self.resized = true
             fit_display(self)
             self.ruler = self:add("Text")

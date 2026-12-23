@@ -51,7 +51,7 @@ local CLASSES = {
     ["via.gui.TransformObject"] = { parent = "via.gui.PlayObject", props = { Position = VEC3, Rotation = VEC3 } },
     ["via.gui.Control"] = { parent = "via.gui.TransformObject", props = { ColorScale = FLOAT4, Saturation = SINGLE } },
     ["via.gui.Panel"] = { parent = "via.gui.Control", props = {} },
-    ["via.gui.View"] = { parent = "via.gui.Control", props = { ScreenSize = SIZE } },
+    ["via.gui.View"] = { parent = "via.gui.Control", props = { ScreenSize = SIZE, GUIBuffer = BOOL } },
     ["via.gui.MaskableElement"] = { parent = "via.gui.PlayObject", props = { MaskType = WHOLE } },
     ["via.gui.Rect"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3, Size = SIZE,
         ControlPoint = WHOLE, BlendType = WHOLE, ColorType = WHOLE, Color = COLOR, ColorLeft = COLOR,
