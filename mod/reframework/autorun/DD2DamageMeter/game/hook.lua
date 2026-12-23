@@ -78,7 +78,6 @@ local function run_post(key, retval)
     if not ok then Hook.fail(key, err) end
 end
 
-local function t_method(td, sig) return td:get_method(sig) end
 local function m_declaring(m) return m:get_declaring_type() end
 local function t_name(td) return td:get_full_name() end
 
@@ -91,16 +90,15 @@ function Hook.install(type_name, sig, pre, post)
     -- registered before sdk.hook, so a call that arrives at once finds its handler
     S.handlers[key] = { pre = pre, post = post }
     if S.hooked[key] ~= nil then return S.hooked[key] end
-    local td = Safe.type(type_name)
-    local method = td and Safe.try(t_method, td, sig)
+    local method = Safe.method(type_name, sig)
     if method == nil then return false end
-    local declaring = Safe.try(m_declaring, method)
+    local declaring = Safe.try(m_declaring, method.it)
     local declared_by = declaring and Safe.try(t_name, declaring)
     if declared_by ~= nil and declared_by ~= type_name then
         Hook.fail("hook refused " .. key, "declared by " .. tostring(declared_by))
         return false
     end
-    local ok, err = pcall(sdk.hook, method,
+    local ok, err = pcall(sdk.hook, method.it,
         function(args) pcall(run_pre, key, args) end,
         function(retval)
             pcall(run_post, key, retval)

@@ -898,8 +898,7 @@ local function world_frame(t)
 end
 
 local function method_found(type_name, name)
-    local td = Safe.type(type_name)
-    return td ~= nil and Safe.try(function() return td:get_method(name) end) ~= nil
+    return Safe.method(type_name, name) ~= nil
 end
 
 local function install()
