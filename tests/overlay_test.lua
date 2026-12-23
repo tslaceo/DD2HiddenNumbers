@@ -2914,20 +2914,35 @@ local function at(list, text, or_text)
     error("not drawn: " .. text, 2)
 end
 
+-- Every text is inside of the window, none over another of its line.
+local function none_over_another(list)
+    for i, a in ipairs(list) do
+        eq(a.x0 >= a.row.x - 0.01 and a.x1 <= a.row.x + a.row.w + 0.01, true, "in the window: " .. a.text)
+        for j = i + 1, #list do
+            local b = list[j]
+            eq(a.row ~= b.row or a.x1 <= b.x0 + 0.01 or b.x1 <= a.x0 + 0.01, true, a.text .. " / " .. b.text)
+        end
+    end
+end
+
+-- The text that starts with `prefix` is drawn, cut and ended with its mark.
+local function is_cut(list, prefix)
+    for _, t in ipairs(list) do
+        if t.text:sub(1, #prefix) == prefix then return eq(t.text:sub(-2), "..", "cut: " .. t.text) end
+    end
+    error("not drawn: " .. prefix, 2)
+end
+
 test("the summary at the usual width: nothing cut, nothing over another, no dots", function()
     in_both_looks(function(show, lang)
         for _, menu in ipairs({ false, true }) do
             local m = full_summary(lang)
             local list = show({ mode = "summary", summary = m, history_index = 28, history_count = 32 }, menu)
-            for i, a in ipairs(list) do
+            for _, a in ipairs(list) do
                 eq(a.text:find("…", 1, true) or a.text:find("%.%.$"), nil, "whole: " .. a.text)
                 eq(a.text:find("·", 1, true), nil, "each fact apart: " .. a.text)
-                eq(a.x0 >= a.row.x - 0.01 and a.x1 <= a.row.x + a.row.w + 0.01, true, "in the window: " .. a.text)
-                for j = i + 1, #list do
-                    local b = list[j]
-                    eq(a.row ~= b.row or a.x1 <= b.x0 + 0.01 or b.x1 <= a.x0 + 0.01, true, a.text .. " / " .. b.text)
-                end
             end
+            none_over_another(list)
             -- what the lines say, whole
             for _, e in ipairs(m.enemies) do
                 at(list, e.times and e.name .. " " .. e.times or e.name)
@@ -2935,6 +2950,34 @@ test("the summary at the usual width: nothing cut, nothing over another, no dots
             end
             at(list, i18n.t("jfight_of", 28, 32)); at(list, "125:48")
         end
+    end)
+end)
+
+test("the summary: an ally's long name is cut before its number, also one wider than all of the party's", function()
+    in_both_looks(function(show, lang)
+        for _, party in ipairs({ true, false }) do -- with the party's block, whose columns the allies share, and alone
+            local m = full_summary(lang)
+            m.damage.total, m.damage.rows = "908", { m.damage.rows[1] }
+            m.damage.rows[1].value = "908"
+            if not party then m.damage = nil end
+            m.allies.rows[1].name, m.allies.rows[1].value = "Captain of the Vermund Palace Guard", "12 345 678"
+            local list = show({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
+            none_over_another(list)
+            is_cut(list, "Captain"); at(list, "12 345 678")
+        end
+    end)
+end)
+
+test("the summary: a block's title that is too long is cut before its total", function()
+    in_both_looks(function(show, lang)
+        local m = full_summary(lang)
+        m.damage.title = "Dealt by the Arisen and all of the pawns together"
+        m.heal.title = "Healed by the Arisen and all of the pawns together"
+        m.damage.total, m.heal.total = "12 345 678", "10 456 789"
+        local list = show({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
+        none_over_another(list)
+        is_cut(list, "Dealt"); at(list, "12 345 678")
+        is_cut(list, "Healed"); at(list, "10 456 789")
     end)
 end)
 
