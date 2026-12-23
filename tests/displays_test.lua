@@ -156,6 +156,13 @@ local function scene_cases()
             return nil, HiddenStatsUI.draw({ rows = rows }, { x = 1212, y = 888, width = 480, bottom = 974,
                 section = { x = 1193.7, y = 888, line = { x = 1199.6, w = 520 } } }, s)
         end, by_height = "native", roomy = true }, -- drawn smaller for want of room, less so on a higher display
+        -- in the game's own rows, in both looks
+        { "campfire", function()
+            return nil, HiddenStatsUI.draw_camp({ { at = 1, value = "+15%", game = "Strength +++++" },
+                { at = 3, value = "use -15%", bare = "-15%", game = "Stamina +++++" },
+                { at = 4, value = "loss -15%", bare = "-15%", name = "Recovery" },
+                { at = 5, name = "Duration", value = "28 min 48 s" } }, { x = 1000.2, y = 570 })
+        end, by_height = true },
         -- sized by the display's height alone, as the game's own bar above them
         { "boss signs", function(s) return nil, BossSigns.draw(SIGNS, BOSS, s) end, by_height = true },
     }

@@ -434,6 +434,7 @@ local function fresh()
     R.type("app.ui060301_00")
     R.type("app.ui060401_00")
     R.type("app.ui040101_00")
+    R.type("app.ui041901")
     G.scene = R.object("via.Scene", {}, {
         [FIND] = function(_, t)
             if t == nil or t.runtime_type ~= "via.gui.GUI" then return nil end
@@ -962,6 +963,55 @@ test("food, a potion or an extract: where a ring's section is, in anyone's bag a
     s.o.selected = nil
     h = HS.current(2)
     eq(h.kind, "food", "nobody's"); eq(h.chara_id, nil, "nobody's id"); eq(h.who, nil, "unknown")
+end)
+
+-- The campfire's choice of meat (ui041901): o.id the meat's, o.flow, o.mode as the game's. HiddenFood.meal and the
+-- game's texts are not there: a meal of its own.
+local function campfire(o)
+    package.loaded["DD2DamageMeter/game/hidden_food"].meal = function(id)
+        local set = { attack = id, defence = 0, stamina = 0, max_health = 0, cold = 30 }
+        return { usual = set, orienteer = set, seconds = 1000 }
+    end
+    package.loaded["DD2DamageMeter/game/hidden_stats"].augment = function() return { v1 = 1.2 } end
+    local info = R.object("app.CampMeatInfo", {})
+    setmetatable(info.fields, { __index = function(_, k) if k == "Id" then return o.id end end })
+    local comp = R.object("app.ui041901", { ListCtrl = R.object("app.ListCtrl", {}, {
+        get_SelectedInfo = function() return info end }) })
+    setmetatable(comp.fields, { __index = function(_, k)
+        if k == "FlowNow" then return o.flow or 2 elseif k == "CampMode" then return o.mode or 0 end
+    end })
+    return gui("ui041901", comp, { { name = "PNL_Main", children = { { name = "PNL_Control", children = {
+        { name = "PNL_BuffWin", pos = { 1000.2, 570 } } } } } } }, o)
+end
+
+test("the campfire's screen is found with the others, by its own reader, with the player's augments", function()
+    local HS = fresh()
+    local s = campfire({ id = 29 })
+    local h = HS.current(0)
+    eq(h.kind, "camp", "kind"); eq(h.id, 29, "the meat"); near(h.anchor.x, 1000.2, 1e-9, "the window")
+    eq(h.meal.seconds, 1000, "as long as it is")
+    eq(HS.kept(), 1, "kept"); eq(HS.current(0.1).meal, h.meal, "the same meal")
+    -- it is closed, the augment is put on, it is opened again
+    s.o.drawn = false
+    eq(HS.current(0.2), nil, "closed")
+    G.player_slots[4][3] = ID.Job03_03
+    s.o.drawn = true
+    near(HS.current(0.3).meal.seconds, 1200, 1e-6, "asked anew")
+    -- the game destroys it
+    s.go.methods.get_Valid = function() return false end
+    R.method("via.GameObject", "get_Valid", function(go) return go.methods.get_Valid == nil or go:call("get_Valid") end)
+    require("DD2DamageMeter/game/safe").reset()
+    s.o.away, G.guis = true, {}
+    eq(HS.current(0.4), nil, "gone"); eq(HS.invalid(), 1, "told by its get_Valid"); eq(HS.kept(), 0, "not kept")
+end)
+
+test("while the campfire's screen is drawn the others are looked for, and come first", function()
+    local HS = fresh()
+    campfire({ id = 29, flow = 6 })
+    eq(HS.current(0), nil, "closed, though it is still drawn")
+    item_screen("ui060301_00", { item = 3502, chara = PLAYER_ID })
+    eq(HS.current(0.1), nil, "not looked for yet")
+    eq(HS.current(0.6).kind, "ring", "found")
 end)
 
 test("ring, weapon, ring: nothing is drawn over a card whose lower part is not there yet", function()

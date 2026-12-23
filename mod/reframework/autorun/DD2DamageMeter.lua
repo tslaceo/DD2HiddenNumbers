@@ -185,6 +185,8 @@
 -- language changed; drawn after the damage numbers, under the meter and the settings window. Off, nothing of it is
 -- read or drawn, and the panel and the screens found are forgotten (also when the world is new, with the game's
 -- numbers read).
+-- At the campfire, where the meat for the meal is chosen (it does not pause the game), the same frame puts the meal's
+-- numbers and its length into the game's own rows of effects (game/camp_screen.lua, camp_model.lua, ui/camp_rows.lua).
 -- While one of the two windows is there to be seen the game is held (main/windows.lua, game/hold.lua): its HUD hidden
 -- and, Hold.FADE s later, when that has faded out, paused in the mod's name. That pause is nobody's menu
 -- (game/pause.lua tells them apart), and the keys and buttons pressed for the window do nothing in the game, which gets

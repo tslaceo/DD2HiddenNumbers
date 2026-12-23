@@ -8892,6 +8892,45 @@ test("food: its rows, the poison's by the max health of the one the screen shows
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("the campfire: the meal's numbers while a meat is chosen, built once a meal, and nothing of them after", function()
+    world({ settings = { language = "ru" } })
+    local M = load()
+    hidden_screens()
+    local usual = { attack = 10, defence = 10, stamina = 10, max_health = 0, cold = 30 }
+    local words = { attack = "Сила ++++", defence = "Защита ++++", stamina = "Бег +", max_health = "Восстановление" }
+    local meal = { usual = usual, set = usual, seconds = 1440, words = words }
+    local window = { x = 1000.2, y = 570 }
+    local function camp(m) return { kind = "camp", screen = "camp", id = 28, meal = m, anchor = window } end
+    W.hover = camp(meal)
+    frame()
+    eq(hidden_text(), "+10% / +10% / расход -10% / Длительность: 24 мин", "in the game's rows, not paused")
+    eq(#ui.calls_of("add_rect_filled", "background"), 0, "no panel")
+    local rows = M.state.hidden_view.rows
+    W.hover = camp(meal)
+    frame()
+    eq(M.state.hidden_view.rows, rows, "not built again")
+    W.hover = camp({ usual = usual, set = usual, seconds = 1728, words = words })
+    frame()
+    eq(hidden_text(), "+10% / +10% / расход -10% / Длительность: 28 мин 48 с", "another meal")
+    M.state.settings.values.language = "en"
+    mod("i18n").set("en")
+    frame()
+    eq(hidden_text(), "+10% / +10% / use -10% / Duration: 28 min 48 s", "another language")
+    W.hover = nil
+    frame()
+    eq(hidden_text(), "", "nothing left"); eq(next(M.state.hidden_view), nil, "nothing kept")
+    -- a ring right after it
+    W.hover = camp(meal)
+    frame()
+    W.rings[3502], W.hover = RING_3502, ring_hover(3502)
+    frame()
+    eq(hidden_text(), "Max health: +200", "the ring's panel")
+    W.hover = camp(meal)
+    frame()
+    eq(hidden_text(), "+10% / +10% / use -10% / Duration: 24 min", "and back")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("the totals and what is on reach the panel, read only for an entry with a row that takes them", function()
     world({ settings = { language = "ru" } })
     local M = load()

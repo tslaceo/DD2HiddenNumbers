@@ -1,7 +1,8 @@
 -- The hidden-stats panel's frame, a part of the entry file (DD2DamageMeter.lua, whose header tells what the panel
 -- shows and when): what is hovered on the panel's screens, its meaning and the game's numbers for it, the panel built
 -- (hidden_stats_model.lua) and drawn (ui/hidden_stats.lua), and with `debug` on its cost and the line about an anchor
--- that fell back. The functions work on the entry file's state S and settings, and what they keep is kept in S
+-- that fell back; and at the campfire the numbers of the meal under the cursor in the game's own rows (camp_model.lua).
+-- The functions work on the entry file's state S and settings, and what they keep is kept in S
 -- (S.hidden_view, S.hidden_cost, S.anchor_told), as when they were in that file.
 --
 --   HiddenFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S,
@@ -11,6 +12,7 @@
 local i18n = require("DD2DamageMeter/i18n")
 local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
 local HiddenStatsModel = require("DD2DamageMeter/hidden_stats_model")
+local CampModel = require("DD2DamageMeter/camp_model")
 local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
 local HiddenFood = require("DD2DamageMeter/game/hidden_food")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
@@ -24,8 +26,8 @@ local S, settings, log_line
 
 -- The hidden-stats panel kept (hidden_stats_frame): what it was built from (kind; id: the augment's name or the item's
 -- id; lang; who; raw: the game's numbers as read, the same table while they are; shown: HiddenStatsModel.panel's
--- `shown`, of the character the screen shows) and panel, the Panel built (nil: none for it); empty while
--- nothing is hovered. forget_hidden starts it afresh.
+-- `shown`, of the character the screen shows) and panel, the Panel built (nil: none for it); of a camp meal kind, id,
+-- lang, raw (the Meal) and rows; empty while nothing is hovered. forget_hidden starts it afresh.
 local function forget_hidden()
     S.hidden_view = {}
 end
@@ -122,6 +124,20 @@ local function tell_anchor(hover)
         table.concat(parts, ", "), g(anchor.x), g(anchor.y), g(anchor.width)))
 end
 
+-- The meal under the cursor at the campfire (HiddenScreens.current's kind "camp"): its rows built when the meal or the
+-- language changed, drawn every frame where the game's window is. Gives what hidden_stats_frame does.
+local function camp_frame(hover)
+    local V, built, lang = S.hidden_view, false, i18n.lang()
+    if V.kind ~= "camp" or V.raw ~= hover.meal or V.lang ~= lang then
+        V = { kind = "camp", id = hover.id, lang = lang, raw = hover.meal }
+        S.hidden_view, built = V, true
+        V.rows = CampModel.rows(hover.meal)
+    end
+    local err = HiddenStatsUI.draw_camp(V.rows, hover.anchor)
+    if err then draw_failed("campfire", err) end
+    return true, built
+end
+
 -- The hidden-stats panel this frame, paused or not: what is hovered on the guild's augments screen, the item screen or
 -- the equipment screen (HiddenScreens.current), its meaning (HiddenStatsData), the game's numbers for it
 -- (HiddenStatsGame; a ring's by the vocation of the character the screen shows, a Warfarer's by the weapon in hand
@@ -138,6 +154,7 @@ local function hidden_stats_frame(t)
         return false, false
     end
     local kind, id, entry, raw = hover.kind, nil, nil, nil
+    if kind == "camp" then return camp_frame(hover) end
     if kind == "augment" then
         id = hover.name
         entry = HiddenStatsData.augment(id)

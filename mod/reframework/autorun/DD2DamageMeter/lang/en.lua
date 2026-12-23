@@ -331,6 +331,10 @@ return {
     hs_minutes_seconds = "%s min %s s",
     hs_seconds = "%s s",
     hs_one_day = "1 day",
+    -- a camp meal's numbers in the game's own rows (camp_model.lua): less stamina spent, less max health lost
+    camp_use = "use %s",
+    camp_loss = "loss %s",
+    camp_length = "Duration",
     -- counts in the whole sentences of the same numbers (RINGS.md); the days also in a row's name
     count_points_one = "%s percentage point",
     count_points_few = "%s percentage points",

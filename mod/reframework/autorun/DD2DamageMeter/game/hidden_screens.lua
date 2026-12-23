@@ -1,7 +1,8 @@
 -- The three screens the hidden-stats panel stands by (the guild's augments screen, the item screen and the
 -- equipment screen; read in the game on 2026-11-06, whose on the item screen on 2026-11-08, the card of a weapon and of
 -- armour on both on 2026-12-23): which one is shown, what is hovered there, whose it is and where the panel goes; and a
--- character's base stats. Read-only: every game access under Safe or pcall, no hooks, no setters; never raises.
+-- character's base stats. The campfire's screen is found and watched here with them, and read by game/camp_screen.lua.
+-- Read-only: every game access under Safe or pcall, no hooks, no setters; never raises.
 --
 -- Each screen is a via.gui.GUI whose GameObject has the screen's name, shown while its get_DrawSelf() is true, with an
 -- app.<name> component:
@@ -24,9 +25,11 @@
 --     Job10_06 (app.HumanAbilityID), normalised the same way; whose: _CharaTab:get_SelectedCharaID(). Only while the
 --     Augments panel is shown: _PnlAbilityRoot (PNL_AbilitySet) and _TxtAbilityInfo each answer
 --     get_ActualVisible(), else get_Visible(), not false (one that cannot be read counts as shown); on the other tabs
---     the description keeps its last text.
+--     the description keeps its last text;
+--   ui041901 "camp"          the campfire's choice of meat.
 --
 --   HiddenScreens.current(t) -> Hover | nil   (t: seconds)
+--     at the campfire CampScreen.hover's, { kind = "camp", ... }; on the other three
 --     Hover = { kind = "augment", name = "Job05_00" } | { kind = "ring", id = 3502 } | { kind = "gear", id = 1010 }
 --       (a weapon or armour with an entry in hidden_stats_data.lua) | { kind = "food", id = 1 } (food, a potion or an
 --       extract with one), each with
@@ -75,7 +78,7 @@
 --           table's right edge) is read from the drawn screen when the hover changes (the screen, the thing, whose)
 --           or the screen is drawn again, and again at most every SCAN_EVERY seconds while it cannot be read; the
 --           number is kept for that hover, the row is not.
---     nil when none of the three is drawn, when nothing is hovered (no item, an id of 0 or less, an empty or unmatched
+--     nil when none of the four is drawn, when nothing is hovered (no item, an id of 0 or less, an empty or unmatched
 --     description), when the guild's Augments panel or its description is not shown, when the hovered item has no
 --     entry as a weapon or armour (HiddenStatsData.gear) or as food (HiddenStatsData.food) and is no ring
 --     (HiddenStatsGame.ring(id, HiddenScreens.job()) gives nil for it), or for a t that is not a finite number.
@@ -152,10 +155,11 @@
 --
 -- Cost. While none of the screens kept is drawn, the scene's GUIs (via.SceneManager get_CurrentScene,
 -- findComponents(via.gui.GUI), at most MAX_GUIS) are looked through at most once every SCAN_EVERY seconds; a look keeps
--- each of the three it finds (of two of one name, the drawn one), and a screen found again at the same address keeps
+-- each of the four it finds (of two of one name, the drawn one), and a screen found again at the same address keeps
 -- what was found under it. A look asks each GUI its get_Valid (via.Component's, looked up once) before its GameObject,
 -- one call more a GUI, and passes over one the game is destroying (without a get_Valid in the game, none); the mod's
--- own GUIs ("HiddenNumbers...") have none of the three names and are passed over too.
+-- own GUIs ("HiddenNumbers...") have none of these names and are passed over too. The campfire's screen comes after the
+-- other three, and the looks go on while it is drawn.
 -- A kept screen stays while it exists: it is forgotten with everything under it when the
 -- world may be going (the mod calls forget at each scene-type change and in the first frame without a player
 -- character, and does not call current in a frame without one), and dropped when a look does not find it, when its
@@ -174,7 +178,9 @@
 local Safe = require("DD2DamageMeter/game/safe")
 local Hook = require("DD2DamageMeter/game/hook")
 local NamesGame = require("DD2DamageMeter/game/names_game")
+local Elements = require("DD2DamageMeter/game/elements")
 local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
+local CampScreen = require("DD2DamageMeter/game/camp_screen")
 local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
 
 local HiddenScreens = {}
@@ -182,7 +188,6 @@ local HiddenScreens = {}
 local SCAN_EVERY = 0.5     -- seconds between two looks through the scene's GUIs while no screen kept is drawn
 local REREAD_EVERY = 3     -- seconds between two reads of the 52 descriptions on a description that matches none
 local MAX_GUIS = 512       -- the scene's first GUIs looked at in one look (game/gauges.lua: the game had 30 to 80)
-local MAX_CHILDREN = 64    -- an element's children looked at for one name
 local MAX_CALCULATORS = 16 -- calculator entries looked at (the game had 4: the player and three pawns)
 local MAX_EQUIPS = 32      -- equipment slots looked at
 local SLOTS = 6            -- augment slots 0..SLOTS: app.AbilityContext.AbilitySlot No0..No6
@@ -194,8 +199,8 @@ local GET_ABILITY = "getAbility(app.Character.JobEnum, app.AbilityContext.Abilit
 local WARFARER = 10              -- app.Character.JobEnum Job10
 local ABILITY_CONTEXT = "<AbilityContext>k__BackingField"
 
-local SCREENS = { ui040101_00 = "augments", ui060301_00 = "items", ui060401_00 = "equipment" }
-local ORDER = { "ui040101_00", "ui060301_00", "ui060401_00" }
+local SCREENS = { ui040101_00 = "augments", ui060301_00 = "items", ui060401_00 = "equipment", ui041901 = "camp" }
+local ORDER = { "ui040101_00", "ui060301_00", "ui060401_00", "ui041901" }
 
 -- The item screens' elements, each name a direct child of the one before (as read in the game): PNL_ItemInfo under the
 -- view, then the description's name and the first storage row under PNL_ItemInfo.
@@ -263,7 +268,8 @@ local screens = {}   -- GUI name -> { screen, gui, go, comp, addr, els, row } of
                      -- found, the item screens' { info, name, lower, complete, tried_at }, the guild's { title, bar,
                      -- complete, tried_at }; line: { key, since, reads, tried_at, y, from, w }, the item block's last
                      -- line for the hover `key`: its y, how far from the block's x it begins, its length; row: { key,
-                     -- value, tried_at }, the number read from its scroll list's row for the hover `key` (row_value)
+                     -- value, tried_at }, the number read from its scroll list's row for the hover `key` (row_value);
+                     -- camp: what camp_screen.lua knows since that screen was opened
 local looked_at = nil -- t of the last look through the GUIs
 local by_text = {}   -- normalised description -> augment name, false when two augments of one language share it;
                      -- every language read
@@ -388,7 +394,7 @@ end
 
 local function m_elements(arr) return arr:get_elements() end
 
--- The three screens among the scene's GUIs (of two of one name, the first drawn one, else the first); one found again
+-- The four screens among the scene's GUIs (of two of one name, the first drawn one, else the first); one found again
 -- at the address of the one kept stays the one kept.
 local function look(t)
     looked_at = t
@@ -449,47 +455,8 @@ end
 
 -- elements ------------------------------------------------------------------------------------------------------------
 
--- The direct child of `el` called `name`, nil when it is not among its first MAX_CHILDREN.
-local function child(el, name)
-    local c = Safe.call(el, "get_Child")
-    for _ = 1, MAX_CHILDREN do
-        if c == nil then return nil end
-        if Safe.call(c, "get_Name") == name then return c end
-        c = Safe.call(c, "get_Next")
-    end
-    return nil
-end
-
-local function path(el, names)
-    for _, name in ipairs(names) do
-        if el == nil then return nil end
-        el = child(el, name)
-    end
-    return el
-end
-
-local function v_x(v) return v.x end
-local function v_y(v) return v.y end
-local function v_z(v) return v.z end
-local function v_w(v) return v.w end
-local function v_h(v) return v.h end
-
--- The element's global position, nil, nil when it is not two finite numbers.
-local function position(el)
-    local pos = Safe.call(el, "get_GlobalPosition")
-    if pos == nil then return nil, nil end
-    local x, y = Safe.try(v_x, pos), Safe.try(v_y, pos)
-    if finite(x) and finite(y) then return x, y end
-    return nil, nil
-end
-
--- The element's get_Size() w and h as gauges.lua's place() reads them, each nil unless a finite number above 0.
-local function size(el)
-    local s = Safe.call(el, "get_Size")
-    if s == nil then return nil, nil end
-    local w, h = Safe.try(v_w, s), Safe.try(v_h, s)
-    return (finite(w) and w > 0) and w or nil, (finite(h) and h > 0) and h or nil
-end
+local child, path, position, size, shown = Elements.child, Elements.path, Elements.position, Elements.size,
+    Elements.shown
 
 -- The item screen's elements, looked for when one is missing and the last try is SCAN_EVERY old; what is found goes
 -- into a new table, never into the one kept (game/safe.lua says why).
@@ -528,19 +495,10 @@ local function storage_row_y(els)
     return y
 end
 
--- Whether a GUI element is shown: get_ActualVisible(), else get_Visible(), not false; one that cannot be read counts
--- as shown (a missing method must not hide the panel everywhere).
-local function shown(el)
-    local v = Safe.call(el, "get_ActualVisible")
-    if v == nil then v = Safe.call(el, "get_Visible") end
-    return v ~= false
-end
-
 -- A line across the block: its global y and x and its length; nil for another element of a line's name.
 local function line_across(el)
     local w = size(el)
-    local turn = Safe.try(v_z, Safe.call(el, "get_Rotation"))
-    if w == nil or w < ACROSS or (finite(turn) and math.abs(turn) > 1) or not shown(el) then return nil end
+    if w == nil or w < ACROSS or math.abs(Elements.turn(el) or 0) > 1 or not shown(el) then return nil end
     local x, y = position(el)
     return y, x, w
 end
@@ -550,7 +508,7 @@ end
 local function lowest_line(el, deep)
     local lowest, from, long = nil, nil, nil
     local c = Safe.call(el, "get_Child")
-    for _ = 1, MAX_CHILDREN do
+    for _ = 1, Elements.MAX_CHILDREN do
         if c == nil then break end
         local name, y, x, w = Safe.call(c, "get_Name"), nil, nil, nil
         if type(name) == "string" then
@@ -756,18 +714,25 @@ local function item_hover(s, t)
              anchor = item_anchor(s, t, key, kind == "gear") }
 end
 
+-- The augments the player has equipped, { [name] = true }, nil when they cannot be read.
+local function player_augments()
+    local on = HiddenScreens.equipped(player_id())
+    return on and on.augments
+end
+
 local function current(t)
     local s = drawn_screen()
-    if s == nil and due(looked_at, t, SCAN_EVERY) then
+    if (s == nil or s.screen == "camp") and due(looked_at, t, SCAN_EVERY) then
         look(t)
         s = drawn_screen()
     end
     -- a screen drawn again (or after another) reads its scroll list's row and its block's last line anew
     if s ~= drawn_last then
-        if s ~= nil then s.row, s.line = nil, nil end
+        if s ~= nil then s.row, s.line, s.camp = nil, nil, nil end
         drawn_last = s
     end
     if s == nil then return nil end
+    if s.screen == "camp" then return CampScreen.hover(s, t, player_augments) end
     if s.screen == "augments" then return augment_hover(s, t) end
     return item_hover(s, t)
 end

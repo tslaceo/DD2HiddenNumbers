@@ -33,6 +33,8 @@
 --     Nothing, not even an imgui call, without a row to show or without an anchor whose x, y and width are finite
 --     numbers and width above 0. Never raises, whatever it is given: everything runs under one pcall and the font
 --     size pushed is popped again; err = nil or the message of the error caught.
+--   HiddenStatsUI.draw_camp(rows, anchor) -> err   a camp meal's numbers in the game's own rows (ui/camp_rows.lua
+--     says which and where), in both looks; err as draw's. Nothing without rows or a finite anchor
 --   HiddenStatsUI.FONT_SIZE, HiddenStatsUI.GAP   the constants below
 --   HiddenStatsUI.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list,
 --     add_rect: the border is four strips with square corners without it), in order, not tried again until
@@ -43,6 +45,7 @@ local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local HiddenSection = require("DD2DamageMeter/ui/hidden_section")
+local CampRows = require("DD2DamageMeter/ui/camp_rows")
 local Wrap = require("DD2DamageMeter/ui/wrap")
 local imgui = Gfx.imgui
 
@@ -252,12 +255,26 @@ local function draw_panel(started, panel, anchor, settings)
     end
 end
 
-function HiddenStatsUI.draw(panel, anchor, settings)
+local function draw_camp(started, rows, anchor)
+    if type(rows) ~= "table" or rows[1] == nil then return end
+    if type(anchor) ~= "table" or not (finite(anchor.x) and finite(anchor.y)) then return end
+    local bg, dw, dh = surface()
+    if not bg then return end
+    imgui.push_font_size(CampRows.px(dh))
+    started.fonts = started.fonts + 1
+    CampRows.draw(bg, rows, anchor, dw, dh)
+end
+
+local function guarded(fn, ...)
     local started = { fonts = 0 }
-    local ok, err = pcall(draw_panel, started, panel, anchor, settings)
+    local ok, err = pcall(fn, started, ...)
     for _ = 1, started.fonts do pcall(imgui.pop_font_size) end
     if ok then return nil end
     return tostring(err)
 end
+
+function HiddenStatsUI.draw(panel, anchor, settings) return guarded(draw_panel, panel, anchor, settings) end
+
+function HiddenStatsUI.draw_camp(rows, anchor) return guarded(draw_camp, rows, anchor) end
 
 return HiddenStatsUI

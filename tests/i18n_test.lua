@@ -62,6 +62,7 @@ local KEYS = {
     -- the hidden-stats panel's own texts
     "hs_none", "hs_now", "hs_to_you", "hs_to_pawn", "hs_damage_phys", "hs_damage_magic", "hs_attack", "hs_lasts",
     "hs_lasts_value", "hs_minutes", "hs_minutes_seconds", "hs_seconds", "hs_one_day",
+    "camp_use", "camp_loss", "camp_length",
     -- the hidden-stats panel's settings group
     "sgroup_hidden_stats", "setting_hidden_stats", "setting_hidden_stats_size", "setting_help_hidden_stats",
     "setting_help_hidden_stats_size",
@@ -87,6 +88,9 @@ local HS_TEXTS = {
     hs_minutes_seconds = { "%s мин %s с", "%s min %s s" },
     hs_seconds = { "%s с", "%s s" },
     hs_one_day = { "день", "1 day" },
+    camp_use = { "расход %s", "use %s" },
+    camp_loss = { "потеря %s", "loss %s" },
+    camp_length = { "Длительность", "Duration" },
     count_days_one = { "%s день", "%s day" },
     count_days_few = { "%s дня", "%s days" },
     count_days_many = { "%s дней", "%s days" },
