@@ -90,6 +90,12 @@
   kill the game did not mark as a won battle did not. Hunting deer or oxen is not a victory. Fights saved before get
   the right title too.
 - A fight that started with a hit and was cut short by a load or a return to the title ends at its last hit.
+- The hidden stats of augments and rings are a part of the game's own block now. There is no panel with sentences any
+  more, but a few short rows in the game's lines and letters, a name and a number, as it has them for a weapon. A share
+  of a base stat is shown as what it comes to for the character on the screen: "Defense now +159", and under it how much
+  less damage that is. The last row says how long the thing is worth its place: "Useful: early game", "whole game" or
+  "late game"; what only helps in some fights has none. The whole sentences are in RINGS.md, with the reason for each
+  word. In the old look the same rows are in a small panel, and the Size setting is for that look only.
 - Hidden stats: the lines that were guesses were settled by reading the game's code, and none is marked any more.
   Several were wrong. The Ring of Reassurance gives a pawn +50 % of all its defense, not +50 points; the Ring of
   Requital and the Ring of Preservation also count weapon and armor, not only the base stat. The Ring of Contingency
@@ -97,13 +103,12 @@
   at 30 % health or less an enemy's hit deals no damage, and for 5 seconds after it enemies can't hurt you. The Ring
   of Benevolence heals 3 % a second whenever you are at a quarter of your health or less. The Ring of Gallantry works
   against every hit from the front, not only ranged ones. Prolificity is +1 percentage point of loot chance, not
-  +20 %. The rings of Levity, Derision, Master and Myrmidon and the augment Detection have a line now. RINGS.md lists
-  them all.
+  +20 %. The rings of Levity, Derision, Master and Myrmidon and the augment Detection have numbers now. RINGS.md
+  lists them all.
 - Hidden stats: for a Warfarer, the Rings of Plunderage and Rejuvenescence now show the numbers of the weapon in hand,
   as the game counts them. They used to show those of bare hands.
-- Hidden stats: the line under a defense total is exact now. It reads "-10% physical damage taken", without "up to": it
-  is worked out by the game's own damage formula from the defense of the character shown, and it is the same against
-  every enemy.
+- Hidden stats: how much less damage a defense bonus means is exact now, without "up to". It is worked out by the game's
+  own damage formula from the defense of the character shown, and it is the same against every enemy.
 - Fixed a way the mod could crash the game with REFramework builds from before 21 November 2026.
 - Debug: errors that keep happening are written to `debug.log` even if they began before Debug was switched on, and
   nothing is lost when Debug is the first setting you ever change.

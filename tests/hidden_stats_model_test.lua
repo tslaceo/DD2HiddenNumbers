@@ -495,22 +495,42 @@ end)
 
 -- The whole sentences ---------------------------------------------------------------------------------------------
 
-test("RINGS.md says of every augment and ring what the data says", function()
-    I18n.set("en")
+-- The rows of RINGS.md's tables: English name -> what it gives, English name -> how long it is useful; how many.
+local function rings_md()
     local file = assert(io.open("RINGS.md", "rb"))
-    local by_name, count = {}, 0
+    local gives, useful, count = {}, {}, 0
     for line in file:lines() do
-        local name, says = line:gsub("\r$", ""):match("^| ([^|]+) | [^|]+ | ([^|]+) |")
+        local name, says, word = line:gsub("\r$", ""):match("^| ([^|]+) | [^|]+ | ([^|]+) | ([^|]+) |$")
         if name and name ~= "English name" then
-            by_name[name], count = says, count + 1
+            gives[name], useful[name], count = says, word, count + 1
         end
     end
     file:close()
+    return gives, useful, count
+end
+
+test("RINGS.md says of every augment and ring how long it is useful, in the panel's word, and why", function()
+    I18n.set("en")
+    local _, useful = rings_md()
+    for _, item in ipairs(Fixture.LIST) do
+        local entry, says = Fixture.entry(item), useful[item.name]
+        local word = entry.useful and I18n.t("hs_useful_" .. entry.useful) or "situational"
+        eq(type(says), "string", "in RINGS.md: " .. item.name)
+        eq(says:match("^([%a ]+): %S"), word, item.name)
+        eq(says:find("%.") , nil, item.name .. ": one sentence, without a stop, as in the other columns")
+        eq(#says <= 120, true, item.name .. ": a short one")
+    end
+    I18n.set("ru")
+end)
+
+test("RINGS.md says of every augment and ring what the data says", function()
+    I18n.set("en")
+    local by_name, _, count = rings_md()
     eq(count, #Fixture.LIST, "a row each")
     for _, item in ipairs(Fixture.LIST) do
         local lines, entry = {}, Fixture.entry(item)
         for i, l in ipairs(Model.sentences(entry, item.raw("en")) or {}) do lines[i] = l.text end
-        local text = entry.silent and "no number (the panel stays hidden)" or table.concat(lines, "<br>")
+        local text = entry.silent and "no number (the mod shows nothing)" or table.concat(lines, "<br>")
         local says = by_name[item.name]
         eq(type(says), "string", "in RINGS.md: " .. item.name)
         if entry == Data.ring(10231) or entry == Data.ring(10232) then

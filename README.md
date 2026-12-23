@@ -120,9 +120,9 @@ numbers and the health numbers stay; the health numbers have settings of their o
 
 ### Hidden stats of augments and rings
 
-On the vocation guild's augments screen, the item screen and the equipment screen, a small panel by the game's
-description says what the augment or ring under the cursor gives, in the game's own numbers ("+200 max health"). See "Hidden
-stats" below. `hidden_stats` switches it off; `hidden_stats_size` sets its size.
+On the vocation guild's augments screen, the item screen and the equipment screen, the game's description of an augment
+or a ring has a few more rows: what it gives, in the game's own numbers ("Max health +200"). See "Hidden stats" below.
+`hidden_stats` switches them off.
 
 ### Everywhere
 
@@ -163,8 +163,8 @@ Uninstall: delete `reframework\autorun\DD2DamageMeter.lua` and the folder `refra
 
 The mod has not been tested together with Better Better Item Description or Clear Effect Descriptions.
 
-- Better Better Item Description adds text to augment descriptions. The guild panel finds the augment under the
-  cursor by its description, so with that mod the panel may not show on the guild's augments screen. The item and
+- Better Better Item Description adds text to augment descriptions. At the guild the mod finds the augment under the
+  cursor by its description, so with that mod the numbers may not show on the guild's augments screen. The item and
   equipment screens find a ring by its id and are not affected.
 - Clear Effect Descriptions changes the game's text files. It has not been tested with this mod either.
 
@@ -252,55 +252,62 @@ Without the menu the mouse goes to the game.
 ## Hidden stats
 
 The game says what an augment or a ring raises, but not by how much. On the vocation guild's augments screen, the
-item screen and the equipment screen, the mod puts a small panel by the game's description that says what the
-augment or ring under the cursor gives, in numbers: "+200 max health", "+45 and +30% of your base defense (380) —
-+159 now". On the item and equipment screens it sits under the description. On the guild's screen it sits at the
-bottom of the description's area, right above the header of the augments in use, and grows upwards (at a large panel
-size it can cover the last lines of a long description). The panel shows on those three screens only, also while they
-pause the game.
+item screen and the equipment screen, the mod adds the numbers for the one under the cursor: a few short rows, a name
+at the left and a number at the right, as the game has them for a weapon. "Max health +200". "Defense now +159", and
+under it "Physical damage to you -9%".
 
-Almost all the numbers come from the game's own tables while you play, so a patch that changes them changes the panel
-too. A few are written into the lines as they are in game version 4.2.0.0, because the game keeps them in its code or in
+The rows are one more part of the game's own block, with its lines and letters: under the description on the item and
+equipment screens, and at the guild right above the header of the augments in use. When REFramework draws the mod
+("Drawn by" under General), they are in a small dark panel in the same place instead.
+
+The last row says how long the thing is worth its place: "Useful: early game", "whole game" or "late game". 30 strength
+is a lot at the start and about 2 % of your attack at the end, while 10 % faster stamina recovery stays 10 %. What only
+helps in some fights or for some ways to play has no such row. The word is my estimate;
+[RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) gives the reason for each one.
+
+Almost all the numbers come from the game's own tables while you play, so a patch that changes them changes the rows
+too. A few are written into the mod as they are in game version 4.2.0.0, because the game keeps them in its code or in
 a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the
 Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of
 the Ring of Levity, the 9 debilitations of the Ring of Alleviation, and how much faster a pawn is up with the Rings of
-Master and Myrmidon. A patch that changes one of these makes its line wrong until the mod is updated.
+Master and Myrmidon. A patch that changes one of these makes its row wrong until the mod is updated.
 
 What each number does comes from the developers' notes and field names in the game's data, from checks in the game and
 from the game's own code, read to see what it does with the number. The readings were cross-checked against two other
 mods that show these numbers: [Clear Effect Descriptions 2.0](https://www.nexusmods.com/dragonsdogma2/mods/314) by
 Filipe Ramos and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) by xyzkljl1. Where
-the code says something else than they do, the panel says what the code does. A line that none of this settles would
-start with ≈ (what the number does is clear, but not confirmed) or ? (a guess), and its panel would end with a grey
-line that repeats this; at the moment there are none. "no number found in the game" means the effect has numbers and
-the mod could not read them.
+the code says something else than they do, the mod says what the code does. "no number found in the game" means the
+effect has numbers and the mod could not read them.
 
-For an augment or ring that adds a share of a base stat, the line also says what that comes to for the character the
-screen shows, you or a pawn (not for a pawn on a ring that works only without pawns). On the item screen that is
-whoever's bag the ring is in; for a ring in the storage chest, the character selected on the left. When the mod
-cannot read that character's base, the line points to the number in brackets on the status screen instead. A line
-that adds to defense or magick defense is followed by what it does to that character's total on the status screen,
-with or without it ("defense 1486 → 1645 (+11%)"), and by what that does to the damage the character takes ("-10%
-physical damage taken"). That is the game's own damage formula with this character's defense in it, and it is the same
-against every enemy. A ring whose numbers depend on the vocation is read for the vocation of the character the screen
-shows; for a Warfarer the game goes by the weapon in hand, and so does the panel.
+Some rows depend on the character the screen shows, you or a pawn. On the item screen that is whoever's bag the ring is
+in; for a ring in the storage chest, the character selected on the left.
+
+- A share of a base stat is shown as what it comes to: "Defense now +159". When the mod cannot read that character's
+  base, the row says "+45 and +30%", and the base is the number in brackets on the status screen. The same goes for a
+  pawn and a ring that works only without pawns.
+- Defense and magick defense: how much less damage the character takes with the bonus. That is the game's own damage
+  formula with this character's defense in it, and it is the same against every enemy.
+- Strength and magick: how much a fixed bonus adds to all of the character's attack ("To attack now +1.8%"). With two
+  weapons of different attack, such as a sword and a shield, this row is left out.
+- The Ring of Reversal: how many seconds all of the health lasts.
+- A ring whose numbers depend on the vocation is read for that character's vocation; for a Warfarer the game goes by the
+  weapon in hand, and so do the rows.
 
 ## Help check the hidden stats
 
-Every line of the panel is settled now, the last ones by reading the game's code. Reading is not the same as
-trying: only a few were also checked in the game. If you see a ring or an augment do something else than its line says,
-tell me.
+Every number is settled now, the last ones by reading the game's code. Reading is not the same as trying: only a few
+were also checked in the game. If you see a ring or an augment do something else than its rows say, tell me.
 
-[RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment with the
-panel's lines, and the details the short lines leave out.
+[RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment with what it
+does in whole sentences, and the details the short rows leave out.
 
-Checked in the game so far: the Ring of Quickening (its panel says +10%, and timed with and without it, stamina
+Checked in the game so far: the Ring of Quickening (its row says +10%, and timed with and without it, stamina
 refilled about 12 % faster: a percentage on the refill speed, not 10 a second), the Ring of Reversal's drain (120
 health a second in battle) and the Ring of Enervation's return (20 % of a weapon skill's stamina cost, about a second
 after the skill). Fortuity's chances of extra gold and meat, the steps of the rings of Brawn and Proximity, the
 Ring of Disfavor's threat and Detection's distances were read in the running game.
 
-A line that changes your own numbers takes a minute to check:
+A row that changes your own numbers takes a minute to check:
 
 1. Turn on Debug in the settings window (F8, under General).
 2. Change one augment at a vocation guild, or one ring on the equipment screen.
@@ -317,7 +324,7 @@ your gear's resistances. When your augments or equipment change and your numbers
 changes in one visit to a menu end up in one line. A level up or a meal changes your numbers but not your equipment,
 so it writes nothing.
 
-Other lines change nothing the status screen shows and need a fight or a stopwatch. If you try one of these, tell me
+Other rows change nothing the status screen shows and need a fight or a stopwatch. If you try one of these, tell me
 what you saw:
 
 - The Ring of Gallantry: the damage you take from hits from the front and from behind. Take the same enemy's attack
@@ -367,7 +374,7 @@ General:
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Size | `scale` | `1.0` | Size of everything the mod draws, except the signs at the boss (50 to 200 %). It goes with the screen: 100 % looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p a new install starts with more (150 % at 720p), so that the text is as large as at 1080p |
+| Size | `scale` | `1.0` | Size of everything the mod draws, except the signs at the boss and, when the game draws, the hidden stats (50 to 200 %). It goes with the screen: 100 % looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p a new install starts with more (150 % at 720p), so that the text is as large as at 1080p |
 | Language | `language` | `auto` | `auto` (Same as game) follows the game's language (English or Russian; any other game language gives English), or `en`, `ru` |
 | Drawn by | `renderer` | `native` | `native` (The game): the game itself draws the mod, with its own font and frames; `imgui` (REFramework): the look before 2.0. It covers the whole mod, not only the meter |
 | Debug | `debug` | `false` | Writes `debug.log` and `collect.jsonl`, see below |
@@ -427,8 +434,8 @@ Hidden stats (see "Hidden stats" above):
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Show | `hidden_stats` | `true` | The panel with the numbers of the augment or ring under the cursor on the guild's augments screen, the item screen and the equipment screen. Off: those screens are not read and nothing is drawn |
-| Size | `hidden_stats_size` | `1.0` | Size of the panel's text (50 to 300 %), on top of Size under General |
+| Show | `hidden_stats` | `true` | The numbers of the augment or ring under the cursor on the guild's augments screen, the item screen and the equipment screen. Off: those screens are not read and nothing is drawn |
+| Size | `hidden_stats_size` | `1.0` | Size of the panel's text when REFramework draws the mod (50 to 300 %), on top of Size under General. When the game draws, the letters are as large as its own and this has no effect |
 
 Journal, the journal and the history:
 
@@ -642,7 +649,7 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
 - The hidden stats were checked against
   [Clear Effect Descriptions 2.0](https://www.nexusmods.com/dragonsdogma2/mods/314) by Filipe Ramos and
   [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) by xyzkljl1. Where both read a
-  number the same way and I read it differently, the panel takes their reading. No code or text of theirs is used.
+  number the same way and I read it differently, the mod takes their reading. No code or text of theirs is used.
 
 ## AI disclosure
 
