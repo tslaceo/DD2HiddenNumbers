@@ -33,6 +33,15 @@ local function counted(p, x, y, name, times, px, color, w, times_color)
     return p:text(ends + space, y, times, px, times_color or color)
 end
 
+-- The size a text fits `w` in, from TEXT_PX down to LEAST_PX; that one when it fits in none.
+local LEAST_PX = 15
+
+local function px_in(p, s, w)
+    local px = TEXT_PX
+    while px > LEAST_PX and p:width(s, px) > w do px = px - 1 end
+    return px
+end
+
 -- Of `n` rows how many are drawn whole in `room`, `last` high the one for the rest: n, or fewer and then that one.
 local function whole_rows(n, h, room, last)
     room = room + 0.01 -- a room that was a sum of parts may miss a hair of the whole
@@ -50,7 +59,6 @@ local MID = L + 780            -- where the lower right one starts
 local HP_X = L + 520
 local BIG, SMALL = 70, 35      -- an enemy's row with a medallion and without
 local TOP_H, TOP_CREST = 40, 30
-local LEAST_NAME = 15          -- a highlight's long name is drawn as small as this before it is cut
 
 local function person_row(p, m, y, h)
     local tight = (FULL - h) / (FULL - LEAST)
@@ -105,8 +113,8 @@ local function highlights(p, m, y)
         p:crest(t, crest, y - 3, TOP_CREST)
         local room = crest - GAP - MID
         local ends = p:text(MID, y, t.label, TEXT_PX, C.sand, room * 0.6)
-        local most, px = crest - GAP - ends - GAP, TEXT_PX
-        while px > LEAST_NAME and p:width(t.name, px) > most do px = px - 1 end
+        local most = crest - GAP - ends - GAP
+        local px = px_in(p, t.name, most)
         p:right(crest - GAP, y + (TEXT_PX - px) * TEXT_MIDDLE, t.name, px, p:name_color(t, C.sand), most)
         y = y + TOP_H
     end
@@ -160,14 +168,22 @@ local function session_totals(p, m)
     end
 end
 
+-- A member's vocation after his name: smaller before it is cut, and beside a crest, which says it too, none rather than
+-- a cut one.
+local function vocation(p, x, y, label, room, crested)
+    if room <= 60 then return end
+    local px = px_in(p, label, room)
+    if crested and p:width(label, px) > room then return end
+    p:text(x, y + (TEXT_PX - px) * TEXT_MIDDLE, label, px, C.sand, room)
+end
+
 local function session_row(p, m, y, h)
     local tight = (FULL - h) / (FULL - LEAST)
     local ty, crest = y + 6 - 4 * tight, math.min(54, h - 4)
-    p:crest(m, L, y + 2, crest)
+    local crested = p:crest(m, L, y + 2, crest)
     local left = p:number(FOUGHT, ty + 2, m.time, 19, C.sand, 120)
     local x = p:text(L + 72, ty, m.name, 22, p:name_color(m), left - GAP - (L + 72))
-    local room = left - GAP - (x + GAP)
-    if m.job_label and room > 60 then p:text(x + GAP, ty + 3, m.job_label, TEXT_PX, C.sand, room) end
+    if m.job_label then vocation(p, x + GAP, ty + 3, m.job_label, left - GAP - (x + GAP), crested) end
     p:number(RATE, ty, m.per_sec, 22, C.white, 156)
     p:right(PART, ty + 2, m.share, 19, C.sand)
     p:number(WITH_BOSS, ty + 1, m.boss or "—", 21, m.boss and C.white or C.dim, 170)

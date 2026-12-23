@@ -28,7 +28,7 @@
 --   p:title(x0, x1, y, s, color, note)    a section's title over a vine, note at the right
 --   p:name_color(who, plain) -> color   a member's name: `plain` (white) beside his crest, his colour where there is
 --                                none; who = { kind, job, shade }, nil or nobody of the party: `plain`
---   p:crest(who, x, y, size);  p:badge(number, x, y, size) -> whether there is such a picture
+--   p:crest(who, x, y, size), p:badge(number, x, y, size) -> whether there is such a picture
 --   p:share(x, y, w, who, share, h)     the bar of a member's colour, h: thinner or thicker than usual (1)
 --   p:bar(x, y, w, color, share, h)     the same in a colour
 --   p:thread(x, y0, y1, who)     a thin upright line of his colour
@@ -204,7 +204,9 @@ end
 
 function Pen:crest(who, x, y, size)
     local k, u = self.k, self.u
-    if k.native and who ~= nil and PARTY[who.kind] then k.dl:crest(who.job, k.x + x * u, k.y + y * u, size * u) end
+    if not (k.native and who ~= nil and PARTY[who.kind]) then return false end
+    k.dl:crest(who.job, k.x + x * u, k.y + y * u, size * u)
+    return true
 end
 
 function Pen:badge(number, x, y, size)

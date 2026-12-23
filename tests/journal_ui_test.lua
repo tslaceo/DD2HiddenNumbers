@@ -795,6 +795,37 @@ test("session: as many members as leave four lines under them, then «Ещё N»
     end
 end)
 
+test("session: the longest vocation is whole beside a name, smaller; without the room the crest says it", function()
+    local function seen(look, lang, name, time)
+        local st = state({ session = THREE, lang = lang })
+        for i, m in ipairs(st.body.people) do
+            m.job, m.job_label = 7, i18n.t("job_7")
+            if i == 1 then m.name, m.time = name, time or m.time end
+        end
+        local shot = draw({ look = look, st = st, lang = lang })
+        local at = text(shot, name)
+        local _, on = line(shot, at.middle, at.x)
+        return on, i18n.t("job_7")
+    end
+    for _, look in ipairs(LOOKS) do
+        for _, c in ipairs({ { "ru", "Leo" }, { "ru", "Guts", "0:20" }, { "en", "Victor" },
+                             { "en", "Casca", "47:01" } }) do
+            local on, job = seen(look, c[1], c[2], c[3])
+            eq(on[2].text, job, look .. ": whole beside " .. c[2])
+            eq(on[2].px >= 15 and on[2].px <= 18, true, "not too small: " .. on[2].px)
+            eq(on[3].x - on[2].x1 >= 13.9, true, "clear of the time")
+        end
+    end
+    for _, c in ipairs({ { "ru", "Merigold" }, { "ru", "Guts", "1:12:30" }, { "en", "Основная пешка", "47:01" } }) do
+        local on = seen("native", c[1], c[2], c[3])
+        eq(on[2].text:find("^[%d:]+$") ~= nil, true, "left out beside " .. c[2] .. ", not " .. on[2].text)
+    end
+    -- no crest in the old look: a part of the word
+    local on = seen("imgui", "ru", "Основная пешка", "0:20")
+    eq(on[2].text:find("^Мист.*…$") ~= nil, true, "cut: " .. on[2].text); eq(on[2].px, 15, "as small as it gets")
+    i18n.set("ru")
+end)
+
 test("session: the hint to start over, asked for the second time; none without a fight or on a fight's page", function()
     for _, look in ipairs(LOOKS) do
         for _, tab in ipairs({ "summary", "skills", "defense" }) do
