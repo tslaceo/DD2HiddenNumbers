@@ -127,6 +127,13 @@ local function pad(bits)
     frame()
 end
 
+-- L1, then R3 with it.
+local function chord()
+    G.buttons = B.l1
+    frame()
+    pad(B.l1 | B.r3)
+end
+
 local function click(id)
     ui.drawing_ui = true
     ui.press(id)
@@ -255,33 +262,26 @@ test("a HUD that somebody else hides already: the pause comes at once", function
     eq(errors(M), "0 nil", "no error")
 end)
 
--- L1, then R3 with it, on a gamepad that is not PlayStation's.
-local function chord()
-    G.suffix, G.buttons = "", B.l1
-    frame()
-    pad(B.l1 | B.r3)
-end
-
 -- Every way a player closes a window: what is open, and how it ends.
 local CLOSINGS = {
     { "journal", "L1 + R3", chord },
     { "settings", "L1 + R3", chord },
+    { "journal", "L1 + R3 on a gamepad that is not PlayStation's", function() G.suffix = "" chord() end },
+    { "settings", "L1 + R3 on a gamepad that is not PlayStation's", function() G.suffix = "" chord() end },
     { "journal", "its key", function() press(F7) end },
     { "journal", "cancel on the pad", function() pad(CANCEL) end },
-    { "journal", "the touchpad", function() pad(B.touch) end },
     { "journal", "a click on Close", function() click("jclose") end },
     { "journal", "the journal switched off", function(M) M.state.settings:set("journal", false) end },
     { "journal", "the settings' key, twice", function() press(F8) frames(30) press(F8) end },
-    { "journal", "to the settings with the pad, then the touchpad", function()
+    { "journal", "to the settings with the pad, then L1 + R3", function()
         pad(B.triangle)
         frames(30)
         eq(drawn(SETTINGS), true, "the settings")
-        pad(B.touch)
+        chord()
     end },
     { "journal", "a click on Settings, then their key", function() click("jsettings") frames(30) press(F8) end },
-    { "journal", "closed as it was opening the settings", function() pad(B.triangle) pad(B.touch) end },
+    { "journal", "closed as it was opening the settings", function() pad(B.triangle) chord() end },
     { "settings", "their key", function() press(F8) end },
-    { "settings", "the touchpad", function() pad(B.touch) end },
     { "settings", "a click on the ×", function() click("##dd2dm_sclose") end },
     { "settings", "the journal's key, twice", function() press(F7) frames(30) press(F7) end },
 }
@@ -308,10 +308,10 @@ test("closed again before the pause came: the HUD is back in that frame, and no 
     for _, c in ipairs({
         { "journal", "its key", function() ui.keys_down[F7] = true end },
         { "journal", "cancel on the pad", function() G.buttons = CANCEL end },
-        { "journal", "the touchpad", function() G.buttons = B.touch end },
+        { "journal", "L1 + R3", function() G.buttons = B.l1 frame() G.buttons = B.l1 | B.r3 end },
         { "journal", "the journal switched off", function(M) M.state.settings:set("journal", false) end },
         { "settings", "their key", function() ui.keys_down[F8] = true end },
-        { "settings", "the touchpad", function() G.buttons = B.touch end },
+        { "settings", "L1 + R3", function() G.buttons = B.l1 frame() G.buttons = B.l1 | B.r3 end },
     }) do
         local M = opening(c[1])
         c[3](M)
@@ -1197,7 +1197,7 @@ test("a window that is going takes no keys, buttons or clicks", function()
     press(F8)
     press(DOWN)
     eq(drawn(JOURNAL), true, "the journal is going"); eq(choice(), "pages: general", "nothing moved")
-    pad(B.touch)
+    chord()
     eq(M.state.settings_window.open, false, "closed before it was seen")
     press(F8)
     frames(20)
@@ -1252,9 +1252,9 @@ end)
 test("the journal and the settings by the gamepad alone, with its signs; a key brings the keyboard's back", function()
     local M = world({ native = true })
     frames(120)
-    pad(B.touch)
+    chord()
     frames(20)
-    eq(M.state.journal.open, true, "the touchpad opens it"); eq(held(), HELD, "held")
+    eq(M.state.journal.open, true, "L1 + R3 opens it"); eq(held(), HELD, "held")
     local function signs()
         local list = {}
         for _, go in ipairs(E.live("HiddenNumbers.gui")) do
@@ -1286,9 +1286,9 @@ test("the journal and the settings by the gamepad alone, with its signs; a key b
     eq(held(), HELD, "held all the way"); eq(asked(), "+", "with one pause")
     pad(B.triangle)
     frames(20)
-    pad(B.touch)
+    chord()
     frames(20)
-    eq(M.state.settings_window.open or M.state.journal.open, false, "the touchpad closes all")
+    eq(M.state.settings_window.open or M.state.journal.open, false, "L1 + R3 closes all")
     eq(held(), FREE, "and the game goes on"); eq(errors(M), "0 nil", "no error")
 end)
 
@@ -1296,11 +1296,11 @@ test("the signs follow what opened the window: its key the keyboard's, the gamep
     local M = world()
     frames(3)
     for _, key in ipairs({ F7, F8 }) do
-        pad(B.touch)
+        chord()
         frames(20)
         eq(M.state.pad.used, true, "opened with the gamepad")
         eq(M.state.journal.open, true, "the journal")
-        pad(B.touch)
+        chord()
         frames(20)
         press(key)
         frames(20)
@@ -1315,7 +1315,7 @@ test("L1 + R3 closes the journal on the tab it had, also for the next time", fun
     local M = open("journal")
     M.state.journal.tab, M.state.journal.dirty = "skills", true
     frame()
-    G.suffix, G.buttons = "", B.l1
+    G.buttons = B.l1
     frames(3)
     eq(M.state.journal.tab, "enemies", "L1 alone: the tab before")
     pad(B.l1 | B.r3)
@@ -1324,6 +1324,28 @@ test("L1 + R3 closes the journal on the tab it had, also for the next time", fun
     press(F7)
     frames(20)
     eq(M.state.journal.tab, "skills", "opened again on it"); eq(errors(M), "0 nil", "no error")
+end)
+
+test("the touchpad is the game's: it opens the map, no window of the mod's, and closes none", function()
+    local M = world()
+    frames(3)
+    pad(B.touch)
+    eq(M.state.journal.open or M.state.settings_window.open, false, "no window")
+    G.menu(true)
+    frames(30)
+    pad(B.touch)
+    G.menu(false)
+    frames(30)
+    eq(M.state.journal.open or M.state.settings_window.open, false, "nor one after the map")
+    eq(M.state.window.shown, nil, "nothing drawn"); eq(held(), FREE, "nothing held"); eq(asked(), "", "or asked for")
+    eq(errors(M), "0 nil", "no error")
+    for name, title in pairs({ journal = JOURNAL, settings = SETTINGS }) do
+        M = open(name)
+        pad(B.touch)
+        frames(30)
+        eq(drawn(title), true, name .. ": it stays"); eq(held(), HELD, name .. ": held as before")
+        eq(asked(), "+", name .. ": once"); eq(errors(M), "0 nil", "no error")
+    end
 end)
 
 test("a button of the D-pad held while cancel leads back to the journal moves nothing there", function()
@@ -1350,28 +1372,27 @@ test("the gamepad opens nothing in a menu, at the title or with the journal off"
     frames(3)
     G.menu(true)
     frames(3)
-    pad(B.touch)
+    chord()
     eq(M.state.journal.open, false, "in a menu")
     eq(#R.calls_of("get_Button") <= 4, true, "where it is not even read")
     G.menu(false)
     frames(3)
     W.player = nil
     frames(3)
-    pad(B.touch)
+    chord()
     eq(M.state.journal.open, false, "at the title")
     M = world({ settings = { journal = false } })
     frames(3)
-    pad(B.touch)
+    chord()
     eq(M.state.journal.open, false, "with the journal off")
-    M = world({ settings = { pad_open = "l1_r3" } })
+    M = world({ settings = { pad_open = "off" } })
     frames(3)
-    G.buttons = B.l1
-    frame()
-    G.buttons = B.l1 | B.r3
-    frame()
-    G.buttons = 0
-    frame()
-    eq(M.state.journal.open, true, "L1 + R3")
+    chord()
+    eq(M.state.journal.open, false, "switched off")
+    M = world()
+    frames(3)
+    chord()
+    eq(M.state.journal.open, true, "else it does")
 end)
 
 test("the table of the sections and the page of the keys by the D-pad, confirm and cancel alone", function()
@@ -1397,13 +1418,16 @@ test("the table of the sections and the page of the keys by the D-pad, confirm a
     pad(OK) pad(B.down) pad(B.down)
     eq(choice(), "rows: keys pad_open", "what opens the journal on it")
     pad(B.right)
-    eq(v.pad_open, "touchpad", "changed")
+    eq(v.pad_open, "off", "changed")
+    pad(B.right)
+    eq(v.pad_open, "l1_r3", "and back")
     -- a key's row: no button is the new key, the press that asks for it neither
     pad(B.down)
     pad(OK)
     local Menu = mod("ui/menu")
     eq(Menu.waiting_for(), "settings_key", "waiting for a key")
-    for _, bits in ipairs({ OK, B.up, B.down, B.triangle, B.l1, B.r3 }) do pad(bits) end
+    for _, bits in ipairs({ OK, B.up, B.down, B.triangle, B.l1, B.r3, B.touch }) do pad(bits) end
+    chord()
     ui.keys_down[0xC3] = true                -- Windows' own code of a gamepad's button
     frame()
     ui.keys_down[0xC3] = nil

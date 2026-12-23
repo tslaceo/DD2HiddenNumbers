@@ -133,8 +133,6 @@ return {
     renderer_imgui = "REFramework",
     dnum_rise = "Цифры",
     dnum_plates = "Плашки",
-    pad_open_auto = "Авто",
-    pad_open_touchpad = "Тачпад",
     pad_open_l1_r3 = "L1 + R3",
     pad_open_off = "Выключено",
     enemy_info_signs = "Знаки",
@@ -210,8 +208,7 @@ return {
     setting_help_history_file = "Чтобы бои не пропадали после выхода из игры.",
     setting_help_toggle_key = "Показать или скрыть метр.",
     setting_help_journal_key = "Открыть журнал боёв.",
-    setting_help_pad_open = "Чем открывать журнал на геймпаде. Авто: на геймпаде PlayStation тачпадом, на любом другом "
-        .. "L1 + R3 (LB + RS).",
+    setting_help_pad_open = "Открыть и закрыть журнал боёв на геймпаде. На Xbox это LB + RS.",
     setting_help_settings_key = "Открыть это окно.",
     settings_no_effect = "Сейчас не действует.",
     -- what the keys at the bottom of the settings window do

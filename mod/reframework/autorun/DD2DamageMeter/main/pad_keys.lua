@@ -61,14 +61,7 @@ end
 -- Whether what opens the journal was pressed just now. Two buttons never come down in one frame: both are down now and
 -- were not both a frame ago.
 local function opening(now, was)
-    local mode = settings.values.pad_open
-    local touched = now & B.touchpad ~= 0 and was & B.touchpad == 0
-    local chord = now & CHORD == CHORD and was & CHORD ~= CHORD
-    if mode == "touchpad" then return touched end
-    if mode == "l1_r3" then return chord end
-    if mode ~= "auto" or not (touched or chord) then return false end
-    local playstation = Pad.playstation()
-    return touched and playstation ~= false or chord and playstation ~= true
+    return settings.values.pad_open == "l1_r3" and now & CHORD == CHORD and was & CHORD ~= CHORD
 end
 
 -- The D-pad's presses: one held down counts again and again.
@@ -103,7 +96,7 @@ function PadKeys.read(t, window, ready)
     if window ~= nil and now & ~was & Pad.REAL ~= 0 then P.used = true end
     if Menu.capturing() then
         P.way = nil
-        if select(2, Menu.waiting_for()) == "window" and (hit(B.cancel) or hit(B.touchpad)) then Menu.cancel() end
+        if select(2, Menu.waiting_for()) == "window" and hit(B.cancel) then Menu.cancel() end
         return nil
     end
     local opens = opening(now, was)
@@ -111,7 +104,7 @@ function PadKeys.read(t, window, ready)
     if window == nil then
         if not opens then return nil end
         P.used, what = true, "open"
-    elseif opens or hit(B.touchpad) or window == "journal" and hit(B.cancel) then
+    elseif opens or window == "journal" and hit(B.cancel) then
         what = "close"
         if opens and hit(B.r3) and P.tab ~= nil then S.journal.tab, S.journal.dirty = P.tab, true end
     elseif window == "journal" and hit(B.triangle) then

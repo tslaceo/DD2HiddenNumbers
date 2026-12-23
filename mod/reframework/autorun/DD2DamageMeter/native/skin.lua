@@ -92,9 +92,9 @@ Skin.HOLLOW = 0xE611110F                                           -- the inside
 Skin.KEY = { color = 0xFFBEC4C7, message = "<ICON KEY_%s>", x = 0.845, y = 0.78, w = 1.3 }
 
 -- The game's signs of a gamepad's buttons, by their whole tags: the four at the right, the two pairs above the sticks,
--- the touchpad, the D-pad one way and both ways. PAD_PAIR[a][b]: the one sign for a D-pad's two ways side by side.
+-- the D-pad one way and both ways. PAD_PAIR[a][b]: the one sign for a D-pad's two ways side by side.
 Skin.PAD = {}
-for tag in ("R_U R_D R_L R_R LT_T RT_T LT_B RT_B C_C POV_U POV_D POV_L POV_R POV_UD POV_LR"):gmatch("%S+") do
+for tag in ("R_U R_D R_L R_R LT_T RT_T LT_B RT_B POV_U POV_D POV_L POV_R POV_UD POV_LR"):gmatch("%S+") do
     Skin.PAD[tag] = true
 end
 Skin.PAD_PAIR = {

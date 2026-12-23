@@ -17,6 +17,7 @@ local Skin = require("DD2DamageMeter/native/skin")
 local B = Pad.B
 local LEFT, UP, RIGHT, DOWN, PGUP, PGDN, ENTER, BACK = 0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x0D, 0x08
 local F7, F8 = 0x76, 0x77
+local TOUCHPAD, CHORD, CANCEL = 65536, B.l1 | B.r3, B.circle | B.cancel
 local ALL = {}
 for _, vk in ipairs({ LEFT, UP, RIGHT, DOWN, PGUP, PGDN, ENTER, BACK }) do ALL[vk] = true end
 
@@ -54,6 +55,12 @@ local function tap(bits, window)
     return frame(bits, window)
 end
 
+-- L1, then R3 with it: the two never come in one frame.
+local function chord(window)
+    tap(B.l1, window)
+    return frame(CHORD, window)
+end
+
 test("the buttons and whose signs the game draws; nothing readable is no button", function()
     game()
     G.buttons = B.l1 | B.r3
@@ -69,7 +76,7 @@ test("the buttons and whose signs the game draws; nothing readable is no button"
 end)
 
 test("the signs: whole tags the canvas knows, and the names of the pad in use", function()
-    local names = { "l1", "r1", "l2", "r2", "triangle", "decide", "cancel", "up", "down", "left", "right", "touchpad" }
+    local names = { "l1", "r1", "l2", "r2", "triangle", "decide", "cancel", "up", "down", "left", "right" }
     local want = {
         _PS = "LT_T=L1 RT_T=R1 LT_B=L2 RT_B=R2 R_U=Triangle R_D=Cross R_R=Circle",
         [""] = "LT_T=LB RT_T=RB LT_B=LT RT_B=RT R_U=Y R_D=A R_R=B",
@@ -83,7 +90,7 @@ test("the signs: whole tags the canvas knows, and the names of the pad in use", 
             eq(Skin.PAD[tag], true, tag .. ": a sign of the pad's")
             list[i] = tag .. "=" .. letters
         end
-        eq(table.concat(list, " "), first .. " POV_U=Up POV_D=Down POV_L=Left POV_R=Right C_C=Touchpad", "the signs")
+        eq(table.concat(list, " "), first .. " POV_U=Up POV_D=Down POV_L=Left POV_R=Right", "the signs")
     end
     -- the game puts confirm and cancel the other way round
     game()
@@ -109,41 +116,66 @@ test("a button's picture is what the game makes of its tag, asked again when ano
     eq(KeySigns.message("R_U"), "<ICON R_U>", "no answer: the plain tag")
 end)
 
-test("what opens the journal: by the setting, the touchpad on a PlayStation pad, L1 + R3 on another", function()
-    -- each: the setting, whose pad, whether the touchpad and whether L1 + R3 open it
-    for _, c in ipairs({ { "auto", "_PS", true, false }, { "auto", "", false, true }, { "auto", nil, true, true },
-                         { "touchpad", "", true, false }, { "l1_r3", "_PS", false, true },
-                         { "off", "_PS", false, false } }) do
+test("what opens the journal: L1 + R3 on every pad, unless the setting is off", function()
+    -- each: the setting, whose pad, whether the two open it
+    for _, c in ipairs({ { nil, "_PS", true }, { nil, "", true }, { nil, nil, true }, { "l1_r3", "_PS", true },
+                         { "l1_r3", "", true }, { "off", "_PS", false }, { "off", "", false } }) do
         game({ pad_open = c[1] })
         G.suffix = c[2]
-        local name = c[1] .. " " .. tostring(c[2])
-        eq((tap(B.touchpad)) == "open", c[3], name .. ": the touchpad")
-        eq(frame(B.touchpad), nil, name .. ": held, no second press")
-        frame(0)
-        -- the two never come in one frame, in either order
+        local name = tostring(c[1]) .. " " .. tostring(c[2])
+        -- in either order
         for _, first in ipairs({ B.l1, B.r3 }) do
             frame(0)
             eq(frame(first), nil, name .. ": one alone")
-            eq((frame(B.l1 | B.r3)) == "open", c[4], name .. ": both")
-            eq(frame(B.l1 | B.r3), nil, name .. ": held")
+            eq((frame(CHORD)) == "open", c[3], name .. ": both")
+            eq(frame(CHORD), nil, name .. ": held")
         end
         eq(tap(B.r3), nil, name .. ": R3 alone"); eq(tap(B.l1), nil, name .. ": L1 alone")
     end
 end)
 
+test("the touchpad alone does nothing, whatever is open; L1 + R3 opens the journal and closes either window", function()
+    for _, suffix in ipairs({ "_PS", "" }) do
+        for _, window in ipairs({ "none", "journal", "settings" }) do
+            game()
+            G.suffix = suffix
+            local name = window .. " " .. suffix
+            if window == "none" then window = nil end
+            for _ = 1, 3 do
+                local what, keys = tap(TOUCHPAD, window)
+                eq(tostring(what) .. keys, "nil", name .. ": the touchpad")
+                eq(frame(TOUCHPAD, window), nil, name .. ": held")
+                eq(PadKeys.up(), false, name .. ": a button that is down like any other")
+            end
+            eq(chord(window), window and "close" or "open", name .. ": L1 + R3")
+        end
+        game()
+        G.suffix = suffix
+        frame(0, "settings")
+        Menu.capture("journal_key", "window")
+        for _, press in ipairs({ function() return tap(TOUCHPAD, "settings") end,
+                                 function() return chord("settings") end }) do
+            local what, keys = press()
+            eq(tostring(what) .. keys, "nil", "a wait for a key " .. suffix)
+            eq(Menu.waiting_for(), "journal_key", "which goes on")
+        end
+        eq(tap(CANCEL, "settings"), nil, "cancel closes nothing"); eq(Menu.capturing(), false, "it gives the wait up")
+    end
+end)
+
 test("the pad is not read when it may open nothing, and what is down then is no press later", function()
     game({ pad_open = "off" })
-    tap(B.touchpad)
+    chord()
     eq(#R.calls_of("get_Button"), 0, "off: not read")
     game()
     frame(0, nil, { ready = false })
     eq(#R.calls_of("get_Button"), 0, "nobody there to open it: not read")
-    eq(frame(B.touchpad), nil, "down in the first frame it is read: unknown since when")
-    eq(tap(B.touchpad), "open", "pressed anew")
+    eq(frame(CHORD), nil, "down in the first frame it is read: unknown since when")
+    eq(chord(), "open", "pressed anew")
     -- after a pause of somebody else's as well
     frame(0)
     PadKeys.forget()
-    eq(frame(B.touchpad), nil, "held as the pause ended")
+    eq(frame(CHORD), nil, "held as the pause ended")
     -- a window opened with a key while a button is held
     PadKeys.forget()
     eq(select(2, frame(B.down, "journal")), "", "held as the window opened")
@@ -158,15 +190,15 @@ test("in the journal: the shoulders are its tabs and fights, cancel closes, tria
         local what, keys = tap(bits, "journal")
         eq(keys, want, "button " .. bits); eq(what, nil, "nothing else")
     end
-    eq(tap(B.circle | B.cancel, "journal"), "close", "cancel")
+    eq(tap(CANCEL, "journal"), "close", "cancel")
     eq(tap(B.triangle, "journal"), "settings", "triangle")
-    eq(tap(B.touchpad, "journal"), "close", "the touchpad")
+    eq(chord("journal"), "close", "L1 + R3")
     -- only the keys the window has
     frame(0, "journal")
     eq(select(2, frame(B.up, "journal", { keys = { [DOWN] = true } })), "", "a key it does not know")
 end)
 
-test("in the settings: the D-pad, confirm and cancel as keys; the touchpad closes", function()
+test("in the settings: the D-pad, confirm and cancel as keys; L1 + R3 closes", function()
     game()
     for bits, want in pairs({ [B.cross | B.decide] = "0D", [B.circle | B.cancel] = "08", [B.up] = "26",
                               [B.down] = "28", [B.left] = "25", [B.right] = "27", [B.l1] = "", [B.r1] = "",
@@ -174,7 +206,7 @@ test("in the settings: the D-pad, confirm and cancel as keys; the touchpad close
         local what, keys = tap(bits, "settings")
         eq(keys, want, "button " .. bits); eq(what, nil, "nothing else")
     end
-    eq(tap(B.touchpad, "settings"), "close", "the touchpad")
+    eq(chord("settings"), "close", "L1 + R3")
     -- the game says which button it is; one that says nothing has them where most games do
     eq(select(2, tap(B.circle | B.decide, "settings")), "0D", "confirm on the circle")
     eq(select(2, tap(B.cross, "settings")), "0D", "no bit of the game's: the cross")
@@ -207,7 +239,7 @@ test("a D-pad button held counts again after 0.4 s, then every 0.1 s; the others
 end)
 
 test("L1 of the L1 + R3 that closes the journal leaves its tab as it was; a tab chosen with it stays", function()
-    game({ pad_open = "l1_r3" })
+    game()
     -- the journal's own part: L1 moves the tab
     local function left(bits)
         local what, keys = frame(bits, "journal")
@@ -218,7 +250,7 @@ test("L1 of the L1 + R3 that closes the journal leaves its tab as it was; a tab 
     left(B.l1)
     eq(S.journal.tab, "enemies", "L1 alone is the tab before")
     for _ = 1, 20 do left(B.l1) end
-    eq(left(B.l1 | B.r3), "close", "and R3 closes")
+    eq(left(CHORD), "close", "and R3 closes")
     eq(S.journal.tab, "skills", "on the tab it had"); eq(S.journal.dirty, true, "built again")
     -- L1 let go in between, or another button pressed after it: chosen
     for _, between in ipairs({ { 0, B.r3 }, { B.l1 | B.down, B.l1 } }) do
@@ -226,14 +258,14 @@ test("L1 of the L1 + R3 that closes the journal leaves its tab as it was; a tab 
         frame(0, "journal")
         left(B.l1)
         for _, bits in ipairs(between) do frame(bits, "journal") end
-        eq(frame(B.l1 | B.r3, "journal"), "close", "closed"); eq(S.journal.tab, "enemies", "the tab chosen stays")
+        eq(frame(CHORD, "journal"), "close", "closed"); eq(S.journal.tab, "enemies", "the tab chosen stays")
     end
-    -- the touchpad closes it as well: L1 held then was a press of its own
+    -- cancel closes it as well: L1 held then was a press of its own
     game()
     S.journal.tab = "skills"
     frame(0, "journal")
     left(B.l1)
-    eq(left(B.l1 | B.touchpad), "close", "closed"); eq(S.journal.tab, "enemies", "the tab chosen stays")
+    eq(left(B.l1 | CANCEL), "close", "closed"); eq(S.journal.tab, "enemies", "the tab chosen stays")
 end)
 
 test("the signs are those of the device touched last; a stick touches nothing", function()
@@ -258,11 +290,10 @@ test("the signs are those of the device touched last; a stick touches nothing", 
     R.state.keys_down[DOWN] = true
     frame(0, "journal")
     eq(signs("journal"), none, "a key again")
-    tap(B.touchpad, "journal")
+    tap(CANCEL, "journal")
     PadKeys.key_used()
     eq(signs("journal"), none, "a window opened with a key")
-    frame(0)
-    frame(B.touchpad)
+    eq(chord(), "open", "L1 + R3")
     eq(signs("journal") ~= none, true, "opened with the pad")
     -- a key of the settings window's own chosen for one of the two: the button that does the same in the journal
     settings:set("settings_key", BACK)

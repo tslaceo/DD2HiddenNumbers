@@ -138,8 +138,6 @@ return {
     renderer_imgui = "REFramework",
     dnum_rise = "Numbers",
     dnum_plates = "Plates",
-    pad_open_auto = "Auto",
-    pad_open_touchpad = "Touchpad",
     pad_open_l1_r3 = "L1 + R3",
     pad_open_off = "Off",
     enemy_info_signs = "Signs",
@@ -219,8 +217,7 @@ return {
     setting_help_history_file = "So that the fights are still there after you quit the game.",
     setting_help_toggle_key = "Show or hide the meter.",
     setting_help_journal_key = "Open the fight journal.",
-    setting_help_pad_open = "What opens the journal on a gamepad. Auto: the touchpad on a PlayStation one, L1 + R3 "
-        .. "(LB + RS) on any other.",
+    setting_help_pad_open = "Opens and closes the fight journal on a gamepad. On an Xbox one it is LB + RS.",
     setting_help_settings_key = "Open this window.",
     settings_no_effect = "Has no effect now.",
     -- what the keys at the bottom of the settings window do (with "Select" and "Close", as in the journal)

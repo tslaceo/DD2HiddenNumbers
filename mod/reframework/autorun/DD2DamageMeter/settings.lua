@@ -33,9 +33,9 @@ Settings.DEFAULTS = {
     journal = true,
     journal_key = 0x76,     -- virtual-key code, F7
     settings_key = 0x77,    -- virtual-key code, F8: the mod's settings window; no two of the three keys are one key
-    -- what opens and closes the journal on a gamepad: "auto", the touchpad on a PlayStation pad, L1 + R3 on any other;
-    -- "touchpad"; "l1_r3"; "off", nothing
-    pad_open = "auto",
+    -- what opens the journal on a gamepad, and closes it and the settings window: "l1_r3", L1 and R3 together; "off",
+    -- nothing
+    pad_open = "l1_r3",
     history_file = false,   -- keep the finished fights in history.json
     -- who draws the mod: "native" the game itself, with its own font and frames (ui/gfx.lua); "imgui" REFramework, the
     -- look before 2.0, which also takes over when the game's cannot start
@@ -91,7 +91,7 @@ local RULES = {
     toggle_key = { min = 1, max = 254, code = true },
     journal_key = { min = 1, max = 254, code = true },
     settings_key = { min = 1, max = 254, code = true },
-    pad_open = { values = { auto = true, touchpad = true, l1_r3 = true, off = true } },
+    pad_open = { values = { l1_r3 = true, off = true } },
     summary_autohide = { min = 0, max = 600, integer = true },
     history_size = { min = 1, max = 32, integer = true },
     window_x = { min = 0, max = 16384, integer = true },

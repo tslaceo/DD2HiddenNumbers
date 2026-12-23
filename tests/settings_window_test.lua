@@ -477,7 +477,7 @@ end)
 
 test("what opens the journal on a gamepad is a choice among the keys", function()
     local shot = draw({ page = "keys", row = "pad_open", inside = true, menu = true })
-    eq(line(shot, 3, 0, 860), "Журнал, геймпад | ◀ | Авто | ▶", "with its arrows")
+    eq(line(shot, 3, 0, 860), "Журнал, геймпад | ◀ | L1 + R3 | ▶", "with its arrows")
     eq(hints(shot), "ARROW_U ARROW_D Выбрать ARROW_L ARROW_R Изменить BACK Назад", "and its own hint")
     eq(button(shot, "next:pad_open") ~= nil, true, "for the mouse too")
 end)

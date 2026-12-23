@@ -109,8 +109,7 @@ local CHOICES = {
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
     damage_numbers_style = { values = { "rise", "plates" }, labels = { "dnum_rise", "dnum_plates" } },
-    pad_open = { values = { "auto", "touchpad", "l1_r3", "off" },
-        labels = { "pad_open_auto", "pad_open_touchpad", "pad_open_l1_r3", "pad_open_off" } },
+    pad_open = { values = { "l1_r3", "off" }, labels = { "pad_open_l1_r3", "pad_open_off" } },
     enemy_info = { values = { "signs", "full", "off" },
         labels = { "enemy_info_signs", "enemy_info_full", "enemy_info_off" } },
 }

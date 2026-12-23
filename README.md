@@ -175,7 +175,7 @@ The mod has not been tested together with Better Better Item Description or Clea
 | F6 | Show / hide the window; a new fight brings it back unless "Opens in a fight" is off (the key can be changed, see Settings) |
 | F7 | Open / close the fight journal (the key can be changed, see Settings); its own keys are under "The journal" |
 | F8 | Open / close the settings window (the key can be changed in it); its own keys are under "Settings" |
-| Touchpad on a PlayStation gamepad, L1 + R3 (LB + RS) on any other | Open the fight journal, close the journal or the settings window (see "Journal, gamepad" under Settings) |
+| L1 + R3 (LB + RS) on a gamepad | Open the fight journal, close the journal or the settings window (see "Journal, gamepad" under Settings) |
 | Insert | REFramework's own menu; while it is open the mod's windows take the mouse |
 
 The window does not take the mouse or the keyboard while you play. Only while REFramework's menu is open (Insert)
@@ -355,7 +355,7 @@ them at once.
 | Left / Right | D-pad left / right | Change the chosen setting: a switch flips, a choice goes to the previous / next one, a number goes down / up by a step (1 for whole numbers, 10 px for the position, 5 % for the size and the opacity, 10 % for the shadow, the bars and the sizes of the numbers, of the enemy plate and of the hidden stats panel). In the table of Meter sections: the other column |
 | Enter | Cross (A) | Flip the chosen switch; on a key, wait for the key you press next on the keyboard (Esc or Circle cancels, so does opening or closing REFramework's menu; a key another setting has is not taken) |
 | Backspace | Circle (B) | Back to the pages; from the pages out of the window |
-| F8 | Touchpad, or L1 + R3 | Close the window |
+| F8 | L1 + R3 (LB + RS) | Close the window |
 
 With REFramework's menu open (Insert) the window also takes the mouse: click a page
 (once more to go into it), a setting (a switch flips, a key waits for a key; from the pages the first click only goes
@@ -446,7 +446,7 @@ Keys:
 |---|---|---|---|
 | Meter | `toggle_key` | `117` (F6) | Shows / hides the window. A Windows virtual-key code: choose it, press Enter, then the key you want |
 | Journal | `journal_key` | `118` (F7) | The same. No two of the three keys can be one key (a show/hide key of F7 gives the journal F8 and the settings window F9) |
-| Journal, gamepad | `pad_open` | `auto` | What opens the journal on a gamepad: `auto` (the touchpad on a PlayStation gamepad, L1 + R3 on any other), `touchpad`, `l1_r3` (the two together) or `off` |
+| Journal, gamepad | `pad_open` | `l1_r3` | What opens the journal on a gamepad, and closes it and the settings window: `l1_r3` (L1 + R3, on an Xbox gamepad LB + RS) or `off` |
 | Settings | `settings_key` | `119` (F8) | The same as Meter |
 
 ## The look of the window

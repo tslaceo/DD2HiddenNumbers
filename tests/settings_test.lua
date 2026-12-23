@@ -632,7 +632,7 @@ end)
 test("who draws and what a fight says of an enemy: the new look by default, one of the list, else that", function()
     local function load(t) return Settings.load(memory_store(t)).values end
     for key, values in pairs({ renderer = { "native", "imgui" }, enemy_info = { "signs", "full", "off" },
-            pad_open = { "auto", "touchpad", "l1_r3", "off" } }) do
+            pad_open = { "l1_r3", "off" } }) do
         eq(Settings.DEFAULTS[key], values[1], key .. " by default"); eq(load(nil)[key], values[1], "without a file")
         eq(Settings.LIMITS[key], nil, "a choice, no range")
         local s = Settings.load(memory_store(nil))
@@ -644,6 +644,11 @@ test("who draws and what a fight says of an enemy: the new look by default, one 
             eq(load({ [key] = wrong })[key], values[1], tostring(wrong) .. " falls back")
         end
         eq(s.values[key], values[#values], "the last good value stays")
+    end
+    -- the gamepad: a value that is none of the two is what a new install has
+    for _, saved in ipairs({ "auto", "touchpad" }) do
+        eq(load({ pad_open = saved }).pad_open, "l1_r3", saved .. " in a file: L1 + R3")
+        eq(Settings.load(memory_store(nil)):set("pad_open", saved), false, saved .. " refused")
     end
     -- a file from before: the new keys at their defaults, the plate's and the buildup's switches as they were
     local old = load({ enemy_plate = false, buildup_bars = true, outline = false })
