@@ -134,6 +134,16 @@ test("what opens the journal: L1 + R3 on every pad, unless the setting is off", 
     end
 end)
 
+test("with the setting off L1 + R3 closes neither window; cancel still does its part", function()
+    for _, window in ipairs({ "journal", "settings" }) do
+        game({ pad_open = "off" })
+        local what, keys = chord(window)
+        eq(tostring(what) .. keys, "nil", window .. ": it stays")
+    end
+    eq(select(2, tap(CANCEL, "settings")), "08", "back in the settings")
+    eq(tap(CANCEL, "journal"), "close", "the journal closed")
+end)
+
 test("the touchpad alone does nothing, whatever is open; L1 + R3 opens the journal and closes either window", function()
     for _, suffix in ipairs({ "_PS", "" }) do
         for _, window in ipairs({ "none", "journal", "settings" }) do
@@ -260,6 +270,14 @@ test("L1 of the L1 + R3 that closes the journal leaves its tab as it was; a tab 
         for _, bits in ipairs(between) do frame(bits, "journal") end
         eq(frame(CHORD, "journal"), "close", "closed"); eq(S.journal.tab, "enemies", "the tab chosen stays")
     end
+    -- L1 let go in a wait for a key (REFramework's menu has them beside the journal), and pressed again with R3 held
+    S.journal.tab = "skills"
+    frame(0, "journal")
+    left(B.l1)
+    Menu.capture("journal_key", "menu")
+    for _, bits in ipairs({ B.l1, 0, B.r3 }) do frame(bits, "journal") end
+    Menu.cancel()
+    eq(frame(CHORD, "journal"), "close", "closed"); eq(S.journal.tab, "enemies", "the tab chosen stays")
     -- cancel closes it as well: L1 held then was a press of its own
     game()
     S.journal.tab = "skills"

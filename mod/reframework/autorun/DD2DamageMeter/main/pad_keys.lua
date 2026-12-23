@@ -95,7 +95,7 @@ function PadKeys.read(t, window, ready)
     local function hit(bit) return now & bit ~= 0 and was & bit == 0 end
     if window ~= nil and now & ~was & Pad.REAL ~= 0 then P.used = true end
     if Menu.capturing() then
-        P.way = nil
+        P.way, P.tab = nil, nil
         if select(2, Menu.waiting_for()) == "window" and hit(B.cancel) then Menu.cancel() end
         return nil
     end
@@ -106,7 +106,7 @@ function PadKeys.read(t, window, ready)
         P.used, what = true, "open"
     elseif opens or window == "journal" and hit(B.cancel) then
         what = "close"
-        if opens and hit(B.r3) and P.tab ~= nil then S.journal.tab, S.journal.dirty = P.tab, true end
+        if opens and P.tab ~= nil then S.journal.tab, S.journal.dirty = P.tab, true end
     elseif window == "journal" and hit(B.triangle) then
         what = "settings"
     end

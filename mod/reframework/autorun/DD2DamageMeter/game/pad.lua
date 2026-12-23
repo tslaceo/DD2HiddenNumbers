@@ -6,7 +6,8 @@
 --   Pad.B       the bits by name: the D-pad, the four buttons at the right by the PlayStation names, L1 to R3, and
 --               what the game counts as confirm and cancel, which come beside the button's own bit
 --   Pad.REAL    all the bits that are a button: the ones above these are the sticks, tilted
--- The touchpad (65536, one of Pad.REAL) is the game's map button on a PlayStation pad and is left to it.
+-- The game's own table has its map on 16384 (`map`), but on a PlayStation pad it is the touchpad (65536, one of
+-- Pad.REAL) that opens it, so that one is left to the game.
 local Safe = require("DD2DamageMeter/game/safe")
 
 local Pad = {}
