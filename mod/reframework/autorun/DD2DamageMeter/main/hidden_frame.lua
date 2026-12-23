@@ -50,7 +50,8 @@ local function log_hidden_cost()
 end
 
 local BASE_KEYS = { "who", "phys_defence", "magic_defence", "strength", "magic" }
-local TOTAL_KEYS = { "phys", "magic", "phys_base", "magic_base", "phys_factor", "magic_factor", "equipped" }
+local TOTAL_KEYS = { "phys", "magic", "phys_base", "magic_base", "phys_factor", "magic_factor", "attack", "magic_attack",
+    "equipped" }
 
 -- Whether two tables (or nils) hold the same values at `keys`.
 local function same_values(a, b, keys)
@@ -76,23 +77,26 @@ local function hidden_total(hover)
     if type(set) == "table" then equipped = set[key] == true end
     return {
         phys = sums.phys, magic = sums.magic, phys_base = sums.phys_base, magic_base = sums.magic_base,
-        phys_factor = sums.phys_factor, magic_factor = sums.magic_factor, equipped = equipped,
+        phys_factor = sums.phys_factor, magic_factor = sums.magic_factor, attack = sums.attack,
+        magic_attack = sums.magic_attack, equipped = equipped,
     }
 end
 
 -- HiddenStatsModel.panel's `shown`: whose augments or ring the screen shows, and of that character's numbers those
 -- the entry's rows take (HiddenStatsModel.needs); nothing else is read.
 local function shown_of(hover, entry)
-    local base, total = HiddenStatsModel.needs(entry)
+    local base, total, health = HiddenStatsModel.needs(entry)
     return {
         who = hover.who,
         base = base and hover.who ~= nil and HiddenScreens.base(hover.chara_id) or nil,
         total = total and hidden_total(hover) or nil,
+        health = health and HiddenScreens.max_health(hover.chara_id) or nil,
     }
 end
 
 local function same_shown(a, b)
-    return a.who == b.who and same_values(a.base, b.base, BASE_KEYS) and same_values(a.total, b.total, TOTAL_KEYS)
+    return a.who == b.who and a.health == b.health and same_values(a.base, b.base, BASE_KEYS)
+        and same_values(a.total, b.total, TOTAL_KEYS)
 end
 
 -- With `debug` on, the first time in a game session a screen's panel is placed by an anchor with a part that fell back

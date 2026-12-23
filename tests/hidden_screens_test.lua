@@ -301,7 +301,8 @@ end
 -- A status calculator whose calcBasicAttackDefence gives these numbers (read in the game); n.job: its field Human is
 -- a character of that vocation (none without it), n.slots that Human's augments (ability_context). Read live from
 -- `n` (the calculator's .n): n.total = { { basic, additional, armor } of the defence, the same of the magick
--- defence } is what calcAttackDefenceWithEquipmentAndBuff gives (nil: no struct); n.equips the item ids of
+-- defence } is what calcAttackDefenceWithEquipmentAndBuff gives (nil: no struct), n.arms the attacks in it by field
+-- name; n.health the max health with the gear (calcMaxHPWithEquipmentAndBuff); n.equips the item ids of
 -- getEquipData().Data.Equips, a game array (false: a null slot; nil: no Equips).
 local function calculator(n)
     local calc = R.object("app.PlayerStatusCalculator",
@@ -316,16 +317,20 @@ local function calculator(n)
         calcAttackDefenceWithEquipmentAndBuff = function()
             if n.total == nil then return nil end
             local d, m = n.total[1], n.total[2]
-            return R.object("app.PlayerAttackDefenceStatus", {
+            local arms = {}
+            for name, v in pairs(n.arms or {}) do arms["<" .. name .. ">k__BackingField"] = v end
+            for name, v in pairs({
                 ["<BasicDefence>k__BackingField"] = d[1], ["<AdditionalDefence>k__BackingField"] = d[2],
                 ["<ArmorDefence>k__BackingField"] = d[3],
                 ["<PhysicalDefenceMultipleFactor>k__BackingField"] = d[4] or 1,
                 ["<BasicMagicDefence>k__BackingField"] = m[1], ["<AdditionalMagicDefence>k__BackingField"] = m[2],
                 ["<ArmorMagicDefence>k__BackingField"] = m[3],
                 ["<MagicalDefenceMultipleFactor>k__BackingField"] = m[4] or 1,
-                ["<BasicAttack>k__BackingField"] = n.atk, ["<ArmorAttack>k__BackingField"] = 1261.0,
-            })
+                ["<BasicAttack>k__BackingField"] = n.atk, ["<BasicMagicAttack>k__BackingField"] = n.matk,
+            }) do arms[name] = v end
+            return R.object("app.PlayerAttackDefenceStatus", arms)
         end,
+        calcMaxHPWithEquipmentAndBuff = function() return n.health end,
         getEquipData = function()
             local equips = nil
             if n.equips then
@@ -1614,7 +1619,7 @@ test("ring_job: a vocation's own number, and for a Warfarer the vocation of the 
     eq(HS.ring_job(), nil, "the player a Warfarer, his WeaponJob unread")
 end)
 
--- the totals and what is on, for the total line ---------------------------------------------------------------------
+-- the totals and what is on, for the live rows ----------------------------------------------------------------------
 
 -- A set's keys, sorted, as one text ("nil" for no set).
 local function keys(set)
@@ -1643,7 +1648,7 @@ test("totals(chara_id): Basic + Additional + Armor of calcAttackDefenceWithEquip
     eq(HS.totals(PAWN2_ID), nil, "no struct")
 end)
 
-test("totals: the base in each total and the game's multiplier of it, for the damage line; nil when unread", function()
+test("totals: the base in each total and the game's multiplier of it, for the damage taken; nil when unread", function()
     local HS = fresh()
     local n = G.calcs[1][2].n
     n.total = { { 380.0, 159.0, 1106.0, 1.5 }, { 373.8, 157.14, 964.0, 0.7 } }
@@ -1670,6 +1675,46 @@ test("totals: a stat with a part that cannot be read is nil, the other stays; ne
     eq(HS.totals(PLAYER_ID), nil, "a NaN part of the other: none left")
     n.total = { { 380.0, 159.0, 1106.0 }, { 373.8, 157.14, math.huge } }
     eq(HS.totals(PLAYER_ID).magic, nil, "an infinite part")
+end)
+
+test("totals: the attack and the magick attack as the status screen shows them, with the weapon in hand", function()
+    local HS = fresh()
+    local n = G.calcs[1][2].n
+    n.atk, n.matk = 420.0, 389.0
+    local function attacks(arms)
+        n.arms = { AdditionalAttack = 0.0, AdditionalMagicAttack = 0.0 }
+        for name, v in pairs(arms) do n.arms[name] = v end
+        local t = HS.totals(PLAYER_ID)
+        return tostring(t.attack) .. " " .. tostring(t.magic_attack)
+    end
+    -- as read in the game: «1681 (420)» and «1657 (389)»
+    eq(attacks({ RightWeaponAttack = 1261.0, RightWeaponMagicAttack = 1268.0 }), "1681.0 1657.0", "one weapon")
+    eq(attacks({ RightWeaponAttack = 1261.0, LeftWeaponAttack = 0.0, AdditionalAttack = 30.0 }), "1711.0 nil",
+        "with a bonus; the magick of the weapon unread")
+    eq(attacks({ RightWeaponAttack = 1139.0, LeftWeaponAttack = 1139.0 }), "1559.0 nil",
+        "a pair of daggers counts once, as the status screen counts it")
+    eq(attacks({ RightWeaponAttack = 0.0, LeftWeaponAttack = 900.0 }), "1320.0 nil", "a weapon in the left hand")
+    eq(attacks({ RightWeaponAttack = 0.0, LeftWeaponAttack = 0.0 }), "420.0 nil", "none in hand")
+    -- two hands with different attacks: which one the status screen counts is not known
+    eq(attacks({ RightWeaponAttack = 1261.0, LeftWeaponAttack = 300.0 }), "nil nil", "never guessed")
+    eq(attacks({ LeftWeaponAttack = 300.0 }), "nil nil", "the right hand unread")
+    eq(attacks({ RightWeaponAttack = 0 / 0 }), "nil nil", "not a number")
+    eq(attacks({ RightWeaponAttack = 1261.0, AdditionalAttack = 0 / 0 }), "nil nil", "a part of it unread")
+    -- the attack alone is something: the defences unread do not take it away
+    n.total = { {}, {} }
+    eq(attacks({ RightWeaponAttack = 1261.0 }), "1681.0 nil", "without the defences")
+end)
+
+test("max_health(chara_id): with the gear, each one's own", function()
+    local HS, Hook = fresh()
+    G.calcs[1][2].n.health, G.calcs[2][2].n.health = 3100.0, 2900
+    eq(HS.max_health(PLAYER_ID), 3100.0, "the player's")
+    eq(HS.max_health(CASCA_ID - 0x100000000), 2900, "Casca's, by a signed id")
+    eq(HS.max_health(123456), nil, "no calculator: never another's")
+    eq(HS.max_health(nil), nil, "no id")
+    G.calcs[1][2].n.health = 0 / 0
+    eq(HS.max_health(PLAYER_ID), nil, "not a number")
+    eq(Hook.info().errors, 0, "no error")
 end)
 
 -- Seven augment slots (No0..No6) of one vocation: `on` in the first ones, the rest empty (0).
@@ -1855,11 +1900,12 @@ test("equipped is unknown, not \"not on\", when one slot or entry is not read", 
     end, function(e) eq(keys(e.items), "3502", "all read") end)
 end)
 
-test("totals and equipped only read: the calc* method and getters, never a setter", function()
+test("totals, equipped and max_health only read: the calc* methods and getters, never a setter", function()
     local HS = fresh()
     local from = #R.calls + 1
     HS.totals(PLAYER_ID)
     HS.equipped(PLAYER_ID)
+    HS.max_health(PLAYER_ID)
     local sigs, seen = {}, {}
     for i = from, #R.calls do
         local c = R.calls[i]
@@ -1870,7 +1916,7 @@ test("totals and equipped only read: the calc* method and getters, never a sette
     end
     table.sort(sigs)
     eq(table.concat(sigs, " "), "GetEnumerator MoveNext calcAttackDefenceWithEquipmentAndBuff "
-        .. GET_ABILITY .. " getEquipData get_CharaID get_Current get_Human get_ItemId get_JobContext get_ManualPlayer "
+        .. "calcMaxHPWithEquipmentAndBuff " .. GET_ABILITY .. " getEquipData get_CharaID get_Current get_Human get_ItemId get_JobContext get_ManualPlayer "
         .. "get_PlayerStatusCalculatorHolder", "the calls made")
 end)
 

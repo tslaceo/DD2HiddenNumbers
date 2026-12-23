@@ -8491,12 +8491,12 @@ end
 -- HiddenStatsGame.ring(id, job) W.rings[id], or W.rings[id](job) when it is a function (each job in
 -- W.hs.ring_jobs); augment(name) W.augments[name]; totals(chara_id) a copy of W.totals[chara_id] (read anew each
 -- call, as the game's; the bases 380 and 373.8 and the multipliers 1 unless it says else) and equipped(chara_id)
--- W.equipped[chara_id] (each chara_id asked in W.hs.totals / W.hs.equipped).
+-- W.equipped[chara_id] (each chara_id asked in W.hs.totals / W.hs.equipped); max_health(chara_id) W.health[chara_id].
 local function hidden_screens()
     local HS, HG = mod("game/hidden_screens"), mod("game/hidden_stats")
     W.hs = { current = 0, base = {}, ring_jobs = {}, totals = {}, equipped = {} }
     W.rings, W.augments, W.bases, W.jobs = {}, {}, {}, { player = 4 }
-    W.totals, W.equipped = {}, {}
+    W.totals, W.equipped, W.health = {}, {}, {}
     HS.current = function()
         W.hs.current = W.hs.current + 1
         return W.hover
@@ -8517,6 +8517,7 @@ local function hidden_screens()
         W.hs.equipped[#W.hs.equipped + 1] = id
         return W.equipped[id]
     end
+    HS.max_health = function(id) return W.health[id] end
     HS.ring_job = function(id) return id ~= nil and W.jobs[id] or W.jobs.player end
     HG.ring = function(id, job)
         W.hs.ring_jobs[#W.hs.ring_jobs + 1] = job
@@ -8872,6 +8873,36 @@ test("the totals and what is on reach the panel, read only for an entry with a r
     for _ = 1, 3 do frame() end
     eq(#W.hs.totals + #W.hs.equipped, asked, "not read for 3502")
     eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "its panel")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the attack and the health of the one on the screen reach the panel, and a change of either builds it again",
+    function()
+    world({ settings = { language = "ru" } })
+    local M = load()
+    hidden_screens()
+    -- Кольцо агрессии: 30 of his 1681, on him; then a stronger weapon
+    W.rings[3508] = { special = 5, v1 = 30, v2 = 0, v3 = 0, fields = {} }
+    W.totals[PLAYER_ID] = { phys = 1645, magic = 1494.94, attack = 1681, magic_attack = 300 }
+    W.equipped[PLAYER_ID] = { augments = {}, items = { [3508] = true } }
+    W.hover = ring_hover(3508)
+    frame()
+    eq(hidden_text(), "Сила: +30 / К атаке сейчас: +1,8% / Полезно: начало игры", "of his attack")
+    W.totals[PLAYER_ID] = { phys = 1645, magic = 1494.94, attack = 1030, magic_attack = 300 }
+    frame()
+    eq(hidden_lines()[2], "К атаке сейчас: +3%", "another weapon")
+    W.totals[PLAYER_ID] = { phys = 1645, magic = 1494.94 }
+    frame()
+    eq(hidden_text(), "Сила: +30 / Полезно: начало игры", "unread: left out")
+    -- Кольцо отмены: 120 a second of her health
+    W.rings[10209] = { special = 35, v1 = 120, v2 = 0, v3 = 0, fields = {} }
+    W.health[PLAYER_ID], W.health[CASCA_ID] = 3100, 2900
+    W.hover = ring_hover(10209, "equipment", "pawn", CASCA_ID)
+    frame()
+    eq(hidden_lines()[2], "Хватит сейчас: на 24 с", "hers")
+    W.health[CASCA_ID] = 3600
+    frame()
+    eq(hidden_lines()[2], "Хватит сейчас: на 30 с", "more health")
     eq(M.info().errors, 0, "no error caught")
 end)
 

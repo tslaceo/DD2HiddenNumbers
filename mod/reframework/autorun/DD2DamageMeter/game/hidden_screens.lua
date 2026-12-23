@@ -73,16 +73,23 @@
 --     character, found as base() finds it (game/stat_check.lua reads the player's); nil when chara_id is not a number
 --     or has none.
 --   HiddenScreens.player_id() -> integer | nil   the player's app.CharacterID as Hover's chara_id gives it.
---   HiddenScreens.totals(chara_id) -> { phys, magic, phys_base, magic_base, phys_factor, magic_factor } | nil
+--   HiddenScreens.totals(chara_id) -> { phys, magic, phys_base, magic_base, phys_factor, magic_factor, attack,
+--       magic_attack } | nil
 --     phys, magic: that character's defence and magick defence as the status screen shows them before its floor, read
 --     anew on each call from the calculator base() reads for it:
 --     calcAttackDefenceWithEquipmentAndBuff()'s <BasicDefence> + <AdditionalDefence> + <ArmorDefence> and the same
 --     three of MagicDefence (k__BackingFields; in the game 380 + 159 + 1106 = 1645, the screen's «1645 (380)»); each
 --     nil when one of its three is not a finite number; nil when chara_id is not a number, has no calculator or no
---     struct, or neither can be read: never another character's. What else the game's damage step takes from that
+--     struct, or nothing below can be read: never another character's. What else the game's damage step takes from that
 --     struct, each nil when it is not a finite number: phys_base, magic_base: the <BasicDefence> and
 --     <BasicMagicDefence> in the totals; phys_factor, magic_factor: <PhysicalDefenceMultipleFactor> and
---     <MagicalDefenceMultipleFactor>, 1 without a buff or armour that changes it.
+--     <MagicalDefenceMultipleFactor>, 1 without a buff or armour that changes it. attack, magic_attack: the two attacks
+--     as the status screen shows them with the weapon in hand: <BasicAttack> + <AdditionalAttack> + the weapon's
+--     (<RightWeaponAttack>, the left hand's when the right has none; a pair's once; in the game 420 + 0 + 1261, the
+--     screen's «1681 (420)»), the same of MagicAttack; nil when a part is not a finite number, and when the two hands
+--     have different attacks: which of them the screen counts is not known.
+--   HiddenScreens.max_health(chara_id) -> number | nil   that character's max health with the gear and the buffs
+--     (calcMaxHPWithEquipmentAndBuff of the same calculator); nil as for base.
 --   HiddenScreens.equipped(chara_id) -> { augments, items } | nil   what that character has on, read anew; a
 --     part is nil, unknown, unless it was read whole (what is not read is never taken as "not on"):
 --     augments = { [name] = true }: HiddenScreens.augments of its Human's <AbilityContext>k__BackingField for its
@@ -203,6 +210,14 @@ local DAMAGE_FIELDS = {
     phys_base = "<BasicDefence>k__BackingField", magic_base = "<BasicMagicDefence>k__BackingField",
     phys_factor = "<PhysicalDefenceMultipleFactor>k__BackingField",
     magic_factor = "<MagicalDefenceMultipleFactor>k__BackingField",
+}
+-- The parts of each attack in that struct but the weapon's, and the attack of the weapon in each hand.
+local ATTACK_PARTS = {
+    attack = { base = "<BasicAttack>k__BackingField", bonus = "<AdditionalAttack>k__BackingField",
+               right = "<RightWeaponAttack>k__BackingField", left = "<LeftWeaponAttack>k__BackingField" },
+    magic_attack = { base = "<BasicMagicAttack>k__BackingField", bonus = "<AdditionalMagicAttack>k__BackingField",
+                     right = "<RightWeaponMagicAttack>k__BackingField",
+                     left = "<LeftWeaponMagicAttack>k__BackingField" },
 }
 
 -- The 52 augments: five a vocation, seven the Warfarer's.
@@ -729,6 +744,23 @@ end
 
 -- the totals and what is on ---------------------------------------------------------------------------------------
 
+-- The attack of the weapon in hand as the status screen counts it: the right hand's, the left's when that one has
+-- none, a pair's once; nil when it cannot be read, and with a different attack in each hand (which of them the screen
+-- counts is not known).
+local function weapon_attack(status, parts)
+    local right, left = Safe.field(status, parts.right), Safe.field(status, parts.left)
+    if not finite(right) then return nil end
+    if not finite(left) or left == 0 or left == right then return right end
+    if right == 0 then return left end
+    return nil
+end
+
+local function attack_of(status, parts)
+    local base, bonus = Safe.field(status, parts.base), Safe.field(status, parts.bonus)
+    local weapon = weapon_attack(status, parts)
+    return finite(base) and finite(bonus) and weapon and base + bonus + weapon or nil
+end
+
 local function read_totals(chara_id)
     local id = chara(chara_id)
     if id == nil then return nil end
@@ -747,7 +779,8 @@ local function read_totals(chara_id)
         end
         out[key] = sum
     end
-    if out.phys == nil and out.magic == nil then return nil end
+    for key, parts in pairs(ATTACK_PARTS) do out[key] = attack_of(status, parts) end
+    if next(out) == nil then return nil end
     for key, field in pairs(DAMAGE_FIELDS) do
         local v = Safe.field(status, field)
         if finite(v) then out[key] = v end
@@ -759,6 +792,20 @@ function HiddenScreens.totals(chara_id)
     local ok, totals = pcall(read_totals, chara_id)
     if ok then return totals end
     Hook.fail("hidden_screens", totals)
+    return nil
+end
+
+local function read_max_health(chara_id)
+    local id = chara(chara_id)
+    if id == nil then return nil end
+    local health = Safe.call(calculator(id), "calcMaxHPWithEquipmentAndBuff")
+    return finite(health) and health or nil
+end
+
+function HiddenScreens.max_health(chara_id)
+    local ok, health = pcall(read_max_health, chara_id)
+    if ok then return health end
+    Hook.fail("hidden_screens", health)
     return nil
 end
 
