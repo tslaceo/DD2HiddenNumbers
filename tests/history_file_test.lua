@@ -98,6 +98,16 @@ test("round trip keeps the time of an enemy's latest hit; an entry kept without 
     near(loaded[1].enemies[GOB.key].hp, 2990, 1e-9, "the rest as it was")
 end)
 
+test("round trip keeps who was a boss, in the same format; an entry of an older file has no such mark", function()
+    local snap = sample_snapshot()
+    local back = HistoryFile.unpack(json_decode(HistoryFile.pack({ snap })))[1]
+    eq(back.enemies[GOB.key].boss, nil, "nobody marked")
+    snap = sample_snapshot()
+    snap.enemies[GOB.key].boss = true
+    back = HistoryFile.unpack(json_decode(HistoryFile.pack({ snap })))[1]
+    eq(back.enemies[GOB.key].boss, true, "marked"); eq(HistoryFile.FORMAT, 2, "the format of before")
+end)
+
 test("the snapshot is left as it was, and a loaded one encodes with one version", function()
     local snap = sample_snapshot()
     local keys = 0

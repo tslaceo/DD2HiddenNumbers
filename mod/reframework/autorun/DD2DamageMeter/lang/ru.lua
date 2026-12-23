@@ -109,7 +109,6 @@ return {
     setting_hidden_stats_size = "Размер",
     sgroup_journal = "Журнал",
     setting_journal = "Вести журнал",
-    setting_history_size = "Хранить боёв",
     setting_history_file = "Сохранять в файл",
     sgroup_keys = "Клавиши",
     setting_toggle_key = "Метр",
@@ -215,7 +214,6 @@ return {
     setting_help_hidden_stats_size = "Размер панели, когда рисует REFramework. Когда рисует игра, буквы такие же, как "
         .. "у неё.",
     setting_help_journal = "Запоминать бои для журнала.",
-    setting_help_history_size = "Сколько последних боёв помнить.",
     setting_help_history_file = "Чтобы бои не пропадали после выхода из игры.",
     setting_help_toggle_key = "Показать или скрыть метр.",
     setting_help_journal_key = "Открыть журнал боёв.",

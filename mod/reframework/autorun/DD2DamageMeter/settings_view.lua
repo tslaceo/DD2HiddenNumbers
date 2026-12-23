@@ -62,15 +62,14 @@ SettingsView.GROUPS = {
         "buildup_bars", "enemy_plate_size" } },
     { id = "hidden_stats", keys = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp",
         "hidden_stats_size" } },
-    { id = "journal", keys = { "journal", "history_size", "history_file" } },
+    { id = "journal", keys = { "journal", "history_file" } },
     { id = "keys", keys = { "toggle_key", "journal_key", "pad_open", "settings_key" } },
 }
 
 -- The rows that belong to the one above them.
 local SUB = {
     opacity = true, damage_numbers_style = true, damage_numbers_size = true, enemy_hp_size = true, signs_weak = true,
-    signs_resist = true, signs_status = true, enemy_plate = true, buildup_bars = true, history_size = true,
-    history_file = true,
+    signs_resist = true, signs_status = true, enemy_plate = true, buildup_bars = true, history_file = true,
 }
 
 -- The rows of one look: the bars are lines of some pixels when imgui draws and the game's own, larger or smaller, when
@@ -120,7 +119,7 @@ local CHOICES = {
 }
 
 SettingsView.STEPS = {
-    summary_autohide = 1, history_size = 1, bar_px = 1, -- seconds, fights, pixels
+    summary_autohide = 1, bar_px = 1,                   -- seconds, pixels
     window_x = 10, window_y = 10,                       -- pixels
     opacity = 0.05, scale = Settings.SCALE_STEP, shadow = 0.1,
     bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1, enemy_plate_size = 0.1, -- 10 %

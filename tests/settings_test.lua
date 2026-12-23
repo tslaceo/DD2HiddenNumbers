@@ -5,7 +5,7 @@ local test, eq, near = T.test, T.eq, T.near
 local Settings = require("DD2DamageMeter/settings")
 
 local KEYS = {
-    "language", "toggle_key", "summary_autohide", "history_size", "window_x", "window_y",
+    "language", "toggle_key", "summary_autohide", "window_x", "window_y",
     "opacity", "scale", "scale_by_display", "show_allies", "debug",
     "halo", "bar_px", "bar_size", "outline", "shadow",
     "live_damage", "live_taken", "live_heal", "live_other",
@@ -43,7 +43,6 @@ test("defaults when the file is missing", function()
     eq(v.language, "auto", "language")
     eq(v.toggle_key, 0x75, "toggle_key")
     eq(v.summary_autohide, 0, "summary_autohide")
-    eq(v.history_size, 10, "history_size")
     eq(v.window_x, 40, "window_x")
     eq(v.window_y, 300, "window_y")
     near(v.opacity, 0.78, 1e-12, "opacity")
@@ -63,7 +62,7 @@ end)
 
 test("values from the file override", function()
     local file = {
-        language = "ru", toggle_key = 0x76, summary_autohide = 30, history_size = 25,
+        language = "ru", toggle_key = 0x76, summary_autohide = 30,
         window_x = 100, window_y = 500, opacity = 0.5, scale = 1.5, show_allies = false, debug = true,
     }
     local v = Settings.load(memory_store(file)).values
@@ -74,14 +73,14 @@ test("values from the file override", function()
     local p = Settings.load(memory_store({ language = "en", scale = 2 })).values
     eq(p.language, "en", "language from the file")
     near(p.scale, 2, 1e-12, "scale from the file")
-    eq(p.history_size, 10, "history_size default")
+    eq(p.summary_autohide, 0, "summary_autohide default")
     near(p.opacity, 0.78, 1e-12, "opacity default")
     eq(p.show_allies, true, "show_allies default")
 end)
 
 test("wrong type falls back", function()
     local v = Settings.load(memory_store({
-        language = 5, toggle_key = "F6", summary_autohide = "5", history_size = true,
+        language = 5, toggle_key = "F6", summary_autohide = "5",
         window_x = {}, window_y = "300", opacity = "0.5", scale = false,
         show_allies = "yes", debug = 0,
     })).values
@@ -89,10 +88,10 @@ test("wrong type falls back", function()
         eq(v[k], Settings.DEFAULTS[k], k .. " falls back")
     end
     -- a string that is not one of the languages, and nan, are as wrong as a wrong type
-    local w = Settings.load(memory_store({ language = "de", opacity = 0 / 0, history_size = 0 / 0 })).values
+    local w = Settings.load(memory_store({ language = "de", opacity = 0 / 0, summary_autohide = 0 / 0 })).values
     eq(w.language, "auto", "unknown language")
     near(w.opacity, 0.78, 1e-12, "nan opacity")
-    eq(w.history_size, 10, "nan history_size")
+    eq(w.summary_autohide, 0, "nan summary_autohide")
     -- a missing, unreadable or non-table file is a missing file
     local broken_reads = {
         function() return "not a table" end,
@@ -110,41 +109,37 @@ end)
 test("numbers clamped", function()
     local function load(t) return Settings.load(memory_store(t)).values end
     local lo = load({
-        opacity = 0, scale = -3, history_size = 0, summary_autohide = -5,
+        opacity = 0, scale = -3, summary_autohide = -5,
         window_x = -50, window_y = -1,
     })
     near(lo.opacity, 0.2, 1e-12, "opacity min")
     near(lo.scale, 0.5, 1e-12, "scale min")
-    eq(lo.history_size, 1, "history_size min")
     eq(lo.summary_autohide, 0, "summary_autohide min")
     eq(lo.window_x, 0, "window_x min")
     eq(lo.window_y, 0, "window_y min")
     local hi = load({
-        opacity = 5, scale = 10, history_size = 500, summary_autohide = 9999,
+        opacity = 5, scale = 10, summary_autohide = 9999,
         window_x = 1e9, window_y = math.huge,
     })
     near(hi.opacity, 1, 1e-12, "opacity max")
     near(hi.scale, 2, 1e-12, "scale max")
-    eq(hi.history_size, 32, "history_size max")
     eq(hi.summary_autohide, 600, "summary_autohide max")
     eq(hi.window_x, 16384, "window_x max")
     eq(hi.window_y, 16384, "window_y max")
     -- the bounds themselves and values inside the range stay as they are
-    local edge = load({ opacity = 0.2, scale = 2, history_size = 32, summary_autohide = 600 })
+    local edge = load({ opacity = 0.2, scale = 2, summary_autohide = 600 })
     near(edge.opacity, 0.2, 1e-12, "opacity at its minimum")
     near(edge.scale, 2, 1e-12, "scale at its maximum")
-    eq(edge.history_size, 32, "history_size at its maximum")
     eq(edge.summary_autohide, 600, "summary_autohide at its maximum")
     local mid = load({ opacity = 0.5, scale = 1.25 })
     near(mid.opacity, 0.5, 1e-12, "opacity inside")
     near(mid.scale, 1.25, 1e-12, "scale inside")
     -- counts and pixels are whole numbers: rounded, and stored as integers even when the file has floats
-    local whole = load({ history_size = 12.6, window_x = 40.0, window_y = 300.4, summary_autohide = 2.5 })
-    eq(whole.history_size, 13, "history_size rounded")
+    local whole = load({ window_x = 40.0, window_y = 300.4, summary_autohide = 2.5 })
     eq(whole.window_x, 40, "window_x")
     eq(whole.window_y, 300, "window_y rounded")
     eq(whole.summary_autohide, 3, "summary_autohide rounded")
-    for _, k in ipairs({ "history_size", "window_x", "window_y", "summary_autohide", "toggle_key" }) do
+    for _, k in ipairs({ "window_x", "window_y", "summary_autohide", "toggle_key" }) do
         eq(math.type(whole[k]), "integer", k .. " is an integer")
     end
 end)
@@ -211,8 +206,8 @@ test("set validates, flush writes once", function()
 
     eq(s:set("opacity", 7), true, "out of range number accepted")
     near(s.values.opacity, 1, 1e-12, "and clamped")
-    eq(s:set("history_size", 7.4), true, "fraction accepted")
-    eq(s.values.history_size, 7, "and rounded")
+    eq(s:set("summary_autohide", 7.4), true, "fraction accepted")
+    eq(s.values.summary_autohide, 7, "and rounded")
     eq(s:set("language", "ru"), true, "language")
     eq(s:set("show_allies", false), true, "boolean false is a value, not a rejection")
     eq(s.values.show_allies, false, "show_allies off")
@@ -287,11 +282,11 @@ test("a failing store does not break settings", function()
         read = function() error("disk gone") end,
         write = function() error("disk full") end,
     })
-    eq(s.values.history_size, 10, "defaults after a failed read")
-    eq(s:set("history_size", 20), true, "set does not touch the store")
-    eq(s.values.history_size, 20, "the value is live for this session")
+    eq(s.values.summary_autohide, 0, "defaults after a failed read")
+    eq(s:set("summary_autohide", 20), true, "set does not touch the store")
+    eq(s.values.summary_autohide, 20, "the value is live for this session")
     eq(s:flush(), false, "flush survives a failed write and reports it")
-    eq(s.values.history_size, 20, "the value stays live")
+    eq(s.values.summary_autohide, 20, "the value stays live")
 end)
 
 test("a failed write keeps the settings dirty until a write works", function()
@@ -328,9 +323,8 @@ test("LIMITS exports the numeric ranges read-only", function()
     eq(L.opacity.integer, nil, "opacity is not integer")
     near(L.scale.min, 0.5, 1e-12, "scale min")
     near(L.scale.max, 2, 1e-12, "scale max")
-    eq(L.history_size.min, 1, "history_size min")
-    eq(L.history_size.max, 32, "history_size max")
-    eq(L.history_size.integer, true, "history_size is integer")
+    eq(L.summary_autohide.min, 0, "summary_autohide min")
+    eq(L.summary_autohide.integer, true, "summary_autohide is integer")
     eq(L.summary_autohide.max, 600, "summary_autohide max")
     eq(L.window_x.max, 16384, "window_x max")
     eq(L.toggle_key.min, 1, "toggle_key min")
@@ -361,7 +355,7 @@ test("LIMITS exports the numeric ranges read-only", function()
     -- every key can be walked
     local n = 0
     for _ in pairs(L) do n = n + 1 end
-    eq(n, 16, "sixteen numeric settings (bar_size the sixteenth)")
+    eq(n, 15, "fifteen numeric settings (bar_size the fifteenth)")
 end)
 
 test("the look of the window: backdrop, bar thickness, outline, shadow", function()
@@ -435,7 +429,6 @@ test("0.2 defaults", function()
     eq(v.journal_key, 0x76, "the journal key is F7")
     eq(math.type(v.journal_key), "integer", "a whole code")
     eq(v.history_file, false, "history.json is off")
-    eq(v.history_size, 10, "history_size stays 10")
     for _, k in ipairs(KEYS) do
         eq(v[k], Settings.DEFAULTS[k], "DEFAULTS." .. k)
     end
@@ -717,17 +710,14 @@ test("the size of the hidden-stats panel: 100 % by default, a factor from 0.5 to
     eq(s.values.enemy_plate_size, 1.0, "the plate keeps its own size")
 end)
 
-test("history_size clamps to 32", function()
-    eq(Settings.load(memory_store({ history_size = 50 })).values.history_size, 32, "a saved 50")
-    eq(Settings.load(memory_store({ history_size = 33 })).values.history_size, 32, "a saved 33")
-    eq(Settings.load(memory_store({ history_size = 32 })).values.history_size, 32, "32 stays")
-    eq(Settings.load(memory_store({ history_size = 1 })).values.history_size, 1, "1 stays")
-    local s = Settings.load(memory_store(nil))
-    eq(s:set("history_size", 40), true, "a value over the limit is accepted")
-    eq(s.values.history_size, 32, "and clamped")
-    eq(s:set("history_size", 0), true, "zero is accepted")
-    eq(s.values.history_size, 1, "and clamped up")
-    eq(Settings.LIMITS.history_size.max, 32, "the menu's slider ends at 32")
+test("how many fights to keep is no setting: one in the file of an older version goes with the next write", function()
+    local store = memory_store({ history_size = 25, debug = true })
+    local s = Settings.load(store)
+    eq(s.values.history_size, nil, "no such value"); eq(s.values.debug, true, "the others are read")
+    eq(s:set("history_size", 5), false, "nor can it be set")
+    s:set("debug", false)
+    s:flush()
+    eq(store.data.history_size, nil, "gone from the file"); eq(store.data.debug, false, "which was written")
 end)
 
 test("summary_allies follows a saved show_allies", function()

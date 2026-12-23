@@ -364,6 +364,11 @@ local function party_dealt(snap)
     return sum
 end
 
+-- The history keeps `n` fights, not a hundred: before load(), to have a full one after a few.
+local function keep_only(n)
+    mod("history").KEPT = n
+end
+
 local function lines_with(text, needle)
     local n = 0
     for line in (text or ""):gmatch("[^\n]+") do
@@ -2825,34 +2830,28 @@ test("a kept fight writes history.json", function()
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("history loads at start, newest first, capped by history_size", function()
-    world({ settings = { history_file = true, history_size = 32 } })
-    R.json_files[HISTORY_FILE] = saved_fights(40)
+test("history loads at start, newest first, the last hundred", function()
+    world({ settings = { history_file = true } })
+    R.json_files[HISTORY_FILE] = saved_fights(110)
     local seen = watch_history_file()
     local M = load()
-    eq(M.info().history, 32, "32 of the 40")
+    eq(M.info().history, 100, "100 of the 110")
     eq(M.state.history:get(1).duration, 1, "the newest first")
-    eq(M.state.history:get(32).duration, 32, "down to the 32nd")
+    eq(M.state.history:get(100).duration, 100, "down to the 100th")
     eq(seen.reads, 1, "read once")
     eq(#seen.opens, 0, "loading writes nothing")
     load()
     eq(seen.reads, 1, "a reload of the script is the same Lua state: not read again")
-    eq(M.info().history, 32, "and the history stays")
+    eq(M.info().history, 100, "and the history stays")
 
     frame()
     fight(strike)
     local back = json_decode(R.files[HISTORY_FILE])
-    eq(#back, 32, "the loaded fights are written back with the new one, the oldest gone")
+    eq(#back, 100, "the loaded fights are written back with the new one, the oldest gone")
     eq(back[2].duration, 1, "the loaded newest follows the new fight")
-    eq(back[32].duration, 31, "(the 32nd is the 31st of the file)")
+    eq(back[100].duration, 99, "(the 100th is the 99th of the file)")
+    eq(M.state.session:total().session.fights, 1, "the session has the new one alone")
     eq(M.info().errors, 0, "no error caught")
-
-    world({ settings = { history_file = true, history_size = 5 } })
-    R.json_files[HISTORY_FILE] = saved_fights(40)
-    M = load()
-    eq(M.info().history, 5, "history_size caps it")
-    eq(M.state.history:get(1).duration, 1, "the newest of the file first")
-    eq(M.state.history:get(5).duration, 5, "the fifth")
 end)
 
 test("the fights of the file are made into text at the load, not in the frame of the first kept fight", function()
@@ -3249,8 +3248,9 @@ test("switching history_file on keeps the fights the file already has", function
     eq(M.state.history:get(1), this_one, "the history in the same order")
     eq(M.info().history, 4, "4 fights")
 
-    -- history_size caps the two together, the file's oldest go first
-    world({ settings = { history_size = 5 } })
+    -- the two together are no more than the history keeps, the file's oldest go first
+    world()
+    keep_only(5)
     R.json_files[HISTORY_FILE] = saved_fights(40)
     M = load()
     frame()
@@ -3292,18 +3292,19 @@ test("a history.json that cannot be written costs one debug line", function()
     eq(M.info().history, 1, "the fight is kept")
 end)
 
-test("the history keeps 32 fights", function()
-    world({ settings = { history_size = 32, history_file = true } })
+test("the history keeps the last 100 fights, the session counts them all", function()
+    world({ settings = { history_file = true } })
     local M = load()
     frame()
-    for _ = 1, 33 do fight(strike) end
-    eq(M.info().history, 32, "32 of the 33")
-    for i = 1, 31 do
+    for _ = 1, 103 do fight(strike) end
+    eq(M.info().history, 100, "100 of the 103")
+    eq(M.state.session:total().session.fights, 103, "the session has the three that are gone as well")
+    for i = 1, 99 do
         eq(M.state.history:get(i).t0 > M.state.history:get(i + 1).t0, true, "newest first at " .. i)
     end
     eq(M.state.history:get(1).detail ~= nil, true, "each with its detail")
     local text = R.files[HISTORY_FILE]
-    eq(#json_decode(text), 32, "the file holds the same 32")
+    eq(#json_decode(text), 100, "the file holds the same 100")
     eq(#text <= mod("history_file").MAX_BYTES, true, "under 4 MB")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -3333,6 +3334,60 @@ test("a kept fight takes one full snapshot, a dropped one and the live window no
     fight()
     eq(full, 1, "a dropped fight takes none")
     Fight.snapshot = snapshot
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+-- The session ---------------------------------------------------------------------------------------
+
+test("the session has each kept fight once, with who was there; none of a dropped one, none with the journal off",
+    function()
+        world({ settings = { journal = false } })
+        local M = load()
+        frame()
+        fight(strike)
+        eq(M.info().history, 1, "kept for the summary")
+        eq(M.state.session:total(), nil, "the journal off: not counted")
+        M.state.settings:set("journal", true)
+        fight(strike)
+        fight()
+        eq(M.info().history, 2, "the battle without a blow is dropped")
+        local all = M.state.session:total()
+        eq(all.session.fights, 1, "one fight")
+        near(all.session.dealt, party_dealt(M.state.history:get(1)), 1e-6, "its damage")
+        -- a reload of the scripts in the same Lua state goes on with it
+        load()
+        frame()
+        fight(strike)
+        eq(M.state.session:total().session.fights, 2, "the next one is the second")
+        -- the pawn did nothing in them and was there all the same
+        local pawns = 0
+        for id, row in pairs(M.state.session:total().actors) do
+            if id:find("^pawn:") then
+                pawns = pawns + 1
+                eq(row.session.time, M.state.session:total().session.time, "a pawn's time is the fights'")
+            end
+        end
+        eq(pawns > 0, true, "the party's pawns have a row")
+        eq(M.info().errors, 0, "no error caught")
+    end)
+
+test("a fight continued by a returning enemy is one fight of the session, as it is one of the history", function()
+    world()
+    local M = load()
+    frame()
+    demon_fight()
+    eq(M.state.session:total().session.dealt, 237388, "the first part")
+    local back = demon(22612)
+    W.mode = 2
+    frame_at(110)
+    hit(W.player, back, 22612, 0)
+    W.mode, W.ending = 0, true
+    frame_at(120)
+    frame_at(123.1)
+    eq(M.info().history, 1, "one fight")
+    local all = M.state.session:total().session
+    eq(all.fights, 1, "one of the session too"); eq(all.dealt, 260000, "with all of its damage")
+    near(all.time, M.state.history:get(1).duration, 1e-6, "and its time")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -3618,7 +3673,8 @@ test("the overlay is hidden while the journal is open", function()
 end)
 
 test("a kept fight while the journal is open", function()
-    world({ settings = { history_size = 4 } })
+    world()
+    keep_only(4)
     local M = load()
     local i18n = mod("i18n")
     frame()
@@ -3898,7 +3954,8 @@ test("the journal opened on another fight starts its selections afresh", functio
 end)
 
 test("a kept fight that changes the fight the journal shows starts its selections afresh", function()
-    world({ settings = { history_size = 4 } })
+    world()
+    keep_only(4)
     local M = load()
     frame()
     fight(strike)
@@ -4045,6 +4102,41 @@ local function bar_reads()
     return n
 end
 
+test("a boss is who the game shows its boss bar for: noted in a fight even with all that reads the bar off", function()
+    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_info = "off",
+        player_numbers = false } })
+    bars_scene()
+    local M = load()
+    local ogre = char("ch250000_00", { hostile = true, hp = 40000, max_hp = 90000, chara_id = 77 })
+    local bar = boss_bar(ogre, { drawn = false })
+    gauge(W.goblin)
+    frame()
+    for _ = 1, 5 do frame(0.5) end
+    eq(bar_reads(), 0, "no fight: the bar is not read")
+    W.mode = 2
+    frame()
+    hit(W.player, ogre, 100, 39900)
+    hit(W.player, W.goblin, 10, W.goblin.hp - 10)
+    frame()
+    local function marked(key) return M.state.fight:enemy(key).boss end
+    local ogre_key, goblin_key = mod("game/actors").of(ogre).key, mod("game/actors").of(W.goblin).key
+    eq(marked(ogre_key), nil, "no bar yet: no boss")
+    bar.drawn = true
+    frame(0.5)
+    eq(marked(ogre_key), true, "the bar comes: a boss")
+    eq(marked(goblin_key), nil, "the one with a bar overhead is none")
+    local from = #R.calls
+    frame()
+    for i = from + 1, #R.calls do eq(R.calls[i].this == ogre, false, "noted once: nothing more read of him") end
+    end_battle()
+    local all = M.state.session:total().session
+    eq(all.boss.fights .. " " .. all.rest.fights, "1 0", "a fight with a boss")
+    eq(all.bosses.c77.fights, 1, "by his kind")
+    fight(strike)
+    eq(M.state.session:total().session.rest.fights, 1, "the next one is without")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("enemy HP numbers over the hostile bars the game draws, with the meter's HP, under the windows", function()
     world()
     bars_scene()
@@ -4100,9 +4192,10 @@ test("enemy HP numbers over the hostile bars the game draws, with the meter's HP
 end)
 
 test("enemy HP numbers off, or the journal open: the game's bars are neither read nor drawn", function()
-    -- the enemy plate, the buildup bars and the player's numbers off too: they read the bars for themselves
+    -- the enemy plate, the buildup bars, the player's numbers and the journal off too: they read the bars for
+    -- themselves
     world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        enemy_info = "full", buildup_bars = false, player_numbers = false } })
+        enemy_info = "full", buildup_bars = false, player_numbers = false, journal = false } })
     bars_scene()
     local M = load()
     gauge(W.goblin)
@@ -4119,6 +4212,8 @@ test("enemy HP numbers off, or the journal open: the game's bars are neither rea
     frame()
     eq(numbers(), "3 043", "the current HP")
     eq(bar_reads() > 0, true, "read")
+    M.state.settings:set("journal", true)
+    frame()
     -- the journal open: nothing read, nothing drawn; closed: back
     press(F7)
     eq(M.info().journal, true, "the journal is open")
@@ -4641,9 +4736,10 @@ test("the meter's enemy line stays with one of two equal enemies, and goes to th
 end)
 
 test("boss HP numbers off, or the journal open: the boss bar is neither read nor drawn", function()
-    -- the enemy plate, the buildup bars and the player's numbers off too: they read the game's bars for themselves
+    -- the enemy plate, the buildup bars, the player's numbers and the journal off too: they read the game's bars for
+    -- themselves
     world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        enemy_info = "full", buildup_bars = false, player_numbers = false } })
+        enemy_info = "full", buildup_bars = false, player_numbers = false, journal = false } })
     bars_scene()
     local M = load()
     boss_bar(char("ch250000_00", { hostile = true, hp = 40000, max_hp = 90000 }))
@@ -4668,6 +4764,8 @@ test("boss HP numbers off, or the journal open: the boss bar is neither read nor
         end
     end
     eq(overhead_reads, 0, "the overhead bar found in the look, but never read")
+    M.state.settings:set("journal", true)
+    frame()
     -- the journal open: nothing read, nothing drawn; closed: back
     press(F7)
     eq(M.info().journal, true, "the journal is open")
@@ -5697,7 +5795,7 @@ test("opened from the journal, the settings window's back leads there again, on 
 end)
 
 test("a change from the settings window has the side effects of one from the menu", function()
-    world({ settings = { history_size = 3 } })
+    world()
     local M = load()
     local i18n = mod("i18n")
     frame()
@@ -5712,21 +5810,11 @@ test("a change from the settings window has the side effects of one from the men
     eq(J.dirty, true, "the journal will be built again")
     frame()
     eq(ui.has_text("Настройки"), true, "the window itself in Russian, from the next frame")
-    -- history_size: the history shrinks
-    ui.press("history_next")
-    frame()
-    ui.press("history_next")
-    frame()
-    eq(M.state.history_index, 3, "the summary shows the oldest fight")
-    window_click("dd2dm_sprev:history_size")
-    eq(M.state.settings.values.history_size, 2, "history_size 2")
-    eq(M.info().history, 2, "the history keeps two")
-    eq(M.state.history_index, 2, "the summary on the oldest left")
     -- history_file: written at once
     local seen = watch_history_file()
     window_set("history_file", true)
     eq(#seen.opens, 1, "history.json written in the frame of the click")
-    eq(#json_decode(R.files[HISTORY_FILE]), 2, "with the two fights")
+    eq(#json_decode(R.files[HISTORY_FILE]), 3, "with the three fights")
     eq(R.json_files[SETTINGS_FILE].history_file, true, "and the settings saved first")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -7320,7 +7408,8 @@ test("nothing is read for the plate while paused, with the journal open, or with
     none("the journal open")
     press(F7)
     eq(plate_text(), "Griffin no data / Goblin no data", "closed: back")
-    -- switched off: the bars found are forgotten
+    -- switched off, and the journal too (it wants to know a fight with a boss): the bars found are forgotten
+    M.state.settings:set("journal", false)
     window_set("enemy_plate", false)
     eq(mod("game/gauges").count(), 0, "the bars found forgotten")
     press(F8)
@@ -7734,7 +7823,8 @@ test("the enemies' part off: no plate, no buildup, no signs, nothing read; the H
     eq(read_in(w, 5), "bars", "the bars alone, for the HP numbers")
     hit(W.player, w.goblin, 10, w.goblin.hp - 10, nil, { SlashDamage = 10 })
     eq(#M.state.plate.hits, 0, "no hit fed to the plate")
-    -- the HP numbers off as well: the bars are not read either
+    -- the HP numbers and the journal off as well: the bars are not read either
+    M.state.settings:set("journal", false)
     M.state.settings:set("enemy_hp_numbers", "off")
     M.state.settings:set("boss_hp_numbers", "off")
     frame()
@@ -7955,7 +8045,8 @@ test("signs: none while paused, with the journal open or without the player, and
 end)
 
 test("the view switched in the settings window: each shows its own at once, what is not shown is forgotten", function()
-    local M, w = signs_scene({ player_numbers = false, enemy_hp_numbers = "off", boss_hp_numbers = "off" })
+    local M, w = signs_scene({ player_numbers = false, enemy_hp_numbers = "off", boss_hp_numbers = "off",
+        journal = false })
     frame()
     local function to(view)
         window_click("dd2dm_snext:enemy_info")

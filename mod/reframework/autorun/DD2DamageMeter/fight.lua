@@ -53,6 +53,9 @@
 --   fight:note_hp(key, hp, full) -> enemy key, its entry | nil[, refused]   the HP character `key` has now as the game
 --          shows it (read outside the hits): the fight's enemy it counts as takes it as its HP left; refused =
 --          { key, name, max_hp } when only `full` kept it out (see the function)
+--   fight:enemy(key) -> its entry | nil   the enemy of the fight that character `key` is or counts as
+--   fight:note_boss(key, full)   the game shows its boss bar for character `key`, whose full HP is `full`: the enemy it
+--          counts as is a boss from now on
 --   fight.enemies[key].hit_hp: the HP the last counted hit on that enemy left (nil before one; note_hp never sets
 --          it), what a returning enemy is matched against (DD2DamageMeter.lua); not in a snapshot
 --   fight.last_hit: the t of the latest hit the fight counted on an enemy, whoever's (a status tick, an ally's blow,
@@ -66,7 +69,8 @@
 --     enemies[key] = { actor, max_hp, hp (the HP left after the last counted hit on it or note_hp, whichever came
 --                      last; nil while neither came), killed, killed_at = seconds since t0, without the pause | nil,
 --                      killer = actor key | "env" | "other" | nil,
---                      last_hit = t of the latest hit on it by the party or an ally (the clock of t0) | nil }
+--                      last_hit = t of the latest hit on it by the party or an ally (the clock of t0) | nil,
+--                      boss = true | nil (note_boss) }
 --     detail: only with `full` (see ledger.lua)
 --     actors[key].taken_from: attacker key | "env" | "other" | "self:<own>" -> HP lost; heal_sources: "skill" |
 --                      "item:<id>" | "self:<name>" | "other" -> HP healed
@@ -371,6 +375,7 @@ local function fold(self, from, keep)
         if et.hit_hp == nil or (ef.hit_hp ~= nil and ef.hit_hp < et.hit_hp) then et.hit_hp = ef.hit_hp end
         if ef.killed and not et.killed then et.killed, et.killed_at, et.killer = true, ef.killed_at, ef.killer end
         if ef.last_hit and (et.last_hit == nil or ef.last_hit > et.last_hit) then et.last_hit = ef.last_hit end
+        et.boss = et.boss or ef.boss
         self.enemies[from] = nil
     end
     local sf = self.actors[from]
@@ -625,6 +630,23 @@ local function finite(x)
     return type(x) == "number" and x == x and x ~= math.huge and x ~= -math.huge
 end
 
+-- Whether `full` cannot be the full HP of the character the fight met as this Actor: another one, at an address the
+-- game gave anew. One that is no finite number, or not known of the Actor, tells nothing.
+local function another(actor, full)
+    local known = actor.max_hp
+    return finite(full) and finite(known) and known > 0 and full ~= known
+end
+
+function Fight:enemy(key)
+    local to = kept_as(self, key)
+    return self.enemies[to and to.key or key]
+end
+
+function Fight:note_boss(key, full)
+    local e = self:enemy(key)
+    if e ~= nil and not another(e.actor, full) then e.boss = true end
+end
+
 -- The HP character `key` has now, as the game shows it, read outside the hits (main/bars_frame.lua: the HP numbers'
 -- read of a frame): the HP the game takes away (or gives back) where no counted hit sees it, and the HP of a hit
 -- before the live window's next build. The fight's enemy it counts as (itself, the body kept for a linked body, the
@@ -644,9 +666,8 @@ function Fight:note_hp(key, hp, full)
     if to then key = to.key end
     local e = self.enemies[key]
     if e == nil or e.killed then return nil end
-    local known = e.actor.max_hp
-    if finite(full) and finite(known) and known > 0 and full ~= known then
-        return nil, { key = key, name = e.actor.name, max_hp = known }
+    if another(e.actor, full) then
+        return nil, { key = key, name = e.actor.name, max_hp = e.actor.max_hp }
     end
     e.hp = hp
     if finite(full) and full > e.max_hp then e.max_hp = full end

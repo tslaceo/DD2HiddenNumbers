@@ -1,6 +1,9 @@
--- The last `max` finished fights, newest first; the newest can be replaced by the same fight continued.
+-- The last `max` finished fights, newest first; the newest can be replaced by the same fight continued. History.KEPT:
+-- how many the mod keeps (with their detail about a third of a megabyte each).
 local History = {}
 History.__index = History
+
+History.KEPT = 100
 
 function History.new(max)
     return setmetatable({ max = max, items = {} }, History)

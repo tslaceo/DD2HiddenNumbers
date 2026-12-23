@@ -16,7 +16,7 @@
 -- journal_window.lua (the journal), windows.lua (the journal and the settings window as they come and go, and the hold
 -- on the game meanwhile), pad_keys.lua (the gamepad on them); draw_failed.lua is what they and this file do with an
 -- error of the drawing. Lua compiles a chunk with at most 200 local variables active at once, and each top-level local
--- here keeps its place to the end of the file: 152 are used (tests/main_locals_test.lua fails past 160), so new code
+-- here keeps its place to the end of the file: 151 are used (tests/main_locals_test.lua fails past 160), so new code
 -- goes into a part rather than into more top-level locals.
 -- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/), or by REFramework's
 -- imgui, by the setting `renderer` ("native", "imgui"). The ui files draw through ui/gfx.lua either way: what they draw
@@ -56,7 +56,9 @@
 -- enemy plate (no attack of the player's).
 -- A finished fight is kept (history, summary) only when it has a hit
 -- between the party and an enemy that is not a DoT tick and whose victim still had HP; such ticks and blows
--- on a corpse do not start a fight either (game/hits.lua). Everything read from the game is reset when the player
+-- on a corpse do not start a fight either (game/hits.lua). The last History.KEPT kept ones are there with their detail;
+-- with the setting `journal` on each one also goes into the sum of the session (session.lua), which has all of them
+-- since the game was started and is never saved. Everything read from the game is reset when the player
 -- character is gone at a scene change, or when a party read finds another player character (a loaded save).
 -- The window's models are built with the switches in the settings (live_*, show_allies, summary_*): a block that is
 -- off is not built, and a change in the settings window rebuilds them at once.
@@ -111,9 +113,9 @@
 -- was shown there. While it is open the meter is shown, hidden or not (the open fight, else the last kept fight's
 -- summary), so that each change is seen at once, and the keys of SettingsUI.KEYS move its choice and change values (a
 -- key that is also the toggle key or the journal key acts only for it). A key wait ends when REFramework's menu opens
--- or closes. A change from it or from the menu goes through settings:set, then apply_changes (the language, the
--- history, history.json, the models). Its model is built only while it is open and a value or the language changed;
--- closed, it costs one key read per frame. The settings are saved when it and REFramework's menu are both closed again,
+-- or closes. A change from it or from the menu goes through settings:set, then apply_changes (the language,
+-- history.json, the models). Its model is built only while it is open and a value or the language changed; closed, it
+-- costs one key read per frame. The settings are saved when it and REFramework's menu are both closed again,
 -- every 5 s while one of them is open, and at once when `debug` or `history_file` is switched on (saving them makes the
 -- folder of its files).
 -- The enemy HP numbers (ui/enemy_bars.lua; the settings `enemy_hp_numbers` and `boss_hp_numbers`, each "off" or a
@@ -382,8 +384,8 @@ end
 S.clock = S.clock or Clock.new()
 -- an older load kept its last fight without the time its return window counts from: its end, as it was then
 if type(S.last_kept) == "table" and S.last_kept.since == nil then S.last_kept.since = S.last_kept.t1 end
-S.history = S.history or History.new(settings.values.history_size)
-S.history:resize(settings.values.history_size)
+S.history = S.history or History.new(History.KEPT)
+S.history:resize(History.KEPT)
 S.attrib = S.attrib or Attrib.new()
 -- The journal: open or not, its tab, the history index of its fight, per tab the selection; dirty: its models (model =
 -- { header, body }) are built again the next time it is drawn, also those of an older load; keys: its keys' last state
@@ -478,7 +480,7 @@ end
 -- history.json ---------------------------------------------------------------------------------------
 
 -- Read once per Lua state, and written after each kept fight (main/history_json.lua).
-HistoryJson.init({ S = S, settings = settings, log_line = log_line, data = DATA })
+HistoryJson.init({ S = S, log_line = log_line, data = DATA })
 
 -- Fights --------------------------------------------------------------------------------------------
 
@@ -623,18 +625,6 @@ local function start_fight(t)
     S.refresh_due = true              -- the party is read again at once (or on the next frame from a hook)
 end
 
--- A fight was kept: the journal stays on the newest fight (index 1) or on the one it showed, now one further down
--- (the oldest left when that one fell out of the history). When that is another fight (index 1, or the one shown fell
--- out), the selections of the one shown before are forgotten.
-local function journal_fight_kept()
-    local J = S.journal
-    local count = S.history:count()
-    local index = J.index > 1 and J.index + 1 or 1
-    if index == 1 or index > count then J.sel = {} end
-    J.index = math.min(index, count)
-    J.dirty = true
-end
-
 -- A fight's full snapshot into the history: in place of the entry the fight has there already (`continued`), and the
 -- journal stays where it was, or as the newest one. history.json is written by the next frame callback: a fight can end
 -- inside a hook (a party hit on a new enemy in the end grace), and the file is up to 4 MB written at once.
@@ -643,11 +633,11 @@ local function keep_fight(snap, continued)
     guard("fight signs", FightSigns.keep, snap, EnemyTable.usual, continued)
     if continued ~= nil and S.history:get(1) == continued then
         S.history:replace_newest(snap)
-        S.journal.dirty = true
     else
         S.history:push(snap)
-        journal_fight_kept()
+        continued = nil
     end
+    guard("journal fight", JournalWindow.fight_kept, snap, continued)
     S.history_index = 1
     if settings.values.history_file then S.history_write_due = true end
 end
@@ -1161,8 +1151,8 @@ JournalWindow.init({ S = S, settings = settings, ctx = ctx, guard = guard, close
 -- Settings window -----------------------------------------------------------------------------------
 
 -- The side effects of settings that changed (each one through settings:set), in the settings window or in the
--- REFramework menu: the language, the history's size, history.json, the models of the switches, the hidden-stats
--- evidence's last snapshot (Debug switched) and what debug.log has told (Debug switched on).
+-- REFramework menu: the language, history.json, the models of the switches, the hidden-stats evidence's last snapshot
+-- (Debug switched) and what debug.log has told (Debug switched on).
 local function apply_changes(changed)
     if #changed == 0 then return end
     -- any change rebuilds the journal and the settings window (it shows the values)
@@ -1170,10 +1160,6 @@ local function apply_changes(changed)
     for _, key in ipairs(changed) do
         if key == "language" then
             apply_language()
-        elseif key == "history_size" then
-            S.history:resize(settings.values.history_size)
-            S.history_index = math.max(1, math.min(S.history_index, S.history:count()))
-            S.models_dirty = true
         elseif key == "history_file" then
             if settings.values.history_file then
                 save_settings()           -- first: the data folder is made by the settings file, not by io.open
@@ -1413,15 +1399,16 @@ local function window_frame(t)
         -- the signs (after the plate's model, which they read), then the damage numbers over them: the background
         -- list draws in call order, so the meter's backdrop and the settings window are in front of them; none while
         -- the game is paused (also for the settings window) or the world is not there. The game's bars are read once
-        -- for the HP numbers, the buildup bars, the plate and the signs, only when one wants them; the player's
-        -- HUD only for his numbers.
+        -- for the HP numbers, the buildup bars, the plate, the signs and (the boss bar, in a fight) the journal, only
+        -- when one wants them; the player's HUD only for his numbers.
         if not paused and not Hold.on(S.hold) and world then
             local v, view = settings.values, PlateFrame.view()
             local over, at_boss, plate = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off", view.plate
             local buildup, model, signs = view.buildup, view.model, view.signs
             local bars = (over or view.crowd) and BarsFrame.read_gauge("enemy bars", gauges.shown, t) or nil
-            local boss = (at_boss or plate or buildup or signs) and BarsFrame.read_gauge("boss bar", gauges.boss, t)
-                or nil
+            local noted = v.journal and S.fight ~= nil  -- which fights are with a boss, for the journal's session
+            local boss = (at_boss or plate or buildup or signs or noted)
+                and BarsFrame.read_gauge("boss bar", gauges.boss, t) or nil
             local hud = v.player_numbers and BarsFrame.read_gauge("player bars", gauges.player, t) or nil
             DebugLog.note_bars_gone()
             if over and bars then guard("enemy bars", BarsFrame.enemy_bars_frame, bars) end
@@ -1430,6 +1417,7 @@ local function window_frame(t)
             if S.fight ~= nil and ((over and bars) or (at_boss and boss)) then
                 guard("meter hp", BarsFrame.meter_hp, over and bars or nil, at_boss and boss or nil)
             end
+            if noted and boss then guard("boss of the fight", BarsFrame.note_boss, boss) end
             if buildup and boss then guard("buildup bars", BarsFrame.buildup_frame, t, boss) end
             if hud then guard("player numbers", BarsFrame.player_numbers_frame, hud) end
             if plate or model then guard("enemy plate", PlateFrame.measured_plate_frame, t, bars, boss) end

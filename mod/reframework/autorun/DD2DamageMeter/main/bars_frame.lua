@@ -10,8 +10,8 @@
 --     log_line (the entry file's debug.log line), player_character (the entry file's: the player's character now, or
 --     nil) }
 --   BarsFrame.read_gauge(where, read, t), BarsFrame.enemy_bars_frame(bars), BarsFrame.boss_bar_frame(bar),
---   BarsFrame.meter_hp(bars, boss), BarsFrame.buildup_frame(t, bar), BarsFrame.signs_frame(t, bar, row),
---   BarsFrame.forget_signs(), BarsFrame.player_numbers_frame(bars)   below
+--   BarsFrame.meter_hp(bars, boss), BarsFrame.note_boss(bar), BarsFrame.buildup_frame(t, bar),
+--   BarsFrame.signs_frame(t, bar, row), BarsFrame.forget_signs(), BarsFrame.player_numbers_frame(bars)   below
 local i18n = require("DD2DamageMeter/i18n")
 local View = require("DD2DamageMeter/view")
 local SignsModel = require("DD2DamageMeter/signs_model")
@@ -113,6 +113,17 @@ local function meter_hp(bars, boss)
     if boss then take(boss) end
 end
 
+-- The open fight's enemy the game shows its boss bar for (gauges.boss) is noted as a boss (Fight:note_boss), for the
+-- journal's page of the whole session. Its full HP, which tells it from another character at a reused address, is read
+-- only until then.
+local function note_boss(bar)
+    local fight, actor = S.fight, actors.cached(bar.character)
+    local e = actor ~= nil and fight:enemy(actor.key) or nil
+    if e == nil or e.boss then return end
+    local _, full = actors.health(bar.character)
+    fight:note_boss(actor.key, full)
+end
+
 -- The poise and the status buildup under the boss bar the game draws now (gauges.boss), read from its boss and its
 -- hit controller at most every Buildup.READ_EVERY s; a status in effect drains at the frame's t in between.
 local function buildup_frame(t, bar)
@@ -129,8 +140,7 @@ end
 local function killed(actor)
     local fight = S.fight
     if fight == nil or actor == nil then return false end
-    local kept = fight:kept_as(actor.key)
-    local e = fight.enemies[kept and kept.key or actor.key]
+    local e = fight:enemy(actor.key)
     return e ~= nil and e.killed == true
 end
 
@@ -194,6 +204,7 @@ BarsFrame.read_gauge, BarsFrame.enemy_bars_frame, BarsFrame.boss_bar_frame = rea
     boss_bar_frame
 BarsFrame.meter_hp, BarsFrame.buildup_frame, BarsFrame.player_numbers_frame = meter_hp, buildup_frame,
     player_numbers_frame
+BarsFrame.note_boss = note_boss
 BarsFrame.signs_frame, BarsFrame.forget_signs = signs_frame, forget_signs
 
 return BarsFrame

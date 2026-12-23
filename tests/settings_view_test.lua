@@ -23,7 +23,7 @@ local WANT = {
         .. "+enemy_hp_size player_numbers" },
     { "enemy", "enemy_info +signs_weak +signs_resist +signs_status +enemy_plate +buildup_bars enemy_plate_size" },
     { "hidden_stats", "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp hidden_stats_size" },
-    { "journal", "journal +history_size +history_file" },
+    { "journal", "journal +history_file" },
     { "keys", "toggle_key journal_key pad_open settings_key" },
 }
 
@@ -42,7 +42,7 @@ local KINDS = {
     choice = "language boss_hp_numbers enemy_hp_numbers damage_numbers_style renderer enemy_info "
         .. "pad_open",
     key = "toggle_key journal_key settings_key",
-    number = "summary_autohide scale opacity shadow bar_px bar_size window_x window_y history_size enemy_hp_size "
+    number = "summary_autohide scale opacity shadow bar_px bar_size window_x window_y enemy_hp_size "
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
     switch = "debug outline halo journal history_file damage_numbers enemy_plate player_numbers "
         .. "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
@@ -151,7 +151,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Плашка врагов Включено, Накопление статусов Включено, Размер 100 %",
         "Скрытые числа: Усилители Включено, Кольца Включено, Оружие и броня Включено, Еда и зелья Включено, "
             .. "Ужин у костра Включено, Размер 100 %",
-        "Журнал: Вести журнал Включено, Хранить боёв 10, Сохранять в файл Включено",
+        "Журнал: Вести журнал Включено, Сохранять в файл Включено",
         "Клавиши: Метр F6, Журнал F7, Журнал, геймпад L1 + R3, Настройки F8",
     })
     s:set("summary_autohide", 0)
@@ -167,7 +167,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Size 100%",
         "Hidden stats: Augments On, Rings On, Weapons and armor On, Food and potions On, Campfire meal On, "
             .. "Size 100%",
-        "Journal: Keep a journal On, Fights kept 10, Save to a file On",
+        "Journal: Keep a journal On, Save to a file On",
         "Keys: Meter F6, Journal F7, Journal, gamepad L1 + R3, Settings F8",
     })
     -- what goes with the values
@@ -298,7 +298,7 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     s:set("language", "ru")
     eq(step(s, "language", 1), "auto", "ru -> auto (round)"); eq(step(s, "language", -1), "en", "ru <- en")
     -- numbers: the step of each, from the defaults
-    local want = { summary_autohide = 1, history_size = 1, window_x = 10, window_y = 10, opacity = 0.05, scale = 0.05,
+    local want = { summary_autohide = 1, window_x = 10, window_y = 10, opacity = 0.05, scale = 0.05,
         shadow = 0.1, bar_px = 1, bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1,
         enemy_plate_size = 0.1, hidden_stats_size = 0.1 }
     for key, by in pairs(want) do near(SettingsView.STEPS[key], by, 1e-12, "the step of " .. key) end
@@ -306,17 +306,16 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     for _, row in ipairs(SettingsView.ROWS) do
         if row.kind == "number" then eq(SettingsView.STEPS[row.key] ~= nil, true, row.key .. " has a step") end
     end
-    eq(step(s, "history_size", 1), 11, "10 + 1"); eq(step(s, "history_size", -1), 9, "10 - 1")
-    eq(math.type(step(s, "history_size", 1)), "integer", "a whole number")
     eq(step(s, "window_x", 1), 50, "40 + 10"); eq(step(s, "window_y", -1), 290, "300 - 10")
     eq(step(s, "summary_autohide", 1), 1, "0 + 1 s")
+    eq(math.type(step(s, "summary_autohide", 1)), "integer", "a whole number")
     eq(step(s, "bar_px", 1), 4, "3 + 1")
     near(step(s, "opacity", 1), 0.83, 1e-12, "0.78 + 0.05"); near(step(s, "opacity", -1), 0.73, 1e-12, "0.78 - 0.05")
     near(step(s, "scale", 1), 1.05, 1e-12, "1 + 0.05"); near(step(s, "shadow", 1), 0.9, 1e-12, "0.8 + 0.1")
     eq(step(s, "shadow", 1), 0.9, "no float dust: exactly 0.9")
     -- clamped by the limits; at an end there is no step
     eq(step(s, "summary_autohide", -1), nil, "0 is the least")
-    s:set("history_size", 32); eq(step(s, "history_size", 1), nil, "32 is the most")
+    s:set("summary_autohide", 600); eq(step(s, "summary_autohide", 1), nil, "600 is the most")
     s:set("scale", 2); eq(step(s, "scale", 1), nil, "scale 2 is the most")
     s:set("scale", 1.98); near(step(s, "scale", 1), 2, 1e-12, "a step past the end stops at it")
     s:set("opacity", 0.22); near(step(s, "opacity", -1), 0.2, 1e-12, "and at the least")

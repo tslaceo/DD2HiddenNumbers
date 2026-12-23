@@ -8,11 +8,16 @@
 --     fn, ...)), close_settings, open_settings and keep_ended (the entry file's: close_settings(t) closes the settings
 --     window, open_settings(from_journal) opens it, keep_ended() puts a fight whose end is pending into the history) }
 --   JournalWindow.open_journal(), JournalWindow.close_journal(t), JournalWindow.journal_frame(t)   below
+--   JournalWindow.fight_kept(snap, continued)   a fight's snapshot is in the history: as the newest one, or in the
+--     place of `continued`, the entry it had there. With the setting `journal` on it goes into the session's sum too
+--     (S.session, session.lua)
 --   JournalWindow.sign(vk) -> tag | nil, letters   what is drawn for a key at the bottom of either window: while the
 --     gamepad is in use the sign of its button that does the same (main/pad_keys.lua), else the key's own
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local JournalUI = require("DD2DamageMeter/ui/journal")
+local Session = require("DD2DamageMeter/session")
+local actors = require("DD2DamageMeter/game/actors")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
 local PadKeys = require("DD2DamageMeter/main/pad_keys")
 local Menu = require("DD2DamageMeter/ui/menu")
@@ -57,6 +62,21 @@ local function close_journal(t)
     local J = S.journal
     J.open, J.keys = false, {}
     S.summary_at = t                          -- the summary's auto-hide counts from here
+end
+
+-- The journal stays on the newest fight (index 1) or on the one it showed: the same place when the fight took its own
+-- entry's, else one further down (the oldest left when that one fell out of the history). When that is another fight
+-- (index 1, or the one shown fell out), the selections of the one shown before are forgotten.
+local function fight_kept(snap, continued)
+    local J = S.journal
+    J.dirty = true
+    if continued == nil then
+        local count = S.history:count()
+        local index = J.index > 1 and J.index + 1 or 1
+        if index == 1 or index > count then J.sel = {} end
+        J.index = math.min(index, count)
+    end
+    if settings.values.journal then S.session:keep(snap, continued, actors.party()) end
 end
 
 -- The place of the current tab in Journal.TABS; the first one's for a tab there is no more (an older load's).
@@ -152,10 +172,11 @@ end
 function JournalWindow.init(env)
     S, settings, ctx, guard = env.S, env.settings, env.ctx, env.guard
     close_settings, open_settings, keep_ended = env.close_settings, env.open_settings, env.keep_ended
+    S.session = S.session or Session.new()
 end
 
 JournalWindow.open_journal, JournalWindow.close_journal, JournalWindow.journal_frame = open_journal, close_journal,
     journal_frame
-JournalWindow.sign = sign
+JournalWindow.fight_kept, JournalWindow.sign = fight_kept, sign
 
 return JournalWindow

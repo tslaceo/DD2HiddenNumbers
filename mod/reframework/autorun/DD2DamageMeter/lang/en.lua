@@ -113,7 +113,6 @@ return {
     setting_hidden_stats_size = "Size",
     sgroup_journal = "Journal",
     setting_journal = "Keep a journal",
-    setting_history_size = "Fights kept",
     setting_history_file = "Save to a file",
     sgroup_keys = "Keys",
     setting_toggle_key = "Meter", -- the key that shows / hides the meter
@@ -225,7 +224,6 @@ return {
     setting_help_hidden_stats_size = "The size of the panel when REFramework draws. When the game does, the letters are "
         .. "as large as its own.",
     setting_help_journal = "Remember fights for the journal.",
-    setting_help_history_size = "How many recent fights to remember.",
     setting_help_history_file = "So that the fights are still there after you quit the game.",
     setting_help_toggle_key = "Show or hide the meter.",
     setting_help_journal_key = "Open the fight journal.",

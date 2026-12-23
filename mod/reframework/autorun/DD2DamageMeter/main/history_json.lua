@@ -1,20 +1,20 @@
 -- history.json, a part of the entry file (DD2DamageMeter.lua, whose header tells when it is read and written, with the
 -- setting `history_file` on): the file read into the history once per Lua state, a file that gives no history kept
 -- aside first (history.unreadable.json), and the whole history written. The text is history_file.lua's. The
--- functions work on the entry file's state S and settings, and what they keep is kept in S (S.history_read,
+-- functions work on the entry file's state S, and what they keep is kept in S (S.history_read,
 -- S.history_locked, S.history_write_due), as when they were in that file.
 --
 --   HistoryJson.init(env)   at each load of the entry file, before anything else here is called. env = { S,
---     settings, log_line (the entry file's debug.log line), data (its data folder, relative to reframework/data) }
+--     log_line (the entry file's debug.log line), data (its data folder, relative to reframework/data) }
 --   HistoryJson.load_history(), HistoryJson.write_history()   below
 local History = require("DD2DamageMeter/history")
 local HistoryFile = require("DD2DamageMeter/history_file")
 
 local HistoryJson = {}
 
--- The entry file's, set by HistoryJson.init: its state, its settings, its debug.log line, and the two files:
+-- The entry file's, set by HistoryJson.init: its state, its debug.log line, and the two files:
 -- history.json and history.unreadable.json (the bytes of a history.json that gave no history).
-local S, settings, log_line, HISTORY_FILE, UNREADABLE_FILE
+local S, log_line, HISTORY_FILE, UNREADABLE_FILE
 
 -- A line about history.json in debug.log (only with `debug` on) and in REFramework's log, which a player can read.
 local function tell_history(text)
@@ -67,7 +67,7 @@ local function keep_unreadable()
 end
 
 -- Read once per Lua state, before anything is written there. The file's fights are older than those kept in this Lua
--- state, so they go after them, newest first, history_size in all. Their text is made now (the first kept fight of
+-- state, so they go after them, newest first, History.KEPT in all. Their text is made now (the first kept fight of
 -- the session writes them all again, and that must not wait for a frame). A file that gives no history is kept aside
 -- first (keep_unreadable).
 local function load_history()
@@ -75,7 +75,7 @@ local function load_history()
     local ok, decoded = pcall(json.load_file, HISTORY_FILE)
     local snaps, readable = HistoryFile.unpack(ok and decoded or nil)
     if not readable then keep_unreadable() end
-    local size = settings.values.history_size
+    local size = History.KEPT
     local merged = History.new(size)
     for i = math.min(#snaps, math.max(0, size - S.history:count())), 1, -1 do
         merged:push(snaps[i])
@@ -105,7 +105,7 @@ local function write_history()
 end
 
 function HistoryJson.init(env)
-    S, settings, log_line = env.S, env.settings, env.log_line
+    S, log_line = env.S, env.log_line
     HISTORY_FILE, UNREADABLE_FILE = env.data .. "history.json", env.data .. "history.unreadable.json"
 end
 

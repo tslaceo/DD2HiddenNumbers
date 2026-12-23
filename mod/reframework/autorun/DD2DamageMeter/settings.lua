@@ -9,7 +9,6 @@ Settings.DEFAULTS = {
     toggle_key = 0x75,      -- virtual-key code, F6
     summary_autohide = 0,   -- seconds, 0 = never
     meter_in_fight = true,  -- a new fight shows the meter window; off: it starts hidden, the toggle key shows it
-    history_size = 10,      -- finished fights kept
     window_x = 40,          -- pixels; the default place is the one on 1920 x 1080, see follow_display
     window_y = 300,
     opacity = 0.78,
@@ -101,7 +100,6 @@ local RULES = {
     settings_key = { min = 1, max = 254, code = true },
     pad_open = { values = { l1_r3 = true, off = true } },
     summary_autohide = { min = 0, max = 600, integer = true },
-    history_size = { min = 1, max = 32, integer = true },
     window_x = { min = 0, max = 16384, integer = true },
     window_y = { min = 0, max = 16384, integer = true },
     opacity = { min = 0.2, max = 1 },
