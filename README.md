@@ -49,8 +49,10 @@ How a fight is counted:
 
 - A fight starts with the game's own battle mode, the one the battle music follows, and ends 3 seconds after the
   game's battle ends. If the battle comes back within those 3 seconds, or your party hits an enemy of that fight, the
-  fight goes on; a hit on another enemy starts a new fight. A fight also starts at the first blow between your party
-  and an enemy, so an ambush counts from the first blow. Hits between enemies and other people do not start a fight.
+  fight goes on; a hit on another enemy starts a new fight. When an enemy the last fight left alive comes back within
+  30 seconds with the health it had left, and is hit, that fight goes on too, and the time between is not counted. A
+  fight also starts at the first blow between your party and an enemy, so an ambush counts from the first blow. Hits
+  between enemies and other people do not start a fight.
 - Only enemies that fought your party are counted. An enemy joins a fight when your party hits it or it hits your
   party. From then on what allies (people on your side who are not in your party, such as a guard) do to it counts
   too, and they are shown as grey rows. A guard's own fight with a monster your party never touches is not counted.
