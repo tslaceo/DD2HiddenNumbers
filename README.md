@@ -257,8 +257,9 @@ at the left and a number at the right, as the game has them for a weapon. "Max h
 under it "Physical damage to you -9%". The mod only shows the numbers; which rings and augments to use is up to you.
 
 The rows are one more part of the game's own block, with its lines and letters: under the description on the item and
-equipment screens, and at the guild right above the header of the augments in use. When REFramework draws the mod
-("Drawn by" under General), they are in a small dark panel in the same place instead.
+equipment screens, and at the guild a table of their own right above the header of the augments in use, like the game's
+table below it. When REFramework draws the mod ("Drawn by" under General), they are in a small dark panel in the same
+place instead.
 
 Almost all the numbers come from the game's own tables while you play, so a patch that changes them changes the rows
 too. A few are written into the mod as they are in game version 4.2.0.0, because the game keeps them in its code or in

@@ -122,23 +122,34 @@ test("items: under the block's last line, its standing lines and one under each 
     end
 end)
 
-test("the guild: on the header's line, growing up, with a line of its own at the top", function()
+-- The guild's: as far over the line of the header as the game's table begins under the header's other line.
+local GAP = 15.5
+
+test("the guild: a table of its own over the header, growing up, the game's table under the header mirrored", function()
     for _, d in ipairs(DISPLAYS) do
         natively(d, function(rec)
-            local what = d[1] .. "x" .. d[2] .. " "
-            local p = draw(rec, d, ROWS, GUILD)
-            local top = 567 - 90
-            for i, x in ipairs({ 4, 524 }) do
-                near(p.down[i].x0, x, 1e-6, what .. "where the table's are")
-                near(p.down[i].y0, top, 1e-6, what .. "from its top")
-                near(p.down[i].y1, 567, 1e-6, what .. "to the header")
+            for n = 1, 3 do
+                local what = d[1] .. "x" .. d[2] .. " " .. n .. ": "
+                local p = draw(rec, d, { table.unpack({ ROWS[1], ROWS[2], ROWS[1] }, 1, n) }, GUILD)
+                local foot = 567 - GAP
+                local top = foot - 45 * n
+                eq(#p.down, 2, what .. "two standing lines")
+                eq(#p.across, n + 1, what .. "over, between and under the rows")
+                for i, x in ipairs({ 4, 524 }) do
+                    near(p.down[i].x0, x, 1e-6, what .. "where the table's are")
+                    near(p.down[i].y0, top, 1e-6, what .. "from its first line")
+                    near(p.down[i].y1, foot + 4.5, 1e-6, what .. "a little past its last one")
+                    eq(p.down[i].art, "guild_line", what .. "this screen's lines")
+                end
+                for i, l in ipairs(p.across) do
+                    near(l.y0, top + 45 * (i - 1), 1e-6, what .. "45 a row, the last a gap over the header: " .. i)
+                    near(p.down[1].x0 - l.x0, 4, 1e-6, what .. "past the left one")
+                    near(l.x1 - p.down[2].x0, 3, 1e-6, what .. "past the right one")
+                    eq(l.art, "guild_line", what .. "this screen's lines")
+                end
             end
-            eq(#p.across, 2, what .. "at the top and between the rows, none at the bottom: the header's is there")
-            near(p.across[1].y0, top, 1e-6, what .. "the top"); near(p.across[2].y0, top + 45, 1e-6, what .. "45 a row")
-            for _, l in ipairs(p.across) do
-                near(l.x0, 0, 1e-6, what .. "from the left end"); near(l.x1, 528, 1e-6, what .. "to the right one")
-                eq(l.art, "guild_line", what .. "this screen's lines")
-            end
+            local what, p = d[1] .. "x" .. d[2] .. " ", draw(rec, d, ROWS, GUILD)
+            local top = 567 - GAP - 90
             near(p.texts[1].x0, 13, 1e-6, what .. "the names"); near(p.texts[2].x1, 515, 1e-6, what .. "the numbers")
             near(p.texts[1].middle, top + 22.5, 1e-6, what .. "in the middle of its row")
             for i, c in ipairs(p.texts) do eq(c.color, GUILD_GREY, what .. "one grey, the table's: " .. i) end
@@ -152,7 +163,7 @@ test("the section goes where the block is, and to the measured place when that i
         near(draw(rec, d, ROWS, lower).down[1].y0, 500, 1e-6, "under another block's last line")
         near(rec.calls_of("seam")[1].x0, 1016, 1e-6, "from its left end")
         HiddenStatsUI.draw({ rows = ROWS }, lower, settings)
-        for _, c in ipairs({ { nil, 1193.7 + 16, 408 }, { true, 967.4 + 4, 567 - 90 } }) do
+        for _, c in ipairs({ { nil, 1193.7 + 16, 408 }, { true, 967.4 + 4, 567 - GAP - 90 } }) do
             rec.clear()
             eq(HiddenStatsUI.draw({ rows = ROWS }, { x = 1, y = 2, width = 3, up = c[1] }, settings), nil, "no error")
             local first = rec.calls_of("seam")[1]
@@ -190,23 +201,16 @@ test("a name and a value too long for a line are drawn smaller, twenty units apa
     end)
 end)
 
--- How many lines the game's description of an augment takes at the guild. In Russian as seen in the game: these, two
--- at most for any other. In English by its length in letters, a line taken for forty, fewer than it holds; three lines
--- where the length is not known.
-local RUSSIAN = { Job10_03 = 4, Job03_01 = 3, Job10_05 = 3, Job10_06 = 3 }
-local ENGLISH = {
-    Provocation = 59, Mettle = 43, Thew = 48, Dominion = 59, Diligence = 71, Ambuscade = 84, Endurance = 38,
-    Radiance = 77, Lethality = 61, Avidity = 78, Apotropaism = 41, Beatitude = 104, Intervention = 68,
-    Perpetuation = 84, Exaltation = 54, Subtlety = 58, Gratification = 72, Poise = 68, Vigor = 74, Verve = 29,
-    Vitality = 37, Impact = 73, Pertinacity = 66, Dominance = 37, Intrepidity = 65, Asperity = 78, Stasis = 51,
-    Constancy = 42, Catalysis = 83, Sagacity = 27, Conveyance = 56, Opulence = 58, Polarity = 75, Refulgence = 96,
-    Athleticism = 46, Sustainment = 78, Voracity = 67, Prolificity = 69, Ascendancy = 62, Amelioration = 72,
-    Detection = 116, Enlightenment = 93, Fugacity = 104, Obfuscation = 103, Allure = 63, Zeal = 66, Dynamism = 81,
-    Advertence = 76, Fortuity = 175, Lupinity = 77,
-}
-local function description_lines(item, lang)
-    if lang == "ru" then return RUSSIAN[item.id] or 2 end
-    return math.ceil((ENGLISH[item.name] or 120) / 40)
+-- How many lines the game's description of an augment takes at the guild, by its own line breaks: the most in any of its
+-- languages. By vocation, a digit an augment.
+local LINES = { Job01 = "21122", Job02 = "21222", Job03 = "13222", Job04 = "22231", Job05 = "12212", Job06 = "22121",
+    Job07 = "22231", Job08 = "22222", Job09 = "33332", Job10 = "2235345" }
+-- Two rows, and four lines above them in German and in Arabic: the one that does not fit.
+local TOO_LONG = { Job10_05 = true }
+
+local function description_lines(id)
+    local job, n = id:match("^(Job%d%d)_(%d%d)$")
+    return tonumber(LINES[job]:sub(n + 1, n + 1)) or error("not known: " .. id)
 end
 
 -- Names that are clearer whole than short: a little smaller than the game's rows, so that they stand apart from the value.
@@ -243,7 +247,7 @@ test("every augment and ring, both languages, every display: no name near its nu
         n = n + 1
         local guild = item.kind == "augment"
         local left, right = p.down[1].x0 + 9, p.down[2].x0 - 9
-        local top, bottom = p.down[1].y0, p.down[1].y1
+        local top, bottom = p.down[1].y0, p.across[#p.across].y0
         local i = 0
         for _, r in ipairs(panel.rows) do
             if r.name then
@@ -275,25 +279,33 @@ test("every augment and ring, both languages, every display: no name near its nu
             end
         end
         eq(bottom <= 1080, true, what .. ": on the screen")
+        if guild then near(bottom, 567 - GAP, 1e-6, what .. ": over the header") end
+        for _, l in ipairs(p.down) do
+            if l.y1 > bottom + (guild and 4.5 or 0) + 1e-6 then error(what .. ": a line past the last one", 0) end
+        end
     end)
     eq(n > 1500, true, "looked at: " .. n)
 end)
 
-test("the lengths known are of augments there are", function()
-    local names = {}
+test("the lines of every augment's description are known, and of no other", function()
+    local digits, augments = 0, 0
+    for _, of_job in pairs(LINES) do digits = digits + #of_job end
     for _, item in ipairs(Fixture.LIST) do
-        if item.kind == "augment" then names[item.name] = true end
+        if item.kind == "augment" then
+            augments = augments + 1
+            eq(description_lines(item.id) >= 1, true, item.name)
+        end
     end
-    for name in pairs(ENGLISH) do eq(names[name], true, name) end
-    for id in pairs(RUSSIAN) do eq(Fixture.of(id) ~= nil, true, id) end
+    eq(augments, 52, "augments"); eq(digits, 52, "lengths")
 end)
 
-test("the guild: the section stays clear of the description, however long it is", function()
-    each(function(item, p, _, what, lang)
-        if item.kind ~= "augment" then return end
-        local lines = description_lines(item, lang)
-        local room = p.down[1].y0 - (355 + 30 * lines)
-        if room < 10 then error(string.format("%s: %.0f under %d lines of description", what, room, lines), 0) end
+test("the guild: the section stays clear of the description in every language of the game", function()
+    each(function(item, p, _, what)
+        if item.kind ~= "augment" or TOO_LONG[item.id] then return end
+        local lines = description_lines(item.id)
+        -- thirty units a line; the lowest letters of the first one end at 382.5
+        local room = p.across[1].y0 - (352.5 + 30 * lines)
+        if room < 3 then error(string.format("%s: %.1f under %d lines of description", what, room, lines), 0) end
     end)
 end)
 

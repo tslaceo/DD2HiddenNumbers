@@ -57,7 +57,7 @@
 --             the hover changes and for half a second after (LINE_READS), only the number kept; else the storage row's
 --             y + 25 (408);
 --           the guild: _TxtAbilityInfo's global x and the y of the line the header of the equipped augments begins
---             with, on which the section stands: PNL_TitleBG's global y (567);
+--             with, over which the section stands: PNL_TitleBG's global y (567);
 --         read = { x, y, width, line }: each true when that part was read by its rule, false when it fell back
 --           (the guild's y from PNL_TitleBG is a fallback too); line: section.y's;
 --         the two scroll lists' rows (the first storage row, the equipped table's first row) are not kept, as the
