@@ -19,6 +19,9 @@
 --   E.writes             how many setters and other writes ran
 --   E.elements           every element made: { class, props = { Position = { x, y, z }, ... }, parent, children }
 --   E.ready[path] = n    that screen is ready only after n asks of get_Ready (default 0); false: never
+--   E.unloaded[path] = true   the game has not loaded that screen's file (now). There is a resource of it all the
+--                        same, but a GUI it is given to is not ready for good, also once the file is loaded; one it is
+--                        given to after that is
 --   E.missing[path] = true    no such resource (now)
 --   E.raising[path] = true    loading that resource raises
 --   E.hollow[path] = true     findObjects finds nothing on that screen (now)
@@ -136,7 +139,7 @@ local TAKE = {
 function M.install(R)
     local E = { writable = false, objects = {}, writes = 0, elements = {}, ready = {}, missing = {}, widths = {},
         stretch = {}, resources = {}, strings = {}, refused = 0, copies = 0, raising = {}, hollow = {}, refs = {},
-        holders = {}, no_holder = {}, bad_holder = {} }
+        holders = {}, no_holder = {}, bad_holder = {}, unloaded = {} }
     E.screens = {
         ["Gui/ui01/Common/Dummy.gui"] = {},
         ["Gui/ui03/ui0301/ui030102.gui"] = { { "Texture", "tex_", parent = "PNL_Other" },
@@ -307,6 +310,7 @@ function M.install(R)
     R.method("via.gui.GUI", "set_Asset(via.gui.GUIResourceHolder)", function(gui, holder)
         write()
         gui.path = TAKE[OBJECT](holder).path
+        gui.too_early = E.unloaded[gui.path]
     end)
     for _, prop in ipairs({ "RenderOutputID", "Segment" }) do
         R.method("via.gui.GUI", "set_" .. prop .. "(System.UInt32)", function(gui, v)
@@ -318,7 +322,7 @@ function M.install(R)
         alive(gui)
         gui.asks = gui.asks + 1
         local after = E.ready[gui.path]
-        gui.is_ready = after ~= false and E.screens[gui.path] ~= nil and gui.asks > (after or 0)
+        gui.is_ready = not gui.too_early and after ~= false and E.screens[gui.path] ~= nil and gui.asks > (after or 0)
         return gui.is_ready
     end)
     R.method("via.gui.GUI", "get_View()", function(gui)

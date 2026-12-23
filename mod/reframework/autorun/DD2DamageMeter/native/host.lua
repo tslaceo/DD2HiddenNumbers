@@ -58,9 +58,9 @@
 --                                error of the host's: nil, and that look is lost (host:has) until the screen is opened
 --                                anew
 --   host:set(element, name, a, b)    writes one property (SET below); writes each time: the caller keeps what it wrote.
---                                An error in it goes to the caller, but for a "Copy": that one is hidden for good and
---                                its look lost, as in host:add; and but for a "Circle" and an "ItemIcon": no more
---                                items' pictures then (host:has)
+--                                An error in it goes to the caller, but for a "Copy": that one is hidden for good
+--                                (element.refused) and its look lost, as in host:add; and but for a "Circle" and an
+--                                "ItemIcon": no more items' pictures then (host:has)
 local Skin = require("DD2DamageMeter/native/skin")
 local Safe = require("DD2DamageMeter/game/safe")
 
@@ -75,6 +75,8 @@ local RETRY_EVERY = 0.25  -- seconds between two tries at a donor or a picture t
                           -- at the font, until OPEN_LIMIT;
 local LATER_EVERY = 5     -- the same after that:
 local LATER_TRIES = 60    -- so many more at what is lost (a try can leave an object behind), the font for good
+local READY_WITHIN = 4    -- seconds an object of the mod's gets to be ready, before another takes its place; less than
+                          -- LATER_EVERY
 local REOPEN_AFTER = 1    -- seconds after the game destroyed the screen; each opening leaves its elements' memory
 local REOPEN_SOON = 3     -- behind (they are kept for good), so after this many reopenings
 local REOPEN_WITHIN = 60  -- within so many seconds
@@ -615,9 +617,26 @@ local function valid(self, go)
     return ok and v ~= false
 end
 
+local function set_drawn(object, go, on) object.set_DrawSelf:call(go, on) end
+local function destroy_object(object, go) object.destroy:call(nil, go) end
+
+-- Hides and destroys an object of the mod's own that the game has not destroyed; false when that could not be told or
+-- done.
+local function remove(self, go)
+    local object = self.m["via.GameObject"]
+    local ok, there = pcall(ask_valid, object.get_Valid, go)
+    if not ok then return false end
+    if there == false then return true end
+    pcall(set_drawn, object, go, false)
+    return (pcall(destroy_object, object, go))
+end
+
 -- Gives `of` (the host or a donor) a hidden GameObject of the mod's own with a GUI on the screen `path`, all in one
 -- call; false and why, and nothing made, when the game has no such screen (yet). The two are kept for good, as the
 -- elements: what is asked of them after the game has destroyed them is asked of what they were.
+-- A GUI that was given its screen before the game had loaded the file never gets ready, also when the file is there
+-- later, and nothing tells that beforehand. So one that is not ready after READY_WITHIN is of no use and another is
+-- made; what is left of each is a little memory.
 local function make_object(self, path, of)
     local holder, why = holder_of(self, "via.gui.GUIResource", path)
     if holder == nil then return false, why end
@@ -631,7 +650,18 @@ local function make_object(self, path, of)
     self.m["via.gui.GUI"].set_Asset:call(keep(gui), holder)
     of.gui = Safe.hold(gui)
     of.seen = valid(self, go)                  -- the game may take it before the next tick
+    of.made = self.age
     return true
+end
+
+local function is_ready(self, of)
+    local gui_m = self.m["via.gui.GUI"]
+    return gui_m.get_Ready:call(of.gui.it) == true and gui_m.get_View:call(of.gui.it) ~= nil
+end
+
+-- Whether the object of `of` is so new that it may still get ready.
+local function is_new(self, of)
+    return self.age - of.made < READY_WITHIN
 end
 
 -- False and why when the game has no such screen yet.
@@ -670,10 +700,16 @@ local function find_look(self, name)
     return nil
 end
 
+-- Gives a donor another object a little later: not in the tick that destroys the one it had. Not for one that is lent.
+local function renew(self, name)
+    local go = self.donors[name].go
+    if go ~= nil then remove(self, go.it) end
+    self.donors[name] = { state = "waiting", at = self.age + RETRY_EVERY }
+end
+
 -- One try at a donor: its screen in a hidden object of the mod's own, then the element on it. True: it is there; false
 -- and why: not yet.
 local function try_donor(self, name, donor)
-    local gui_m = self.m["via.gui.GUI"]
     if donor.gui == nil then
         local type_name = "via.gui." .. Skin.DONORS[name].kind
         for _, method in ipairs(LOANS[type_name] or {}) do
@@ -684,7 +720,8 @@ local function try_donor(self, name, donor)
         donor.at = self.age + RETRY_EVERY
         return false, why
     end
-    if gui_m.get_Ready:call(donor.gui.it) ~= true or gui_m.get_View:call(donor.gui.it) == nil then
+    if not is_ready(self, donor) then
+        if self.age <= self.give_up and not donor.lent and not is_new(self, donor) then renew(self, name) end
         return false, "its screen is not ready"
     end
     if find_look(self, name) ~= nil then return true end
@@ -692,15 +729,22 @@ local function try_donor(self, name, donor)
     return false, "no " .. Skin.DONORS[name].name .. " on its screen"
 end
 
--- Looks after the donors still waited for: one that raises, or is not there in a try after self.give_up, is lost. The
--- objects of the others stay: they hold the pictures. True when none is waited for.
+-- Whether a donor not found is waited for no longer. One whose object was made after self.give_up (try_lost) has as
+-- long as any other to get ready.
+local function given_up(self, donor)
+    if self.age <= self.give_up then return false end
+    return donor.made == nil or donor.made <= self.give_up or not is_new(self, donor)
+end
+
+-- Looks after the donors still waited for: one that raises, or is given up in a try, is lost. The objects of the others
+-- stay: they hold the pictures. True when none is waited for.
 local function poll_donors(self)
     local settled = true
     for name, donor in pairs(self.donors) do
         if donor.state == "waiting" then
             local tried, ok, done, why = self.age >= donor.at, true, false, nil
             if tried then ok, done, why = pcall(try_donor, self, name, donor) end
-            if not ok or (tried and not done and self.age > self.give_up) then
+            if not ok or (tried and not done and given_up(self, donor)) then
                 lose(self, name, ok and why or done)
             elseif done then
                 donor.state = "done"
@@ -841,20 +885,6 @@ local function forget(self)
     self.generation = self.generation + 1
 end
 
-local function set_drawn(object, go, on) object.set_DrawSelf:call(go, on) end
-local function destroy_object(object, go) object.destroy:call(nil, go) end
-
--- Hides and destroys an object of the mod's own that the game has not destroyed; false when that could not be told or
--- done.
-local function remove(self, go)
-    local object = self.m["via.GameObject"]
-    local ok, there = pcall(ask_valid, object.get_Valid, go)
-    if not ok then return false end
-    if there == false then return true end
-    pcall(set_drawn, object, go, false)
-    return (pcall(destroy_object, object, go))
-end
-
 local function destroy(self)
     local sure = self.go == nil or remove(self, self.go.it)
     for _, donor in pairs(self.donors) do
@@ -933,17 +963,16 @@ function Host:fail(err)
 end
 
 -- Waits anew for what is lost; in self.lost it stays till it is found. A donor gets another object, unless its own is
--- to be `kept`; one whose look is on the mod's elements keeps it always (they show what it holds). One whose look the
--- game refused is not waited for.
+-- to be `kept` and is ready by now; one whose look is on the mod's elements keeps it always (they show what it holds).
+-- One whose look the game refused is not waited for.
 local function wait_for_lost(self, kept)
-    local at = self.age + RETRY_EVERY               -- not in the tick that destroys
     for name, donor in pairs(self.donors) do
         if donor.state == "lost" and not donor.refused then
-            if donor.lent or (kept and donor.gui ~= nil and valid(self, donor.go.it)) then
-                donor.state, donor.at = "waiting", at
+            if donor.lent or (kept and donor.gui ~= nil and valid(self, donor.go.it)
+                    and Safe.try(is_ready, self, donor)) then
+                donor.state, donor.at = "waiting", self.age + RETRY_EVERY
             else
-                if donor.go ~= nil then remove(self, donor.go.it) end
-                self.donors[name] = { state = "waiting", at = at }
+                renew(self, name)
             end
         end
     end
@@ -960,7 +989,7 @@ local function look_again(self)
     wait_for_lost(self, false)
 end
 
--- What is lost may still come without a scene change: a try at each now and then, over within the next ticks.
+-- What is lost may still come without a scene change: a try at each now and then, over before the next one.
 local function try_lost(self)
     if #self.lost == 0 or self.tries == 0 or self.age <= self.give_up or self.age < self.later_at then return end
     self.later_at, self.tries = self.age + LATER_EVERY, self.tries - 1
@@ -1001,15 +1030,19 @@ local PHASES = {
     objects = function(self)
         local opened, why = open_screen(self)
         if not opened then return "the game has no " .. Skin.SCREEN .. " (" .. why .. ")" end
-        open_donors(self)
+        if next(self.donors) == nil then open_donors(self) end -- they are there when the screen is another one (view)
         self.phase = "view"
     end,
     view = function(self)
         if self.h == nil then return "the display's size is not known" end
-        local gui_m = self.m["via.gui.GUI"]
-        if gui_m.get_Ready:call(self.gui.it) ~= true then return "the screen is not ready" end
-        self.view = Safe.hold(gui_m.get_View:call(self.gui.it))
-        if self.view == nil then return "the screen is not ready" end
+        if not is_ready(self, self) then
+            if self.ruler == nil and not is_new(self, self) then
+                remove(self, self.go.it)
+                self.go, self.gui, self.phase = nil, nil, "objects"   -- another one, by the next tick
+            end
+            return "the screen is not ready"
+        end
+        self.view = Safe.hold(self.m["via.gui.GUI"].get_View:call(self.gui.it))
         if self.ruler == nil then
             over_menus(self)
             self.resized = true

@@ -502,7 +502,7 @@ end)
 
 test("a host slow to open: imgui after two seconds, the game's look again when it is ready", function()
     world()
-    E.ready[SCREEN] = 400
+    E.ready[SCREEN] = 200         -- 3.2 s
     local text = "old"
     local function draw()
         imgui.push_font_size(20)

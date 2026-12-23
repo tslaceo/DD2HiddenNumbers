@@ -663,16 +663,13 @@ test("a donor whose file the game does not have: its screen is never ready, and 
         for art in pairs(Skin.DONORS) do
             eq(host:has("Copy", art), art ~= "items_line", after .. ": the others are there: " .. art)
         end
-        local gui
-        for _, go in ipairs(E.live(NAME)) do
-            if go.gui.path == ITEMS then gui = go.gui end
-        end
-        local asks, objects = gui.asks, #E.objects
+        local tries, objects = E.resources[ITEMS], #E.objects
         tick(1600, 0.25)
-        eq(gui.asks - asks, 60, after .. ": so many tries more")
+        eq(E.resources[ITEMS] - tries, 60, after .. ": so many tries more")
         tick(1600, 0.25)
-        eq(gui.asks - asks, 60, after .. ": and then none")
-        eq(#E.objects, objects, after .. ": all with the one screen"); eq(#E.live(NAME), SCREENS, "nothing left over")
+        eq(E.resources[ITEMS] - tries, 60, after .. ": and then none")
+        eq(#E.objects - objects, 60, after .. ": one object a try")
+        eq(#E.live(NAME), SCREENS, after .. ": the one before is gone")
         host:scene_changed()
     end
     eq(host.state, "ready", "ready all the time")
@@ -1036,13 +1033,145 @@ test("what was lost is tried again without a scene change too, every five second
     tick(3125)                    -- 50 s
     local n = E.resources[BASE] - asked
     eq(n >= 9 and n <= 11, true, "asked again every 5 s: " .. n)
-    eq(#E.objects, objects, "a screen that is there and not ready is asked again, not made again")
+    eq(#E.objects - objects, n, "another object a try for the screen that is there and not ready, none for the others")
+    eq(#E.live(NAME), SCREENS - 2, "the one before is gone")
     E.missing, E.ready, E.raising = {}, {}, {}
-    tick(60 * 13)                 -- one try makes a donor's screen, the next finds its look
-    eq(table.concat(host.lost, ","), "", "found")
+    objects = #E.objects
+    tick(60 * 6)
+    eq(table.concat(host.lost, ","), "", "found by the next try")
     for art in pairs(Skin.DONORS) do eq(host:has("Copy", art), true, art) end
     eq(host:has("Texture", "job"), true, "the crests")
-    eq(host.generation, generation, "the same screen"); eq(#E.objects, objects + 2, "one for each that had none")
+    eq(host.generation, generation, "the same screen"); eq(#E.live(NAME), SCREENS, "one object each")
+    eq(#E.objects <= objects + 3, true, "no more than one try's")
+end)
+
+-- The object the mod has of the screen `path`.
+local function object_of(path)
+    for _, go in ipairs(E.live(NAME)) do
+        if go.gui.path == path then return go end
+    end
+    return nil
+end
+
+test("a look whose screen the game had not loaded when it was asked for comes with a new object", function()
+    world()
+    E.unloaded[GLOW], E.unloaded[GUILD] = true, true
+    ready()
+    eq(host.waited < 2, true, "ready before anything else draws")
+    local early, base = object_of(GLOW), object_of(BASE)
+    tick(60)
+    E.unloaded = {}
+    tick(60 * 4)
+    eq(host:has("Copy", "glow") and host:has("Copy", "guild_line"), true, "there some seconds later")
+    eq(#host.lost, 0, "never lost")
+    eq(early.dead, true, "the one made too early is destroyed"); eq(#E.live(NAME), SCREENS, "one object each")
+    eq(object_of(BASE), base, "the one that was ready stays")
+    eq(#E.objects, SCREENS + 2, "one more for each of the two")
+    -- a load of the world in the first seconds at the title: what is still waited for was made there
+    world()
+    E.unloaded[GLOW] = true
+    ready()
+    tick(120)
+    host:scene_changed()
+    E.unloaded = {}
+    tick(60 * 4)
+    eq(host:has("Copy", "glow"), true, "in the world"); eq(#E.live(NAME), SCREENS, "one object each")
+end)
+
+test("a look whose screen the game loads minutes later comes within some seconds, and few objects are made for it",
+    function()
+    for _, seconds in ipairs({ 12, 17, 60, 280 }) do
+        world()
+        E.unloaded[GLOW], E.unloaded[BASE] = true, true
+        ready()
+        local generation, most = host.generation, 0
+        for _ = 1, seconds * 4 do
+            tick(1, 0.25)
+            most = math.max(most, #E.live(NAME))
+        end
+        table.sort(host.lost)
+        eq(table.concat(host.lost, ","), "base,glow", seconds .. ": lost so far")
+        eq(host.reasons.glow, "its screen is not ready", seconds .. ": why")
+        eq(most, SCREENS, seconds .. ": never two for one look")
+        eq((#E.objects - SCREENS) / 2 <= 2 + (seconds - 10) / 5, true, seconds .. ": objects made " .. #E.objects)
+        E.unloaded = {}
+        tick(28, 0.25)
+        eq(host:has("Copy", "glow") and host:has("Copy", "base"), true, seconds .. ": there within seven seconds")
+        eq(#host.lost, 0, seconds .. ": nothing lost"); eq(host.generation, generation, seconds .. ": the same screen")
+        local objects = #E.objects
+        tick(1600, 0.25)
+        eq(#E.objects, objects, seconds .. ": and no more objects"); eq(#E.live(NAME), SCREENS, "one each")
+    end
+end)
+
+test("a screen that takes its time is not given up for another one: four seconds, and five in the later tries",
+    function()
+    world()
+    E.ready[GLOW] = 230           -- 3.7 s
+    ready()
+    local first = object_of(GLOW)
+    tick(230)
+    eq(host:has("Copy", "glow"), true, "there"); eq(object_of(GLOW), first, "the first one")
+    world()
+    E.missing[GLOW] = true
+    ready()
+    tick(60, 0.25)
+    local objects = #E.objects
+    E.missing[GLOW], E.ready[GLOW] = nil, 16  -- a tick longer than it is waited for
+    tick(60, 0.25)
+    eq(host:has("Copy", "glow"), true, "one that got ready after it was given up is asked before it is replaced")
+    eq(#E.objects, objects + 1, "the only one")
+end)
+
+test("no other object for a look that is on the mod's elements, ready or not", function()
+    world()
+    ready()
+    local lender = E.late(host.add, host, "Copy", "glow").obj.copied_from
+    local mine = object_of(GLOW)
+    E.hollow[GLOW], E.ready[GLOW] = true, false
+    eq(E.late(host.add, host, "Copy", "glow"), nil, "gone")
+    tick(1600, 0.25)
+    host:scene_changed()
+    tick(1600, 0.25)
+    eq(table.concat(host.lost, ","), "glow", "lost")
+    eq(lender.dead, nil, "it stays"); eq(object_of(GLOW), mine, "the same"); eq(#E.objects, SCREENS, "none made")
+end)
+
+test("the mod's own screen made before the game had loaded it: another one, on which it opens", function()
+    world()
+    E.unloaded[Skin.SCREEN] = true
+    host:start()
+    tick(120)
+    local early, donors = screen(), {}
+    eq(early ~= nil, true, "made"); eq(host.state, "opening", "not ready")
+    for path in pairs(E.screens) do donors[path] = path ~= Skin.SCREEN and object_of(path) or nil end
+    E.unloaded = {}
+    tick(60 * 4)
+    eq(host.state, "ready", "within its ten seconds: " .. tostring(host.error or host.why))
+    eq(early.dead, true, "the first one is destroyed"); eq(#E.live(NAME), SCREENS, "one screen and its donors")
+    for path, go in pairs(donors) do eq(object_of(path), go, "the donors stay: " .. path) end
+    eq(screen().gui.view.props.ScreenSize.w, 3440, "the display"); eq(#children(), 1, "the ruler")
+    -- one that was ready is not taken away again: the ruler is on it
+    world()
+    E.no_font = true
+    host:start()
+    tick(60)
+    local go = screen()
+    E.ready[Skin.SCREEN] = false
+    tick(300)
+    eq(screen(), go, "the same screen"); eq(host.state, "opening", "waiting for the font")
+    E.ready, E.no_font = {}, nil
+    ready()
+    -- one the game never loads: no more than its ten seconds, and nothing is left
+    world()
+    E.unloaded[Skin.SCREEN] = true
+    host:start()
+    tick(650)
+    eq(host.state, "failed", "failed"); eq(host.error, "not ready after 10 s: the screen is not ready", "why")
+    eq(#E.live(), 0, "destroyed"); eq(#E.objects, SCREENS + 2, "three were made")
+    E.unloaded = {}
+    host:scene_changed()
+    ready()
 end)
 
 test("what stays lost is tried sixty times more after an opening or a scene change, then no more", function()
