@@ -471,6 +471,71 @@ test("the donors lend their looks: from the right element, copied into the mod's
     end
 end)
 
+-- The game refuses to copy the look of the donor whose screen is `path`, while broken[path].
+local function copies_that_break()
+    local broken, copy = {}, sdk.find_type_definition("via.gui.PlayObject"):get_method("copyProperties")
+    local fn = copy.fn
+    R.method("via.gui.PlayObject", copy.sig, function(from, to)
+        fn(from, to)
+        for _, go in ipairs(E.live(NAME)) do
+            for _, o in ipairs(broken[go.gui.path] and go.gui.held or {}) do
+                if o == from then error("no copy") end
+            end
+        end
+    end)
+    return broken
+end
+
+test("a donor's look that the game refuses is lost for good: hidden, told, not tried again on this screen", function()
+    for art, donor in pairs(Skin.DONORS) do
+        world()
+        local broken = copies_that_break()
+        ready()
+        broken[donor.path] = true
+        eq(E.late(host.add, host, "Copy", art), nil, art .. ": none")
+        eq(children()[#children()].props.Visible, false, art .. ": what was made of it is hidden")
+        eq(host.state, "ready", art .. ": ready"); eq(host:has("Copy", art), false, art .. ": not there")
+        eq(table.concat(host.lost, ","), art, art .. ": told")
+        eq(tostring(host.reasons[art]):find("no copy", 1, true) ~= nil, true, "why: " .. tostring(host.reasons[art]))
+        for other in pairs(Skin.DONORS) do
+            if other ~= art then
+                eq(E.late(host.add, host, "Copy", other) ~= nil, true, art .. ": the others are there: " .. other)
+            end
+        end
+        broken[donor.path] = nil
+        local objects, generation = #E.objects, host.generation
+        tick(1600, 0.25)
+        host:scene_changed()
+        tick(1600, 0.25)
+        eq(host:has("Copy", art), false, art .. ": nor later"); eq(table.concat(host.lost, ","), art, "told once")
+        eq(#E.objects, objects, art .. ": its screen is left alone"); eq(host.generation, generation, "the same screen")
+        for _, go in ipairs(E.live(NAME)) do E.kill(go) end
+        tick(70)
+        ready()
+        eq(#host.lost, 0, art .. ": a new screen, a new try")
+        eq(E.late(host.add, host, "Copy", art) ~= nil, true, art .. ": there again")
+    end
+end)
+
+test("a write the game refuses to an element with a donor's look loses that look; to another it is an error", function()
+    world()
+    ready()
+    local a = E.late(host.add, host, "Copy", "leather")
+    local b = E.late(host.add, host, "Copy", "leather")
+    local rect = E.late(host.add, host, "Rect")
+    E.late(host.set, host, a, "Priority", 9000)          -- one the tests' engine refuses
+    eq(host.state, "ready", "ready"); eq(table.concat(host.lost, ","), "leather", "lost")
+    eq(a.obj.props.Visible, false, "hidden"); eq(b.obj.props.Visible, true, "one that is well stays")
+    E.late(host.set, host, a, "Visible", true)
+    eq(a.obj.props.Visible, false, "and takes nothing more")
+    E.late(host.set, host, b, "Priority", 7)
+    eq(b.obj.props.Priority, 7, "the other does")
+    local why = host.reasons.leather
+    E.late(host.set, host, b, "Priority", 9001)
+    eq(host.reasons.leather, why, "the first reason is kept")
+    eq(pcall(E.late, host.set, host, rect, "Priority", 9000), false, "a rect's raises as ever")
+end)
+
 test("a missing donor or picture sheet loses only what is drawn with it", function()
     world()
     E.missing[LEATHER], E.missing[Skin.SHEETS.job] = true, true

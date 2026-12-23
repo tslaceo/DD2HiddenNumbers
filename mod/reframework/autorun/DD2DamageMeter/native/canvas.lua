@@ -1013,9 +1013,10 @@ function Canvas:apply(host)
     if self.whole or not self.framed then return self.whole end
     self.left, self.whole = MAKE_A_TICK, true
     self.no_signs = not host:has("Texture", "status")
-    for art in pairs(SEAMS) do self.lent[art] = host:has("Copy", art) end
     for _, layer in ipairs(LAYERS) do count(self, layer) end
     for _, layer in ipairs(LAYERS) do show_layer(self, host, layer) end
+    -- last: a line may have been refused just now, and the next frame draws its strip
+    for art in pairs(SEAMS) do self.lent[art] = host:has("Copy", art) end
     return self.whole
 end
 

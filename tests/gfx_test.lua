@@ -260,6 +260,130 @@ test("a write that raises fails the host once: all is destroyed and imgui draws 
     ready()
 end)
 
+-- The elements of the screen itself that are seen, by class.
+local function count_seen(class)
+    local n = 0
+    for _, o in ipairs(screen().gui.view.children) do
+        if o.class == class and o.props.Visible ~= false then n = n + 1 end
+    end
+    return n
+end
+
+-- What the game can refuse of an element that shows a look of its own, each as a switch: on(class) before the first
+-- frame gives set(refused).
+local function setter(name)
+    return function(class)
+        local refused, plain = false, sdk.find_type_definition("via.gui." .. class):get_method(name)
+        local fn = plain.fn
+        R.method("via.gui." .. class, plain.sig, function(...)
+            if refused then error(name .. " raised") end
+            return fn(...)
+        end)
+        return function(on) refused = on end
+    end
+end
+local REFUSALS = {
+    ["no instance"] = function(class)
+        local refused, create = false, sdk.create_instance
+        sdk.create_instance = function(name)
+            if refused and name == "via.gui." .. class then return nil end
+            return create(name)
+        end
+        return function(on) refused = on end
+    end,
+    ["the screen"] = function(class)
+        local refused = false
+        local add = sdk.find_type_definition("via.gui.View"):get_method("addChildByScript")
+        local fn = add.fn
+        R.method("via.gui.TransformObject", add.sig, function(parent, child)
+            if refused and child.class == class then return false end
+            return fn(parent, child)
+        end)
+        return function(on) refused = on end
+    end,
+}
+for _, name in ipairs({ "copyProperties", "set_ControlPoint", "set_Rotation", "set_Visible", "set_MaskType",
+        "set_Position", "set_Size", "set_Color", "set_Priority" }) do
+    REFUSALS[name] = setter(name)
+end
+
+local function draw_lines(length)
+    local bg = imgui.get_background_draw_list()
+    bg:seam("items_line", 100, 200, 100 + length, 200)
+    bg:seam("items_line", 100, 200, 100, 260)
+    draw_some()
+end
+
+test("a line of the game's that it refuses: plain strips from the next frame on, all the rest stays the game's",
+    function()
+    for what, on in pairs(REFUSALS) do
+        world()
+        on("Material")(true)
+        ready()
+        local function draw() draw_lines(600) end
+        frame(draw)
+        eq(Gfx.state(), "ready", what .. ": the game goes on drawing (" .. tostring(select(2, Gfx.state())) .. ")")
+        local s = Gfx.status()
+        eq(table.concat(s.lost, ","), "items_line", what .. ": told"); eq(s.reasons.items_line ~= nil, true, "with why")
+        eq(texts_seen(), "Guts", what .. ": the rest is there")
+        frame(draw)
+        eq(Gfx.native(), true, what .. ": native"); eq(count_seen("Rect"), 2, what .. ": two strips")
+        -- the one that is refused even that cannot be hidden
+        if what ~= "set_Visible" then eq(count_seen("Material"), 0, what .. ": nothing left of the line") end
+        local made, objects = #E.elements, #E.objects
+        frames(500, draw, 0.25)
+        Gfx.scene_changed()
+        frames(500, draw, 0.25)
+        eq(#E.elements, made, what .. ": not tried again"); eq(#E.objects, objects, what .. ": nor its screen opened")
+        eq(Gfx.state(), "ready", what .. ": still the game's"); eq(select(3, Gfx.state()), 1, what .. ": told once")
+    end
+end)
+
+test("lines that were there and are refused while they are shown: all of them are strips then", function()
+    for what, on in pairs(REFUSALS) do
+        if what:find("^set_[PS]") then          -- the ones written again when a line is another
+            world()
+            local refuse = on("Material")
+            ready()
+            frame(function() draw_lines(600) end)
+            eq(count_seen("Material"), 2, what .. ": the game's lines"); eq(count_seen("Rect"), 0, "no strips")
+            refuse(true)
+            local function draw()
+                imgui.get_background_draw_list():add_text({ 1, 2 }, WHITE, "first")
+                imgui.get_background_draw_list():seam("guild_line", 300, 200, 300, 260)
+                imgui.get_background_draw_list():seam("items_line", 300, 200, 400, 200)
+                draw_lines(500)
+            end
+            frame(draw)
+            eq(Gfx.state(), "ready", what .. ": the game goes on drawing")
+            frame(draw)
+            eq(count_seen("Material"), 0, what .. ": no line")
+            eq(count_seen("Rect"), 4, what .. ": strips"); eq(texts_seen(), "Guts first", what .. ": the rest")
+        end
+    end
+end)
+
+test("the leather and the bar's frames refused: only they are missing, and the game goes on drawing", function()
+    world()
+    REFUSALS.copyProperties("Texture")(true)
+    REFUSALS.copyProperties("Scale9Grid")(true)
+    ready()
+    local function draw()
+        local dl = imgui.get_window_draw_list()
+        dl:leather(100, 100, 900, 600)
+        dl:gauge(200, 200, 300, 6, 0.5, WHITE, 1)
+        draw_some()
+    end
+    frame(draw)
+    eq(Gfx.state(), "ready", "the game goes on drawing")
+    frames(2, draw)
+    local s = Gfx.status()
+    table.sort(s.lost)
+    eq(s.state, "ready", tostring(s.error)); eq(table.concat(s.lost, ","), "base,glow,leather", "told")
+    eq(count_seen("Texture"), 0, "no leather"); eq(count_seen("Panel"), 2, "its dark edge and the bar")
+    eq(texts_seen(), "Guts", "the text on it")
+end)
+
 test("a drawing part that raised in a native frame hands the next frame to imgui", function()
     world()
     Gfx.fail("outside of a frame")

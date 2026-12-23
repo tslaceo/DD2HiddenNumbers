@@ -52,8 +52,8 @@
 --   Gfx.on_reset()              a script reset: hides what the game shows of the mod
 --   Gfx.status() -> { state = "off" | "opening" | "ready" | "failed", error, elements, lost = { name }, reasons,
 --                   limit }      elements: how many the game holds for the mod, never fewer until its screen is opened
---                   anew; lost: the pictures and looks of the game that were not found, reasons[name]: why; limit: nil,
---                   or the most elements there can be once a frame needed more
+--                   anew; lost: the pictures and looks of the game that were not found or refused, reasons[name]: why;
+--                   limit: nil, or the most elements there can be once a frame needed more
 --   Gfx.state() -> state, error, n, limit   the same without a table, for each frame; n: how many names lost has
 --   Gfx.available() -> boolean    whether the game and REFramework have what the native look stands on (asked once);
 --                   without it Gfx.tick has nothing to do

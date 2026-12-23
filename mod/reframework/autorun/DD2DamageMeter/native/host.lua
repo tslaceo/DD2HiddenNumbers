@@ -12,7 +12,8 @@
 --   host.elements    elements on the screen, never fewer until it is opened anew;  host.lost = { name }: the donor
 --                    looks and picture sheets the game did not have (only what is drawn with them is missing), and
 --                    "GUIBuffer" when the game's menus cover the mod. One that is looked for again stays here till it
---                    is found;  host.reasons[name] = why ("no file")
+--                    is found, a look the game refused till the screen is opened anew;  host.reasons[name] = why
+--                    ("no file")
 --   host.limit       nil, or the most elements there can be once there was no room for one more
 --   host.epoch       grows when a text width asked before may be wrong (a glyph or a stretch learned late, another
 --                    face in the font's slot, another display size) and when it gets ready
@@ -49,8 +50,12 @@
 --                                sheet can be made and be cut by a mask (MaskType 2: the mask, 0: cut by it)
 --   host:add(kind, art, parent) -> element | nil   a new element, seen, on `parent` (nil: on the screen): kind "Text",
 --                                "Rect", "Panel", "Texture" (art: a key of Skin.SHEETS) or "Copy" (art: a key of
---                                Skin.DONORS). nil when that art is not there, or not any more: it is waited for again
---   host:set(element, name, a, b)    writes one property (SET below); writes each time: the caller keeps what it wrote
+--                                Skin.DONORS). nil when that art is not there, or not any more: it is waited for
+--                                again. An error in making a "Copy" is no error of the host's: nil, and that look is
+--                                lost (host:has) until the screen is opened anew
+--   host:set(element, name, a, b)    writes one property (SET below); writes each time: the caller keeps what it wrote.
+--                                An error in it goes to the caller, but for a "Copy": that one is hidden for good and
+--                                its look lost, as in host:add
 local Skin = require("DD2DamageMeter/native/skin")
 local Safe = require("DD2DamageMeter/game/safe")
 
@@ -252,10 +257,6 @@ local SET = {
         write(el, "set_ShadowColor", color(self, shadow.color))
     end,
 }
-
-function Host:set(el, name, a, b)
-    SET[name](self, el, a, b)
-end
 
 -- Elements -------------------------------------------------------------------------------------------
 
@@ -682,6 +683,26 @@ local function open_donors(self)
     poll_donors(self)
 end
 
+-- The game refused an element with the donor's look `art`: the mod does without that look. A new try would be refused
+-- too and leave one more object behind, so there is none on this screen. `el`: the element, when it is on the screen.
+local function refuse(self, art, why, el)
+    if el ~= nil then
+        el.refused = true
+        pcall(SET.Visible, self, el, false)
+    end
+    local donor = self.donors[art]
+    if donor.refused then return end
+    donor.refused = true
+    lose(self, art, why)
+end
+
+function Host:set(el, name, a, b)
+    if el.look == nil then return SET[name](self, el, a, b) end
+    if el.refused then return end
+    local ok, err = pcall(SET[name], self, el, a, b)
+    if not ok then refuse(self, el.look, err, el) end
+end
+
 function Host:has(kind, art)
     if kind == "Texture" then return self.sheets[art] == true end
     if kind == "Mask" then
@@ -706,6 +727,14 @@ local function wait_again(self, kind, art)
     end
 end
 
+-- Gives an element the look of `from`, an element on a donor's screen.
+local function copy_look(self, el, from)
+    el.m.copyProperties:call(from, el.obj)     -- from the receiver into the argument
+    SET.ControlPoint(self, el, 0)
+    SET.Rotation(self, el, 0)
+    SET.Visible(self, el, true)
+end
+
 function Host:add(kind, art, parent)
     if not self:has(kind, art) then return nil end
     -- what the element is to show, taken anew each time and before anything is on the screen
@@ -715,12 +744,12 @@ function Host:add(kind, art, parent)
         if from == nil then return wait_again(self, kind, art) end
     end
     if kind == "Copy" then
-        local el = make(self, Skin.DONORS[art].kind, parent)
+        local made, el = pcall(make, self, Skin.DONORS[art].kind, parent)
+        if not made then return refuse(self, art, el) end
+        el.look = art
         self.donors[art].lent = true               -- its object holds what the element shows from now on
-        el.m.copyProperties:call(from, el.obj)     -- from the receiver into the argument
-        SET.ControlPoint(self, el, 0)
-        SET.Rotation(self, el, 0)
-        SET.Visible(self, el, true)
+        local ok, err = pcall(copy_look, self, el, from)
+        if not ok then return refuse(self, art, err, el) end
         return el
     end
     local el = make(self, kind, parent)
@@ -847,11 +876,12 @@ function Host:fail(err)
 end
 
 -- Waits anew for what is lost; in self.lost it stays till it is found. A donor gets another object, unless its own is
--- to be `kept`; one whose look is on the mod's elements keeps it always (they show what it holds).
+-- to be `kept`; one whose look is on the mod's elements keeps it always (they show what it holds). One whose look the
+-- game refused is not waited for.
 local function wait_for_lost(self, kept)
     local at = self.age + RETRY_EVERY               -- not in the tick that destroys
     for name, donor in pairs(self.donors) do
-        if donor.state == "lost" then
+        if donor.state == "lost" and not donor.refused then
             if donor.lent or (kept and donor.gui ~= nil and valid(self, donor.go.it)) then
                 donor.state, donor.at = "waiting", at
             else

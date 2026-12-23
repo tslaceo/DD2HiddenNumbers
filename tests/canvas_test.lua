@@ -921,6 +921,19 @@ test("without the game's lines plain strips in their colour, whole pixels, two a
     end
 end)
 
+test("a line of the game's that cannot be made after all is a plain strip in the very next frame", function()
+    world(1440)
+    host.fails = function(_, art) return art == "items_line" end
+    local function draw(dl)
+        dl:seam("items_line", 100, 200, 700, 200)
+        dl:seam("guild_line", 100, 300, 700, 300)
+    end
+    eq(frame(draw), true, "shown whole without it")
+    eq(#seen("Copy"), 1, "the other screen's is there"); eq(#seen("Rect"), 0, "it was to be the game's")
+    frame(draw)
+    eq(#seen("Rect"), 1, "a strip"); eq(#seen("Copy"), 1, "the other screen's is left alone")
+end)
+
 test("the vine under a title is another picture of the line's sheet", function()
     world(720)
     frame(function(dl)
