@@ -11,11 +11,11 @@
 --   MealTimeUI.text(left) -> text   the seconds left as minutes, rounded up, «18 мин»; in the last minute «0:42»
 --   MealTimeUI.draw(meal, sign, bars, numbers, settings) -> err   meal = MealTime.read's answer, sign = gauges.signs's,
 --     bars = gauges.player's (its alpha fades this in with the HUD, its `hp` tells where the bar is), numbers =
---     PlayerNumbers.box()'s, or nil when there are none. By settings.values.meal_time: "picture" (in the last minute
---     with the number), "number", "both", "off". Where the game cannot draw the picture, or has none for it, and when
---     imgui draws, the number stands for it. Nothing without a meal, without a sign's place, or at an alpha of 0. Never
---     raises: everything runs under one pcall and the font size pushed is popped again; err = nil or the message of
---     the error caught
+--     PlayerNumbers.box()'s (their font size is taken), or nil when there are none. By settings.values.meal_time:
+--     "picture" (in the last minute with the number), "number", "both", "off". Where the game cannot draw the picture,
+--     or has none for it, and when imgui draws, the number stands for it. Nothing without a meal, without a sign's
+--     place, or at an alpha of 0. Never raises: everything runs under one pcall and the font size pushed is popped
+--     again; err = nil or the message of the error caught
 --   MealTimeUI.missing() -> { name }: the imgui calls found missing, in order, not tried again until Gfx.epoch() grows
 --     or MealTimeUI.reset()
 local i18n = require("DD2DamageMeter/i18n")
@@ -112,7 +112,7 @@ local function draw(started, meal, sign, bars, numbers, settings)
     local o = { cx = sx + GAP * unit, sy = sy, unit = unit, bar = math.huge, numbers = numbers,
         gap = EnemyBars.TEXT_GAP * scale, pictured = Gfx.native() and show ~= "number" and meal.picture ~= nil }
     if type(bars.hp) == "table" and finite(bars.hp.y) then o.bar = bars.hp.y * unit end
-    local px = PlayerNumbers.font_px(settings)
+    local px = numbers and numbers.px or PlayerNumbers.font_px(settings)
     local outline, shadow = SceneText.reach(px)
     o.clear = math.max(CLEAR * unit, outline + shadow)
     local text = MealTimeUI.text(meal.left)
@@ -130,7 +130,7 @@ local function draw(started, meal, sign, bars, numbers, settings)
         at = place(o)
     end
     if o.w then
-        SceneText.number(bg, round(at.x), round(at.y), text, EnemyBars.COLORS.text, px, alpha)
+        PlayerNumbers.number(bg, round(at.x), round(at.y), text, px, alpha)
     end
 end
 

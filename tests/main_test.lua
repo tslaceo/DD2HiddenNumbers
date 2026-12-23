@@ -11290,6 +11290,51 @@ test("the meal drawn by the game: the meat's own picture, greying; with a number
     eq(M.info().renderer.state, "ready", "the game goes on drawing"); eq(M.info().renderer.lost[1], "item", "told")
 end)
 
+test("his numbers drawn by the game keep clear of its signs, with a meal or without; imgui's do not ask for them",
+    function()
+    local asked = 0
+    local function signs_to(x)
+        mod("game/gauges").signs = function()
+            asked = asked + 1
+            return x and { x = x, y = 996 } or nil
+        end
+    end
+    local settings = { meal_time = "off", enemy_info = "off" }
+    local E = gui_world({ settings = settings })
+    local M = load()
+    W.guis = {}
+    player_hud()
+    mod("game/gauges").player = function()
+        return { hp = { x = 570, y = 1010, width = 780, height = 7 },
+            sp = { x = 570, y = 1026.6, width = 780, height = 6 }, alpha = 1 }
+    end
+    signs_to(nil)
+    until_ready(E, M)
+    -- how large the stamina's text is, and how dense
+    local function stamina()
+        game_frame(E); game_frame(E)
+        for _, el in ipairs(gui_screen(E).gui.view.children) do
+            local p = el.props
+            local s = el.class == "Text" and p.Visible ~= false and tostring(p.Message):gsub("<.->", "") or ""
+            if s:find("202%s*/%s*1") then return p.FontSize.w, p.Color >> 24 end
+        end
+    end
+    local free, alpha = stamina()
+    near(free, 24, 1, "18 at 1080 is 24 on a display 1440 high"); eq(alpha, 0x99, "the control hints' density")
+    signs_to(1300)
+    eq(stamina() < 20, true, "smaller beside a long row")
+    eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+    settings.renderer = "imgui"
+    world({ settings = settings })
+    bars_scene()
+    load()
+    player_hud()
+    signs_to(1300)
+    asked = 0
+    frame(); frame()
+    eq(player_numbers(), BOTH, "imgui's"); eq(asked, 0, "the signs are not read")
+end)
+
 test("with every part drawn by the game at once each text stands once: no copies behind it, no other part over it",
     function()
     for info, words in pairs({ signs = { "Casca", "Head ×2" }, full = { "Casca", "Stagger" } }) do

@@ -31,6 +31,7 @@ local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
+local Gfx = require("DD2DamageMeter/ui/gfx")
 local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local BarsFrame = {}
@@ -191,18 +192,20 @@ end
 -- The player's own HP and stamina by the HUD bars the game draws now (gauges.player), read from the player's
 -- character; none while the game's screen fade is up (game/fade.lua): on waking from a sleep the game draws its HUD
 -- again while the screen is still black, and the numbers would stand alone on the black. Drawn at the HUD's alpha, so
--- that they come in with its bars once the fade is over. Then `meal`, the time of his meal (BarsFrame.meal, nil without
--- one), beside the game's signs over the same bars and clear of those numbers.
+-- that they come in with its bars once the fade is over; when the game draws the mod they keep clear of its signs over
+-- the same bars. Then `meal`, the time of his meal (BarsFrame.meal, nil without one), beside those signs and clear of
+-- the numbers. The signs are read only for these two.
 local function player_frame(t, bars, meal)
     if fade.up() then return end
-    local numbers = nil
-    if settings.values.player_numbers then
-        local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings)
+    local numbers, mine = nil, settings.values.player_numbers
+    local sign = (meal ~= nil or mine and Gfx.native()) and gauges.signs(t) or nil
+    if mine then
+        local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings, sign)
         if err then draw_failed("player numbers", err) end
         numbers = PlayerNumbers.box()
     end
     if meal == nil then return end
-    local err = MealTimeUI.draw(meal, gauges.signs(t), bars, numbers, settings)
+    local err = MealTimeUI.draw(meal, sign, bars, numbers, settings)
     if err then draw_failed("meal time", err) end
 end
 

@@ -9,6 +9,9 @@
 - In the game's look the numbers stay in place while they change: totals, damage per second and percent stand in
   columns, and the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are
   orange for damage to enemies, light purple for damage to the party and green for healing.
+- In the game's look the health numbers are as large as the game's own button hints: yours, those over enemies and the
+  boss's. Your health and stamina are as see-through as the hints, too. "Health number size" still makes them all
+  larger or smaller.
 - In the game's look a damage number stays where the hit landed instead of rising. "Damage to enemies" under "Numbers on
   screen" is a choice of Numbers, in the attacker's colour, Plates, white with a line of that colour under them, or Off.
   The one you have set stays: Numbers used to be called Rise. A hit with a bonus for the enemy's state has a gold

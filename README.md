@@ -59,16 +59,18 @@ How a fight is counted:
 
 ### Health numbers
 
-- Over enemies: above the game's health bar over an enemy's head, "12 340 / 18 000 · 69%", in the look of the pawns'
-  names. At a boss: a little bigger, to the right of the boss's health bar at the top of the screen.
-  `enemy_hp_numbers` and `boss_hp_numbers` pick what each shows or switch it off, and `enemy_hp_size` sets the size of
-  both (50 to 300 %).
+- Over enemies: above the game's health bar over an enemy's head, "12 340 / 18 000 · 69%". At a boss: to the right of
+  the boss's health bar at the top of the screen. `enemy_hp_numbers` and `boss_hp_numbers` pick what each shows or
+  switch it off, and `enemy_hp_size` sets the size of both (50 to 300 %). At 100 % they are as large as the game's own
+  button hints; in the old look those over enemies are a little smaller than the boss's.
 - Your own health and stamina: above the right end of your health bar at the bottom of the screen (where the whole
   bar ends, so the numbers stay put while it empties), your health and its max ("3 031 / 3 031"); while damage has cut
   the max, the full max follows in brackets ("3 031 / 3 031 (3 100)"). The same for your stamina under the right end
   of its bar ("1 202 / 1 300"). Only yours, not your pawns', and only while the game shows its own bars. They are
   hidden while the screen is black or fading (when you wake up after sleeping, for one) and fade in with the bars.
-  `player_numbers` switches them off; `enemy_hp_size` sets their size.
+  In the game's look they are as large and as see-through as the game's button hints. `player_numbers` switches them
+  off; `enemy_hp_size` sets their size. In the game's look they stop growing at about 150 %, below the subtitles, and
+  are smaller while the game's row of signs over your health bar is so long that it would reach them.
 
 ### Weaknesses and buildup
 

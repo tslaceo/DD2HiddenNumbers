@@ -56,13 +56,13 @@ local function draw(m, o)
     local bars = o.bars or hud(d[1], d[2])
     bars.alpha = o.alpha or bars.alpha
     local box = nil
+    local sign = o.sign
+    if sign == nil then sign = last_sign(o.n or 5, d[1], d[2]) end
     if o.numbers then
-        eq(PlayerNumbers.draw(bars, VITALS, s), nil, "the HP numbers")
+        eq(PlayerNumbers.draw(bars, VITALS, s, sign), nil, "the HP numbers")
         box = PlayerNumbers.box()
     end
     local before = rec and #rec.calls or #ui.calls_of("add_text")
-    local sign = o.sign
-    if sign == nil then sign = last_sign(o.n or 5, d[1], d[2]) end
     local err = MealTimeUI.draw(m, sign, bars, box, s)
     if err then error("draw failed: " .. err, 2) end
     eq(ui.balanced(), true, "stacks balanced")
@@ -140,8 +140,8 @@ end)
 test("a step and a half right of the last sign, on its line, as large as the signs, on every display", function()
     for _, d in ipairs(DISPLAYS) do
         local unit, what = d[2] / 1080, d[1] .. "x" .. d[2]
-        for _, n in ipairs({ 1, 5, 15 }) do
-            local dial, text = draw(meal(1080), { d = d, n = n, values = show("both"), numbers = true })
+        for _, n in ipairs({ 1, 5, 7, 15 }) do -- the HP numbers leave room for a row of 7
+            local dial, text = draw(meal(1080), { d = d, n = n, values = show("both"), numbers = n < 15 })
             local sign_x = d[1] / 2 + (n - 1) / 2 * 24 * unit
             near(dial.cx, sign_x + 36 * unit, 0.01, what .. ", " .. n .. " signs: its middle")
             near(dial.cy, 996 * unit, 0.01, what .. ": on their line")
@@ -167,7 +167,7 @@ test("the number looks as the HP numbers do: their size, their style, their colo
             if rec then
                 eq(text.fn, hp.fn, "the same call"); eq(text.style, hp.style, "style")
                 eq(text.color, hp.color, "colour")
-                eq(text.alpha, 0.5, "faded with the HUD")
+                eq(text.alpha, 0.3, "as dense, faded with the HUD"); eq(hp.alpha, text.alpha, "alike")
             else
                 eq(text.col, 0x80B2DBEA, "the colour, faded with the HUD")
             end
@@ -175,6 +175,13 @@ test("the number looks as the HP numbers do: their size, their style, their colo
     end
     local dial = draw(meal(1080), { alpha = 0.5 })
     eq(dial.alpha, 0.5, "the picture too")
+end)
+
+test("beside a long row of signs, where the HP numbers get smaller, the number does too", function()
+    local _, text, box = draw(meal(1080), { n = 5, values = show("number"), numbers = true })
+    near(text.px, 15, 1e-9, "a short row: 18 px in the game's font"); eq(box.px, text.px, "both")
+    _, text, box = draw(meal(1080), { n = 20, values = show("number"), numbers = true })
+    eq(text.px < 14, true, "a long one: smaller"); eq(box.px, text.px, "both")
 end)
 
 -- What of the meal's lies over what it must not: the bar below and the HP numbers (their digits).
@@ -212,6 +219,8 @@ test("it never lies over the bar or the HP numbers: up to 20 signs, on every dis
                             local where = string.format("%s %dx%d, %d signs, %s, %d s, %g x %g", look, d[1], d[2],
                                 signs, choice, left, size[1], size[2])
                             eq(dial ~= nil or text ~= nil, true, where .. ": it is there")
+                            local sign = d[1] / 2 + ((signs - 1) / 2 * 24 + 13) * d[2] / 1080
+                            eq(look == "imgui" or box.x0 > sign, true, where .. ": the HP numbers clear of the signs")
                             eq(clashes(dial, text, box, d), "", where)
                             n = n + 1
                             if dial and dial.cy < 995 * d[2] / 1080 then lifted = lifted + 1 end
@@ -227,8 +236,10 @@ test("it never lies over the bar or the HP numbers: up to 20 signs, on every dis
     near(dial.cy, 996, 1e-9, "20 signs, no HP numbers: on the line")
     dial = draw(meal(1080), { n = 20, numbers = true })
     eq(dial.cy < 990, true, "with them: above them")
-    dial = draw(meal(1080), { n = 5, numbers = true })
-    near(dial.cy, 996, 1e-9, "5 signs: on the line")
+    for _, n in ipairs({ 5, 12 }) do
+        dial = draw(meal(1080), { n = n, numbers = true })
+        near(dial.cy, 996, 1e-9, n .. " signs: on the line")
+    end
 end)
 
 test("nothing without a meal, without the signs' place, or at an alpha of 0; and no error whatever is given", function()

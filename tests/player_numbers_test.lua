@@ -309,13 +309,13 @@ test("native: both numbers once, as all texts over the scene, by their bars, fad
         for _, c in ipairs(rec.calls) do
             eq(c.fn, "number", "its digits in cells"); eq(c.style, "scene", "style")
             eq(c.layer, "back", "the background list")
-            eq(c.color, 0xFFF3FBFF, "warm white"); eq(c.alpha, 0.5, "faded with the HUD")
-            near(c.px * 1.2, 22, 0.1, "22 px high in the game's font at scale 1.8")
+            eq(c.color, 0xFFF3FBFF, "warm white"); eq(c.alpha, 0.5 * 0.6, "as dense as the hints, faded with the HUD")
+            near(c.px * 1.2, 18 * 1.8, 1e-9, "18 px × the scale high in the game's font")
             local right = 669.8 * 3440 / 1920 + 780 * 1440 / 1080
             near(c.x + utf8.len(c.text) * c.px / 2, right, 0.5, "its right edge at the bar's right end")
         end
-        near(hp.y + hp.px, 1010 * 1440 / 1080 - 3 * 1.8, 0.5, "above the HP bar")
-        near(sp.y, (1026.6 + 6) * 1440 / 1080 + 3 * 1.8, 0.5, "under the stamina bar")
+        near(hp.y + hp.px, 1010 * 1440 / 1080 - 0.4 * hp.px, 0.5, "above the HP bar")
+        near(sp.y, (1026.6 + 6) * 1440 / 1080 + 0.4 * sp.px, 0.5, "under the stamina bar")
         eq(#ui.calls_of("add_text"), 0, "nothing from imgui")
         -- nothing to say, and numbers of any size
         rec.clear()
@@ -328,6 +328,110 @@ test("native: both numbers once, as all texts over the scene, by their bars, fad
     end)
     rec.remove()
     if not ok then error(err, 0) end
+end)
+
+local DISPLAYS = { { 1280, 720 }, { 1280, 800 }, { 1600, 900 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1440 },
+    { 3440, 1440 }, { 3840, 2160 }, { 5120, 1440 } }
+
+-- fn(rec) while the game draws the mod, its texts about as wide as in the game's font.
+local function natively(fn)
+    local rec = require("stubs/native").install()
+    rec.width = require("window_bounds").width
+    local ok, err = pcall(fn, rec)
+    rec.remove()
+    if not ok then error(err, 0) end
+end
+
+-- One native frame on the display d: the HP text's call and the stamina's.
+local function native_frame(rec, d, over, v, sign)
+    local s = fresh(over)
+    s.values.scale_by_display = true
+    ui.display = { x = d[1], y = d[2] }
+    rec.clear()
+    eq(PlayerNumbers.draw(hud(), v or vitals(), s, sign), nil, "no error")
+    return rec.calls[1], rec.calls[2], s
+end
+
+test("native: at 100 % the size of the game's control hints and of the numbers over enemies, and their opacity",
+    function()
+    natively(function(rec)
+        for _, d in ipairs(DISPLAYS) do
+            local what, f = d[1] .. "x" .. d[2], math.min(d[1] / 1920, d[2] / 1080)
+            for _, size in ipairs({ 0.5, 1, 1.5 }) do
+                local hp, sp, s = native_frame(rec, d, { enemy_hp_size = size })
+                near(hp.px * 1.2, 18 * size * f, 1e-9, what .. ": the HP at " .. size)
+                near(sp.px, hp.px, 1e-9, what .. ": the stamina as large")
+                eq(PlayerNumbers.font_px(s), hp.px, "font_px")
+                eq(PlayerNumbers.box().px, hp.px, "and in the box")
+                eq(hp.alpha, 0.6, "60 % opaque"); eq(sp.alpha, 0.6, "both")
+                eq(EnemyBars.draw({ { x = 960, y = 540, hp = 5, full = 10 } }, s), nil, "no error")
+                near(rec.calls[3].px, hp.px, 1e-9, what .. ": as over an enemy at " .. size)
+            end
+        end
+    end)
+end)
+
+test("native: clear of the bars, of the subtitles over them and of the display's edge, at every size", function()
+    -- of the recorded 3440 x 1440 frames, in GUI units: where the letters of the subtitles' last line end; of a text's
+    -- px: how far over the asked top the brackets begin and how far under it they end
+    local SUBTITLES, TOP, BOTTOM = 1301 / 1440 * 1080, 0.04, 1.22
+    natively(function(rec)
+        for _, d in ipairs(DISPLAYS) do
+            local unit, bars, sizes = d[2] / 1080, hud(), {}
+            for _, scale in ipairs({ 0.5, 1, 2 }) do
+                for _, size in ipairs({ 0.5, 1, 1.5, 3 }) do
+                    local what = string.format("%dx%d, %g x %g", d[1], d[2], scale, size)
+                    local hp, sp = native_frame(rec, d, { scale = scale, enemy_hp_size = size })
+                    eq(hp.y - TOP * hp.px > SUBTITLES * unit, true, what .. ": the HP under the subtitles")
+                    eq(hp.y + BOTTOM * hp.px < bars.hp.y * unit, true, what .. ": and over its bar")
+                    eq(sp.y - TOP * sp.px > (bars.sp.y + bars.sp.height) * unit, true, what .. ": the stamina under")
+                    eq(sp.y + BOTTOM * sp.px < d[2], true, what .. ": and inside the display")
+                    sizes[scale * size] = hp.px
+                end
+            end
+            eq(sizes[3] > sizes[1.5] and sizes[1.5] > sizes[1], true, "the setting still makes them larger")
+            eq(sizes[6], sizes[3], "until there is no more room")
+        end
+        -- at 100 % the HP stands on the line of the game's signs over the bar (y 996)
+        local hp = native_frame(rec, { 3440, 1440 })
+        near(hp.y + 0.485 * hp.px, 996 * 1440 / 1080, 1, "the digits' middle")
+    end)
+end)
+
+test("native: the row of the game's signs is never under the HP text: at its end the texts get smaller", function()
+    natively(function(rec)
+        local d = { 1920, 1080 }
+        -- the HUD's text ends at 669.8 + 780; the last sign at x reaches 13 further
+        local right = 669.8 + 780
+        for _, size in ipairs({ 0.5, 1, 1.5, 3 }) do
+            local free = native_frame(rec, d, { enemy_hp_size = size }).px
+            local smaller = 0
+            for x = 700, right - 40, 10 do
+                local hp, sp = native_frame(rec, d, { enemy_hp_size = size }, nil, { x = x, y = 996 })
+                eq(hp.x > x + 13, true, size .. ": clear of a sign at " .. x)
+                eq(hp.px <= free and sp.px == hp.px, true, "never larger, both alike")
+                eq(PlayerNumbers.box().px, hp.px, "told to what stands beside them")
+                if hp.px < free then smaller = smaller + 1 end
+                -- the same when nothing has cut the max: a hit does not change the size
+                local whole = native_frame(rec, d, { enemy_hp_size = size }, vitals({ hp = 3100, hp_max = 3100 }),
+                    { x = x, y = 996 })
+                eq(whole.px, hp.px, "the size does not go by the brackets")
+            end
+            eq(smaller > 0, true, size .. ": smaller beside a long row")
+            eq(native_frame(rec, d, { enemy_hp_size = size }, nil, { x = 960, y = 996 }).px, free,
+                size .. ": one sign takes nothing")
+        end
+        for _, sign in ipairs({ { x = 0 / 0, y = 996 }, { x = "a", y = 1 }, {}, { x = 5000, y = 996 } }) do
+            near(native_frame(rec, d, nil, nil, sign).px, 15, 1e-9, "no place of a sign: as without one")
+        end
+    end)
+    -- imgui's look does not go by the signs
+    local s = fresh()
+    draw(hud(), vitals(), s)
+    local x, px = texts()[1].x, texts()[1].px
+    ui.clear_calls()
+    eq(PlayerNumbers.draw(hud(), vitals(), s, { x = 1400, y = 996 }), nil, "no error")
+    eq(texts()[1].x, x, "imgui: the place"); eq(texts()[1].px, px, "and the size")
 end)
 
 test("a call found missing under one renderer is tried again under the other", function()

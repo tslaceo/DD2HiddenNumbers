@@ -7,7 +7,8 @@
 -- (under every window), in one fixed look, the one of the pawns' names over their heads, whatever the meter's look
 -- settings (ui/scene_text.lua), in their beige. No game access and no texts of its own: the numbers come from i18n.
 -- When the game draws the mod (ui/gfx.lua): in the game's own font, each text once, in the warm white and the shade of
--- the pawns' speech, the digits in cells of one width: one that changes does not move the others.
+-- the pawns' speech, the digits in cells of one width: one that changes does not move the others; over a head at
+-- NATIVE_FONT_SIZE, as large as at the boss.
 --
 --   EnemyBars.text(format, hp, full) -> text | nil   the numbers of one bar: "current" «12 340», "current_max"
 --     «12 340 / 18 000», "percent" «69%», "current_percent" «12 340 · 69%», "all" «12 340 / 18 000 · 69%»;
@@ -27,9 +28,9 @@
 --     Both never raise, whatever they are given: everything runs under one pcall and a font size pushed is popped
 --     again; err = nil or the message of the error caught
 --   EnemyBars.COLORS = { text, shadow, outline }   the look's ImU32 colours
---   EnemyBars.BAR_HALF_WIDTH, EnemyBars.BAR_TOP, EnemyBars.TEXT_GAP, EnemyBars.FONT_SIZE, EnemyBars.BOSS_LEFT,
---     EnemyBars.BOSS_RIGHT, EnemyBars.BOSS_MIDDLE   the constants below (the gap and the size also the player's
---     numbers', ui/player_numbers.lua)
+--   EnemyBars.BAR_HALF_WIDTH, EnemyBars.BAR_TOP, EnemyBars.TEXT_GAP, EnemyBars.FONT_SIZE, EnemyBars.NATIVE_FONT_SIZE,
+--     EnemyBars.BOSS_LEFT, EnemyBars.BOSS_RIGHT, EnemyBars.BOSS_MIDDLE   the constants below (the gap and the sizes
+--     also the player's numbers', ui/player_numbers.lua)
 --   EnemyBars.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list), in
 --     order, not tried again until Gfx.epoch() grows or EnemyBars.reset(), which also forgets the measured widths
 local i18n = require("DD2DamageMeter/i18n")
@@ -51,6 +52,8 @@ local BAR_HALF_WIDTH = 62
 local BAR_TOP = 5          -- the bar's top above its centre, GUI units × H / 1080 (the HP panel's local y, -5)
 local TEXT_GAP = 3         -- px × the meter's scale between the text's bottom and the bar's top
 local FONT_SIZE = 15       -- px × the meter's scale × enemy_hp_size (the pawns' names are about this size)
+local NATIVE_FONT_SIZE = 18 -- the same when the game draws: the size of its own control hints and of its own numbers
+                           -- beside a gauge
 -- The boss bar. Its panel All shrinks its elements' x by (16/9) / (W/H) and centres them on the display, so a width
 -- in it lands on screen × H / 1080, like the overhead bars' art. Where the probes saw its base (s9g_Base: local
 -- (564, 106), 776 × 7 units), used only when the base cannot be read: its left end BOSS_LEFT units left of the
@@ -61,11 +64,11 @@ local BOSS_RIGHT = 380
 local BOSS_MIDDLE = 109.5
 local BOSS_GAP = 10        -- px × the meter's scale between the bar's right end and the text
 local NATIVE_BOSS_GAP = 13 -- the same when the game draws: past the light at the end of a full bar
-local BOSS_FONT_SIZE = 18  -- px × the meter's scale × enemy_hp_size: a little bigger than over heads
+local BOSS_FONT_SIZE = 18  -- px × the meter's scale × enemy_hp_size, in both looks
 -- The pawns' names' beige, measured on a screenshot of them.
 local TEXT_RGB = 0xEADBB2
 EnemyBars.BAR_HALF_WIDTH, EnemyBars.BAR_TOP = BAR_HALF_WIDTH, BAR_TOP
-EnemyBars.TEXT_GAP, EnemyBars.FONT_SIZE = TEXT_GAP, FONT_SIZE
+EnemyBars.TEXT_GAP, EnemyBars.FONT_SIZE, EnemyBars.NATIVE_FONT_SIZE = TEXT_GAP, FONT_SIZE, NATIVE_FONT_SIZE
 EnemyBars.BOSS_LEFT, EnemyBars.BOSS_RIGHT, EnemyBars.BOSS_MIDDLE = BOSS_LEFT, BOSS_RIGHT, BOSS_MIDDLE
 
 -- ImU32 colours are 0xAABBGGRR; `abgr` takes the usual 0xRRGGBB and an alpha of 0..255.
@@ -171,7 +174,7 @@ local function draw_all(started, bars, settings)
     end
     if #list == 0 then return end
     local scale = Gfx.scale(v)
-    local px = SceneText.hud_px(FONT_SIZE * scale * v.enemy_hp_size)
+    local px = SceneText.hud_px((Gfx.native() and NATIVE_FONT_SIZE or FONT_SIZE) * scale * v.enemy_hp_size)
     local bg, dw, dh = surface()
     if not bg then return end
     push_font(px, started)

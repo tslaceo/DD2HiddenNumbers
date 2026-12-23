@@ -477,12 +477,32 @@ test("native: a bar's numbers once, as all texts over the scene, by the bar's ri
         local c = rec.calls[1]
         eq(c.fn, "number", "its digits in cells"); eq(c.layer, "back", "on the background list")
         eq(c.style, "scene", "style"); eq(c.color, 0xFFF3FBFF, "warm white")
-        near(c.px, 15 * 2 / 1.2, 1e-9, "the game's font comes out 15 px × the scale high")
+        near(c.px, 18 * 2 / 1.2, 1e-9, "the game's font comes out 18 px × the scale high")
+        eq(c.alpha == nil or c.alpha == 1, true, "opaque")
         local w = utf8.len(c.text) * c.px / 2
         near(c.x + w, 960 + 62, 0.5, "its right edge at the bar's")
         near(c.y + c.px, 540 - 5 - 3 * 2, 0.5, "its bottom the gap above the bar's top")
         eq(#ui.calls_of("add_text"), 0, "nothing from imgui")
     end)
+end)
+
+test("native: over a head as large as at the boss, at every size; imgui keeps 15 px and 18 px", function()
+    local head = { x = 960, y = 540, hp = 5, full = 10 }
+    local at_boss = { x = 564, y = 109.5, width = 776, hp = 5, full = 10 }
+    for _, size in ipairs({ 0.5, 1, 1.5, 3 }) do
+        natively({ enemy_hp_size = size }, function(rec, s)
+            draw({ head }, s)
+            eq(EnemyBars.draw_boss(at_boss, s), nil, "no error")
+            near(rec.calls[1].px * 1.2, 18 * size, 1e-9, "over a head at " .. size)
+            near(rec.calls[2].px * 1.2, 18 * size, 1e-9, "at the boss at " .. size)
+            for _, c in ipairs(rec.calls) do eq(c.alpha == nil or c.alpha == 1, true, "opaque") end
+        end)
+        local s = fresh({ enemy_hp_size = size })
+        draw({ head }, s)
+        near(texts()[1].px, 15 * size, 1e-9, "imgui, over a head at " .. size)
+        draw_boss(at_boss, s)
+        near(texts()[1].px, 18 * size, 1e-9, "imgui, at the boss at " .. size)
+    end
 end)
 
 test("native: the boss's numbers in full warm white, past the bar's end, their middle on the bar's", function()

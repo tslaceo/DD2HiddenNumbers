@@ -50,7 +50,7 @@ Settings.DEFAULTS = {
     -- "current_percent", "all" (current / full · percent)
     enemy_hp_numbers = "all",
     boss_hp_numbers = "all", -- the same, right of the game's boss bar at the top of the screen
-    enemy_hp_size = 1.0,    -- the size of both: a factor of their 15 px (over heads), 18 px (the boss's) × scale
+    enemy_hp_size = 1.0,    -- the size of both: a factor of their 18 px (over heads 15 when imgui draws) × scale
     -- the player's own HP and stamina numbers by the game's HUD bars (now / max (full max)), sized by enemy_hp_size
     player_numbers = true,
     -- the time left of the player's meal from the campfire, by the game's signs over his HP bar: "picture" (the meat's,

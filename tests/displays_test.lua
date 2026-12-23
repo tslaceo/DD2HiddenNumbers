@@ -193,10 +193,11 @@ local function meal_case(n, choice, left)
         local bars = { hp = { x = x, y = 1010, width = 780, height = 7 },
             sp = { x = x, y = 1026.6, width = 780, height = 6 } }
         s.values.meal_time = choice
-        local err = PlayerNumbers.draw(bars, VITALS, s)
-        return nil, err or MealTimeUI.draw({ left = left, gone = 1 - left / 1440, picture = 1009 },
-            { x = 960 + (n - 1) * 12 * squeeze, y = 996 }, bars, PlayerNumbers.box(), s)
-    end }
+        local sign = { x = 960 + (n - 1) * 12 * squeeze, y = 996 }
+        local err = PlayerNumbers.draw(bars, VITALS, s, sign)
+        return nil, err or MealTimeUI.draw({ left = left, gone = 1 - left / 1440, picture = 1009 }, sign, bars,
+            PlayerNumbers.box(), s)
+    end, roomy = true } -- smaller for want of room, as the weapon's stats below
 end
 
 local function scene_cases()
@@ -205,7 +206,7 @@ local function scene_cases()
         meal_case(20, "number", 1080),
         { "enemy numbers", function(s) return nil, EnemyBars.draw(HEADS, s) end },
         { "boss numbers", function(s) return nil, EnemyBars.draw_boss(BOSS, s) end },
-        { "player numbers", function(s) return nil, PlayerNumbers.draw(HUD, VITALS, s) end },
+        { "player numbers", function(s) return nil, PlayerNumbers.draw(HUD, VITALS, s) end, roomy = true },
         { "buildup bars", function(s)
             return nil, BuildupBars.draw(BOSS, { { id = 3, name = "Faint", value = 313, max = 1000 } }, s)
         end },

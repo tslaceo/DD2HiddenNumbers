@@ -10,7 +10,7 @@
 --     1) fades the three alike. On a native list the one text, in `style` ("scene" unless given, or "menu"); rest: the
 --     size one whose size is animated comes to rest at
 --   SceneText.number(dl, x, y, text, color, px, alpha)   a number by one of the game's bars: as draw; on a native list
---     in SceneText.HUD.text, SceneText.NUMBERS_OPACITY opaque, and its digits stay where they are when others change
+--     in SceneText.HUD.text, and its digits stay where they are when others change
 --   SceneText.number_size(text, px) -> w, h   its size
 --   SceneText.size(text, px, style, rest) -> w, h   the size of `text` drawn so (px pushed by the caller); imgui's are
 --     measured once per text and size (at most MAX_SIZES remembered, then measured afresh, as when Gfx.epoch() has
@@ -23,7 +23,6 @@
 --   SceneText.COLORS = { shadow, outline }   ImU32
 --   SceneText.HUD = { text, dim, faint, label, heading }   ImU32, the game's own texts over the scene: the white of
 --     its pawns' speech, then two steps dimmer; the beige of its labels, and that beige faint, for a table's headings
---   SceneText.NUMBERS_OPACITY   how opaque the numbers by the bars are when the game draws: 1; its hints have 0.6
 --   SceneText.MIDDLE   where the middle of the digits is in a native text, × the size asked, from the y asked
 --   SceneText.diamond_r(px) -> px   half the height of the small diamond that stands for a weak part beside a text of
 --     the font size px (Kit.diamond draws it): larger when the game draws, as its digits are
@@ -41,7 +40,6 @@ local MAX_SIZES = 256
 SceneText.COLORS = { shadow = SHADOW_ALPHA << 24, outline = 0xFF000000 }
 local C = SceneText.COLORS
 SceneText.HUD = { text = 0xFFF3FBFF, dim = 0xB3F0FBFF, faint = 0x99F0FBFF, label = 0xFFB6D6EC, heading = 0x99B6D6EC }
-SceneText.NUMBERS_OPACITY = 1
 SceneText.MIDDLE = 0.485
 local STYLE = "scene"      -- of a native text unless it is given
 local DIAMOND_R, NATIVE_DIAMOND_R = 0.28, 0.336 -- × the font size
@@ -121,7 +119,7 @@ end
 
 function SceneText.number(dl, x, y, text, color, px, alpha)
     if not Gfx.native() then return SceneText.draw(dl, x, y, text, color, px, alpha) end
-    dl:number(x, y, SceneText.HUD.text, text, px, STYLE, (alpha or 1) * SceneText.NUMBERS_OPACITY)
+    dl:number(x, y, SceneText.HUD.text, text, px, STYLE, alpha)
 end
 
 function SceneText.number_size(text, px)

@@ -7,22 +7,31 @@
 -- the texts stay put while the HP and stamina go down. In the look of the enemy HP numbers (ui/enemy_bars.lua: its
 -- beige, ui/scene_text.lua's outline and shadow), at its FONT_SIZE px × the meter's scale × `enemy_hp_size`, on
 -- imgui's background draw list (under every window). No game access and no texts of its own: the numbers come from
--- i18n. When the game draws the mod (ui/gfx.lua): in the game's own font at NATIVE_FONT_SIZE, each text once, as the
--- enemy HP numbers are then.
+-- i18n.
+--
+-- When the game draws the mod (ui/gfx.lua): in the game's own font, each text once, as the enemy HP numbers are then
+-- and as large (NATIVE_FONT_SIZE), but only NATIVE_OPACITY opaque, as the game's control hints, which also stand on the
+-- screen all the time. The gap to the bar is NATIVE_GAP of the text then: the brackets, which reach below the digits,
+-- stay clear of the bar, and at 100 % the HP text is on the line of the game's signs over the bar. Two things keep the
+-- texts smaller than asked: the subtitles right over them (ROOM; the stamina text is then inside the display too), and
+-- a row of signs so long that it would run into the HP text.
 --
 --   PlayerNumbers.text(now, max, full) -> text | nil   "now / max", then " (full)" while max and full differ once
 --     rounded (i18n.num gives them apart): «3 031 / 3 031 (3 100)», «3 100 / 3 100», «-120 / 1 300» (the sign as
 --     i18n.num shows it); nil when one of the three is not a finite number
---   PlayerNumbers.draw(bars, vitals, settings) -> err   bars = gauges.player's answer ({ hp, sp, alpha }, each bar's
---     { x, y, width, height } or nil), vitals = PlayerVitals.read's answer. The texts fade in with the HUD: their
+--   PlayerNumbers.draw(bars, vitals, settings, sign) -> err   bars = gauges.player's answer ({ hp, sp, alpha }, each
+--     bar's { x, y, width, height } or nil), vitals = PlayerVitals.read's answer, sign = gauges.signs's (where the row
+--     of signs ends) or nil; it counts only when the game draws the mod. The texts fade in with the HUD: their
 --     colour, outline and shadow × alpha, how far the game has faded its HUD in (taken as 1 when it is missing, not a
 --     finite number or above 1); at 0 or below nothing, not even an imgui call. A bar whose place is not all finite
 --     numbers, or whose numbers give no text, gets none; nothing, not even an imgui call, when neither has. Never
 --     raises, whatever it is given: everything runs under one pcall and the font size pushed is popped again;
 --     err = nil or the message of the error caught
---   PlayerNumbers.box() -> { x0, y0, x1, y1 } | nil   where the last draw put the HP bar's text, in px (its top left
---     and bottom right); nil when it drew none. The same table, filled anew by each draw
---   PlayerNumbers.font_px(settings) -> px   the font size of these texts, for what stands beside them
+--   PlayerNumbers.box() -> { x0, y0, x1, y1, px } | nil   where the last draw put the HP bar's text, in px (its top
+--     left and bottom right), and its font size; nil when it drew none. The same table, filled anew by each draw
+--   PlayerNumbers.font_px(settings) -> px   the font size of these texts beside a row of signs that leaves them room
+--   PlayerNumbers.number(dl, x, y, text, px, alpha)   a number in the look of these on the draw list dl, for what
+--     stands beside them: its top left at (x, y), px the font size the caller pushed, alpha how far the HUD is faded in
 --   PlayerNumbers.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list), in
 --     order, not tried again until Gfx.epoch() grows or PlayerNumbers.reset(), which also forgets the measured
 --     widths
@@ -38,8 +47,13 @@ local PlayerNumbers = {}
 local GUI_H = 1080         -- the bars' GUI space's height: a GUI unit of size is dh / GUI_H px
 local TEXT_GAP = EnemyBars.TEXT_GAP   -- px × the meter's scale between a text and its bar
 local FONT_SIZE = EnemyBars.FONT_SIZE -- px × the meter's scale × enemy_hp_size
-local NATIVE_FONT_SIZE = 12.25        -- the same when the game draws: two lines of it stand clear of the bars
 local C = EnemyBars.COLORS
+-- When the game draws.
+local NATIVE_FONT_SIZE = EnemyBars.NATIVE_FONT_SIZE -- in place of FONT_SIZE
+local NATIVE_OPACITY = 0.6 -- the control hints' colour is 0x99F3FBFF
+local NATIVE_GAP = 0.4     -- between a text and its bar, × the text's px
+local ROOM = 32            -- GUI units over the HP bar for its text and the gap: the subtitles' letters end 34 above it
+local SIGN_END = 17        -- GUI units from the middle of the last sign to where a text may begin: half a sign and 4
 
 local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
 local box, boxed = {}, false -- where the HP bar's text is, and whether there is one
@@ -63,7 +77,14 @@ end
 
 function PlayerNumbers.font_px(settings)
     local v = settings.values
-    return SceneText.hud_px((Gfx.native() and NATIVE_FONT_SIZE or FONT_SIZE) * Gfx.scale(v) * v.enemy_hp_size)
+    local size = Gfx.scale(v) * v.enemy_hp_size
+    if not Gfx.native() then return FONT_SIZE * size end
+    local px, _, dh = SceneText.hud_px(NATIVE_FONT_SIZE * size), Gfx.display()
+    return dh and math.min(px, ROOM * dh / GUI_H / (1 + NATIVE_GAP)) or px
+end
+
+function PlayerNumbers.number(dl, x, y, text, px, alpha)
+    SceneText.number(dl, x, y, text, C.text, px, Gfx.native() and alpha * NATIVE_OPACITY or alpha)
 end
 
 local function finite(x)
@@ -109,6 +130,16 @@ local function surface()
     return bg, dw, dh
 end
 
+-- `px`, or as much of it as keeps the HP text, which ends at `right`, clear of the row of signs, whose last one is at
+-- `sign`. By the longest text there is at this full max, so that the size stays when a hit cuts the max.
+local function beside_signs(px, right, full, sign, dw, dh)
+    if type(sign) ~= "table" or not (finite(sign.x) and finite(sign.y)) then return px end
+    local room = right - EnemyBars.to_screen(sign.x, sign.y, dw, dh) - SIGN_END * dh / GUI_H
+    local whole = i18n.num(full)
+    local w = SceneText.number_size(whole .. " / " .. whole .. " (" .. whole .. ")", px)
+    return room > 0 and w > room and px * room / w or px
+end
+
 -- The HUD's alpha as the texts take it: 1 for anything that is not a finite number, at most 1.
 local function alpha_of(bars)
     local a = bars.alpha
@@ -116,7 +147,7 @@ local function alpha_of(bars)
     return math.min(1, a)
 end
 
-local function draw_texts(started, bars, vitals, settings)
+local function draw_texts(started, bars, vitals, settings, sign)
     if type(bars) ~= "table" or type(vitals) ~= "table" then return end
     local alpha = alpha_of(bars)
     if alpha <= 0 then return end
@@ -126,27 +157,31 @@ local function draw_texts(started, bars, vitals, settings)
     local scale, px = Gfx.scale(settings.values), PlayerNumbers.font_px(settings)
     local bg, dw, dh = surface()
     if not bg then return end
+    local gap = TEXT_GAP * scale
+    if Gfx.native() then
+        if hp then px = beside_signs(px, ends(bars.hp, dw, dh), vitals.hp_full, sign, dw, dh) end
+        gap = NATIVE_GAP * px
+    end
     imgui.push_font_size(px)
     started.fonts = started.fonts + 1
-    local gap = TEXT_GAP * scale
     if hp then
         local w, h = SceneText.number_size(hp, px)
         local right, top = ends(bars.hp, dw, dh)
         local x, y = round(right - w), round(top - gap - h)
-        box.x0, box.y0, box.x1, box.y1, boxed = x, y, x + w, y + h, true
-        SceneText.number(bg, x, y, hp, C.text, px, alpha)
+        box.x0, box.y0, box.x1, box.y1, box.px, boxed = x, y, x + w, y + h, px, true
+        PlayerNumbers.number(bg, x, y, hp, px, alpha)
     end
     if sp then
         local w = SceneText.number_size(sp, px)
         local right, _, bottom = ends(bars.sp, dw, dh)
-        SceneText.number(bg, round(right - w), round(bottom + gap), sp, C.text, px, alpha)
+        PlayerNumbers.number(bg, round(right - w), round(bottom + gap), sp, px, alpha)
     end
 end
 
-function PlayerNumbers.draw(bars, vitals, settings)
+function PlayerNumbers.draw(bars, vitals, settings, sign)
     boxed = false
     local started = { fonts = 0 }
-    local ok, err = pcall(draw_texts, started, bars, vitals, settings)
+    local ok, err = pcall(draw_texts, started, bars, vitals, settings, sign)
     for _ = 1, started.fonts do pcall(imgui.pop_font_size) end
     if ok then return nil end
     return tostring(err)
