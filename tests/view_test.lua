@@ -968,7 +968,7 @@ test("armor rows: whose armor, the HP it saved, its share, each apart", function
         final = 137.8936, hp0 = 2245.86, hp1 = 2107.967, before = 900, after = 106.072 })
     local s = View.summary(f:snapshot(10), ctx())
     eq(#s.armor, 1, "the goblin's own blow is not the party's defence step: one row")
-    eq(s.armor[1].label, "Party armor took off", "label")
+    eq(s.armor[1].label, "Party", "label")
     eq(s.armor[1].value, "≈ 1 032", "saved"); eq(s.armor[1].share, "88%", "share")
 
     -- the party's sword hit on a goblin: enemy defence
@@ -976,9 +976,9 @@ test("armor rows: whose armor, the HP it saved, its share, each apart", function
         final = 405.1336, hp0 = 3053.035, hp1 = 2647.901, before = 479.45, after = 339.45, types = { Slash = 339.45 } })
     s = View.summary(f:snapshot(10), ctx("ru"))
     eq(#s.armor, 2, "both rows")
-    eq(s.armor[1].label, "Броня врагов сняла", "enemy defence first, in the journal's words")
+    eq(s.armor[1].label, "Враги", "enemy defence first")
     eq(s.armor[1].value, "≈ 167", "enemy defence"); eq(s.armor[1].share, "29%", "(before - after) / before")
-    eq(s.armor[2].label, "Броня группы сняла", "party armor second")
+    eq(s.armor[2].label, "Группа", "party armor second")
     eq(s.armor[2].value, "≈ 1 032", "party armor"); eq(s.armor[2].share, "88%", "its share")
 end)
 
@@ -1001,7 +1001,7 @@ test("armor sums the party members only", function()
     -- only one side reported
     local one = snapshot({ stats(GUTS, { armor_before = 100, armor_after = 50, armor_saved = 40 }) })
     local rows = View.summary(one, ctx()).armor
-    eq(#rows, 1, "one row"); eq(rows[1].label, "Party armor took off", "party armor only")
+    eq(#rows, 1, "one row"); eq(rows[1].label, "Party", "party armor only")
 end)
 
 test("summary has no damage types", function()
@@ -1316,9 +1316,9 @@ test("details extras", function()
     eq(#d.extra, 4, "full damage, enemy defence, armor, shield")
     eq(d.extra[1].label, "Full damage (with overkill)", "label 1"); eq(d.extra[1].value, "4 694", "full damage")
     eq(d.extra[1].share, nil, "a number without a share")
-    eq(d.extra[2].label, "Enemy defense took off", "label 2")
+    eq(d.extra[2].label, "Absorbed by enemies", "label 2")
     eq(d.extra[2].value, "≈ 4 694", "defence: 4694.4 * 800 / 400 - 4694.4 = 4694"); eq(d.extra[2].share, "50%", "share")
-    eq(d.extra[3].label, "Armor absorbed", "label 3"); eq(d.extra[3].value, "≈ 1 032", "armor")
+    eq(d.extra[3].label, "Absorbed by armor", "label 3"); eq(d.extra[3].value, "≈ 1 032", "armor")
     eq(d.extra[3].share, "88%", "its share")
     eq(d.extra[4].label, "Blocked by shield", "label 4"); eq(d.extra[4].value, "120", "shield")
     eq(d.rows[1].total, "28", "the row counts HP removed, the extra the full blow")

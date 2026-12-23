@@ -15,15 +15,17 @@ return {
     own_lifesteal = "Lifesteal",
     own_regen = "Regeneration",
 
-    -- summary (what became of its enemies, "Fight 1 of 28" and the armor's lines are the journal's texts: jof,
-    -- jalive, jalive_all, jupto, jmore, jfight_of, jtop_armor, jtop_defence)
+    -- summary (what became of its enemies, and "Fight 1 of 28" are the journal's texts: jof, jalive,
+    -- jalive_all, jupto, jmore, jfight_of)
     fight_over = "Fight over",
     victory = "Victory",
     enemies = "Enemies",
     killed = "killed",
     dealt = "Dealt",
     healed = "Healed",
-    armor = "Armor",
+    armor = "Absorbed", -- the damage armor took off, by whose armor: the two lines after it
+    absorbed_enemies = "Enemies",
+    absorbed_party = "Party",
     history = "History",
     unnamed_enemy = "Unnamed enemy", -- an enemy kind the game has no name for
 
@@ -45,7 +47,7 @@ return {
     details_max = "Max",
     details_perfect = "Perfect",
     details_full_damage = "Full damage (with overkill)",
-    details_armor_saved = "Armor absorbed",
+    details_armor_saved = "Absorbed by armor", -- the enemies' is jtop_defence
     details_guard = "Blocked by shield",
 
     -- damage types (the game's DamageType names)
@@ -83,7 +85,7 @@ return {
     setting_section_damage = "Dealt",
     setting_section_taken = "Taken",
     setting_section_heal = "Healing",
-    setting_section_armor = "Armor",
+    setting_section_armor = "Absorbed",
     setting_section_allies = "Allies",
     setting_section_other = "Other",
     sgroup_numbers = "Numbers",
@@ -122,7 +124,7 @@ return {
     setting_live_other = "Other",
     setting_summary_enemies = "Enemies",
     setting_summary_damage = "Dealt",
-    setting_summary_armor = "Armor",
+    setting_summary_armor = "Absorbed",
     setting_summary_heal = "Healing",
     setting_summary_allies = "Allies",
     setting_summary_other = "Other",
@@ -188,7 +190,7 @@ return {
     setting_help_section_damage = "The party's damage to enemies.",
     setting_help_section_taken = "The enemies' damage to the party. After a fight it is in the journal.",
     setting_help_section_heal = "How much each one healed.",
-    setting_help_section_armor = "How much damage the armor took off. There is no such section in a fight.",
+    setting_help_section_armor = "How much damage the armor absorbed. There is no such section in a fight.",
     setting_help_section_allies = "The damage of those who fought nearby but are not in the party.",
     setting_help_section_other = "Falls and the environment count here too.",
     setting_help_damage_numbers = "Damage numbers where a hit lands on an enemy.",
@@ -377,7 +379,7 @@ return {
     jparty = "Party", -- the row of the totals
     jcol_per_sec = "Per second",
     jcol_taken = "Taken",
-    jcol_armor = "Armor took off",
+    jcol_armor = "Absorbed", -- by the party's armor, a percent
     jcol_hits = "Hits",
     jcol_damage = "Damage",
     jcol_avg = "Average",
@@ -406,6 +408,6 @@ return {
     jtop_hit = "Strongest hit",
     jtop_skill = "Most damage", -- of one skill
     jtop_taken = "Most taken", -- by one member from one source
-    jtop_armor = "Party armor took off",
-    jtop_defence = "Enemy defense took off",
+    jtop_armor = "Absorbed by the party",
+    jtop_defence = "Absorbed by enemies",
 }

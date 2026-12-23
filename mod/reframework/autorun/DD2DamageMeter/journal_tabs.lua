@@ -11,7 +11,7 @@
 --     killed = "убито 31 из 36";  rows = Journal.row of each of Journal.groups;  rest = Journal.rest
 --     top    = { { label, name, value, kind, job, shade } }: the strongest hit and the skill with the most damage
 --              (name = the skill), the most one member took from one source (name = the source), each with whose it
---              is; then what the party's armor and the enemies' defense took off (name = "≈ 189 266", value = "95%",
+--              is; then what the party's and the enemies' armor absorbed (name = "≈ 189 266", value = "95%",
 --              nobody's). A line without a value is not there.
 --   JournalTabs.skills(snap|nil, ctx, sel) -> { choices, sel, rows, rest }
 --     choices = { { name, value } the whole party (jparty_all), then a member + { value, share } }: by the damage dealt
@@ -21,7 +21,7 @@
 --               damage, fill against the best
 --     rest[n] = { name = "Ещё 5 навыков", value, share }, what stands for rows[n] and those after it
 --   JournalTabs.defense(snap|nil, ctx) -> { armor, taken, healed, people }
---     armor = the share the party's armor took off ("—" when the game told none); taken, healed: the party's totals
+--     armor = the share the party's armor absorbed ("—" when the game told none); taken, healed: the party's totals
 --     people = { a member + { armor|nil, taken, taken_fill, hurts, hurts_rest, healed|nil, healed_fill, heals,
 --              heals_rest } }: by the health lost, the most first (ties in party order). Both fills are on one scale,
 --              the largest of all the losses and heals.

@@ -143,7 +143,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "Метр: Открывать в бою Включено, Сводка гаснет через 10 с, Полосы 100 %, Подложка Включено, "
             .. "Плотность 78 %, Слева 2935, Сверху 300",
         "Разделы метра: Враги -/Включено, Нанесено Включено/Включено, Получено Включено/-, "
-            .. "Лечение Включено/Включено, Броня -/Включено, Союзники Включено/Включено, Прочее Включено/Включено",
+            .. "Лечение Включено/Включено, Поглощено -/Включено, Союзники Включено/Включено, Прочее Включено/Включено",
         "Цифры: Урон по врагам Включено, Вид Плашки, Размер 100 %, Здоровье босса HP, макс. и %, "
             .. "Здоровье врагов HP и макс., Размер 100 %, Моё здоровье Включено",
         "Враг в бою: Показывать Знаки, Слабости Включено, Стойкость Включено, Статус Включено, "
@@ -158,7 +158,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "General: Size 105%, Language Same as game, Drawn by The game, Debug Off",
         "Meter: Opens in a fight On, Summary hides after Never, Bars 100%, Backdrop On, Opacity 78%, Left 2935, "
             .. "Top 300",
-        "Meter sections: Enemies -/On, Dealt On/On, Taken On/-, Healing Off/On, Armor -/On, Allies On/On, Other On/On",
+        "Meter sections: Enemies -/On, Dealt On/On, Taken On/-, Healing Off/On, Absorbed -/On, Allies On/On, Other On/On",
         "Numbers: Damage to enemies On, Style Plates, Size 100%, Boss health HP, max and %, Enemy health HP and max, "
             .. "Size 100%, My health On",
         "Enemy in a fight: Show Signs, Weaknesses On, Resistances On, Status On, Enemy plate On, Status buildup On, "

@@ -9,7 +9,7 @@ local ru = require("DD2DamageMeter/lang/ru")
 -- Keys the mod relies on, plus the settings labels.
 local KEYS = {
     "damage_to_enemies", "damage_to_party", "healing", "per_sec", "fight_over", "victory", "enemies",
-    "dealt", "healed", "armor",
+    "dealt", "healed", "armor", "absorbed_enemies", "absorbed_party",
     "allies", "other", "normal_attacks", "skill", "item", "killed", "history", "details_hits",
     "details_total", "details_max", "type_Slash", "type_Blow", "type_Shoot", "type_Magic", "type_Enchant",
     "type_NonMagicElement", "type_Fixed",
@@ -135,7 +135,7 @@ local SETTINGS_TEXTS = {
     setting_section_damage = { "Нанесено", "Dealt" },
     setting_section_taken = { "Получено", "Taken" },
     setting_section_heal = { "Лечение", "Healing" },
-    setting_section_armor = { "Броня", "Armor" },
+    setting_section_armor = { "Поглощено", "Absorbed" },
     setting_section_allies = { "Союзники", "Allies" },
     setting_section_other = { "Прочее", "Other" },
     sgroup_numbers = { "Цифры", "Numbers" },
@@ -172,7 +172,7 @@ local SETTINGS_TEXTS = {
     setting_live_taken = { "Урон по группе", "Damage to party" },
     setting_live_heal = { "Лечение", "Healing" },
     setting_summary_heal = { "Лечение", "Healing" },
-    setting_summary_armor = { "Броня", "Armor" },
+    setting_summary_armor = { "Поглощено", "Absorbed" },
     setting_show_allies = { "Союзники", "Allies" },
     setting_summary_allies = { "Союзники", "Allies" },
     setting_live_other = { "Прочее", "Other" },
@@ -233,8 +233,8 @@ local SETTINGS_TEXTS = {
     setting_help_section_taken = { "Урон врагов по группе. После боя он в журнале.",
         "The enemies' damage to the party. After a fight it is in the journal." },
     setting_help_section_heal = { "Кто сколько вылечил.", "How much each one healed." },
-    setting_help_section_armor = { "Сколько урона сняла броня. В бою этого раздела нет.",
-        "How much damage the armor took off. There is no such section in a fight." },
+    setting_help_section_armor = { "Сколько урона поглотила броня. В бою этого раздела нет.",
+        "How much damage the armor absorbed. There is no such section in a fight." },
     setting_help_section_allies = { "Урон тех, кто дрался рядом, но не в группе.",
         "The damage of those who fought nearby but are not in the party." },
     setting_help_section_other = { "Сюда же входят падения и среда.", "Falls and the environment count here too." },
@@ -326,7 +326,7 @@ local JOURNAL_TEXTS = {
     jmore_skills_other = { "Ещё %s навыка", "%s more skills" },
     -- the party's tables
     jparty = { "Группа", "Party" }, jcol_per_sec = { "В секунду", "Per second" }, jcol_taken = { "Получено", "Taken" },
-    jcol_armor = { "Броня сняла", "Armor took off" },
+    jcol_armor = { "Поглощено", "Absorbed" },
     jcol_hits = { "Ударов", "Hits" }, jcol_damage = { "Урон", "Damage" },
     jcol_avg = { "Средний", "Average" }, jcol_max = { "Макс.", "Max" }, jparty_all = { "Вся группа", "Whole party" },
     -- the enemies
@@ -341,13 +341,15 @@ local JOURNAL_TEXTS = {
     -- the highlights
     jtop = { "Главное", "Highlights" }, jtop_hit = { "Самый сильный удар", "Strongest hit" },
     jtop_skill = { "Больше всего урона", "Most damage" }, jtop_taken = { "Больше всех получил", "Most taken" },
-    jtop_armor = { "Броня группы сняла", "Party armor took off" },
-    jtop_defence = { "Броня врагов сняла", "Enemy defense took off" },
+    jtop_armor = { "Поглощено группой", "Absorbed by the party" },
+    jtop_defence = { "Поглощено врагами", "Absorbed by enemies" },
 }
 
 -- The journal's new look (the redesign): renamed and new texts, key -> { ru, en }.
 local REDESIGN_TEXTS = {
-    details_armor_saved = { "Броня поглотила", "Armor absorbed" },
+    details_armor_saved = { "Поглощено бронёй", "Absorbed by armor" },
+    -- the summary's heading says what it is, its lines only whose armor
+    armor = { "Поглощено", "Absorbed" }, absorbed_enemies = { "Враги", "Enemies" }, absorbed_party = { "Группа", "Party" },
     unknown_skill = { "Неизвестный навык", "Unknown skill" },
     -- the meter keeps its own words for the damage to the party
     damage_to_party = { "Урон по группе", "Damage to party" }, setting_live_taken = { "Урон по группе", "Damage to party" },

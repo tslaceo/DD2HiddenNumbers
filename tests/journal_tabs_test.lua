@@ -75,8 +75,8 @@ test("summary: the highlights, each with whose it is", function()
     F.hit(f, 6, nil, F.TORI, 2400, 2150, { own = "blood_pact" })
     local snap = f:snapshot(10, true)
     local top = JournalTabs.summary(snap, F.ctx("ru")).top
-    eq(field(top, "label"), "Самый сильный удар | Больше всего урона | Больше всех получил | Броня группы сняла | "
-        .. "Броня врагов сняла", "labels")
+    eq(field(top, "label"), "Самый сильный удар | Больше всего урона | Больше всех получил | Поглощено группой | "
+        .. "Поглощено врагами", "labels")
     eq(field(top, "value"), "7 000 | 10 000 | 300 | 90% | 50%", "values")
     eq(top[1].name, "Мороз", "the skill of the hit"); eq(top[1].kind, "player", "whose")
     eq(top[1].job, 2, "his vocation")
@@ -85,7 +85,7 @@ test("summary: the highlights, each with whose it is", function()
     eq(top[4].name, "≈ 900", "about how much"); eq(top[5].name, "≈ 7 000", "the enemies'")
     eq(top[4].kind, nil, "nobody's")
     eq(field(JournalTabs.summary(snap, F.ctx("en")).top, "label"), "Strongest hit | Most damage | Most taken | "
-        .. "Party armor took off | Enemy defense took off", "English")
+        .. "Absorbed by the party | Absorbed by enemies", "English")
 end)
 
 test("summary: a highlight without a value is left out; no fight, an empty one", function()

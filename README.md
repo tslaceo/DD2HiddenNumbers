@@ -8,7 +8,7 @@ A REFramework Lua mod. It watches what the game reports and reads the game's own
 screen of its own to the game's interface. It does one thing to the game itself: while the journal or the settings
 window is open, the game is paused and its HUD is hidden. The amounts of damage, healing and health are the game's own
 numbers for every hit and heal, and so are the multipliers the game applied to your hits. Who gets the credit for a
-heal area, an item or a status condition is the mod's own attribution, and the "health saved by armor" line is a
+heal area, an item or a status condition is the mod's own attribution, and the health that armor absorbed is a
 recalculation.
 
 ## What it shows
@@ -21,12 +21,12 @@ recalculation.
   enemy that is still alive with its health ("31 200 / 80 000") and the fight timer.
 - After a fight the window turns into a summary: the enemies with their full health and what became of them (when in
   the fight a single one was killed, how many of a kind were, or that they are alive); how much each character dealt
-  and healed, with healing by items counted for whoever used the item; and the armor lines ("Enemy defense took off",
-  "Party armor took off"), the health saved ("≈ 1 032") and the share of the damage the armor took off. The summary
-  stays until you hide it, or until it hides itself (see Settings).
+  and healed, with healing by items counted for whoever used the item; and under "Absorbed" what the enemies' armor
+  took off your hits and your party's off theirs: the health it saved ("≈ 1 032") and its share of the damage. The
+  summary stays until you hide it, or until it hides itself (see Settings).
 - Character details. With REFramework's menu open, click a character in the window: a table of its skills, normal
   attacks (one row) and status damage (burning, poison, shock, frost) with hits, total, max, share and perfect-timing
-  hits, then the full damage with overkill, what the enemies' defence took off, what the character's armor took off
+  hits, then the full damage with overkill, what the enemies absorbed of it, what the character's own armor absorbed
   and what the shield blocked.
 - The fight journal (F7): a large window with four tabs about a finished fight: the summary with its highlights, every
   enemy with where to hit it and who took how much of its health with which skill, the skills of the whole party, and
@@ -209,7 +209,7 @@ The tabs:
    healing done, with a bar against the best of you, and the party's totals above. Below on the left the enemies, the
    largest first: their health and when each was killed. Below on the right the highlights: the strongest hit, the
    skill with the most damage, the most damage one of you took from one kind of enemy (or from yourself: Blood Pact
-   counts too), and how much your armor and the enemies' defense took off.
+   counts too), and how much the party and the enemies absorbed.
 2. Enemies - on the left the fight's enemies, one row each; enemies of one kind and health share a row ("Goblin ×5"). On
    the right the chosen one:
    - when it was killed and by whom, or how much health it had left;
@@ -226,7 +226,7 @@ The tabs:
    - at the bottom what the enemy itself dealt, and to whom.
 3. Skills - the skills of the whole party, or of the member you choose on the left: hits, damage, share, average and
    largest hit, with a bar against the best one.
-4. Defense - for each of you, the one who took the most first: on the left what your armor took off, the damage taken
+4. Defense - for each of you, the one who took the most first: on the left what your armor absorbed, the damage taken
    and from which enemies, with what a character did to itself (Blood Pact) as a line of its own; on the right the
    healing received, by what, and with the crest of who healed.
 
@@ -402,7 +402,7 @@ everything, and the journal shows it.
 | Dealt | `live_damage`, `true` | `summary_damage`, `true` | The "Damage to enemies" block during a fight; how much each party member dealt in the summary |
 | Taken | `live_taken`, `true` | — | The "Damage to party" block |
 | Healing | `live_heal`, `true` | `summary_heal`, `true` | Who healed how much |
-| Armor | — | `summary_armor`, `true` | The armor lines ("Enemy defense took off", "Party armor took off") |
+| Absorbed | — | `summary_armor`, `true` | How much damage armor absorbed: the enemies' and the party's |
 | Allies | `show_allies`, `true` | `summary_allies`, `true` | Grey rows for people on your side who are not in your party, such as a guard. They are not in the totals or shares |
 | Other | `live_other`, `true` | `summary_other`, `true` | The grey "Other" rows (status damage and healing with no known source) and "Falls and environment" (damage enemies did to themselves that nobody on your side caused in the 3 seconds before) |
 
@@ -467,10 +467,10 @@ soft dark backdrop behind the text, whoever draws: Backdrop, under Meter in the 
 What follows describes the look REFramework draws. The window is drawn in the colours of the game's own menus and
 HUD, like the game's control hints: light warm text, a header with a larger title and a thin bronze line under it, and
 under each character's name a thin bar on a dark track. Each block (damage, damage to the party, healing, and in the
-summary the enemies, allies and armor) starts on a dark band that fades out to the right, with a short coloured mark at
-its left and the block's title in its colour (gold for damage, light purple for the damage to the party and the enemies,
-light green for healing, dim for the rest). The damage, damage to the party and healing blocks also show their total at
-the right of the band. Who hit your party ("Goblin → Guts") is written in light purple. In the summary each enemy has a
+summary the enemies, the allies and what was absorbed) starts on a dark band that fades out to the right, with a short
+coloured mark at its left and the block's title in its colour (gold for damage, light purple for the damage to the party
+and the enemies, light green for healing, dim for the rest). The damage, damage to the party and healing blocks also
+show their total at the right of the band. Who hit your party ("Goblin → Guts") is written in light purple. In the summary each enemy has a
 purple diamond, an empty one once it (or every enemy of its row) was killed. In a character's details the column
 headings sit on such a band and every second row is faintly darker. The text has a dark shadow and the numbers a thin
 dark outline, so they stay readable on any scene.
@@ -569,11 +569,11 @@ log, `re2_framework_log.txt` in the game folder, such as its name and version wh
   Healing the mod cannot link to a mage or an item, such as a heal that
   starts long after the area is gone, or more than 50 health at once after the area stopped touching (a sudden jump
   to full health), is the character's own "Regeneration".
-- "Enemy defense took off", "Party armor took off" and (in a character's details) "Armor absorbed" show the
-  percentage the game's calculation took off, and the health it saved is recalculated from it, hence the "≈". They
-  cover armor and defence only, not the body-part multiplier or a shield block (the shield has its own line in the
+- "Absorbed", in the summary, the journal and a character's details ("Absorbed by enemies", "Absorbed by armor"), shows
+  the percentage the game's calculation took off, and the health it saved is recalculated from it, hence the "≈". It
+  covers armor and defence only, not the body-part multiplier or a shield block (the shield has its own line in the
   details, "Blocked by shield"). A hit that took no health although the armor let some of it through (Blood Pact, a
-  block) is left out of them.
+  block) is left out of it.
 - Enemy names come in the game's language, not the mod's. Skill and item names follow the mod's language, whatever
   language the game runs in (the game has them in every language).
 - An enemy the game has no name for shows as "Unnamed enemy".

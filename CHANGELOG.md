@@ -16,7 +16,7 @@
 - The journal (F7) is redrawn, with four tabs instead of seven: Summary, Enemies, Skills and Defense. Each is one page
   in a window that keeps its size; nothing has pages to turn any more.
   - Summary has the highlights of the fight: the strongest hit, the skill with the most damage, the most damage taken,
-    and what armor took off.
+    and what armor absorbed.
   - Enemies shows one bar of an enemy's health, split by who took it, and the signs of the fight: where to hit it, what
     works on it and what does not. Fights saved before do not have the signs.
   - Defense brings damage taken and healing together for each party member. Damage to party, Healing, Chart and Record
@@ -47,6 +47,8 @@
   sessions" is "Save to a file".
 - The meter no longer has a dark panel to choose, and the setting "Style" is gone. If you had the panel, the soft dark
   backdrop behind the text is on after the update; "Backdrop" under "Meter" switches it off.
+- The summary's "Armor" is called "Absorbed", with two lines: "Enemies", what their armor took off your hits, and
+  "Party", what yours took off theirs. In a character's details they are "Absorbed by enemies" and "Absorbed by armor".
 - In the game's own menus F7 and F8 no longer open anything, and an open journal or settings window is hidden until
   you are back in the game.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
@@ -79,8 +81,8 @@
 - A slam or a part breaking off an enemy that burns, is poisoned or frozen goes to whoever hit it last, as it should,
   and no longer to whoever set the status.
 - A burning enemy that only touches a pawn no longer starts a fight of 0:00.
-- "Armor absorbed" no longer shows "≈ 0" with a large percentage for a character whose hits all ended at 0 for another
-  reason, such as Blood Pact.
+- "Absorbed by armor" (it was "Armor absorbed") no longer shows "≈ 0" with a large percentage for a character whose
+  hits all ended at 0 for another reason, such as Blood Pact.
 - Hiding the meter with F6 or × during battle music now lasts: it used to come back when the music ended without a hit.
 - An enemy of two bodies (the Evil Eye) is one enemy on the enemy plate.
 - "Victory" now means that the biggest enemy of the fight was killed. A boss that left alive used to count as one, and a

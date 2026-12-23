@@ -78,7 +78,7 @@ local function summary_model()
             title = "Healed", total = "8 243",
             rows = { { key = "ch111002_00", name = "Yves", kind = "pawn", order = 3, job = MAGE, shade = 2, value = "7 012", fill = 1, share = "85%" } },
         },
-        armor = { { label = "Enemy defense took off", value = "≈ 68 640", share = "88%" } },
+        armor = { { label = "Party", value = "≈ 68 640", share = "88%" } },
     }
 end
 
@@ -665,7 +665,7 @@ test("summary draws the summary blocks", function()
     local dealt, healed = "Dealt", "Healed"
     for _, t in ipairs({ "Victory", "5:18", "Chimera", "80 000 HP", "3:48", "Goblin ×3", "3 700 HP", "2 of 3",
         dealt, "Guts", "44 463", "43%", "Allies", "Guard", "908", healed, "7 012", "85%",
-        "Enemy defense took off", "≈ 68 640", "88%" }) do
+        "Party", "≈ 68 640", "88%" }) do
         eq(index_of(list, t) ~= nil, true, "summary shows " .. t)
     end
     eq(index_of(list, "103 428"), index_of(list, dealt) + 1, "the total after its title")
@@ -685,7 +685,7 @@ test("summary draws the summary blocks", function()
     -- no bars for enemies and armor
     eq(#bar_of("Guts"), 2, "damage rows are bars")
     eq(#bar_of("Goblin ×3"), 0, "enemy rows are plain text")
-    eq(#bar_of("Enemy defense took off"), 0, "armor rows are plain text")
+    eq(#bar_of("Party"), 0, "armor rows are plain text")
 
     -- empty blocks are not drawn
     local m = summary_model()
@@ -931,7 +931,7 @@ test("switched-off summary blocks are not drawn", function()
     s:set("summary_armor", false)
     draw(state, s)
     eq(has_text(i18n.t("armor")), false, "no armor title")
-    eq(has_text("Enemy defense took off"), false, "no armor row")
+    eq(has_text("Party"), false, "no armor row")
     eq(has_text(healed), true, "healing stays")
 
     -- everything off: the header alone
@@ -1337,11 +1337,11 @@ test("rows 8 px in, numbers flush right, the damage to the party in light purple
     eq(text_call("Guts").col, C.text, "a party name stays light")
     -- the summary's armor too
     draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
-    eq(text_call("Enemy defense took off").x, X0 + 8, "armor 8 px in")
+    eq(text_call("Party").x, X0 + 8, "armor 8 px in")
     near(text_call("88%").x + text_w("88%"), X0 + W, 1e-9, "its share flush right")
-    eq(text_call("Enemy defense took off").col, C.dim, "the label dimmer")
+    eq(text_call("Party").col, C.dim, "the label dimmer")
     eq(text_call("≈ 68 640").col, C.text, "than the number")
-    eq(row_item(text_call("Enemy defense took off")).h, 20, "armor rows 20 px")
+    eq(row_item(text_call("Party")).h, 20, "armor rows 20 px")
 end)
 
 test("summary enemies have a purple diamond, hollow once killed, and a light purple name", function()
@@ -2524,7 +2524,7 @@ test("native: the summary: diamonds without an edge, hollow once killed; the arm
         eq(rec.find_text("Allies").color, 0xFFB6D6EC, "the grey blocks' titles in the labels' beige")
         eq(rec.find_text("≈ 68 640").color, VALUE, "the armor's number")
         eq(rec.find_text("88%").color, VALUE, "and share")
-        eq(rec.find_text("Enemy defense took off").color, DIMMER, "its label dimmer")
+        eq(rec.find_text("Party").color, DIMMER, "its label dimmer")
         for _, t in ipairs(rec.texts()) do
             local n = 0
             for _, other in ipairs(rec.texts()) do if other == t then n = n + 1 end end
@@ -2674,8 +2674,8 @@ local function full_summary(lang)
     m.damage.title, m.heal.title, m.allies.title = t("dealt"), t("healed"), t("allies")
     m.damage.total, m.damage.rows[1].value = "1 706 259", "1 256 073"
     m.allies.rows[2] = other_row("1 000", 0.1)
-    m.armor = { { label = t("jtop_defence"), value = "≈ 1 580 037", share = "42%" },
-        { label = t("jtop_armor"), value = "≈ 189 266", share = "95%" } }
+    m.armor = { { label = t("absorbed_enemies"), value = "≈ 1 580 037", share = "42%" },
+        { label = t("absorbed_party"), value = "≈ 189 266", share = "95%" } }
     return m
 end
 

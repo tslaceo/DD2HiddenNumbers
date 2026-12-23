@@ -450,10 +450,10 @@ local function armor_rows(snap, ctx)
     end
     local rows = {}
     if def_before > 0 then
-        rows[#rows + 1] = armor_row(i18n.t("jtop_defence"), def_before, def_after, def_saved, i18n)
+        rows[#rows + 1] = armor_row(i18n.t("absorbed_enemies"), def_before, def_after, def_saved, i18n)
     end
     if arm_before > 0 then
-        rows[#rows + 1] = armor_row(i18n.t("jtop_armor"), arm_before, arm_after, arm_saved, i18n)
+        rows[#rows + 1] = armor_row(i18n.t("absorbed_party"), arm_before, arm_after, arm_saved, i18n)
     end
     return rows
 end
