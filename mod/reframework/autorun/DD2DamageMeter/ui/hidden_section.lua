@@ -7,10 +7,10 @@
 --
 --   HiddenSection.draw(bg, rows, anchor, dw, dh)
 --     bg: the native background list; dw, dh: the display's size in px
---     rows: { { name, value, useful = true | nil } | { text } } (HiddenStatsModel.panel's, checked by the caller). A
---       name stands at the left and its value at the right, both in the greys of that screen's own rows, the value of
---       a `useful` one in the gold of its descriptions. A name and its value too long for one line are drawn smaller,
---       so that APART units stay between them. A text is wrapped, smaller and all in that gold.
+--     rows: { { name, value } | { text } } (HiddenStatsModel.panel's, checked by the caller). A name stands at the left
+--       and its value at the right, both in the greys of that screen's own rows. A name and its value too long for one
+--       line are drawn smaller, so that APART units stay between them. A text is wrapped, smaller and all in the gold
+--       of the game's descriptions.
 --     anchor: Hover.anchor (game/hidden_screens.lua): `up` (true: the guild), `section` = { x, y } in GUI space, the
 --       left end and the line the section hangs on or stands on; the measured place when it is missing
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
@@ -75,7 +75,7 @@ function HiddenSection.draw(bg, rows, anchor, dw, dh)
             if long > right - left - APART * u then px = big * (right - left - APART * u) / long end
             local middle = row_top + heights[i] / 2
             text(left, middle, r.name, B.name, px)
-            text(right - width(r.value, px), middle, r.value, r.useful and GOLD or B.value, px)
+            text(right - width(r.value, px), middle, r.value, B.value, px)
         end
         row_top = row_top + heights[i]
         if not up or i < #rows then bg:seam(B.line, x, row_top, x + B.w * u, row_top) end

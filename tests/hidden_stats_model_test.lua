@@ -5,7 +5,6 @@ local test, eq = T.test, T.eq
 local I18n = require("DD2DamageMeter/i18n")
 local Data = require("DD2DamageMeter/hidden_stats_data")
 local Model = require("DD2DamageMeter/hidden_stats_model")
-local Rows = require("DD2DamageMeter/hidden_stats_rows")
 local Fixture = require("hidden_fixture")
 
 -- The 52 augments: Job01_00..Job09_04 and Job10_00..Job10_06.
@@ -41,14 +40,11 @@ local function said(entry, raw)
     return table.concat(out, " | ")
 end
 
--- The rows of an item of the fixture for the character `shown`, in `lang`, without the row "Useful".
+-- The rows of an item of the fixture for the character `shown`, in `lang`.
 local function rows_of(id, shown, lang)
     I18n.set(lang or "ru")
     local item = Fixture.of(id)
-    local panel = Model.panel(Fixture.entry(item), item.raw(I18n.lang()), shown)
-    local rows = panel and panel.rows or {}
-    if #rows > 0 and rows[#rows].useful then rows[#rows] = nil end
-    local text = Fixture.text(panel)
+    local text = Fixture.text(Model.panel(Fixture.entry(item), item.raw(I18n.lang()), shown))
     I18n.set("ru")
     return text
 end
@@ -231,8 +227,6 @@ test("the data is well formed", function()
             end
             if r.fallback or r.follows then eq(i > 1, true, where .. " after a row") end
         end
-        eq(e.useful == nil or e.useful == "early" or e.useful == "whole" or e.useful == "late", true,
-            label .. " useful")
         eq(e.or_none == nil or e.or_none == true, true, label .. " or_none true")
     end
     for _, name in ipairs(AUGMENTS) do check(name, Data.augment(name), false) end
@@ -253,62 +247,6 @@ test("the rows of every augment and ring, for a character nobody knows, in both 
         for _, id in ipairs(list) do eq(seen[id], true, "in the fixture: " .. id) end
     end
     eq(#Fixture.LIST, #AUGMENTS + #RINGS, "and nothing else")
-end)
-
-test("the last row says how much of the game it is worth its place for; none for what works in a situation", function()
-    local WORDS = { ru = { early = "начало игры", whole = "вся игра", late = "конец игры" },
-                    en = { early = "early game", whole = "whole game", late = "late game" } }
-    for _, item in ipairs(Fixture.LIST) do
-        for lang, words in pairs(WORDS) do
-            I18n.set(lang)
-            local panel = Model.panel(Fixture.entry(item), item.raw(lang), PLAYER)
-            local rows = panel and panel.rows or {}
-            for i = 1, #rows - 1 do eq(rows[i].useful, nil, item.name .. " only the last") end
-            local last = rows[#rows] or {}
-            eq(last.useful, item.useful and true or nil, item.name .. " " .. lang)
-            if item.useful then
-                eq(last.name, lang == "ru" and "Полезно" or "Useful", item.name .. " name")
-                eq(last.value, words[item.useful], item.name .. " word")
-            end
-        end
-    end
-    I18n.set("ru")
-    -- not alone: no number, no word
-    eq(Model.panel(Data.ring(3508), ring_raw(), PLAYER), nil, "nothing but the word: no panel")
-end)
-
--- A fixed amount is "early" when it is less than a twentieth of what a character has at the end of the game.
-test("the word of a fixed amount goes by a twentieth of what a character has at the end", function()
-    local END = { ["Max health"] = 2600, ["Max stamina"] = 1200, ["Max carry weight"] = 50, ["Strength"] = 1681,
-        ["Magick"] = 1657, ["Defense"] = 1645, ["Magick defense"] = 1494 }
-    local counted = 0
-    for _, item in ipairs(Fixture.LIST) do
-        local best
-        for name, sign, n, unit in (item.en or ""):gmatch("([%a ]+): ([+])(%d+)([^|]*)") do
-            name = name:gsub("^ ", "")
-            if END[name] and not unit:find("%", 1, true) then
-                best = best or (n / END[name] >= 0.05)
-            end
-        end
-        if best ~= nil then
-            counted = counted + 1
-            eq(item.useful, best and "whole" or "early", item.name)
-        end
-    end
-    eq(counted, 17, "the fixed amounts")
-end)
-
-test("one switch in the data leaves the word out of every augment, and of no ring", function()
-    local path = package.searchpath("DD2DamageMeter/hidden_stats_rows", package.path)
-    local file = assert(io.open(path, "rb"))
-    local source = file:read("a")
-    file:close()
-    local switched, n = source:gsub("USEFUL_FOR_AUGMENTS = true", "USEFUL_FOR_AUGMENTS = false")
-    eq(n, 1, "one switch")
-    local off = assert(load(switched, "@switched"))()
-    for _, name in ipairs(AUGMENTS) do eq(off.useful[name], nil, name) end
-    for _, id in ipairs(RINGS) do eq(off.useful[id], Rows.useful[id], "ring " .. id) end
-    eq(Rows.useful.Job01_01, "whole", "on")
 end)
 
 test("a share of a stat is what it comes to now, for the one on the screen; the share itself when unknown", function()
@@ -465,8 +403,8 @@ test("rows whose numbers are missing or 0 are left out", function()
     I18n.set("ru")
     local function shown(id, raw) return Fixture.text(Model.panel(Data.ring(id) or Data.augment(id), raw)) end
     eq(shown(3507, ring_raw({ v1 = 100, v2 = 0, v3 = 5 })),
-        "Макс. здоровье: +100 | Предел веса: +5 кг | Полезно: вся игра", "Кольцо победы without stamina")
-    eq(shown("Job05_00", nil), "nil", "nothing read: no panel, not the word alone")
+        "Макс. здоровье: +100 | Предел веса: +5 кг", "Кольцо победы without stamina")
+    eq(shown("Job05_00", nil), "nil", "nothing read: no panel")
     eq(shown("Job05_00", { v1 = 0 / 0 }), "nil", "NaN is no number")
     eq(shown(10201, ring_raw()), "nil", "a bane ring whose table could not be read")
     -- its enemies unread: the damage stays; none without a name: no «и ещё 0»
@@ -495,37 +433,18 @@ end)
 
 -- The whole sentences ---------------------------------------------------------------------------------------------
 
--- The rows of RINGS.md's tables: English name -> what it gives, English name -> how long it is useful; how many.
-local function rings_md()
+test("RINGS.md says of every augment and ring what the data says", function()
+    I18n.set("en")
+    -- the rows of its tables: the English name -> what it gives
     local file = assert(io.open("RINGS.md", "rb"))
-    local gives, useful, count = {}, {}, 0
+    local by_name, count = {}, 0
     for line in file:lines() do
-        local name, says, word = line:gsub("\r$", ""):match("^| ([^|]+) | [^|]+ | ([^|]+) | ([^|]+) |$")
+        local name, says = line:gsub("\r$", ""):match("^| ([^|]+) | [^|]+ | ([^|]+) |$")
         if name and name ~= "English name" then
-            gives[name], useful[name], count = says, word, count + 1
+            by_name[name], count = says, count + 1
         end
     end
     file:close()
-    return gives, useful, count
-end
-
-test("RINGS.md says of every augment and ring how long it is useful, in the panel's word, and why", function()
-    I18n.set("en")
-    local _, useful = rings_md()
-    for _, item in ipairs(Fixture.LIST) do
-        local entry, says = Fixture.entry(item), useful[item.name]
-        local word = entry.useful and I18n.t("hs_useful_" .. entry.useful) or "situational"
-        eq(type(says), "string", "in RINGS.md: " .. item.name)
-        eq(says:match("^([%a ]+): %S"), word, item.name)
-        eq(says:find("%.") , nil, item.name .. ": one sentence, without a stop, as in the other columns")
-        eq(#says <= 120, true, item.name .. ": a short one")
-    end
-    I18n.set("ru")
-end)
-
-test("RINGS.md says of every augment and ring what the data says", function()
-    I18n.set("en")
-    local by_name, _, count = rings_md()
     eq(count, #Fixture.LIST, "a row each")
     for _, item in ipairs(Fixture.LIST) do
         local lines, entry = {}, Fixture.entry(item)

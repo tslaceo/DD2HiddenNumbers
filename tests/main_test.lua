@@ -8572,10 +8572,10 @@ test("paused, Кольцо признания hovered on the item screen: the pa
     W.hover = ring_hover(3502)
     frame()
     eq(overlay_shown(), false, "paused: no meter")
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "the ring's panel")
+    eq(hidden_text(), "Макс. здоровье: +200", "the ring's panel")
     eq(#ui.calls_of("add_rect_filled") > 0, true, "on its panel")
     frame()
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "drawn each frame")
+    eq(hidden_text(), "Макс. здоровье: +200", "drawn each frame")
     eq(W.hs.ring_jobs[#W.hs.ring_jobs], 4, "read by the player's vocation")
     -- the screen closes
     W.hover = nil
@@ -8600,7 +8600,7 @@ test("with hidden_stats off, HiddenScreens.current is never called; on, it is; o
     eq(M.state.settings.values.hidden_stats, true, "on")
     frame()
     eq(W.hs.current > 0, true, "called")
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "the panel, by the settings window")
+    eq(hidden_text(), "Макс. здоровье: +200", "the panel, by the settings window")
     window_set("hidden_stats", false)
     eq(M.state.settings.values.hidden_stats, false, "off")
     eq(M.state.hidden_view.panel, nil, "the panel kept is forgotten")
@@ -8618,7 +8618,7 @@ test("with the journal open: no panel and no screen read; closed: the panel is b
     W.rings[3502] = RING_3502
     W.hover = ring_hover(3502)
     frame()
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "the panel")
+    eq(hidden_text(), "Макс. здоровье: +200", "the panel")
     local calls = W.hs.current
     press(F7)
     eq(journal_shown(), true, "F7 opens the journal")
@@ -8627,7 +8627,7 @@ test("with the journal open: no panel and no screen read; closed: the panel is b
     eq(hidden_text(), "", "no panel")
     press(F7)
     eq(journal_shown(), false, "F7 closes it")
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "the panel back")
+    eq(hidden_text(), "Макс. здоровье: +200", "the panel back")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -8640,13 +8640,13 @@ test("the hover goes from 3502 to 3501: the next frame's panel is 3501's", funct
     W.rings[3502], W.rings[3501] = RING_3502, RING_3501
     W.hover = ring_hover(3502)
     frame()
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "3502")
+    eq(hidden_text(), "Макс. здоровье: +200", "3502")
     W.hover = ring_hover(3501)
     frame()
-    eq(hidden_text(), "Макс. здоровье: +100 / Полезно: начало игры", "3501 at once")
+    eq(hidden_text(), "Макс. здоровье: +100", "3501 at once")
     W.hover = ring_hover(3502)
     frame()
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "3502 again")
+    eq(hidden_text(), "Макс. здоровье: +200", "3502 again")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -8673,19 +8673,19 @@ test("the language set from ru to en between frames: the next frame's text is en
     W.rings[3502] = RING_3502
     W.hover = ring_hover(3502)
     frame()
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "ru")
+    eq(hidden_text(), "Макс. здоровье: +200", "ru")
     mod("i18n").set("en")
     frame()
-    eq(hidden_text(), "Max health: +200 / Useful: whole game", "en at once")
+    eq(hidden_text(), "Max health: +200", "en at once")
     -- through the settings window as well: ru -> en (the language already en), then en -> ru
     window_click("dd2dm_sprev:language")
     eq(M.state.settings.values.language, "en", "the setting en")
     frame()
-    eq(hidden_text(), "Max health: +200 / Useful: whole game", "en still")
+    eq(hidden_text(), "Max health: +200", "en still")
     window_click("dd2dm_snext:language")
     eq(mod("i18n").lang(), "ru", "the window's step: en -> ru")
     frame()
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "ru again")
+    eq(hidden_text(), "Макс. здоровье: +200", "ru again")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -8705,7 +8705,7 @@ test("the panel is built again only when what it shows changed: the thing, whose
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     for _ = 1, 5 do frame() end
     eq(builds, 1, "built once for five frames")
-    eq(hidden_text(), "Физ. защита: сейчас +159 / Полезно: вся игра", "45 + 30 % × 380")
+    eq(hidden_text(), "Физ. защита: сейчас +159", "45 + 30 % × 380")
     W.bases[PLAYER_ID] = base_of("player", 380)
     frame()
     eq(builds, 1, "the same numbers read anew: not built again")
@@ -8728,7 +8728,7 @@ test("the panel is built again only when what it shows changed: the thing, whose
     mod("i18n").set("en")
     frame()
     eq(builds, 5, "the language changed")
-    eq(hidden_text(), "Defense: now +163 / Useful: whole game", "en")
+    eq(hidden_text(), "Defense: now +163", "en")
     for _ = 1, 3 do frame() end
     eq(builds, 5, "then not again")
     -- another augment
@@ -8736,7 +8736,7 @@ test("the panel is built again only when what it shows changed: the thing, whose
     W.hover = augment_hover("Job01_02", "pawn", CASCA_ID)
     frame()
     eq(builds, 6, "the thing changed")
-    eq(hidden_text(), "Max carry weight: +15 kg / Useful: whole game", "Job01_02")
+    eq(hidden_text(), "Max carry weight: +15 kg", "Job01_02")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -8750,7 +8750,7 @@ test("whose unknown: no base is read and the row says the share; a ring with no 
     W.hover = augment_hover("Job01_01", nil, CASCA_ID)
     frame()
     eq(#W.hs.base, 0, "no base read")
-    eq(hidden_text(), "Физ. защита: +45 и +30% / Полезно: вся игра", "the share itself")
+    eq(hidden_text(), "Физ. защита: +45 и +30%", "the share itself")
     W.hover = augment_hover("Job01_01", nil, nil)
     frame()
     eq(#W.hs.base, 0, "nor without a chara id")
@@ -8758,7 +8758,7 @@ test("whose unknown: no base is read and the row says the share; a ring with no 
     W.hover = ring_hover(3502)
     frame()
     eq(#W.hs.base, 0, "none for a ring without a share of a stat")
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "the ring")
+    eq(hidden_text(), "Макс. здоровье: +200", "the ring")
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     frame()
     eq(W.hs.base[1], PLAYER_ID, "known: the base of that chara id")
@@ -8825,7 +8825,7 @@ test("the totals and what is on reach the panel, read only for an entry with a r
     W.equipped[PLAYER_ID] = { augments = { Job01_01 = true, Job05_00 = true }, items = { [3502] = true } }
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     for _ = 1, 3 do frame() end
-    eq(hidden_text(), "Физ. защита: сейчас +159 / Физ. урон по тебе: -10% / Полезно: вся игра",
+    eq(hidden_text(), "Физ. защита: сейчас +159 / Физ. урон по тебе: -10%",
         "on him: the 159 is in his 1645")
     eq(W.hs.totals[1], PLAYER_ID, "his totals")
     eq(W.hs.equipped[1], PLAYER_ID, "what he has on")
@@ -8839,17 +8839,17 @@ test("the totals and what is on reach the panel, read only for an entry with a r
     -- what he has on cannot be read: no row of the damage
     W.equipped[PLAYER_ID] = { items = {} }
     frame()
-    eq(hidden_text(), "Физ. защита: сейчас +159 / Полезно: вся игра", "unknown: left out")
+    eq(hidden_text(), "Физ. защита: сейчас +159", "unknown: left out")
     W.equipped[PLAYER_ID] = nil
     frame()
-    eq(hidden_text(), "Физ. защита: сейчас +159 / Полезно: вся игра", "none read: left out")
+    eq(hidden_text(), "Физ. защита: сейчас +159", "none read: left out")
     -- Кольцо стойкости on Casca's equipment screen: her totals, her gear, the pawn's damage
     W.rings[3509] = { special = 0, v1 = 0, v2 = 0, v3 = 0, fields = { PhysicalDefence = 50 } }
     W.totals[CASCA_ID] = { phys = 1325, magic = 1240 }
     W.equipped[CASCA_ID] = { augments = {}, items = { [2001] = true, [3509] = true } }
     W.hover = ring_hover(3509, "equipment", "pawn", CASCA_ID)
     frame()
-    eq(hidden_text(), "Физ. защита: +50 / Физ. урон по пешке: -4% / Полезно: начало игры", "on her")
+    eq(hidden_text(), "Физ. защита: +50 / Физ. урон по пешке: -4%", "on her")
     eq(W.hs.totals[#W.hs.totals], CASCA_ID, "her totals")
     eq(W.hs.equipped[#W.hs.equipped], CASCA_ID, "her gear")
     -- a change of her totals, of the base in them or of the game's multiplier builds it again
@@ -8865,14 +8865,14 @@ test("the totals and what is on reach the panel, read only for an entry with a r
     -- whose unknown: no row of the damage
     W.hover = ring_hover(3509, "equipment", nil, CASCA_ID)
     frame()
-    eq(hidden_text(), "Физ. защита: +50 / Полезно: начало игры", "nobody's damage is not told")
+    eq(hidden_text(), "Физ. защита: +50", "nobody's damage is not told")
     -- a ring without such a row: neither is read
     local asked = #W.hs.totals + #W.hs.equipped
     W.rings[3502] = RING_3502
     W.hover = ring_hover(3502)
     for _ = 1, 3 do frame() end
     eq(#W.hs.totals + #W.hs.equipped, asked, "not read for 3502")
-    eq(hidden_text(), "Макс. здоровье: +200 / Полезно: вся игра", "its panel")
+    eq(hidden_text(), "Макс. здоровье: +200", "its panel")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -8887,13 +8887,13 @@ test("the attack and the health of the one on the screen reach the panel, and a 
     W.equipped[PLAYER_ID] = { augments = {}, items = { [3508] = true } }
     W.hover = ring_hover(3508)
     frame()
-    eq(hidden_text(), "Сила: +30 / К атаке сейчас: +1,8% / Полезно: начало игры", "of his attack")
+    eq(hidden_text(), "Сила: +30 / К атаке сейчас: +1,8%", "of his attack")
     W.totals[PLAYER_ID] = { phys = 1645, magic = 1494.94, attack = 1030, magic_attack = 300 }
     frame()
     eq(hidden_lines()[2], "К атаке сейчас: +3%", "another weapon")
     W.totals[PLAYER_ID] = { phys = 1645, magic = 1494.94 }
     frame()
-    eq(hidden_text(), "Сила: +30 / Полезно: начало игры", "unread: left out")
+    eq(hidden_text(), "Сила: +30", "unread: left out")
     -- Кольцо отмены: 120 a second of her health
     W.rings[10209] = { special = 35, v1 = 120, v2 = 0, v3 = 0, fields = {} }
     W.health[PLAYER_ID], W.health[CASCA_ID] = 3100, 2900
@@ -8918,7 +8918,7 @@ do
     end
 end
 
-local STOUT, WHOLE = "Физ. защита: сейчас +159", " / Полезно: вся игра"
+local STOUT = "Физ. защита: сейчас +159"
 
 -- A world where what the player has on is read by the real HiddenScreens.equipped, the rest of the
 -- hidden-stats screens faked as hidden_screens() fakes them: his Human (a Thief, 4) with an AbilityContext whose
@@ -8984,18 +8984,18 @@ test("an augment slot that reads nothing leaves out the damage taken, never «no
     local M = equipped_world()
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     frame()
-    eq(hidden_text(), STOUT .. " / Физ. урон по тебе: -10%" .. WHOLE,
+    eq(hidden_text(), STOUT .. " / Физ. урон по тебе: -10%",
         "every slot read: Стойкость on him")
     W.slots[4] = nil
     frame()
-    eq(hidden_text(), STOUT .. WHOLE, "slot No4 read nothing: left out")
+    eq(hidden_text(), STOUT, "slot No4 read nothing: left out")
     -- Стойкость not in the slots read: still unknown, not «not on him»
     W.slots[2] = 0
     frame()
-    eq(hidden_text(), STOUT .. WHOLE, "a slot unread is never «not on»")
+    eq(hidden_text(), STOUT, "a slot unread is never «not on»")
     W.slots[4] = 0
     frame()
-    eq(hidden_text(), STOUT .. " / Физ. урон по тебе: -9%" .. WHOLE,
+    eq(hidden_text(), STOUT .. " / Физ. урон по тебе: -9%",
         "every slot read and Стойкость in none: not on him")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -9005,13 +9005,13 @@ test("an augment id with no name in app.HumanAbilityID leaves out the damage tak
     W.slots[5] = 999
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     frame()
-    eq(hidden_text(), STOUT .. WHOLE, "999 has no name: left out, Стойкость found or not")
+    eq(hidden_text(), STOUT, "999 has no name: left out, Стойкость found or not")
     W.slots[2] = 0
     frame()
-    eq(hidden_text(), STOUT .. WHOLE, "999 might be Стойкость: never «not on»")
+    eq(hidden_text(), STOUT, "999 might be Стойкость: never «not on»")
     W.slots[2], W.slots[5] = ABILITY_IDS.Job01_01, 0
     frame()
-    eq(hidden_text(), STOUT .. " / Физ. урон по тебе: -10%" .. WHOLE,
+    eq(hidden_text(), STOUT .. " / Физ. урон по тебе: -10%",
         "every id named: there")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -9021,17 +9021,17 @@ test("an Equips entry that cannot be read leaves out the damage taken with the r
     W.totals[PLAYER_ID] = { phys = 1536, magic = 1494.94 }
     W.hover = ring_hover(3509)
     frame()
-    eq(hidden_text(), "Физ. защита: +50 / Физ. урон по тебе: -3% / Полезно: начало игры",
+    eq(hidden_text(), "Физ. защита: +50 / Физ. урон по тебе: -3%",
         "every entry read (a null one is an empty slot): Кольцо стойкости on him")
     W.equips[3] = "unread"
     frame()
-    eq(hidden_text(), "Физ. защита: +50 / Полезно: начало игры", "an entry unread: left out")
+    eq(hidden_text(), "Физ. защита: +50", "an entry unread: left out")
     W.equips = { 1001, "unread", false }
     frame()
-    eq(hidden_text(), "Физ. защита: +50 / Полезно: начало игры", "the ring not among those read: never «not on»")
+    eq(hidden_text(), "Физ. защита: +50", "the ring not among those read: never «not on»")
     W.equips = { 1001, 0, false }
     frame()
-    eq(hidden_text(), "Физ. защита: +50 / Физ. урон по тебе: -3% / Полезно: начало игры",
+    eq(hidden_text(), "Физ. защита: +50 / Физ. урон по тебе: -3%",
         "every entry read, the ring in none: not on him")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -9095,7 +9095,7 @@ test("the item screen counts a ring in a pawn's bag for that pawn; a bag of no o
     frame()
     eq(W.hs.totals[#W.hs.totals], CASCA_ID, "her totals")
     eq(W.hs.equipped[#W.hs.equipped], CASCA_ID, "her gear")
-    eq(hidden_text(), "Физ. защита: +50 / Физ. урон по пешке: -4% / Полезно: начало игры", "on her")
+    eq(hidden_text(), "Физ. защита: +50 / Физ. урон по пешке: -4%", "on her")
     -- the bag's owner unknown: no base read, the share; no damage
     local bases = #W.hs.base
     W.hover = ring_hover(10224, "items", nil, nil)
@@ -9104,7 +9104,7 @@ test("the item screen counts a ring in a pawn's bag for that pawn; a bag of no o
     eq(hidden_text(), "Сила голыми руками: +50%", "the share, not his number")
     W.hover = ring_hover(3509, "items", nil, nil)
     frame()
-    eq(hidden_text(), "Физ. защита: +50 / Полезно: начало игры", "no damage, not his")
+    eq(hidden_text(), "Физ. защита: +50", "no damage, not his")
     eq(M.info().errors, 0, "no error caught")
 end)
 

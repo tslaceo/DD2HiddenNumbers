@@ -4,17 +4,17 @@
 -- (ui/enemy_plate.lua):
 -- a translucent black panel with a thin border and small rounded corners (its COLORS back and border, its ROUNDING
 -- px × the meter's scale), the text PAD_X / PAD_Y px × the meter's scale in from its edge, the lines LINE_GAP px ×
--- the font's factor apart; a row's name at the left and its number at the right in the plate's "name" beige, the word
--- of the last row and the lines of words in its "immune" grey. Each text in ui/scene_text.lua's look (outline and
--- shadow), measured there, at FONT_SIZE px × the meter's scale × the setting `hidden_stats_size` (1 while the setting
--- is missing or not a number), the font pushed as ui/enemy_bars.lua does, on imgui's background draw list (under every
--- window). No game access; the texts are the Panel's.
+-- the font's factor apart; a row's name at the left and its number at the right in the plate's "name" beige, the lines
+-- of words in its "immune" grey. Each text in ui/scene_text.lua's look (outline and shadow), measured there, at
+-- FONT_SIZE px × the meter's scale × the setting `hidden_stats_size` (1 while the setting is missing or not a number),
+-- the font pushed as ui/enemy_bars.lua does, on imgui's background draw list (under every window). No game access; the
+-- texts are the Panel's.
 -- When the game draws the mod (ui/gfx.lua) nothing of this look is there: the rows are one more section of the game's
 -- own block (ui/hidden_section.lua), and neither the scale nor the size setting changes it.
 --
 --   HiddenStatsUI.draw(panel, anchor, settings) -> err
---     panel: HiddenStatsModel.panel's Panel, { rows = { { name, value, useful = true | nil } | { text } } }, drawn in
---       its order; a row that is neither, or whose words are blank, is skipped.
+--     panel: HiddenStatsModel.panel's Panel, { rows = { { name, value } | { text } } }, drawn in its order; a row that
+--       is neither, or whose words are blank, is skipped.
 --     anchor: Hover.anchor (game/hidden_screens.lua), { x, y, width, up } in GUI space (1920 × 1080): the left end, the
 --       top of the room under the game's description (up: the bottom of the room above y) and the
 --       description box's width.
@@ -159,7 +159,6 @@ local function lines_of(rows, width, px, measure)
         if words(row.text) then
             wrapped(row.text, C.immune)
         else
-            local color = row.useful and C.immune or C.name
             local value_w = measure(row.value)
             if measure(row.name) + px + value_w <= width then
                 out[#out + 1] = { left = row.name, left_color = C.name, indent = 0 }
@@ -168,10 +167,10 @@ local function lines_of(rows, width, px, measure)
             end
             local last = out[#out]
             if last.indent + measure(last.left) + px + value_w <= width then
-                last.right, last.right_color = row.value, color
+                last.right, last.right_color = row.value, C.name
             else
                 for _, part in ipairs(Wrap.lines(row.value, width, 0, measure)) do
-                    out[#out + 1] = { right = part, right_color = color }
+                    out[#out + 1] = { right = part, right_color = C.name }
                 end
             end
         end

@@ -306,7 +306,7 @@ return {
     -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua; the names of its other rows are
     -- in hidden_stats_rows.lua): the line of a thing whose number was not found in the game; a share of a stat as what
     -- it comes to now (%s: "+159"); the change of the damage taken by the player or the pawn; what a fixed amount is of
-    -- all of the attack now; how long the health lasts (%s: "26"); how much of the game the thing is worth its place
+    -- all of the attack now; how long the health lasts (%s: "26")
     hs_none = "числа в игре не нашлось",
     hs_now = "сейчас %s",
     hs_to_you = "по тебе",
@@ -316,10 +316,6 @@ return {
     hs_attack = "К атаке сейчас",
     hs_lasts = "Хватит сейчас",
     hs_lasts_value = "на %s с",
-    hs_useful = "Полезно",
-    hs_useful_early = "начало игры",
-    hs_useful_whole = "вся игра",
-    hs_useful_late = "конец игры",
     -- counts in the whole sentences of the same numbers (RINGS.md)
     count_points_one = "%s процентный пункт",
     count_points_few = "%s процентных пункта",

@@ -6,11 +6,6 @@
 --   Rows.augments[name], Rows.types[special], Rows.fields[field], Rows.bane, Rows.all_debilitations -> { Row, ... }
 --     for an augment, a ring by its Special type, a ring by an armour field, a ring against a list of enemies, the
 --     ring whose nine resistances are equal; in the order they are shown
---   Rows.useful[augment name | ring id] -> "early" | "whole" | "late" | nil   how much of the game it is worth its
---     place for, the last row; nil: it works in a certain situation only, which no word of these describes. A fixed
---     amount is "early" when it is less than a twentieth of what a character has at the end of the game (health 2600,
---     stamina 1200, load 50, attack and defense with the gear of then), else "whole"; a share is "whole". RINGS.md
---     has a sentence of why for each.
 --   Row = { ru, en, value, nums, ... }  the name in both languages and the number: a text for both or { ru, en };
 --     "{n}" in them stands for nums[n] = { src, as, by }, as in hidden_stats_data.lua, a "[...]" part is left out when
 --     a number in it is 0 or missing. "{whom}" in a name: "to you", or "to the pawn" when the screen shows one.
@@ -24,10 +19,7 @@
 --     taken = "phys" | "magic": the change of the damage taken (with stat, pct, add or add alone as what is added)
 --     attack = "attack" | "magic_attack": what the fixed amount `add` is of all of the attack now
 --     lasts: the seconds all of the health lasts at a loss of so many a second (a path)
-local Rows = { augments = {}, types = {}, fields = {}, useful = {} }
-
--- The one switch: false leaves the last row, how long an augment is useful, out of every augment.
-local USEFUL_FOR_AUGMENTS = true
+local Rows = { augments = {}, types = {}, fields = {} }
 
 local KG = { ru = "{1} кг", en = "{1} kg" }
 local SECONDS, LESS_SECONDS = { ru = "{1} с", en = "{1} s" }, { ru = "-{1} с", en = "-{1} s" }
@@ -149,12 +141,6 @@ A.Job10_05 = { R("Доля для пешек", "Pawns' share", "{1}", { "v2", "s
     R("Расстояние", "Distance", METRES, { "v1", "dec" }) }
 A.Job10_06 = { R("Расход выносливости", "Stamina use", "{1}", { "v1", "mult" }) }
 
-if USEFUL_FOR_AUGMENTS then
-    for _, name in ipairs({ "Job01_01", "Job01_02", "Job02_01", "Job02_03", "Job03_00", "Job03_01", "Job03_04",
-        "Job05_00", "Job06_03", "Job10_00", "Job10_06" }) do Rows.useful[name] = "whole" end
-    for _, name in ipairs({ "Job04_04", "Job06_04", "Job08_00", "Job08_03" }) do Rows.useful[name] = "early" end
-end
-
 -- Rings by an armour field --------------------------------------------------------------------------------------------
 
 local function field(name, ru, en, value, as) Rows.fields[name] = { R(ru, en, value, { "fields." .. name, as }) } end
@@ -274,13 +260,5 @@ T[57] = { R("Шанс реликвии за удар", "Relic chance per hit", "
 T[58] = { R("Выносливость за удар", "Stamina per hit", { ru = "сила удара × {1}", en = "power × {1}" },
         { "rejuv.factor", "dec" }),
     R("За серию не больше", "Per combo at most", "{1}", { "rejuv.cap", "dec" }) }
-
-for word, ids in pairs({
-    early = { 3501, 3508, 3509, 3510, 3511, 3530, 3531, 3532, 8600, 10210 },
-    whole = { 3502, 3503, 3504, 3505, 3506, 3507, 3512, 3513, 3533, 3534, 3544, 3552, 10208, 10215, 10230 },
-    late = { 10209, 10214, 10237, 10238, 10239 },
-}) do
-    for _, id in ipairs(ids) do Rows.useful[id] = word end
-end
 
 return Rows

@@ -13,8 +13,8 @@
 --         each defence and the game's multiplier of each in its damage step (HiddenScreens.totals); equipped: whether
 --         the hovered augment or ring is on that one (true / false, else unknown)
 --       health: the character's max health
---   Panel = { rows = { { name, value, useful = true | nil } | { text } } }   in the order of the entry's rows; useful:
---       the last row, how much of the game it is worth its place for (hs_useful). A { text } is a line of words.
+--   Panel = { rows = { { name, value } | { text } } }   in the order of the entry's rows; a { text } is a line of
+--       words.
 --     nil for a silent entry, no entry, or when no row is left. An or_none entry gives the one hs_none line when none
 --     of its rows can be written (Везение unread).
 --   HiddenStatsModel.needs(entry) -> base, total, health   whether a row of it takes shown.base, shown.total,
@@ -307,9 +307,6 @@ function HiddenStatsModel.panel(entry, raw, shown)
         rows[#rows + 1] = due(row, #rows > 0) and write(row, raw, shown) or nil
     end
     if #rows == 0 then return entry.or_none and { rows = { { text = I18n.t("hs_none") } } } or nil end
-    if entry.useful then
-        rows[#rows + 1] = { name = I18n.t("hs_useful"), value = I18n.t("hs_useful_" .. entry.useful), useful = true }
-    end
     return { rows = rows }
 end
 

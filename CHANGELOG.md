@@ -93,9 +93,8 @@
 - The hidden stats of augments and rings are a part of the game's own block now. There is no panel with sentences any
   more, but a few short rows in the game's lines and letters, a name and a number, as it has them for a weapon. A share
   of a base stat is shown as what it comes to for the character on the screen: "Defense now +159", and under it how much
-  less damage that is. The last row says how long the thing is worth its place: "Useful: early game", "whole game" or
-  "late game"; what only helps in some fights has none. The whole sentences are in RINGS.md, with the reason for each
-  word. In the old look the same rows are in a small panel, and the Size setting is for that look only.
+  less damage that is. The whole sentences are in RINGS.md. In the old look the same rows are in a small panel, and the
+  Size setting is for that look only.
 - Hidden stats: the lines that were guesses were settled by reading the game's code, and none is marked any more.
   Several were wrong. The Ring of Reassurance gives a pawn +50 % of all its defense, not +50 points; the Ring of
   Requital and the Ring of Preservation also count weapon and armor, not only the base stat. The Ring of Contingency

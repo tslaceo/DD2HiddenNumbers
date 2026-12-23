@@ -254,16 +254,11 @@ Without the menu the mouse goes to the game.
 The game says what an augment or a ring raises, but not by how much. On the vocation guild's augments screen, the
 item screen and the equipment screen, the mod adds the numbers for the one under the cursor: a few short rows, a name
 at the left and a number at the right, as the game has them for a weapon. "Max health +200". "Defense now +159", and
-under it "Physical damage to you -9%".
+under it "Physical damage to you -9%". The mod only shows the numbers; which rings and augments to use is up to you.
 
 The rows are one more part of the game's own block, with its lines and letters: under the description on the item and
 equipment screens, and at the guild right above the header of the augments in use. When REFramework draws the mod
 ("Drawn by" under General), they are in a small dark panel in the same place instead.
-
-The last row says how long the thing is worth its place: "Useful: early game", "whole game" or "late game". 30 strength
-is a lot at the start and about 2 % of your attack at the end, while 10 % faster stamina recovery stays 10 %. What only
-helps in some fights or for some ways to play has no such row. The word is my estimate;
-[RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) gives the reason for each one.
 
 Almost all the numbers come from the game's own tables while you play, so a patch that changes them changes the rows
 too. A few are written into the mod as they are in game version 4.2.0.0, because the game keeps them in its code or in

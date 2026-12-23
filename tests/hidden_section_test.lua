@@ -58,7 +58,7 @@ local function draw(rec, d, rows, anchor)
     return out
 end
 
-local ROWS = { { name = "Макс. здоровье", value = "+100" }, { name = "Полезно", value = "вся игра", useful = true } }
+local ROWS = { { name = "Макс. здоровье", value = "+100" }, { name = "Предел веса", value = "+5 кг" } }
 
 test("items: under the block's last line, its standing lines and one under each row, on every display", function()
     for _, d in ipairs(DISPLAYS) do
@@ -81,7 +81,7 @@ test("items: under the block's last line, its standing lines and one under each 
             for i, c in ipairs(p.texts) do
                 near(c.size, 24, 1e-6, what .. "as large as the game's rows"); eq(c.style, "menu", "its letters")
                 near(c.middle, 408 + 48 * ((i + 1) // 2) - 24, 1e-6, what .. "in the middle of its row")
-                eq(c.color, ({ NAME, NUMBER, NAME, GOLD })[i], what .. "the game's greys, the word in gold: " .. i)
+                eq(c.color, i % 2 == 1 and NAME or NUMBER, what .. "the game's greys: " .. i)
                 if i % 2 == 1 then near(c.x0, 25, 1e-6, what .. "the names at the left")
                 else near(c.x1, 493, 1e-6, what .. "the numbers at the right") end
             end
@@ -108,9 +108,7 @@ test("the guild: on the header's line, growing up, with a line of its own at the
             end
             near(p.texts[1].x0, 13, 1e-6, what .. "the names"); near(p.texts[2].x1, 515, 1e-6, what .. "the numbers")
             near(p.texts[1].middle, top + 22.5, 1e-6, what .. "in the middle of its row")
-            for i, c in ipairs(p.texts) do
-                eq(c.color, i == 4 and GOLD or GUILD_GREY, what .. "one grey, the table's, the word in gold: " .. i)
-            end
+            for i, c in ipairs(p.texts) do eq(c.color, GUILD_GREY, what .. "one grey, the table's: " .. i) end
         end)
     end
 end)

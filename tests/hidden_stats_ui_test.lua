@@ -36,18 +36,18 @@ local function fresh(over)
 end
 
 -- A Panel as HiddenStatsModel.panel gives it: of each argument a row, a line of words for a string, else { name,
--- value } or { name, value, true } for the last row, "Useful".
+-- value }.
 local function panel(...)
     local rows = {}
     for i, r in ipairs({ ... }) do
         if type(r) == "string" then rows[i] = { text = r }
-        else rows[i] = { name = r[1], value = r[2], useful = r[3] } end
+        else rows[i] = { name = r[1], value = r[2] } end
     end
     return { rows = rows }
 end
 
-local HEALTH, STAMINA, USEFUL = { "Макс. здоровье", "+100" }, { "Макс. выносливость", "+100" },
-    { "Полезно", "вся игра", true }
+local HEALTH, STAMINA, WEIGHT = { "Макс. здоровье", "+100" }, { "Макс. выносливость", "+100" },
+    { "Предел веса", "+5 кг" }
 
 -- One frame; a drawing error fails the test, the stacks must balance.
 local function draw(p, anchor, s)
@@ -81,13 +81,13 @@ local function round(v)
     return math.floor(v + 0.5)
 end
 
-test("the rows in the Panel's order: names at the left, numbers at the right, in the plate's beige; the word in grey",
+test("the rows in the Panel's order: names at the left, numbers at the right, in the plate's beige; words in grey",
     function()
     local s = fresh()
     eq(EnemyPlate.COLORS.name, BEIGE, "the plate's beige"); eq(EnemyPlate.COLORS.immune, GREY, "the plate's grey")
-    draw(panel(HEALTH, STAMINA, USEFUL), ITEMS, s)
+    draw(panel(HEALTH, STAMINA, WEIGHT), ITEMS, s)
     local list = texts()
-    eq(table.concat(strings(), "|"), "Макс. здоровье|+100|Макс. выносливость|+100|Полезно|вся игра", "in order")
+    eq(table.concat(strings(), "|"), "Макс. здоровье|+100|Макс. выносливость|+100|Предел веса|+5 кг", "in order")
     local back = ui.calls_of("add_rect_filled")[1]
     for k = 1, 3 do
         local name, value = list[2 * k - 1], list[2 * k]
@@ -95,7 +95,7 @@ test("the rows in the Panel's order: names at the left, numbers at the right, in
         eq(name.x, back.x0 + EnemyPlate.PAD_X, "the name at the left")
         near(value.x + width(value.text, 14), back.x1 - EnemyPlate.PAD_X, 0.5, "the number at the right")
         eq(name.col, BEIGE, "the name in beige")
-        eq(value.col, k == 3 and GREY or BEIGE, "the number in beige, the word in grey")
+        eq(value.col, BEIGE, "the number in beige")
         if k > 1 then eq(name.y > list[2 * k - 3].y, true, "under the one before") end
         for _, c in ipairs({ name, value }) do eq(c.layer, "background", "on the background list") end
     end
@@ -115,9 +115,9 @@ test("a name that leaves its number no room is wrapped, the number at the right 
     eq(#texts(), 2, "room for both")
     eq(texts()[1].y, texts()[2].y, "one line")
     local long = "Урон по тебе от ударов сзади, пока ты держишь щит перед собой"
-    draw(panel({ long, "+25%" }, USEFUL), ITEMS, s)
+    draw(panel({ long, "+25%" }, WEIGHT), ITEMS, s)
     local list = texts()
-    eq(table.concat(strings(), "|"), "Урон по тебе от ударов сзади, пока ты держишь щит перед собой|+25%|Полезно|вся игра",
+    eq(table.concat(strings(), "|"), "Урон по тебе от ударов сзади, пока ты держишь щит перед собой|+25%|Предел веса|+5 кг",
         "fits its line, not beside the number")
     eq(list[2].y > list[1].y, true, "the number on the next line")
     near(list[2].x + width("+25%", 14), 1212 + 470 - EnemyPlate.PAD_X, 0.5, "at the right")
@@ -378,7 +378,7 @@ test("an up anchor: the panel's bottom GAP px × scale above y, growing upwards 
     draw(panel(HEALTH), GUILD, s)
     local one = ui.calls_of("add_rect_filled")[1]
     near(one.y1, 561 - GAP, 0.5, "its bottom GAP px above y")
-    draw(panel(HEALTH, STAMINA, USEFUL), GUILD, s)
+    draw(panel(HEALTH, STAMINA, WEIGHT), GUILD, s)
     local three = ui.calls_of("add_rect_filled")[1]
     eq(three.y1, one.y1, "the bottom stays")
     eq(three.y0 < one.y0, true, "more rows: the top higher")
@@ -528,13 +528,13 @@ test("native: the rows go into the game's own block; none of the old look, no si
     local plain
     for _, over in ipairs({ {}, { scale = 2, hidden_stats_size = 3 }, { scale = 0.6, hidden_stats_size = 0.5 } }) do
         natively(over, function(rec, s)
-            draw(panel(HEALTH, "Барбатос", USEFUL), ITEMS, s)
+            draw(panel(HEALTH, "Барбатос", WEIGHT), ITEMS, s)
             eq(#rec.calls_of("seam") > 0, true, "its lines")
             for _, c in ipairs(rec.calls) do
                 eq(c.layer, "back", "under every window")
                 eq(c.fn == "seam" or c.fn == "text", true, "lines and texts alone: " .. c.fn)
             end
-            eq(table.concat(rec.texts(), "|"), "Макс. здоровье|+100|Барбатос|Полезно|вся игра", "the rows")
+            eq(table.concat(rec.texts(), "|"), "Макс. здоровье|+100|Барбатос|Предел веса|+5 кг", "the rows")
             eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
             local at = {}
             for _, c in ipairs(rec.calls) do at[#at + 1] = T.str({ c.x or c.x0, c.y or c.y0, c.px }) end

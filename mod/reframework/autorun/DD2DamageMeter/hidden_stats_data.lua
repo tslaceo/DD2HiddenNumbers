@@ -10,11 +10,10 @@
 --   HiddenStatsData.ring(id) -> Entry | nil        the 90 rings (EquipCategory 6) by item id
 --   Entry = { silent = true }          no panel: the effect has no number (Внимательность, Кольцо возвращения 10213,
 --                                      Бирюзовое кольцо, Кольцо уклонения)
---         | { lines = { Line, ... }, rows = { Row, ... }, useful = "early" | "whole" | "late" | nil,
---             or_none = true | nil }
---                                      lines: one sentence per effect, in the order of the game's description; rows
---                                      and useful: hidden_stats_rows.lua; or_none: the one line «числа в игре не
---                                      нашлось» when nothing can be written (Везение unread)
+--         | { lines = { Line, ... }, rows = { Row, ... }, or_none = true | nil }
+--                                      lines: one sentence per effect, in the order of the game's description; rows:
+--                                      hidden_stats_rows.lua; or_none: the one line «числа в игре не нашлось» when
+--                                      nothing can be written (Везение unread)
 --   Line = { mark, ru, en, nums = { { src, as, by }, ... }, fallback = true | nil, follows = true | nil }
 --     mark: "plain" when the game's code, a developers' note, a field name or an in-game check settles the line, or
 --       when both Clear Effect Descriptions 2.04 (Filipe Ramos) and Better Better Item Description (xyzkljl1) read
@@ -528,11 +527,7 @@ local RINGS = {
 RINGS[10205].rows = Rows.all_debilitations
 
 for name, entry in pairs(AUGMENTS) do
-    if not entry.silent then entry.rows, entry.useful = Rows.augments[name], Rows.useful[name] end
-end
--- rings of one type share its lines and rows, not how long they are useful
-for id, entry in pairs(RINGS) do
-    if not entry.silent then RINGS[id] = { lines = entry.lines, rows = entry.rows, useful = Rows.useful[id] } end
+    if not entry.silent then entry.rows = Rows.augments[name] end
 end
 
 function HiddenStatsData.augment(name)

@@ -61,7 +61,7 @@ local KEYS = {
     "setting_help_enemy_plate_size",
     -- the hidden-stats panel's own texts
     "hs_none", "hs_now", "hs_to_you", "hs_to_pawn", "hs_damage_phys", "hs_damage_magic", "hs_attack", "hs_lasts",
-    "hs_lasts_value", "hs_useful", "hs_useful_early", "hs_useful_whole", "hs_useful_late",
+    "hs_lasts_value",
     -- the hidden-stats panel's settings group
     "sgroup_hidden_stats", "setting_hidden_stats", "setting_hidden_stats_size", "setting_help_hidden_stats",
     "setting_help_hidden_stats_size",
@@ -83,10 +83,6 @@ local HS_TEXTS = {
     hs_attack = { "К атаке сейчас", "To attack now" },
     hs_lasts = { "Хватит сейчас", "Lasts now" },
     hs_lasts_value = { "на %s с", "%s s" },
-    hs_useful = { "Полезно", "Useful" },
-    hs_useful_early = { "начало игры", "early game" },
-    hs_useful_whole = { "вся игра", "whole game" },
-    hs_useful_late = { "конец игры", "late game" },
     -- counts within a line
     count_points_one = { "%s процентный пункт", "%s percentage point" },
     count_points_few = { "%s процентных пункта", "%s percentage points" },
@@ -529,7 +525,7 @@ local function families()
         element_ = { "Fire", "Ice", "Thunder", "Light", "Dark" },
         type_ = { "Slash", "Blow", "Shoot", "Magic" },
         hpnum_ = { "off", "current", "current_max", "percent", "current_percent", "all" },
-        hs_damage_ = { "phys", "magic" }, hs_useful_ = { "early", "whole", "late" },
+        hs_damage_ = { "phys", "magic" },
         job_ = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" },
         jtab_ = Journal.TABS,
         plate_col_ = require("DD2DamageMeter/ui/enemy_plate").COLUMNS,
