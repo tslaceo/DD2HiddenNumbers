@@ -15,6 +15,7 @@ local JOURNAL, SETTINGS, OVERLAY = "DD2DamageMeter journal", "DD2DamageMeter set
 local F6, F7, F8, DOWN, RIGHT, ENTER = 0x75, 0x76, 0x77, 0x28, 0x27, 0x0D
 local B = { up = 1, down = 2, left = 4, right = 8, triangle = 16, cross = 32, circle = 128, l1 = 256, r1 = 1024,
     r3 = 8192, touch = 65536 }
+local PAUSED, SCENE = "isPausedAny", "findComponents(System.Type)"
 local CANCEL = B.circle | 262144
 local HC, DI = "app.HitController", "app.HitController.DamageInfo"
 local UPDATE = "updateDamage(" .. DI .. ", System.UInt32, System.Single, System.Boolean)"
@@ -72,7 +73,7 @@ local function world(o)
     R.method("app.BattleManager", "get_IsBattleEnding", function() return false end)
     R.singleton("app.BattleManager", R.object("app.BattleManager"))
     W.player = char("ch000000_00", { name = "Guts", id = 2891076981, hp = 2400 })
-    W.goblin = char("ch220003_00_15", { name = "Goblin", hostile = true, hp = 100000 })
+    W.goblin = char("ch220003_00_15", { name = "Goblin", id = 220003, hostile = true, hp = 100000 })
     R.method("app.CharacterManager", "get_ManualPlayer", function() return W.player end)
     R.singleton("app.CharacterManager", R.object("app.CharacterManager"))
     R.method("app.PawnManager", "get_PawnCharacterList", function() return R.list({}) end)
@@ -132,19 +133,21 @@ local function click(id)
     ui.drawing_ui = false
 end
 
--- A blow of the player's on the goblin.
-local function blow(amount)
+-- A blow, of the player's on the goblin when nobody else is named. point: where it lands.
+local function blow(amount, victim, attacker, point)
+    victim, attacker = victim or W.goblin, attacker or W.player
     local aud = R.object("app.AttackUserData", { _ElementType = -1 }, { get_Name = function() return "弱攻撃" end })
     local di = R.object(DI, {
-        ["<DamageHitController>k__BackingField"] = W.goblin.hc,
-        ["<AttackHitController>k__BackingField"] = W.player.hc,
+        ["<DamageHitController>k__BackingField"] = victim.hc,
+        ["<AttackHitController>k__BackingField"] = attacker.hc,
         ["<AttackUserData>k__BackingField"] = aud,
+        ["<Position>k__BackingField"] = point,
     }, {})
     local slot = R.obj_slot
-    R.enter(R.hook_of(HC, "damageProc"), { R.CTX, slot(W.goblin.hc), slot(di) })
-    R.enter(R.hook_of(HC, "updateDamage"), { R.CTX, slot(W.goblin.hc), slot(di), R.int_slot(0xFFFFFFFF),
+    R.enter(R.hook_of(HC, "damageProc"), { R.CTX, slot(victim.hc), slot(di) })
+    R.enter(R.hook_of(HC, "updateDamage"), { R.CTX, slot(victim.hc), slot(di), R.int_slot(0xFFFFFFFF),
         R.f32_slot(amount), R.int_slot(0) })
-    W.goblin.hp = W.goblin.hp - amount
+    victim.hp = victim.hp - amount
     R.leave(nil)
     R.leave(true)
 end
@@ -195,8 +198,17 @@ test("a window open: the game paused once in the mod's name and its HUD hidden, 
     end
 end)
 
+-- L1, then R3 with it, on a gamepad that is not PlayStation's.
+local function chord()
+    G.suffix, G.buttons = "", B.l1
+    frame()
+    pad(B.l1 | B.r3)
+end
+
 -- Every way a player closes a window: what is open, and how it ends.
 local CLOSINGS = {
+    { "journal", "L1 + R3", chord },
+    { "settings", "L1 + R3", chord },
     { "journal", "its key", function() press(F7) end },
     { "journal", "cancel on the pad", function() pad(CANCEL) end },
     { "journal", "the touchpad", function() pad(B.touch) end },
@@ -261,7 +273,26 @@ test("the pause goes back when the last button is up, a tilted stick or not, and
     G.buttons = 0
     frames(300)
     eq(held(), HELD, "still held for the window that is back"); eq(asked(), "+", "never given back between")
-    eq(errors(M), "0 nil", "no error")
+    -- and closed again: the 3 s are those since then
+    G.buttons = CANCEL
+    frames(120)
+    eq(held(), HELD, "2 s after"); eq(M.state.window.shown, nil, "gone")
+    frames(90)
+    eq(held(), FREE, "3 s after"); eq(asked(), "+ -", "once")
+    -- also when it was opened again in the middle of the wait
+    M = open("journal")
+    G.buttons = CANCEL
+    frames(120)
+    ui.keys_down[F7] = true
+    frames(60)
+    ui.keys_down[F7] = nil
+    G.buttons = 0
+    frame()
+    G.buttons = CANCEL
+    frames(120)
+    eq(M.state.window.shown, nil, "closed again"); eq(held(), HELD, "2 s after it")
+    frames(90)
+    eq(held(), FREE, "3 s after it"); eq(errors(M), "0 nil", "no error")
 end)
 
 -- What takes the pause away at once, without the window's closing: the game may not stand for one frame more.
@@ -321,22 +352,159 @@ test("after an error the window goes on without a pause; the next one opened has
     eq(M.info().errors, 1, "one error")
 end)
 
-test("the player gone, or a menu of the game over it: the window has its pause again when that is over", function()
-    for _, c in ipairs({ { function() W.player = nil end, function(p) W.player = p end },
-                         { function() G.menu(true) end, function() G.menu(false) end } }) do
-        local M = open("settings")
-        local player = W.player
-        c[1]()
+test("a menu of the game over a window: it waits unseen, and has its pause again when that is over", function()
+    local M = open("settings")
+    for _ = 1, 3 do
+        G.menu(true)
         frames(60)
-        eq(held(), FREE, "given back")
-        eq(drawn(SETTINGS), not M.state.paused, "drawn at the title, not over a menu")
-        c[2](player)
+        eq(held(), FREE, "given back"); eq(drawn(SETTINGS), false, "not over a menu")
+        G.menu(false)
         frames(60)
         eq(drawn(SETTINGS), true, "the window is back"); eq(held(), HELD, "and the pause")
-        press(F8)
-        frames(30)
-        eq(held(), FREE, "and it goes"); eq(asked(), "+ - + -", "each once"); eq(errors(M), "0 nil", "no error")
     end
+    press(F8)
+    frames(30)
+    eq(held(), FREE, "and it goes"); eq(asked(), "+ - + - + - + -", "each once"); eq(errors(M), "0 nil", "no error")
+end)
+
+test("a window that was open without the player there has no pause until it is closed: a load goes on under it",
+    function()
+        for _, name in ipairs({ "journal", "settings" }) do
+            local key, title = name == "journal" and F7 or F8, name == "journal" and JOURNAL or SETTINGS
+            for _, where in ipairs({ "at the title", "in the world" }) do
+                local M, player
+                if where == "at the title" then
+                    M = world()
+                    player, W.player = W.player, nil
+                    frames(3)
+                    press(key)
+                else
+                    M = open(name)
+                    player, W.player = W.player, nil
+                end
+                frames(60)
+                W.player = player
+                local before = asked()
+                for _ = 1, 120 do
+                    frame()
+                    eq(held(), FREE, name .. ", " .. where .. ": the game goes on as he comes")
+                end
+                eq(drawn(title), true, "the window is there"); eq(asked(), before, "never asked for")
+                press(key)
+                frames(30)
+                press(key)
+                frames(30)
+                eq(held(), HELD, "closed and opened again: held"); eq(errors(M), "0 nil", "no error")
+            end
+        end
+    end)
+
+-- What the game's records say beside a window: `on` before it opens, or `later`, while it is there.
+local RECORDS = {
+    { "a record that holds a pause though none is counted", on = function() G.stray = 1 end, held = true },
+    { "one that comes later", later = function() G.stray = 1 end, short = 1 },
+    { "one that goes", on = function() G.stray = 2 end, later = function() G.stray = 1 end, held = true },
+    { "the mod's own twice", on = function() G.twice = true end, short = 2 },
+    { "no word on whose a pause is", on = function() G.raising[Pauses.OURS] = true end, short = 0 },
+    { "no word on it any more", later = function() G.raising[Pauses.OURS] = true end, held = true },
+    { "no word on whether there is one", later = function() G.raising[PAUSED] = true end, held = true },
+    { "requests carried out later", on = function() G.lag, G.late = 6, true end, held = true },
+}
+
+test("whatever the game says of its pauses, the mod's does not come and go: held on, or not asked for any more",
+    function()
+        for _, name in ipairs({ "journal", "settings" }) do
+            for _, c in ipairs(RECORDS) do
+                local what = name .. ", " .. c[1]
+                local key, title = name == "journal" and F7 or F8, name == "journal" and JOURNAL or SETTINGS
+                local M = world()
+                frames(20)
+                if c.on then c.on() end
+                press(key)
+                frames(40)
+                if c.later then c.later() end
+                frames(200)
+                if c.held then
+                    eq(held(), HELD, what .. ": held"); eq(asked(), "+", what .. ": asked for once")
+                elseif c.short ~= 1 then
+                    eq(held(), FREE, what .. ": the game goes on")
+                    eq(asked(), c.short == 2 and "+ - + -" or "", what .. ": and not asked again and again")
+                end
+                eq(#G.asked <= 4, true, what .. ": " .. asked())
+                for _ = 1, 60 do
+                    local n = #G.asked
+                    frame()
+                    eq(#G.asked, n, what .. ": nothing asked for"); eq(drawn(title), true, what .. ": always seen")
+                end
+                -- the game's own menu, where it can be told
+                if c.held and not next(G.raising) then
+                    G.menu(true)
+                    frames(3)
+                    eq(held(), FREE, what .. ": a menu is seen"); eq(drawn(title), false, what .. ": over it nothing")
+                    G.menu(false)
+                    frames(40)
+                    eq(held(), HELD, what .. ": and gone")
+                end
+                press(key)
+                frames(60)
+                eq(held(), FREE, what .. ": closed, the game goes on"); eq(G.below, nil, what .. ": none too many")
+                eq(errors(M), "0 nil", what .. ": no error")
+            end
+        end
+    end)
+
+test("the look lost under a window by another part's error: it goes on in the old one, without a pause", function()
+    local M = open("settings", { native = true })
+    local overlay = mod("ui/overlay")
+    local draw = overlay.draw
+    overlay.draw = function() return {}, "boom" end
+    frame()
+    overlay.draw = draw
+    for _ = 1, 120 do
+        frame()
+        eq(held(), FREE, "the game goes on")
+    end
+    eq(M.info().renderer.state, "failed", "the game's look failed"); eq(drawn(SETTINGS), true, "the window goes on")
+    eq(asked(), "+ -", "never asked for again")
+    press(F8)
+    frames(30)
+    press(F8)
+    frames(30)
+    eq(held(), HELD, "opened again: held")
+end)
+
+test("\"Drawn by\" switched in the open settings: the window comes in the other look, held, both ways", function()
+    local M = open("settings", { native = true })
+    M.state.settings:set("renderer", "imgui")
+    frames(60)
+    eq(mod("ui/gfx").native(), false, "REFramework draws it"); eq(held(), HELD, "held"); eq(asked(), "+", "all along")
+    M.state.settings:set("renderer", "native")
+    frames(400)
+    eq(mod("ui/gfx").native(), true, "the game draws it"); eq(M.info().renderer.state, "ready", "ready")
+    eq(held(), HELD, "held"); eq(asked(), "+ - +", "but for the moment it was not there to be seen")
+    press(F8)
+    frames(40)
+    eq(held(), FREE, "closed: the game goes on"); eq(G.below, nil, "none too many"); eq(errors(M), "0 nil", "no error")
+end)
+
+test("an error in the holding itself: the game's update gives the pause back, and it does not come again", function()
+    -- before anything is decided; as the pause is waiting for a button
+    for _, c in ipairs({ { "game/hold", "tend" }, { "main/pad_keys", "up" } }) do
+        open("journal")
+        mod(c[1])[c[2]] = function() error("boom") end
+        if c[2] == "up" then pad(CANCEL) end
+        frames(45)
+        eq(held(), FREE, c[2] .. ": given back")
+        frames(200)
+        eq(asked(), "+ -", c[2] .. ": once")
+    end
+    -- right after it was taken
+    local M = world()
+    frames(3)
+    M.state.numbers.clear = function() error("boom") end
+    press(F8)
+    frames(200)
+    eq(held(), FREE, "given back"); eq(asked(), "+ -", "once"); eq(drawn(SETTINGS), true, "the window goes on")
 end)
 
 test("a scene change with the player there leaves the window and its pause; the managers may be new ones", function()
@@ -396,10 +564,24 @@ test("a script reset gives it back though nothing else works, and what is left a
         re.on_frame = function(fn) W.on_frame = fn end      -- the old state's callback is gone with it
         M = dofile(ENTRY)
         eq(M.state.journal.open, false, "the journal is not open any more"); eq(held(), HELD, "the pause is")
-        frames(2)
+        frames(12)
         eq(held(), FREE, "given back in the first frames")
         frames(60)
         eq(asked(), "+ -", "once"); eq(errors(M), "0 nil", "no error")
+        -- a reset whose release the game carries out only under the next load
+        for lag = 1, 8 do
+            open("journal")
+            G.lag, G.late = lag, true
+            for _, fn in ipairs(W.resets) do fn() end
+            new_state()
+            callbacks()
+            DD2DM = { clock = function() return W.t end }
+            re.on_frame = function(fn) W.on_frame = fn end
+            M = dofile(ENTRY)
+            frames(60)
+            eq(asked(), "+ -", "once at a lag of " .. lag); eq(G.below, nil, "none too many")
+            eq(held(), FREE, "and it is gone"); eq(errors(M), "0 nil", "no error")
+        end
     end)
 
 test("the mod's file loaded again in the same Lua state: the window and its one pause go on", function()
@@ -502,6 +684,204 @@ test("reading the journal in the middle of a fight: its time, its end after quie
     end
 end)
 
+-- A battle: the mode, a blow of 1000 after 1 s, its end 1 s later, and `after` s more -> the mod, when it was seen to
+-- start and to end in the world's time.
+local function battle(M, after)
+    W.mode = 2
+    frame()
+    local from = M.state.t
+    for _ = 1, 10 do frame(0.1) end
+    blow(1000)
+    for _ = 1, 10 do frame(0.1) end
+    W.mode = 0
+    frame()
+    local to = M.state.t
+    for _ = 1, after * 10 do frame(0.1) end
+    return from, to
+end
+
+local function dealt(snap)
+    local sum = 0
+    for _, s in pairs(snap.actors) do sum = sum + s.dealt end
+    return sum
+end
+
+test("the journal opened right after a battle has that fight, as it is kept when nothing comes back", function()
+    for _, by in ipairs({ "its key", "the settings and its key", "the settings' back" }) do
+        local M = world({ settings = { history_file = true } })
+        frames(3)
+        local from, to = battle(M, 1)
+        eq(M.state.history:count(), 0, "the clock still waits")
+        if by ~= "its key" then
+            press(F8)
+            frames(30)
+        end
+        press(F7)
+        frames(30)
+        eq(M.state.history:count(), 1, by .. ": the fight is there"); eq(M.state.journal.index, 1, "shown")
+        eq(M.state.journal.model.header.time ~= nil, true, "in the window")
+        local seen = M.state.history:get(1)
+        near(seen.duration, to - from, 1e-6, "with its end"); eq(dealt(seen), 1000, "and all of its damage")
+        eq(seen.detail ~= nil, true, "and the journal's detail")
+        if by == "the settings' back" then
+            pad(B.triangle)
+            frames(30)
+            pad(CANCEL)
+            frames(30)
+        end
+        -- opened again within the wait: the same one
+        press(F7)
+        frames(30)
+        press(F7)
+        frames(300)
+        eq(M.state.history:count(), 1, "still one"); eq(M.state.mode, "live", "not at its end yet: the world stands")
+        press(F7)
+        for _ = 1, 40 do frame(0.1) end
+        eq(M.state.fight, nil, "over"); eq(M.state.mode, "summary", "the summary")
+        eq(M.state.history:count(), 1, "kept once")
+        local kept = M.state.history:get(1)
+        near(kept.duration, to - from, 1e-6, "as long"); eq(dealt(kept), 1000, "the same damage")
+        eq(R.files["DD2DamageMeter/history.json"] ~= nil or R.json_files["DD2DamageMeter/history.json"] ~= nil, true,
+            "written")
+        eq(errors(M), "0 nil", "no error")
+    end
+end)
+
+test("a battle that comes back after the journal goes on as the fight in it, exactly as without the journal", function()
+    -- how it comes back within the 3 s, and how many fights there are then
+    local BACK = {
+        { "the battle", function() W.mode = 2 end, 1 },
+        { "a blow on the same enemy", function() blow(500) end, 1 },
+        { "a blow on another enemy", function() blow(500, W.other) end, 2 },
+    }
+    for _, c in ipairs(BACK) do
+        for _, journal in ipairs({ false, true }) do
+            local M = world()
+            W.other = char("ch221000_00_16", { name = "Harpy", id = 221000, hostile = true, hp = 100000 })
+            frames(3)
+            local what = c[1] .. (journal and ", the journal between" or "")
+            local from, to = battle(M, 1)
+            local fight = M.state.fight
+            if journal then
+                press(F7)
+                frames(120)
+                eq(M.state.history:count(), 1, what .. ": in the journal")
+                press(F7)
+                frames(12)
+            end
+            c[2]()
+            frame()
+            eq(M.state.fight == fight, c[3] == 1, what .. ": the same fight goes on, or another")
+            W.mode = 2
+            for _ = 1, 10 do frame(0.1) end
+            if c[3] == 1 then
+                near(fight:snapshot(M.state.t).duration, M.state.t - from, 1e-6, what .. ": its time goes on")
+            end
+            blow(500, c[3] == 2 and W.other or nil)
+            W.mode = 0
+            frame()
+            local last = M.state.t
+            for _ = 1, 40 do frame(0.1) end
+            local H = M.state.history
+            eq(H:count(), c[3], what .. ": the fights")
+            local total = 0
+            for i = 1, H:count() do total = total + dealt(H:get(i)) end
+            eq(total, c[2] == BACK[1][2] and 1500 or 2000, what .. ": every blow once")
+            near(H:get(c[3]).duration, (c[3] == 1 and last or to) - from, 1e-6, what .. ": its time")
+            eq(M.state.journal.index <= H:count(), true, "the journal's place"); eq(errors(M), "0 nil", "no error")
+        end
+    end
+end)
+
+test("a fight whose end waits while it might still be the one before: its own in the journal, and kept once", function()
+    local M = world()
+    frames(3)
+    battle(M, 5)
+    eq(M.state.history:count(), 1, "the first one, its enemy alive")
+    W.mode = 2
+    frame()
+    blow(10, W.player, W.goblin)
+    frame(0.1)
+    eq(M.state.returning ~= nil, true, "no blow of the party's yet")
+    W.mode = 0
+    frame()
+    press(F7)
+    frames(30)
+    eq(M.state.history:count(), 2, "both in the journal")
+    press(F7)
+    frames(12)
+    W.mode = 2
+    frame()
+    blow(500)
+    W.mode = 0
+    for _ = 1, 40 do frame(0.1) end
+    eq(M.state.history:count(), 2, "still two"); eq(dealt(M.state.history:get(2)), 1000, "the first as it was")
+    eq(errors(M), "0 nil", "no error")
+end)
+
+test("a battle without a blow does not come into the journal; a fight of blows alone comes after its 10 s", function()
+    local M = world()
+    frames(3)
+    W.mode = 2
+    frames(30)
+    W.mode = 0
+    frame()
+    press(F7)
+    frames(30)
+    eq(M.state.history:count(), 0, "nothing to show")
+    press(F7)
+    for _ = 1, 40 do frame(0.1) end
+    eq(M.state.history:count(), 0, "nor kept")
+    blow(1000)
+    for _ = 1, 50 do frame(0.1) end
+    press(F7)
+    frames(60)
+    eq(M.state.history:count(), 0, "5 s after the blow: it goes on")
+    press(F7)
+    for _ = 1, 60 do frame(0.1) end
+    eq(M.state.history:count(), 1, "10 s after it: kept"); eq(errors(M), "0 nil", "no error")
+end)
+
+test("what does not go by the world's time goes on in every pause: a menu's and the mod's", function()
+    for _, by in ipairs({ "a menu", "the settings" }) do
+        local M = world({ settings = { language = "auto" } })
+        local looks = 0
+        R.type("via.gui.GUI")
+        local scene = R.object("via.Scene", {}, { [SCENE] = function()
+            looks = looks + 1
+            local arr = R.object("via.gui.GUI[]")
+            arr.items = {}
+            return arr
+        end })
+        R.method("via.SceneManager", "get_CurrentScene", function() return scene end, STATIC)
+        R.native("via.SceneManager", R.object("via.SceneManager"))
+        frames(3)
+        if by == "a menu" then G.menu(true) else press(F8) end
+        frames(30)
+        local stood = M.state.t
+        -- the panel of hidden stats looks for the item and equipment screens: they are open in a menu's pause
+        looks = 0
+        frames(180)
+        eq(looks >= 5 and looks <= 7, true, by .. ": looked for every 0.5 s: " .. looks .. " times in 3 s")
+        -- the party's names
+        local reads = #R.calls_of("getName(app.Character)")
+        frames(180)
+        eq(#R.calls_of("getName(app.Character)") - reads >= 3, true, by .. ": the party is read every second")
+        -- the language chosen in the game's own menu
+        mod("game/names_game").language = function() return "ru" end
+        frames(150)
+        eq(M.info().language, "ru", by .. ": the game's language is followed")
+        -- a change in the window or in REFramework's menu is saved while either is open
+        ui.drawing_ui = by == "a menu"
+        frames(10)
+        M.state.settings:set("damage_numbers_size", 1.3)
+        frames(330)
+        eq((R.json_files[SETTINGS_FILE] or {}).damage_numbers_size, 1.3, by .. ": saved after 5 s")
+        ui.drawing_ui = false
+        eq(M.state.t, stood, by .. ": the world stood"); eq(errors(M), "0 nil", "no error")
+    end
+end)
+
 test("the summary's time to hide counts from the window's end, and stands while it is open", function()
     local M = world({ settings = { summary_autohide = 5 } })
     frames(3)
@@ -532,9 +912,21 @@ test("beside the settings the meter goes on, the numbers in the world do not, th
     mod("game/gauges").boss = function() read = read + 1 end
     frames(20)
     eq(read, 0, "the bars are not read")
+    -- nor where a blow lands that comes all the same: no number is to be made of it
+    local points = 0
+    local point = { x = 1, y = 2, z = 3 }
+    local place = setmetatable({}, { __index = function(_, k)
+        points = points + 1
+        return point[k]
+    end })
+    blow(1000, nil, nil, place)
+    frame()
+    eq(points, 0, "its place is not read"); eq(#M.state.numbers.items, 0, "no number")
     press(F8)
     frames(20)
     eq(read > 0, true, "read again after it"); eq(mod("main/debug_log").collecting(), true, "and it goes on")
+    blow(1000, nil, nil, place)
+    eq(#M.state.numbers.items, 1, "and a blow has its number")
 end)
 
 -- The fade ------------------------------------------------------------------------------------------
@@ -614,11 +1006,14 @@ test("a window that is going takes no keys, buttons or clicks", function()
     ui.press("jtab:skills")
     frame()
     eq(drawn(JOURNAL), true, "still there"); eq(M.state.journal.tab, tab, "the same tab")
-    -- nor does one that is not to be seen yet
+    -- nor does one that is not to be seen yet take a key of its own; the pad's buttons that close it work already
     M = open("journal")
     press(F8)
     press(DOWN)
     eq(drawn(JOURNAL), true, "the journal is going"); eq(choice(), "pages: general", "nothing moved")
+    pad(B.touch)
+    eq(M.state.settings_window.open, false, "closed before it was seen")
+    press(F8)
     frames(20)
     press(DOWN)
     eq(choice(), "pages: meter", "now it does")
@@ -709,6 +1104,59 @@ test("the journal and the settings by the gamepad alone, with its signs; a key b
     frames(20)
     eq(M.state.settings_window.open or M.state.journal.open, false, "the touchpad closes all")
     eq(held(), FREE, "and the game goes on"); eq(errors(M), "0 nil", "no error")
+end)
+
+test("the signs follow what opened the window: its key the keyboard's, the gamepad the gamepad's", function()
+    local M = world()
+    frames(3)
+    for _, key in ipairs({ F7, F8 }) do
+        pad(B.touch)
+        frames(20)
+        eq(M.state.pad.used, true, "opened with the gamepad")
+        eq(M.state.journal.open, true, "the journal")
+        pad(B.touch)
+        frames(20)
+        press(key)
+        frames(20)
+        eq(M.state.pad.used, false, "opened with a key"); eq(mod("main/pad_keys").sign(key), nil, "its own sign")
+        press(key)
+        frames(20)
+    end
+    eq(errors(M), "0 nil", "no error")
+end)
+
+test("L1 + R3 closes the journal on the tab it had, also for the next time", function()
+    local M = open("journal")
+    M.state.journal.tab, M.state.journal.dirty = "skills", true
+    frame()
+    G.suffix, G.buttons = "", B.l1
+    frames(3)
+    eq(M.state.journal.tab, "enemies", "L1 alone: the tab before")
+    pad(B.l1 | B.r3)
+    eq(M.state.journal.open, false, "closed"); eq(M.state.journal.tab, "skills", "its tab")
+    frames(20)
+    press(F7)
+    frames(20)
+    eq(M.state.journal.tab, "skills", "opened again on it"); eq(errors(M), "0 nil", "no error")
+end)
+
+test("a button of the D-pad held while cancel leads back to the journal moves nothing there", function()
+    local M = open("journal")
+    M.state.journal.tab, M.state.journal.dirty = "skills", true
+    pad(B.triangle)
+    frames(20)
+    G.buttons = B.left
+    frames(5)
+    G.buttons = B.left | CANCEL
+    frame()
+    G.buttons = B.left
+    eq(M.state.journal.open, true, "back in the journal")
+    frames(120)
+    eq(M.state.journal.tab, "skills", "the same tab 2 s later")
+    G.buttons = 0
+    frame()
+    pad(B.left)
+    eq(M.state.journal.tab, "enemies", "pressed anew it moves"); eq(errors(M), "0 nil", "no error")
 end)
 
 test("the gamepad opens nothing in a menu, at the title or with the journal off", function()

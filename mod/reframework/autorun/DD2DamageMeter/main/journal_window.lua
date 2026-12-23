@@ -5,8 +5,8 @@
 --
 --   JournalWindow.init(env)   at each load of the entry file, before anything else here is called. env = { S,
 --     settings, ctx (the entry file's: { names, i18n, badge } for the models), guard (the entry file's: guard(where,
---     fn, ...)), close_settings and open_settings (the entry file's: close_settings(t) closes the settings window,
---     open_settings(from_journal) opens it) }
+--     fn, ...)), close_settings, open_settings and keep_ended (the entry file's: close_settings(t) closes the settings
+--     window, open_settings(from_journal) opens it, keep_ended() puts a fight whose end is pending into the history) }
 --   JournalWindow.open_journal(), JournalWindow.close_journal(t), JournalWindow.journal_frame(t)   below
 --   JournalWindow.sign(vk) -> tag | nil, letters   what is drawn for a key at the bottom of either window: while the
 --     gamepad is in use the sign of its button that does the same (main/pad_keys.lua), else the key's own
@@ -33,8 +33,8 @@ local KEY_NAMES = {
 }
 
 -- The entry file's, set by JournalWindow.init: its state, its settings, its models' ctx, its guard and its closing of
--- the settings window and its opening.
-local S, settings, ctx, guard, close_settings, open_settings
+-- the settings window, its opening, and the keeping of a fight that just ended.
+local S, settings, ctx, guard, close_settings, open_settings, keep_ended
 
 local function sign(vk)
     local tag, letters = PadKeys.sign(vk)
@@ -42,10 +42,11 @@ local function sign(vk)
     return KeySigns.tag(vk), KEY_NAMES[vk] or Menu.key_name(vk)
 end
 
--- On the fight the summary shows (the selections of another fight are forgotten); the settings window closes, the
--- damage numbers live are forgotten.
+-- On the fight the summary shows, or the one that just ended (the selections of another fight are forgotten); the
+-- settings window closes, the damage numbers live are forgotten.
 local function open_journal()
     if S.settings_window.open then close_settings(S.t) end
+    guard("fight that ended", keep_ended)
     S.numbers:clear()
     local J = S.journal
     if J.index ~= S.history_index then J.sel = {} end
@@ -150,7 +151,7 @@ end
 
 function JournalWindow.init(env)
     S, settings, ctx, guard = env.S, env.settings, env.ctx, env.guard
-    close_settings, open_settings = env.close_settings, env.open_settings
+    close_settings, open_settings, keep_ended = env.close_settings, env.open_settings, env.keep_ended
 end
 
 JournalWindow.open_journal, JournalWindow.close_journal, JournalWindow.journal_frame = open_journal, close_journal,

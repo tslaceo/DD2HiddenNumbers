@@ -1,13 +1,15 @@
 # Hidden Numbers - Damage Meter, Boss and Enemy HP, Weaknesses, Augment Stats
 
 Shows the numbers Dragon's Dogma 2 keeps to itself: enemy HP, what each enemy is weak to, boss stagger and
-debilitation buildup, a damage meter for your party, and what augments and rings really give. Read-only.
+debilitation buildup, a damage meter for your party, and what augments and rings really give. It does not touch damage,
+healing or your saves.
 
-A REFramework Lua mod. It only watches what the game reports and reads the game's own tables; it does not change
-damage, healing or your saves. To draw itself, it adds a screen of its own to the game's interface and changes none of
-the game's. The amounts of damage, healing and health are the game's own numbers for every hit and
-heal, and so are the multipliers the game applied to your hits. Who gets the credit for a heal area, an item or a
-status condition is the mod's own attribution, and the "health saved by armor" line is a recalculation.
+A REFramework Lua mod. It watches what the game reports and reads the game's own tables. To draw itself, it adds a
+screen of its own to the game's interface. It does one thing to the game itself: while the journal or the settings
+window is open, the game is paused and its HUD is hidden. The amounts of damage, healing and health are the game's own
+numbers for every hit and heal, and so are the multipliers the game applied to your hits. Who gets the credit for a
+heal area, an item or a status condition is the mod's own attribution, and the "health saved by armor" line is a
+recalculation.
 
 ## What it shows
 
@@ -130,7 +132,8 @@ stats" below. `hidden_stats` switches it off; `hidden_stats_size` sets its size.
   then.
 - While the journal or the settings window is open the mod pauses the game and hides its HUD, so you can read in the
   middle of a fight; close the window and the game goes on. The numbers in the world are hidden meanwhile too. On the
-  title screen and while the game loads the windows open without a pause.
+  title screen and while the game loads the windows open without a pause, and a window open then has none until you
+  close it.
 - A pause, the game's or the mod's, is no part of a fight: its time and the damage per second stand still.
 - Each part has a switch and a size in the settings window (F8). F6 hides the meter window (a new fight brings it
   back, unless "Opens in a fight" is off), and each block of it during a fight and of the summary has its own
@@ -190,7 +193,9 @@ F7 opens a large window in the middle of the screen on the fight the summary sho
 size for all its tabs, and at any Size it is no larger than the screen. While it is open the fight window and the
 summary are not drawn; they come back when it closes. A fight that starts or ends while it is open does not close it:
 the journal stays on the fight it shows, or, if it showed the newest fight, goes on to the one just finished. It shows
-finished fights only; with no finished fight yet it says "No fights yet".
+finished fights only; with no finished fight yet it says "No fights yet". Open it right after a battle and that battle
+is in it already. A fight the game never made a battle of (blows, but no battle music) comes there 10 seconds after its
+last blow, and those seconds do not pass while the journal has the game paused.
 
 At the top are the tabs, and under them the fight: how it ended, how long it took, its enemies ("Ogre, Saurian ×2") and
 which of the kept fights it is ("Fight 2 of 10"). A fight is a "Victory" when its biggest enemy, the one with the most

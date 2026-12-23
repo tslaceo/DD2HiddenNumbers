@@ -8,15 +8,19 @@
 --                -> false       not now: somebody else holds the game, or an earlier pause of the mod's is still there
 --                -> false, why  this game does not do it: do not ask again
 --   Hold.give_back(h)           both are given back at once. What the game does not take now is noted
---   Hold.tend(h, ours)          every frame, with what Pause.look said of the mod's own pause: gives back again what
+--   Hold.look(h) -> others, ours   who holds the game now (Pause.look), once a frame
+--   Hold.tend(h, ours)          every frame, with what Hold.look said of the mod's own pause: gives back again what
 --                               was noted, and a pause in the mod's name that nothing here holds (left by an earlier
 --                               load of the scripts), every AGAIN frames until it is gone
---   Hold.settling(h) -> boolean whether the pause was asked for or given back in the last frames (Pause.look)
 --   h.paused                    whether the pause is held now
 --
 -- The pause: app.PauseManager.requestPause counts by kind and name, so it is asked for once and given back once. The
 -- HUD: app.GuiManager's hide bits are no counts, one bit serves all who ask: each is set only while it is not, and only
 -- one set here is taken back, on the manager it was set on. The managers are looked up by name at each use.
+--
+-- The game may carry a request out some frames after it is asked. So nothing is made of its word for AGAIN frames after
+-- one, nor in the first frames of a load: the load before may have given its pause back in its last moment, and it is
+-- not to be given back twice.
 local Safe = require("DD2DamageMeter/game/safe")
 local Pause = require("DD2DamageMeter/game/pause")
 
@@ -30,11 +34,16 @@ local BITS = { 1, 2 }           -- Common: the key guide; ShotCamera: the map, t
 local AGAIN = 10                -- frames between two tries to give back, and until the game's word on it is taken
 
 function Hold.new()
-    return { paused = false, owed = false, bits = {}, wait = 0 }
+    return { paused = false, owed = false, bits = {}, wait = AGAIN, before = 0 }
 end
 
-function Hold.settling(h)
-    return h.wait > 0
+-- A load that has asked for nothing yet takes the game at its word. A record from before that is gone counts no more:
+-- the next one is somebody's pause.
+function Hold.look(h)
+    local settling = h.took == true and h.wait > 0
+    local others, ours, records = Pause.look({ settling = settling, before = h.before, held = h.paused })
+    if records ~= nil and records < h.before then h.before = records end
+    return others, ours
 end
 
 local function request(manager, on)
@@ -88,6 +97,10 @@ function Hold.take(h)
     end
     local manager = Safe.singleton(PAUSES)
     if manager == nil or Safe.call(manager, "isPausedAny") ~= false then return false end
+    local there = Safe.call(manager, Pause.HELD, Pause.KIND, Pause.OWNER)
+    if there == true then return false end
+    if there ~= false then return false, "the game does not say whose a pause is" end
+    h.before = Pause.records(manager) or 0
     h.paused, h.wait, h.took = true, AGAIN, true
     if not request(manager, true) then
         -- it may be there all the same: Hold.tend looks

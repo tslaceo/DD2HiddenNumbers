@@ -5,11 +5,13 @@
 --
 --   PadKeys.init(env)            at each load, before anything else here. env = { S, settings }, the entry file's; what
 --                                is kept is in S.pad = { last = the buttons a frame ago | nil (not known), used =
---                                whether the pad was touched last, keys = this frame's presses, by key code }
+--                                whether the pad was touched last, keys = this frame's presses, by key code, way =
+--                                the button of the D-pad that counts again, tab = the journal's before L1 moved it }
 --   PadKeys.read(t, window, ready) -> what | nil    once a frame, before the windows' keys. t: seconds, also in a
 --                                pause; window: "journal" | "settings", the open one, or nil; ready: whether the pad
 --                                may open the journal now. what: "open" the journal, "close" the open window,
---                                "settings": from the journal to them
+--                                "settings": from the journal to them. L1 of an L1 + R3 is the journal's tab before
+--                                it is part of the two: when they close the journal, its tab is put back
 --   PadKeys.forget()             instead of it in a frame the pad is not to be read: what is down then is no press
 --                                later
 --   PadKeys.pressed(keys, held) -> { [vk] = true }  which of the open window's `keys` (by code) went down in this
@@ -39,8 +41,7 @@ local KEYS = {
 }
 -- The buttons by the key they stand for, as KeySigns.pad has them.
 local NAMES = {
-    journal = { [LEFT] = "l1", [RIGHT] = "r1", [PAGE_UP] = "l2", [PAGE_DOWN] = "r2", [UP] = "up", [DOWN] = "down",
-        [BACK] = "cancel" },
+    journal = { [LEFT] = "l1", [RIGHT] = "r1", [PAGE_UP] = "l2", [PAGE_DOWN] = "r2", [UP] = "up", [DOWN] = "down" },
     settings = { [LEFT] = "left", [RIGHT] = "right", [UP] = "up", [DOWN] = "down", [ENTER] = "decide",
         [BACK] = "cancel", [ESC] = "cancel" },
 }
@@ -87,7 +88,7 @@ end
 
 function PadKeys.forget()
     local P = S.pad
-    P.last, P.way, P.keys = nil, nil, {}
+    P.last, P.way, P.tab, P.keys = nil, nil, nil, {}
 end
 
 function PadKeys.read(t, window, ready)
@@ -95,6 +96,8 @@ function PadKeys.read(t, window, ready)
     if window == nil and (not ready or settings.values.pad_open == "off") then return PadKeys.forget() end
     local now, was = buttons(), P.last
     P.last, P.keys = now, {}
+    -- a button of the D-pad held on from another window moves nothing in this one
+    if window ~= P.window then P.window, P.way, P.tab = window, nil, nil end
     if was == nil then return nil end
     local function hit(bit) return now & bit ~= 0 and was & bit == 0 end
     if window ~= nil and now & ~was & Pad.REAL ~= 0 then P.used = true end
@@ -110,12 +113,13 @@ function PadKeys.read(t, window, ready)
         P.used, what = true, "open"
     elseif opens or hit(B.touchpad) or window == "journal" and hit(B.cancel) then
         what = "close"
+        if opens and hit(B.r3) and P.tab ~= nil then S.journal.tab, S.journal.dirty = P.tab, true end
     elseif window == "journal" and hit(B.triangle) then
         what = "settings"
     end
-    if what ~= nil then
-        P.way = nil                          -- held on, it moves nothing in the next window
-        return what
+    if what ~= nil then return what end
+    if now & ~was & Pad.REAL ~= 0 or now & B.l1 == 0 then
+        P.tab = window == "journal" and hit(B.l1) and S.journal.tab or nil
     end
     ways(P, t, now, was)
     for bit, vk in pairs(KEYS[window]) do

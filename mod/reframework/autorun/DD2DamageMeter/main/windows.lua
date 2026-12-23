@@ -6,22 +6,25 @@
 -- When the game is held. A pause that outlives its window is the worst this mod could do, so nothing has to go right
 -- for it to be given back: in each frame it stays only if a window was drawn in that very frame, without an error,
 -- where it can be seen, with the player character there and nobody else pausing. In any other frame it is given back:
---   at once    the window's drawing or its models raised, or the game's look was lost under it: that window goes on
---              without a pause until it is closed; the window cannot be seen for a while; the player character is gone
---              (a load, the title); somebody else pauses (a menu of the game); a script reset; no frame came for IDLE
+--   at once    the window's drawing or its models raised, the game's look was lost under it, or the player character
+--              is gone (a load, the title): that window goes on without a pause until it is closed; the window cannot
+--              be seen for a while; somebody else pauses (a menu of the game); a script reset; no frame came for IDLE
 --              ticks of the game (Windows.tick)
 --   gently     the window closed: once every button of the gamepad is up, so that the press that closed it does nothing
 --              in the game, or LONGEST s after it went
+-- And a pause that comes and goes would be no better: one given back to somebody else within SOON frames after it was
+-- taken, twice running, is not taken again until the window is closed.
 --
 --   Windows.init(env)            at each load, before anything else here. env = { S, settings, guard, log_line } of the
 --                                entry file, and held(on), told when the game is held and when no longer. What is kept
 --                                is in S.window = { shown = the window drawn | nil, k = how much of it, 0..1, ... } and
 --                                S.hold (Hold.new)
---   Windows.open() -> "journal" | "settings" | nil    the one that is open, and takes keys
+--   Windows.open() -> "journal" | "settings" | nil    the one that is open; its own keys wait until it is drawn, the
+--                                gamepad's buttons that close it or lead from the journal to the settings do not
 --   Windows.step(t) -> the same  once a frame: the one to draw now (also one that is going). t: seconds, also in a
 --                                pause. None while somebody else pauses the game
 --   Windows.draw(where, frame, t)    its frame, at its strength, an error caught: where: its name in debug.log
---   Windows.refuse()             the open window's keys raised: no pause until every window was closed
+--   Windows.refuse()             the open window's keys raised, or Windows.hold: no pause until every window was closed
 --   Windows.hold(t)              at the end of each frame, whatever became of the drawing
 --   Windows.tick()               from the game's own update, which goes on when no frame comes
 --   Windows.let_go()             a script reset
@@ -34,7 +37,7 @@ local Gfx = require("DD2DamageMeter/ui/gfx")
 local Windows = { SECONDS = 10 / 60 }        -- as long as the game's own menus take
 
 local LONGEST = 3
-local IDLE = 30
+local IDLE, SOON = 30, 30
 
 local S, settings, guard, log_line, held     -- the entry file's, set by Windows.init
 
@@ -85,33 +88,50 @@ local function give_back()
     held(false)
 end
 
-local function take()
-    local taken, why = Hold.take(S.hold)
-    if taken then return held(true) end
-    if why == nil then return end
+local function refuse(why)
     S.window.refused = true
     log_line("window: the game goes on: " .. why)
 end
 
-function Windows.hold(t)
+local function take()
+    local taken, why = Hold.take(S.hold)
+    if taken then
+        S.window.frames = 0
+        return held(true)
+    end
+    if why ~= nil then refuse(why) end
+end
+
+-- Somebody else pauses the game, or seems to.
+local function give_way()
+    local W = S.window
+    W.short = W.frames <= SOON and (W.short or 0) + 1 or 0
+    give_back()
+    if W.short >= 2 then refuse("somebody else pauses it whenever the mod does") end
+end
+
+local function hold(t)
     local W, h = S.window, S.hold
     local drawn = W.drawn
-    W.ticks, W.drawn = 0, nil
+    W.drawn = nil
+    W.frames = (W.frames or 0) + 1       -- since the pause was taken
     Hold.tend(h, S.pause_ours == true)
-    -- one that did not come to be drawn, or not without an error: no pause again until every window was closed
+    -- one that did not come to be drawn, or not without an error, or was open without the player there (a save loaded
+    -- under it may not start in a pause): no pause again until every window was closed
     if W.shown == nil and Windows.open() == nil then
-        W.refused = false
-    elseif W.shown ~= nil and drawn == nil then
+        W.refused, W.short = false, 0
+    elseif S.world ~= true or W.shown ~= nil and drawn == nil then
         W.refused = true
     end
     local native = Gfx.native()
-    if h.paused and W.native and not native and settings.values.renderer ~= "imgui" then W.refused = true end
+    if W.native and not native and settings.values.renderer ~= "imgui" then W.refused = true end
     W.native = native
-    if W.shown ~= nil and drawn and not W.refused and S.world == true and not S.paused then
+    if W.shown ~= nil and drawn and not W.refused and not S.paused then
         W.left = nil
         if not h.paused then take() end
     elseif h.paused then
-        if W.shown ~= nil or S.paused or S.world ~= true then return give_back() end
+        if S.paused then return give_way() end
+        if W.shown ~= nil or S.world ~= true then return give_back() end
         W.left = W.left or t
         if PadKeys.up() then return give_back() end
         if t < W.left or t - W.left >= LONGEST then
@@ -119,6 +139,12 @@ function Windows.hold(t)
             give_back()
         end
     end
+end
+
+-- The ticks start anew last: a frame that raises here is none.
+function Windows.hold(t)
+    hold(t)
+    S.window.ticks = 0
 end
 
 function Windows.tick()

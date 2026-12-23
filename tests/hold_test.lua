@@ -21,7 +21,7 @@ end
 local function frame(n)
     local others, ours
     for _ = 1, n or 1 do
-        others, ours = Pause.look(Hold.settling(h))
+        others, ours = Hold.look(h)
         Hold.tend(h, ours)
     end
     return others, ours
@@ -152,32 +152,98 @@ test("managers the game made anew hold nothing of the mod's: nothing is given ba
     eq(Hold.take(h), true, "and it can be taken again")
 end)
 
-test("records that lag behind make nobody else's pause, neither way", function()
-    for lag = 1, 8 do
+test("a game that carries a request out later: nobody else's pause, neither way, nothing given back twice", function()
+    for _, late in ipairs({ false, true }) do
+        for lag = 1, 8 do
+            game()
+            G.lag, G.late = lag, late
+            frame(20)
+            Hold.take(h)
+            for i = 1, 30 do eq((frame()), false, "taken: frame " .. i .. " at a lag of " .. lag) end
+            Hold.give_back(h)
+            for i = 1, 30 do eq((frame()), false, "given back: frame " .. i) end
+            eq(asked(), "+ -", "once each"); eq(G.below, nil, "never below none")
+            -- taken again before it is through: when it is
+            Hold.take(h)
+            frame(30)
+            Hold.give_back(h)
+            for _ = 1, 30 do
+                eq(select(2, Hold.take(h)), nil, "never a reason not to ask again")
+                frame()
+            end
+            eq(G.ours(), 1, "held again"); eq(asked(), "+ - + - +", "each once")
+            -- a menu that opens right after it is seen at once
+            G.lag = 0
+            Hold.give_back(h)
+            G.menu(true)
+            eq((frame()), true, "the menu")
+            -- the scripts reset right after it was given back: the next load waits for the game's word
+            G.menu(false)
+            frame(30)
+            Hold.take(h)
+            frame(30)
+            G.lag = lag
+            Hold.give_back(h)
+            local n = #G.asked
+            h = Hold.new()
+            frame(40)
+            eq(#G.asked, n, "nothing asked for by the next load"); eq(G.below, nil, "never below none")
+        end
+    end
+end)
+
+-- What the manager's records hold while the game goes on is not known, so neither may matter.
+test("a record that holds a pause while the game counts none is nobody's; one more is somebody's", function()
+    for stray = 0, 3 do
         game()
-        G.lag = lag
-        frame(20)
-        Hold.take(h)
-        for i = 1, 30 do eq((frame()), false, "taken: frame " .. i .. " at a lag of " .. lag) end
+        G.stray = stray
+        eq((frame(5)), false, "nobody"); eq(Hold.take(h), true, "taken beside " .. stray)
+        for i = 1, 60 do eq((frame()), false, "frame " .. i .. ": nobody else's") end
+        G.menu(true)
+        eq((frame()), true, "a menu is")
+        G.menu(false)
+        eq((frame()), false, "closed")
+        -- one of them goes: the next one that comes is no old one
+        if stray > 0 then
+            G.stray = stray - 1
+            eq((frame()), false, "one gone")
+            G.menu(true)
+            eq((frame()), true, "a menu in its place")
+            G.menu(false)
+            frame()
+        end
         Hold.give_back(h)
         for i = 1, 30 do eq((frame()), false, "given back: frame " .. i) end
-        eq(asked(), "+ -", "once each"); eq(G.below, nil, "never below none")
-        -- a menu that opens right after it is seen at once
-        Hold.take(h)
-        frame(30)
-        G.lag = 0
-        Hold.give_back(h)
-        G.menu(true)
-        eq((frame()), true, "the menu")
+        eq(asked(), "+ -", "once each")
     end
+end)
+
+test("the game does not say whether the mod's pause is there: held on, a menu seen, given back once", function()
+    game()
+    Hold.take(h)
+    frame(20)
+    G.raising[Pauses.OURS] = true
+    local others, ours = frame(30)
+    eq(others, false, "nobody else"); eq(ours, true, "taken to be there")
+    G.menu(true)
+    eq((frame()), true, "a menu")
+    G.menu(false)
+    Hold.give_back(h)
+    frame(50)
+    eq(G.ours(), 0, "given back"); eq(asked(), "+ -", "once"); eq(G.below, nil, "never below none")
+    -- one that does not say so before it is asked for a pause is not asked
+    local taken, why = Hold.take(h)
+    eq(taken, false, "not taken"); eq(type(why), "string", "why"); eq(asked(), "+ -", "not asked for")
 end)
 
 test("a pause in the mod's name from an earlier load is given back, with the HUD", function()
     game()
     Hold.take(h)
     h = Hold.new()                       -- a new Lua state that knows nothing
-    frame()
-    eq(G.ours(), 0, "given back in the first frame"); eq(G.hidden(), "", "the HUD shown")
+    eq(Hold.take(h), false, "not taken over: it is another's to this one")
+    eq(select(2, Hold.take(h)), nil, "but later perhaps")
+    frame(12)
+    eq(G.ours(), 0, "given back in the first frames"); eq(G.hidden(), "", "the HUD shown")
     frame(50)
     eq(asked(), "+ -", "once")
     -- nothing of the kind there: nothing is asked for

@@ -1,13 +1,18 @@
 -- Who holds the game paused: a menu of the game (the pause menu, the map and the others), the mod itself while one of
 -- its windows is open (game/hold.lua), or both. Read-only, under Safe, from app.PauseManager.
 --
---   Pause.look(settling) -> others, ours    others: the game is paused by somebody else than the mod, which is what
+--   Pause.look(o) -> others, ours, records    others: the game is paused by somebody else than the mod, which is what
 --     "paused in a menu" means everywhere in the mod; ours: a pause in the mod's name is there. Both are true only when
 --     the game says so: whatever cannot be read (no manager, a lookup or a call that raises, an answer that is not a
---     boolean) is false. `settling`: the mod asked for its pause or gave it back a moment ago, so that the game may
---     count itself paused while the record of it is not there yet or already empty: others is then only what has a
---     record of its own.
+--     boolean) is false. records: how many records but the mod's own hold a pause; nil when they were not read.
+--     o, what the mod knows of its own pause (nil: it has none):
+--       before     how many records held a pause as the mod took its own, when the game did not count itself paused:
+--                  they are nobody's pause, only more than those are
+--       held       the mod holds one: when the game does not say whether it is there, it is taken to be
+--       settling   it was asked for or given back a moment ago, so that the game may count itself paused while the
+--                  record of it is not there yet or already empty: others is then only what has a record of its own
 --   Pause.paused() -> boolean   others alone
+--   Pause.records(manager) -> n | nil    how many of the manager's records hold a pause now; nil: not readable
 --   Pause.OWNER, Pause.KIND     the name and the kind (InGame) of the mod's pause. The game's own pause menu has the
 --     same kind under another name: the kind alone tells nothing.
 --   Pause.HELD                  the method that tells whether a kind is held by a name
@@ -23,8 +28,7 @@ local MANAGER, ANY = "app.PauseManager", "isPausedAny"
 local COUNT = "<CallCount>k__BackingField"
 local MOST_RECORDS = 64
 
--- How many of the manager's records hold a pause now; nil when they cannot be read.
-local function holders(manager)
+function Pause.records(manager)
     local list = Safe.field(manager, "PauseInfoList")
     local n = Safe.call(list, "get_Count")
     if math.type(n) ~= "integer" then return nil end
@@ -36,12 +40,16 @@ local function holders(manager)
     return held
 end
 
-function Pause.look(settling)
+function Pause.look(o)
     local manager = Safe.singleton(MANAGER)
     if manager == nil or Safe.call(manager, ANY) ~= true then return false, false end
-    local ours = Safe.call(manager, Pause.HELD, Pause.KIND, Pause.OWNER) == true
-    if not ours and not settling then return true, false end
-    return (holders(manager) or 0) > (ours and 1 or 0), ours
+    local ours = Safe.call(manager, Pause.HELD, Pause.KIND, Pause.OWNER)
+    if type(ours) ~= "boolean" then ours = o ~= nil and o.held == true end
+    if not ours and not (o and o.settling) then return true, false end
+    local records = Pause.records(manager)
+    if records == nil then return false, ours end
+    if ours then records = math.max(0, records - 1) end
+    return records > (o and o.before or 0), ours, records
 end
 
 function Pause.paused()

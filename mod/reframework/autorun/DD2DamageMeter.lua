@@ -16,7 +16,7 @@
 -- journal_window.lua (the journal), windows.lua (the journal and the settings window as they come and go, and the hold
 -- on the game meanwhile), pad_keys.lua (the gamepad on them); draw_failed.lua is what they and this file do with an
 -- error of the drawing. Lua compiles a chunk with at most 200 local variables active at once, and each top-level local
--- here keeps its place to the end of the file: 151 are used (tests/main_locals_test.lua fails past 160), so new code
+-- here keeps its place to the end of the file: 152 are used (tests/main_locals_test.lua fails past 160), so new code
 -- goes into a part rather than into more top-level locals.
 -- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/), or by REFramework's
 -- imgui, by the setting `renderer` ("native", "imgui"). The ui files draw through ui/gfx.lua either way: what they draw
@@ -190,11 +190,12 @@
 -- are neither read nor drawn meanwhile, nor does the debug collector go on; the meter beside the settings window does.
 -- The pause is given back when the window has gone and every button of the gamepad is up; at once when the window
 -- failed, the player character is gone, a menu of the game opened or the scripts are reset; and by the game's own
--- update when no frame of the mod's comes any more. Without the player character, or when the game refuses, the windows
--- open without it. They fade in and out (Gfx.fade), the one that goes before the one that comes; one that is going
--- takes no keys. The gamepad (main/pad_keys.lua; the setting `pad_open`: what opens the journal) is read only while
--- one of them is open or it may open one, never over a menu of the game; the signs beside the hints are the pad's
--- while it was the last thing touched.
+-- update when no frame of the mod's comes any more. A window that was open without the player character, or that the
+-- game refuses it, has none until it is closed. They fade in and out (Gfx.fade), the one that goes before the one that
+-- comes; one that is going takes no keys, and one that waits for it to go only the gamepad's buttons that close it or
+-- lead from the journal to the settings. The gamepad (main/pad_keys.lua; the setting `pad_open`: what opens the
+-- journal) is read only while one of them is open or it may open one, never over a menu of the game; the signs beside
+-- the hints are the pad's while it was the last thing touched.
 -- There are two times (world_time). S.now is the clock's: the windows, the keys, saving, the language. S.t, the `t`
 -- handed to nearly everything here, is the world's: it stands while the game is paused, by a menu or by the mod, so a
 -- fight's length, its end after quiet and its damage per second, the heals' sources and the summary's auto-hide know
@@ -264,7 +265,6 @@ local names_game = require("DD2DamageMeter/game/names_game")
 local hits = require("DD2DamageMeter/game/hits")
 local heals = require("DD2DamageMeter/game/heals")
 local gauges = require("DD2DamageMeter/game/gauges")
-local pause = require("DD2DamageMeter/game/pause")
 local Hold = require("DD2DamageMeter/game/hold")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
@@ -504,7 +504,8 @@ end
 -- moment that end was decided, 10 s after the last hit between the party and an enemy, so that such a fight keeps the
 -- whole 30 s), only while it left an enemy alive that can come back (returnable). S.returning: the open fight may
 -- still be that one going on; it keeps what the open fight took so far (R[1..n] = { item = Hit or Heal, heal = true |
--- nil }). S.continued: the history entry the open fight, a continued one, replaces when it ends.
+-- nil }). S.continued: the open fight's own entry in the history, which it takes the place of when it ends: a continued
+-- fight's, or one whose end was pending as the journal opened (keep_ended).
 
 -- An enemy a returning one can be: left alive, with a CharaID and an HP a counted hit on it left (hit_hp: the HP its
 -- bar's numbers read, Fight:note_hp, is not taken, so an enemy only seen at full HP is none).
@@ -626,6 +627,37 @@ local function journal_fight_kept()
     J.dirty = true
 end
 
+-- A fight's full snapshot into the history: in place of the entry the fight has there already (`continued`), and the
+-- journal stays where it was, or as the newest one. history.json is written by the next frame callback: a fight can end
+-- inside a hook (a party hit on a new enemy in the end grace), and the file is up to 4 MB written at once.
+local function keep_fight(snap, continued)
+    -- while the enemies' tables are still there (a new world forgets them once its fight is finished)
+    guard("fight signs", FightSigns.keep, snap, EnemyTable.usual, continued)
+    if continued ~= nil and S.history:get(1) == continued then
+        S.history:replace_newest(snap)
+        S.journal.dirty = true
+    else
+        S.history:push(snap)
+        journal_fight_kept()
+    end
+    S.history_index = 1
+    if settings.values.history_file then S.history_write_due = true end
+end
+
+-- The journal opens over a fight whose end is pending: the clock's wait for the battle to come back stands still with
+-- the world while the journal is open, so the fight is put into it now, with the end it has if nothing comes back. It
+-- stays the open one: the battle that comes back goes on with it as ever, and its real end takes this entry's place.
+local function keep_ended()
+    local fight, ended = S.fight, S.clock.pending
+    if fight == nil or ended == nil or not S.fight_real then return end
+    S.returning = nil                 -- with an entry of its own it is no other fight going on
+    fight:finish(ended.t, ended.outcome)
+    local snap = fight:snapshot(ended.t, true)
+    fight:reopen(ended.t)
+    keep_fight(snap, S.continued)
+    S.continued = snap
+end
+
 local function finish_fight(ev)
     local fight, continued = S.fight, S.continued
     S.fight = nil                     -- from here on hits and heals have nowhere to go
@@ -653,26 +685,13 @@ local function finish_fight(ev)
         DebugLog.log_elements()
         return
     end
-    -- while the enemies' tables are still there (a new world forgets them once its fight is finished)
-    guard("fight signs", FightSigns.keep, snap, EnemyTable.usual, continued)
-    if continued ~= nil and S.history:get(1) == continued then
-        -- a fight continued is kept once, in place of its entry from before; the journal stays where it was
-        S.history:replace_newest(snap)
-        S.journal.dirty = true
-    else
-        S.history:push(snap)
-        journal_fight_kept()
-    end
-    S.history_index = 1
+    keep_fight(snap, continued)
     S.last_kept = continuable(fight) and { fight = fight, snap = snap, t1 = t1, since = ev.at or t1 } or nil
     S.mode, S.summary_at = "summary", S.t
     log_line(fight_line("fight", snap, fight:held()))
     PlateFrame.log_plate_cost()
     DebugLog.log_collect_cost()
     DebugLog.log_elements()
-    -- written by the next frame callback: a fight can end inside a hook (a party hit on a new enemy in the end grace),
-    -- and the file is up to 4 MB written at once
-    if settings.values.history_file then S.history_write_due = true end
 end
 
 -- The game's battle broke off for a moment and the fight goes on. A hit can resume a fight again and again while the
@@ -1133,7 +1152,7 @@ local function open_settings(from_journal)
 end
 
 JournalWindow.init({ S = S, settings = settings, ctx = ctx, guard = guard, close_settings = close_settings,
-    open_settings = open_settings })
+    open_settings = open_settings, keep_ended = keep_ended })
 
 -- Settings window -----------------------------------------------------------------------------------
 
@@ -1287,7 +1306,7 @@ end
 -- stops the debug collector and gives the evidence its second after it (set_paused), or a snapshot could be taken in
 -- the pause menu or as quitting from it starts tearing the world down).
 local function pause_frame(t)
-    local others, ours = pause.look(Hold.settling(S.hold))
+    local others, ours = Hold.look(S.hold)
     S.pause_ours = ours
     set_paused(t, others)
 end
@@ -1491,7 +1510,8 @@ function M.on_frame()
     note_drawn_by()
     local ok, err = pcall(window_frame, t)
     if not ok then draw_failed("window", err) end -- one that no part caught
-    guard("windows", Windows.hold, S.now) -- whatever became of them above
+    -- whatever became of them above; when even this raises, no pause any more
+    if not guard("windows", Windows.hold, S.now) then Windows.refuse() end
     guard("renderer", Gfx.end_frame) -- also after an error: the frame as far as it came
     guard("renderer", DebugLog.note_renderer)
     frame_party = nil

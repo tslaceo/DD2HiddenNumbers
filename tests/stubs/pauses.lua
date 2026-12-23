@@ -10,7 +10,10 @@
 --   G.renew()              the game makes its managers anew: nothing is held on them
 --   G.gone(name)           a manager is not there ("app.PauseManager", "app.GuiManager"); G.back(name): it is again
 --   G.raising[sig] = true  a call of that method raises (now); "after": it does what it does, then raises
---   G.lag = n              the records follow what is asked n reads of isPausedAny later; isPausedAny itself at once
+--   G.lag = n              the records follow what is asked n reads of isPausedAny later; isPausedAny itself at once,
+--                          or with G.late = true as late as they
+--   G.stray = n            so many records of somebody else's hold a pause that isPausedAny does not count
+--   G.twice = true         the game notes a pause in the mod's name in two records
 --   G.buttons              the gamepad's bits down now;  G.suffix  "_PS" | "" | nil, whose signs the game draws
 --   G.decide, G.cancel     the tags of the buttons that confirm and cancel
 -- A pause given back that is not there is an error, and so is a kind or a name the mod does not use.
@@ -25,7 +28,7 @@ local PAUSES, SCREENS = "app.PauseManager", "app.GuiManager"
 local NAME, KIND, GAME = "HiddenNumbers", 5, "PauseMenu"
 
 function M.install(R)
-    local G = { asked = {}, set = {}, raising = {}, lag = 0, buttons = 0, suffix = "_PS", decide = "R_D",
+    local G = { asked = {}, set = {}, raising = {}, lag = 0, stray = 0, buttons = 0, suffix = "_PS", decide = "R_D",
         cancel = "R_R", counts = {}, seen = {}, bits = {}, managers = {} }
 
     local function record(owner, count)
@@ -55,9 +58,12 @@ function M.install(R)
     method(PAUSES, "isPausedAny", function()
         settle()
         local list = {}
-        for owner, n in pairs(G.seen) do list[#list + 1] = record(owner, n) end
+        for owner, n in pairs(G.seen) do
+            for _ = 1, G.twice and owner == NAME and 2 or 1 do list[#list + 1] = record(owner, n) end
+        end
+        for i = 1, G.stray do list[#list + 1] = record("stray " .. i, 1) end
         G.managers[PAUSES].fields.PauseInfoList = R.list(list)
-        for _, n in pairs(G.counts) do if n > 0 then return true end end
+        for _, n in pairs(G.late and G.seen or G.counts) do if n > 0 then return true end end
         return false
     end)
     method(PAUSES, M.OURS, function(_, kind, owner)

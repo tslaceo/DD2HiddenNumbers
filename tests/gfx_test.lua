@@ -517,6 +517,9 @@ test("Gfx.fade in REFramework's look: the colours of every call have their share
     end
     eq(#seen, 6, "all of them")
     for i = 1, 4 do eq(seen[i].col, 0x66112233, seen[i].fn .. ": half as strong, the same colour") end
+    local g = seen[5]
+    eq(string.format("%08X %08X %08X %08X", g.ul, g.ur, g.br, g.bl), "66112233 00112233 00112233 66112233",
+        "each corner of a gradient has its share")
     eq(seen[6].col, 0xCC112233, "after it: whole")
     -- one that was never ended does not last
     Gfx.fade(0.5)

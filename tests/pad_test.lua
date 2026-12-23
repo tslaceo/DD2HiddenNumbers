@@ -30,7 +30,7 @@ local function game(saved)
     KeySigns.clock = function() return clock end
     Menu.reset()
     settings = Settings.load({ read = function() return saved end, write = function() end })
-    S, held = { window = { shown = nil } }, {}
+    S, held = { window = { shown = nil }, journal = { tab = "skills" } }, {}
     PadKeys.init({ S = S, settings = settings })
 end
 
@@ -196,10 +196,44 @@ test("a D-pad button held counts again after 0.4 s, then every 0.1 s; the others
         if select(2, frame(B.r1, "journal")) ~= "" then n = n + 1 end
     end
     eq(n, 1, "a shoulder once")
-    -- held into the next window it moves nothing there
+    -- held into the next window it moves nothing there, whatever led to it
     tap(B.down, "journal")
     eq(frame(B.down | B.triangle, "journal"), "settings", "to the settings")
     for _ = 1, 50 do eq(select(2, frame(B.down, "settings")), "", "still held") end
+    tap(B.down, "settings")
+    eq(select(2, frame(B.down | B.cancel, "settings")), "08", "back, a key of the window's")
+    for _ = 1, 50 do eq(select(2, frame(B.down, "journal")), "", "still held") end
+    eq(select(2, tap(B.down, "journal")), "28", "pressed anew")
+end)
+
+test("L1 of the L1 + R3 that closes the journal leaves its tab as it was; a tab chosen with it stays", function()
+    game({ pad_open = "l1_r3" })
+    -- the journal's own part: L1 moves the tab
+    local function left(bits)
+        local what, keys = frame(bits, "journal")
+        if keys == "25" then S.journal.tab, S.journal.dirty = "enemies", false end
+        return what
+    end
+    frame(0, "journal")
+    left(B.l1)
+    eq(S.journal.tab, "enemies", "L1 alone is the tab before")
+    for _ = 1, 20 do left(B.l1) end
+    eq(left(B.l1 | B.r3), "close", "and R3 closes")
+    eq(S.journal.tab, "skills", "on the tab it had"); eq(S.journal.dirty, true, "built again")
+    -- L1 let go in between, or another button pressed after it: chosen
+    for _, between in ipairs({ { 0, B.r3 }, { B.l1 | B.down, B.l1 } }) do
+        S.journal.tab = "skills"
+        frame(0, "journal")
+        left(B.l1)
+        for _, bits in ipairs(between) do frame(bits, "journal") end
+        eq(frame(B.l1 | B.r3, "journal"), "close", "closed"); eq(S.journal.tab, "enemies", "the tab chosen stays")
+    end
+    -- the touchpad closes it as well: L1 held then was a press of its own
+    game()
+    S.journal.tab = "skills"
+    frame(0, "journal")
+    left(B.l1)
+    eq(left(B.l1 | B.touchpad), "close", "closed"); eq(S.journal.tab, "enemies", "the tab chosen stays")
 end)
 
 test("the signs are those of the device touched last; a stick touches nothing", function()
@@ -218,7 +252,7 @@ test("the signs are those of the device touched last; a stick touches nothing", 
     frame(1 << 22, "journal")
     eq(signs("journal"), none, "a stick tilted")
     frame(B.r1, "journal")
-    eq(signs("journal"), "LT_T RT_T POV_U POV_D LT_B RT_B - R_R R_R R_U", "the journal's, by the pad")
+    eq(signs("journal"), "LT_T RT_T POV_U POV_D LT_B RT_B - - R_R R_U", "the journal's, by the pad")
     eq(signs("settings"), "POV_L POV_R POV_U POV_D - - R_D R_R - R_R", "the settings'")
     eq(select(2, PadKeys.sign(ENTER)), "Cross", "with its name")
     R.state.keys_down[DOWN] = true
@@ -230,6 +264,12 @@ test("the signs are those of the device touched last; a stick touches nothing", 
     frame(0)
     frame(B.touchpad)
     eq(signs("journal") ~= none, true, "opened with the pad")
+    -- a key of the settings window's own chosen for one of the two: the button that does the same in the journal
+    settings:set("settings_key", BACK)
+    eq(signs("journal"), "LT_T RT_T POV_U POV_D LT_B RT_B - R_U R_R -", "Backspace for the settings")
+    settings:set("settings_key", F8)
+    settings:set("journal_key", BACK)
+    eq(signs("journal"), "LT_T RT_T POV_U POV_D LT_B RT_B - R_R - R_U", "Backspace for the journal")
 end)
 
 test("a wait for a key takes nothing from the pad; cancel gives it up", function()
