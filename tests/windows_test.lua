@@ -6,6 +6,7 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
+local Keepers = require("stubs/keepers")
 local ui = require("stubs/ui")
 local Pauses = require("stubs/pauses")
 
@@ -1484,6 +1485,38 @@ test("the meter's key works as before while the game is held", function()
     local M = open("settings")
     press(F6)
     eq(M.state.hidden, true, "hidden"); eq(held(), HELD, "still held")
+end)
+
+test("nothing the running mod keeps of the game's objects can be freed by Lua meanwhile (stubs/keepers.lua)",
+    function()
+    for _, native in ipairs({ true, false }) do
+        local M = world({ native = native, settings = { damage_numbers = true } })
+        local K = Keepers.new(R, Keepers.mod({ entries = W.entries, resets = W.resets }))
+        local function watched(what, n)
+            for _ = 1, n do
+                frames(4)
+                eq(table.concat(K.collect(), " "), "", (native and "the game's look, " or "the old look, ") .. what)
+            end
+        end
+        watched("the start", 50)
+        blow(1000)
+        watched("a fight", 10)
+        press(F7)
+        watched("the journal", 10)
+        press(F8)
+        watched("the settings", 10)
+        press(F8)
+        if E then
+            for _, go in ipairs(E.live("HiddenNumbers.gui")) do E.kill(go) end
+        end
+        W.player = char("ch000000_00", { name = "Guts", id = 2891076981, hp = 2400 })
+        watched("another world", 60)
+        blow(1000, nil, W.player)
+        watched("a fight in it", 10)
+        eq(errors(M), "0 nil", "no error")
+        local n, where = K.held()
+        eq(n >= (native and 80 or 3), true, "watched: " .. n .. " " .. table.concat(where, " "):sub(1, 300))
+    end
 end)
 
 T.finish()

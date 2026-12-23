@@ -3,6 +3,7 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq = T.test, T.eq
 local R = require("stubs/reframework")
+local Keepers = require("stubs/keepers")
 local names_game = require("DD2DamageMeter/game/names_game")
 local actors = require("DD2DamageMeter/game/actors")
 
@@ -440,6 +441,23 @@ test("present(true): each listed member's app.Human, read once per party read", 
     base = #R.calls_of("get_Human")
     eq(human_of(W.player), humans[1], "after a party read"); eq(asked(), 3, "asked again once each")
     eq(human_of(W.player), humans[1], "and kept"); eq(asked(), 3, "once")
+end)
+
+test("the Human kept is held so that Lua cannot free it meanwhile (stubs/keepers.lua)", function()
+    world()
+    local human = R.object("app.Human", {}, {})
+    W.player.methods.get_Human = function() return human end
+    local K = Keepers.new(R)
+    for _ = 1, 2 do
+        actors.refresh()
+        for _ = 1, 3 do eq(table.concat(K.collect(), " "), "", "the party read") end
+        for _ = 1, 3 do
+            eq(actors.present(true)[1].human, human, "the player's")
+            eq(table.concat(K.collect(), " "), "", "his Human read later")
+        end
+        local _, where = K.held()
+        eq(table.concat(where, " "):find(".human", 1, true) ~= nil, true, "it is kept: " .. table.concat(where, " "))
+    end
 end)
 
 -- The game calls made on any of `objects` from call number `from` on.

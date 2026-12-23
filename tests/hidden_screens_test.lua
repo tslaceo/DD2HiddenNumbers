@@ -3,6 +3,7 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
+local Keepers = require("stubs/keepers")
 
 local STATIC = { static = true }
 local FIND = "findComponents(System.Type)"
@@ -1313,6 +1314,49 @@ test("the guild's header and table row are looked for again, at most every 0.5 s
     specs.hit.pos = { 990.4, 631 }
     near(HS.current(2.8).anchor.width, 523, 1e-9, "not read again within 0.5 s")
     near(HS.current(3.1).anchor.width, 990.4 + 520 - 967.4, 1e-9, "read again 0.5 s later")
+end)
+
+test("what is kept of the game's objects is held so that Lua cannot free it meanwhile (stubs/keepers.lua)", function()
+    local HS, Hook = fresh()
+    declare_component_valid()
+    declare_valid()
+    local K = Keepers.new(R)
+    for _ = 1, 3 do K.collect() end
+    local t = 0
+    local function reads(what)
+        local h
+        for _ = 1, 6 do
+            t = t + 0.3
+            h = HS.current(t)
+            eq(table.concat(K.collect(), " "), "", what)
+        end
+        return h
+    end
+    -- the elements come later than their screens, and one that cannot be read any more is looked for again
+    local items = item_screen("ui060301_00", { item = 3502, tree = false })
+    local g = guild({ message = detail("Job05_00", "ru"), tree = false, drawn = false })
+    reads("the item screen without its elements")
+    local first = elements(item_tree({}), items.specs)
+    items.view.methods.get_Child = function() return first end
+    eq(read_flags(reads("with them")), "read read read", "found")
+    local pos = items.specs.txt_Name.pos
+    items.specs.txt_Name.pos = nil
+    reads("a name that cannot be read")
+    items.specs.txt_Name.pos = pos
+    eq(read_flags(reads("found again")), "read read read", "found again")
+    items.o.drawn, g.o.drawn = false, true
+    reads("the guild without its elements")
+    local specs = {}
+    local header = elements(guild_tree(specs), g.specs)
+    g.view.methods.get_Child = function() return header end
+    eq(read_flags(reads("the guild with them")), "read read read", "found")
+    pos, specs.bar.pos = specs.bar.pos, nil
+    reads("a bar that cannot be read")
+    specs.bar.pos = pos
+    eq(read_flags(reads("the bar found again")), "read read read", "found again")
+    local n, where = K.held()
+    eq(n >= 10, true, "watched: both screens' objects and elements: " .. table.concat(where, " "))
+    eq(Hook.info().errors, 0, "no error")
 end)
 
 -- The game calls made on any of `objects` from call number `from` on.

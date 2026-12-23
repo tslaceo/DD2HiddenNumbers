@@ -223,7 +223,8 @@ end
 
 function Buildup.read(character, t, hc)
     if character == nil then return nil end
-    local key = Safe.address(character) or character
+    local key = Safe.address(character)
+    if key == nil then return nil end
     local same = last ~= nil and last.key == key
     if finite(t) == nil then return same and last.rows or nil end
     if same and t >= last.t and t - last.t < READ_EVERY then return last.rows end

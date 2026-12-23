@@ -104,6 +104,7 @@
 - Hidden stats: the line under a defense total is exact now. It reads "-10% physical damage taken", without "up to": it
   is worked out by the game's own damage formula from the defense of the character shown, and it is the same against
   every enemy.
+- Fixed a way the mod could crash the game with REFramework builds from before 21 November 2026.
 - Debug: errors that keep happening are written to `debug.log` even if they began before Debug was switched on, and
   nothing is lost when Debug is the first setting you ever change.
 

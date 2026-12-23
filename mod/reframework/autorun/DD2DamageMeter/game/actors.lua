@@ -29,7 +29,8 @@ local cache = {}          -- address -> { actor, go, numbered }; `go`: the game 
                           -- numbered: the actor's key has a number after the address
 local cached = 0
 local roster = {}         -- address -> { kind, order, index, addr, human } of the party as last refreshed; human:
-                          -- the app.Human Actors.present(true) read at that place (false: none), nil before
+                          -- the app.Human Actors.present(true) read at that place, in a holder (Safe.hold; false:
+                          -- none), nil before
 local roster_list = {}    -- the same entries in party order
 local party_actors = {}   -- Actors of the roster, same order
 local party_before = {}   -- the same as the party read before had it, while a new one goes on
@@ -429,8 +430,8 @@ function Actors.present(with_human, now)
             given[actor] = true
             local m = { actor = actor, character = character, addr = entry.addr }
             if with_human then
-                if entry.human == nil then entry.human = Safe.call(character, "get_Human") or false end
-                m.human = entry.human or nil
+                if entry.human == nil then entry.human = Safe.hold(Safe.call(character, "get_Human")) or false end
+                m.human = entry.human and entry.human.it or nil
             end
             list[#list + 1] = m
         end

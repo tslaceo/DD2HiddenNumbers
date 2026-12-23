@@ -3,6 +3,7 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
+local Keepers = require("stubs/keepers")
 
 local STATIC = { static = true }
 local FIND = "findComponents(System.Type)"
@@ -1333,6 +1334,42 @@ test("a ColorScale that raises: alpha 1, the view dropped until the next look; t
     eq(calls_on(h.gui, "get_View"), 2, "looked for again at the next look")
     eq(p.alpha, 0.5, "read again"); eq(p.hp.width, 780, "the bars")
     eq(gauges.gone(), 0, "the HUD not dropped"); eq(Hook.info().errors, 0, "no error")
+end)
+
+test("what is kept of the game's objects is held so that Lua cannot free it meanwhile (stubs/keepers.lua)", function()
+    local gauges, Hook = fresh({ boss = true })
+    declare_component_valid()
+    declare_valid()
+    local K = Keepers.new(R)
+    for _ = 1, 3 do K.collect() end
+    local t = 0
+    local function reads(what, n, dt)
+        for _ = 1, n or 3 do
+            t = t + (dt or 0.02)
+            gauges.shown(t)
+            gauges.boss(t)
+            gauges.player(t)
+            eq(table.concat(K.collect(), " "), "", what)
+        end
+        return gauges.boss(t), gauges.player(t)
+    end
+    reads("asked for, nothing there")
+    -- found long before they are drawn: their elements are looked for later than they are
+    bar()
+    local b, h = boss({ drawn = false }), hud({ drawn = false })
+    reads("found, not drawn", 3, 1)
+    b.o.drawn, h.o.drawn = true, true
+    local shown, player = reads("drawn")
+    near(shown.width, 776, 1e-9, "the boss bar's base"); eq(player.hp.width, 780, "the HUD's bars")
+    -- a view dropped, and looked for again
+    h.o.scale = function() error("Invoke threw an exception") end
+    reads("a view that raises")
+    h.o.scale = { x = 1, y = 1, z = 1, w = 0.5 }
+    shown, player = reads("the view found again", 3, 1)
+    eq(player.alpha, 0.5, "read again")
+    local n, where = K.held()
+    eq(n >= 11, true, "watched: the bar's, the boss's and the HUD's objects and elements: " .. table.concat(where, " "))
+    eq(Hook.info().errors, 0, "no error")
 end)
 
 T.finish()

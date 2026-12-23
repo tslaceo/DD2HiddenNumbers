@@ -3,6 +3,7 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
+local Keepers = require("stubs/keepers")
 local Engine = require("stubs/gui_engine")
 local Host = require("DD2DamageMeter/native/host")
 local Skin = require("DD2DamageMeter/native/skin")
@@ -1056,6 +1057,35 @@ test("the mod's own objects are kept for good: made at the title, they are used 
     end
     E.late(host.add, host, "Copy", "leather")
     for _, el in ipairs(children()) do eq(el.permanent, true, "an element") end
+end)
+
+test("what is kept of the game's objects is held so that Lua cannot free it meanwhile (stubs/keepers.lua)", function()
+    world()
+    local K = Keepers.new(R, { host = host, safe = require("DD2DamageMeter/game/safe") })
+    for _ = 1, 3 do K.collect() end
+    local function watched(what, n)
+        for _ = 1, n do
+            tick()
+            eq(table.concat(K.collect(), " "), "", what)
+        end
+    end
+    E.ready[GLOW] = false                       -- a donor whose object is there long before its look is
+    host:start()
+    watched("opening", 150)
+    eq(host.state, "ready", "ready"); eq(host.lost[1], nil, "nothing lost yet")
+    E.ready[GLOW] = nil
+    watched("the late donor", 30)
+    eq(host:has("Copy", "glow"), true, "its look is there")
+    local before = #children()
+    E.late(host.add, host, "Text")
+    E.late(host.add, host, "Copy", "glow")
+    watched("elements added", 5)
+    eq(#children(), before + 2, "both on the screen")
+    for _, go in ipairs(E.live(NAME)) do E.kill(go) end
+    watched("taken by the game and opened anew", 250)
+    eq(host.state, "ready", "ready again: " .. tostring(host.error))
+    local n, where = K.held()
+    eq(n > 80, true, "watched: the methods, the objects, the view: " .. table.concat(where, " "))
 end)
 
 test("a look is taken from the donor's screen when it is needed, never from a copy kept from the title", function()

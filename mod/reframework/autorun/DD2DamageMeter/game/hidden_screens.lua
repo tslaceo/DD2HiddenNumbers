@@ -441,15 +441,17 @@ local function size(el)
     return (finite(w) and w > 0) and w or nil, (finite(h) and h > 0) and h or nil
 end
 
--- The item screen's elements, looked for when one is missing and the last try is SCAN_EVERY old.
+-- The item screen's elements, looked for when one is missing and the last try is SCAN_EVERY old; what is found goes
+-- into a new table, never into the one kept (game/safe.lua says why).
 local function item_elements(s, t)
     local els = s.els
     if els.complete or not due(els.tried_at, t, SCAN_EVERY) then return els end
     els.tried_at = t
-    if els.info == nil then els.info = path(Safe.call(s.gui, "get_View"), INFO_PATH) end
-    if els.name == nil then els.name = path(els.info, NAME_PATH) end
-    els.complete = els.info ~= nil and els.name ~= nil
-    return els
+    local info, name = els.info, els.name
+    if info == nil then info = path(Safe.call(s.gui, "get_View"), INFO_PATH) end
+    if name == nil then name = path(info, NAME_PATH) end
+    s.els = { info = info, name = name, complete = info ~= nil and name ~= nil, tried_at = t }
+    return s.els
 end
 
 -- The number `read(arg)` takes from a scroll list's row of the drawn screen `s`, for the hover `key`: read when
@@ -490,10 +492,11 @@ local function guild_elements(s, t)
     local els = s.els
     if els.complete or not due(els.tried_at, t, SCAN_EVERY) then return els end
     els.tried_at = t
-    if els.title == nil then els.title = path(Safe.call(s.gui, "get_View"), TITLE_PATH) end
-    if els.bar == nil then els.bar = child(els.title, BAR) end
-    els.complete = els.title ~= nil and els.bar ~= nil
-    return els
+    local title, bar = els.title, els.bar
+    if title == nil then title = path(Safe.call(s.gui, "get_View"), TITLE_PATH) end
+    if bar == nil then bar = child(title, BAR) end
+    s.els = { title = title, bar = bar, complete = title ~= nil and bar ~= nil, tried_at = t }
+    return s.els
 end
 
 -- The header bar's top: the bar's centre less half its height, and true; else the header panel's y (nil when it is

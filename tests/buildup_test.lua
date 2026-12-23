@@ -3,6 +3,7 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
+local Keepers = require("stubs/keepers")
 local names_game = require("DD2DamageMeter/game/names_game")
 local Buildup = require("DD2DamageMeter/game/buildup")
 
@@ -490,6 +491,17 @@ test("a hidden status's rises are not kept: shown again, its hits start from its
     eq(Buildup.read(c, t + 0.2)[1].hits, nil, "its first read shown: no rise kept from the hidden reads")
     o.value = 270
     eq(Buildup.read(c, t + 0.4)[1].hits, math.ceil(30 / 20), "the next rise counts")
+end)
+
+test("a character without an address gives nothing, and is not kept in place of it (stubs/keepers.lua)", function()
+    world()
+    local c = boss({ { id = 3, value = 313, max = 1400 } })
+    c.get_address = function() error("Invoke threw an exception") end
+    local K = Keepers.new(R)
+    for _ = 1, 3 do K.collect() end
+    eq(Buildup.read(c, 1), nil, "no rows")
+    eq(table.concat(K.collect(), " "), "", "nothing told")
+    eq(K.held(), 0, "nothing kept")
 end)
 
 T.finish()

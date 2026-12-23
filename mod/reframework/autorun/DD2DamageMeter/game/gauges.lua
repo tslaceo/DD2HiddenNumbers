@@ -266,9 +266,9 @@ local function read_boss(b)
     local shown = { character = character, hc = hc }
     if b.base == nil then
         local all = field(b.comp, "All")
-        b.base = all ~= nil and find_element(all, BASE_NAME, MAX_ELEMENTS) or false
+        b.base = all ~= nil and Safe.hold(find_element(all, BASE_NAME, MAX_ELEMENTS)) or false
     end
-    local base = b.base and place(b.base)
+    local base = b.base and place(b.base.it)
     if base then shown.x, shown.y, shown.width = base.x, base.y + base.height / 2, base.width end
     return shown
 end
@@ -280,7 +280,7 @@ local function w_of(v) return v.w end
 -- be read is 1, so that the texts are drawn as they were before the alpha was read; a get_ColorScale that raises
 -- drops the kept view alone (p.view false: not called again before the next look looks for it anew), the HUD kept.
 local function alpha_of(p)
-    local ok, scale = pcall(m_call, p.view, "get_ColorScale")
+    local ok, scale = pcall(m_call, p.view.it, "get_ColorScale")
     if not ok then
         p.view = false
         return 1
@@ -293,13 +293,13 @@ end
 -- The player's HUD as shown now (see Gauges.player), nil when it is not drawn.
 local function read_player(p)
     if not drawn(p.go) then return nil end
-    if p.view == nil then p.view = get(p.gui, "get_View") or false end
+    if p.view == nil then p.view = Safe.hold(get(p.gui, "get_View")) or false end
     if p.hp == nil or p.sp == nil then
-        if p.all == nil then p.all = p.view and find_path(p.view, ALL_PATH) or false end
-        if p.hp == nil then p.hp = p.all and find_path(p.all, HP_PATH) or false end
-        if p.sp == nil then p.sp = p.all and find_path(p.all, SP_PATH) or false end
+        if p.all == nil then p.all = p.view and Safe.hold(find_path(p.view.it, ALL_PATH)) or false end
+        if p.hp == nil then p.hp = p.all and Safe.hold(find_path(p.all.it, HP_PATH)) or false end
+        if p.sp == nil then p.sp = p.all and Safe.hold(find_path(p.all.it, SP_PATH)) or false end
     end
-    return { hp = p.hp and place(p.hp) or nil, sp = p.sp and place(p.sp) or nil,
+    return { hp = p.hp and place(p.hp.it) or nil, sp = p.sp and place(p.sp.it) or nil,
              alpha = p.view and alpha_of(p) or 1 }
 end
 

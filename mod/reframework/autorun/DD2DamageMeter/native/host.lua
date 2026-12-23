@@ -1,7 +1,8 @@
 -- The mod's own screen in the game's GUI (via.gui), and the only file of the mod that writes it: a GameObject of its
 -- own with a via.gui.GUI on one of the game's empty screens, the elements the canvas asks for on it, the pictures and
 -- looks taken from the game's files, and the widths of the game's font. It knows nothing of layouts
--- (native/canvas.lua) and never writes to, copies whole or keeps an element of the game's own screens.
+-- (native/canvas.lua) and never writes to, copies whole or keeps an element of the game's own screens. The objects and
+-- the view it keeps between ticks are in holders (Safe.hold: go.it, gui.it, view.it), its methods Safe.method's.
 --
 -- Everything here but em, start, fail, scene_changed and display runs from LateUpdateBehavior (Gfx.tick): the GUI may
 -- be written only there. hide() is the one exception: a script reset hides from wherever it comes.
@@ -307,8 +308,8 @@ local function make(self, class, parent)
         end
     end
     self.used, self.elements = i, i
-    local on, methods = self.view, self.m["via.gui.View"]
-    if parent ~= nil then on, methods = parent.obj, parent.m end
+    local on, methods = nil, self.m["via.gui.View"]
+    if parent ~= nil then on, methods = parent.obj, parent.m else on = self.view.it end
     if methods.addChildByScript:call(on, obj) ~= true then error("the screen refused a " .. class) end
     return el
 end
@@ -580,12 +581,12 @@ local function make_object(self, path, of)
     local object = self.m["via.GameObject"]
     local go = object.create:call(nil, Skin.OBJECT_NAME)
     if go == nil then error("no GameObject was made") end
-    of.go = keep(go)                           -- first of all: whatever fails from here on, it is destroyed
+    of.go = Safe.hold(keep(go))                -- first of all: whatever fails from here on, it is destroyed
     object.set_DrawSelf:call(go, false)
     local gui = object.createComponent:call(go, sdk.typeof("via.gui.GUI"))
     if gui == nil then error("no GUI was made") end
     self.m["via.gui.GUI"].set_Asset:call(keep(gui), holder)
-    of.gui = gui
+    of.gui = Safe.hold(gui)
     of.seen = valid(self, go)                  -- the game may take it before the next tick
     return true
 end
@@ -596,8 +597,8 @@ local function open_screen(self)
     local made, why = make_object(self, Skin.SCREEN, self)
     if not made then return false, why end
     local gui_m = self.m["via.gui.GUI"]
-    gui_m.set_RenderOutputID:call(self.gui, Skin.OUTPUT)
-    gui_m.set_Segment:call(self.gui, Skin.SEGMENT)
+    gui_m.set_RenderOutputID:call(self.gui.it, Skin.OUTPUT)
+    gui_m.set_Segment:call(self.gui.it, Skin.SEGMENT)
     return true
 end
 
@@ -614,7 +615,7 @@ end
 local function find_look(self, name)
     local spec = Skin.DONORS[name]
     local type_name = "via.gui." .. spec.kind
-    local m, gui = self.m[type_name], self.donors[name].gui
+    local m, gui = self.m[type_name], self.donors[name].gui.it
     for _, o in ipairs(elements_of(self.m["via.gui.GUI"].findObjects:call(gui, sdk.typeof(type_name)))) do
         if o and m.get_Name:call(o) == spec.name then
             if spec.parent == nil then return o end
@@ -636,7 +637,7 @@ local function try_donor(self, name, donor)
         donor.at = self.age + RETRY_EVERY
         return false, why
     end
-    if gui_m.get_Ready:call(donor.gui) ~= true or gui_m.get_View:call(donor.gui) == nil then
+    if gui_m.get_Ready:call(donor.gui.it) ~= true or gui_m.get_View:call(donor.gui.it) == nil then
         return false, "its screen is not ready"
     end
     if find_look(self, name) ~= nil then return true end
@@ -723,14 +724,14 @@ end
 
 function Host:show(on)
     if self.go == nil or self.shown == on then return end
-    self.m["via.GameObject"].set_DrawSelf:call(self.go, on)
+    self.m["via.GameObject"].set_DrawSelf:call(self.go.it, on)
     self.shown = on
 end
 
 function Host:hide()
     if self.go == nil then return end
     pcall(function()
-        if valid(self, self.go) then self.m["via.GameObject"].set_DrawSelf:call(self.go, false) end
+        if valid(self, self.go.it) then self.m["via.GameObject"].set_DrawSelf:call(self.go.it, false) end
     end)
     self.shown = false
 end
@@ -758,9 +759,9 @@ local function remove(self, go)
 end
 
 local function destroy(self)
-    local sure = self.go == nil or remove(self, self.go)
+    local sure = self.go == nil or remove(self, self.go.it)
     for _, donor in pairs(self.donors) do
-        if donor.go ~= nil and not remove(self, donor.go) then sure = false end
+        if donor.go ~= nil and not remove(self, donor.go.it) then sure = false end
     end
     -- one it could not tell was there may still be: the sweep looks for it by its name
     if not sure then self.swept = false end
@@ -840,10 +841,10 @@ local function wait_for_lost(self, kept)
     local at = self.age + RETRY_EVERY               -- not in the tick that destroys
     for name, donor in pairs(self.donors) do
         if donor.state == "lost" then
-            if donor.lent or (kept and donor.gui ~= nil and valid(self, donor.go)) then
+            if donor.lent or (kept and donor.gui ~= nil and valid(self, donor.go.it)) then
                 donor.state, donor.at = "waiting", at
             else
-                if donor.go ~= nil then remove(self, donor.go) end
+                if donor.go ~= nil then remove(self, donor.go.it) end
                 self.donors[name] = { state = "waiting", at = at }
             end
         end
@@ -886,13 +887,13 @@ end
 local function over_menus(self)
     local method = self.m["via.gui.View"].set_GUIBuffer
     if method == nil then return add_lost(self, "GUIBuffer", "no method") end
-    local ok, err = pcall(function() method:call(self.view, true) end)
+    local ok, err = pcall(function() method:call(self.view.it, true) end)
     if not ok then add_lost(self, "GUIBuffer", err) end
 end
 
 local function fit_display(self)
     if not self.resized then return end
-    self.m["via.gui.View"].set_ScreenSize:call(self.view, size(self, self.w, self.h))
+    self.m["via.gui.View"].set_ScreenSize:call(self.view.it, size(self, self.w, self.h))
     self.resized = false
 end
 
@@ -908,8 +909,8 @@ local PHASES = {
     view = function(self)
         if self.h == nil then return "the display's size is not known" end
         local gui_m = self.m["via.gui.GUI"]
-        if gui_m.get_Ready:call(self.gui) ~= true then return "the screen is not ready" end
-        self.view = gui_m.get_View:call(self.gui)
+        if gui_m.get_Ready:call(self.gui.it) ~= true then return "the screen is not ready" end
+        self.view = Safe.hold(gui_m.get_View:call(self.gui.it))
         if self.view == nil then return "the screen is not ready" end
         if self.ruler == nil then
             over_menus(self)
@@ -949,7 +950,7 @@ local PHASES = {
 -- not been valid yet is only new.
 local function taken(self, of)
     if of.go == nil then return false end
-    if valid(self, of.go) then
+    if valid(self, of.go.it) then
         of.seen = true
         return false
     end
