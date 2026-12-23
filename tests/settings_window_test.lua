@@ -394,7 +394,7 @@ end)
 
 test("a chosen row without an effect: on its strip, no arrows, no hint of a change, its help says why", function()
     local shot = draw({ page = "meter", row = "opacity", inside = true })
-    local said, list = line(shot, 5, 0, 860)
+    local said, list = line(shot, 6, 0, 860)
     eq(said, "Плотность | 78 %", "no arrows"); eq(list[1].color, GREY, "readable on the strip, not white")
     eq(hints(shot), "ARROW_U ARROW_D Выбрать BACK Назад", "nothing to change")
     local help = {}
@@ -598,7 +598,7 @@ test("the strip flies in 6/60 s from where it is: to another row, column or laye
     local show = open({ page = "meter", row = "meter_in_fight", inside = true })
     show.frame()
     show.wait(1)
-    local first = strip(show.frame({ row = "bar_size" }))
+    local first = strip(show.frame({ row = "summary_autohide" }))
     near(first.y0 - 2, TOP + 2 * ROW / 6, 0.01, "the first frame has its first step")
     for n = 2, 6 do
         show.wait(1 / 60)
@@ -610,7 +610,7 @@ test("the strip flies in 6/60 s from where it is: to another row, column or laye
     show.frame({ row = "meter_in_fight" })
     show.wait(2 / 60)
     near(strip(show.frame()).y0 - 2, TOP + ROW, 0.01, "half way up")
-    near(strip(show.frame({ row = "bar_size" })).y0 - 2, TOP + ROW + ROW / 6, 0.01, "and down again from there")
+    near(strip(show.frame({ row = "summary_autohide" })).y0 - 2, TOP + ROW + ROW / 6, 0.01, "and down from there")
     -- a column of the table
     show = open({ page = "sections", row = "section_damage", col = 1, inside = true })
     near(strip(show.frame()).x0, 846 - 310 - 90, 0.01, "the first column")
@@ -626,7 +626,8 @@ test("the strip flies in 6/60 s from where it is: to another row, column or laye
     show.wait(5 / 60)
     local there, shot = nil, show.frame()
     there = strip(shot)
-    near(there.x0, rows_x(shot) - 10, 0.01, "at the row while that still moves"); near(there.y0 - 2, TOP + 5 * ROW, 0.01, "")
+    near(there.x0, rows_x(shot) - 10, 0.01, "at the row while that still moves")
+    near(there.y0 - 2, TOP + 6 * ROW, 0.01, "at its height")
     -- another page, and back out of the rows: under the page again, seen only when the pages are
     show.wait(1)
     show.frame({ inside = false })
@@ -650,14 +651,14 @@ test("a clock that goes back: the strip stays in its column and sets off anew fr
     show.frame({ row = "window_y" })
     show.wait(2 / 60)
     local before = strip(show.frame()).y0
-    near(before - 2, TOP + 3 * ROW, 0.01, "half way down six rows")
+    near(before - 2, TOP + 3.5 * ROW, 0.01, "half way down seven rows")
     show.wait(-50)
     local first = strip(show.frame()).y0
-    near(first, before + 3 * ROW / 6, 0.01, "its first step from there")
+    near(first, before + 3.5 * ROW / 6, 0.01, "its first step from there")
     show.wait(5 / 60)
-    near(strip(show.frame()).y0 - 2, TOP + 6 * ROW, 0.01, "and there in time")
+    near(strip(show.frame()).y0 - 2, TOP + 7 * ROW, 0.01, "and there in time")
     show.wait(-50)
-    near(strip(show.frame()).y0 - 2, TOP + 6 * ROW, 0.01, "one that stands stays where it is")
+    near(strip(show.frame()).y0 - 2, TOP + 7 * ROW, 0.01, "one that stands stays where it is")
     show.wait(-50)
     show.frame({ inside = false })
     show.wait(-50)

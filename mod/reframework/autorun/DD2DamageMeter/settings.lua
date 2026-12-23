@@ -9,6 +9,8 @@ Settings.DEFAULTS = {
     toggle_key = 0x75,      -- virtual-key code, F6
     summary_autohide = 0,   -- seconds, 0 = never
     meter_in_fight = true,  -- a new fight shows the meter window; off: it starts hidden, the toggle key shows it
+    summary_after_fight = true, -- the end of a fight shows its summary; off: it hides the window, the toggle key
+                            -- shows it
     window_x = 40,          -- pixels; the default place is the one on 1920 x 1080, see follow_display
     window_y = 300,
     opacity = 0.78,
@@ -177,12 +179,14 @@ local SPARE_FIRST, SPARE_LAST = 0x76, 0x7B -- F7..F12, tried in turn when a key 
 -- `store.read()` returns the saved table or nil; `store.write(table)` saves the whole table.
 -- A store that fails never breaks the mod: an unreadable file counts as missing, a failed
 -- write leaves the new value live (and the settings dirty, to be written by a later flush).
--- Five things are mended while loading, without writing: a file from before the summary had its own
--- allies switch gives it the saved show_allies; a file of a version whose meter could stand on a dark
--- panel (`style`, which is no setting any more) turns the backdrop on where it did; a journal key equal
--- to the toggle key, or a settings key equal to either of them, moves to the first of F7..F12 that no
--- other key has; a saved scale without its mark is one in pixels, until follow_display turns it; a file with the one
--- switch the hidden stats had (`hidden_stats`, which is no setting any more) off has all of their parts off.
+-- Six things are mended while loading, without writing: a file from before the summary had its own
+-- allies switch gives it the saved show_allies; one from before the summary's own switch gives it the
+-- saved meter_in_fight (a meter kept out of fights is not to come after them, unasked for, with an
+-- update); a file of a version whose meter could stand on a dark panel (`style`, which is no setting any
+-- more) turns the backdrop on where it did; a journal key equal to the toggle key, or a settings key
+-- equal to either of them, moves to the first of F7..F12 that no other key has; a saved scale without its
+-- mark is one in pixels, until follow_display turns it; a file with the one switch the hidden stats had
+-- (`hidden_stats`, which is no setting any more) off has all of their parts off.
 function Settings.load(store)
     local ok, saved = pcall(store.read)
     if not ok or type(saved) ~= "table" then saved = {} end
@@ -195,6 +199,9 @@ function Settings.load(store)
     if normalize("summary_allies", saved.summary_allies) == nil then
         local shown = normalize("show_allies", saved.show_allies)
         if shown ~= nil then values.summary_allies = shown end
+    end
+    if normalize("summary_after_fight", saved.summary_after_fight) == nil then
+        values.summary_after_fight = values.meter_in_fight
     end
     if saved.style == "panel" then values.halo = true end
     if saved.hidden_stats == false then

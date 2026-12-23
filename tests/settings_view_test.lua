@@ -16,7 +16,8 @@ end
 -- The pages and their rows, an indented one with a "+".
 local WANT = {
     { "general", "scale language renderer debug" },
-    { "meter", "meter_in_fight summary_autohide bar_px bar_size shadow outline halo +opacity window_x window_y" },
+    { "meter", "meter_in_fight summary_after_fight summary_autohide bar_px bar_size shadow outline halo +opacity "
+        .. "window_x window_y" },
     { "sections", "section_enemies section_damage section_taken section_heal section_armor section_allies "
         .. "section_other" },
     { "numbers", "damage_numbers +damage_numbers_style +damage_numbers_size boss_hp_numbers enemy_hp_numbers "
@@ -46,7 +47,7 @@ local KINDS = {
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
     switch = "debug outline halo journal history_file damage_numbers enemy_plate player_numbers "
         .. "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
-        .. "meter_in_fight buildup_bars signs_weak signs_resist signs_status",
+        .. "meter_in_fight summary_after_fight buildup_bars signs_weak signs_resist signs_status",
 }
 
 local function row_of(m, key)
@@ -141,8 +142,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
     end
     values("ru", {
         "Общее: Размер 105 %, Язык Как в игре, Чем рисовать Игра, Отладка Выключено",
-        "Метр: Открывать в бою Включено, Сводка гаснет через 10 с, Полосы 100 %, Подложка Включено, "
-            .. "Плотность 78 %, Слева 2935, Сверху 300",
+        "Метр: Открывать в бою Включено, Сводка после боя Включено, Сводка гаснет через 10 с, Полосы 100 %, "
+            .. "Подложка Включено, Плотность 78 %, Слева 2935, Сверху 300",
         "Разделы метра: Враги -/Включено, Нанесено Включено/Включено, Получено Включено/-, "
             .. "Лечение Включено/Включено, Поглощено -/Включено, Союзники Включено/Включено, Прочее Включено/Включено",
         "Цифры: Урон по врагам Включено, Вид Плашки, Размер 100 %, Здоровье босса HP, макс. и %, "
@@ -158,8 +159,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
     s:set("live_heal", false)
     local m = values("en", {
         "General: Size 105%, Language Same as game, Drawn by The game, Debug Off",
-        "Meter: Opens in a fight On, Summary hides after Never, Bars 100%, Backdrop On, Opacity 78%, Left 2935, "
-            .. "Top 300",
+        "Meter: Opens in a fight On, Summary after a fight On, Summary hides after Never, Bars 100%, Backdrop On, "
+            .. "Opacity 78%, Left 2935, Top 300",
         "Meter sections: Enemies -/On, Dealt On/On, Taken On/-, Healing Off/On, Absorbed -/On, Allies On/On, Other On/On",
         "Numbers: Damage to enemies On, Style Plates, Size 100%, Boss health HP, max and %, Enemy health HP and max, "
             .. "Size 100%, My health On",
@@ -191,6 +192,14 @@ test("the model: names, values with their units, switches, keys, the table's cel
     eq(value("boss_hp_numbers", "current_percent"), "HP and %", "both")
     eq(value("language", "ru"), "Russian", "a language"); eq(value("renderer", "imgui"), "REFramework", "who draws")
     eq(value("toggle_key", 0xC0), "0xC0", "a key without a name")
+end)
+
+test("without a summary after a fight its time to hide has no effect", function()
+    local s = make_settings()
+    eq(row_of(build(s, "ru"), "summary_autohide").off == true, false, "with one")
+    s:set("summary_after_fight", false)
+    eq(row_of(build(s, "ru"), "summary_autohide").off, true, "dim")
+    eq(SettingsView.off(s, "summary_autohide"), true, "and not to be changed")
 end)
 
 test("the rows of the look that does not draw are not there", function()
@@ -399,7 +408,7 @@ test("among the rows: up and down over the rows there are, each page remembers i
     s.drawn_by = "native"
     local at = { page = "meter", inside = true }
     eq(act(s, at, UP), "meter > meter_in_fight", "up on the first")
-    eq(act(s, at, DOWN, DOWN), "meter > bar_size", "the old look's bars are passed over")
+    eq(act(s, at, DOWN, DOWN, DOWN), "meter > bar_size", "the old look's bars are passed over")
     eq(act(s, at, DOWN), "meter > halo", "and its shadow and outline")
     eq(act(s, at, UP), "meter > bar_size", "the way back too")
     eq(act(s, at, BACK, DOWN, DOWN, DOWN, RIGHT, DOWN, DOWN), "enemy > signs_resist", "another page")

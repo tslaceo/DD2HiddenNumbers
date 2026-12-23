@@ -15,7 +15,7 @@ local KEYS = {
     "damage_numbers", "damage_numbers_style", "damage_numbers_size",
     "enemy_plate", "enemy_plate_size",
     "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp", "hidden_stats_size",
-    "meter_in_fight",
+    "meter_in_fight", "summary_after_fight",
     "renderer", "enemy_info", "signs_weak", "signs_resist", "signs_status",
 }
 
@@ -532,6 +532,21 @@ test("meter_in_fight: on by default, a switch, saved and read back", function()
         "a number in the file falls back")
 end)
 
+test("summary_after_fight: on by default; a file from before it takes its meter_in_fight", function()
+    local function load(t) return Settings.load(memory_store(t)).values.summary_after_fight end
+    eq(Settings.DEFAULTS.summary_after_fight, true, "the default"); eq(load(nil), true, "no file")
+    eq(load({ meter_in_fight = false }), false, "the meter kept out of fights: no window after them either")
+    eq(load({ meter_in_fight = true }), true, "the meter on"); eq(load({ scale = 1 }), true, "a file older than both")
+    eq(load({ meter_in_fight = false, summary_after_fight = true }), true, "the file's own wins")
+    eq(load({ meter_in_fight = true, summary_after_fight = false }), false, "and the other way")
+    eq(load({ meter_in_fight = false, summary_after_fight = "yes" }), false, "a broken one is as good as none")
+    local s = Settings.load(memory_store({ meter_in_fight = false }))
+    eq(s.dirty, false, "loading writes nothing")
+    eq(s:set("meter_in_fight", true), true, "the meter on again")
+    eq(s.values.summary_after_fight, false, "it does not follow a later change")
+    eq(s:flush(), true, "written"); eq(s.store.data.summary_after_fight, false, "the file has its own now")
+end)
+
 test("enemy_hp_size: 1 by default, a factor from 0.5 to 3, clamped", function()
     local function load(t) return Settings.load(memory_store(t)).values.enemy_hp_size end
     eq(Settings.DEFAULTS.enemy_hp_size, 1.0, "the default")
@@ -708,6 +723,39 @@ test("the size of the hidden-stats panel: 100 % by default, a factor from 0.5 to
     eq(s:set("hidden_stats_size", 9), true, "clamped, not refused"); near(s.values.hidden_stats_size, 3, 1e-12, "to 3")
     eq(s:set("hidden_stats_size", -1), true, "clamped"); near(s.values.hidden_stats_size, 0.5, 1e-12, "to 0.5")
     eq(s.values.enemy_plate_size, 1.0, "the plate keeps its own size")
+end)
+
+test("the settings file of 1.0.2: what became of its settings, all in one load, and the file after the next change",
+    function()
+    local old = { language = "ru", toggle_key = 0x75, summary_autohide = 20, meter_in_fight = false, history_size = 32,
+        window_x = 2805, window_y = 693, opacity = 0.6, scale = 1.25, show_allies = false, summary_allies = true,
+        debug = false, journal = true, journal_key = 0x76, settings_key = 0x77, history_file = true, style = "panel",
+        halo = false, bar_px = 4, outline = true, shadow = 0.5, enemy_hp_numbers = "percent", boss_hp_numbers = "all",
+        enemy_hp_size = 1.2, buildup_bars = false, player_numbers = false, damage_numbers = true,
+        damage_numbers_style = "plates", damage_numbers_size = 1.1, enemy_plate = false, enemy_plate_size = 0.9,
+        hidden_stats = false, hidden_stats_size = 1.4 }
+    local store = memory_store(old)
+    local s = Settings.load(store)
+    local function converted(v, where)
+        for _, key in ipairs(PARTS) do eq(v[key], false, where .. key .. " off, as the one switch") end
+        eq(v.hidden_stats, nil, where .. "which is gone"); eq(v.hidden_stats_size, 1.4, where .. "the size stays")
+        eq(v.meter_in_fight, false, where .. "no meter in a fight")
+        eq(v.summary_after_fight, false, where .. "and none after it"); eq(v.summary_autohide, 20, where .. "its time")
+        eq(v.history_size, nil, where .. "no number of fights"); eq(v.history_file, true, where .. "still in the file")
+        eq(v.halo, true, where .. "the panel is the backdrop"); eq(v.style, nil, where .. "and no style")
+        eq(v.language, "ru", where .. "the rest as it was"); eq(v.bar_px, 4, where .. "bars")
+    end
+    converted(s.values, "loaded: ")
+    eq(s.dirty, false, "nothing written by loading"); eq(store.data.hidden_stats, false, "the file as it was")
+    s:set("bar_px", 5); s:set("bar_px", 4)
+    eq(s:flush(), true, "written at the next change")
+    converted(store.data, "the file: ")
+    converted(Settings.load(store).values, "loaded again: ")
+    -- the same file with both on
+    old.hidden_stats, old.meter_in_fight = true, true
+    local on = Settings.load(memory_store(old)).values
+    for _, key in ipairs(PARTS) do eq(on[key], true, key) end
+    eq(on.summary_after_fight, true, "the summary as ever")
 end)
 
 test("how many fights to keep is no setting: one in the file of an older version goes with the next write", function()

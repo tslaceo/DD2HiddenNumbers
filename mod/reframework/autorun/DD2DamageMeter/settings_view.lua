@@ -52,8 +52,8 @@ local PAIRS = {
 
 SettingsView.GROUPS = {
     { id = "general", keys = { "scale", "language", "renderer", "debug" } },
-    { id = "meter", keys = { "meter_in_fight", "summary_autohide", "bar_px", "bar_size", "shadow", "outline", "halo",
-        "opacity", "window_x", "window_y" } },
+    { id = "meter", keys = { "meter_in_fight", "summary_after_fight", "summary_autohide", "bar_px", "bar_size",
+        "shadow", "outline", "halo", "opacity", "window_x", "window_y" } },
     { id = "sections", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
         "section_armor", "section_allies", "section_other" } },
     { id = "numbers", keys = { "damage_numbers", "damage_numbers_style", "damage_numbers_size", "boss_hp_numbers",
@@ -81,6 +81,7 @@ local function full(v) return v.enemy_info == "full" end
 
 -- When a row has an effect, by the values and the look that draws ("native" | "imgui"); any other always has.
 local WORKS = {
+    summary_autohide = function(v) return v.summary_after_fight end,
     opacity = function(v) return v.halo end,
     damage_numbers_style = function(v) return v.damage_numbers end,
     damage_numbers_size = function(v) return v.damage_numbers end,

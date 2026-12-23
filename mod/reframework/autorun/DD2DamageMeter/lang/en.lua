@@ -69,6 +69,7 @@ return {
     setting_debug = "Debug",
     sgroup_meter = "Meter",
     setting_meter_in_fight = "Opens in a fight", -- whether a new fight shows the meter by itself
+    setting_summary_after_fight = "Summary after a fight", -- whether the end of a fight shows it by itself
     setting_summary_autohide = "Summary hides after",
     setting_bar_px = "Bars", -- their thickness in px, when REFramework draws
     setting_bar_size = "Bars", -- their thickness as a percent, when the game draws
@@ -178,6 +179,7 @@ return {
         .. "the fallback.",
     setting_help_debug = "Write a debug log for the developer. Usually not needed.",
     setting_help_meter_in_fight = "When off, a fight does not open the meter by itself, its key shows it.",
+    setting_help_summary_after_fight = "When off, the meter hides as the fight ends, its key shows the summary.",
     setting_help_summary_autohide = "How many seconds after a fight the summary hides.",
     setting_help_bar_px = "How thick the meter's bars are.",
     setting_help_bar_size = "How thick the meter's bars are.",

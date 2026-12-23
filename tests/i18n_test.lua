@@ -123,6 +123,7 @@ local SETTINGS_TEXTS = {
     setting_debug = { "Отладка", "Debug" },
     sgroup_meter = { "Метр", "Meter" },
     setting_meter_in_fight = { "Открывать в бою", "Opens in a fight" },
+    setting_summary_after_fight = { "Сводка после боя", "Summary after a fight" },
     setting_summary_autohide = { "Сводка гаснет через", "Summary hides after" },
     setting_bar_px = { "Полосы", "Bars" },
     setting_bar_size = { "Полосы", "Bars" },
@@ -223,6 +224,9 @@ local SETTINGS_TEXTS = {
         "Write a debug log for the developer. Usually not needed." },
     setting_help_meter_in_fight = { "Если выключить, бой сам не открывает метр, показать его можно клавишей.",
         "When off, a fight does not open the meter by itself, its key shows it." },
+    setting_help_summary_after_fight = {
+        "Если выключить, метр прячется с концом боя, сводку можно показать клавишей.",
+        "When off, the meter hides as the fight ends, its key shows the summary." },
     setting_help_summary_autohide = { "Через сколько секунд после боя прятать сводку.",
         "How many seconds after a fight the summary hides." },
     setting_help_bar_px = { "Толщина полос в метре.", "How thick the meter's bars are." },

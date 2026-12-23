@@ -63,9 +63,11 @@
 -- The window's models are built with the switches in the settings (live_*, show_allies, summary_*): a block that is
 -- off is not built, and a change in the settings window rebuilds them at once.
 -- Each new fight shows the window, unless the setting `meter_in_fight` is off: then the fight starts with it hidden
--- (the data are collected all the same), the toggle key shows it (and the settings window while it is open), and the
--- summary after the fight stays as the key left it. Switched off, the setting hides the window at once; switched on,
--- it waits for the next fight.
+-- (the data are collected all the same), and the toggle key shows it (and the settings window while it is open).
+-- Switched off, the setting hides the window at once; switched on, it waits for the next fight. The end of a kept fight
+-- shows its summary, unless the player hid the window during it (S.unopened: it is hidden only because the fight did
+-- not open it); with `summary_after_fight` off it hides the window instead, and a summary the toggle key shows then
+-- knows no auto-hide.
 -- With the setting `debug` on, reframework/data/DD2DamageMeter/debug.log gets one line per finished fight (and after it
 -- one with the enemy plate's cost since the last such line), per resume after a short break of the battle, per fight
 -- continued by a returning enemy, per caught error and per address the game gave to another character (tell_reuse in
@@ -376,6 +378,10 @@ local store = {
 S.loads = (S.loads or 0) + 1
 S.settings = S.settings or Settings.load(store)
 local settings = S.settings
+-- an older load's settings without this key: as Settings.load gives it to a file without it
+if settings.values.summary_after_fight == nil then
+    settings.values.summary_after_fight = settings.values.meter_in_fight ~= false
+end
 -- defaults; also fills fields that a newer version adds to the state of an older load. Two times: S.now is the clock's,
 -- S.t the world's, which stands while the game is paused (stood: the seconds it has stood so far; world_time below)
 for k, v in pairs({ frame = 0, now = now(), t = now(), stood = 0, mode = "idle", hidden = false, paused = false,
@@ -622,6 +628,7 @@ local function start_fight(t)
     -- then the fight starts hidden and only the toggle key (or the open settings window) shows it. Only false is
     -- off: an update loaded in the same Lua state keeps the older load's settings, which have no such key
     S.mode, S.hidden = "live", settings.values.meter_in_fight == false
+    S.unopened = S.hidden
     S.live_model, S.live_at = nil, nil
     drop_details()
     S.refresh_due = true              -- the party is read again at once (or on the next frame from a hook)
@@ -688,6 +695,7 @@ local function finish_fight(ev)
     keep_fight(snap, continued)
     S.last_kept = continuable(fight) and { fight = fight, snap = snap, t1 = t1, since = ev.at or t1 } or nil
     S.mode, S.summary_at = "summary", S.t
+    if not settings.values.summary_after_fight then S.hidden = true elseif S.unopened then S.hidden = false end
     log_line(fight_line("fight", snap, fight:held()))
     PlateFrame.log_plate_cost()
     DebugLog.log_collect_cost()
@@ -1002,10 +1010,10 @@ local function overlay_state(mode, hidden)
     }
 end
 
--- The player hides or shows the window (the toggle key, the ×, `meter_in_fight` switched off). What a fight that is not
--- kept goes back to takes it too, or the end of battle music with no blow in it would undo what he chose during it.
+-- The player hides or shows the window (the toggle key, the ×, a setting switched off). What a fight that is not kept
+-- goes back to takes it too, or the end of battle music with no blow in it would undo what he chose during it.
 local function set_hidden(hidden)
-    S.hidden = hidden
+    S.hidden, S.unopened = hidden, false
     if S.before_fight ~= nil then S.before_fight.hidden = hidden end
 end
 
@@ -1190,7 +1198,17 @@ local function apply_changes(changed)
         elseif key == "meter_in_fight" then
             -- off: the window hides at once, and so does what a fight that is not kept goes back to (else a summary
             -- shown before the fight would come back by itself); on: nothing until the next fight or the toggle key
-            if settings.values.meter_in_fight == false then set_hidden(true) end
+            if settings.values.meter_in_fight == false then
+                local unopened = not S.hidden or S.unopened -- in a fight: its summary may still come
+                set_hidden(true)
+                S.unopened = unopened
+            end
+        elseif key == "summary_after_fight" then
+            -- off: a summary shown hides at once, and none comes back after a fight that is not kept
+            if settings.values.summary_after_fight == false then
+                if S.mode == "summary" then set_hidden(true) end
+                if S.before_fight ~= nil then S.before_fight.hidden = true end
+            end
         elseif key == "damage_numbers" or key == "damage_numbers_style" then
             S.numbers:clear()
         elseif key == "debug" then
@@ -1385,7 +1403,7 @@ local function window_frame(t)
     end
     S.key_vk, S.key_down = vk, down
 
-    local hide_after = settings.values.summary_autohide
+    local hide_after = settings.values.summary_after_fight and settings.values.summary_autohide or 0
     if S.mode == "summary" and not S.hidden and not open and shown == nil and not paused and not Hold.on(S.hold)
             and hide_after > 0 and t - (S.summary_at or t) >= hide_after then
         S.hidden = true
