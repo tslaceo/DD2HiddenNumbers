@@ -4,14 +4,16 @@
 -- Settings.LIMITS, key names from Menu.key_name.
 -- A row is a setting of the file by its key, or two of them as the one thing the player sees (MERGED: when the meter
 -- shows itself, the journal, the backdrop, the damage numbers). Only the view puts those together: the file keeps both,
--- and a pair of values that no choice here makes stays as it is until the player changes the row.
+-- and a pair of values that no choice here makes stays as it is until the player changes the row. An "action" row has
+-- no value: a confirm on it does something (ACTIONS: the meter is moved by hand).
 --
 --   SettingsView.GROUPS = { { id, keys = { row key... }, table = true|nil } }   the groups of settings, each a page of
 --                       the window, in the order drawn; a `table` one has two columns of switches
 --   SettingsView.ROWS = { { key, kind, group, cells, sets } }   every row once, in that order; kind "switch" |
---                       "choice" | "number" | "key" | "pair"; group: its index in GROUPS; sets: the settings' keys that
---                       it is of. A "pair" row (key "section_<id>") is a section of the meter: cells = { the fight
---                       window's switch | false, the summary's | false } (false: that one has no such section)
+--                       "choice" | "number" | "key" | "pair" | "action"; group: its index in GROUPS; sets: the keys of
+--                       the settings that it is of. A "pair" row (key "section_<id>") is a section of the meter:
+--                       cells = { the fight window's switch | false, the summary's | false } (false: that one has no
+--                       such section)
 --   SettingsView.STEPS = { [key] = step }   what one Left/Right adds to a number
 --   SettingsView.shown(settings, key) -> boolean   whether the row is there: not one of the look that does not draw
 --                       now, nor one without an effect as the other settings are
@@ -22,7 +24,7 @@
 --                       | false, ... } instead of value and on
 --   SettingsView.step(settings, key, dir) -> value | nil   the row's value one step (dir -1 | 1) from the current one:
 --                       a switch flipped, the previous / next choice (round from the last to the first), a number by
---                       its step within its limits; nil when there is none (a key, a number at its end)
+--                       its step within its limits; nil when there is none (a key, an action, a number at its end)
 --
 -- Where the choice is: at = { page = id, inside, rows = { [page id] = row key }, col = 1|2 }, any field of it nil or out
 -- of date: the page chosen; whether the choice is in its rows (else among the pages); the row each page was left on; the
@@ -31,13 +33,14 @@
 --                       the nearest above it) and, on a pair row, the chosen cell (the other one where it has no switch)
 --   SettingsView.act(settings, at, a) -> what   moves `at` by the window's actions and says what else is to be done:
 --                       { set = { { key, value }, ... } } (settings of the file), { wait = key } (it waits for a key),
---                       { leave = true }, or nil
+--                       { run = key } (what an action row does), { leave = true }, or nil
 --                       a = { page = index|nil, row = key|nil, col = 1|2|nil (clicked), select_step = -1|0|1 (up, down),
 --                             step = -1|0|1 (left, right), activate, back }, any field nil: none
 --                       among the pages up and down choose one, confirm, right or a click on the chosen one goes into
 --                       its rows, back leaves the window; among the rows up and down choose one, left and right change
---                       its value (in a table: choose the column), confirm flips a switch (and the backdrop) or waits
---                       for a key, back goes out to the pages. A row clicked from among the pages is only gone into.
+--                       its value (in a table: choose the column), confirm flips a switch (and the backdrop), waits
+--                       for a key or runs an action, back goes out to the pages. A row clicked from among the pages is
+--                       only gone into.
 local Settings = require("DD2DamageMeter/settings")
 local Menu = require("DD2DamageMeter/ui/menu")
 
@@ -56,8 +59,8 @@ local PAIRS = {
 
 SettingsView.GROUPS = {
     { id = "general", keys = { "scale", "language", "renderer", "fight_journal", "debug" } },
-    { id = "meter", keys = { "when_shown", "summary_autohide", "backdrop", "bar_size", "bar_px", "window_x", "window_y",
-        "shadow", "outline" } },
+    { id = "meter", keys = { "when_shown", "summary_autohide", "backdrop", "bar_size", "bar_px", "move_meter", "shadow",
+        "outline" } },
     { id = "sections", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
         "section_armor", "section_allies", "section_other" } },
     { id = "numbers", keys = { "hit_numbers", "damage_numbers_size", "boss_hp_numbers", "enemy_hp_numbers",
@@ -102,6 +105,9 @@ local MERGED = {
         end,
     },
 }
+
+-- What a row without a value does, by the settings that come of it.
+local ACTIONS = { move_meter = { "window_x", "window_y" } }
 
 -- The rows of one look: the bars are lines of some pixels when imgui draws and the game's own, larger or smaller, when
 -- the game does; the game's own text styles have no outline or shadow to set.
@@ -158,7 +164,6 @@ local IMGUI_MEAL = { values = { "picture", "off" }, labels = { "meal_time_number
 
 SettingsView.STEPS = {
     summary_autohide = 1, bar_px = 1,                   -- seconds, pixels
-    window_x = 10, window_y = 10,                       -- pixels
     backdrop = 0.05, scale = Settings.SCALE_STEP, shadow = 0.1,
     bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1, enemy_plate_size = 0.1, -- 10 %
     hidden_stats_size = 0.1,
@@ -173,6 +178,7 @@ local UNITS = {
 
 local function kind_of(key)
     if PAIRS[key] then return "pair" end
+    if ACTIONS[key] then return "action" end
     if CHOICES[key] then return "choice" end
     local limit = Settings.LIMITS[key]
     if limit and limit.code then return "key" end
@@ -182,6 +188,7 @@ end
 
 local function sets_of(key)
     if MERGED[key] then return MERGED[key].keys end
+    if ACTIONS[key] then return ACTIONS[key] end
     local sets = {}
     for _, cell in ipairs(PAIRS[key] or { key }) do
         if cell then sets[#sets + 1] = cell end
@@ -284,6 +291,10 @@ local function row_model(settings, row, i18n)
         end
         return r
     end
+    if kind == "action" then
+        r.value = ""
+        return r
+    end
     r.value = value_text(settings, key, kind, i18n)
     if kind == "switch" then r.on = v[key] end
     if key == "backdrop" then r.on = v.halo end
@@ -312,7 +323,7 @@ end
 function SettingsView.step(settings, key, dir)
     dir = sign(dir)
     local kind = kind_of(key)
-    if dir == 0 or kind == "key" or kind == "pair" then return nil end
+    if dir == 0 or kind == "key" or kind == "pair" or kind == "action" then return nil end
     local value = value_of(settings, key)
     if kind == "switch" then return not value end
     if kind == "choice" then
@@ -424,6 +435,7 @@ function SettingsView.act(settings, at, a)
         return nil
     end
     if row.kind == "key" then return confirm and { wait = key } or nil end
+    if row.kind == "action" then return confirm and { run = key } or nil end
     if dir == 0 then
         if not confirm then return nil end
         -- the backdrop as dark as it was before it went off

@@ -32,13 +32,15 @@
 --
 -- The window stands at window_x, window_y. When the display's size gets known or changes and part of the window would
 -- be off the display there, it is put where all of it is seen (as far as it fits); the settings keep the place, and on
--- a display that has room for it the window is back there. Where the player drags or sets it, it stays.
+-- a display that has room for it the window is back there. Where the player drags or sets it, it stays. While he moves
+-- it by the keys (state.at, main/move_meter.lua) it stands there and nowhere else, and the mouse can take it anywhere:
+-- it has no buttons then. After that it is where the settings say, or, when they say what they said, where it stood.
 --
 -- Overlay.draw(state, settings) -> actions, err
 --   state   = { mode = "live"|"summary"|"hidden", live, fight, summary, details, history_index, history_count,
---             notice }  (fight: any value that tells the fight of `live` from the one before; history_index 1 = the
---             newest fight; notice: nil or a text drawn as one dim line under the view, e.g. the self-check's missing
---             game methods)
+--             notice, at }  (fight: any value that tells the fight of `live` from the one before; history_index 1 =
+--             the newest fight; notice: nil or a text drawn as one dim line under the view, e.g. the self-check's
+--             missing game methods; at: nil or { x, y }, the window's place in place of the settings')
 --   actions = { select_actor = key|nil, history = -1|0|1, hide = boolean, back = boolean,
 --               moved = { x = number, y = number }|nil }
 --             history is the change of history_index (-1 towards the newest); back asks to leave the
@@ -46,6 +48,9 @@
 --   err     = nil, or the message of an error caught while drawing. draw never raises:
 --             whatever it had started (window, font sizes, colour) is ended again, and the
 --             actions gathered up to the failure are returned.
+-- Overlay.place(settings) -> x, y: where the window stands, or will as soon as it is drawn; not where state.at has it.
+-- Overlay.extent() -> left, right, down | nil: how far what was drawn last reaches from that place to each side (left:
+-- 0 or more); nil before anything was.
 -- Overlay.WIDTH: the width of the window's content at scale 1 (imgui's padding comes on each side; the details of a
 -- character can be wider).
 -- Overlay.OPACITY: how opaque the names and the numbers are when the game draws (0..1).
@@ -249,9 +254,11 @@ local HIDE = { id = "hide", glyph = "×" }
 local BACK = { id = "back", glyph = "‹" }
 
 -- Where the window is, for which place of the settings, and whether a drag is under way (place_window, follow_drag,
--- keep_inside); the shadow and outline copies of the last shadow strength; what was measured of each model drawn (weak
--- keys, so a model that is gone takes its widths with it); the draw-list calls that failed; Gfx.epoch() as of these
--- two; what the game's look keeps of a view from one frame to the next (keep_view).
+-- keep_inside), how large what is in it is (Overlay.extent), and while the player moves it which place was asked for
+-- last (st.at) and where it stood before (st.stood); the shadow and outline copies of the last shadow strength; what
+-- was measured of each model drawn (weak keys, so a model that is gone takes its widths with it); the draw-list calls
+-- that failed; Gfx.epoch() as of these two; what the game's look keeps of a view from one frame to the next
+-- (keep_view).
 local st
 local copies
 local measured
@@ -1096,7 +1103,7 @@ local function native_look(c, v)
     c.lead, c.crest_out = c.bar_row_h * NATIVE.LEAD, c.bar_row_h * NATIVE.CREST_OUT
 end
 
--- Returns the window's right and lower end: what is drawn and imgui's padding.
+-- Returns the window's left, right and lower end: what is drawn and imgui's padding.
 local function draw_view(view, state, v, interactive, actions, wp, started)
     local scale = Gfx.scale(v)
     local px = SceneText.hud_px(FONT_SIZE * scale)
@@ -1141,15 +1148,28 @@ local function draw_view(view, state, v, interactive, actions, wp, started)
     end
     if type(state.notice) == "string" and state.notice ~= "" then plain_line(c, state.notice) end
     backdrop(c, v, origin)
-    return origin.x + c.w + math.max(origin.x - wp.x, c.rule_out or 0), c.bottom + origin.y - wp.y
+    local side = math.max(origin.x - wp.x, c.rule_out or 0)
+    return origin.x - side, origin.x + c.w + side, c.bottom + origin.y - wp.y
 end
 
 -- Puts the window, before it begins, where the settings say when they say another place than it was last put or left at
--- for them (first frame, a change in the menu, a drag the settings refused), or where keep_inside wants it.
-local function place_window(v)
+-- for them (first frame, a change in the menu, a drag the settings refused), or where keep_inside wants it; with `at`
+-- there, whenever that is another place than the last time, and when it is no more, back where it stood.
+local function place_window(v, at)
     local x, y = st.to_x, st.to_y
     st.to_x, st.to_y = nil, nil
-    if st.for_x ~= v.window_x or st.for_y ~= v.window_y then
+    if at ~= nil then
+        st.stood = st.stood or { x = x or st.x, y = y or st.y }
+        x, y = nil, nil
+        if st.at == nil or st.at.x ~= at.x or st.at.y ~= at.y then
+            st.at = { x = at.x, y = at.y }
+            x, y = at.x, at.y
+        end
+    else
+        if st.stood ~= nil then x, y = st.stood.x, st.stood.y end
+        st.at, st.stood = nil, nil
+    end
+    if at == nil and (st.for_x ~= v.window_x or st.for_y ~= v.window_y) then
         st.for_x, st.for_y = v.window_x, v.window_y
         x, y = v.window_x, v.window_y
     end
@@ -1160,12 +1180,13 @@ end
 
 -- The settings' place is looked at once when the display's size gets known and whenever it changes, as soon as the
 -- window is drawn (`w`, `h`: its size) and no drag goes on: the next frame has it where all of it is on the display.
+-- Not while the player moves it, but after that.
 local function keep_inside(v, w, h, held)
     local dw, dh = Gfx.display()
     if dw ~= nil and (dw ~= st.display_w or dh ~= st.display_h) then
         st.display_w, st.display_h, st.look = dw, dh, true
     end
-    if not st.look or dw == nil or held or st.dragging then return end
+    if not st.look or dw == nil or held or st.dragging or st.at ~= nil then return end
     st.look = false
     local x = math.max(0, math.min(v.window_x, math.floor(dw - w)))
     local y = math.max(0, math.min(v.window_y, math.floor(dh - h)))
@@ -1180,9 +1201,10 @@ local function follow_drag(actions, interactive)
     if held then
         if math.abs(wp.x - st.x) >= 1 or math.abs(wp.y - st.y) >= 1 then st.dragging = true end
     elseif st.dragging then
-        st.dragging, st.look = false, false
+        st.dragging = false
         st.x, st.y = math.floor(wp.x + 0.5), math.floor(wp.y + 0.5)
-        st.for_x, st.for_y = st.x, st.y
+        if st.at ~= nil then st.at.x, st.at.y = st.x, st.y
+        else st.look, st.for_x, st.for_y = false, st.x, st.y end
         actions.moved = { x = st.x, y = st.y }
     end
     return wp, held
@@ -1197,7 +1219,7 @@ local function draw_window(state, settings, actions, started)
     local interactive = reframework:is_drawing_ui()
     if epoch ~= Gfx.epoch() then forget_epoch() end
 
-    place_window(v)
+    place_window(v, state.at)
     -- no border either; Begin reads the colour, so it can be popped right after it
     imgui.push_style_color(COL_BORDER, 0)
     started.colour = true
@@ -1208,8 +1230,20 @@ local function draw_window(state, settings, actions, started)
     local wp, held = follow_drag(actions, interactive)
     imgui.push_font_size(SceneText.hud_px(FONT_SIZE * Gfx.scale(v)))
     started.fonts = 1
-    local right, bottom = draw_view(view, state, v, interactive, actions, wp, started)
-    keep_inside(v, right - wp.x, bottom - wp.y, held)
+    local left, right, bottom = draw_view(view, state, v, interactive and st.at == nil, actions, wp, started)
+    st.left, st.right, st.down = math.max(0, wp.x - left), right - wp.x, bottom - wp.y
+    keep_inside(v, st.right, st.down, held)
+end
+
+function Overlay.place(settings)
+    local v = settings.values
+    if st.for_x ~= v.window_x or st.for_y ~= v.window_y then return v.window_x, v.window_y end
+    local at = st.stood or st
+    return at.x, at.y
+end
+
+function Overlay.extent()
+    return st.left, st.right, st.down
 end
 
 function Overlay.draw(state, settings)

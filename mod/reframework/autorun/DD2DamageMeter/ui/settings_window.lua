@@ -31,6 +31,7 @@
 -- table's row by its switch's key; the row's own is over its name and only chooses it), "##dd2dm_sprev:<key>" /
 -- "##dd2dm_snext:<key>" (the arrows of a choice or a number), and of the hints "##dd2dm_sup", "##dd2dm_sdown",
 -- "##dd2dm_sleft", "##dd2dm_sright", "##dd2dm_senter", "##dd2dm_sback", "##dd2dm_sclose" (back from the pages).
+-- SettingsUI.place(settings, missing) -> x, y, w, h, u, scale   where the window goes (Pen.place)
 -- SettingsUI.KEYS = { [vk] = { action field, value } }; SettingsUI.key_actions(pressed: table<vk, true>) -> actions
 --   (the same fields; two keys of one field add up, at most 1 either way)
 -- SettingsUI.missing() -> { name }: the imgui calls found missing (get_display_size, set_next_window_size), in order;
@@ -230,7 +231,7 @@ local function draw_value(V, row, y, on, color)
     local p, a = V.p, V.a
     local x, middle, end_x = V.right - VALUE_X, y + ROW / 2, V.right + STRIP_OUT
     local steps = row.kind == "choice" or row.kind == "number"
-    local arrows = on and row.kind ~= "key"
+    local arrows = on and row.kind ~= "key" and row.kind ~= "action"
     local button_end = end_x
     if arrows and steps then
         button_end = x - ARROW_X - ARROW_HALF
@@ -343,6 +344,8 @@ local function draw_hints(V, chosen, close_key)
         list = { { i18n.t("hint_back"), { ID .. "back", BACK } } }
         if chosen.kind == "key" then
             list[2] = { i18n.t("hint_assign"), { ID .. "enter", ENTER } }
+        elseif chosen.kind == "action" then
+            list[2] = { i18n.t("hint_confirm"), { ID .. "enter", ENTER } }
         elseif chosen.cells then
             list[2] = { i18n.t("hint_change"), { ID .. "enter", ENTER } }
             if chosen.cells[1] and chosen.cells[2] then list[3] = { i18n.t("hint_column"), sides[1], sides[2] } end
@@ -383,6 +386,10 @@ local function fill(k, state, a, u, settings)
     draw_hints(V, chosen, settings.values.settings_key)
 end
 
+function SettingsUI.place(settings, missed)
+    return Pen.place(settings.values, missed, W, H, TOP_SHARE, WIDEST)
+end
+
 function SettingsUI.draw(state, settings)
     local actions = new_actions()
     if epoch ~= Gfx.epoch() then missing, epoch, wrapped = {}, Gfx.epoch(), nil end
@@ -391,7 +398,7 @@ function SettingsUI.draw(state, settings)
         name = NAME, missing = missing, actions = actions, vine = VINES, over = true,
         place = function()
             local x, y, w, h, scale
-            x, y, w, h, u, scale = Pen.place(settings.values, missing, W, H, TOP_SHARE, WIDEST)
+            x, y, w, h, u, scale = SettingsUI.place(settings, missing)
             return x, y, w, h, scale
         end,
         fill = function(k) fill(k, state, actions, u, settings) end,

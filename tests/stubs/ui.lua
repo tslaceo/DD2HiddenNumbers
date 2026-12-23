@@ -6,6 +6,8 @@
 --   ui.drawing_ui = true                        -- the REFramework menu is open
 --   ui.press("damage:ch000000_00")              -- the next button with that id (or label) reports a click
 --   ui.inputs["Opacity"] = 0.5                  -- the next widget with that label reports a change
+--   ui.places["name"] = { x = 1, y = 2 }        -- the mouse has taken that window there: each stays where it was left;
+--                                                  ui.window_pos = { x, y } does it to the next one begun
 --
 -- Only calls that the mod uses and that exist in REFramework's imgui binding
 -- are faked; calling anything else fails like it would in the game (nil).
@@ -71,7 +73,10 @@ function imgui.begin_window(name, open, flags)
     if ui.next_pos then
         ui.window_pos = { x = ui.next_pos.x, y = ui.next_pos.y }
         ui.next_pos = nil
+    elseif ui.window_pos == ui.last_pos then -- not a place that a test gave it
+        ui.window_pos = ui.places[name] or ui.window_pos
     end
+    ui.places[name], ui.last_pos = ui.window_pos, ui.window_pos
     if ui.next_size then
         ui.window_size = { x = ui.next_size.x, y = ui.next_size.y }
         ui.next_size = nil
@@ -328,7 +333,7 @@ function ui.reset()
     ui.mouse_down = false      -- left mouse button
     ui.mouse = { x = 0, y = 0 }
     ui.keys_down = {}          -- vk -> true
-    ui.window_pos = { x = 0, y = 0 }
+    ui.window_pos, ui.last_pos, ui.places = { x = 0, y = 0 }, nil, {}
     ui.window_size = nil       -- set by set_next_window_size
     ui.display = { x = 1920, y = 1080 } -- imgui.get_display_size()
     ui.header_open = true      -- collapsing_header result

@@ -17,7 +17,7 @@ end
 local WANT = {
     { "general", "scale language renderer fight_journal(journal history_file) debug" },
     { "meter", "when_shown(meter_in_fight summary_after_fight) summary_autohide backdrop(halo opacity) bar_size "
-        .. "bar_px window_x window_y shadow outline" },
+        .. "bar_px move_meter(window_x window_y) shadow outline" },
     { "sections", "section_enemies(summary_enemies) section_damage(live_damage summary_damage) "
         .. "section_taken(live_taken) section_heal(live_heal summary_heal) section_armor(summary_armor) "
         .. "section_allies(show_allies summary_allies) section_other(live_other summary_other)" },
@@ -44,7 +44,8 @@ local KINDS = {
     choice = "language renderer fight_journal when_shown boss_hp_numbers enemy_hp_numbers hit_numbers enemy_info "
         .. "pad_open meal_time",
     key = "toggle_key journal_key settings_key",
-    number = "summary_autohide scale backdrop shadow bar_px bar_size window_x window_y enemy_hp_size "
+    action = "move_meter",
+    number = "summary_autohide scale backdrop shadow bar_px bar_size enemy_hp_size "
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
     switch = "debug outline player_numbers hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
         .. "enemy_plate buildup_bars signs_weak signs_resist signs_status",
@@ -145,7 +146,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "Общее: Размер всего мода 105 %, Язык Как в игре, Вид мода Как в игре, Журнал боёв Сохранять на диск, "
             .. "Лог для разработчика Выключено",
         "Метр: Когда показывать В бою и после, Убирать сводку через 10 с, Тёмный фон 78 %, Толщина полос 100 %, "
-            .. "Отступ слева 2935, Отступ сверху 300",
+            .. "Передвинуть метр ",
         "Что в метре: Список врагов -/Включено, Урон по врагам Включено/Включено, Урон по группе Включено/-, "
             .. "Лечение Включено/Включено, Поглотила броня -/Включено, Союзники не из группы Включено/Включено, "
             .. "Падения и прочее Включено/Включено",
@@ -162,7 +163,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "General: Overall size 105%, Language Same as game, Look Like the game, Fight journal Saved to disk, "
             .. "Developer log Off",
         "Meter: Show it In a fight and after, Hide the summary after Never, Dark backdrop Off, Bar thickness 3 px, "
-            .. "From the left 2935, From the top 300, Shadow 80%, Outline On",
+            .. "Move the meter , Shadow 80%, Outline On",
         "Inside the meter: Enemies -/On, Damage to enemies On/On, Damage to the party On/-, Healing Off/On, "
             .. "Absorbed by armor -/On, Allies outside the party On/On, Falls and other On/On",
         "Numbers on screen: Damage to enemies Plates, Damage number size 100%, Boss health 12 340 / 18 000 · 69%, "
@@ -307,8 +308,8 @@ local function rows_of(id, saved, by)
 end
 
 test("only the rows that do something now are there: by the look that draws", function()
-    local native, imgui = "when_shown summary_autohide backdrop bar_size window_x window_y",
-        "when_shown summary_autohide backdrop bar_px window_x window_y shadow outline"
+    local native, imgui = "when_shown summary_autohide backdrop bar_size move_meter",
+        "when_shown summary_autohide backdrop bar_px move_meter shadow outline"
     eq(rows_of("meter", {}), native, "the game draws")
     eq(rows_of("meter", {}, "imgui"), imgui, "REFramework draws, though the setting says the game")
     local s = make_settings()
@@ -432,7 +433,7 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     s:set("language", "ru")
     eq(step(s, "language", 1), "auto", "ru -> auto (round)"); eq(step(s, "language", -1), "en", "ru <- en")
     -- numbers: the step of each, from the defaults
-    local want = { summary_autohide = 1, window_x = 10, window_y = 10, backdrop = 0.05, scale = 0.05,
+    local want = { summary_autohide = 1, backdrop = 0.05, scale = 0.05,
         shadow = 0.1, bar_px = 1, bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1,
         enemy_plate_size = 0.1, hidden_stats_size = 0.1 }
     for key, by in pairs(want) do near(SettingsView.STEPS[key], by, 1e-12, "the step of " .. key) end
@@ -440,7 +441,7 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     for _, row in ipairs(SettingsView.ROWS) do
         if row.kind == "number" then eq(SettingsView.STEPS[row.key] ~= nil, true, row.key .. " has a step") end
     end
-    eq(step(s, "window_x", 1), 50, "40 + 10"); eq(step(s, "window_y", -1), 290, "300 - 10")
+    eq(step(s, "move_meter", 1), nil, "an action has none")
     eq(step(s, "summary_autohide", 1), 1, "0 + 1 s")
     eq(math.type(step(s, "summary_autohide", 1)), "integer", "a whole number")
     eq(step(s, "bar_px", 1), 4, "3 + 1")
@@ -454,7 +455,6 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     s:set("scale", 2); eq(step(s, "scale", 1), nil, "scale 2 is the most")
     s:set("scale", 1.98); near(step(s, "scale", 1), 2, 1e-12, "a step past the end stops at it")
     s:set("scale", 0.52); near(step(s, "scale", -1), 0.5, 1e-12, "and at the least")
-    s:set("window_x", 5); eq(step(s, "window_x", -1), 0, "window_x stops at 0")
     s:set("bar_px", 8); eq(step(s, "bar_px", 1), nil, "bar_px 8")
     s:set("shadow", 1); eq(step(s, "shadow", 1), nil, "shadow 1")
     -- the HP numbers go round their six formats, each on its own
@@ -501,7 +501,9 @@ local function act(s, at, ...)
     local page, key, col = SettingsView.place(s, at)
     local where = SettingsView.GROUPS[page].id .. (at.inside and " > " or " | ") .. key .. (col and " " .. col or "")
     if what == nil then return where end
-    if what.set == nil then return where .. " : " .. (what.leave and "leave" or "wait " .. what.wait) end
+    if what.set == nil then
+        return where .. " : " .. (what.leave and "leave" or what.run and "run " .. what.run or "wait " .. what.wait)
+    end
     local sets = {}
     for i, x in ipairs(what.set) do sets[i] = x[1] .. " = " .. tostring(x[2]) end
     return where .. " : " .. table.concat(sets, ", ")
@@ -531,7 +533,7 @@ test("among the rows: up and down over the rows there are, each page remembers i
     local at = { page = "meter", inside = true }
     eq(act(s, at, UP), "meter > when_shown", "up on the first")
     eq(act(s, at, DOWN, DOWN, DOWN), "meter > bar_size", "one after another")
-    eq(act(s, at, DOWN), "meter > window_x", "the old look's bars are passed over")
+    eq(act(s, at, DOWN), "meter > move_meter", "the old look's bars are passed over")
     eq(act(s, at, UP), "meter > bar_size", "the way back too")
     eq(act(s, at, BACK, DOWN, DOWN, DOWN, RIGHT, DOWN, DOWN), "enemy > signs_resist", "another page")
     eq(act(s, at, BACK, UP, UP, UP), "meter | bar_size", "the page is on its row")
@@ -568,8 +570,8 @@ test("the chosen row stays as rows below it come and go; one that goes gives way
     at = { page = "meter", inside = true, rows = { meter = "outline" } }
     eq(act(s, at), "meter > outline", "there with the old look")
     s.drawn_by = "native"
-    eq(act(s, at), "meter > window_y", "gone: the nearest above it")
-    eq(act(s, at, UP), "meter > window_x", "on from there")
+    eq(act(s, at), "meter > move_meter", "gone: the nearest above it")
+    eq(act(s, at, UP), "meter > bar_size", "on from there")
 end)
 
 test("left, right and confirm on a value: a switch, a choice, a number, a key", function()
@@ -583,10 +585,16 @@ test("left, right and confirm on a value: a switch, a choice, a number, a key", 
     eq(act(s, on("numbers", "boss_hp_numbers"), ENTER), "numbers > boss_hp_numbers", "not by confirm")
     eq(act(s, on("numbers", "hit_numbers"), RIGHT), "numbers > hit_numbers : damage_numbers = true, "
         .. "damage_numbers_style = plates", "one of two settings")
-    eq(act(s, on("meter", "window_x"), RIGHT), "meter > window_x : window_x = 50", "a number")
+    eq(act(s, on("meter", "bar_px"), RIGHT), "meter > bar_px : bar_px = 4", "a number")
     eq(act(s, on("meter", "summary_autohide"), LEFT), "meter > summary_autohide", "at its end")
     eq(act(s, on("keys", "journal_key"), ENTER), "keys > journal_key : wait journal_key", "a key waits")
     eq(act(s, on("keys", "journal_key"), RIGHT), "keys > journal_key", "and has no steps")
+    eq(act(s, on("meter", "move_meter"), ENTER), "meter > move_meter : run move_meter", "an action is run")
+    eq(act(s, on("meter", "move_meter"), RIGHT), "meter > move_meter", "by confirm alone")
+    eq(act(s, { page = "general" }, { row = "move_meter", activate = true }), "meter > move_meter",
+        "nor by a click from among the pages")
+    eq(act(s, on("meter", "outline"), { row = "move_meter", activate = true }), "meter > move_meter : run move_meter",
+        "by one among the rows")
 end)
 
 test("the table: left and right choose the column, confirm flips it, a section without one is passed", function()

@@ -14,10 +14,10 @@
 -- debug_log.lua (debug.log, collect.jsonl), history_json.lua (history.json), bars_frame.lua (the numbers by the
 -- game's bars, the signs at the boss), plate_frame.lua (the enemy plate), hidden_frame.lua (the hidden-stats panel),
 -- journal_window.lua (the journal), windows.lua (the journal and the settings window as they come and go, and the hold
--- on the game meanwhile), pad_keys.lua (the gamepad on them); draw_failed.lua is what they and this file do with an
--- error of the drawing. Lua compiles a chunk with at most 200 local variables active at once, and each top-level local
--- here keeps its place to the end of the file: 151 are used (tests/main_locals_test.lua fails past 160), so new code
--- goes into a part rather than into more top-level locals.
+-- on the game meanwhile), pad_keys.lua (the gamepad on them), move_meter.lua (the meter moved by hand);
+-- draw_failed.lua is what they and this file do with an error of the drawing. Lua compiles a chunk with at most 200
+-- local variables active at once, and each top-level local here keeps its place to the end of the file: 154 are used
+-- (tests/main_locals_test.lua fails past 160), so new code goes into a part rather than into more top-level locals.
 -- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/), or by REFramework's
 -- imgui, by the setting `renderer` ("native", "imgui"). The ui files draw through ui/gfx.lua either way: what they draw
 -- between begin_frame and end_frame of a frame is recorded, and shown in the game's LateUpdateBehavior
@@ -123,6 +123,10 @@
 -- costs one key read per frame. The settings are saved when it and REFramework's menu are both closed again,
 -- every 5 s while one of them is open, and at once when `debug` or `history_file` is switched on (saving them makes the
 -- folder of its files).
+-- The place of the meter is no number there but a row that lets the player move it (main/move_meter.lua): the settings
+-- window stays open as far as the hold on the game goes, but is not drawn and has no keys, until the place is kept or
+-- given up. Without an open fight the meter shows an example of its live window (example_fight.lua) meanwhile, which
+-- only that window is ever given.
 -- The enemy HP numbers (ui/enemy_bars.lua; the settings `enemy_hp_numbers` and `boss_hp_numbers`, each "off" or a
 -- format, and `enemy_hp_size`, the size of both): over each HP bar the game draws now above a hostile character's
 -- head, and right of the boss bar it draws at the top of the screen (game/gauges.lua), that character's HP as the
@@ -319,6 +323,7 @@ local HiddenFrame = require("DD2DamageMeter/main/hidden_frame")
 local JournalWindow = require("DD2DamageMeter/main/journal_window")
 local PadKeys = require("DD2DamageMeter/main/pad_keys")
 local Windows = require("DD2DamageMeter/main/windows")
+local MoveMeter = require("DD2DamageMeter/main/move_meter")
 local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local DATA = "DD2DamageMeter/"   -- relative to reframework/data
@@ -417,7 +422,8 @@ S.journal.dirty, S.journal.model = true, nil
 -- The settings window: open or not; page, inside, rows, col: where the choice is (SettingsView.place), all but `inside`
 -- kept while it is closed; from_journal: whether it was opened from the journal; dirty: its model is built again the
 -- next time it is drawn, also one of an older load; motion: where its columns and its strip are
--- (ui/settings_window.lua), empty as it opens; keys: its keys' last state (unknown right after it opened).
+-- (ui/settings_window.lua), empty as it opens; keys: its keys' last state (unknown right after it opened). While the
+-- meter is moved from it, S.move (main/move_meter.lua).
 if type(S.settings_window) ~= "table" then S.settings_window = {} end
 for k, v in pairs({ open = false, inside = false, rows = {}, col = 1, dirty = true, motion = {}, keys = {} }) do
     if S.settings_window[k] == nil then S.settings_window[k] = v end
@@ -1033,6 +1039,7 @@ local function set_hidden(hidden)
 end
 
 local function apply_actions(a, t)
+    if MoveMeter.take(a) then return end
     if a.select_actor ~= nil then
         S.details_key = a.select_actor
         S.models_dirty = true
@@ -1050,7 +1057,6 @@ local function apply_actions(a, t)
     if type(a.moved) == "table" then
         settings:set("window_x", a.moved.x)
         settings:set("window_y", a.moved.y)
-        S.settings_window.dirty = true -- it shows the position
     end
 end
 
@@ -1065,7 +1071,7 @@ local function follow_display()
     local f, known = Gfx.factor()
     if known and settings:follow_display(f) then
         save_settings()
-        S.settings_window.dirty = true -- it shows the size and the position
+        S.settings_window.dirty = true -- it shows the size
     end
 end
 
@@ -1093,9 +1099,12 @@ end
 
 -- A wait for a key press ends when the REFramework menu opens or closes: one started there or by a click has nothing
 -- left to wait with, and the Insert that opens or closes the menu must not become the key. So a wait that runs holds
--- the other keys back (Menu.capturing()).
+-- the other keys back (Menu.capturing()). The moving of the meter ends likewise.
 local function menu_open_or_closed(t, open)
-    if open ~= (S.ui_open == true) then Menu.cancel() end
+    if open ~= (S.ui_open == true) then
+        Menu.cancel()
+        MoveMeter.cancel()
+    end
     if not open and S.ui_open then
         S.summary_at = t                      -- the summary's auto-hide counts from here
         if S.details_key ~= nil then drop_details() end
@@ -1125,6 +1134,7 @@ end
 -- it opened): the meter is there while the window is open, and a choice passed on the way to another one hides nothing.
 local function close_settings(t)
     local SW = S.settings_window
+    MoveMeter.cancel()
     SW.open, SW.from_journal, SW.keys = false, false, {}
     if type(SW.shows) == "table" then show_by_settings(SW.shows.in_fight, SW.shows.after) end
     SW.shows = nil
@@ -1143,6 +1153,7 @@ local function set_paused(t, paused)
     if paused then
         S.numbers:clear()
         S.journal.keys, S.settings_window.keys = {}, {}
+        MoveMeter.cancel()
         if select(2, Menu.waiting_for()) == "window" then Menu.cancel() end
     else
         S.summary_at, S.stat_due = t, t + STAT_AFTER_PAUSE
@@ -1194,6 +1205,8 @@ end
 
 JournalWindow.init({ S = S, settings = settings, ctx = ctx, guard = guard, close_settings = close_settings,
     open_settings = open_settings, keep_ended = keep_ended })
+MoveMeter.init({ S = S, settings = settings, guard = guard, ctx = ctx, player_character = player_character,
+    live_show = live_show, sign = JournalWindow.sign })
 
 -- Settings window -----------------------------------------------------------------------------------
 
@@ -1301,6 +1314,7 @@ local function apply_settings(a, t)
     if what == nil then return end
     if what.set then change(what.set) end
     if what.wait then Menu.capture(what.wait, "window") end
+    if what.run then MoveMeter.start() end
     if what.leave then leave_settings(t) end
 end
 
@@ -1317,6 +1331,7 @@ local function settings_keys(t)
         end
     end
     if S.window.shown == "journal" then pressed = {} end
+    if MoveMeter.on() then return MoveMeter.keys(pressed) end
     apply_settings(SettingsUI.key_actions(pressed), t)
 end
 
@@ -1329,7 +1344,7 @@ end
 local function settings_frame(t)
     local SW = S.settings_window
     if SW.dirty then guard("settings models", build_settings) end
-    if SW.model == nil then return end
+    if SW.model == nil or MoveMeter.frame() then return end
     local page, row, col = SettingsView.place(settings, SW)
     local waiting = Menu.waiting_for()
     local actions, err = SettingsUI.draw({ model = SW.model, page = page, row = row, col = col, inside = SW.inside,
@@ -1359,7 +1374,7 @@ end
 local function pad_frame(t)
     if S.paused then return PadKeys.forget() end
     local ready = settings.values.journal and S.world == true
-    local what = PadKeys.read(S.now, Windows.open(), ready)
+    local what = PadKeys.read(S.now, MoveMeter.on() and "move" or Windows.open(), ready)
     if what == "open" then
         if not at_campfire() then JournalWindow.open_journal() end
     elseif what == "settings" then
@@ -1404,7 +1419,7 @@ local function window_frame(t)
     if sdown and not S.settings_key_down and sk == S.settings_key_vk and not waiting and not paused
             and not (journal_was and JournalWindow.takes(sk)) then
         if SW.open then
-            close_settings(t)
+            if not MoveMeter.cancel() then close_settings(t) end
             PadKeys.key_used()
         elseif not at_campfire() then
             open_settings(J.open)
@@ -1492,8 +1507,13 @@ local function window_frame(t)
         guard("settings", SettingsUI.introduce) -- before the meter, to lie over it for imgui
         local mode, hidden = meter_mode(setup and SW.open, paused)
         if not hidden then guard("models", build_models, t, mode) end
-        local actions, err = Overlay.draw(overlay_state(mode, hidden), settings)
-        if err then draw_failed("overlay", err) end
+        local state = overlay_state(mode, hidden)
+        MoveMeter.show(state)
+        local actions, err = Overlay.draw(state, settings)
+        if err then
+            draw_failed("overlay", err)
+            MoveMeter.cancel()
+        end
         if type(actions) == "table" then apply_actions(actions, t) end
         -- the settings window over the meter
         if setup then Windows.draw("settings", settings_frame, t) end

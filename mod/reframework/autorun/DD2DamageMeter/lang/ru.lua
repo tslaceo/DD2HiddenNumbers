@@ -27,6 +27,12 @@ return {
     history = "История",
     unnamed_enemy = "Безымянный враг",
 
+    example_title = "Пример",
+    example_enemy = "Враг",
+    example_ally = "Союзник",
+    arisen = "Восставший",
+    pawn = "Пешка",
+
     -- skills and items
     normal_attacks = "Обычные атаки",
     skill = "Навык",
@@ -70,8 +76,7 @@ return {
     setting_backdrop = "Тёмный фон",
     setting_bar_size = "Толщина полос",
     setting_bar_px = "Толщина полос",
-    setting_window_x = "Отступ слева",
-    setting_window_y = "Отступ сверху",
+    setting_move_meter = "Передвинуть метр",
     setting_shadow = "Тень",
     setting_outline = "Обводка",
     sgroup_sections = "Что в метре",
@@ -174,8 +179,7 @@ return {
         .. "темнее.",
     setting_help_bar_size = "Толщина цветных полос в метре.",
     setting_help_bar_px = "Толщина цветных полос в метре.",
-    setting_help_window_x = "Левый край метра от левого края экрана.",
-    setting_help_window_y = "Верхний край метра от верха экрана.",
+    setting_help_move_meter = "Поставь метр в другое место экрана. Настройки на это время уйдут.",
     setting_help_shadow = "Тень под текстом и цифрами метра.",
     setting_help_outline = "Тёмная обводка вокруг цифр метра, чтобы они читались на светлом фоне.",
     setting_help_section_enemies = "Кого убили, кто остался жив и сколько у кого было здоровья. Только после боя.",
@@ -233,6 +237,8 @@ return {
     hint_assign = "Назначить",
     hint_cancel = "Отмена",
     hint_back = "Назад",
+    hint_move = "Двигать",
+    hint_done = "Готово",
     hint_turn_on = "Включить",
     hint_turn_off = "Выключить",
     -- REFramework's menu

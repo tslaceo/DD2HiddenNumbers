@@ -1686,6 +1686,61 @@ test("a saved place that is off the display: the window goes where all of it is 
     end)
 end)
 
+test("a place given with the state is the window's while it is given; then it is back where it stood", function()
+    local function where() return ui.window_pos.x .. " " .. ui.window_pos.y end
+    local function both(fn)
+        fn(fresh(), "imgui")
+        natively(function(_, settings) fn(settings, "native") end)
+    end
+    both(function(s, look)
+        ui.display, ui.drawing_ui = { x = 1920, y = 1080 }, true
+        eq(Overlay.extent(), nil, look .. ": no size before it was drawn")
+        s.values.window_x, s.values.window_y = 2900, 300
+        local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
+        eq(table.concat({ Overlay.place(s) }, " "), "2900 300", look .. ": where it will be")
+        for _ = 1, 3 do draw(state, s) end
+        local home = where()
+        eq(home ~= "2900 300", true, look .. ": put where all of it is seen")
+        eq(table.concat({ Overlay.place(s) }, " "), home, look .. ": it is there")
+        local left, right, down = Overlay.extent()
+        eq(left >= 0 and left < 40 and right >= 340 and right < 420 and down > 60, true, look .. ": its size")
+        eq(ui.find("invisible_button", "hide") ~= nil, true, look .. ": a button")
+
+        state.at = { x = 500, y = 600 }
+        eq(draw(state, s).moved, nil, look .. ": no drag")
+        eq(where(), "500 600", look .. ": at once")
+        for _ = 1, 3 do draw(state, s); eq(where(), "500 600", look .. ": it stays") end
+        eq(ui.find("invisible_button", "hide"), nil, look .. ": no button to press by a drag")
+        eq(table.concat({ Overlay.place(s) }, " "), home, look .. ": its own place is the same")
+        -- dragged meanwhile: the drag is told, the place is the caller's to give
+        ui.mouse_down = true
+        draw(state, s)
+        ui.window_pos = { x = 700, y = 200 }
+        draw(state, s)
+        ui.mouse_down = false
+        local moved = draw(state, s).moved
+        eq(moved.x .. " " .. moved.y, "700 200", look .. ": told")
+        state.at = moved
+        draw(state, s)
+        eq(#ui.calls_of("set_next_window_pos"), 0, look .. ": no jump")
+        -- another display does not move it
+        ui.display = { x = 1280, y = 720 }
+        for _ = 1, 3 do draw(state, s) end
+        eq(where(), "700 200", look .. ": where it was given")
+        ui.display = { x = 1920, y = 1080 }
+
+        state.at = nil
+        for _ = 1, 3 do draw(state, s) end
+        eq(where(), home, look .. ": back")
+        state.at = { x = 10, y = 20 }
+        draw(state, s)
+        s.values.window_x, s.values.window_y, state.at = 11, 21, nil
+        draw(state, s)
+        eq(where(), "11 21", look .. ": where new settings say")
+        ui.drawing_ui = false
+    end)
+end)
+
 test("the window is not put anywhere while the player drags it, and where he leaves it is its place", function()
     local s = fresh()
     ui.drawing_ui = true

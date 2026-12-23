@@ -18,6 +18,8 @@
 --                native: the leather with its vines (o.vine: their size as a share of the window's width) goes under
 --                what fill drew, as tall as the height fill returned (h when it returned none). What an error means
 --                for the look is the caller's to say (main/draw_failed.lua), who knows the part's name
+--                soft: 0..1: no panel but a soft dark backdrop, that dark, which reaches a little past the window:
+--                for a line of words over the scene
 --                over: the window lies on another window of the mod drawn before it (the meter), whose texts must not
 --                show through: its panel is on its own list too (native: its leather, h high, is there alone). For
 --                imgui it has to be introduced before that one
@@ -378,7 +380,14 @@ local function panel_frame(o, started)
     -- the panel on the background layer (under every window, not clipped to this one)
     local get_bg = imgui.get_background_draw_list
     local bg = type(get_bg) == "function" and get_bg() or nil
-    if k.native then
+    if o.soft then
+        if not k.native then
+            local back = bg and Kit.new({ dl = bg, x = x, y = y, w = w, h = h, scale = scale, started = started }) or k
+            back:rect(x, y, x + w, y + h, SceneText.faded(C.panel, o.soft), h / 4)
+        end
+        o.fill(k)
+        if k.native then bg:back(x, y, x + w, y + h, o.soft) end
+    elseif k.native then
         local function leather(list, height)
             list:leather(x, y, x + w, y + height)
             list:corners(x, y, x + w, y + height, math.min((o.vine or VINE_SHARE) * w, VINE_MAX_H * height))

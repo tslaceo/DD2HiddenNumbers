@@ -38,10 +38,12 @@
 --   p:sign_button(id, vk, x, y) -> where it starts, whether it was clicked    a key's sign with its right end at x, its
 --                                middle at y, by words of a hint's size
 --   p:hints(x, y, list) -> id|nil    what the keys at the bottom do, the last one's right end at x, the words' top at
---                                y: list = { { word, { id, vk }[, { id, vk }] } } from the right, a word and before it
---                                the signs of its keys; the id of the button clicked: a pair's signs are a button each,
---                                a single key's sign is one with its word. A pair that is two ways of the gamepad's
---                                cross is one sign, a half of it the button of each (the upper, the left: the first)
+--                                y: list = { { word, { id, vk }[, { id, vk }...] } } from the right, a word and before
+--                                it the signs of its keys, one or pairs; the id of the button clicked: a pair's signs
+--                                are a button each, a single key's sign is one with its word. A pair that is two ways
+--                                of the gamepad's cross is one sign, a half of it the button of each (the upper, the
+--                                left: the first)
+--   p:hints_width(list) -> units how wide they are
 --   p:strip(x0, y0, x1, y1, alpha)    what is chosen lies on it; alpha: 0..1, default 1
 --   p:list(rows, sel, y)         the list at the left, from y down, the chosen row on its strip: rows = { { name,
 --                                times|nil, under, note|nil, badge|nil | who|nil } }; what is chosen by a click goes to
@@ -97,6 +99,7 @@ local HINT_PX, SIGN_PX = 19, 20
 local SIGN_GAP, SIGN_APART, HINT_APART = 10, 3, 22
 local SIGN_HALF = 15                      -- how far a sign reaches up and down, and its button
 Pen.SIGN_GAP = SIGN_GAP
+Pen.HINT_MIDDLE = TEXT_MIDDLE * HINT_PX   -- the middle of a hint from the top of its words
 
 local UNIT = 80 * Kit.FONT_SIZE / Pen.W   -- pixels a unit at the scale 1
 local BASE_W, BASE_H, EDGE = 1920, 1080, 16
@@ -281,19 +284,24 @@ function Pen:sign_button(id, vk, x, y)
     return x - w, clicked
 end
 
--- Two keys of one hint, the second one's right end at x, their middle at y -> where they start, the id clicked. Two
--- ways of the gamepad's cross are one sign.
-local function pair(self, first, second, x, y)
+-- The one sign of two ways of the gamepad's cross, and its name in letters; nil for any other two keys.
+local function both_ways(self, first, second)
     local a, a_name = self.asked(first[2])
     local b, b_name = self.asked(second[2])
     local tag = Skin.PAD_PAIR[a] and Skin.PAD_PAIR[a][b]
+    if tag == nil then return nil end
+    return tag, a_name .. "/" .. b_name
+end
+
+-- Two keys of one hint, the second one's right end at x, their middle at y -> where they start, the id clicked.
+local function pair(self, first, second, x, y)
+    local tag, name = both_ways(self, first, second)
     if tag == nil then
         local at, one, two
         at, two = self:sign_button(second[1], second[2], x, y)
         at, one = self:sign_button(first[1], first[2], at - SIGN_APART, y)
         return at, one and first[1] or two and second[1] or nil
     end
-    local name = a_name .. "/" .. b_name
     local w = width_of(self, tag, name, SIGN_PX)
     local x0, y0, y1, picked = x - w, y - SIGN_HALF, y + SIGN_HALF, nil
     if tag == "POV_UD" then
@@ -320,13 +328,29 @@ function Pen:hints(x, y, list)
             if self:button(id, from, middle - SIGN_HALF, x, middle + SIGN_HALF) then picked = id end
             self:sign(vk, (from + at - SIGN_GAP) / 2, middle, SIGN_PX)
         else
-            local start, id = pair(self, hint[2], hint[3], from, middle)
-            from, picked = start, id or picked
+            for i = #hint - 1, 2, -2 do
+                local start, id = pair(self, hint[i], hint[i + 1], from, middle)
+                from, picked = i > 2 and start - SIGN_GAP or start, id or picked
+            end
         end
         self:text(at, y, word, HINT_PX, C.hint)
         x = from - HINT_APART
     end
     return picked
+end
+
+function Pen:hints_width(list)
+    local w = (#list - 1) * HINT_APART
+    for _, hint in ipairs(list) do
+        w = w + self:width(hint[1], HINT_PX)
+        if #hint == 2 then w = w + SIGN_GAP + self:sign_width(hint[2][2], SIGN_PX) end
+        for i = 2, #hint - 1, 2 do
+            local tag, name = both_ways(self, hint[i], hint[i + 1])
+            w = w + SIGN_GAP + (tag and width_of(self, tag, name, SIGN_PX)
+                or self:sign_width(hint[i][2], SIGN_PX) + SIGN_APART + self:sign_width(hint[i + 1][2], SIGN_PX))
+        end
+    end
+    return w
 end
 
 function Pen:strip(x0, y0, x1, y1, alpha)

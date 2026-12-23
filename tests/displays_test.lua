@@ -1,8 +1,8 @@
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
--- The same picture on every display: what the meter, the journal, the settings window and the numbers and signs by the
--- game's bars draw on each is held against what they draw on 1920 x 1080, in both looks, both languages, at the
--- default size and at the largest.
+-- The same picture on every display: what the meter, the journal, the settings window, the line of the keys while the
+-- meter is moved and the numbers and signs by the game's bars draw on each is held against what they draw on
+-- 1920 x 1080, in both looks, both languages, at the default size and at the largest.
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
@@ -17,6 +17,8 @@ local Gfx = require("DD2DamageMeter/ui/gfx")
 local Overlay = require("DD2DamageMeter/ui/overlay")
 local JournalUI = require("DD2DamageMeter/ui/journal")
 local SettingsUI = require("DD2DamageMeter/ui/settings_window")
+local MoveHints = require("DD2DamageMeter/ui/move_hints")
+local ExampleFight = require("DD2DamageMeter/example_fight")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
@@ -27,8 +29,8 @@ local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local Bounds = require("window_bounds")
 local F = require("journal_fixture")
 
-local MODULES = { Overlay, JournalUI, SettingsUI, EnemyBars, PlayerNumbers, BuildupBars, EnemyPlate, HiddenStatsUI,
-    BossSigns, MealTimeUI }
+local MODULES = { Overlay, JournalUI, SettingsUI, MoveHints, EnemyBars, PlayerNumbers, BuildupBars, EnemyPlate,
+    HiddenStatsUI, BossSigns, MealTimeUI }
 
 -- { width, height, what the sizes are drawn times }
 local FULL_HD = { 1920, 1080, 1 }
@@ -117,6 +119,42 @@ local function settings_window(s, picture)
     if not ok then error(err) end
 end
 
+-- The meter moved by hand, with its example and the line of the keys: in each corner of the display and in the middle
+-- of its sides, as far as all of it is seen there; with the signs of the keyboard and of the gamepad.
+local WAYS = { [0x25] = "POV_L", [0x26] = "POV_U", [0x27] = "POV_R", [0x28] = "POV_D", [0x0D] = "R_D", [0x08] = "R_R" }
+local KEYS = { [0x25] = "ARROW_L", [0x26] = "ARROW_U", [0x27] = "ARROW_R", [0x28] = "ARROW_D", [0x0D] = "ENTER_L",
+    [0x08] = "BACK" }
+
+local STANDS = { { 0, 0 }, { 0.5, 0 }, { 1, 0 }, { 0, 0.5 }, { 1, 0.5 }, { 0, 1 }, { 0.5, 1 }, { 1, 1 } }
+
+local function moving(s, picture)
+    local party = {}
+    for i, name in ipairs(PARTY) do
+        party[i] = { key = i, name = name, kind = i == 1 and "player" or "pawn", job = i, order = i - 1 }
+    end
+    local live = ExampleFight.model(party, nil, { i18n = i18n })
+    local function meter_at(x, y)
+        local _, e = Overlay.draw({ mode = "live", live = live, fight = "example", at = { x = x, y = y } }, s)
+        if e then error(e) end
+    end
+    for _, signs in ipairs({ KEYS, WAYS }) do
+        for _, corner in ipairs(STANDS) do
+            meter_at(0, 0)
+            local left, right, down = Overlay.extent()
+            local x = math.ceil(left + corner[1] * math.max(0, math.floor(ui.display.x - right) - left))
+            local y = math.floor(corner[2] * math.max(0, ui.display.y - down))
+            for n = 1, 2 do -- the line knows how wide it is once it was drawn
+                picture.clear()
+                meter_at(x, y)
+                local _, e = MoveHints.draw({ sign = function(vk) return signs[vk], "key " .. vk end,
+                    meter = { x - left, y, x + right, y + down } }, s)
+                if e then error(e) end
+                if n == 2 then picture.take() end
+            end
+        end
+    end
+end
+
 local function window_cases(lang)
     local list = {}
     local ctx = F.ctx(lang)
@@ -133,6 +171,7 @@ local function window_cases(lang)
         sign = function(vk) return vk == 0x76 and "F7" or nil, string.format("%02X", vk) end }
     list[#list + 1] = { "journal session", function(s) return JournalUI.draw(whole, s) end }
     list[#list + 1] = { "settings window", pages = settings_window }
+    list[#list + 1] = { "moving the meter", pages = moving }
     return list
 end
 

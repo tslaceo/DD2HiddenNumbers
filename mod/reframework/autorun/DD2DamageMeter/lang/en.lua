@@ -29,6 +29,14 @@ return {
     history = "History",
     unnamed_enemy = "Unnamed enemy", -- an enemy kind the game has no name for
 
+    -- the example that the meter shows while it is moved without a fight (example_fight.lua): its title, its enemy, an
+    -- ally, and the party where a name cannot be read, as the game calls them
+    example_title = "Example",
+    example_enemy = "Enemy",
+    example_ally = "Ally",
+    arisen = "Arisen",
+    pawn = "Pawn",
+
     -- skills and items
     normal_attacks = "Normal attacks",
     skill = "Skill",
@@ -73,8 +81,7 @@ return {
     setting_backdrop = "Dark backdrop", -- a soft dark patch behind the meter's text: off, or how dark
     setting_bar_size = "Bar thickness", -- a percent, when the game draws
     setting_bar_px = "Bar thickness", -- in px, when REFramework draws
-    setting_window_x = "From the left", -- where the meter is, in px
-    setting_window_y = "From the top",
+    setting_move_meter = "Move the meter", -- a confirm on it: by hand, over the game
     setting_shadow = "Shadow",
     setting_outline = "Outline",
     sgroup_sections = "Inside the meter", -- a table: a section of it, whether it is there in a fight and after it
@@ -181,8 +188,7 @@ return {
         .. "darker.",
     setting_help_bar_size = "How thick the colored bars of the meter are.",
     setting_help_bar_px = "How thick the colored bars of the meter are.",
-    setting_help_window_x = "The meter's left edge from the left of the screen.",
-    setting_help_window_y = "The meter's top edge from the top of the screen.",
+    setting_help_move_meter = "Puts the meter elsewhere on the screen. These settings step aside meanwhile.",
     setting_help_shadow = "A shadow under the meter's text and numbers.",
     setting_help_outline = "A dark outline around the meter's numbers, so that they read on a bright background.",
     setting_help_section_enemies = "Who was killed and who was not, and how much health each had. Only after a fight.",
@@ -243,8 +249,11 @@ return {
     hint_change = "Change",
     hint_column = "Column", -- of the table of the meter's sections
     hint_assign = "Assign", -- another key
-    hint_cancel = "Cancel", -- the wait for one
+    hint_cancel = "Cancel", -- the wait for one, or the moving of the meter
     hint_back = "Back",
+    -- while the meter is being moved: what the arrows do, and a confirm
+    hint_move = "Move",
+    hint_done = "Done",
     hint_turn_on = "Turn on", -- the backdrop, as dark as it was
     hint_turn_off = "Turn off",
     -- REFramework's menu: where the settings are (%s: the settings key's name), the button that opens the window, the

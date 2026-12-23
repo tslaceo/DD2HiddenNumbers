@@ -8,15 +8,18 @@
 --                                whether the pad was touched last, keys = this frame's presses, by key code, way =
 --                                the button of the D-pad that counts again, tab = the journal's before L1 moved it }
 --   PadKeys.read(t, window, ready) -> what | nil    once a frame, before the windows' keys. t: seconds, also in a
---                                pause; window: "journal" | "settings", the open one, or nil; ready: whether the pad
---                                may open the journal now. what: "open" the journal, "close" the open window,
---                                "settings": from the journal to them. L1 of an L1 + R3 is the journal's tab before
---                                it is part of the two: when they close the journal, its tab is put back
+--                                pause; window: "journal" | "settings", the open one, "move" while the settings give
+--                                way to the meter being moved, or nil; ready: whether the pad may open the journal
+--                                now. what: "open" the journal, "close" the open window, "settings": from the journal
+--                                to them. L1 of an L1 + R3 is the journal's tab before it is part of the two: when
+--                                they close the journal, its tab is put back
 --   PadKeys.forget()             instead of it in a frame the pad is not to be read: what is down then is no press
 --                                later
 --   PadKeys.pressed(keys, held) -> { [vk] = true }  which of the open window's `keys` (by code) went down in this
 --                                frame, on the keyboard or on the pad; held: { [vk] = down a frame ago }, kept here (a
 --                                key it does not know was never seen up). None while a wait for a key runs
+--   PadKeys.ways(held) -> dx, dy    which way the arrows (by the same `held`) and the D-pad are down now, -1, 0 or 1
+--                                each: right and down are 1, two against each other none
 --   PadKeys.key_used()           a key of the keyboard's opened or closed a window
 --   PadKeys.sign(vk) -> tag, letters | nil    the button that does in the window drawn what the key does; nil while the
 --                                keyboard is in use, and for a key without one
@@ -39,6 +42,7 @@ local KEYS = {
     journal = { [B.l1] = LEFT, [B.r1] = RIGHT, [B.l2] = PAGE_UP, [B.r2] = PAGE_DOWN, [B.square] = R },
     settings = { [B.decide] = ENTER, [B.cancel] = BACK },
 }
+KEYS.move = KEYS.settings
 -- The buttons by the key they stand for, as KeySigns.pad has them.
 local NAMES = {
     journal = { [LEFT] = "l1", [RIGHT] = "r1", [PAGE_UP] = "l2", [PAGE_DOWN] = "r2", [UP] = "up", [DOWN] = "down",
@@ -132,6 +136,12 @@ function PadKeys.pressed(keys, held)
     end
     if Menu.capturing() then return {} end
     return out
+end
+
+function PadKeys.ways(held)
+    local now = S.pad.last or 0
+    local function down(vk, bit) return (held[vk] == true or now & bit ~= 0) and 1 or 0 end
+    return down(RIGHT, B.right) - down(LEFT, B.left), down(DOWN, B.down) - down(UP, B.up)
 end
 
 function PadKeys.key_used()

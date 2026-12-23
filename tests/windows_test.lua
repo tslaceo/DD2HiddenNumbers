@@ -2,7 +2,8 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
 -- The mod's windows in the running mod (main/windows.lua, main/pad_keys.lua, game/hold.lua through the entry file): the
 -- game is held while one of them is there to be seen and never longer, whatever ends it, its HUD first and the pause
--- when that is gone; the gamepad drives them; they fade in and out; the world's clock stands meanwhile.
+-- when that is gone; the gamepad drives them; they fade in and out; the world's clock stands meanwhile. And the meter
+-- moved by hand from the settings (main/move_meter.lua).
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
@@ -13,7 +14,9 @@ local Pauses = require("stubs/pauses")
 local ENTRY = "mod/reframework/autorun/DD2DamageMeter.lua"
 local SETTINGS_FILE = "DD2DamageMeter/settings.json"
 local JOURNAL, SETTINGS, OVERLAY = "DD2DamageMeter journal", "DD2DamageMeter settings", "DD2DamageMeter overlay"
-local F6, F7, F8, DOWN, RIGHT, ENTER = 0x75, 0x76, 0x77, 0x28, 0x27, 0x0D
+local HINTS = "DD2DamageMeter move"
+local F6, F7, F8, LEFT, UP, RIGHT, DOWN = 0x75, 0x76, 0x77, 0x25, 0x26, 0x27, 0x28
+local ENTER, BACK = 0x0D, 0x08
 local B = { up = 1, down = 2, left = 4, right = 8, triangle = 16, cross = 32, circle = 128, l1 = 256, r1 = 1024,
     r3 = 8192, touch = 65536 }
 local PAUSED, SCENE = "isPausedAny", "findComponents(System.Type)"
@@ -1578,6 +1581,386 @@ test("the meter's key works as before while the game is held", function()
     local M = open("settings")
     press(F6)
     eq(M.state.hidden, true, "hidden"); eq(held(), HELD, "still held")
+end)
+
+-- The meter moved by hand ---------------------------------------------------------------------------
+
+-- The settings open on the row that moves the meter, and the confirm on it; `frames` later the line of the keys stands
+-- alone with the meter.
+local function moving(o, M)
+    M = M or open("settings", o)
+    if not M.state.settings_window.open then press(F8) end
+    local SW = M.state.settings_window
+    SW.page, SW.inside, SW.rows = "meter", true, { meter = "move_meter" }
+    press(ENTER)
+    eq(M.state.move ~= nil, true, "it is being moved")
+    frames(25)
+    return M
+end
+
+-- Where the meter's window is now, "x y".
+local function stands()
+    local p = ui.places[OVERLAY]
+    return string.format("%.0f %.0f", p.x, p.y)
+end
+
+local function kept(M) return M.state.settings.values.window_x .. " " .. M.state.settings.values.window_y end
+
+local function hold_keys(keys, n)
+    for _, vk in ipairs(keys) do ui.keys_down[vk] = true end
+    frames(n)
+    for _, vk in ipairs(keys) do ui.keys_down[vk] = nil end
+    frame()
+end
+
+local function example() return table.concat(ui.texts(), " "):find("Example", 1, true) ~= nil end
+
+-- What a fight, the journal, its session, the damage numbers and the files know.
+local function known(M)
+    local S = M.state
+    local total = S.session:total()
+    return table.concat({ tostring(S.fight), S.history:count(), total and total.session.fights or 0,
+        #S.numbers.items, tostring(R.json_files["DD2DamageMeter/history.json"]), S.mode, tostring(S.hidden),
+        tostring(S.history_write_due) }, " ")
+end
+
+test("moving the meter: the settings give way, the game stays held; the arrows move it, confirm keeps it", function()
+    local M = open("settings")
+    local before = known(M)
+    eq(drawn(OVERLAY), false, "no fight yet: nothing beside the settings")
+    M.state.settings_window.page, M.state.settings_window.inside = "meter", true
+    M.state.settings_window.rows = { meter = "move_meter" }
+    ui.keys_down[ENTER] = true
+    for i = 1, 40 do
+        frame()
+        if i == 3 then ui.keys_down[ENTER] = nil end
+        eq(held(), HELD, "held in frame " .. i); eq(example(), true, "the example at once")
+        eq(drawn(SETTINGS) and drawn(HINTS), false, "one of the two at a time")
+        if i > 25 then eq(drawn(HINTS), true, "the line of the keys"); eq(drawn(SETTINGS), false, "alone") end
+    end
+    eq(stands(), "40 300", "where the settings have it")
+    local said = table.concat(ui.texts(), " ")
+    for _, word in ipairs({ "Guts", "Pawn", "Move", "Done", "Cancel", "Left", "Right", "Up", "Down" }) do
+        eq(said:find(word, 1, true) ~= nil, true, word .. " in: " .. said)
+    end
+    -- a press is a pixel, whatever the row beside would have done with it
+    press(RIGHT) press(RIGHT) press(DOWN) press(UP) press(DOWN)
+    frame()
+    eq(stands(), "42 301", "moved"); eq(kept(M), "40 300", "the settings know nothing yet")
+    press(ENTER)
+    eq(M.state.move, nil, "done"); eq(kept(M), "42 301", "kept")
+    frames(25)
+    eq(drawn(SETTINGS), true, "the settings again"); eq(drawn(HINTS), false, "alone")
+    eq(example(), false, "no example")
+    eq(choice(), "rows: meter move_meter", "on the same row"); eq(held(), HELD, "still held")
+    eq(known(M), before, "nothing else knows of it")
+    press(F8)
+    frames(20)
+    eq(held(), FREE, "closed: the game goes on"); eq(drawn(OVERLAY), false, "without a meter")
+    eq(R.json_files[SETTINGS_FILE].window_x, 42, "saved"); eq(errors(M), "0 nil", "no error")
+end)
+
+test("the longer the arrows are held the faster it goes; two across, two against each other nowhere", function()
+    local M = moving()
+    local function at() return M.state.move.x, M.state.move.y end
+    ui.keys_down[RIGHT] = true
+    local last, steps = at(), {}
+    for i = 1, 90 do
+        frame()
+        steps[i] = at() - last
+        last = at()
+    end
+    near(steps[1], 1, 1e-9, "a pixel at once"); near(steps[10], 0, 1e-9, "a moment to let it go")
+    eq(steps[20] > 0.5 and steps[20] < 5, true, "then slowly: " .. steps[20])
+    for i = 20, 90 do eq(steps[i] >= steps[i - 1], true, "never slower: " .. i) end
+    near(steps[90], 1300 / 60, 1e-6, "at its fastest")
+    -- turned about: slowly again
+    ui.keys_down[RIGHT], ui.keys_down[LEFT] = nil, true
+    frame()
+    near(at() - last, -1, 1e-9, "a pixel back")
+    ui.keys_down[LEFT] = nil
+    frames(2)
+    -- two at once: as far down as right
+    local x, y = at()
+    hold_keys({ RIGHT, DOWN }, 40)
+    local x1, y1 = at()
+    eq(x1 > x + 20, true, "right"); near(x1 - x, y1 - y, 1e-9, "and down")
+    hold_keys({ LEFT, RIGHT }, 40)
+    near(at(), x1, 1e-9, "left and right: it stays")
+    -- one that joins the other goes as fast as it
+    ui.keys_down[UP] = true
+    frames(60)
+    ui.keys_down[LEFT] = true
+    frame()
+    x, y = at()
+    frame()
+    x1, y1 = at()
+    near(x - x1, y - y1, 1e-9, "across at once")
+    eq(errors(M), "0 nil", "no error")
+end)
+
+test("a larger display: a press and the speed are larger alike, a smaller one: never less than a pixel", function()
+    for _, d in ipairs({ { 1280, 720, 1, 2 / 3 }, { 3840, 2160, 2, 2 }, { 5120, 1440, 4 / 3, 4 / 3 } }) do
+        local M = world()
+        ui.display = { x = d[1], y = d[2] }
+        frames(3)
+        press(F8)
+        frames(20)
+        moving(nil, M)
+        local x = M.state.move.x
+        press(RIGHT)
+        near(M.state.move.x - x, d[3], 1e-9, d[1] .. ": a press")
+        x = M.state.move.x
+        hold_keys({ RIGHT }, 100)
+        local far = M.state.move.x - x
+        x = M.state.move.x
+        near(far, 839 * d[4], 60 * d[4], d[1] .. ": held 1.7 s")
+    end
+end)
+
+-- What ends the moving, and whether the settings are open after it. Each is done in the frame that is returned from.
+local OUTS = {
+    { "confirm", function() press(ENTER) end, open = true, keeps = true },
+    { "back", function() press(BACK) end, open = true },
+    { "the settings key", function() press(F8) end, open = true },
+    { "the gamepad's cancel", function() pad(CANCEL) end, open = true },
+    { "the gamepad's confirm", function() pad(B.cross | 131072) end, open = true, keeps = true },
+    { "L1 + R3", function() chord() end },
+    { "the journal key", function() press(F7) end, journal = true },
+    { "the player's death", function() W.player.hp = 0; frame() end, open = true },
+    { "a load", function() W.player, W.was = nil, W.player; frames(2); W.player = W.was end, open = true,
+        refused = true },
+    { "a menu of the game", function() G.menu(true); frames(3); eq(example(), false, "nothing over the menu")
+        G.menu(false) end, open = true },
+    { "the REFramework menu opened", function() ui.drawing_ui = true; frame() end, open = true },
+    { "an error of the meter's drawing", function()
+        local Overlay = mod("ui/overlay")
+        local draw = Overlay.draw
+        Overlay.draw = function() Overlay.draw = draw; return {}, "it broke" end
+        frame()
+    end, open = true, errors = true },
+    { "an error of the line's drawing", function()
+        local Pen = mod("ui/journal_pen")
+        local width = Pen.hints_width
+        Pen.hints_width = function() Pen.hints_width = width; error("it broke") end
+        frame()
+    end, open = true, errors = true, refused = true },
+    { "the mod's file loaded again", function() dofile(ENTRY); frame() end, open = true },
+}
+
+test("whatever ends the moving: the meter where it belongs, no example, the keys and the game as they were", function()
+    for _, native in ipairs({ false, true }) do
+        for _, o in ipairs(OUTS) do
+            local what = (native and "native: " or "") .. o[1] .. ": "
+            local M = open("settings", { native = native })
+            local home, before = kept(M), known(M)
+            local held_before = held()
+            moving(nil, M)
+            hold_keys({ RIGHT, DOWN }, 40)
+            local there = stands()
+            eq(there ~= home, true, what .. "moved")
+            o[2]()
+            M = DD2DM
+            eq(M.state.move, nil, what .. "ended")
+            eq(kept(M), o.keeps and there or home, what .. "the settings")
+            ui.drawing_ui = false
+            frames(30)
+            eq(M.state.settings_window.open, o.open == true, what .. "the settings window")
+            eq(M.state.journal.open, o.journal == true, what .. "the journal")
+            eq(drawn(SETTINGS), o.open == true, what .. "drawn"); eq(drawn(HINTS), false, what .. "without the line")
+            eq(example(), false, what .. "no example")
+            -- an error in the game's look gives that look up, and the pause of the window with it
+            local refused = o.refused or o.errors and native
+            eq(held(), (o.open or o.journal) and not refused and held_before or FREE,
+                what .. "held for the window alone")
+            if o.open and W.player.hp > 0 then
+                eq(choice(), "rows: meter move_meter", what .. "the same row")
+                -- its keys are the window's again, the meter does not move with them
+                press(UP)
+                eq(choice(), "rows: meter " .. (M.info().renderer.state == "ready" and "bar_size" or "bar_px"),
+                    what .. "up is the window's")
+                eq(kept(M), o.keeps and there or home, what .. "and moves nothing")
+            end
+            -- the meter itself, as it stands when it is seen again
+            if M.state.settings_window.open then press(F8) end
+            if M.state.journal.open then press(F7) end
+            frames(30)
+            eq(held(), FREE, what .. "closed: the game goes on")
+            eq(known(M), before, what .. "nothing else knows of it")
+            W.player.hp, W.mode = 2400, 2
+            frames(3)
+            blow(100)
+            frames(10)
+            eq(drawn(OVERLAY), true, what .. "a fight"); eq(example(), false, what .. "its own window")
+            eq(stands(), o.keeps and there or home, what .. "where it belongs")
+            if not o.errors then eq(errors(M), "0 nil", what .. "no error") end
+        end
+    end
+end)
+
+test("the scripts reset while the meter is moved: the pause is given back, the next load knows nothing of it",
+    function()
+    moving()
+    hold_keys({ RIGHT }, 30)
+    for _, fn in ipairs(W.resets) do fn() end
+    eq(held(), FREE, "given back")
+    for name in pairs(package.loaded) do
+        if name:find("^DD2DamageMeter/") then package.loaded[name] = nil end
+    end
+    DD2DM, DD2DM_HOOKS = nil, nil
+    callbacks()
+    DD2DM = { clock = function() return W.t end }
+    local M = dofile(ENTRY)
+    frames(30)
+    eq(M.state.move, nil, "not moved"); eq(example(), false, "no example"); eq(held(), FREE, "not held")
+    eq(kept(M), "40 300", "its place"); eq(errors(M), "0 nil", "no error")
+end)
+
+test("moved during a fight the meter is the fight's own window; the fight stands and goes on after it", function()
+    local M = world()
+    W.mode = 2
+    frames(3)
+    blow(1000)
+    frames(10)
+    press(F8)
+    frames(20)
+    local t = M.state.t
+    moving(nil, M)
+    eq(example(), false, "no example"); eq(ui.has_text("Goblin"), true, "the fight's enemy")
+    hold_keys({ DOWN }, 40)
+    press(ENTER)
+    eq(M.state.t, t, "the world's time stood")
+    press(F8)
+    frames(30)
+    eq(M.info().fighting, true, "the fight goes on")
+    eq(M.state.fight.actors[mod("game/actors").of(W.player).key].dealt, 1000, "with its one blow")
+    eq(errors(M), "0 nil", "no error")
+end)
+
+test("with a summary to show the example stands in for it, by the switches of the live window, and is gone after it",
+    function()
+    local M = world({ settings = { live_heal = false, show_allies = false, live_other = false } })
+    W.mode = 2
+    frames(3)
+    blow(1000)
+    W.mode = 0
+    frames(300)
+    eq(M.info().history, 1, "a fight kept")
+    press(F8)
+    frames(20)
+    eq(ui.has_text("Fight over"), true, "its summary beside the settings")
+    moving(nil, M)
+    eq(example(), true, "the example"); eq(ui.has_text("Fight over"), false, "not the summary")
+    eq(ui.has_text(mod("i18n").t("damage_to_party")), true, "a block that is on")
+    for _, off in ipairs({ "Healing", "Ally", "Falls and environment" }) do eq(ui.has_text(off), false, off) end
+    press(BACK)
+    frames(25)
+    eq(ui.has_text("Fight over"), true, "the summary again"); eq(M.info().history, 1, "one fight still")
+    eq(errors(M), "0 nil", "no error")
+end)
+
+test("left where it was the meter keeps a place that this display has no room for", function()
+    for _, out in ipairs({ ENTER, BACK }) do
+        local M = open("settings", { settings = { window_x = 3000, window_y = 1300, scale_by_display = true } })
+        moving(nil, M)
+        frames(3)
+        local x, y = stands():match("(%d+) (%d+)")
+        eq(tonumber(x) < 1920 - 300 and tonumber(y) < 1080 - 100, true, "all of it is seen: " .. stands())
+        press(out)
+        frames(25)
+        eq(kept(M), "3000 1300", "the settings' place is the same")
+    end
+end)
+
+test("the display changes while it is moved: it is inside of the new one; cancelled it is where the settings say",
+    function()
+    local M = open("settings")
+    moving(nil, M)
+    hold_keys({ RIGHT, DOWN }, 200)
+    ui.display = { x = 1280, y = 720 }
+    frames(3)
+    local x, y = stands():match("(%d+) (%d+)")
+    eq(tonumber(x) < 1280 - 200 and tonumber(y) < 720 - 100, true, "inside: " .. stands())
+    press(BACK)
+    ui.display = { x = 1920, y = 1080 }
+    W.mode = 2
+    press(F8)
+    frames(30)
+    eq(stands(), "40 300", "where it was"); eq(errors(M), "0 nil", "no error")
+end)
+
+test("the mouse: the row by a click, the meter dragged, the line's words clicked", function()
+    local M = open("settings")
+    M.state.settings_window.page, M.state.settings_window.inside = "meter", true
+    ui.drawing_ui = true
+    frame()
+    ui.press("dd2dm_srow:move_meter")
+    frame()
+    eq(M.state.move ~= nil, true, "a click on the row")
+    frames(25)
+    eq(ui.find("invisible_button", "hide"), nil, "the meter has no buttons in the way")
+    local function drag(x, y)
+        ui.mouse_down = true
+        frame()
+        ui.places[OVERLAY] = { x = x, y = y }
+        frames(2)
+        ui.mouse_down = false
+        frames(2)
+    end
+    drag(700.4, 200)
+    eq(stands(), "700 200", "where it was let go"); eq(kept(M), "40 300", "the settings know nothing yet")
+    drag(-50, 5000)
+    local x, y = stands():match("(%-?%d+) (%d+)")
+    eq(x, "0", "not beyond the left"); eq(tonumber(y) < 1080 - 100, true, "nor the bottom: " .. y)
+    drag(600, 300)
+    ui.press("dd2dm_mright")
+    frames(3)
+    eq(stands(), "601 300", "a sign of the line is its key")
+    ui.press("dd2dm_mdone")
+    frames(3)
+    eq(kept(M), "601 300", "Done")
+    frames(25)
+    ui.press("dd2dm_srow:move_meter")
+    frames(27)
+    drag(100, 100)
+    ui.press("dd2dm_mcancel")
+    frames(3)
+    eq(M.state.move, nil, "Cancel"); eq(kept(M), "601 300", "as it was")
+    frames(25)
+    ui.press("dd2dm_srow:move_meter")
+    frames(3)
+    eq(stands(), "601 300", "there it stands when it is moved again")
+    eq(held(), HELD, "held all the time"); eq(errors(M), "0 nil", "no error")
+    ui.drawing_ui = false
+    frame()
+end)
+
+test("by the gamepad alone: its cross moves it; what is held on moves nothing after it", function()
+    local M = open("settings", { native = true })
+    local OK = B.cross | 131072
+    pad(B.down)
+    pad(OK)
+    while choice() ~= "rows: meter move_meter" do pad(B.down) end
+    pad(OK)
+    frames(25)
+    local x, y = M.state.move.x, M.state.move.y
+    G.buttons = B.right | B.down
+    frames(60)
+    eq(M.state.move.x > x + 50, true, "right"); near(M.state.move.x - x, M.state.move.y - y, 1e-9, "and down")
+    -- confirmed with the cross still held down
+    G.buttons = B.down | OK
+    frame()
+    eq(M.state.move, nil, "done")
+    G.buttons = B.down
+    frames(60)
+    eq(choice(), "rows: meter move_meter", "it moves no choice")
+    G.buttons = 0
+    frames(3)
+    pad(B.up)
+    eq(choice(), "rows: meter bar_size", "the next press does"); eq(held(), HELD, "held")
+    chord()
+    frames(20)
+    eq(held(), FREE, "closed"); eq(errors(M), "0 nil", "no error")
 end)
 
 test("nothing the running mod keeps of the game's objects can be freed by Lua meanwhile (stubs/keepers.lua)",

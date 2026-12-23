@@ -333,7 +333,9 @@ test("every value of every row and its name are whole and clear of the arrows, a
                         eq(cuts[1] and cuts[1].text, nil, what .. ": whole")
                         eq(has(shot, shot.model.label), true, what)
                         seen[lang .. " " .. row.key .. " " .. shot.model.value] = true
-                        if row.kind ~= "key" then
+                        if row.kind == "action" then
+                            eq(has(shot, "◀") or has(shot, "‹"), false, what .. ": no arrows")
+                        elseif row.kind ~= "key" then
                             local value, name = text(shot, shot.model.value), text(shot, shot.model.label)
                             local left, right = text(shot, look == "native" and "◀" or "‹"),
                                 text(shot, look == "native" and "▶" or "›")
