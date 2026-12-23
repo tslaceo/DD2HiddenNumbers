@@ -32,10 +32,11 @@ local GOLD = 0x66B6D6EC
 
 -- By the screen: x, y where it is when it could not be read; w: how far the lines across are to be seen, as the game's
 -- own beside them; left, right: the middles of the standing ones; row: a row's height; gap: from the last line to the
--- header; past: how far the standing lines go on after the last one; line: whose lines they are (Skin.DONORS); name,
--- value: the colours of a row's two texts, as the elements of the game's rows have them (at the guild those of a row
--- that is not chosen).
-local ITEMS = { x = 1193.7, y = 408, w = 507, left = 16, right = 502, row = 48, gap = 0, past = 0,
+-- header; past: how far the standing lines are to be seen after the last one; longer, in its place: how much longer than
+-- the rows they are drawn, the end of which fades out; line: whose lines they are (Skin.DONORS); name, value: the
+-- colours of a row's two texts, as the elements of the game's rows have them (at the guild those of a row that is not
+-- chosen).
+local ITEMS = { x = 1193.7, y = 408, w = 507, left = 16, right = 502, row = 48, gap = 0, longer = 10,
     line = "items_line", name = 0x66F3FBFF, value = 0x59FFFFFF }
 local GUILD = { x = 967.4, y = 567, w = 527, left = 4, right = 524, row = 45, gap = 15.5, past = 4.5,
     line = "guild_line", name = 0x59F3FBFF, value = 0x59F3FBFF }
@@ -62,8 +63,9 @@ function HiddenSection.draw(bg, rows, anchor, dw, dh)
         h = h + heights[i]
     end
     local top = up and y - B.gap * u - h or y
+    local tall = B.longer and (h + B.longer * u) * Skin.SEAM.seen[B.line] or h + B.past * u
     for _, across in ipairs({ B.left, B.right }) do
-        bg:seam(B.line, x + across * u, top, x + across * u, top + h + B.past * u)
+        bg:seam(B.line, x + across * u, top, x + across * u, top + tall)
     end
     -- the line the section hangs on is the game's own
     if up then bg:seam(B.line, x, top, x + B.w * u, top) end

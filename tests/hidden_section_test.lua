@@ -101,7 +101,6 @@ test("items: under the block's last line, its standing lines and one under each 
             for i, x in ipairs({ 16, 502 }) do
                 near(p.down[i].x0, x, 1e-6, what .. "where the block's are")
                 near(p.down[i].y0, 408, 1e-6, what .. "from its last line")
-                near(p.down[i].y1, 504, 1e-6, what .. "to the last line")
             end
             eq(#p.across, 2, what .. "one under each row, none at the top: the game's is there")
             for i, l in ipairs(p.across) do
@@ -117,6 +116,21 @@ test("items: under the block's last line, its standing lines and one under each 
                 eq(c.color, i % 2 == 1 and NAME or NUMBER, what .. "the game's greys: " .. i)
                 if i % 2 == 1 then near(c.x0, 25, 1e-6, what .. "the names at the left")
                 else near(c.x1, 493, 1e-6, what .. "the numbers at the right") end
+            end
+        end)
+    end
+end)
+
+test("items: the standing lines are drawn ten units longer than the rows and go a little past the last one", function()
+    for _, d in ipairs(DISPLAYS) do
+        natively(d, function(rec)
+            for n, past in ipairs({ 7.5, 5.4, 3.4 }) do
+                local what = d[1] .. "x" .. d[2] .. " " .. n .. ": "
+                local p = draw(rec, d, { table.unpack({ ROWS[1], ROWS[2], ROWS[1] }, 1, n) }, ITEMS)
+                for _, l in ipairs(p.down) do
+                    near((l.y1 - l.y0) / SEEN, 48 * n + 10, 1e-6, what .. "drawn")
+                    near(l.y1 - p.across[n].y0, past, 0.1, what .. "seen past the last line")
+                end
             end
         end)
     end
@@ -281,7 +295,10 @@ test("every augment and ring, both languages, every display: no name near its nu
         eq(bottom <= 1080, true, what .. ": on the screen")
         if guild then near(bottom, 567 - GAP, 1e-6, what .. ": over the header") end
         for _, l in ipairs(p.down) do
-            if l.y1 > bottom + (guild and 4.5 or 0) + 1e-6 then error(what .. ": a line past the last one", 0) end
+            local past = l.y1 - bottom
+            if past < 0 or past > (guild and 4.5 or 7.6) + 1e-6 then
+                error(what .. ": a standing line ends " .. past .. " past the last one", 0)
+            end
         end
     end)
     eq(n > 1500, true, "looked at: " .. n)
