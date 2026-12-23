@@ -112,6 +112,10 @@ local function stats_for(self, actor)
         s = new_stats(actor)
         self.actors[actor.key] = s
     end
+    if actor.kind == "pawn" and s.actor == actor then -- what copy_stats goes by once she has left the party
+        s.pawn = s.pawn or {}
+        s.pawn.order, s.pawn.job = actor.order, actor.job
+    end
     return s
 end
 
@@ -677,10 +681,15 @@ function Fight:note_hp(key, hp, full)
 end
 
 -- The actor is copied too: a later rename or kind change (a pawn's HUD name, a dismissed pawn, a neutral who
--- turned ally) does not rewrite a snapshot already taken, while every new snapshot shows the current one.
+-- turned ally) does not rewrite a snapshot already taken, while every new snapshot shows the current one. But a pawn who
+-- left the party in the middle of the fight (game/actors.lua: like anybody else from then on) stays in it the pawn she
+-- was, or all she did would leave the party's total.
 local function copy_stats(s)
     local c = copy_flat(s)
-    c.actor = copy_flat(s.actor)
+    c.actor, c.pawn = copy_flat(s.actor), nil
+    if s.pawn and (c.actor.kind == "ally" or c.actor.kind == "other") then
+        c.actor.kind, c.actor.order, c.actor.job = "pawn", s.pawn.order, s.pawn.job
+    end
     c.taken_from = copy_flat(s.taken_from)
     c.heal_sources = copy_flat(s.heal_sources)
     c.skills = {}

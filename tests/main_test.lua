@@ -1811,6 +1811,39 @@ test("a party blow in the end grace takes the end back; the fight ends 3 s after
     eq(M.info().errors, 0, "no error caught")
 end)
 
+test("a pawn who leaves the party in the middle of a fight stays in it a pawn, with all she did", function()
+    world()
+    local M = load()
+    local actors = mod("game/actors")
+    frame()
+    W.mode = 2
+    frame()
+    for _ = 1, 3 do strike() end                             -- Casca: 30
+    hit(W.player, W.goblin, 50, W.goblin.hp - 50)
+    W.pawns = {}                                             -- she is gone
+    frame(1.5)
+    hit(W.goblin, W.casca, 40, W.casca.hp - 40)              -- and hit once more
+    strike()                                                 -- and strikes back
+    local casca = actors.of(W.casca)
+    eq(casca.kind, "ally", "no pawn of the party any more")
+    local ctx = { names = mod("names").new({}), i18n = mod("i18n") }
+    local live = mod("view").live(M.state.fight:snapshot(M.state.t), M.state.t, ctx)
+    eq(#live.damage.rows, 2, "the meter: two in the party"); eq(live.damage.total, "90", "with all of hers")
+    end_battle()
+    local snap = M.state.history:get(1)
+    local her = snap.actors[casca.key].actor
+    eq(her.kind, "pawn", "the journal: a pawn"); eq(her.order, 1, "at her place")
+    eq(M.state.session:total().session.dealt, 90, "the session: the party's damage")
+    -- the next fight has her as what she is now
+    frame(1)
+    fight(function()
+        hit(W.player, W.goblin, 50, W.goblin.hp - 50)
+        strike()
+    end)
+    eq(M.state.history:get(1).actors[casca.key].actor.kind, "ally", "the next fight: an ally")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
 test("an enemy that burns to death after the battle was killed at the fight's end, not after it", function()
     world()
     local M = load()

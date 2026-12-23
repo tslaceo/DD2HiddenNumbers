@@ -103,6 +103,8 @@
 - A slam or a part breaking off an enemy that burns, is poisoned or frozen goes to whoever hit it last, as it should,
   and no longer to whoever set the status.
 - A burning enemy that only touches a pawn no longer starts a fight of 0:00.
+- A pawn who leaves the party in the middle of a fight stays in that fight's party with all she did. Once she was hit
+  again she used to turn into an ally, and her damage left the party's total.
 - An enemy that burned to death just after the battle is not told as killed later than the fight was long.
 - Townsfolk who fight on your side are all among the allies now. The game gives some of them only 10 health, and the
   mod took those for critters: their damage was nowhere.

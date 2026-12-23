@@ -887,6 +887,13 @@ test("a snapshot keeps the names and kinds of its time", function()
     local live = f:snapshot(3)
     eq(live.actors[pawn.key].actor.name, "Torinald", "live: fresh name")
     eq(live.actors[guard.key].actor.kind, "ally", "live: fresh kind")
+    p = live.actors[pawn.key]
+    eq(p.actor.kind, "pawn", "but the pawn dismissed is still one in the fight she was in"); eq(p.actor.order, 2, "in her place")
+    eq(p.pawn, nil, "nothing of how the fight knows it")
+    pawn.kind, pawn.order = "enemy", nil
+    eq(f:snapshot(3).actors[pawn.key].actor.kind, "enemy", "unless she turned against the party")
+    pawn.kind, pawn.order = "pawn", 1
+    eq(f:snapshot(3).actors[pawn.key].actor.order, 1, "one in the party again has her new place at once")
     GOB.name = "Goblin"
 end)
 
