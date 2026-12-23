@@ -111,6 +111,7 @@ return {
     setting_hidden_gear = "Weapons and armor",
     setting_hidden_food = "Food and potions",
     setting_hidden_camp = "Campfire meal",
+    setting_meal_time = "Food buff timer",
     setting_hidden_stats_size = "Size",
     sgroup_journal = "Journal",
     setting_journal = "Keep a journal",
@@ -147,6 +148,10 @@ return {
     enemy_info_signs = "Signs",
     enemy_info_full = "Details",
     enemy_info_off = "Off",
+    meal_time_picture = "Picture",
+    meal_time_number = "Number",
+    meal_time_both = "Both",
+    meal_time_off = "Off",
     hpfmt_off = "Off",
     hpfmt_current = "HP",
     hpfmt_current_max = "HP and max",
@@ -201,7 +206,8 @@ return {
     setting_help_damage_numbers_size = "The size of the damage numbers.",
     setting_help_boss_hp_numbers = "Numbers at the boss's bar. Now: %s.",
     setting_help_enemy_hp_numbers = "Numbers over enemies. Now: %s.",
-    setting_help_enemy_hp_size = "The size of all the health numbers and of the status buildup.",
+    setting_help_enemy_hp_size = "The size of all the health numbers, of the status buildup and of the food buff "
+        .. "timer's number.",
     setting_help_player_numbers = "Numbers by your health and stamina bars: now and max, with the full max in brackets "
         .. "when it is cut.",
     setting_help_enemy_info = "Signs: one row under the boss's bar. Details: the enemy plate and the status buildup.",
@@ -223,6 +229,7 @@ return {
     setting_help_hidden_food = "What food, potions and extracts heal and boost: under their description in your items.",
     setting_help_hidden_camp = "What the meal gives and how long it lasts: in the window of effects where you choose "
         .. "the meat.",
+    setting_help_meal_time = "How much longer the campfire meal works: to the right of the signs over your health bar.",
     setting_help_hidden_stats_size = "The size of the panel when REFramework draws. When the game does, the letters are "
         .. "as large as its own.",
     setting_help_journal = "Remember fights for the journal.",

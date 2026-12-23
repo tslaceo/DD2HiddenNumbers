@@ -61,7 +61,7 @@ SettingsView.GROUPS = {
     { id = "enemy", keys = { "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate",
         "buildup_bars", "enemy_plate_size" } },
     { id = "hidden_stats", keys = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp",
-        "hidden_stats_size" } },
+        "meal_time", "hidden_stats_size" } },
     { id = "journal", keys = { "journal", "history_file" } },
     { id = "keys", keys = { "toggle_key", "journal_key", "pad_open", "settings_key" } },
 }
@@ -87,7 +87,7 @@ local WORKS = {
     damage_numbers_size = function(v) return v.damage_numbers end,
     enemy_hp_size = function(v)
         return v.boss_hp_numbers ~= "off" or v.enemy_hp_numbers ~= "off" or v.player_numbers
-            or (full(v) and v.buildup_bars)
+            or v.meal_time ~= "off" or (full(v) and v.buildup_bars)
     end,
     signs_weak = signs, signs_resist = signs, signs_status = signs, enemy_plate = full, buildup_bars = full,
     enemy_plate_size = function(v)
@@ -117,6 +117,8 @@ local CHOICES = {
     pad_open = { values = { "l1_r3", "off" }, labels = { "pad_open_l1_r3", "pad_open_off" } },
     enemy_info = { values = { "signs", "full", "off" },
         labels = { "enemy_info_signs", "enemy_info_full", "enemy_info_off" } },
+    meal_time = { values = { "picture", "number", "both", "off" },
+        labels = { "meal_time_picture", "meal_time_number", "meal_time_both", "meal_time_off" } },
 }
 
 SettingsView.STEPS = {

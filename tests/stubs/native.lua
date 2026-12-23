@@ -13,6 +13,7 @@
 --   rec.width = function(s, px, style) -> number   another text width than half the font size a character; style:
 --                             the one the text was measured in
 --   rec.icons[name] = false   dl:icon answers false for that name (else as native/skin.lua has a sign for it or not)
+--   rec.dials = false         dl:dial answers false: the game cannot draw an item's picture so
 --   rec.remove()              ends it: imgui draws again
 --
 -- Points come as { x, y } tables that the callers fill anew for each call, so their numbers are taken when the call is
@@ -159,6 +160,12 @@ local CALLS = {
     crest = function(r, _, job, x, y, size, alpha)
         r.job, r.x, r.y, r.size = job, num(x, "x"), num(y, "y"), num(size, "size")
         r.alpha = maybe(alpha, "alpha")
+    end,
+    dial = function(r, rec, item, cx, cy, size, gone, bottom, alpha)
+        r.item, r.cx, r.cy, r.size = int(item, "item"), num(cx, "cx"), num(cy, "cy"), num(size, "size")
+        r.gone, r.bottom, r.alpha = int(gone, "gone"), maybe(bottom, "bottom"), maybe(alpha, "alpha")
+        r.drawn = rec.dials ~= false
+        return r.drawn
     end,
     gauge = function(r, _, x, y, w, h, share, color, alpha, bright)
         r.x, r.y, r.w, r.h = num(x, "x"), num(y, "y"), num(w, "w"), num(h, "h")

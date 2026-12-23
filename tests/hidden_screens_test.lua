@@ -2185,8 +2185,9 @@ test("equipped(chara_id): the player's augments for his vocation, by his Human, 
     G.player_slots[5] = slots_of(ID.Job03_00, R.object("app.HumanAbilityID", { value__ = ID.Job05_02 }))
     eq(keys(HS.equipped(PLAYER_ID).augments), "Job03_00 Job05_02", "the Warrior's")
     -- every slot empty: known, none on
+    eq(keys(HS.player_augments()), "Job03_00 Job05_02", "player_augments: the same, of him")
     G.player_slots[5] = slots_of()
-    eq(keys(HS.equipped(PLAYER_ID).augments), "", "none")
+    eq(keys(HS.equipped(PLAYER_ID).augments), "", "none"); eq(keys(HS.player_augments()), "", "none")
 end)
 
 test("equipped(chara_id): a pawn's by her calculator's Human, never the player's", function()

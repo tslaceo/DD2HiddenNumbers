@@ -34,7 +34,6 @@
 local Safe = require("DD2DamageMeter/game/safe")
 local Elements = require("DD2DamageMeter/game/elements")
 local HiddenFood = require("DD2DamageMeter/game/hidden_food")
-local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
 
 local CampScreen = {}
 
@@ -44,7 +43,6 @@ local WINDOW_PATH = { "PNL_Main", "PNL_Control", "PNL_BuffWin" }
 local RETRY = 0.5
 local MAX_PAWNS = 8
 local ORIENTEER = 8                    -- the pawn specialization (PawnDataContext._SubSkill)
-local LONGER = "Job03_03"              -- the augment of longer enchantments and boons, a camp meal's too
 -- The game's rows in its order, getBuffMessage's kinds 0..3, each with the numbers from which it shows one plus more.
 local ROWS = {
     { key = "attack", steps = { 2, 4, 5, 10, 15 } }, { key = "defence", steps = { 2, 3, 5, 10, 15 } },
@@ -75,15 +73,6 @@ local function orienteer()
     return nil
 end
 
--- What the length is multiplied by for this player, nil when it cannot be told.
-local function longer(worn)
-    local augments = worn()
-    if augments == nil then return nil end
-    if not augments[LONGER] then return 1 end
-    local raw = HiddenStatsGame.augment(LONGER)
-    return raw and raw.v1 or nil
-end
-
 -- What is known since the screen was opened: { orienteer, longer, tried_at, id, meals }.
 local function opened(s, t, worn)
     local c = s.camp
@@ -94,7 +83,7 @@ local function opened(s, t, worn)
     if (c.orienteer == nil or c.longer == nil) and due(c.tried_at, t) then
         c.tried_at = t
         if c.orienteer == nil then c.orienteer = orienteer() end
-        if c.longer == nil then c.longer = longer(worn) end
+        if c.longer == nil then c.longer = HiddenFood.longer(worn()) end
         c.meals = {}
     end
     return c

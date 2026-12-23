@@ -65,7 +65,9 @@ local KEYS = {
     "camp_use", "camp_loss", "camp_length",
     -- the hidden-stats panel's settings group
     "sgroup_hidden_stats", "setting_hidden_augments", "setting_hidden_rings", "setting_hidden_gear",
-    "setting_hidden_food", "setting_hidden_camp", "setting_hidden_stats_size", "setting_help_hidden_augments",
+    "setting_hidden_food", "setting_hidden_camp", "setting_hidden_stats_size", "setting_meal_time",
+    "setting_help_meal_time", "meal_time_picture", "meal_time_number", "meal_time_both", "meal_time_off",
+    "setting_help_hidden_augments",
     "setting_help_hidden_rings", "setting_help_hidden_gear", "setting_help_hidden_food", "setting_help_hidden_camp",
     "setting_help_hidden_stats_size",
     -- who draws the mod, and what a fight says of an enemy: the clean view's signs or the full view
@@ -165,6 +167,7 @@ local SETTINGS_TEXTS = {
     setting_hidden_gear = { "Оружие и броня", "Weapons and armor" },
     setting_hidden_food = { "Еда и зелья", "Food and potions" },
     setting_hidden_camp = { "Ужин у костра", "Campfire meal" },
+    setting_meal_time = { "Таймер еды", "Food buff timer" },
     setting_hidden_stats_size = { "Размер", "Size" },
     sgroup_journal = { "Журнал", "Journal" },
     setting_journal = { "Вести журнал", "Keep a journal" },
@@ -191,6 +194,10 @@ local SETTINGS_TEXTS = {
     enemy_info_signs = { "Знаки", "Signs" },
     enemy_info_full = { "Подробно", "Details" },
     enemy_info_off = { "Выключено", "Off" },
+    meal_time_picture = { "Значок", "Picture" },
+    meal_time_number = { "Число", "Number" },
+    meal_time_both = { "Значок и число", "Both" },
+    meal_time_off = { "Не показывать", "Off" },
     lang_auto = { "Как в игре", "Same as game" },
     dnum_rise = { "Цифры", "Numbers" },
     dnum_plates = { "Плашки", "Plates" },
@@ -258,8 +265,8 @@ local SETTINGS_TEXTS = {
     setting_help_damage_numbers_size = { "Размер чисел урона.", "The size of the damage numbers." },
     setting_help_boss_hp_numbers = { "Числа на полосе босса. Сейчас: %s.", "Numbers at the boss's bar. Now: %s." },
     setting_help_enemy_hp_numbers = { "Числа над врагами. Сейчас: %s.", "Numbers over enemies. Now: %s." },
-    setting_help_enemy_hp_size = { "Размер всех цифр здоровья и накопления статусов.",
-        "The size of all the health numbers and of the status buildup." },
+    setting_help_enemy_hp_size = { "Размер всех цифр здоровья, накопления статусов и числа в таймере еды.",
+        "The size of all the health numbers, of the status buildup and of the food buff timer's number." },
     setting_help_player_numbers = {
         "Числа у твоих полос здоровья и выносливости: сейчас и предел, в скобках полный предел, когда он "
             .. "урезан.",
@@ -303,6 +310,8 @@ local SETTINGS_TEXTS = {
     setting_help_hidden_camp = {
         "Сколько даёт ужин и на сколько его хватит: в окне эффектов, где выбирают мясо.",
         "What the meal gives and how long it lasts: in the window of effects where you choose the meat." },
+    setting_help_meal_time = { "Сколько ещё действует ужин у костра: справа от значков над твоей полосой здоровья.",
+        "How much longer the campfire meal works: to the right of the signs over your health bar." },
     setting_help_hidden_stats_size = { "Размер панели, когда рисует REFramework. Когда рисует игра, буквы такие же, "
         .. "как у неё.",
         "The size of the panel when REFramework draws. When the game does, the letters are as large as its own." },

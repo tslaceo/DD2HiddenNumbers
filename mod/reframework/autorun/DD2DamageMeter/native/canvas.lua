@@ -68,6 +68,12 @@
 --     icon(name, x, y, size, color, alpha) -> boolean    the sign of a damage type or a status; false: there is none.
 --                                               An element's has a second colour of its own in its corner
 --                                               (Skin.CORNER), where the game can do that
+--     dial(item, cx, cy, size, gone, bottom, alpha) -> boolean    the picture of an item (its number: the item's
+--                                               _IconNo) in a square of `size` with its middle at cx, cy, grey
+--                                               clockwise from twelve o'clock as far as `gone` (whole degrees, 0..360),
+--                                               the rest in its own colours; under it a soft dark spot (Skin.SPOT) that
+--                                               does not reach below `bottom` (nil: as far as it goes). false: the game
+--                                               cannot do that (now), and nothing is drawn
 local Skin = require("DD2DamageMeter/native/skin")
 
 local Canvas = {}
@@ -403,6 +409,24 @@ function List:icon(name, x, y, size, color, alpha)
     return true
 end
 
+function List:dial(item, cx, cy, size, gone, bottom, alpha)
+    if self.canvas.no_dials then return false end
+    if math.type(item) ~= "integer" or item < 0 then error("no item's picture: " .. tostring(item), 2) end
+    local S, color = Skin.SPOT, faded(WHITE, alpha)
+    local r = size * S.reach
+    local low = min(cy + r, bottom or math.huge)
+    nine(self, "soft", cx - r, cy - r, cx + r, low, r, S.color, alpha)
+    gone = max(0, min(360, round(gone)))
+    if color >> 24 == 0 or not (size > 0) then return true end
+    local x, y, side = round(cx - size / 2), round(cy - size / 2), max(1, round(size))
+    if gone > 0 then add_box(self, "grey", x, y, side, side, color).item = item end
+    if gone < 360 then
+        local c = add_box(self, "wedge", x, y, side, side, color)
+        c.item, c.gone = item, gone
+    end
+    return true
+end
+
 function List:gauge(x, y, w, h, share, color, alpha, bright)
     local a = share_of(alpha) * ((color >> 24) & 0xFF) / 255
     if a == 0 or not (w > 0) then return end
@@ -715,6 +739,70 @@ function CORNER.write(host, p, c)
     paint(host, p.copy, c.color)
 end
 
+-- The picture of an item on a panel: the panel is all grey for the time gone, and over it is one in the picture's own
+-- colours that a part of a circle cuts. The mask reaches past the picture's corners.
+local MASK_SIZE = 1.5
+
+-- Shows the item's picture on the panel, if it can be made now; `cut`: by the panel's mask.
+local function item_picture(host, p, c, cut)
+    local el = p.picture
+    if el == nil then
+        if not host:has("Wedge", "item") or host:room() < 1 then return end
+        el = host:add("Texture", "item", p)
+        if el == nil then return end
+        p.picture = el
+    end
+    if el.item ~= c.item then
+        el.item = c.item
+        host:set(el, "ItemIcon", c.item)
+    end
+    if el.order == nil then              -- after the game has put its picture
+        order(host, el, 40)
+        if cut then host:set(el, "MaskType", 0) end
+    end
+    box(host, el, 0, 0, c.w, c.h)
+    paint(host, el, c.color)
+end
+
+local GREY = { parts = 2, kind = "Wedge", art = "item" }
+
+function GREY.make(host)
+    local p = host:add("Panel")
+    host:set(p, "Saturation", 0)
+    return p
+end
+
+function GREY.write(host, p, c)
+    place(host, p, c.x, c.y)
+    item_picture(host, p, c)
+end
+
+local WEDGE = { parts = 3, kind = "Wedge", art = "item" }
+
+function WEDGE.make(host)
+    return host:add("Panel")
+end
+
+function WEDGE.write(host, p, c)
+    place(host, p, c.x, c.y)
+    -- the mask first: without it the whole picture would be seen
+    if p.mask == nil then
+        if not host:has("Wedge", "item") or host:room() < 2 then return end
+        p.mask = host:add("Circle", nil, p)
+        if p.mask == nil then return end
+        order(host, p.mask, 50)
+        host:set(p.mask, "ControlPoint", 5)
+        host:set(p.mask, "MaskType", 2)
+        paint(host, p.mask, WHITE)
+    end
+    box(host, p.mask, c.w / 2, c.h / 2, c.w * MASK_SIZE, c.h * MASK_SIZE)
+    if p.gone ~= c.gone then
+        p.gone = c.gone
+        host:set(p.mask, "Arc", c.gone, 360)
+    end
+    item_picture(host, p, c, true)
+end
+
 local function write_turned(host, el, c)
     if el.turn ~= c.turn then
         el.turn = c.turn
@@ -758,7 +846,7 @@ local KINDS = {
         make = function(host) return host:add("Copy", "leather") end,
         write = write_box,
     },
-    gauge = GAUGE, corner = CORNER,
+    gauge = GAUGE, corner = CORNER, grey = GREY, wedge = WEDGE,
 }
 for art in pairs(SEAMS) do KINDS[art] = seam_kind(art) end
 for style, kind in pairs(TEXT_KIND) do KINDS[kind] = text_kind(style) end
@@ -1012,7 +1100,7 @@ function Canvas:apply(host)
     end
     if self.whole or not self.framed then return self.whole end
     self.left, self.whole = MAKE_A_TICK, true
-    self.no_signs = not host:has("Texture", "status")
+    self.no_signs, self.no_dials = not host:has("Texture", "status"), not host:has("Wedge", "item")
     for _, layer in ipairs(LAYERS) do count(self, layer) end
     for _, layer in ipairs(LAYERS) do show_layer(self, host, layer) end
     -- last: a line may have been refused just now, and the next frame draws its strip

@@ -23,7 +23,8 @@ local WANT = {
     { "numbers", "damage_numbers +damage_numbers_style +damage_numbers_size boss_hp_numbers enemy_hp_numbers "
         .. "+enemy_hp_size player_numbers" },
     { "enemy", "enemy_info +signs_weak +signs_resist +signs_status +enemy_plate +buildup_bars enemy_plate_size" },
-    { "hidden_stats", "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp hidden_stats_size" },
+    { "hidden_stats", "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp meal_time "
+        .. "hidden_stats_size" },
     { "journal", "journal +history_file" },
     { "keys", "toggle_key journal_key pad_open settings_key" },
 }
@@ -41,7 +42,7 @@ local CELLS = {
 
 local KINDS = {
     choice = "language boss_hp_numbers enemy_hp_numbers damage_numbers_style renderer enemy_info "
-        .. "pad_open",
+        .. "pad_open meal_time",
     key = "toggle_key journal_key settings_key",
     number = "summary_autohide scale opacity shadow bar_px bar_size window_x window_y enemy_hp_size "
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
@@ -151,7 +152,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "Враг в бою: Показывать Знаки, Слабости Включено, Стойкость Включено, Статус Включено, "
             .. "Плашка врагов Включено, Накопление статусов Включено, Размер 100 %",
         "Скрытые числа: Усилители Включено, Кольца Включено, Оружие и броня Включено, Еда и зелья Включено, "
-            .. "Ужин у костра Включено, Размер 100 %",
+            .. "Ужин у костра Включено, Таймер еды Значок, Размер 100 %",
         "Журнал: Вести журнал Включено, Сохранять в файл Включено",
         "Клавиши: Метр F6, Журнал F7, Журнал, геймпад L1 + R3, Настройки F8",
     })
@@ -167,7 +168,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "Enemy in a fight: Show Signs, Weaknesses On, Resistances On, Status On, Enemy plate On, Status buildup On, "
             .. "Size 100%",
         "Hidden stats: Augments On, Rings On, Weapons and armor On, Food and potions On, Campfire meal On, "
-            .. "Size 100%",
+            .. "Food buff timer Picture, Size 100%",
         "Journal: Keep a journal On, Save to a file On",
         "Keys: Meter F6, Journal F7, Journal, gamepad L1 + R3, Settings F8",
     })
@@ -270,12 +271,13 @@ test("a row without an effect stays, dim, and its help says so", function()
         "signs_weak signs_resist signs_status enemy_plate_size" .. size, "no plate")
     -- the size of the health numbers: theirs, the player's and the buildup's
     local none = { halo = true, boss_hp_numbers = "off", enemy_hp_numbers = "off", player_numbers = false,
-        enemy_info = "full" }
+        enemy_info = "full", meal_time = "off" }
     local signs = "signs_weak signs_resist signs_status" .. size
     eq(off_rows(none), signs, "the buildup has it"); none.buildup_bars = false
     eq(off_rows(none), "enemy_hp_size " .. signs, "nothing has it"); none.player_numbers = true
     eq(off_rows(none), signs, "the player's numbers have it"); none.player_numbers, none.boss_hp_numbers = false, "all"
-    eq(off_rows(none), signs, "the boss's")
+    eq(off_rows(none), signs, "the boss's"); none.boss_hp_numbers, none.meal_time = "off", "picture"
+    eq(off_rows(none), signs, "the food buff timer's")
     -- the journal's rows keep their effect with the journal off: the history is the summaries' too
     eq(off_rows({ journal = false }), rest .. size, "the history")
 end)

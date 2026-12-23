@@ -68,6 +68,7 @@ Skin.SHEETS = {
     hud = "Gui/ui02/Common/UVS_ui02_Common_01.uvs",
     status = "Gui/ui01/Common/statuseffect/UVS_statuseffect_01.uvs",
     badge = "Gui/ui01/Common/pawnbadge/UVS_paenbadge.uvs",
+    item = "Gui/ui01/Common/item/c00/UVS_ui01c00.uvs",
 }
 
 -- The nine patterns of a frame that stretches: top left, top, top right, left, middle, right, bottom left, bottom,
@@ -84,6 +85,9 @@ Skin.STRIP = { color = 0xFF6A726E, alpha = 0.5 }  -- the same as the game has it
 Skin.CORNERS = { size = 172.5, out = 4.5, top_left = 4, bottom_right = 5 } -- the vines: size, how far out, at 1080
 Skin.RULE = { pattern = 12, h = 11.25 }                            -- the ornamental line; height at 1080
 Skin.VINE = { pattern = 15, h = 15 }                               -- a vine that thins out to the right, the same way
+-- The soft dark spot under an item's picture, of the colour of the shade under a text over the scene; reach: how far it
+-- goes from the middle of the picture, a share of the picture's square (what is drawn fills about 0.55 of it).
+Skin.SPOT = { color = 0xA8000000, reach = 0.4 }
 Skin.LINE = { color = 0xFF2C3A4A, h = 1.5 }                        -- the thin bronze line; height at 1080
 Skin.HOLLOW = 0xE611110F                                           -- the inside of a diamond drawn as an outline
 

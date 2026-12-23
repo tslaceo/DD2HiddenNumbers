@@ -2,7 +2,8 @@
 -- header tells what each shows and when): one frame's read of the bars, the enemy HP numbers over the bars over heads
 -- and by the boss bar (ui/enemy_bars.lua), the HP they read to the open fight and the live window's enemy line, the
 -- status buildup bars under the boss bar (ui/buildup_bars.lua) or, in their place, the row of signs
--- (ui/boss_signs.lua), and the player's own numbers by his HUD bars (ui/player_numbers.lua). The functions work on
+-- (ui/boss_signs.lua), the player's own numbers by his HUD bars (ui/player_numbers.lua) and the time left of his meal
+-- from the campfire (game/meal_time.lua, ui/meal_time.lua). The functions work on
 -- the entry file's state S and settings, and what they keep is kept in S (S.full_told, S.full_told_n, S.signs), as
 -- when they were in that file.
 --
@@ -11,7 +12,8 @@
 --     nil) }
 --   BarsFrame.read_gauge(where, read, t), BarsFrame.enemy_bars_frame(bars), BarsFrame.boss_bar_frame(bar),
 --   BarsFrame.meter_hp(bars, boss), BarsFrame.note_boss(bar), BarsFrame.buildup_frame(t, bar),
---   BarsFrame.signs_frame(t, bar, row), BarsFrame.forget_signs(), BarsFrame.player_numbers_frame(bars)   below
+--   BarsFrame.signs_frame(t, bar, row), BarsFrame.forget_signs(), BarsFrame.meal(t), BarsFrame.forget_meal(),
+--   BarsFrame.player_frame(t, bars, meal)   below
 local i18n = require("DD2DamageMeter/i18n")
 local View = require("DD2DamageMeter/view")
 local SignsModel = require("DD2DamageMeter/signs_model")
@@ -20,11 +22,15 @@ local actors = require("DD2DamageMeter/game/actors")
 local Buildup = require("DD2DamageMeter/game/buildup")
 local PlayerVitals = require("DD2DamageMeter/game/player_vitals")
 local fade = require("DD2DamageMeter/game/fade")
+local gauges = require("DD2DamageMeter/game/gauges")
+local MealTime = require("DD2DamageMeter/game/meal_time")
+local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
+local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local BarsFrame = {}
@@ -185,11 +191,25 @@ end
 -- The player's own HP and stamina by the HUD bars the game draws now (gauges.player), read from the player's
 -- character; none while the game's screen fade is up (game/fade.lua): on waking from a sleep the game draws its HUD
 -- again while the screen is still black, and the numbers would stand alone on the black. Drawn at the HUD's alpha, so
--- that they come in with its bars once the fade is over.
-local function player_numbers_frame(bars)
+-- that they come in with its bars once the fade is over. Then `meal`, the time of his meal (BarsFrame.meal, nil without
+-- one), beside the game's signs over the same bars and clear of those numbers.
+local function player_frame(t, bars, meal)
     if fade.up() then return end
-    local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings)
-    if err then draw_failed("player numbers", err) end
+    local numbers = nil
+    if settings.values.player_numbers then
+        local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings)
+        if err then draw_failed("player numbers", err) end
+        numbers = PlayerNumbers.box()
+    end
+    if meal == nil then return end
+    local err = MealTimeUI.draw(meal, gauges.signs(t), bars, numbers, settings)
+    if err then draw_failed("meal time", err) end
+end
+
+-- The player's meal now, nil without one and with the setting off: nothing is read of the game then.
+local function meal(t)
+    if settings.values.meal_time == "off" then return nil end
+    return MealTime.read(t, player_character, HiddenScreens.player_augments)
 end
 
 function BarsFrame.init(env)
@@ -202,9 +222,9 @@ end
 
 BarsFrame.read_gauge, BarsFrame.enemy_bars_frame, BarsFrame.boss_bar_frame = read_gauge, enemy_bars_frame,
     boss_bar_frame
-BarsFrame.meter_hp, BarsFrame.buildup_frame, BarsFrame.player_numbers_frame = meter_hp, buildup_frame,
-    player_numbers_frame
+BarsFrame.meter_hp, BarsFrame.buildup_frame, BarsFrame.player_frame, BarsFrame.meal = meter_hp, buildup_frame,
+    player_frame, meal
 BarsFrame.note_boss = note_boss
-BarsFrame.signs_frame, BarsFrame.forget_signs = signs_frame, forget_signs
+BarsFrame.signs_frame, BarsFrame.forget_signs, BarsFrame.forget_meal = signs_frame, forget_signs, MealTime.reset
 
 return BarsFrame

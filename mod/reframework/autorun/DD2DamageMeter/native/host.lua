@@ -47,15 +47,20 @@
 --                                the next step, or later when the font measures nothing then
 --   host:room() -> integer       how many more elements it takes;  host:full(): there was none for one more
 --   host:has(kind, art) -> boolean   whether elements of that art can be made; kind "Mask": whether a picture of that
---                                sheet can be made and be cut by a mask (MaskType 2: the mask, 0: cut by it)
+--                                sheet can be made and be cut by a mask (MaskType 2: the mask, 0: cut by it); kind
+--                                "Wedge": whether an item's picture, of the sheet "item", can be made, be grey on its
+--                                panel and be cut by a part of a circle. Not any more once the game refused to put such
+--                                a picture (host.lost has "item"), until the screen is opened anew
 --   host:add(kind, art, parent) -> element | nil   a new element, seen, on `parent` (nil: on the screen): kind "Text",
---                                "Rect", "Panel", "Texture" (art: a key of Skin.SHEETS) or "Copy" (art: a key of
---                                Skin.DONORS). nil when that art is not there, or not any more: it is waited for
---                                again. An error in making a "Copy" is no error of the host's: nil, and that look is
---                                lost (host:has) until the screen is opened anew
+--                                "Rect", "Panel", "Circle" (only with "Wedge"), "Texture" (art: a key of
+--                                Skin.SHEETS) or "Copy" (art: a key of Skin.DONORS). nil when that art is not there, or
+--                                not any more: it is waited for again. An error in making a "Copy" or a "Circle" is no
+--                                error of the host's: nil, and that look is lost (host:has) until the screen is opened
+--                                anew
 --   host:set(element, name, a, b)    writes one property (SET below); writes each time: the caller keeps what it wrote.
 --                                An error in it goes to the caller, but for a "Copy": that one is hidden for good and
---                                its look lost, as in host:add
+--                                its look lost, as in host:add; and but for a "Circle" and an "ItemIcon": no more
+--                                items' pictures then (host:has)
 local Skin = require("DD2DamageMeter/native/skin")
 local Safe = require("DD2DamageMeter/game/safe")
 
@@ -114,16 +119,22 @@ local LOANS = {
 -- What only makes it look better: a missing one is not written.
 local WISHES = {
     ["via.gui.View"] = { "set_GUIBuffer" },
+    ["via.gui.Panel"] = { "set_Saturation" },
+    ["via.gui.Circle"] = { "set_Position", "set_Size", "set_Color", "set_Priority", "set_Visible", "set_ControlPoint",
+        "set_MaskType", "set_ArcStart", "set_ArcAngle", "set_InnerRatio", "set_Subdiv", "get_Name" },
     ["via.gui.Rect"] = { "set_MaskType" },
     ["via.gui.Texture"] = { "set_MaskType" },
     ["via.gui.Scale9Grid"] = { "set_MaskType" },
     ["via.gui.Material"] = { "set_MaskType" },
     ["via.gui.Text"] = { "set_FontSlot", "set_RasterSize", "set_ShadowEnable", "set_ShadowBlurSize",
         "set_ShadowStrength", "set_ShadowRotation", "set_ShadowDistance", "set_ShadowColor" },
+    ["app.GUIBase"] = { "setItemIconUV(via.gui.Texture, System.UInt32)" },
 }
 local SDK = { "find_type_definition", "typeof", "create_resource", "create_instance", "create_managed_string",
     "get_native_singleton", "call_native_func" }
 local VALUES = { "via.Size", "via.Color", "via.Float4" }
+local PAIR = "via.Float2"   -- only a circle's
+local ARC_FROM, ARC_SIDES = 270.0, 100 -- twelve o'clock; how many sides a whole circle has
 local SCENE_MANAGER = "via.SceneManager"
 
 function Host.new(o)
@@ -155,6 +166,14 @@ local function look_up(list, into)
     end
 end
 
+-- Whether the game has every method wished for of that type.
+local function has_all(methods, type_name)
+    for _, sig in ipairs(WISHES[type_name]) do
+        if methods[type_name][sig:match("^[^(]+")] == nil then return false end
+    end
+    return true
+end
+
 local function prerequisites(self)
     local lib = rawget(_G, "sdk")
     if lib == nil then return "no sdk" end
@@ -175,10 +194,13 @@ local function prerequisites(self)
     look_up(LOANS, methods)
     look_up(WISHES, methods)
     self.m = methods
+    self.whole_wedge = has_all(methods, "via.gui.Circle") and has_all(methods, "app.GUIBase")
+        and methods["via.gui.Panel"].set_Saturation ~= nil and methods["via.gui.Texture"].set_MaskType ~= nil
     -- one of each kind of value, filled anew for each write (a setter copies it)
     self.size_v = values.new(find_type("via.Size"))
     self.color_v = values.new(find_type("via.Color"))
     self.float4_v = values.new(find_type("via.Float4"))
+    if find_type(PAIR) ~= nil then self.float2_v = values.new(find_type(PAIR)) end
     return nil
 end
 
@@ -225,6 +247,19 @@ local SET = {
         v.x, v.y, v.z, v.w = 1.0, 1.0, 1.0, alpha + 0.0
         write(el, "set_ColorScale", v)
     end,
+    -- a panel's, with all that is on it: 0 is grey, 1 the pictures' own colours
+    Saturation = function(_, el, k) write(el, "set_Saturation", k + 0.0) end,
+    -- the part of a circle that is there: from one angle to the other, in degrees clockwise from twelve o'clock
+    Arc = function(self, el, from, to)
+        local v = self.float2_v
+        v.x, v.y = from + 0.0, to + 0.0
+        write(el, "set_ArcStart", ARC_FROM)
+        write(el, "set_ArcAngle", v)
+        write(el, "set_InnerRatio", 0.0)
+        write(el, "set_Subdiv", ARC_SIDES)
+    end,
+    -- the picture of an item by its number (an item's _IconNo), put by the game itself: it knows where on which sheet
+    ItemIcon = function(self, el, number) self.m["app.GUIBase"].setItemIconUV:call(nil, el.obj, number) end,
     -- a rect's colours at its ends, left to right (a, b) or top to bottom
     Across = function(self, el, a, b)
         write(el, "set_ColorType", 2)
@@ -696,7 +731,20 @@ local function refuse(self, art, why, el)
     lose(self, art, why)
 end
 
+-- The game refused to put an item's picture, or the circle that cuts it: no more of them on this screen. `el`: the
+-- element, when there is one.
+local function refuse_items(self, why, el)
+    self.no_items = true
+    if el ~= nil then pcall(SET.Visible, self, el, false) end
+    add_lost(self, "item", why)
+end
+
 function Host:set(el, name, a, b)
+    if el.circle or name == "ItemIcon" then
+        local ok, err = pcall(SET[name], self, el, a, b)
+        if not ok then refuse_items(self, err, el) end
+        return
+    end
     if el.look == nil then return SET[name](self, el, a, b) end
     if el.refused then return end
     local ok, err = pcall(SET[name], self, el, a, b)
@@ -708,6 +756,9 @@ function Host:has(kind, art)
     if kind == "Mask" then
         return self.sheets[art] == true and self.m["via.gui.Rect"].set_MaskType ~= nil
             and self.m["via.gui.Texture"].set_MaskType ~= nil
+    end
+    if kind == "Wedge" then
+        return self.sheets.item == true and not self.no_items and self.float2_v ~= nil and self.whole_wedge
     end
     if kind == "Copy" then
         local donor = self.donors[art]
@@ -750,6 +801,12 @@ function Host:add(kind, art, parent)
         self.donors[art].lent = true               -- its object holds what the element shows from now on
         local ok, err = pcall(copy_look, self, el, from)
         if not ok then return refuse(self, art, err, el) end
+        return el
+    end
+    if kind == "Circle" then
+        local made, el = pcall(make, self, kind, parent)
+        if not made then return refuse_items(self, el) end
+        el.circle = true
         return el
     end
     local el = make(self, kind, parent)
@@ -850,7 +907,7 @@ local function begin_opening(self, wait)
     self.look_again, self.face_at, self.measure_at = false, 0, 0
     try_often(self)
     self.sweep_at, self.open_at, self.swept = now + math.min(wait, REOPEN_AFTER), now + wait, false
-    self.lost, self.reasons, self.limit, self.sheet_at = {}, {}, nil, {}
+    self.lost, self.reasons, self.limit, self.sheet_at, self.no_items = {}, {}, nil, {}, nil
     for name, there in pairs(self.sheets) do
         if not there then self.sheets[name] = nil end
     end

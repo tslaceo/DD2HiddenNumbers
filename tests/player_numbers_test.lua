@@ -135,6 +135,25 @@ test("HP above its bar's right end, stamina below its bar's right end, on 1920 Ã
     eq(texts()[2].x, sp_x, "the stamina text stays")
 end)
 
+test("box: where the HP text was drawn, for what stands beside it; font_px: its size", function()
+    local s = fresh({ scale = 1.18, enemy_hp_size = 1.5 })
+    ui.display = { x = 2560, y = 1440 }
+    eq(PlayerNumbers.box(), nil, "nothing drawn yet")
+    draw(hud(), vitals(), s)
+    local hp, b = texts()[1], PlayerNumbers.box()
+    eq(b.x0, hp.x, "its left"); eq(b.y0, hp.y, "its top")
+    near(b.x1, hp.x + width(hp.text, hp.px), 1e-6, "its right"); near(b.y1, hp.y + hp.px, 1e-6, "its bottom")
+    eq(PlayerNumbers.font_px(s), hp.px, "the size")
+    local bars = hud()
+    bars.hp = nil
+    draw(bars, vitals(), s)
+    eq(#texts(), 1, "the stamina alone"); eq(PlayerNumbers.box(), nil, "no HP text: no box")
+    draw(hud(), vitals(), s)
+    eq(PlayerNumbers.box() ~= nil, true, "there again")
+    PlayerNumbers.draw(nil, vitals(), s)
+    eq(PlayerNumbers.box(), nil, "not kept from the frame before")
+end)
+
 test("in the enemy numbers' fixed look: beige over black outline copies over a black shadow, whatever the meter's look",
     function()
     local s = fresh()

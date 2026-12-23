@@ -7337,6 +7337,204 @@ test("the screen fade is read only while the player's numbers are on and the HUD
     eq(player_numbers(), BOTH, "shown")
 end)
 
+-- The time of the player's meal -----------------------------------------------------------------------------
+
+-- A meal the player ate at the campfire: W.meal = { kind, gone } (a test changes them), 1440 s in all, by the meat's
+-- own numbers. W.meal_reads: how often the game was asked for it.
+local function eat(gone)
+    W.meal, W.meal_reads = { kind = 6, gone = gone or 720.0 }, 0
+    local kind = setmetatable({}, { __index = function(_, name)
+        if name == "_HasValue" then return W.meal.kind ~= nil end
+        if name == "_Value" then return W.meal.kind end
+    end })
+    local context = setmetatable({}, { __index = function(_, name)
+        if name == "CampTimer" then return W.meal.gone end
+        if name ~= "CampType" then return nil end
+        W.meal_reads = W.meal_reads + 1
+        return R.object("System.Nullable`1<app.HumanSpecialBuffDefine.Camp>", kind)
+    end })
+    W.player.fields["<Human>k__BackingField"] = R.object("app.Human",
+        { SpecialBuffContext = R.object("app.HumanSpecialBuffContext", context) })
+    mod("game/hidden_food").meal = function(id) return id == 29 and { seconds = 1440 } or nil end
+    mod("game/hidden_stats").item = function(id)
+        return id == 29 and R.object("app.ItemDataParam", { _IconNo = 38 }) or nil
+    end
+    mod("game/hidden_screens").player_augments = function() return {} end
+end
+
+-- The row of signs over his HP bar ends at x: player_hud has no such row.
+local function signs_at(x)
+    mod("game/gauges").signs = function() return { x = x or 1010, y = 996 } end
+end
+
+test("the time of the player's meal: by his HUD's signs, gone in every case his numbers go", function()
+    world()
+    bars_scene()
+    pause_manager()
+    gui_manager()
+    local M = load()
+    local h = player_hud()
+    eat()
+    signs_at()
+    frame()
+    local BOTH_AND = BOTH .. "|12 min"
+    eq(player_numbers(), BOTH_AND, "half of 24 minutes left; imgui has the number for the picture")
+    local function gone(what)
+        frame(0.5)
+        eq(player_numbers(), "", what .. ": none")
+    end
+    h.drawn = false
+    gone("the HUD hidden")
+    h.drawn, W.fade_ex = true, true
+    gone("the screen black")
+    W.fade_ex, W.paused = false, true
+    gone("paused")
+    W.paused = false
+    press(F7)
+    gone("the journal open")
+    press(F7)
+    frame(0.5)
+    eq(player_numbers(), BOTH_AND, "back")
+    h.scale = { x = 1, y = 1, z = 1, w = 0.5 }
+    frame()
+    local list = player_calls()
+    eq(list[#list].text, "12 min", "it"); eq(list[#list].col, 0x80B2DBEA, "fades in with the HUD")
+    h.scale = { x = 1, y = 1, z = 1, w = 1 }
+    for _, case in ipairs({ { 1398.0, "|0:42" }, { 1440.0, "" }, { 0.0, "" }, { 10.0, "|24 min" } }) do
+        W.meal.gone = case[1]
+        frame(0.5)
+        eq(player_numbers(), BOTH .. case[2], case[1] .. " s gone")
+    end
+    W.meal.kind = nil
+    frame(0.5)
+    eq(player_numbers(), BOTH, "no meal")
+    eq(M.info().errors, 0, "no error caught"); eq(#M.info().meal_time_missing, 0, "no imgui call missing")
+end)
+
+test("the meal's time has a switch of its own: with it off nothing is read for it, with his numbers off it stays",
+    function()
+    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_info = "off",
+        player_numbers = false, hidden_camp = false, meal_time = "off" } })
+    bars_scene()
+    local M = load()
+    local h = player_hud()
+    eat()
+    signs_at()
+    local on_hud = calls_on(h.lines)
+    for _ = 1, 10 do frame(0.5) end
+    eq(W.meal_reads, 0, "off: the meal is not read"); eq(bar_reads(), 0, "nor the HUD")
+    eq(on_hud(), 0, "nor its lines")
+    window_click("dd2dm_snext:meal_time")
+    press(F8)
+    ui.drawing_ui = false
+    eq(M.state.settings.values.meal_time, "picture", "on")
+    frame()
+    eq(player_numbers(), "12 min", "the time alone: no numbers of his")
+    local reads = W.meal_reads
+    for _ = 1, 60 do frame(1 / 60) end
+    eq(W.meal_reads - reads <= 4, true, "read at most four times a second: " .. W.meal_reads - reads)
+    -- without a meal the HUD is not read for it
+    W.meal.kind = nil
+    frame(0.5)
+    local before = bar_reads()
+    for _ = 1, 10 do frame(0.5) end
+    eq(bar_reads(), before, "no meal: the HUD is left alone")
+    W.meal.kind = 6
+    frame(0.5)
+    eq(player_numbers(), "12 min", "a meal: there")
+    local resets, reset = 0, mod("game/gauges").reset
+    mod("game/gauges").reset = function()
+        resets = resets + 1
+        return reset()
+    end
+    window_click("dd2dm_sprev:meal_time")
+    eq(M.state.settings.values.meal_time, "off", "off again")
+    eq(resets, 1, "what was found is forgotten")
+    press(F8)
+    ui.drawing_ui = false
+    reads = W.meal_reads
+    for _ = 1, 5 do frame(0.5) end
+    eq(W.meal_reads, reads, "not read"); eq(player_numbers(), "", "not drawn")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the journal's boss bar and the meal's HUD: each read once a frame, neither needs nor stops the other", function()
+    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_info = "off",
+        player_numbers = false } })
+    bars_scene()
+    local M = load()
+    local gauges, reads = mod("game/gauges"), { boss = 0, player = 0 }
+    for name in pairs(reads) do
+        local read = gauges[name]
+        gauges[name] = function(t)
+            reads[name] = reads[name] + 1
+            return read(t)
+        end
+    end
+    local function costs(what, boss, player, text)
+        frame(0.5)
+        reads.boss, reads.player = 0, 0
+        frame()
+        eq(reads.boss .. " " .. reads.player, boss .. " " .. player, what .. ": the boss bar's reads, the HUD's")
+        eq(player_numbers(), text, what .. ": the timer")
+    end
+    local function click(what, key, value)       -- in the settings window, which stays closed before and after
+        ui.drawing_ui = true
+        press(F8)
+        window_click(what .. key)
+        eq(M.state.settings.values[key], value, key)
+        press(F8)
+        ui.drawing_ui = false
+    end
+    player_hud()
+    eat()
+    signs_at()
+    costs("no fight", 0, 1, "12 min")
+    local ogre = char("ch250000_00", { hostile = true, hp = 40000, max_hp = 90000, chara_id = 77 })
+    local bar = boss_bar(ogre, { drawn = false })
+    W.mode = 2
+    frame()
+    hit(W.player, ogre, 100, 39900)
+    costs("a fight", 1, 1, "12 min")
+    click("dd2dm_sprev:", "meal_time", "off")
+    costs("the timer off", 1, 0, "")
+    bar.drawn = true
+    frame(0.5)
+    eq(M.state.fight:enemy(mod("game/actors").of(ogre).key).boss, true, "the boss is noted all the same")
+    click("dd2dm_snext:", "meal_time", "picture"); click("dd2dm_srow:", "journal", false)
+    costs("the journal off", 0, 1, "12 min")
+    click("dd2dm_srow:", "journal", true)
+    costs("both on again", 1, 1, "12 min")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a new world forgets the meal, and a read of it that raises does not break the frame", function()
+    world()
+    bars_scene()
+    local M = load()
+    player_hud()
+    eat()
+    signs_at()
+    frame()
+    eq(player_numbers(), BOTH .. "|12 min", "there")
+    local MealTime = mod("game/meal_time")
+    local read = MealTime.read
+    MealTime.read = function() error("reader broke") end
+    frame()
+    eq(M.info().errors, 1, "caught"); eq(player_numbers(), BOTH, "his numbers all the same")
+    MealTime.read = read
+    local augments = 0
+    mod("game/hidden_screens").player_augments = function()
+        augments = augments + 1
+        return {}
+    end
+    R.method("app.CharacterManager", "get_ManualPlayer", function() return nil end)
+    scene_change()
+    R.method("app.CharacterManager", "get_ManualPlayer", function() return W.player end)
+    frame()
+    eq(augments, 1, "read anew after a new world"); eq(player_numbers(), BOTH .. "|12 min", "there again")
+end)
+
 test("a GuiManager that is missing, raises or gives no answer: the player's numbers as before", function()
     world()
     bars_scene()
@@ -10783,6 +10981,10 @@ local PARTS = {
     { "player numbers", "ui/player_numbers", "draw", ready = function()
         mod("game/gauges").player = function() return {} end
     end },
+    { "meal time", "ui/meal_time", "draw", ready = function()
+        mod("game/gauges").player = function() return {} end
+        mod("game/meal_time").read = function() return { left = 720, gone = 0.5, picture = 38 } end
+    end },
     { "enemy plate", "ui/enemy_plate", "draw", ready = function() -- one built a moment ago
         local view = DD2DM.state.plate_view
         view.plate, view.listed_at, view.built_at, view.near_at = {}, W.t, W.t, W.t
@@ -10845,6 +11047,38 @@ test("the signs under the boss bar drawn by the game: its own signs, a word for 
     eq(game_shows(E, "Ranged"), true, "an arrow has no sign"); eq(game_shows(E, "Fire"), false, "fire has")
     eq(game_shows(E, "Head ×2"), true, "the place"); eq(ui.has_text("Head ×2"), false, "nothing of it by imgui")
     eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+end)
+
+test("the meal drawn by the game: the meat's own picture, greying; with a number when there is none", function()
+    local E = gui_world({ settings = { meal_time = "both" } })
+    local M = load()
+    mod("game/gauges").player = function()
+        return { hp = { x = 570, y = 1010, width = 780, height = 7 }, alpha = 1 }
+    end
+    eat()
+    signs_at()
+    until_ready(E, M)
+    game_frame(E, 0.2); game_frame(E)
+    local function dials()
+        local arcs = {}
+        for _, panel in ipairs(gui_screen(E).gui.view.children) do
+            for _, el in ipairs(panel.props.Visible ~= false and panel.children or {}) do
+                if el.class == "Circle" then arcs[#arcs + 1] = el.props.ArcAngle.x end
+                if el.item then eq(el.item, 38, "the meat's picture") end
+            end
+        end
+        return table.concat(arcs, " ")
+    end
+    eq(dials(), "180.0", "half of it grey"); eq(game_shows(E, "12 min"), true, "and the number")
+    eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+    -- the picture of another meat is one the game refuses
+    E.no_icons = true
+    mod("game/meal_time").reset()
+    mod("game/hidden_stats").item = function() return R.object("app.ItemDataParam", { _IconNo = 36 }) end
+    M.state.settings:set("meal_time", "picture")
+    game_frame(E, 0.5); game_frame(E); game_frame(E)
+    eq(game_shows(E, "12 min"), true, "the number in its place")
+    eq(M.info().renderer.state, "ready", "the game goes on drawing"); eq(M.info().renderer.lost[1], "item", "told")
 end)
 
 test("with every part drawn by the game at once each text stands once: no copies behind it, no other part over it",

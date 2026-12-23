@@ -6,7 +6,7 @@
 --   Bounds.cuts(Kit) -> list, stop   notes every text the kit cuts to fit until stop() is called: { text, shown, miss }
 --                                   (miss: by how many pixels the whole one was too wide)
 --   Bounds.box(call) -> x0, y0, x1, y1   what a call of stubs/native.lua covers (a text: its glyphs with descenders; a
---                                   bar: its dark base, without its glow)
+--                                   bar: its dark base, without its glow; an item's picture without its empty edge)
 --   Bounds.seen(call) -> boolean    false for an icon of no colour: such a one is only asked for
 --   Bounds.leather(rec) -> call     the window's leather; raises unless there is exactly one, on the back list or first
 --                                   of all on the window's (one that lies over another window)
@@ -61,6 +61,9 @@ function Bounds.box(c, width)
         return c.x, middle - 4 * u, c.x + c.w, middle + 4 * u
     elseif c.fn == "crest" or c.fn == "icon" or c.fn == "badge" then
         return c.x, c.y, c.x + c.size, c.y + c.size
+    elseif c.fn == "dial" then              -- what is drawn of the picture: about 0.55 of its square
+        local half = 0.27 * c.size
+        return c.cx - half, c.cy - half, c.cx + half, c.cy + half
     elseif c.fn == "key" then
         local half = 0.65 * c.px * FONT_K
         return c.x - half, c.y - half, c.x + half, c.y + half

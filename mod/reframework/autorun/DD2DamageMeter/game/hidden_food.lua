@@ -31,6 +31,9 @@
 --     max_health, cold }: AttackFactor, DefenceFactor, StaminaFactor (less stamina spent), MaxHpDamageFactor (less max
 --     health lost), ColdResistFactor, in %, 0 for none; seconds: CampSec. nil for what is no meat and when a number of
 --     it cannot be read.
+--   HiddenFood.meat(kind) -> id | nil   the meat of that kind of meal (app.HumanSpecialBuffDefine.Camp)
+--   HiddenFood.longer(augments) -> factor | nil   what the length of a meal is multiplied by for who wears these
+--     augments ({ [name] = true }): 1, or the number of Job03_03; nil when that cannot be told (nil given, too)
 --   HiddenFood.reset()   forgets everything read (a new game session)
 --
 -- Kept for the session: an item's and a meat's numbers by id, each the same table on later calls (not to be changed by
@@ -51,6 +54,9 @@ local HEATED_STONES, LIQUID_VIM, COLDSTOOL = { [636] = true, [806] = true }, 623
 -- A meat's kind of meal (app.HumanSpecialBuffDefine.Camp), as the game's code has it (app.CampDefine.tryGetBuff).
 local MEALS = { [27] = 0, [30] = 1, [41] = 2, [25] = 3, [28] = 4, [26] = 5, [29] = 6, [114] = 7, [729] = 8, [730] = 9,
     [731] = 10, [631] = 11 }
+local MEATS = {}                 -- the same the other way round
+for id, kind in pairs(MEALS) do MEATS[kind] = id end
+local LONGER = "Job03_03"        -- the augment of longer enchantments and boons, a camp meal's too
 local MEAL_FIELDS = { attack = "AttackFactor", defence = "DefenceFactor", stamina = "StaminaFactor",
     max_health = "MaxHpDamageFactor", cold = "ColdResistFactor" }
 local MAX_ROWS = 64              -- a table's rows looked at
@@ -202,6 +208,18 @@ function HiddenFood.food(id) return once(foods, read_food, id) end
 function HiddenFood.meal(id)
     if MEALS[id] == nil then return nil end
     return once(meals, read_meal, id)
+end
+
+function HiddenFood.meat(kind)
+    if kind == nil then return nil end
+    return MEATS[kind]
+end
+
+function HiddenFood.longer(augments)
+    if augments == nil then return nil end
+    if not augments[LONGER] then return 1 end
+    local raw = HiddenStatsGame.augment(LONGER)
+    return raw and raw.v1 or nil
 end
 
 return HiddenFood

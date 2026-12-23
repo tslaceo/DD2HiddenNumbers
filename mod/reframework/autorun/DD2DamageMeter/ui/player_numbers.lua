@@ -20,6 +20,9 @@
 --     numbers, or whose numbers give no text, gets none; nothing, not even an imgui call, when neither has. Never
 --     raises, whatever it is given: everything runs under one pcall and the font size pushed is popped again;
 --     err = nil or the message of the error caught
+--   PlayerNumbers.box() -> { x0, y0, x1, y1 } | nil   where the last draw put the HP bar's text, in px (its top left
+--     and bottom right); nil when it drew none. The same table, filled anew by each draw
+--   PlayerNumbers.font_px(settings) -> px   the font size of these texts, for what stands beside them
 --   PlayerNumbers.missing() -> { name }: the imgui calls found missing (get_display_size, get_background_draw_list), in
 --     order, not tried again until Gfx.epoch() grows or PlayerNumbers.reset(), which also forgets the measured
 --     widths
@@ -39,9 +42,10 @@ local NATIVE_FONT_SIZE = 12.25        -- the same when the game draws: two lines
 local C = EnemyBars.COLORS
 
 local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
+local box, boxed = {}, false -- where the HP bar's text is, and whether there is one
 
 function PlayerNumbers.reset()
-    missing, epoch = {}, Gfx.epoch()
+    missing, epoch, boxed = {}, Gfx.epoch(), false
     SceneText.reset()
 end
 PlayerNumbers.reset()
@@ -51,6 +55,15 @@ function PlayerNumbers.missing()
     for name in pairs(missing) do list[#list + 1] = name end
     table.sort(list)
     return list
+end
+
+function PlayerNumbers.box()
+    return boxed and box or nil
+end
+
+function PlayerNumbers.font_px(settings)
+    local v = settings.values
+    return SceneText.hud_px((Gfx.native() and NATIVE_FONT_SIZE or FONT_SIZE) * Gfx.scale(v) * v.enemy_hp_size)
 end
 
 local function finite(x)
@@ -110,9 +123,7 @@ local function draw_texts(started, bars, vitals, settings)
     local hp = text_of(bars.hp, vitals.hp, vitals.hp_max, vitals.hp_full)
     local sp = text_of(bars.sp, vitals.sp, vitals.sp_max, vitals.sp_full)
     if hp == nil and sp == nil then return end
-    local v = settings.values
-    local scale = Gfx.scale(v)
-    local px = SceneText.hud_px((Gfx.native() and NATIVE_FONT_SIZE or FONT_SIZE) * scale * v.enemy_hp_size)
+    local scale, px = Gfx.scale(settings.values), PlayerNumbers.font_px(settings)
     local bg, dw, dh = surface()
     if not bg then return end
     imgui.push_font_size(px)
@@ -121,7 +132,9 @@ local function draw_texts(started, bars, vitals, settings)
     if hp then
         local w, h = SceneText.number_size(hp, px)
         local right, top = ends(bars.hp, dw, dh)
-        SceneText.number(bg, round(right - w), round(top - gap - h), hp, C.text, px, alpha)
+        local x, y = round(right - w), round(top - gap - h)
+        box.x0, box.y0, box.x1, box.y1, boxed = x, y, x + w, y + h, true
+        SceneText.number(bg, x, y, hp, C.text, px, alpha)
     end
     if sp then
         local w = SceneText.number_size(sp, px)
@@ -131,6 +144,7 @@ local function draw_texts(started, bars, vitals, settings)
 end
 
 function PlayerNumbers.draw(bars, vitals, settings)
+    boxed = false
     local started = { fonts = 0 }
     local ok, err = pcall(draw_texts, started, bars, vitals, settings)
     for _ = 1, started.fonts do pcall(imgui.pop_font_size) end

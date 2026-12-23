@@ -26,6 +26,8 @@
 --                        measured another text
 --   E.no_permanent = true     objects without add_ref_permanent, as an older REFramework gives them
 --   E.unsure = true      get_Valid raises
+--   E.no_icons = true    the game's own setItemIconUV raises (now); else it keeps the number it was given in the
+--                        texture's `item`
 --   E.bad_font = true    asking a text for its size raises (now)
 --   E.widths[char] = em  the width of a glyph (default 0.6; "H" 0.7). In a text whose DisableMessageTag is false
 --                        "<SIZE n> </SIZE>" is a space as wide as one of the font size n, whatever the text's own; for
@@ -41,11 +43,12 @@
 --   E.no_holder[path] = true  the resource gives no holder (now)
 --   E.bad_holder[path] = "other" | "mute"   its holders hold something else, or cannot be read (now): the game would
 --                        take what is there for a file and crash later, so handing one over is an error
+--   E.no_instance = type name   create_instance gives nothing for it (now)
 --   E.refused, E.copies  children refused, copyProperties calls
 local M = {}
 
-local SINGLE, WHOLE, ORDER, BOOL, STRING, SIZE, COLOR, VEC3, FLOAT4, OBJECT = "single", "whole", "order", "bool",
-    "string", "size", "color", "vec3", "float4", "object"
+local SINGLE, WHOLE, ORDER, BOOL, STRING, SIZE, COLOR, VEC3, FLOAT2, FLOAT4, OBJECT = "single", "whole", "order",
+    "bool", "string", "size", "color", "vec3", "float2", "float4", "object"
 
 -- class -> its parent type and its properties with their argument types.
 local CLASSES = {
@@ -60,6 +63,9 @@ local CLASSES = {
         ColorRight = COLOR, ColorTop = COLOR, ColorBottom = COLOR } },
     ["via.gui.Texture"] = { parent = "via.gui.Rect", props = { UVSequence = OBJECT, UVSequenceNo = WHOLE,
         UVPatternNo = WHOLE } },
+    ["via.gui.Circle"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
+        Size = SIZE, ControlPoint = WHOLE, Color = COLOR, ArcStart = SINGLE, ArcAngle = FLOAT2, InnerRatio = SINGLE,
+        Subdiv = WHOLE } },
     ["via.gui.Scale9Grid"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
         Size = SIZE, ControlPoint = WHOLE, Color = COLOR } },
     ["via.gui.Material"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
@@ -71,8 +77,8 @@ local CLASSES = {
         ShadowEnable = BOOL, ShadowBlurSize = SIZE, ShadowStrength = SINGLE, ShadowRotation = SINGLE,
         ShadowDistance = SINGLE, ShadowColor = COLOR } },
 }
-local CREATED = { ["via.gui.Panel"] = true, ["via.gui.Rect"] = true, ["via.gui.Texture"] = true,
-    ["via.gui.Scale9Grid"] = true, ["via.gui.Material"] = true, ["via.gui.Text"] = true }
+local CREATED = { ["via.gui.Circle"] = true, ["via.gui.Panel"] = true, ["via.gui.Rect"] = true,
+    ["via.gui.Texture"] = true, ["via.gui.Scale9Grid"] = true, ["via.gui.Material"] = true, ["via.gui.Text"] = true }
 
 local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
@@ -110,6 +116,10 @@ local TAKE = {
     [VEC3] = function(v)
         assert(finite(v.x) and finite(v.y) and finite(v.z), "not a vec3")
         return { x = v.x, y = v.y, z = v.z }
+    end,
+    [FLOAT2] = function(v)
+        assert(v.of == "via.Float2" and math.type(v.x) == "float" and math.type(v.y) == "float", "not a via.Float2")
+        return { x = v.x, y = v.y }
     end,
     [FLOAT4] = function(v)
         assert(v.of == "via.Float4" and finite(v.x) and finite(v.y) and finite(v.z) and finite(v.w), "not a via.Float4")
@@ -186,6 +196,14 @@ function M.install(R)
             end)
         end
     end
+    R.type("app.GUIBase")
+    R.method("app.GUIBase", "setItemIconUV(via.gui.Texture, System.UInt32)", function(texture, number)
+        alive(texture)
+        write()
+        if E.no_icons then error("setItemIconUV raised") end
+        assert(texture.class == "Texture" and texture.plain_name == nil, "not a texture of the mod's")
+        texture.item = TAKE[WHOLE](number)
+    end, { static = true })
     R.method("via.gui.PlayObject", "get_Name()", function(o) return name_of(alive(o)) end)
     R.method("via.gui.PlayObject", "get_Parent()", function(o) return alive(o).parent end)
     R.method("via.gui.PlayObject", "copyProperties(via.gui.PlayObject)", function(src, dst)
@@ -341,7 +359,7 @@ function M.install(R)
 
     -- What the binding gives a script -----------------------------------------------------------------
 
-    for _, t in ipairs({ "via.Size", "via.Color", "via.Float4" }) do R.type(t).vt = true end
+    for _, t in ipairs({ "via.Size", "via.Color", "via.Float2", "via.Float4" }) do R.type(t).vt = true end
     ValueType = {
         new = function(td)
             local v = { of = td:get_full_name() }
@@ -385,6 +403,7 @@ function M.install(R)
     end
     sdk.create_instance = function(name)
         assert(CREATED[name], "no instance of " .. tostring(name))
+        if E.no_instance == name then return nil end
         return element(name)
     end
     sdk.create_managed_string = function(text)

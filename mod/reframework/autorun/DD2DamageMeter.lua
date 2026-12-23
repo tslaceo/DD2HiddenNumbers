@@ -178,6 +178,11 @@
 -- again on the black), and drawn at the HUD's alpha (its view's, gauges.player), so that they fade in with its bars;
 -- after the buildup bars and before the enemy plate; none while the journal is open. Off, neither the HUD, the fade
 -- nor the numbers are read, nothing is drawn, and the bars found are forgotten.
+-- The time left of the player's meal from the campfire (ui/meal_time.lua, its reader game/meal_time.lua; the setting
+-- `meal_time`: the picture of the meat, greying clockwise, a number, both or nothing): right of the game's signs over
+-- the same HP bar (gauges.signs), in the same frames as those numbers and after them, clear of them. The meal is read
+-- first, at most 4 times a second, and the HUD for it only while there is one. Off, nothing is read for it and what was
+-- found is forgotten.
 -- The hidden-stats panel (ui/hidden_stats.lua; its model hidden_stats_model.lua, its rows hidden_stats_rows.lua,
 -- its reads game/hidden_screens.lua, game/hidden_stats.lua and game/hidden_food.lua; a switch for each part,
 -- Settings.HIDDEN_PARTS, and the setting `hidden_stats_size`): on the guild's augments screen, the item screen and the
@@ -251,15 +256,17 @@
 --                     history, frame, loads, errors, last_error, language, journal, journal_missing = { name },
 --                     settings_missing = { name }, enemy_bars_missing = { name }, damage_numbers_missing = { name },
 --                     enemy_plate_missing = { name }, buildup_bars_missing = { name }, boss_signs_missing = { name },
---                     player_numbers_missing = { name }, hidden_stats_missing = { name },
+--                     player_numbers_missing = { name }, meal_time_missing = { name },
+--                     hidden_stats_missing = { name },
 --                     renderer = { state = "off" | "opening" | "ready" | "failed", error, elements, lost, reasons } }
 --                   (draw_missing: draw-list calls the overlay found missing and drew plain rectangles for instead;
 --                   journal: open or not; journal_missing, settings_missing, enemy_bars_missing,
 --                   damage_numbers_missing, enemy_plate_missing, buildup_bars_missing, boss_signs_missing,
---                   player_numbers_missing, hidden_stats_missing: the imgui and draw calls the journal, the settings
---                   window, the enemy HP numbers, the damage numbers, the enemy plate, the buildup bars, the signs,
---                   the player's numbers, the hidden-stats panel found missing; renderer: what the game draws of the
---                   mod, Gfx.status of ui/gfx.lua, "off": the setting is "imgui")
+--                   player_numbers_missing, meal_time_missing, hidden_stats_missing: the imgui and draw calls the
+--                   journal, the settings window, the enemy HP numbers, the damage numbers, the enemy plate, the
+--                   buildup bars, the signs, the player's numbers, his meal's time, the hidden-stats panel found
+--                   missing; renderer: what the game draws of the mod, Gfx.status of ui/gfx.lua, "off": the setting
+--                   is "imgui")
 local VERSION = "1.0.2"
 
 local Fight = require("DD2DamageMeter/fight")
@@ -299,6 +306,7 @@ local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
+local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local Collector = require("DD2DamageMeter/game/collector")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
@@ -838,6 +846,7 @@ local function reset_world()
     S.plate:clear()
     PlateFrame.forget_plate()
     BarsFrame.forget_signs()
+    BarsFrame.forget_meal()
     HiddenFrame.reset()
     -- a loaded save's equipment is no change of the player's (the hidden-stats evidence)
     Collector.stat_forget()
@@ -1199,6 +1208,11 @@ local function apply_changes(changed)
         elseif key == "player_numbers" then
             -- off: the bars found are forgotten, as when the HP numbers go off
             if not settings.values.player_numbers then gauges.reset() end
+        elseif key == "meal_time" then
+            if settings.values.meal_time == "off" then
+                BarsFrame.forget_meal()
+                gauges.reset()
+            end
         elseif HiddenFrame.SWITCHES[key] then
             HiddenFrame.switched()
         elseif key == "meter_in_fight" then
@@ -1424,7 +1438,7 @@ local function window_frame(t)
         -- list draws in call order, so the meter's backdrop and the settings window are in front of them; none while
         -- the game is paused (also for the settings window) or the world is not there. The game's bars are read once
         -- for the HP numbers, the buildup bars, the plate, the signs and (the boss bar, in a fight) the journal, only
-        -- when one wants them; the player's HUD only for his numbers.
+        -- when one wants them; the player's HUD only for his numbers and while he has a meal.
         if not paused and not Hold.on(S.hold) and world then
             local v, view = settings.values, PlateFrame.view()
             local over, at_boss, plate = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off", view.plate
@@ -1433,7 +1447,8 @@ local function window_frame(t)
             local noted = v.journal and S.fight ~= nil  -- which fights are with a boss, for the journal's session
             local boss = (at_boss or plate or buildup or signs or noted)
                 and BarsFrame.read_gauge("boss bar", gauges.boss, t) or nil
-            local hud = v.player_numbers and BarsFrame.read_gauge("player bars", gauges.player, t) or nil
+            local meal = BarsFrame.read_gauge("meal time", BarsFrame.meal, t)
+            local hud = (v.player_numbers or meal) and BarsFrame.read_gauge("player bars", gauges.player, t) or nil
             DebugLog.note_bars_gone()
             if over and bars then guard("enemy bars", BarsFrame.enemy_bars_frame, bars) end
             if at_boss and boss then guard("boss bar", BarsFrame.boss_bar_frame, boss) end
@@ -1443,7 +1458,7 @@ local function window_frame(t)
             end
             if noted and boss then guard("boss of the fight", BarsFrame.note_boss, boss) end
             if buildup and boss then guard("buildup bars", BarsFrame.buildup_frame, t, boss) end
-            if hud then guard("player numbers", BarsFrame.player_numbers_frame, hud) end
+            if hud then guard("player numbers", BarsFrame.player_frame, t, hud, meal) end
             if plate or model then guard("enemy plate", PlateFrame.measured_plate_frame, t, bars, boss) end
             if PlateFrame.in_sight() then guard("collector", PlateFrame.meet_in_sight, t) end
             if signs then
@@ -1586,7 +1601,7 @@ function M.info()
         settings_missing = SettingsUI.missing(), enemy_bars_missing = EnemyBars.missing(),
         damage_numbers_missing = DamageNumbersUI.missing(), enemy_plate_missing = EnemyPlate.missing(),
         buildup_bars_missing = BuildupBars.missing(), boss_signs_missing = BossSigns.missing(),
-        player_numbers_missing = PlayerNumbers.missing(),
+        player_numbers_missing = PlayerNumbers.missing(), meal_time_missing = MealTimeUI.missing(),
         hidden_stats_missing = HiddenStatsUI.missing(), renderer = Gfx.status(),
     }
 end

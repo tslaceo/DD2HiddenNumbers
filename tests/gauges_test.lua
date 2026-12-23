@@ -82,6 +82,10 @@ local function elements(list, specs)
             get_Child = function() return el.child end,
             get_Next = function() return el.next end,
             get_GlobalPosition = function() return sp.pos and { x = sp.pos[1], y = sp.pos[2], z = 0 } end,
+            get_ActualVisible = function()
+                if sp.raises then error("Invoke threw an exception") end
+                return sp.shown == true
+            end,
             get_Size = function() return sp.size_value or (sp.size and { w = sp.size[1], h = sp.size[2] }) end,
         })
         sp.el = el
@@ -672,12 +676,12 @@ end
 
 -- The player's HUD: a GUI on a GameObject named "ui020901", drawn (o.drawn, default true), its view (the GUI's
 -- get_View) over o.tree, else the tree the probes saw: PNL_Playergauge/PNL_All (o.gauge_name: another name for
--- PNL_Playergauge), under it (after o.before plain elements) a status panel, then PNL_Sp and PNL_Hp (in the probe's
--- walk PNL_Sp came first). Before PNL_Playergauge, right under the view, decoys of both chains: a PNL_Hp and a
--- PNL_Sp with their own backgrounds (500 wide), and a PNL_Pawngauge/PNL_All holding both (400 wide). Each bar's
--- full-length
--- background is the one taken: PNL_Hp/PNL_Hpbg/PNL_Mhpbg/s9g_Base (669.8, 1010, 780 × 7) and
--- PNL_Sp/PNL_Spbg/PNL_Mspbg/s9g_Base (669.8, 1026.6, 780 × 6). The names repeat before them: the status panel's
+-- PNL_Playergauge), o.signs (a row of signs: sign_row) right under the view; under PNL_All (after o.before plain
+-- elements) a status panel, then PNL_Sp and PNL_Hp (in the probe's walk PNL_Sp came first). Before PNL_Playergauge,
+-- right under the view, decoys of both chains: a PNL_Hp and a PNL_Sp with their own backgrounds (500 wide), and a
+-- PNL_Pawngauge/PNL_All holding both (400 wide). Each bar's full-length background is the one taken:
+-- PNL_Hp/PNL_Hpbg/PNL_Mhpbg/s9g_Base (669.8, 1010, 780 × 7) and PNL_Sp/PNL_Spbg/PNL_Mspbg/s9g_Base (669.8, 1026.6,
+-- 780 × 6). The names repeat before them: the status panel's
 -- s9g_Base, s9g_Line and rec_Line; the fills (PNL_Hp/PNL_Line/PNL_Mline/s9g_Line, 469.7 wide at 60 % HP, and
 -- PNL_Sp/PNL_Spline/PNL_Mspline/rec_Line, 710.6); the s9g_Base under PNL_Whiteline (the cut max) and PNL_TempBg. The
 -- returned h has h.gui, h.go, h.view, h.hp and h.sp (the two backgrounds' specs: h.hp.size = ... resizes it),
@@ -726,6 +730,7 @@ local function hud(o)
                 { name = "PNL_All", pos = { 671.3, 1010 }, children = all } } },
         }
     end
+    if o.signs then tree[#tree + 1] = o.signs end
     local specs = {}
     local first = elements(tree, specs)
     h.lines = {}
@@ -756,6 +761,95 @@ local function hud(o)
     G.guis[#G.guis + 1] = h.gui
     return h
 end
+
+-- The row of signs as the probe saw it: 20 places, the 19th first, each of them visible itself, with a PNL_Statuseffect
+-- that is visible only with a sign on it. `n` signs are shown, in the first places, 17.86 apart around the middle; an
+-- empty place has an old position far to the right. places[i].sign is the spec of its PNL_Statuseffect.
+local function sign_row(n)
+    local places = {}
+    for i = 1, 20 do
+        local shown = i <= n
+        local sign = { name = "PNL_Statuseffect", shown = shown,
+            pos = { shown and 960 + (i - (n + 1) / 2) * 17.86 or 1174.3, 996 },
+            children = { { name = "tex_Statuseffect00", shown = true, pos = { 1300, 996 }, size = { 44, 44 } } } }
+        places[i] = { name = string.format("PNL_Icon_Status_%02d", 20 - i), shown = true,
+            pos = { 209.9 + i * 24, 0 }, children = { sign }, sign = sign }
+    end
+    return { name = "PNL_Icon_Status_All", shown = true, children = places }, places
+end
+
+test("the row of signs ends at the rightmost one shown, whatever its place in the row", function()
+    for _, n in ipairs({ 1, 5, 20 }) do
+        local gauges = fresh()
+        local row, places = sign_row(n)
+        hud({ signs = row })
+        eq(gauges.signs(1), nil, "nothing without the HUD")
+        gauges.player(1)
+        local last = gauges.signs(1)
+        near(last.x, 960 + (n - 1) / 2 * 17.86, 1e-9, n .. " signs: the last one's middle"); eq(last.y, 996, "its line")
+        -- the first place's sign may be the rightmost
+        places[1].sign.pos = { 1200, 997 }
+        gauges.player(2)
+        eq(gauges.signs(2).x, 1200, "by where it is"); eq(gauges.signs(2).y, 997, "on its own line")
+    end
+    local gauges = fresh()
+    hud({ signs = (sign_row(0)) })
+    gauges.player(1)
+    eq(gauges.signs(1).x, 960, "none shown: the middle of the row"); eq(gauges.signs(1).y, 996, "its line")
+end)
+
+test("the signs are read at most four times a second, and looked for once", function()
+    local gauges = fresh()
+    local row, places = sign_row(5)
+    local h = hud({ signs = row })
+    local function asked() return #R.calls_of("get_ActualVisible") end
+    gauges.player(1)
+    eq(asked(), 0, "gauges.player reads none of them")
+    local last = gauges.signs(1)
+    eq(asked(), 20, "each once")
+    local walked = walks()
+    for i = 1, 14 do
+        gauges.player(1 + i / 60)
+        eq(gauges.signs(1 + i / 60), last, "the same answer")
+    end
+    eq(asked(), 20, "not in between")
+    places[6].sign.shown, places[6].sign.pos = true, { 1013.6, 996 }
+    gauges.player(1.25)
+    eq(gauges.signs(1.25).x, 1013.6, "a sign more"); eq(asked(), 40, "a quarter of a second later")
+    eq(walks(), walked, "not looked for again")
+    gauges.player(2.5); gauges.signs(2.5)
+    eq(walks(), walked, "nor after the next look, for the same HUD")
+    h.o.drawn = false
+    eq(gauges.player(2.6), nil, "the HUD is hidden")
+end)
+
+test("signs that cannot be read cost the HUD nothing", function()
+    -- no such row (another version of the game)
+    local gauges = fresh()
+    hud()
+    eq(gauges.player(1).hp.width, 780, "the HP bar")
+    eq(gauges.signs(1), nil, "no row")
+    local walked = walks()
+    gauges.player(1.5); gauges.signs(1.5)
+    eq(walks(), walked, "not looked for before the next look")
+    -- a sign the game destroyed
+    gauges = fresh()
+    local row, places = sign_row(5)
+    hud({ signs = row })
+    gauges.player(1); gauges.signs(1)
+    places[3].sign.raises = true
+    eq(gauges.player(1.3).hp.width, 780, "the HP bar")
+    eq(gauges.signs(1.3), nil, "no signs"); eq(gauges.gone(), 1, "counted as gone")
+    eq(gauges.player(1.6).hp.width, 780, "the HUD is kept"); eq(gauges.signs(1.6), nil, "none till the next look")
+    places[3].sign.raises = nil
+    gauges.player(2)
+    near(gauges.signs(2).x, 995.72, 1e-9, "there again")
+    eq(require("DD2DamageMeter/game/hook").info().errors, 0, "no error of the mod's")
+    -- a sign without a finite place is passed over
+    places[5].sign.pos = { 0 / 0, 996 }
+    gauges.player(3)
+    near(gauges.signs(3).x, 977.86, 1e-9, "the one before it")
+end)
 
 test("the player's HUD: each bar's full-length background, its left end, top and size", function()
     local gauges = fresh()
@@ -1349,6 +1443,7 @@ test("what is kept of the game's objects is held so that Lua cannot free it mean
             gauges.shown(t)
             gauges.boss(t)
             gauges.player(t)
+            gauges.signs(t)
             eq(table.concat(K.collect(), " "), "", what)
         end
         return gauges.boss(t), gauges.player(t)
@@ -1356,7 +1451,7 @@ test("what is kept of the game's objects is held so that Lua cannot free it mean
     reads("asked for, nothing there")
     -- found long before they are drawn: their elements are looked for later than they are
     bar()
-    local b, h = boss({ drawn = false }), hud({ drawn = false })
+    local b, h = boss({ drawn = false }), hud({ drawn = false, signs = (sign_row(5)) })
     reads("found, not drawn", 3, 1)
     b.o.drawn, h.o.drawn = true, true
     local shown, player = reads("drawn")
@@ -1368,7 +1463,8 @@ test("what is kept of the game's objects is held so that Lua cannot free it mean
     shown, player = reads("the view found again", 3, 1)
     eq(player.alpha, 0.5, "read again")
     local n, where = K.held()
-    eq(n >= 11, true, "watched: the bar's, the boss's and the HUD's objects and elements: " .. table.concat(where, " "))
+    eq(n >= 31, true, "watched: the bar's, the boss's and the HUD's objects, elements and signs: "
+        .. table.concat(where, " "))
     eq(Hook.info().errors, 0, "no error")
 end)
 

@@ -86,6 +86,79 @@ test("a method that only makes it look better may be missing", function()
     eq(host:has("Mask", "status"), true, "masks"); eq(host:has("Mask", "none"), false, "of a sheet that is there")
 end)
 
+-- An item's picture on a panel, cut by a part of a circle, as the canvas makes it: the panel, the picture, the circle.
+local function wedge(number)
+    return E.late(function()
+        local panel = host:add("Panel")
+        local pic, circle = host:add("Texture", "item", panel), host:add("Circle", nil, panel)
+        host:set(pic, "ItemIcon", number)
+        if circle then host:set(circle, "Arc", 90, 360) end
+        return panel, pic, circle
+    end)
+end
+
+test("an item's picture: put by the game itself, grey by its panel, cut by a part of a circle", function()
+    world()
+    eq(host:has("Wedge", "item"), false, "not before it is open")
+    ready()
+    eq(host:has("Wedge", "item"), true, "it can be made")
+    local panel, pic, circle = wedge(1009)
+    eq(pic.obj.props.UVSequence.path, "Gui/ui01/Common/item/c00/UVS_ui01c00.uvs", "of the items' sheet")
+    eq(pic.obj.item, 1009, "the game got the picture's number")
+    E.late(host.set, host, panel, "Saturation", 0)
+    eq(panel.obj.props.Saturation, 0.0, "grey")
+    local p = circle.obj.props
+    eq(p.ArcStart, 270.0, "from twelve o'clock"); eq(p.ArcAngle.x, 90.0, "from here")
+    eq(p.ArcAngle.y, 360.0, "to here")
+    eq(p.InnerRatio, 0.0, "no hole"); eq(p.Subdiv, 100, "round"); eq(circle.obj.parent, panel.obj, "on the panel")
+end)
+
+test("without a part of what an item's picture needs there is none, and nothing else is lost", function()
+    local function without(type_name, method)
+        local list = sdk.find_type_definition(type_name).methods
+        for i = #list, 1, -1 do
+            if list[i].name == method then table.remove(list, i) end
+        end
+    end
+    local GONE = {
+        circle = function() R.undeclare("via.gui.Circle") end,
+        arc = function() without("via.gui.Circle", "set_ArcAngle") end,
+        pair = function() R.undeclare("via.Float2") end,
+        saturation = function() without("via.gui.Control", "set_Saturation") end,
+        icons = function() R.undeclare("app.GUIBase") end,
+        masks = function() sdk.find_type_definition("via.gui.MaskableElement").methods = {} end,
+        sheet = function() E.missing[Skin.SHEETS.item] = true end,
+    }
+    for what, take in pairs(GONE) do
+        world()
+        take()
+        ready()
+        tick(700)
+        eq(host:has("Wedge", "item"), false, what .. ": none"); eq(host.state, "ready", what .. ": ready")
+        eq(host:has("Texture", "status"), true, what .. ": the signs")
+        eq(host.lost[1], what == "sheet" and "item" or nil, what .. ": lost")
+    end
+end)
+
+test("an item's picture or a circle that the game refuses: no more of them on this screen, and that is told", function()
+    world()
+    ready()
+    E.no_icons = true
+    local _, pic = wedge(36)
+    eq(pic.obj.props.Visible, false, "hidden"); eq(host.state, "ready", "it goes on")
+    eq(host:has("Wedge", "item"), false, "no more"); eq(host.lost[1], "item", "told")
+    eq(host.reasons.item:find("setItemIconUV raised", 1, true) ~= nil, true, "why: " .. host.reasons.item)
+    E.no_icons = nil
+    tick(1000)
+    eq(host:has("Wedge", "item"), false, "not tried again")
+    host:close(); tick(2)
+    ready()
+    eq(host:has("Wedge", "item"), true, "until it is opened anew")
+    E.no_instance = "via.gui.Circle"
+    local _, _, circle = wedge(36)
+    eq(circle, nil, "no circle"); eq(host.state, "ready", "it goes on"); eq(host:has("Wedge", "item"), false, "no more")
+end)
+
 test("it opens over several ticks: hidden, over every menu, its units the display's pixels", function()
     world()
     host:start()

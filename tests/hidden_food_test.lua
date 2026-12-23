@@ -209,6 +209,39 @@ test("an item is read once a session; what could not be read is tried again; res
     eq(HiddenFood.food(2).health, 200, "there now")
 end)
 
+test("the meat of a kind of meal, and what the augment of longer boons makes of its length", function()
+    world()
+    local kinds = {}
+    for _, item in ipairs(Fixture.LIST) do
+        local meal = HiddenFood.meal(item.id)
+        if meal then kinds[#kinds + 1] = item.id end
+    end
+    local found = 0
+    for kind = 0, 11 do
+        for _, id in ipairs(kinds) do
+            if HiddenFood.meat(kind) == id then found = found + 1 end
+        end
+    end
+    eq(found, #kinds, "each meat is the meat of one kind")
+    eq(HiddenFood.meat(6), 29, "one of them"); eq(HiddenFood.meat(12), nil, "no such kind")
+    eq(HiddenFood.meat(nil), nil, "none")
+    local Stats = require("DD2DamageMeter/game/hidden_stats")
+    local augment, asked = Stats.augment, 0
+    local raw = { v1 = 1.2 }
+    Stats.augment = function(name)
+        asked = asked + 1
+        return name == "Job03_03" and raw or nil
+    end
+    eq(HiddenFood.longer({}), 1, "without it: as long as it is")
+    eq(HiddenFood.longer({ Job03_00 = true }), 1, "others")
+    eq(asked, 0, "nothing asked for that")
+    eq(HiddenFood.longer({ Job03_03 = true }), 1.2, "with it")
+    raw = nil
+    eq(HiddenFood.longer({ Job03_03 = true }), nil, "its number unread")
+    eq(HiddenFood.longer(nil), nil, "nothing known")
+    Stats.augment = augment
+end)
+
 test("a game whose calls raise gives nil and never raises", function()
     world()
     R.singleton("app.ItemManager", R.object("app.ItemManager", {}, { get_ItemDataDict = function() error("gone") end }))

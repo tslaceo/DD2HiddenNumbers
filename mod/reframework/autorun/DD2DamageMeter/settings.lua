@@ -53,6 +53,9 @@ Settings.DEFAULTS = {
     enemy_hp_size = 1.0,    -- the size of both: a factor of their 15 px (over heads), 18 px (the boss's) × scale
     -- the player's own HP and stamina numbers by the game's HUD bars (now / max (full max)), sized by enemy_hp_size
     player_numbers = true,
+    -- the time left of the player's meal from the campfire, by the game's signs over his HP bar: "picture" (the meat's,
+    -- greying; the last minute as a number too), "number" (sized by enemy_hp_size), "both", "off"; imgui has the number
+    meal_time = "picture",
     -- the damage of each hit on an enemy at the point it landed: shown or not, "rise" (numbers; they rise when imgui
     -- draws) or "plates", their size (a factor of their sizes × scale)
     damage_numbers = true,
@@ -112,6 +115,7 @@ local RULES = {
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
     enemy_hp_size = { min = 0.5, max = 3 },
+    meal_time = { values = { picture = true, number = true, both = true, off = true } },
     damage_numbers_style = { values = { rise = true, plates = true } },
     damage_numbers_size = { min = 0.5, max = 3 },
     enemy_info = { values = { signs = true, full = true, off = true } },
