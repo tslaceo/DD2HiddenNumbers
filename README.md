@@ -290,9 +290,9 @@ beside its pluses: "+15%", "use -15%" for stamina, "loss -15%" for the max healt
 is in the empty row under them. With an Orienteer among your pawns they are the stronger numbers the meal then gives;
 the game's pluses stay the same.
 
-While your meal works, the picture of the meat stands to the right of the game's signs over your health bar and turns
-grey clockwise as its time runs out; in the last minute the seconds stand beside it. "Food buff timer" in the settings
-makes it a number of minutes, both, or nothing.
+While your meal works, the picture of the meat stands to the left of the game's signs over your health bar, as large as
+they are, and turns grey clockwise as its time runs out; in the last minute the seconds stand to the left of it. "Food
+buff timer" in the settings makes it a number of minutes, both, or nothing.
 
 The rows are one more part of the game's own block, with its lines and letters: under the last line of the thing's card
 on the item and equipment screens, and at the guild a table of their own right above the header of the augments in use,
