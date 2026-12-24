@@ -314,7 +314,7 @@ local function look()
         return
     end
     win_w, win_h = w, h
-    local now = Picture.look(w, h)
+    local now = Picture.look(w, h, Gfx.clock())
     if now ~= picture then picture, own_epoch = now, own_epoch + 1 end
 end
 

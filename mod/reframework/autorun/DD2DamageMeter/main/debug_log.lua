@@ -292,14 +292,17 @@ local function note_renderer()
     log_line("renderer: " .. text)
 end
 
--- The game does not say where in its window its picture is (game/picture.lua): what the mod draws is in the wrong place
--- then if there is black beside it. One line, "picture: empty: 440.0 0.0 440.0 1440.0 in 3440 x 1440; the whole window
--- is taken for it", and again after tell_afresh.
+-- The game does not say where in its window its picture is (game/picture.lua). One line, "picture: empty: 0.0 0.0 0.0
+-- 0.0; the last one known stays" or "picture: not in the middle: 0.0 0.0 2560.0 1440.0 in 3840 x 2160; the whole window
+-- is taken for it" (what the mod draws is in the wrong place then if there is black beside the picture): each of the
+-- two once, and again after tell_afresh.
 local function note_picture()
-    local why = Picture.trouble()
-    if why == nil or S.picture_told or not settings.values.debug then return end
-    S.picture_told = true
-    log_line("picture: " .. why .. "; the whole window is taken for it")
+    local why, kept = Picture.trouble()
+    if why == nil or not settings.values.debug then return end
+    local told, taken = S.picture_told or {}, kept and "the last one known stays" or "the whole window is taken for it"
+    if told[taken] then return end
+    told[taken], S.picture_told = true, told
+    log_line("picture: " .. why .. "; " .. taken)
 end
 
 -- `debug` was switched on: the errors caught and the draw calls found missing while it was off are not in debug.log,

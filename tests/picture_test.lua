@@ -596,8 +596,9 @@ end)
 
 -- The rectangle ------------------------------------------------------------------------------------------------
 
-local function told()
-    local _, n = (R.files[LOG_FILE] or ""):gsub("the whole window is taken", "")
+-- How often debug.log has the line that ends so.
+local function told(how)
+    local _, n = (R.files[LOG_FILE] or ""):gsub("picture: [^\n]*; " .. (how or "the whole window is taken"), "")
     return n
 end
 
@@ -611,6 +612,9 @@ test("a rectangle that cannot be read or is none: the whole window, as without o
         ["turned about"] = function() V.says = { 3000, 0, 440, 1440 } end,
         ["left of the window"] = function() V.says = { -2, 0, 2560, 1440 } end,
         ["past its lower edge"] = function() V.says = { 440, 0, 3000, 1442 } end,
+        ["in the upper left corner"] = function() V.says = { 0, 0, 2560, 1080 } end,
+        ["nearer to one side"] = function() V.says = { 445, 0, 3000, 1440 } end,
+        ["nearer to the top"] = function() V.says = { 0, 60, 3440, 1370 } end,
         ["raising"] = function() V.poison = true end,
         ["no such method"] = function() R.undeclare("via.SceneView") end,
     }
@@ -624,6 +628,82 @@ test("a rectangle that cannot be read or is none: the whole window, as without o
             same(seen(0, 0), want, look .. ", " .. what)
             eq(told(), 1, look .. ", " .. what .. ": told once")
             sound(M, what)
+        end
+    end
+end)
+
+test("a rectangle in the pixels the game draws at, in a larger window: not taken for black bars", function()
+    for _, look in ipairs(LOOKS) do
+        summary(world(look, { 3840, 2160 }))
+        local want = seen(0, 0)
+        local M = world(look, { 3840, 2160 })
+        V.says = { 0, 0, 2560, 1440 }
+        summary(M)
+        same(seen(0, 0), want, look)
+        eq(told(), 1, look .. ": told once")
+        eq(R.files[LOG_FILE]:find("picture: not in the middle: 0.0 0.0 2560.0 1440.0 in 3840 x 2160;", 1, true) ~= nil,
+            true, look .. ": and why")
+        -- known before, and then such a one: nothing of the old one stays
+        put(SIDES)
+        V.says = nil
+        frame()
+        local Gfx = mod("ui/gfx")
+        eq(Gfx.display(), 2560, look .. ": black bars")
+        for what, says in pairs({ corner = { 0, 0, 2560, 1440 }, outside = { 1000, 0, 3560, 1440 } }) do
+            V.says = says
+            frame()
+            eq(Gfx.display(), 3440, look .. ": the whole window at once: " .. what)
+            V.says = nil
+            frame()
+            eq(Gfx.display(), 2560, look .. ": and back")
+        end
+        sound(M, look)
+    end
+end)
+
+test("no rectangle for some frames: the picture stays what it was; for good: the whole window", function()
+    local NONE = {
+        ["empty"] = function() V.says = { 0, 0, 0, 0 } end,
+        ["unreadable"] = function() V.says = 17 end,
+        ["raising"] = function() V.poison = true end,
+    }
+    for _, look in ipairs(LOOKS) do
+        for what, spoil in pairs(NONE) do
+            local where = look .. ", " .. what
+            local M = world(look, SIDES, look == "imgui" and { window_x = -400 } or nil)
+            summary(M)
+            local Gfx = mod("ui/gfx")
+            local place, epoch = stands(SIDES), Gfx.epoch()
+            local function still(n, why)
+                for i = 1, n do
+                    frame()
+                    eq(Gfx.display(), 2560, where .. ", " .. why .. ": frame " .. i)
+                    eq(stands(SIDES), place, where .. ", " .. why .. ": the meter")
+                end
+                eq(Gfx.epoch(), epoch, where .. ", " .. why .. ": nothing measured is forgotten")
+            end
+            spoil()
+            still(60, "a second")
+            W.t = W.t + 30 -- one frame of a load that takes as long
+            still(30, "a long frame")
+            V.says, V.poison = nil, nil
+            still(5, "there again")
+            spoil()
+            still(100, "a second time: the time begins anew")
+            eq(told("the last one known stays"), 1, where .. ": told once"); eq(told(), 0, where .. ": as it was")
+            frames(30)
+            eq(Gfx.display(), 3440, where .. ": not for ever")
+            eq(told(), 1, where .. ": told as well")
+            V.says, V.poison = nil, nil
+            frame()
+            eq(Gfx.display(), 2560, where .. ": known at once")
+            -- another window meanwhile
+            spoil()
+            frame()
+            ui.display = { x = 1920, y = 1080 }
+            frame()
+            eq(Gfx.display(), 1920, where .. ": nothing of it in another window")
+            sound(M, where)
         end
     end
 end)
@@ -657,11 +737,11 @@ test("the picture's rectangle: whole pixels, its share of a projected point, a w
     world("imgui", SIDES)
     local Picture = mod("game/picture")
     local function look(w, h)
-        local p = Picture.look(w, h)
+        local p = Picture.look(w, h, 0)
         return p and string.format("%g %g %g %g, %.4f %.4f", p.x, p.y, p.w, p.h, p.across, p.down) or "all"
     end
     eq(look(3440, 1440), "440 0 2560 1440, 0.7442 1.0000", "black at the sides")
-    eq(rawequal(Picture.look(3440, 1440), Picture.look(3440, 1440)), true, "the same as long as nothing changes")
+    eq(rawequal(Picture.look(3440, 1440, 0), Picture.look(3440, 1440, 0)), true, "the same as long as nothing changes")
     V.rect = { 440, 0, 3000, 1440 }
     eq(look(3440, 1440), "440 0 2560 1440, 0.7442 1.0000", "whole numbers from the game")
     V.rect = { 0.4, 59.6, 1920.3, 1140.4 }
@@ -671,6 +751,11 @@ test("the picture's rectangle: whole pixels, its share of a projected point, a w
         V.rect = all
         eq(look(1920, 1200), "all", "within a pixel of the window: " .. T.str(all))
         eq(Picture.trouble(), nil, "nothing wrong with it")
+    end
+    -- edges that the game rounds: still in the middle
+    for _, near_it in ipairs({ { 441, 0, 3001, 1440 }, { 438, 0, 2998, 1440 }, { 440.5, 0, 3000, 1440 } }) do
+        V.rect, ui.display = near_it, { x = 3440, y = 1440 }
+        eq(Picture.look(3440, 1440, 0) ~= nil, true, "a pixel or two off the middle: " .. T.str(near_it))
     end
     -- the game drawn at 1920 x 1080 and shown over all of a larger window
     V.rect = { 0, 0, 2560, 1440 }
