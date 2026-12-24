@@ -71,7 +71,8 @@ How a fight is counted:
   In the game's look they are as large and as see-through as the game's button hints. `player_numbers` switches them
   off; `enemy_hp_size` sets their size. In the game's look they stop growing where they would reach the subtitles: at
   about 150 % with "Overall size" at 100 %, sooner with a larger one (at about 100 % with it at 150 %). They are smaller
-  while the game's row of signs over your health bar is so long that it would reach them.
+  while the game's row of signs over your health bar is so long that it would reach them, and beside a very long one
+  without the part in brackets.
 
 ### Weaknesses and buildup
 

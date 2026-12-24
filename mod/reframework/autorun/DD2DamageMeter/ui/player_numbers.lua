@@ -14,7 +14,10 @@
 -- screen all the time. The gap to the bar is NATIVE_GAP of the text then: the brackets, which reach below the digits,
 -- stay clear of the bar, and at 100 % the HP text is on the line of the game's signs over the bar. Two things keep the
 -- texts smaller than asked: the subtitles right over them (ROOM; the stamina text is then inside the display too), and
--- a row of signs so long that it would run into the HP text.
+-- a row of signs so long that it would run into the HP text. As that row gets longer both texts are smaller, down to
+-- WITH_BRACKETS of their size; then both are without the full max in brackets, and as large as there is room for; but
+-- never smaller than LEAST of their size, rather over the last signs than too small to be read. That goes by the
+-- row and the full max alone, so that a hit changes none of it.
 --
 --   PlayerNumbers.text(now, max, full) -> text | nil   "now / max", then " (full)" while max and full differ once
 --     rounded (i18n.num gives them apart): «3 031 / 3 031 (3 100)», «3 100 / 3 100», «-120 / 1 300» (the sign as
@@ -54,6 +57,7 @@ local NATIVE_OPACITY = 0.6 -- the control hints' colour is 0x99F3FBFF
 local NATIVE_GAP = 0.4     -- between a text and its bar, × the text's px
 local ROOM = 32            -- GUI units over the HP bar for its text and the gap: the subtitles' letters end 34 above it
 local SIGN_END = 17        -- GUI units from the middle of the last sign to where a text may begin: half a sign and 4
+local WITH_BRACKETS, LEAST = 5 / 6, 2 / 3 -- beside a long row of signs, × the size there is without it
 
 local missing, epoch -- the calls found missing, and Gfx.epoch() as of then
 local box, boxed = {}, false -- where the HP bar's text is, and whether there is one
@@ -130,14 +134,20 @@ local function surface()
     return bg, dw, dh
 end
 
--- `px`, or as much of it as keeps the HP text, which ends at `right`, clear of the row of signs, whose last one is at
--- `sign`. By the longest text there is at this full max, so that the size stays when a hit cuts the max.
+-- The size of the texts and whether they have their brackets, where the HP text, which ends at `right`, is to be clear
+-- of the row of signs, whose last one is at `sign`; px: the size without such a row. By the longest texts there are at
+-- this full max, so that both stay when a hit cuts the max.
 local function beside_signs(px, right, full, sign, dw, dh)
-    if type(sign) ~= "table" or not (finite(sign.x) and finite(sign.y)) then return px end
+    if type(sign) ~= "table" or not (finite(sign.x) and finite(sign.y)) then return px, true end
     local room = right - EnemyBars.to_screen(sign.x, sign.y, dw, dh) - SIGN_END * dh / GUI_H
-    local whole = i18n.num(full)
-    local w = SceneText.number_size(whole .. " / " .. whole .. " (" .. whole .. ")", px)
-    return room > 0 and w > room and px * room / w or px
+    local function fitting(text)
+        local w = SceneText.number_size(text, px)
+        return w > room and px * room / w or px
+    end
+    local whole = PlayerNumbers.text(full, full, full)
+    local size = fitting(whole .. " (" .. i18n.num(full) .. ")")
+    if size >= px * WITH_BRACKETS then return size, true end
+    return math.max(fitting(whole), px * LEAST), false
 end
 
 -- The HUD's alpha as the texts take it: 1 for anything that is not a finite number, at most 1.
@@ -159,7 +169,12 @@ local function draw_texts(started, bars, vitals, settings, sign)
     if not bg then return end
     local gap = TEXT_GAP * scale
     if Gfx.native() then
-        if hp then px = beside_signs(px, ends(bars.hp, dw, dh), vitals.hp_full, sign, dw, dh) end
+        local brackets = true
+        if hp then px, brackets = beside_signs(px, ends(bars.hp, dw, dh), vitals.hp_full, sign, dw, dh) end
+        if not brackets then
+            hp = PlayerNumbers.text(vitals.hp, vitals.hp_max, vitals.hp_max)
+            sp = sp and PlayerNumbers.text(vitals.sp, vitals.sp_max, vitals.sp_max)
+        end
         gap = NATIVE_GAP * px
     end
     imgui.push_font_size(px)

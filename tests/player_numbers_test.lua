@@ -343,12 +343,12 @@ local function natively(fn)
 end
 
 -- One native frame on the display d: the HP text's call and the stamina's.
-local function native_frame(rec, d, over, v, sign)
+local function native_frame(rec, d, over, v, sign, bars)
     local s = fresh(over)
     s.values.scale_by_display = true
     ui.display = { x = d[1], y = d[2] }
     rec.clear()
-    eq(PlayerNumbers.draw(hud(), v or vitals(), s, sign), nil, "no error")
+    eq(PlayerNumbers.draw(bars or hud(), v or vitals(), s, sign), nil, "no error")
     return rec.calls[1], rec.calls[2], s
 end
 
@@ -398,40 +398,99 @@ test("native: clear of the bars, of the subtitles over them and of the display's
     end)
 end)
 
-test("native: the row of the game's signs is never under the HP text: at its end the texts get smaller", function()
+-- The bars `width` long and the last of `n` signs over them, on the display d: their middle is the display's, their
+-- places across are squeezed by its width. room: from that sign's half and a little more to the bar's end, in px.
+local function row_of(n, width, d)
+    local squeeze, unit = (1920 / 1080) / (d[1] / d[2]), d[2] / 1080
+    local bars = hud()
+    for _, bar in pairs(bars) do bar.x, bar.width = 960 - width / 2 * squeeze, width end
+    local sign = n > 0 and { x = 960 + (n - 1) * 12 * squeeze, y = 996 } or nil
+    return bars, sign, n > 0 and (width / 2 - (n - 1) * 12 - 17) * unit or math.huge
+end
+
+test("native: beside a long row of signs a little smaller, then without the brackets, then smaller, but to be read",
+    function()
     natively(function(rec)
-        local d = { 1920, 1080 }
-        -- the HUD's text ends at 669.8 + 780; the last sign at x reaches 13 further
-        local right = 669.8 + 780
-        for _, size in ipairs({ 0.5, 1, 1.5, 3 }) do
-            local free = native_frame(rec, d, { enemy_hp_size = size }).px
-            local smaller = 0
-            for x = 700, right - 40, 10 do
-                local hp, sp = native_frame(rec, d, { enemy_hp_size = size }, nil, { x = x, y = 996 })
-                eq(hp.x > x + 13, true, size .. ": clear of a sign at " .. x)
-                eq(hp.px <= free and sp.px == hp.px, true, "never larger, both alike")
-                eq(PlayerNumbers.box().px, hp.px, "told to what stands beside them")
-                if hp.px < free then smaller = smaller + 1 end
-                -- the same when nothing has cut the max: a hit does not change the size
-                local whole = native_frame(rec, d, { enemy_hp_size = size }, vitals({ hp = 3100, hp_max = 3100 }),
-                    { x = x, y = 996 })
-                eq(whole.px, hp.px, "the size does not go by the brackets")
+        local cut = vitals({ sp_max = 1250 })
+        local whole = PlayerNumbers.text(3100, 3100, 3100)
+        local with_brackets = whole .. " (" .. i18n.num(3100) .. ")"
+        local seen = { asked = 0, brackets = 0, bare = 0, smaller = 0, least = 0 }
+        for _, d in ipairs(DISPLAYS) do
+            for _, size in ipairs({ 1, 1.5 }) do
+                for _, width_of in ipairs({ 390, 480, 711 }) do
+                    local asked
+                    for n = 0, 20 do
+                        local what = string.format("%dx%d, %g, a bar of %d, %d signs", d[1], d[2], size, width_of, n)
+                        local bars, sign, room = row_of(n, width_of, d)
+                        local function look(v)
+                            return native_frame(rec, d, { enemy_hp_size = size }, v, sign, bars)
+                        end
+                        local hp, sp = look(cut)
+                        local px, brackets = hp.px, hp.text:find("(", 1, true) ~= nil
+                        asked = asked or px
+                        eq(px >= asked * 2 / 3 - 1e-9 and px <= asked, true, what .. ": " .. px .. " of " .. asked)
+                        eq(sp.px, px, what .. ": both as large")
+                        eq(sp.text:find("(", 1, true) ~= nil, brackets, what .. ": brackets in both or in none")
+                        eq(hp.text, PlayerNumbers.text(cut.hp, cut.hp_max, brackets and cut.hp_full or cut.hp_max),
+                            what .. ": the numbers")
+                        eq(PlayerNumbers.box().px, px, what .. ": told to what stands beside them")
+                        -- what it goes by: the longest texts at this full max
+                        local long, short = rec.width(with_brackets, px), rec.width(whole, px)
+                        if brackets then
+                            eq(px >= asked * 5 / 6 - 1e-9, true, what .. ": not much smaller with them")
+                            if px < asked then near(long, room, 1e-6, what .. ": as large as there is room for") end
+                        else
+                            eq(rec.width(with_brackets, asked * 5 / 6) > room, true, what .. ": no room for them")
+                            if px > asked * 2 / 3 + 1e-9 and px < asked then
+                                near(short, room, 1e-6, what .. ": as large as there is room for")
+                            end
+                        end
+                        if rec.width(whole, asked * 2 / 3) <= room then
+                            eq(short <= room + 1e-6, true, what .. ": clear of the signs")
+                            local free = d[1] / 2 + ((n - 1) * 12 + 17) * d[2] / 1080
+                            eq(sign == nil or hp.x >= free - 0.51, true, what .. ": where it stands too")
+                        else
+                            near(px, asked * 2 / 3, 1e-9, what .. ": rather over a sign than too small to be read")
+                        end
+                        -- a hit changes neither: not the health, nor the max it cuts
+                        for _, v in ipairs({ vitals({ hp = 3100, hp_max = 3100, sp = 1300 }),
+                            vitals({ hp = 12, hp_max = 890, sp = -120, sp_max = 1250 }) }) do
+                            local after, stamina = look(v)
+                            eq(after.px, px, what .. ": the same size at " .. v.hp)
+                            local hp_full, sp_full = v.hp_max, v.sp_max
+                            if brackets then hp_full, sp_full = v.hp_full, v.sp_full end
+                            eq(after.text, PlayerNumbers.text(v.hp, v.hp_max, hp_full), what)
+                            eq(stamina.text, PlayerNumbers.text(v.sp, v.sp_max, sp_full), what)
+                        end
+                        local step = px == asked and (brackets and "asked" or "bare") or brackets and "brackets"
+                            or px > asked * 2 / 3 + 1e-9 and "smaller" or "least"
+                        seen[step] = seen[step] + 1
+                    end
+                end
             end
-            eq(smaller > 0, true, size .. ": smaller beside a long row")
-            eq(native_frame(rec, d, { enemy_hp_size = size }, nil, { x = 960, y = 996 }).px, free,
-                size .. ": one sign takes nothing")
         end
-        for _, sign in ipairs({ { x = 0 / 0, y = 996 }, { x = "a", y = 1 }, {}, { x = 5000, y = 996 } }) do
-            near(native_frame(rec, d, nil, nil, sign).px, 15, 1e-9, "no place of a sign: as without one")
+        for step, count in pairs(seen) do eq(count > 0, true, "seen: " .. step) end
+        for _, sign in ipairs({ { x = 0 / 0, y = 996 }, { x = "a", y = 1 }, {}, { x = 5000, y = 0 / 0 } }) do
+            local hp = native_frame(rec, { 1920, 1080 }, nil, nil, sign)
+            near(hp.px, 15, 1e-9, "no place of a sign: as without one")
+            eq(hp.text:find("(", 1, true) ~= nil, true, "with the brackets")
         end
     end)
-    -- imgui's look does not go by the signs
+end)
+
+test("imgui's look does not go by the signs: the same calls with a row as without one", function()
     local s = fresh()
-    draw(hud(), vitals(), s)
-    local x, px = texts()[1].x, texts()[1].px
-    ui.clear_calls()
-    eq(PlayerNumbers.draw(hud(), vitals(), s, { x = 1400, y = 996 }), nil, "no error")
-    eq(texts()[1].x, x, "imgui: the place"); eq(texts()[1].px, px, "and the size")
+    local function calls(sign)
+        local out = {}
+        ui.clear_calls()
+        eq(PlayerNumbers.draw(hud(), vitals(), s, sign), nil, "no error")
+        for _, c in ipairs(ui.calls) do
+            out[#out + 1] = string.format("%s %s %s %s %s %s", c.fn, c.text, c.px, c.x, c.y, c.col)
+        end
+        return table.concat(out, "\n")
+    end
+    local without = calls(nil)
+    eq(#texts(), 2, "both are there"); eq(calls({ x = 1400, y = 996 }), without, "beside a long row")
 end)
 
 test("a call found missing under one renderer is tried again under the other", function()

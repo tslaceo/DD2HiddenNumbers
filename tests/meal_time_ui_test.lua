@@ -19,7 +19,7 @@ local DISPLAYS = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 },
 
 -- The HUD on a dw x dh display: its places across are squeezed by the display's width, its sizes are not. The bars, as
 -- long as the player's health and stamina are large, and the row of signs have their middle in the display's.
-local LONG, SHORT = 780, 220 -- the short one is shorter than the HP numbers at their largest
+local LONG, SHORT = 780, 150 -- on the short one large HP numbers reach past a single sign, in both looks
 local function squeeze(dw, dh) return (1920 / 1080) / (dw / dh) end
 local function hud(dw, dh, width)
     local x = 960 - width / 2 * squeeze(dw, dh)
@@ -224,6 +224,8 @@ test("beside a long row of signs, where the HP numbers get smaller, the number d
     near(text.px, 15, 1e-9, "a short row: 18 px in the game's font"); eq(box.px, text.px, "both")
     _, text, box = draw(meal(1080), { n = 20, values = show("number"), numbers = true })
     eq(text.px < 14, true, "a long one: smaller"); eq(box.px, text.px, "both")
+    _, text, box = draw(meal(1080), { n = 18, bar = 480, values = show("number"), numbers = true })
+    near(text.px, 10, 1e-9, "no room at all: still to be read"); eq(box.px, text.px, "both")
 end)
 
 -- What of the meal's lies over what it must not: the bar below and the HP numbers (their digits).
@@ -282,13 +284,13 @@ end)
 
 test("where the HP numbers reach as far to the left, picture and number go right above them", function()
     local large = { scale = 2, enemy_hp_size = 3 }
-    local dial, text, box = draw(meal(1080), { n = 12, bar = SHORT, numbers = true, values = show("both", large) })
+    local dial, text, box = draw(meal(1080), { n = 1, bar = SHORT, numbers = true, values = show("both", large) })
     near(dial.bottom, box.y0 - 4, 1e-9, "the dark spot ends over them")
     near(dial.cy, box.y0 - 4 - 8.5, 1e-9, "the picture too")
     near(text.y + text.px, box.y0 - 4, 1, "a number so large goes a little higher than the picture's line")
     eq(text.y + 0.485 * text.px <= dial.cy + 0.5, true, "never lower than it")
     -- without them there is nothing to give way to
-    dial = draw(meal(1080), { n = 12, bar = SHORT, values = show("both", large) })
+    dial = draw(meal(1080), { n = 1, bar = SHORT, values = show("both", large) })
     near(dial.cy, 996, 1e-9, "no HP numbers: on the line"); eq(dial.bottom, nil, "nothing to end above")
     -- the old look
     _, text, box = draw(meal(1080), { look = "imgui", n = 5, numbers = true, values = show("number", large) })
