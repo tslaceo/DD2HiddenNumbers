@@ -4,6 +4,13 @@
 --   local Gfx = require("DD2DamageMeter/ui/gfx")
 --   local imgui = Gfx.imgui
 --
+-- Every place and size above this file is in the pixels of the game's picture, (0, 0) its upper left corner: that is
+-- the "display" and the "screen" of the ui files. For nearly everybody it is all of the game's window; with black at
+-- its sides or above and below (game/picture.lua) it is a part of it, and this file alone turns the places between the
+-- two. The game's GUI is stretched over the picture, so that the native lists need nothing; imgui's calls and lists
+-- and the projection of a point of the world work in the window. A call that takes or gives a place and is not in
+-- IN_PICTURE or TAKES below would be wrong there: what the ui files begin to use has to be added.
+--
 --   Gfx.imgui       a stand-in for the global `imgui`: a field read gives the global's field of that moment (one it
 --                   lacks is nil, as before). While Gfx.native() five calls are the game's look instead:
 --                     push_font_size(px), pop_font_size()   the real ones are still called; the size is kept for the
@@ -11,20 +18,23 @@
 --                     calc_text_size(s) -> { x, y }         x: the width in the game's font, y: the font size
 --                     get_window_draw_list(), get_background_draw_list()   the native lists (native/canvas.lua)
 --                   Windows, buttons, hover and the cursor stay imgui's: the windows go on existing, unseen, for the
---                   mouse.
+--                   mouse. With black beside the picture the calls and lists that take or give a place are turned.
+--   Gfx.draw        the same for the global `draw`: its world_to_screen gives a place in the picture
 --   Gfx.native() -> boolean   whether this frame is drawn by the game; the same all through a frame
 --   Gfx.epoch() -> integer    grows when a text width measured before may be wrong or a call found missing may be
 --                   there now (native switched on or off, a glyph's or a face's widths learned, another display
---                   size): a file that keeps either drops it when this differs from the epoch it kept it with
+--                   size, black beside the picture or no more): a file that keeps either drops it when this differs
+--                   from the epoch it kept it with
 --   Gfx.text_width(s, px, style, rest), Gfx.number_width(s, px, style, rest) -> number   while Gfx.native(): the width
 --                   of what the native lists' `text` and `number` draw when asked so (a number has its digits in cells
 --                   of one width); imgui.calc_text_size is for the default style
 --   Gfx.px() -> number        the font size pushed last (native lists draw with it when none is given)
---   Gfx.display() -> w, h | nil   the display's size in px; nil while it cannot be asked or is none (a minimized game)
+--   Gfx.display() -> w, h | nil   the size of the picture in px; nil while it cannot be asked or is none (a minimized
+--                   game). Asked anew for each frame, and each time outside of one
+--   Gfx.corner() -> x, y | nil    where its upper left corner is in the window; nil when it is all of the window
 --   Gfx.factor() -> f, known  how large the display is against the one the sizes in px are given for (1920 x 1080), by
---                   its width or its height, whichever leaves less room; asked anew each time, so that the sizes follow
---                   a changed display at once. While Gfx.display() is nil (known: false) f is the last one known,
---                   before that 1
+--                   its width or its height, whichever leaves less room, so that the sizes follow a changed display at
+--                   the next frame. While Gfx.display() is nil (known: false) f is the last one known, before that 1
 --   Gfx.fade(k)               everything drawn on the lists from now on, until the next Gfx.fade or the end of the
 --                   frame, is `k` (0..1) of itself, in both looks: a window that comes or goes. A list is asked for
 --                   after it
@@ -73,6 +83,7 @@ local Gfx = {}
 local Host = require("DD2DamageMeter/native/host")
 local Canvas = require("DD2DamageMeter/native/canvas")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
+local Picture = require("DD2DamageMeter/game/picture")
 local Safe = require("DD2DamageMeter/game/safe")
 
 local IDLE_TICKS = 30
@@ -87,6 +98,8 @@ local fake = nil
 local native_on, in_frame = false, false
 local wanted = nil              -- the setting as of the last frame: true: the game draws
 local own_epoch = 0
+local win_w, win_h              -- the window's size; nil while it is not known
+local picture = nil             -- where in it the picture is (Picture.look), nil: all of it
 local factor = nil              -- the last one known
 local idle, unticked = 0, 0
 local fonts, n_fonts = {}, 0
@@ -166,10 +179,43 @@ local NATIVE = {
     end,
 }
 
--- The colours among the arguments of a draw list's calls: the first and the last one's place.
-local COLORS_AT = {
-    add_text = { 2, 2 }, add_rect_filled = { 3, 3 }, add_rect = { 3, 3 }, add_line = { 3, 3 },
-    add_rect_filled_multi_color = { 3, 6 }, add_quad = { 5, 5 }, add_quad_filled = { 5, 5 },
+-- A place { x, y } of the picture in the window, in the `i`th of these tables: filled anew for each call (the binding
+-- copies them).
+local PLACES = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } }
+
+local function in_window(place, i)
+    local p = PLACES[i]
+    p[1], p[2] = place[1] + picture.x, place[2] + picture.y
+    return p
+end
+
+local function in_picture(place)
+    return { x = place.x - picture.x, y = place.y - picture.y }
+end
+
+-- What imgui's calls that take or give a place on the screen or its size are with black beside the picture; `fn` is the
+-- real one.
+local IN_PICTURE = {
+    get_display_size = function()
+        local w, h = Gfx.display()
+        return { x = w or 0, y = h or 0 }
+    end,
+    get_window_pos = function(fn) return in_picture(fn()) end,
+    get_cursor_screen_pos = function(fn) return in_picture(fn()) end,
+    set_cursor_screen_pos = function(fn, place) return fn(in_window(place, 1)) end,
+    set_next_window_pos = function(fn, place, ...) return fn(in_window(place, 1), ...) end,
+    item_size = function(fn, from, to, ...) return fn(in_window(from, 1), in_window(to, 2), ...) end,
+}
+
+local turned = {}
+for name, turn in pairs(IN_PICTURE) do
+    turned[name] = function(...) return turn(imgui[name], ...) end
+end
+
+-- The arguments of a draw list's calls: how many places they begin with, and the first and the last colour.
+local TAKES = {
+    add_text = { 1, 2, 2 }, add_rect_filled = { 2, 3, 3 }, add_rect = { 2, 3, 3 }, add_line = { 2, 3, 3 },
+    add_rect_filled_multi_color = { 2, 3, 6 }, add_quad = { 4, 5, 5 }, add_quad_filled = { 4, 5, 5 },
 }
 
 local function weaker(color)
@@ -177,17 +223,25 @@ local function weaker(color)
     return (color & 0xFFFFFF) | (math.floor(((color >> 24) & 0xFF) * strength + 0.5) << 24)
 end
 
--- One of imgui's lists whose colours are `strength` of what is asked. A call the list lacks is missing here too.
-local function weak_list(real)
-    return setmetatable({}, { __index = function(_, name)
-        local fn, at = real[name], COLORS_AT[name]
+-- One of imgui's lists whose places are the picture's and whose colours are `strength` of what is asked. A call the
+-- list lacks is missing here too.
+local function turned_list(real)
+    return setmetatable({}, { __index = function(list, name)
+        local fn, takes = real[name], TAKES[name]
         if fn == nil then return nil end
-        return function(_, ...)
-            if at == nil then return fn(real, ...) end
+        local function call(_, ...)
+            if takes == nil then return fn(real, ...) end
             local args = table.pack(...)
-            for i = at[1], at[2] do args[i] = weaker(args[i]) end
+            if picture ~= nil then
+                for i = 1, takes[1] do args[i] = in_window(args[i], i) end
+            end
+            if strength < 1 then
+                for i = takes[2], takes[3] do args[i] = weaker(args[i]) end
+            end
             return fn(real, table.unpack(args, 1, args.n))
         end
+        rawset(list, name, call)
+        return call
     end })
 end
 
@@ -201,15 +255,33 @@ Gfx.imgui = setmetatable({}, {
         end
         local real = rawget(_G, "imgui")
         local fn = real and real[name]
-        if strength < 1 and fn ~= nil and LISTS[name] then
+        if fn == nil or picture == nil and strength >= 1 then return fn end
+        if LISTS[name] then
             return function()
                 local list = fn()
-                return list ~= nil and weak_list(list) or nil
+                return list ~= nil and turned_list(list) or nil
             end
         end
-        return fn
+        return picture ~= nil and turned[name] or fn
     end,
     __newindex = function() error("Gfx.imgui is read-only", 2) end,
+})
+
+-- The point's share of the picture comes times the window's size.
+local function world_to_screen(point)
+    local place = draw.world_to_screen(point)
+    if place == nil then return nil end
+    return { x = place.x * picture.across, y = place.y * picture.down }
+end
+
+Gfx.draw = setmetatable({}, {
+    __index = function(_, name)
+        local real = rawget(_G, "draw")
+        local fn = real and real[name]
+        if fn ~= nil and picture ~= nil and name == "world_to_screen" then return world_to_screen end
+        return fn
+    end,
+    __newindex = function() error("Gfx.draw is read-only", 2) end,
 })
 
 function Gfx.fade(k)
@@ -223,16 +295,37 @@ end
 
 -- The display ---------------------------------------------------------------------------------------
 
-local function display_size()
+local function window_size()
     local size = imgui.get_display_size()
     return size.x, size.y
 end
 
+local function is_size(v)
+    return type(v) == "number" and v > 0 and v < math.huge
+end
+
+-- Asks for the window and the picture in it: once a frame, at its beginning, so that all of a frame goes by the same.
+local function look()
+    local ok, w, h = pcall(window_size)
+    if not (ok and is_size(w) and is_size(h)) then
+        win_w, win_h = nil, nil           -- a minimized game: the picture is where it was when it comes back
+        return
+    end
+    win_w, win_h = w, h
+    local now = Picture.look(w, h)
+    if now ~= picture then picture, own_epoch = now, own_epoch + 1 end
+end
+
 function Gfx.display()
-    local ok, w, h = pcall(display_size)
-    if not ok or type(w) ~= "number" or type(h) ~= "number" then return nil end
-    if w > 0 and h > 0 and w < math.huge and h < math.huge then return w, h end
-    return nil
+    if not in_frame then look() end
+    if win_w == nil then return nil end
+    if picture ~= nil then return picture.w, picture.h end
+    return win_w, win_h
+end
+
+function Gfx.corner()
+    if picture == nil then return nil end
+    return picture.x, picture.y
 end
 
 function Gfx.factor()
@@ -256,14 +349,15 @@ local function decide(want)
     end
     if not want or not host:usable() then return false end
     if host.state == "opening" and unticked > UNTICKED_FRAMES then return false end
-    local fine, w, h = pcall(display_size)
-    if fine then host:display(w, h) end
+    local w, h = Gfx.display()
+    if w ~= nil then host:display(w, h) end
     canvas:begin(host.h)
     return true
 end
 
 function Gfx.begin_frame(settings)
     n_fonts, in_frame, strength = 0, true, 1
+    look()
     if fake ~= nil then return end
     local values = type(settings) == "table" and settings.values or nil
     unticked = unticked + 1

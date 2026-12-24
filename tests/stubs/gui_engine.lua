@@ -48,6 +48,8 @@
 --                        take what is there for a file and crash later, so handing one over is an error
 --   E.no_instance = type name   create_instance gives nothing for it (now)
 --   E.refused, E.copies  children refused, copyProperties calls
+--   E.view               the main view and where in the window its picture is (tests/stubs/view.lua): all of it unless
+--                        a test says otherwise
 local M = {}
 
 local SINGLE, WHOLE, ORDER, BOOL, STRING, SIZE, COLOR, VEC3, FLOAT2, FLOAT4, OBJECT = "single", "whole", "order",
@@ -349,7 +351,7 @@ function M.install(R)
 
     -- The scene ---------------------------------------------------------------------------------------
 
-    R.native("via.SceneManager", {})
+    E.view = require("stubs/view").install(R)
     R.method("via.SceneManager", "get_CurrentScene()", function() return E.scene end, { static = true })
     R.method("via.Scene", "findComponents(System.Type)", function(_, t)
         assert(t.runtime_type == "via.gui.GUI")

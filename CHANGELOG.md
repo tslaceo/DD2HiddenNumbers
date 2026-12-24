@@ -97,6 +97,9 @@
   % at 1440p becomes 110 %). The exceptions are sizes outside of what the setting now holds, 50 to 200 %: a very large
   one on a screen smaller than 1080p (at 720p more than 130 %) becomes 200 % and is smaller than it was, a small one at
   4K (less than 100 %) or 1440p (less than 65 %) becomes 50 % and is larger.
+- Black bars around the game's picture no longer put the mod out of place, for example at 2560x1440 in borderless mode
+  on an ultrawide screen: the numbers are at their health bars, everything has its right shape, and the meter stays in
+  the picture. The place you gave the meter now counts from the picture's edge, not from the screen's.
 - A new install on a screen smaller than 1080p starts with a larger "Overall size" (150 % at 720p), so that the text is
   as large there as at 1080p.
 - If the place you gave the meter is off the screen, for example after a switch to a smaller resolution, the meter is

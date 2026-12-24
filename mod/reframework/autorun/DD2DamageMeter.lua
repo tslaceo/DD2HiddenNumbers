@@ -1605,6 +1605,7 @@ function M.on_frame()
     if not guard("windows", Windows.hold, S.now) then Windows.refuse() end
     guard("renderer", Gfx.end_frame) -- also after an error: the frame as far as it came
     guard("renderer", DebugLog.note_renderer)
+    guard("picture", DebugLog.note_picture)
     frame_party = nil
 end
 

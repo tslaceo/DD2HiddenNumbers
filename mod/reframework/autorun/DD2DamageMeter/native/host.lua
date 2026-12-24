@@ -40,7 +40,8 @@
 --   host:sweep()         destroys, by their name, the GameObjects an earlier script state left, and the ones of its own
 --                        that it could not tell were there: once an opening, when there is a scene
 --   host:hide(), host:show(on)   the whole screen drawn or not
---   host:display(w, h)   the display's size: a unit of the screen is one of its pixels
+--   host:display(w, h)   the size in px of the game's picture, over which the game stretches the screen: a unit of the
+--                        screen is one of its pixels
 --   host:em(s) -> number         the width of `s` in font sizes; a glyph not known yet counts UNKNOWN_EM and is
 --                                measured in the next step
 --   host:stretch(raster) -> k    how many times as wide as host:em says a text is whose glyphs are made at the size

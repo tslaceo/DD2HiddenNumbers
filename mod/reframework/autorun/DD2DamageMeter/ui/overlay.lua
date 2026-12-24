@@ -32,10 +32,11 @@
 --
 -- The window stands at window_x, window_y. When the display's size gets known or changes and part of the window would
 -- be off the display there, it is put where all of it is seen (as far as it fits); the settings keep the place, and on
--- a display that has room for it the window is back there. Where the player drags or sets it, it stays. While he moves
--- it by the keys (state.at, main/move_meter.lua) it stands there and nowhere else, and the mouse can take it anywhere:
--- it has no buttons then. After that it is where the settings say, or, when they say what they said, where it stood; a
--- mouse that still holds it then has no hold on it until the button was up.
+-- a display that has room for it the window is back there. Where the player drags or sets it, it stays; only with black
+-- beside the game's picture (Gfx.corner) all of it is put into the picture, and that is its place. While he moves it by
+-- the keys (state.at, main/move_meter.lua) it stands there and nowhere else, and the mouse can take it anywhere: it has
+-- no buttons then. After that it is where the settings say, or, when they say what they said, where it stood; a mouse
+-- that still holds it then has no hold on it until the button was up.
 --
 -- Overlay.draw(state, settings) -> actions, err
 --   state   = { mode = "live"|"summary"|"hidden", live, fight, summary, details, history_index, history_count,
@@ -1162,6 +1163,12 @@ end
 local function place_window(v, at)
     local x, y = st.to_x, st.to_y
     st.to_x, st.to_y = nil, nil
+    -- imgui keeps it where it is in the game's window: when the picture goes elsewhere in that, it is put anew
+    local cx, cy = Gfx.corner()
+    if cx ~= st.corner_x or cy ~= st.corner_y then
+        st.corner_x, st.corner_y, st.at = cx, cy, nil
+        x, y = x or st.x, y or st.y
+    end
     if at ~= nil then
         st.stood = st.stood or { x = x or st.x, y = y or st.y }
         x, y = nil, nil
@@ -1186,6 +1193,15 @@ local function place_window(v, at)
     st.x, st.y, st.dragging = x, y, false
 end
 
+-- The place nearest to (x, y) where all of the window is on the display, as far as it fits: what is seen of it reaches
+-- `left` to the left of its place, `right` to the right and `down` below.
+local function inside(x, y, left, right, down)
+    local dw, dh = Gfx.display()
+    if dw == nil then return x, y end
+    return math.max(math.ceil(left), math.min(x, math.floor(dw - right))),
+        math.max(0, math.min(y, math.floor(dh - down)))
+end
+
 -- The settings' place is looked at once when the display's size gets known and whenever it changes, as soon as the
 -- window is drawn (`w`, `h`: its size) and no drag goes on: the next frame has it where all of it is on the display.
 -- Not while the player moves it, but after that.
@@ -1196,13 +1212,12 @@ local function keep_inside(v, w, h, held)
     end
     if not st.look or dw == nil or held or st.dragging or st.at ~= nil then return end
     st.look = false
-    local x = math.max(0, math.min(v.window_x, math.floor(dw - w)))
-    local y = math.max(0, math.min(v.window_y, math.floor(dh - h)))
+    local x, y = inside(v.window_x, v.window_y, 0, w, h)
     if x ~= st.x or y ~= st.y then st.to_x, st.to_y = x, y end
 end
 
 -- Follows the player's drag, reported once, when the button goes up; the place he leaves the window at is not looked at
--- (keep_inside). Returns the window's position and whether the button is held.
+-- (keep_inside), but for the black beside the picture. Returns the window's position and whether the button is held.
 local function follow_drag(actions, interactive)
     local wp = imgui.get_window_pos()
     local held = interactive and imgui.is_mouse_down(0)
@@ -1213,8 +1228,15 @@ local function follow_drag(actions, interactive)
     elseif st.dragging then
         st.dragging = false
         st.x, st.y = math.floor(wp.x + 0.5), math.floor(wp.y + 0.5)
-        if st.at ~= nil then st.at.x, st.at.y = st.x, st.y
-        else st.look, st.for_x, st.for_y = false, st.x, st.y end
+        if st.at ~= nil then
+            st.at.x, st.at.y = st.x, st.y
+        else
+            if Gfx.corner() ~= nil and st.right ~= nil then
+                local x, y = inside(st.x, st.y, st.left, st.right, st.down)
+                if x ~= st.x or y ~= st.y then st.x, st.y, st.to_x, st.to_y = x, y, x, y end
+            end
+            st.look, st.for_x, st.for_y = false, st.x, st.y
+        end
         actions.moved = { x = st.x, y = st.y }
     end
     return wp, held

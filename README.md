@@ -431,7 +431,7 @@ Meter (more in "The look of the window" below):
 | Dark backdrop | `halo`, `opacity` | `false`, `0.78` | A soft dark patch behind the text that fades out at its edges, for bright scenes: off, or how dark it is (20 to 100 %) |
 | Bar thickness | `bar_size` | `1.0` | How thick the meter's bars are in the game's look (50 to 300 %; "Overall size" makes them thicker too). The game's bar has a least thickness, so low values may look the same |
 | Bar thickness | `bar_px` | `3` | The same in the old look, in pixels (1 to 8 px) |
-| Move the meter | `window_x`, `window_y` | `40`, `300` | See below. In the file: pixels from the left and the top edge of the screen (the defaults are those at 1920x1080, in proportion at other resolutions) |
+| Move the meter | `window_x`, `window_y` | `40`, `300` | See below. In the file: pixels from the left and the top edge of the game's picture (the defaults are those at 1920x1080, in proportion at other resolutions) |
 | Shadow | `shadow` | `0.8` | Only in the old look: how strong the dark shadow under the text is (0 = none, up to 100 %) |
 | Outline | `outline` | `true` | Only in the old look: a thin dark outline around the numbers |
 
@@ -439,9 +439,9 @@ Meter (more in "The look of the window" below):
 the fight going on, or an example of it when there is none. Move it with the arrows or the D-pad, the longer you hold
 the faster, two at once go diagonally; with REFramework's menu open before you start, also by dragging it with the
 mouse. Enter (Cross) keeps the place, Backspace (Circle) or F8 puts the meter back where it was, and either way you are
-back in the settings. The meter cannot leave the screen. A place that is off the screen later, for example after you
-switch to a smaller resolution, is kept, but the window is shown at the edge until you move it or go back to the larger
-one.
+back in the settings. The meter cannot leave the game's picture. A place that is off the screen later, for example
+after you switch to a smaller resolution, is kept, but the window is shown at the edge until you move it or go back to
+the larger one.
 
 Inside the meter: a table with a row per block of the window and two columns, "In a fight" and "After it" (the summary);
 "—" means that there is no such block then. A block or rows that are off are not built or drawn; the mod still collects

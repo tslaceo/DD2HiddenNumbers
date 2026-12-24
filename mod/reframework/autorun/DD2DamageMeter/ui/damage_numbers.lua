@@ -38,7 +38,7 @@ local i18n = require("DD2DamageMeter/i18n")
 local Kit = require("DD2DamageMeter/ui/kit")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
-local imgui = Gfx.imgui
+local imgui, draw = Gfx.imgui, Gfx.draw
 
 local DamageNumbersUI = {}
 
