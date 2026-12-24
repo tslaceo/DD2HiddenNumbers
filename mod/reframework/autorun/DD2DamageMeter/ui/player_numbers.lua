@@ -20,8 +20,8 @@
 --     rounded (i18n.num gives them apart): «3 031 / 3 031 (3 100)», «3 100 / 3 100», «-120 / 1 300» (the sign as
 --     i18n.num shows it); nil when one of the three is not a finite number
 --   PlayerNumbers.draw(bars, vitals, settings, sign) -> err   bars = gauges.player's answer ({ hp, sp, alpha }, each
---     bar's { x, y, width, height } or nil), vitals = PlayerVitals.read's answer, sign = gauges.signs's (where the row
---     of signs ends) or nil; it counts only when the game draws the mod. The texts fade in with the HUD: their
+--     bar's { x, y, width, height } or nil), vitals = PlayerVitals.read's answer, sign = the right end of the row of
+--     signs (gauges.signs) or nil; it counts only when the game draws the mod. The texts fade in with the HUD: their
 --     colour, outline and shadow × alpha, how far the game has faded its HUD in (taken as 1 when it is missing, not a
 --     finite number or above 1); at 0 or below nothing, not even an imgui call. A bar whose place is not all finite
 --     numbers, or whose numbers give no text, gets none; nothing, not even an imgui call, when neither has. Never

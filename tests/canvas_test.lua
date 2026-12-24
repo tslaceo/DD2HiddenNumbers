@@ -1330,6 +1330,37 @@ test("the dark spot of a dial ends where it is told to", function()
     eq(bottom_of(900), 540, "no more")
 end)
 
+test("a dial as small as the game's signs: whole pixels, one middle for all of it, the dark spot as large as it goes",
+    function()
+    for _, h in ipairs({ 720, 1080, 1440, 2160 }) do
+        world(h)
+        local size, cx, cy = 28 * h / 1080, 640.3 * h / 1080, 996 * h / 1080
+        local side, reach = math.floor(size + 0.5), Skin.SPOT.reach * size
+        frame(function(dl) eq(dl:dial(38, cx, cy, size, 137), true, "drawn") end)
+        local spot, grey, bright = table.unpack(seen("Panel"))
+        local pic, mask = dial_parts(bright)
+        at(dial_parts(grey), 0, 0, side, side, h .. ": the grey one"); at(pic, 0, 0, side, side, h .. ": the other")
+        for i, middle in ipairs({ cx, cy }) do
+            eq(math.type(bright.p.Position[i]), "integer", h .. ": on whole pixels")
+            eq(grey.p.Position[i], bright.p.Position[i], h .. ": one over the other")
+            near(bright.p.Position[i] + side / 2, middle, 0.75, h .. ": its middle")
+            eq(mask.p.Position[i], side / 2, h .. ": what greys turns about it")
+            eq(mask.p.Size[i] >= side * math.sqrt(2), true, h .. ": and reaches the corners")
+        end
+        eq(mask.p.Arc[1], 137, h .. ": degree by degree")
+        local x0, x1, y0, y1 = math.huge, 0, math.huge, 0
+        for _, piece in ipairs(parts(spot)) do
+            local x, y, w, down = piece.p.Position[1], piece.p.Position[2], piece.p.Size[1], piece.p.Size[2]
+            eq(w > 0 and down > 0, true, h .. ": each piece of the spot is there")
+            x0, x1, y0, y1 = math.min(x0, x), math.max(x1, x + w), math.min(y0, y), math.max(y1, y + down)
+        end
+        near(spot.p.Position[1] + x0, cx - reach, 0.51, h .. ": the spot's left")
+        near(spot.p.Position[1] + x1, cx + reach, 0.51, h .. ": right")
+        near(spot.p.Position[2] + y0, cy - reach, 0.51, h .. ": top")
+        near(spot.p.Position[2] + y1, cy + reach, 0.51, h .. ": bottom")
+    end
+end)
+
 test("a dial that the game cannot draw is refused and nothing is drawn; one refused half way hides nothing else",
     function()
     world()

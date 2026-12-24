@@ -764,13 +764,13 @@ end
 
 -- The row of signs as the probe saw it: 20 places, the 19th first, each of them visible itself, with a PNL_Statuseffect
 -- that is visible only with a sign on it. `n` signs are shown, in the first places, 17.86 apart around the middle; an
--- empty place has an old position far to the right. places[i].sign is the spec of its PNL_Statuseffect.
+-- empty place has an old position far to one side. places[i].sign is the spec of its PNL_Statuseffect.
 local function sign_row(n)
     local places = {}
     for i = 1, 20 do
         local shown = i <= n
         local sign = { name = "PNL_Statuseffect", shown = shown,
-            pos = { shown and 960 + (i - (n + 1) / 2) * 17.86 or 1174.3, 996 },
+            pos = { shown and 960 + (i - (n + 1) / 2) * 17.86 or i % 2 == 0 and 1174.3 or 745.7, 996 },
             children = { { name = "tex_Statuseffect00", shown = true, pos = { 1300, 996 }, size = { 44, 44 } } } }
         places[i] = { name = string.format("PNL_Icon_Status_%02d", 20 - i), shown = true,
             pos = { 209.9 + i * 24, 0 }, children = { sign }, sign = sign }
@@ -778,19 +778,25 @@ local function sign_row(n)
     return { name = "PNL_Icon_Status_All", shown = true, children = places }, places
 end
 
-test("the row of signs ends at the rightmost one shown, whatever its place in the row", function()
+test("the row of signs is from the leftmost one shown to the rightmost, whatever their places in the row", function()
     for _, n in ipairs({ 1, 5, 20 }) do
         local gauges = fresh()
         local row, places = sign_row(n)
         hud({ signs = row })
         eq(gauges.signs(1), nil, "nothing without the HUD")
         gauges.player(1)
-        local last = gauges.signs(1)
-        near(last.x, 960 + (n - 1) / 2 * 17.86, 1e-9, n .. " signs: the last one's middle"); eq(last.y, 996, "its line")
-        -- the first place's sign may be the rightmost
+        local ends = gauges.signs(1)
+        near(ends.left.x, 960 - (n - 1) / 2 * 17.86, 1e-9, n .. " signs: the first one's middle")
+        near(ends.right.x, 960 + (n - 1) / 2 * 17.86, 1e-9, n .. " signs: the last one's middle")
+        eq(ends.left.y, 996, "their line"); eq(ends.right.y, 996, "the same")
+        -- the first place's sign may be the rightmost, the last place's the leftmost
         places[1].sign.pos = { 1200, 997 }
         gauges.player(2)
-        eq(gauges.signs(2).x, 1200, "by where it is"); eq(gauges.signs(2).y, 997, "on its own line")
+        eq(gauges.signs(2).right.x, 1200, "by where it is"); eq(gauges.signs(2).right.y, 997, "on its own line")
+        eq(gauges.signs(2).left.x < 1200, n > 1, "the first one is another, if there is one")
+        places[n].sign.pos = { 700, 995 }
+        gauges.player(3)
+        eq(gauges.signs(3).left.x, 700, "the first by where it is"); eq(gauges.signs(3).left.y, 995, "on its own line")
     end
 end)
 
@@ -799,12 +805,13 @@ test("no sign shown, as while the game builds the row anew: no place, and it is 
     local row, places = sign_row(5)
     hud({ signs = row })
     gauges.player(1)
-    near(gauges.signs(1).x, 995.72, 1e-9, "the last of five")
+    near(gauges.signs(1).right.x, 995.72, 1e-9, "the last of five")
     for i = 1, 5 do places[i].sign.shown = false end
     eq(gauges.player(1.25).hp.width, 780, "the HUD is there"); eq(gauges.signs(1.25), nil, "no place")
     for i = 1, 5 do places[i].sign.shown = true end
     eq(gauges.signs(1.3), nil, "read a quarter of a second later")
-    near(gauges.signs(1.5).x, 995.72, 1e-9, "there again, without another look")
+    near(gauges.signs(1.5).right.x, 995.72, 1e-9, "there again, without another look")
+    near(gauges.signs(1.5).left.x, 924.28, 1e-9, "both ends")
 end)
 
 test("the signs are read at most four times a second, and looked for once", function()
@@ -814,17 +821,17 @@ test("the signs are read at most four times a second, and looked for once", func
     local function asked() return #R.calls_of("get_ActualVisible") end
     gauges.player(1)
     eq(asked(), 0, "gauges.player reads none of them")
-    local last = gauges.signs(1)
+    local ends = gauges.signs(1)
     eq(asked(), 20, "each once")
     local walked = walks()
     for i = 1, 14 do
         gauges.player(1 + i / 60)
-        eq(gauges.signs(1 + i / 60), last, "the same answer")
+        eq(gauges.signs(1 + i / 60), ends, "the same answer")
     end
     eq(asked(), 20, "not in between")
     places[6].sign.shown, places[6].sign.pos = true, { 1013.6, 996 }
     gauges.player(1.25)
-    eq(gauges.signs(1.25).x, 1013.6, "a sign more"); eq(asked(), 40, "a quarter of a second later")
+    eq(gauges.signs(1.25).right.x, 1013.6, "a sign more"); eq(asked(), 40, "a quarter of a second later")
     eq(walks(), walked, "not looked for again")
     gauges.player(2.5); gauges.signs(2.5)
     eq(walks(), walked, "nor after the next look, for the same HUD")
@@ -854,12 +861,13 @@ test("signs that cannot be read cost the HUD nothing", function()
     eq(#R.calls_of("get_ActualVisible"), asked, "and none of them asked before it")
     places[3].sign.raises = nil
     gauges.player(2)
-    near(gauges.signs(2).x, 995.72, 1e-9, "there again")
+    near(gauges.signs(2).right.x, 995.72, 1e-9, "there again")
     eq(require("DD2DamageMeter/game/hook").info().errors, 0, "no error of the mod's")
     -- a sign without a finite place is passed over
-    places[5].sign.pos = { 0 / 0, 996 }
+    places[5].sign.pos, places[1].sign.pos = { 0 / 0, 996 }, { 924.28, 0 / 0 }
     gauges.player(3)
-    near(gauges.signs(3).x, 977.86, 1e-9, "the one before it")
+    near(gauges.signs(3).right.x, 977.86, 1e-9, "the one before it")
+    near(gauges.signs(3).left.x, 942.14, 1e-9, "at the other end the one after it")
 end)
 
 test("the player's HUD: each bar's full-length background, its left end, top and size", function()

@@ -86,7 +86,7 @@ Skin.CORNERS = { size = 172.5, out = 4.5, top_left = 4, bottom_right = 5 } -- th
 Skin.RULE = { pattern = 12, h = 11.25 }                            -- the ornamental line; height at 1080
 Skin.VINE = { pattern = 15, h = 15 }                               -- a vine that thins out to the right, the same way
 -- The soft dark spot under an item's picture, of the colour of the shade under a text over the scene; reach: how far it
--- goes from the middle of the picture, a share of the picture's square (what is drawn fills about 0.55 of it).
+-- goes from the middle of the picture, a share of the picture's square (what is drawn fills 0.55 to 0.64 of it).
 Skin.SPOT = { color = 0xA8000000, reach = 0.4 }
 Skin.LINE = { color = 0xFF2C3A4A, h = 1.5 }                        -- the thin bronze line; height at 1080
 Skin.HOLLOW = 0xE611110F                                           -- the inside of a diamond drawn as an outline

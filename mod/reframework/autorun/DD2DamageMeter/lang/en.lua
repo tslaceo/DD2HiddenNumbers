@@ -237,9 +237,9 @@ return {
     setting_help_hidden_food = "What food, potions and extracts heal and boost: under their description in your items.",
     setting_help_hidden_camp = "What the meal gives and how long it lasts: in the window of effects where you choose "
         .. "the meat.",
-    setting_help_meal_time = "How much longer the campfire meal works, to the right of the signs over your health bar. "
+    setting_help_meal_time = "How much longer the campfire meal works, to the left of the signs over your health bar. "
         .. "The picture of the meat turns grey clockwise.",
-    setting_help_meal_time_old = "How much longer the campfire meal works, to the right of the signs over your health "
+    setting_help_meal_time_old = "How much longer the campfire meal works, to the left of the signs over your health "
         .. "bar.",
     setting_help_hidden_stats_size = "The size of the panel with the numbers of augments, rings, gear and food.",
     setting_help_toggle_key = "Shows and hides the meter. Confirm, then press the new key.",

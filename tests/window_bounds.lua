@@ -61,8 +61,8 @@ function Bounds.box(c, width)
         return c.x, middle - 4 * u, c.x + c.w, middle + 4 * u
     elseif c.fn == "crest" or c.fn == "icon" or c.fn == "badge" then
         return c.x, c.y, c.x + c.size, c.y + c.size
-    elseif c.fn == "dial" then              -- what is drawn of the picture: about 0.55 of its square
-        local half = 0.27 * c.size
+    elseif c.fn == "dial" then              -- what is drawn of the picture: at most 0.64 of its square
+        local half = 0.32 * c.size
         return c.cx - half, c.cy - half, c.cx + half, c.cy + half
     elseif c.fn == "key" then
         local half = 0.65 * c.px * FONT_K

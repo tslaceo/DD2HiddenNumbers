@@ -61,16 +61,16 @@
 --     for again after the next look. A HUD no longer valid or whose reading raises is dropped until the next look, as
 --     a bar over a head; but a get_ColorScale that raises drops only the view until the next look (alpha 1 till
 --     then), the HUD and its bars kept: an alpha that cannot be read must not hide the texts.
---   gauges.signs(t) -> { x, y } | nil   where the row of signs over the player's HP bar ends (the ones of what works
---     on him now): the middle of the rightmost sign drawn, in GUI space; nil when none is drawn (the game hides
---     the row or builds it anew), and when the row is not found or its signs cannot be read. For a frame in which
---     gauges.player gave the HUD: it takes the HUD found there and does not look by itself. Read at most every
---     SIGNS_EVERY seconds, the same answer in between. The row is PNL_Icon_Status_All under the HUD's view, its
---     places PNL_Icon_Status_NN, each with a PNL_Statuseffect: that one's get_ActualVisible tells whether there is a
---     sign, and its global position where (as probed: the places themselves are visible always, and what an empty one
---     says of its position is old; the signs are not in the order of the places). They are looked for the first time
---     and kept as the bars' backgrounds. A sign that raises leaves the HUD kept: only the row is dropped until the
---     next look.
+--   gauges.signs(t) -> { left = { x, y }, right = { x, y } } | nil   the two ends of the row of signs over the
+--     player's HP bar (the ones of what works on him now): the middle of the leftmost sign drawn and of the rightmost,
+--     in GUI space, the same for a single one; nil when none is drawn (the game hides the row or builds it anew), and
+--     when the row is not found or its signs cannot be read. For a frame in which gauges.player gave the HUD: it takes
+--     the HUD found there and does not look by itself. Read at most every SIGNS_EVERY seconds, the same answer in
+--     between. The row is PNL_Icon_Status_All under the HUD's view, its places PNL_Icon_Status_NN, each with a
+--     PNL_Statuseffect: that one's get_ActualVisible tells whether there is a sign, and its global position where (as
+--     probed: the places themselves are visible always, and what an empty one says of its position is old; the signs
+--     are not in the order of the places). They are looked for the first time and kept as the bars' backgrounds. A sign
+--     that raises leaves the HUD kept: only the row is dropped until the next look.
 --   gauges.gone() -> the number of kept bars dropped because a game call on them raised, since the mod was loaded
 --   gauges.invalid() -> the number of kept bars dropped because their GameObject's get_Valid gave false, since the
 --     mod was loaded
@@ -112,9 +112,9 @@ local last_id = 0        -- the id given last
 local boss = nil         -- { go, comp, addr, base } of the boss bar; base: its element, false when not found, nil
                          -- when not looked for yet
 local boss_wanted = false -- gauges.boss was called since the last reset: the looks take the boss bar
-local player = nil       -- { gui, go, addr, view, all, hp, sp, signs, read_at, row_end } of the player's HUD; view: its
+local player = nil       -- { gui, go, addr, view, all, hp, sp, signs, read_at, ends } of the player's HUD; view: its
                          -- GUI's view, all: its PNL_All, hp, sp: its bars' backgrounds, each as base above; signs: its
-                         -- PNL_Statuseffects, read at read_at with row_end as what gauges.signs gives
+                         -- PNL_Statuseffects, read at read_at with ends as what gauges.signs gives
 local player_wanted = false -- gauges.player was called since the last reset: the looks take the player's HUD
 local looked_at = nil    -- t of the last look
 local gone = 0           -- kept objects dropped because a game call on them raised
@@ -348,15 +348,19 @@ end
 local function read_signs(p)
     if p.signs == nil then p.signs = p.view and find_signs(p.view.it) or false end
     if not p.signs then return nil end
-    local right_x, right_y = nil, nil
+    local left, right = nil, nil
     for _, sign in ipairs(p.signs) do
         if get(sign.it, "get_ActualVisible") == true then
             local pos = get(sign.it, "get_GlobalPosition")
             local x, y = pos and pos.x, pos and pos.y
-            if finite(x) and finite(y) and (right_x == nil or x > right_x) then right_x, right_y = x, y end
+            if finite(x) and finite(y) then
+                local at = { x = x, y = y }
+                if left == nil or x < left.x then left = at end
+                if right == nil or x > right.x then right = at end
+            end
         end
     end
-    return right_x and { x = right_x, y = right_y } or nil
+    return left and { left = left, right = right } or nil
 end
 
 -- What a look found (`found`), or the object kept (`kept`) when the look found its GameObject again; then the kept
@@ -458,16 +462,16 @@ end
 function Gauges.signs(t)
     local p = player
     if p == nil then return nil end
-    if p.read_at ~= nil and t >= p.read_at and t - p.read_at < SIGNS_EVERY then return p.row_end end
+    if p.read_at ~= nil and t >= p.read_at and t - p.read_at < SIGNS_EVERY then return p.ends end
     p.read_at = t
-    local ok, row_end = pcall(read_signs, p)
+    local ok, ends = pcall(read_signs, p)
     if not ok then
         p.signs = false
-        dropped(row_end)
-        row_end = nil
+        dropped(ends)
+        ends = nil
     end
-    p.row_end = row_end
-    return row_end
+    p.ends = ends
+    return ends
 end
 
 function Gauges.gone()

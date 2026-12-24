@@ -7613,9 +7613,9 @@ local function eat(gone)
     mod("game/hidden_screens").player_augments = function() return {} end
 end
 
--- The row of signs over his HP bar ends at x: player_hud has no such row.
-local function signs_at(x)
-    mod("game/gauges").signs = function() return { x = x or 1010, y = 996 } end
+-- The row of signs over his HP bar, from 910 to 1010: player_hud has no such row.
+local function signs_at()
+    mod("game/gauges").signs = function() return { left = { x = 910, y = 996 }, right = { x = 1010, y = 996 } } end
 end
 
 test("the time of the player's meal: by his HUD's signs, gone in every case his numbers go", function()
@@ -7630,6 +7630,8 @@ test("the time of the player's meal: by his HUD's signs, gone in every case his 
     frame()
     local BOTH_AND = BOTH .. "|12 min"
     eq(player_numbers(), BOTH_AND, "half of 24 minutes left; imgui has the number for the picture")
+    local time = number_call("12 min")
+    near(time.x + utf8.len(time.text) * ui.char_w * 15 / 14, 910 - 24 + 8.5, 0.51, "it ends left of the first sign")
     local function gone(what)
         frame(0.5)
         eq(player_numbers(), "", what .. ": none")
@@ -11326,7 +11328,11 @@ test("the meal drawn by the game: the meat's own picture, greying; with a number
         for _, panel in ipairs(gui_screen(E).gui.view.children) do
             for _, el in ipairs(panel.props.Visible ~= false and panel.children or {}) do
                 if el.class == "Circle" then arcs[#arcs + 1] = el.props.ArcAngle.x end
-                if el.item then eq(el.item, 38, "the meat's picture") end
+                if el.item then
+                    eq(el.item, 38, "the meat's picture")
+                    near(panel.props.Position.x + el.props.Size.w / 2, (910 - 24) * 1440 / 1080, 1,
+                        "left of the first sign")
+                end
             end
         end
         return table.concat(arcs, " ")
@@ -11349,7 +11355,7 @@ test("his numbers drawn by the game keep clear of its signs, with a meal or with
     local function signs_to(x)
         mod("game/gauges").signs = function()
             asked = asked + 1
-            return x and { x = x, y = 996 } or nil
+            return x and { left = { x = 1920 - x, y = 996 }, right = { x = x, y = 996 } } or nil
         end
     end
     local settings = { meal_time = "off", enemy_info = "off" }

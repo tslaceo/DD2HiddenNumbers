@@ -403,6 +403,10 @@ test("the help of every row, in both languages and both looks, in words a player
     eq(help("scale", "imgui"):find("скрытых чисел", 1, true), nil, "not in the old look")
     eq(help("meal_time"):find("Картинка", 1, true) ~= nil, true, "a picture"); eq(help("meal_time", "imgui")
         :find("Картинка", 1, true), nil, "the old look has none")
+    for _, look in ipairs({ "native", "imgui" }) do
+        eq(help("meal_time", look):find("слева от значков", 1, true) ~= nil, true, look .. ": where it is")
+        eq(row_of(build(s, "en"), "meal_time").help:find("to the left of the signs", 1, true) ~= nil, true, look)
+    end
     eq(help("hit_numbers") ~= help("hit_numbers", "imgui"), true, "other plates")
     -- the size of what the hints are now
     eq(help("enemy_plate_size"), "Размер строки под полосой босса.", "the row")
