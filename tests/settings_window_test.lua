@@ -351,7 +351,8 @@ test("every value of every row and its name are whole and clear of the arrows, a
     end
     for _, x in ipairs({ "ru when_shown Только по клавише", "en when_shown In a fight and after",
                          "ru fight_journal Сохранять на диск", "en boss_hp_numbers 12 340 / 18 000 · 69%",
-                         "ru backdrop Выключено", "ru meal_time Значок и число", "en hit_numbers Plates" }) do
+                         "ru backdrop Выключено", "ru meal_time Значок и число", "en hit_numbers Plates",
+                         "ru player_numbers 1 240 / 1 500 (1 800)", "ru player_numbers Выключено" }) do
         eq(seen[x], true, x .. " was among them")
     end
 end)
@@ -788,13 +789,16 @@ test("the mouse: a page, a row, a cell, an arrow and every hint, while REFramewo
     local numbers = { page = "numbers", row = "damage_numbers_size" }
     eq(click(numbers, "page:keys"), "page 7", "a page")
     eq(click(numbers, "page:numbers"), "page 4", "the chosen one")
-    eq(click(numbers, "row:player_numbers"), "row player_numbers, activate true", "a switch beside the pages")
+    eq(click({ page = "hidden_stats" }, "row:hidden_rings"), "row hidden_rings, activate true",
+        "a switch beside the pages")
     eq(click(numbers, "next:damage_numbers_size"), "row damage_numbers_size, step 1", "an arrow there")
     eq(click(numbers, "up"), "select_step -1", "hints"); eq(click(numbers, "down"), "select_step 1", "")
     eq(click(numbers, "enter"), "activate true", ""); eq(click(numbers, "close"), "back true", "")
     numbers.inside = true
     eq(click(numbers, "row:boss_hp_numbers"), "row boss_hp_numbers", "a choice is only chosen")
-    eq(click(numbers, "row:player_numbers"), "row player_numbers, activate true", "a switch")
+    eq(click(numbers, "row:player_numbers"), "row player_numbers", "the player's numbers are one too")
+    eq(click({ page = "hidden_stats", inside = true }, "row:hidden_rings"), "row hidden_rings, activate true",
+        "a switch")
     eq(click(numbers, "prev:damage_numbers_size"), "row damage_numbers_size, step -1", "an arrow")
     eq(click(numbers, "left"), "step -1", "hints"); eq(click(numbers, "right"), "step 1", "")
     eq(click(numbers, "back"), "back true", "")

@@ -115,7 +115,7 @@ local SETTINGS_TEXTS = {
     setting_damage_numbers_size = { "Размер урона", "Damage number size" },
     setting_boss_hp_numbers = { "Здоровье босса", "Boss health" },
     setting_enemy_hp_numbers = { "Здоровье врагов", "Enemy health" },
-    setting_player_numbers = { "Здоровье и силы героя", "Your health and stamina" },
+    setting_player_numbers = { "Твои здоровье и выносливость", "Your Health and Stamina" },
     setting_enemy_hp_size = { "Размер здоровья", "Health number size" },
     sgroup_enemy = { "Слабости врагов", "Enemy weaknesses" },
     setting_enemy_info = { "Подсказки", "Hints" },
@@ -168,6 +168,8 @@ local SETTINGS_TEXTS = {
     hpnum_percent = { "69%", "69%" },
     hpnum_current_percent = { "12 340 · 69%", "12 340 · 69%" },
     hpnum_all = { "12 340 / 18 000 · 69%", "12 340 / 18 000 · 69%" },
+    mynum_current_max = { "1 240 / 1 500", "1 240 / 1 500" },
+    mynum_current_max_full = { "1 240 / 1 500 (1 800)", "1 240 / 1 500 (1 800)" },
     hpfmt_off = { "выключены", "off" },
     hpfmt_current = { "сколько здоровья осталось", "the health left" },
     hpfmt_current_max = { "сколько здоровья осталось и сколько всего", "the health left and the full health" },
@@ -175,6 +177,10 @@ local SETTINGS_TEXTS = {
     hpfmt_current_percent = { "сколько здоровья осталось, числом и в процентах", "the health left, also in percent" },
     hpfmt_all = { "сколько здоровья осталось, сколько всего и процент",
         "the health left, the full health and the percent" },
+    myfmt_off = { "выключены", "off" },
+    myfmt_current_max = { "сколько есть и максимум", "current and maximum" },
+    myfmt_current_max_full = { "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна",
+        "current and maximum; in brackets, the full maximum when you have a loss gauge" },
     -- what the keys do
     hint_confirm = { "Подтвердить", "Confirm" },
     hint_change = { "Изменить", "Change" },
@@ -437,6 +443,7 @@ local function families()
         element_ = { "Fire", "Ice", "Thunder", "Light", "Dark" },
         type_ = { "Slash", "Blow", "Shoot", "Magic" },
         hpfmt_ = { "off", "current", "current_max", "percent", "current_percent", "all" },
+        myfmt_ = { "off", "current_max", "current_max_full" },
         hs_damage_ = { "phys", "magic" },
         job_ = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" },
         jtab_ = Journal.TABS,
@@ -450,7 +457,7 @@ local function families()
 end
 
 -- Keys that reach i18n.t in a variable, from a table or a parameter: all the texts in quotes that begin so.
-local HELD = { "jcol_", "jtop_", "own_", "hpnum_", "lang_", "renderer_", "enemy_info_", "dnum_", "hs_",
+local HELD = { "jcol_", "jtop_", "own_", "hpnum_", "mynum_", "lang_", "renderer_", "enemy_info_", "dnum_", "hs_",
     "pad_open_", "keep_", "shown_", "meal_time_", "setting_help_" }
 
 test("every text the code asks for is there in both languages", function()

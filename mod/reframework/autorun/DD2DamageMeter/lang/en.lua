@@ -100,7 +100,7 @@ return {
     setting_damage_numbers_size = "Damage number size",
     setting_boss_hp_numbers = "Boss health",
     setting_enemy_hp_numbers = "Enemy health",
-    setting_player_numbers = "Your health and stamina",
+    setting_player_numbers = "Your Health and Stamina",
     setting_enemy_hp_size = "Health number size",
     sgroup_enemy = "Enemy weaknesses",
     setting_enemy_info = "Hints", -- what a fight tells of the enemies
@@ -158,18 +158,23 @@ return {
     press_a_key_pad = "Press a key on the keyboard", -- there when the wait was asked for with the gamepad
 
     -- the HP numbers: each format as it looks (its rows' value; an example: 12 340 HP of 18 000), and what it is, in
-    -- words (in the help of its rows)
+    -- words (in the help of its rows); mynum_ and myfmt_: the player's own, of the health as of the stamina
     hpnum_current = "12 340",
     hpnum_current_max = "12 340 / 18 000",
     hpnum_percent = "69%",
     hpnum_current_percent = "12 340 · 69%",
     hpnum_all = "12 340 / 18 000 · 69%",
+    mynum_current_max = "1 240 / 1 500",
+    mynum_current_max_full = "1 240 / 1 500 (1 800)",
     hpfmt_off = "off",
     hpfmt_current = "the health left",
     hpfmt_current_max = "the health left and the full health",
     hpfmt_percent = "the health left in percent",
     hpfmt_current_percent = "the health left, also in percent",
     hpfmt_all = "the health left, the full health and the percent",
+    myfmt_off = "off",
+    myfmt_current_max = "current and maximum",
+    myfmt_current_max_full = "current and maximum; in brackets, the full maximum when you have a loss gauge",
 
     -- the settings window: the help of the chosen row; _old: when REFramework draws, where that is not the same
     setting_help_scale = "The size of everything the mod draws, except the row under the boss's bar, the hidden stats "
@@ -210,8 +215,7 @@ return {
     -- %s: what the numbers are, in words
     setting_help_boss_hp_numbers = "Numbers to the right of the boss's bar. Now: %s.",
     setting_help_enemy_hp_numbers = "Numbers above an enemy's head. Now: %s.",
-    setting_help_player_numbers = "Numbers at your health and stamina bars: now and at most. In brackets the full "
-        .. "health, when damage has cut it.",
+    setting_help_player_numbers = "Numbers at your Health and Stamina gauges. Now: %s.",
     setting_help_enemy_hp_size = "The size of the health numbers, of the debilitation buildup and of the food buff "
         .. "timer's number.",
     setting_help_enemy_info = "Short: one row under the boss's bar. Full: a table of the enemies nearby and the "

@@ -95,7 +95,7 @@ return {
     setting_damage_numbers_size = "Размер урона",
     setting_boss_hp_numbers = "Здоровье босса",
     setting_enemy_hp_numbers = "Здоровье врагов",
-    setting_player_numbers = "Здоровье и силы героя",
+    setting_player_numbers = "Твои здоровье и выносливость",
     setting_enemy_hp_size = "Размер здоровья",
     sgroup_enemy = "Слабости врагов",
     setting_enemy_info = "Подсказки",
@@ -158,12 +158,17 @@ return {
     hpnum_percent = "69%",
     hpnum_current_percent = "12 340 · 69%",
     hpnum_all = "12 340 / 18 000 · 69%",
+    mynum_current_max = "1 240 / 1 500",
+    mynum_current_max_full = "1 240 / 1 500 (1 800)",
     hpfmt_off = "выключены",
     hpfmt_current = "сколько здоровья осталось",
     hpfmt_current_max = "сколько здоровья осталось и сколько всего",
     hpfmt_percent = "сколько здоровья осталось в процентах",
     hpfmt_current_percent = "сколько здоровья осталось, числом и в процентах",
     hpfmt_all = "сколько здоровья осталось, сколько всего и процент",
+    myfmt_off = "выключены",
+    myfmt_current_max = "сколько есть и максимум",
+    myfmt_current_max_full = "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна",
 
     -- the settings window: the help of the chosen row
     setting_help_scale = "Размер всего, что рисует мод, кроме строки под полосой босса, скрытых чисел и "
@@ -201,8 +206,7 @@ return {
     setting_help_damage_numbers_size = "Размер цифр урона на врагах.",
     setting_help_boss_hp_numbers = "Цифры справа от полосы босса. Сейчас: %s.",
     setting_help_enemy_hp_numbers = "Цифры над головой врага. Сейчас: %s.",
-    setting_help_player_numbers = "Цифры у твоих полос здоровья и выносливости: сколько сейчас и предел. В скобках "
-        .. "полное здоровье, когда раны его урезали.",
+    setting_help_player_numbers = "Цифры у твоих полос здоровья и выносливости. Сейчас: %s.",
     setting_help_enemy_hp_size = "Размер цифр здоровья, накопления недугов и числа в таймере еды.",
     setting_help_enemy_info = "Кратко: одна строка под полосой босса. Подробно: таблица врагов рядом и накопление "
         .. "недугов у босса.",

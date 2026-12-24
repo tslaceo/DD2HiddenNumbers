@@ -212,7 +212,7 @@ end
 -- the numbers. The signs are read only for these two.
 local function player_frame(t, bars, meal)
     if fade.up() then return end
-    local numbers, mine = nil, settings.values.player_numbers
+    local numbers, mine = nil, settings.values.player_numbers ~= "off"
     local signs = (meal ~= nil or mine and Gfx.native()) and gauges.signs(t) or nil
     if mine then
         local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings, signs and signs.right)

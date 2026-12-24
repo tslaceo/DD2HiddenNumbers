@@ -179,10 +179,10 @@
 -- none while the journal is open. Off, nothing of it is read or drawn, and its rises are forgotten (also when the
 -- world is new).
 -- The player's own numbers (ui/player_numbers.lua, their reader game/player_vitals.lua; the setting
--- `player_numbers`, sized by `enemy_hp_size`): by the player's HP and stamina bars the game draws now at
--- the bottom of the screen (gauges.player: each bar's full length, not its fill), the HP now / its max as cut by
--- damage (the full max in brackets while it is cut) above the HP bar's right end, the same for the stamina under its
--- bar's right end; only the player's own character, no pawn's. The
+-- `player_numbers`, "off" or one of two formats, sized by `enemy_hp_size`): by the player's HP and stamina bars the
+-- game draws now at the bottom of the screen (gauges.player: each bar's full length, not its fill), the HP now / its
+-- max as cut by damage (with "current_max_full" the full max in brackets while it is cut) above the HP bar's right
+-- end, the same for the stamina under its bar's right end; only the player's own character, no pawn's. The
 -- player's numbers are read only in a frame the game draws its HUD and its screen fade is not up (game/fade.lua:
 -- app.GuiManager, looked up by name in each such frame, as the pause manager; on waking from a sleep the HUD is drawn
 -- again on the black), and drawn at the HUD's alpha (its view's, gauges.player), so that they fade in with its bars;
@@ -1253,7 +1253,7 @@ local function apply_changes(changed)
             end
         elseif key == "player_numbers" then
             -- off: the bars found are forgotten, as when the HP numbers go off
-            if not settings.values.player_numbers then gauges.reset() end
+            if settings.values.player_numbers == "off" then gauges.reset() end
         elseif key == "meal_time" then
             if settings.values.meal_time == "off" then
                 BarsFrame.forget_meal()
@@ -1491,7 +1491,8 @@ local function window_frame(t)
             local boss = (at_boss or plate or buildup or signs or noted)
                 and BarsFrame.read_gauge("boss bar", gauges.boss, t) or nil
             local meal = BarsFrame.read_gauge("meal time", BarsFrame.meal, t)
-            local hud = (v.player_numbers or meal) and BarsFrame.read_gauge("player bars", gauges.player, t) or nil
+            local hud = (v.player_numbers ~= "off" or meal)
+                and BarsFrame.read_gauge("player bars", gauges.player, t) or nil
             DebugLog.note_bars_gone()
             if over and bars then guard("enemy bars", BarsFrame.enemy_bars_frame, bars) end
             if at_boss and boss then guard("boss bar", BarsFrame.boss_bar_frame, boss) end

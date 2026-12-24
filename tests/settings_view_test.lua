@@ -42,12 +42,12 @@ local CELLS = {
 
 local KINDS = {
     choice = "language renderer fight_journal when_shown boss_hp_numbers enemy_hp_numbers hit_numbers enemy_info "
-        .. "pad_open meal_time",
+        .. "pad_open meal_time player_numbers",
     key = "toggle_key journal_key settings_key",
     action = "move_meter reset",
     number = "summary_autohide scale backdrop shadow bar_px bar_size enemy_hp_size "
         .. "damage_numbers_size enemy_plate_size hidden_stats_size",
-    switch = "debug outline player_numbers hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
+    switch = "debug outline hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
         .. "enemy_plate buildup_bars signs_weak signs_resist signs_status",
 }
 
@@ -151,7 +151,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Лечение Включено/Включено, Поглотила броня -/Включено, Союзники не из группы Включено/Включено, "
             .. "Падения и прочее Включено/Включено",
         "Цифры на экране: Урон по врагам Плашки, Размер урона 100 %, Здоровье босса 12 340 / 18 000 · 69%, "
-            .. "Здоровье врагов 12 340 / 18 000, Здоровье и силы героя Включено, Размер здоровья 100 %",
+            .. "Здоровье врагов 12 340 / 18 000, Твои здоровье и выносливость "
+            .. "1 240 / 1 500 (1 800), Размер здоровья 100 %",
         "Слабости врагов: Подсказки Кратко, Куда и чем бить Включено, Что не берёт Включено, "
             .. "Горит, спит, отравлен… Включено, Размер подсказок 100 %",
         "Скрытые числа: Усилители Включено, Кольца Включено, Оружие и броня Включено, Еда и зелья Включено, "
@@ -167,7 +168,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "Inside the meter: Enemies -/On, Damage to enemies On/On, Damage to the party On/-, Healing Off/On, "
             .. "Absorbed by armor -/On, Allies outside the party On/On, Falls and other On/On",
         "Numbers on screen: Damage to enemies Plates, Damage number size 100%, Boss health 12 340 / 18 000 · 69%, "
-            .. "Enemy health 12 340 / 18 000, Your health and stamina On, Health number size 100%",
+            .. "Enemy health 12 340 / 18 000, Your Health and Stamina 1 240 / 1 500 (1 800), "
+            .. "Health number size 100%",
         "Enemy weaknesses: Hints Full, Table of enemies nearby On, Debilitation buildup On, Hint size 100%",
         "Hidden stats: Augments On, Rings On, Weapons and armor On, Food and potions On, Campfire meal On, "
             .. "Food buff timer Number, Panel size 100%",
@@ -194,6 +196,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
     eq(value("boss_hp_numbers", "off"), "Off", "no numbers"); eq(value("boss_hp_numbers", "current"), "12 340", "HP")
     eq(value("boss_hp_numbers", "percent"), "69%", "a percent")
     eq(value("boss_hp_numbers", "current_percent"), "12 340 · 69%", "both")
+    eq(value("player_numbers", "off"), "Off", "none of the player's")
+    eq(value("player_numbers", "current_max"), "1 240 / 1 500", "his, with the max")
     eq(value("language", "ru"), "Russian", "a language"); eq(value("renderer", "imgui"), "Old", "who draws")
     eq(value("meal_time", "both"), "Both", "the meal"); eq(value("meal_time", "off"), "Off", "nor that")
     eq(value("toggle_key", 0xC0), "0xC0", "a key without a name")
@@ -332,9 +336,9 @@ test("only the rows that do something now are there: by the other settings", fun
     local all = "hit_numbers damage_numbers_size boss_hp_numbers enemy_hp_numbers player_numbers enemy_hp_size"
     eq(rows_of("numbers", {}), all, "all of them")
     eq(rows_of("numbers", { damage_numbers = false }), (all:gsub("damage_numbers_size ", "")), "no damage numbers")
-    local none = { boss_hp_numbers = "off", enemy_hp_numbers = "off", player_numbers = false, meal_time = "off" }
+    local none = { boss_hp_numbers = "off", enemy_hp_numbers = "off", player_numbers = "off", meal_time = "off" }
     eq(rows_of("numbers", none), (all:gsub(" enemy_hp_size", "")), "nothing has it")
-    for key, value in pairs({ boss_hp_numbers = "percent", enemy_hp_numbers = "all", player_numbers = true,
+    for key, value in pairs({ boss_hp_numbers = "percent", enemy_hp_numbers = "all", player_numbers = "current_max",
                               meal_time = "number", enemy_info = "full" }) do
         local was = none[key]
         none[key] = value
@@ -397,6 +401,14 @@ test("the help of every row, in both languages and both looks, in words a player
     eq(help("boss_hp_numbers"), "Цифры справа от полосы босса. Сейчас: сколько здоровья осталось, сколько всего и "
         .. "процент.", "the sample in words")
     eq(help("enemy_hp_numbers"), "Цифры над головой врага. Сейчас: выключены.", "none")
+    for value, words in pairs({ off = "выключены", current_max = "сколько есть и максимум",
+        current_max_full = "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна" }) do
+        s:set("player_numbers", value)
+        eq(help("player_numbers"), "Цифры у твоих полос здоровья и выносливости. Сейчас: " .. words .. ".", value)
+    end
+    s:set("player_numbers", "current_max_full")
+    eq(row_of(build(s, "en"), "player_numbers").help:match("Now: (.+)$"), "current and maximum; in brackets, the full "
+        .. "maximum when you have a loss gauge.", "in English")
     eq(help("when_shown"):find("Клавиша M покажет", 1, true) ~= nil, true, "the key it is")
     -- true for the look that draws
     eq(help("scale"):find("скрытых чисел", 1, true) ~= nil, true, "the hidden stats are as large as the game's words")
@@ -472,6 +484,12 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
             eq(step(s, key, -1), order[(i - 2) % #order + 1], value .. " <- the previous")
         end
     end
+    -- the player's go round their three
+    eq(step(s, "player_numbers", 1), "off", "with the full max -> off (round)")
+    eq(step(s, "player_numbers", -1), "current_max", "<- with the max")
+    s:set("player_numbers", "off")
+    eq(step(s, "player_numbers", 1), "current_max", "off -> with the max")
+    eq(step(s, "player_numbers", -1), "current_max_full", "off <- with the full max (round)")
     -- the sizes: 10 % a step, from 50 % to 300 %, no float dust
     for _, key in ipairs({ "enemy_hp_size", "damage_numbers_size", "enemy_plate_size", "hidden_stats_size",
                            "bar_size" }) do
@@ -624,15 +642,16 @@ test("the mouse: a page, a row, a cell, an arrow, from the pages and among the r
     local at = {}
     eq(act(s, at, { page = page_of("numbers") }), "numbers | hit_numbers", "a page is chosen")
     eq(act(s, at, { page = page_of("numbers") }), "numbers > hit_numbers", "the chosen one is gone into")
-    eq(act(s, at, { row = "player_numbers", activate = true }), "numbers > player_numbers : player_numbers = false",
-        "a switch is chosen and flips")
+    eq(act(s, { page = "hidden_stats", inside = true }, { row = "hidden_rings", activate = true }),
+        "hidden_stats > hidden_rings : hidden_rings = false", "a switch is chosen and flips")
+    eq(act(s, at, { row = "player_numbers", activate = true }), "numbers > player_numbers", "a choice is only chosen")
     eq(act(s, at, { row = "enemy_hp_size" }), "numbers > enemy_hp_size", "a number is chosen")
     eq(act(s, at, { row = "enemy_hp_size", step = 1 }), "numbers > enemy_hp_size : enemy_hp_size = 1.1", "its arrow")
     act(s, at, BACK)
-    eq(act(s, at, { row = "player_numbers", activate = true }), "numbers > player_numbers",
+    eq(act(s, at, { row = "hidden_rings", activate = true }), "hidden_stats > hidden_rings",
         "from among the pages a row is only gone into")
     act(s, at, BACK)
-    eq(act(s, at, { row = "player_numbers", step = -1 }), "numbers > player_numbers : player_numbers = false",
+    eq(act(s, at, { row = "player_numbers", step = -1 }), "numbers > player_numbers : player_numbers = current_max",
         "an arrow there does what it says")
     eq(act(s, at, { row = "section_heal", col = 2, activate = true }), "sections > section_heal 2 : "
         .. "summary_heal = false", "a cell")

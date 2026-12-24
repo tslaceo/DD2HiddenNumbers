@@ -52,8 +52,9 @@ Settings.DEFAULTS = {
     enemy_hp_numbers = "all",
     boss_hp_numbers = "all", -- the same, right of the game's boss bar at the top of the screen
     enemy_hp_size = 1.0,    -- the size of both: a factor of their 18 px (over heads 15 when imgui draws) × scale
-    -- the player's own HP and stamina numbers by the game's HUD bars (now / max (full max)), sized by enemy_hp_size
-    player_numbers = true,
+    -- the player's own HP and stamina numbers by the game's HUD bars, sized by enemy_hp_size: "off", "current_max"
+    -- (now / max), "current_max_full" (now / max (full max), the brackets only while the max is cut)
+    player_numbers = "current_max_full",
     -- the time left of the player's meal from the campfire, by the game's signs over his HP bar: "picture" (the meat's,
     -- greying; the last minute as a number too), "number" (sized by enemy_hp_size), "both", "off"; imgui has the number
     meal_time = "picture",
@@ -116,6 +117,7 @@ local RULES = {
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
     enemy_hp_size = { min = 0.5, max = 3 },
+    player_numbers = { values = { off = true, current_max = true, current_max_full = true } },
     meal_time = { values = { picture = true, number = true, both = true, off = true } },
     damage_numbers_style = { values = { rise = true, plates = true } },
     damage_numbers_size = { min = 0.5, max = 3 },
@@ -183,14 +185,15 @@ local SPARE_FIRST, SPARE_LAST = 0x76, 0x7B -- F7..F12, tried in turn when a key 
 -- `store.read()` returns the saved table or nil; `store.write(table)` saves the whole table.
 -- A store that fails never breaks the mod: an unreadable file counts as missing, a failed
 -- write leaves the new value live (and the settings dirty, to be written by a later flush).
--- Six things are mended while loading, without writing: a file from before the summary had its own
+-- Seven things are mended while loading, without writing: a file from before the summary had its own
 -- allies switch gives it the saved show_allies; one from before the summary's own switch gives it the
 -- saved meter_in_fight (a meter kept out of fights is not to come after them, unasked for, with an
 -- update); a file of a version whose meter could stand on a dark panel (`style`, which is no setting any
 -- more) turns the backdrop on where it did; a journal key equal to the toggle key, or a settings key
 -- equal to either of them, moves to the first of F7..F12 that no other key has; a saved scale without its
 -- mark is one in pixels, until follow_display turns it; a file with the one switch the hidden stats had
--- (`hidden_stats`, which is no setting any more) off has all of their parts off.
+-- (`hidden_stats`, which is no setting any more) off has all of their parts off; one from before the player's numbers
+-- were a choice has a switch for them, which on gave what "current_max_full" gives.
 function Settings.load(store)
     local ok, saved = pcall(store.read)
     if not ok or type(saved) ~= "table" then saved = {} end
@@ -213,6 +216,7 @@ function Settings.load(store)
             if normalize(key, saved[key]) == nil then values[key] = false end
         end
     end
+    if saved.player_numbers == false then values.player_numbers = "off" end -- and true is the default
     local fresh = normalize("scale", saved.scale) == nil
     values.scale_by_display = saved.scale_by_display == true or fresh
     local placed = normalize("window_x", saved.window_x) ~= nil or normalize("window_y", saved.window_y) ~= nil

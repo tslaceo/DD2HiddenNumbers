@@ -505,16 +505,29 @@ test("buildup_bars: on by default, a switch", function()
     eq(Settings.load(memory_store({ buildup_bars = 1 })).values.buildup_bars, true, "a number in the file falls back")
 end)
 
-test("player_numbers: on by default, a switch", function()
-    eq(Settings.DEFAULTS.player_numbers, true, "the default")
-    local s = Settings.load(memory_store(nil))
-    eq(s.values.player_numbers, true, "loaded without a file")
+test("player_numbers: off, with the max or with the full max too, that by default; a file with the switch it was",
+    function()
+    local function load(t)
+        local store = memory_store(t)
+        local s = Settings.load(store)
+        eq(s.dirty, false, "loading writes nothing"); eq(#store.writes, 0, "nor by itself")
+        return s.values.player_numbers
+    end
+    eq(load(nil), "current_max_full", "without a file")
+    for _, value in ipairs({ "off", "current_max", "current_max_full" }) do
+        eq(load({ player_numbers = value }), value, value)
+    end
+    eq(load({ player_numbers = false }), "off", "the switch off"); eq(load({ player_numbers = true }),
+        "current_max_full", "the switch on: they had the brackets")
+    for _, bad in ipairs({ "all", "", 1 }) do
+        eq(load({ player_numbers = bad }), "current_max_full", tostring(bad) .. " falls back")
+    end
+    local s = Settings.load(memory_store({ player_numbers = false }))
     eq(Settings.LIMITS.player_numbers, nil, "no range")
-    eq(s:set("player_numbers", false), true, "off"); eq(s.values.player_numbers, false, "kept")
-    eq(s:set("player_numbers", "no"), false, "a text refused")
-    eq(Settings.load(memory_store({ player_numbers = false })).values.player_numbers, false, "off loads")
-    eq(Settings.load(memory_store({ player_numbers = 1 })).values.player_numbers, true,
-        "a number in the file falls back")
+    eq(s:set("player_numbers", "current_max"), true, "set"); eq(s:set("player_numbers", true), false, "no switch")
+    eq(s:set("player_numbers", "percent"), false, "nor another format")
+    eq(s.values.player_numbers, "current_max", "the last good value stays")
+    eq(s:flush(), true, "written"); eq(s.store.data.player_numbers, "current_max", "as its name")
 end)
 
 test("meter_in_fight: on by default, a switch, saved and read back", function()
@@ -756,6 +769,7 @@ test("the settings file of 1.0.2: what became of its settings, all in one load, 
         eq(v.summary_after_fight, false, where .. "and none after it"); eq(v.summary_autohide, 20, where .. "its time")
         eq(v.history_size, nil, where .. "no number of fights"); eq(v.history_file, true, where .. "still in the file")
         eq(v.halo, true, where .. "the panel is the backdrop"); eq(v.style, nil, where .. "and no style")
+        eq(v.player_numbers, "off", where .. "the player's numbers still off")
         eq(v.language, "ru", where .. "the rest as it was"); eq(v.bar_px, 4, where .. "bars")
     end
     converted(s.values, "loaded: ")
@@ -1052,7 +1066,7 @@ test("a reset: everything as a new install has it on this display, but the langu
         window_x = 900, window_y = 800, opacity = 0.5, scale = 1.5, pad_open = "off", renderer = "imgui", bar_px = 6,
         bar_size = 2.0, shadow = 0.2, enemy_hp_numbers = "off", boss_hp_numbers = "percent", enemy_hp_size = 2.0,
         meal_time = "off", damage_numbers_style = "plates", damage_numbers_size = 2.0, enemy_info = "off",
-        enemy_plate_size = 2.0, hidden_stats_size = 2.0 }
+        enemy_plate_size = 2.0, hidden_stats_size = 2.0, player_numbers = "off" }
     for key, default in pairs(Settings.DEFAULTS) do
         if type(default) == "boolean" and key ~= "scale_by_display" then other[key] = not default end
     end

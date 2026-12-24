@@ -85,6 +85,21 @@ test("the text: now / the cut max, and the full max in brackets while the two di
     eq(text(3030.84, 3030.84, 3100), "3 031 / 3 031 (3 100)", "the same in English")
 end)
 
+test("without the full max, when only the max is asked for: whatever is lost of either, in both looks", function()
+    local s = fresh({ player_numbers = "current_max" })
+    ui.display = { x = 1920, y = 1080 }
+    draw(hud(), vitals(), s)
+    eq(joined(), "3 031 / 3 031|1 202 / 1 300", "no brackets")
+    local hp = texts()[1]
+    near(hp.x + width(hp.text, hp.px), 669.8 + 780, 0.5, "still at the bar's right end")
+    near(PlayerNumbers.box().x0, hp.x, 1e-9, "the box is the text's")
+    draw(hud(), vitals({ sp_max = 1250 }), s)
+    eq(joined(), "3 031 / 3 031|1 202 / 1 250", "nor the stamina's")
+    s:set("player_numbers", "current_max_full")
+    draw(hud(), vitals({ sp_max = 1250 }), s)
+    eq(joined(), "3 031 / 3 031 (3 100)|1 202 / 1 250 (1 300)", "asked for: both have them")
+end)
+
 test("HP above its bar's right end, stamina below its bar's right end, on 1920 × 1080 and 2560 × 1440", function()
     for _, case in ipairs({ { 1920, 1080, 1, 1 }, { 2560, 1440, 1, 1 }, { 2560, 1440, 1.18, 1 },
                             { 1920, 1080, 1.5, 2 } }) do
@@ -407,6 +422,29 @@ local function row_of(n, width, d)
     local sign = n > 0 and { x = 960 + (n - 1) * 12 * squeeze, y = 996 } or nil
     return bars, sign, n > 0 and (width / 2 - (n - 1) * 12 - 17) * unit or math.huge
 end
+
+test("native: without the full max the texts are shorter and get smaller only beside a longer row of signs",
+    function()
+    natively(function(rec)
+        local whole, smaller = PlayerNumbers.text(3100, 3100, 3100), 0
+        for _, d in ipairs(DISPLAYS) do
+            for _, width_of in ipairs({ 390, 480, 711 }) do
+                for n = 0, 20 do
+                    local bars, sign, room = row_of(n, width_of, d)
+                    local hp, sp, s = native_frame(rec, d, { player_numbers = "current_max" }, nil, sign, bars)
+                    local px = PlayerNumbers.font_px(s)
+                    local what = string.format("%dx%d, a bar of %d, %d signs", d[1], d[2], width_of, n)
+                    eq(hp.text .. "|" .. sp.text, "3 031 / 3 031|1 202 / 1 300", what)
+                    local fits = px * math.min(1, room / rec.width(whole, px))
+                    near(hp.px, math.max(fits, px * 2 / 3), 0.01, what .. ": as large as there is room for")
+                    near(sp.px, hp.px, 1e-9, what .. ": both")
+                    if hp.px < px then smaller = smaller + 1 end
+                end
+            end
+        end
+        eq(smaller > 0, true, "some are smaller")
+    end)
+end)
 
 test("native: beside a long row of signs a little smaller, then without the brackets, then smaller, but to be read",
     function()

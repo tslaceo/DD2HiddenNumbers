@@ -122,7 +122,7 @@ local WORKS = {
     summary_autohide = function(v) return not Settings.hides_after_fight(v) end,
     damage_numbers_size = function(v) return v.damage_numbers end,
     enemy_hp_size = function(v)
-        return v.boss_hp_numbers ~= "off" or v.enemy_hp_numbers ~= "off" or v.player_numbers
+        return v.boss_hp_numbers ~= "off" or v.enemy_hp_numbers ~= "off" or v.player_numbers ~= "off"
             or v.meal_time ~= "off" or (full(v) and v.buildup_bars)
     end,
     signs_weak = signs, signs_resist = signs, signs_status = signs, enemy_plate = full, buildup_bars = full,
@@ -136,7 +136,7 @@ local WORKS = {
     end,
 }
 
--- What the HP numbers show, over heads and at the boss bar alike: each as it looks there.
+-- What the enemies' HP numbers show, over heads and at the boss bar alike: each as it looks there.
 local HP_FORMATS = {
     values = { "off", "current", "current_max", "percent", "current_percent", "all" },
     labels = { "switch_off", "hpnum_current", "hpnum_current_max", "hpnum_percent", "hpnum_current_percent",
@@ -152,6 +152,9 @@ local CHOICES = {
         labels = { "shown_both", "shown_fight", "shown_after", "shown_key" } },
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
+    -- the player's own, as they look at his bars
+    player_numbers = { values = { "off", "current_max", "current_max_full" },
+        labels = { "switch_off", "mynum_current_max", "mynum_current_max_full" } },
     hit_numbers = { values = { "off", "rise", "plates" }, labels = { "switch_off", "dnum_rise", "dnum_plates" } },
     pad_open = { values = { "l1_r3", "off" }, labels = { "pad_open_l1_r3", "pad_open_off" } },
     enemy_info = { values = { "signs", "full", "off" },
@@ -268,14 +271,15 @@ end
 local OLD_HELP = { scale = "setting_help_scale_old", hit_numbers = "setting_help_hit_numbers_old",
     meal_time = "setting_help_meal_time_old" }
 
--- The help of a row. The HP numbers' says in words what the chosen format is, the meter's which key shows it.
+-- The rows whose help says in words what the chosen value gives: the i18n family of these words, by the value.
+local IN_WORDS = { boss_hp_numbers = "hpfmt_", enemy_hp_numbers = "hpfmt_", player_numbers = "myfmt_" }
+
+-- The help of a row, by its value where that has words of its own; the meter's says which key shows it.
 local function help_text(settings, key, i18n)
     local v = settings.values
     if OLD_HELP[key] and look_of(settings) == "imgui" then return i18n.t(OLD_HELP[key]) end
     if key == "enemy_plate_size" and full(v) then return i18n.t("setting_help_enemy_plate_size_full") end
-    if CHOICES[key] == HP_FORMATS then
-        return i18n.t("setting_help_" .. key, i18n.t("hpfmt_" .. tostring(v[key])))
-    end
+    if IN_WORDS[key] then return i18n.t("setting_help_" .. key, i18n.t(IN_WORDS[key] .. v[key])) end
     if key == "when_shown" then return i18n.t("setting_help_when_shown", Menu.key_name(v.toggle_key)) end
     return i18n.t("setting_help_" .. key)
 end

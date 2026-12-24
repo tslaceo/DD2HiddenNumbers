@@ -237,8 +237,8 @@ local function window_click(id)
     frame()
 end
 
--- A setting made `value` in the settings window, when it differs: a click on its switch; where its row is of two
--- settings, clicks on the arrows until this one is `value` and the other as it was.
+-- A setting made `value` in the settings window, when it differs: a click on its switch; on a choice clicks on the
+-- arrows until it is `value` and, where its row is of two settings, the other one as it was.
 local function window_set(key, value)
     local v = DD2DM.state.settings.values
     if v[key] == value then
@@ -249,8 +249,8 @@ local function window_set(key, value)
         return
     end
     local row = window_row(key)
-    if #row.sets == 1 or row.cells then return window_click("dd2dm_srow:" .. key) end
-    local other = row.sets[1] == key and row.sets[2] or row.sets[1]
+    if row.kind == "switch" or row.cells then return window_click("dd2dm_srow:" .. key) end
+    local other = row.sets[2] and (row.sets[1] == key and row.sets[2] or row.sets[1]) or "language" -- one it leaves
     local as_it_was = v[other]
     -- one step back where that does it, else on round
     local at = { page = DD2DM.state.settings_window.page, inside = true, rows = DD2DM.state.settings_window.rows }
@@ -6402,7 +6402,17 @@ test("the settings window by the mouse: a page, a row, an arrow, a cell, back, c
     click("next:enemy_hp_size")
     eq(v.enemy_hp_size, 1.1, "an arrow")
     click("row:player_numbers")
-    eq(v.player_numbers, false, "a switch flips where it is clicked")
+    eq(choice(), "rows: numbers player_numbers", "a choice is only chosen")
+    click("next:player_numbers")
+    eq(v.player_numbers, "off", "its arrow")
+    click("back")
+    click("page:hidden_stats")
+    click("page:hidden_stats")
+    click("row:hidden_rings")
+    eq(v.hidden_rings, false, "a switch flips where it is clicked")
+    click("back")
+    click("page:numbers")
+    click("page:numbers")
     click("back")
     eq(choice(), "pages: numbers", "the hint")
     click("page:sections")
@@ -7424,17 +7434,21 @@ test("nothing is read for the player's numbers while paused, with the journal op
         resets = resets + 1
         return reset()
     end
-    window_set("player_numbers", false)
+    window_set("player_numbers", "off")
     gauges.reset = reset
-    eq(M.state.settings.values.player_numbers, false, "off")
+    eq(M.state.settings.values.player_numbers, "off", "off")
     eq(resets, 1, "the bars found forgotten")
     press(F8)
     ui.drawing_ui = false
     none("off")
-    window_set("player_numbers", true)
+    window_set("player_numbers", "current_max")
     press(F8)
     ui.drawing_ui = false
-    eq(player_numbers(), "3 031 / 3 031 (3 100)|1 202 / 1 300", "on again: read and drawn")
+    eq(player_numbers(), "3 031 / 3 031|1 202 / 1 300", "on again, without the full max: read and drawn")
+    window_set("player_numbers", "current_max_full")
+    press(F8)
+    ui.drawing_ui = false
+    eq(player_numbers(), "3 031 / 3 031 (3 100)|1 202 / 1 300", "and with it")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -7577,11 +7591,11 @@ test("the screen fade is read only while the player's numbers are on and the HUD
     press(F7)
     costs("the journal open", 0, 0)
     press(F7)
-    window_set("player_numbers", false)
+    window_set("player_numbers", "off")
     press(F8)
     ui.drawing_ui = false
     costs("the setting off", 0, 0)
-    window_set("player_numbers", true)
+    window_set("player_numbers", "current_max_full")
     press(F8)
     ui.drawing_ui = false
     costs("on again", 20, 10)
