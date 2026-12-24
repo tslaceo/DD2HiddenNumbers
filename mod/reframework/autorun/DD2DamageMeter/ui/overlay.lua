@@ -30,13 +30,15 @@
 -- time. The rate and the percent are shown anew at most every SLOW_EVERY s, the total and the bar at once. The backdrop
 -- is the game's own soft dark one.
 --
--- The window stands at window_x, window_y. When the display's size gets known or changes and part of the window would
--- be off the display there, it is put where all of it is seen (as far as it fits); the settings keep the place, and on
--- a display that has room for it the window is back there. Where the player drags or sets it, it stays; only with black
--- beside the game's picture (Gfx.corner) all of it is put into the picture, and that is its place. While he moves it by
--- the keys (state.at, main/move_meter.lua) it stands there and nowhere else, and the mouse can take it anywhere: it has
--- no buttons then. After that it is where the settings say, or, when they say what they said, where it stood; a mouse
--- that still holds it then has no hold on it until the button was up.
+-- The window stands at window_x, window_y. When the room there is for it (Gfx.room) gets known or changes and part of
+-- the window would be out of it there, it is put where all of it is seen (as far as it fits); the settings keep the
+-- place, and in a room that is large enough the window is back there. So a place on the black beside the game's picture
+-- (less than 0, or past the picture's end) waits while the game draws, which cannot draw there. Where the player drags
+-- or sets it, it stays, but not over the left or the upper edge, and with black beside the picture over none: then the
+-- place at the edge is its place. While he moves it by the keys (state.at, main/move_meter.lua) it stands there and
+-- nowhere else, and the mouse can take it anywhere: it has no buttons then. After that it is where the settings say,
+-- or, when they say what they said, where it stood; a mouse that still holds it then has no hold on it until the button
+-- was up.
 --
 -- Overlay.draw(state, settings) -> actions, err
 --   state   = { mode = "live"|"summary"|"hidden", live, fight, summary, details, history_index, history_count,
@@ -51,6 +53,9 @@
 --             whatever it had started (window, font sizes, colour) is ended again, and the
 --             actions gathered up to the failure are returned.
 -- Overlay.place(settings) -> x, y: where the window stands, or will as soon as it is drawn; not where state.at has it.
+-- Overlay.inside(x, y, left, right, down) -> x, y: the place nearest to (x, y) where all of the window is in the room
+-- there is, as far as it fits; what is seen of it reaches `left` to the left of its place, `right` to the right and
+-- `down` below.
 -- Overlay.mouse() -> down, dragged: whether the mouse's button is down now (it counts only while the REFramework menu
 -- is open), and whether a drag of the window is not told yet (actions.moved, in the frame it is let go).
 -- Overlay.extent() -> left, right, down | nil: how far what was drawn last reaches from that place to each side (left:
@@ -1193,31 +1198,30 @@ local function place_window(v, at)
     st.x, st.y, st.dragging = x, y, false
 end
 
--- The place nearest to (x, y) where all of the window is on the display, as far as it fits: what is seen of it reaches
--- `left` to the left of its place, `right` to the right and `down` below.
-local function inside(x, y, left, right, down)
-    local dw, dh = Gfx.display()
-    if dw == nil then return x, y end
-    return math.max(math.ceil(left), math.min(x, math.floor(dw - right))),
-        math.max(0, math.min(y, math.floor(dh - down)))
+function Overlay.inside(x, y, left, right, down)
+    local x0, y0, x1, y1 = Gfx.room()
+    if x0 == nil then return x, y end
+    return math.max(math.ceil(x0 + left), math.min(x, math.floor(x1 - right))),
+        math.max(y0, math.min(y, math.floor(y1 - down)))
 end
 
--- The settings' place is looked at once when the display's size gets known and whenever it changes, as soon as the
--- window is drawn (`w`, `h`: its size) and no drag goes on: the next frame has it where all of it is on the display.
--- Not while the player moves it, but after that.
+-- The settings' place is looked at once when the room gets known and whenever it changes, as soon as the window is
+-- drawn (`w`, `h`: its size) and no drag goes on: the next frame has it where all of it is in the room. Not while the
+-- player moves it, but after that.
 local function keep_inside(v, w, h, held)
-    local dw, dh = Gfx.display()
-    if dw ~= nil and (dw ~= st.display_w or dh ~= st.display_h) then
-        st.display_w, st.display_h, st.look = dw, dh, true
+    local x0, y0, x1, y1 = Gfx.room()
+    if x0 ~= nil and (x0 ~= st.x0 or y0 ~= st.y0 or x1 ~= st.x1 or y1 ~= st.y1) then
+        st.x0, st.y0, st.x1, st.y1, st.look = x0, y0, x1, y1, true
     end
-    if not st.look or dw == nil or held or st.dragging or st.at ~= nil then return end
+    if not st.look or x0 == nil or held or st.dragging or st.at ~= nil then return end
     st.look = false
-    local x, y = inside(v.window_x, v.window_y, 0, w, h)
+    local x, y = Overlay.inside(v.window_x, v.window_y, 0, w, h)
     if x ~= st.x or y ~= st.y then st.to_x, st.to_y = x, y end
 end
 
 -- Follows the player's drag, reported once, when the button goes up; the place he leaves the window at is not looked at
--- (keep_inside), but for the black beside the picture. Returns the window's position and whether the button is held.
+-- (keep_inside), but for the left and the upper edge, and for all of them with black beside the picture. Returns the
+-- window's position and whether the button is held.
 local function follow_drag(actions, interactive)
     local wp = imgui.get_window_pos()
     local held = interactive and imgui.is_mouse_down(0)
@@ -1231,10 +1235,11 @@ local function follow_drag(actions, interactive)
         if st.at ~= nil then
             st.at.x, st.at.y = st.x, st.y
         else
+            local x, y = math.max(0, st.x), math.max(0, st.y)
             if Gfx.corner() ~= nil and st.right ~= nil then
-                local x, y = inside(st.x, st.y, st.left, st.right, st.down)
-                if x ~= st.x or y ~= st.y then st.x, st.y, st.to_x, st.to_y = x, y, x, y end
+                x, y = Overlay.inside(st.x, st.y, st.left, st.right, st.down)
             end
+            if x ~= st.x or y ~= st.y then st.x, st.y, st.to_x, st.to_y = x, y, x, y end
             st.look, st.for_x, st.for_y = false, st.x, st.y
         end
         actions.moved = { x = st.x, y = st.y }

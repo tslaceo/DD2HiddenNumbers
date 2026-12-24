@@ -10,7 +10,8 @@ Settings.DEFAULTS = {
     summary_autohide = 0,   -- seconds, 0 = never
     meter_in_fight = true,  -- a new fight shows the meter window; off: it starts hidden, the toggle key shows it
     summary_after_fight = true, -- the end of a fight shows its summary; off: see hides_after_fight
-    window_x = 40,          -- pixels; the default place is the one on 1920 x 1080, see follow_display
+    window_x = 40,          -- pixels from the picture's upper left corner, less than 0 on the black beside it
+                            -- (Gfx.room); the default place is the one on 1920 x 1080, see follow_display
     window_y = 300,
     opacity = 0.78,
     scale = 1.0,            -- the size of everything; what is "px" below is × scale × Gfx.factor(), the display's
@@ -104,8 +105,8 @@ local RULES = {
     settings_key = { min = 1, max = 254, code = true },
     pad_open = { values = { l1_r3 = true, off = true } },
     summary_autohide = { min = 0, max = 600, integer = true },
-    window_x = { min = 0, max = 16384, integer = true },
-    window_y = { min = 0, max = 16384, integer = true },
+    window_x = { min = -16384, max = 16384, integer = true },
+    window_y = { min = -16384, max = 16384, integer = true },
     opacity = { min = 0.2, max = 1 },
     scale = { min = 0.5, max = 2 },
     renderer = { values = { native = true, imgui = true } },

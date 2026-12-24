@@ -110,13 +110,13 @@ test("numbers clamped", function()
     local function load(t) return Settings.load(memory_store(t)).values end
     local lo = load({
         opacity = 0, scale = -3, summary_autohide = -5,
-        window_x = -50, window_y = -1,
+        window_x = -1e9, window_y = -20000,
     })
     near(lo.opacity, 0.2, 1e-12, "opacity min")
     near(lo.scale, 0.5, 1e-12, "scale min")
     eq(lo.summary_autohide, 0, "summary_autohide min")
-    eq(lo.window_x, 0, "window_x min")
-    eq(lo.window_y, 0, "window_y min")
+    eq(lo.window_x, -16384, "window_x min")
+    eq(lo.window_y, -16384, "window_y min")
     local hi = load({
         opacity = 5, scale = 10, summary_autohide = 9999,
         window_x = 1e9, window_y = math.huge,
@@ -135,6 +135,7 @@ test("numbers clamped", function()
     near(mid.opacity, 0.5, 1e-12, "opacity inside")
     near(mid.scale, 1.25, 1e-12, "scale inside")
     -- counts and pixels are whole numbers: rounded, and stored as integers even when the file has floats
+    eq(load({ window_x = -435 }).window_x, -435, "a place left of the game's picture is one")
     local whole = load({ window_x = 40.0, window_y = 300.4, summary_autohide = 2.5 })
     eq(whole.window_x, 40, "window_x")
     eq(whole.window_y, 300, "window_y rounded")

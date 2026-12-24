@@ -3,11 +3,11 @@
 -- is seen alone, the open fight's live window or an example (example_fight.lua), with a line of what the keys do
 -- (ui/move_hints.lua).
 -- The arrows or the gamepad's cross move it: a press by STEP, held on for AFTER s ever faster, two of them across; the
--- mouse, while the REFramework menu is open, takes it anywhere. All of it stays on the screen. Its place is S.move's
--- until the player confirms: only then do the settings `window_x`, `window_y` take it, so whatever else ends the
--- moving is a cancel, and the meter is where it stood: back or the settings key; the player character dead or gone (a
--- load, the title) or there again; a menu of the game; the REFramework menu opened or closed; the settings window
--- closed; an error of the drawing; a load of the scripts.
+-- mouse, while the REFramework menu is open, takes it anywhere. All of it stays in the room there is (Gfx.room). Its
+-- place is S.move's until the player confirms: only then do the settings `window_x`, `window_y` take it, so whatever
+-- else ends the moving is a cancel, and the meter is where it stood: back or the settings key; the player character
+-- dead or gone (a load, the title) or there again; a menu of the game; the REFramework menu opened or closed; the
+-- settings window closed; an error of the drawing; a load of the scripts.
 --
 --   MoveMeter.init(env)          at each load, before anything else here. env = { S, settings, guard, ctx,
 --                                player_character } of the entry file, live_show() -> the switches of the live window's
@@ -59,15 +59,11 @@ function MoveMeter.cancel()
     return was
 end
 
--- All of it on the display, by its size as it was drawn last (it was not yet in the frame it was begun in). One larger
--- than the display has its upper left corner there.
+-- All of it in the room, by its size as it was drawn last (it was not yet in the frame it was begun in). One larger
+-- than the room has its upper left corner there.
 local function keep_inside(M)
-    local w, h = Gfx.display()
     local left, right, down = Overlay.extent()
-    if M.shown and w ~= nil and left ~= nil then
-        M.x = math.max(math.ceil(left), math.min(M.x, math.floor(w - right)))
-        M.y = math.max(0, math.min(M.y, math.floor(h - down)))
-    end
+    if M.shown and left ~= nil then M.x, M.y = Overlay.inside(M.x, M.y, left, right, down) end
     M.at.x, M.at.y = math.floor(M.x + 0.5), math.floor(M.y + 0.5)
 end
 

@@ -32,6 +32,8 @@
 --   Gfx.display() -> w, h | nil   the size of the picture in px; nil while it cannot be asked or is none (a minimized
 --                   game). Asked anew for each frame, and each time outside of one
 --   Gfx.corner() -> x, y | nil    where its upper left corner is in the window; nil when it is all of the window
+--   Gfx.room() -> x0, y0, x1, y1 | nil   what can be drawn on, in the picture's pixels: imgui has all of the window,
+--                   the black beside the picture too, the game its picture alone. nil as for Gfx.display()
 --   Gfx.factor() -> f, known  how large the display is against the one the sizes in px are given for (1920 x 1080), by
 --                   its width or its height, whichever leaves less room, so that the sizes follow a changed display at
 --                   the next frame. While Gfx.display() is nil (known: false) f is the last one known, before that 1
@@ -326,6 +328,13 @@ end
 function Gfx.corner()
     if picture == nil then return nil end
     return picture.x, picture.y
+end
+
+function Gfx.room()
+    local w, h = Gfx.display()
+    if w == nil then return nil end
+    if picture == nil or Gfx.native() then return 0, 0, w, h end
+    return -picture.x, -picture.y, win_w - picture.x, win_h - picture.y
 end
 
 function Gfx.factor()

@@ -406,22 +406,25 @@ test("the meter goes where the mouse takes it, and its place is told in the pict
     end
 end)
 
--- Where the meter's window is in the picture of d, "x y"; and that all of the meter is in it.
+-- Where the meter's window is in the picture of d, "x y"; and that all of the meter is where it may be: in the picture
+-- when the game draws, in the window when imgui does.
 local function stands(d)
     local cx, cy = corner(d)
     local p = ui.places[OVERLAY]
     return string.format("%.0f %.0f", p.x - cx, p.y - cy)
 end
 
-local function all_inside(d, what)
-    local cx, cy = corner(d)
+local function all_inside(look, d, what)
+    local x0, y0 = corner(d)
+    local w, h = d[3] or d[1], d[4] or d[2]
+    if look == "imgui" then x0, y0, w, h = 0, 0, d[1], d[2] end
     local left, right, down = mod("ui/overlay").extent()
     local p = ui.places[OVERLAY]
-    eq(p.x - left >= cx and p.x + right <= cx + (d[3] or d[1]) and p.y >= cy and p.y + down <= cy + (d[4] or d[2]),
-        true, string.format("%s: in the picture: %.0f %.0f", what, p.x, p.y))
+    eq(p.x - left >= x0 and p.x + right <= x0 + w and p.y >= y0 and p.y + down <= y0 + h, true,
+        string.format("%s, %s: all of it is there: %.0f %.0f", look, what, p.x, p.y))
 end
 
-test("the meter let go on the black is put back into the picture, and that is its place", function()
+test("the meter let go on the black: the old look leaves it there, the game's puts it into the picture", function()
     for _, look in ipairs(LOOKS) do
         for _, d in ipairs(BARRED) do
             local where = string.format("%s %dx%d", look, d[1], d[2])
@@ -429,24 +432,57 @@ test("the meter let go on the black is put back into the picture, and that is it
             summary(M)
             ui.drawing_ui = true
             frame()
-            for _, to in ipairs({ { 5, 3 }, { d[1] - 60, d[2] - 20 } }) do
+            for _, to in ipairs({ { -20, -10 }, { d[1] - 60, d[2] - 20 }, { 5, 3 } }) do
                 drag(to[1], to[2])
-                all_inside(d, where)
+                all_inside(look, d, where)
                 eq(kept(M), stands(d), where .. ": the place kept is the one seen")
             end
-            drag(5, 3)
             local place = stands(d)
+            if look == "imgui" then
+                local p = ui.places[OVERLAY]
+                eq(p.x .. " " .. p.y, "5 3", where .. ": left alone on the black")
+            end
             ui.drawing_ui = false -- the settings are saved when the menu is closed
             frames(3)
             M = load_mod()
             summary(M)
             eq(stands(d), place, where .. ": and after a restart")
+            eq(kept(M), place, where .. ": as it was saved")
             sound(M, where)
         end
     end
 end)
 
-test("the meter moved by the keys and the mouse stays in the picture, also when that changes meanwhile", function()
+test("the meter's place on the black waits while the game draws it, and while there is no black", function()
+    for _, d in ipairs(BARRED) do
+        local cx, cy = corner(d)
+        local place = string.format("%d %d", 20 - cx, 10 - cy)
+        local edge = string.format("%d %d", math.max(0, 20 - cx), math.max(0, 10 - cy))
+        local M = world("native", d, { window_x = 20 - cx, window_y = 10 - cy })
+        local function look(name)
+            M.state.settings:set("renderer", name)
+            for _ = 1, 40 do frame() end
+        end
+        summary(M)
+        eq(stands(d), edge, "a place on the black: the picture's edge"); eq(kept(M), place, "it is kept")
+        look("imgui")
+        eq(stands(d), place, "there in the old look"); eq(kept(M), place, "and kept")
+        look("native")
+        eq(stands(d), edge, "and back")
+        look("imgui")
+        eq(stands(d), place, "there again")
+        put({ d[3], d[4] })
+        frames(3)
+        eq(stands({ d[3], d[4] }), edge, "without the black: the edge")
+        eq(kept(M), place, "the place waits")
+        put(d)
+        frames(3)
+        eq(stands(d), place, "and is there with it")
+        sound(M, "all of it")
+    end
+end)
+
+test("the meter moved by the keys and the mouse stays where it may be, also when that changes meanwhile", function()
     for _, look in ipairs(LOOKS) do
         local M = world(look, SIDES)
         settle(M)
@@ -461,10 +497,12 @@ test("the meter moved by the keys and the mouse stays in the picture, also when 
         frames(200)
         ui.keys_down[LEFT], ui.keys_down[UP] = nil, nil
         frame()
-        all_inside(SIDES, look .. ", the keys")
-        eq(stands(SIDES):match("%d+ (%d+)"), "0", look .. ": up to the edge")
+        all_inside(look, SIDES, "the keys")
+        local x, y = stands(SIDES):match("(%S+) (%S+)")
+        eq(y, "0", look .. ": up to the edge")
+        eq(tonumber(x) < -400, look == "imgui", look .. ": over the black: " .. x)
         drag(3300, 700)
-        all_inside(SIDES, look .. ", the mouse")
+        all_inside(look, SIDES, "the mouse")
         drag(440 + 900, 250)
         eq(stands(SIDES), "900 250", look .. ": where it was let go")
         put(ABOVE)
@@ -548,7 +586,7 @@ test("the meter put near the right edge of a wide picture is held in a narrower 
         put({ 3440, 1440, 1920, 1080 })
         frames(3)
         eq(kept(M), "2900 900", look .. ": the saved place stays")
-        all_inside({ 3440, 1440, 1920, 1080 }, look)
+        all_inside(look, { 3440, 1440, 1920, 1080 }, "a smaller picture")
         put({ 3440, 1440 })
         frames(3)
         eq(ui.places[OVERLAY].x .. " " .. ui.places[OVERLAY].y, "2900 900", look .. ": back")

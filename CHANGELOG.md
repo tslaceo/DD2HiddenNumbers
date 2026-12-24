@@ -99,7 +99,8 @@
   4K (less than 100 %) or 1440p (less than 65 %) becomes 50 % and is larger.
 - Black bars around the game's picture no longer put the mod out of place, for example at 2560x1440 in borderless mode
   on an ultrawide screen: the numbers are at their health bars, everything has its right shape, and the meter stays in
-  the picture. The place you gave the meter now counts from the picture's edge, not from the screen's.
+  the picture. The place you gave the meter now counts from the picture's edge, not from the screen's. When REFramework
+  draws the mod, you can also put the meter on the black bars, out of the way.
 - A new install on a screen smaller than 1080p starts with a larger "Overall size" (150 % at 720p), so that the text is
   as large there as at 1080p.
 - If the place you gave the meter is off the screen, for example after a switch to a smaller resolution, the meter is

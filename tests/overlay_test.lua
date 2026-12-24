@@ -1569,7 +1569,7 @@ test("moved is reported once, when a drag ends", function()
     eq(draw(state, s).moved, nil, "and never again")
 end)
 
-test("a drag the settings do not follow snaps back", function()
+test("a drag over the left or the upper edge snaps back to it", function()
     local s = fresh()
     ui.drawing_ui = true
     local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
@@ -1579,16 +1579,32 @@ test("a drag the settings do not follow snaps back", function()
     draw(state, s)
     ui.mouse_down = false
     local a = draw(state, s)
-    eq(a.moved.x, -50, "reported as dragged")
-    -- the caller's settings clamp the x to 0
+    eq(a.moved.x, 0, "reported at the edge")
     s:set("window_x", a.moved.x)
     s:set("window_y", a.moved.y)
-    eq(s.values.window_x, 0, "settings clamp")
+    draw(state, s)
+    local set = ui.calls_of("set_next_window_pos")
+    eq(#set, 1, "the window is put there")
+    eq(set[1].x, 0, "x at the edge")
+    eq(set[1].y, 320, "y as dragged")
+    draw(state, s)
+    eq(#ui.calls_of("set_next_window_pos"), 0, "once")
+end)
+
+test("a drag the settings do not follow snaps back", function()
+    local s = fresh()
+    ui.drawing_ui = true
+    local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
+    draw(state, s)
+    ui.mouse_down = true
+    ui.window_pos = { x = 500, y = 320 }
+    draw(state, s)
+    ui.mouse_down = false
+    eq(draw(state, s).moved.x, 500, "reported as dragged")
     draw(state, s)
     local set = ui.calls_of("set_next_window_pos")
     eq(#set, 1, "the window is put where the settings say")
-    eq(set[1].x, 0, "clamped x")
-    eq(set[1].y, 320, "y as dragged")
+    eq(set[1].x .. " " .. set[1].y, "40 300", "as before the drag")
 end)
 
 test("a click without a move, or a move without the menu, is not a drag", function()
