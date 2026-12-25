@@ -1765,6 +1765,66 @@ local function called(name, from)
     return n
 end
 
+test("their files can be asked for before that: one a tick, once each, and nothing else is there of it", function()
+    world()
+    local function soon(n)
+        for _ = 1, n do
+            E.late(host.page_soon, host)
+            tick()
+        end
+    end
+    local function asked()
+        local n = 0
+        for _, path in ipairs({ SYSTEM, CURSOR, DIALOG }) do n = n + (E.resources[path] or 0) end
+        return n
+    end
+    soon(5)
+    eq(asked(), 0, "not by one that is not there")
+    ready()
+    tick(200)
+    eq(asked(), 0, "nor while nobody says so")
+    local scene, objects, elements = E.scene, #E.objects, host.elements
+    E.scene = nil
+    soon(5)
+    eq(asked(), 0, "nor in a load")
+    E.scene = scene
+    for n = 1, 3 do
+        soon(1)
+        eq(asked(), n, "one a tick")
+    end
+    soon(300)
+    eq(asked(), 3, "once each")
+    for _, path in ipairs({ SYSTEM, CURSOR, DIALOG }) do eq(E.refs[path], 1, "each stays loaded") end
+    eq(#E.objects, objects, "no object"); eq(host.elements, elements, "no element")
+    eq(#host.lost, 0, "nothing is lost"); eq(host:page_coming(), false, "nothing is waited for")
+    lend(5)
+    eq(host:page_coming(), false, "and it is there at once"); eq(#E.objects, objects + 3, "with one object each")
+end)
+
+test("a file of theirs asked for early that is not there yet or raises: all as without that", function()
+    for _, how in ipairs({ "unloaded", "missing", "raising", "no_holder", "no" }) do
+        world()
+        ready()
+        if E[how] then E[how][SYSTEM] = true end
+        if how ~= "no" then
+            for _ = 1, 10 do
+                E.late(host.page_soon, host)
+                tick()
+            end
+        end
+        eq(host.state, "ready", how .. ": no failure"); eq(#host.lost, 0, how .. ": nothing is told")
+        lend(30)
+        eq(host:has("Copy", "ground"), how == "no", how .. ": not there yet")
+        eq(host:has("Copy", "plate"), true, how .. ": the others are")
+        if how == "unloaded" or how == "missing" then
+            E[how] = {}
+            lend(100)
+            eq(host:has("Copy", "ground"), true, how .. ": there with another object")
+        end
+        eq(#E.live(NAME), SCREENS + ((how == "raising" or how == "no_holder") and 2 or 3), how .. ": one each")
+    end
+end)
+
 test("they stay as long as the screen does: opened again and again nothing is made, copied or waited for", function()
     world()
     ready()

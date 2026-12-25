@@ -69,6 +69,10 @@
 --                                "MaskMode" and "Scale" and a material's numbers ("Float0" .. "Float2"): not written
 --                                any more
 --   The looks of the mod's full screen (Skin.DONORS, page):
+--   host:page_soon()             they may be wanted later: told in each frame it could be opened in. Their files are
+--                                asked for, one a tick and each once, so that the game may have them loaded by then and
+--                                the first object is one that gets ready. No object is made; what fails here is not
+--                                told and changes nothing
 --   host:lend_page()             they are wanted, now: told in each tick the full screen is shown. Their screens are
 --                                opened by the first call, its picture sheets loaded, and both kept as long as the
 --                                mod's screen is: each object has thousands of the game's elements, and what is left of
@@ -168,6 +172,17 @@ local PAIR = "via.Float2"   -- only a circle's
 local ARC_FROM, ARC_SIDES = 270.0, 100 -- twelve o'clock; how many sides a whole circle has
 local SCENE_MANAGER = "via.SceneManager"
 
+-- The screens that lend the full screen's looks, each once.
+local function page_files()
+    local paths, known = {}, {}
+    for _, spec in pairs(Skin.DONORS) do
+        if spec.page and not known[spec.path] then
+            known[spec.path], paths[#paths + 1] = true, spec.path
+        end
+    end
+    return paths
+end
+
 function Host.new(o)
     return setmetatable({
         clock = o.clock, state = "off", error = nil, epoch = 0, generation = 0, elements = 0, lost = {}, reasons = {},
@@ -175,7 +190,7 @@ function Host.new(o)
         stretches = {}, rasters = {}, rasters_at = 0, face_at = 0, measure_at = 0,
         sheets = {}, sheet_at = {}, held = {}, donors = {}, boxes = {}, box_at = {}, box_waits = {}, used = 0,
         reopened = {}, cannot = {}, page_looks = {}, page_open = false, page_on = false, page_told = false,
-        page_epoch = 0, page_from = 0, page_until = 0,
+        page_epoch = 0, page_from = 0, page_until = 0, ahead = page_files(), soon = false, soon_told = false,
         age = 0, give_up = OPEN_LIMIT, later_at = 0, tries = 0, sweep_at = 0, open_at = 0,
     }, Host)
 end
@@ -1034,9 +1049,21 @@ local function drop_page(self)
     end
 end
 
--- Whether the full screen is shown is told anew in each tick. While it is not, none of the game's elements is kept.
+function Host:page_soon()
+    self.soon_told = true
+end
+
+-- self.ahead: the files still to be asked for.
+local function ask_ahead(self)
+    if not self.soon or self.page_open or #self.ahead == 0 then return end
+    pcall(holder_of, self, "via.gui.GUIResource", table.remove(self.ahead))
+end
+
+-- Whether the full screen is shown, or may be soon, is told anew in each tick. While it is not shown, none of the
+-- game's elements is kept.
 local function note_page(self)
     self.page_on, self.page_told = self.page_told, false
+    self.soon, self.soon_told = self.soon_told, false
     local veins = self.donors.veins
     if veins ~= nil and not self.page_on then veins.live, veins.mute = nil, nil end
 end
@@ -1368,7 +1395,7 @@ function Host:step()
         if self.look_again then look_again(self) end
         try_lost(self)
         poll_donors(self)
-        load_sheets(self)
+        if load_sheets(self) == nil then ask_ahead(self) end
         keep_widths(self)
         return
     end

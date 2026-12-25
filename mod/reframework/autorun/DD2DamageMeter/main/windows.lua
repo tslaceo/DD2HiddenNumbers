@@ -235,6 +235,10 @@ function Windows.step(t, want)
             -- asked from here on the page's parts begin to come beside the fade; never while the screen is closed
             if W.phase == "dark" then Gfx.page_ready() end
         end
+    elseif S.world == true and not S.paused then
+        -- the page's files, read while the game goes on: a screen of the game's made before its file is loaded is of no
+        -- use, and one made under the pause was never tried
+        Gfx.page_soon()
     end
     W.stepped = true
     return Windows.phase()

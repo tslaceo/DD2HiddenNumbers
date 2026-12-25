@@ -46,6 +46,7 @@
 --                   frame, is `k` (0..1) of itself: a window that comes or goes
 --   Gfx.page(spec), Gfx.page_ready() -> boolean, Gfx.cover(a)   the page of the mod's full screen, whether its parts
 --                   are there, and the black over everything: the canvas's, for this frame (native/canvas.lua)
+--   Gfx.page_soon()           the page may be wanted later: its files are asked for (Host:page_soon). Each frame
 --
 -- For the entry file:
 --   Gfx.begin_frame()           before the frame's drawing. The first one starts the opening of the game's screen
@@ -264,6 +265,10 @@ end
 function Gfx.page_ready()
     if fake == nil then return canvas:page_ready() end
     return fake.page_ready == nil or fake.page_ready()
+end
+
+function Gfx.page_soon()
+    if fake == nil then host:page_soon() end
 end
 
 function Gfx.cover(a)
