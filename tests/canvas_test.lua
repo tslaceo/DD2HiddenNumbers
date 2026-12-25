@@ -1728,15 +1728,16 @@ test("a sign of the pad is what the game makes of its tag, a key's its own", fun
     world()
     canvas = Canvas.new({ px = function() return px end, epoch = function() return epoch end,
         width = function(s) return (utf8.len(s) or #s) * 0.5 end, stretch = function() return 1 end,
-        button = function(tag) return "<ICON " .. tag .. "_PS>" end })
+        button = function(tag) return tag == "BTN_BackCancel" and "<BTN BackCancel>" or "<ICON " .. tag .. "_PS>" end })
     frame(function(dl)
         dl:key("LT_T", 10, 10, 20)
         dl:key("F7", 40, 10, 20)
+        dl:key("BTN_BackCancel", 70, 10, 20)
     end, 1440)
     local list = {}
     for _, el in ipairs(seen("Text")) do list[#list + 1] = tostring(el.p.Message[1]) end
     table.sort(list)
-    eq(table.concat(list, " "), "<ICON KEY_F7> <ICON LT_T_PS>", "the tags")
+    eq(table.concat(list, " "), "<BTN BackCancel> <ICON KEY_F7> <ICON LT_T_PS>", "the tags")
 end)
 
 test("a text's width is that of the font size it is drawn at", function()

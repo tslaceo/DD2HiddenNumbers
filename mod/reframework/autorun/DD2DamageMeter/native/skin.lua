@@ -121,6 +121,7 @@ Skin.PAD = {}
 for tag in ("R_U R_D R_L R_R LT_T RT_T LT_B RT_B POV_U POV_D POV_L POV_R POV_UD POV_LR"):gmatch("%S+") do
     Skin.PAD[tag] = true
 end
+Skin.PAD["BTN_BackCancel"] = true   -- not one button: the game's sign of whatever goes back, on a pad or without one
 Skin.PAD_PAIR = {
     POV_U = { POV_D = "POV_UD" }, POV_D = { POV_U = "POV_UD" },
     POV_L = { POV_R = "POV_LR" }, POV_R = { POV_L = "POV_LR" },
