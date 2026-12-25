@@ -13,11 +13,12 @@ local Pen = require("DD2DamageMeter/ui/journal_pen")
 local Tabs = {}
 
 local C = Pen.COLORS
-local TEXT_MIDDLE = Pen.TEXT_MIDDLE
+local on_line = Pen.on_line
 local TOP, BOTTOM = 170, 918
 Tabs.TOP, Tabs.BOTTOM = TOP, BOTTOM
 local GAP = 14                 -- the least between a text and the number after it
 local LABEL_PX, TOTAL_PX, PARTY_PX, TEXT_PX = 17, 29, 20, 18
+local TOTAL_Y = TOP + 24       -- of the totals under their headings
 
 -- Where the columns of the pen's page are, by their right ends unless said. The places are the design's on a page
 -- WIDE wide, drawn out to the pen's.
@@ -53,7 +54,12 @@ end
 -- A total under its heading, its right end at x.
 local function total(p, x, label, value, color, w)
     p:right(x, TOP, label, LABEL_PX, C.sand, w)
-    p:number(x, TOP + 24, value, TOTAL_PX, color, w)
+    p:number(x, TOTAL_Y, value, TOTAL_PX, color, w)
+end
+
+-- Whose totals they are, in their line.
+local function party(p)
+    p:text(places(p).L, TOTAL_Y + on_line(TOTAL_PX, PARTY_PX), i18n.t("jparty"), PARTY_PX, C.sand)
 end
 
 local TOTALS_H = 78            -- the totals over a table
@@ -72,17 +78,18 @@ end
 -- A row of the party's table: as high as FULL, down to LEAST with more than four people.
 local PEOPLE_H, FULL, LEAST, MOST_PEOPLE = 288, 72, 50, 8
 local PEOPLE_GAP = 18          -- between the last member and the blocks under him
+local NAME_PX, VALUE_PX = 22, 20 -- a member's name and numbers; the number of a line in a block
 local BLOCK_H = 48             -- a block's title and the air under it
 local BIG, SMALL = 70, 35      -- an enemy's row with a medallion and without
 local TOP_H, TOP_CREST = 40, 30
 
--- A member's vocation after his name: smaller before it is cut, and beside a crest, which says it too, none rather than
--- a cut one.
+-- A member's vocation after his name, whose top is at y: smaller before it is cut, and beside a crest, which says it
+-- too, none rather than a cut one.
 local function vocation(p, x, y, label, room, crested)
     if room <= 60 then return end
     local px = p:px_in(label, TEXT_PX, LEAST_PX, room)
     if crested and p:width(label, px) > room then return end
-    p:text(x, y + (TEXT_PX - px) * TEXT_MIDDLE, label, px, C.sand, room)
+    p:text(x, y + on_line(NAME_PX, px), label, px, C.sand, room)
 end
 
 local function person_row(p, m, y, h)
@@ -90,13 +97,13 @@ local function person_row(p, m, y, h)
     local tight = (FULL - h) / (FULL - LEAST)
     local ty, crest = y + 6 - 4 * tight, math.min(54, h - 4)
     local crested = p:crest(m, z.L, y + 2, crest)
-    local left = p:number(z.DEALT, ty, m.dealt, 22, C.white, 160)
-    local x = p:text(z.L + 72, ty, m.name, 22, C.white, left - GAP - (z.L + 72))
-    if m.job_label then vocation(p, x + GAP, ty + 3, m.job_label, left - GAP - (x + GAP), crested) end
-    p:right(z.SHARE, ty + 3, m.share, TEXT_PX, C.sand)
-    p:number(z.PER_SEC, ty, m.per_sec, 22, C.white, 180)
-    p:number(z.TAKEN, ty, m.taken, 22, C.white, 220)
-    p:number(z.R, ty, m.healed or "—", 22, m.healed and C.white or C.dim, 250)
+    local left = p:number(z.DEALT, ty, m.dealt, NAME_PX, C.white, 160)
+    local x = p:text(z.L + 72, ty, m.name, NAME_PX, C.white, left - GAP - (z.L + 72))
+    if m.job_label then vocation(p, x + GAP, ty, m.job_label, left - GAP - (x + GAP), crested) end
+    p:right(z.SHARE, ty + on_line(NAME_PX, TEXT_PX), m.share, TEXT_PX, C.sand)
+    p:number(z.PER_SEC, ty, m.per_sec, NAME_PX, C.white, 180)
+    p:number(z.TAKEN, ty, m.taken, NAME_PX, C.white, 220)
+    p:number(z.R, ty, m.healed or "—", NAME_PX, m.healed and C.white or C.dim, 250)
     p:share(z.L + 72, y + 42 - 8 * tight, z.R - z.L - 72, m, m.fill)
 end
 
@@ -106,7 +113,7 @@ local function enemy_row(p, r, y)
     local px, color = big and 23 or 19, big and C.white or C.sand
     local other, ty = big and 20 or 19, y + (big and 14 or 4)
     if big then p:badge(r.badge, z.L - 6, y - 6, 70) end
-    local oy = ty + (big and 2 or 0)
+    local oy = ty + on_line(px, other)
     p:right(z.HALF, oy, r.status, other, color)
     local left = p:right(z.HP_X, oy, r.hp, other, C.sand)
     p:counted(z.L + 72, ty, r.name, r.times, px, color, math.min(left, z.HP_X - 90) - GAP - (z.L + 72))
@@ -136,21 +143,21 @@ local function highlights(p, m, y)
     p:title(z.MID, z.R, y, i18n.t("jtop"), C.gold)
     y = y + BLOCK_H
     for _, t in ipairs(m.top) do
-        local left = math.min(p:number(z.R, y, t.value, 20, C.white, 240) - 8, z.R - 108)
+        local left = math.min(p:number(z.R, y, t.value, VALUE_PX, C.white, 240) - 8, z.R - 108)
         local crest = left - TOP_CREST
         p:crest(t, crest, y - 3, TOP_CREST)
         local room = crest - GAP - z.MID
-        local ends = p:text(z.MID, y, t.label, TEXT_PX, C.sand, room * 0.6)
+        local ends = p:text(z.MID, y + on_line(VALUE_PX, TEXT_PX), t.label, TEXT_PX, C.sand, room * 0.6)
         local most = crest - GAP - ends - GAP
         local px = p:px_in(t.name, TEXT_PX, LEAST_PX, most)
-        p:right(crest - GAP, y + (TEXT_PX - px) * TEXT_MIDDLE, t.name, px, C.sand, most)
+        p:right(crest - GAP, y + on_line(VALUE_PX, px), t.name, px, C.sand, most)
         y = y + TOP_H
     end
 end
 
 function Tabs.summary(p, m)
     local z = places(p)
-    p:text(z.L, TOP + 33, i18n.t("jparty"), PARTY_PX, C.sand)
+    party(p)
     total(p, z.SHARE, i18n.t("dealt"), m.dealt, C.gold, 300)
     total(p, z.PER_SEC, i18n.t("jcol_per_sec"), m.per_sec, C.white, 180)
     total(p, z.TAKEN, i18n.t("jcol_taken"), m.taken, C.lilac, 220)
@@ -173,23 +180,19 @@ end
 -- The whole session ---------------------------------------------------------------------------------
 
 local LEAST_LINES, REST_H = 4, 35 -- how many lines the lower blocks keep
-local BIG_PX, SMALL_PX = 26, 22
-
--- How much lower a smaller text goes to stand on the line of a larger one.
-local function on_line(px, small)
-    return (px - small) * 0.78
-end
+local BIG_PX, SMALL_PX = 26, 22 -- the party's numbers beside the largest one
+local SIDE_PX, TIME_PX = 21, 19 -- a member's
 
 local function session_totals(p, m)
     local z = places(p)
-    p:text(z.L, TOP + 33, i18n.t("jparty"), PARTY_PX, C.sand)
+    party(p)
     for _, c in ipairs({ { z.FOUGHT, "jcol_fought", m.time, SMALL_PX, C.sand, 180 },
                          { z.RATE, "jcol_per_sec", m.per_sec, TOTAL_PX, C.gold, 156 }, { z.PART, "jcol_share" },
                          { z.WITH_BOSS, "jcol_boss", m.boss or "—", BIG_PX, m.boss and C.white or C.dim, 170 },
                          { z.WITHOUT, "jcol_rest", m.rest or "—", BIG_PX, m.rest and C.white or C.dim, 210 },
                          { z.R, "jcol_total", m.dealt, SMALL_PX, C.sand, 250 } }) do
         p:right(c[1], TOP, i18n.t(c[2]), LABEL_PX, C.sand)
-        if c[3] then p:number(c[1], TOP + 24 + on_line(TOTAL_PX, c[4]), c[3], c[4], c[5], c[6]) end
+        if c[3] then p:number(c[1], TOTAL_Y + on_line(TOTAL_PX, c[4]), c[3], c[4], c[5], c[6]) end
     end
 end
 
@@ -198,14 +201,15 @@ local function session_row(p, m, y, h)
     local tight = (FULL - h) / (FULL - LEAST)
     local ty, crest = y + 6 - 4 * tight, math.min(54, h - 4)
     local crested = p:crest(m, z.L, y + 2, crest)
-    local left = p:number(z.FOUGHT, ty + 2, m.time, 19, C.sand, 120)
-    local x = p:text(z.L + 72, ty, m.name, 22, C.white, left - GAP - (z.L + 72))
-    if m.job_label then vocation(p, x + GAP, ty + 3, m.job_label, left - GAP - (x + GAP), crested) end
-    p:number(z.RATE, ty, m.per_sec, 22, C.white, 156)
-    p:right(z.PART, ty + 2, m.share, 19, C.sand)
-    p:number(z.WITH_BOSS, ty + 1, m.boss or "—", 21, m.boss and C.white or C.dim, 170)
-    p:number(z.WITHOUT, ty + 1, m.rest or "—", 21, m.rest and C.white or C.dim, 210)
-    p:number(z.R, ty + 2, m.dealt, 19, C.sand, 250)
+    local side_y, time_y = ty + on_line(NAME_PX, SIDE_PX), ty + on_line(NAME_PX, TIME_PX)
+    local left = p:number(z.FOUGHT, time_y, m.time, TIME_PX, C.sand, 120)
+    local x = p:text(z.L + 72, ty, m.name, NAME_PX, C.white, left - GAP - (z.L + 72))
+    if m.job_label then vocation(p, x + GAP, ty, m.job_label, left - GAP - (x + GAP), crested) end
+    p:number(z.RATE, ty, m.per_sec, NAME_PX, C.white, 156)
+    p:right(z.PART, time_y, m.share, TIME_PX, C.sand)
+    p:number(z.WITH_BOSS, side_y, m.boss or "—", SIDE_PX, m.boss and C.white or C.dim, 170)
+    p:number(z.WITHOUT, side_y, m.rest or "—", SIDE_PX, m.rest and C.white or C.dim, 210)
+    p:number(z.R, time_y, m.dealt, TIME_PX, C.sand, 250)
     p:share(z.L + 72, y + 42 - 8 * tight, z.R - z.L - 72, m, m.fill)
 end
 
@@ -232,15 +236,16 @@ local function boss_block(p, m, y)
     local n = #m.bosses
     if n == 0 then return end
     p:title(z.L, z.HALF, y, i18n.t("jbosses"), C.lilac, i18n.t("jcol_per_sec"))
-    p:right(z.BOSS_TIME, y + 1, i18n.t("jcol_fought"), TEXT_PX, C.sand)
+    local note_y = y + on_line(Pen.TITLE_PX, Pen.NOTE_PX)
+    p:right(z.BOSS_TIME, note_y, i18n.t("jcol_fought"), Pen.NOTE_PX, C.sand)
     y = y + BLOCK_H
     local shown = whole_rows(n, TOP_H, BOTTOM - y, TOP_H)
     for i = 1, math.min(n, shown + 1) do
         local b = i > shown and m.bosses_rest[i] or m.bosses[i]
         local color = i > shown and C.sand or C.white
-        local left = p:number(z.BOSS_TIME, y, b.time, TEXT_PX, C.sand, 120)
-        p:number(z.HALF, y, b.per_sec, 20, color, 200)
-        p:counted(z.L, y, b.name, b.times, 20, color, left - GAP - z.L, C.sand)
+        local left = p:number(z.BOSS_TIME, y + on_line(VALUE_PX, TEXT_PX), b.time, TEXT_PX, C.sand, 120)
+        p:number(z.HALF, y, b.per_sec, VALUE_PX, color, 200)
+        p:counted(z.L, y, b.name, b.times, VALUE_PX, color, left - GAP - z.L, C.sand)
         y = y + TOP_H
     end
 end
@@ -274,6 +279,7 @@ local SIGNS = {
     { px = 16, sword = 32, after_place = 16, after = 10 },
 }
 local SWORD_GAP, SWORD_Y = 6, 13    -- a sword and its word; its middle from the line's top
+local PLACE_PX = 22
 
 local function signs_of(s)
     local list = {}
@@ -289,7 +295,8 @@ local function signs_line(p, s, x, y)
     local list = signs_of(s)
     if s.place then
         p:diamond(x, y + 6, 16)
-        x = p:text(x + 28, y, i18n.t("signs_place_" .. s.place.kind) .. " ×" .. i18n.dec(s.place.times), 22, C.white)
+        local place = i18n.t("signs_place_" .. s.place.kind) .. " ×" .. i18n.dec(s.place.times)
+        x = p:text(x + 28, y, place, PLACE_PX, C.white)
     end
     local function room_of(size, sign)
         return (p:has_icon(sign[1]) and size.sword + SWORD_GAP or 0) + p:width(Journal.type_label(sign[1]), size.px)
@@ -304,12 +311,11 @@ local function signs_line(p, s, x, y)
     if s.place then x = x + z.after_place end
     for _, sign in ipairs(list) do
         if x + room_of(z, sign) > right then return end
-        local middle = y + TEXT_MIDDLE * 22
         if p:has_icon(sign[1]) then
             p:icon(sign[1], x, y + SWORD_Y - z.sword / 2, z.sword, sign[2])
             x = x + z.sword + SWORD_GAP
         end
-        x = p:text(x, middle - TEXT_MIDDLE * z.px, Journal.type_label(sign[1]), z.px, sign[2]) + z.after
+        x = p:text(x, y + on_line(PLACE_PX, z.px), Journal.type_label(sign[1]), z.px, sign[2]) + z.after
     end
 end
 
@@ -344,12 +350,15 @@ local function mults_line(p, mults, x, y)
     end
 end
 
+local CARD_PX = 26
+
 -- Without a picture of this enemy the texts start at the card's left edge.
 local function card_top(p, c)
     local z = places(p)
+    local name_y = z.card_y - 2
     local x = c.badge and p:badge(c.badge, z.medal_x, z.medal_y, z.medal) and z.B or z.A
-    local left = p:right(z.R, z.card_y + 4, c.status, TEXT_PX, C.sand, (z.R - z.B) * 0.6)
-    p:counted(x, z.card_y - 2, c.name, c.times, 26, C.white, left - 2 * GAP - x)
+    local left = p:right(z.R, name_y + on_line(CARD_PX, TEXT_PX), c.status, TEXT_PX, C.sand, (z.R - z.B) * 0.6)
+    p:counted(x, name_y, c.name, c.times, CARD_PX, C.white, left - 2 * GAP - x)
     local y = z.card_y + 48
     if c.signs then
         signs_line(p, c.signs, x, y)
@@ -493,7 +502,7 @@ end
 
 -- Skills --------------------------------------------------------------------------------------------
 
-local SKILL_H = 50
+local SKILL_H, SKILL_PX, WHO_PX = 50, 20, 17
 local SKILLS_Y = TOP + 28
 
 local function choices(list)
@@ -507,15 +516,15 @@ end
 local function skill_row(p, r, y)
     local z = places(p)
     p:crest(r, z.A, y + 1, 32)
-    p:number(z.AVERAGE, y, r.avg, 20, C.sand, 106)
-    p:number(z.R, y, r.max, 20, C.sand, 108)
-    p:right(z.PERCENT, y, r.share, 20, C.sand)
-    p:number(z.DAMAGE, y, r.value, 20, C.white, 116)
-    local room = p:number(z.HITS, y, r.hits, 20, C.sand, 100) - GAP - z.SKILL_X
+    p:number(z.AVERAGE, y, r.avg, SKILL_PX, C.sand, 106)
+    p:number(z.R, y, r.max, SKILL_PX, C.sand, 108)
+    p:right(z.PERCENT, y, r.share, SKILL_PX, C.sand)
+    p:number(z.DAMAGE, y, r.value, SKILL_PX, C.white, 116)
+    local room = p:number(z.HITS, y, r.hits, SKILL_PX, C.sand, 100) - GAP - z.SKILL_X
     -- the skill's name first, his gives way
-    local who = r.who and math.min(p:width(r.who, 17), 110) + GAP or 0
-    local x = p:text(z.SKILL_X, y, r.skill, 20, C.white, room - who)
-    if r.who then p:text(x + GAP, y + 2, r.who, 17, C.sand, z.SKILL_X + room - x - GAP) end
+    local who = r.who and math.min(p:width(r.who, WHO_PX), 110) + GAP or 0
+    local x = p:text(z.SKILL_X, y, r.skill, SKILL_PX, C.white, room - who)
+    if r.who then p:text(x + GAP, y + on_line(SKILL_PX, WHO_PX), r.who, WHO_PX, C.sand, z.SKILL_X + room - x - GAP) end
     p:share(z.SKILL_X, y + 31, z.R - z.SKILL_X, r, r.fill, 0.8)
 end
 
@@ -544,6 +553,7 @@ end
 -- Defense -------------------------------------------------------------------------------------------
 
 local MEMBER_H, SOURCE_H, MEMBER_AIR = 47, 29, 14
+local MEMBER_PX = 21
 
 -- `shown` lines of list, the last one for the rest when they are not all.
 local function sources(p, list, rest, shown, y, draw)
@@ -569,12 +579,12 @@ end
 local function member(p, m, y, shown)
     local z = places(p)
     p:crest(m, z.L, y - 2, 42)
-    local left = m.armor and p:right(z.ARMOR, y + 2, m.armor, TEXT_PX, C.sand) or z.ARMOR
-    p:text(z.TEXT_X, y, m.name, 21, C.white, left - GAP - z.TEXT_X)
-    p:number(z.LOST, y, m.taken, 21, C.white, 200)
+    local left = m.armor and p:right(z.ARMOR, y + on_line(MEMBER_PX, TEXT_PX), m.armor, TEXT_PX, C.sand) or z.ARMOR
+    p:text(z.TEXT_X, y, m.name, MEMBER_PX, C.white, left - GAP - z.TEXT_X)
+    p:number(z.LOST, y, m.taken, MEMBER_PX, C.white, 200)
     p:share(z.TEXT_X, y + 31, z.LOST - z.TEXT_X, m, m.taken_fill)
     if m.healed then
-        p:number(z.R, y, m.healed, 21, C.white, 200)
+        p:number(z.R, y, m.healed, MEMBER_PX, C.white, 200)
         p:bar(z.RIGHT_HALF, y + 31, z.R - z.RIGHT_HALF, C.heal, m.healed_fill)
     end
     y = y + MEMBER_H
@@ -585,7 +595,7 @@ end
 
 function Tabs.defense(p, m)
     local z = places(p)
-    p:text(z.L, TOP + 8, i18n.t("jparty"), PARTY_PX, C.sand)
+    party(p)
     total(p, z.ARMOR, i18n.t("jcol_armor"), m.armor, C.white, 200)
     total(p, z.LOST, i18n.t("jcol_taken"), m.taken, C.lilac, 240)
     total(p, z.R, i18n.t("healed"), m.healed, C.green, 300)

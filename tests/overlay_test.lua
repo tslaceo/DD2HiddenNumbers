@@ -159,6 +159,7 @@ end
 
 local function right_of(c) return c.x + utf8.len(c.text) * c.px / 2 end
 local function middle_of(c) return c.y + 0.485 * c.px end
+local function foot_of(c) return c.y + 0.9 * c.px end -- its letters' lower line
 
 -- The line of the window that is at height y (the header's buttons are items too, narrower ones).
 local function item_at(y)
@@ -252,11 +253,11 @@ test("the sizes and the colours of the texts: the title larger, the numbers a li
     show({ mode = "live", live = live_model() }, s)
     local name, numbers = text_call("Guts"), text_call("52 898")
     eq(numbers.px < name.px, true, "the numbers a little smaller")
-    near(middle_of(name), middle_of(numbers), 1e-6, "on one line")
+    near(foot_of(name), foot_of(numbers), 1e-6, "on one line")
     local title, hp, time = text_call("Chimera"), text_call("31 200 / 80 000"), text_call("5:18")
     eq(title.px > name.px and hp.px < name.px, true, "the title larger, the HP smaller")
     eq(title.color, WARM, "the title warm white"); eq(hp.color, FAINT, "the HP dimmer")
-    eq(time.color, DIMMER, "the time dimmer"); near(middle_of(title), middle_of(hp), 1e-6, "level")
+    eq(time.color, DIMMER, "the time dimmer"); near(foot_of(title), foot_of(hp), 1e-6, "on one line")
     eq(name.color, WARM, "a name"); eq(numbers.color, WARM, "its numbers")
     eq(text_call("Guts", 2).color, WARM, "who was hurt"); eq(text_call("3 817").color, WARM, "his number")
 end)
@@ -984,7 +985,7 @@ test("the size of the meter at 100 %: its letters, bars, gaps and width", functi
         ["130 642"] = 14.5833 }) do
         near(text_call(text).px, px, 1e-3, "the letters of " .. text)
     end
-    for text, at in pairs({ Chimera = { 48, 312.1979 }, ["Damage Dealt"] = { 48, 358.5521 },
+    for text, at in pairs({ Chimera = { 48, 312.1667 }, ["Damage Dealt"] = { 48, 358.5521 },
         Guts = { 89.0926, 391.6771 }, Torinald = { 89.0926, 435.3021 }, ["Damage Taken"] = { 48, 615.4271 },
         Healing = { 48, 741.4271 } }) do
         near(text_call(text).x, at[1], 1e-3, "where it begins: " .. text)
@@ -2091,7 +2092,7 @@ local LONGEST = {
 }
 
 -- A line of the summary as view.lua makes it: `n` enemies named `name` (nil: of any kind), `killed` of them, of `lo` to
--- `hi` full HP; at: when a lone one was killed; left: the HP a living one has left.
+-- `hi` full HP; left: the HP a living one has left.
 local function foes(name, n, killed, lo, hi, left)
     local names = { enemy = function(_, base) return base end }
     return View.enemies_row({ n = n, killed = killed, lo = lo, hi = hi, left = left,
@@ -2130,8 +2131,8 @@ local function in_each_language(fn)
             for _, c in ipairs(rec.calls) do
                 if c.text then
                     local w = c.fn == "number" and Gfx.number_width(c.text, c.px) or Bounds.width(c.text, c.px)
-                    list[#list + 1] = { text = c.text, x0 = c.x, x1 = c.x + w, color = c.color,
-                        row = item_at(middle_of(c)) }
+                    list[#list + 1] = { text = c.text, x0 = c.x, x1 = c.x + w, color = c.color, px = c.px,
+                        foot = foot_of(c), row = item_at(middle_of(c)) }
                 end
             end
             return list
@@ -2168,6 +2169,28 @@ local function is_cut(list, prefix)
     end
     error("not drawn: " .. prefix, 2)
 end
+
+test("the texts of a line stand on one lower line, whatever their sizes, in every view", function()
+    in_each_language(function(lines, lang)
+        local live, two = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }, 0
+        local BUTTONS = { ["‹"] = true, ["›"] = true, ["×"] = true } -- a sign alone in its button
+        for _, state in ipairs({ live, { mode = "live", live = live.live, details = details_model() },
+            { mode = "summary", summary = full_summary(lang), history_index = 28, history_count = 32 } }) do
+            for _, menu in ipairs({ false, true }) do
+                local on = {}
+                for _, t in ipairs(lines(state, menu)) do
+                    if not BUTTONS[t.text] then
+                        local first = on[t.row] or t
+                        on[t.row] = first
+                        near(t.foot, first.foot, 1e-6, first.text .. " / " .. t.text)
+                        if math.abs(t.px - first.px) > 0.01 then two = two + 1 end
+                    end
+                end
+            end
+        end
+        eq(two > 50, true, "of two sizes: " .. two)
+    end)
+end)
 
 test("the summary at the usual width: nothing cut, nothing over another, no dots", function()
     in_each_language(function(lines, lang)

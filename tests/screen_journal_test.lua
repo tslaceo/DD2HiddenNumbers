@@ -1306,6 +1306,106 @@ local function long_list(lang)
     return list
 end
 
+-- Where a text's lower line is: under the top it is asked with, in font sizes.
+local FOOT = 0.9
+local function foot(c) return c.y + FOOT * c.px end
+
+-- The texts beside each other that do not stand on one lower line. split: { x, y }: right of x and under y there is a
+-- block of its own; skip: texts that stand between two lines.
+local function uneven(shot, where, split, skip, out)
+    local function block(c) return c.y >= split[2] and (c.x >= split[1] and 2 or 1) or 0 end
+    local list, sizes = {}, 0
+    for _, c in ipairs(texts(shot)) do if not skip[c.text] then list[#list + 1] = c end end
+    for i, a in ipairs(list) do
+        for j = i + 1, #list do
+            local b = list[j]
+            if block(a) == block(b) and math.abs(a.middle - b.middle) < 0.6 * math.min(a.px, b.px) then
+                if math.abs(a.px - b.px) > 0.01 then sizes = sizes + 1 end
+                if math.abs(foot(a) - foot(b)) > 0.02 then
+                    out[#out + 1] = string.format("%s: «%s» %.2f, «%s» %.2f", where, a.text, foot(a), b.text, foot(b))
+                end
+            end
+        end
+    end
+    return sizes
+end
+
+test("texts of two sizes in a line stand on one lower line, on every page", function()
+    local out, pairs_seen = {}, 0
+    local function look_at(what, m, place, name)
+        -- the blocks begin at the title of the highlights, the pages of the others have a list at the left
+        local shot = draw({ what }, m, place, { display = { 1920, 1080 } })
+        local title, skip = nil, {}
+        for _, c in ipairs(texts(shot)) do if c.text == i18n.t("jtop") then title = c end end
+        local split = title and { title.x - 1, title.y - 5 } or { what == "fight" and place.tab ~= "defense" and 640
+            or 9999, 285 }
+        for _, t in ipairs(what == "summary" and m.summary.top or {}) do
+            if t.who then skip[t.value] = true end
+        end
+        local n = uneven(shot, what .. ", " .. name, split, skip, out)
+        eq(n > 0, true, name .. ": there are such")
+        pairs_seen = pairs_seen + n
+    end
+    for _, lang in ipairs({ "ru", "en" }) do
+        for _, people in ipairs({ 1, 4, 8 }) do
+            local function of_tab(tab, sel)
+                return model({ snap = F.crowd(people), ctx = F.crowd_ctx, lang = lang, tab = tab, sel = sel })
+            end
+            local where = lang .. ", " .. people .. " people "
+            look_at("summary", of_tab("summary"), at(2, 1), where)
+            for _, tab in ipairs(Journal.TABS) do look_at("fight", of_tab(tab, 2), at(3, 1, tab, 2), where .. tab) end
+        end
+        for _, size in ipairs({ { 4, 5 }, { 16, 14 } }) do
+            local total = F.crowd_session(size[1], size[2])
+            local where = lang .. " session, " .. size[1] .. " people "
+            local function of_tab(tab) return model({ session = total, ctx = F.crowd_ctx, lang = lang, tab = tab }) end
+            look_at("summary", of_tab("summary"), at(2, 0), where)
+            for _, tab in ipairs({ "summary", "skills", "defense" }) do
+                look_at("fight", of_tab(tab), at(3, 0, tab), where .. tab)
+            end
+        end
+    end
+    eq(pairs_seen > 1000, true, "looked at: " .. pairs_seen)
+    eq(#out, 0, first_of(out))
+end)
+
+test("the word for the party's sums stands on the line of the numbers, on every page that has them", function()
+    for _, fight in ipairs({ 1, 0 }) do
+        for _, page in ipairs({ { "summary", "summary" }, { "fight", "summary" }, { "fight", "defense" } }) do
+            local m = model({ tab = page[2], session = fight == 0 and F.crowd_session(4, 5) or nil, ctx = F.crowd_ctx })
+            local shot = draw({ page[1] }, m, at(page[1] == "fight" and 3 or 2, fight, page[2]))
+            local sums, line = page[1] == "summary" and m.summary or m.body, foot(find(shot, i18n.t("jparty")))
+            telling()({ sums }, page[2] == "defense" and "armor taken healed"
+                or fight == 0 and "time per_sec boss rest dealt" or "dealt per_sec taken healed")
+            shot = draw({ page[1] }, m, at(page[1] == "fight" and 3 or 2, fight, page[2]))
+            local seen = 0
+            for _, field in ipairs({ "dealt", "per_sec", "taken", "healed", "armor", "time", "boss", "rest" }) do
+                local number = type(sums[field]) == "string" and find(shot, sums[field])
+                if number then
+                    seen = seen + 1
+                    near(foot(number), line, 0.02, page[1] .. " " .. page[2] .. ", fight " .. fight .. ": " .. field)
+                end
+            end
+            eq(seen >= 3, true, "all of them are looked at")
+        end
+    end
+end)
+
+test("a number or a name that got smaller for its room stands where it would have", function()
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local s = m.summary
+    s.people[1].dealt, s.rows[1].name, s.rows[2].name = "123 456 789 012 345", LONG .. " " .. LONG, "Огр"
+    local shot = draw({ "summary" }, m, at(2, 1))
+    local whole, small = find(shot, s.people[1].taken), find(shot, s.people[1].dealt)
+    eq(small.px < whole.px - 1, true, "smaller"); near(foot(small), foot(whole), 0.02, "a number")
+    for _, r in ipairs({ s.rows[1], s.rows[2] }) do
+        for _, c in ipairs(texts(shot)) do
+            if c.text:sub(1, 6) == r.name:sub(1, 6) and c.middle > 600 and c.x < 1100 then small = c end
+        end
+        near(foot(small), foot(find(shot, r.hp)), 0.02, "a name")
+    end
+end)
+
 test("a crowd with long names on every display, in both languages: nothing over another, nothing out", function()
     local out, looked = {}, 0
     local COLUMN, SUMMARY, WHOLE = { 490, 157, 864, 991 }, { 904, 160, 1822.5, 990 }, { 235, 150, 1826, 960 }

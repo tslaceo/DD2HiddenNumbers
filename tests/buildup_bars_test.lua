@@ -114,7 +114,7 @@ test("a row is its word, its numbers and the boss's bar in the status's colour, 
     eq(numbers.text, "313 / 1 400 · ≈ 11 ударов", "the numbers"); eq(numbers.color, DIM, "dimmer")
     near(numbers.px, word.px * 0.92, 1e-9, "a little smaller"); eq(numbers.style, "scene", "style")
     near(numbers.x + text_width(numbers), 1340, 1e-6, "to the bar's right end")
-    near(numbers.y + 0.485 * numbers.px, word.y + 0.485 * word.px, 1e-6, "level with the word")
+    near(numbers.y + 0.9 * numbers.px, word.y + 0.9 * word.px, 1e-6, "on the word's lower line")
     eq(gauge.fn, "gauge", "the bar"); eq(gauge.color, abgr(0xD8D070), "in the status's colour")
     eq(gauge.x, 564, "as wide as the boss's"); eq(gauge.w, 776, "")
     near(gauge.h, 3.5, 1e-9, "thinner than the meter's")
@@ -193,6 +193,15 @@ test("nothing drawn outside the bar's two ends: long texts at large sizes are cu
     local numbers = texts_in(DIM)[1].text
     eq(numbers:find("≈", 1, true), nil, "the hits left out: " .. numbers)
     eq(numbers:sub(-#"…"), "…", "and cut")
+end)
+
+test("the numbers stand on the word's lower line, whatever their sizes", function()
+    for _, size in ipairs({ 0.5, 1, 2 }) do
+        draw(FULL_HD, { FAINT }, fresh({ enemy_hp_size = size }))
+        local word, numbers = rec.calls[1], rec.calls[2]
+        eq(numbers.px < word.px, true, "smaller than the word")
+        near(numbers.y + 0.9 * numbers.px, word.y + 0.9 * word.px, 1e-6, "on its line at " .. size)
+    end
 end)
 
 test("the size and the place follow the meter's scale × enemy_hp_size and the display", function()

@@ -15,6 +15,8 @@
 --   SceneText.HUD = { text, dim, faint, label, heading }   ImU32, the game's own texts over the scene: the white of
 --     its pawns' speech, then two steps dimmer; the beige of its labels, and that beige faint, for a table's headings
 --   SceneText.MIDDLE   where the middle of the digits is in a text, × the size asked, from the y asked
+--   SceneText.on_line(px, small) -> how much lower a text of the size `small` is asked for than one of px, to stand on
+--     the same lower line, as the game has texts of two sizes beside each other
 --   SceneText.diamond(dl, cx, cy, r, color)   a filled diamond centred at (cx, cy), r from its centre to each corner
 --   SceneText.diamond_r(px) -> px   that r for the small one that stands for a weak part beside a text of the font size
 --     px
@@ -24,6 +26,7 @@ local SceneText = {}
 
 SceneText.HUD = { text = 0xFFF3FBFF, dim = 0xB3F0FBFF, faint = 0x99F0FBFF, label = 0xFFB6D6EC, heading = 0x99B6D6EC }
 SceneText.MIDDLE = 0.485
+local FOOT = 0.9           -- the lower line of the letters, as MIDDLE is their middle
 local STYLE = "scene"      -- of a text unless it is given
 local DIAMOND_R = 0.336    -- × the font size
 local FONT_K = 1.2         -- the lists' (native/skin.lua): a text asked at px has the game's font at px × this
@@ -36,6 +39,10 @@ end
 
 function SceneText.hud_px(px)
     return px / FONT_K
+end
+
+function SceneText.on_line(px, small)
+    return (px - small) * FOOT
 end
 
 function SceneText.size(text, px, style, rest)
