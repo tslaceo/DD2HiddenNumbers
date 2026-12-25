@@ -204,7 +204,6 @@ end)
 
 -- the real ones -----------------------------------------------------------------------------------------------------
 
-local COLUMNS = { "Slash", "Blow", "Shoot", "Fire", "Ice", "Thunder", "Light", "Magic" }
 local TYPE_NO = { head = 0, body = 1, other = 2 }
 
 -- The value as the game keeps it: in 32 bits, 1.2 is a little more than 1.2.

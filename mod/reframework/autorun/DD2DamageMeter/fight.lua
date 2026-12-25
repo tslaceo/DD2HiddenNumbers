@@ -50,8 +50,6 @@
 --   fight:reopen(t)   the finished fight goes on from t: t1 and outcome forgotten, t - t1 added to its pause
 --   fight:alias(key, to_key)   character `key` counts as the fight's enemy `to_key` from now on (none when to_key
 --          is no enemy of the fight); fight.aliases[key] -> that enemy's Actor
---   fight:kept_as(key) -> Actor | nil   the enemy of the fight that character `key`, a linked body or a returning
---          enemy's new object, counts as; nil for any other key (that enemy's own too)
 --   fight:note_hp(key, hp, full) -> enemy key, its entry | nil[, refused]   the HP character `key` has now as the game
 --          shows it (read outside the hits): the fight's enemy it counts as takes it as its HP left; refused =
 --          { key, name, max_hp } when only `full` kept it out (see the function)
@@ -352,10 +350,6 @@ end
 -- returning enemy's new object; nil for any other.
 local function kept_as(self, key)
     return self.links[key] or self.aliases[key]
-end
-
-function Fight:kept_as(key)
-    return kept_as(self, key)
 end
 
 -- The hit with a linked body (or a returning enemy's new object) replaced by the body kept (the enemy it continues): a

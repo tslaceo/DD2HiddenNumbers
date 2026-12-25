@@ -6412,8 +6412,7 @@ local function weak_head(id, over)
         body[jt] = over[jt] or 1
         head[jt] = body[jt] * 2
     end
-    return { chara_id = id, state = "Normal", body = body, parts = { { kind = "weak", mult = head } },
-        weak = { { no = 1, part = "head", mult = head } } }
+    return { chara_id = id, state = "Normal", body = body, weak = { { no = 1, part = "head", mult = head } } }
 end
 
 -- A griffin under the boss bar, its head its weak part, fire good against it and ice wasted on it, Faint building, its
@@ -6531,7 +6530,7 @@ test("Debilitation at All: the row without its status, the gauges under it, all 
     eq(buildup_text(), "Head ×2 Fire Ice | " .. GAUGES, "the row, then the gauges")
     local row, first = line_y("Head"), line_y("Stagger")
     -- in another state nothing works better or worse on him: no row, but the gauges stay where they were
-    w.table = { chara_id = 1303, state = "Down", body = { Slash = 1, Fire = 1 }, parts = {}, weak = {} }
+    w.table = { chara_id = 1303, state = "Down", body = { Slash = 1, Fire = 1 }, weak = {} }
     frame(0.2)
     eq(buildup_text(), GAUGES, "nothing to say in the row"); near(line_y("Stagger"), first, 1e-9, "they do not go up")
     w.table = weak_head(1303, { Fire = 1.5, Ice = 0.4 })

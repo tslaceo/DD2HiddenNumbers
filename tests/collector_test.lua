@@ -23,7 +23,6 @@ local W
 local function world()
     R.new()
     EnemyTable.reset()
-    Weapon.reset()
     enemies.reset()
     Collector.reset()
     W = { lines = {} }
@@ -146,7 +145,7 @@ end
 test("the Ghoul: every part of its state, no Body part, the body EnemyTable chose and its enemy data", function()
     world()
     local c, actor = ghoul()
-    enemies.data(c, actor)               -- the hit path and the plate read it first
+    enemies.data(c, actor)               -- the hit path reads it first
     Collector.enemy(c, actor, 10)
     local list = records("enemy")
     eq(#list, 1, "one record")
@@ -165,7 +164,7 @@ test("the Ghoul: every part of its state, no Body part, the body EnemyTable chos
     end
     eq(r.has_body, false, "no Body part")
     eq(r.table.state, "Normal", "EnemyTable's state"); eq(r.table.body.Light, 1.2, "its Other body: Light")
-    eq(r.table.body.Shoot, 1, "an Other part's Shoot, not the head's"); eq(#r.table.parts, 1, "its head line")
+    eq(r.table.body.Shoot, 1, "an Other part's Shoot, not the head's"); eq(#r.table.weak, 0, "no weak part")
     eq(r.data.weak, 0, "weak tags"); eq(r.data.resist, 0, "resist tags")
     eq(r.data.defence, 600, "defence"); eq(r.data.magic_defence, 600, "magic defence")
     eq(r.data.enabled, 32762, "the enabled status mask")
@@ -201,15 +200,15 @@ test("a state with its own parts each; what getActiveRegionParam answers for a n
     eq(r.active[4].part.no, 3, "r3 answered")
 end)
 
-test("the collector's read leaves the plate's table cache as it was", function()
+test("the collector's read leaves what the row of signs reads as it was", function()
     world()
     local c, actor = enemy(2270, control{ prio = "Normal", states = wight_states() })
     Collector.enemy(c, actor, 10)
     eq(records("enemy")[1].table.body.Slash, 0.75, "the record has EnemyTable's Table")
-    eq(EnemyTable.cached(2270), nil, "the plate's cache untouched")
+    eq(EnemyTable.read(nil, 2270, 10), nil, "nothing kept")
     local n = #R.calls_of("get_RegionStatusDataProp")
     EnemyTable.read(c, 2270, 10)
-    eq(#R.calls_of("get_RegionStatusDataProp"), n + 1, "the plate's own read at the same time reads")
+    eq(#R.calls_of("get_RegionStatusDataProp"), n + 1, "the row's own read at the same time reads")
 end)
 
 test("a kind is read once per state: its state at most once a second, nothing else while its key is seen", function()
@@ -563,10 +562,10 @@ test("a weapon record whose reading raised is read when the hand's weapon is loo
                 infos = { info(LEFT, NONE), info(RIGHT, NONE) } }
     local p = player(o)
     local function who() return p end
-    local peek = Weapon.peek
-    Weapon.peek = function() error("boom") end
+    local read = Weapon.read
+    Weapon.read = function() error("boom") end
     local ok = pcall(Collector.weapons, 10, who)
-    Weapon.peek = peek
+    Weapon.read = read
     eq(ok, false, "the reading raised")
     eq(#records("weapon"), 0, "no record")
     o.right = weapon{ id = "wp04_002_00", blunt = false, element = NONE, job = 4 }

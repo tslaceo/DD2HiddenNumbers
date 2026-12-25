@@ -1,11 +1,9 @@
--- An enemy kind's part tables: the multiplier per damage type of its main body and of its head and weak-spot parts, in
--- the state the enemy is in now for the enemy plate and the signs at the boss, and in every state it has for the
--- journal. The kind is the CharaID (Actor.chara_id), never the game object's name. Read-only, every game access under
--- Safe.
+-- An enemy kind's part tables: the multiplier per damage type of its main body and of its weak parts, in the state the
+-- enemy is in now for the row of signs under the boss bar, and in every state it has for the journal. The kind is the
+-- CharaID (Actor.chara_id), never the game object's name. Read-only, every game access under Safe.
 --
 --   EnemyTable.read(character, chara_id, t) -> Table | nil
 --     Table = { chara_id: integer, state: string | nil, body: { [jt] = number },
---               parts: { { kind: "weak" | "head", mult: { [jt] = number } } },
 --               weak: { { no: integer, part: "head" | "body" | "other" | nil, mult: { [jt] = number } } } }
 --     t: seconds. The game is read when the kind's last read, good or not, is READ_EVERY old (or later than t: a clock
 --     that went back); in between, and when the read fails, the last good Table of the kind is given, nil when there
@@ -25,20 +23,17 @@
 --     without the WeakRegion flag with the smallest RegionNo, else the Other part with it with the smallest (the
 --     Ghoul's main parts are Other); an Other part that takes no damage, every number it gives 0, is passed over
 --     unless every Other part is so (the Fallen dragon's parts 0, 1 and 7-11). Empty when there is none of these.
---     parts: one entry per kind, "weak" then "head", each the largest value per type of its parts. "weak" is a part
---     with the WeakRegion flag (_Attr bit 256) whatever its type, "head" a Head part without it; a Body or Other part
---     with the flag is also a body candidate, Other parts without it are left out.
---     weak: the parts with the WeakRegion flag one by one, in the table's order, each with its RegionNo, its type and
---     its own values (a kind may have several that differ: the Cyclops's head and its three others).
+--     weak: the parts with the WeakRegion flag (_Attr bit 256) one by one, in the table's order, each with its
+--     RegionNo, its type and its own values (a kind may have several that differ: the Cyclops's head and its three
+--     others); a Body or Other part with the flag is also a body candidate.
 --     A read counts when at least one part gives a number. Plain numbers and strings only.
---   EnemyTable.cached(chara_id) -> Table | nil   the last good Table of the kind, reading nothing
 --   EnemyTable.learn(character, chara_id, t, note)   reads the kind's Tables of all its states for `usual`, from the
 --     lists the states have of their own parts (each such part is the one in use while the enemy is in that state), so
---     that it does not matter which one it is in: "Normal" first, then the others in the game's order, one state a
---     call and one call a time `t`: a hit pays for a state's parts, never for all of them (the Cyclops has 34). Then
---     nothing is read of the kind any more. After a read that gave nothing the next is made READ_EVERY s later, and
---     after LEARN such reads the kind is given up. Neither `cached` nor when `read` reads next changes. note(chara_id,
---     ms, Table|nil), optional: called after each read, with the time it took by os.clock.
+--     that it does not matter which one it is in: "Normal" first, then the others in the game's order, one state a call
+--     and one call a time `t`: a hit pays for a state's parts, never for all of them (the Cyclops has 34). Then nothing
+--     is read of the kind any more. After a read that gave nothing the next is made READ_EVERY s later, and after LEARN
+--     such reads the kind is given up. What `read` gives and when it reads next do not change. note(chara_id, ms,
+--     Table|nil), optional: called after each read, with the time it took by os.clock.
 --   EnemyTable.usual(chara_id) -> Table | nil   what `learn` has read so far: the Table of the state "Normal" (of the
 --     first one the kind lists, without that one), nil before; with two fields more:
 --     all: every part of the state that gives a number, { no, type, attr, weak, mult, part = "head" | "body" | "other"
@@ -47,7 +42,7 @@
 --       only (the Wight's Down has two of four): the others are as in the usual one then
 --   EnemyTable.peek(character, chara_id) -> Table | nil
 --     the Table read now from the character, as above, for the debug collector (game/collector.lua): kept nowhere,
---     neither the kind's last Table nor its read time change, so that what the plate shows does not hang on it; nil
+--     neither the kind's last Table nor its read time change, so that what the row shows does not hang on it; nil
 --     when the read fails, and nil with nothing read without a character or a CharaID
 --   EnemyTable.part(param, no) -> { no, type, attr, weak, mult } | nil
 --     one app.IntermediateRegionParam as the read above reads it, for the debug collector (game/collector.lua): its
@@ -71,7 +66,6 @@ local MAGIC = { [0] = "Magic", "Fire", "Ice", "Thunder", "Light" }      -- Eleme
 local HEAD, BODY, OTHER = 0, 1, 2   -- app.IntermediateRegionParam.RegionTypeEnum
 local WEAK_REGION = 256   -- IntermediateRegionParam.AttributeFlags.WeakRegion_SE_Effect_Ability
 local SHOT_UP = 4         -- .ShootOnRankUp
-local KINDS = { "weak", "head" }
 local USUAL = "Normal"    -- the state an enemy is in while nothing is done to it
 local PART = { [HEAD] = "head", [BODY] = "body", [OTHER] = "other" }
 
@@ -196,36 +190,16 @@ local function body_rank(p)
     return r
 end
 
-local function merge(by_kind, kind, mult)
-    local into = by_kind[kind]
-    if into == nil then
-        into = {}
-        by_kind[kind] = into
-    end
-    for jt, v in pairs(mult) do
-        if into[jt] == nil or v > into[jt] then into[jt] = v end
-    end
-end
-
 -- The Table of a state with these parts; nil without any.
 local function table_of(id, state, list)
     if #list == 0 then return nil end
-    local body, rank, by_kind, weak = nil, nil, {}, {}
+    local body, rank, weak = nil, nil, {}
     for _, p in ipairs(list) do
         local r = body_rank(p)
         if r ~= nil and (body == nil or r < rank or (r == rank and p.no < body.no)) then body, rank = p, r end
-        if p.weak then
-            merge(by_kind, "weak", p.mult)
-            weak[#weak + 1] = { no = p.no, part = PART[p.type], mult = p.mult }
-        elseif p.type == HEAD then
-            merge(by_kind, "head", p.mult)
-        end
+        if p.weak then weak[#weak + 1] = { no = p.no, part = PART[p.type], mult = p.mult } end
     end
-    local parts = {}
-    for _, kind in ipairs(KINDS) do
-        if by_kind[kind] then parts[#parts + 1] = { kind = kind, mult = by_kind[kind] } end
-    end
-    return { chara_id = id, state = state, body = body and body.mult or {}, parts = parts, weak = weak }
+    return { chara_id = id, state = state, body = body and body.mult or {}, weak = weak }
 end
 
 local function control_of(character)
@@ -325,11 +299,6 @@ end
 function EnemyTable.peek(character, chara_id)
     if character == nil or math.type(chara_id) ~= "integer" then return nil end
     return Safe.try(read, character, chara_id)
-end
-
-function EnemyTable.cached(chara_id)
-    if math.type(chara_id) ~= "integer" then return nil end
-    return tables[chara_id]
 end
 
 function EnemyTable.usual(chara_id)
