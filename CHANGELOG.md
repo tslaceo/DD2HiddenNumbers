@@ -133,11 +133,15 @@
   less damage that is. The whole sentences are in RINGS.md. In the old look the same rows are in a small panel, and
   "Panel size" is for that look only.
 - Hidden stats: weapons and armor have them too, where the game's card leaves a number out: how much more a weapon does
-  to the enemies it is made against, its stun, what the Dragon's Dogma adds with each hit, how much less armor lets
-  through in the Lost Rites. One or two rows under the card, on the item and equipment screens.
-- Hidden stats: food, potions and extracts have them too: how much health or stamina they give, what fresh food turns
-  into and after how many days, how much the poison of rotten food takes (≈: not timed in the game yet), what an
-  extract or a drink boosts and for how long.
+  to the enemies it is made against, how much it adds to the unconscious buildup, what the Dragon's Dogma adds with each
+  hit, how much less armor lets through in the Lost Rites. Up to three rows under the card, on the item and equipment
+  screens.
+- Hidden stats: food, potions and extracts have them too: how much health or stamina they give, how much the poison of
+  rotten food takes and for how long, what an extract or a drink boosts and for how long. Food that turns into something
+  else says how long the very piece you look at has left ("Becomes Ripened Apple in 2 days 5 h").
+- Hidden stats: the rows are worded anew, with the game's own names for debilitations and resistances. A Wicked ring
+  says how many wins are left until it turns into the next one, and the Rings of Exorcism, Dragonsbane and Demonsbane
+  list all the enemies they work against.
 - At the campfire the game's list of effects now says how much a meal gives, beside the game's pluses, and how long it
   lasts. With an Orienteer in the party these are the stronger numbers.
 - After the campfire you see how much longer the meal works, to the left of the signs over your health bar: the picture

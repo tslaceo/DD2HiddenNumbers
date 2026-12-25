@@ -128,7 +128,7 @@ numbers and the health numbers stay; they have settings of their own.
 ### Hidden stats of augments, rings, weapons, armor and food
 
 On the vocation guild's augments screen, the item screen and the equipment screen, the game's description of an augment
-or a ring has a few more rows: what it gives, in the game's own numbers ("Max health +200"). So has the card of a weapon
+or a ring has a few more rows: what it gives, in the game's own numbers ("Max Health +200"). So has the card of a weapon
 or a piece of armor that leaves a number out, and the card of food, a potion or an extract. At the campfire the game's
 list of effects says how much a meal gives and how long it lasts. See "Hidden stats" below. Each part has a switch of
 its own in the settings.
@@ -276,18 +276,22 @@ Without the menu the mouse goes to the game.
 
 The game says what an augment or a ring raises, but not by how much. On the vocation guild's augments screen, the
 item screen and the equipment screen, the mod adds the numbers for the one under the cursor: a few short rows, a name
-at the left and a number at the right, as the game has them for a weapon. "Max health +200". "Defense now +159", and
-under it "Physical damage to you -9%". The mod only shows the numbers; which rings and augments to use is up to you.
+at the left and a number at the right, as the game has them for a weapon. "Max Health +200". "Defense +50", and under
+it "Physical Damage Taken -3%". The mod only shows the numbers; which rings and augments to use is up to you. One of the
+Wicked rings also says how many wins are left until it turns into the next one ("Wins to Upgrade 57 of 100 left").
 
-A weapon or a piece of armor gets one or two rows too, if its card leaves a number out: "Damage to dragons +150%",
-"Stun 150", "Strength per hit now +21". The abilities of appraised pieces are not covered.
+A weapon or a piece of armor gets up to three rows too, if its card leaves a number out: "Damage to Dragons +150%",
+"Unconscious Buildup +150", "Strength per Hit +21 (max +420)". The abilities of appraised pieces are not covered.
 
-Food, potions and extracts say how much health or stamina they give, what fresh food turns into and after how many days
-("After 3 days +200"), how much the poison of rotten food takes, and what an extract or a drink boosts and for how long
-("All attack +20%, 5 min"). The numbers are the thing's own, without what a ring or an augment adds to healing.
+Food, potions and extracts say how much health or stamina they give, how much the poison of rotten food takes and for
+how long at most, and what an extract or a drink boosts and for how long ("Strength and Magick Attack +20%, 5 min").
+The numbers are the thing's own, without what a ring or an augment adds to healing. Food that turns says into what, and
+how long the very piece under the cursor has left, in days and hours of the game ("Becomes Ripened Apple in 2 days
+5 h"). When the pieces of a stack do not turn together, it says how many are first ("1 of 5 becomes Rotten Apple in
+5 h"). In the storage chest food does not age, and there the rows say so.
 
 At the campfire, where you choose the meat, the numbers of the meal stand at the right end of the game's own rows,
-beside its pluses: "+15%", "use -15%" for stamina, "loss -15%" for the max health a hit takes. How long the meal lasts
+beside its pluses: "+15%", "use -15%" for stamina, "loss gauge -15%" for the max health a hit takes. How long the meal lasts
 is in the empty row under them. With an Orienteer among your pawns they are the stronger numbers the meal then gives;
 the game's pluses stay the same.
 
@@ -306,8 +310,9 @@ too. A few are written into the mod as they are in game version 4.2.0.0, because
 a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the
 Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of
 the Ring of Levity, the 9 debilitations of the Ring of Alleviation, how much faster a pawn is up with the Rings of
-Master and Myrmidon, which enemies a weapon is made against, and which meal a meat makes. A patch that changes one of
-these makes its row wrong until the mod is updated.
+Master and Myrmidon, which enemies a weapon or the Rings of Exorcism, Dragonsbane and Demonsbane work on, which meal a
+meat makes, what a piece of food turns into, and which things are counterfeits. A patch that changes one of these makes
+its row wrong until the mod is updated.
 
 What each number does comes from the developers' notes and field names in the game's data, from checks in the game and
 from the game's own code, read to see what it does with the number. The readings were cross-checked against two other
@@ -319,23 +324,22 @@ effect has numbers and the mod could not read them.
 Some rows depend on the character the screen shows, you or a pawn. On the item screen that is whoever's bag the thing
 is in; for one in the storage chest, the character selected on the left.
 
-- A share of a base stat is shown as what it comes to: "Defense now +159". When the mod cannot read that character's
-  base, the row says "+45 and +30%", and the base is the number in brackets on the status screen. The same goes for a
-  pawn and a ring that works only without pawns. A weapon that adds such a share has no row while the base is unknown.
+- A share of a base stat is shown as what it comes to: "Defense now +159" for an augment, "Strength without Pawns +84"
+  for a ring. When the mod cannot read that character's base, the row says "+45 and +30%", and the base is the number in
+  brackets on the status screen. The same goes for a pawn and a ring that works only without pawns. A weapon that adds
+  such a share has no row while the base is unknown.
 - Defense and magick defense: how much less damage the character takes with the bonus. That is the game's own damage
   formula with this character's defense in it, and it is the same against every enemy.
-- Strength and magick: how much a fixed bonus adds to all of the character's attack ("To attack now +1.8%"). With two
-  weapons of different attack, such as a sword and a shield, this row is left out.
-- The Ring of Reversal: how many seconds all of the health lasts.
-- Rotten food: how much health its poison takes a second. It has ≈ before it, because it is counted for a game that
-  runs at 60 frames a second and has not been timed yet.
+- Strength and magick: how much a fixed bonus adds to all of the character's attack ("To attack now +1.8%", for a ring
+  "+30 (+1.8% attack)"). With two weapons of different attack, such as a sword and a shield, this is left out.
+- Rotten food: how much health its poison takes a second.
 - A ring whose numbers depend on the vocation is read for that character's vocation; for a Warfarer the game goes by the
   weapon in hand, and so do the rows.
 
 ## Help check the hidden stats
 
-Every number but one is settled now, the last ones by reading the game's code; the one left is how fast the poison of
-rotten food takes your health (≈). Reading is not the same as trying: only a few were also checked in the game.
+Every number is settled now, the last ones by reading the game's code. Reading is not the same as trying: only a few
+were also checked in the game.
 If you see a ring, an augment, a weapon, a piece of armor, food or a meal do something else than its rows say, tell me.
 
 [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment and
@@ -345,8 +349,9 @@ short rows leave out.
 Checked in the game so far: the Ring of Quickening (its row says +10%, and timed with and without it, stamina
 refilled about 12 % faster: a percentage on the refill speed, not 10 a second), the Ring of Reversal's drain (120
 health a second in battle) and the Ring of Enervation's return (20 % of a weapon skill's stamina cost, about a second
-after the skill). Fortuity's chances of extra gold and meat, the steps of the rings of Brawn and Proximity, the
-Ring of Disfavor's threat and Detection's distances were read in the running game.
+after the skill). The poison of rotten food was timed by the clock: a hit every 3 seconds. Fortuity's chances of extra
+gold and meat, the steps of the rings of Brawn and Proximity, the Ring of Disfavor's threat and Detection's distances
+were read in the running game.
 
 A row that changes your own numbers takes a minute to check:
 
