@@ -1064,28 +1064,38 @@ end)
 
 test("whether the campfire's screen is there: while it comes, is used and asks, for the meat and the tent", function()
     local HS = fresh()
-    eq(HS.campfire(), false, "no such screen")
+    eq(HS.menu_up(), false, "no such screen")
     local s = campfire({ id = 29 })
     for flow, want in pairs({ [0] = false, true, true, true, true, false, false }) do
         s.o.flow = flow
-        eq(HS.campfire(), want, "step " .. flow)
+        eq(HS.menu_up(), want, "step " .. flow)
     end
     s.o.flow, s.o.mode, s.o.id = 2, 1, 0
-    eq(HS.campfire(), true, "the tent, no meat")
+    eq(HS.menu_up(), true, "the tent, no meat")
     s.o.drawn = false
-    eq(HS.campfire(), false, "not drawn")
+    eq(HS.menu_up(), false, "not drawn")
     s.o.drawn, G.guis = true, {}
-    eq(HS.campfire(), false, "gone from the scene")
+    eq(HS.menu_up(), false, "gone from the scene")
 end)
 
-test("the campfire asked for at a press: one look, of that screen alone; the screens kept go on as before", function()
+test("the guild's augments are such a menu too, while they are drawn; the item screens pause the game", function()
+    local HS = fresh()
+    item_screen("ui060301_00", { item = 3502 })
+    eq(HS.menu_up(), false, "no menu of the two")
+    local s = guild({ message = "" })
+    eq(HS.menu_up(), true)
+    s.o.drawn = false
+    eq(HS.menu_up(), false, "left")
+end)
+
+test("the campfire asked for at a press: one look, of the two screens alone; the screens kept go on as before", function()
     local HS = fresh()
     local items, camp = item_screen("ui060301_00", { item = 3502 }), campfire({ id = 29 })
     local rings = { ring = true }
     local anchor = HS.current(0, rings).anchor
     eq(scans(), 1, "the panel's look"); eq(HS.kept(), 1, "the item screen kept")
     local asked = #R.calls
-    eq(HS.campfire(), true, "there, though its part is not wanted")
+    eq(HS.menu_up(), true, "there, though its part is not wanted")
     eq(scans(), 2, "one look")
     for i = asked + 1, #R.calls do
         local c = R.calls[i]
@@ -1096,7 +1106,7 @@ test("the campfire asked for at a press: one look, of that screen alone; the scr
     -- nor does it put off the next look
     items.o.drawn = false
     eq(HS.current(0.45, rings), nil, "closed")
-    HS.campfire()
+    HS.menu_up()
     HS.current(0.5, rings)
     eq(scans(), 4, "looked for in its time")
     eq(camp.o.drawn, true, "still there")
@@ -1115,7 +1125,7 @@ test("a campfire's screen that cannot be read is none", function()
     }) do
         local HS = fresh()
         spoil(campfire({ id = 29 }))
-        eq(HS.campfire(), false, what)
+        eq(HS.menu_up(), false, what)
     end
 end)
 

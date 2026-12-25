@@ -149,9 +149,10 @@
 --     of the weapon in hand, 0 with none: the WeaponJob of the Human's <Chara>k__BackingField (app.Character). The
 --     game reads WeaponJob for everyone; the others hold the weapons of their own vocation only. nil when job() gives
 --     nil, and for a Warfarer whose WeaponJob cannot be read.
---   HiddenScreens.campfire() -> boolean   whether the campfire's screen is there for the player now (CampScreen.up).
---     One look through the scene's GUIs at each call, for that screen alone, whatever parts current is asked for;
---     nothing is kept, and the screens kept stay as they are. false when it cannot be read.
+--   HiddenScreens.menu_up() -> boolean   whether one of the two that do not pause the game is there for the player now:
+--     the campfire's (CampScreen.up) or the guild's. One look through the scene's GUIs at each call, for those alone,
+--     whatever parts current is asked for; nothing is kept, and the screens kept stay as they are. false when it cannot
+--     be read.
 --   HiddenScreens.reset()   forgets the screens found and the texts read (a new game session)
 --   HiddenScreens.forget()  forgets the screens found and their elements, not the texts read; the next call looks at
 --     once (the world may be going, a scene change, no player character)
@@ -771,13 +772,14 @@ function HiddenScreens.current(t, parts)
     return nil
 end
 
-local function campfire()
-    local s = in_scene({ camp = true }).ui041901
-    return s ~= nil and s.drawn and CampScreen.up(s)
+local function menu_up()
+    local found = in_scene({ camp = true, augment = true })
+    local camp, guild = found.ui041901, found.ui040101_00
+    return guild ~= nil and guild.drawn or camp ~= nil and camp.drawn and CampScreen.up(camp)
 end
 
-function HiddenScreens.campfire()
-    local ok, up = pcall(campfire)
+function HiddenScreens.menu_up()
+    local ok, up = pcall(menu_up)
     if ok then return up end
     Hook.fail("hidden_screens", up)
     return false
