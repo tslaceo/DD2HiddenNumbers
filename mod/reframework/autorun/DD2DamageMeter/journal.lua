@@ -31,17 +31,19 @@
 --     language builds it anew, or another name of one of its enemies: one the game had not told yet, or the one in a
 --     new language of the game. A damaged fight (a history.json that a hand has been in) has a line like one without an
 --     enemy, a session that cannot be summed up has none: the others are there
---   Journal.groups(snap, ctx, also|nil) -> { Group }   the fight's enemies, those that look the same together
---     (View.look, and one medallion or none), whatever their kinds, in the order of View.enemies; also(kind key) ->
---     text: what has to be the same besides. Group = { key, chara_id = its first one's, kind = that one's kind key,
---     members = { { key, e = snap.enemies entry } } (Journal.by_death), max_hp (0 unknown), killed = how many }
+--   Journal.groups(snap, ctx, apart|nil) -> { Group }   the fight's enemies, those that look the same together
+--     (View.look, and one medallion or none), whatever their kinds, in the order of View.enemies; apart(kind key, kind
+--     key) -> boolean: two kinds that may not be together for all that, each is in the first group of its look where it
+--     may. Group = { key, chara_id = its first one's, kinds = { their kind keys }, members = { { key, e =
+--     snap.enemies entry } } (Journal.by_death), max_hp (0 unknown), killed = how many }
 --   Journal.row(group, ctx) -> Row = View.enemies_row of the group and { badge }   badge = the number of its
 --     medallion, nil without a picture
 --   Journal.rest(groups, ctx) -> { Row }   rest[i] is the row that stands for groups[i] and all after it: "Ещё 4",
 --     "до 22 400" (the plain number when all have the same), "3 из 4"
 --   Journal.enemies(snap|nil, ctx, sel, key|nil) -> { rows = { Row, under and key }, sel, card|nil }
---     rows: of Journal.groups, those apart of which the fight knows other weaknesses: the table's rows and the
---     statuses that cannot work on them, or the signs in place of a table in a fight kept without any;
+--     rows: of Journal.groups, kinds of which other weaknesses are known apart: other statuses that cannot work on
+--     them, another table (WeaknessRows.differ), or other signs where one of them has no table. What is not known of a
+--     kind (one that was never hit) tells it from no other;
 --     under = the row's full health in words, for a line of its own: "до 22 400 здоровья", "" when it is not known;
 --     key = the key of its first enemy, by which the row is found again when the names, and so the rows, are others;
 --     sel = the row that has the enemy `key`, else sel clamped to 1..#rows (1 when there are none); card = the card of
@@ -50,8 +52,8 @@
 --              takes | nil = { heads = { the names of the types }, rows = { { label, weak = true | nil, cells = { {
 --                text = "×1,2", tone = "bad" | "good" | "none" (takes nothing) | nil (as it is), best = true | nil (the
 --                most of its row, unless all are the same) } } } } }: how much of each type its places take
---                (weakness_rows.lua), as kept with the fight; of a fight kept without that, by the newest one in
---                ctx.history that knows a kind of the row. With it neither signs nor mults,
+--                (weakness_rows.lua), by this fight or the one in ctx.history that has the most rows of a kind of the
+--                row (WeaknessRows.fullest). With it neither signs nor mults,
 --              signs | nil = { place = { kind, times } | nil, weak = { jt }, weak_weapon, resist = { jt },
 --                resist_weapon } (what a fight kept by an older version has in its detail's `signs`),
 --              immune = { status name } | nil (the statuses that cannot work on it, by the game; nil for none or not
@@ -214,18 +216,38 @@ local function badge_of(chara_id, ctx)
     return ctx.badge and chara_id and ctx.badge(chara_id) or nil
 end
 
-function Journal.groups(snap, ctx, also)
-    local groups = {}
+-- A kind key into the first list of `groups` with none that it is apart from, or into a new one; which one that is.
+local function group_of(groups, kind, apart)
+    for i, kinds in ipairs(groups) do
+        local fits = true
+        for _, other in ipairs(kinds) do
+            if other == kind then return i end
+            fits = fits and not apart(kind, other)
+        end
+        if fits then
+            kinds[#kinds + 1] = kind
+            return i
+        end
+    end
+    groups[#groups + 1] = { kind }
+    return #groups
+end
+
+function Journal.groups(snap, ctx, apart)
+    local groups, by_look = {}, {}
     local function look(e)
-        local kind = Fight.kind_key(e.actor)
-        return table.concat({ View.look(e, ctx), tostring(badge_of(whole(e.actor.chara_id), ctx)),
-            also and also(kind) or "" }, "\0")
+        local seen = View.look(e, ctx) .. "\0" .. tostring(badge_of(whole(e.actor.chara_id), ctx))
+        if not apart then return seen end
+        by_look[seen] = by_look[seen] or {}
+        return seen .. "\0" .. group_of(by_look[seen], Fight.kind_key(e.actor), apart)
     end
     for i, list in ipairs(View.alike(View.enemies(snap), look)) do
-        local first = list[1]
-        local g = { key = first.key, kind = Fight.kind_key(first.actor), chara_id = whole(first.actor.chara_id),
-            members = {}, max_hp = first.max_hp, killed = 0 }
+        local first, has = list[1], {}
+        local g = { key = first.key, kinds = {}, chara_id = whole(first.actor.chara_id), members = {},
+            max_hp = first.max_hp, killed = 0 }
         for n, e in ipairs(list) do
+            local kind = Fight.kind_key(e.actor)
+            if not has[kind] then g.kinds[#g.kinds + 1], has[kind] = kind, true end
             g.members[n] = { key = e.key, e = snap.enemies[e.key] }
             if e.killed then g.killed = g.killed + 1 end
         end
@@ -400,8 +422,8 @@ local function table_at(t, key)
     return type(v) == "table" and v or nil
 end
 
--- The statuses that cannot work on the kind (its EnemyData's mask), without the unclear ones; nil without any, or when
--- the mask was not read.
+-- The statuses that cannot work on the kind (its EnemyData's mask), without the unclear ones; nil when the mask was not
+-- read.
 local function immune_of(detail, kind, ctx)
     local rec = table_at(table_at(detail, "kinds"), kind)
     local enabled = rec and whole(rec.enabled)
@@ -410,7 +432,7 @@ local function immune_of(detail, kind, ctx)
     for _, s in ipairs(Journal.STATUSES) do
         if not s.unclear and (enabled & s.bit) == 0 then list[#list + 1] = status_name(s, ctx) end
     end
-    return #list > 0 and list or nil
+    return list
 end
 
 local PLACES = { head = true, heart = true, spot = true }
@@ -439,42 +461,38 @@ local function signs_of(detail, kind)
     return nil
 end
 
--- The rows of a kind key for this fight's journal: its own, else the newest fight's that has some.
-local function rows_of(snap, kind, ctx)
-    local own = WeaknessRows.kept(snap, kind)
-    if own or not ctx.history then return own end
-    return WeaknessRows.newest(ctx.history(), kind)
-end
-
--- Every type does to every place of it what it says: as good as nothing known.
-local function is_plain(rows)
-    for _, row in ipairs(rows) do
-        for _, v in ipairs(row.mult) do
-            if v ~= 1 then return false end
-        end
-    end
-    return true
-end
-
--- What the fight knows of the weaknesses of a kind, as one text: by what it has itself, so that kinds of one name do
--- not come apart because some other fight knows one of them.
+-- What the card can say of the weaknesses of a kind, each nil when it is not known: the statuses that cannot work on
+-- it and the signs, as this fight has them, and the longest table that this fight or another one has.
 local function weaknesses(snap, kind, ctx)
     local detail = detail_of(snap)
-    local said = immune_of(detail, kind, ctx) or {}
-    if table_at(detail, "weaknesses") then
-        local rows = rows_of(snap, kind, ctx)
-        for _, row in ipairs(rows and not is_plain(rows) and rows or {}) do
-            said[#said + 1] = table.concat({ row.place, row.state or "", tostring(row.weak),
-                table.concat(row.mult, " ") }, " ")
-        end
-        return table.concat(said, "\0")
+    return { immune = immune_of(detail, kind, ctx), signs = signs_of(detail, kind),
+        rows = WeaknessRows.fullest(snap, kind, ctx.history and ctx.history()) }
+end
+
+-- The same of a row's kinds, which are not known otherwise: of each thing what the first of them has of which it is
+-- known, but of the tables the longest.
+local function weaknesses_of(kinds, known)
+    local all = {}
+    for _, kind in ipairs(kinds) do
+        local k = known(kind)
+        all.immune, all.signs = all.immune or k.immune, all.signs or k.signs
+        if k.rows and (all.rows == nil or #k.rows > #all.rows) then all.rows = k.rows end
     end
-    local s = signs_of(detail, kind)
-    if s then
-        table.move({ s.place and s.place.kind .. ctx.i18n.dec(s.place.times) or "", s.weak_weapon or "",
-            table.concat(s.weak, " "), table.concat(s.resist, " "), s.resist_weapon or "" }, 1, 5, #said + 1, said)
-    end
-    return table.concat(said, "\0")
+    return all
+end
+
+-- The signs as the card says them, to compare them.
+local function signs_text(s, i18n)
+    return table.concat({ s.place and s.place.kind .. i18n.dec(s.place.times) or "", s.weak_weapon or "",
+        table.concat(s.weak, " "), table.concat(s.resist, " "), s.resist_weapon or "" }, "\0")
+end
+
+-- Whether the weaknesses known of two kinds are not the same. What is known of one of them alone tells nothing; the
+-- signs count only while one of the tables is not known, for they are made of it.
+local function told_apart(a, b, i18n)
+    if a.immune and b.immune and table.concat(a.immune, "\0") ~= table.concat(b.immune, "\0") then return true end
+    if a.rows and b.rows then return WeaknessRows.differ(a.rows, b.rows) end
+    return a.signs ~= nil and b.signs ~= nil and signs_text(a.signs, i18n) ~= signs_text(b.signs, i18n)
 end
 
 -- What a row of the table is of. The heart is only there while it is open.
@@ -495,19 +513,11 @@ local function table_row(row, i18n)
     return { label = place_label(row, i18n), weak = row.weak or nil, cells = cells }
 end
 
--- The card's table: of the first of the group's kinds that has one, in this fight or in another.
-local function takes_of(snap, g, ctx)
-    local rows
-    for _, m in ipairs(g.members) do
-        rows = rows or WeaknessRows.kept(snap, Fight.kind_key(m.e.actor))
-    end
-    for _, m in ipairs(g.members) do
-        rows = rows or rows_of(snap, Fight.kind_key(m.e.actor), ctx)
-    end
-    if rows == nil then return nil end
+-- The card's table of these rows.
+local function takes_of(rows, i18n)
     local takes = { heads = {}, rows = {} }
     for i, jt in ipairs(WeaknessRows.COLUMNS) do takes.heads[i] = Journal.type_label(jt) end
-    for i, row in ipairs(rows) do takes.rows[i] = table_row(row, ctx.i18n) end
+    for i, row in ipairs(rows) do takes.rows[i] = table_row(row, i18n) end
     return takes
 end
 
@@ -717,15 +727,17 @@ local function attacks_of(snap, foe, ctx)
     return { total = ctx.i18n.num(total), rows = rows }
 end
 
-local function card_of(snap, g, row, ctx)
-    local i18n, detail = ctx.i18n, detail_of(snap)
+-- `weak` = what weaknesses_of gives of the row's kinds.
+local function card_of(snap, g, row, weak, ctx)
+    local i18n = ctx.i18n
     local foe = merge_foes(foes_of(snap, g.members))
     local card = {
         name = row.name, times = row.times, badge = row.badge, status = status_text(snap, g, ctx),
-        takes = takes_of(snap, g, ctx), immune = immune_of(detail, g.kind, ctx), attacks = attacks_of(snap, foe, ctx),
+        takes = weak.rows and takes_of(weak.rows, i18n), attacks = attacks_of(snap, foe, ctx),
+        immune = weak.immune and #weak.immune > 0 and weak.immune or nil,
     }
-    if card.takes == nil then card.signs, card.mults = signs_of(detail, g.kind), mults_of(foe, ctx) end
-    if detail == nil then
+    if card.takes == nil then card.signs, card.mults = weak.signs, mults_of(foe, ctx) end
+    if detail_of(snap) == nil then
         card.empty = i18n.t("no_data")
         return card
     end
@@ -740,12 +752,13 @@ local function card_of(snap, g, row, ctx)
 end
 
 function Journal.enemies(snap, ctx, sel, key)
-    local said = {}                           -- by the kind
-    local function also(kind)
-        said[kind] = said[kind] or weaknesses(snap, kind, ctx)
-        return said[kind]
+    local by_kind = {}
+    local function known(kind)
+        by_kind[kind] = by_kind[kind] or weaknesses(snap, kind, ctx)
+        return by_kind[kind]
     end
-    local groups, rows = snap and Journal.groups(snap, ctx, also) or {}, {}
+    local function apart(a, b) return told_apart(known(a), known(b), ctx.i18n) end
+    local groups, rows = snap and Journal.groups(snap, ctx, apart) or {}, {}
     for i, g in ipairs(groups) do
         local row = Journal.row(g, ctx)
         row.under, row.key = row.hp ~= "" and ctx.i18n.t("jfull_hp", row.hp) or "", g.key
@@ -756,7 +769,8 @@ function Journal.enemies(snap, ctx, sel, key)
     end
     local i = type(sel) == "number" and math.tointeger(sel) or 1
     i = math.max(1, math.min(i, #rows))
-    return { rows = rows, sel = i, card = rows[i] and card_of(snap, groups[i], rows[i], ctx) or nil }
+    local g = groups[i]
+    return { rows = rows, sel = i, card = g and card_of(snap, g, rows[i], weaknesses_of(g.kinds, known), ctx) or nil }
 end
 
 return Journal

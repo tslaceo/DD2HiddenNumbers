@@ -13,7 +13,9 @@
 --     the body ("body");
 --     the toughest part ("hard"): of the parts that take some damage, are not weak, take nothing better than the body
 --       and something FAR less, the one with the smallest sum of its values, as it is, unless that is the head told
---       already. The game does not say what it is.
+--       already. The game does not say what it is. Parts that take nothing at all are passed over, for no hit may ever
+--       land on a few such; but where they are half of all the parts or more (7 of the Fallen dragon's 12), it is one
+--       of them.
 --   Then the other states' that have a name (WeaknessRows.STATES; lang jstate_<id>): their weak point or head, and
 --     their body, each when one of its numbers is FAR off that of the usual row of that kind (of the usual body where
 --     there is none). The rows are MOST at most: the weak points of all the states come before their bodies, for where
@@ -22,11 +24,16 @@
 --   WeaknessRows.keep(snap, table_of, earlier)   snap = a full Snapshot (fight.lua);  table_of(chara_id) -> Table |
 --     nil (EnemyTable.usual);  earlier = the snapshot of the same fight kept before it went on, or nil. Puts into
 --     snap.detail.weaknesses, by kind key (Fight.kind_key), the rows of each kind whose table is known, or those the
---     earlier one had of a kind without a table; none at all: no `weaknesses`.
+--     earlier one had when there are more of them (a table is read a state a hit, and anew in a new world); none at
+--     all: no `weaknesses`.
 --   WeaknessRows.kept(snap, kind) -> { Row } | nil   those of a kind key kept with this fight, checked (a history may
 --     be damaged, or have rows of a newer version); nil without one that can be shown
---   WeaknessRows.newest(history, kind) -> { Row } | nil   those of the newest fight of the history (history.lua) that
---     has any
+--   WeaknessRows.fullest(snap, kind, history|nil) -> { Row } | nil   the most rows that this fight or one of the
+--     history (history.lua) has of a kind key, whose table is the same in every fight: of as many this fight's own,
+--     then the newest fight's
+--   WeaknessRows.differ(rows, rows) -> boolean   whether they are of two kinds that take something else: by the rows
+--     of the usual state, which is read whole at once, and by those of another state that both have; one that only one
+--     of them has may be not read yet in the other, or had no room there
 --   WeaknessRows.COLUMNS, WeaknessRows.STATES, WeaknessRows.MOST (5)
 local Fight = require("DD2DamageMeter/fight")
 local Ledger = require("DD2DamageMeter/ledger")
@@ -38,8 +45,10 @@ local COLUMNS = { "Slash", "Blow", "Shoot", "Fire", "Ice", "Thunder", "Light", "
 local STATES = { Angry = true, Injured = true, HeartExposure = true, Rampage = true, Serious = true }
 local PLACES = { head = true, heart = true, spot = true, body = true, hard = true }
 local MOST = 5
+local HIGHEST = 1000    -- a value of a history over it is no multiplier: the file is damaged
 local FAR = 0.2
 local EPS = 1e-9        -- 1.0 - 0.8 is a little under 0.2
+local NONE = {}
 WeaknessRows.COLUMNS, WeaknessRows.STATES, WeaknessRows.MOST = COLUMNS, STATES, MOST
 
 -- The values in the columns' order; nil while one is not known.
@@ -107,12 +116,17 @@ local function tougher(n, body)
 end
 
 local function hard_row(tbl, body)
-    local best, least
+    local best, least, nothing = nil, nil, {}
     for _, p in ipairs(tbl.all) do
-        local n = not p.weak and numbers(p.mult)
-        local s = n and sum(n) or 0
-        if s > 0 and tougher(n, body) and (best == nil or s < least) then best, least = n, s end
+        local n = numbers(p.mult)
+        local s = n and sum(n)
+        if s == 0 then
+            nothing[#nothing + 1] = n
+        elseif s and not p.weak and tougher(n, body) and (best == nil or s < least) then
+            best, least = n, s
+        end
     end
+    if 2 * #nothing >= #tbl.all and tougher(nothing[1], body) then best = nothing[1] end
     return best and { place = "hard", mult = best } or nil
 end
 
@@ -146,6 +160,12 @@ function WeaknessRows.of(tbl)
     return rows
 end
 
+-- Of two lists of rows, each may be none, the one with more; the first when they have as many.
+local function longer(a, b)
+    if a and b then return #b > #a and b or a end
+    return a or b or nil
+end
+
 function WeaknessRows.keep(snap, table_of, earlier)
     local detail = snap.detail
     if type(detail) ~= "table" then return end
@@ -154,7 +174,7 @@ function WeaknessRows.keep(snap, table_of, earlier)
         local id, kind = e.actor.chara_id, Fight.kind_key(e.actor)
         if id ~= nil and not asked[kind] then
             asked[kind] = true
-            local rows = WeaknessRows.of(table_of(id)) or earlier and WeaknessRows.kept(earlier, kind)
+            local rows = longer(WeaknessRows.of(table_of(id)), earlier and WeaknessRows.kept(earlier, kind))
             if rows then
                 detail.weaknesses = detail.weaknesses or {}
                 detail.weaknesses[kind] = rows
@@ -169,27 +189,56 @@ local function is_row(row)
     if row.state ~= nil and not STATES[row.state] then return false end
     for i = 1, #COLUMNS do
         local v = row.mult[i]
-        if type(v) ~= "number" or v ~= v or v < 0 or v == math.huge then return false end
+        if type(v) ~= "number" or v ~= v or v < 0 or v > HIGHEST then return false end
     end
     return true
 end
 
-function WeaknessRows.kept(snap, kind)
+-- What a fight has of a kind key, unchecked; an empty list for none.
+local function raw_rows(snap, kind)
     local all = type(snap.detail) == "table" and snap.detail.weaknesses
     local rows = type(all) == "table" and kind ~= nil and all[kind]
+    return type(rows) == "table" and rows or NONE
+end
+
+function WeaknessRows.kept(snap, kind)
     local out = {}
-    for _, row in ipairs(type(rows) == "table" and rows or {}) do
+    for _, row in ipairs(raw_rows(snap, kind)) do
         if #out < MOST and is_row(row) then out[#out + 1] = row end
     end
     return #out > 0 and out or nil
 end
 
-function WeaknessRows.newest(history, kind)
-    for i = 1, history:count() do
-        local rows = WeaknessRows.kept(history:get(i), kind)
-        if rows then return rows end
+function WeaknessRows.fullest(snap, kind, history)
+    local best = WeaknessRows.kept(snap, kind)
+    for i = 1, history and history:count() or 0 do
+        local fight = history:get(i)
+        -- the fights are many, and nearly all have as many rows: the others alone are checked
+        if #raw_rows(fight, kind) > #(best or NONE) then best = longer(best, WeaknessRows.kept(fight, kind)) end
     end
-    return nil
+    return best
 end
+
+-- Which row of a table it is: of what state, and there where to hit it, the body or the toughest part.
+local function which(row)
+    return (row.state or "") .. ((row.place == "body" or row.place == "hard") and " " .. row.place or "")
+end
+
+-- Whether `b` has a row of `a` otherwise, or lacks one of the usual state.
+local function other_in(b, a)
+    local its = {}
+    for _, row in ipairs(b) do its[which(row)] = row end
+    for _, row in ipairs(a) do
+        local other = its[which(row)]
+        if other == nil then
+            if row.state == nil then return true end
+        elseif other.place ~= row.place or other.weak ~= row.weak or not same(other.mult, row.mult) then
+            return true
+        end
+    end
+    return false
+end
+
+function WeaknessRows.differ(a, b) return other_in(a, b) or other_in(b, a) end
 
 return WeaknessRows

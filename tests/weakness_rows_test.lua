@@ -99,8 +99,22 @@ test("the toughest part: whole, worse than the body in something and better in n
     says(kind({ body, part("other", 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85) }), BODY)
     says(kind({ body, part("other", 0.1, 1, 1, 1, 1, 1, 1, 1.1) }), BODY)
     says(kind({ body, part("other*", 1, 1, 1, 1, 1, 1, 1, 0.1) }), "*spot: 1 1 1 1 1 1 1 0.1", BODY)
-    says(kind({ body, part("other", 0, 0, 0, 0, 0, 0, 0, 0), part("other", 0.5, 1, 1, 1, 1, 1, 1, 1),
-        part("other", 1, 0.6, 0.6, 1, 1, 1, 1, 1) }), BODY, "hard: 1 0.6 0.6 1 1 1 1 1")
+end)
+
+test("the toughest part takes nothing when half of the parts take nothing; fewer such parts are passed over", function()
+    local body = part("body", 1, 1, 1, 1, 1, 1, 1, 1)
+    local BODY, NONE = "body: 1 1 1 1 1 1 1 1", "hard: 0 0 0 0 0 0 0 0"
+    local function none(what) return part(what or "other", 0, 0, 0, 0, 0, 0, 0, 0) end
+    local half, less = part("other", 0.5, 1, 1, 1, 1, 1, 1, 1), part("other", 1, 0.6, 0.6, 1, 1, 1, 1, 1)
+    says(kind({ body, none(), half, less }), BODY, "hard: 1 0.6 0.6 1 1 1 1 1")
+    says(kind({ body, none(), none(), half, less }), BODY, "hard: 1 0.6 0.6 1 1 1 1 1")
+    says(kind({ body, none(), none(), less }), BODY, NONE)
+    says(kind({ body, none() }), BODY, NONE)
+    says(kind({ body, none("other*"), part("head*", 2, 2, 2, 2, 2, 2, 2, 2), none() }), "*head: 2 2 2 2 2 2 2 2", BODY,
+        NONE)
+    -- those of the usual state alone count, and none is told where the body itself takes nothing
+    says(kind({ body, half }, { state("Injured", { body, none(), none() }) }), BODY, "hard: 0.5 1 1 1 1 1 1 1")
+    says(kind({ none("body"), none() }), "body: 0 0 0 0 0 0 0 0")
 end)
 
 test("another state: only what is clearly other than usual, only one with a name", function()
@@ -175,10 +189,11 @@ test("each kind of a fight with a table has its rows there, by its kind key, and
     eq(#text - #HistoryFile.encode_fight(snap) < 250, true, "short in the file")
 end)
 
-test("a fight that went on keeps what was known of a kind whose table is gone by now", function()
+test("a fight that went on keeps what was known of a kind, whose table may be gone by now or shorter", function()
     local earlier = fight({ [2300] = DEMON })
     eq(told(WeaknessRows.kept(fight({}, earlier), "c2300")), DEMON_SAYS, "from before")
-    eq(told(WeaknessRows.kept(fight({ [2300] = PLAIN }, earlier), "c2300")), "body: 1 1 1 1 1 1 1 1", "known now")
+    eq(told(WeaknessRows.kept(fight({ [2300] = PLAIN }, earlier), "c2300")), DEMON_SAYS, "not all of it is known again")
+    eq(told(WeaknessRows.kept(fight({ [2300] = DEMON }, fight({ [2300] = PLAIN })), "c2300")), DEMON_SAYS, "more now")
     earlier.detail = nil
     eq(fight({}, earlier).detail.weaknesses, nil, "an earlier one without a detail")
 end)
@@ -201,8 +216,14 @@ test("a damaged history, or one of a newer version: the rows that can be shown",
     snap.detail.weaknesses.c2300 = { "x", { place = "body" }, { place = "body", mult = { 1, 1 } },
         { place = "body", mult = { 1, 1, 1, 1, 1, 1, 1, "1" } }, { place = "body", mult = { 1, 1, 1, 1, 1, 1, 1, -1 } },
         { place = "body", mult = { 1, 1, 1, 1, 1, 1, 1, 0 / 0 } }, { place = "tail", mult = ONES }, { mult = ONES },
+        { place = "body", mult = { 1, 1, 1, 1, 1, 1, 1, 1e308 } },
+        { place = "body", mult = { 1001, 1, 1, 1, 1, 1, 1, 1 } },
+        { place = "body", mult = { 1, 1, math.huge, 1, 1, 1, 1, 1 } },
         { place = "body", state = "Asleep", mult = ONES }, rows[2] }
     eq(told(WeaknessRows.kept(snap, "c2300")), "body: 0.6 0.6 0.5 0.7 0.7 0.2 1.2 0.7", "the good one")
+    local FAR = { place = "body", mult = { 0, 1, 1, 1, 1, 1, 1, 1000 } }
+    snap.detail.weaknesses.c2300 = { FAR }
+    eq(WeaknessRows.kept(snap, "c2300")[1], FAR, "from nothing to a thousandfold")
     snap.detail.weaknesses.c2300 = { rows[1], rows[1], rows[1], rows[1], rows[1], rows[1], rows[1] }
     eq(#WeaknessRows.kept(snap, "c2300"), 5, "no more than have room")
     for _, bad in ipairs({ "x", 5, {} }) do
@@ -213,15 +234,54 @@ test("a damaged history, or one of a newer version: the rows that can be shown",
     eq(WeaknessRows.kept(snap, "c2300"), nil, "no table")
 end)
 
-test("newest: the rows of the newest fight that has this kind", function()
+test("fullest: the most rows of a kind, the fight's own first, then the newest", function()
     local history = History.new(10)
-    eq(WeaknessRows.newest(history, "c2300"), nil, "no fight")
+    local function says_of(snap, id) return told(WeaknessRows.fullest(snap, id, history)) end
+    local TWO = kind({ part("body", 2, 2, 2, 2, 2, 2, 2, 2) })
+    local ONE_SAYS, TWO_SAYS = "body: 1 1 1 1 1 1 1 1", "body: 2 2 2 2 2 2 2 2"
+    local none, own = fight({}), fight({ [2300] = PLAIN })
+    eq(says_of(none, "c2300"), "nothing", "no fight"); eq(says_of(own, "c2300"), ONE_SAYS, "its own alone")
     history:push(fight({ [2300] = PLAIN, [2210] = PLAIN }))
+    history:push(fight({ [2300] = TWO }))
+    history:push(none)
+    eq(says_of(none, "c2300"), TWO_SAYS, "of two as long the newest"); eq(says_of(own, "c2300"), ONE_SAYS, "its own")
+    eq(says_of(none, "c2210"), ONE_SAYS, "the oldest"); eq(says_of(none, "c1"), "nothing", "never met")
     history:push(fight({ [2300] = DEMON }))
-    history:push(fight({}))
-    eq(told(WeaknessRows.newest(history, "c2300")), DEMON_SAYS, "the second newest")
-    eq(told(WeaknessRows.newest(history, "c2210")), "body: 1 1 1 1 1 1 1 1", "the oldest")
-    eq(WeaknessRows.newest(history, "c1"), nil, "never met")
+    history:push(fight({ [2300] = TWO }))
+    eq(says_of(own, "c2300"), DEMON_SAYS, "another fight knows more"); eq(says_of(none, "c2300"), DEMON_SAYS, "none")
+    eq(told(WeaknessRows.fullest(own, "c2300")), ONE_SAYS, "no history")
+    -- rows that cannot be shown do not count
+    local damaged = fight({ [2300] = DEMON })
+    damaged.detail.weaknesses.c2300 = { "x", "x", "x", "x", { place = "body", mult = { 3, 3, 3, 3, 3, 3, 3, 3 } } }
+    history:push(damaged)
+    eq(says_of(own, "c2300"), DEMON_SAYS, "a damaged one")
+end)
+
+test("differ: by the rows of the usual state, and by those of a state that both know", function()
+    local function rows(...)
+        local out = {}
+        for i, r in ipairs({ ... }) do
+            out[i] = { place = r[1], state = r[2], weak = r[4], mult = { r[3], 1, 1, 1, 1, 1, 1, 1 } }
+        end
+        return out
+    end
+    local function differ(a, b)
+        eq(WeaknessRows.differ(a, b), WeaknessRows.differ(b, a), "either way")
+        return WeaknessRows.differ(a, b)
+    end
+    local usual = rows({ "head", nil, 2 }, { "body", nil, 1 })
+    eq(differ(usual, rows({ "head", nil, 2 }, { "body", nil, 1 })), false, "the same")
+    eq(differ(usual, rows({ "head", nil, 2 }, { "body", nil, 1.2 })), true, "another number")
+    eq(differ(usual, rows({ "spot", nil, 2 }, { "body", nil, 1 })), true, "another place")
+    eq(differ(usual, rows({ "head", nil, 2, true }, { "body", nil, 1 })), true, "a weak one")
+    eq(differ(usual, rows({ "body", nil, 1 })), true, "no head")
+    local angry = rows({ "head", nil, 2 }, { "body", nil, 1 }, { "head", "Angry", 3 })
+    eq(differ(usual, angry), false, "a state one of them has not been read in")
+    eq(differ(angry, rows({ "head", nil, 2 }, { "body", nil, 1 }, { "head", "Injured", 5 })), false, "two states")
+    eq(differ(angry, rows({ "head", nil, 2 }, { "body", nil, 1 }, { "head", "Angry", 4 })), true, "its head then")
+    eq(differ(angry, rows({ "head", nil, 2 }, { "body", nil, 1 }, { "spot", "Angry", 3 })), true, "another weak point")
+    eq(differ(angry, rows({ "head", nil, 2 }, { "body", nil, 1 }, { "body", "Angry", 4 })), false,
+        "its body then: there was no room for it in the other")
 end)
 
 T.finish()

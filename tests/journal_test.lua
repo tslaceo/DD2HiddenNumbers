@@ -344,13 +344,14 @@ test("list: those of one look whose cards say another weakness are apart, in the
         eq(counts({ c2261 = weak("Fire"), c2265 = signs }), APART, "another " .. what)
     end
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire", 2) }), APART, "the head takes another multiple")
-    eq(counts({ c2261 = weak("Fire") }), APART, "of one nothing is said")
+    eq(counts({ c2261 = weak("Fire") }), TOGETHER, "of one nothing is known")
     eq(counts(nil, { c2261 = { enabled = 0xFFFFFF }, c2265 = { enabled = 0xFFFFFF - 4 } }), APART, "one cannot sleep")
+    eq(counts(nil, { c2265 = { enabled = 0xFFFFFF - 4 } }), TOGETHER, "the other was never looked at")
     eq(counts(nil, { c2261 = { enabled = 0xFFFFFF, weak = 1 }, c2265 = { enabled = 0xFFFFFF, weak = 2 } }), TOGETHER,
         "what the card does not say does not count")
 end)
 
-test("list: those of one look with other tables are apart, by what the fight itself knows", function()
+test("list: those of one look with other tables are apart, by what this fight or another knows of both", function()
     local function mult(fire) return { 1, 1, 1, fire, 1, 1, 1, 1 } end
     local function body(fire) return { { place = "body", mult = mult(fire) } } end
     local newer = F.skeletons()
@@ -371,11 +372,39 @@ test("list: those of one look with other tables are apart, by what the fight its
     eq(counts({ c2261 = body(2), c2265 = two }), APART, "another row")
     eq(counts({ c2261 = { { place = "head", mult = mult(2) } }, c2265 = body(2) }), APART, "another place")
     eq(counts({ c2261 = body(2) }), APART, "the other as the newer fight has it")
-    eq(counts(nil), TOGETHER, "a fight kept without tables: as it was, whatever another knows")
-    eq(counts(nil, { c2261 = { weak = { "Fire" } } }), APART, "by its signs")
+    eq(counts(nil), APART, "a fight kept without tables: both as the newer one has them")
+    newer.detail.weaknesses.c2265 = nil
+    eq(counts(nil), TOGETHER, "that one knows only one of them")
+    local FIRE, LIGHT = { weak = { "Fire" } }, { weak = { "Light" } }
+    eq(counts(nil, { c2261 = FIRE, c2265 = LIGHT }), APART, "by their signs")
+    eq(counts({ c2265 = body(2) }, { c2261 = FIRE, c2265 = LIGHT }), TOGETHER, "both tables are known: by them alone")
     history = History.new(3)
-    eq(counts({ c2261 = body(1) }), TOGETHER, "every type as it is, and one of which nothing is known")
-    eq(counts({ c2261 = body(2) }), APART, "one of which nothing is known, and one with a weakness")
+    eq(counts({ c2261 = body(2) }), TOGETHER, "one was never hit, so nothing is known of it")
+    eq(counts({ c2261 = body(1), c2265 = body(2) }), APART, "one takes every type as it is, one does not")
+    local angry = { { place = "body", mult = mult(2) }, { place = "body", state = "Angry", mult = mult(3) } }
+    eq(counts({ c2261 = body(2), c2265 = angry }), TOGETHER, "one hit once, before its other states were read")
+end)
+
+test("list: a kind of which nothing is known is with the first of its look, whichever that is", function()
+    local f = Fight.new(0)
+    for i, id in ipairs({ "ch2265", "ch2266", "ch2265", "ch2261", "ch2266" }) do
+        F.hit(f, i, F.GUTS, enemy("s" .. i, id, 15000), 15000, 0)
+    end
+    local snap = f:snapshot(20, true)
+    local function body(fire) return { { place = "body", mult = { 1, 1, 1, fire, 1, 1, 1, 1 } } } end
+    local function rows(tables)
+        snap.detail.weaknesses = tables
+        local out = {}
+        for i = 1, 9 do
+            local m = Journal.enemies(snap, F.skeletons_ctx(F.SKELETONS), i)
+            if m.sel ~= i then break end
+            out[i] = (m.card.times or "×1") .. " " .. (m.card.takes and m.card.takes.rows[1].cells[4].text or "none")
+        end
+        return table.concat(out, " | ")
+    end
+    eq(rows({ c2261 = body(2), c2265 = body(0.5) }), "×3 ×2,0 | ×2 ×0,5", "unknown and first")
+    eq(rows({ c2266 = body(2), c2265 = body(0.5) }), "×3 ×2,0 | ×2 ×0,5", "between the two")
+    eq(rows({ c2265 = body(0.5) }), "×5 ×0,5", "two of them"); eq(rows(nil), "×5 none", "all of them")
 end)
 
 test("list: healths that are shown alike are one row of one health, and no \"up to\"", function()
@@ -629,7 +658,7 @@ test("card: each place and each state of the table has a name of its own in both
     end
 end)
 
-test("card: a fight kept without the table has that of the newest fight that knows the kind", function()
+test("card: the longest table of the kind that any fight has, its own first, then the newest", function()
     local ctx, history = F.ctx("ru"), History.new(5)
     ctx.history = function() return history end
     local function fight(tables)
@@ -654,6 +683,8 @@ test("card: a fight kept without the table has that of the newest fight that kno
     history:push(old)
     old.detail.weaknesses = { c2300 = { DEMON[3] } }
     eq(shown(old, 1), "Самое крепкое место: ×0,25- ×0,5-! ×0,00 ×0,5-! ×0,5-! ×0,5-! ×0,5-! ×0,5-!", "its own first")
+    new.detail.weaknesses.c2300 = { DEMON[1], DEMON[2] }
+    eq(select(2, shown(old, 1):gsub("\n", "")), 1, "two rows where another fight knows more")
     old.detail = nil
     eq(shown(old, 1):sub(1, 12), "Голова", "a fight without a detail too")
     ctx.history = nil
@@ -669,6 +700,17 @@ test("card: of a row of several kinds the table of any of them", function()
     history:push(newer)
     local c = Journal.enemies(snap, ctx, 2).card
     eq(c.times, "×3", "two kinds in it"); eq(c.takes.rows[1].label, "Тело", "the second one is known")
+    snap.detail.weaknesses = { c2261 = { DEMON[2] }, c2265 = { DEMON[2], DEMON[4] } }
+    c = Journal.enemies(snap, ctx, 2).card
+    eq(c.times, "×3", "of one more is known"); eq(#c.takes.rows, 2, "which is shown")
+end)
+
+test("card: of a row of several kinds the signs and the statuses of the one of which they are known", function()
+    local ctx, snap = F.skeletons_ctx(F.SKELETONS), F.skeletons()
+    snap.detail.signs = { c2265 = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = {} } }
+    snap.detail.kinds = { c2265 = { enabled = 0xFFFFFF - 4 } }
+    local c = Journal.enemies(snap, ctx, 2).card
+    eq(c.times, "×3", "two kinds in it"); eq(c.signs.place.times, 1.5, "the signs"); eq(#c.immune, 1, "the status")
 end)
 
 test("card: the signs kept with the fight, checked", function()
