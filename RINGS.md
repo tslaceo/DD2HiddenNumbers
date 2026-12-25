@@ -1,6 +1,6 @@
 # Rings, augments, weapons, armor and food
 
-Every ring and augment Hidden Numbers knows (90 rings, 52 augments), the 68 weapons and pieces of armor whose card in the game leaves a number out, the 115 kinds of food, potions, extracts and forgeries that do something in numbers, the camp meals, and what each of them gives. In the game the mod shows only short rows, a name and a number ("Max Health +200"), because the game's description above them already says what the thing does; here it is in whole sentences. The names are the game's, in English and Russian. The numbers are the game's own, at game version 4.2.0.0. The mod reads almost all of them from the game's tables while you play; a few are written into it instead, because the game keeps them in its code or in a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of the Ring of Levity, the 9 debilitations of the Ring of Alleviation, the enemies the Rings of Exorcism, Dragonsbane and Demonsbane work on, how much faster a pawn is up with the Rings of Master and Myrmidon, the name of the enemies a weapon is made against, which meal a meat makes, what a piece of food turns into, and that a counterfeit is one. Where something adds a share of a base stat, the row in the game says what that comes to for the character on the screen ("now +159" at the guild, "+84" on a ring's card); here the line points to the number in brackets on the status screen instead. A ring whose numbers depend on the vocation shows them for each vocation; a Warfarer counts as the vocation of the weapon in hand.
+Every ring and augment Hidden Numbers knows (90 rings, 52 augments), the 68 weapons and pieces of armor whose card in the game leaves a number out, the 115 kinds of food, potions, extracts and forgeries that do something in numbers, the camp meals, and what each of them gives. In the game the mod shows only short rows, a name and a number ("Max Health +200"), because the game's description above them already says what the thing does; here it is in whole sentences. The names are the game's, in English and Russian. The numbers are the game's own, at game version 4.2.0.0. The mod reads almost all of them from the game's tables while you play; a few are written into it instead, because the game keeps them in its code or in a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of the Ring of Levity, the 9 debilitations of the Ring of Alleviation, the enemies the Rings of Exorcism, Dragonsbane and Demonsbane work on, how much faster a pawn is up with the Rings of Master and Myrmidon, the name of the enemies a weapon is made against, which meal a meat makes, what a piece of food turns into, and that a counterfeit is one. Where something adds a share of a base stat, the row in the game says what that comes to for the character on the screen ("Defense +159" at the guild, "Strength without Pawns +84" on a ring's card); here the line points to the number in brackets on the status screen instead. A ring whose numbers depend on the vocation shows them for each vocation; a Warfarer counts as the vocation of the weapon in hand.
 
 What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain, the Ring of Enervation's return and, by the clock, the poison of rotten food. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's threat, Detection's distances and the numbers of the weapons, the armor and the food were read in the running game. An Aged Beast-Steak was cooked: the game then had its +15% attack and defense, -15% stamina use and +30 chilled resistance, and its time ran by the clock.
 
@@ -49,7 +49,7 @@ If the game does something else than a line here says, [tell me](https://github.
 | Provocation | Провокация | +100% constant threat |
 | Mettle | Стойкость | +45 and +30% of the base defense (the number in brackets on the status screen) |
 | Thew | Мускулатура | +10 kg max carry weight |
-| Dominion | Господство | +2 s holding a lifted enemy<br>+2 s pinning an enemy down |
+| Dominion | Господство | +2 s holding a lifted enemy<br>+2 s holding a pinned enemy |
 | Diligence | Упорство | -0.3 s getting up after a fall<br>-1 s crawling |
 
 ### Archer
@@ -58,9 +58,9 @@ If the game does something else than a line here says, [tell me](https://github.
 |---|---|---|
 | Ambuscade | Засада | +10% damage to enemies not in a combat stance |
 | Endurance | Закалка | +150 max stamina |
-| Radiance | Яркость | -34% lantern oil use<br>light ×2 |
-| Lethality | Летальность | +5% damage to weak points |
-| Avidity | Резвость | +10% speed climbing ledges<br>+10% speed climbing an enemy |
+| Radiance | Яркость | -34% lantern oil use<br>lantern light ×2 |
+| Lethality | Летальность | +5% damage to weak spots |
+| Avidity | Резвость | +10% climbing speed on cliffs<br>+10% climbing speed on enemies |
 
 ### Mage
 
@@ -77,8 +77,8 @@ If the game does something else than a line here says, [tell me](https://github.
 | English name | Russian name | What it gives |
 |---|---|---|
 | Subtlety | Хитрость | -15% constant threat |
-| Gratification | Благодарность | +4% health per finishing blow |
-| Poise | Равновесие | -20% stamina use while held by an enemy |
+| Gratification | Благодарность | +4% health per kill |
+| Poise | Равновесие | -20% stamina use while grabbed by an enemy |
 | Vigor | Бодрость | -15% stamina use while clinging to or pinning an enemy |
 | Verve | Пылкость | +30 strength |
 
@@ -90,13 +90,13 @@ If the game does something else than a line here says, [tell me](https://github.
 | Impact | Импульс | +50% push and pull power while grappling |
 | Pertinacity | Упрямство | +30% guard-breaking power |
 | Dominance | Доминирование | +15% knockdown power |
-| Intrepidity | Бесстрашие | -5% max health lost to damage (the grey part of the bar) |
+| Intrepidity | Бесстрашие | -5% loss gauge buildup (the max health lost to damage, the grey part of the bar) |
 
 ### Sorcerer
 
 | English name | Russian name | What it gives |
 |---|---|---|
-| Asperity | Грубость | +20% debilitation buildup from your attacks |
+| Asperity | Грубость | +20% debilitation buildup on enemies from your attacks |
 | Stasis | Стаз | carried items spoil at 75% of the normal speed<br>a Medusa head spoils at 90% |
 | Constancy | Стабильность | +30% knockdown resistance |
 | Catalysis | Катализ | +5% damage with the element the enemy is weak to |
@@ -110,14 +110,14 @@ If the game does something else than a line here says, [tell me](https://github.
 | Opulence | Богатство | +5% gold from pouches |
 | Polarity | Полярность | +5% of the base strength by day (the number in brackets on the status screen)<br>+5% of the base magick at night (the number in brackets on the status screen) |
 | Refulgence | Сияние | +5% Rift Crystals |
-| Athleticism | Атлетизм | -10% stamina use when sprinting |
+| Athleticism | Атлетизм | -10% stamina use when dashing |
 
 ### Magick Archer
 
 | English name | Russian name | What it gives |
 |---|---|---|
 | Sustainment | Устойчивость | +30 defense and magick defense for pawns |
-| Voracity | Ненасытность | +10% stamina per finishing blow |
+| Voracity | Ненасытность | +10% stamina per kill |
 | Prolificity | Рог изобилия | +1 percentage point of loot chance from smaller enemies |
 | Ascendancy | Господство | +30 strength and magick for pawns |
 | Amelioration | Реанимация | -1 s to revive a fallen pawn |
@@ -126,7 +126,7 @@ If the game does something else than a line here says, [tell me](https://github.
 
 | English name | Russian name | What it gives |
 |---|---|---|
-| Detection | Обнаружение | signals the nearest find from 60 m, faster from 30, 15 and 4 m |
+| Detection | Обнаружение | signals the nearest treasure from 60 m, faster from 30, 15 and 4 m |
 | Enlightenment | Просветление | 15% chance of +1 item when combining |
 | Fugacity | Мимолётность | -65% chance of an ambush at camp or on an oxcart |
 | Obfuscation | Затемнение | -15% enemy sight while you are not in a combat stance |
@@ -140,9 +140,9 @@ If the game does something else than a line here says, [tell me](https://github.
 | Dynamism | Динамизм | weight class when moving: -1 |
 | Advertence | Внимательность | no number (the mod shows nothing) |
 | Fortuity | Везение | 50% chance of extra gold from chests and the like: 100 to 10 000<br>20% chance of meat from certain monsters and animals |
-| Lupinity | Волчья суть | with a hound nearby: -60% stamina for sprints, and for sprint jumps out of battle |
+| Lupinity | Волчья суть | with a hound nearby: -60% stamina for dashing, and for jumps out of a dash when not in battle |
 | Generosity | Щедрость | pawns within 10 m get 30% of a restorative's effect |
-| Proficiency | Мастерство | -15% stamina use of the top weapon skill |
+| Proficiency | Мастерство | -15% stamina use of Dark Arisen skills, the third form that some appraised gear gives a weapon skill |
 
 ## Rings
 
@@ -217,7 +217,7 @@ If the game does something else than a line here says, [tell me](https://github.
 | Ring of Soliloquy | Кольцо монолога | without pawns: +20% spell casting speed |
 | Ring of Offense | Кольцо нападения | without pawns: +20% of the base strength (the number in brackets on the status screen) |
 | Ring of Spellcraft | Кольцо колдовства | without pawns: +20% of the base magick (the number in brackets on the status screen) |
-| Ring of Sprinting | Кольцо бега | -20% stamina for sprinting without pawns |
+| Ring of Sprinting | Кольцо бега | -20% stamina for dashing without pawns |
 | Ring of Preservation | Кольцо сохранности | without pawns: +20% to all your defense, physical and magick |
 | Ring of Avarice | Кольцо алчности | +100% gold from enemies<br>-33% experience |
 | Ring of Virtue | Кольцо бескорыстия | the rarest loot drops more often: a 5% chance becomes 5.4% |

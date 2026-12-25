@@ -350,17 +350,11 @@ return {
     signs_place_spot = "Weak spot",
 
     -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua; the names of its other rows are
-    -- in hidden_stats_rows.lua): the line of a thing whose number was not found in the game; a share of a stat as what
-    -- it comes to now (%s: "+159"), and with the most it adds up to; the change of the damage taken by the player or
-    -- the pawn; what a fixed amount is of all of the attack now, in a row of its own and beside it ("+30", "+3.8%")
+    -- in hidden_stats_rows.lua): the line of a thing whose number was not found in the game; what a share of a stat
+    -- comes to with the most it adds up to ("+18", "+356"); a fixed amount and what it is of all of the attack ("+30",
+    -- "+3.8%")
     hs_none = "no number found in the game",
-    hs_now = "now %s",
     hs_most = "%s (max %s)",
-    hs_to_you = "to you",
-    hs_to_pawn = "to the pawn",
-    hs_damage_phys = "Physical damage %s",
-    hs_damage_magic = "Magick damage %s",
-    hs_attack = "To attack now",
     hs_of_attack = "%s (%s attack)",
     -- food that turns into another thing ("Ripened Apple", "2 days 5 h"): all of a stack, some of it (its first part to
     -- turn)
@@ -379,6 +373,11 @@ return {
     camp_use = "use %s",
     camp_loss = "loss gauge %s",
     camp_length = "Duration",
+    -- about so many enemies of a hundred, in the row of more loot
+    count_in_hundred_one = "≈ %s in 100 enemies",
+    count_in_hundred_few = "≈ %s in 100 enemies",
+    count_in_hundred_many = "≈ %s in 100 enemies",
+    count_in_hundred_other = "≈ %s in 100 enemies",
     -- counts in the whole sentences of the same numbers (RINGS.md); the days also in the row of food that turns
     count_points_one = "%s percentage point",
     count_points_few = "%s percentage points",

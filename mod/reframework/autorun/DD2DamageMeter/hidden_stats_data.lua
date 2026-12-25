@@ -34,8 +34,8 @@
 --       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4); a weapon's v1 / v2,
 --       efficacy.rate, stun, health.add / to / from, gold.<n>.chance / gold (n 1..3), gold.limit / rest, glow.range;
 --       a piece of armour's v1, aura.rate; food's: game/hidden_food.lua's FoodRaw
---     as: num | signed | dec | pct | signed_pct | mult | add | times | share | points | whole | wins | rest | frames |
---       rare | length | frames_length | days, or { ru, en } (hidden_stats_model.lua says how each is shown)
+--     as: num | signed | dec | pct | signed_pct | mult | add | times | share | points | in_hundred | wins | rest |
+--       frames | rare | length | frames_length | days, or { ru, en } (hidden_stats_model.lua says how each is shown)
 --     by: the path of a second number the first is multiplied by before it is shown, or nil
 --     fallback: written only when no line before it was (a curve's top when its steps cannot be read)
 --     follows: written only when a line before it was (a text without numbers that belongs to that line)
@@ -105,7 +105,7 @@ local AUGMENTS = {
         { "v1", "signed" }, { "v2", "signed_pct" }))),
     Job01_02 = E(L(P, "{1} кг к пределу веса", "{1} kg max carry weight", { "v1", "signed" })),
     Job01_03 = E(L(P, "{1} с к удержанию поднятого врага", "{1} s holding a lifted enemy", { "v1", "signed" }),
-        L(P, "{1} с к удержанию прижатого врага", "{1} s pinning an enemy down", { "v2", "signed" })),
+        L(P, "{1} с к удержанию прижатого врага", "{1} s holding a pinned enemy", { "v2", "signed" })),
     Job01_04 = E(L(P, "-{1} с на подъём после падения", "-{1} s getting up after a fall", { "v1", "dec" }),
         L(P, "-{1} с на ползание", "-{1} s crawling", { "v2", "dec" })),
     -- Лучник (Archer)
@@ -114,10 +114,10 @@ local AUGMENTS = {
     Job02_01 = E(L(P, "{1} к макс. выносливости", "{1} max stamina", { "v1", "signed" })),
     -- the light: range or area, the note's 照らす範囲 says either; all three readings say ×2
     Job02_02 = E(L(P, "{1} к расходу масла", "{1} lantern oil use", { "v1", "mult" }),
-        L(P, "свет ×{1}", "light ×{1}", { "v2", "dec" })),
-    Job02_03 = E(L(P, "{1} урона по уязвимым местам", "{1} damage to weak points", { "v1", "add" })),
-    Job02_04 = E(L(P, "{1} к скорости подъёма на уступы", "{1} speed climbing ledges", { "v1", "mult" }),
-        L(P, "{1} к скорости лазания по врагу", "{1} speed climbing an enemy", { "v2", "mult" })),
+        L(P, "свет фонаря ×{1}", "lantern light ×{1}", { "v2", "dec" })),
+    Job02_03 = E(L(P, "{1} урона по слабым местам", "{1} damage to weak spots", { "v1", "add" })),
+    Job02_04 = E(L(P, "{1} к скорости лазания по скалам", "{1} climbing speed on cliffs", { "v1", "mult" }),
+        L(P, "{1} к скорости лазания по врагам", "{1} climbing speed on enemies", { "v2", "mult" })),
     -- Маг (Mage)
     Job03_00 = E(of_base(L(P, "[{1} и ]{2} от базовой маг. защиты", "[{1} and ]{2} of the base magick defense",
         { "v1", "signed" }, { "v2", "signed_pct" }))),
@@ -129,8 +129,8 @@ local AUGMENTS = {
     Job03_04 = E(L(P, "{1} к скорости восстановления выносливости", "{1} stamina recovery speed", { "v1", "add" })),
     -- Вор (Thief)
     Job04_00 = E(L(P, "{1} к постоянной угрозе", "{1} constant threat", { "v1", "mult" })),
-    Job04_01 = E(L(P, "{1} здоровья за добивание", "{1} health per finishing blow", { "v1", "signed_pct" })),
-    Job04_02 = E(L(P, "{1} к расходу выносливости в захвате врага", "{1} stamina use while held by an enemy",
+    Job04_01 = E(L(P, "{1} здоровья за убийство", "{1} health per kill", { "v1", "signed_pct" })),
+    Job04_02 = E(L(P, "{1} к расходу выносливости в захвате врага", "{1} stamina use while grabbed by an enemy",
         { "v1", "mult" })),
     Job04_03 = E(L(P, "{1} к расходу выносливости, пока висишь на враге или прижимаешь его",
         "{1} stamina use while clinging to or pinning an enemy", { "v1", "mult" })),
@@ -142,10 +142,10 @@ local AUGMENTS = {
     Job05_02 = E(L(P, "{1} к пробиванию блока врага", "{1} guard-breaking power", { "v1", "signed_pct" })),
     Job05_03 = E(L(P, "{1} к силе сбивания с ног", "{1} knockdown power", { "v1", "signed_pct" })),
     Job05_04 = E(L(P, "{1} к потере макс. здоровья от урона (серая часть шкалы)",
-        "{1} max health lost to damage (the grey part of the bar)", { "v1", "mult" })),
+        "{1} loss gauge buildup (the max health lost to damage, the grey part of the bar)", { "v1", "mult" })),
     -- Чародей (Sorcerer)
-    Job06_00 = E(L(P, "{1} к накоплению недугов от твоих атак", "{1} debilitation buildup from your attacks",
-        { "v1", "signed_pct" })),
+    Job06_00 = E(L(P, "{1} к накоплению недугов у врагов от твоих атак",
+        "{1} debilitation buildup on enemies from your attacks", { "v1", "signed_pct" })),
     -- by who carries the item; v2 is for the game's separate list of Medusa's heads
     Job06_01 = E(L(P, "ноша портится со скоростью {1} от обычной", "carried items spoil at {1} of the normal speed",
         { "v1", "pct" }),
@@ -164,10 +164,10 @@ local AUGMENTS = {
         of_base(L(P, "[{1} и ]{2} от базовой магии ночью", "[{1} and ]{2} of the base magick at night",
             { "v1", "signed" }, { "v2", "signed_pct" }))),
     Job07_03 = E(L(P, "{1} кристаллов Разлома", "{1} Rift Crystals", { "v1", "mult" })),
-    Job07_04 = E(L(P, "{1} к расходу выносливости на рывок", "{1} stamina use when sprinting", { "v1", "mult" })),
+    Job07_04 = E(L(P, "{1} к расходу выносливости на рывок", "{1} stamina use when dashing", { "v1", "mult" })),
     -- Маг-лучник (Magick Archer)
     Job08_00 = E(L(P, "{1} к физ. и маг. защите пешек", "{1} defense and magick defense for pawns", { "v1", "signed" })),
-    Job08_01 = E(L(P, "{1} выносливости за добивание", "{1} stamina per finishing blow", { "v1", "signed_pct" })),
+    Job08_01 = E(L(P, "{1} выносливости за убийство", "{1} stamina per kill", { "v1", "signed_pct" })),
     -- the whole part of v1 (1.2) moves from the weight of "nothing" to that of the loot, and the weights of a small
     -- enemy's loot add up to 100: one percentage point, not the +20 % both other mods show
     Job08_02 = E(L(P, "{1} к шансу добычи с мелких врагов", "{1} of loot chance from smaller enemies",
@@ -177,8 +177,8 @@ local AUGMENTS = {
     -- Иллюзионист (Trickster)
     -- its v1 (1.5) is not used: the code asks only whether the augment is on. The distances are those of the hint's
     -- own data, the same for every find (read in the running game)
-    Job09_00 = E(L(P, "сигнал о ближайшей находке с 60 м, чаще с 30, 15 и 4 м",
-        "signals the nearest find from 60 m, faster from 30, 15 and 4 m")),
+    Job09_00 = E(L(P, "сигнал о ближайшем редком предмете с 60 м, чаще с 30, 15 и 4 м",
+        "signals the nearest treasure from 60 m, faster from 30, 15 and 4 m")),
     Job09_01 = E(L(P, "{1} шанс получить +1 изделие при сочетании", "{1} chance of +1 item when combining",
         { "v1", "pct" })),
     Job09_02 = E(L(P, "{1} к шансу нападения в лагере и на повозке", "{1} chance of an ambush at camp or on an oxcart",
@@ -201,13 +201,15 @@ local AUGMENTS = {
             { "additional.cash", "pct" }, { "additional.cash_min", "num" }, { "additional.cash_max", "num" }),
         L(P, "{1} шанс получить мясо с определённых чудовищ и животных",
             "{1} chance of meat from certain monsters and animals", { "additional.meat", "pct" }))),
-    -- the jump is the one out of a sprint
+    -- the jump is the one out of a dash
     Job10_04 = E(L(P, "рядом с гончей: {1} выносливости на рывок, а вне боя и на прыжок с рывка",
-        "with a hound nearby: {1} stamina for sprints, and for sprint jumps out of battle", { "v1", "mult" })),
+        "with a hound nearby: {1} stamina for dashing, and for jumps out of a dash when not in battle",
+        { "v1", "mult" })),
     -- Щедрость: pawns get v2 of the effect, a share of it, not a bonus on it
     Job10_05 = E(L(P, "пешки в {1} м получают {2} эффекта лечащего предмета",
         "pawns within {1} m get {2} of a restorative's effect", { "v1", "dec" }, { "v2", "share" })),
-    Job10_06 = E(L(P, "{1} к расходу выносливости на высший навык оружия", "{1} stamina use of the top weapon skill",
+    Job10_06 = E(L(P, "{1} к расходу выносливости на навыки Dark Arisen (третья форма навыка оружия, от вещи)",
+        "{1} stamina use of Dark Arisen skills, the third form that some appraised gear gives a weapon skill",
         { "v1", "mult" })),
 }
 
@@ -275,7 +277,7 @@ local TYPES = {
     [6] = E(L(P, "{1} к магии", "{1} magick", { "v1", "signed" })),
     [7] = E(L(P, "{1} опыта за врагов", "{1} experience from enemies", { "v1", "signed_pct" })),
     [8] = E(L(P, "{1} дисциплины за врагов", "{1} discipline from enemies", { "v1", "signed_pct" })),
-    [9] = E(L(P, "{1} здоровья за победу над врагом", "{1} health per enemy defeated", { "v1", "signed" })),
+    [9] = E(L(P, "{1} здоровья за убийство врага", "{1} health per enemy defeated", { "v1", "signed" })),
     -- a % of the speed: +15 % speed is 13 % less time
     [10] = E(L(P, "{1} к скорости чтения заклинаний", "{1} spell casting speed", { "v1", "signed_pct" })),
     [11] = E(L(P, "{1} к скорости чтения заклинаний", "{1} spell casting speed", { "v1", "signed_pct" }),
@@ -398,7 +400,7 @@ local TYPES = {
         { "v1", "signed_pct" }))),
     [45] = E(of_base(L(P, "без пешек: {1} от базовой магии", "without pawns: {1} of the base magick",
         { "v1", "signed_pct" }))),
-    [46] = E(L(P, "-{1} выносливости на рывок без пешек", "-{1} stamina for sprinting without pawns", { "v1", "pct" })),
+    [46] = E(L(P, "-{1} выносливости на рывок без пешек", "-{1} stamina for dashing without pawns", { "v1", "pct" })),
     -- multiplies the whole defense, armor included: no base to count it from
     [47] = E(L(P, "без пешек: {1} ко всей защите, физической и магической",
         "without pawns: {1} to all your defense, physical and magick", { "v1", "signed_pct" })),

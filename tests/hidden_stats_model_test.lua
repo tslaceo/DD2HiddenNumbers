@@ -207,7 +207,7 @@ end)
 test("the data is well formed", function()
     local MARKS = { plain = true, approx = true, guess = true }
     local CONV = { num = true, signed = true, dec = true, pct = true, signed_pct = true, mult = true, add = true,
-                   share = true, points = true, whole = true, wins = true, rest = true, frames = true, rare = true,
+                   share = true, points = true, in_hundred = true, wins = true, rest = true, frames = true, rare = true,
                    times = true, length = true, frames_length = true, days = true }
     -- a known one, or words in both languages
     local function conversion(as)
@@ -304,7 +304,7 @@ test("the data is well formed", function()
                 eq(BASES[r.stat], true, where .. " stat")
                 eq(type(r.pct), "string", where .. " its percent")
             end
-            for _, key in ipairs({ "no_pawn", "known", "now", "most" }) do
+            for _, key in ipairs({ "no_pawn", "known", "most" }) do
                 if r[key] ~= nil then eq(r.stat ~= nil, true, where .. " " .. key .. " with a stat") end
             end
             if r.of_attack ~= nil then eq(type(r.add), "string", where .. " of_attack with an amount") end
@@ -323,30 +323,24 @@ test("the data is well formed", function()
                 local other = r.lang == "ru" and "en" or "ru"
                 eq(r[other] or r.text and r.text[other], nil, where .. " no words in its other language")
             end
-            if r.attack then
-                eq(said_in("ru") or said_in("en"), nil, where .. " has the words of the language files")
-            elseif r.taken then
-                eq(said_in("ru") == nil, said_in("en") == nil, where .. " a name in both languages or in none")
-            else
-                for _, lang in ipairs(langs) do
-                    local text = said_in(lang)
-                    eq(type(text), "string", where .. " " .. lang)
-                    if lang == "en" then eq(text:find("[\208\209]"), nil, where .. " en has no Cyrillic") end
-                    local set = places(text)
-                    if r.poison then
-                        eq(set[1] and set[2], true, where .. " " .. lang .. " shows what it takes and how long")
-                    elseif r.wins then
-                        eq(set[1] and set[2], true, where .. " " .. lang .. " shows the wins and those left")
-                    elseif r.becomes then
-                        eq(next(set), nil, where .. " " .. lang .. " is a name")
-                    else
-                        for n in pairs(set) do eq(r.nums[n] ~= nil, true, where .. " " .. lang .. " {" .. n .. "}") end
-                    end
+            for _, lang in ipairs(langs) do
+                local text = said_in(lang)
+                eq(type(text), "string", where .. " " .. lang)
+                if lang == "en" then eq(text:find("[\208\209]"), nil, where .. " en has no Cyrillic") end
+                local set = places(text)
+                if r.poison then
+                    eq(set[1] and set[2], true, where .. " " .. lang .. " shows what it takes and how long")
+                elseif r.wins then
+                    eq(set[1] and set[2], true, where .. " " .. lang .. " shows the wins and those left")
+                elseif r.becomes or r.taken then
+                    eq(next(set), nil, where .. " " .. lang .. " is a name")
+                else
+                    for n in pairs(set) do eq(r.nums[n] ~= nil, true, where .. " " .. lang .. " {" .. n .. "}") end
                 end
             end
             if r.poison then
                 for _, key in ipairs({ ".rate", ".every", ".longest" }) do source(r.poison .. key) end
-            elseif not (r.taken or r.attack or r.becomes) then
+            elseif not (r.taken or r.becomes) then
                 eq(type(r.nums), "table", where .. " nums")
                 local ru, en = said_in("ru"), said_in("en")
                 for n, num in ipairs(r.nums) do
@@ -392,13 +386,12 @@ end)
 
 test("a share of a stat is what it comes to now, for the one on the screen; the share itself when unknown", function()
     -- 45 + 30 % of 380; 45 + 30 % of 375 = 157,5; 45 + 30 % of 373,8
-    eq(rows_of("Job01_01", like(PLAYER, nil, { total = NONE })), "Физ. защита: сейчас +159", "the player")
-    eq(rows_of("Job01_01", like(PAWN, nil, { total = NONE })), "Физ. защита: сейчас +158", "a pawn")
-    eq(rows_of("Job03_00", like(PLAYER, nil, { total = NONE })), "Маг. защита: сейчас +157", "magick")
-    eq(rows_of("Job01_01", like(PLAYER, nil, { total = NONE }), "en"), "Defense: now +159", "en")
-    eq(rows_of("Job07_02", PLAYER), "Сила днём: сейчас +21 | Магия ночью: сейчас +19", "Полярность")
-    eq(rows_of("Job07_02", PLAYER, "en"), "Strength by day: now +21 | Magick at night: now +19", "en Полярность")
-    -- a ring's without the word: its name says what it is of
+    eq(rows_of("Job01_01", like(PLAYER, nil, { total = NONE })), "Защита: +159", "the player")
+    eq(rows_of("Job01_01", like(PAWN, nil, { total = NONE })), "Защита: +158", "a pawn")
+    eq(rows_of("Job03_00", like(PLAYER, nil, { total = NONE })), "Маг. защита: +157", "magick")
+    eq(rows_of("Job01_01", like(PLAYER, nil, { total = NONE }), "en"), "Defense: +159", "en")
+    eq(rows_of("Job07_02", PLAYER), "Сила днём: +21 | Магия ночью: +19", "Полярность")
+    eq(rows_of("Job07_02", PLAYER, "en"), "Strength by Day: +21 | Magick at Night: +19", "en Полярность")
     eq(rows_of(3540, PLAYER), "Сила при здоровье ≤ 25%: +420", "Кольцо вознаграждения")
     eq(rows_of(3541, PAWN), "Сила при полном здоровье: +380", "Кольцо превосходства, a pawn")
     eq(rows_of(10224, PLAYER), "Сила голыми руками: +210", "Кольцо раздора")
@@ -408,7 +401,7 @@ test("a share of a stat is what it comes to now, for the one on the screen; the 
     eq(rows_of(10218, PAWN), "Сила без пешек: +20%", "a pawn: the share")
     eq(rows_of(10219, PAWN), "Магия без пешек: +20%", "a pawn: the share, magick")
     -- never another stat's number, and nobody's when whose it is is not known
-    local share = "Физ. защита: +45 и +30%"
+    local share = "Защита: +45 и +30%"
     eq(rows_of("Job01_01", like(PLAYER, "base", { phys_defence = NONE })), share, "that stat unread")
     eq(rows_of("Job01_01", like(PLAYER, "base", { phys_defence = 0 / 0 })), share, "not a number")
     eq(rows_of("Job01_01", like(PLAYER, "base", { who = NONE })), share, "whose unknown")
@@ -417,7 +410,7 @@ test("a share of a stat is what it comes to now, for the one on the screen; the 
     I18n.set("ru")
     local polarity = Data.augment("Job07_02")
     eq(Fixture.text(Model.panel(polarity, { v1 = 10, v2 = 5 }, PLAYER)),
-        "Сила днём: сейчас +31 | Магия ночью: сейчас +29", "10 and 5 %")
+        "Сила днём: +31 | Магия ночью: +29", "10 and 5 %")
     eq(Fixture.text(Model.panel(polarity, { v1 = 10, v2 = 5 })), "Сила днём: +10 и +5% | Магия ночью: +10 и +5%",
         "10 and 5 %, unknown")
 end)
@@ -462,10 +455,10 @@ test("a weapon's rows go by the numbers the game has now, and none is made up", 
     eq(shown(1010, { v1 = 5 }), "Сила за удар: +21", "its v2 unread")
 end)
 
-test("who is hit: an augment says whom, you or the pawn on the screen; the rest says it is damage taken", function()
-    eq(rows_of("Job01_01", PLAYER):match("| (.-):"), "Физ. урон по тебе", "an augment")
-    eq(rows_of("Job01_01", PAWN):match("| (.-):"), "Физ. урон по пешке", "a pawn's")
+test("a row of the damage taken says the same for you and for a pawn on the screen", function()
     for _, who in ipairs({ PLAYER, PAWN }) do
+        eq(rows_of("Job01_01", who):match("| (.-):"), "Получаемый физ. урон", "an augment")
+        eq(rows_of("Job03_00", who, "en"):match("| (.-):"), "Magick Damage Taken", "an augment, en")
         eq(rows_of(3512, who), "Устойчивость к режущему урону: +15%", "slash")
         eq(rows_of(3549, who), "Получаемый урон спереди: -25% | Получаемый урон сзади: +25%", "front and behind")
         eq(rows_of(10401, who), "Получаемый урон в забытых обрядах: -10%", "the Lost Rites")
@@ -491,14 +484,14 @@ test("a defence bonus: what it adds, then the change of the damage taken, by the
     local off = like(PLAYER, "total", { phys = 1486, magic = 1337.8, equipped = false })
     local on = like(PLAYER, "total", { equipped = true })
     for label, shown in pairs({ off = off, on = on }) do
-        eq(rows_of("Job01_01", shown), "Физ. защита: сейчас +159 | Физ. урон по тебе: -10%", "Стойкость " .. label)
-        eq(rows_of("Job03_00", shown), "Маг. защита: сейчас +157 | Маг. урон по тебе: -11%", "Изгнание " .. label)
+        eq(rows_of("Job01_01", shown), "Защита: +159 | Получаемый физ. урон: -10%", "Стойкость " .. label)
+        eq(rows_of("Job03_00", shown), "Маг. защита: +157 | Получаемый маг. урон: -11%", "Изгнание " .. label)
     end
-    eq(rows_of("Job01_01", off, "en"), "Defense: now +159 | Physical damage to you: -10%", "en")
-    eq(rows_of("Job03_00", off, "en"), "Magick defense: now +157 | Magick damage to you: -11%", "en magick")
+    eq(rows_of("Job01_01", off, "en"), "Defense: +159 | Physical Damage Taken: -10%", "en")
+    eq(rows_of("Job03_00", off, "en"), "Magick Defense: +157 | Magick Damage Taken: -11%", "en magick")
     -- a pawn: 1080 / 1237,5 of it is left, and 999 / 1155 of the magick
-    eq(rows_of("Job01_01", PAWN), "Физ. защита: сейчас +158 | Физ. урон по пешке: -13%", "a pawn")
-    eq(rows_of("Job03_00", PAWN, "en"), "Magick defense: now +156 | Magick damage to the pawn: -14%", "en, a pawn")
+    eq(rows_of("Job01_01", PAWN), "Защита: +158 | Получаемый физ. урон: -13%", "a pawn")
+    eq(rows_of("Job03_00", PAWN, "en"), "Magick Defense: +156 | Magick Damage Taken: -14%", "en, a pawn")
     -- the rings add their field
     eq(rows_of(3509, off), "Защита: +50 | Получаемый физ. урон: -3%", "Кольцо стойкости")
     eq(rows_of(3511, on), "Маг. защита: +50 | Получаемый маг. урон: -4%", "Кольцо сохранения")
@@ -508,7 +501,7 @@ test("a defence bonus: what it adds, then the change of the damage taken, by the
     eq(rows_of(8600, like(PLAYER, "total", { magic = NONE })),
         "Защита: +10 | Получаемый физ. урон: -0,6% | Маг. защита: +10", "one total unread: its row only")
     -- the other defences have none
-    eq(rows_of("Job08_00", on), "Защита пешек: +30", "the pawns' defence")
+    eq(rows_of("Job08_00", on), "Вся защита пешек: +30", "the pawns' defence")
     eq(rows_of(10221, on), "Вся защита без пешек: +20%", "without pawns")
 end)
 
@@ -534,22 +527,21 @@ test("the damage taken goes by the base in the total and by the game's multiplie
 end)
 
 test("the damage taken is left out when anything it needs is unknown: never guessed", function()
-    local only = "Физ. защита: сейчас +159"
+    local only = "Защита: +159"
     for label, changes in pairs({ ["no total"] = { phys = NONE }, ["a NaN"] = { phys = 0 / 0 },
         ["infinite"] = { phys = math.huge }, ["a text"] = { phys = "1645" }, ["equipped unknown"] = { equipped = NONE },
         ["equipped no boolean"] = { equipped = "yes" }, ["no base in it"] = { phys_base = NONE },
         ["no multiplier"] = { phys_factor = NONE }, ["nothing left before it"] = { phys = 159, equipped = true } }) do
         eq(rows_of("Job01_01", like(PLAYER, "total", changes)), only, label)
     end
-    eq(rows_of("Job01_01", like(PLAYER, nil, { base = NONE })), "Физ. защита: +45 и +30%", "no base: no bonus")
+    eq(rows_of("Job01_01", like(PLAYER, nil, { base = NONE })), "Защита: +45 и +30%", "no base: no bonus")
     eq(rows_of(3509, like(PLAYER, nil, { who = NONE })), "Защита: +50", "whose damage unknown")
 end)
 
 test("a fixed amount of strength or magick: its share of all of the attack now", function()
     -- 1681 with the 30 in it or without: 1,8 %; to one decimal below 10, whole from there
-    eq(rows_of("Job04_04", PLAYER), "Сила: +30 | К атаке сейчас: +1,8%", "Пылкость")
-    eq(rows_of("Job06_04", PLAYER, "en"), "Magick: +30 | To attack now: +1.8%", "Проницательность")
-    -- a ring's in brackets, in one row
+    eq(rows_of("Job04_04", PLAYER), "Сила: +30 (+1,8% к атаке)", "Пылкость")
+    eq(rows_of("Job06_04", PLAYER, "en"), "Magick: +30 (+1.8% attack)", "Проницательность")
     eq(rows_of(3508, PAWN, "en"), "Strength: +30 (+2% attack)", "Кольцо агрессии on a pawn: 30 of 1470")
     eq(rows_of(3510, like(PLAYER, "total", { magic_attack = 330, equipped = true })),
         "Магия: +30 (+10% к атаке)", "30 of 300")
@@ -559,6 +551,7 @@ test("a fixed amount of strength or magick: its share of all of the attack now",
     for label, changes in pairs({ ["unread"] = { attack = NONE }, ["equipped unknown"] = { equipped = NONE },
         ["a NaN"] = { attack = 0 / 0 }, ["nothing without it"] = { attack = 30, equipped = true } }) do
         eq(rows_of(3508, like(PLAYER, "total", changes)), "Сила: +30", label)
+        eq(rows_of("Job04_04", like(PLAYER, "total", changes)), "Сила: +30", label .. ", an augment")
     end
     eq(rows_of("Job08_03", PLAYER), "Сила и магия пешек: +30", "the pawns' own: not the player's attack")
 end)
@@ -658,6 +651,8 @@ test("needs: what of the character a panel takes, so that nothing else is read",
             .. (clock and "clock" or "") .. (won and "won" or "")
     end
     eq(needs(Data.augment("Job01_01")), "base total ", "Стойкость")
+    eq(needs(Data.augment("Job04_04")), "total ", "Пылкость")
+    eq(needs(Data.augment("Job07_02")), "base ", "Полярность")
     eq(needs(Data.ring(3509)), "total ", "Кольцо стойкости")
     eq(needs(Data.ring(3508)), "total ", "Кольцо агрессии")
     eq(needs(Data.ring(10218)), "base ", "Кольцо нападения")
@@ -686,9 +681,18 @@ test("rows whose numbers are missing or 0 are left out", function()
     eq(shown(3554, nil), "Урон любого удара: 1", "Кольцо насмешки")
     eq(shown(3543, ring_raw()), "nil", "Кольцо немилости: the distance not alone")
     eq(shown(10214, {}), "nil", "Кольцо храбрости with its table unread")
+    -- one enemy in a hundred for each whole point of the game's number, and no row for less than one
     eq(shown("Job08_02", { v1 = 0.9 }), "nil", "less than one enemy in a hundred")
+    for v1, says in pairs({ [1.2] = "≈ с 1 врага из 100", [2.5] = "≈ с 2 врагов из 100",
+        [5] = "≈ с 5 врагов из 100", [21] = "≈ с 21 врага из 100" }) do
+        eq(shown("Job08_02", { v1 = v1 }), "Доп. добыча: " .. says, "Рог изобилия, " .. v1)
+    end
+    I18n.set("en")
+    eq(shown("Job08_02", { v1 = 1.2 }), "Extra Loot: ≈ 1 in 100 enemies", "en")
+    eq(shown("Job08_02", { v1 = 2.5 }), "Extra Loot: ≈ 2 in 100 enemies", "en, two")
+    I18n.set("ru")
     -- the distance is a part of the share's name, and the share stands without it
-    eq(shown("Job10_05", { v1 = 8, v2 = 0.3 }), "Доля для пешек до 8 м: 30%", "Щедрость: the game's distance")
+    eq(shown("Job10_05", { v1 = 8, v2 = 0.3 }), "Доля для пешек ближе 8 м: 30%", "Щедрость: the game's distance")
     eq(shown("Job10_05", { v2 = 0.3 }), "Доля для пешек: 30%", "its distance unread")
     eq(shown("Job10_05", { v1 = 10 }), "nil", "its share unread")
     -- a curve's top when its steps cannot be read, never beside them
@@ -801,8 +805,8 @@ test("conversions", function()
     eq(conv("share", 0.05), "5%", "share 0.05")
     eq(conv("share", 1), "100%", "share 1")
     eq(conv("share", 0.125), "12,5%", "share with decimals")
-    eq(conv("whole", 1.2), "+1", "whole: without its fraction")
-    eq(conv("whole", 0.9), nil, "whole: nothing left")
+    eq(conv("in_hundred", 1.2), "≈ с 1 врага из 100", "in_hundred: without its fraction")
+    eq(conv("in_hundred", 0.9), nil, "in_hundred: nothing left")
     eq(conv("num", 200), "200", "num")
     eq(conv("num", 1234.4), "1 234", "num groups and rounds")
     eq(conv("signed", 200), "+200", "signed")
@@ -914,10 +918,10 @@ test("the lines read from the game's code and tables", function()
         { "Job08_02", { v1 = 5.9 }, "+5 процентных пунктов к шансу добычи с мелких врагов",
             "+5 percentage points of loot chance from smaller enemies" },
         -- its own 1.5 is not shown: the code does not use it
-        { "Job09_00", { v1 = 1.5 }, "сигнал о ближайшей находке с 60 м, чаще с 30, 15 и 4 м",
-            "signals the nearest find from 60 m, faster from 30, 15 and 4 m" },
+        { "Job09_00", { v1 = 1.5 }, "сигнал о ближайшем редком предмете с 60 м, чаще с 30, 15 и 4 м",
+            "signals the nearest treasure from 60 m, faster from 30, 15 and 4 m" },
         { "Job10_04", { v1 = 0.4 }, "рядом с гончей: -60% выносливости на рывок, а вне боя и на прыжок с рывка",
-            "with a hound nearby: -60% stamina for sprints, and for sprint jumps out of battle" },
+            "with a hound nearby: -60% stamina for dashing, and for jumps out of a dash when not in battle" },
         { 3533, { v1 = 15 }, "+15% к скорости чтения заклинаний", "+15% spell casting speed" },
         { 3534, { v1 = 25, v2 = 20 }, "+25% к скорости чтения заклинаний | plain:-20% макс. здоровья",
             "+25% spell casting speed | plain:-20% max health" },

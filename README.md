@@ -324,14 +324,14 @@ effect has numbers and the mod could not read them.
 Some rows depend on the character the screen shows, you or a pawn. On the item screen that is whoever's bag the thing
 is in; for one in the storage chest, the character selected on the left.
 
-- A share of a base stat is shown as what it comes to: "Defense now +159" for an augment, "Strength without Pawns +84"
+- A share of a base stat is shown as what it comes to: "Defense +159" for an augment, "Strength without Pawns +84"
   for a ring. When the mod cannot read that character's base, the row says "+45 and +30%", and the base is the number in
   brackets on the status screen. The same goes for a pawn and a ring that works only without pawns. A weapon that adds
   such a share has no row while the base is unknown.
 - Defense and magick defense: how much less damage the character takes with the bonus. That is the game's own damage
   formula with this character's defense in it, and it is the same against every enemy.
-- Strength and magick: how much a fixed bonus adds to all of the character's attack ("To attack now +1.8%", for a ring
-  "+30 (+1.8% attack)"). With two weapons of different attack, such as a sword and a shield, this is left out.
+- Strength and magick: in brackets, how much a fixed bonus adds to all of the character's attack ("Strength +30
+  (+1.8% attack)"). With two weapons of different attack, such as a sword and a shield, this is left out.
 - Rotten food: how much health its poison takes a second.
 - A ring whose numbers depend on the vocation is read for that character's vocation; for a Warfarer the game goes by the
   weapon in hand, and so do the rows.
