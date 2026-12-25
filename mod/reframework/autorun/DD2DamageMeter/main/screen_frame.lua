@@ -28,7 +28,8 @@
 --   ScreenFrame.changed()        a setting, the language or a fight has changed: its models are built anew
 --   ScreenFrame.fight_kept(snap, continued)   a fight's snapshot is in the history: as the newest one, or in the place
 --                                of `continued`, the entry it had there. With the setting `journal` on it goes into the
---                                session's sum too (S.session, session.lua)
+--                                session's sum too (S.session, session.lua), that of the player who fought it; the
+--                                journal shows that of the player who is in the world now
 --   ScreenFrame.open_settings()  a button asks for the settings: they open in the next frame, where the key would
 --   ScreenFrame.sign(vk) -> tag | nil, letters    what is drawn for a key in a hint: while the gamepad is in use the
 --                                sign of its button that does the same, else the key's own
@@ -76,7 +77,8 @@ local S, settings, ctx, guard, env
 -- asked for with the gamepad, shows = the two settings of when the meter shows itself, as they were when it opened,
 -- motion (Screen.draw), asked = a button wants the settings, ended = the end of the fight that was kept as it opened,
 -- told = the errors told since it opened, foes = { snap, rows }: the tab of the enemies as it was built last, of which
--- fight and the rows that the choice there counts, kept while it is closed; rev = counts what changed, models =
+-- fight and the rows that the choice there counts, kept while it is closed; sum = the session's sum as it was asked for
+-- last; rev = counts what changed, models =
 -- { settings, journal = Screen.draw's, keys = { [name] = what each was built from }, rows = { of = the page and the
 -- tab, n } } }
 local X
@@ -265,13 +267,25 @@ local function tell(where, err)
     Hook.fail(where, err)
 end
 
--- The sum of the session. One that cannot be made is as none: it is asked for in every frame of the screen, the
--- settings' too, and must not close it.
+local function session_now()
+    S.session:play(actors.party())
+    return S.session:total()
+end
+
+-- The sum of the session of the player there now. One that cannot be made is as none: it is asked for in every frame of
+-- the screen, the settings' too, and must not close it. Another one than in the frame before (his name was read only
+-- now): the models are built of it.
 local function total()
-    local ok, sum = pcall(S.session.total, S.session)
-    if ok then return sum end
-    tell("session", sum)
-    return nil
+    local ok, sum = pcall(session_now)
+    if not ok then
+        tell("session", sum)
+        sum = nil
+    end
+    if sum ~= X.sum then
+        X.sum = sum
+        ScreenFrame.changed()
+    end
+    return sum
 end
 
 -- The display's, nil while it is not known.

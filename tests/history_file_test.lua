@@ -119,6 +119,21 @@ test("round trip keeps who was a boss, in the same format; an entry of an older 
     eq(back.enemies[GOB.key].boss, true, "marked"); eq(HistoryFile.FORMAT, 2, "the format of before")
 end)
 
+test("round trip keeps the constant names of the player and of a pawn; an older file without them loads", function()
+    local snap = sample_snapshot()
+    local kinds = {}
+    for _, s in pairs(snap.actors) do kinds[s.actor.kind] = s.actor end
+    kinds.player.real_name, kinds.pawn.pawn_name = "Merigold", "Torinald"
+    local function back() return HistoryFile.unpack(json_decode(HistoryFile.pack({ snap })))[1].actors end
+    local actors = back()
+    eq(actors[kinds.player.key].actor.real_name, "Merigold", "the player's")
+    eq(actors[kinds.pawn.key].actor.pawn_name, "Torinald", "a pawn's")
+    snap = sample_snapshot()
+    actors = back()
+    eq(actors[kinds.player.key].actor.real_name, nil, "none in the older one")
+    eq(actors[kinds.player.key].actor.name, kinds.player.name, "the shown one is there")
+end)
+
 test("the snapshot is left as it was, and a loaded one encodes with one version", function()
     local snap = sample_snapshot()
     local keys = 0

@@ -18,6 +18,7 @@ local WARFARER = 10  -- uses other vocations' skills: its own list says nothing 
 local SKILL_NAME = "getCustomSkillName(app.Character.JobEnum, app.HumanCustomSkillID, app.HumanCustomSkillLevelNo)"
 -- HumanCustomSkillID -> HumanCustomSkillLevelNo -> CustomSkillInformationParam (its _SkillName is a message Guid)
 local SKILL_TABLE = "CustomSkillDefineDictionary"
+local PLAYER_RECORD = "app.ContextHolder.ContextInfo`1<app.PlayerPersonalDataContext>"
 local MAX_ATTACKS = 512  -- remembered attack-name lookups
 local MIN_PREFIX = 5     -- characters the shorter side of a match by the start needs (ブリザード)
 
@@ -108,6 +109,24 @@ end
 function NamesGame.pawn_name(character)
     local human = Safe.call(character, "get_Human")
     return text_of(Safe.field(Safe.call(human, "get_PawnDataContext"), "_Name"))
+end
+
+local function obj_type(obj) return obj:get_type_definition():get_full_name() end
+local function a_elements(arr) return arr:get_elements() end
+
+-- The name the player's character was made with (app.PlayerPersonalDataContext.Name), always the same one, while the
+-- game shows his NickName in any language but the one he was made in; nil when it cannot be read, and for anybody but
+-- the player. His records (app.ContextHolder.Contexts, a dictionary) are gone through for it, a few calls each: to be
+-- asked for once and kept, not at every party read.
+function NamesGame.real_name(character)
+    local records = Safe.field(Safe.call(character, "get_Context"), "Contexts")
+    for _, entry in ipairs(Safe.items(Safe.try(a_elements, Safe.field(records, "_entries")))) do
+        local info = entry and Safe.field(entry, "value")
+        if info and Safe.try(obj_type, info) == PLAYER_RECORD then
+            return text_of(Safe.field(Safe.field(info, "<CurrentContext>k__BackingField"), "Name"))
+        end
+    end
+    return nil
 end
 
 -- The name the party HUD shows: app.GUIBase.getName(character), else the pawn's own _Name, else the game object's

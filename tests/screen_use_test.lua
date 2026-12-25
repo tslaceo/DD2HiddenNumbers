@@ -323,6 +323,98 @@ test("the start over of the session: asked first, on No; the fights stay", funct
     eq(W.S.session:total().session.fights, 1, "and it counts anew"); eq(Run.errors(), "0 nil")
 end)
 
+-- How many fights the session's line in the list says, nil without one.
+local function session_line(W)
+    for _, s in ipairs(W.rec.texts()) do
+        local fights = s:match("^(%d+ fights?), ")
+        if fights then return fights end
+    end
+    return nil
+end
+
+test("another character's save loaded without quitting: each has a session, the list has the fights of all", function()
+    local W = world()
+    local guts_ = W.player
+    guts_.real_name = "Guts"
+    seconds(2)
+    Run.fight(2)
+    local merigold = Run.char("ch000000_00", { name = "Merigold", id = 2891076981, hp = 1500, real = "Merigold" })
+    local function load_save(who)
+        Run.loading(function() seconds(1) end, who)
+        seconds(1)
+    end
+    -- loaded in the middle of a fight of his
+    Run.battle(true)
+    Run.blow(10, { victim = Run.char("ch221000_00_16", { name = "Harpy", id = 221000, hostile = true, hp = 100000 }) })
+    seconds(1)
+    W.mode = 0
+    load_save(merigold)
+    open("journal")
+    eq(session_line(W), nil, "she has fought nobody"); eq(Run.at(), "journal 2 fight 1", "the list is there")
+    close()
+    Run.fight(4)
+    open("journal")
+    eq(session_line(W), "4 fights", "hers"); eq(W.S.history:count(), 7, "the fights of both")
+    close()
+    load_save(guts_)
+    open("journal")
+    eq(session_line(W), "3 fights", "his again, with the one the load cut off")
+    -- started over: his alone
+    press(UP) press(KEY_R) press(UP) press(F)
+    eq(session_line(W), nil, "started over"); eq(W.S.history:count(), 7, "the fights stay")
+    close()
+    load_save(merigold)
+    open("journal")
+    eq(session_line(W), "4 fights", "hers is as it was"); eq(Run.errors(), "0 nil")
+end)
+
+test("the game's language changed in the middle of a run: one session, one row, under the name shown now", function()
+    local W = world()
+    W.player.real_name = "Guts"
+    seconds(2)
+    Run.fight(1)
+    W.names[W.player] = "Gustave"
+    seconds(2)
+    Run.fight(1)
+    open("journal")
+    press(UP)
+    eq(session_line(W), "2 fights"); eq(Run.has("Gustave"), true, "as he is called now")
+    eq(Run.has("Guts"), false, "no row under the other name")
+    press(DOWN) press(DOWN)
+    eq(Run.has("Guts"), true, "the fight before keeps the name it was written with")
+    eq(Run.errors(), "0 nil")
+end)
+
+test("the name that could be read only after the fight had begun, or ended: the fight is on the page shown", function()
+    for _, when in ipairs({ "begun", "ended", "seen" }) do
+        local W = world()
+        local guts_ = W.player
+        guts_.real_name = "Guts"
+        seconds(2)
+        Run.fight(1)
+        -- the same save again, by now in another language, and his record is not there at once
+        guts_.real_name = nil
+        W.names[guts_] = "Gustave"
+        Run.loading(function() seconds(1) end)
+        W.goblin = Run.char("ch221000_00_16", { name = "Harpy", id = 221000, hostile = true, hp = 100000 })
+        frame()
+        Run.battle(true)
+        Run.blow(50)
+        frame()
+        if when == "begun" then guts_.real_name = "Guts" seconds(2) end
+        Run.battle(false)
+        seconds(3.2)
+        if when == "seen" then
+            open("journal")
+            eq(session_line(W), "1 fight", "by the shown name, he is another for now")
+        end
+        guts_.real_name = "Guts"
+        seconds(2)
+        if when ~= "seen" then open("journal") end
+        eq(session_line(W), "2 fights", when); eq(Run.errors(), "0 nil")
+    end
+end)
+
 test("the journal switched off in its row: its place says where to turn it on, and it can be", function()
     local W = on_row("general", "fight_journal")
     local before = W.v.journal

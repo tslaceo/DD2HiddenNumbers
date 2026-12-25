@@ -143,6 +143,31 @@ test("language survives a failing or missing call", function()
     eq(names_game.language(), nil, "type missing")
 end)
 
+test("real_name: the one in the player's own record, whatever the game shows; nil when it cannot be read", function()
+    for _, containers in ipairs({ false, true }) do
+        local W = world({ containers = containers })
+        local player = R.character{ go = "ch000000_00", real_name = "Merigold" }
+        W.names[player] = "Kaede"
+        eq(names_game.real_name(player), "Merigold", "the record's Name")
+        player.real_name = ""
+        eq(names_game.real_name(player), nil, "an empty one is none")
+        player.real_name = nil
+        eq(names_game.real_name(player), nil, "no records")
+        local holder = R.object("app.ContextHolder", {})
+        player.methods.get_Context = function() return holder end
+        eq(names_game.real_name(player), nil, "records without the dictionary")
+        holder.fields.Contexts = R.object("Dictionary", { _entries = R.array({}) })
+        eq(names_game.real_name(player), nil, "none in it")
+        holder = R.records("Merigold")
+        for _, entry in ipairs(holder.fields.Contexts.fields._entries.items) do entry.poison = true end
+        eq(names_game.real_name(player), nil, "each raises")
+        player.methods.get_Context = function() error("boom") end
+        eq(names_game.real_name(player), nil, "the call raises")
+        eq(names_game.real_name(nil), nil, "nobody")
+        eq(names_game.real_name(R.character{ go = "ch220003_00_15" }), nil, "nobody's but the player's")
+    end
+end)
+
 test("character_name: the HUD name, then _Name, then the game object", function()
     local W = world()
     local pawn = R.character{ go = "ch111007" }
