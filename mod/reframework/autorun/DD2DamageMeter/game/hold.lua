@@ -16,9 +16,10 @@
 --                               FADE s after that asks. So call it every frame. t: seconds, as the frame began, also
 --                               in a pause; one that goes back ends the waiting. later: true while the pause is not
 --                               to be asked for yet, however long the HUD has been gone
---                   -> false    not now: somebody else holds the game, or an earlier pause of the mod's is still there.
---                               Also after the waiting: then the HUD was given back
---                   -> false, why  this game does not do it: do not ask again
+--                   -> false, nil, now   not now, and why: somebody else holds the game, or an earlier pause of the
+--                               mod's is still there. Also after the waiting: then the HUD was given back
+--                   -> false, why  this game does not do it: do not ask again. Both are for the log, with the game's
+--                               own name of what was missing
 --   Hold.on(h) -> boolean       whether the game is held now, from the hiding of the HUD on
 --   Hold.hud(h, on) -> boolean  while the pause is held: the HUD's bits that were set here are taken off (on) or set
 --                               again, the pause staying as it is, and the spoken lines hidden. Call it every frame:
@@ -97,8 +98,11 @@ function Hold.there(h, ours)
     return nil
 end
 
+local function ask(manager, on) manager:call(REQUEST, on, Pause.KIND, Pause.OWNER, nil) end
+
+-- Whether the game took it, and what it raised.
 local function request(manager, on)
-    return Safe.done(manager, REQUEST, on, Pause.KIND, Pause.OWNER, nil)
+    return pcall(ask, manager, on)
 end
 
 -- Whether there is nothing more to tell.
@@ -173,17 +177,24 @@ local function let_go(h, settled)
     show_all(h)
 end
 
--- Whether the pause may be asked for now: its manager, or nil and, when it never may, why.
+-- Whether the pause may be asked for now: its manager, or nil and why it never may, or nil, nil and why not now.
 local function free(h)
-    if h.owed then return nil end
-    if Safe.method(PAUSES, REQUEST) == nil or Safe.method(PAUSES, Pause.HELD) == nil then
-        return nil, "the game has no such pause"
+    if h.owed then return nil, nil, "the game has not taken back the mod's last one" end
+    for _, sig in ipairs({ REQUEST, Pause.HELD }) do
+        if Safe.method(PAUSES, sig) == nil then return nil, "the game has no " .. PAUSES .. "." .. sig end
     end
     local manager = Safe.singleton(PAUSES)
-    if manager == nil or Safe.call(manager, "isPausedAny") ~= false then return nil end
+    if manager == nil then return nil, nil, PAUSES .. " is not there" end
+    local paused = Safe.call(manager, "isPausedAny")
+    if paused ~= false then
+        local says = paused == true and "says the game is paused" or "gives no answer"
+        return nil, nil, PAUSES .. ".isPausedAny " .. says
+    end
     local there = Safe.call(manager, Pause.HELD, Pause.KIND, Pause.OWNER)
-    if there == true then return nil end
-    if there ~= false then return nil, "the game does not say whose a pause is" end
+    if there == true then return nil, nil, PAUSES .. ".isPaused says the mod's last one is still there" end
+    if there ~= false then
+        return nil, "the game does not say whose a pause is: no answer of " .. PAUSES .. ".isPaused"
+    end
     return manager
 end
 
@@ -199,10 +210,10 @@ function Hold.hud(h, on)
 end
 
 -- The HUD is given back where the pause does not come after it.
-local function not_taken(h, why)
+local function not_taken(h, why, now)
     h.since = nil
     show_all(h)
-    return false, why
+    return false, why, now
 end
 
 local function fading(h, t)
@@ -213,10 +224,10 @@ function Hold.take(h, t, later)
     if h.paused then return true end
     if h.since == false then h.since = t end
     if h.since ~= nil and (later or fading(h, t)) then return true end
-    local manager, why = free(h)
+    local manager, why, now = free(h)
     if manager == nil then
-        if h.since == nil then return false, why end
-        return not_taken(h, why)
+        if h.since == nil then return false, why, now end
+        return not_taken(h, why, now)
     end
     if h.since == nil then
         h.since = false
@@ -227,10 +238,11 @@ function Hold.take(h, t, later)
     h.since, h.seen, h.bare = nil, nil, nil
     h.before = Pause.records(manager) or 0
     h.paused, h.wait, h.took, h.at = true, AGAIN, true, Safe.address(manager)
-    if not request(manager, true) then
+    local taken, err = request(manager, true)
+    if not taken then
         -- it may be there all the same: Hold.tend looks
         h.paused, h.owed = false, true
-        return not_taken(h, "the game did not take the pause")
+        return not_taken(h, "the game did not take the pause, " .. PAUSES .. ".requestPause: " .. tostring(err))
     end
     return true
 end

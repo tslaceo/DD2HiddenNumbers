@@ -261,8 +261,18 @@ test("a game without the pause is not asked again and again: it says why", funct
     -- no manager yet: later perhaps
     game()
     G.gone("app.PauseManager")
-    taken, why = Hold.take(h, clock)
+    local now
+    taken, why, now = Hold.take(h, clock)
     eq(taken, false, "not now"); eq(why, nil, "ask again"); eq(set(), "", "the HUD stays")
+    eq(now, "app.PauseManager is not there", "and why not now")
+    -- one of the two methods is missing, as after a patch: it is named
+    game()
+    local methods = sdk.find_type_definition("app.PauseManager").methods
+    for i = #methods, 1, -1 do
+        if methods[i].name == "requestPause" then table.remove(methods, i) end
+    end
+    why = select(2, Hold.take(h, clock))
+    eq(tostring(why):find("the game has no app.PauseManager.requestPause(", 1, true), 1, tostring(why))
 end)
 
 test("a pause that raises as it is asked for is given back if it is there after all", function()

@@ -34,7 +34,8 @@ local function world(o)
     o = o or {}
     R.new()
     G, P = Pauses.install(R, { talk = o.talk }), MouseStub.install(R)
-    V = { t = 100, cover = 0, errors = {}, log = {}, held = {}, lost = {}, ready = true, seen = true, native = true }
+    V = { t = 100, cover = 0, errors = {}, log = {}, told = {}, held = {}, lost = {}, ready = true, seen = true,
+        native = true }
     S = { world = not o.title, paused = false }
     dt = 1 / (o.fps or 60)
     Hold.speech = function() return G.drawn end
@@ -43,6 +44,7 @@ local function world(o)
     Gfx.page = function(spec) V.page = spec end
     Gfx.page_ready = function() return V.ready end
     Gfx.native, Gfx.seen = function() return V.native end, function() return V.seen end
+    Gfx.state = function() return V.native and "ready" or "waiting", V.why end
     Sounds.reset()
     Mouse.show(false)
     P.set = {}
@@ -54,6 +56,7 @@ local function world(o)
     V.guard = guard
     PadKeys.init({ S = S, settings = { values = { journal_key = F7, settings_key = F8, pad_open = "l1_r3" } } })
     Windows.init({ S = S, guard = guard, log_line = function(text) V.log[#V.log + 1] = text end,
+        tell = function(text) V.told[#V.told + 1] = text end,
         held = function(on) V.held[#V.held + 1] = on and "+" or "-" end })
 end
 
@@ -413,7 +416,7 @@ test("a key that does not come up holds the game no longer than three seconds", 
         until_phase("light")
         local from = V.t
         until_phase(nil)
-        near(V.t - from, 3, 2.5 * dt, fps .. ": three seconds"); eq(held(), FREE, "given back"); eq(#V.log, 1, "told")
+        near(V.t - from, 3, 2.5 * dt, fps .. ": three seconds"); eq(held(), FREE, "given back"); eq(#V.told, 1, "told")
     end
 end)
 
@@ -581,8 +584,63 @@ test("a pause the game refuses, or does not have, or says nothing of: closed at 
         if c[1] == "no manager" then G.back("app.PauseManager") end
         seconds(1)
         eq(held(), FREE, c[1] .. ": nothing is left")
-        eq(#V.lost, 1, c[1] .. ": once"); eq(#V.log, 1, c[1] .. ": told in the log"); eq(#V.errors, 0, "no error")
+        eq(#V.lost, 1, c[1] .. ": once"); eq(#V.told, 1, c[1] .. ": told in the log"); eq(#V.errors, 0, "no error")
         eq(G.below, nil, c[1] .. ": none too many")
+    end
+end)
+
+-- Each: what is wrong as it is opened, or once it is there, and what the log has to name of it.
+local FAILURES = {
+    { "the pause has another name", function() R.undeclare("app.PauseManager") end, "app.PauseManager.requestPause" },
+    { "it raises", function() G.raising[Pauses.REQUEST] = true end, "app.PauseManager.requestPause: " },
+    { "whose a pause is cannot be told", function() G.raising[Pauses.OURS] = true end, "app.PauseManager.isPaused" },
+    { "no manager", function() G.gone("app.PauseManager") end, "app.PauseManager is not there" },
+    { "whether it is paused cannot be told", function() G.raising.isPausedAny = true end,
+        "app.PauseManager.isPausedAny" },
+    { "it says yes and does nothing", function() R.method("app.PauseManager", Pauses.REQUEST, function() end) end,
+        "app.PauseManager.isPaused" },
+    { "the drawer is not to be had", function() V.native, V.why = false, "set_Message: boom" end, "set_Message: boom" },
+    { "the pause taken away", function() G.counts[NAME] = nil end, "app.PauseManager.isPaused", open = true },
+    { "an error in its drawing", function() V.draw = function() error("boom") end end, "its drawing", open = true },
+    { "an error before it was drawn", function() V.skip = true end, "before it was drawn", open = true },
+    { "an error as the game was held", function() Hold.tend = function() error("boom") end end, "held", open = true },
+}
+
+test("what is a failure is told whatever the settings, once each, with the game's name of what was missing", function()
+    for _, c in ipairs(FAILURES) do
+        local what, name = c[1], c[3]
+        world()
+        frame(12)
+        for press = 1, 3 do
+            V.want, V.owing = "screen", true
+            if c.open then until_phase("open") end
+            c[2]()
+            local n = #V.lost
+            local from = V.t
+            repeat frame() until #V.lost > n or V.t - from > 5
+            eq(#V.lost, n + 1, what .. ", " .. press .. ": closed")
+            G.raising, V.native, V.draw, V.skip, Hold.tend = {}, true, nil, nil, tend
+            if what == "no manager" then G.back("app.PauseManager") end
+            seconds(1)
+        end
+        eq(#V.told, 1, what .. ": one line, not one a press")
+        eq(V.told[1]:find(name, 1, true) ~= nil, true, what .. ": " .. V.told[1])
+        eq(#V.log >= 2, true, what .. ": the others for who asks for them (debug.log)")
+    end
+end)
+
+test("everyday reasons are no failures: only debug.log has them", function()
+    for _, c in ipairs({ { "a menu", function() G.menu(true) end, function() G.menu(false) end },
+            { "the player gone", function() S.world = false end, function() S.world = true end } }) do
+        world()
+        frame(12)
+        V.want = "screen"
+        until_phase("open")
+        c[2]()
+        frame(3)
+        eq(#V.lost, 1, c[1] .. ": closed"); eq(#V.told, 0, c[1] .. ": not told")
+        eq(#V.log, 1, c[1] .. ": in debug.log")
+        c[3]()
     end
 end)
 
@@ -669,6 +727,7 @@ local function load_again(state)
     Windows = require("DD2DamageMeter/main/windows")
     PadKeys.init({ S = S, settings = { values = { journal_key = F7, settings_key = F8, pad_open = "l1_r3" } } })
     Windows.init({ S = S, guard = V.guard, log_line = function(text) V.log[#V.log + 1] = text end,
+        tell = function(text) V.told[#V.told + 1] = text end,
         held = function(on) V.held[#V.held + 1] = on and "+" or "-" end })
 end
 

@@ -409,8 +409,8 @@ local function held(on)
 end
 
 -- How the screen comes and goes and the hold on the game meanwhile (main/windows.lua), and its keys on a gamepad
--- (main/pad_keys.lua). The log's function is made below, by DebugLog.init.
-Windows.init({ S = S, guard = guard, held = held, log_line = function(text) DebugLog.log_line(text) end })
+-- (main/pad_keys.lua). The log's functions work from DebugLog.init on, below.
+Windows.init({ S = S, guard = guard, held = held, log_line = DebugLog.log_line, tell = DebugLog.tell })
 PadKeys.init({ S = S, settings = settings })
 
 -- debug.log and collect.jsonl, the debug collector's meets and the hidden-stats evidence's snapshots, and the

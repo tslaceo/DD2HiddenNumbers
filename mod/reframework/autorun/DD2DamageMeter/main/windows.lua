@@ -28,11 +28,13 @@
 -- IDLE ticks of the game (Windows.tick), and at a script reset (Windows.let_go).
 -- Without the player character (the title, a load) there is nothing to hold, and the screen does not come.
 --
---   Windows.init(env)            at each load, before anything else here. env = { S, guard, log_line } of the entry
---                                file, and held(on), told when the game is held, from the hiding of its HUD on, and
---                                when no longer. What is kept is in S.window and S.hold (Hold.new). Read of S: paused
---                                (somebody else pauses the game), pause_ours (Hold.look), world (the player character
---                                is there), fighting (a fight goes on), pad.used
+--   Windows.init(env)            at each load, before anything else here. env = { S, guard, log_line, tell } of the
+--                                entry file, and held(on), told when the game is held, from the hiding of its HUD on,
+--                                and when no longer. Why the screen was closed goes to log_line; to tell, once each,
+--                                what is a failure: a player sees no more of it than the black coming and going, and
+--                                most have no debug.log. What is kept is in S.window and S.hold (Hold.new). Read of S:
+--                                paused (somebody else pauses the game), pause_ours (Hold.look), world (the player
+--                                character is there), fighting (a fight goes on), pad.used
 --   Windows.step(t, want) -> phase, k    once a frame, before anything is drawn. t: seconds, also in a pause. want:
 --                                "screen", "move", or nil for the world. phase: nil while all is over; k: how far it
 --                                is, 0..1. Tells Gfx.cover how black it is, and takes the page away (Gfx.page) where
@@ -46,7 +48,7 @@
 --                                leave on top of the screen, but never in a fight; both together at most WAIT s.
 --                                "pause", and "hud", its fade
 --   Windows.lost() -> why | nil  once after the screen was closed from here while it was wanted
---   Windows.close(why)           it is closed at once: an error of the entry file's own
+--   Windows.close(why)           it is closed at once: an error of the entry file's own, a failure
 --   Windows.hold(t)              at the end of each frame, whatever became of the rest
 --   Windows.tick()               from the game's own update, which goes on when no frame comes. What was asked of
 --                                Sounds.play is played here
@@ -71,11 +73,13 @@ local CURSOR = { come = true, open = true }
 local NO_PAGE = { dark = true, move = true, light = true }
 
 -- The entry file's, set by Windows.init.
-local S, guard, log_line, held
+local S, guard, log_line, tell, held
+
+local told = {}                  -- the failures told since this file was loaded
 
 -- S.window = { phase, k = as Windows.step gave them, at = when, want = what was wanted then, there = the game's word on
--- the pause (Hold.there), waited = seconds in "wait", late = since when the pause cannot be asked for, speech = whether a
--- line is waited for, hidden = seconds the HUD was hidden again after "move" (false: not yet), left = when "light"
+-- the pause (Hold.there), waited = seconds in "wait", late = since when the pause cannot be asked for, speech = whether
+-- a line is waited for, hidden = seconds the HUD was hidden again after "move" (false: not yet), left = when "light"
 -- began, stepped, drawn = what this frame has done, why = what Windows.lost gives, refused = not wanted again since,
 -- held = what held(on) was told, ticks }
 
@@ -113,15 +117,21 @@ local function clear()
     Gfx.page(nil)
 end
 
--- What was taken goes back first, and what may raise comes last.
-local function close(why)
+local function failed(text)
+    if told[text] then return log_line(text) end
+    told[text] = true
+    tell(text)
+end
+
+-- What was taken goes back first, and what may raise comes last. everyday: `why` is no failure.
+local function close(why, everyday)
     local W, wanted = S.window, S.window.want ~= nil
     over()
     if Hold.on(S.hold) then Hold.give_back(S.hold) end
     Mouse.show(false)
     if wanted then W.why, W.refused = why, true end
     pcall(clear)
-    if why ~= nil then log_line("the screen is closed: " .. why) end
+    if why ~= nil then (everyday and log_line or failed)("the screen is closed: " .. why) end
     told_held()
 end
 
@@ -142,14 +152,19 @@ function Windows.phase()
     return W.phase, W.k
 end
 
--- Why the screen cannot be there now, or cannot come; nil: it can.
+-- Why the screen cannot be there now, or cannot come; nil: it can. The second: whether that is an everyday reason.
 local function trouble()
     local W = S.window
-    if S.paused then return "somebody else pauses the game" end
-    if S.world ~= true then return "the player character is gone" end
-    if not (Gfx.native() and Gfx.seen()) then return "the game does not draw the mod now" end
+    if S.paused then return "somebody else pauses the game", true end
+    if S.world ~= true then return "the player character is gone", true end
+    if not (Gfx.native() and Gfx.seen()) then
+        local state, err = Gfx.state()
+        return "the game does not draw the mod now: " .. tostring(err or state)
+    end
     if W.phase == nil then return nil end
-    if W.there == false or PAUSED[W.phase] and not S.hold.paused then return "the pause is gone" end
+    if W.there == false or PAUSED[W.phase] and not S.hold.paused then
+        return "the pause is not there by app.PauseManager.isPaused"
+    end
     return nil
 end
 
@@ -215,9 +230,9 @@ function Windows.step(t, want)
     W.want = want
     if W.phase ~= nil or want ~= nil then
         W.there = Hold.there(S.hold, S.pause_ours == true)
-        local why = trouble()
+        local why, everyday = trouble()
         if why ~= nil then
-            close(why)
+            close(why, everyday)
         else
             if W.phase == nil then enter("dark") else go_on(want, passed) end
             if W.phase ~= nil then Gfx.cover(black()) else clear() end
@@ -251,11 +266,11 @@ end
 local function take(t)
     local W, h = S.window, S.hold
     if h.paused then return Hold.hud(h, false) end
-    local taken, why = Hold.take(h, t, W.phase == "dark" or W.speech == true)
+    local taken, why, now = Hold.take(h, t, W.phase == "dark" or W.speech == true)
     if taken then return end
     if why == nil and W.phase == "wait" then
         W.late = W.late or t
-        if t < W.late or t - W.late >= LATE then why = "the pause cannot be asked for" end
+        if t < W.late or t - W.late >= LATE then why = "the pause cannot be asked for: " .. tostring(now) end
     end
     if why ~= nil then close(why) end
 end
@@ -265,7 +280,7 @@ local function let_go_gently(t)
     W.left = W.left or t
     if h.paused and not PadKeys.up() then
         if t >= W.left and t - W.left < LONGEST then return end
-        log_line("the screen: a key or a button did not come up, the game goes on")
+        failed("the screen: a key or a button did not come up, the game goes on")
     end
     Hold.give_back(h)
 end
@@ -322,7 +337,8 @@ function Windows.let_go()
 end
 
 function Windows.init(env)
-    S, guard, log_line, held = env.S, env.guard, env.log_line, env.held
+    S, guard, log_line, tell, held = env.S, env.guard, env.log_line, env.tell, env.held
+    told = {}
     if type(S.window) ~= "table" then S.window = { k = 0 } end
     if type(S.hold) ~= "table" then S.hold = Hold.new() end
 end
