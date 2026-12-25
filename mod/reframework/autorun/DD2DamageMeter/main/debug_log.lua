@@ -1,31 +1,31 @@
 -- debug.log and collect.jsonl, a part of the entry file (DD2DamageMeter.lua, whose header tells what each file gets
 -- and when): their writing, whether the debug collector collects, its meets and the hidden-stats evidence's
 -- snapshots that the entry file times, their cost line, and the debug.log lines about the game objects kept that the
--- game destroyed (note_gone, note_bars_gone), an address the game gave to another character (tell_reuse), a draw
--- call the overlay found missing (note_draw_missing), who draws the mod (note_renderer) and a game that does not say
--- where in its window its picture is (note_picture). The functions work on the entry file's state S and settings, and
--- what they keep is kept in S, as when they were in that file.
+-- game destroyed (note_gone, note_bars_gone), an address the game gave to another character (tell_reuse), whether the
+-- game's screen the mod is drawn on is there (note_renderer) and a game that does not say where in its window its
+-- picture is (note_picture). The functions work on the entry file's state S and settings, and what they keep is kept in
+-- S, as when they were in that file.
 --
 --   DebugLog.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
 --     guard (the entry file's: guard(where, fn, ...)), data (its data folder, relative to reframework/data),
 --     stat_after_pause (its STAT_AFTER_PAUSE) }. Takes the drop counts anew (note_gone, note_bars_gone), starts the
 --     collector's cost afresh (log_collect_cost) and sets S.reuse_told when a load before did not (tell_reuse).
 --   DebugLog.log_line(text)   a line in debug.log, only with `debug` on; never raises
+--   DebugLog.tell(text)   the same, and whatever `debug` says a line in REFramework's own log: what the player sees
+--     something missing by
 --   DebugLog.write_collect(text)   a record of the debug collector appended to collect.jsonl (Collector.output)
 --   DebugLog.collecting() -> boolean   whether the debug collector works now
 --   DebugLog.table_read(chara_id, ms, tbl)   the first read of an enemy kind's table for the journal
 --     (EnemyTable.learn's note): "enemy table: 2270 read in 1.000ms, state Normal"
 --   DebugLog.collector_meet(character, actor, t), DebugLog.stat_sample(t), DebugLog.log_collect_cost(),
 --   DebugLog.note_gone(), DebugLog.note_bars_gone(), DebugLog.tell_reuse(old, new, old_go, new_go),
---   DebugLog.note_draw_missing(), DebugLog.note_renderer(), DebugLog.note_picture(), DebugLog.log_elements(),
---   DebugLog.tell_afresh()   below
+--   DebugLog.note_renderer(), DebugLog.note_picture(), DebugLog.log_elements(), DebugLog.tell_afresh()   below
 local Hook = require("DD2DamageMeter/game/hook")
 local gauges = require("DD2DamageMeter/game/gauges")
 local Collector = require("DD2DamageMeter/game/collector")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local Picture = require("DD2DamageMeter/game/picture")
 local StatCheck = require("DD2DamageMeter/game/stat_check")
-local Overlay = require("DD2DamageMeter/ui/overlay")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 
 local DebugLog = {}
@@ -35,6 +35,7 @@ local LOG_FULL = "debug.log reached 5 MB: nothing more is written in this game s
 local COLLECT_MAX = 200 * 1024 * 1024  -- collect.jsonl never grows past this, whatever the game sessions
 local COLLECT_FULL = "collect.jsonl reached 200 MB: nothing more is written to it"
 local REUSE_TOLD_MAX = 20        -- debug.log lines a game session about reused addresses, of each kind (tell_reuse)
+local RENDERER_TOLD_MAX = 20     -- lines in REFramework's log about the game's screen (note_renderer)
 local STAT_EVERY = 2             -- seconds between two snapshots of the hidden-stats evidence
 
 -- The entry file's, set by DebugLog.init: its state, its settings, its guard, the two files and its STAT_AFTER_PAUSE.
@@ -66,6 +67,11 @@ end
 
 local function log_line(text)
     pcall(write_log, text)
+end
+
+local function tell(text)
+    if log then pcall(log.warn, "[DD2DamageMeter] " .. text) end
+    log_line(text)
 end
 
 -- collect.jsonl --------------------------------------------------------------------------------------
@@ -239,17 +245,6 @@ local function tell_reuse(old, new, old_go, new_go)
         tostring(old_go), tostring(old.name), tostring(new_go), tostring(new.name), where))
 end
 
--- A draw call the overlay found missing (it draws plain rectangles instead): one debug line the first time, and again
--- after tell_afresh.
-local function note_draw_missing()
-    for _, name in ipairs(Overlay.missing()) do
-        if not S.draw_logged[name] then
-            S.draw_logged[name] = true
-            log_line("draw call missing: " .. name .. " (plain rectangles drawn instead)")
-        end
-    end
-end
-
 -- "renderer: 212 elements": how many elements the game holds for the mod while it draws it (native/host.lua sets the
 -- most). They are kept until its screen is opened anew, so each such line has the largest count since then: the one
 -- after a fight's line (written by the entry file) what the fight took, the one after the journal or the settings
@@ -260,27 +255,29 @@ local function log_elements()
     end
 end
 
--- With `debug` on, who draws the mod (ui/gfx.lua), one line each time that changes: "renderer: opening", "renderer:
--- ready" (with "; not found: leather (no file), job (no holder)": what the game did not have and why, only what is
--- drawn with it is missing, and without the "GUIBuffer" the game's menus cover the mod; and with "; no room for more
--- than 1500 elements": a frame needed more, what it drew last is missing), "renderer: failed (<why>), imgui draws",
--- "renderer: imgui" (the setting switched to it; nothing is told when it was that from the start). A few values compared
--- a frame. Also log_elements, each time the journal or the settings window has closed.
+-- How it stands with the game's screen the mod is drawn on (ui/gfx.lua), one line each time that changes: "renderer:
+-- opening", "renderer: ready" (with "; not found: leather (no file), job (no holder)": what the game did not have and
+-- why, only what is drawn with it is missing, and without the "GUIBuffer" the game's menus cover the mod; and with
+-- "; no room for more than 1500 elements": a frame needed more, what it drew last is missing), "renderer: waiting
+-- (<why>)": nothing of the mod is seen, it is tried again. That it waits, and that this is over, is told whatever
+-- `debug` says, at most RENDERER_TOLD_MAX times a game session. A few values compared a frame. Also log_elements, each
+-- time the journal or the settings window has closed.
 local function note_renderer()
-    if not settings.values.debug then return end
     local open = S.journal.open or S.settings_window.open
     if S.renderer_window and not open then log_elements() end
     S.renderer_window = open
     local state, err, lost, limit = Gfx.state()
     if state == S.renderer_state and lost == S.renderer_lost and err == S.renderer_error
             and limit == S.renderer_limit then return end
-    if state == "off" and S.renderer_state == nil then return end
+    local say = log_line
+    if state ~= S.renderer_state and (state == "waiting" or S.renderer_state == "waiting") then
+        S.renderer_told = (S.renderer_told or 0) + 1
+        if S.renderer_told <= RENDERER_TOLD_MAX then say = tell end
+    end
     S.renderer_state, S.renderer_lost, S.renderer_error, S.renderer_limit = state, lost, err, limit
     local text = state
-    if state == "off" then
-        text = "imgui"
-    elseif state == "failed" then
-        text = "failed (" .. tostring(err) .. "), imgui draws"
+    if state == "waiting" then
+        text = "waiting (" .. tostring(err) .. ")"
     elseif state == "ready" then
         if lost > 0 then
             local status, names = Gfx.status(), {}
@@ -289,7 +286,7 @@ local function note_renderer()
         end
         if limit then text = text .. "; no room for more than " .. limit .. " elements" end
     end
-    log_line("renderer: " .. text)
+    say("renderer: " .. text)
 end
 
 -- The game does not say where in its window its picture is (game/picture.lua). One line, "picture: empty: 0.0 0.0 0.0
@@ -305,11 +302,10 @@ local function note_picture()
     log_line("picture: " .. why .. "; " .. taken)
 end
 
--- `debug` was switched on: the errors caught and the draw calls found missing while it was off are not in debug.log,
--- but they counted as told. What still fails is told from now on as if for the first time, and so is who draws.
+-- `debug` was switched on: the errors caught while it was off are not in debug.log, but they counted as told. What
+-- still fails is told from now on as if for the first time, and so is how it stands with the game's screen.
 local function tell_afresh()
     Hook.count_afresh()
-    S.draw_logged = {}
     S.renderer_state, S.picture_told = nil, nil
 end
 
@@ -328,10 +324,11 @@ function DebugLog.init(env)
     S.collect_cost = collect_cost()
 end
 
-DebugLog.log_line, DebugLog.write_collect, DebugLog.collecting = log_line, write_collect, collecting
+DebugLog.log_line, DebugLog.tell = log_line, tell
+DebugLog.write_collect, DebugLog.collecting = write_collect, collecting
 DebugLog.collector_meet, DebugLog.stat_sample, DebugLog.log_collect_cost = collector_meet, stat_sample, log_collect_cost
 DebugLog.note_gone, DebugLog.note_bars_gone, DebugLog.tell_reuse = note_gone, note_bars_gone, tell_reuse
-DebugLog.note_draw_missing, DebugLog.note_renderer, DebugLog.tell_afresh = note_draw_missing, note_renderer, tell_afresh
+DebugLog.note_renderer, DebugLog.tell_afresh = note_renderer, tell_afresh
 DebugLog.log_elements, DebugLog.table_read, DebugLog.note_picture = log_elements, table_read, note_picture
 
 return DebugLog

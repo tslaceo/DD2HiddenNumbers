@@ -104,6 +104,41 @@ test("the menu holds only the line, the open button and the settings key button"
     eq(key_button().label, "F9##dd2dm_settings_key", "the button shows it too")
 end)
 
+test("one line under the header while the game's screen cannot be had or a part is switched off", function()
+    local Gfx, draw_failed = require("DD2DamageMeter/ui/gfx"), require("DD2DamageMeter/main/draw_failed")
+    local state, real = "ready", Gfx.state
+    Gfx.state = function() return state end
+    local function line()
+        local last
+        for _, c in ipairs(ui.calls_of("text")) do last = c.text end
+        return last
+    end
+    for _, folded in ipairs({ false, true }) do
+        local s = fresh()
+        local function said(key)
+            ui.header_open = not folded
+            local _, err = draw(s)
+            eq(err, nil, "no error")
+            local n = 0
+            for _, t in ipairs(ui.texts()) do if t:find("Hidden Numbers: ", 1, true) == 1 then n = n + 1 end end
+            eq(n, key and 1 or 0, "lines")
+            if key then eq(line(), "Hidden Numbers: " .. i18n.t(key), key) end
+        end
+        said(nil)
+        for _ = 1, 3 do draw_failed("boss bar", "boom") end
+        said("menu_part_off")
+        state = "opening"
+        said("menu_part_off")
+        state = "waiting"
+        said("menu_drawer_waiting")
+        draw_failed.reset()
+        said("menu_drawer_waiting")
+        state = "ready"
+        said(nil)
+    end
+    Gfx.state = real
+end)
+
 test("the open button asks for the settings window", function()
     local s = fresh()
     ui.press("dd2dm_open_settings")

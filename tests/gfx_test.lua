@@ -9,9 +9,9 @@ local Native = require("stubs/native")
 
 local WHITE = 0xFFFFFFFF
 local SCREEN, NAME = "Gui/ui01/Common/Dummy.gui", "HiddenNumbers.gui"
-local E, Gfx, imgui, now, settings
+local E, Gfx, imgui, now
 
--- A fresh Lua state of the mod's on a fresh game; opts.engine = false: a game without what the native look needs.
+-- A fresh Lua state of the mod's on a fresh game; opts.engine = false: a game without what its screen stands on.
 local function world(opts)
     opts = opts or {}
     for name in pairs(package.loaded) do
@@ -25,7 +25,6 @@ local function world(opts)
     imgui = Gfx.imgui
     now = 100
     Gfx.clock = function() return now end
-    settings = { values = { renderer = opts.renderer or "native" } }
 end
 
 local function draw_some()
@@ -34,9 +33,16 @@ local function draw_some()
     imgui.pop_font_size()
 end
 
+-- Nothing was drawn with imgui itself: neither of its lists was asked for.
+local function imgui_drew_nothing(what)
+    for _, c in ipairs(ui.calls) do
+        if c.fn == "text" or c.fn:find("^add_") or c.fn:find("draw_list") then error(what .. ": " .. c.fn, 2) end
+    end
+end
+
 -- One frame as the entry file runs it: the drawing, then (dt later) the game's tick.
 local function frame(draw, dt)
-    Gfx.begin_frame(settings)
+    Gfx.begin_frame()
     local native = Gfx.native()
     ;(draw or draw_some)()
     eq(Gfx.native(), native, "constant within a frame")
@@ -72,52 +78,77 @@ local function texts_seen()
     return table.concat(out, " ")
 end
 
-test("imgui's look: every field is the global imgui's of that moment, a missing one stays missing", function()
-    world({ renderer = "imgui" })
-    Gfx.begin_frame(settings)
-    eq(Gfx.native(), false, "not native")
-    for name, fn in pairs(_G.imgui) do eq(imgui[name], fn, name) end
+test("Gfx.imgui: the global imgui's fields of that moment, but for the font size, the text's size and the lists",
+    function()
+    world()
+    Gfx.begin_frame()
+    local ours = { push_font_size = true, pop_font_size = true, calc_text_size = true, get_window_draw_list = true,
+        get_background_draw_list = true }
+    for name, fn in pairs(_G.imgui) do eq(imgui[name] == fn, ours[name] == nil, name) end
     eq(imgui.no_such_call, nil, "nil stays nil")
-    local real = _G.imgui.get_window_draw_list
-    _G.imgui.get_window_draw_list = nil
-    eq(imgui.get_window_draw_list, nil, "one taken away is missing at once")
-    _G.imgui.get_window_draw_list = real
+    local real = _G.imgui.begin_window
+    _G.imgui.begin_window = nil
+    eq(imgui.begin_window, nil, "one taken away is missing at once")
+    _G.imgui.begin_window = real
     eq(pcall(function() imgui.text = 1 end), false, "nobody writes into it")
     Gfx.end_frame()
 end)
 
-test("without what the native look stands on, imgui draws from the first frame on", function()
+test("no list of imgui's is ever asked for: before the first frame, while the screen opens, when it cannot be had",
+    function()
+    local function draw()
+        imgui.push_font_size(20)
+        for _, list in ipairs({ imgui.get_window_draw_list(), imgui.get_background_draw_list() }) do
+            list:add_text({ 10, 20 }, WHITE, "Guts")
+            list:add_rect_filled({ 1, 2 }, { 3, 4 }, WHITE)
+        end
+        imgui.pop_font_size()
+    end
+    for _, engine in ipairs({ true, false }) do
+        world({ engine = engine })
+        draw()
+        frames(3, draw)
+        if engine then ready() end
+        frames(3, draw)
+        if engine then
+            for _, go in ipairs(E.live()) do E.kill(go) end
+            frames(3, draw)
+        end
+        imgui_drew_nothing(engine and "with the screen" or "without it")
+        eq(ui.balanced(), true, "the real font sizes are pushed and popped")
+        eq(#ui.calls_of("push_font_size") > 0, true, "both")
+    end
+end)
+
+test("what the game's screen stands on is missing: nothing is drawn, it says why and goes on trying", function()
     world({ engine = false })
     eq(Gfx.available(), false, "not available")
     frame(function()
-        eq(Gfx.native(), false, "the first frame is imgui's")
+        eq(Gfx.native(), false, "nothing draws"); eq(Gfx.seen(), false, "nothing is seen")
         draw_some()
     end)
-    local s = Gfx.status()
-    eq(s.state, "failed", "state"); eq(s.error, "sdk.create_resource is missing", "why"); eq(s.elements, 0, "elements")
-    eq(ui.has_text("Guts"), true, "drawn by imgui")
-    local epoch = Gfx.epoch()
-    frames(5)
-    eq(Gfx.epoch(), epoch, "nothing changes any more")
+    for _ = 1, 3 do
+        local s = Gfx.status()
+        eq(s.state, "waiting", "state"); eq(s.error, "sdk.create_resource is missing", "why"); eq(s.elements, 0, "none")
+        local epoch = Gfx.epoch()
+        frames(5, nil, 5)
+        eq(Gfx.epoch(), epoch, "nothing changes any more")
+    end
+    imgui_drew_nothing("without it")
 end)
 
-test("the first frame is the game's already: recorded while the host opens, shown once it is ready", function()
+test("the first frame is recorded while the screen opens and shows once that is ready", function()
     world()
-    eq(Gfx.status().state, "off", "off before the first frame")
+    eq(Gfx.status().state, "opening", "before the first frame")
     E.late(Gfx.tick)
     eq(#E.objects, 0, "a tick before it does nothing")
-    local epoch = Gfx.epoch()
     frame(function()
-        eq(Gfx.native(), true, "native at once")
-        eq(imgui.get_window_draw_list().native, true, "the native list")
+        eq(Gfx.native(), false, "not yet"); eq(Gfx.seen(), false, "not seen")
+        eq(imgui.get_window_draw_list().native, true, "the game's list all the same")
         draw_some()
     end)
-    eq(Gfx.epoch() > epoch, true, "native switched on")
-    eq(ui.has_text("Guts"), false, "imgui draws nothing of it")
-    eq(ui.balanced(), true, "the real font sizes are still pushed and popped")
-    eq(#ui.calls_of("push_font_size"), 1, "a")
     eq(Gfx.status().state, "opening", "opening")
-    epoch = Gfx.epoch()
+    local epoch = Gfx.epoch()
     for _ = 1, 100 do
         if Gfx.state() == "ready" then break end
         eq(screen() == nil or screen().drawn == false, true, "nothing shows")
@@ -127,7 +158,7 @@ test("the first frame is the game's already: recorded while the host opens, show
     eq(Gfx.epoch() > epoch, true, "widths are to be asked again")
     eq(screen().drawn, true, "the last frame shows in that very tick"); eq(texts_seen(), "Guts", "its text")
     eq(Gfx.status().elements, 2, "the text and the ruler")
-    eq(ui.has_text("Guts"), false, "imgui never drew it")
+    frame(function() eq(Gfx.native(), true, "from now on") end)
 end)
 
 test("a first frame too large for one tick: nothing shows until all of it is there; a later one shows as it comes",
@@ -162,17 +193,10 @@ test("a first frame too large for one tick: nothing shows until all of it is the
         eq(screen().drawn, true, "the screen stays")
     end)
 
-test("the settings of an older load, without the key, mean the default", function()
-    world()
-    settings.values.renderer = nil
-    frame()
-    eq(Gfx.native(), true, "native")
-end)
-
 test("text widths are the game font's, at the size pushed last", function()
     world()
     ready()
-    Gfx.begin_frame(settings)
+    Gfx.begin_frame()
     imgui.push_font_size(30)
     imgui.push_font_size(10)
     eq(Gfx.px(), 10, "the inner size")
@@ -240,56 +264,82 @@ test("when no frame comes for thirty ticks everything is hidden, and the next fr
     eq(texts_seen(), "", "an empty frame shows nothing")
 end)
 
-test("the setting switched to imgui destroys the host, switched back opens it anew", function()
+-- Has every write of a text raise while on(true); a text the screen has not shown yet is needed for one.
+local function broken_texts()
+    local method = sdk.find_type_definition("via.gui.Text"):get_method("set_Message")
+    local call = method.call
+    return function(on)
+        rawset(method, "call", on and function() error("no message") end or call)
+    end
+end
+
+local signs = 0
+local function draw_a_new_text()
+    signs = signs + 1
+    imgui.get_window_draw_list():text(1, 2, WHITE, "n" .. signs, 20, "scene")
+end
+
+-- Seconds until the screen is opened anew, in steps of `dt`; nil: not within `most`.
+local function until_tried(dt, most)
+    local objects, from = #E.objects, now
+    while now - from < most do
+        frame(draw_a_new_text, dt)
+        if #E.objects > objects then return now - from end
+    end
+    return nil
+end
+
+test("a write that raises: all is destroyed, and the screen is opened anew after 1, 2, 5 and then every 10 seconds",
+    function()
     world()
     ready()
-    local epoch = Gfx.epoch()
-    settings.values.renderer = "imgui"
-    ui.clear_calls()
-    frame(function()
-        eq(Gfx.native(), false, "imgui from this frame on")
-        draw_some()
-    end)
-    eq(ui.has_text("Guts"), true, "drawn by imgui")
-    eq(#E.live(), 0, "nothing of the mod's is left in the game"); eq(Gfx.state(), "off", "off")
-    eq(Gfx.epoch() > epoch, true, "the epoch grew")
-    local writes = E.writes
-    frames(5)
-    eq(E.writes, writes, "and nothing is written")
-    settings.values.renderer = "native"
-    frame()
-    eq(Gfx.native(), true, "back at once")
-    ready()
+    local broken = broken_texts()
+    broken(true)
+    frame(draw_a_new_text)
+    local state, err = Gfx.state()
+    eq(state, "waiting", "waiting"); eq(tostring(err):find("no message", 1, true) ~= nil, true, tostring(err))
+    eq(#E.live(), 0, "nothing left")
+    frame(function() eq(Gfx.native(), false, "nothing draws") end)
+    for i, wait in ipairs({ 1, 2, 5, 10, 10, 10 }) do
+        local took = until_tried(0.05, 20)
+        near(took, wait, 0.2, "try " .. i .. ": seconds after the failure")
+        eq(Gfx.state(), "waiting", "until it is ready it is waited for")
+        for _ = 1, 200 do
+            if #E.live() == 0 then break end
+            frame(draw_a_new_text)
+        end
+        eq(#E.live(), 0, "failed again")
+    end
+    imgui_drew_nothing("meanwhile")
+    broken(false)
+    for _ = 1, 300 do
+        if Gfx.state() == "ready" then break end
+        frame(nil, 0.05)
+    end
+    eq(Gfx.state(), "ready", "it is had again by itself"); eq(select(2, Gfx.state()), nil, "no error any more")
     eq(texts_seen(), "Guts", "shown")
 end)
 
-test("a write that raises fails the host once: all is destroyed and imgui draws the next frame", function()
+test("a screen that failed soon after it was ready waits longer; one that was ready for a minute is tried soon again",
+    function()
     world()
     ready()
-    local method = sdk.find_type_definition("via.gui.Text"):get_method("set_Message")
-    local call = method.call
-    rawset(method, "call", function() error("no message") end)
-    frame(function() imgui.get_window_draw_list():text(1, 2, WHITE, "漢", 20, "scene") end)
-    local state, err = Gfx.state()
-    eq(state, "failed", "failed"); eq(tostring(err):find("no message", 1, true) ~= nil, true, tostring(err))
-    eq(#E.live(), 0, "nothing left")
-    local objects = #E.objects
-    local epoch = Gfx.epoch()
-    frame(function()
-        eq(Gfx.native(), false, "imgui draws")
-        draw_some()
-    end)
-    eq(Gfx.epoch() > epoch, true, "the epoch grew"); eq(ui.has_text("Guts"), true, "drawn")
-    frames(50)
-    Gfx.scene_changed()
-    frames(50)
-    eq(#E.objects, objects, "never tried again by itself")
-    eq(select(2, Gfx.state()), err, "the first error is kept")
-    rawset(method, "call", call)
-    settings.values.renderer = "imgui"
-    frame()
-    settings.values.renderer = "native"
+    local broken = broken_texts()
+    local function fail_once()
+        broken(true)
+        frame(draw_a_new_text)
+        eq(Gfx.state(), "waiting", "failed")
+        broken(false)
+    end
+    fail_once()
+    near(until_tried(0.05, 20), 1, 0.2, "the first")
     ready()
+    fail_once()
+    near(until_tried(0.05, 20), 2, 0.2, "soon after it")
+    ready()
+    frames(130, nil, 0.5)
+    fail_once()
+    near(until_tried(0.05, 20), 1, 0.2, "a minute later")
 end)
 
 -- The elements of the screen itself that are seen, by class.
@@ -512,43 +562,12 @@ test("looks whose screens the game loads only minutes after the world is there: 
     eq(select(3, Gfx.state()), 0, "nothing is missing")
 end)
 
-test("a drawing part that raised in a native frame hands the next frame to imgui", function()
-    world()
-    Gfx.fail("outside of a frame")
-    ready()
-    Gfx.fail("still outside")
-    eq(Gfx.state(), "ready", "nothing happened")
-    frame(function()
-        Gfx.fail("overlay: a nil")
-        eq(Gfx.native(), true, "this frame stays as it is")
-    end)
-    eq(Gfx.state(), "failed", "failed"); eq(select(2, Gfx.state()), "overlay: a nil", "why")
-    eq(#E.live(), 0, "destroyed by the tick")
-    frame(function()
-        eq(Gfx.native(), false, "imgui")
-        Gfx.fail("imgui's own")
-    end)
-    eq(select(2, Gfx.state()), "overlay: a nil", "an error of imgui's look is no failure of the host")
-end)
-
-test("switched to imgui while the screen could not be asked whether it is there: it is gone all the same", function()
-    world()
-    ready()
-    settings.values.renderer = "imgui"
-    E.unsure = true
-    frame()
-    eq(#E.live(), 6, "nothing is looked for in the tick that closes")
-    E.unsure = nil
-    frame()
-    eq(#E.live(), 0, "nothing of the mod's is left in the game"); eq(Gfx.state(), "off", "off")
-end)
-
-test("a REFramework without add_ref_permanent: imgui draws", function()
+test("a REFramework without add_ref_permanent: nothing is made for the screen", function()
     world()
     E.no_permanent = true
     frame()
     frame()
-    eq(Gfx.native(), false, "imgui"); eq(ui.has_text("Guts"), true, "drawn")
+    eq(Gfx.native(), false, "nothing draws"); eq(Gfx.state(), "waiting", "waiting")
     eq(select(2, Gfx.state()), "add_ref_permanent is missing", "why"); eq(#E.objects, 0, "nothing made")
     eq(Gfx.available(), false, "known from now on")
 end)
@@ -575,63 +594,73 @@ test("a script reset hides the screen from anywhere", function()
     eq(screen().drawn, false, "hidden")
 end)
 
-test("a host slow to open: imgui after two seconds, the game's look again when it is ready", function()
+test("a screen slow to open: nothing meanwhile, then the frame of that moment", function()
     world()
     E.ready[SCREEN] = 200         -- 3.2 s
     local text = "old"
     local function draw()
+        eq(Gfx.native(), Gfx.state() == "ready", "whether it is there")
         imgui.push_font_size(20)
         imgui.get_window_draw_list():add_text({ 10, 20 }, WHITE, text)
         imgui.pop_font_size()
     end
-    frames(100, draw)
-    eq(Gfx.native(), true, "1.6 s: still waiting")
-    frames(40, draw)
-    eq(Gfx.native(), false, "imgui meanwhile"); eq(Gfx.state(), "opening", "still opening")
+    frames(140, draw)
+    eq(Gfx.state(), "opening", "still opening")
     text = "new"
     for _ = 1, 500 do
         if Gfx.state() == "ready" then break end
         frame(draw)
-        eq(screen() == nil or not screen().drawn, true, "the frame from before never comes up beside imgui's")
     end
-    eq(Gfx.state(), "ready", "ready")
-    frame(draw)
-    eq(Gfx.native(), true, "the game's look"); eq(texts_seen(), "new", "with the frame of now")
+    eq(Gfx.state(), "ready", "ready"); eq(texts_seen(), "new", "with the frame of now")
+    imgui_drew_nothing("meanwhile")
 end)
 
-test("a game that never ticks is not waited for", function()
+test("a game that never ticks: said after ten seconds, over with the first tick", function()
     world()
-    for _ = 1, 125 do
-        Gfx.begin_frame(settings)
-        Gfx.end_frame()
+    local function silent(n)
+        for _ = 1, n do
+            Gfx.begin_frame()
+            Gfx.end_frame()
+            now = now + 0.1
+        end
     end
-    eq(Gfx.native(), false, "imgui draws")
+    silent(95)
+    eq(Gfx.state(), "opening", "nine and a half seconds")
+    silent(10)
+    eq(Gfx.state(), "waiting", "ten"); eq(Gfx.status().error, "no update of the game's comes", "why")
     frame()
-    frame()
-    eq(Gfx.native(), true, "until ticks come")
+    eq(Gfx.state(), "opening", "it goes on")
+    ready()
+    silent(200)
+    eq(Gfx.state(), "ready", "a screen that is there is none to wait for"); eq(Gfx.seen(), false, "but nothing is seen")
 end)
 
-test("a host that was not ready in time is tried again after a scene change", function()
+test("a screen that was not ready in time is tried again, at a scene change at once", function()
     world()
     E.ready[SCREEN] = false
-    frames(700)
-    eq(Gfx.state(), "failed", "failed")
+    for _ = 1, 700 do
+        if Gfx.state() == "waiting" then break end
+        frame()
+    end
+    eq(Gfx.state(), "waiting", "not in time"); eq(Gfx.status().error:find("not ready after 10 s", 1, true), 1, "why")
+    near(until_tried(0.05, 20), 1, 0.2, "by itself")
+    for _ = 1, 700 do
+        if #E.live() == 0 then break end
+        frame()
+    end
     E.ready[SCREEN] = nil
     Gfx.scene_changed()
-    frame()
-    eq(Gfx.native(), true, "native again")
+    near(until_tried(0.05, 20), 0.05, 0.06, "at once")
     ready()
 end)
 
-test("another world: the screen comes back with the last frame, without imgui in between", function()
+test("another world: the screen comes back with the last frame", function()
     world()
     ready()
     for _, go in ipairs(E.live()) do E.kill(go) end
-    for _ = 1, 100 do
-        frame()
-        eq(Gfx.native(), true, "native all the time")
-        if Gfx.state() == "ready" then break end
-    end
+    frame()
+    eq(Gfx.state(), "opening", "no failure")
+    ready()
     eq(texts_seen(), "Guts", "shown again")
 end)
 
@@ -656,17 +685,14 @@ local DISPLAYS = { { 1280, 720, 2 / 3 }, { 1280, 800, 2 / 3 }, { 1600, 900, 5 / 
 
 test("the sizes follow the display, by its width or its height, whichever leaves less room", function()
     world()
-    for _, look in ipairs({ "native", "imgui" }) do
-        settings.values.renderer = look
-        frame()
-        for _, d in ipairs(DISPLAYS) do
-            ui.display = { x = d[1], y = d[2] }
-            local f, known = Gfx.factor()
-            near(f, d[3], 1e-12, look .. " " .. d[1] .. "x" .. d[2]); eq(known, true, "known")
-            near(Gfx.scale({ scale = 1.5, scale_by_display = true }), 1.5 * d[3], 1e-12, "the setting times it")
-            near(Gfx.scale({ scale = 1.5 }), 1.5 * d[3], 1e-12, "settings of an older load too")
-            eq(Gfx.scale({ scale = 1.5, scale_by_display = false }), 1.5, "a scale still in pixels alone")
-        end
+    frame()
+    for _, d in ipairs(DISPLAYS) do
+        ui.display = { x = d[1], y = d[2] }
+        local f, known = Gfx.factor()
+        near(f, d[3], 1e-12, d[1] .. "x" .. d[2]); eq(known, true, "known")
+        near(Gfx.scale({ scale = 1.5, scale_by_display = true }), 1.5 * d[3], 1e-12, "the setting times it")
+        near(Gfx.scale({ scale = 1.5 }), 1.5 * d[3], 1e-12, "settings of an older load too")
+        eq(Gfx.scale({ scale = 1.5, scale_by_display = false }), 1.5, "a scale still in pixels alone")
     end
     ui.display = { x = 1920, y = 1080 }
     eq(Gfx.scale({ scale = 0.85, scale_by_display = true }), 0.85, "at 1920x1080 exactly the setting")
@@ -692,18 +718,11 @@ test("a display that cannot be asked or is no size (a minimized game): the last 
     end
 end)
 
-test("imgui's look clears away once what an earlier script state left", function()
-    world({ renderer = "imgui" })
-    local left = E.other(NAME)
-    frame()
-    eq(left.dead, true, "destroyed"); eq(#E.objects, 1, "nothing made"); eq(Gfx.state(), "off", "off")
-end)
-
 test("nothing drawn outside of a frame shows", function()
     world()
     ready()
     -- after the frame, before the tick that shows it
-    Gfx.begin_frame(settings)
+    Gfx.begin_frame()
     draw_some()
     Gfx.end_frame()
     imgui.get_window_draw_list():add_text({ 1, 1 }, WHITE, "outside")
@@ -726,8 +745,8 @@ test("the fake for the ui files' tests", function()
     local epoch = Gfx.epoch()
     local rec = Native.install()
     eq(Gfx.native(), true, "native"); eq(Gfx.epoch() > epoch, true, "the epoch grew")
-    Gfx.begin_frame(settings)
-    eq(Gfx.native(), true, "whatever the host says"); eq(Gfx.state(), "off", "which is left alone")
+    Gfx.begin_frame()
+    eq(Gfx.native(), true, "whatever the host says"); eq(Gfx.state(), "opening", "which is left alone")
     imgui.push_font_size(20)
     near(imgui.calc_text_size("абвг").x, 40, 1e-9, "half the size a character")
     eq(imgui.calc_text_size("a").y, 20, "y")
@@ -748,54 +767,57 @@ test("the fake for the ui files' tests", function()
     Gfx.end_frame()
     Gfx.tick()
     rec.remove()
-    eq(Gfx.native(), false, "ended"); eq(imgui.get_window_draw_list, _G.imgui.get_window_draw_list, "imgui's again")
+    eq(Gfx.native(), false, "ended"); eq(imgui.get_window_draw_list() ~= win, true, "the canvas's lists again")
 end)
 
-test("Gfx.fade in REFramework's look: the colours of every call have their share, sizes and points stay", function()
-    world({ renderer = "imgui" })
-    Gfx.begin_frame(settings)
-    Gfx.fade(0.5)
-    local win, back = imgui.get_window_draw_list(), imgui.get_background_draw_list()
-    win:add_text({ 1, 2 }, 0xCC112233, "a")
-    win:add_rect_filled({ 1, 2 }, { 3, 4 }, 0xCC112233, 5, 0)
-    back:add_quad({ 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 }, 0xCC112233, 2)
-    back:add_quad_filled({ 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 }, 0xCC112233)
-    win:add_rect_filled_multi_color({ 1, 2 }, { 3, 4 }, 0xCC112233, 0x00112233, 0x00112233, 0xCC112233)
-    Gfx.fade(1)
-    imgui.get_window_draw_list():add_text({ 1, 2 }, 0xCC112233, "whole")
-    local seen = {}
-    for _, c in ipairs(ui.calls) do
-        if c.fn:find("^add_") then seen[#seen + 1] = c end
+test("the page, its readiness, the cover and the fade are handed on: to the canvas, with a fake to that", function()
+    world({ engine = false })
+    local Canvas = require("DD2DamageMeter/native/canvas")
+    local calls, spec, there = {}, { k = 1 }, false
+    local function note(name) return function(v) calls[#calls + 1] = { name, v } end end
+    local function told(what)
+        eq(#calls, 4, what .. ": each once")
+        for i, call in ipairs({ { "page", spec }, { "page", nil }, { "cover", 0.4 }, { "fade", 0.5 } }) do
+            eq(calls[i][1], call[1], what); eq(calls[i][2], call[2], what .. ": " .. call[1])
+        end
+        calls = {}
     end
-    eq(#seen, 6, "all of them")
-    for i = 1, 4 do eq(seen[i].col, 0x66112233, seen[i].fn .. ": half as strong, the same colour") end
-    local g = seen[5]
-    eq(string.format("%08X %08X %08X %08X", g.ul, g.ur, g.br, g.bl), "66112233 00112233 00112233 66112233",
-        "each corner of a gradient has its share")
-    eq(seen[6].col, 0xCC112233, "after it: whole")
-    -- one that was never ended does not last
-    Gfx.fade(0.5)
-    Gfx.end_frame()
-    ui.clear_calls()
-    Gfx.begin_frame(settings)
-    imgui.get_window_draw_list():add_text({ 1, 2 }, 0xCC112233, "next")
-    eq(ui.calls_of("add_text")[1].col, 0xCC112233, "the next frame is whole")
-    Gfx.end_frame()
+    local function tell()
+        Gfx.page(spec)
+        Gfx.page(nil)
+        Gfx.cover(0.4)
+        Gfx.fade(0.5)
+    end
+    local kept = { Canvas.page, Canvas.page_ready, Canvas.cover, Canvas.fade }
+    Canvas.page = function(_, v) note("page")(v) end
+    Canvas.page_ready = function() return there end
+    Canvas.cover = function(_, v) note("cover")(v) end
+    Canvas.fade = function(_, v) note("fade")(v) end
+    tell()
+    told("the canvas")
+    eq(Gfx.page_ready(), false, "not ready"); there = true; eq(Gfx.page_ready(), true, "ready")
+    Gfx.fake({ page = note("page"), cover = note("cover"), fade = note("fade"),
+        page_ready = function() return false end })
+    tell()
+    told("the fake")
+    eq(Gfx.page_ready(), false, "the fake's word")
+    Gfx.fake({})
+    tell()
+    eq(#calls, 0, "a fake that takes none of them"); eq(Gfx.page_ready(), true, "and has nothing to wait for")
+    Gfx.fake(nil)
+    Canvas.page, Canvas.page_ready, Canvas.cover, Canvas.fade = table.unpack(kept, 1, 4)
 end)
 
-test("Gfx.seen: in the game's look only when its screen is ready and the game goes on", function()
-    world({ renderer = "imgui" })
-    frame()
-    eq(Gfx.seen(), true, "REFramework's: always")
+test("Gfx.seen: only when the game's screen is ready and the game goes on", function()
     world()
-    Gfx.begin_frame(settings)
+    Gfx.begin_frame()
     eq(Gfx.seen(), false, "not ready yet")
     Gfx.end_frame()
     ready()
     frame()
     eq(Gfx.seen(), true, "ready")
     for _ = 1, 40 do                     -- frames, but no tick of the game's
-        Gfx.begin_frame(settings)
+        Gfx.begin_frame()
         draw_some()
         Gfx.end_frame()
     end
@@ -847,7 +869,7 @@ test("after LateUpdateBehavior a number with a tie goes where it is told, whatev
     eq(follow(), nil, "no error"); eq(asked, 0, "nothing asked")
 end)
 
-test("after LateUpdateBehavior nothing is asked while nothing is seen: hidden, reset, imgui's look", function()
+test("after LateUpdateBehavior nothing is asked while nothing is seen: hidden, reset, a screen that failed", function()
     world()
     ready()
     frame(draw_tied)
@@ -862,21 +884,19 @@ test("after LateUpdateBehavior nothing is asked while nothing is seen: hidden, r
     Gfx.on_reset()
     quiet("a script reset")
     frame(draw_tied)
-    Gfx.begin_frame(settings)
-    draw_tied()
-    Gfx.fail("boom")
-    Gfx.end_frame()
-    eq(screen().drawn, true, "still there")
-    quiet("a look just given up")
-    settings.values.renderer = "imgui"
-    frame()
-    quiet("imgui")
+    broken_texts()(true)
+    frame(function()
+        draw_tied()
+        draw_a_new_text()
+    end)
+    eq(Gfx.state(), "waiting", "failed in the tick")
+    quiet("failed")
     world({ engine = false })
-    frame(draw_some)
-    quiet("the game's look cannot be had")
+    frame(draw_tied)
+    quiet("the game's screen cannot be had")
 end)
 
-test("an error after LateUpdateBehavior is told once; the look stays, the number is where tick puts it", function()
+test("an error after LateUpdateBehavior is told once; the screen stays, the number is where tick puts it", function()
     world()
     ready()
     frame(draw_tied)
@@ -890,7 +910,7 @@ test("an error after LateUpdateBehavior is told once; the look stays, the number
         frame(draw_tied)
         eq(E.late(Gfx.follow, boom), nil, "not again")
     end
-    eq(tries, 1, "not tried again"); eq(Gfx.state(), "ready", "the look stays"); eq(number_x(), 100, "in its place")
+    eq(tries, 1, "not tried again"); eq(Gfx.state(), "ready", "the screen stays"); eq(number_x(), 100, "in its place")
     Gfx.scene_changed()
     frame(draw_tied)
     eq(E.late(Gfx.follow, function() return 120, 200 end), nil, "a scene change: tried again")
