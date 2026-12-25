@@ -221,6 +221,22 @@ test("the hints end at the right edge, each word after its key", function()
     near(x, 1824, 0.01)
 end)
 
+test("the hints stand as near to each other as the game's", function()
+    local pad = { [0x46] = "R_D", [0x08] = "R_R", [0x2E] = "R_U" }
+    for _, sign in ipairs({ false, function(vk) return pad[vk], "" end }) do
+        for _, lang in ipairs({ "ru", "en" }) do
+            local shot = S.open({ lang = lang, depth = 2, hints = HINTS, sign = sign or nil }).frame()
+            local keys = shot.of("key")
+            eq(#keys, 3)
+            for i = 1, 3 do
+                local word, last = shot.text(HINTS[4 - i][1]), i < 3 and shot.text(HINTS[3 - i][1])
+                near(word.x - keys[i].x1, 7, 0.01, word.text .. ": from its sign")
+                if last then near(keys[i].x0 - last.x1, 12, 0.01, word.text .. ": from the last word") end
+            end
+        end
+    end
+end)
+
 test("two keys of one word: both signs, or the one the game has for them", function()
     local hints = { { "Выбрать", "up", "down" }, { "Назад", "back" } }
     local shot = S.open({ depth = 2, hints = hints }).frame()

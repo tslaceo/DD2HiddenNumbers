@@ -27,18 +27,18 @@ local faded = SceneText.faded
 
 local ScreenSettings = {}
 
-local WHITE, GREY, HELP, GOLD = 0x99F3FBFF, 0x59F3FBFF, 0x99B6D6EC, 0xFF6EB4DC
+local WHITE, GREY, HELP, GOLD = 0x99F3FBFF, 0x59F3FBFF, 0x66B6D6EC, 0xFF6EB4DC
 local PLAIN = 0xFFFFFFFF
 local FAINT = 0x26F3FBFF                   -- a table's cell without a switch
 local FAR, NEAR = 680, 392                 -- how far the rows and the sections go to the left
 local TOP = 166
 
 -- The sections: their place in the second column. The strip that is left of them inside a section melts away over MELT
--- units up to a little past the sheet's edge.
+-- units up to the sheet's edge, so that its first letters are as faint as the game's.
 local SECTION_X, SECTION_TEXT, SECTION_W, SECTION_H, SECTION_SIZE = 504, 510, 346, 64, 28
 local SECTION_LINE, SECTION_LINE_END, SECTION_LINES = 497, 850, 12
 local SIDE_Y0, SIDE_Y1, SIDE_ALPHA = 158, 957, 0.68
-local EDGE, MELT, PAST, LETTERS = 864, 126, 14, 60
+local EDGE, MELT, LETTERS = 864, 190, 60
 
 -- The rows, by their places inside a section.
 local ROW_X, ROW_TEXT, ROW_END, ROW_H, ROW_SIZE = 211, 229, 1141, 48, 24
@@ -143,7 +143,7 @@ end
 
 local function draw_sections(b, state, plan, s)
     local sx, edge = plan.sx, plan.edge
-    local under = { whole = edge - LETTERS, last = edge, gone = edge + PAST, melt = MELT, k = s }  -- the sheet
+    local under = { whole = edge - LETTERS, last = edge, gone = edge, melt = MELT, k = s }  -- the sheet
     b:upright(SECTION_X + sx, SIDE_Y0, SIDE_Y1, 1 + (SIDE_ALPHA - 1) * s)
     for i = 0, SECTION_LINES do
         b:line(i == 0 and "top" or "row", SECTION_LINE + sx, math.min(SECTION_LINE_END + sx, edge), TOP + i * SECTION_H)

@@ -128,6 +128,40 @@ test("the journal opened right after a battle has that fight, and it is kept onc
     end
 end)
 
+test("a battle that ends while the world goes black for the journal is in it as it opens", function()
+    local W = world()
+    Run.fight(1)
+    W.goblin = Run.char("ch221000_00_16", { name = "Harpy", id = 221000, hostile = true, hp = 100000 })
+    Run.battle(true)
+    Run.blow(777)
+    seconds(1)
+    press(F7)
+    eq(Run.phase(), "dark"); eq(W.S.history:count(), 1, "the battle goes on")
+    Run.battle(false)
+    eq(Run.phase(), "dark", "it ends in the black")
+    until_phase("open")
+    eq(W.S.history:count(), 2); eq(Run.at(), "journal 2 fight 1"); eq(Run.has("777"), true, "its page")
+    close()
+    seconds(4)
+    eq(W.S.history:count(), 2, "kept once"); eq(W.S.session:total().session.fights, 2, "in the session too")
+    eq(Run.errors(), "0 nil")
+end)
+
+test("a fight whose end waits comes into the session when the journal was switched on in the settings meanwhile", function()
+    local W = world({ settings = { journal = false } })
+    battle(W, 0.5)
+    open("settings")
+    eq(W.S.session:total(), nil, "off: not counted")
+    W.S.settings:set("journal", true)
+    close()
+    open("journal")
+    eq(W.S.history:count(), 1); eq(W.S.mode, "live", "its end still waits")
+    eq(W.S.session:total() ~= nil and W.S.session:total().session.fights, 1, "the session has it")
+    close()
+    seconds(4)
+    eq(W.S.session:total().session.fights, 1, "once"); eq(Run.errors(), "0 nil")
+end)
+
 test("a battle that comes back after the journal goes on as the fight in it, exactly as without the journal", function()
     local BACK_AGAIN = {
         { "the battle", function(W) W.mode = 2 end, 1, 1500 },
@@ -271,7 +305,7 @@ end)
 test("the start over of the session: asked first, on No; the fights stay", function()
     local W = Run.open("journal", { fights = 3 })
     press(UP)
-    eq(W.S.session:total().session.fights, 3)
+    eq(W.S.session:total().session.fights, 3); eq(Run.text("Whole Session") ~= nil, true)
     press(KEY_R)
     eq(Run.at(), "journal 2 fight 0, start_over? no")
     press(ENTER)
@@ -283,6 +317,7 @@ test("the start over of the session: asked first, on No; the fights stay", funct
     press(F) press(KEY_R) press(UP) press(F)
     eq(W.S.session:total(), nil, "started over"); eq(W.S.history:count(), 3, "the fights are there")
     eq(Run.at(), "journal 2 fight 1", "the session's row is gone")
+    eq(Run.text("Whole Session"), nil, "from the list too")
     close()
     Run.fight(1)
     eq(W.S.session:total().session.fights, 1, "and it counts anew"); eq(Run.errors(), "0 nil")
@@ -426,8 +461,8 @@ local function is_reset(W)
 end
 
 test("the reset of all: a question that starts on No; then every setting is as new and no fight is lost", function()
-    for _, engine in ipairs({ false, true }) do
-        local W = Run.open("settings", { fights = 2, settings = CHANGED, engine = engine })
+    for _, o in ipairs({ {}, { engine = true }, { display = { 3840, 2160 } } }) do
+        local W = Run.open("settings", { fights = 2, settings = CHANGED, engine = o.engine, display = o.display })
         seconds(3)
         local file = R.files[HISTORY_FILE]
         eq(on_disk(), 2, "the fights are on the disk")
@@ -746,6 +781,181 @@ test("a mouse that stands still chooses nothing, wherever the rows go under it",
     local row = Run.at()
     frames(30)
     eq(Run.at(), row); eq(W.P.x > 0, true)
+end)
+
+-- The id of what the last frame drew under the mouse.
+local function under(W)
+    local id
+    for _, h in ipairs(W.S.screen.hits) do
+        if W.P.x >= h[2] and W.P.x < h[4] and W.P.y >= h[3] and W.P.y < h[5] then id = h[1] end
+    end
+    return id
+end
+
+-- The rows of a list that are seen, from the top: their ids.
+local function rows_seen(W, kind)
+    local ids = {}
+    for _, h in ipairs(W.S.screen.hits) do
+        if h[1]:find("^" .. kind .. ":") then ids[#ids + 1] = h[1] end
+    end
+    return ids
+end
+
+-- A fight with so many kinds of enemy, opened on them.
+local function crowd(n)
+    local W = world()
+    Run.battle(true)
+    for i = 1, n do
+        local one = Run.char("ch22" .. 1000 + i .. "_00_" .. i, { name = "Kind " .. i, id = 221000 + i, hostile = true,
+            hp = 1000 * i })
+        Run.blow(50, { victim = one })
+        frame()
+    end
+    Run.battle(false)
+    frame(3.1)
+    open("journal")
+    press(F)
+    frames(20)
+    return W
+end
+
+-- The two lists that are longer than their column, each with { a world with it, what is chosen, its rows, how many }.
+local LONG = {
+    { "fight", function() return Run.open("journal", { fights = 40 }) end, function(at) return at.fight end, 12, 40 },
+    { "sel", function() return crowd(24) end, function(at) return at.sel end, 10, 24 },
+}
+
+test("a long list stands still under the mouse: the row it is on is chosen and stays so while it moves there", function()
+    for _, list in ipairs(LONG) do
+        local kind, make, chosen, shown, last = table.unpack(list)
+        local W = make()
+        local at = W.S.screen.at
+        for _, to in ipairs({ chosen(at), last // 2, last }) do     -- at its top, somewhere in it, at its end
+            while chosen(at) < to do press(DOWN) end
+            local ids = rows_seen(W, kind)
+            eq(#ids, shown, kind .. ": as many as have room")
+            for i = shown, 1, -1 do
+                Run.point(ids[i])
+                for _ = 1, 6 do
+                    W.P.x, W.P.y = W.P.x + 2, W.P.y + 1
+                    frame()
+                    eq(kind .. ":" .. chosen(at), ids[i], "row " .. i .. " from " .. to)
+                    eq(under(W), ids[i], "it is still under the mouse")
+                end
+                eq(table.concat(rows_seen(W, kind), " "), table.concat(ids, " "), "the list has not moved")
+            end
+        end
+        eq(Run.errors(), "0 nil")
+    end
+    local W = LONG[1][2]()
+    Run.click("fight:9")
+    eq(Run.at():match("fight %d+"), "fight 9", "a press opens the one it was on")
+end)
+
+test("the wheel goes through all of a long list, the list along; the mouse chooses when it moves again", function()
+    for _, list in ipairs(LONG) do
+        local kind, make, chosen, _, last = table.unpack(list)
+        local W = make()
+        local at = W.S.screen.at
+        Run.point(rows_seen(W, kind)[4])
+        local from = chosen(at)
+        for i = from + 1, last do
+            Run.wheel(-1)
+            frames(3)
+            eq(chosen(at), i, kind .. ": one further down, and it stays")
+        end
+        eq(rows_seen(W, kind)[1] ~= kind .. ":" .. from - 3, true, "the list has gone along")
+        local there = under(W)
+        W.P.x = W.P.x + 1
+        frame()
+        eq(kind .. ":" .. chosen(at), there, "what is under the mouse now")
+        for i = chosen(at) - 1, 1, -1 do
+            Run.wheel(1)
+            frames(2)
+            eq(chosen(at), i, kind .. ": and up again")
+        end
+        eq(Run.errors(), "0 nil")
+    end
+end)
+
+test("the list of the fights begins anew when the journal is opened; its choice is in sight wherever it goes", function()
+    local W = Run.open("journal", { fights = 40 })
+    local at = W.S.screen.at
+    local function in_sight(what)
+        frames(30)
+        eq(#rows_seen(W, "fight"), 12, what)
+        local seen = false
+        for _, id in ipairs(rows_seen(W, "fight")) do seen = seen or id == "fight:" .. at.fight end
+        eq(seen, true, what .. ": fight " .. at.fight .. " is seen")
+    end
+    press(F)
+    for _ = 1, 25 do press(PGDN) end
+    eq(at.fight, 26, "from fight to fight inside one")
+    press(BACK)
+    in_sight("back from it")
+    press(F)
+    for _ = 1, 20 do press(PGUP) end
+    press(BACK)
+    in_sight("the other way")
+    for _ = 1, 30 do press(DOWN) end
+    in_sight("by the arrows")
+    -- the other half and back: on the newest, with what is over it
+    press(F8) press(F7)
+    frames(30)
+    eq(rows_seen(W, "fight")[1], "fight:0", "from its top"); eq(at.fight, 1)
+    -- closed, and opened again before the world is back
+    for _ = 1, 30 do press(DOWN) end
+    press(F7)
+    eq(Run.phase(), "go")
+    press(F7)
+    until_phase("open")
+    eq(rows_seen(W, "fight")[1], "fight:0", "from its top too"); eq(at.fight, 1)
+    -- a look at the settings from the first column: it is where it was
+    for _ = 1, 30 do press(DOWN) end
+    local ids = table.concat(rows_seen(W, "fight"), " ")
+    press(BACK) press(DOWN)
+    eq(Run.at(), "settings 1")
+    press(UP) press(F)
+    frames(30)
+    eq(table.concat(rows_seen(W, "fight"), " "), ids); eq(at.fight, 31)
+    eq(Run.errors(), "0 nil")
+end)
+
+test("with REFramework's menu open a mouse that stands still chooses nothing either", function()
+    for _, told in ipairs({ true, false }) do     -- whether that menu tells where the mouse is
+        local W = Run.open("journal", { fights = 40 })
+        local at = W.S.screen.at
+        ui.drawing_ui = true
+        local function step(n)
+            for _ = 1, n do
+                local id = under(W)
+                ui.hovered = id and { ["##dd2dm_at_" .. id] = true } or {}
+                W.P.at_imgui = told and { x = W.P.x, y = W.P.y } or nil
+                frame()
+            end
+        end
+        W.P.x, W.P.y = 10, 10
+        step(2)
+        local hit = W.S.screen.hits
+        for _, h in ipairs(hit) do
+            if h[1] == "fight:9" then W.P.x, W.P.y = h[2] // 1 + 100, h[3] // 1 + 20 end
+        end
+        step(30)
+        eq(at.fight, 9, "the row it was moved onto, and no other")
+        if told then
+            for i = 10, 20 do
+                press(DOWN)
+                step(3)
+                eq(at.fight, i, "the keys' choice stays, also when the list goes along")
+            end
+            W.P.x = W.P.x + 1
+            local id = under(W)
+            step(1)
+            eq("fight:" .. at.fight, id, "moved again: what is under it")
+        end
+        ui.drawing_ui, ui.hovered = false, {}
+        eq(Run.errors(), "0 nil")
+    end
 end)
 
 test("with REFramework's menu open its mouse chooses and confirms; closing that menu closes nothing", function()

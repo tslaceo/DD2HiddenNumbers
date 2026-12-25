@@ -244,8 +244,15 @@ test("the reset of what is chosen: of one row, of one cell; not in the list of t
     walk(ctx, at, { { click("page:keys"), "settings 2 keys", "back" },
         { ENTER, "settings 3 keys > toggle_key", "enter" },
         { RESET, "settings 3 keys > toggle_key", "enter toggle_key=117" } })
+    -- the display is told by who asks
+    ctx.factor = 2
+    walk(ctx, at, { { click("page:meter"), "settings 2 meter", "back" },
+        { ENTER, "settings 3 meter > move_meter", "enter" },
+        { RESET, "settings 3 meter > move_meter", "enter window_x=80 window_y=40" },
+        { click("page:keys"), "settings 2 keys", "back" } })
     -- nor anywhere in the first column
-    walk(ctx, at, { { BACK, "settings 2 keys", "back" }, { BACK, "settings 1", "back" },
+    walk(ctx, at, { { ENTER, "settings 3 keys > toggle_key", "enter" }, { BACK, "settings 2 keys", "back" },
+        { BACK, "settings 1", "back" },
         { RESET, "settings 1", "silent" }, { RESET_ALL, "settings 1", "silent" } })
 end)
 
@@ -499,6 +506,22 @@ test("the mouse: over a row of the current column it chooses, a press goes in, c
     ScreenView.open(at, "settings")
     walk(ctx, at, { { click("row:damage_numbers_size"), "settings 2 general", "silent" },
         { click("row:hit_numbers"), "settings 3 numbers > hit_numbers", "enter" } })
+end)
+
+test("a tab clicked is the player's choice like one by the arrows: the fights beside the session open on it", function()
+    for _, by in ipairs({ click("tab:skills"), RIGHT }) do
+        local ctx, at = make({ fights = 3 })
+        ScreenView.open(at, "journal")
+        -- opened on a fight's enemies, which the session does not have
+        walk(ctx, at, { { UP, "journal 2 fight 0", "move" }, { ENTER, "journal 3 fight 0 summary 1", "enter" } })
+        walk(ctx, at, { { by, "journal 3 fight 0 skills 1", "move" }, { OLDER, "journal 3 fight 1 skills 1", "move" } })
+    end
+    -- a click on the tab that is open already chooses nothing: the tab the player had is still the fights'
+    local ctx, at = make({ fights = 3 })
+    ScreenView.open(at, "journal")
+    walk(ctx, at, { { UP, "journal 2 fight 0", "move" }, { ENTER, "journal 3 fight 0 summary 1", "enter" },
+        { click("tab:summary"), "journal 3 fight 0 summary 1", "silent" },
+        { OLDER, "journal 3 fight 1 enemies 1", "move" } })
 end)
 
 test("the wheel goes up when it is turned away from the player", function()

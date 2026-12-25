@@ -25,7 +25,8 @@
 --     how it ended and how long it took. A fight without an enemy has its outcome for a name. [0], beside them and not
 --     counted by #: the whole session (session.lua: "Вся сессия", "21 бой", "52:29"), nil without a fight in it.
 --     A fight's line is built once and kept as long as its snapshot is; only the language builds it anew, or a name
---     the game had not told yet
+--     the game had not told yet. A damaged fight (a history.json that a hand has been in) has a line like one without
+--     an enemy, a session that cannot be summed up has none: the others are there
 --   Journal.groups(snap) -> { Group }   the fight's enemies, those of one kind (Fight.kind_key) and one full HP
 --     together: by full HP, the largest first and an unknown one last; on equal ones the one the party's side hit last
 --     first. Group = { id, kind = kind key, chara_id, members = { { key, e = snap.enemies entry } } (Journal.by_death),
@@ -303,11 +304,21 @@ local function line_of_fight(snap, ctx)
     return line
 end
 
+local function line_of_damaged(snap, ctx)
+    local ok, outcome = pcall(outcome_of, snap, ctx.i18n)
+    return { name = ok and outcome or ctx.i18n.t("fight_over"), time = ctx.i18n.time(snap.duration or 0) }
+end
+
 function Journal.list(history, session, ctx)
     local i18n, list = ctx.i18n, {}
-    for i = 1, history:count() do list[i] = line_of_fight(history:get(i), ctx) end
-    local total = session and session:total()
-    if total then
+    for i = 1, history:count() do
+        local snap = history:get(i)
+        local ok, line = pcall(line_of_fight, snap, ctx)
+        list[i] = ok and line or line_of_damaged(snap, ctx)
+    end
+    local summed, total = false, nil
+    if session then summed, total = pcall(session.total, session) end
+    if summed and total then
         list[0] = { name = i18n.t("jsession"), outcome = i18n.tn("jfights", total.session.fights),
                     time = i18n.long_time(total.session.time) }
     end

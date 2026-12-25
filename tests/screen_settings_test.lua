@@ -13,7 +13,7 @@ local Example = require("DD2DamageMeter/ui/example")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local SettingsView = require("DD2DamageMeter/settings_view")
 
-local WHITE, GREY, GOLD, HELP = 0x99F3FBFF, 0x59F3FBFF, 0xFF6EB4DC, 0x99B6D6EC
+local WHITE, GREY, GOLD, HELP = 0x99F3FBFF, 0x59F3FBFF, 0xFF6EB4DC, 0x66B6D6EC
 local HOLE = { 1196, 304, 1824, 658 }
 local FRAME = 1 / 60
 -- Values that show rows which others hide.
@@ -124,6 +124,9 @@ end)
 
 -- The strip of the sections ----------------------------------------------------------------------------
 
+-- How much of a letter of the strip the game shows whose middle is at x, the sheet's edge at `edge`.
+local function strip_at(edge, x) return math.max(0, math.min(1, (edge - x) / 190)) end
+
 test("inside a section the names of the others melt under the sheet", function()
     for _, lang in ipairs({ "ru", "en" }) do
         local shot = S.open({ lang = lang, page = "numbers" }).frame()
@@ -135,6 +138,7 @@ test("inside a section the names of the others melt under the sheet", function()
                     if last == nil then near(c.x, 118, 0.01, page.name) end
                     eq((c.x0 + c.x1) / 2 < 184, true, page.name .. ": past the edge")
                     eq(last == nil or c.color >> 24 <= last, true, page.name .. ": the nearer the fainter")
+                    near((c.color >> 24) / full, strip_at(184, (c.x0 + c.x1) / 2), 0.02, page.name .. ": " .. c.text)
                     last, joined = c.color >> 24, joined .. c.text
                 end
             end
@@ -158,8 +162,8 @@ test("on the way a name melts more and more and loses no letter before the edge"
                 and c.x > 509 - 392 * i / 11 then
                 local at = (c.x0 + c.x1) / 2
                 eq(at < edge, true, "frame " .. i)
-                local melted = 1 - math.max(0, math.min(1, (edge + 14 - at) / 126))
-                near((c.color >> 24) / 0x59, 1 - melted * i / 11, 0.02, "frame " .. i .. ": " .. c.text)
+                local alpha = 1 + (strip_at(edge, at) - 1) * i / 11
+                near((c.color >> 24) / 0x59, alpha, 0.02, "frame " .. i .. ": " .. c.text)
                 eq(c.x1 <= edge - 60 + 0.01 or utf8.len(c.text) == 1, true, "frame " .. i .. ": letter by letter")
                 n = n + utf8.len(c.text)
             end
@@ -284,6 +288,7 @@ test("the table: its heads, a dash where there is no switch, the light on one ce
                 local head = shot.text(name)
                 near((head.x + head.x1) / 2, ({ 800, 1020 })[c], 0.6, name)
                 near(head.middle, 150, 0.01, name); near(head.size, 18, 0.01, name)
+                eq(head.color, HELP, name .. ": as dim as the help")
             end
             local dashes = 0
             for _, c in ipairs(shot.texts(560, 1190)) do dashes = dashes + (c.text == "—" and 1 or 0) end
@@ -368,7 +373,7 @@ end
 local function melts(lines, what)
     for _, line in ipairs(lines) do
         for _, c in ipairs(line.calls) do
-            local alpha = (c.color >> 24) / 0x99
+            local alpha = (c.color >> 24) / (HELP >> 24)
             if c.x1 > 1874 or alpha < 1 then
                 near(alpha, shown_at((c.x + c.x1) / 2), 0.02, what .. ": " .. c.text)
                 eq(alpha > 0, true, what .. ": nothing that is not seen: " .. c.text)

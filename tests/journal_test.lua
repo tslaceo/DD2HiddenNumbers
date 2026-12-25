@@ -179,6 +179,37 @@ end)
 
 -- The list -----------------------------------------------------------------------------------------------------------
 
+test("the fights' lines: a damaged fight has its outcome alone, the others and the session are as ever", function()
+    local function damaged(harm)
+        local f = Fight.new(0)
+        F.hit(f, 1, F.GUTS, F.OGRE, 75000, 0)
+        local snap = f:snapshot(12, true)
+        harm(snap)
+        return snap
+    end
+    local ways = {
+        ["an enemy that is nobody"] = function(snap) snap.enemies[F.OGRE.key].actor = nil end,
+        ["an enemy that is a number"] = function(snap) snap.enemies[F.OGRE.key] = 5 end,
+        ["no list of enemies"] = function(snap) snap.enemies = "none" end,
+    }
+    for _, wrong in ipairs({ "long", {}, false }) do
+        local list = Journal.list(history_of(F.snap, damaged(function(snap) snap.duration = wrong end)), nil, F.ctx("ru"))
+        eq(#list, 2, "a time that is none"); eq(list[2].time, "0:00", "a time that is none")
+    end
+    for what, harm in pairs(ways) do
+        local s = Session.new()
+        s:keep(F.snap, nil, {})
+        local list = Journal.list(history_of(F.snap, damaged(harm), F.chart), s, F.ctx("ru"))
+        eq(#list, 3, what)
+        eq(entry(list[2]):match("^.- / %- / %- / (.*)$"), "0:12", what .. ": no name, no number")
+        eq(list[2].name == "Победа" or list[2].name == "Бой окончен", true, what .. ": how it ended: " .. list[2].name)
+        eq(list[1].name ~= list[2].name and list[3].name ~= list[2].name, true, what .. ": the others")
+        eq(list[0].name, "Вся сессия", what)
+        s.total = function() error("no sum") end
+        eq(#Journal.list(history_of(F.snap, F.chart), s, F.ctx("ru")), 2, "without the session")
+    end
+end)
+
 test("list: the largest health first; one kind of one full HP is one row, of two full HPs two", function()
     local f = Fight.new(0)
     local function blow(t, e, left) F.hit(f, t, F.GUTS, e, e.max_hp, left) end

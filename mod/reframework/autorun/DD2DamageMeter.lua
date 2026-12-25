@@ -10,14 +10,15 @@
 --   menu       in REFramework's own window a line that says where the settings are, a button that opens them and the
 --              settings key's button (ui/menu.lua).
 -- Some of this file's own code is in main/, each part given this file's state and settings at load (its init):
--- debug_log.lua (debug.log, collect.jsonl), history_json.lua (history.json), bars_frame.lua (the numbers by the
--- game's bars, the signs at the boss), plate_frame.lua (the enemy plate), hidden_frame.lua (the hidden-stats panel),
--- screen_frame.lua (the mod's screen, the journal and the settings: what opens it, its keys, its models),
--- windows.lua (that screen as it comes and goes, and the hold on the game meanwhile), pad_keys.lua (the gamepad on
--- it), move_meter.lua (the meter moved by hand); draw_failed.lua is what they and this file do with an error of the
--- drawing. Lua compiles a chunk with at most 200 local variables active at once, and each top-level local here keeps
--- its place to the end of the file (tests/main_locals_test.lua fails past 160), so new code goes into a part rather
--- than into more top-level locals.
+-- debug_log.lua (debug.log, collect.jsonl), settings_json.lua (settings.json), history_json.lua (history.json),
+-- bars_frame.lua (the numbers by the game's bars, the signs at the boss), plate_frame.lua (the enemy plate),
+-- hidden_frame.lua (the hidden-stats panel), screen_frame.lua (the mod's screen, the journal and the settings: what
+-- opens it, its keys, its models), windows.lua (that screen as it comes and goes, and the hold on the game meanwhile),
+-- pad_keys.lua (the gamepad on it), move_meter.lua (the meter moved by hand); draw_failed.lua is what they and this
+-- file do with an error of the drawing, unreadable.lua what becomes of a settings.json or history.json that cannot be
+-- read. Lua compiles a chunk with at most 200 local variables active at once, and each top-level local here keeps its
+-- place to the end of the file (tests/main_locals_test.lua fails past 160), so new code goes into a part rather than
+-- into more top-level locals.
 -- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/): what the ui files draw
 -- between begin_frame and end_frame of a frame is recorded, and shown right before the game's next LateUpdateBehavior
 -- (on_late_update), the only place its GUI may be written but for one: the game moves the bars over heads in it, so
@@ -185,9 +186,9 @@
 -- found is forgotten.
 -- The hidden-stats panel (ui/hidden_stats.lua; its model hidden_stats_model.lua, its rows hidden_stats_rows.lua,
 -- its reads game/hidden_screens.lua, game/hidden_stats.lua and game/hidden_food.lua; a switch for each part,
--- Settings.HIDDEN_PARTS, and the setting `hidden_stats_size`): on the guild's augments screen, the item screen and the
--- equipment screen, by the game's description, what the hovered augment, ring, weapon, armour, food or potion gives in
--- the game's own numbers, in short rows of a name and a number.
+-- Settings.HIDDEN_PARTS): on the guild's augments screen, the item screen and the equipment screen, by the game's
+-- description, what the hovered augment, ring, weapon, armour, food or potion gives in the game's own numbers, in short
+-- rows of a name and a number.
 -- Read and drawn in each frame one of its parts is on, the mod's screen is not open and the player character is there,
 -- paused or not (the item and equipment screens pause the game); its screens are looked for at most every 0.5 s while
 -- none of them is drawn. A ring's numbers are read by the vocation of the character the screen shows (by none on the
@@ -286,6 +287,7 @@ local Collector = require("DD2DamageMeter/game/collector")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 -- This file's own parts (main/): each takes its state and settings at load (its init, below).
 local DebugLog = require("DD2DamageMeter/main/debug_log")
+local SettingsJson = require("DD2DamageMeter/main/settings_json")
 local HistoryJson = require("DD2DamageMeter/main/history_json")
 local BarsFrame = require("DD2DamageMeter/main/bars_frame")
 local PlateFrame = require("DD2DamageMeter/main/plate_frame")
@@ -353,15 +355,8 @@ local function now()
     return os.clock()
 end
 
-local store = {
-    read = function() return json.load_file(SETTINGS_FILE) end,
-    write = function(values)
-        if json.dump_file(SETTINGS_FILE, values) == false then error("json.dump_file failed") end
-    end,
-}
-
 S.loads = (S.loads or 0) + 1
-S.settings = S.settings or Settings.load(store)
+S.settings = S.settings or Settings.load(SettingsJson.store(DATA))
 local settings = S.settings
 -- an older load's settings without this key: as Settings.load gives it to a file without it
 if settings.values.summary_after_fight == nil then

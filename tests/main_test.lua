@@ -7469,7 +7469,8 @@ test("Debug as the first setting ever changed: the data folder is made before an
     local open, dump = io.open, json.dump_file
     io.open = function(path, mode)
         if not folder then
-            lost[#lost + 1] = path
+            -- (what is only read is not lost: a look for a settings.json that cannot be read)
+            if (mode or "r"):find("[wa]") then lost[#lost + 1] = path end
             return nil, "No such file or directory"
         end
         return open(path, mode)

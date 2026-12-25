@@ -10,10 +10,12 @@
 --   m    the model: { list = Journal.list(...), header = Journal.header(...) of the fight chosen, or
 --        JournalTabs.session_header(...), summary = JournalTabs.summary(...) or JournalTabs.session(...) of it, body =
 --        the model of the tab `at.tab` of it, off = whether the journal is switched off }; what is nil leaves its place
---        empty. `list` serves every function, summary only ScreenJournal.summary, body only ScreenJournal.fight
+--        empty (a list that is nil is not one without a fight). `list` serves every function, summary only
+--        ScreenJournal.summary, body only ScreenJournal.fight
 --   o    optional: { light = function(x0, y0, x1, y1) that draws the light under what is chosen, in pixels of the
 --        picture (nil: it neither moves nor breathes), slide = 0..1, how far the list is on its way from the second
---        column to the strip at the left (nil: there where `at` says) }
+--        column to the strip at the left (nil: there where `at` says), kept = where the list was, that of the fights or
+--        the one in the tab, as Pen.top has it }
 --
 --   ScreenJournal.list(p, m, at, o) -> hits     the list; switched off: where to switch it on, in its place
 --   ScreenJournal.summary(p, m)                 the summary beside it; without any fight: that there is none
@@ -32,7 +34,7 @@ local ScreenJournal = {}
 
 local C = Pen.COLORS
 local font, TEXT_MIDDLE = Pen.font, Pen.TEXT_MIDDLE
-local HELP = 0x99B6D6EC                     -- the game's colour of a help text
+local HELP = 0x66B6D6EC                     -- the game's colour of a help text
 
 local GAP = 10                              -- the least between a text and the number after it
 
@@ -116,13 +118,12 @@ function ScreenJournal.list(p, m, at, o)
     p:upright(x, SIDE_Y0, SIDE_Y1)
     local first = list[0] and 0 or 1
     local n = #list - first + 1
-    -- along with the choice, which is in the middle but at the ends
-    local top = math.max(1, math.min((at.fight or 1) - first + 1 - SHOWN // 2, n - SHOWN + 1))
+    local top = Pen.top(o.kept, (at.fight or 1) - first + 1, n, SHOWN)
     for i = top, math.min(n, top + SHOWN - 1) do
         local fight, y = first + i - 1, TOP + (i - top) * ROW
-        local on = fight == at.fight and at.depth ~= 1
+        local on = fight == at.fight       -- in the first column's time too: its summary is there
         if k == 0 then
-            if on then p:strip(x, y, x + ROW_W, y + ROW) end
+            if on and at.depth ~= 1 then p:strip(x, y, x + ROW_W, y + ROW) end
             p:button("fight:" .. fight, x, y, x + ROW_W, y + ROW)
         end
         fight_row(p, list[fight], x, y, edge, on, k)
@@ -150,6 +151,7 @@ local DEALT, SHARE, PER_SEC, TAKEN = 401, 476, 581, 731
 local BLOCK_Y, FIRST_ROW, RULE_Y, TITLE_PX, NOTE_PX = 57, 46.5, 21, font(23), font(19)
 local HALF, MID, BOTTOM = 431, 476, 940
 local ENEMY_H, ENEMY_X, BADGE, HP_X, ENEMY_PX, ROW_PX = 37.5, 46.5, 37, 326, font(21.5), font(20)
+local LEAST_ENEMY_PX = font(18)
 local BEST_H, BEST_UP, BEST_DOWN, BEST_PX, BEST_VALUE_PX = 46.5, 7.5, 13.5, font(15), font(21.5)
 local FAINT = 0x3EB6D6EC                    -- what stands small under a line
 
@@ -211,8 +213,9 @@ local function enemies(p, m, y)
         local big = r.badge ~= nil and p:badge(r.badge, (ENEMY_X - BADGE) / 2 - 3.5, y - BADGE / 2 + 0.5, BADGE)
         local left = put_right(p, HALF, y, r.status_short, ROW_PX, C.white)
         left = put_right(p, math.min(HP_X, left - GAP), y, r.hp_short, ROW_PX, C.sand)
-        p:counted(ENEMY_X, y - TEXT_MIDDLE * ENEMY_PX, r.name, r.times, ENEMY_PX, big and C.white or C.name,
-            math.min(left, HP_X - 60) - GAP - ENEMY_X)
+        local room = math.min(left, HP_X - 60) - GAP - ENEMY_X
+        local px = p:px_in(r.times and r.name .. " " .. r.times or r.name, ENEMY_PX, LEAST_ENEMY_PX, room)
+        p:counted(ENEMY_X, y - TEXT_MIDDLE * px, r.name, r.times, px, big and C.white or C.name, room)
         y = y + ENEMY_H
     end
 end
@@ -317,8 +320,8 @@ end
 function ScreenJournal.summary(p, m)
     if m.off then return end
     p = p:on_screen({ x = LEFT, y = 0, w = WIDE })
-    local list, header = m.list or {}, m.header or {}
-    if #list == 0 and list[0] == nil then
+    local list, header = m.list, m.header or {}
+    if list ~= nil and #list == 0 and list[0] == nil then
         put(p, 0, HEAD_Y, i18n.t("journal_empty"), OFF_PX, HELP, WIDE)
         return
     end
@@ -383,15 +386,15 @@ local function fight_line(p, h)
 end
 
 function ScreenJournal.fight(p, m, at, o)
-    local hits, light = {}, o and o.light
-    local session = at.fight == 0
+    o = o or {}
+    local hits, session = {}, at.fight == 0
     local whole = p:on_screen({ x = 0, y = 0, w = 1920, hits = hits })
     tab_row(whole, at.tab, session)
     fight_line(whole, m.header or {})
     local page = Tabs[session and at.tab == "summary" and "session" or at.tab]
     if m.body and JournalTabs.has(at.tab, session) then
         page(p:on_screen({ x = X0, y = PAGE_Y - Tabs.TOP * PAGE_K, k = PAGE_K, w = (X1 - X0) / PAGE_K, list_w = LIST_W,
-            hits = hits, light = light }), m.body)
+            hits = hits, light = o.light, kept = o.kept }), m.body)
     end
     return hits
 end

@@ -68,12 +68,12 @@ local SEEN = { come = true, open = true }
 local S, settings, ctx, guard, env
 -- S.screen = { want = nil | "screen" | "move" (Windows.step), at = where the choice is (screen_view.lua), kept while it
 -- is closed, held = its keys' last state, empty as it opens, seen = { [setting] = { vk, down } }, the same of the keys
--- that open it, hits = what the last frame's drawing gave the mouse, over = what the mouse was over while
--- REFramework's menu is open, waits = the setting that waits for its key, by_pad = whether that was asked for with the
--- gamepad, shows = the two settings of when the meter shows itself, as they were when it opened, motion (Screen.draw),
--- asked = a button wants the settings, ended = the end of the fight that was kept as it opened, told = the errors told
--- since it opened, rev = counts what changed, models = { settings, journal = Screen.draw's, keys = { [name] = what
--- each was built from }, rows = { of = the page and the tab, n } } }
+-- that open it, hits = what the last frame's drawing gave the mouse, over = { id, x, y }: what the mouse was over and
+-- where it was while REFramework's menu is open, waits = the setting that waits for its key, by_pad = whether that was
+-- asked for with the gamepad, shows = the two settings of when the meter shows itself, as they were when it opened,
+-- motion (Screen.draw), asked = a button wants the settings, ended = the end of the fight that was kept as it opened,
+-- told = the errors told since it opened, rev = counts what changed, models = { settings, journal = Screen.draw's, keys
+-- = { [name] = what each was built from }, rows = { of = the page and the tab, n } } }
 local X
 
 -- Opening and closing ------------------------------------------------------------------------------------
@@ -103,6 +103,7 @@ local function open(root)
     if X.want == nil then
         X.shows = { in_fight = settings.values.meter_in_fight, after = settings.values.summary_after_fight }
         X.ended, X.told = nil, {}
+        X.models = { journal = {}, keys = {} }  -- also one that raised is tried again
         S.numbers:clear()
         keep_ended()
         Sounds.play("open")
@@ -111,6 +112,7 @@ local function open(root)
         Sounds.play("enter")
     end
     X.want, X.held, X.over = "screen", {}, nil
+    X.motion.fights = nil                     -- the journal's list begins at the newest one again
     ScreenView.open(X.at, root)
 end
 
@@ -193,6 +195,16 @@ local function under(x, y)
     return nil
 end
 
+-- Whether the mouse has moved while REFramework's menu is open: a list goes along with the keys' choice, and what is
+-- then under a mouse that stands still must not take the choice back. Where imgui does not say where the mouse is:
+-- whether it is over something else.
+local function moved_in_menu(over)
+    local was, x, y = X.over, Mouse.in_menu()
+    X.over = { id = over, x = x, y = y }
+    if x == nil then return was == nil or was.id ~= over end
+    return was ~= nil and (was.x ~= x or was.y ~= y)
+end
+
 -- What the mouse does, into `a` (ScreenView.act's). -> whether a button of it was pressed
 local function mouse(a)
     if reframework:is_drawing_ui() == true then
@@ -201,8 +213,7 @@ local function mouse(a)
         local clicked, over, err = Clicks.read(X.hits)
         if err ~= nil then Hook.fail("clicks", err) end
         a.click = clicked
-        if over ~= X.over then a.hover = over end
-        X.over = over
+        if moved_in_menu(over) then a.hover = over end
         return clicked ~= nil
     end
     X.over = nil
@@ -239,10 +250,33 @@ local function rows_of()
     return rows ~= nil and rows.of == page_of(X.at) and rows.n or nil
 end
 
+-- An error of a part of it, that part is only not there.
+local function tell(where, err)
+    if err == nil or X.told[where] then return end
+    X.told[where] = true
+    Hook.fail(where, err)
+end
+
+-- The sum of the session. One that cannot be made is as none: it is asked for in every frame of the screen, the
+-- settings' too, and must not close it.
+local function total()
+    local ok, sum = pcall(S.session.total, S.session)
+    if ok then return sum end
+    tell("session", sum)
+    return nil
+end
+
+-- The display's, nil while it is not known.
+local function display_factor()
+    local f, known = Gfx.factor()
+    return known and f or nil
+end
+
 -- What there is, for ScreenView: one table, its numbers as they are now.
 local function there()
     local c = X.ctx
-    c.fights, c.session, c.waiting = S.history:count(), S.session:total() ~= nil, X.waits ~= nil
+    c.fights, c.session, c.waiting = S.history:count(), total() ~= nil, X.waits ~= nil
+    c.factor = display_factor()
     return c
 end
 
@@ -255,10 +289,7 @@ local function act(a)
         Menu.capture(what.wait, "window")
         X.waits, X.by_pad = what.wait, S.pad.used
     end
-    if what.reset_all then
-        local f, known = Gfx.factor()
-        env.apply_changes(settings:reset(known and f or nil))
-    end
+    if what.reset_all then env.apply_changes(settings:reset(display_factor())) end
     if what.start_over then
         S.session:clear()
         ScreenFrame.changed()
@@ -369,7 +400,7 @@ local function build_journal()
     renew(j, "list", rev, function() return Journal.list(S.history, S.session, ctx) end)
     local whole = at.fight == 0
     local snap
-    if whole then snap = S.session:total() else snap = S.history:get(at.fight) end
+    if whole then snap = total() else snap = S.history:get(at.fight) end
     local of = rev .. " " .. at.fight
     renew(j, "header", of, function()
         if whole then return JournalTabs.session_header(snap, ctx) end
@@ -379,10 +410,15 @@ local function build_journal()
         if snap == nil then return nil end
         return whole and JournalTabs.session(snap, ctx) or JournalTabs.summary(snap, ctx)
     end)
-    -- an opened fight's page stays for the way back to the list
-    if at.depth ~= 3 then return end
-    renew(j, "body", of .. " " .. at.tab .. " " .. at.sel, function() return build_body(snap) end)
-    m.keys.body = of .. " " .. at.tab .. " " .. at.sel      -- as the model has put it
+    local function page() return of .. " " .. at.tab .. " " .. at.sel end
+    if at.depth ~= 3 then
+        -- the page of the fight gone back from slides out, but not once another one is chosen: its model is of no use to
+        -- the pages of that
+        if m.keys.body ~= page() then j.body, m.keys.body = nil, nil end
+        return
+    end
+    renew(j, "body", page(), function() return build_body(snap) end)
+    m.keys.body = page()                      -- as the model has put it
 end
 
 -- The frame ----------------------------------------------------------------------------------------------
@@ -397,13 +433,6 @@ end
 -- The sign of a key that is a value of the settings: always the keyboard's.
 local function key_sign(vk)
     return KeySigns.tag(vk), Menu.key_name(vk)
-end
-
--- An error of a part of it, that part is only not there.
-local function tell(where, err)
-    if err == nil or X.told[where] then return end
-    X.told[where] = true
-    Hook.fail(where, err)
 end
 
 local function frame()

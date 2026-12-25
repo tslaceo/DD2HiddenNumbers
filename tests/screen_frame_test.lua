@@ -506,6 +506,8 @@ test("an error in the keys closes it, and the player is never left in a game tha
     }
     for _, b in ipairs(broken) do
         local W = Run.open("settings")
+        press(DOWN)
+        eq(Run.at(), "settings 2 meter")
         local M = mod(b[2])
         local fn = M[b[3]]
         M[b[3]] = function() error("boom") end
@@ -517,8 +519,25 @@ test("an error in the keys closes it, and the player is never left in a game tha
         eq(Run.phase(), nil, b[1] .. ": and stays so")
         M[b[3]] = fn
         frame()
+        eq(Run.at(), "journal 1", b[1] .. ": what the choice was on is forgotten, the error may be there")
         all_well(W, b[1], { errors = true })
+        eq(Run.at(), "settings 2 general", b[1])
     end
+end)
+
+test("a choice past the last row, before its rows are counted, is on the last one, and its page is built once", function()
+    local W = Run.open("journal", { fights = 1 })
+    press(F)
+    frames(20)
+    local at, J = W.S.screen.at, mod("journal")
+    at.tab = "enemies"
+    frames(2)
+    local build, built = J.enemies, 0
+    J.enemies = function(...) built = built + 1 return build(...) end
+    at.sel, W.S.screen.models.rows = 99, nil
+    frames(5)
+    J.enemies = build
+    eq(at.sel, 1); eq(built, 1); eq(Run.errors(), "0 nil")
 end)
 
 test("an error in its drawing closes it, in every phase it is drawn in", function()
@@ -556,6 +575,75 @@ test("a model that cannot be built is not tried again each frame; the others and
     all_well(W, "closed", { errors = true })
 end)
 
+test("a model that raised once is built at the next press", function()
+    for _, m in ipairs({ { "settings_view", "build", F8, "settings", "Overall Size" },
+            { "journal", "list", F7, "journal", "Goblin 2" }, { "journal_tabs", "summary", F7, "journal", "Party" } }) do
+        local what = m[1] .. "." .. m[2]
+        local W = Run.world()
+        frames(3)
+        Run.fight(3)
+        local M, tries = mod(m[1]), 0
+        local build = M[m[2]]
+        M[m[2]] = function(...)
+            tries = tries + 1
+            if tries == 1 then error("once") end
+            return build(...)
+        end
+        press(m[3])
+        frames(60)
+        eq(Run.has(m[5]), false, what .. ": not there")
+        eq(log():find("once", 1, true) ~= nil, true, what .. ": told")
+        if Run.phase() ~= nil then press(ESC) end
+        until_phase("closed")
+        press(m[3])
+        until_phase("open")
+        eq(W.S.screen.at.root, m[4], what); eq(Run.has(m[5]), true, what .. ": all of it is there")
+        eq(tries, 2, what .. ": built once more")
+    end
+end)
+
+test("a damaged fight of the file: the list is there with a line for it, and the others are whole", function()
+    local W = Run.world({ settings = { history_file = true } })
+    frames(3)
+    Run.fight(4)
+    local history = json_decode(R.files[HISTORY_FILE])
+    local key = next(history[2].enemies)
+    history[2].enemies[key].actor = nil
+    W = Run.open("journal", { settings = { history_file = true }, history = history })
+    -- (the game of the tests has no names for the enemies of an earlier one)
+    for i, name in ipairs({ "Unnamed enemy", "Fight over", "Unnamed enemy", "Unnamed enemy" }) do
+        eq(W.S.screen.models.journal.list[i].name, name, "fight " .. i)
+    end
+    eq(Run.has("Fight over, 0:01"), true, "down to the last one")
+    press(DOWN)
+    frames(5)
+    eq(Run.has("No fights yet"), false); eq(Run.phase(), "open"); eq(Run.has("Fight over, 0:01"), true, "on it too")
+    press(DOWN) press(F)
+    frames(20)
+    eq(Run.at(), "journal 3 fight 3 enemies 1"); eq(W.S.screen.models.journal.body.rows[1].name, "Unnamed enemy")
+    press(ESC)
+    until_phase("closed")
+end)
+
+test("a session that cannot be summed up is left out: the settings and the fights are there", function()
+    local W = Run.world()
+    frames(3)
+    Run.fight(3)
+    W.S.session.total = function() error("no sum") end
+    press(F8)
+    until_phase("open")
+    frames(30)
+    eq(Run.phase(), "open"); eq(Run.at(), "settings 2 general")
+    eq(Run.errors():match("^1 session: .*no sum$") ~= nil, true, "told")
+    press(F7)
+    frames(30)
+    press(UP)
+    eq(Run.at(), "journal 2 fight 1", "nothing is over the newest one"); eq(Run.has("Goblin 3"), true)
+    eq(Run.errors():match("^1 "), "1 ", "told once")
+    press(F7)
+    all_well(W, "closed", { errors = true })
+end)
+
 test("an error of the example or of a page of the journal leaves out that alone, and is told once", function()
     local W = Run.open("settings")
     local Example = mod("ui/example")
@@ -573,6 +661,65 @@ test("an error of the example or of a page of the journal leaves out that alone,
     eq(Run.phase(), "open", "the journal's list"); eq(Run.errors():match("^2 journal: .*no list$") ~= nil, true)
     press(ESC)
     all_well(W, "closed", { errors = true })
+end)
+
+-- A fight that is opened slides out to the right for a moment after the player has gone back from it.
+test("the page that slides out is the one that was there or none, whatever is chosen meanwhile", function()
+    local W = Run.open("journal", { fights = 3 })
+    local at, Tabs, JournalTabs = W.S.screen.at, mod("ui/journal_tabs"), mod("journal_tabs")
+    local drawn, pairs_seen = {}, 0
+    for _, name in ipairs({ "summary", "session", "enemies", "skills", "defense" }) do
+        local draw = Tabs[name]
+        Tabs[name] = function(p, m)
+            drawn[#drawn + 1] = m
+            return draw(p, m)
+        end
+    end
+    local all = {}
+    for fight = 0, 2 do
+        for _, id in ipairs(mod("journal").TABS) do
+            if JournalTabs.has(id, fight == 0) then all[#all + 1] = { fight, id } end
+        end
+    end
+    for _, from in ipairs(all) do
+        for _, to in ipairs(all) do
+            local what = table.concat(from, " ") .. " to " .. table.concat(to, " ")
+            at.depth, at.fight, at.tab, at.back_tab, at.sel_tab, at.sel, at.sels = 3, from[1], from[2], nil, nil, 1, {}
+            frames(15)
+            local page = W.S.screen.models.journal.body
+            eq(page ~= nil, true, what .. ": it is there")
+            at.depth, at.fight, at.tab, at.sel_tab = 2, to[1], to[2], nil
+            drawn = {}
+            frames(15)
+            for _, m in ipairs(drawn) do eq(m, page, what .. ": another page than the one that was there") end
+            eq(#drawn > 0, from == to, what .. ": still seen as it goes")
+            eq(Run.errors(), "0 nil", what)
+            pairs_seen = pairs_seen + 1
+        end
+    end
+    eq(pairs_seen, 11 * 11)
+end)
+
+test("the ways by which the player leaves an opened page for another one while it slides out: no error", function()
+    local ways = {
+        { "the session started over from its page", { UP, F, 20, KEY_R, UP, F } },
+        { "from a fight to the session over it", { F, 20, BACK, UP } },
+        { "from the session to the fight under it", { UP, F, 20, BACK, DOWN } },
+        { "from a fight to the next one", { F, 20, BACK, DOWN } },
+        { "closed, and opened again at once", { UP, F, 20, F7, F7 } },
+        { "to the settings and back", { UP, F, 20, F8, F7 } },
+        { "in again before it is out", { F, 20, BACK, F } },
+        { "another tab, back, the session, in again", { F, 20, RIGHT, BACK, UP, F } },
+    }
+    for _, way in ipairs(ways) do
+        local W = Run.open("journal", { fights = 3 })
+        for _, step in ipairs(way[2]) do
+            if step == 20 then frames(20) else press(step) end
+        end
+        frames(30)
+        eq(Run.errors(), "0 nil", way[1])
+        eq(W.S.screen.models.journal.body ~= nil, W.S.screen.at.depth == 3, way[1] .. ": the page of what is open")
+    end
 end)
 
 test("an error of the entry file's own before the screen is drawn: closed at the end of that frame", function()
