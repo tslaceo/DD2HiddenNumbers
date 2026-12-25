@@ -8,6 +8,8 @@
 --     "left", "right", and "decide" and "cancel", which the game puts on one button or another. The tag is a whole one
 --     (Skin.PAD: "LT_T"); the letters are PlayStation's names ("L1", "Cross") while the game draws that pad's signs,
 --     else Xbox's ("LB", "A")
+--   KeySigns.back() -> tag     the sign the game's menus have beside "Back": a whole tag by which the game itself draws
+--     what cancels on the device in use, beside the keyboard the right button of the mouse
 --   KeySigns.message(tag) -> string    the text whose tag draws the picture of a whole one, PlayStation's or Xbox's
 --   KeySigns.reset()   forgets the answers (tests)
 -- What depends on the pad is asked of the game again after PAD_EVERY s: another pad may be in use by then.
@@ -20,6 +22,8 @@ KeySigns.clock = os.clock -- seconds; the entry file gives its own
 
 local MAX_TRIES = 3
 local PAD_EVERY = 2
+local BACK = "BTN_BackCancel"       -- a tag's letters and digits alone; its text: ACTION
+local ACTION = "<BTN BackCancel>"
 
 local BUTTONS = {
     l1 = "LT_T", r1 = "RT_T", l2 = "LT_B", r2 = "RT_B", triangle = "R_U", square = "R_L",
@@ -85,8 +89,13 @@ function KeySigns.pad(name)
     return tag, COMMON[tag] or (known.playstation and PLAYSTATION or XBOX)[tag]
 end
 
+function KeySigns.back()
+    return BACK
+end
+
 -- The game itself turns a button's tag into the one of the pad in use.
 function KeySigns.message(tag)
+    if tag == BACK then return ACTION end
     local known = pad_now()
     local message = known.messages[tag]
     if message == nil then

@@ -12,9 +12,9 @@ local Pause = require("DD2DamageMeter/game/pause")
 local DT = 1 / 60
 local G, h, clock
 
-local function game()
+local function game(opts)
     R.new()
-    G = Pauses.install(R)
+    G = Pauses.install(R, opts)
     h, clock = Hold.new(), 100
 end
 
@@ -111,7 +111,7 @@ test("nothing to wait for: a HUD that somebody else hides, or that cannot be hid
         ["no manager of the HUD"] = function() G.gone("app.GuiManager") end,
         ["no word on what is hidden"] = function() G.raising[Pauses.IS_HIDDEN] = true end,
     }) do
-        game()
+        game({ talk = false })
         on()
         eq(Hold.take(h, clock), true, what); eq(h.paused, true, what .. ": paused at once")
         eq(asked(), "+", what .. ": asked for"); eq(set(), "", what .. ": the HUD not touched")
@@ -426,6 +426,7 @@ test("a pause in the mod's name from an earlier load is given back, with the HUD
     eq(select(2, Hold.take(h, clock)), nil, "but later perhaps")
     frame(12)
     eq(G.ours(), 0, "given back in the first frames"); eq(G.hidden(), "", "the HUD shown")
+    eq(G.talk, false, "the lines too")
     frame(50)
     eq(asked(), "+ -", "once")
     -- nothing of the kind there: nothing is asked for
@@ -433,6 +434,301 @@ test("a pause in the mod's name from an earlier load is given back, with the HUD
     G.menu(true)
     frame(50)
     eq(asked() .. set(), "", "a menu's pause is left alone")
+end)
+
+-- The HUD under a kept pause, and what a pause has to wait for ----------------------------------------
+
+test("the HUD is shown and hidden again under the pause, which stays as it is", function()
+    game()
+    eq(Hold.hud(h, true), false, "nothing is held: nothing done")
+    Hold.take(h, clock)
+    eq(Hold.hud(h, true), false, "the pause is still to come: nothing done"); eq(G.hidden(), "1 2", "hidden")
+    take()
+    eq(Hold.hud(h, false), true, "hidden already"); eq(set(), "+1 +2", "nothing asked for")
+    for _ = 1, 20 do
+        eq(Hold.hud(h, true), true, "shown")
+        frame()
+        eq(G.hidden(), "", "no bit"); eq(G.ours(), 1, "paused"); eq(h.paused, true, "and known")
+    end
+    for _ = 1, 20 do
+        Hold.hud(h, false)
+        frame()
+        eq(G.hidden(), "1 2", "hidden again"); eq(G.ours(), 1, "paused")
+    end
+    eq(set(), "+1 +2 -1 -2 +1 +2", "each once")
+    Hold.give_back(h)
+    eq(G.ours() .. G.hidden(), "0", "all is back"); eq(asked(), "+ -", "one pause")
+    -- given back while it is shown: nothing is left to do, and the next hold hides it as ever
+    take()
+    Hold.hud(h, true)
+    Hold.give_back(h)
+    frame(30)
+    eq(G.ours() .. G.hidden(), "0", "all is back")
+    take()
+    eq(G.hidden(), "1 2", "hidden"); eq(h.paused, true, "held")
+end)
+
+test("a HUD the game did not show or hide is told again; one somebody else hides is left alone", function()
+    game()
+    take()
+    G.raising[Pauses.HIDE] = true
+    Hold.hud(h, true)
+    eq(G.hidden(), "1 2", "not taken")
+    G.raising = {}
+    Hold.hud(h, true)
+    eq(G.hidden(), "", "then")
+    G.raising[Pauses.HIDE] = true
+    Hold.hud(h, false)
+    eq(G.hidden(), "", "not taken")
+    G.raising = {}
+    for _ = 1, 3 do Hold.hud(h, false) end
+    eq(G.hidden(), "1 2", "then"); eq(set():sub(-5), "+1 +2", "once")
+    game()
+    G.bits[1], G.bits[2] = true, true
+    take()
+    Hold.hud(h, true)
+    eq(G.hidden(), "1 2", "not the mod's to show")
+    Hold.hud(h, false)
+    Hold.give_back(h)
+    eq(G.hidden(), "1 2", "nor to give back"); eq(#G.set, 0, "nothing asked for")
+end)
+
+test("a pause put off is not asked for, however long the HUD has been gone, and comes at once after it", function()
+    for _, bare in ipairs({ false, true }) do
+        game()
+        if bare then G.bits[1], G.bits[2] = true, true end
+        for _ = 1, 120 do
+            eq(Hold.take(h, clock, true), true, "held"); eq(Hold.on(h), true, "and known")
+            frame()
+        end
+        eq(asked(), "", "no pause"); eq(G.hidden(), "1 2", "the HUD is gone")
+        Hold.take(h, clock)
+        eq(asked(), "+", "at once"); eq(h.paused, true, "held")
+        Hold.give_back(h)
+        eq(asked(), "+ -", "given back")
+    end
+    -- given up before it came
+    game()
+    Hold.take(h, clock, true)
+    Hold.give_back(h)
+    frame(30)
+    eq(G.hidden() .. asked(), "", "the HUD is back, and there was no pause")
+end)
+
+test("whether the pause is there, by the game's word: not known at first, then yes, then no", function()
+    game()
+    eq(Hold.there(h, false), nil, "none is held")
+    G.lag, G.late = 4, true
+    take()
+    local list = {}
+    for _ = 1, 20 do
+        local _, ours = frame()
+        list[#list + 1] = tostring(Hold.there(h, ours))
+    end
+    eq(table.concat(list, " "):gsub("true", "T"):gsub("nil", "?"), ("? "):rep(4) .. ("T "):rep(15) .. "T", "in order")
+    G.counts = {}
+    G.lag = 0
+    local _, ours = frame()
+    eq(Hold.there(h, ours), false, "taken away")
+    -- one that never comes
+    game()
+    R.method("app.PauseManager", Pauses.REQUEST, function() end)
+    take()
+    list = {}
+    for _ = 1, 12 do
+        _, ours = frame()
+        list[#list + 1] = tostring(Hold.there(h, ours))
+    end
+    eq(list[1] .. " " .. list[9] .. " " .. list[10], "nil nil false", "after the time it has to come")
+end)
+
+test("a pause taken away a moment after it came is not given back", function()
+    for after = 1, 20 do
+        game()
+        take()
+        local _, ours = frame()
+        eq(Hold.there(h, ours), true, "there")
+        frame(after - 1)
+        G.counts = {}
+        frame()
+        Hold.give_back(h)
+        frame(30)
+        eq(G.below, nil, after .. ": never below none"); eq(G.hidden(), "", "the HUD is back"); eq(asked(), "+", "once")
+    end
+end)
+
+-- The spoken lines ----------------------------------------------------------------------------------
+
+local function told() return table.concat(G.told, " ") end
+
+test("a spoken line goes with the HUD and is back with it, each asked for once", function()
+    game()
+    G.line = true
+    frame()
+    eq(G.drawn, true, "somebody speaks")
+    Hold.take(h, clock)
+    eq(G.talk, true, "hidden at once"); eq(told(), "+", "asked for")
+    take()
+    eq(G.drawn, false, "gone before the pause")
+    frame(50)
+    eq(told(), "+", "once")
+    Hold.give_back(h)
+    eq(G.talk, false, "given back at once")
+    frame(20)
+    eq(G.drawn, true, "and it goes on"); eq(told(), "+ -", "once")
+end)
+
+test("the lines stay hidden while the HUD is shown under the pause", function()
+    game()
+    take()
+    for _ = 1, 20 do
+        Hold.hud(h, true)
+        frame()
+        eq(G.hidden(), "", "the HUD is shown"); eq(G.talk, true, "the lines are not")
+    end
+    Hold.hud(h, false)
+    Hold.give_back(h)
+    eq(G.talk, false, "given back"); eq(told(), "+ -", "each once")
+end)
+
+test("lines that somebody else hides are his to show", function()
+    game()
+    G.talk = true
+    take()
+    frame(30)
+    Hold.give_back(h)
+    frame(30)
+    eq(G.talk, true, "still hidden"); eq(told(), "", "nothing asked for")
+end)
+
+test("the game shows the lines again meanwhile (a conversation ends): hidden again, and shown in the end", function()
+    for _, paused in ipairs({ false, true }) do
+        game()
+        Hold.take(h, clock)
+        if paused then take() end
+        G.talk = false
+        frame()
+        eq(G.talk, true, "hidden again")
+        Hold.give_back(h)
+        eq(G.talk, false, "shown"); eq(told(), "+ + -", "as often as it had to be")
+    end
+    -- somebody else's switch, taken off by him meanwhile: from then on it is the mod's
+    game()
+    G.talk = true
+    take()
+    G.talk = false
+    frame()
+    eq(G.talk, true, "hidden by the mod")
+    Hold.give_back(h)
+    eq(G.talk, false, "and shown by it")
+end)
+
+test("lines the game did not show again are told again later; ones of a manager that is no more are not", function()
+    game()
+    take()
+    G.raising[Pauses.HIDE_TALK] = true
+    Hold.give_back(h)
+    eq(G.talk, true, "not taken"); eq(G.ours() .. G.hidden(), "0", "the rest is back all the same")
+    G.raising = {}
+    frame(12)
+    eq(G.talk, false, "then")
+    game()
+    take()
+    G.renew()
+    G.talk = true
+    Hold.give_back(h)
+    frame(12)
+    eq(G.talk, true, "a new manager's switch is not the mod's")
+    game()
+    take()
+    G.gone("app.GuiManager")
+    Hold.give_back(h)
+    eq(G.talk, true, "no manager: not now")
+    G.back("app.GuiManager")
+    frame(12)
+    eq(G.talk, false, "back again: then")
+end)
+
+test("a pause that does not come gives the lines back too", function()
+    for _, how in ipairs({ "refused", "somebody else's came first" }) do
+        game()
+        Hold.take(h, clock)
+        if how == "refused" then G.raising[Pauses.REQUEST] = true else G.menu(true) end
+        clock = clock + DT
+        Hold.take(h, clock)
+        clock = clock + 1
+        eq(Hold.take(h, clock), false, how); eq(G.talk, false, how .. ": shown again")
+    end
+end)
+
+test("with nothing else to hide the pause comes a frame after the lines went, not in the same", function()
+    game()
+    G.bits[1], G.bits[2], G.line = true, true, true
+    frame()
+    Hold.take(h, clock)
+    eq(asked(), "", "not yet")
+    frame()
+    Hold.take(h, clock)
+    eq(asked(), "+", "now"); eq(G.drawn, false, "with the line gone")
+end)
+
+test("a game without that switch, or one that raises: all else as ever", function()
+    for _, how in ipairs({ "none", "raising", "says nothing" }) do
+        game(how == "none" and { talk = false } or nil)
+        if how == "raising" then G.raising[Pauses.IS_TALK_HIDDEN], G.raising[Pauses.HIDE_TALK] = true, true end
+        if how == "says nothing" then R.method("app.GuiManager", Pauses.IS_TALK_HIDDEN, function() end) end
+        take()
+        eq(G.ours() .. " " .. G.hidden(), "1 1 2", how .. ": held")
+        Hold.give_back(h)
+        frame(30)
+        eq(G.ours() .. G.hidden(), "0", how .. ": given back"); eq(told(), "", how .. ": nothing asked for")
+    end
+end)
+
+test("how much of the HUD the game shows, by its own number", function()
+    game()
+    local manager = sdk.get_managed_singleton("app.GuiManager")
+    for value, want in pairs({ [0] = 0, [1] = 1, [0.7] = 0.7, [3] = 1, [-1] = 0 }) do
+        manager.fields["<HudAlpha>k__BackingField"] = value
+        eq(Hold.hud_alpha(), want, "at " .. value)
+    end
+    for _, value in ipairs({ "much", 0 / 0, false }) do
+        manager.fields["<HudAlpha>k__BackingField"] = value
+        eq(Hold.hud_alpha(), nil, "no number")
+    end
+    G.gone("app.GuiManager")
+    eq(Hold.hud_alpha(), nil, "no manager")
+end)
+
+test("a spoken line is on the screen while its screen of the game's is drawn", function()
+    local function screen(name, drawn, valid)
+        local go = R.object("via.GameObject", {}, { get_Name = function() return name end,
+            get_DrawSelf = function() return drawn end })
+        return R.object("via.gui.GUI", {}, { get_GameObject = function() return go end,
+            get_Valid = function() return valid ~= false end })
+    end
+    local list
+    local function scene(guis)
+        game()
+        list = guis
+        R.type("via.gui.GUI", "via.Component")
+        R.native("via.SceneManager", R.object("via.SceneManager"))
+        local it = R.object("via.Scene")
+        R.method("via.SceneManager", "get_CurrentScene", function() return it end, { static = true })
+        R.method("via.Scene", "findComponents(System.Type)", function() return R.array(list, "via.Component[]") end)
+    end
+    scene({ screen("ui020301", true), screen("ui021101", false) })
+    eq(Hold.speech(), false, "nobody speaks")
+    list = { screen("ui020301", true), screen("ui021101", true) }
+    eq(Hold.speech(), true, "somebody does")
+    list = { screen("ui021101", false), screen("ui021101", true) }
+    eq(Hold.speech(), true, "two of the name, one drawn")
+    list = {}
+    eq(Hold.speech(), false, "no screens")
+    R.method("via.Scene", "findComponents(System.Type)", function() error("boom") end)
+    eq(Hold.speech(), false, "it raises")
+    game()
+    eq(Hold.speech(), false, "no scene")
 end)
 
 T.finish()
