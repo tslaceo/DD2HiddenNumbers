@@ -166,7 +166,7 @@ test("a weak-region part is weak even when it is a head", function()
     eq(#t.parts, 1, "one part kind")
     eq(t.parts[1].kind, "weak", "the flag wins over the head")
     eq(t.parts[1].mult.Slash, 1.5, "its values")
-    -- the flag is one bit of _Attr: the real Wight's r3 has 384 (256 + 128); 128 alone is no weak spot
+    -- the flag is one bit of _Attr: the real Wight's r3 has 384 (256 + 128); 128 alone is no weak point
     world()
     c = enemy(2270, normal({
         part{ no = 0, type = BODY, attr = 128, pys = { 1, 1, 1 }, mgc = same_mgc(1) },

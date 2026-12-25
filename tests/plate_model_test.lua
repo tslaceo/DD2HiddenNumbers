@@ -158,7 +158,7 @@ test("part_rows: the screenshot's giant and ogre, weak before head, absent where
         "the giant: the types off its body; its head's Shoot ×1.2 left out (open question 2)")
     r = one_row(kind(20, { table = tbl(20, OGRE_BODY, OGRE_PARTS) }))
     eq(part_rows_text(r.part_rows), "weak: Slash=1.0 Blow=1.0 Fire=0.8 Ice=1.0 Thunder=1.2 Light=1.0 Magic=1.0",
-        "the ogre: its weak spot's ×1 values too, as they differ from the body; Shoot absent")
+        "the ogre: its weak point's ×1 values too, as they differ from the body; Shoot absent")
     -- the existing fields stay as they were
     eq(parts_text(r.parts), "weak:Slash=1.0 weak:Blow=1.0 weak:Fire=0.8 weak:Ice=1.0 weak:Thunder=1.2 "
         .. "weak:Light=1.0 weak:Magic=1.0", "parts unchanged")
@@ -322,7 +322,7 @@ test("any number shown differently keeps two kinds of one name apart", function(
         "no table on both: one row")
     eq(rows_of(kind(52, { name = "Hobgoblin" }), hobgoblin(53, 1), { phys = "Slash" }), 2,
         "a table on one only: two rows")
-    -- every type ×1 against no table shows "all types ×1" against "no data", with no you line to tell them apart
+    -- every type ×1 against no table shows "all types ×1" against "No Data", with no you line to tell them apart
     eq(rows_of(kind(52, { name = "Hobgoblin", table = tbl(52, ALL_ONE) }), kind(53, { name = "Hobgoblin" })), 2,
         "known on one only: two rows")
     eq(rows_of(kind(52, { name = "Hobgoblin", table = tbl(52, {}) }), kind(53, { name = "Hobgoblin" })), 1,

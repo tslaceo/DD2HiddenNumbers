@@ -34,7 +34,7 @@ local function live_model()
     return {
         header = { title = "Chimera", hp_text = "31 200 / 80 000", time = "5:18" },
         damage = {
-            title = "Damage to enemies", total = "130 642", per_sec = "410/s",
+            title = "Damage Dealt", total = "130 642", per_sec = "410/s",
             rows = {
                 { key = "ch000000_00", name = "Guts", kind = "player", order = 0, job = WARRIOR, shade = 1, value = "52 898", fill = 1, per_sec = "166/s", share = "40%" },
                 { key = "ch111007_00", name = "Torinald", kind = "pawn", order = 2, job = FIGHTER, shade = 1, value = "44 176", fill = 0.84, per_sec = "139/s", share = "34%" },
@@ -44,7 +44,7 @@ local function live_model()
             },
         },
         taken = {
-            title = "Damage to party", total = "6 844", per_sec = "21/s",
+            title = "Damage Taken", total = "6 844", per_sec = "21/s",
             rows = {
                 { key = "ch000000_00", name = "Guts", kind = "player", order = 0, job = WARRIOR, shade = 1, value = "3 817", fill = 1, per_sec = "12/s", share = "56%" },
                 { key = "ch100000_00", name = "Casca", kind = "pawn", order = 1, job = MAGE, shade = 1, value = "3 027", fill = 0.79, per_sec = "10/s", share = "44%" },
@@ -90,10 +90,10 @@ local function details_model()
     return {
         key = "ch111002_00", name = "Yves", kind = "pawn", order = 3, job = MAGE, shade = 2,
         rows = {
-            { label = "Normal attacks", hits = "45", total = "9 100", max = "310", share = "17%", perfect = "" },
+            { label = "Standard Attacks", hits = "45", total = "9 100", max = "310", share = "17%", perfect = "" },
             { label = "Wild Fury", hits = "11", total = "43 798", max = "5 100", share = "83%", perfect = "7" },
         },
-        extra = { { label = "Full damage (with overkill)", value = "55 000" } },
+        extra = { { label = "Full Damage (with Overkill)", value = "55 000" } },
     }
 end
 
@@ -206,9 +206,9 @@ test("the live window: its texts, each once, in three blocks of rows with a bar"
     eq(#ui.calls_of("begin_window"), 1, "one window")
     eq(#ui.calls_of("end_window"), 1, "closed once")
     eq(table.concat(texts(), "|"), table.concat({ "5:18", "Chimera", "31 200 / 80 000",
-        "Damage to enemies", "130 642", "410/s", "Guts", "52 898", "166/s", "40%", "Torinald", "44 176",
+        "Damage Dealt", "130 642", "410/s", "Guts", "52 898", "166/s", "40%", "Torinald", "44 176",
         "139/s", "34%", "Casca", "24 963", "78/s", "19%", "Yves", "8 604", "27/s", "7%", "Guard", "908", "3/s",
-        "Damage to party", "6 844", "21/s", "Guts", "3 817", "12/s", "56%", "Casca", "3 027", "10/s", "44%",
+        "Damage Taken", "6 844", "21/s", "Guts", "3 817", "12/s", "56%", "Casca", "3 027", "10/s", "44%",
         "Healing", "8 243", "26/s", "Yves", "7 012", "22/s", "85%" }, "|"),
         "in order: no dots between the numbers, no share of an ally's")
     for _, c in ipairs(rec.calls) do
@@ -511,7 +511,7 @@ test("the x button hides, the back button leaves the details", function()
     local header = item_at(middle_of(text_call("Chimera")))
     for _, b in ipairs(ui.calls_of("invisible_button")) do
         eq(b.id == "hide" or b.y >= header.y + header.h, true, "nothing in the header is a button but ×: " .. b.id)
-        for _, title in ipairs({ "Damage to enemies", "Damage to party", "Healing" }) do
+        for _, title in ipairs({ "Damage Dealt", "Damage Taken", "Healing" }) do
             local y = middle_of(text_call(title))
             eq(y < b.y or y >= b.y + b.h, true, title .. ": no button: " .. b.id)
         end
@@ -528,14 +528,14 @@ test("details replace the bars", function()
     local a = draw({ mode = "live", live = live_model(), details = details_model(), history_index = 1, history_count = 0 }, s)
     eq(a.select_actor, nil, "nothing selected")
     eq(has_text("Yves"), true, "character name")
-    eq(has_text("Damage to enemies"), false, "the live blocks are gone")
+    eq(has_text("Damage Dealt"), false, "the live blocks are gone")
     eq(has_text("Healing"), false, "all of them")
     -- column headings come from the language file
     for _, key in ipairs({ "details_hits", "details_total", "details_max", "details_perfect" }) do
         eq(has_text(i18n.t(key)), true, "heading " .. key)
     end
-    for _, t in ipairs({ "Normal attacks", "45", "9 100", "310", "17%", "Wild Fury", "11", "43 798", "5 100", "83%", "7",
-        "Full damage (with overkill)", "55 000" }) do
+    for _, t in ipairs({ "Standard Attacks", "45", "9 100", "310", "17%", "Wild Fury", "11", "43 798", "5 100", "83%",
+        "7", "Full Damage (with Overkill)", "55 000" }) do
         eq(has_text(t), true, "cell " .. t)
     end
     -- table cells line up: the "Total" heading is above the totals
@@ -549,7 +549,7 @@ test("details replace the bars", function()
     gap.rows[1].perfect = nil
     gap.rows[1].max = nil
     draw({ mode = "live", live = live_model(), details = gap, history_index = 1, history_count = 0 }, s)
-    eq(has_text("Normal attacks"), true, "row with missing cells")
+    eq(has_text("Standard Attacks"), true, "row with missing cells")
     eq(ui.balanced(), true, "balanced")
 
     -- a table with wide numbers makes the window wider instead of overflowing it
@@ -811,13 +811,13 @@ test("switched-off live blocks are not drawn", function()
     local s = fresh()
     local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
     draw(state, s)
-    eq(has_text("Damage to party"), true, "all three blocks to begin with")
+    eq(has_text("Damage Taken"), true, "all three blocks to begin with")
 
     s:set("live_taken", false)
     draw(state, s)
-    eq(has_text("Damage to party"), false, "no «Damage to party» title")
+    eq(has_text("Damage Taken"), false, "no «Damage Taken» title")
     eq(has_text("3 817"), false, "and no rows"); eq(count_text("Guts"), 1, "his damage row stays")
-    eq(has_text("Damage to enemies"), true, "damage stays")
+    eq(has_text("Damage Dealt"), true, "damage stays")
     eq(has_text("Healing"), true, "healing stays")
     eq(has_text("Chimera"), true, "the header stays")
     eq(ui.balanced(), true, "balanced")
@@ -825,7 +825,7 @@ test("switched-off live blocks are not drawn", function()
     s:set("live_taken", true)
     s:set("live_damage", false)
     draw(state, s)
-    eq(has_text("Damage to enemies"), false, "no damage title")
+    eq(has_text("Damage Dealt"), false, "no damage title")
     eq(has_text("52 898"), false, "no damage rows"); eq(has_text("Guard"), false, "nor allies")
     eq(has_text("3 817"), true, "taken stays"); eq(count_text("Yves"), 1, "the healer stays")
 
@@ -848,7 +848,7 @@ test("switched-off live blocks are not drawn", function()
     m.taken, m.heal = nil, nil
     local _, err = draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
     eq(err, nil, "no error")
-    eq(has_text("Damage to party"), false, "no taken block in the model")
+    eq(has_text("Damage Taken"), false, "no taken block in the model")
     eq(has_text("Healing"), false, "no healing block in the model")
     eq(has_text("Guts"), true, "damage is drawn")
     m.damage = nil
@@ -980,12 +980,12 @@ test("the size of the meter at 100 %: its letters, bars, gaps and width", functi
     s:set("halo", true)
     show({ mode = "live", live = live_model(), notice = "Game update?" }, s)
     for text, px in pairs({ Guts = 14.5833, ["52 898"] = 13.4167, ["166/s"] = 13.4167, ["40%"] = 13.4167,
-        Chimera = 16.6667, ["31 200 / 80 000"] = 12.8333, ["5:18"] = 14, ["Damage to enemies"] = 14.5833,
+        Chimera = 16.6667, ["31 200 / 80 000"] = 12.8333, ["5:18"] = 14, ["Damage Dealt"] = 14.5833,
         ["130 642"] = 14.5833 }) do
         near(text_call(text).px, px, 1e-3, "the letters of " .. text)
     end
-    for text, at in pairs({ Chimera = { 48, 312.1979 }, ["Damage to enemies"] = { 48, 358.5521 },
-        Guts = { 89.0926, 391.6771 }, Torinald = { 89.0926, 435.3021 }, ["Damage to party"] = { 48, 615.4271 },
+    for text, at in pairs({ Chimera = { 48, 312.1979 }, ["Damage Dealt"] = { 48, 358.5521 },
+        Guts = { 89.0926, 391.6771 }, Torinald = { 89.0926, 435.3021 }, ["Damage Taken"] = { 48, 615.4271 },
         Healing = { 48, 741.4271 } }) do
         near(text_call(text).x, at[1], 1e-3, "where it begins: " .. text)
         near(text_call(text).y, at[2], 1e-3, "how high: " .. text)
@@ -1468,9 +1468,9 @@ test("the blocks' titles differ at a glance: the damage, the healing, the damage
     end
     local s = fresh()
     show(LIVE, s)
-    eq(rec.find_text("Damage to enemies").color, DAMAGE, "damage to enemies")
+    eq(rec.find_text("Damage Dealt").color, DAMAGE, "damage to enemies")
     eq(rec.find_text("Healing").color, HEAL, "healing")
-    eq(rec.find_text("Damage to party").color, PARTY, "damage to the party")
+    eq(rec.find_text("Damage Taken").color, PARTY, "damage to the party")
     local sum = summary_model()
     show({ mode = "summary", summary = sum, history_index = 1, history_count = 1 }, s)
     eq(rec.find_text(sum.damage.title).color, DAMAGE, "the summary's damage")
@@ -1497,7 +1497,7 @@ test("a row is the crest, the name, the numbers and the game's bar in the row's 
     eq(#rule, 1, "one rule")
     local row = item_at(rec.find_text("Guts").y)
     eq(rule[1].x0 < row.x and rule[1].x1 > row.x + row.w, true, "past the rows on both sides")
-    eq(rule[1].y > rec.find_text("Chimera").y and rule[1].y < rec.find_text("Damage to enemies").y, true, "there")
+    eq(rule[1].y > rec.find_text("Chimera").y and rule[1].y < rec.find_text("Damage Dealt").y, true, "there")
     eq(#rec.calls_of("add_rect_filled") + #rec.calls_of("add_rect_filled_multi_color"), 0, "no band, no mark")
     -- crests: the party's four in the damage block, those of the two who were hurt, the healer's
     local crests, jobs = rec.calls_of("crest"), {}
@@ -1883,7 +1883,7 @@ test("the names and the numbers as opaque as the one constant says", function()
             for _, t in ipairs({ "Guts", "52 898", "166/s", "40%", "130 642", "Chimera", "3 817", "12/s" }) do
                 eq(rec.find_text(t).color >> 24, alpha, t .. " at " .. opacity)
             end
-            eq(rec.find_text("Damage to enemies").color >> 24, 0xFF, "a title has its own")
+            eq(rec.find_text("Damage Dealt").color >> 24, 0xFF, "a title has its own")
             eq(rec.find_text("5:18").color, DIMMER, "and so has the time")
         end)
         Overlay.OPACITY = full
@@ -1990,7 +1990,7 @@ test("the enemies' names are as light as the party's; their titles, diamonds and
         eq(bar_of(name, 2).color, C.enemy, "not his vocation's colour: " .. name)
         eq(bar_of(name, 2).bright, nil, "nor its shade: " .. name)
     end
-    eq(rec.find_text("Damage to party").color, C.enemy_label, "the block's title")
+    eq(rec.find_text("Damage Taken").color, C.enemy_label, "the block's title")
     show({ mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }, s)
     eq(rec.find_text("Chimera").color, party, "a killed one")
     eq(rec.find_text("Goblin ×3").color, party, "a living one")
@@ -2011,7 +2011,7 @@ test("the details: the crest by the name, the headings over a bronze line, the c
     eq(head.color, 0x99B6D6EC, "in the labels' faint beige"); eq(cell.color, WARM, "a number")
     eq(rec.find_text("Wild Fury").color, WARM, "a skill's name")
     local line = rec.calls_of("line")[1]
-    eq(line.y > head.y and line.y < rec.find_text("Normal attacks").y, true, "a line under the headings")
+    eq(line.y > head.y and line.y < rec.find_text("Standard Attacks").y, true, "a line under the headings")
     eq(#rec.calls_of("add_rect_filled"), 0, "no bands")
     local other = details_model()
     other.kind, other.job = "ally", nil

@@ -918,7 +918,7 @@ test("the lookup plugs into Names and falls back when the game has no text", fun
     local names = Names.new(names_game.lookup())
     eq(names:skill({ id = "Job05_IndomitableLash" }), "Неукротимая злоба", "game text")
     eq(names:enemy("ch220003_00"), "Живодёр", "enemy text")
-    eq(names:enemy("ch999999_00"), "Безымянный враг", "enemy fallback: «Unnamed enemy», never the id")
+    eq(names:enemy("ch999999_00"), "Безымянный враг", "enemy fallback: «Unnamed Enemy», never the id")
     eq(names:item(38), "Фруктовые пилюли", "item text")
     eq(names:skill({ id = "Bogus" }), i18n.t("skill") .. " (Bogus)", "skill fallback")
     i18n.set("en")

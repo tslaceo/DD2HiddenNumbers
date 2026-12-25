@@ -168,12 +168,12 @@ test("the screenshot's giant and ogre as a table: the header, a body row and par
         "the boss first, its body: every column, ×1,0 too, no ×")
     eq(rows[2].label[2], "name", "its name in the name colour"); eq(rows[2].indent, nil, "not indented")
     eq(colors_of(rows[2]), "rrrprrrr", "each cell by its direction, ×1,0 plain")
-    eq(row_text(rows[3]), "  слабое место | 1,5 1,5 · 1,2 0,6 · · ·", "its weak spot: «·» where as the body")
+    eq(row_text(rows[3]), "  слабое место | 1,5 1,5 · 1,2 0,6 · · ·", "its weak point: «·» where as the body")
     eq(rows[3].label[2], "immune", "the label grey"); eq(rows[3].indent, true, "indented")
     eq(colors_of(rows[3]), "wwiwriii", "its values by direction, the «·» grey")
     eq(row_text(rows[4]), "  голова | · · · 1,2 · · · ·", "its head: Shoot «·» as always (open question 2)")
     eq(row_text(rows[5]), "Снежный огр | 0,6 0,6 0,6 0,4 0,6 0,75 0,6 0,6", "the ogre")
-    eq(row_text(rows[6]), "  слабое место | 1,0 1,0 · 0,8 1,0 1,2 1,0 1,0", "its weak spot")
+    eq(row_text(rows[6]), "  слабое место | 1,0 1,0 · 0,8 1,0 1,2 1,0 1,0", "its weak point")
     eq(colors_of(rows[6]), "ppirpwpp", "its ×1,0 plain, the ×0,8 red, the ×1,2 green")
 end)
 
@@ -182,10 +182,10 @@ test("the best of each row is underlined, each of a tie, none when all are equal
     local rows = EnemyPlate.rows(giant_plate())
     eq(best_of(rows[1]), "", "the header none")
     eq(best_of(rows[2]), "Fire", "the giant's body: Fire ×1,0, the best type against it")
-    eq(best_of(rows[3]), "Slash Blow", "its weak spot: both ×1,5")
+    eq(best_of(rows[3]), "Slash Blow", "its weak point: both ×1,5")
     eq(best_of(rows[4]), "Fire", "its head: Fire ×1,2 over the body's ×0,8")
     eq(best_of(rows[5]), "Thunder", "the ogre's body: ×0,75")
-    eq(best_of(rows[6]), "Thunder", "its weak spot: ×1,2")
+    eq(best_of(rows[6]), "Thunder", "its weak point: ×1,2")
     -- a «·» whose body value is the part's best
     local body = { Slash = 1.2, Blow = 1, Shoot = 1, Fire = 1.2, Ice = 1, Thunder = 1, Light = 1, Magic = 1 }
     rows = EnemyPlate.rows(build({ kind(OGRE, "Огр", 1, body, { { kind = "head", mult = { Fire = 0.5 } } }),
@@ -251,7 +251,7 @@ test("a column the read lost is «?» in grey and not the best; ×0 is grey; a r
     -- a weak part's ×0 cell, and a weak row before a head row whatever the parts' order
     rows = EnemyPlate.rows(build({ kind(OGRE, "Огр", 1, ALL_ONE, { { kind = "head", mult = { Blow = 1.2 } },
         { kind = "weak", mult = { Slash = 2, Fire = 0 } } }) }))
-    eq(row_text(rows[3]), "  слабое место | 2,0 · · 0,0 · · · ·", "the weak spot first")
+    eq(row_text(rows[3]), "  слабое место | 2,0 · · 0,0 · · · ·", "the weak point first")
     eq(colors_of(rows[3]), "wiiiiiii", "its ×0 grey")
     eq(row_text(rows[4]), "  голова | · 1,2 · · · · · ·", "then the head")
 end)
@@ -473,7 +473,7 @@ test("the texts in English", function()
     local rows = EnemyPlate.rows(plate)
     eq(row_text(rows[1]), " | Slash Strike Rngd Fire Ice Ltng Holy Mag", "the header")
     eq(row_text(rows[2]), "Norgan giant | 0.8 0.8 0.8 1.0 0.4 0.8 0.8 0.8", "the English decimal mark")
-    eq(row_text(rows[3]), "  Weak Point | 1.5 1.5 · 1.2 0.6 · · ·", "the weak spot")
+    eq(row_text(rows[3]), "  Weak Point | 1.5 1.5 · 1.2 0.6 · · ·", "the weak point")
     eq(row_text(rows[4]), "  Head | · · · 1.2 · · · ·", "the head")
     eq(row_text(rows[5]), "Goblin ×4 | No Data", "no table read")
     local lines = EnemyPlate.lines(plate)
@@ -685,7 +685,7 @@ test("the best of a row is underlined: a line under its digits, as wide, in its 
         marked[#marked + 1] = under.text
     end
     eq(table.concat(marked, " "), "1,0 1,5 1,5 1,2 0,75 1,2",
-        "the giant's Fire, its weak spot's Slash and Blow, its head's Fire, the ogre's Thunder, its weak spot's")
+        "the giant's Fire, its weak point's Slash and Blow, its head's Fire, the ogre's Thunder, its weak point's")
 end)
 
 test("the plate's colours", function()

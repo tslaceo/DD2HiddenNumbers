@@ -309,7 +309,7 @@ test("a knock hit is its friend's: dealt, the knocking skill, taken_from, the ki
     near(gob.taken_from[P0.key], 2200, 1e-9, "and from the pawn")
     eq(gob.taken_from.env, nil, "nothing from the environment")
     eq(snap.enemies[GOB.key].killer, P0.key, "the pawn's kill"); eq(snap.enemies[GOB.key].last_hit, 5.5, "hit last")
-    eq(snap.actors.env, nil, "no «Falls and environment» row"); eq(snap.actors.other, nil, "nor Other")
+    eq(snap.actors.env, nil, "no «Falls and Environment» row"); eq(snap.actors.other, nil, "nor Other")
     near(snap.detail.foes[GOB.key].by[ALLY.key].dealt, 1400, 1e-9, "the enemy card: the ally's")
 end)
 

@@ -505,7 +505,7 @@ test("weak_bone: a blow on a weak part or a head: once per kind, state, part and
     eq(#records("weak_bone"), 4, "the body: none")
 end)
 
-test("weak_bone: a part is read once; for one that is no weak spot not even the bone", function()
+test("weak_bone: a part is read once; for one that is no weak point not even the bone", function()
     world()
     local c, actor = enemy(2270, control{ prio = "Normal", states = wight_states() })
     Collector.landed(c, actor, 1, on_bone("Head_0"))
