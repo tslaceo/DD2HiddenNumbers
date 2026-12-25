@@ -19,7 +19,10 @@ local KEYS = {
     -- DoT rows in the character details
     "dot_burn", "dot_poison", "dot_shock", "dot_frost", "dot",
     -- the settings window (its pages, rows, values and help: "every text the code asks for") and the menu's line on it
-    "settings_title", "settings_in_window", "open_settings", "menu_settings_key",
+    "settings_title", "settings_in_window", "open_settings", "menu_settings_key", "menu_part_off",
+    "menu_drawer_waiting",
+    -- the mod's screen: the questions, the journal without a fight and switched off
+    "dialog_reset", "dialog_start_over", "dialog_yes", "dialog_no", "journal_empty", "journal_off_where",
     -- the enemies' own damage, a party member's own damage and heals by source
     "env", "own_blood_pact", "own_self", "own_lifesteal", "own_regen",
     -- the enemy plate's texts, and its table's column headers
@@ -84,7 +87,7 @@ local SETTINGS_TEXTS = {
     switch_off = { "Выключено", "Off" },
     settings_in_window = { "Настройки — в окне мода, клавиша %s",
         "The settings are in the mod's own window, key %s" },
-    open_settings = { "Открыть окно настроек", "Open the settings window" },
+    open_settings = { "Открыть настройки", "Open Settings" },
     menu_settings_key = { "Клавиша окна настроек", "Settings window key" },
     press_a_key = { "Нажми клавишу (Esc: отмена)", "Press a Key (Esc to Cancel)" },
     reset_sure = { "Точно? Нажми ещё раз", "Sure? Press Again" },
@@ -92,22 +95,17 @@ local SETTINGS_TEXTS = {
     sgroup_general = { "Общее", "General" },
     setting_scale = { "Размер всего мода", "Overall Size" },
     setting_language = { "Язык", "Language" },
-    setting_renderer = { "Вид мода", "Look" },
     setting_fight_journal = { "Журнал боёв", "Fight Journal" },
     setting_debug = { "Отладочный лог", "Debug Log" },
-    setting_reset = { "Сбросить настройки", "Reset Settings" },
     sgroup_meter = { "Метр урона", "Damage Meter" },
     setting_when_shown = { "Показывать метр", "Show Meter" },
     setting_summary_autohide = { "Убирать сводку через", "Hide Summary After" },
     setting_backdrop = { "Тёмный фон", "Dark Backdrop" },
     setting_bar_size = { "Толщина полос", "Bar Thickness" },
-    setting_bar_px = { "Толщина полос", "Bar thickness" },
     setting_move_meter = { "Передвинуть метр", "Move Meter" },
     hint_move = { "Двигать", "Move" },
     hint_done = { "Готово", "Done" },
     hint_cancel = { "Отмена", "Cancel" },
-    setting_shadow = { "Тень", "Shadow" },
-    setting_outline = { "Обводка", "Outline" },
     sgroup_sections = { "Что в метре", "Meter Sections" },
     scol_live = { "В бою", "During Fight" },
     scol_summary = { "После боя", "After Fight" },
@@ -140,7 +138,6 @@ local SETTINGS_TEXTS = {
     setting_hidden_food = { "Еда и зелья", "Food and Potions" },
     setting_hidden_camp = { "Походная еда", "Camp Meal" },
     setting_meal_time = { "Таймер еды", "Food Buff Timer" },
-    setting_hidden_stats_size = { "Размер панели", "Panel size" },
     sgroup_keys = { "Клавиши", "Key Bindings" },
     setting_toggle_key = { "Показать или скрыть метр", "Show/Hide Meter" },
     setting_journal_key = { "Открыть журнал", "Open Journal" },
@@ -148,8 +145,6 @@ local SETTINGS_TEXTS = {
     setting_pad_open = { "Журнал с геймпада", "Journal on Controller" },
     -- the values
     lang_auto = { "Авто", "Auto" },
-    renderer_native = { "Как в игре", "Like the game" },
-    renderer_imgui = { "Старый", "Old" },
     keep_off = { "Выключен", "Off" },
     keep_game = { "До выхода из игры", "Until You Quit" },
     keep_disk = { "Сохранять на диск", "Saved to Disk" },
@@ -167,7 +162,6 @@ local SETTINGS_TEXTS = {
     meal_time_both = { "Значок и число", "Both" },
     meal_time_off = { "Выключено", "Off" },
     svalue_pct = { "%d %%", "%d%%" },
-    svalue_px = { "%d px", "%d px" },
     svalue_sec = { "%d с", "%d s" },
     svalue_never = { "Никогда", "Never" },
     -- each HP format as it looks, and in words
@@ -197,6 +191,20 @@ local SETTINGS_TEXTS = {
     hint_back = { "Назад", "Back" },
     hint_turn_on = { "Включить", "Turn on" },
     hint_turn_off = { "Выключить", "Turn off" },
+    -- the same on the mod's screen
+    hint_details = { "Подробнее", "Details" },
+    hint_select = { "Выбрать", "Select" },
+    hint_reset_all = { "Сбросить всё", "Reset All" },
+    hint_reset_selected = { "Сбросить выбранное", "Reset Selected" },
+    hint_start_over = { "Начать заново", "Start Over" },
+    -- its questions
+    dialog_reset = { "Сбросить все настройки? Клавиши и место метра тоже вернутся к начальным. Язык и журнал боёв "
+        .. "останутся как есть.", "Reset all settings? Keys and the meter's place go back to the defaults too. The "
+        .. "language and the fight journal stay as they are." },
+    dialog_start_over = { "Начать сессию заново? «Вся сессия» начнёт считать с нуля. Бои в журнале останутся.",
+        "Start the session over? “Whole Session” will count from zero. The fights in the journal stay." },
+    dialog_yes = { "Да", "Yes" }, dialog_no = { "Нет", "No" },
+    journal_empty = { "Боёв пока нет", "No fights yet" },
 }
 
 -- The journal's texts, key -> { ru, en }.
@@ -223,7 +231,7 @@ local JOURNAL_TEXTS = {
     jfight_of = { "Бой %d из %d", "Fight %d of %d" }, jno_fights = { "Боёв пока нет", "No fights yet" },
     jmore_kinds = { "ещё %d", "%d more" }, jselect = { "Выбрать", "Select" }, jclose = { "Закрыть", "Close" },
     -- the page of the whole session
-    jsession = { "Вся сессия", "Whole session" },
+    jsession = { "Вся сессия", "Whole Session" },
     jno_session = { "В этой сессии боёв пока нет", "No fights in this session yet" },
     jfights_one = { "%s бой", "%s fight" }, jfights_few = { "%s боя", "%s fights" },
     jfights_many = { "%s боёв", "%s fights" }, jfights_other = { "%s боя", "%s fights" },
@@ -446,6 +454,7 @@ local function families()
     for _, g in ipairs(SettingsView.GROUPS) do groups[#groups + 1] = g.id end
     for _, s in ipairs(Journal.STATUSES) do statuses[#statuses + 1] = s.name end
     return {
+        dialog_ = { "reset", "start_over", "yes", "no" },
         dot_ = { "burn", "poison", "shock", "frost" },
         element_ = { "Fire", "Ice", "Thunder", "Light", "Dark" },
         type_ = { "Slash", "Blow", "Shoot", "Magic" },
@@ -465,7 +474,7 @@ local function families()
 end
 
 -- Keys that reach i18n.t in a variable, from a table or a parameter: all the texts in quotes that begin so.
-local HELD = { "jcol_", "jtop_", "own_", "hpnum_", "mynum_", "lang_", "renderer_", "enemy_info_", "dnum_", "hs_",
+local HELD = { "jcol_", "jtop_", "own_", "hpnum_", "mynum_", "lang_", "enemy_info_", "dnum_", "hs_",
     "pad_open_", "keep_", "shown_", "meal_time_", "setting_help_" }
 
 test("every text the code asks for is there in both languages", function()
@@ -516,7 +525,7 @@ test("the settings' texts, word for word", function()
     end
 end)
 
-test("the settings window's texts are those of its rows and pages alone: none is left of a row that went", function()
+test("the settings' texts are those of their rows and pages alone: none is left of a row that went", function()
     local SettingsView = require("DD2DamageMeter/settings_view")
     local known = {}
     for _, row in ipairs(SettingsView.ROWS) do
@@ -526,10 +535,22 @@ test("the settings window's texts are those of its rows and pages alone: none is
     for lang, texts in pairs({ ru = ru, en = en }) do
         for key in pairs(texts) do
             if key:find("^setting_") or key:find("^sgroup_") then
-                eq(known[key] or known[key:match("^(setting_help_.+)_%l+$")], true, lang .. "." .. key)
+                eq(known[key] or known[key:match("^(setting_help_.+)_full$")], true, lang .. "." .. key)
             end
         end
     end
+end)
+
+test("where the journal is switched on: by the names the settings have", function()
+    for _, lang in ipairs({ "ru", "en" }) do
+        i18n.set(lang)
+        local text = i18n.t("journal_off_where")
+        for _, key in ipairs({ "sgroup_general", "setting_fight_journal" }) do
+            local name = (lang == "ru" and "«%s»" or "“%s”"):format(i18n.t(key))
+            eq(text:find(name, 1, true) ~= nil, true, lang .. " " .. key)
+        end
+    end
+    i18n.set("en")
 end)
 
 test("the journal's texts, word for word", function()

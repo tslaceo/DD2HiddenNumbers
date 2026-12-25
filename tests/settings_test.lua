@@ -7,17 +7,20 @@ local Settings = require("DD2DamageMeter/settings")
 local KEYS = {
     "language", "toggle_key", "summary_autohide", "window_x", "window_y",
     "opacity", "scale", "scale_by_display", "show_allies", "debug",
-    "halo", "bar_px", "bar_size", "outline", "shadow",
+    "halo", "bar_size",
     "live_damage", "live_taken", "live_heal", "live_other",
     "summary_enemies", "summary_damage", "summary_armor", "summary_heal", "summary_allies", "summary_other",
     "journal", "journal_key", "history_file", "settings_key", "pad_open",
     "boss_hp_numbers", "enemy_hp_numbers", "enemy_hp_size", "buildup_bars", "player_numbers",
     "damage_numbers", "damage_numbers_style", "damage_numbers_size",
     "enemy_plate", "enemy_plate_size",
-    "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp", "hidden_stats_size", "meal_time",
+    "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp", "meal_time",
     "meter_in_fight", "summary_after_fight",
-    "renderer", "enemy_info", "signs_weak", "signs_resist", "signs_status",
+    "enemy_info", "signs_weak", "signs_resist", "signs_status",
 }
+
+-- Settings of older versions that there are no more: what drew only when REFramework did, and who draws.
+local GONE = { renderer = "imgui", bar_px = 6, outline = false, shadow = 0.4, hidden_stats_size = 1.4 }
 
 -- In-memory store; `data` is what the "file" holds, `writes` every table handed to write.
 local function memory_store(data)
@@ -44,7 +47,7 @@ test("defaults when the file is missing", function()
     eq(v.toggle_key, 0x75, "toggle_key")
     eq(v.summary_autohide, 0, "summary_autohide")
     eq(v.window_x, 40, "window_x")
-    eq(v.window_y, 300, "window_y")
+    eq(v.window_y, 20, "window_y")
     near(v.opacity, 0.78, 1e-12, "opacity")
     near(v.scale, 1.0, 1e-12, "scale")
     eq(v.show_allies, true, "show_allies")
@@ -112,7 +115,7 @@ test("numbers clamped", function()
         opacity = 0, scale = -3, summary_autohide = -5,
         window_x = -1e9, window_y = -20000,
     })
-    near(lo.opacity, 0.2, 1e-12, "opacity min")
+    near(lo.opacity, 0.1, 1e-12, "opacity min")
     near(lo.scale, 0.5, 1e-12, "scale min")
     eq(lo.summary_autohide, 0, "summary_autohide min")
     eq(lo.window_x, -16384, "window_x min")
@@ -127,8 +130,8 @@ test("numbers clamped", function()
     eq(hi.window_x, 16384, "window_x max")
     eq(hi.window_y, 16384, "window_y max")
     -- the bounds themselves and values inside the range stay as they are
-    local edge = load({ opacity = 0.2, scale = 2, summary_autohide = 600 })
-    near(edge.opacity, 0.2, 1e-12, "opacity at its minimum")
+    local edge = load({ opacity = 0.1, scale = 2, summary_autohide = 600 })
+    near(edge.opacity, 0.1, 1e-12, "opacity at its minimum")
     near(edge.scale, 2, 1e-12, "scale at its maximum")
     eq(edge.summary_autohide, 600, "summary_autohide at its maximum")
     local mid = load({ opacity = 0.5, scale = 1.25 })
@@ -319,7 +322,7 @@ test("LIMITS exports the numeric ranges read-only", function()
     end
     eq(L.language, nil, "a string setting has no range")
     eq(L.show_allies, nil, "a boolean has no range")
-    near(L.opacity.min, 0.2, 1e-12, "opacity min")
+    near(L.opacity.min, 0.1, 1e-12, "opacity min")
     near(L.opacity.max, 1, 1e-12, "opacity max")
     eq(L.opacity.integer, nil, "opacity is not integer")
     near(L.scale.min, 0.5, 1e-12, "scale min")
@@ -342,60 +345,53 @@ test("LIMITS exports the numeric ranges read-only", function()
     eq(pcall(function() L.opacity = {} end), false, "cannot replace a range")
     eq(pcall(function() L.opacity.min = 0 end), false, "cannot edit a range")
     eq(pcall(function() L.extra = {} end), false, "cannot add a range")
-    near(L.opacity.min, 0.2, 1e-12, "range unchanged")
+    near(L.opacity.min, 0.1, 1e-12, "range unchanged")
     -- a copy: the validation does not read it
     local s = Settings.load(memory_store(nil))
     s:set("opacity", 0)
-    near(s.values.opacity, 0.2, 1e-12, "opacity still clamped to the real limit")
-
-    eq(L.bar_px.min, 1, "bar_px min"); eq(L.bar_px.max, 8, "bar_px max"); eq(L.bar_px.integer, true, "bar_px is integer")
-    near(L.shadow.min, 0, 1e-12, "shadow min"); near(L.shadow.max, 1, 1e-12, "shadow max")
-    eq(L.shadow.integer, nil, "shadow is not integer")
+    near(s.values.opacity, 0.1, 1e-12, "opacity still clamped to the real limit")
     eq(L.halo, nil, "a switch has no range")
+    for key in pairs(GONE) do eq(L[key], nil, key .. " is no setting") end
 
     -- every key can be walked
     local n = 0
     for _ in pairs(L) do n = n + 1 end
-    eq(n, 15, "fifteen numeric settings (bar_size the fifteenth)")
+    eq(n, 12, "twelve numeric settings")
 end)
 
-test("the look of the window: backdrop, bar thickness, outline, shadow", function()
-    local v = Settings.load(memory_store(nil)).values
-    eq(v.halo, false, "no backdrop by default")
-    eq(v.bar_px, 3, "3 px bars")
-    eq(math.type(v.bar_px), "integer", "a whole number of pixels")
-    eq(v.outline, true, "numbers outlined by default")
-    near(v.shadow, 0.8, 1e-12, "shadow strength")
-
-    local f = Settings.load(memory_store({ halo = true, bar_px = 6, outline = false, shadow = 0.4 })).values
-    eq(f.halo, true, "the backdrop on"); eq(f.bar_px, 6, "bar_px")
-    eq(f.outline, false, "outline off"); near(f.shadow, 0.4, 1e-12, "shadow")
-
-    -- wrong types fall back
-    local w = Settings.load(memory_store({ halo = "yes", bar_px = "3", outline = 1, shadow = "0.5" })).values
-    for _, k in ipairs({ "halo", "bar_px", "outline", "shadow" }) do
-        eq(w[k], Settings.DEFAULTS[k], k .. " falls back")
-    end
-
-    -- clamped and rounded
-    local lo = Settings.load(memory_store({ bar_px = 0, shadow = -1 })).values
-    eq(lo.bar_px, 1, "bar_px min"); near(lo.shadow, 0, 1e-12, "shadow min")
-    local hi = Settings.load(memory_store({ bar_px = 20, shadow = 5 })).values
-    eq(hi.bar_px, 8, "bar_px max"); near(hi.shadow, 1, 1e-12, "shadow max")
-    eq(Settings.load(memory_store({ bar_px = 2.6 })).values.bar_px, 3, "bar_px rounded")
-    eq(Settings.load(memory_store({ shadow = 0 / 0 })).values.shadow, 0.8, "nan shadow falls back")
-
-    -- the menu path
+test("the backdrop: off by default, a switch", function()
+    eq(Settings.load(memory_store(nil)).values.halo, false, "no backdrop by default")
+    eq(Settings.load(memory_store({ halo = true })).values.halo, true, "on")
+    eq(Settings.load(memory_store({ halo = "yes" })).values.halo, false, "a text falls back")
     local s = Settings.load(memory_store(nil))
-    eq(s:set("halo", true), true, "the backdrop"); eq(s:set("outline", false), true, "outline")
-    eq(s:set("bar_px", 5), true, "bar_px"); eq(s:set("shadow", 0.25), true, "shadow")
-    eq(s:set("halo", 1), false, "a number is not a boolean")
+    eq(s:set("halo", true), true, "set"); eq(s:set("halo", 1), false, "a number is not a boolean")
+end)
+
+test("the settings of the look that went: read without a word, gone from the file with the next write", function()
+    local old = { language = "ru", scale = 1.2, scale_by_display = true, damage_numbers_style = "plates" }
+    for key, value in pairs(GONE) do old[key] = value end
+    local store = memory_store(old)
+    local s = Settings.load(store)
+    eq(s.dirty, false, "nothing to write by itself"); eq(count_keys(s.values), #KEYS, "none of them is a value")
+    for key, value in pairs(GONE) do
+        eq(Settings.DEFAULTS[key], nil, key .. ": no default"); eq(s.values[key], nil, key .. ": no value")
+        eq(s:set(key, value), false, key .. " cannot be set")
+    end
+    eq(s.values.damage_numbers_style, "plates", "the underlined numbers are of the look there is")
+    s:set("debug", true)
+    eq(s:flush(), true, "written with the next change")
+    for key in pairs(GONE) do eq(store.data[key], nil, key .. " is gone") end
+    eq(store.data.language, "ru", "the others stay"); near(store.data.scale, 1.2, 1e-12, "as they were")
+    -- broken ones are nobody's business any more
+    for _, bad in ipairs({ "x", 0 / 0, {}, -1 }) do
+        eq(Settings.load(memory_store({ bar_px = bad, renderer = bad, shadow = bad })).dirty, false, tostring(bad))
+    end
 end)
 
 test("a file whose meter stood on a dark panel turns the backdrop on, once, and changes nothing else", function()
     -- as version 1.0.2 saved it: every setting there was, the panel chosen or not
     local function old(style)
-        return { style = style, halo = false, opacity = 0.6, scale = 1.25, scale_by_display = true, bar_px = 5,
+        return { style = style, halo = false, opacity = 0.6, scale = 1.25, scale_by_display = true, bar_size = 1.4,
             window_x = 100, toggle_key = 0x76, journal_key = 0x75, summary_allies = false, show_allies = true }
     end
     local store = memory_store(old("panel"))
@@ -592,7 +588,7 @@ test("enemy_hp_size: 1 by default, a factor from 0.5 to 3, clamped", function()
     near(s.values.enemy_hp_size, 3, 1e-12, "the last good value stays")
 end)
 
-test("bar_size: 1 by default, a factor from 0.5 to 3, clamped, whatever bar_px is", function()
+test("bar_size: 1 by default, a factor from 0.5 to 3, clamped", function()
     local function load(t) return Settings.load(memory_store(t)).values.bar_size end
     eq(Settings.DEFAULTS.bar_size, 1.0, "the default")
     eq(load(nil), 1.0, "loaded without a file")
@@ -607,7 +603,6 @@ test("bar_size: 1 by default, a factor from 0.5 to 3, clamped, whatever bar_px i
     eq(load({ bar_size = 0 / 0 }), 1.0, "nan falls back")
     local s = Settings.load(memory_store(nil))
     eq(s:set("bar_size", 2.5), true, "set"); near(s.values.bar_size, 2.5, 1e-12, "kept")
-    eq(s.values.bar_px, 3, "the other look's bars keep theirs")
     eq(s:set("bar_size", true), false, "a switch value refused")
 end)
 
@@ -663,10 +658,9 @@ test("the enemy plate: on, 100 % by default; the size a factor from 0.5 to 3, cl
     eq(s.values.enemy_hp_size, 1.0, "the HP numbers keep their own size")
 end)
 
-test("who draws and what a fight says of an enemy: the new look by default, one of the list, else that", function()
+test("what a fight says of an enemy, what opens the journal on a gamepad: one of the list, else the first", function()
     local function load(t) return Settings.load(memory_store(t)).values end
-    for key, values in pairs({ renderer = { "native", "imgui" }, enemy_info = { "signs", "full", "off" },
-            pad_open = { "l1_r3", "off" } }) do
+    for key, values in pairs({ enemy_info = { "signs", "full", "off" }, pad_open = { "l1_r3", "off" } }) do
         eq(Settings.DEFAULTS[key], values[1], key .. " by default"); eq(load(nil)[key], values[1], "without a file")
         eq(Settings.LIMITS[key], nil, "a choice, no range")
         local s = Settings.load(memory_store(nil))
@@ -687,7 +681,7 @@ test("who draws and what a fight says of an enemy: the new look by default, one 
     -- a file from before: the new keys at their defaults, the plate's and the buildup's switches as they were
     local old = load({ enemy_plate = false, buildup_bars = true, outline = false })
     eq(old.enemy_info, "signs", "the clean view"); eq(old.enemy_plate, false, "the plate's switch is kept")
-    eq(old.buildup_bars, true, "the buildup's too"); eq(old.renderer, "native", "drawn by the game")
+    eq(old.buildup_bars, true, "the buildup's too")
     for _, key in ipairs({ "signs_weak", "signs_resist", "signs_status" }) do
         eq(old[key], true, key .. " on"); eq(load({ [key] = false })[key], false, key .. " off kept")
         eq(load({ [key] = "no" })[key], true, "a text falls back")
@@ -712,11 +706,11 @@ end)
 
 test("a file with the one switch the hidden stats had: off, all five are off; on or missing, on; it is not saved again",
     function()
-    local store = memory_store({ hidden_stats = false, hidden_stats_size = 1.5 })
+    local store = memory_store({ hidden_stats = false })
     local s = Settings.load(store)
     for _, key in ipairs(PARTS) do eq(s.values[key], false, key .. " off") end
     eq(s.values.hidden_stats, nil, "no such setting"); eq(s:set("hidden_stats", true), false, "nor can it be set")
-    eq(s.values.hidden_stats_size, 1.5, "the size stays"); eq(s.dirty, false, "nothing is written by loading")
+    eq(s.dirty, false, "nothing is written by loading")
     s:set("hidden_rings", true)
     eq(s:flush(), true, "written at the next change")
     local saved = store.read()
@@ -732,25 +726,6 @@ test("a file with the one switch the hidden stats had: off, all five are off; on
         "a new key in the file has the last word")
 end)
 
-test("the size of the hidden-stats panel: 100 % by default, a factor from 0.5 to 3, clamped", function()
-    local function load(t) return Settings.load(memory_store(t)).values end
-    local D = Settings.DEFAULTS
-    eq(D.hidden_stats_size, 1.0, "100 % by default"); eq(load(nil).hidden_stats_size, 1.0, "loaded")
-    local L = Settings.LIMITS.hidden_stats_size
-    near(L.min, 0.5, 1e-12, "min 0.5"); near(L.max, 3, 1e-12, "max 3")
-    eq(L.integer, nil, "not a whole number"); eq(L.code, nil, "a quantity")
-    near(load({ hidden_stats_size = 0.1 }).hidden_stats_size, 0.5, 1e-12, "below: the least")
-    near(load({ hidden_stats_size = 7 }).hidden_stats_size, 3, 1e-12, "above: the most")
-    near(load({ hidden_stats_size = 1.7 }).hidden_stats_size, 1.7, 1e-12, "inside: kept")
-    eq(load({ hidden_stats_size = "2" }).hidden_stats_size, 1.0, "a text falls back")
-    eq(load({ hidden_stats_size = 0 / 0 }).hidden_stats_size, 1.0, "nan falls back")
-    local s = Settings.load(memory_store(nil))
-    eq(s:set("hidden_stats_size", 2.5), true, "set"); near(s.values.hidden_stats_size, 2.5, 1e-12, "kept")
-    eq(s:set("hidden_stats_size", 9), true, "clamped, not refused"); near(s.values.hidden_stats_size, 3, 1e-12, "to 3")
-    eq(s:set("hidden_stats_size", -1), true, "clamped"); near(s.values.hidden_stats_size, 0.5, 1e-12, "to 0.5")
-    eq(s.values.enemy_plate_size, 1.0, "the plate keeps its own size")
-end)
-
 test("the settings file of 1.0.2: what became of its settings, all in one load, and the file after the next change",
     function()
     local old = { language = "ru", toggle_key = 0x75, summary_autohide = 20, meter_in_fight = false, history_size = 32,
@@ -764,17 +739,18 @@ test("the settings file of 1.0.2: what became of its settings, all in one load, 
     local s = Settings.load(store)
     local function converted(v, where)
         for _, key in ipairs(PARTS) do eq(v[key], false, where .. key .. " off, as the one switch") end
-        eq(v.hidden_stats, nil, where .. "which is gone"); eq(v.hidden_stats_size, 1.4, where .. "the size stays")
+        eq(v.hidden_stats, nil, where .. "which is gone")
+        for key in pairs(GONE) do eq(v[key], nil, where .. key .. " too") end
         eq(v.meter_in_fight, false, where .. "no meter in a fight")
         eq(v.summary_after_fight, false, where .. "and none after it"); eq(v.summary_autohide, 20, where .. "its time")
         eq(v.history_size, nil, where .. "no number of fights"); eq(v.history_file, true, where .. "still in the file")
         eq(v.halo, true, where .. "the panel is the backdrop"); eq(v.style, nil, where .. "and no style")
         eq(v.player_numbers, "off", where .. "the player's numbers still off")
-        eq(v.language, "ru", where .. "the rest as it was"); eq(v.bar_px, 4, where .. "bars")
+        eq(v.language, "ru", where .. "the rest as it was"); eq(v.enemy_hp_size, 1.2, where .. "sizes")
     end
     converted(s.values, "loaded: ")
     eq(s.dirty, false, "nothing written by loading"); eq(store.data.hidden_stats, false, "the file as it was")
-    s:set("bar_px", 5); s:set("bar_px", 4)
+    s:set("debug", true); s:set("debug", false)
     eq(s:flush(), true, "written at the next change")
     converted(store.data, "the file: ")
     converted(Settings.load(store).values, "loaded again: ")
@@ -970,9 +946,9 @@ local function factor(w, h)
     return math.min(w / 1920, h / 1080)
 end
 
-test("a scale saved in pixels becomes one of the display once: the same size within a step", function()
+test("a scale saved in pixels becomes one of the display once: the same size to the nearest 10 %", function()
     local function turned(scale, w, h)
-        local store = memory_store({ scale = scale, window_x = 40, window_y = 300 })
+        local store = memory_store({ scale = scale, window_x = 40, window_y = 310 })
         local s = Settings.load(store)
         eq(s.values.scale, scale, "as saved until the display is known")
         eq(s.values.scale_by_display, false, "and said to be in pixels")
@@ -981,16 +957,17 @@ test("a scale saved in pixels becomes one of the display once: the same size wit
         eq(s:flush(), true, "and there is something to save")
         eq(store.data.scale, s.values.scale, "the scale saved")
         eq(store.data.scale_by_display, true, "with its mark")
-        eq(s.values.window_x, 40, "a saved place stays"); eq(s.values.window_y, 300, "in pixels")
+        eq(s.values.window_x, 40, "a saved place stays"); eq(s.values.window_y, 310, "in pixels")
         return s.values.scale, store
     end
-    near(turned(1.43, 3440, 1440), 1.05, 1e-12, "1.43 at 3440x1440")
+    near(turned(1.43, 3440, 1440), 1.1, 1e-12, "1.43 at 3440x1440")
     near(turned(1.0, 1920, 1080), 1.0, 1e-12, "1 at 1080 stays")
     near(turned(2, 3840, 2160), 1.0, 1e-12, "2 at 4K")
     near(turned(1.0, 1280, 720), 1.5, 1e-12, "1 at 720")
     near(turned(1.0, 1920, 1200), 1.0, 1e-12, "a higher display than 16:9: the width says it")
     near(turned(1.0, 3840, 2160), 0.5, 1e-12, "the old default at 4K")
-    near(turned(1.3, 1280, 720), 1.95, 1e-12, "1.3 at 720")
+    near(turned(1.25, 1280, 720), 1.9, 1e-12, "1.25 at 720")
+    near(turned(1.25, 2560, 1440), 0.9, 1e-12, "1.25 at 1440")
     -- kept in the range: the only sizes that change
     near(turned(2, 1280, 720), 2, 1e-12, "2 at 720 would be 3")
     near(turned(0.6, 3840, 2160), 0.5, 1e-12, "the old least at 4K would be 0.3")
@@ -1000,13 +977,13 @@ test("a scale saved in pixels becomes one of the display once: the same size wit
     local again = Settings.load(store)
     eq(again.values.scale_by_display, true, "the mark is read")
     eq(again:follow_display(factor(1920, 1080)), false, "not twice")
-    near(again.values.scale, 1.05, 1e-12, "the scale stays")
+    near(again.values.scale, 1.1, 1e-12, "the scale stays")
     eq(again:flush(), false, "nothing to save")
     -- nor in the same session after the resolution changed
     local s = Settings.load(memory_store({ scale = 1.43 }))
     s:follow_display(factor(3440, 1440))
     eq(s:follow_display(factor(1280, 720)), false, "not twice in a session")
-    near(s.values.scale, 1.05, 1e-12, "the scale stays in it")
+    near(s.values.scale, 1.1, 1e-12, "the scale stays in it")
 end)
 
 test("no scale saved, or one that cannot be read: 100 % of the display, nothing to turn", function()
@@ -1063,10 +1040,10 @@ end)
 
 test("a reset: everything as a new install has it on this display, but the language and the journal", function()
     local other = { language = "ru", toggle_key = 0x77, journal_key = 0x75, settings_key = 0x76, summary_autohide = 5,
-        window_x = 900, window_y = 800, opacity = 0.5, scale = 1.5, pad_open = "off", renderer = "imgui", bar_px = 6,
-        bar_size = 2.0, shadow = 0.2, enemy_hp_numbers = "off", boss_hp_numbers = "percent", enemy_hp_size = 2.0,
+        window_x = 900, window_y = 800, opacity = 0.5, scale = 1.5, pad_open = "off",
+        bar_size = 2.0, enemy_hp_numbers = "off", boss_hp_numbers = "percent", enemy_hp_size = 2.0,
         meal_time = "off", damage_numbers_style = "plates", damage_numbers_size = 2.0, enemy_info = "off",
-        enemy_plate_size = 2.0, hidden_stats_size = 2.0, player_numbers = "off" }
+        enemy_plate_size = 2.0, player_numbers = "off" }
     for key, default in pairs(Settings.DEFAULTS) do
         if type(default) == "boolean" and key ~= "scale_by_display" then other[key] = not default end
     end
@@ -1117,22 +1094,74 @@ test("the meter's place: the default one is of the display too, a saved or a cho
     local store = memory_store(nil)
     local s = Settings.load(store)
     eq(s:follow_display(factor(3840, 2160)), true, "something to save")
-    eq(s.values.window_x, 80, "x at 4K"); eq(s.values.window_y, 600, "y at 4K")
+    eq(s.values.window_x, 80, "x at 4K"); eq(s.values.window_y, 40, "y at 4K")
     eq(math.type(s.values.window_y), "integer", "whole pixels")
     s:flush()
     local again = Settings.load(store)
     eq(again:follow_display(factor(1920, 1080)), false, "once")
-    eq(again.values.window_y, 600, "saved by now: it stays")
+    eq(again.values.window_y, 40, "saved by now: it stays")
     s = Settings.load(memory_store(nil))
     s:follow_display(factor(1280, 720))
-    eq(s.values.window_x, 27, "x at 720"); eq(s.values.window_y, 200, "y at 720")
+    eq(s.values.window_x, 27, "x at 720"); eq(s.values.window_y, 13, "y at 720")
     s = Settings.load(memory_store({ window_x = 900 }))
     s:follow_display(factor(3840, 2160))
-    eq(s.values.window_x, 900, "a saved one stays"); eq(s.values.window_y, 300, "whole")
+    eq(s.values.window_x, 900, "a saved one stays"); eq(s.values.window_y, 20, "whole")
     s = Settings.load(memory_store(nil))
     s:set("window_y", 310)
     s:follow_display(factor(3840, 2160))
     eq(s.values.window_x, 40, "one chosen before the display is known"); eq(s.values.window_y, 310, "stays")
+end)
+
+test("the meter's old default place gives way to the new one, any other stays", function()
+    -- where the meter is after the file `saved` was read on a display
+    local function place(saved, w, h)
+        local store = memory_store(saved)
+        local s = Settings.load(store)
+        eq(s.values.window_y, saved.window_y, "as saved until the display is known"); eq(#store.writes, 0, "unwritten")
+        s:follow_display(factor(w, h))
+        s:set("debug", true)
+        s:flush()
+        -- the next start leaves it there
+        local again = Settings.load(store)
+        again:follow_display(factor(w, h))
+        eq(again.values.window_x, s.values.window_x, "then too: x"); eq(again.values.window_y, s.values.window_y, "y")
+        return s.values.window_x .. " " .. s.values.window_y
+    end
+    -- 1.0.2 had it in pixels, whatever the display
+    eq(place({ window_x = 40, window_y = 300, scale = 1, bar_px = 3 }, 1920, 1080), "40 20", "1.0.2 at 1080")
+    eq(place({ window_x = 40, window_y = 300, scale = 1, bar_px = 3 }, 3840, 2160), "80 40", "1.0.2 at 4K")
+    eq(place({ window_x = 40, window_y = 300, scale = 1.43 }, 3440, 1440), "53 27", "by the scale's missing mark alone")
+    -- later in proportion to it
+    local function later(x, y)
+        return { window_x = x, window_y = y, scale = 1, scale_by_display = true, renderer = "native" }
+    end
+    eq(place(later(40, 300), 1920, 1080), "40 20", "at 1080"); eq(place(later(53, 400), 3440, 1440), "53 27", "at 1440")
+    eq(place(later(80, 600), 3840, 2160), "80 40", "at 4K"); eq(place(later(27, 200), 1280, 720), "27 13", "at 720")
+    -- moved, by however little
+    for _, p in ipairs({ { 53, 401 }, { 54, 400 }, { 53, 27 }, { 2805, 693 }, { 53, 20 } }) do
+        eq(place(later(p[1], p[2]), 3440, 1440), p[1] .. " " .. p[2], "a place of its own")
+    end
+    eq(place({ window_x = 41, window_y = 300, scale = 1 }, 1920, 1080), "41 300", "1.0.2, moved")
+    -- a file of this version: the player put it there
+    eq(place({ window_x = 40, window_y = 300, scale = 1, scale_by_display = true }, 1920, 1080), "40 300",
+        "where the old default was, but chosen")
+end)
+
+test("what a new install has of one setting, on the display that was told last", function()
+    local s = Settings.load(memory_store({ scale = 1.3, scale_by_display = true, window_x = 900, toggle_key = 0x78 }))
+    eq(Settings.as_new(s, "window_x"), 40, "no display known: as on 1920 x 1080")
+    eq(Settings.as_new(s, "scale"), 1, "the scale too")
+    eq(Settings.as_new(s, "toggle_key"), 0x75, "a key"); eq(Settings.as_new(s, "language"), "auto", "the language too")
+    s:follow_display(factor(3840, 2160))
+    eq(Settings.as_new(s, "window_x"), 80, "the place at 4K"); eq(Settings.as_new(s, "window_y"), 40, "both")
+    eq(s:follow_display(factor(1280, 720)), false, "another display turns nothing"); eq(s.values.scale, 1.3, "indeed")
+    eq(Settings.as_new(s, "window_x"), 27, "but it is that one's now")
+    near(Settings.as_new(s, "scale"), 1.5, 1e-12, "with its larger letters")
+    eq(s.values.window_x, 900, "asking changes nothing"); eq(s.dirty, false, "at all")
+    s:reset(factor(3840, 2160))
+    eq(Settings.as_new(s, "window_x"), 80, "a reset tells the display too")
+    s:reset(nil)
+    eq(Settings.as_new(s, "window_x"), 80, "one that does not know it leaves what was told")
 end)
 
 T.finish()

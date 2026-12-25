@@ -67,24 +67,19 @@ return {
     type_NonMagicElement = "Elemental",
     type_Fixed = "Fixed",
 
-    -- the settings window: its title, its pages, the names of their rows, each saying by itself what it sets
+    -- the settings: their title, their sections, the names of the rows, each saying by itself what it sets
     settings_title = "Settings",
     sgroup_general = "General",
     setting_scale = "Overall Size", -- of everything the mod draws, a percent
     setting_language = "Language",
-    setting_renderer = "Look", -- who draws the mod: the game itself or REFramework
     setting_fight_journal = "Fight Journal", -- whether there is one, and whether it is kept on the disk
     setting_debug = "Debug Log",
-    setting_reset = "Reset Settings", -- a confirm on it asks "reset_sure", a second one does it
     sgroup_meter = "Damage Meter",
     setting_when_shown = "Show Meter", -- when the meter comes up by itself
     setting_summary_autohide = "Hide Summary After",
     setting_backdrop = "Dark Backdrop", -- a soft dark patch behind the meter's text: off, or how dark
-    setting_bar_size = "Bar Thickness", -- a percent, when the game draws
-    setting_bar_px = "Bar thickness", -- in px, when REFramework draws
+    setting_bar_size = "Bar Thickness", -- a percent
     setting_move_meter = "Move Meter", -- a confirm on it: by hand, over the game
-    setting_shadow = "Shadow",
-    setting_outline = "Outline",
     sgroup_sections = "Meter Sections", -- a table: a section of it, whether it is there in a fight and after it
     scol_live = "During Fight",
     scol_summary = "After Fight",
@@ -117,19 +112,16 @@ return {
     setting_hidden_food = "Food and Potions",
     setting_hidden_camp = "Camp Meal",
     setting_meal_time = "Food Buff Timer",
-    setting_hidden_stats_size = "Panel size", -- when REFramework draws
     sgroup_keys = "Key Bindings",
     setting_toggle_key = "Show/Hide Meter",
     setting_journal_key = "Open Journal",
     setting_settings_key = "Open Settings",
     setting_pad_open = "Journal on Controller",
 
-    -- the settings window: the values as text (svalue_*: %d a whole number of percent, pixels or seconds)
+    -- the settings: the values as text (svalue_*: %d a whole number of percent or seconds)
     lang_auto = "Auto",
     lang_en = "English",
     lang_ru = "Russian",
-    renderer_native = "Like the game",
-    renderer_imgui = "Old",
     keep_off = "Off", -- the fight journal's
     keep_game = "Until You Quit",
     keep_disk = "Saved to Disk",
@@ -151,7 +143,6 @@ return {
     switch_on = "On",
     switch_off = "Off",
     svalue_pct = "%d%%",
-    svalue_px = "%d px",
     svalue_sec = "%d s",
     svalue_never = "Never",
     press_a_key = "Press a Key (Esc to Cancel)", -- on the key's row while it waits, and on REFramework's button
@@ -177,20 +168,15 @@ return {
     myfmt_current_max = "current and maximum",
     myfmt_current_max_full = "current and maximum; in brackets, the full maximum when you have a loss gauge",
 
-    -- the settings window: the help of the chosen row; _old: when REFramework draws, where that is not the same
+    -- the settings: the help of the chosen row
     setting_help_scale = "Scales everything the mod draws, except this screen, the hints under the boss's Health "
         .. "gauge, the hidden stats and the icon of the food buff timer.",
-    setting_help_scale_old = "Scales everything the mod draws, except the hints under the boss's Health gauge.",
     setting_help_language = "The language of the mod. Auto tries to follow the game's language. If the mod isn't "
         .. "translated into it, you get English.",
-    setting_help_renderer = "Like the game: in the game's own font, frames and bars. Old: as the mod looked before "
-        .. "version 2.0.",
     setting_help_fight_journal = "Keeps up to 100 of your latest fights. Until You Quit: until you close the game. "
         .. "Saved to Disk: even after you restart it.",
     setting_help_debug = "Having a problem with the mod? Turn this on, make it happen again and send the logs to the "
         .. "developer. The mod's Nexus page explains how. Otherwise, leave it off.",
-    setting_help_reset = "Returns all settings, keys and the meter's position to default. The language and the fight "
-        .. "journal stay as they are.",
     -- %s: the key's name
     setting_help_when_shown = "When the meter appears on its own: during a fight, after it as a summary, or never. The "
         .. "%s key shows and hides it at any time.",
@@ -198,10 +184,7 @@ return {
     setting_help_backdrop = "A soft dark patch behind the meter that keeps it readable against snow and sky. The "
         .. "higher, the darker.",
     setting_help_bar_size = "How thick the meter's colored bars are.",
-    setting_help_bar_px = "How thick the colored bars of the meter are.",
     setting_help_move_meter = "Lets you move the meter around the screen.",
-    setting_help_shadow = "A shadow under the meter's text and numbers.",
-    setting_help_outline = "A dark outline around the meter's numbers, so that they read on a bright background.",
     setting_help_section_enemies = "Which enemies were killed, which were not, and how much Health each had. Only "
         .. "after a fight.",
     setting_help_section_damage = "How much damage each party member dealt to enemies.",
@@ -214,8 +197,6 @@ return {
         .. "anyone.",
     setting_help_hit_numbers = "The damage of each hit, where it landed. The color is the attacker's, as in the meter. "
         .. "Colored: the number itself. Underlined: a white number with a colored line under it.",
-    setting_help_hit_numbers_old = "The damage of each hit, where it landed. The color is the attacker's, as in the "
-        .. "meter. Colored: the number itself. Underlined: a number on a small plate of that color.",
     setting_help_damage_numbers_size = "The size of the damage numbers.",
     -- %s: what the numbers are, in words
     setting_help_boss_hp_numbers = "Numbers to the right of the boss's Health gauge. Now: %s.",
@@ -247,14 +228,28 @@ return {
     setting_help_hidden_camp = "What the meal gives and how long it lasts. Shown where you choose the meat at a camp.",
     setting_help_meal_time = "Time left on the camp meal, to the left of the status icons over your Health gauge. The "
         .. "icon turns gray clockwise.",
-    setting_help_meal_time_old = "Time left on the camp meal, to the left of the status icons over your Health gauge.",
-    setting_help_hidden_stats_size = "The size of the panel with the numbers of augments, rings, gear and food.",
     setting_help_toggle_key = "Shows and hides the meter. To change the key, press Confirm, then the new key.",
     setting_help_journal_key = "Opens and closes the fight journal, unless it is turned off. To change the key, press "
         .. "Confirm, then the new key.",
     setting_help_settings_key = "Opens and closes the settings. To change the key, press Confirm, then the new key.",
     setting_help_pad_open = "L1 and R3 together open the journal and close this screen. On an Xbox controller, "
         .. "LB\u{A0}and\u{A0}RS.",
+    -- the mod's screen: what the keys at its bottom do
+    hint_details = "Details", -- into a fight
+    hint_select = "Select", -- with the arrows
+    hint_reset_all = "Reset All",
+    hint_reset_selected = "Reset Selected", -- one row, or one cell of a table
+    hint_start_over = "Start Over", -- the whole session
+    -- its questions before a reset, and their answers
+    dialog_reset = "Reset all settings? Keys and the meter's place go back to the defaults too. The language and the "
+        .. "fight journal stay as they are.",
+    dialog_start_over = "Start the session over? “Whole Session” will count from zero. The fights in the journal stay.",
+    dialog_yes = "Yes",
+    dialog_no = "No",
+    -- its journal: in place of the summary without a fight, in place of the list when it is switched off
+    journal_empty = "No fights yet",
+    journal_off_where = "The fight journal is off. You can turn it on in the settings: section “General”, row “Fight "
+        .. "Journal”.",
     -- what the keys at the bottom of the settings window do (with "Select" and "Close", as in the journal)
     hint_confirm = "Confirm",
     hint_change = "Change",
@@ -267,11 +262,13 @@ return {
     hint_done = "Done",
     hint_turn_on = "Turn on", -- the backdrop, as dark as it was
     hint_turn_off = "Turn off",
-    -- REFramework's menu: where the settings are (%s: the settings key's name), the button that opens the window, the
-    -- label of the settings key's button
+    -- REFramework's menu: where the settings are (%s: the settings key's name), the button that opens them, the label
+    -- of the settings key's button; what is wrong: a part of the mod is off, the game's drawing is not to be had yet
     settings_in_window = "The settings are in the mod's own window, key %s",
-    open_settings = "Open the settings window",
+    open_settings = "Open Settings",
     menu_settings_key = "Settings window key",
+    menu_part_off = "Part of the mod kept failing and is off until you load a save; the log says why.",
+    menu_drawer_waiting = "The mod can't draw on the screen yet and keeps trying; your fights are still counted.",
 
     -- self-check at load: how many game methods the mod needs and could not find; one short line in the window
     missing_methods = "Game update? Methods not found: %d",
@@ -420,7 +417,7 @@ return {
     jclose = "Close",
 
     -- the journal: the page of the whole session, in the row of the fights before the newest
-    jsession = "Whole session", -- where a fight has jfight_of
+    jsession = "Whole Session", -- where a fight has jfight_of
     jno_session = "No fights in this session yet",
     jfights_one = "%s fight",
     jfights_few = "%s fights",
