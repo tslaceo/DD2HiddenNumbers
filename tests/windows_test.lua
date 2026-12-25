@@ -31,7 +31,8 @@ local FIND = "findComponents(System.Type)"
 local G, P, V, S, dt       -- the game, its mouse, what is seen and said, the entry file's state, a frame's length
 
 -- A game with the player in it, and the parts of the entry file the screen needs. o.title: without him; o.fps;
--- o.talk = false: a game that cannot hide the spoken lines; o.pointer = false: one that is not asked for its pointer.
+-- o.talk = false: a game that cannot hide the spoken lines; o.pointer = false: one that is not asked for its pointer;
+-- o.queued: the hook on that is never made.
 local function world(o)
     o = o or {}
     R.new()
@@ -39,7 +40,7 @@ local function world(o)
     G, P = Pauses.install(R, { talk = o.talk }), MouseStub.install(R, { pointer = o.pointer })
     imgui.get_display_size = function() return { x = 1920, y = 1080 } end
     V = { t = 100, cover = 0, errors = {}, log = {}, told = {}, held = {}, lost = {}, ready = true, seen = true,
-        native = true, old_way = o.pointer == false }
+        native = true, old_way = o.pointer == false or o.queued }
     S = { world = not o.title, paused = false }
     dt = 1 / (o.fps or 60)
     Hold.speech = function() return G.drawn end
@@ -53,6 +54,7 @@ local function world(o)
     Sounds.reset()
     Mouse.show(false)
     P.set = {}
+    if o.queued then MouseStub.queued() end
     Mouse.install()
     local function guard(where, fn, ...)
         local ok, err = pcall(fn, ...)
@@ -1153,6 +1155,28 @@ test("the game's pointer: its own answer in every phase but those in which the s
     eq(Windows.phase(), "open", "before the screen is closed for it")
     frame()
     eq(pointer(), true, "the frames are back")
+end)
+
+test("the hook on the game's question never made: the ordinary cursor, and none is left whatever ends it", function()
+    local ends = {
+        ["closed"] = function() V.want = nil until_phase(nil) end,
+        ["to move the meter"] = function() V.want = "move" until_phase("move") end,
+        ["an error in its drawing"] = function() V.draw = function() error("boom") end frame() end,
+        ["a load"] = function() S.world = false frame() end,
+        ["a script reset"] = function() Windows.let_go() end,
+        ["no frame any more"] = function() for _ = 1, 40 do Windows.tick() end end,
+    }
+    for name, way in pairs(ends) do
+        for _, long in ipairs({ true, false }) do         -- the ordinary cursor is there already, or not yet
+            into("open", { queued = true })
+            if long then seconds(2) end
+            eq(P.cursor, long, name .. ": the ordinary cursor")
+            way()
+            eq(P.cursor, false, name .. ": gone")
+            seconds(1)
+            eq(P.cursor, false, name .. ": and it stays so")
+        end
+    end
 end)
 
 test("the ordinary cursor is the pad's to hide, and one that was there stays", function()

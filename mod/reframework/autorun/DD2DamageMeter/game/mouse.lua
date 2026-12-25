@@ -11,7 +11,9 @@
 -- answer is the game's own again by itself.
 --
 --   Mouse.install() -> n, missing   at each load: the hook for that, as Hook.install_all tells it. In a game that has
---                              no such question Mouse.show shows the ordinary cursor instead
+--                              no such question, or that never asks it (REFramework makes a hook some time after it
+--                              took it, and tells nobody when it could not), Mouse.show shows the ordinary cursor
+--                              instead
 --   Mouse.read() -> m | nil    once a frame while the screen is open. m = { x, y: in the pixels of the game's picture
 --                              (ui/gfx.lua), moved: since the last read, left, right: went down since it, wheel: 1 a
 --                              turn away from the player, -1 towards him, else 0 }. To be put back to the middle by
@@ -41,12 +43,16 @@ local LEFT, RIGHT = 1, 2                                 -- via.hid.MouseButton
 -- How many times the game is told yes after one Mouse.show(true). It asks once in each of its frames: enough for a few
 -- of them to go by without one of the mod's, and over in a moment.
 local CALLS = 5
+local WAIT = 60                                          -- frames of the screen's in which the game has to ask first
 local PAST_MIDDLE = 2                                    -- px: where the game puts the mouse back to, past the middle
 
 local last = nil             -- { x, y, buttons } of the last read; nil: none to compare with
-local ours = false           -- the pointer or the cursor is shown because the mod asked for it
-local asked = false          -- the game asks the mod too whether its pointer is wanted
-local calls = 0              -- how many more times it is told yes
+local wanted = false         -- the screen has the mouse
+local calls = 0              -- how many more times the game is told so
+-- How many more frames of the screen's the game is waited for to ask. Without end once it has asked, for then the hook
+-- is there: it asks in every frame, with the screen or without. At 0 the ordinary cursor is taken.
+local waits = 0
+local ours = false           -- the ordinary cursor is shown because the mod asked for it
 
 local function device()
     for _, name in ipairs(DEVICES) do
@@ -149,33 +155,38 @@ local function ask(sig, ...)
     return pcall(method.call, method, on, ...)
 end
 
-local function wanted()
+-- The game asks.
+local function answer()
+    waits = math.huge
     if calls <= 0 then return false end
     calls = calls - 1
     return true
 end
 
 function Mouse.install()
-    calls = 0
-    local n, missing = Hook.install_all({ { "app.GuiManager", "IsMousePointerDispGui", yes = wanted } })
-    asked = n == 1
+    local n, missing = Hook.install_all({ { "app.GuiManager", "IsMousePointerDispGui", yes = answer } })
+    calls, waits = 0, n == 1 and WAIT or 0
     return n, missing
 end
 
-function Mouse.show(on, pad)
-    if asked then
-        calls = on and CALLS or 0
-        if ours and not on then last = nil end
-        ours = on == true
-    elseif on and not pad then
+-- The ordinary cursor, shown or as it was before.
+local function ordinary(on)
+    if on then
         local told, shown = ask(SHOWN)
         if not told or shown ~= false then return end
         ours = true                    -- noted before it is asked for
         ask(SHOW, true)
-    elseif ours then
-        last = nil
-        if ask(SHOW, false) then ours = false end
+    elseif ours and ask(SHOW, false) then
+        ours = false
     end
+end
+
+function Mouse.show(on, pad)
+    calls = on and CALLS or 0
+    if on and waits > 0 then waits = waits - 1 end
+    if wanted and not on then last = nil end
+    wanted = on
+    ordinary(on and waits == 0 and not pad)
 end
 
 return Mouse

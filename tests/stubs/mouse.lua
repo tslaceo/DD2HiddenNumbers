@@ -19,11 +19,22 @@
 --                                  mouse that moved ends that
 --   P.pass(), P.after()            the game's part of a frame, before the mod's and after it: the mouse is put back
 --                                  after the frame has read where it was
+--   M.queued()                     from now on sdk.hook takes a hook and makes none, as REFramework, which makes them
+--                                  later and tells nobody when it could not -> make(): it is made after all
 local M = {}
 
 local TYPE, DEVICE = "via.hid.Mouse", "via.hid.MouseDevice"
 local GUI, ASKED = "app.GuiManager", "IsMousePointerDispGui"
 local YES, NO = { i = 1 }, { i = 0 }          -- what the game's own method returns
+
+function M.queued()
+    local make, waiting = sdk.hook, {}
+    sdk.hook = function(...) waiting[#waiting + 1] = table.pack(...) end
+    return function()
+        for _, hook in ipairs(waiting) do make(table.unpack(hook, 1, hook.n)) end
+        waiting = {}
+    end
+end
 
 function M.install(R, opts)
     opts = opts or {}

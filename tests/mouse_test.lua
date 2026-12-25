@@ -12,12 +12,13 @@ local Mouse = require("DD2DamageMeter/game/mouse")
 local corner = Gfx.corner
 local P
 
--- o.window: the size of the game's window.
+-- o.window: the size of the game's window; o.queued: its hooks are taken and not made, until P.make().
 local function game(o)
     Mouse.show(false)
     R.new()
     DD2DM_HOOKS = nil
     P = MouseStub.install(R, o)
+    P.make = o and o.queued and MouseStub.queued()
     P.installed, P.missing = Mouse.install()
     local window = o and o.window or { 1920, 1080 }
     imgui.get_display_size = function() return { x = window[1], y = window[2] } end
@@ -225,6 +226,82 @@ test("a game that is not asked for its pointer, or a refused hook: the ordinary 
         Mouse.show(false)
         eq(table.concat(P.set, " "), "+ -", way)
     end
+end)
+
+test("a hook that is taken and never called: some frames later the ordinary cursor, then at each opening", function()
+    game({ queued = true })
+    eq(P.installed, 1, "it was taken"); eq(#R.hooks, 0, "and not made")
+    frames(40, true, true)
+    eq(#P.set, 0, "the game has time to ask first")
+    frames(40, true)
+    eq(P.cursor, true, "the ordinary one"); eq(table.concat(P.set, " "), "+", "once")
+    frames(1, true, true)
+    eq(P.cursor, false, "not with a gamepad in use")
+    frames(1, true)
+    eq(P.cursor, true, "the mouse again")
+    P.cursor = false
+    frames(1, true)
+    eq(P.cursor, true, "hidden by the game: shown again")
+    P.raising = true
+    Mouse.show(false)
+    eq(P.cursor, true, "the game does not take it back")
+    P.raising = false
+    Mouse.show(false)
+    eq(P.cursor, false, "then it does")
+    local n = #P.set
+    frames(100, false)
+    eq(#P.set, n, "closed: nothing asked for")
+    frames(1, true)
+    eq(P.cursor, true, "opened again: at once")
+    Mouse.show(false)
+    eq(P.cursor, false, "closed again")
+    -- closed before that: nothing was shown
+    game({ queued = true })
+    frames(20, true)
+    frames(200, false)
+    eq(#P.set, 0, "nothing to take back")
+end)
+
+test("a game that asks late after all: its own pointer from then on, and the ordinary cursor is put away", function()
+    for _, frames_before in ipairs({ 0, 30, 100 }) do
+        for _, open in ipairs({ true, false }) do
+            local what = frames_before .. " frames before, " .. (open and "open" or "closed")
+            game({ queued = true })
+            frames(frames_before, true)
+            eq(P.cursor, frames_before == 100, what)
+            if not open then Mouse.show(false) end
+            P.make()
+            P.pass()                               -- the game asks for the first time
+            eq(P.pointer, open and frames_before > 0, what .. ": its pointer")
+            Mouse.show(open)
+            eq(P.cursor, false, what .. ": the ordinary one is gone in the same frame")
+            local n = #P.set
+            frames(300, true)
+            eq(P.pointer, true, what .. ": the pointer stays"); eq(#P.set, n, what .. ": and no other comes")
+            Mouse.show(false)
+            eq(P.ask() or P.cursor, false, what .. ": closed, neither")
+        end
+    end
+end)
+
+test("the game and the mod out of step, or the game not asking for a while: never the ordinary cursor", function()
+    -- { times the game asks, frames of the mod's }, over and over
+    for _, step in ipairs({ { 1, 1 }, { 2, 3 }, { 3, 2 }, { 1, 30 }, { 4, 1 } }) do
+        game()
+        local yes = 0
+        for _ = 1, 200 do
+            for _ = 1, step[2] do Mouse.show(true) end
+            for _ = 1, step[1] do yes = yes + (P.ask() and 1 or 0) end
+        end
+        eq(#P.set, 0, step[1] .. " to " .. step[2]); eq(yes, 200 * step[1], "and a yes each time")
+        Mouse.show(false)
+    end
+    -- with another window in front the game does not ask at all; it has asked in the world, before the screen
+    game()
+    P.ask()
+    for _ = 1, 1000 do Mouse.show(true) end
+    eq(#P.set, 0, "not with another window in front either")
+    Mouse.show(false)
 end)
 
 test("the mouse put back to the middle by the game has not been moved by the player", function()
