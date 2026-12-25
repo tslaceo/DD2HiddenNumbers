@@ -97,13 +97,16 @@ local function details_model()
     }
 end
 
+-- Everything anew; the meter's place is 40, 300.
 local function fresh()
     ui.reset()
     rec.width = nil
     Gfx.fake(rec)
     Overlay.reset()
     i18n.set("en")
-    return make_settings()
+    local s = make_settings()
+    s.values.window_x, s.values.window_y = 40, 300
+    return s
 end
 
 -- Draws one frame and returns the actions and the error.
