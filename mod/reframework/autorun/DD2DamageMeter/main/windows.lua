@@ -6,7 +6,8 @@
 -- The phases, and how long each takes (seconds, whatever the frames):
 --   "dark"   the world to black, DARK. The HUD goes with it: it lies over the mod's black, and takes Hold.FADE
 --   "wait"   all is black. The pause is asked for, and all is waited for that has to end or to come first
---            (Windows.wait_for). The page can be built here, unseen
+--            (Windows.wait_for), for as short as can be: the game goes on until it is paused. The page can be built
+--            here, unseen
 --   "come"   the screen up from the black, COME
 --   "open"   the screen
 --   "go"     the screen to black, GO
@@ -32,7 +33,7 @@
 --                                file, and held(on), told when the game is held, from the hiding of its HUD on, and
 --                                when no longer. What is kept is in S.window and S.hold (Hold.new). Read of S: paused
 --                                (somebody else pauses the game), pause_ours (Hold.look), world (the player character
---                                is there), pad.used
+--                                is there), fighting (a fight goes on), pad.used
 --   Windows.step(t, want) -> phase, k    once a frame, before anything is drawn. t: seconds, also in a pause. want:
 --                                "screen", "move", or nil for the world. phase: nil while all is over; k: how far it
 --                                is, 0..1. Tells Gfx.cover how black it is, and takes the page away (Gfx.page) where
@@ -41,9 +42,10 @@
 --   Windows.draw(where, frame, ...)    what is drawn in a phase, an error caught; where: its name in debug.log. Every
 --                                frame of "come", "open", "go" and "move" needs one, or the screen is closed. A frame
 --                                that raises or returns false is an error: it is closed too
---   Windows.wait_for() -> what | nil   what the black waits for: "speech", somebody's spoken line, which the pause
---                                would leave on top of the screen, and "page", its parts from the game, both together
---                                at most WAIT s; "pause", and "hud", its fade
+--   Windows.wait_for() -> what | nil   what the black waits for: "page", its parts from the game; "speech", a spoken
+--                                line that could not be hidden with the HUD (game/hold.lua), which the pause would
+--                                leave on top of the screen, but never in a fight; both together at most WAIT s.
+--                                "pause", and "hud", its fade
 --   Windows.lost() -> why | nil  once after the screen was closed from here while it was wanted
 --   Windows.close(why)           it is closed at once: an error of the entry file's own
 --   Windows.hold(t)              at the end of each frame, whatever became of the rest
@@ -202,8 +204,9 @@ local function go_on(want, passed)
     if W.phase ~= "wait" then return end
     if phase == "wait" then W.waited = W.waited + passed end
     W.k = math.min(1, W.waited / Windows.WAIT)
-    -- a line that has begun is let end before the pause; once that is there, nothing ends any more
-    W.speech = W.world and not S.hold.paused and W.waited < Windows.WAIT and Hold.speech()
+    -- a line still there is let end before the pause; once that is there, nothing ends any more. In a fight every
+    -- moment in the black costs more than a line on the screen
+    W.speech = W.world and S.fighting ~= true and not S.hold.paused and W.waited < Windows.WAIT and Hold.speech()
     if phase ~= "wait" then return end       -- it lasts a frame at least, for the page to be asked for
     if want == nil then
         enter("light")
@@ -252,7 +255,7 @@ function Windows.draw(where, frame, ...)
     W.drawn = ok and result ~= false and W.drawn ~= false
 end
 
--- The HUD hidden as the world goes black, the pause once all is black and nobody speaks.
+-- The HUD hidden as the world goes black, the pause once all is black and no spoken line is waited for.
 local function take(t)
     local W, h = S.window, S.hold
     if h.paused then return Hold.hud(h, false) end

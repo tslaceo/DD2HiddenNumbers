@@ -7,8 +7,10 @@ local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
 local Pauses = require("stubs/pauses")
 local MouseStub = require("stubs/mouse")
+local Keepers = require("stubs/keepers")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Hold = require("DD2DamageMeter/game/hold")
+local KeySigns = require("DD2DamageMeter/game/key_signs")
 local Mouse = require("DD2DamageMeter/game/mouse")
 local Sounds = require("DD2DamageMeter/game/sounds")
 local PadKeys = require("DD2DamageMeter/main/pad_keys")
@@ -17,23 +19,25 @@ local Windows = require("DD2DamageMeter/main/windows")
 local NAME = "HiddenNumbers"
 local F, ENTER, BACK, DEL, KEY_R, ESC, F7, F8 = 0x46, 0x0D, 0x08, 0x2E, 0x52, 0x1B, 0x76, 0x77
 local CIRCLE = 262144
-local HELD, FREE = "1 pause, bits 1 2, HUD 0", "0 pauses, bits none"
+local HELD, FREE = "1 pause, bits 1 2, HUD 0, no lines", "0 pauses, bits none"
 local WITH_PAGE = { come = true, open = true, go = true }
 local PHASES = { "dark", "wait", "come", "open", "move", "go", "light" }
 
 local speech, tend, up = Hold.speech, Hold.tend, PadKeys.up
+local FIND = "findComponents(System.Type)"
 
 local G, P, V, S, dt       -- the game, its mouse, what is seen and said, the entry file's state, a frame's length
 
--- A game with the player in it, and the parts of the entry file the screen needs.
+-- A game with the player in it, and the parts of the entry file the screen needs. o.title: without him; o.fps;
+-- o.talk = false: a game that cannot hide the spoken lines.
 local function world(o)
     o = o or {}
     R.new()
-    G, P = Pauses.install(R), MouseStub.install(R)
+    G, P = Pauses.install(R, { talk = o.talk }), MouseStub.install(R)
     V = { t = 100, cover = 0, errors = {}, log = {}, held = {}, lost = {}, ready = true, seen = true, native = true }
     S = { world = not o.title, paused = false }
     dt = 1 / (o.fps or 60)
-    Hold.speech = function() return V.speech == true end
+    Hold.speech = function() return G.drawn end
     Hold.tend, PadKeys.up = tend, up
     Gfx.cover = function(a) V.cover = a end
     Gfx.page = function(spec) V.page = spec end
@@ -53,9 +57,11 @@ local function world(o)
         held = function(on) V.held[#V.held + 1] = on and "+" or "-" end })
 end
 
+-- V.silenced: somebody else hides the spoken lines.
 local function held()
-    if G.ours() == 0 and G.hidden() == "" then return FREE end
-    return string.format("%d pause, bits %s, HUD %.2g", G.ours(), G.hidden(), G.hud())
+    if G.ours() == 0 and G.hidden() == "" and G.talk == (V.silenced == true) then return FREE end
+    return string.format("%d pause, bits %s, HUD %.2g, %s", G.ours(), G.hidden(), G.hud(),
+        G.talk and "no lines" or "lines")
 end
 local function asked() return table.concat(G.asked, " ") end
 
@@ -92,6 +98,7 @@ local function frame(n)
                 if S.world then
                     eq(G.ours(), 1, phase .. ": over a game that stands")
                     if WITH_PAGE[phase] then eq(G.hidden(), "1 2", phase .. ": without its HUD") end
+                    if not V.talks then eq(G.drawn, false, phase .. ": no spoken line on it") end
                 end
                 if not V.undrawn then
                     Windows.draw("screen", V.draw or function() end, phase)
@@ -125,7 +132,7 @@ local function into(phase, o)
     world(o)
     frame(20)
     V.want = "screen"
-    if phase == "wait" then V.speech = true end
+    if phase == "wait" then V.ready = false end
     if phase == "dark" or phase == "wait" or phase == "come" then
         until_phase(phase)
     else
@@ -220,7 +227,7 @@ test("a clock that stands still or goes back holds nothing up for ever", functio
     for _, phase in ipairs(PHASES) do
         into(phase)
         V.t = V.t - 50
-        V.speech = nil
+        V.ready = true
         frame(5)
         V.want = nil
         until_phase(nil)
@@ -249,7 +256,9 @@ end)
 
 test("turned round before the pause was asked for: none is", function()
     for _, phase in ipairs({ "dark", "wait" }) do
-        into(phase)
+        world({ talk = false })
+        V.want, G.line = "screen", true
+        until_phase(phase)
         V.want = nil
         frame()
         eq(held(), FREE, phase .. ": the HUD is back at once")
@@ -302,11 +311,12 @@ test("to move the meter the HUD is shown and the page is gone, without a frame u
     eq(G.hidden(), "", "the HUD's bits are off"); eq(V.cover, 1, "from the black"); eq(P.cursor, false, "no cursor")
     seconds(2)
     eq(V.phase, "move", "it stays"); eq(V.cover, 0, "the world is seen"); eq(V.page, nil, "no page")
-    eq(held(), "1 pause, bits , HUD 0", "paused")
+    eq(held(), "1 pause, bits , HUD 0, no lines", "paused, and nobody's words over the world")
     V.want = "screen"
     to("open")
     eq(table.concat(seen, " "), "go move dark wait come open", "the way"); eq(held(), HELD, "as before")
     eq(asked(), "+", "one pause all along"); eq(table.concat(G.set, " "), "+1 +2 -1 -2 +1 +2", "the bits once each")
+    eq(table.concat(G.told, " "), "+", "the lines hidden once")
 end)
 
 test("back from moving the meter the HUD has its time to go before the page comes", function()
@@ -445,7 +455,7 @@ test("whatever ends it, in each phase: all is given back in that very frame, and
                 V.want = nil
                 frame()
                 V.want = "screen"
-                V.speech = nil
+                V.ready = true
                 until_phase("open")
                 eq(held(), HELD, name .. ": and it comes again")
             end
@@ -627,6 +637,167 @@ test("a pause an earlier load of the scripts left is taken back, and the screen 
     eq(held():sub(1, 7), "1 pause", "its own")
 end)
 
+-- The scripts loaded anew ---------------------------------------------------------------------------
+
+-- main/windows.lua again, by an entry file that keeps its state (S) or has none.
+local function load_again(state)
+    S = state or { world = true, paused = false }
+    package.loaded["DD2DamageMeter/main/windows"] = nil
+    Windows = require("DD2DamageMeter/main/windows")
+    PadKeys.init({ S = S, settings = { values = { journal_key = F7, settings_key = F8, pad_open = "l1_r3" } } })
+    Windows.init({ S = S, guard = V.guard, log_line = function(text) V.log[#V.log + 1] = text end,
+        held = function(on) V.held[#V.held + 1] = on and "+" or "-" end })
+end
+
+test("loaded again in the same Lua state, in each phase: the screen and its one pause go on", function()
+    for _, phase in ipairs(PHASES) do
+        into(phase)
+        load_again(S)
+        V.ready = true
+        frame()
+        eq(V.phase ~= nil, true, phase .. ": it goes on")
+        V.want = "screen"
+        until_phase("open")
+        V.want = nil
+        until_phase(nil)
+        eq(held(), FREE, phase .. ": and it goes"); eq(G.below, nil, phase .. ": none too many")
+        eq(#V.errors, 0, phase .. ": no error"); eq(#V.lost, 0, phase .. ": nothing lost")
+    end
+end)
+
+test("a reset that told nobody, in each phase: what is left goes in the first frames of the next load", function()
+    for _, phase in ipairs(PHASES) do
+        into(phase)
+        local paused = G.ours() == 1
+        Mouse.show(false)                 -- what the game does of itself is not known; the mod's own word on it is lost
+        V.cover, V.page, V.want, V.owing, V.jumps = 0, nil, nil, true, true
+        load_again()
+        frame(12)
+        if paused then
+            eq(held(), FREE, phase .. ": given back"); eq(asked(), "+ -", phase .. ": once")
+        end
+        eq(G.below, nil, phase .. ": none too many"); eq(#V.errors, 0, phase .. ": no error")
+    end
+end)
+
+test("a reset whose release the game carries out only under the next load", function()
+    for lag = 1, 8 do
+        into("open")
+        G.lag, G.late = lag, true
+        Windows.let_go()
+        V.want = nil
+        load_again()
+        frame(60)
+        eq(asked(), "+ -", "once at a lag of " .. lag); eq(G.below, nil, "none too many"); eq(held(), FREE, "gone")
+        V.want = "screen"
+        until_phase("open")
+        eq(held(), HELD, "and it opens")
+    end
+end)
+
+test("opened again in the middle of waiting for a button: the three seconds are those since the last closing",
+    function()
+        into("open")
+        G.buttons, V.want = CIRCLE, nil
+        until_phase("light")
+        seconds(2)
+        V.want = "screen"
+        until_phase("open")
+        G.buttons = 0
+        frame()
+        G.buttons, V.want = CIRCLE, nil
+        until_phase("light")
+        seconds(2)
+        eq(G.ours(), 1, "2 s after it")
+        seconds(1.1)
+        eq(held(), FREE, "3 s after it"); eq(asked(), "+ -", "one pause")
+        -- another button that is down counts, a tilted stick does not
+        into("open")
+        G.buttons, V.want = CIRCLE, nil
+        until_phase("light")
+        G.buttons = 1
+        frame(5)
+        eq(G.ours(), 1, "another one is down")
+        G.buttons = 1 << 21
+        frame()
+        eq(held(), FREE, "all up, whatever the stick does")
+    end)
+
+test("nothing kept of the game's objects can be freed by Lua meanwhile, in any phase (stubs/keepers.lua)", function()
+    world()
+    R.enum("app.GUIBase.SeId", { MenuOpen = 11, Cursor = 12 })
+    R.method("app.GUIBase", "callSe(System.UInt32)", function() end, { static = true })
+    -- the real look for a spoken line, in a scene with some screens
+    Hold.speech = speech
+    R.type("via.gui.GUI", "via.Component")
+    R.native("via.SceneManager", R.object("via.SceneManager"))
+    local scene = R.object("via.Scene")
+    R.method("via.SceneManager", "get_CurrentScene", function() return scene end, { static = true })
+    local found = 0
+    R.method("via.Scene", FIND, function()
+        found = found + 1
+        local list = {}
+        for i, name in ipairs({ "ui020301", "ui021101" }) do
+            local go = R.object("via.GameObject", {}, { get_Name = function() return name end,
+                get_DrawSelf = function() return i == 1 or V.speaks == true end })
+            list[i] = R.object("via.gui.GUI", {}, { get_GameObject = function() return go end })
+        end
+        return R.array(list, "via.Component[]")
+    end)
+    local K = Keepers.new(R, Keepers.mod({ S = S }))
+    local function watched(what, n)
+        for _ = 1, n do
+            frame(3)
+            if V.phase ~= nil then
+                Mouse.read()
+                PadKeys.read(V.t, V.want or "screen", true, { root = "journal", depth = 3, tab = "summary" })
+                for vk in pairs({ [F] = true, [BACK] = true }) do KeySigns.message(PadKeys.sign(vk) or "R_D") end
+                Sounds.play(n % 2 == 0 and "move" or "open")
+            end
+            eq(table.concat(K.collect(), " "), "", what)
+        end
+    end
+    watched("the start", 10)
+    for round = 1, 3 do
+        V.want, V.ready, V.speaks = "screen", false, round == 2
+        S.pad.used = round == 3
+        until_phase("dark")
+        watched("going black", 2)
+        until_phase("wait")
+        watched("in the black", 10)
+        V.ready, V.speaks = true, false
+        until_phase("come")
+        watched("coming", 2)
+        until_phase("open")
+        watched("open", 10)
+        V.want = "move"
+        until_phase("move")
+        watched("the meter moved", 10)
+        V.want = "screen"
+        until_phase("open")
+        V.want = nil
+        until_phase("go")
+        watched("going", 2)
+        G.buttons = CIRCLE
+        until_phase("light")
+        watched("a button down", 10)
+        G.buttons = 0
+        until_phase(nil)
+        watched("closed", 10)
+        -- another world: new managers, the player gone and there again
+        G.renew()
+        V.want = "screen"
+        until_phase("open")
+        S.world = false
+        watched("the player gone", 10)
+        S.world = true
+        frame(2)
+    end
+    eq(found > 0, true, "the scene was asked"); eq(#V.errors, 0, "no error: " .. tostring(V.errors[1]))
+    local n, where = K.held()
+    eq(n >= 10, true, "watched: " .. n .. " " .. table.concat(where, " "):sub(1, 300))
+end)
+
 -- The title -----------------------------------------------------------------------------------------
 
 test("at the title it opens without a pause and leaves everything alone", function()
@@ -663,32 +834,104 @@ end)
 
 -- What the black waits for --------------------------------------------------------------------------
 
-test("somebody's spoken line is let end before the pause", function()
-    world()
-    frame(5)
-    V.want, V.speech = "screen", true
-    until_phase("wait")
-    seconds(1)
-    eq(V.phase, "wait", "in the black"); eq(Windows.wait_for(), "speech", "for that"); eq(asked(), "", "no pause yet")
-    near(V.k, 0.5, 0.02, "half of the time")
-    V.speech = false
-    frame(2)
-    eq(asked(), "+", "the pause"); eq(until_phase("come") < 0.1, true, "and it comes")
+test("a spoken line is hidden with the HUD: the screen comes as fast as without, and the line is back after it",
+    function()
+        for _, fps in ipairs({ 30, 60, 144 }) do
+            local took = {}
+            for _, line in ipairs({ false, true }) do
+                world({ fps = fps })
+                G.line = line
+                frame(5)
+                eq(G.drawn, line, "somebody speaks")
+                V.want = "screen"
+                took[#took + 1] = until_phase("come")
+                eq(G.drawn, false, "nothing of it on the screen"); eq(held(), HELD, "held")
+                until_phase("open")
+                V.want = nil
+                until_phase(nil)
+                frame(2)
+                eq(G.drawn, line, "and he speaks on"); eq(table.concat(G.told, " "), "+ -", "asked for once")
+            end
+            near(took[2], took[1], 1e-6, fps .. ": as fast")
+        end
+    end)
+
+test("lines somebody else hides stay hidden, whatever becomes of the screen", function()
+    for _, phase in ipairs(PHASES) do
+        world()
+        G.talk, V.silenced, V.want = true, true, "screen"
+        until_phase(phase == "dark" and "dark" or phase == "wait" and "wait" or phase == "come" and "come" or "open")
+        if phase == "move" then V.want = "move" elseif phase == "go" or phase == "light" then V.want = nil end
+        until_phase(phase)
+        S.world = false
+        frame(3)
+        eq(held(), FREE, phase .. ": the rest is back"); eq(#G.told, 0, phase .. ": his to show")
+    end
 end)
 
-test("a line that does not end is waited for two seconds in all, the page's parts with it", function()
-    for _, c in ipairs({ { speech = true }, { ready = false }, { speech = true, ready = false } }) do
-        world()
-        frame(5)
-        V.speech, V.ready = c.speech, c.ready ~= false
-        V.want = "screen"
+-- Each: a line that is still on the screen though it should not be.
+local TALKS = { { "no such switch", talk = false }, { "drawn all the same", sticks = true },
+    { "the switch raises", raises = true } }
+local function talking(c, fps)
+    world({ talk = c.talk, fps = fps })
+    G.sticks, G.raising[Pauses.HIDE_TALK] = c.sticks, c.raises
+    G.line, V.talks = true, true
+    frame(5)
+    V.want = "screen"
+end
+
+test("a line that cannot be hidden is let end before the pause, for two seconds at most", function()
+    for _, c in ipairs(TALKS) do
+        talking(c)
         until_phase("wait")
-        local what = Windows.wait_for()
-        eq(what, c.speech and "speech" or "pause", "what for")
+        seconds(1)
+        eq(V.phase, "wait", c[1] .. ": in the black"); eq(Windows.wait_for(), "speech", c[1] .. ": for that")
+        eq(asked(), "", c[1] .. ": no pause yet"); near(V.k, 0.5, 0.02, c[1] .. ": half of the time")
+        G.line = false
+        frame(3)
+        eq(asked(), "+", c[1] .. ": the pause"); eq(until_phase("come") < 0.1, true, c[1] .. ": and it comes")
+        talking(c)
+        until_phase("wait")
         local took = until_phase("come")
-        eq(took >= 2 - 1e-6 and took < 2.1, true, "two seconds: " .. took); eq(held(), HELD, "held then")
+        eq(took >= 2 - 1e-6 and took < 2.1, true, c[1] .. ": two seconds: " .. took)
         until_phase("open")
     end
+end)
+
+test("in a fight nothing waits for a line: the screen comes as fast as without one", function()
+    for _, fps in ipairs({ 30, 60, 144 }) do
+        for _, c in ipairs(TALKS) do
+            talking(c, fps)
+            S.fighting = true
+            until_phase("dark")
+            local took = until_phase("come")
+            eq(took < Hold.FADE + 4 * dt + 1e-6, true, fps .. ", " .. c[1] .. ": " .. took)
+        end
+    end
+    -- it begins in the middle of the waiting
+    talking(TALKS[1])
+    until_phase("wait")
+    seconds(0.5)
+    eq(asked(), "", "waited for")
+    S.fighting = true
+    eq(until_phase("come") < 0.1, true, "no longer")
+end)
+
+test("the page's parts and a line are waited for two seconds together", function()
+    for _, line in ipairs({ false, true }) do
+        talking(TALKS[1])
+        G.line, G.drawn, V.ready = line, line, false
+        until_phase("wait")
+        eq(Windows.wait_for(), line and "speech" or "pause", "what for")
+        local took = until_phase("come")
+        eq(took >= 2 - 1e-6 and took < 2.1, true, "two seconds: " .. took); eq(G.ours(), 1, "held then")
+    end
+    -- the page has its time in a fight too
+    world()
+    S.fighting, V.ready, V.want = true, false, "screen"
+    until_phase("wait")
+    local took = until_phase("come")
+    eq(took >= 2 - 1e-6 and took < 2.1, true, "for the page: " .. took); eq(held(), HELD, "with the game paused")
 end)
 
 test("the page not there yet is waited for with the game paused", function()
@@ -702,9 +945,11 @@ test("the page not there yet is waited for with the game paused", function()
     eq(V.phase, "come", "there"); eq(Windows.wait_for(), nil, "nothing more")
 end)
 
-test("a line that begins once the game is paused holds nothing up", function()
-    into("open")
-    V.speech = true
+test("a line on the screen once the game is paused holds nothing up", function()
+    talking(TALKS[2])
+    S.fighting = true
+    until_phase("open")
+    S.fighting = false
     V.want = "move"
     until_phase("move")
     V.want = "screen"
