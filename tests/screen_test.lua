@@ -91,7 +91,9 @@ test("every display has the same layout", function()
             for _, c in ipairs(shot.calls) do
                 -- the example is as large as in a fight, by the display's height alone; the black covers the picture
                 local of_example = shot.page.hole and c.x0 >= 1195 and c.y0 >= 303 and c.y1 < 980 and c.fn ~= "plate"
-                if not of_example and not (c.fn == "add_rect_filled" and c.x1 - c.x0 >= 1919) then
+                -- the help looks out beside a list only where the picture ends there
+                local out = o.depth == 2 and c.fn == "text" and c.x0 >= 1870
+                if not of_example and not out and not (c.fn == "add_rect_filled" and c.x1 - c.x0 >= 1919) then
                     calls[#calls + 1] = c
                 end
             end
