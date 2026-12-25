@@ -391,28 +391,64 @@ test("«Falls and environment» sits after the allies and before Other, outside 
     eq(#m.heal.rows, 0, "no healing row of it")
 end)
 
-test("a member's own damage is «Blood Pact → member» or «Self → member», not Other's", function()
+-- A row of characters as it reads: "Guts 44 (90%, 4/s)".
+local function reads(r)
+    return string.format("%s %s (%s, %s)", r.name, r.value, r.share or "-", r.per_sec or "-")
+end
+
+test("the damage to the party: a row for each member who took some, whoever and whatever it came from", function()
+    local g1, g2 = goblin(1), goblin(2)
     local f = Fight.new(0)
-    f:add_hit({ t = 1, attacker = nil, victim = GUTS, skill = {}, final = 30, hp0 = 1000, hp1 = 970, own = "blood_pact" })
-    f:add_hit({ t = 2, attacker = nil, victim = GUTS, skill = {}, final = 10, hp0 = 970, hp1 = 960, own = "self" })
-    f:add_hit({ t = 3, attacker = nil, victim = CASCA, skill = {}, final = 5, hp0 = 900, hp1 = 895, own = "blood_pact" })
-    f:add_hit({ t = 4, attacker = nil, victim = GUTS, skill = {}, final = 4, hp0 = 960, hp1 = 956 })
+    local function lose(victim, attacker, amount, o)
+        local h = { t = 1, attacker = attacker, victim = victim, skill = {}, final = amount + 10, hp0 = 1000,
+            hp1 = 1000 - amount }
+        for k, v in pairs(o or {}) do h[k] = v end
+        f:add_hit(h)
+    end
+    lose(CASCA, g1, 300); lose(CASCA, g2, 200); lose(CASCA, CHIMERA, 100)
+    lose(CASCA, nil, 20)                        -- nobody can be blamed for it
+    lose(GUTS, nil, 30, { own = "blood_pact" }); lose(GUTS, nil, 10, { own = "self" })
+    lose(GUTS, CASCA, 60); lose(GUTS, g1, 100)  -- a pawn's blow counts too
+    lose(TORI, GUARD, 180)                      -- and an ally's
+    lose(YVES, g1, 0)                           -- he blocked all of it
+    lose(GUARD, g1, 99); lose(g1, GUTS, 77)     -- not of the party
     local m = View.live(f:snapshot(10), 10, ctx())
-    local labels = {}
-    for _, r in ipairs(m.taken.rows) do labels[#labels + 1] = r.label .. " " .. r.value end
-    eq(table.concat(labels, ", "), "Blood Pact → Guts 30, Self → Guts 10, Blood Pact → Casca 5, Other → Guts 4",
-        "by source, value-descending")
-    eq(m.taken.total, "49", "all of it is damage to the party")
-    eq(#m.damage.rows, 0, "none of it is damage dealt")
-    local ru = View.live(f:snapshot(10), 10, ctx("ru")).taken.rows
-    eq(ru[1].label, "Пакт крови → Guts", "Russian"); eq(ru[2].label, "Сам себе → Guts", "Russian, no Blood Pact")
-    -- the names of the sources; anything else is none, and an unknown source (a damaged history) is Other
+    local rows = {}
+    for i, r in ipairs(m.taken.rows) do rows[i] = reads(r) end
+    eq(table.concat(rows, " | "), "Casca 620 (62%, 62/s) | Guts 200 (20%, 20/s) | Torinald 180 (18%, 18/s)",
+        "the most hurt first")
+    eq(m.taken.title, "Damage to party", "title")
+    eq(m.taken.total, "1 000", "HP really lost, Blood Pact's cost too"); eq(m.taken.per_sec, "100/s", "a second")
+    eq(m.taken.rows[1].fill, 1, "a full bar"); near(m.taken.rows[2].fill, 200 / 620, 1e-9, "against the most hurt")
+    eq(names_of(m.damage.rows), "Guts", "nothing of it is damage dealt but his blow on the goblin")
+    -- the total is what all of them lost, by whom it was
+    local sum = 0
+    for _, s in pairs(f:snapshot(10).actors) do
+        if s.actor.kind == "player" or s.actor.kind == "pawn" then
+            for _, amount in pairs(s.taken_from) do sum = sum + amount end
+        end
+    end
+    eq(sum, 1000, "as the journal tells it apart")
+    local quiet = View.live(snapshot({ stats(GUTS), stats(CHIMERA) }), 10, ctx()).taken
+    eq(#quiet.rows, 0, "nothing taken: no row"); eq(quiet.total, "0", "0, like the other blocks")
+    eq(quiet.per_sec, "0/s", "and its rate")
+end)
+
+test("a row of the damage to the party is a character's: whose it is, his vocation and his shade", function()
+    local function voc(a, job, order)
+        return { key = a.key, name = a.name, kind = a.kind, base_id = a.base_id, order = order, job = job }
+    end
+    local snap = snapshot({ stats(voc(GUTS, 3), { taken = 50 }), stats(voc(CASCA, 3, 1), { taken = 150 }) })
+    local r = View.live(snap, 10, ctx()).taken.rows[1]
+    eq(r.key, CASCA.key, "his key, for his details"); eq(r.kind, "pawn", "kind"); eq(r.order, 1, "slot")
+    eq(r.job, 3, "for his crest"); eq(r.shade, 2, "the second of the vocation")
+end)
+
+test("the names of a member's own sources", function()
     local i = ctx("en").i18n
     eq(View.own_name("self:blood_pact", i), "Blood Pact", "blood_pact"); eq(View.own_name("self:self", i), "Self", "self")
     eq(View.own_name("self:lifesteal", i), "Lifesteal", "lifesteal"); eq(View.own_name("self:regen", i), "Regeneration", "regen")
     eq(View.own_name("other", i), nil, "Other"); eq(View.own_name("self:bogus", i), nil, "unknown"); eq(View.own_name(nil, i), nil, "nil")
-    local rows = View.live(snapshot({ stats(GUTS, { taken_from = { ["self:bogus"] = 3, other = 2 } }) }), 10, ctx()).taken.rows
-    eq(#rows, 1, "folded into Other"); eq(rows[1].label, "Other → Guts", "label"); eq(rows[1].value, "5", "sum")
 end)
 
 test("a member's own heals are his healing row, by his plain name", function()
@@ -451,87 +487,6 @@ test("damage rows leave out enemies, objects and silent members", function()
     local m = View.live(snap, 318.5, ctx())
     eq(names_of(m.damage.rows), "Guts,Torinald,Casca,Yves", "party only")
     eq(m.damage.total, "103 428", "total")
-end)
-
-test("enemy grouping", function()
-    local g1, g2, g3, g4 = goblin(1), goblin(2), goblin(3), goblin(4)
-    local snap = snapshot({
-        stats(GUTS, { taken_from = { [g1.key] = 100, [g2.key] = 200, [g3.key] = 50, [g4.key] = 25.4, [CHIMERA.key] = 300 } }),
-        stats(CASCA, { taken_from = { [g1.key] = 40 } }),
-        stats(g1), stats(g2), stats(g3), stats(g4), stats(CHIMERA),
-    })
-    local rows = View.live(snap, 318.5, ctx()).taken.rows
-    eq(#rows, 3, "four goblins on Guts make one row")
-    eq(rows[1].label, "Гоблин ×4 → Guts", "merged by base_id")
-    eq(rows[1].value, "375", "sum of the four (375.4)")
-    eq(rows[2].label, "Химера → Guts", "a single enemy has no count")
-    eq(rows[2].value, "300", "value")
-    eq(rows[3].label, "Гоблин → Casca", "one goblin on another member: own row, no count")
-    eq(rows[1].fill, 1, "top fill")
-    near(rows[2].fill, 300 / 375.4, 1e-9, "fill against the top row")
-    near(rows[3].fill, 40 / 375.4, 1e-9, "small fill")
-    eq(View.live(snap, 318.5, ctx()).taken.title, "Damage to party", "title")
-    -- the block's total: all the rows together (375.4 + 300 + 40)
-    eq(View.live(snap, 318.5, ctx()).taken.total, "715", "the block total")
-    local quiet = View.live(snapshot({ stats(GUTS), stats(CHIMERA) }), 10, ctx())
-    eq(quiet.taken.total, "0", "nothing taken: 0, like the other blocks")
-    -- Other and friendly fire count too
-    local f = Fight.new(0)
-    f:add_hit({ t = 1, attacker = nil, victim = GUTS, skill = {}, final = 50, hp0 = 1000, hp1 = 960 })
-    f:add_hit({ t = 2, attacker = CASCA, victim = GUTS, skill = { attack = "N_軽" }, final = 30, hp0 = 960, hp1 = 940 })
-    eq(View.live(f:snapshot(10), 10, ctx()).taken.total, "60", "40 from nobody, 20 from Casca")
-end)
-
-test("taken rows sort by value and the biggest merged row leads", function()
-    local g1, g2 = goblin(1), goblin(2)
-    local snap = snapshot({
-        stats(GUTS, { taken_from = { [g1.key] = 60, [g2.key] = 70, [CHIMERA.key] = 100 } }),
-        stats(g1), stats(g2), stats(CHIMERA),
-    })
-    local rows = View.live(snap, 10, ctx()).taken.rows
-    eq(rows[1].label, "Гоблин ×2 → Guts", "130 beats 100")
-    eq(rows[1].fill, 1, "top fill")
-    near(rows[2].fill, 100 / 130, 1e-9, "second fill")
-end)
-
-test("taken rows with unknown attacker", function()
-    local f = Fight.new(0)
-    -- fall damage / a DoT nobody could be found for
-    f:add_hit({ t = 1, attacker = nil, victim = GUTS, skill = {}, final = 50, hp0 = 1000, hp1 = 960 })
-    -- friendly fire: a pawn hits the player; an ally hits a pawn
-    f:add_hit({ t = 2, attacker = CASCA, victim = GUTS, skill = { attack = "N_軽" }, final = 30, hp0 = 960, hp1 = 940 })
-    f:add_hit({ t = 3, attacker = GUARD, victim = CASCA, skill = { attack = "N_軽" }, final = 15, hp0 = 500, hp1 = 485 })
-    local m = View.live(f:snapshot(10), 10, ctx())
-    local labels = {}
-    for _, r in ipairs(m.taken.rows) do labels[r.label] = r.value end
-    eq(labels["Other → Guts"], "40", "no attacker lands under Other (HP really removed)")
-    eq(labels["Casca → Guts"], "20", "friendly fire keeps the pawn's name")
-    eq(labels["Guard → Casca"], "15", "an ally is a plain attacker")
-    eq(#m.taken.rows, 3, "nothing else")
-    eq(m.taken.rows[1].label, "Other → Guts", "largest first")
-
-    local ru = View.live(f:snapshot(10), 10, ctx("ru"))
-    eq(ru.taken.rows[1].label, "Прочее → Guts", "Russian label")
-
-    -- a taken_from key without an actor, the heal pseudo-actor and zero entries
-    local snap = snapshot({
-        stats(GUTS, { taken_from = { ["gone"] = 10, other = 5, [CASCA.key] = 0 } }),
-        stats({ key = "other", name = "other", kind = "other" }),
-        stats(CASCA),
-    })
-    local rows = View.live(snap, 10, ctx()).taken.rows
-    eq(#rows, 1, "unknown keys fold into one Other row, empty entries are dropped")
-    eq(rows[1].label, "Other → Guts", "label"); eq(rows[1].value, "15", "sum")
-end)
-
-test("taken counts only members of the party as victims", function()
-    local g = goblin(1)
-    local snap = snapshot({
-        stats(GUARD, { taken_from = { [g.key] = 99 } }),
-        stats(g, { taken_from = { [GUTS.key] = 77 } }),
-        stats(GUTS),
-    })
-    eq(#View.live(snap, 10, ctx()).taken.rows, 0, "damage to an ally or an enemy is not damage to the party")
 end)
 
 test("header picks the largest max HP", function()
@@ -1123,46 +1078,31 @@ local function hobgoblin(chara_id, n)
         chara_id = chara_id, max_hp = 4000 }
 end
 
--- Puts `count` enemies built by `make(n)` into the Stats list and the enemies table, each having hit `victim` for 10 * n.
-local function add_foes(list, enemies, victim, count, make, taken)
+-- Puts `count` enemies built by `make(n)` into the Stats list and the enemies table.
+local function add_foes(list, enemies, count, make, taken)
     for n = 1, count do
         local a = make(n)
         list[#list + 1] = stats(a, { taken = taken or 100 })
         enemies[a.key] = foe(a)
-        victim.taken_from[a.key] = 10 * n
     end
 end
 
 test("two hobgoblin variants are two rows", function()
-    local guts = stats(GUTS)
-    local list, enemies = { guts }, {}
-    add_foes(list, enemies, guts, 2, function(n) return hobgoblin(5201, n) end)
-    add_foes(list, enemies, guts, 3, function(n) return hobgoblin(5301, n) end, 200)
+    local list, enemies = { stats(GUTS) }, {}
+    add_foes(list, enemies, 2, function(n) return hobgoblin(5201, n) end)
+    add_foes(list, enemies, 3, function(n) return hobgoblin(5301, n) end, 200)
     local snap = snapshot(list, { enemies = enemies })
 
     local s = View.summary(snap, ctx("ru"))
     eq(#s.enemies, 2, "two variants, two rows")
     eq(told(s.enemies[1]), "Хобгоблин ×3 | 4 000 HP | живы", "the variant that took more is the main enemy")
     eq(s.enemies[2].name .. s.enemies[2].times, "Хобгоблин×2", "the other variant apart")
-
-    local rows = View.live(snap, 100, ctx("ru")).taken.rows
-    eq(#rows, 2, "taken rows apart too")
-    eq(rows[1].label, "Хобгоблин ×3 → Guts", "the three"); eq(rows[1].value, "60", "10 + 20 + 30")
-    eq(rows[2].label, "Хобгоблин ×2 → Guts", "the two"); eq(rows[2].value, "30", "10 + 20")
     eq(View.live(snap, 100, ctx("ru")).header.title, "Хобгоблин", "the name is still the game's name of the base")
-
-    -- the variants stay apart for every member they hit
-    local casca = stats(CASCA)
-    casca.taken_from[hobgoblin(5201, 1).key] = 5
-    snap.actors[CASCA.key] = casca
-    rows = View.live(snap, 100, ctx("ru")).taken.rows
-    eq(#rows, 3, "one more row for the other member"); eq(rows[3].label, "Хобгоблин → Casca", "a lone attacker has no count")
 end)
 
 test("one CharaID merges", function()
-    local guts = stats(GUTS)
-    local list, enemies = { guts }, {}
-    add_foes(list, enemies, guts, 3, function(n)
+    local list, enemies = { stats(GUTS) }, {}
+    add_foes(list, enemies, 3, function(n)
         local g = goblin(n)
         g.chara_id = 7
         return g
@@ -1170,8 +1110,6 @@ test("one CharaID merges", function()
     local snap = snapshot(list, { enemies = enemies })
     local s = View.summary(snap, ctx("ru"))
     eq(#s.enemies, 1, "one row"); eq(s.enemies[1].times, "×3", "three goblins of CharaID 7")
-    local rows = View.live(snap, 100, ctx("ru")).taken.rows
-    eq(#rows, 1, "one taken row"); eq(rows[1].label, "Гоблин ×3 → Guts", "merged"); eq(rows[1].value, "60", "sum")
 
     -- a CharaID wins over the base: two bases with one CharaID are one kind
     local a, b = goblin(1), goblin(2)
@@ -1183,24 +1121,20 @@ test("one CharaID merges", function()
 end)
 
 test("no CharaID falls back to base_id", function()
-    local guts = stats(GUTS)
-    local list, enemies = { guts }, {}
-    add_foes(list, enemies, guts, 2, goblin)
+    local list, enemies = { stats(GUTS) }, {}
+    add_foes(list, enemies, 2, goblin)
     local snap = snapshot(list, { enemies = enemies })
     eq(View.summary(snap, ctx("ru")).enemies[1].times, "×2", "two goblins without a CharaID merge by base_id")
-    eq(View.live(snap, 100, ctx("ru")).taken.rows[1].label, "Гоблин ×2 → Guts", "in the taken rows too")
 
     -- one with a CharaID is another kind than those without, whatever the base
     local g3 = goblin(3)
     g3.chara_id = 7
     list[#list + 1] = stats(g3, { taken = 100 })
     enemies[g3.key] = foe(g3)
-    guts.taken_from[g3.key] = 5
     snap = snapshot(list, { enemies = enemies })
     local s = View.summary(snap, ctx("ru"))
     eq(#s.enemies, 2, "the CharaID goblin is apart"); eq(s.enemies[1].times, "×2", "the pair")
     eq(s.enemies[2].times, nil, "and the lone one")
-    eq(#View.live(snap, 100, ctx("ru")).taken.rows, 2, "taken rows apart")
 
     -- an enemy with neither a base nor a CharaID is its own kind, by its key
     local odd1 = { key = "odd1", name = "Odd", kind = "enemy", max_hp = 100 }

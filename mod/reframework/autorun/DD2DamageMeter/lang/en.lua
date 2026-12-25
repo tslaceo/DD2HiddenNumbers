@@ -9,7 +9,7 @@ return {
     allies = "Allies",
     other = "Other",
     env = "Falls and environment", -- the grey row of the damage enemies did to themselves (a fall)
-    -- a party member's own damage and heals, by source: "Blood Pact → Guts", "→ Guts · Lifesteal"
+    -- a party member's own damage and heals, by source: a line among those who hurt or healed him
     own_blood_pact = "Blood Pact",
     own_self = "Self",
     own_lifesteal = "Lifesteal",

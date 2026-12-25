@@ -6,9 +6,9 @@
 -- on the right, the game's bar under them. An unseen window of imgui's lies over it, by which the mouse is read: the
 -- rows are buttons, and it can be dragged, while the REFramework menu is open.
 -- A party member's row starts with the crest of their vocation, as high as the row, and its bar has the vocation's
--- colour (a second or third member of the same vocation a lighter or darker shade of it); allies, Other and the damage
--- to the party have colours of their own, no crest, and keep to the same line. With `halo` there is the game's own soft
--- dark backdrop behind it all, as dark as `opacity`.
+-- colour (a second or third member of the same vocation a lighter or darker shade of it), in the damage to the party
+-- the enemies'; allies and Other have colours of their own, no crest, and keep to the same line. With `halo` there is
+-- the game's own soft dark backdrop behind it all, as dark as `opacity`.
 --
 -- A block of the live window or the summary is drawn when its model has it and its switch in the settings is on
 -- (live_damage, live_taken, live_heal, summary_enemies, summary_damage, summary_heal, summary_armor); the rows of the
@@ -173,22 +173,22 @@ end
 
 local PARTY = { player = true, pawn = true }
 
--- The bar colour of a character row: a party member's vocation in the shade the model gives it (`row.shade`, which
--- member of that vocation it is in the fight).
-local function row_color(row)
+-- The bar of a character's row in `block`: its colour and how bright it is (nil: as any). Of a party member it is the
+-- vocation's, in the shade the model gives it (`row.shade`, which member of that vocation it is in the fight).
+local function row_color(block, row)
+    if block == "taken" then return C.enemy end
     if PARTY[row.kind] then
-        return Overlay.shade(C.vocation[row.job] or C.unknown, row.shade)
+        return Overlay.shade(C.vocation[row.job] or C.unknown, row.shade), Overlay.brightness(row.shade)
     end
-    if row.kind == "ally" then return C.ally end
-    if row.kind == "other" then return C.other end
-    return C.enemy
+    return row.kind == "ally" and C.ally or C.other
 end
 
 local HUD = SceneText.HUD
 -- The blocks' titles: the damage and the healing apart at a glance, the damage to the party and the summary's enemies
 -- in the enemies' light purple. The Trickster's purple has nearly the same hue: that bar is told apart by the block it
--- stands in and by its crest.
-local TITLES = { damage = abgr(0xE8896A, 255), heal = abgr(0x86D99A, 255), enemies = C.enemy_label, other = HUD.label }
+-- stands in.
+local TITLES = { damage = abgr(0xE8896A, 255), heal = abgr(0x86D99A, 255), taken = C.enemy_label,
+    enemies = C.enemy_label, other = HUD.label }
 
 -- The texts' colours: the names' (the enemies' too) and the numbers', a dimmer one, a table's headings'.
 local function inks()
@@ -377,11 +377,11 @@ local function put_columns(c, right, y, cells, cols, color, k)
     end
 end
 
--- One row with a bar: under the mouse the menus' selection light; the crest of a party `member` (a row of the model);
--- the name `left`, at the right the numbers `cells` (cells_of) in the columns `cols`, a little smaller; under them the
--- game's bar in the row's colour, `fill` (0..1) of it. With an `id` and the REFramework menu open the row is a button
--- (all of it, the bar too); returns true when it was clicked.
-local function bar(c, id, color, fill, left, cells, cols, member)
+-- The row `row` of the model with its bar, in `block`: under the mouse the menus' selection light; the crest of a party
+-- member; the name, at the right the row's numbers in the columns `cols`, a little smaller; under them the game's bar in
+-- the row's colour. With an `id` and the REFramework menu open the row is a button (all of it, the bar too); returns
+-- true when it was clicked.
+local function bar(c, block, id, row, cols)
     local p = imgui.get_cursor_screen_pos()
     local x, y, h, dl = p.x, p.y, c.bar_row_h, c.dl
     local x1 = x + c.w
@@ -394,12 +394,13 @@ local function bar(c, id, color, fill, left, cells, cols, member)
     end
     local ty = y + NAME * c.scale - SceneText.MIDDLE * c.px
     if hovered then dl:select(x, y, x1, y + h, LIT) end
-    if member then dl:crest(member.job, x - c.crest_out, y, h) end
-    put(c, x + c.lead, ty, c.ink.text, fit(c, left or "", c.w - columns_width(c, cols) - c.lead - c.pad))
-    put_columns(c, x1, ty, cells, cols, c.ink.value, NUMBERS_K)
+    if PARTY[row.kind] then dl:crest(row.job, x - c.crest_out, y, h) end
+    put(c, x + c.lead, ty, c.ink.text, fit(c, row.name or "", c.w - columns_width(c, cols) - c.lead - c.pad))
+    put_columns(c, x1, ty, cells_of(c, block, row), cols, c.ink.value, NUMBERS_K)
+    local color, bright = row_color(block, row)
     -- its dark base, about the middle of the height asked, is what stands under the name
     dl:gauge(x + c.lead, y + BAR_TOP * c.scale + (c.base_h - c.gauge_h) / 2, math.max(0, c.w - c.lead), c.gauge_h,
-        math.max(0, math.min(1, fill or 0)), color, nil, member and Overlay.brightness(member.shade))
+        math.max(0, math.min(1, row.fill or 0)), color, nil, bright)
     c.bottom = y + h
     return clicked
 end
@@ -418,15 +419,12 @@ local function shown_rows(rows, allies, other)
     return list
 end
 
--- Rows of characters (damage, healing), in the columns `cols`. A click on a row selects that character; the Other row
--- has nobody behind it, so it is no button.
+-- The rows of characters of a block, in the columns `cols`. A click on a row selects that character; the Other row has
+-- nobody behind it, so it is no button.
 local function actor_bars(c, block, rows, cols)
     for _, row in ipairs(rows) do
         local id = row.key and row.kind ~= "other" and (block .. ":" .. row.key)
-        if bar(c, id, row_color(row), row.fill, row.name, cells_of(c, block, row), cols,
-                PARTY[row.kind] and row or nil) then
-            c.actions.select_actor = row.key
-        end
+        if bar(c, block, id, row, cols) then c.actions.select_actor = row.key end
     end
 end
 
@@ -640,11 +638,7 @@ local function live_view(c, m, v)
             m.damage.total, m.damage.per_sec)
     end
     if m.taken and on(v.live_taken) then
-        local cols = columns(c, "enemies", m.taken.rows, m.taken.total)
-        section(c, "enemies", m.taken.title, m.taken.total, nil, cols)
-        for _, row in ipairs(m.taken.rows) do
-            bar(c, nil, C.enemy, row.fill, row.label, cells_of(c, "enemies", row), cols)
-        end
+        actor_block(c, "taken", m.taken.title, m.taken.rows, m.taken.total, m.taken.per_sec)
     end
     if m.heal and on(v.live_heal) then
         actor_block(c, "heal", m.heal.title, shown_rows(m.heal.rows, true, v.live_other), m.heal.total,

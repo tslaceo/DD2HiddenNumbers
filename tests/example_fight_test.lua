@@ -18,7 +18,7 @@ local function model(party, show) return ExampleFight.model(party, show, { i18n 
 
 local function names(rows)
     local out = {}
-    for i, r in ipairs(rows) do out[i] = (r.name or r.label) .. " " .. r.value end
+    for i, r in ipairs(rows) do out[i] = r.name .. " " .. r.value end
     return table.concat(out, ", ")
 end
 
@@ -30,7 +30,7 @@ test("the player and his pawns by their names and vocations, with numbers in eve
         .. "Falls and environment 380", "four of the party, best first, then the grey rows")
     eq(m.damage.rows[1].job, 9, "a vocation"); eq(m.damage.rows[3].job, nil, "one the game does not tell stays unknown")
     eq(m.damage.rows[1].fill, 1, "a full bar"); eq(m.damage.rows[4].fill < 0.3, true, "a short one")
-    eq(names(m.taken.rows), "Enemy → Torinald 840", "the damage to the party")
+    eq(names(m.taken.rows), "Torinald 840", "the damage to the party")
     eq(names(m.heal.rows), "Yves 610", "the healing")
     eq(m.header.hp_text, "28 856 / 60 000", "what is left of the enemy"); eq(m.header.time, "1:24", "its time")
 end)

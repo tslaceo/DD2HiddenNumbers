@@ -240,54 +240,15 @@ local function heal_rows(snap, ctx, duration, show)
     return rows, total
 end
 
--- Who a taken-damage entry is blamed on: the attacker's actor (nil when unknown) and the key
--- rows are merged by (enemies of one kind, see Fight.kind_key, share it); a member's own damage is its source's name.
-local function blame(snap, attacker_key, ctx)
-    local own = View.own_name(attacker_key, ctx.i18n)
-    if own then return nil, attacker_key, own end
-    local a = attacker_key ~= "other" and snap.actors[attacker_key]
-    local actor = a and a.actor
-    if not actor then return nil, "other" end
-    if actor.kind == "enemy" then return actor, "enemy:" .. Fight.kind_key(actor) end
-    return actor, attacker_key
-end
-
--- "enemy → member" rows. Enemies of one kind that hit the same member are one row with a
--- count; a member's own damage is "Blood Pact → member" or "Self → member"; a hit nobody can be blamed for is
--- "Other". Also the rows' total.
-local function taken_rows(snap, ctx)
-    local list = {}
-    for _, v in pairs(snap.actors) do
-        if PARTY[v.actor.kind] then
-            local mine = {} -- this member's rows by what they are blamed on
-            for attacker_key, amount in pairs(v.taken_from) do
-                if amount > 0 then
-                    local attacker, who, own = blame(snap, attacker_key, ctx)
-                    local g = mine[who]
-                    if not g then
-                        g = { value = 0, count = 0, attacker = attacker, victim = v.actor, own = own }
-                        mine[who] = g
-                        list[#list + 1] = g
-                    end
-                    g.value = g.value + amount
-                    g.count = g.count + 1
-                end
-            end
-        end
-    end
-    for _, g in ipairs(list) do
-        local who = g.own or (g.attacker and actor_name(g.attacker, ctx)) or ctx.i18n.t("other")
-        if g.attacker and g.attacker.kind == "enemy" and g.count > 1 then who = who .. " ×" .. g.count end
-        g.label = who .. " → " .. actor_name(g.victim, ctx)
-        g.key = g.label
-    end
-    sort_entries(list)
-    local top = list[1] and list[1].value or 0
+-- What each party member took, with shares: whoever and whatever it came from, his own damage too.
+local function taken_rows(snap, ctx, duration)
+    local list = ranked(snap, PARTY, "taken")
+    local top, total = list[1] and list[1].value or 0, total_of(list)
     local rows = {}
-    for _, g in ipairs(list) do
-        rows[#rows + 1] = { label = g.label, value = ctx.i18n.num(g.value), fill = fill_of(g.value, top) }
+    for i, e in ipairs(list) do
+        rows[i] = character_row(e, actor_name(e.stats.actor, ctx), ctx, top, total, duration)
     end
-    return rows, total_of(list)
+    return rows, total
 end
 
 -- When the party's side last hit an enemy entry (Fight's last_hit); 0 for never, or for an entry kept without it.
@@ -581,8 +542,8 @@ local function extra_rows(s, ctx)
     return rows
 end
 
--- Live window: header, damage (party, then the grey rows: the allies, the enemies' own damage, Other), damage taken,
--- healing (party, then Other).
+-- Live window: header, damage (party, then the grey rows: the allies, the enemies' own damage, Other), what the party
+-- took, healing (party, then Other).
 -- A block `show` switches off is left out. `shown`: the header's key in the model before, nil for none.
 function View.live(snap, now, ctx, show, shown)
     local i18n = ctx.i18n
@@ -597,8 +558,11 @@ function View.live(snap, now, ctx, show, shown)
         }
     end
     if wanted(show, "taken") then
-        local taken, taken_total = taken_rows(snap, ctx)
-        m.taken = { title = i18n.t("damage_to_party"), rows = taken, total = i18n.num(taken_total) }
+        local hurt, taken = taken_rows(snap, ctx, duration)
+        m.taken = {
+            title = i18n.t("damage_to_party"), rows = hurt,
+            total = i18n.num(taken), per_sec = i18n.num(per_second(taken, duration)) .. i18n.t("per_sec"),
+        }
     end
     if wanted(show, "heal") then
         local heal, healed = heal_rows(snap, ctx, duration, show)

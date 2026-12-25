@@ -64,8 +64,8 @@ local function meter_cases()
         header = { title = "Norgan", hp_text = "31 200 / 80 000", time = "5:18" },
         damage = { title = t("damage_to_enemies"), total = "130 642", per_sec = "410/s",
             rows = rows("pawn", PARTY, "52 898") },
-        taken = { title = t("damage_to_party"), total = "6 844",
-            rows = { { label = "Norgan → Guts", value = "3 817", fill = 1 } } },
+        taken = { title = t("damage_to_party"), total = "6 844", per_sec = "21/s",
+            rows = rows("pawn", PARTY, "3 817") },
     }
     local summary = {
         title = t("victory"), time = "5:18",
