@@ -344,6 +344,20 @@ test("list: those of one look whose cards say another weakness are apart, in the
         "what the card does not say does not count")
 end)
 
+test("list: healths that are shown alike are one row of one health, and no \"up to\"", function()
+    local f = Fight.new(0)
+    F.hit(f, 1, F.GUTS, enemy("a", "ch2261", 812.4), 812.4, 10)
+    F.hit(f, 2, F.GUTS, enemy("b", "ch2261", 812.3), 812.3, 10)
+    F.hit(f, 3, F.GUTS, enemy("c", "ch2265", 811.6), 811.6, 10)
+    local snap, ctx = f:snapshot(20, true), F.skeletons_ctx(F.SKELETONS)
+    local groups = Journal.groups(snap, ctx)
+    eq(#groups, 1, "one look"); eq(Journal.row(groups[1], ctx).hp, "812", "in the journal")
+    eq(View.summary(snap, ctx).enemies[1].hp, "812", "in the meter")
+    ctx = plain_ctx("ru")
+    groups = Journal.groups(snap, ctx)
+    eq(#groups, 2, "two names"); eq(Journal.rest(groups, ctx)[1].hp, "812", "of all that have no row of their own")
+end)
+
 test("list: the enemy that was chosen stays chosen, in the row that has it now", function()
     local f = Fight.new(0)
     for i, x in ipairs({ { "g1", "ch2261", 900 }, { "h1", "ch2265", 900 }, { "g2", "ch2261", 900 },
