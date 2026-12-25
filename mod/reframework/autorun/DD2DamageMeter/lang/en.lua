@@ -97,7 +97,7 @@ return {
     sgroup_enemy = "Enemy Weaknesses",
     setting_signs_weak = "Weak Point/Weaknesses",
     setting_signs_resist = "Resistances",
-    setting_signs_status = "Debilitation",
+    setting_signs_status = "Debilitations",
     setting_enemy_plate_size = "Hint Size",
     sgroup_hidden_stats = "Hidden Stats",
     setting_hidden_augments = "Augments",
@@ -128,7 +128,7 @@ return {
     dnum_plates = "Underlined",
     pad_open_l1_r3 = "L1 + R3",
     pad_open_off = "Off",
-    debil_closest = "Closest",
+    debil_one = "One",
     debil_all = "All",
     meal_time_picture = "Icon",
     meal_time_number = "Number",
@@ -199,8 +199,9 @@ return {
     setting_help_signs_weak = "Toggle the display of the boss's weak point and how many times more damage a melee hit "
         .. "deals to it than to the body. Green: the elements and weapons that work best.",
     setting_help_signs_resist = "Toggle the display of the elements and weapons that work worst on the boss, in red.",
-    setting_help_signs_status = "Select which of the boss's debilitations are displayed. Closest: the one it has, or "
-        .. "the one closest to setting in. All: how close it is to each of them, to a stagger, and to a knockdown.",
+    setting_help_signs_status = "Select how many of the boss's debilitations are displayed. One: the one in effect, "
+        .. "or else the one built up the most. All: the buildup of each, and how close the boss is to being staggered "
+        .. "or knocked down.",
     setting_help_enemy_plate_size = "Adjust the size of the hints under the boss's Health gauge.",
     setting_help_hidden_augments = "Toggle the display of an augment's exact values by its description at the guild.",
     setting_help_hidden_skills = "Toggle the display of how much Stamina the selected skill takes and what the "
@@ -416,9 +417,9 @@ return {
     jplace_hard = "Toughest Part", -- the part of it that takes the least
     jplace_in = "%s, %s", -- the place, the state the enemy is in: "Head, Enraged"
     jstate_Angry = "Enraged", -- app.RegionStatusCtrl's states
-    jstate_Injured = "Injured",
+    jstate_Injured = "Wounded",
     jstate_HeartExposure = "Heart Exposed",
-    jstate_Rampage = "Rampaging",
+    jstate_Rampage = "Enraged", -- as Angry: no enemy met so far has both
     jstate_Serious = "2nd Phase", -- of the last boss of the expansion
     jother_enemies = "Other Enemies", -- the damage enemies did to it
     jattacks = "Dealt by It", -- the damage it did, before its amount

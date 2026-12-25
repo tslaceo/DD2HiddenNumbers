@@ -57,11 +57,11 @@ Settings.DEFAULTS = {
     damage_numbers_style = "rise",
     damage_numbers_size = 1.0,
     -- the hints under the game's boss bar: in one row the boss's weak part with what works best on him, and what works
-    -- worst; and his statuses: "off", "closest" (the one in effect or next to set off, at the row's end), "all" (a
-    -- gauge for each that builds or is in effect, and for his poise, under the row)
+    -- worst; and his statuses: "off", "one" (the one in effect, else the one built up the most, at the row's end),
+    -- "all" (a gauge for each that builds or is in effect, and for his poise, under the row)
     signs_weak = true,
     signs_resist = true,
-    signs_status = "closest",
+    signs_status = "one",
     enemy_plate_size = 1.0, -- of all of them; the row goes by the display's height
     -- the hidden stats, each part by itself (Settings.HIDDEN_PARTS): what the augment, the ring, the weapon or armour,
     -- the food or potion under the cursor gives, on the guild's augments, item and equipment screens, what a skill
@@ -107,7 +107,7 @@ local RULES = {
     meal_time = { values = { picture = true, number = true, both = true, off = true } },
     damage_numbers_style = { values = { rise = true, plates = true } },
     damage_numbers_size = { min = 0.5, max = 3 },
-    signs_status = { values = { off = true, closest = true, all = true } },
+    signs_status = { values = { off = true, one = true, all = true } },
     enemy_plate_size = { min = 0.5, max = 3 },
 }
 

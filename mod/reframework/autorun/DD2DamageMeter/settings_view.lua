@@ -150,7 +150,7 @@ local CHOICES = {
         labels = { "switch_off", "mynum_current_max", "mynum_current_max_full" } },
     hit_numbers = { values = { "off", "rise", "plates" }, labels = { "switch_off", "dnum_rise", "dnum_plates" } },
     pad_open = { values = { "l1_r3", "off" }, labels = { "pad_open_l1_r3", "pad_open_off" } },
-    signs_status = { values = { "off", "closest", "all" }, labels = { "switch_off", "debil_closest", "debil_all" } },
+    signs_status = { values = { "off", "one", "all" }, labels = { "switch_off", "debil_one", "debil_all" } },
     meal_time = { values = { "picture", "number", "both", "off" },
         labels = { "meal_time_picture", "meal_time_number", "meal_time_both", "meal_time_off" } },
 }

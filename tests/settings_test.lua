@@ -651,7 +651,7 @@ end)
 test("which debilitations of a boss are shown, what opens the journal on a gamepad: one of the list, else the default",
     function()
     local function load(t) return Settings.load(memory_store(t)).values end
-    for key, values in pairs({ signs_status = { "closest", "all", "off" }, pad_open = { "l1_r3", "off" } }) do
+    for key, values in pairs({ signs_status = { "one", "all", "off" }, pad_open = { "l1_r3", "off" } }) do
         eq(Settings.DEFAULTS[key], values[1], key .. " by default"); eq(load(nil)[key], values[1], "without a file")
         eq(Settings.LIMITS[key], nil, "a choice, no range")
         local s = Settings.load(memory_store(nil))
@@ -675,13 +675,13 @@ test("which debilitations of a boss are shown, what opens the journal on a gamep
     end
 end)
 
--- The weak point and what works best, what works worst, the debilitations: "true false closest".
+-- The weak point and what works best, what works worst, the debilitations: "true false one".
 local function hints(v)
     return tostring(v.signs_weak) .. " " .. tostring(v.signs_resist) .. " " .. tostring(v.signs_status)
 end
 
 test("the hints on enemies of older files: what was seen of them stays, but the table of the enemies near", function()
-    local NEW, NONE = "true true closest", "false false off"
+    local NEW, NONE = "true true one", "false false off"
     local function load(t) return hints(Settings.load(memory_store(t)).values) end
     eq(load(nil), NEW, "a new install"); eq(load({}), NEW, "an empty file")
     -- 1.0.2: that table and the buildup, a switch each
@@ -698,7 +698,7 @@ test("the hints on enemies of older files: what was seen of them stays, but the 
     signs.signs_status = false
     eq(load(signs), "true true off", "without its debilitation")
     signs.signs_weak, signs.signs_status = false, true
-    eq(load(signs), "false true closest", "without the weak point")
+    eq(load(signs), "false true one", "without the weak point")
     signs.signs_resist, signs.signs_status = false, false
     eq(load(signs), NONE, "without all three")
     for _, buildup in ipairs({ true, false }) do
@@ -711,7 +711,7 @@ test("the hints on enemies of older files: what was seen of them stays, but the 
         buildup_bars = true }), NONE, "all of it off")
     eq(load({ enemy_info = "none", enemy_plate = false, buildup_bars = false }), NONE, "a choice that is none")
     -- a file of now has the last word, whatever else is in it
-    for _, status in ipairs({ "off", "closest", "all" }) do
+    for _, status in ipairs({ "off", "one", "all" }) do
         eq(load({ signs_weak = false, signs_resist = true, signs_status = status, enemy_info = "off",
             enemy_plate = false, buildup_bars = false }), "false true " .. status, status)
     end

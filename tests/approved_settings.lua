@@ -139,10 +139,11 @@ return {
           en = "Toggle the display of the elements and weapons that work worst on the boss, in red.",
           ru = "Красным: стихии и оружие, которые действуют на босса хуже всего." },
         { row = "signs_status",
-          en = "Select which of the boss's debilitations are displayed. Closest: the one it has, or the one closest to "
-            .. "setting in. All: how close it is to each of them, to a stagger, and to a knockdown.",
-          ru = "Ближайший: недуг, который сейчас действует на босса или вот-вот сработает. Все: сколько осталось до "
-            .. "каждого недуга и до того, чтобы босса пошатнуть или сбить с ног." },
+          en = "Select how many of the boss's debilitations are displayed. One: the one in effect, or else the one "
+            .. "built up the most. All: the buildup of each, and how close the boss is to being staggered or "
+            .. "knocked down.",
+          ru = "Один: недуг, который действует на босса, а пока такого нет, тот, что накопился больше всех. Все: "
+            .. "накопление каждого недуга и сколько осталось, чтобы пошатнуть босса или сбить его с ног." },
         { row = "enemy_plate_size",
           en = "Adjust the size of the hints under the boss's Health gauge.",
           ru = "Размер подсказок под шкалой здоровья босса." },

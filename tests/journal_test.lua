@@ -630,7 +630,7 @@ test("card: the table of its weaknesses, in place of the signs and of the measur
     eq(table.concat(c.takes.heads, " "), "Режущий Дробящий Стрелковый Огонь Лёд Молния Свет Магия")
     eq(table_text(c.takes), "Голова*: ×1,2+! ×1,2+! ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0\n"
         .. "Тело: ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0\n"
-        .. "Самое крепкое место: ×0,25- ×0,5- ×0,00 ×0,5- ×0,5- ×0,5- ×0,5- ×0,5-\n"
+        .. "Самое прочное место: ×0,25- ×0,5- ×0,00 ×0,5- ×0,5- ×0,5- ×0,5- ×0,5-\n"
         .. "Голова, 2-я фаза*: ×1,5+! ×1,5+! ×1,2+ ×1,2+ ×1,2+ ×1,2+ ×1,2+ ×1,2+")
     eq(c.signs, nil, "no signs"); eq(c.mults, nil, "no measured ones"); eq(c.immune ~= nil, true, "No Effect stays")
     c = card(snap, 1, "en")
@@ -652,7 +652,7 @@ test("card: the most of a table's row is marked while at most half of the types 
     eq(marked(1, 1, 1, 1, 1, 1, 1, 1), "........", "all")
 end)
 
-test("card: each place and each state of the table has a name of its own in both languages", function()
+test("card: each place and each state of the table has its name in both languages, both sorts of rage one", function()
     local _, snap = F.build()
     for _, lang in ipairs({ "ru", "en" }) do
         local seen = {}
@@ -665,8 +665,11 @@ test("card: each place and each state of the table has a name of its own in both
         end
         for _, place in ipairs({ "head", "spot", "body", "hard" }) do
             label(place)
-            for state in pairs(WeaknessRows.STATES) do label(place, state) end
+            for state in pairs(WeaknessRows.STATES) do
+                if state ~= "Rampage" then label(place, state) end
+            end
         end
+        eq(i18n.t("jstate_Rampage"), i18n.t("jstate_Angry"), "no enemy met so far has both")
         eq(label("heart", "HeartExposure"), i18n.t("signs_place_heart"), "it is there only then")
     end
 end)
@@ -695,7 +698,7 @@ test("card: the longest table of the kind that any fight has, its own first, the
     new.detail.weaknesses.c2300 = { DEMON[1] }
     history:push(old)
     old.detail.weaknesses = { c2300 = { DEMON[3] } }
-    eq(shown(old, 1), "Самое крепкое место: ×0,25- ×0,5- ×0,00 ×0,5- ×0,5- ×0,5- ×0,5- ×0,5-", "its own first")
+    eq(shown(old, 1), "Самое прочное место: ×0,25- ×0,5- ×0,00 ×0,5- ×0,5- ×0,5- ×0,5- ×0,5-", "its own first")
     new.detail.weaknesses.c2300 = { DEMON[1], DEMON[2] }
     eq(select(2, shown(old, 1):gsub("\n", "")), 1, "two rows where another fight knows more")
     old.detail = nil

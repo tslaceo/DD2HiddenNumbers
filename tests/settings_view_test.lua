@@ -149,7 +149,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "Цифры на экране: Цифры урона Подчёркнутые, Размер цифр урона 100%, "
             .. "Здоровье босса 12 340 / 18 000 · 69%, Здоровье врагов 12 340 / 18 000, "
             .. "Ваши здоровье и выносливость 1 240 / 1 500 (1 800), Размер цифр здоровья 100%",
-        "Слабости врагов: Слабое место и слабости Включено, Устойчивость Включено, Недуг Ближайший, "
+        "Слабости врагов: Слабое место и слабости Включено, Устойчивость Включено, Недуги Один, "
             .. "Размер подсказок 100%",
         "Скрытые числа: Усилители Включено, Навыки Включено, Кольца Включено, Оружие и броня Включено, "
             .. "Еда и зелья Включено, Походная еда Включено, Таймер еды Значок и число",
@@ -165,7 +165,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "On-Screen Numbers: Damage Numbers Underlined, Damage Number Size 100%, "
             .. "Boss Health 12 340 / 18 000 · 69%, Enemy Health 12 340 / 18 000, "
             .. "Your Health and Stamina 1 240 / 1 500 (1 800), Health Number Size 100%",
-        "Enemy Weaknesses: Weak Point/Weaknesses On, Resistances On, Debilitation All, Hint Size 100%",
+        "Enemy Weaknesses: Weak Point/Weaknesses On, Resistances On, Debilitations All, Hint Size 100%",
         "Hidden Stats: Augments On, Skills On, Rings On, Weapons and Armor On, Food and Potions On, Camp Meal On, "
             .. "Camp Meal Timer Both",
         "Key Bindings: Toggle Meter F6, Open Journal F7, Open Settings F8, Journal on Controller L1 + R3",
@@ -187,7 +187,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         eq(s:set(key, v), true, key)
         return row_of(SettingsView.build(s, i18n), key).value
     end
-    eq(value("signs_status", "off"), "Off", "no debilitation"); eq(value("signs_status", "closest"), "Closest", "one")
+    eq(value("signs_status", "off"), "Off", "no debilitation"); eq(value("signs_status", "one"), "One", "one")
     eq(value("boss_hp_numbers", "off"), "Off", "no numbers"); eq(value("boss_hp_numbers", "current"), "12 340", "HP")
     eq(value("boss_hp_numbers", "percent"), "69%", "a percent")
     eq(value("boss_hp_numbers", "current_percent"), "12 340 · 69%", "both")
@@ -339,7 +339,7 @@ test("only the rows that do something now are there", function()
     local hints = "signs_weak signs_resist signs_status"
     for _, weak in ipairs({ true, false }) do
         for _, resist in ipairs({ true, false }) do
-            for _, status in ipairs({ "off", "closest", "all" }) do
+            for _, status in ipairs({ "off", "one", "all" }) do
                 eq(rows_of("enemy", { signs_weak = weak, signs_resist = resist, signs_status = status }),
                     hints .. ((weak or resist or status ~= "off") and " enemy_plate_size" or ""),
                     tostring(weak) .. " " .. tostring(resist) .. " " .. status)
@@ -390,9 +390,9 @@ test("the help of every row, in both languages, in words a player knows", functi
     eq(help("meal_time"):find("слева от значков", 1, true) ~= nil, true, "where the timer is")
     eq(row_of(build(s, "en"), "meal_time").help:find("beside the status icons", 1, true) ~= nil, true, "too")
     -- what each value of the debilitations gives, by its name
-    for lang, names in pairs({ ru = { "Ближайший: ", "Все: " }, en = { "Closest: ", "All: " } }) do
+    for lang, names in pairs({ ru = { "Один: ", "Все: " }, en = { "One: ", "All: " } }) do
         local words = row_of(build(s, lang), "signs_status").help
-        for i, value in ipairs({ "closest", "all" }) do
+        for i, value in ipairs({ "one", "all" }) do
             s:set("signs_status", value)
             local r = row_of(build(s, lang), "signs_status")
             eq(r.value .. ": ", names[i], lang .. " " .. value); eq(r.help, words, "the same words for every value")
@@ -580,7 +580,7 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
             when_shown = "meter_in_fight true, summary_after_fight true",
             summary_autohide = "summary_autohide 0", backdrop = "halo false, opacity 0.78", bar_size = "bar_size 1.0",
             move_meter = "window_x 53, window_y 27", hit_numbers = "damage_numbers true, damage_numbers_style rise",
-            signs_status = "signs_status closest", hidden_rings = "hidden_rings true", meal_time = "meal_time both",
+            signs_status = "signs_status one", hidden_rings = "hidden_rings true", meal_time = "meal_time both",
             toggle_key = "toggle_key 117", settings_key = "settings_key 119", pad_open = "pad_open l1_r3" }) do
         eq(sets(s, key), want, key); eq(sets(s, key), "", key .. ": nothing more to do")
     end
@@ -666,7 +666,7 @@ test("the chosen row stays as rows below it come and go; one that goes gives way
         return act(s, at)
     end
     local at = { page = "enemy", inside = true, rows = { enemy = "signs_status" } }
-    for _, value in ipairs({ "all", "off", "closest" }) do
+    for _, value in ipairs({ "all", "off", "one" }) do
         eq(change(at, RIGHT), "enemy > signs_status", value); eq(s.values.signs_status, value, "changed")
     end
     at = { page = "meter", inside = true }

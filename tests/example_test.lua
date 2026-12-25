@@ -125,7 +125,7 @@ test("every row of every section has the example the design names, or none", fun
 end)
 
 test("the example of what a value changes goes by the value", function()
-    for _, status in ipairs({ "off", "closest", "all" }) do
+    for _, status in ipairs({ "off", "one", "all" }) do
         local settings = settings_with({ signs_status = status })
         for _, key in ipairs({ "signs_weak", "signs_resist" }) do
             eq(table.concat({ Example.of(settings, key) }, " "), "signs " .. key, "about its own signs")
@@ -671,7 +671,7 @@ local function named(calls, s, what)
     end
 end
 
-test("the debilitations at each value: none, the closest at the row's end, all of them under the row or in its place",
+test("the debilitations at each value: none, one at the row's end, all of them under the row or in its place",
     function()
     local LEAN, FIRE = { ru = "Пошатнуть", en = "Stagger" }, { ru = "Воспламенение", en = "Caught Fire" }
     local function look(set, fn)
@@ -685,8 +685,8 @@ test("the debilitations at each value: none, the closest at the row's end, all o
         eq(#bars, 1, what .. ": the boss's bar alone"); eq(#signs, 2, what .. ": a green sign and a red one")
         eq(shot.text(LEAN.ru) or shot.text(LEAN.en), nil, what)
     end)
-    look({ signs_status = "closest" }, function(shot, signs, bars, what)
-        eq(#bars, 2, what .. ": and one for the closest")
+    look({ signs_status = "one" }, function(shot, signs, bars, what)
+        eq(#bars, 2, what .. ": and one for his debilitation")
         local gauge, last = bars[2], signs[#signs]
         eq(last.raw.name, "FireSpread", what .. ": with its sign")
         near((gauge.y0 + gauge.y1) / 2, (last.y0 + last.y1) / 2, 1, what .. ": in the row")

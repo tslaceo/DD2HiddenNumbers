@@ -5452,7 +5452,7 @@ test("the pause costs one game call a frame, the journal open or not", function(
     eq(M.info().errors, 0, "no error caught")
 end)
 
--- The status buildup bars: "Debilitation" at "All" ----------------------------------------------------------
+-- The status buildup bars: "Debilitations" at "All" ---------------------------------------------------------
 
 local STATUS_ENUM = "app.StatusConditionDef.StatusConditionEnum"
 
@@ -6524,7 +6524,7 @@ local function line_y(word)
     end
 end
 
-test("Debilitation at All: the row without its status, the gauges under it, all in one place", function()
+test("Debilitations at All: the row without its status, the gauges under it, all in one place", function()
     local M, w = signs_scene({ player_numbers = false, signs_status = "all" })
     frame()
     eq(buildup_text(), "Head ×2 Fire Ice | " .. GAUGES, "the row, then the gauges")
@@ -6570,7 +6570,7 @@ test("signs: no row without a boss bar, and nothing read of ordinary enemies, in
 end)
 
 test("signs: the hints hold their place 1 s after the bar went, without reading the boss; then they go", function()
-    for status, hints in pairs({ closest = ROW, all = "Head ×2 Fire Ice | " .. GAUGES }) do
+    for status, hints in pairs({ one = ROW, all = "Head ×2 Fire Ice | " .. GAUGES }) do
         local M, w = signs_scene({ player_numbers = false, signs_status = status })
         frame()
         local y = line_y("Unconscious")
@@ -6635,7 +6635,7 @@ local function retarget(w, c)
 end
 
 test("signs: the bar gone over to another boss shows nothing of the first one, from its first frame on", function()
-    for _, status in ipairs({ "closest", "all" }) do
+    for _, status in ipairs({ "one", "all" }) do
         local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off", signs_status = status })
         local ogre = foe("ch221004_00_01", "Ogre", 1202)
         region_table(ogre)
@@ -6656,7 +6656,7 @@ test("signs: the bar gone over to another boss shows nothing of the first one, f
     end
 end)
 
-test("Debilitation at All: a boss nothing is known of has his gauges right under the bar, also after another one",
+test("Debilitations at All: a boss nothing is known of has his gauges right under the bar, also after another one",
     function()
     local M, w = signs_scene({ player_numbers = false, signs_status = "all" })
     frame()
@@ -6674,7 +6674,7 @@ test("Debilitation at All: a boss nothing is known of has his gauges right under
 end)
 
 test("signs: a killed boss has none, whether his bar is still drawn or not, nor any gauges", function()
-    for _, status in ipairs({ "closest", "all" }) do
+    for _, status in ipairs({ "one", "all" }) do
         for _, drawn in ipairs({ true, false }) do
             local what = status .. (drawn and ", the bar drawn" or ", the bar gone")
             local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off", signs_status = status })
@@ -6828,7 +6828,7 @@ test("the hints switched in the settings: each shows its own at once, what is no
     end
     eq(to("signs_status", "all"), "Head ×2 Fire Ice | " .. GAUGES, "all: the gauges under the row")
     eq(to("signs_status", "off"), "Head ×2 Fire Ice", "off: neither")
-    eq(to("signs_status", "closest"), ROW, "closest: at the row's end")
+    eq(to("signs_status", "one"), ROW, "one: at the row's end")
     eq(to("signs_resist", false), "Head ×2 Fire Unconscious", "no resistance")
     eq(to("signs_resist", true), ROW, "and back")
     to("signs_weak", false); to("signs_resist", false)
@@ -9451,7 +9451,7 @@ end)
 
 test("with every part drawn by the game at once each text stands once: no copies behind it, no other part over it",
     function()
-    for status, words in pairs({ closest = { "Casca", "Head ×2" }, all = { "Casca", "Head ×2", "Stagger" } }) do
+    for status, words in pairs({ one = { "Casca", "Head ×2" }, all = { "Casca", "Head ×2", "Stagger" } }) do
         local E, M = boss_with_signs({ signs_status = status, player_numbers = true, boss_hp_numbers = "all",
             enemy_hp_numbers = "all" })
         local gauges = mod("game/gauges")

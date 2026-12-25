@@ -8,7 +8,7 @@ local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 
 -- The settings with every sign on, `over` in their place.
 local function settings(over)
-    local v = { signs_weak = true, signs_resist = true, signs_status = "closest" }
+    local v = { signs_weak = true, signs_resist = true, signs_status = "one" }
     for k, x in pairs(over or {}) do v[k] = x end
     return { values = v }
 end

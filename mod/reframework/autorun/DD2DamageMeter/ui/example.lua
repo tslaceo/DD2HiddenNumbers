@@ -698,7 +698,7 @@ local function under_the_bar(under, long)
 end
 
 -- The hints on a boss as the settings have them: the row of signs, which shortens itself to the bar, the statuses at
--- its end or under it. The row whole, with the closest status at its right end, fits on the shorter bar; the rows about
+-- its end or under it. The row whole, with one status at its right end, fits on the shorter bar; the rows about
 -- its signs alone have the bar of a fight, with none of them shortened away, and no statuses, which would be cut in
 -- two.
 function EXAMPLES.signs(_, focus)

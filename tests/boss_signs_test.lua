@@ -316,7 +316,7 @@ end)
 
 test("without a status at its end, for there is none or all are under the row, its room is the row's", function()
     local widths = {}
-    for i, value in ipairs({ "closest", "off", "all" }) do
+    for i, value in ipairs({ "one", "off", "all" }) do
         local s = fresh({ signs_status = value })
         for width = 1400, 150, -1 do
             draw(signs(FULL[1], FULL[2], FULL[3]), { x = 564, y = 109.5, width = width }, s)
@@ -362,7 +362,7 @@ test("nothing overlaps and nothing leaves the bar's ends: every size, display, l
                     local r, st = RESIST[n // 6 % 2 + 1], STATUS[n // 12 + 1]
                     local what = string.format("%dx%d %.1f %s", display.x, display.y, size, lang)
                     local row, k = signs(p, w, r, st or nil), unit * 0.75 * size
-                    local s = { values = { enemy_plate_size = size, signs_status = "closest" } }
+                    local s = { values = { enemy_plate_size = size, signs_status = "one" } }
                     fresh(nil, display)
                     i18n.set(lang)
                     for _, icons in ipairs({ {}, NO_SIGNS }) do

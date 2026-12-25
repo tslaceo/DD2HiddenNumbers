@@ -139,7 +139,7 @@
 -- The hints under the boss bar (sized by `enemy_plate_size`; main/bars_frame.lua), of the boss of the bar the game
 -- draws now, while it is drawn and a second after, none while the mod's screen is open:
 --   the row of signs (ui/boss_signs.lua, their model signs_model.lua; the settings `signs_weak`, `signs_resist` and
---     `signs_status` at "closest"): his weak part, what works best and worst on him, from his table in the state he is
+--     `signs_status` at "one"): his weak part, what works best and worst on him, from his table in the state he is
 --     in (game/enemy_table.lua), and the one status in effect on him or nearest to setting off;
 --   with `signs_status` at "all", under that row or in its place the status buildup bars (ui/buildup_bars.lua, their
 --     reader game/buildup.lua): how far he is from a stagger and from a knock-down (from the bar's hit controller), and

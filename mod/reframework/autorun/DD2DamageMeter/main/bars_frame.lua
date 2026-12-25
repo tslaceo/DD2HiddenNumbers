@@ -182,7 +182,7 @@ local function look_at_boss(K, character, t)
 end
 
 -- The hints under the boss bar the game draws now (`bar`, nil when it draws none), first the row of signs: what his
--- table says of the boss and, with `signs_status` at "closest", the one of his statuses to watch, without the poise,
+-- table says of the boss and, with `signs_status` at "one", the one of his statuses to watch, without the poise,
 -- which no sign tells. The statuses are read at most every Buildup.READ_EVERY s, with the poise at "all", not at all at
 -- "off". Once the bar is gone the hints stay in their place for HOLD s with what was read last (a bar that blinks off
 -- does not take them along), then nothing is drawn until the next bar. A boss the open fight has as killed has none,

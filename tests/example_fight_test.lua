@@ -128,7 +128,7 @@ end)
 
 test("the boss has a weak and a strong side, and a status that builds up", function()
     local signs = require("DD2DamageMeter/signs_model").build(ExampleFight.BOSS_TABLE, {}, 0,
-        { values = { signs_weak = true, signs_resist = true, signs_status = "closest" } })
+        { values = { signs_weak = true, signs_resist = true, signs_status = "one" } })
     eq(table.concat(signs.weak), "Fire"); eq(table.concat(signs.resist), "Ice")
     eq(signs.weak_weapon, "Blow"); eq(signs.resist_weapon, "Slash"); eq(signs.place ~= nil, true, "a weak point")
     local rows = ExampleFight.buildup(7)

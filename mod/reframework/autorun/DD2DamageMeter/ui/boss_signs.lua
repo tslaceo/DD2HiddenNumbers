@@ -1,7 +1,7 @@
 -- The row of signs under the game's boss bar (what it says: signs_model.lua). From the bar's left end: where to hit the
 -- boss, a white diamond as before a damage number on a weak part, the part's word and how many times as much a hit does
 -- there; in green the weapon and the elements that work best on him; in red the elements and the weapon that work
--- worst. With the setting `signs_status` at "closest", at the bar's right end the status in effect on him, or the one
+-- worst. With the setting `signs_status` at "one", at the bar's right end the status in effect on him, or the one
 -- nearest to setting off, with a small gauge; at "all" they are under the row instead (ui/buildup_bars.lua). One line
 -- under the segment marks the game draws under the bar, on the background list (under every window). No game access;
 -- the texts from i18n and the journal's names of the types.
@@ -13,7 +13,7 @@
 -- Sizes are GUI units, as the bar's: × the display's height / GUI_H × the setting `enemy_plate_size` (the bar itself
 -- grows with the height alone, and so do the row's distance from it and its ends).
 -- Everything stays between the bar's two ends, and nothing meets the status. The row keeps room for a status whether
--- there is one or not (with `signs_status` at "closest"), so that it stays as it is when one comes or goes; a status
+-- there is one or not (with `signs_status` at "one"), so that it stays as it is when one comes or goes; a status
 -- whose word is longer than what is left has it cut with "…". When there is no room for the whole row the second
 -- elements of each colour go first, then the weapons, then what is red, then what is green, then the place's word; its
 -- diamond and number go last. The gauge takes at most GAUGE_SHARE of the bar.
@@ -255,7 +255,7 @@ local function draw_row(signs, bar, settings)
     if type(signs) ~= "table" or type(bar) ~= "table" or empty(signs) then return end
     local dw, dh = Gfx.display()
     if not dw then return end
-    if not measure(bar, dw, dh, size_of(settings), settings.values.signs_status == "closest") then return end
+    if not measure(bar, dw, dh, size_of(settings), settings.values.signs_status == "one") then return end
     take(signs)
     lay_out(signs.status)
     for i = 1, n_pieces do

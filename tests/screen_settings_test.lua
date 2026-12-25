@@ -46,7 +46,7 @@ end
 
 local function in_hole(shot, c)
     local box = shot.page.hole
-    return box and c.x0 >= HOLE[1] - 1 and c.y0 >= HOLE[2] - 1 and c.y1 < 980
+    return box and c.x0 >= HOLE[1] - 1 and c.y0 >= (box[2] - shot.y) / shot.k - 1 and c.y1 < 980
 end
 
 -- The texts --------------------------------------------------------------------------------------------

@@ -36,7 +36,7 @@
 --   SignsModel.weak_place(tbl) -> kind   what of the place is called (Place.kind) that a melee hit does the most to,
 --     however little that is; nil for a table without a weak part
 --   The settings `signs_weak` (the place, the weak ones) and `signs_resist` switch each part off, and there is a status
---     with `signs_status` at "closest" alone; what is shown of the others is the same with it as without.
+--     with `signs_status` at "one" alone; what is shown of the others is the same with it as without.
 --   SignsModel.FROM (0.3)
 local SignsModel = {}
 
@@ -210,7 +210,7 @@ function SignsModel.build(tbl, buildup, t, settings)
         if v.signs_resist ~= false then signs.resist, signs.resist_weapon = poor_elements, poor_weapons[1] end
         said = signs.place or signs.weak_weapon or signs.resist_weapon or #signs.weak > 0 or #signs.resist > 0
     end
-    if v.signs_status == "closest" then signs.status = status_of(buildup, t) end
+    if v.signs_status == "one" then signs.status = status_of(buildup, t) end
     if not said and signs.status == nil then return nil end
     return signs
 end
