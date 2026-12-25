@@ -685,6 +685,21 @@ test("the enemies' table stands with its frame inside of the box, its letters as
     end
 end)
 
+test("a table wider than the box is made as large as fits, to its last column", function()
+    for _, kind in ipairs({ "plate", "hints" }) do
+        for _, size in ipairs({ 1.5, 2, 3 }) do
+            -- on this display there is more room left of the boss's bar than in the box
+            local shot = draw(kind, { lang = "ru", display = { 3440, 1440 }, sizes = { enemy_plate_size = size } })
+            local what = kind .. " " .. size
+            local name, last = shot.text("Враг"), shot.text("Маг")
+            eq(name ~= nil and last ~= nil, true, what .. ": " .. words(shot))
+            local wide = shot.box.x1 - shot.box.x0
+            eq(name.x0 >= shot.box.x0 and last.x1 <= shot.box.x1, true, what .. ": inside")
+            eq(last.x1 - name.x0 > 0.85 * wide, true, what .. ": " .. (last.x1 - name.x0) / wide)
+        end
+    end
+end)
+
 test("the full hints' size: the buildup under the boss's bar, the table under it, each whole at every size", function()
     local want = { ru = { "Воспламенение", "Враг", "Огонь", "вы: Дробящий ×1,2" },
         en = { "Caught Fire", "Enemy", "Fire", "you: Strike ×1.2" } }
