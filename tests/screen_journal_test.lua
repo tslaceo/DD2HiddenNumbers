@@ -546,7 +546,46 @@ test("summary: what a highlight was with, and whose, is nearly as large as its l
     end
     -- the rows are where they are, whatever stands in them
     near(value.middle - label.middle, 7.5, 0.01, "a label with something under it")
-    near(find(shot, top[2].value).middle - value.middle, 46.5, 0.01, "a row")
+    near(find(shot, top[2].value).middle - value.middle, 59, 0.01, "a row")
+end)
+
+test("summary: the highlights stand apart, all of them above the bottom; with more members closer, none left out",
+    function()
+    -- the heights of the rows of `people` members: of those with a second line and of the others; the lowest text
+    local function rows(people, lang)
+        local m = model({ snap = F.crowd(people), ctx = F.crowd_ctx, lang = lang })
+        local shot, high, low = draw({ "summary" }, m, at(2, 1)), {}, 0
+        eq(#m.summary.top, 5, "the most there can be")
+        for i, t in ipairs(m.summary.top) do
+            local label, value, under = find(shot, t.label), find(shot, t.value), nil
+            eq(label ~= nil and value ~= nil, true, people .. " people: " .. t.label)
+            for _, c in ipairs(texts(shot)) do
+                if t.who and c.x == label.x and math.abs(c.middle - label.middle - 22) < 2 then under = c end
+            end
+            eq(under ~= nil, t.who ~= nil, people .. " people: under " .. t.label)
+            low = math.max(low, (under or label).middle)
+            high[i] = value.middle
+        end
+        for i = 1, 4 do high[i] = high[i + 1] - high[i] end
+        eq(m.summary.top[3].who ~= nil and m.summary.top[4].who == nil, true, "those with a second line come first")
+        near(high[2], high[1], 0.01, "alike"); near(high[3], high[1], 0.01, "alike")
+        return high[1], high[4], low
+    end
+    for _, lang in ipairs({ "ru", "en" }) do
+        for people = 1, 4 do
+            local two, one, low = rows(people, lang)
+            near(two, 59, 0.01, people .. " people: a row of two lines"); near(one, 46.5, 0.01, "one of one line")
+            eq(low <= 940, true, people .. " people: above the bottom: " .. low)
+        end
+        local was = 59
+        for people = 5, 8 do
+            local two, one = rows(people, lang)
+            eq(two <= was + 0.01 and two >= 46.5 - 0.01, true, people .. " people: closer: " .. two)
+            near(one, 46.5, 0.01, "one of one line")
+            was = two
+        end
+        near(was, 46.5, 0.01, "as close as they get")
+    end
 end)
 
 -- Where the lowest bar ends and where the title of the block under them is; h: a row's height.

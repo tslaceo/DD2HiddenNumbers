@@ -172,8 +172,10 @@ local BLOCK_Y, FIRST_ROW, RULE_Y, TITLE_PX, NOTE_PX = 57, 46.5, 21, font(23), fo
 local HALF, MID, BOTTOM = 431, 476, 940
 local ENEMY_H, ENEMY_X, BADGE, HP_X, ENEMY_PX, ROW_PX = 37.5, 46.5, 37, 326, font(21.5), font(20)
 local LEAST_ENEMY_PX = font(18)
-local BEST_H, BEST_UP, BEST_DOWN, BEST_PX, BEST_VALUE_PX = 46.5, 7.5, 14.5, font(18), font(21.5)
-local LEAST_BEST_PX = font(15)
+-- A highlight's row: how high it is, one with a second line down to that when there is no more room; its label and its
+-- second line from the middle of its number.
+local BEST_H, BEST_TWO_H, BEST_UP, BEST_DOWN = 46.5, 59, 7.5, 14.5
+local BEST_PX, BEST_VALUE_PX, LEAST_BEST_PX = font(18), font(21.5), font(15)
 
 local function block_title(p, x0, x1, y, s, color, note)
     p:frieze(x0, x1, y, TITLE_PX, y + RULE_Y)
@@ -242,10 +244,20 @@ local function enemies(p, m, y)
     end
 end
 
+-- How high the highlights' rows with a second line are, the first one's middle at y.
+local function best_two_h(top, y)
+    local two, room = 0, BOTTOM - y - (top[#top].who and BEST_DOWN or 0)
+    for i = 1, #top - 1 do
+        if top[i].who then two = two + 1 else room = room - BEST_H end
+    end
+    return math.max(BEST_H, math.min(BEST_TWO_H, room / math.max(1, two)))
+end
+
 local function highlights(p, top, y)
     if #top == 0 then return end
     block_title(p, MID, WIDE, y, i18n.t("jtop"), C.gold)
     y = y + FIRST_ROW
+    local two_h = best_two_h(top, y)
     for _, t in ipairs(top) do
         local room = put_number(p, WIDE, y, t.value, BEST_VALUE_PX, C.white, 180) - GAP - MID
         if t.who then
@@ -255,7 +267,7 @@ local function highlights(p, top, y)
         else
             put(p, MID, y, t.label, ROW_PX, C.name, room, BEST_VALUE_PX)
         end
-        y = y + BEST_H
+        y = y + (t.who and two_h or BEST_H)
     end
 end
 
