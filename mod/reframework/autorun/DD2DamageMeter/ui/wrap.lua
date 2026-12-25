@@ -3,10 +3,13 @@
 --   Wrap.lines(text, width, em, measure) -> { string, ... }
 --     measure(s) -> px. The first line is at most `width` px wide, the ones after it `em` px less (they stand an em
 --     in; 0: all alike). Broken at spaces, as many words on a line as fit, but never inside a number grouped as
---     I18n.num groups it (a group of three digits after a digit: "2 000"); a word wider than a line alone is broken
---     between UTF-8 characters, never inside one (at least one character a line; a word that is not valid UTF-8 is
---     kept whole). {} for a text of nothing but spaces.
+--     I18n.num groups it (a group of three digits after a digit: "2 000"), nor between a number and its unit of time
+--     ("1 с", "15 min."); a word wider than a line alone is broken between UTF-8 characters, never inside one (at least
+--     one character a line; a word that is not valid UTF-8 is kept whole). {} for a text of nothing but spaces.
 local Wrap = {}
+
+local UNITS = {}
+for unit in ("с сек мин ч день дня дней s sec min h day days"):gmatch("%S+") do UNITS[unit] = true end
 
 -- The longest head of `word` (at least its first character) that is at most `avail` px wide, and the rest; nil when
 -- the word is not valid UTF-8 or is one character.
@@ -23,13 +26,19 @@ local function split(word, avail, measure)
     return h, word:sub(#h + 1)
 end
 
+-- Whether `word`, up to its first character that is no Latin or Cyrillic letter, is a unit.
+local function is_unit(word)
+    local letters, after = word:match("^([%a\xD0\xD1\x80-\xBF]+)()")
+    return UNITS[letters] and not word:find("^%d", after)
+end
+
 -- The words of `text`, its runs of non-spaces; a number's groups of three digits after a digit ("2 000", as I18n.num
--- writes it) stay with it as one word.
+-- writes it) and the unit after it stay with it as one word.
 local function words_of(text)
     local list = {}
     for word in text:gmatch("%S+") do
         local last = list[#list]
-        if last and last:find("%d$") and word:find("^%d%d%d%f[%D]") then
+        if last and last:find("%d$") and (word:find("^%d%d%d%f[%D]") or is_unit(word)) then
             list[#list] = last .. " " .. word
         else
             list[#list + 1] = word
