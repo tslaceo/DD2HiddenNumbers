@@ -64,7 +64,7 @@ test("the journal and the settings draw where no file is found any more", functi
         there(F8, "settings 2 general", "Language")
         there(DEL, "settings 2 general, reset? no", "This will restore all settings to their defaults")
         there(BACK, "settings 2 general", "Language")
-        there(F, "settings 3 general scale", "Language")
+        there(F, "settings 3 general language", "Language")
     end)
     package.path, package.cpath = path, cpath
     if not ok then error(err, 0) end

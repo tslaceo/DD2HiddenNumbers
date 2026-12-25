@@ -509,7 +509,7 @@ test("two keys in one frame: one thing is done; both that open it: the settings"
     frame()
     ui.keys_down[F], ui.keys_down[DOWN] = nil, nil
     frame()
-    eq(Run.at(), "settings 3 general scale", "the confirm, of what was chosen")
+    eq(Run.at(), "settings 3 general language", "the confirm, of what was chosen")
     ui.keys_down[BACK], ui.keys_down[F] = true, true
     frame()
     ui.keys_down[BACK], ui.keys_down[F] = nil, nil
@@ -533,7 +533,7 @@ test("a key that opens it and is one of its own opens it, and is its own there",
         eq(Run.at(), "settings 2 general", "opened by " .. vk)
         press(vk)
         eq(W.S.screen.want, "screen", vk .. ": it does not close it")
-        eq(Run.at(), (vk == F or vk == ENTER) and "settings 3 general scale" or vk == DEL
+        eq(Run.at(), (vk == F or vk == ENTER) and "settings 3 general language" or vk == DEL
             and "settings 2 general, reset? no" or "settings 2 general", "it is its own")
         leave()
         all_well(W, "closed by Esc", { key = vk })
@@ -750,7 +750,7 @@ test("a model that cannot be built is not tried again each frame; the others and
 end)
 
 test("a model that raised once is built at the next press", function()
-    for _, m in ipairs({ { "settings_view", "build", F8, "settings", "Overall Size" },
+    for _, m in ipairs({ { "settings_view", "build", F8, "settings", "Fight Journal" },
             { "journal", "list", F7, "journal", "Goblin 2" }, { "journal_tabs", "summary", F7, "journal", "Party" } }) do
         local what = m[1] .. "." .. m[2]
         local W = Run.world()
@@ -918,10 +918,10 @@ test("an error of the example or of a page of the journal leaves out that alone,
     local Example = mod("ui/example")
     local draw = Example.draw
     Example.draw = function() return "no example" end
-    press(F)
+    press(DOWN) press(F)
     frames(30)
     eq(Run.phase(), "open"); eq(Run.errors(), "1 example: no example", "once")
-    eq(Run.has("Overall Size"), true)
+    eq(Run.has("Meter Size"), true)
     Example.draw = draw
     press(F7)
     local Page = mod("ui/screen_journal")

@@ -46,7 +46,7 @@ local NOW = 0                              -- the examples' clock: long before a
 -- Which example a row has -----------------------------------------------------------------------------
 
 local OF = {
-    scale = "meter", backdrop = "meter", bar_size = "meter", move_meter = "meter", summary_autohide = "summary",
+    backdrop = "meter", meter_size = "meter", bar_size = "meter", move_meter = "meter", summary_autohide = "summary",
     hit_numbers = "hits", damage_numbers_size = "hits", boss_hp_numbers = "boss_bar", enemy_hp_numbers = "enemy_bar",
     player_numbers = "player_bars", enemy_hp_size = "all_bars",
     signs_status = "signs", enemy_plate = "plate", buildup_bars = "buildup",
@@ -61,6 +61,7 @@ function Example.of(settings, key, col)
     if key == "when_shown" then
         return not v.meter_in_fight and v.summary_after_fight and "summary" or "meter"
     end
+    if key == "enemy_plate_size" and v.enemy_info == "full" then return "hints" end
     if key == "enemy_info" or key == "enemy_plate_size" then return BY_INFO[v.enemy_info] end
     if key == "signs_weak" or key == "signs_resist" then return "signs", key end
     return OF[key]
@@ -432,10 +433,12 @@ local function width_of(calls, part)
     return x0, x1, false
 end
 
--- `settings` with the size of everything × k.
+-- `settings` with the size of each thing × k.
 local function smaller(settings, k)
     local v = settings.values
-    return setmetatable({ values = setmetatable({ scale = v.scale * k }, { __index = v }) }, { __index = settings })
+    return setmetatable({ values = setmetatable({ meter_size = v.meter_size * k,
+        damage_numbers_size = v.damage_numbers_size * k, enemy_hp_size = v.enemy_hp_size * k,
+        enemy_plate_size = v.enemy_plate_size * k }, { __index = v }) }, { __index = settings })
 end
 
 -- The measures of a display × k.
@@ -454,7 +457,8 @@ local function round(v) return floor(v + 0.5) end
 --          where it is drawn, 0 the box's left edge
 --   high   "top" (default); "middle" of the box or "drawn", where it is drawn, 0 the box's upper edge: both as far as
 --          it is in its room there
---   framed its backing is a frame, to be seen whole;  focus  for lifted }
+--   framed its backing is a frame, to be seen whole, and nothing it stands under is under its soft edge
+--   focus  for lifted }
 -- laid adds top and bottom: from where to where it is, in pixels.
 local TRIES = 4                            -- letters do not grow quite as the size does
 
@@ -498,7 +502,11 @@ local function laid(real, part, settings, F, box, by_display)
         local top = part.focus and lifted(bands, part.focus, y1 - y0) or math.huge
         if not part.focus then
             for _, c in ipairs(calls) do
-                if c.name ~= "back" then top = min(top, c.y0) elseif part.framed then top = min(top, c.asked[2]) end
+                if c.name ~= "back" or part.framed and part.under then
+                    top = min(top, c.y0)
+                elseif part.framed then
+                    top = min(top, c.asked[2])
+                end
             end
         end
         dy = y0 - top
@@ -616,14 +624,14 @@ function EXAMPLES.summary(settings, focus)
         focus = focus_on(summary_sections(m), focus, settings.values) } }
 end
 
--- The numbers grow with both of their sizes up to 150 % of each: larger ones have no places on the picture.
-local MOST = 1.5 * 1.5
+-- The numbers grow with their size up to 150 %: larger ones have no places on the picture.
+local MOST = 1.5
 
 function EXAMPLES.hits(settings)
     if settings.values.damage_numbers == false then return {} end
     return { { side = "drawn", high = "drawn", draw = function(s, F)
-        local size, most = Gfx.scale(s.values) * s.values.damage_numbers_size, MOST * Gfx.factor()
-        if size > most then s = smaller(s, most / size) end
+        local size = s.values.damage_numbers_size
+        if size > MOST then s = smaller(s, MOST / size) end
         local list = DamageNumbers.new()
         for i, n in ipairs(ExampleFight.hits()) do
             n.point = { x = F.box_w * n.at[1], y = F.box_h * n.at[2] }
@@ -713,9 +721,13 @@ function EXAMPLES.signs(_, focus)
     end, focus ~= nil)
 end
 
+local function building_up(rows)
+    return under_the_bar(function(bar, s) return BuildupBars.draw(bar, rows, s, NOW) end)
+end
+
 function EXAMPLES.buildup(settings)
     if settings.values.buildup_bars == false then return under_the_bar(nil) end
-    return under_the_bar(function(bar, s) return BuildupBars.draw(bar, ExampleFight.buildup(NOW), s, NOW) end)
+    return building_up(ExampleFight.buildup(NOW))
 end
 
 -- It stands left of the boss's bar, and fits itself into the room it has there.
@@ -725,6 +737,16 @@ function EXAMPLES.plate(settings)
         local left = F.w / 2 / F.u + EnemyBars.BOSS_LEFT
         return EnemyPlate.draw(plate(), s, place(F, left, EnemyBars.BOSS_MIDDLE, BOSS_W), NOW)
     end } }
+end
+
+-- What the full hints have one size for: of the buildup a status alone, which leaves room for the table under it.
+function EXAMPLES.hints(settings)
+    if settings.values.buildup_bars == false then return EXAMPLES.plate(settings) end
+    if settings.values.enemy_plate == false then return EXAMPLES.buildup(settings) end
+    local status = building_up({ ExampleFight.buildup(NOW)[2] })[1]
+    local whole = EXAMPLES.plate(settings)[1]
+    whole.under = status
+    return { status, whole }
 end
 
 -- The rows a thing's card gets, as wide as the card, and its lines.

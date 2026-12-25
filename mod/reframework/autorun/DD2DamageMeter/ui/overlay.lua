@@ -49,8 +49,8 @@
 -- is open), and whether a drag of the window is not told yet (actions.moved, in the frame it is let go).
 -- Overlay.extent() -> left, right, down | nil: how far what was drawn last reaches from that place to each side (left:
 -- 0 or more); nil before anything was.
--- Overlay.WIDTH: the width of the window's content at scale 1 on a display of 1920 x 1080 (imgui's padding comes on
--- each side; the details of a character can be wider).
+-- Overlay.WIDTH: the width of the window's content at meter_size 1 on a display of 1920 x 1080 (imgui's padding comes
+-- on each side; the details of a character can be wider).
 -- Overlay.OPACITY: how opaque the names and the numbers are (0..1).
 -- Overlay.COLORS = { vocation = { colour by app.Character.JobEnum }, unknown, ally, other, enemy, enemy_label }   ImU32
 -- Overlay.shade(color, rank), Overlay.brightness(rank): the shade of a vocation's colour for the rank-th party member
@@ -87,7 +87,7 @@ local WINDOW_FLAGS = WIN_NO_TITLE_BAR | WIN_NO_RESIZE | WIN_NO_SCROLLBAR | WIN_N
 -- go straight to the game.
 local CLICK_THROUGH_FLAGS = WIN_NO_MOUSE_INPUTS | WIN_NO_NAV
 
--- The meter is drawn this many times the sizes below, which are in pixels at scale 1 on a display of 1920 x 1080.
+-- The meter is drawn this many times the sizes below, which are in px, × `meter_size` × Gfx.factor().
 local LARGER = 1.25
 local FONT_SIZE = 14        -- the rows' names
 local WIDTH = 340
@@ -743,7 +743,7 @@ end
 
 -- Returns the window's left, right and lower end: what is drawn and imgui's padding.
 local function draw_view(view, state, v, interactive, actions, wp)
-    local scale = LARGER * Gfx.scale(v)
+    local scale = LARGER * (Gfx.factor() * v.meter_size)
     local px = SceneText.hud_px(FONT_SIZE * scale)
     local model = state[view]
     local origin = imgui.get_cursor_screen_pos()

@@ -1,11 +1,11 @@
 -- The enemy HP numbers by the game's own HP bars (game/gauges.lua finds the bars, the caller adds each one's HP):
 -- over a head, for each bar its HP as the setting `enemy_hp_numbers` asks, above the bar, the text's right edge at the
--- bar's right edge and its bottom TEXT_GAP px × the meter's scale above the bar's top; at the boss bar at the top of
--- the screen, the boss's HP as `boss_hp_numbers` asks, right of the bar, the text's left edge BOSS_GAP px × the meter's
--- scale after the bar's right end and its middle on the bar's. Both at FONT_SIZE px × the meter's scale × the setting
--- `enemy_hp_size`, on the background draw list (under every window), in one fixed look, whatever the meter's settings:
--- the warm white and the shade of the pawns' speech, the digits in cells of one width, so that one that changes does
--- not move the others (ui/scene_text.lua). No game access and no texts of its own: the numbers come from i18n.
+-- bar's right edge and its bottom TEXT_GAP px above the bar's top; at the boss bar at the top of the screen, the boss's
+-- HP as `boss_hp_numbers` asks, right of the bar, the text's left edge BOSS_GAP px after the bar's right end and its
+-- middle on the bar's. Both FONT_SIZE px high, all these px × the setting `enemy_hp_size` × Gfx.factor(), on the
+-- background draw list (under every window), in one fixed look, whatever the meter's settings: the warm white and the
+-- shade of the pawns' speech, the digits in cells of one width, so that one that changes does not move the others
+-- (ui/scene_text.lua). No game access and no texts of its own: the numbers come from i18n.
 --
 --   EnemyBars.text(format, hp, full) -> text | nil   the numbers of one bar: "current" «12 340», "current_max"
 --     «12 340 / 18 000», "percent" «69%», "current_percent" «12 340 · 69%», "all" «12 340 / 18 000 · 69%»;
@@ -45,9 +45,8 @@ local GUI_W, GUI_H = 1920, 1080
 -- centre to its right end on a screenshot and H the display's height.
 local BAR_HALF_WIDTH = 62
 local BAR_TOP = 5          -- the bar's top above its centre, GUI units × H / 1080 (the HP panel's local y, -5)
-local TEXT_GAP = 3         -- px × the meter's scale between the text's bottom and the bar's top
-local FONT_SIZE = 18       -- px × the meter's scale × enemy_hp_size: the size of the game's control hints and of its
-                           -- own numbers beside a gauge
+local TEXT_GAP = 3         -- px between the text's bottom and the bar's top
+local FONT_SIZE = 18       -- px: the size of the game's control hints and of its own numbers beside a gauge
 -- The boss bar. Its panel All shrinks its elements' x by (16/9) / (W/H) and centres them on the display, so a width
 -- in it lands on screen × H / 1080, like the overhead bars' art. Where the probes saw its base (s9g_Base: local
 -- (564, 106), 776 × 7 units), used only when the base cannot be read: its left end BOSS_LEFT units left of the
@@ -56,8 +55,7 @@ local FONT_SIZE = 18       -- px × the meter's scale × enemy_hp_size: the size
 local BOSS_LEFT = -396
 local BOSS_RIGHT = 380
 local BOSS_MIDDLE = 109.5
-local BOSS_GAP = 13        -- px × the meter's scale between the bar's right end and the text: past the light at the end
-                           -- of a full bar
+local BOSS_GAP = 13        -- px between the bar's right end and the text: past the light at the end of a full bar
 EnemyBars.BAR_HALF_WIDTH, EnemyBars.BAR_TOP = BAR_HALF_WIDTH, BAR_TOP
 EnemyBars.TEXT_GAP, EnemyBars.FONT_SIZE = TEXT_GAP, FONT_SIZE
 EnemyBars.BOSS_LEFT, EnemyBars.BOSS_RIGHT, EnemyBars.BOSS_MIDDLE = BOSS_LEFT, BOSS_RIGHT, BOSS_MIDDLE
@@ -132,8 +130,8 @@ local function draw_all(bars, settings)
     local dw, dh = Gfx.display()
     if not dw then return end
     local bg = imgui.get_background_draw_list()
-    local scale = Gfx.scale(v)
-    local px = SceneText.hud_px(FONT_SIZE * scale * v.enemy_hp_size)
+    local scale = Gfx.factor() * v.enemy_hp_size
+    local px = SceneText.hud_px(FONT_SIZE * scale)
     for _, item in ipairs(list) do
         local text, bar = item[1], item[2]
         local w, h = SceneText.number_size(text, px)
@@ -149,8 +147,8 @@ local function draw_boss(bar, settings)
     local text = EnemyBars.text(v.boss_hp_numbers, bar.hp, bar.full)
     local dw, dh = Gfx.display()
     if text == nil or not dw then return end
-    local scale = Gfx.scale(v)
-    local px = SceneText.hud_px(FONT_SIZE * scale * v.enemy_hp_size)
+    local scale = Gfx.factor() * v.enemy_hp_size
+    local px = SceneText.hud_px(FONT_SIZE * scale)
     local right, middle = EnemyBars.boss_anchor(bar, dw, dh)
     local bg = imgui.get_background_draw_list()
     SceneText.number(bg, round(right + BOSS_GAP * scale), round(middle - px / 2), text, px)

@@ -238,8 +238,9 @@ local function picture(d)
     return p
 end
 
-local function settings_for(scale)
-    local saved = { scale = scale, scale_by_display = true }
+-- Everything at one size.
+local function settings_for(size)
+    local saved = { meter_size = size, damage_numbers_size = size, enemy_hp_size = size, enemy_plate_size = size }
     local s = Settings.load({ read = function() return saved end, write = function() end })
     s:follow_display((Gfx.factor()))
     return s
@@ -256,9 +257,9 @@ local function on_display(d)
 end
 
 -- The picture of one case on one display.
-local function look_at(case, d, scale)
+local function look_at(case, d, size)
     on_display(d)
-    local p, s = picture(d), settings_for(scale)
+    local p, s = picture(d), settings_for(size)
     local ok, err = pcall(function()
         if case.pages then return case.pages(s, p) end
         p.clear()
@@ -279,12 +280,12 @@ local function draw_all(fn)
         local cases = meter_cases()
         table.move(screen_cases(), 1, 20, #cases + 1, cases)
         table.move(scene_cases(), 1, 20, #cases + 1, cases)
-        for _, scale in ipairs({ 1, 2 }) do
+        for _, size in ipairs({ 1, 2 }) do
             for _, case in ipairs(cases) do
-                local base = look_at(case, FULL_HD, scale)
+                local base = look_at(case, FULL_HD, size)
                 for _, d in ipairs(DISPLAYS) do
-                    fn(string.format("%s %s x%d on %dx%d", case[1], lang, scale, d[1], d[2]), case, base,
-                        look_at(case, d, scale), d)
+                    fn(string.format("%s %s x%d on %dx%d", case[1], lang, size, d[1], d[2]), case, base,
+                        look_at(case, d, size), d)
                 end
             end
         end
@@ -409,12 +410,12 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
         end
     end
     -- the places of the texts, and where the gauge at the bar's right end begins
-    local function drawn_by(d, scale, words_only, draw)
+    local function drawn_by(d, size, words_only, draw)
         on_display(d)
         if words_only then setmetatable(rec.icons, { __index = function() return false end }) end
         local p = picture(d)
         p.clear()
-        local ok, err = pcall(draw, settings_for(scale))
+        local ok, err = pcall(draw, settings_for(size))
         p.take()
         local gauge
         for _, c in ipairs(rec.calls_of("gauge")) do gauge = math.min(gauge or math.huge, c.x) end
@@ -440,11 +441,11 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
                     end)
                     check("signs " .. where, texts, left, gauge)
                 end
-                for _, scale in ipairs({ 1, 2 }) do
-                    check("buildup x" .. scale .. " " .. where, drawn_by(d, scale, false, function(s)
+                for _, size in ipairs({ 1, 2 }) do
+                    check("buildup x" .. size .. " " .. where, drawn_by(d, size, false, function(s)
                         return BuildupBars.draw(BOSS, { building, active }, s, 1)
                     end), left, right)
-                    check("plate x" .. scale .. " " .. where, drawn_by(d, scale, false, function(s)
+                    check("plate x" .. size .. " " .. where, drawn_by(d, size, false, function(s)
                         return EnemyPlate.draw(plate, s, BOSS, 1)
                     end), 0, left)
                 end

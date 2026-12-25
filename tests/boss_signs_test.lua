@@ -120,13 +120,13 @@ test("under the segment marks, at each size and height", function()
     end
 end)
 
-test("the row does not grow with the meter's scale", function()
-    local function first(scale)
-        local s = fresh({ scale = scale })
-        draw(signs(nil, { "Fire" }), BAR, s)
+test("the row does not grow with the size of anything else", function()
+    local function first(sizes)
+        draw(signs(nil, { "Fire" }), BAR, fresh(sizes))
         return seen_now()[1][6].size
     end
-    eq(first(2), first(1), "sized by the display's height and its own setting alone")
+    eq(first({ meter_size = 2, damage_numbers_size = 2, enemy_hp_size = 2, bar_size = 2 }), first(),
+        "sized by the display's height and its own setting alone")
 end)
 
 test("the place's words and its number, in both languages", function()
@@ -345,7 +345,7 @@ test("nothing overlaps and nothing leaves the bar's ends: every size, display, l
                     local r, st = RESIST[n // 6 % 2 + 1], STATUS[n // 12 + 1]
                     local what = string.format("%dx%d %.1f %s", display.x, display.y, size, lang)
                     local row, k = signs(p, w, r, st or nil), unit * 0.75 * size
-                    local s = { values = { enemy_plate_size = size, scale = 1.8 } }
+                    local s = { values = { enemy_plate_size = size } }
                     fresh(nil, display)
                     i18n.set(lang)
                     for _, icons in ipairs({ {}, NO_SIGNS }) do

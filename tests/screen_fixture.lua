@@ -45,9 +45,7 @@ function S.record()
 end
 
 function S.settings(set)
-    local saved = { scale_by_display = true }
-    for k, v in pairs(set or {}) do saved[k] = v end
-    return Settings.load({ read = function() return saved end, write = function() end })
+    return Settings.load({ read = function() return set end, write = function() end })
 end
 
 local TAGS = { [0x08] = "BACK", [0x46] = "F", [0x52] = "R", [0x2E] = "DELETE", [0x25] = "ARROW_L", [0x27] = "ARROW_R",
@@ -86,8 +84,6 @@ local function in_units(c, f)
     return r
 end
 
-local DEPTH_ROW = { general = "scale" }
-
 function S.open(o)
     local show, motion = { t = o.t or 100 }, {}
     function show.wait(s) show.t = show.t + s end
@@ -103,7 +99,7 @@ function S.open(o)
         local page = o.page or "general"
         local at = { root = o.root or "settings", depth = o.depth or 3, fight = o.fight or 1, tab = o.tab or "summary",
             sel = 1, dialog = o.dialog or nil,
-            settings = { page = page, inside = (o.depth or 3) == 3, rows = { [page] = o.row or DEPTH_ROW[page] },
+            settings = { page = page, inside = (o.depth or 3) == 3, rows = { [page] = o.row },
                 col = o.col } }
         local model = SettingsView.build(settings, i18n)
         local Screen = require("DD2DamageMeter/ui/screen")

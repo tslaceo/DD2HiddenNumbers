@@ -8,11 +8,6 @@
 --   texts = { [key] = { en, ru }, ... }   by their keys in lang/en.lua and lang/ru.lua
 return {
     help = {
-        { row = "scale",
-          en = "Adjust the overall size of the mod's display. Does not affect this screen, hints under the boss's "
-            .. "Health gauge, hidden stats, or the camp meal timer's icon.",
-          ru = "Размер всего, что рисует мод, кроме этого экрана, подсказок под шкалой здоровья босса, скрытых чисел и "
-            .. "значка таймера еды." },
         { row = "language",
           en = "Select the mod's language. Auto: the same as the game's, or English if the mod has not been translated "
             .. "into it.",
@@ -40,6 +35,9 @@ return {
         { row = "backdrop",
           en = "Adjust the opacity of the dark background behind the meter.",
           ru = "Мягкое тёмное пятно за метром, чтобы он читался на фоне снега и неба. Чем больше, тем темнее." },
+        { row = "meter_size",
+          en = "Adjust the size of the meter and the summary after a fight.",
+          ru = "Размер метра и сводки после боя." },
         { row = "bar_size",
           en = "Adjust the thickness of the meter's bars.",
           ru = "Толщина цветных полос в метре." },
@@ -130,8 +128,8 @@ return {
           ru = "Цифры у ваших шкал здоровья и выносливости. Сейчас: сколько есть и максимум, а в скобках полный "
             .. "максимум, если часть его потеряна." },
         { row = "enemy_hp_size",
-          en = "Adjust the size of Health numbers, debilitation buildup, and the camp meal timer's number.",
-          ru = "Размер цифр здоровья, накопления недугов и числа в таймере еды." },
+          en = "Adjust the size of Health numbers and the camp meal timer's number.",
+          ru = "Размер цифр здоровья и числа в таймере еды." },
         { row = "enemy_info",
           en = "Select how enemy weaknesses are displayed. Short: one row under the boss's Health gauge. Full: a table "
             .. "of nearby enemies and the boss's debilitation buildup.",
@@ -152,10 +150,8 @@ return {
           en = "Adjust the size of the row under the boss's Health gauge.",
           ru = "Размер строки под шкалой здоровья босса." },
         { row = "enemy_plate_size", value = "full",
-          en = "Adjust the size of the enemy table. To adjust the debilitation buildup, go to “On-Screen Numbers,” "
-            .. "then select “Health Number Size.”",
-          ru = "Размер таблицы врагов. Для накопления недугов есть «Размер цифр здоровья» на вкладке «Цифры на "
-            .. "экране»." },
+          en = "Adjust the size of the enemy table and the boss's debilitation buildup.",
+          ru = "Размер таблицы врагов и накопления недугов у босса." },
         { row = "enemy_plate",
           en = "Toggle the display of a table of nearby enemies: how effective each type of damage and your own weapon "
             .. "are, and which debilitations they are immune to.",

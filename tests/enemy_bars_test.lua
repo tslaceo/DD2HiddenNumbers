@@ -113,25 +113,24 @@ test("above the bar: the text's right edge at the bar's right edge, its bottom 3
     end
 end)
 
-test("the size: 18 px × the meter's scale × enemy_hp_size, over a head and at the boss", function()
-    for _, case in ipairs({ { 1, 1 }, { 1, 2 }, { 1.5, 1 }, { 1.5, 2 }, { 1.18, 1 }, { 0.6, 0.5 }, { 2, 3 } }) do
-        local scale, size = case[1], case[2]
-        local what = "at scale " .. scale .. ", size " .. size
-        local s = fresh({ scale = scale, enemy_hp_size = size })
+test("the size: 18 px and the gap × enemy_hp_size, over a head and at the boss", function()
+    for _, size in ipairs({ 0.5, 1, 1.18, 1.5, 2, 3 }) do
+        local what = "at size " .. size
+        local s = fresh({ enemy_hp_size = size })
         draw({ { x = 960, y = 400, hp = 100, full = 200 } }, s)
         local text = rec.calls[1]
-        look(text, 18 * scale * size, what)
+        look(text, 18 * size, what)
         local right, top = EnemyBars.anchor(960, 400, 1920, 1080)
         near(text.x + width(text), right, 0.5, "the right edge at the bar's " .. what)
-        near(text.y + text.px, top - 3 * scale, 0.5, "the bottom 3 px × scale above the bar " .. what)
+        near(text.y + text.px, top - 3 * size, 0.5, "the bottom 3 px × the size above the bar " .. what)
         rec.clear()
         eq(EnemyBars.draw_boss({ x = 564, y = 109.5, width = 776, hp = 5, full = 10 }, s), nil, "no error")
-        look(rec.calls[1], 18 * scale * size, "of the boss " .. what)
+        look(rec.calls[1], 18 * size, "of the boss " .. what)
     end
 end)
 
 test("a marked bar's text can be put over the bar's next place, as if it were drawn there", function()
-    for _, over in ipairs({ {}, { scale = 1.37, enemy_hp_size = 1.13 }, { scale = 0.5 } }) do
+    for _, over in ipairs({ {}, { enemy_hp_size = 1.55 }, { enemy_hp_size = 0.5 } }) do
         local s, mark = fresh(over), {}
         local function at(x, y, of)
             draw({ { x = x, y = y, hp = 12340, full = 18000, mark = of } }, s)
@@ -179,8 +178,8 @@ test("draw never raises", function()
     eq(type(EnemyBars.draw(nil, s)), "string", "no list of bars")
     eq(type(EnemyBars.draw(5, s)), "string", "a list that is not one")
     eq(type(EnemyBars.draw(bars, nil)), "string", "no settings")
-    eq(type(EnemyBars.draw(bars, { values = { enemy_hp_numbers = "all", scale = "big", enemy_hp_size = 1 } })),
-        "string", "a scale that is not a number")
+    eq(type(EnemyBars.draw(bars, { values = { enemy_hp_numbers = "all", enemy_hp_size = "big" } })),
+        "string", "a size that is not a number")
     eq(#rec.calls, 0, "nothing drawn")
     -- bars that are not bars are skipped
     draw({ 5, {}, { x = "a", y = 1, hp = 1, full = 2 }, { x = 1, y = 0 / 0, hp = 1, full = 2 },
@@ -260,22 +259,22 @@ function()
     end
 end)
 
-test("right of the boss bar: the text begins 13 px × scale after its right end, its middle on the bar's", function()
+test("right of the boss bar: the text begins 13 px × the size after its right end, its middle on the bar's", function()
     for _, case in ipairs({ { 3440, 1440, WIDE, 1 }, { 1920, 1080, FULL_HD, 1 }, { 3440, 1440, WIDE, 1.18 },
                             { 1920, 1080, FULL_HD, 2 } }) do
-        local w, h, place, scale = case[1], case[2], case[3], case[4]
-        local what = w .. " × " .. h .. " at scale " .. scale
+        local w, h, place, size = case[1], case[2], case[3], case[4]
+        local what = w .. " × " .. h .. " at size " .. size
         local s = fresh()
-        s:set("scale", scale)
+        s:set("enemy_hp_size", size)
         ui.display = { x = w, y = h }
-        scale = scale * h / 1080 -- the sizes follow the display
+        size = size * h / 1080 -- the sizes follow the display
         draw_boss(boss(place), s)
         eq(#rec.calls, 1, "one text at " .. what)
         local c = rec.calls[1]
         eq(c.text, "40 000 / 90 000 · 44%", "all by default at " .. what)
-        look(c, 18 * scale, "at " .. what)
+        look(c, 18 * size, "at " .. what)
         local right, middle = EnemyBars.boss_anchor(place, w, h)
-        near(c.x, right + 13 * scale, 0.5, "the left edge 13 px × scale after the bar at " .. what)
+        near(c.x, right + 13 * size, 0.5, "the left edge 13 px × the size after the bar at " .. what)
         near(c.y + c.px / 2, middle, 0.5, "the middle on the bar's at " .. what)
     end
     local s = fresh()
@@ -310,8 +309,8 @@ test("draw_boss never raises", function()
     eq(EnemyBars.draw_boss(5, s), nil, "a bar that is not one: nothing")
     eq(EnemyBars.draw_boss({}, s), nil, "an empty one: nothing")
     eq(type(EnemyBars.draw_boss(boss(), nil)), "string", "no settings")
-    eq(type(EnemyBars.draw_boss(boss(), { values = { boss_hp_numbers = "all", scale = "big", enemy_hp_size = 1 } })),
-        "string", "a scale that is not a number")
+    eq(type(EnemyBars.draw_boss(boss(), { values = { boss_hp_numbers = "all", enemy_hp_size = "big" } })),
+        "string", "a size that is not a number")
     eq(#rec.calls, 0, "nothing drawn")
     draw_boss({ x = 1e18, y = -1e18, width = 1e18, hp = 1e18, full = 1e18 }, s) -- a huge one raises nothing
     ui.display = nil

@@ -97,9 +97,9 @@ local function settings_with(set) return S.settings(set) end
 
 test("every row of every section has the example the design names, or none", function()
     local want = {
-        scale = "meter", language = false, renderer = false, fight_journal = false, debug = false, reset = false,
-        when_shown = "meter", summary_autohide = "summary", backdrop = "meter", bar_size = "meter",
-        move_meter = "meter", bar_px = false, shadow = false, outline = false,
+        language = false, renderer = false, fight_journal = false, debug = false, reset = false,
+        when_shown = "meter", summary_autohide = "summary", backdrop = "meter", meter_size = "meter",
+        bar_size = "meter", move_meter = "meter", bar_px = false, shadow = false, outline = false,
         hit_numbers = "hits", damage_numbers_size = "hits", boss_hp_numbers = "boss_bar",
         enemy_hp_numbers = "enemy_bar", player_numbers = "player_bars", enemy_hp_size = "all_bars",
         enemy_info = "signs", signs_weak = "signs", signs_resist = "signs", signs_status = "signs",
@@ -128,7 +128,8 @@ end)
 test("the example of what a value changes goes by the value", function()
     for info, kind in pairs({ signs = "signs", full = "plate", off = "boss" }) do
         eq(Example.of(settings_with({ enemy_info = info }), "enemy_info"), kind)
-        eq(Example.of(settings_with({ enemy_info = info }), "enemy_plate_size"), kind)
+        eq(Example.of(settings_with({ enemy_info = info }), "enemy_plate_size"), info == "full" and "hints" or kind,
+            "the size of " .. info)
     end
     for _, w in ipairs({ { true, true, "meter" }, { true, false, "meter" }, { false, true, "summary" },
             { false, false, "meter" } }) do
@@ -154,9 +155,9 @@ local function all_of_them(fn)
             for _, d in ipairs(DISPLAYS) do
                 for _, size in ipairs(sizes) do
                     for _, lang in ipairs({ "ru", "en" }) do
-                        local all = { display = d, lang = lang, set = o.set, focus = o.focus, sizes = { scale = size,
-                            damage_numbers_size = size, enemy_hp_size = size, enemy_plate_size = size,
-                            bar_size = size } }
+                        local all = { display = d, lang = lang, set = o.set, focus = o.focus, sizes = {
+                            meter_size = size, damage_numbers_size = size, enemy_hp_size = size,
+                            enemy_plate_size = size, bar_size = size } }
                         fn(draw(kind, all), table.concat({ kind, o.focus or "", d[1] .. "x" .. d[2], size, lang }, " "),
                             kind, size)
                     end
@@ -217,7 +218,8 @@ test("a row of the meter is there whole, its crest and its bar with it, or not a
         for _, kind in ipairs({ "meter", "summary" }) do
             for _, focus in ipairs({ "section_damage", "section_allies", "section_heal", "section_taken",
                     "section_armor" }) do
-                local shot, what = draw(kind, { focus = focus, sizes = { scale = size } }), kind .. " " .. focus .. size
+                local what = kind .. " " .. focus .. size
+                local shot = draw(kind, { focus = focus, sizes = { meter_size = size } })
                 local bars = shot.of("gauge")
                 for _, name in ipairs(names) do
                     local c = shot.text(name)
@@ -258,7 +260,7 @@ test("the block of the chosen row is seen, from its title on", function()
         for focus, title in pairs(blocks) do
             for _, size in ipairs({ 0.5, 1, 1.25, 1.5, 2 }) do
                 for _, d in ipairs({ { 1920, 1080 }, { 3440, 1440 }, { 1280, 800 } }) do
-                    local shot = draw(kind, { focus = focus, display = d, sizes = { scale = size } })
+                    local shot = draw(kind, { focus = focus, display = d, sizes = { meter_size = size } })
                     eq(shot.text(title) ~= nil, true, table.concat({ kind, focus, size, d[1] }, " ") .. ": "
                         .. words(shot))
                 end
@@ -270,7 +272,7 @@ end)
 test("the whole block is seen where it fits", function()
     local shot = draw("summary", { focus = "section_armor" })
     eq(shot.text("Поглощено") ~= nil and shot.text("Отряд") ~= nil, true, words(shot))
-    shot = draw("meter", { focus = "section_heal", sizes = { scale = 1.25 } })
+    shot = draw("meter", { focus = "section_heal", sizes = { meter_size = 1.25 } })
     local title = shot.text("Лечение")
     local under = 0
     for _, c in ipairs(shot.calls) do
@@ -280,10 +282,11 @@ test("the whole block is seen where it fits", function()
 end)
 
 test("a meter goes up no farther than it has to: one that fits, or the top block, begins at its header", function()
-    eq(draw("meter", { focus = "section_heal", sizes = { scale = 0.5 } }).text("Пример") ~= nil, true, "all of it fits")
+    local small = draw("meter", { focus = "section_heal", sizes = { meter_size = 0.5 } })
+    eq(small.text("Пример") ~= nil, true, "all of it fits")
     eq(draw("meter", { focus = "section_damage" }).text("Пример") ~= nil, true, "the first block")
     eq(draw("meter").text("Пример") ~= nil, true, "none asked for")
-    eq(draw("meter", { focus = "section_heal", sizes = { scale = 1.5 } }).text("Пример"), nil, "the last one")
+    eq(draw("meter", { focus = "section_heal", sizes = { meter_size = 1.5 } }).text("Пример"), nil, "the last one")
 end)
 
 test("a block that is switched off is gone, and the example stays where it was", function()
@@ -312,7 +315,7 @@ test("the meter is as large as in a fight, and looks the same", function()
             ui.display = { x = d[1], y = d[2] }
             i18n.set("ru")
             local settings = S.settings()
-            settings.values.scale = size
+            settings.values.meter_size = size
             local rec = S.record()
             local m = ExampleFight.model({}, nil, { i18n = i18n })
             Overlay.draw({ mode = "live", live = m, fight = "real", at = { x = 0, y = 0 } }, settings)
@@ -324,7 +327,7 @@ test("the meter is as large as in a fight, and looks the same", function()
                     real[table.concat({ c.text, math.floor(c.px * 100 + 0.5), c.color, tostring(c.style) }, "|")] = c
                 end
             end
-            local shot = draw("meter", { display = d, sizes = { scale = size } })
+            local shot = draw("meter", { display = d, sizes = { meter_size = size } })
             local first = shot.text("Пример").raw
             local dx, dy = first.x - real["Пример"].x, first.y - real["Пример"].y
             for _, c in ipairs(shot.calls) do
@@ -343,14 +346,14 @@ test("the meter is as large as in a fight, and looks the same", function()
 end)
 
 test("a meter wider than the box is made as large as fits, and no smaller", function()
-    local shot = draw("meter", { sizes = { scale = 3 } })
+    local shot = draw("meter", { sizes = { meter_size = 3 } })
     local right, left = 0, math.huge
     for _, c in ipairs(shot.calls) do
         if c.text or c.fn == "gauge" then right, left = math.max(right, c.x1), math.min(left, c.x0) end
     end
     local wide = shot.box.x1 - shot.box.x0
     eq(right - left <= wide and right - left > 0.85 * wide, true, (right - left) / wide)
-    eq(shot.text("Пример").raw.px > draw("meter", { sizes = { scale = 1.25 } }).text("Пример").raw.px, true)
+    eq(shot.text("Пример").raw.px > draw("meter", { sizes = { meter_size = 1.25 } }).text("Пример").raw.px, true)
 end)
 
 test("the example follows the value at once", function()
@@ -414,6 +417,7 @@ local GAME_BARS = {
     { "signs", { BOSS }, cut = "right", focus = "signs_resist" },
     { "meal", { HP, SP }, cut = "right" },
     { "enemy_bar", { ENEMY } }, { "signs", { BOSS } }, { "boss", { BOSS } }, { "buildup", { BOSS } },
+    { "hints", { BOSS } },
 }
 
 test("a bar of the game's is filled as far as its numbers say, of the length that is seen", function()
@@ -452,21 +456,17 @@ test("while the box comes in the coloured end of a bar of the game's is where it
     end
 end)
 
--- What the sliders give: 50 % to 150 % of each size.
-local SLID = { 0.5, 1, 1.5 }
+-- fn(shot, what, size) with every size the sliders give, 50 % to 150 %, or one of `sizes`.
+local SLID = { 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5 }
 
--- fn(shot, what, size): with each size of everything and each of the numbers' own; size: both together
-local function each_shot(kind, more, fn)
+local function each_shot(kind, more, fn, sizes)
     for _, d in ipairs(DISPLAYS) do
-        for _, scale in ipairs(SLID) do
-            for _, size in ipairs(SLID) do
-                for _, lang in ipairs({ "ru", "en" }) do
-                    local o = { display = d, lang = lang, sizes = { scale = scale, damage_numbers_size = size,
-                        enemy_hp_size = size, enemy_plate_size = size } }
-                    for k, v in pairs(more or {}) do o[k] = v end
-                    fn(draw(kind, o), table.concat({ kind, o.focus or "", d[1] .. "x" .. d[2], scale, size, lang },
-                        " "), scale * size)
-                end
+        for _, size in ipairs(sizes or SLID) do
+            for _, lang in ipairs({ "ru", "en" }) do
+                local o = { display = d, lang = lang, sizes = { meter_size = size, damage_numbers_size = size,
+                    enemy_hp_size = size, enemy_plate_size = size } }
+                for k, v in pairs(more or {}) do o[k] = v end
+                fn(draw(kind, o), table.concat({ kind, o.focus or "", d[1] .. "x" .. d[2], size, lang }, " "), size)
             end
         end
     end
@@ -474,14 +474,14 @@ end
 
 test("the boss's bar is as far down in the box as on the screen, in its middle where it fits, all of it under it",
     function()
-    for _, w in ipairs({ { "boss", true }, { "signs", true }, { "buildup", true }, { "boss_bar" }, { "all_bars" },
-            { "signs", false, "signs_weak" }, { "signs", false, "signs_resist" } }) do
+    for _, w in ipairs({ { "boss", true }, { "signs", true }, { "buildup", true }, { "hints", true }, { "boss_bar" },
+            { "all_bars" }, { "signs", false, "signs_weak" }, { "signs", false, "signs_resist" } }) do
         each_shot(w[1], { focus = w[3] }, function(shot, what)
             local bar, b = shot.of("gauge")[1], shot.box
             near((bar.y0 + bar.y1) / 2 - b.y0, (b.y1 - b.y0) * 109.5 / 1080, 1, what .. ": a tenth down")
             if w[2] then near((bar.x0 + bar.x1) / 2, (b.x0 + b.x1) / 2, 1, what .. ": in the middle") end
             for _, c in ipairs(shot.calls) do
-                if w[1] == "signs" or w[1] == "buildup" then
+                if w[1] == "signs" or w[1] == "buildup" or w[1] == "hints" then
                     eq(c == bar or c.y0 > bar.y1, true, what .. ": under it: " .. (c.text or c.fn))
                 end
             end
@@ -535,16 +535,7 @@ test("all of the health numbers are there together, none over another or over an
 end)
 
 -- What a file of settings can hold is larger than what the sliders give.
-local function each_large(kind, more, fn)
-    for _, d in ipairs(DISPLAYS) do
-        for _, w in ipairs({ { 1, 3 }, { 1.5, 2 }, { 1.5, 3 }, { 2, 1.5 }, { 2, 2 }, { 2, 3 } }) do
-            local o = { display = d, sizes = { scale = w[1], damage_numbers_size = w[2], enemy_hp_size = w[2],
-                enemy_plate_size = w[2] } }
-            for k, v in pairs(more or {}) do o[k] = v end
-            fn(draw(kind, o), table.concat({ kind, d[1] .. "x" .. d[2], w[1], w[2] }, " "))
-        end
-    end
-end
+local function each_large(kind, more, fn) each_shot(kind, more, fn, { 1.7, 2, 2.5, 3 }) end
 
 -- Short ones are not made smaller to fit across, so they are the highest.
 local SHORT = { boss_hp_numbers = "percent", enemy_hp_numbers = "percent", player_numbers = "current_max" }
@@ -602,7 +593,7 @@ test("the damage numbers are on the monster's leg, none on the warrior or on ano
                     eq(x1 < r[1] or x0 > r[3] or y1 < r[2] or y0 > r[4], true, of .. " is not on the warrior")
                 end
                 -- larger ones may be wider than the leg: they are still about it
-                local out = size <= 1 and 0 or 0.11
+                local out = size <= 1 and 0 or 0.05
                 eq(x0 >= LEG[1] - out and x1 <= LEG[3] + out and y0 >= LEG[2] and y1 <= LEG[4] + out / 2, true,
                     of .. " is on the leg")
                 if c.text then numbers[#numbers + 1] = c end
@@ -617,7 +608,7 @@ test("the damage numbers are on the monster's leg, none on the warrior or on ano
             end
         end
         each_shot("hits", { set = { damage_numbers_style = style } }, look)
-        each_large("hits", { set = { damage_numbers_style = style } }, function(shot, what) look(shot, what, 2.25) end)
+        each_large("hits", { set = { damage_numbers_style = style } }, look)
     end
 end)
 
@@ -665,6 +656,34 @@ test("the enemies' table stands with its frame inside of the box, its letters as
     end
 end)
 
+test("the full hints' size: the buildup under the boss's bar, the table under it, each whole at every size", function()
+    local want = { ru = { "Воспламенение", "Враг", "Огонь", "вы: Дробящий ×1,2" },
+        en = { "Caught Fire", "Enemy", "Fire", "you: Strike ×1.2" } }
+    each_shot("hints", nil, function(shot, what, size)
+        local there = {}
+        for i, s in ipairs(want[what:sub(-2)]) do
+            there[i] = shot.text(s)
+            eq(there[i] ~= nil, true, what .. ": " .. s .. " of " .. words(shot))
+        end
+        local status, column, you = there[1], there[3], there[4]
+        local bars, box, u = shot.of("gauge"), shot.box, shot.u
+        eq(#bars, 2, what .. ": the boss's bar and one of his buildup")
+        near(status.raw.px, 14 / 1.2 * size * (box.x1 - box.x0) / 628, 0.01, what .. ": the buildup's letters")
+        -- the soft edge of the table's backing, half of it outside, does not darken the buildup
+        local top = math.huge
+        for _, c in ipairs(shot.calls) do
+            if c.fn == "back" or c.fn:find("^add_rect_filled") then top = math.min(top, c.y0) end
+        end
+        eq(top >= bars[2].y1 - 1 and top < column.y0, true, what .. ": under the buildup, " .. top - bars[2].y1)
+        eq(you.y1 < box.y1 - 10 * u, true, what .. ": down to its last line")
+    end)
+    -- what is switched off is not in it
+    local plate = draw("hints", { set = { buildup_bars = false } })
+    local buildup = draw("hints", { set = { enemy_plate = false } })
+    eq(words(plate), words(draw("plate")), "the table alone"); eq(#plate.of("gauge"), 0)
+    eq(words(buildup), words(draw("buildup")), "the buildup alone"); eq(buildup.text("Враг"), nil)
+end)
+
 test("the language can be changed while it is there", function()
     for _, w in ipairs({ { "ru", "Восставший" }, { "en", "Arisen" }, { "ru", "Восставший" } }) do
         for _, kind in ipairs({ "meter", "summary" }) do
@@ -682,7 +701,7 @@ test("the backing of the enemies' table is whole, or cut with its soft edge, at 
     end
     eq(top < shot.text("Огонь").y0, true, "over the headings")
     -- cut: at a place that is inside of it whole, as dark as the game's picture
-    local halo = draw("meter", { set = { halo = true, opacity = 1 }, sizes = { scale = 1.5 } })
+    local halo = draw("meter", { set = { halo = true, opacity = 1 }, sizes = { meter_size = 1.5 } })
     eq(#halo.of("back"), 0, "too high to be whole")
     local cx, cy, dark = halo.box.x0 + 200, halo.box.y0 + 200, 0
     for _, c in ipairs(halo.calls) do
@@ -694,7 +713,7 @@ test("the backing of the enemies' table is whole, or cut with its soft edge, at 
 end)
 
 test("one backing's pieces do not lie over each other", function()
-    local shot = draw("meter", { set = { halo = true, opacity = 1 }, sizes = { scale = 1.5 } })
+    local shot = draw("meter", { set = { halo = true, opacity = 1 }, sizes = { meter_size = 1.5 } })
     local pieces = {}
     for _, c in ipairs(shot.calls) do
         if c.fn:find("^add_rect_filled") and (c.raw.color or c.raw.ul) & 0xFFFFFF == 0x11110F then
@@ -725,9 +744,10 @@ test("the rows of a thing's card are whole on every display, names and values, a
         for _, lang in ipairs(Example.on_leather(kind) and { "ru", "en" } or {}) do
             local all = words(draw(kind, { lang = lang }))
             for _, d in ipairs(DISPLAYS) do
-                for _, scale in ipairs({ 0.5, 1, 1.5, 2 }) do
-                    local shot = draw(kind, { lang = lang, display = d, sizes = { scale = scale } })
-                    local what, b = table.concat({ kind, lang, d[1] .. "x" .. d[2], scale }, " "), shot.box
+                for _, size in ipairs({ 0.5, 1, 2 }) do
+                    local shot = draw(kind, { lang = lang, display = d, sizes = { meter_size = size,
+                        damage_numbers_size = size, enemy_hp_size = size, enemy_plate_size = size } })
+                    local what, b = table.concat({ kind, lang, d[1] .. "x" .. d[2], size }, " "), shot.box
                     eq(words(shot), all, what)
                     local right, large = nil, 0
                     for _, c in ipairs(shot.calls) do

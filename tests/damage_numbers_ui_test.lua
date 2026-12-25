@@ -56,15 +56,16 @@ local function draw(list, s, t)
     if err then error("draw failed: " .. err, 2) end
 end
 
-test("the size: 18 px × the meter's scale × damage_numbers_size × the display's", function()
-    for _, case in ipairs({ { 1, 1, 1920, 1080, 18 }, { 1.5, 2, 1920, 1080, 54 }, { 1, 1, 3840, 2160, 36 } }) do
+test("the size: 18 px × damage_numbers_size × the display's", function()
+    for _, case in ipairs({ { 1, 1920, 1080, 18 }, { 3, 1920, 1080, 54 }, { 1, 3840, 2160, 36 },
+            { 1.5, 1280, 720, 18 } }) do
         local s = fresh()
-        ui.display = { x = case[3], y = case[4] }
-        s:set("scale", case[1]); s:set("damage_numbers_size", case[2])
+        ui.display = { x = case[2], y = case[3] }
+        s:set("damage_numbers_size", case[1])
         local list = DamageNumbers.new()
         list:add(hit(CASCA, GOB), 50, 0, 1)
         draw(list, s, 0.5)
-        near(rec.calls_of("text")[1].px, case[5], 1e-9, table.concat(case, " "))
+        near(rec.calls_of("text")[1].px, case[4], 1e-9, table.concat(case, " "))
     end
 end)
 
@@ -365,7 +366,7 @@ test("plates: the number white, under it a line of the attacker's colour, as lar
     draw(list, s, 0.1)
     eq(rec.calls_of("add_rect_filled")[1].x0 < rec.calls_of("add_quad_filled")[1].points[4].x, true, "from it on")
     -- a tiny one has a line still
-    s.values.scale, s.values.damage_numbers_size = 0.5, 0.5
+    s.values.damage_numbers_size = 0.25
     list:clear()
     list:add(hit(CASCA, GOB), 1234, 0, 1)
     draw(list, s, 0.1)
@@ -417,7 +418,7 @@ end)
 
 test("nothing raises for no number, no vocation, none and huge amounts", function()
     for _, style in ipairs({ "rise", "plates" }) do
-        local s = fresh({ damage_numbers_style = style, scale = 2, damage_numbers_size = 3 })
+        local s = fresh({ damage_numbers_style = style, damage_numbers_size = 3 })
         local list = DamageNumbers.new()
         draw(list, s, 0)
         eq(#rec.calls, 0, "nothing for nothing")

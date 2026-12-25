@@ -32,7 +32,7 @@ local function make(o)
     return ctx, at
 end
 
--- Where the choice is: "journal 2 fight 1", "journal 3 fight 1 enemies 2", "settings 3 general > scale".
+-- Where the choice is: "journal 2 fight 1", "journal 3 fight 1 enemies 2", "settings 3 general > debug".
 local function where(ctx, at)
     local d = at.dialog and (" ? " .. at.dialog.id .. " " .. (at.dialog.yes and "yes" or "no")) or ""
     if at.depth == 1 then return at.root .. " 1" .. d end
@@ -175,8 +175,8 @@ test("newer and older go from fight to fight, in the list and inside one", funct
     })
     ctx, at = make({ fights = 3 })
     ScreenView.open(at, "settings")
-    walk(ctx, at, { { OLDER, "settings 2 general", "silent" }, { ENTER, "settings 3 general > scale", "enter" },
-        { NEWER, "settings 3 general > scale", "silent" } })
+    walk(ctx, at, { { OLDER, "settings 2 general", "silent" }, { ENTER, "settings 3 general > language", "enter" },
+        { NEWER, "settings 3 general > language", "silent" } })
 end)
 
 test("the settings' rows: a value by the arrows, a switch, a key, the meter's place by a confirm", function()
@@ -185,12 +185,8 @@ test("the settings' rows: a value by the arrows, a switch, a key, the meter's pl
     walk(ctx, at, {
         { LEFT, "settings 2 general", "silent" },               -- the sections have no value
         { RIGHT, "settings 2 general", "silent" },
-        { ENTER, "settings 3 general > scale", "enter" },
-        { RIGHT, "settings 3 general > scale", "move scale=1.1" },
-        { LEFT, "settings 3 general > scale", "move scale=1.0" },
-        { ENTER, "settings 3 general > scale", "stop" },        -- a slider has no confirm
-        { DOWN, "settings 3 general > language", "move" },
-        { ENTER, "settings 3 general > language", "stop" },     -- nor a choice
+        { ENTER, "settings 3 general > language", "enter" },
+        { ENTER, "settings 3 general > language", "stop" },     -- a choice has no confirm
         { RIGHT, "settings 3 general > language", "move language=auto" },
         { DOWN, "settings 3 general > fight_journal", "move" },
         { DOWN, "settings 3 general > debug", "move" },
@@ -198,14 +194,18 @@ test("the settings' rows: a value by the arrows, a switch, a key, the meter's pl
         { RIGHT, "settings 3 general > debug", "move debug=false" },
         { DOWN, "settings 3 general > debug", "stop" },
     })
-    for _ = 1, 4 do ctx.settings:set("scale", SettingsView.step(ctx.settings, "scale", 1)) end
     walk(ctx, at, { { click("page:general"), "settings 2 general", "back" },
         { ENTER, "settings 3 general > debug", "enter" }, { UP, "settings 3 general > fight_journal", "move" },
-        { UP, "settings 3 general > language", "move" }, { UP, "settings 3 general > scale", "move" },
-        { RIGHT, "settings 3 general > scale", "move scale=1.5" },
-        { RIGHT, "settings 3 general > scale", "stop" } })
+        { UP, "settings 3 general > language", "move" }, { UP, "settings 3 general > language", "stop" } })
     walk(ctx, at, { { click("page:meter"), "settings 2 meter", "back" },
-        { click("row:move_meter"), "settings 3 meter > move_meter", "enter" },
+        { click("row:meter_size"), "settings 3 meter > meter_size", "enter" },
+        { RIGHT, "settings 3 meter > meter_size", "move meter_size=1.1" },
+        { LEFT, "settings 3 meter > meter_size", "move meter_size=1.0" },
+        { ENTER, "settings 3 meter > meter_size", "stop" } })   -- nor has a slider
+    for _ = 1, 4 do ctx.settings:set("meter_size", SettingsView.step(ctx.settings, "meter_size", 1)) end
+    walk(ctx, at, { { RIGHT, "settings 3 meter > meter_size", "move meter_size=1.5" },
+        { RIGHT, "settings 3 meter > meter_size", "stop" },
+        { BACK, "settings 2 meter", "back" }, { click("row:move_meter"), "settings 3 meter > move_meter", "enter" },
         { ENTER, "settings 3 meter > move_meter", "enter run move_meter" },
         { RIGHT, "settings 3 meter > move_meter", "stop" },
         { click("row:backdrop"), "settings 3 meter > backdrop", "move" },
@@ -224,18 +224,20 @@ test("the settings' rows: a value by the arrows, a switch, a key, the meter's pl
 end)
 
 test("the reset of what is chosen: of one row, of one cell; not in the list of the sections", function()
-    local ctx, at = make({ saved = { scale = 1.3, scale_by_display = true, live_damage = false, summary_damage = false,
+    local ctx, at = make({ saved = { meter_size = 1.3, language = "ru", live_damage = false, summary_damage = false,
         window_x = 900, window_y = 700, toggle_key = 0x41 } })
     ScreenView.open(at, "settings")
     walk(ctx, at, {
         { RESET, "settings 2 general", "silent" },
-        { ENTER, "settings 3 general > scale", "enter" },
-        { RESET, "settings 3 general > scale", "enter scale=1.0" },
-        { RESET, "settings 3 general > scale", "stop" },        -- it is so already
-        { RESET_ALL, "settings 3 general > scale", "silent" },  -- that is for the list of the sections
+        { ENTER, "settings 3 general > language", "enter" },
+        { RESET, "settings 3 general > language", "enter language=auto" },
+        { RESET, "settings 3 general > language", "stop" },        -- it is so already
+        { RESET_ALL, "settings 3 general > language", "silent" },  -- that is for the list of the sections
     })
     walk(ctx, at, { { click("page:meter"), "settings 2 meter", "back" },
-        { click("row:move_meter"), "settings 3 meter > move_meter", "enter" },
+        { click("row:meter_size"), "settings 3 meter > meter_size", "enter" },
+        { RESET, "settings 3 meter > meter_size", "enter meter_size=1.0" },
+        { BACK, "settings 2 meter", "back" }, { click("row:move_meter"), "settings 3 meter > move_meter", "enter" },
         { RESET, "settings 3 meter > move_meter", "enter window_x=40 window_y=20" } })
     walk(ctx, at, { { click("page:sections"), "settings 2 sections", "back" },
         { click("cell:section_damage:2"), "settings 3 sections > section_damage 2", "enter" },
@@ -424,24 +426,25 @@ test("a list in a tab that is shorter, longer or not known yet", function()
 end)
 
 test("what the file says stays as it is: a number between two marks, past the last one, no number at all", function()
-    -- the file's scale; what the row says; Left and Right from it
-    for _, x in ipairs({ { 1.05, "105%", "scale=1.0", "scale=1.1" }, { 3, "200%", "scale=1.5", "" },
-            { "abc", "100%", "scale=0.9", "scale=1.1" }, { 0 / 0, "100%", "scale=0.9", "scale=1.1" } }) do
+    -- the file's size of the meter; what the row says; Left and Right from it
+    for _, x in ipairs({ { 1.05, "105%", "1.0", "1.1" }, { 3, "200%", "1.5", "" }, { "abc", "100%", "0.9", "1.1" },
+            { 0 / 0, "100%", "0.9", "1.1" } }) do
         for i, key in ipairs({ LEFT, RIGHT }) do
-            local ctx, at = make({ saved = { scale = x[1], scale_by_display = true, renderer = "imgui" } })
-            ScreenView.open(at, "settings"); ScreenView.act(ctx, at, ENTER)
+            local ctx, at = make({ saved = { meter_size = x[1], renderer = "imgui" } })
+            ScreenView.open(at, "settings"); ScreenView.act(ctx, at, click("page:meter"))
+            ScreenView.act(ctx, at, click("row:meter_size"))
             i18n.set("en")
-            eq(SettingsView.build(ctx.settings, i18n).pages[1].rows[1].value, x[2], tostring(x[1]))
+            eq(SettingsView.build(ctx.settings, i18n).pages[2].rows[4].value, x[2], tostring(x[1]))
             eq(ctx.settings.dirty, false, "looking at it changes nothing")
             local want = x[2 + i]
-            eq(asked(ScreenView.act(ctx, at, key)), want == "" and "stop" or "move " .. want, tostring(x[1]))
+            eq(asked(ScreenView.act(ctx, at, key)), want == "" and "stop" or "move meter_size=" .. want, tostring(x[1]))
         end
     end
     -- a file of 1.0.2 goes through every row without a word
     local ctx, at = make({ fights = 1, saved = { bar_px = 4, shadow = 0.5, outline = false, scale = 1.43, window_x = 40,
         window_y = 300, hidden_stats = false, hidden_stats_size = 1.4, damage_numbers_style = "old" } })
     ctx.settings:follow_display(4 / 3)
-    near(ctx.settings.values.scale, 1.1, 1e-12, "its scale"); eq(ctx.settings.values.window_y, 27, "its place")
+    near(ctx.settings.values.meter_size, 1.1, 1e-12, "its size"); eq(ctx.settings.values.window_y, 27, "its place")
     ScreenView.open(at, "settings")
     local seen = 0
     for _ = 1, #SettingsView.GROUPS do
@@ -469,14 +472,16 @@ test("the mouse: over a row of the current column it chooses, a press goes in, c
         { hover("page:general"), "settings 2 general", "move" },
         { hover("row:debug"), "settings 2 general", "silent" },
         { hover("root:journal"), "settings 2 general", "silent" },
-        { click("page:general"), "settings 3 general > scale", "enter" }, -- the chosen one: in
+        { click("page:general"), "settings 3 general > language", "enter" }, -- the chosen one: in
         { hover("row:debug"), "settings 3 general > debug", "move" },
         { click("row:debug"), "settings 3 general > debug", "enter debug=true" },
-        { click("row:scale"), "settings 3 general > scale", "move" }, -- a value is changed by its arrows
-        { click("row:scale"), "settings 3 general > scale", "silent" },
-        { click("more"), "settings 3 general > scale", "move scale=1.1" },
-        { click("less"), "settings 3 general > scale", "move scale=1.0" },
-        { click("row:no_such"), "settings 3 general > scale", "silent" },
+        { click("page:meter"), "settings 2 meter", "back" },
+        { click("row:meter_size"), "settings 3 meter > meter_size", "enter" },
+        { click("row:bar_size"), "settings 3 meter > bar_size", "move" }, -- a value is changed by its arrows
+        { click("row:bar_size"), "settings 3 meter > bar_size", "silent" },
+        { click("more"), "settings 3 meter > bar_size", "move bar_size=1.1" },
+        { click("less"), "settings 3 meter > bar_size", "move bar_size=1.0" },
+        { click("row:no_such"), "settings 3 meter > bar_size", "silent" },
         { click("page:sections"), "settings 2 sections", "back" }, -- the column before: back, onto it
         { click("cell:section_damage:2"), "settings 3 sections > section_damage 2", "enter" }, -- in, and no more
         { click("cell:section_damage:2"), "settings 3 sections > section_damage 2", "enter summary_damage=false" },
@@ -497,8 +502,8 @@ test("the mouse: over a row of the current column it chooses, a press goes in, c
         { click("fight:3"), "journal 2 fight 3", "back" },
         { click("root:settings"), "settings 1", "back" },
     })
-    for _, id in ipairs({ "", "x", "root:", "root:x", "page:x", "row:scale:1", "cell:scale:1", "cell:section_heal:3",
-            "yes", "fight:1", 5, true }) do
+    for _, id in ipairs({ "", "x", "root:", "root:x", "page:x", "row:bar_size:1", "cell:bar_size:1",
+            "cell:section_heal:3", "yes", "fight:1", 5, true }) do
         walk(ctx, at, { { click(id), "settings 1", "silent" }, { hover(id), "settings 1", "silent" } })
     end
     -- a row that has no effect now is not there

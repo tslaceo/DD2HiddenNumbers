@@ -177,9 +177,9 @@ end)
 test("nothing drawn outside the bar's two ends: long texts at large sizes are cut, the word first", function()
     local rows = { { id = 3, name = "Faint", value = 12345, max = 100000, hits = 1234 }, FIRE }
     for _, bar in ipairs({ FULL_HD, { x = 564, y = 109.5, width = 150 } }) do
-        for _, case in ipairs({ { 1, 1 }, { 1, 3 }, { 2, 3 }, { 1.5, 2 } }) do
-            local what = "scale " .. case[1] .. ", size " .. case[2] .. ", " .. bar.width
-            draw(bar, rows, fresh({ scale = case[1], enemy_hp_size = case[2] }))
+        for _, size in ipairs({ 1, 1.5, 2, 3 }) do
+            local what = "size " .. size .. ", " .. bar.width
+            draw(bar, rows, fresh({ enemy_plate_size = size }))
             for _, c in ipairs(rec.calls) do
                 eq(c.x >= bar.x - 1e-6, true, "right of the left end: " .. tostring(c.text) .. ", " .. what)
                 eq(c.x + (c.w or text_width(c)) <= bar.x + bar.width + 1e-6, true, "left of the right end: "
@@ -188,7 +188,7 @@ test("nothing drawn outside the bar's two ends: long texts at large sizes are cu
         end
     end
     -- numbers wider than the bar: the hits go, then they are cut; the word goes
-    draw({ x = 564, y = 109.5, width = 400 }, rows, fresh({ scale = 2, enemy_hp_size = 3 }))
+    draw({ x = 564, y = 109.5, width = 200 }, rows, fresh({ enemy_plate_size = 3 }))
     eq(said(WHITE), "", "no room for the words")
     local numbers = texts_in(DIM)[1].text
     eq(numbers:find("≈", 1, true), nil, "the hits left out: " .. numbers)
@@ -197,19 +197,19 @@ end)
 
 test("the numbers stand on the word's lower line, whatever their sizes", function()
     for _, size in ipairs({ 0.5, 1, 2 }) do
-        draw(FULL_HD, { FAINT }, fresh({ enemy_hp_size = size }))
+        draw(FULL_HD, { FAINT }, fresh({ enemy_plate_size = size }))
         local word, numbers = rec.calls[1], rec.calls[2]
         eq(numbers.px < word.px, true, "smaller than the word")
         near(numbers.y + 0.9 * numbers.px, word.y + 0.9 * word.px, 1e-6, "on its line at " .. size)
     end
 end)
 
-test("the size and the place follow the meter's scale × enemy_hp_size and the display", function()
-    draw(FULL_HD, { FAINT }, fresh({ scale = 1.5, enemy_hp_size = 2 }))
+test("all of it follows enemy_plate_size, the hints' own, and the display", function()
+    draw(FULL_HD, { FAINT }, fresh({ enemy_plate_size = 1.5 }))
     local word, bar = rec.calls[1], rec.calls[3]
-    near(word.px * 1.2, 42, 1e-9, "14 × 1.5 × 2")
+    near(word.px * 1.2, 21, 1e-9, "14 px × 1.5")
     eq(word.y, 152, "16.5 px × 1.5 under the marks: round(127.5 + 24.75)")
-    near(bar.h, 5.25, 1e-9, "3.5 px × 1.5, without the size")
+    near(bar.h, 5.25, 1e-9, "3.5 px × 1.5")
     -- 3440 × 1440: the bar's ends where EnemyBars has them
     local s = fresh()
     ui.display = { x = 3440, y = 1440 }
@@ -234,12 +234,12 @@ end)
 
 test("the bar has the room it takes, also where it is as thin as it can be", function()
     local G = require("DD2DamageMeter/native/skin").GAUGE
-    for _, scale in ipairs({ 0.5, 1, 1.4, 2 }) do
-        draw(FULL_HD, { FAINT, FIRE }, fresh({ scale = scale }))
+    for _, size in ipairs({ 0.5, 1, 1.4, 2 }) do
+        draw(FULL_HD, { FAINT, FIRE }, fresh({ enemy_plate_size = size }))
         local word, gauge, below = rec.calls[1], rec.calls[3], rec.calls[4]
         local base, middle = G.base.h * math.max(G.MIN_U, gauge.h / G.HEIGHT), gauge.y + gauge.h / 2
-        near(middle - base / 2, word.y + word.px + 5.4 * scale, 1e-6, "under the text at " .. scale)
-        near(below.y, middle + base / 2 + 11.6 * scale, 1e-6, "above the next row at " .. scale)
+        near(middle - base / 2, word.y + word.px + 5.4 * size, 1e-6, "under the text at " .. size)
+        near(below.y, middle + base / 2 + 11.6 * size, 1e-6, "above the next row at " .. size)
     end
 end)
 
@@ -274,7 +274,7 @@ test("the numbers end at the bar's right end, whatever the widths of their lette
 end)
 
 test("draw never raises, whatever it is given", function()
-    local s = fresh({ enemy_hp_size = 3, scale = 2 })
+    local s = fresh({ enemy_plate_size = 3 })
     local gauge = rec.back.gauge
     rec.back.gauge = function() error("draw list broke") end
     local err = BuildupBars.draw(FULL_HD, { FAINT }, s)
@@ -383,7 +383,7 @@ test("room short: the hits go first, then the resistance, before the numbers are
     local active = ogre({ resistance = 0.2, immunity = 1 })
     -- a letter is 16.1 px wide (42 px × 0.92 / 1.2 / 2): the whole 46 (741 px), without the hits 32 (515 px), the
     -- numbers alone 11 (177 px); the active row's 28 (451 px) and 7 (113 px)
-    local s = fresh({ scale = 1.5, enemy_hp_size = 2 })
+    local s = fresh({ enemy_plate_size = 3 })
     for _, case in ipairs({ { 760, "313 / 1 400 · ≈ 11 ударов · устойчивость 20%|ещё 8 с · устойчивость 20%" },
         { 600, "313 / 1 400 · устойчивость 20%|ещё 8 с · устойчивость 20%" },
         { 460, "313 / 1 400|ещё 8 с · устойчивость 20%" }, { 300, "313 / 1 400|ещё 8 с" } }) do

@@ -67,7 +67,6 @@ return {
     -- the settings: their title, their sections, the names of the rows, each saying by itself what it sets
     settings_title = "Settings",
     sgroup_general = "General",
-    setting_scale = "Overall Size", -- of everything the mod draws, a percent
     setting_language = "Language",
     setting_fight_journal = "Fight Journal", -- whether there is one, and whether it is kept on the disk
     setting_debug = "Debug Log",
@@ -75,6 +74,7 @@ return {
     setting_when_shown = "Show Meter", -- when the meter comes up by itself
     setting_summary_autohide = "Hide Summary After",
     setting_backdrop = "Background Opacity", -- a soft dark patch behind the meter's text: off, or how dark
+    setting_meter_size = "Meter Size", -- a percent
     setting_bar_size = "Bar Thickness", -- a percent
     setting_move_meter = "Move Meter", -- a confirm on it: by hand, over the game
     sgroup_sections = "Meter Sections", -- a table: a section of it, whether it is there in a fight and after it
@@ -166,8 +166,6 @@ return {
     myfmt_current_max_full = "current and maximum; in parentheses, the full maximum if part of it is lost",
 
     -- the settings: the help of the chosen row
-    setting_help_scale = "Adjust the overall size of the mod's display. Does not affect this screen, hints under the "
-        .. "boss's Health gauge, hidden stats, or the camp meal timer's icon.",
     setting_help_language = "Select the mod's language. Auto: the same as the game's, or English if the mod has not "
         .. "been translated into it.",
     setting_help_fight_journal = "Select how long your last 100 fights are kept. Until You Quit: until the game is "
@@ -179,6 +177,7 @@ return {
         .. "summary, or never. It can be shown or hidden at any time with the %s key.",
     setting_help_summary_autohide = "Adjust how long the summary stays on the screen after a fight.",
     setting_help_backdrop = "Adjust the opacity of the dark background behind the meter.",
+    setting_help_meter_size = "Adjust the size of the meter and the summary after a fight.",
     setting_help_bar_size = "Adjust the thickness of the meter's bars.",
     setting_help_move_meter = "Adjust the position of the meter on the screen.",
     setting_help_section_enemies = "Toggle the display of which enemies were killed, which were not, and how much "
@@ -200,8 +199,7 @@ return {
     setting_help_boss_hp_numbers = "Select the numbers displayed to the right of the boss's Health gauge. Now: %s.",
     setting_help_enemy_hp_numbers = "Select the numbers displayed above enemies' heads. Now: %s.",
     setting_help_player_numbers = "Select the numbers displayed at your Health and Stamina gauges. Now: %s.",
-    setting_help_enemy_hp_size = "Adjust the size of Health numbers, debilitation buildup, and the camp meal timer's "
-        .. "number.",
+    setting_help_enemy_hp_size = "Adjust the size of Health numbers and the camp meal timer's number.",
     setting_help_enemy_info = "Select how enemy weaknesses are displayed. Short: one row under the boss's Health "
         .. "gauge. Full: a table of nearby enemies and the boss's debilitation buildup.",
     setting_help_signs_weak = "Toggle the display of the boss's weak point and how many times more damage a melee hit "
@@ -215,8 +213,7 @@ return {
         .. "to each debilitation, to a stagger, and to being knocked down.",
     setting_help_enemy_plate_size = "Adjust the size of the row under the boss's Health gauge.",
     -- the same row when the hints are the full ones
-    setting_help_enemy_plate_size_full = "Adjust the size of the enemy table. To adjust the debilitation buildup, go "
-        .. "to “On-Screen Numbers,” then select “Health Number Size.”",
+    setting_help_enemy_plate_size_full = "Adjust the size of the enemy table and the boss's debilitation buildup.",
     setting_help_hidden_augments = "Toggle the display of an augment's exact values by its description at the guild.",
     setting_help_hidden_skills = "Toggle the display of how much Stamina the selected skill takes and what the "
         .. "game leaves out about it at the guild.",

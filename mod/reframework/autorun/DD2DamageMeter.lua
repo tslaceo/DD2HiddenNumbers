@@ -165,7 +165,7 @@
 -- damage numbers, none while the mod's screen is open. Off, nothing of it is read or drawn, and what it held is
 -- forgotten (also when the world is new).
 -- The status buildup bars (ui/buildup_bars.lua, their reader game/buildup.lua; the setting `buildup_bars`, sized by
--- `enemy_hp_size`): under the boss bar the game draws now, how far its boss is from a stagger and from a knock-down
+-- `enemy_plate_size`): under the boss bar the game draws now, how far its boss is from a stagger and from a knock-down
 -- (from the bar's hit controller), and for each status building on it how far it is from setting the status off;
 -- with each, about how many more hits that takes. Read (at most 10 times a second) and drawn only
 -- while that bar is drawn, from the frame's one boss bar read, after the boss's HP numbers and before the enemy plate;
@@ -1014,8 +1014,8 @@ local function save_settings()
 end
 
 -- The settings are told the display's size, now and whenever it changes: once, in the first frame that the player stands
--- in the world, what was saved in pixels is turned to it (Settings.follow_display); before that the game may still be
--- setting its window up.
+-- in the world, the sizes of an older file and a new install's are made for it (Settings.follow_display); before that
+-- the game may still be setting its window up.
 local function follow_display()
     if S.world ~= true and not settings.followed then return end
     local f, known = Gfx.factor()

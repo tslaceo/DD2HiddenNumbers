@@ -79,7 +79,7 @@ local function world(d, o)
     R.new({ io = true })
     ui.install()
     W = { t = 100, names = {}, mode = 0, G = Pauses.install(R) } -- the game's pause and HUD
-    local saved = { debug = true, scale = 1, scale_by_display = true, window_x = 40, window_y = 300,
+    local saved = { debug = true, meter_size = 1, window_x = 40, window_y = 300,
         enemy_info = "off" }
     for k, v in pairs(o or {}) do saved[k] = v end
     R.json_files[SETTINGS_FILE] = saved

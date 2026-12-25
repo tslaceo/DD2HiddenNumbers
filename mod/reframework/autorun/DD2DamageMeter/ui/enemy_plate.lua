@@ -1,14 +1,13 @@
 -- The enemy plate in the fight (its model: plate_model.lua): what the enemy kinds near the player are weak to and shrug
 -- off, and what the player's own attack gets, as a small table (a row per kind, a column per damage type) in the game's
 -- own font over its soft dark backing; a thin bronze line under the header, whose words are smaller, as are the lines
--- below the table. It stands left of the boss bar when there is one (its right edge GAP px × the meter's scale before
--- the bar's left end, its top ABOVE GUI units × H / 1080 above the bar's middle), else at the top centre, where the
--- boss bar would be. It never covers the bar and never leaves the screen sideways: it is laid out in the room it has
--- (EnemyPlate.room, EnemyPlate.layout); its height is not limited, so very large settings (the meter's scale ×
--- enemy_plate_size near their tops, a long list) can make it reach the bottom of the screen. On the background draw
--- list (under every window), at FONT_SIZE px × the meter's scale × the setting `enemy_plate_size` (1 while the setting
--- is missing). No game access; the texts from i18n and the journal's names of the types (Journal.type_label) and
--- statuses (status_<name>).
+-- below the table. It stands left of the boss bar when there is one (its right edge GAP px × `scale` before the bar's
+-- left end, its top ABOVE GUI units × H / 1080 above the bar's middle), else at the top centre, where the boss bar
+-- would be. It never covers the bar and never leaves the screen sideways: it is laid out in the room it has
+-- (EnemyPlate.room, EnemyPlate.layout); its height is not limited, so a very large one (a size near its top, a long
+-- list) can reach the bottom of the screen. On the background draw list (under every window), at FONT_SIZE px ×
+-- `scale`, which is the setting `enemy_plate_size` (1 while it is missing) × Gfx.factor(). No game access; the texts
+-- from i18n and the journal's names of the types (Journal.type_label) and statuses (status_<name>).
 --
 --   Colours: "name" (the white of the pawns' speech), "weak" (a mult above ×1, green), "resist" (below, red), "immune"
 --     (×0, and the beige grey of the header, "·", "?" and "нет данных"; the part labels and the immunity lines are
@@ -88,16 +87,16 @@ local imgui = Gfx.imgui
 local EnemyPlate = {}
 
 local GUI_H = 1080         -- the bars' GUI space's height: a GUI unit is dh / GUI_H px
-local FONT_SIZE = 14       -- px × the meter's scale × enemy_plate_size
+local FONT_SIZE = 14       -- px × scale
 local HEAD, BELOW = 0.84, 0.92 -- the sizes of the header's words and of the lines below the table against the table's
-local PAD_X, PAD_TOP, PAD_BOTTOM = 13, 12, 14 -- px × the meter's scale between the plate's edge and its text
+local PAD_X, PAD_TOP, PAD_BOTTOM = 13, 12, 14 -- px × scale between the plate's edge and its text
 local LINE_GAP = 12.7      -- px × the font's factor between two lines
 local COL_GAP = 13         -- px × the font's factor between two columns of the table
 local NAME_GAP = 20        -- px × the font's factor between the name column and the first column
 local NAME_EM = 14         -- em (the font size) a label may take before it is cut
 local MIN_FIT = 0.5        -- of FONT_SIZE, or of a smaller set size: the smallest the fit goes
-local GAP = 24             -- px × the meter's scale between the plate's right edge and the boss bar's left end
-local MARGIN = 8           -- px × the meter's scale the plate keeps from the screen's left and right edges
+local GAP = 24             -- px × scale between the plate's right edge and the boss bar's left end
+local MARGIN = 8           -- px × scale the plate keeps from the screen's left and right edges
 local ABOVE = 37           -- GUI units from the boss bar's middle up to the plate's top
 local HOLD = 1             -- s the boss placement holds after the bar went
 EnemyPlate.LINE_GAP, EnemyPlate.COL_GAP, EnemyPlate.NAME_GAP, EnemyPlate.NAME_EM = LINE_GAP, COL_GAP, NAME_GAP, NAME_EM
@@ -620,12 +619,10 @@ local function draw_plate(plate, settings, boss, t)
     local trows, blines = table_rows(plate), below(plate)
     local dw, dh = Gfx.display()
     if #trows == 0 and #blines == 0 or not dw then return end
-    local v = settings.values
-    local scale = Gfx.scale(v)
-    local size = v.enemy_plate_size
-    if not finite(size) then size = 1 end
+    local size = settings.values.enemy_plate_size
+    local scale = Gfx.factor() * (finite(size) and size or 1)
     local room = EnemyPlate.room(boss, dw, dh, scale, t)
-    local px = SceneText.hud_px(FONT_SIZE * scale * size)
+    local px = SceneText.hud_px(FONT_SIZE * scale)
     local L = layout(trows, blines, room - 2 * PAD_X * scale, px, SceneText.size)
     local w, h = round(L.w + 2 * PAD_X * scale), round(L.h + (PAD_TOP + PAD_BOTTOM) * scale)
     local x0, y0 = EnemyPlate.place(w, h, boss, dw, dh, scale, t)

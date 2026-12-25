@@ -1517,7 +1517,6 @@ test("the language follows the game; the settings change it at once and the save
     frame()
     open_screen("settings")
     press(ENTER)
-    press(DOWN)
     press(RIGHT) -- auto -> en
     eq(i18n.lang(), "en", "English at once")
     frame(1)
@@ -3678,7 +3677,7 @@ test("the meter is not there while the screen is, hidden or shown before; the su
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("a scale saved in pixels is turned into one of the display once, in the world, and saved at once", function()
+test("the one size of an older file, in pixels, goes into the others once, in the world, and is saved then", function()
     local function start(saved, w, h, player)
         world({ settings = saved })
         ui.display = { x = w, y = h }
@@ -3690,38 +3689,41 @@ test("a scale saved in pixels is turned into one of the display once, in the wor
     end
     -- at the title nothing is turned: the game may still be setting its window up
     local M, v, me = start({ scale = 1.43, window_x = 2900, window_y = 850 }, 1280, 720, false)
-    eq(v.scale_by_display, false, "pixels at the title"); near(v.scale, 1.43, 1e-12, "as saved")
-    eq(R.json_files[SETTINGS_FILE].scale_by_display, nil, "the file as it was")
+    eq(v.meter_size, 1, "nothing yet"); eq(R.json_files[SETTINGS_FILE].scale, 1.43, "the file as it was")
     ui.display = { x = 3440, y = 1440 }
     W.player = me
     frame()
-    near(v.scale, 1.1, 1e-12, "in the world: the same size on this display")
+    for _, key in ipairs({ "meter_size", "damage_numbers_size", "enemy_hp_size" }) do
+        near(v[key], 1.1, 1e-12, "in the world: the same size on this display: " .. key)
+        near(R.json_files[SETTINGS_FILE][key], 1.1, 1e-12, "saved in that frame")
+    end
+    eq(v.enemy_plate_size, 1, "but the hints on enemies")
     local file = R.json_files[SETTINGS_FILE]
-    near(file.scale, 1.1, 1e-12, "saved in that frame"); eq(file.scale_by_display, true, "with the mark")
+    eq(file.scale, nil, "the old one is gone"); eq(file.scale_by_display, nil, "with all of it")
     eq(file.window_x, 2900, "the window where it was"); eq(file.window_y, 850, "in pixels")
     eq(M.info().errors, 0, "no error caught")
     -- another resolution in the same session, then a second start on a third one
     ui.display = { x = 1920, y = 1080 }
     frame()
-    near(v.scale, 1.1, 1e-12, "not turned again")
+    near(v.meter_size, 1.1, 1e-12, "not turned again")
     M, v = start(file, 3840, 2160)
-    near(v.scale, 1.1, 1e-12, "nor at the next start"); eq(v.window_x, 2900, "nor the place")
+    near(v.meter_size, 1.1, 1e-12, "nor at the next start"); eq(v.window_x, 2900, "nor the place")
     eq(M.info().errors, 0, "no error caught")
 
     -- no file on 1920 x 1080: nothing to turn, nothing written; on a larger display the window's place is
     start(nil, 1920, 1080)
     eq(R.json_files[SETTINGS_FILE], nil, "no file made")
     M, v = start(nil, 3840, 2160)
-    near(v.scale, 1, 1e-12, "100 %"); eq(v.window_x, 80, "x"); eq(v.window_y, 40, "y")
+    near(v.meter_size, 1, 1e-12, "100 %"); eq(v.window_x, 80, "x"); eq(v.window_y, 40, "y")
     eq(R.json_files[SETTINGS_FILE].window_y, 40, "saved")
     -- a file with a broken value, and a display that cannot be asked
     M, v = start({ scale = "big", window_x = {} }, 3440, 1440)
-    near(v.scale, 1, 1e-12, "the default for what cannot be read")
+    near(v.meter_size, 1, 1e-12, "the default for what cannot be read")
     M, v = start({ scale = 1.43 }, 0, 0)
-    near(v.scale, 1.43, 1e-12, "no size yet: it waits")
+    near(v.meter_size, 1, 1e-12, "no display yet: it waits")
     ui.display = { x = 3440, y = 1440 }
     frame()
-    near(v.scale, 1.1, 1e-12, "turned when there is one")
+    near(v.meter_size, 1.1, 1e-12, "turned when there is one")
     eq(M.info().errors, 0, "no error caught")
     -- a game minimized while it loads: the size known from the title is not the display's now
     M, v, me = start({ scale = 1.43 }, 1280, 720, false)
@@ -3729,13 +3731,14 @@ test("a scale saved in pixels is turned into one of the display once, in the wor
     ui.display = { x = 0, y = 0 }
     W.player = me
     frame(); frame()
-    eq(v.scale_by_display, false, "nothing is turned by it"); near(v.scale, 1.43, 1e-12, "as saved")
+    eq(v.meter_size, 1, "nothing is turned by it"); eq(R.json_files[SETTINGS_FILE].scale, 1.43, "as saved")
     ui.display = { x = 3440, y = 1440 }
     frame()
-    near(v.scale, 1.1, 1e-12, "turned when the display's is there")
+    near(v.meter_size, 1.1, 1e-12, "turned when the display's is there")
     -- a new install on a small display
     M, v = start(nil, 1280, 720)
-    near(v.scale, 1.5, 1e-12, "as large as at 1920 x 1080"); eq(R.json_files[SETTINGS_FILE].scale, 1.5, "saved")
+    near(v.meter_size, 1.5, 1e-12, "as large as at 1920 x 1080")
+    eq(R.json_files[SETTINGS_FILE].meter_size, 1.5, "saved")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -3902,9 +3905,9 @@ test("enemy HP numbers over the hostile bars the game draws, with the meter's HP
     eq(M.state.settings.values.enemy_hp_size, 1.1, "100 % -> 110 %")
     frame()
     near(size(), px * 1.1, 1e-9, "× 1.1")
-    on_row("scale", RIGHT)
+    on_row("meter_size", RIGHT)
     frame()
-    near(size(), px * M.state.settings.values.scale * 1.1, 1e-9, "and × the meter's scale")
+    near(size(), px * 1.1, 1e-9, "the meter's size is the meter's alone")
     end_battle()
     eq(numbers(), "3 043 · 82%", "with the summary too")
     eq(M.info().errors, 0, "no error caught")

@@ -8,7 +8,7 @@
 --   "plates"  a white number over a line of that colour
 -- A crit is CRIT × bigger, with a gold diamond before it, and pops from POP × its size to its size over POP_S s; a DoT
 -- tick is DOT × smaller; a weak-point number has a white diamond before it.
--- Sizes in px are × the meter's scale × `damage_numbers_size`; the colours are the meter's (Kit.actor_color). It keeps
+-- Sizes in px are × `damage_numbers_size` × Gfx.factor(); the colours are the meter's (Kit.actor_color). It keeps
 -- on each number what it worked out for it: its colour, its text, its offset. No game access but the projection, no
 -- texts of its own (the number from i18n).
 --
@@ -192,7 +192,7 @@ local function draw_all(list, settings, t)
     list:prune(t, LIFE)
     local dw, dh = Gfx.display()
     if #list.items == 0 or not dw then return nil end
-    local dl, unit = imgui.get_background_draw_list(), Gfx.scale(v) * v.damage_numbers_size
+    local dl, unit = imgui.get_background_draw_list(), Gfx.factor() * v.damage_numbers_size
     taken.n = 0
     local first_err
     for _, n in ipairs(list.items) do

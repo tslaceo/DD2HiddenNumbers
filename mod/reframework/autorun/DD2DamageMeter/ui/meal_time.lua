@@ -80,7 +80,7 @@ local function draw(meal, sign, bars, numbers, settings)
     local bg, unit = imgui.get_background_draw_list(), dh / GUI_H
     local sx, sy = EnemyBars.to_screen(sign.x, sign.y, dw, dh)
     local o = { cx = sx - STEP * unit, sy = sy, unit = unit, bar = math.huge, numbers = numbers,
-        gap = EnemyBars.TEXT_GAP * Gfx.scale(v), pictured = show ~= "number" and meal.picture ~= nil }
+        gap = EnemyBars.TEXT_GAP * Gfx.factor() * v.enemy_hp_size, pictured = show ~= "number" and meal.picture ~= nil }
     if type(bars.hp) == "table" and finite(bars.hp.y) then o.bar = bars.hp.y * unit end
     local px = numbers and numbers.px or PlayerNumbers.font_px(settings)
     local text = MealTimeUI.text(meal.left)

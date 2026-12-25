@@ -445,9 +445,9 @@ end)
 
 test("at every edge all of it is to be seen, its ornament too", function()
     for _, engine in ipairs({ false, true }) do
-        for _, scale in ipairs({ 1, 1.5 }) do
-            local what = (engine and "drawn by the game " or "") .. scale .. ": "
-            moving({ engine = engine or nil, settings = { scale = scale }, ready = engine and function()
+        for _, size in ipairs({ 1, 1.5 }) do
+            local what = (engine and "drawn by the game " or "") .. size .. ": "
+            moving({ engine = engine or nil, settings = { meter_size = size }, ready = engine and function()
                 line = function() return true end
             end or nil })
             local function at_edge(keys)

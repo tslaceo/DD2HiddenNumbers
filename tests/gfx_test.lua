@@ -808,12 +808,9 @@ test("the sizes follow the display, by its width or its height, whichever leaves
         ui.display = { x = d[1], y = d[2] }
         local f, known = Gfx.factor()
         near(f, d[3], 1e-12, d[1] .. "x" .. d[2]); eq(known, true, "known")
-        near(Gfx.scale({ scale = 1.5, scale_by_display = true }), 1.5 * d[3], 1e-12, "the setting times it")
-        near(Gfx.scale({ scale = 1.5 }), 1.5 * d[3], 1e-12, "settings of an older load too")
-        eq(Gfx.scale({ scale = 1.5, scale_by_display = false }), 1.5, "a scale still in pixels alone")
     end
     ui.display = { x = 1920, y = 1080 }
-    eq(Gfx.scale({ scale = 0.85, scale_by_display = true }), 0.85, "at 1920x1080 exactly the setting")
+    eq((Gfx.factor()), 1, "at 1920x1080 exactly")
 end)
 
 test("a display that cannot be asked or is no size (a minimized game): the last one known, before that 1", function()
