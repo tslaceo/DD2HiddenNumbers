@@ -27,7 +27,7 @@ local faded = SceneText.faded
 
 local ScreenSettings = {}
 
-local WHITE, GREY, HELP, GOLD = 0x99F3FBFF, 0x59F3FBFF, 0x99B6D6EC, 0xFF6EB4DC
+local WHITE, GREY, HELP, GOLD = 0x99F3FBFF, 0x59F3FBFF, 0x66B6D6EC, 0xFF6EB4DC
 local PLAIN = 0xFFFFFFFF
 local FAINT = 0x26F3FBFF                   -- a table's cell without a switch
 local FAR, NEAR = 680, 392                 -- how far the rows and the sections go to the left

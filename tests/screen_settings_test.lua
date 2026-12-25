@@ -13,7 +13,7 @@ local Example = require("DD2DamageMeter/ui/example")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local SettingsView = require("DD2DamageMeter/settings_view")
 
-local WHITE, GREY, GOLD, HELP = 0x99F3FBFF, 0x59F3FBFF, 0xFF6EB4DC, 0x99B6D6EC
+local WHITE, GREY, GOLD, HELP = 0x99F3FBFF, 0x59F3FBFF, 0xFF6EB4DC, 0x66B6D6EC
 local HOLE = { 1196, 304, 1824, 658 }
 local FRAME = 1 / 60
 -- Values that show rows which others hide.
@@ -284,6 +284,7 @@ test("the table: its heads, a dash where there is no switch, the light on one ce
                 local head = shot.text(name)
                 near((head.x + head.x1) / 2, ({ 800, 1020 })[c], 0.6, name)
                 near(head.middle, 150, 0.01, name); near(head.size, 18, 0.01, name)
+                eq(head.color, HELP, name .. ": as dim as the help")
             end
             local dashes = 0
             for _, c in ipairs(shot.texts(560, 1190)) do dashes = dashes + (c.text == "—" and 1 or 0) end
@@ -368,7 +369,7 @@ end
 local function melts(lines, what)
     for _, line in ipairs(lines) do
         for _, c in ipairs(line.calls) do
-            local alpha = (c.color >> 24) / 0x99
+            local alpha = (c.color >> 24) / (HELP >> 24)
             if c.x1 > 1874 or alpha < 1 then
                 near(alpha, shown_at((c.x + c.x1) / 2), 0.02, what .. ": " .. c.text)
                 eq(alpha > 0, true, what .. ": nothing that is not seen: " .. c.text)

@@ -34,7 +34,7 @@ local ScreenJournal = {}
 
 local C = Pen.COLORS
 local font, TEXT_MIDDLE = Pen.font, Pen.TEXT_MIDDLE
-local HELP = 0x99B6D6EC                     -- the game's colour of a help text
+local HELP = 0x66B6D6EC                     -- the game's colour of a help text
 
 local GAP = 10                              -- the least between a text and the number after it
 

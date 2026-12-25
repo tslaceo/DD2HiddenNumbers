@@ -344,6 +344,7 @@ test("switched off: where to switch it on in place of the list, nothing else, at
             for _, c in ipairs(shot.calls) do
                 eq(c.text ~= nil, true, "words alone")
                 eq(c.x >= 509.9 and c.x1 <= 850, true, "in the column: " .. c.text)
+                eq(c.color, 0x66B6D6EC, "as dim as the game's help")
                 all[#all + 1] = c.text
             end
             eq(table.concat(all, " "), i18n.t("journal_off_where"))
@@ -360,7 +361,7 @@ test("summary: without a fight it says so in its place, and the list has lines w
         i18n.set(lang)
         local shot = draw({ "list", "summary" }, { list = {} }, at(2, 1))
         eq(#texts(shot), 1)
-        eq(texts(shot)[1].text, i18n.t("journal_empty"))
+        eq(texts(shot)[1].text, i18n.t("journal_empty")); eq(texts(shot)[1].color, 0x66B6D6EC)
         near(texts(shot)[1].x, 911, 0.01)
         eq(#of(shot, "screen_line"), 13)
         eq(#shot.hits, 0)
