@@ -280,7 +280,8 @@ test("list: the largest health first; one kind of one full HP is one row, of two
     eq(field(m.rows, "hp"), "80 000 | 15 000 | 11 000 | 9 000 | ", "full HP, none when it is not known")
     eq(field(m.rows, "under"), "80 000 здоровья | 15 000 здоровья | 11 000 здоровья | 9 000 здоровья | ",
         "the line under the name says of what")
-    eq(field(m.rows, "status"), "0:06 | 2 из 2 | 2 из 3 | жив | жив", "the time of the kill, how many, alive")
+    eq(field(m.rows, "status"), "убит | 2 из 2 | 2 из 3 | жив | жив", "killed, how many, alive")
+    eq(m.card.status, "убит на 0:06, добил Guts", "when and by whom is on the card")
     m = Journal.enemies(snap, plain_ctx("en"), 1)
     eq(m.rows[3].status, "2 of 3", "English")
     eq(field(m.rows, "under"), "80 000 HP | 15 000 HP | 11 000 HP | 9 000 HP | ", "English")

@@ -26,21 +26,21 @@
 --     all of it while not known) and its full health (0 unknown)
 --   View.enemies_row(some, ctx) -> { name, times = "×23"|nil, hp, status, killed }   a line about some of the fight's
 --     enemies: some = { n = how many, killed = how many of them, lo, hi = their smallest and largest full HP (0
---     unknown), first = an enemy entry when they are of one kind, nil for enemies of any, left = the health a single
+--     unknown), first = one of them when they look the same, nil for enemies of any, left = the health a single
 --     living one has left (nil: not told) }
---       name: the kind's, or "Ещё 4";  hp: "8 000", "до 22 400" of different ones, "" unknown;  status: when it was
---       killed ("3:48", without a time the word), "жив, 21 982", or "жив" without `left`; of several "20 из 23",
---       "живы" while none of a kind is killed;  killed: whether all of them were
+--       name: that one's, or "Ещё 4";  hp: "8 000", "до 22 400" of different ones, "" unknown;  status: "убит",
+--       "жив, 21 982", or "жив" without `left`; of several "20 из 23", "живы" while none of them is killed;  killed:
+--       whether all of them were
 --   View.times(n, i18n) -> "×23" | nil   nil for one
 --   View.shades(snap) -> table<tostring(actor key), integer>   which member of its vocation each party member is
 --   View.look(entry, ctx) -> text   what a line shows of an enemy (an entry of View.enemies) by itself, its name and
 --     its full health: those with the same are one line, for nobody could tell them apart
 --   View.alike(entries, look) -> { { entry } }   the entries with the same look(entry) together, in the place of the
 --     first of them
---   View.enemies(snap) -> { { key, actor, max_hp, hp, killed, killed_at, taken, last_hit } }   the fight's enemies in
---     the order every list of them keeps, a row of several where its first one stands: by full HP, the largest first
---     and an unknown one (0) last, then the one the party's side hit last, then the one that took the most damage.
---     last_hit = 0 for never (or not kept)
+--   View.enemies(snap) -> { { key, actor, max_hp, hp, killed, taken, last_hit } }   the fight's enemies in the order
+--     every list of them keeps, a row of several where its first one stands: by full HP, the largest first and an
+--     unknown one (0) last, then the one the party's side hit last, then the one that took the most damage. last_hit =
+--     0 for never (or not kept)
 --   View.skill_groups(skills, ctx) -> { { key, ref, hits, value, max, perfect, before, after, types } }
 --     skill entries (raw key -> { ref, hits, total, max[, before, after, types] }) merged into skills, best first
 local Fight = require("DD2DamageMeter/fight")
@@ -294,7 +294,7 @@ function View.enemies(snap)
         local max_hp = finite(e.max_hp) and e.max_hp > 0 and e.max_hp or 0
         list[#list + 1] = {
             key = key, actor = e.actor, max_hp = max_hp, hp = e.hp or max_hp,
-            killed = e.killed, killed_at = e.killed_at, taken = s and s.taken or 0, last_hit = last_hit(e),
+            killed = e.killed, taken = s and s.taken or 0, last_hit = last_hit(e),
         }
     end
     table.sort(list, function(a, b)
@@ -349,15 +349,12 @@ end
 
 -- What became of the enemies of a line.
 local function status_of(some, i18n)
-    local e = some.first
-    if e == nil then return i18n.t("jof", some.killed, some.n) end
+    if some.first == nil then return i18n.t("jof", some.killed, some.n) end
     if some.n > 1 then
         return some.killed > 0 and i18n.t("jof", some.killed, some.n) or i18n.t("jalive_all")
     end
-    if some.killed == 0 then
-        return some.left and i18n.t("jalive_left", i18n.num(some.left)) or i18n.t("jalive")
-    end
-    return finite(e.killed_at) and i18n.time(e.killed_at) or i18n.t("killed")
+    if some.killed > 0 then return i18n.t("killed") end
+    return some.left and i18n.t("jalive_left", i18n.num(some.left)) or i18n.t("jalive")
 end
 
 function View.enemies_row(some, ctx)
@@ -371,7 +368,7 @@ function View.enemies_row(some, ctx)
     }
 end
 
--- The line of a list of enemy entries: of one kind, or (`any`) of what is left over.
+-- The line of a list of enemy entries: of those that look the same, or (`any`) of what is left over.
 local function row_of(list, ctx, any)
     local some = { n = #list, killed = 0, lo = math.huge, hi = 0, first = not any and list[1] or nil }
     for _, e in ipairs(list) do

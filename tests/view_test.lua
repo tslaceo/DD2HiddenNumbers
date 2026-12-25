@@ -966,18 +966,17 @@ test("summary: the main enemies merge too, those of another full HP are apart", 
     eq(told(e), "Гоблин ×2 |  | alive", "no HP")
 end)
 
-test("summary: a single enemy: when it was killed, as the journal tells it, or that it lived", function()
+test("summary: a single enemy: killed, whatever is known of when, or that it lived", function()
     local gob = goblin(1)
     local snap = snapshot({ stats(CHIMERA, { taken = 80000 }) }, {
         enemies = { [CHIMERA.key] = foe(CHIMERA, { hp = 0, killed = true }) },
     })
     local s = View.summary(snap, ctx("ru"))
     eq(#s.enemies, 1, "no row for the rest when there is none")
-    eq(told(s.enemies[1]), "Химера | 80 000 | убит", "a fight kept without the time: the word")
+    eq(told(s.enemies[1]), "Химера | 80 000 | убит", "a fight kept without the time")
     snap.enemies[CHIMERA.key] = foe(CHIMERA, { hp = 0, killed = true, killed_at = 228.7 })
-    eq(told(View.summary(snap, ctx("ru")).enemies[1]), "Химера | 80 000 | 3:48", "when it was killed")
-    snap.enemies[CHIMERA.key].killed_at = 0 / 0
-    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 | killed", "no time")
+    eq(told(View.summary(snap, ctx("ru")).enemies[1]), "Химера | 80 000 | убит", "one with the time")
+    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 | killed", "English")
     snap.enemies[CHIMERA.key] = foe(CHIMERA, { hp = 1200 })
     eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 | alive, 1 200", "still alive")
     snap.enemies = { [gob.key] = foe(gob) }

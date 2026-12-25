@@ -61,7 +61,8 @@ test("summary: the enemies as the Enemies tab has them, how many are killed, the
     local m = JournalTabs.summary(F.snap, ctx)
     eq(m.killed, "убито 2 из 3", "killed")
     local rows = Journal.enemies(F.snap, ctx, 1).rows
-    eq(field(m.rows, "id"), field(rows, "id"), "the same rows"); eq(field(m.rows, "status"), "4:12 | 1 из 2", "status")
+    for _, f in ipairs({ "name", "times", "hp", "status" }) do eq(field(m.rows, f), field(rows, f), "both: " .. f) end
+    eq(field(m.rows, "status"), "убит | 1 из 2", "what became of them")
     eq(m.rest[2].name, "Ещё 2", "the lizards"); eq(m.rest[2].hp, "7 600", "health")
     eq(m.rest[2].status, "1 из 2", "killed")
 end)
@@ -72,7 +73,7 @@ test("summary: enemies that look the same are one row whatever their cards say, 
     local m = JournalTabs.summary(snap, F.skeletons_ctx(F.SKELETONS))
     local rows = {}
     for i, r in ipairs(m.rows) do rows[i] = table.concat({ r.name, r.times or "-", r.hp, r.status }, " ") end
-    eq(table.concat(rows, " | "), "Огр - 40 000 0:01 | Скелет ×3 15 000 3 из 3 | Скелет ×2 11 000 1 из 2")
+    eq(table.concat(rows, " | "), "Огр - 40 000 убит | Скелет ×3 15 000 3 из 3 | Скелет ×2 11 000 1 из 2")
     eq(m.killed, "убито 5 из 6"); eq(m.rest[2].name, "Ещё 5", "the row for all but the ogre")
 end)
 
