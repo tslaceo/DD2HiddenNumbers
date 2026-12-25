@@ -66,7 +66,7 @@ How a fight is counted:
   hidden while the screen is black or fading (when you wake up after sleeping, for one) and fade in with the bars.
   They are as large and as see-through as the game's button hints. "Your Health and Stamina" leaves out the part in
   brackets or switches them off; "Health Number Size" sets their size. They stop growing where they would reach the
-  subtitles: at about 150% with "Overall Size" at 100%, sooner with a larger one (at about 100% with it at 150%).
+  subtitles, at about 150%.
   They are smaller while the game's row of signs over your health bar is so long that it would reach
   them, and beside a very long one without the part in brackets.
 
@@ -108,7 +108,7 @@ get two parts:
   (your hits of the last 10 seconds, or before your first hit your weapon and its enchant). A table too wide for its
   place is drawn with a smaller font, so the plate stays clear of the boss's bar. It shows while a fight is open or an
   enemy's health bar is drawn, and for 3 seconds after. `enemy_plate` switches it off, `enemy_plate_size` sets its
-  size (50 to 150%, more in the file).
+  size and that of the buildup (50 to 150%, more in the file).
 - Debilitation buildup at the boss. Under the boss's health bar, first how far the boss is from a stagger and from a
   knock-down (Stagger "41 841 / 65 000", Knockdown), then a row for each status building on it (Blighted, Caught Fire,
   Unconscious...; not an enemy's own elemental aura, nor a status it is immune to): its name, the one the game uses, how
@@ -116,7 +116,7 @@ get two parts:
   in its colour as wide as the boss's bar. Once a status sets off, its row shows how long it still lasts ("8 s left") on
   a bar that drains. Each trigger makes the boss resist that status more, and its row then says how much ("resistance
   20%", then 50% and 80%); the hits estimate starts anew. A row goes when it is back to 0 (the boss staggered, the
-  status worn off or over). `buildup_bars` switches them off; `enemy_hp_size` sets their size.
+  status worn off or over). `buildup_bars` switches them off; `enemy_plate_size` sets their size.
 
 "Hints" set to Off hides all of these: the row of signs, the enemy plate and the buildup. The meter, the damage
 numbers and the health numbers stay; they have settings of their own.
@@ -401,13 +401,15 @@ the rows of a ring. It changes with the setting. A setting that has no effect as
 size of numbers that are off, is not listed. The keys are under "Keys and mouse" above.
 
 Sizes and the backdrop are on a slider: a press is one mark, 10%. Sizes go from 50 to 150% there, with 100% in the
-middle.
+middle. Each size changes one thing: the meter, the damage numbers, the health numbers, the hints about enemies. They
+go with the screen: 100% looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p the text stays as large as
+at 1080p, or it would be too small to read, and a meter set above 100% grows no higher than the screen.
 
 Changes apply at once and are saved to `reframework\data\DD2DamageMeter\settings.json` when the screen closes (and
 REFramework's menu, if it is open), or every 5 seconds while it is open; switching on "Debug Log" or "Saved to Disk"
 saves them at once.
 
-The file takes more than the sliders do: `scale` from 0.5 to 2, the other sizes from 0.5 to 3, `opacity` from 0.1 to
+The file takes more than the sliders do: `meter_size` from 0.5 to 2, the other sizes from 0.5 to 3, `opacity` from 0.1 to
 1. A number outside of that counts as the nearest end, and the slider shows the number as it is ("105%"). Beyond 150%
 less is tested, and a part may not have the room it needs. Edit the file while the game is closed: the mod writes it
 while it runs.
@@ -419,13 +421,9 @@ General:
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Overall Size | `scale` | `1.0` | Size of everything the mod draws, except its own screen, the signs at the boss, the hidden stats and the icon of the camp meal timer. It goes with the screen: 100% looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p a new install starts with more (150% at 720p), so that the text is as large as at 1080p |
 | Language | `language` | `auto` | `auto` (Auto) follows the game's language (English or Russian; any other game language gives English), or `en`, `ru` |
 | Fight Journal | `journal`, `history_file` | `true`, `false` | Until You Quit: the last 100 finished fights are kept for the summary and the journal while the game runs. Saved to Disk: also in `history.json`, so that they are still there after a restart of the game, see "Files the mod writes". Off: the journal key does nothing, and the fights do not count for the whole session. The whole session is never saved. An older settings file with the journal off and saving on goes on saving until you change this row |
 | Debug Log | `debug` | `false` | Writes `debug.log` and `collect.jsonl`, see below |
-
-`scale_by_display` in the file is not a setting: it marks that `scale` already goes with the screen, so that a size from
-an older version is converted only once.
 
 Damage Meter (more in "The look of the meter" below):
 
@@ -433,13 +431,14 @@ Damage Meter (more in "The look of the meter" below):
 |---|---|---|---|
 | Show Meter | `meter_in_fight`, `summary_after_fight` | `true`, `true` | When the window comes up by itself. During and After Fights: in a fight and, with the summary, after it. During Fights: it hides as the fight ends, and F6 shows the summary. After Fights: only the summary. By Key Only: never (the end of a fight leaves it as F6 left it). F6 shows and hides it at any time; the next fight goes by this setting again. If you hid it with F6 during a fight, no summary comes up after that one. The data are collected either way |
 | Hide Summary After | `summary_autohide` | `0` (Never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu or the mod's screen is open |
-| Background Opacity | `halo`, `opacity` | `false`, `0.78` | A soft dark patch behind the text that fades out at its edges, for bright scenes: off, or how dark it is (10 to 100%) |
-| Bar Thickness | `bar_size` | `1.0` | How thick the meter's bars are ("Overall Size" makes them thicker too). The game's bar has a least thickness, so low values may look the same |
-| Move Meter | `window_x`, `window_y` | `40`, `20` | See below. In the file: pixels from the left and the top edge of the game's picture (the defaults are those at 1920x1080, in proportion at other resolutions) |
+| Background Opacity | `halo`, `opacity` | `false`, `0.78` | A soft dark patch behind the text that fades out at its edges, for bright scenes: off, or how dark it is (10 to 100%, which is nearly black) |
+| Meter Size | `meter_size` | `1.0` | Size of the meter and of the summary after a fight |
+| Bar Thickness | `bar_size` | `1.0` | How thick the meter's bars are ("Meter Size" makes them thicker too). The game's bar has a least thickness, so low values may look the same |
+| Move Meter | `window_x`, `window_y` | `40`, `20` | See below. In the file: pixels from the left and the top edge of the game's picture (the defaults are those at 1920x1080, in proportion at higher resolutions) |
 
-"Move Meter" leads out of the screen and back to the game, which stays paused, with its HUD, so that you see where the
-map and the health bars are. You move the meter of the fight going on, or an example of it when there is none, with
-the arrows or the D-pad, the longer you hold the faster, two at once go diagonally; or drag it with the mouse. F or
+"Move Meter" leads out of the screen and back to the game, which stays paused, with its HUD or frames in the places of
+it, so that you see where the map, your bars and the button hints are. You move the meter of the fight going on, or an
+example of it when there is none, with the arrows or the D-pad, the longer you hold the faster, two at once go diagonally; or drag it with the mouse. F or
 Enter (Cross) keeps the place, Backspace or the right mouse button (Circle) puts the meter back where it was, and
 either way you are back in the settings. The meter cannot leave the game's picture. A place that is off the screen
 later, for example after you switch to a smaller resolution, is kept, but the meter is shown at the edge until you
@@ -468,7 +467,7 @@ On-Screen Numbers, described at the top of this page:
 | Boss Health | `boss_hp_numbers` | `all` | The numbers to the right of the boss's bar, by an example of what they show: "12 340" (`current`), "12 340 / 18 000" (`current_max`), "69%" (`percent`), "12 340 · 69%" (`current_percent`), "12 340 / 18 000 · 69%" (`all`), or Off (`off`) |
 | Enemy Health | `enemy_hp_numbers` | `all` | The same above the enemies' heads |
 | Your Health and Stamina | `player_numbers` | `current_max_full` | The numbers at your own bars, by an example of what they show: "1 240 / 1 500" (`current_max`), "1 240 / 1 500 (1 800)" (`current_max_full`), with the full maximum in brackets while a part of it is lost, or Off (`off`). `true` and `false` from an older version count as `current_max_full` and `off` |
-| Health Number Size | `enemy_hp_size` | `1.0` | The size of the three above, of the debilitation buildup and of the camp meal timer's number |
+| Health Number Size | `enemy_hp_size` | `1.0` | The size of the three above and of the camp meal timer's number |
 
 Enemy Weaknesses, what the mod tells about the enemies while you fight them (see "Weaknesses and buildup" above):
 
@@ -479,8 +478,8 @@ Enemy Weaknesses, what the mod tells about the enemies while you fight them (see
 | Resistances | `signs_resist` | `true` | With Short: in red, what works worst on the boss |
 | Debilitation | `signs_status` | `true` | With Short: the debilitation in effect on the boss, or the one closest to setting off, from 30% on |
 | Table of Nearby Enemies | `enemy_plate` | `true` | With Full: the enemy plate |
-| Debilitation Buildup | `buildup_bars` | `true` | With Full: the rows under the boss's health bar. "Health Number Size" sets their size |
-| Hint Size | `enemy_plate_size` | `1.0` | Size of the row of signs and of the enemy plate |
+| Debilitation Buildup | `buildup_bars` | `true` | With Full: the rows under the boss's health bar |
+| Hint Size | `enemy_plate_size` | `1.0` | Size of the row of signs, and with Full of the enemy plate and the debilitation buildup |
 
 Hidden Stats (see "Hidden stats" above):
 
