@@ -615,16 +615,20 @@ function EXAMPLES.summary(settings, focus)
         focus = focus_on(summary_sections(m), focus, settings.values) } }
 end
 
--- The numbers grow with their size, up to MOST times as large against the picture as those of 100 % on 1920 x 1080 are:
--- larger ones have no places on it. On a smaller display, where the picture is smaller but they are not, that is soon.
+-- `settings` with the size `key` up to `most` times as large against the picture as 100 % on 1920 x 1080 is. On a
+-- smaller display, where the picture is smaller but the letters are not, that is soon.
+local function at_most(settings, F, key, most)
+    local k = most * min(F.w / GUI_W, F.h / GUI_H) / (Gfx.factor() * settings.values[key])
+    return k < 1 and smaller(settings, k) or settings
+end
+
+-- The numbers grow with their size, up to MOST times: larger ones have no places on the picture.
 local MOST = 1.5
 
 function EXAMPLES.hits(settings)
     if settings.values.damage_numbers == false then return {} end
     return { { side = "drawn", high = "drawn", draw = function(s, F)
-        local size = Gfx.factor() * s.values.damage_numbers_size
-        local most = MOST * min(F.w / GUI_W, F.h / GUI_H)
-        if size > most then s = smaller(s, most / size) end
+        s = at_most(s, F, "damage_numbers_size", MOST)
         local list = DamageNumbers.new()
         for i, n in ipairs(ExampleFight.hits()) do
             n.point = { x = F.box_w * n.at[1], y = F.box_h * n.at[2] }
@@ -693,17 +697,20 @@ local function under_the_bar(under, long)
         local w = long and BOSS_W or min(SHORT_BOSS_W, room - 2 * PAD_X)
         local x = long and 0 or (room - w) / 2
         game_bar(back, F, x, y, w, BOSS_H, share(ExampleFight.BOSS), FOE, long)
-        return under(place(F, x, y, w), s)
+        return under(place(F, x, y, w), s, F)
     end } }
 end
 
 -- The hints on a boss as the settings have them: the row of signs, which shortens itself to the bar, the statuses at
 -- its end or under it. The row whole, with one status at its right end, fits on the shorter bar; the rows about
 -- its signs alone have the bar of a fight, with none of them shortened away, and no statuses, which would be cut in
--- two.
+-- two. With the statuses under it all of it is up to MOST_HINTS times as large: so they are whole on that bar.
+local MOST_HINTS = 2.3
+
 function EXAMPLES.signs(_, focus)
-    return under_the_bar(function(bar, s)
+    return under_the_bar(function(bar, s, F)
         local rows = focus == nil and ExampleFight.buildup(NOW) or nil
+        if rows and s.values.signs_status == "all" then s = at_most(s, F, "enemy_plate_size", MOST_HINTS) end
         local signs = SignsModel.build(ExampleFight.BOSS_TABLE, rows, NOW, s)
         local err = BossSigns.draw(signs, bar, s)
         if err or s.values.signs_status ~= "all" then return err end

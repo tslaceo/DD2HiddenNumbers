@@ -53,6 +53,20 @@ local function said(color)
     return table.concat(out, "|")
 end
 
+-- fn(px) with the rows' texts of that size, px at 100 % on 1920 x 1080.
+local function with_font(px, fn)
+    local usual = BuildupBars.FONT_SIZE
+    BuildupBars.FONT_SIZE = px
+    local ok, err = pcall(fn, px)
+    BuildupBars.FONT_SIZE = usual
+    if not ok then error(px .. " px: " .. tostring(err), 0) end
+end
+
+-- With each they may get: the page has to be right with all.
+local function each_font(fn)
+    for _, px in ipairs({ 14, 16, 18 }) do with_font(px, fn) end
+end
+
 local FAINT = { id = 3, name = "Faint", value = 313, max = 1400 }
 local FIRE = { id = 5, name = "FireSpread", value = 1800, max = 5000 }
 
@@ -107,11 +121,12 @@ test("a row is its word, its numbers and the boss's bar in the status's colour, 
     local word, numbers, gauge = rec.calls[1], rec.calls[2], rec.calls[3]
     for _, c in ipairs(rec.calls) do eq(c.layer, "back", "on the background list") end
     eq(word.text, "Обморок", "the word"); eq(word.color, WHITE, "warm white"); eq(word.style, "scene", "style")
-    near(word.px, 14 / 1.2, 1e-9, "the game's font 14 px high"); eq(word.x, 564, "from the bar's left end")
+    eq(BuildupBars.FONT_SIZE, 18, "px"); near(word.px, BuildupBars.FONT_SIZE / 1.2, 1e-9, "the game's font so high")
+    eq(word.x, 564, "from the bar's left end")
     eq(numbers.text, "313 / 1 400", "the numbers"); eq(numbers.color, DIM, "in the dimmer white")
-    near(numbers.px, word.px * 0.92, 1e-9, "a little smaller"); eq(numbers.style, "scene", "style")
+    eq(numbers.px, word.px, "as large as the word"); eq(numbers.style, "scene", "style")
     near(numbers.x + text_width(numbers), 1340, 1e-6, "to the bar's right end")
-    near(numbers.y + 0.9 * numbers.px, word.y + 0.9 * word.px, 1e-6, "on the word's lower line")
+    eq(numbers.y, word.y, "on the word's line")
     eq(gauge.fn, "gauge", "the bar"); eq(gauge.color, abgr(0xD8D070), "in the status's colour")
     eq(gauge.x, 564, "as wide as the boss's"); eq(gauge.w, 776, "")
     near(gauge.h, 3.5, 1e-9, "thinner than the meter's")
@@ -207,19 +222,23 @@ test("nothing drawn outside the bar's two ends: long texts at large sizes are cu
     eq(numbers:sub(-#"…"), "…", "and cut")
 end)
 
-test("the numbers stand on the word's lower line, whatever their sizes", function()
-    for _, size in ipairs({ 0.5, 1, 2 }) do
-        draw(FULL_HD, { FAINT }, fresh({ enemy_plate_size = size }))
-        local word, numbers = rec.calls[1], rec.calls[2]
-        eq(numbers.px < word.px, true, "smaller than the word")
-        near(numbers.y + 0.9 * numbers.px, word.y + 0.9 * word.px, 1e-6, "on its line at " .. size)
-    end
+test("the word and its numbers are of one size, which is one number, on one line", function()
+    each_font(function(font)
+        for _, size in ipairs({ 0.5, 1, 2 }) do
+            draw(FULL_HD, { FAINT, FIRE }, fresh({ enemy_plate_size = size }))
+            for i = 1, 4, 3 do
+                local word, numbers = rec.calls[i], rec.calls[i + 1]
+                near(word.px, font * size / 1.2, 1e-9, "the word at " .. size)
+                eq(numbers.px, word.px, "its numbers"); eq(numbers.y, word.y, "on its line")
+            end
+        end
+    end)
 end)
 
 test("all of it follows enemy_plate_size, the hints' own, and the display", function()
     draw(FULL_HD, { FAINT }, fresh({ enemy_plate_size = 1.5 }))
     local word, bar = rec.calls[1], rec.calls[3]
-    near(word.px * 1.2, 21, 1e-9, "14 px × 1.5")
+    near(word.px * 1.2, BuildupBars.FONT_SIZE * 1.5, 1e-9, "its px × 1.5")
     eq(word.y, 152, "16.5 px × 1.5 under the marks: round(127.5 + 24.75)")
     near(bar.h, 5.25, 1e-9, "3.5 px × 1.5")
     -- 3440 × 1440: the bar's ends where EnemyBars has them
@@ -286,8 +305,21 @@ test("the row of signs, the gauges under it, the bar's marks and the boss's numb
         end
         return top, bottom, right
     end
-    for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 }, { 2560, 1080 },
-        { 3440, 1440 }, { 1024, 768 }, { 1600, 1200 } }) do
+    -- the rows alone: each text clear of its own bar and of the bar above it
+    local function apart(what)
+        local above = -math.huge
+        for i = 1, #rec.calls, 3 do
+            local word, numbers, bar = rec.calls[i], rec.calls[i + 1], rec.calls[i + 2]
+            for _, c in ipairs({ word, numbers }) do
+                eq(c.y + OVER * c.px > above, true, what .. ": «" .. c.text .. "» under the bar before it")
+                eq(c.y + UNDER * c.px < bar.y, true, what .. ": «" .. c.text .. "» over its bar")
+            end
+            above = bar.y + bar.h
+        end
+        eq(#rec.calls, 18, what .. ": six rows")
+    end
+    each_font(function() for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 },
+        { 2560, 1080 }, { 3440, 1440 }, { 1024, 768 }, { 1280, 1024 }, { 1600, 1200 } }) do
         for size = 0.5, 2, 0.25 do
             for _, lang in ipairs({ "ru", "en" }) do
                 local s = fresh({ enemy_plate_size = size, signs_status = "all" })
@@ -305,22 +337,28 @@ test("the row of signs, the gauges under it, the bar's marks and the boss's numb
                 local top, _, right = ends()
                 eq(top >= row_bottom, true, what .. ": the gauges under the row")
                 eq(math.max(right, row_right) <= numbers + 1e-6, true, what .. ": left of the numbers")
+                if size <= 1.5 then apart(what .. " " .. lang) end
                 draw(FULL_HD, rows, s, 1)
                 eq(ends() > marks, true, what .. ": without the row under the marks")
             end
         end
-    end
+    end end)
 end)
 
 test("the bar has the room it takes, also where it is as thin as it can be", function()
     local G = require("DD2DamageMeter/native/skin").GAUGE
-    for _, size in ipairs({ 0.5, 1, 1.4, 2 }) do
-        draw(FULL_HD, { FAINT, FIRE }, fresh({ enemy_plate_size = size }))
-        local word, gauge, below = rec.calls[1], rec.calls[3], rec.calls[4]
-        local base, middle = G.base.h * math.max(G.MIN_U, gauge.h / G.HEIGHT), gauge.y + gauge.h / 2
-        near(middle - base / 2, word.y + word.px + 5.4 * size, 1e-6, "under the text at " .. size)
-        near(below.y, middle + base / 2 + 11.6 * size, 1e-6, "above the next row at " .. size)
-    end
+    each_font(function()
+        for _, size in ipairs({ 0.5, 1, 1.4, 2 }) do
+            draw(FULL_HD, { FAINT, FIRE }, fresh({ enemy_plate_size = size }))
+            local word, gauge, below = rec.calls[1], rec.calls[3], rec.calls[4]
+            local base, middle = G.base.h * math.max(G.MIN_U, gauge.h / G.HEIGHT), gauge.y + gauge.h / 2
+            near(middle - base / 2, word.y + word.px + 6 * size, 1e-6, "under the text at " .. size)
+            near(below.y, middle + base / 2 + 12.5 * size, 1e-6, "above the next row at " .. size)
+            -- a text is nearer to its own bar than to the one above it, by its lower line and the top of its digits
+            local own = middle - (word.y + 0.9 * word.px)
+            eq(below.y + 0.095 * below.px - middle > 1.4 * own, true, "whose text it is at " .. size)
+        end
+    end)
 end)
 
 -- fn() with texts as wide as `width` says.
@@ -334,13 +372,6 @@ local function measured(width, fn)
 end
 
 test("the numbers end at the bar's right end, whatever the widths of their letters", function()
-    -- of these 14 and 12 px letters the smaller are a tenth wider than their size says
-    local function wide(text, px) return utf8.len(text) * px / 2 * (px < 14 / 1.2 - 0.01 and 1.1 or 1) end
-    measured(wide, function()
-        draw(FULL_HD, { FAINT }, fresh())
-        local numbers = rec.calls[2]
-        near(numbers.x + wide(numbers.text, numbers.px), 1340, 1e-6, "small ones are wider for their size")
-    end)
     -- digits of different widths: each has a cell of the widest
     measured(function(text, px)
         local w = 0
@@ -471,17 +502,25 @@ test("the resistance after the numbers at immunity 1 and above; none at 0", func
     eq(said(DIM), "313 / 1 400 · устойчивость 20%|ещё 8 с · устойчивость 20%", "drawn")
 end)
 
-test("room short: the resistance goes before the numbers are cut", function()
+test("room short: the resistance goes before the word loses a letter, then the word is cut, then the numbers",
+    function()
     local building = { id = 3, name = "Faint", value = 313, max = 1400, resistance = 0.2, immunity = 1 }
     local active = ogre({ resistance = 0.2, immunity = 1 })
-    -- a letter is 16.1 px wide (42 px × 0.92 / 1.2 / 2): the whole 30 (483 px), the numbers alone 11 (177 px); the
-    -- active row's 28 (451 px) and 7 (113 px)
+    -- a letter is 22.5 px wide (54 px / 1.2 / 2): the word 157.5 px and the 12 px after it, the numbers whole 675 px,
+    -- without the resistance 247.5 px; the active row's 585 px and 157.5 px
     local s = fresh({ enemy_plate_size = 3 })
-    for _, case in ipairs({ { 500, "313 / 1 400 · устойчивость 20%|ещё 8 с · устойчивость 20%" },
-        { 460, "313 / 1 400|ещё 8 с · устойчивость 20%" }, { 300, "313 / 1 400|ещё 8 с" } }) do
-        draw({ x = 564, y = 109.5, width = case[1] }, { building, active }, s, 10)
-        eq(said(DIM), case[2], case[1] .. " px")
-    end
+    local BOTH = "Обморок|Обморок"
+    with_font(18, function()
+        for _, case in ipairs({ { 846, "313 / 1 400 · устойчивость 20%|ещё 8 с · устойчивость 20%", BOTH },
+            { 843, "313 / 1 400|ещё 8 с · устойчивость 20%", BOTH },
+            { 756, "313 / 1 400|ещё 8 с · устойчивость 20%", BOTH },
+            { 753, "313 / 1 400|ещё 8 с", BOTH }, { 418, "313 / 1 400|ещё 8 с", BOTH },
+            { 415, "313 / 1 400|ещё 8 с", "Обмор…|Обморок" }, { 250, "313 / 1 400|ещё 8 с", "Об…" },
+            { 200, "313 / 1…|ещё 8 с", "" } }) do
+            draw({ x = 564, y = 109.5, width = case[1] }, { building, active }, s, 10)
+            eq(said(DIM), case[2], case[1] .. " px"); eq(said(WHITE), case[3], case[1] .. " px: the words")
+        end
+    end)
 end)
 
 test("active rows count too: seven active statuses give six rows", function()

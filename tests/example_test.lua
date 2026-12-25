@@ -13,6 +13,7 @@ local ExampleFight = require("DD2DamageMeter/example_fight")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Skin = require("DD2DamageMeter/native/skin")
 local Overlay = require("DD2DamageMeter/ui/overlay")
+local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local SettingsView = require("DD2DamageMeter/settings_view")
 local i18n = require("DD2DamageMeter/i18n")
@@ -689,15 +690,6 @@ test("the rows of the signs show the signs they are about, also at 150 %", funct
     eq(words_of:find("Дробящий") ~= nil and words_of:find("Режущий") ~= nil, true, "the weapons: " .. words_of)
 end)
 
--- The first of the calls with the text `s`, or, on a display as narrow as 1024 x 768, where not all of a name has room,
--- with what is left of it.
-local function named(calls, s, what)
-    for _, c in ipairs(calls) do
-        local kept = c.text and what:find(" 1024", 1, true) and c.text:match("^(.*)…$")
-        if c.text == s or kept and s:sub(1, #kept) == kept then return c end
-    end
-end
-
 test("the debilitations at each value: none, one at the row's end, all of them under the row or in its place",
     function()
     local LEAN, FIRE = { ru = "Пошатнуть", en = "Stagger" }, { ru = "Воспламенение", en = "Caught Fire" }
@@ -721,26 +713,46 @@ test("the debilitations at each value: none, one at the row's end, all of them u
         eq(shot.text(LEAN.ru) or shot.text(LEAN.en), nil, what)
     end)
     local under = {}
-    look(ALL, function(shot, signs, bars, what, size, lang)
+    look(ALL, function(shot, signs, bars, what, _, lang)
         eq(#signs, 2, what .. ": the row without its end")
         eq(#bars, 3, what .. ": the boss's bar, his poise, a debilitation: " .. words(shot))
-        local first, second = named(shot.calls, LEAN[lang], what), named(shot.calls, FIRE[lang], what)
+        local first, second = shot.text(LEAN[lang]), shot.text(FIRE[lang])
         eq(first ~= nil and second ~= nil, true, what .. ": both by their names, " .. words(shot))
         local row = math.max(signs[1].y1, signs[2].y1)
         eq(first.y0 >= row and bars[2].y0 >= first.y1 - 1 and second.y0 > bars[2].y1 and bars[3].y0 >= second.y1 - 1,
             true, what .. ": one under the other")
         for i = 2, 3 do near(bars[i].x1 - bars[i].x0, bars[1].x1 - bars[1].x0, 2, what .. ": as wide as his bar") end
-        near(first.raw.px, 14 / 1.2 * in_box(shot, size) * (shot.box.x1 - shot.box.x0) / 628, 0.01, what
-            .. ": as large as in a fight")
         under[what] = first.y0
     end)
     look(ALONE, function(shot, signs, bars, what, _, lang)
         eq(#signs, 0, what .. ": no row"); eq(#bars, 3, what .. ": the same bars")
-        eq(named(shot.calls, LEAN[lang], what).y0 < under[what] - 10 * shot.u, true, what .. ": right under his bar")
+        eq(shot.text(LEAN[lang]).y0 < under[what] - 10 * shot.u, true, what .. ": right under his bar")
     end)
     look(NO_HINTS, function(shot, _, _, what)
         eq(#shot.calls, 1, what .. ": his bar and nothing else")
     end)
+end)
+
+test("all of the debilitations are whole there at every size of their texts, as large as in a fight but on the least "
+    .. "display", function()
+    local usual = BuildupBars.FONT_SIZE
+    for _, font in ipairs({ 14, 16, 18 }) do -- each that they may get
+        BuildupBars.FONT_SIZE = font
+        local ok, err = pcall(each_shot, "signs", { set = ALL }, function(shot, what, size)
+            local said, lean, fire = words(shot), shot.text("1 800 / 5 000"), shot.text("3 150 / 5 000")
+            what = font .. " px " .. what
+            eq(said:find("…"), nil, what .. ": nothing cut: " .. said)
+            eq(lean ~= nil and fire ~= nil, true, what .. ": the numbers whole: " .. said)
+            eq(#shot.of("gauge"), 3, what .. ": the bars")
+            local bar, b = shot.of("gauge")[1], shot.box
+            near((bar.y0 + bar.y1) / 2 - b.y0, (b.y1 - b.y0) * 109.5 / 1080, 1, what .. ": his bar where it is alone")
+            local large = in_box(shot, size)
+            if what:find(" 1024x768 ", 1, true) then large = math.min(large, 2.3) end
+            near(fire.raw.px, font / 1.2 * large * (b.x1 - b.x0) / 628, 0.01, what .. ": as large as in a fight")
+        end)
+        BuildupBars.FONT_SIZE = usual
+        if not ok then error(err, 0) end
+    end
 end)
 
 test("the language can be changed while it is there", function()

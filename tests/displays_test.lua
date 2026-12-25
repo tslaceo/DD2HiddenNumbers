@@ -398,8 +398,11 @@ end)
 
 -- The statuses with the longest names, as a sign's word and a buildup row.
 local LONG = { "VirulentPoison", "Freeze", "FireSpread", "WetElectric" }
+-- The one row up to 150 % that has no room: the longest name of all, with numbers of five figures, on the shortest bar.
+local NO_ROOM = "x1.5 18 px VirulentPoison ru 1280x720"
 
-test("the longest names of statuses stay in their room by the boss's bar, on every display", function()
+test("the longest names of statuses stay in their room by the boss's bar, on every display, up to 150 % whole",
+    function()
     local wrong, looked = {}, 0
     local function check(where, texts, left, right)
         for i, a in ipairs(texts) do
@@ -408,8 +411,9 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
                 wrong[#wrong + 1] = string.format("%s: «%s» %.0f..%.0f of %.0f..%.0f", where, a.text, a.x0, a.x1,
                     left, right)
             end
-            if a.text:find("…", 1, true) and not where:find(" x2 ", 1, true) then
-                wrong[#wrong + 1] = string.format("%s: «%s» cut at the default size", where, a.text)
+            if a.text:find("…", 1, true) and not where:find(" x2 ", 1, true)
+                and not where:find(NO_ROOM, 1, true) then
+                wrong[#wrong + 1] = string.format("%s: «%s» cut", where, a.text)
             end
             for j = i + 1, #texts do
                 local b = texts[j]
@@ -450,16 +454,26 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
                     end)
                     check("signs " .. where, texts, left, gauge)
                 end
-                for _, size in ipairs({ 1, 2 }) do
-                    check("buildup x" .. size .. " " .. where, drawn_by(d, size, false, function(s)
-                        return BuildupBars.draw(BOSS, { building, active }, s, 1)
-                    end), left, right)
-                    check("row and buildup x" .. size .. " " .. where, drawn_by(d, size, false, function(s)
-                        local row = { place = SIGNS.place, weak = SIGNS.weak, resist = SIGNS.resist }
-                        return BossSigns.draw(row, BOSS, s)
-                            or BuildupBars.draw(BOSS, { building, active }, s, 1, BossSigns.bottom(BOSS, s))
-                    end), left, right)
+                local usual = BuildupBars.FONT_SIZE
+                for _, font in ipairs({ 14, 16, 18 }) do -- each that the rows may get
+                    BuildupBars.FONT_SIZE = font
+                    for _, size in ipairs({ 0.5, 1, 1.5, 2 }) do
+                        local at = "buildup x" .. size .. " " .. font .. " px " .. where
+                        local texts = drawn_by(d, size, false, function(s)
+                            return BuildupBars.draw(BOSS, { building, active }, s, 1)
+                        end)
+                        check(at, texts, left, right)
+                        if d[1] >= 1920 and d[2] >= 1080 and size <= 1 then
+                            eq(texts[2].text:find("50%", 1, true) ~= nil, true, at .. ": with its resistance")
+                        end
+                        check("row and " .. at, drawn_by(d, size, false, function(s)
+                            local row = { place = SIGNS.place, weak = SIGNS.weak, resist = SIGNS.resist }
+                            return BossSigns.draw(row, BOSS, s)
+                                or BuildupBars.draw(BOSS, { building, active }, s, 1, BossSigns.bottom(BOSS, s))
+                        end), left, right)
+                    end
                 end
+                BuildupBars.FONT_SIZE = usual
             end
         end
     end
