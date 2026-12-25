@@ -20,23 +20,24 @@
 --     "Огр, Ящер ×2, ещё 2", "Огр, ещё 3" } (at most MAX_KINDS named); fight = jfight_of(index, count) when there are
 --     any: also the only one has the whole session before it.
 --     nil snap: outcome jno_fights alone.
---   Journal.list(history, session|nil, ctx) -> { { name, times|nil, outcome|nil, time } }   a line for each fight of
---     the history (history.lua), the newest first: the enemy its header names first, as "Огр", "×2" (all of that kind),
---     how it ended and how long it took. A fight without an enemy has its outcome for a name. [0], beside them and not
---     counted by #: the whole session (session.lua: "Вся сессия", "21 бой", "52:29"), nil without a fight in it.
---     A fight's line is built once and kept as long as its snapshot is; only the language builds it anew, or another
---     name of that enemy: one the game had not told yet, or the one in a new language of the game. A damaged fight (a
---     history.json that a hand has been in) has a line like one without an enemy, a session that cannot be summed up
---     has none: the others are there
+--   Journal.list(history, session|nil, ctx) -> { { name, times|nil, outcome|nil, time, badge|nil } }   a line for each
+--     fight of the history (history.lua), the newest first: the enemy its header names first, as "Огр", "×2" (all of
+--     that kind), how it ended, how long it took and that enemy's medallion, as in its Journal.row. A fight without an
+--     enemy has its outcome for a name. [0], beside them and not counted by #: the whole session (session.lua: "Вся
+--     сессия", "21 бой", "52:29"), nil without a fight in it.
+--     A fight's line is built once and kept as long as its snapshot is, the medallion asked for each time; only the
+--     language builds it anew, or another name of that enemy: one the game had not told yet, or the one in a new
+--     language of the game. A damaged fight (a history.json that a hand has been in) has a line like one without an
+--     enemy, a session that cannot be summed up has none: the others are there
 --   Journal.groups(snap) -> { Group }   the fight's enemies, those of one kind (Fight.kind_key) and one full HP
---     together: by full HP, the largest first and an unknown one last; on equal ones the one the party's side hit last
---     first. Group = { id, kind = kind key, chara_id, members = { { key, e = snap.enemies entry } } (Journal.by_death),
---     max_hp (0 unknown), killed = how many }
+--     together, in the order of View.enemies. Group = { id, kind = kind key, chara_id, members = { { key, e =
+--     snap.enemies entry } } (Journal.by_death), max_hp (0 unknown), killed = how many }
 --   Journal.row(group, ctx) -> Row = View.enemies_row of the group and { id, badge }   badge = the number of its
 --     medallion, nil without a picture
 --   Journal.rest(groups, ctx) -> { Row }   rest[i] is the row that stands for groups[i] and all after it: "Ещё 4",
---     "до 22 400 HP" (the plain HP when all have the same), "3 из 4"
---   Journal.enemies(snap|nil, ctx, sel) -> { rows = { Row }, sel, card|nil }
+--     "до 22 400" (the plain number when all have the same), "3 из 4"
+--   Journal.enemies(snap|nil, ctx, sel) -> { rows = { Row and under }, sel, card|nil }
+--     under = the row's full health in words, for a line of its own: "до 22 400 здоровья", "" when it is not known;
 --     sel = sel clamped to 1..#rows (1 when there are none); card = the card of rows[sel]
 --     Card = { name, times, badge, status = "убит на 3:48, добил Alex" | "убито 20 из 23" | "жив, 21 982 из 22 400 HP",
 --              signs | nil = { place = { kind, times } | nil, weak = { jt }, weak_weapon, resist = { jt },
@@ -198,37 +199,32 @@ end
 
 function Journal.groups(snap)
     local by_id, groups = {}, {}
-    for key, e in pairs(snap.enemies or {}) do
+    for _, e in ipairs(View.enemies(snap)) do
         local kind = Fight.kind_key(e.actor)
-        local max_hp = finite(e.max_hp) and e.max_hp > 0 and e.max_hp or 0
-        local id = string.format("%s:%.0f", kind, max_hp)
+        local id = string.format("%s:%.0f", kind, e.max_hp)
         local g = by_id[id]
         if not g then
-            g = { id = id, kind = kind, chara_id = whole(e.actor.chara_id), members = {}, max_hp = max_hp, killed = 0,
-                  taken = 0, last_hit = 0 }
+            g = { id = id, kind = kind, chara_id = whole(e.actor.chara_id), members = {}, max_hp = e.max_hp,
+                  killed = 0 }
             by_id[id] = g
             groups[#groups + 1] = g
         end
-        local s = snap.actors and snap.actors[key]
-        g.members[#g.members + 1] = { key = key, e = e }
-        g.taken = g.taken + (s and s.taken or 0)
-        g.last_hit = math.max(g.last_hit, View.last_hit(e))
+        g.members[#g.members + 1] = { key = e.key, e = snap.enemies[e.key] }
         if e.killed then g.killed = g.killed + 1 end
     end
     for _, g in ipairs(groups) do table.sort(g.members, Journal.by_death) end
-    table.sort(groups, function(a, b)
-        if a.max_hp ~= b.max_hp then return a.max_hp > b.max_hp end
-        if a.last_hit ~= b.last_hit then return a.last_hit > b.last_hit end
-        if a.taken ~= b.taken then return a.taken > b.taken end
-        return a.id < b.id
-    end)
     return groups
+end
+
+-- The number of the medallion of a kind of enemy, by its CharaID; nil without one.
+local function badge_of(chara_id, ctx)
+    return ctx.badge and chara_id and ctx.badge(chara_id) or nil
 end
 
 function Journal.row(g, ctx)
     local row = View.enemies_row({ n = #g.members, killed = g.killed, lo = g.max_hp, hi = g.max_hp,
         first = g.members[1].e }, ctx)
-    row.id, row.badge = g.id, ctx.badge and ctx.badge(g.chara_id) or nil
+    row.id, row.badge = g.id, badge_of(g.chara_id, ctx)
     return row
 end
 
@@ -245,15 +241,15 @@ end
 
 -- The header ---------------------------------------------------------------------------------------------------------
 
--- The kinds of enemy of a fight, the biggest first: { { name, actor = whose name it is, n = how many } }. A kind once,
--- wherever its first group stands, with all of its enemies.
+-- The kinds of enemy of a fight, the biggest first: { { name, actor = whose name it is, chara_id, n = how many } }. A
+-- kind once, wherever its first group stands, with all of its enemies.
 local function kinds_of(snap, ctx)
     local kinds, of = {}, {}
     for _, g in ipairs(Journal.groups(snap)) do
         local k = of[g.kind]
         if not k then
             local actor = g.members[1].e.actor
-            k = { name = View.actor_name(actor, ctx), actor = actor, n = 0 }
+            k = { name = View.actor_name(actor, ctx), actor = actor, chara_id = g.chara_id, n = 0 }
             of[g.kind], kinds[#kinds + 1] = k, k
         end
         k.n = k.n + #g.members
@@ -292,21 +288,24 @@ end
 
 -- The fights' lines -------------------------------------------------------------------------------------------------
 
--- By the snapshot, which nobody changes: { lang, line, actor = the enemy it is named after | nil }. A snapshot that is
--- gone takes its line along.
+-- By the snapshot, which nobody changes: { lang, line, kind = the enemies it is named after (kinds_of) | nil }. A
+-- snapshot that is gone takes its line along.
 local kept_lines = setmetatable({}, { __mode = "k" })
 
 local function line_of_fight(snap, ctx)
     local i18n = ctx.i18n
     local lang, kept = i18n.lang(), kept_lines[snap]
-    if kept and kept.lang == lang and (kept.actor == nil or View.actor_name(kept.actor, ctx) == kept.line.name) then
-        return kept.line
+    local first = kept and kept.kind
+    if not (kept and kept.lang == lang and (first == nil or View.actor_name(first.actor, ctx) == kept.line.name)) then
+        local outcome = outcome_of(snap, i18n)
+        first = kinds_of(snap, ctx)[1]
+        kept = { lang = lang, kind = first, line = { name = first and first.name or outcome,
+            times = first and View.times(first.n, i18n) or nil, outcome = first and outcome or nil,
+            time = i18n.time(snap.duration or 0) } }
+        kept_lines[snap] = kept
     end
-    local first, outcome = kinds_of(snap, ctx)[1], outcome_of(snap, i18n)
-    local line = { name = first and first.name or outcome, times = first and View.times(first.n, i18n) or nil,
-                   outcome = first and outcome or nil, time = i18n.time(snap.duration or 0) }
-    kept_lines[snap] = { lang = lang, line = line, actor = first and first.actor }
-    return line
+    kept.line.badge = first and badge_of(first.chara_id, ctx)
+    return kept.line
 end
 
 local function line_of_damaged(snap, ctx)
@@ -639,7 +638,11 @@ end
 
 function Journal.enemies(snap, ctx, sel)
     local groups, rows = snap and Journal.groups(snap) or {}, {}
-    for i, g in ipairs(groups) do rows[i] = Journal.row(g, ctx) end
+    for i, g in ipairs(groups) do
+        local row = Journal.row(g, ctx)
+        row.under = row.hp ~= "" and ctx.i18n.t("jfull_hp", row.hp) or ""
+        rows[i] = row
+    end
     local i = type(sel) == "number" and math.tointeger(sel) or 1
     i = math.max(1, math.min(i, #rows))
     return { rows = rows, sel = i, card = rows[i] and card_of(snap, groups[i], rows[i], ctx) or nil }

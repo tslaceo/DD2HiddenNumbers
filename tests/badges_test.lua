@@ -75,4 +75,28 @@ test("no CharaID: nothing asked; a game without the functions: nil, tried a few 
     eq(tries, 3, "three tries")
 end)
 
+test("a frame is one try, however many ask for the kind in it", function()
+    world({ [2300] = 21 })
+    local tries, answers = 0, false
+    R.method(PAWN, TO_ID, function(id)
+        tries = tries + 1
+        if not answers then error("boom") end
+        return id == 2300 and 1 << 20 or 0
+    end, STATIC)
+    for frame = 7, 8 do
+        for _ = 1, 20 do eq(Badges.number(2300, frame), nil, "no answer in this frame") end
+        eq(tries, frame - 6, "asked once in it")
+    end
+    eq(Badges.number(2310, 8), nil, "another kind"); eq(tries, 3, "is asked for itself")
+    answers = true
+    eq(Badges.number(2300, 8), nil, "not again in the same frame")
+    eq(Badges.number(2300, 9), 21, "the game answers in a later one"); eq(tries, 4)
+    -- one that never answers is left alone after the third
+    world({})
+    tries, answers = 0, false
+    R.method(PAWN, TO_ID, function() tries = tries + 1 error("boom") end, STATIC)
+    for frame = 1, 10 do Badges.number(2300, frame) end
+    eq(tries, 3, "three frames")
+end)
+
 T.finish()

@@ -17,7 +17,8 @@
 --        column to the strip at the left (nil: there where `at` says), kept = where the list was, that of the fights or
 --        the one in the tab, as Pen.top has it }
 --
---   ScreenJournal.list(p, m, at, o) -> hits     the list; switched off: where to switch it on, in its place
+--   ScreenJournal.list(p, m, at, o) -> hits     the list, a big enemy's medallion at the right of its fight's row;
+--     switched off: where to switch it on, in its place
 --   ScreenJournal.summary(p, m)                 the summary beside it; without any fight: that there is none
 --   ScreenJournal.fight(p, m, at, o) -> hits    the opened fight: the tabs, its line, the tab's page
 --   hits = { { id, x0, y0, x1, y1 } } for the mouse, in pixels of the picture, the topmost last: "fight:<0..>",
@@ -61,6 +62,8 @@ local TEXT_X, TEXT_W = 6, 332
 local SCROLL_X, SCROLL_OUT = 351, 6
 local NAME_PX, NAME_Y, UNDER_PX, UNDER_Y = font(25), 23.5, font(17), 48
 local SOFT = 52                             -- how far before the sheet's edge a text begins to melt
+-- The medallion of a fight's main enemy: where it begins in the row, how large it is, how bright in one not chosen.
+local MEDAL_X, MEDAL, MEDAL_OFF = 293, 44, 0.82
 local OFF_PX, OFF_STEP = font(24), 36       -- the words in place of the list: the game's help text
 
 -- The colours of a row in the column and in the strip: of the chosen one, of the others.
@@ -83,10 +86,24 @@ local function switched_off(p)
     end
 end
 
+-- The medallion in the row at x, fainter the nearer the sheet's edge comes to it.
+local function medallion(p, number, x, y, edge, on)
+    local left = (edge - x - MEDAL_X - MEDAL) / (COLUMN_EDGE - COLUMN_X - MEDAL_X - MEDAL)
+    if left > 0 then
+        p:badge(number, x + MEDAL_X, y + (ROW - MEDAL) / 2, MEDAL, (on and 1 or MEDAL_OFF) * left)
+    end
+end
+
 local function fight_row(p, e, x, y, edge, on, k)
     local name_color = on_the_way(on and NAME_ON or NAME_OFF, k)
     local under_color = on_the_way(on and UNDER_ON or UNDER_OFF, k)
     local under = e.outcome and e.outcome .. ", " .. e.time or e.time
+    local room = TEXT_W
+    if Skin.badge(e.badge) then
+        medallion(p, e.badge, x, y, edge, on)
+        -- its place stays empty once it is gone: the texts would grow into it for a moment on the way to the strip
+        room, edge = MEDAL_X - GAP - TEXT_X, math.min(edge, x + MEDAL_X)
+    end
     x = x + TEXT_X
     if k > 0 then
         local name = e.times and e.name .. " " .. e.times or e.name
@@ -94,8 +111,8 @@ local function fight_row(p, e, x, y, edge, on, k)
         p:melting(x, y + UNDER_Y - TEXT_MIDDLE * UNDER_PX, under, UNDER_PX, under_color, edge, SOFT)
         return
     end
-    p:counted(x, y + NAME_Y - TEXT_MIDDLE * NAME_PX, e.name, e.times, NAME_PX, name_color, TEXT_W)
-    put(p, x, y + UNDER_Y, under, UNDER_PX, under_color, TEXT_W)
+    p:counted(x, y + NAME_Y - TEXT_MIDDLE * NAME_PX, e.name, e.times, NAME_PX, name_color, room)
+    put(p, x, y + UNDER_Y, under, UNDER_PX, under_color, room)
 end
 
 function ScreenJournal.list(p, m, at, o)
@@ -149,13 +166,13 @@ local BLOCK_Y, FIRST_ROW, RULE_Y, TITLE_PX, NOTE_PX = 57, 46.5, 21, font(23), fo
 local HALF, MID, BOTTOM = 431, 476, 940
 local ENEMY_H, ENEMY_X, BADGE, HP_X, ENEMY_PX, ROW_PX = 37.5, 46.5, 37, 326, font(21.5), font(20)
 local LEAST_ENEMY_PX = font(18)
-local BEST_H, BEST_UP, BEST_DOWN, BEST_PX, BEST_VALUE_PX = 46.5, 7.5, 13.5, font(15), font(21.5)
-local FAINT = 0x3EB6D6EC                    -- what stands small under a line
+local BEST_H, BEST_UP, BEST_DOWN, BEST_PX, BEST_VALUE_PX = 46.5, 7.5, 14.5, font(18), font(21.5)
+local LEAST_BEST_PX = font(15)
 
 local function block_title(p, x0, x1, y, s, color, note)
+    p:frieze(x0, x1, y, TITLE_PX, y + RULE_Y)
     local right = note and put_right(p, x1, y, note, NOTE_PX, C.sand) - GAP or x1
     put(p, x0, y, s, TITLE_PX, color, right - x0)
-    p:rule(x0, x1, y + RULE_Y)
 end
 
 -- A heading over its column, smaller before it leaves the room it has.
@@ -197,7 +214,7 @@ end
 local function person_y(i, h) return PEOPLE_Y + h * (i - 1) + h / 2 end
 
 -- Where the title of the blocks under n rows of members is.
-local function blocks_y(n, h) return PEOPLE_Y + math.max(PEOPLE_H, n * h) + BLOCK_Y end
+local function blocks_y(n, h) return PEOPLE_Y + n * h + BLOCK_Y end
 
 local function enemies(p, m, y)
     block_title(p, 0, HALF, y, i18n.t("jtab_enemies"), C.lilac, m.killed)
@@ -208,8 +225,8 @@ local function enemies(p, m, y)
     for i = 1, math.min(n, shown + 1) do
         local r = i > shown and m.rest[i] or m.rows[i]
         local big = r.badge ~= nil and p:badge(r.badge, (ENEMY_X - BADGE) / 2 - 3.5, y - BADGE / 2 + 0.5, BADGE)
-        local left = put_right(p, HALF, y, r.status_short, ROW_PX, C.white)
-        left = put_right(p, math.min(HP_X, left - GAP), y, r.hp_short, ROW_PX, C.sand)
+        local left = put_right(p, HALF, y, r.status, ROW_PX, C.white)
+        left = put_right(p, math.min(HP_X, left - GAP), y, r.hp, ROW_PX, C.sand)
         local room = math.min(left, HP_X - 60) - GAP - ENEMY_X
         local px = p:px_in(r.times and r.name .. " " .. r.times or r.name, ENEMY_PX, LEAST_ENEMY_PX, room)
         p:counted(ENEMY_X, y - TEXT_MIDDLE * px, r.name, r.times, px, big and C.white or C.name, room)
@@ -224,7 +241,10 @@ local function highlights(p, top, y)
     for _, t in ipairs(top) do
         local room = put_number(p, WIDE, y, t.value, BEST_VALUE_PX, C.white, 180) - GAP - MID
         put(p, MID, t.who and y - BEST_UP or y, t.label, ROW_PX, C.name, room)
-        if t.who then put(p, MID, y + BEST_DOWN, t.name .. ", " .. t.who, BEST_PX, FAINT, room) end
+        if t.who then
+            local under = t.name .. ", " .. t.who
+            put(p, MID, y + BEST_DOWN, under, p:px_in(under, BEST_PX, LEAST_BEST_PX, room), HELP, room)
+        end
         y = y + BEST_H
     end
 end

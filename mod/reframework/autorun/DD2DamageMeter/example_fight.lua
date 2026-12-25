@@ -38,7 +38,7 @@ local ExampleFight = {}
 local LASTED = 84                              -- seconds
 local ENEMY_HP = 60000
 local DEALT = { 12480, 8604, 5310, 2950 }      -- by the player and his pawns, a blow each
-local ALLY, FALL = 1420, 380                   -- by an ally, by a fall of the enemy's own
+local ALLY, FALL = 1420, 960                   -- by an ally, by a fall of the enemy's own (enough for a row of it)
 local HURT, HEALED = 840, 610                  -- one pawn, by the enemy and by another pawn
 local JOBS = { 1, 3, 2, 4 }                    -- the vocations of those that cannot be read
 -- The summary's fight: the enemy is killed by its last blow, and small ones with it. What the armor took: the damage

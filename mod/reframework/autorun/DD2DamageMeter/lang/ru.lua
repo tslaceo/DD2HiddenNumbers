@@ -430,6 +430,7 @@ return {
     jkilled_at = "убит на %s",
     jkilled_by = "добил %s",
     jkilled_at_by = "убит на %s, добил %s",
+    jfull_hp = "%s здоровья",
     jupto = "до %s",
     jimmune = "Не действует",
     jother_enemies = "Другие враги",

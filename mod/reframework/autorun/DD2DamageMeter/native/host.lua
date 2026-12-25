@@ -55,7 +55,8 @@
 --                                panel and be cut by a part of a circle. Not any more once the game refused to put such
 --                                a picture (host.lost has "item"), until the screen is opened anew; kind "MaskMode":
 --                                whether a panel's mask can cut a hole in what is on it, "Scale": whether a panel can
---                                be stretched, neither any more once the game refused it
+--                                be stretched, neither any more once the game refused it; kind "Tiling": whether a
+--                                picture can be repeated over its box
 --   host:add(kind, art, parent) -> element | nil   a new element, seen, on `parent` (nil: on the screen): kind "Text",
 --                                "Rect", "Panel", "Circle" (only with "Wedge"), "Texture" (art: a key of
 --                                Skin.SHEETS) or "Copy" (art: a key of Skin.DONORS; in its picture's own colours, its
@@ -164,7 +165,7 @@ local WISHES = {
     ["via.gui.Circle"] = { "set_Position", "set_Size", "set_Color", "set_Priority", "set_Visible", "set_ControlPoint",
         "set_MaskType", "set_ArcStart", "set_ArcAngle", "set_InnerRatio", "set_Subdiv", "get_Name" },
     ["via.gui.Rect"] = { "set_MaskType" },
-    ["via.gui.Texture"] = { "set_MaskType", "set_BlendType" },
+    ["via.gui.Texture"] = { "set_MaskType", "set_BlendType", "set_TilingSize" },
     ["via.gui.Scale9Grid"] = { "set_MaskType" },
     ["via.gui.Material"] = { "set_MaskType", "get_VariableFloat0", "get_VariableFloat1", "get_VariableFloat2",
         "set_VariableFloat0", "set_VariableFloat1", "set_VariableFloat2" },
@@ -359,6 +360,8 @@ local SET = {
         write(el, "set_UVSequenceNo", seq)
         write(el, "set_UVPatternNo", pat)
     end,
+    -- a picture's: how large one of it is; it is repeated over the box from the left top on
+    Tiling = function(self, el, w, h) write(el, "set_TilingSize", size(self, w, h)) end,
     Message = function(_, el, s) write(el, "set_Message", s) end,
     FontSize = function(self, el, px) write(el, "set_FontSize", size(self, px, px)) end,
     Raster = function(self, el, px) write(el, "set_RasterSize", size(self, px + 0.0, px + 0.0)) end, -- Skin.raster
@@ -980,6 +983,7 @@ function Host:has(kind, art)
         return kind == "Scale" or (self.m["via.gui.Rect"].set_MaskType ~= nil
             and self.m["via.gui.Texture"].set_MaskType ~= nil)
     end
+    if kind == "Tiling" then return self.m ~= nil and self.m["via.gui.Texture"].set_TilingSize ~= nil end
     if kind == "Mask" then
         return self.sheets[art] == true and self.m["via.gui.Rect"].set_MaskType ~= nil
             and self.m["via.gui.Texture"].set_MaskType ~= nil

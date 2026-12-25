@@ -832,7 +832,7 @@ end
 
 local function row_names(rows)
     local out = {}
-    for _, r in ipairs(rows or {}) do out[#out + 1] = r.name or r.label end
+    for _, r in ipairs(rows or {}) do out[#out + 1] = r.name end
     return table.concat(out, ", ")
 end
 
@@ -862,7 +862,7 @@ test("self-effects: Blood Pact's cost and a member's sourceless heals are his ow
     local live = M.state.live_model
     eq(row_names(live.damage.rows), "Guts, Casca, Falls and environment", "the fall: a grey row after the party")
     eq(live.damage.rows[3].kind, "other", "grey"); eq(live.damage.total, "20", "outside the party's total")
-    eq(row_names(live.taken.rows), "Self → Guts, Blood Pact → Casca", "each one's own, by source")
+    eq(row_names(live.taken.rows), "Guts, Casca", "what each did to himself is damage he took")
     eq(row_names(live.heal.rows), "Casca", "his own heals: his healing row"); eq(live.heal.total, "153", "in the total")
     end_battle()
     eq(M.info().history, 1, "the fight is kept")
@@ -1213,7 +1213,7 @@ test("a pawn the game makes anew mid-fight stays one row; a late hit of his old 
     frame(1)
     local live = M.state.live_model
     eq(row_names(live.damage.rows), "Casca", "one row"); eq(live.damage.total, "650", "all her damage")
-    eq(row_names(live.taken.rows), "Goblin → Casca", "one row of damage taken")
+    eq(row_names(live.taken.rows), "Casca", "one row of damage taken"); eq(live.taken.total, "70", "all she lost")
     end_battle()
     local snap = M.state.history:get(1)
     local rows = 0

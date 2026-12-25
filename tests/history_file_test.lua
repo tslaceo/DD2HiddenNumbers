@@ -380,7 +380,7 @@ test("an old fight's «Прочее» loads unchanged", function()
     local names = {}
     for _, r in ipairs(m.damage.rows) do names[#names + 1] = r.name end
     eq(table.concat(names, ", "), "Casca, Прочее", "the fall stays «Прочее»'s")
-    eq(m.taken.rows[1].label, "Прочее → Guts", "the HP cost stays «Прочее»'s")
+    eq(m.taken.rows[1].name, "Guts", "whose the HP cost is")
     eq(m.heal.rows[1].name, "Прочее", "the heal too")
     local guts = JournalTabs.defense(loaded, ctx).people[1]
     eq(guts.hurts[1].name, "Прочее", "the journal's «Защита»: what he took")
@@ -419,8 +419,8 @@ test("a fight with «Падения и среда» and a member's own entries r
     for _, r in ipairs(m.damage.rows) do rows[#rows + 1] = r.name end
     eq(table.concat(rows, ", "), "Casca, Падения и среда", "the meter's damage rows")
     rows = {}
-    for _, r in ipairs(m.taken.rows) do rows[#rows + 1] = r.label end
-    eq(table.concat(rows, ", "), "Сам себе → Casca, Пакт крови → Guts", "the meter's damage to the party")
+    for _, r in ipairs(m.taken.rows) do rows[#rows + 1] = r.name .. " " .. r.value end
+    eq(table.concat(rows, ", "), "Casca 4, Guts 2", "the meter's damage to the party")
     local people = {}
     for _, p in ipairs(JournalTabs.defense(loaded, ctx).people) do people[p.name] = p end
     eq(people.Guts.hurts[1].name, "Пакт крови", "the journal's «Защита»")

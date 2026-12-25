@@ -77,15 +77,16 @@ Skin.SHEETS = {
     item = "Gui/ui01/Common/item/c00/UVS_ui01c00.uvs",
     disc = "Gui/ui01/Common/statuseffect/UVS_statuseffect_03.uvs", -- what the signs over the player's health lie on
     -- of the System screen: the ornament of its header, the slider, the arrows beside a value, the dark band under its
-    -- hints
+    -- hints; and the strip behind the Status screen's headings, of the same file as the ornamental line
     header = "Gui/ui01/ui0137/ui013701/TEX_ui010801.uvs",
     slider = "Gui/ui06/ui0608/ui060804_00.uvs",
     arrows = "Gui/ui01/ui0131/ui013104/UVS_ui013104_02.uvs",
     foot = "Gui/ui01/ui0135/ui013502/UVS_ui011601.uvs",
+    frieze = "Gui/ui01/Common/line/Decoration/UVS_line_04.uvs",
     -- a scene of a fight that the System screen shows beside its own options: a cyclops' leg and a warrior before it
     still = "Gui/ui99/ui060804_Option/TEX_ui060804_OptionThumb_023_00_IM.tex",
 }
-Skin.PAGE_SHEETS = { header = true, slider = true, arrows = true, foot = true, still = true }
+Skin.PAGE_SHEETS = { header = true, slider = true, arrows = true, foot = true, frieze = true, still = true }
 
 -- The single pictures of list:picture: name -> { sheet, pattern, plain = how much of its width a plain strip has that
 -- stands in for it }. The arrow looks to the left.
@@ -252,9 +253,9 @@ Skin.PAGE = {
     -- the title and the hints) or of the settings (a table beside its rows' values and the example), also on the way
     -- from one column to the next
     stock = { text_menu = 300, cells_menu = 12, text_scene = 28, cells_scene = 28, rect = 30, row = 26, slider = 24,
-        job = 22, gauge = 20, across = 18, status = 8, items_line = 8, corner = 4, turned = 4, top = 3, upright = 2,
-        badge = 2, arrows = 2, down = 2, track = 2, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1, grey = 1,
-        wedge = 1 },
+        job = 22, gauge = 20, across = 18, badge = 16, status = 8, items_line = 8, corner = 4, turned = 4, top = 3,
+        upright = 2, arrows = 2, down = 2, track = 2, frieze = 2, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1,
+        grey = 1, wedge = 1 },
     -- the still behind the examples, darker than the game has it, so that they are read on it: h: its rows of points,
     -- seen: those above the black ones at its lower edge, up to the middle of the last, or some of the black would show
     still = { h = 444, seen = 440.5, color = 0xFF808080 },
@@ -269,6 +270,9 @@ Skin.PAGE = {
 -- the game's are not to be had. The line along a slider: from, seen: where in the game's picture it begins and how long
 -- it is; plain: how high a plain one is.
 Skin.TRACK = { from = 4, seen = 276, color = 0x26F3FBFF, plain = 1 }
+-- The strip behind a heading: its picture, w x h, is repeated along it, as high as the strip is; line_out: how much
+-- farther than the strip the lines along its edges go at each end.
+Skin.FRIEZE = { pattern = 2, w = 267, h = 48, color = 0x6428323C, line_out = 3 }
 -- The second column's lines in the game, w long, one over each place of a row and one under the last. x: where each
 -- begins, from the column's left side; y0, y1: the line down that side.
 Skin.COLUMN = { w = 364, x = { -6, -8, -7, -6, -8, -10, -6, -8, -4, -8, -8, -8, -8 }, y0 = 158, y1 = 990 }

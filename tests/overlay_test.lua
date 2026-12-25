@@ -44,10 +44,10 @@ local function live_model()
             },
         },
         taken = {
-            title = "Damage to party", total = "6 844",
+            title = "Damage to party", total = "6 844", per_sec = "21/s",
             rows = {
-                { label = "Chimera → Guts", value = "3 817", fill = 1 },
-                { label = "Chimera → Casca", value = "3 027", fill = 0.79 },
+                { key = "ch000000_00", name = "Guts", kind = "player", order = 0, job = WARRIOR, shade = 1, value = "3 817", fill = 1, per_sec = "12/s", share = "56%" },
+                { key = "ch100000_00", name = "Casca", kind = "pawn", order = 1, job = MAGE, shade = 1, value = "3 027", fill = 0.79, per_sec = "10/s", share = "44%" },
             },
         },
         heal = {
@@ -63,8 +63,8 @@ local function summary_model()
     return {
         title = "Victory", time = "5:18",
         enemies = {
-            { name = "Chimera", hp = "80 000 HP", hp_short = "80 000", status = "3:48", killed = true },
-            { name = "Goblin", times = "×3", hp = "3 700 HP", hp_short = "3 700", status = "2 of 3", killed = false },
+            { name = "Chimera", hp = "80 000", status = "3:48", killed = true },
+            { name = "Goblin", times = "×3", hp = "3 700", status = "2 of 3", killed = false },
         },
         damage = {
             title = "Dealt", total = "103 428",
@@ -208,8 +208,9 @@ test("the live window: its texts, each once, in three blocks of rows with a bar"
     eq(table.concat(texts(), "|"), table.concat({ "5:18", "Chimera", "31 200 / 80 000",
         "Damage to enemies", "130 642", "410/s", "Guts", "52 898", "166/s", "40%", "Torinald", "44 176",
         "139/s", "34%", "Casca", "24 963", "78/s", "19%", "Yves", "8 604", "27/s", "7%", "Guard", "908", "3/s",
-        "Damage to party", "6 844", "Chimera → Guts", "3 817", "Chimera → Casca", "3 027", "Healing", "8 243",
-        "26/s", "Yves", "7 012", "22/s", "85%" }, "|"), "in order: no dots between the numbers, no share of an ally's")
+        "Damage to party", "6 844", "21/s", "Guts", "3 817", "12/s", "56%", "Casca", "3 027", "10/s", "44%",
+        "Healing", "8 243", "26/s", "Yves", "7 012", "22/s", "85%" }, "|"),
+        "in order: no dots between the numbers, no share of an ally's")
     for _, c in ipairs(rec.calls) do
         if c.text then
             eq(c.layer, "window", "on the window's list: " .. c.text)
@@ -217,11 +218,11 @@ test("the live window: its texts, each once, in three blocks of rows with a bar"
             eq(c.fn, c.text:find("^%d") and "number" or "text", "a number's digits in cells: " .. c.text)
         end
     end
-    -- every row has a bar: the party, the ally, the taken rows, the healers
-    for _, t in ipairs({ "Guts", "Torinald", "Casca", "Yves", "Guard", "Chimera → Guts", "Chimera → Casca" }) do
+    -- every row has a bar: the party, the ally, whoever was hurt, the healers
+    for _, t in ipairs({ "Guts", "Torinald", "Casca", "Yves", "Guard" }) do
         eq(bar_of(t) ~= nil, true, "a bar for " .. t)
     end
-    eq(bar_of("Yves", 2) ~= bar_of("Yves"), true, "a bar for the healer")
+    for _, t in ipairs({ "Guts", "Casca", "Yves" }) do eq(bar_of(t, 2) ~= bar_of(t), true, "another one: " .. t) end
     -- rows do not overlap
     local rows = ui.items
     for i = 2, #rows do
@@ -257,16 +258,17 @@ test("the sizes and the colours of the texts: the title larger, the numbers a li
     eq(title.color, WARM, "the title warm white"); eq(hp.color, FAINT, "the HP dimmer")
     eq(time.color, DIMMER, "the time dimmer"); near(middle_of(title), middle_of(hp), 1e-6, "level")
     eq(name.color, WARM, "a name"); eq(numbers.color, WARM, "its numbers")
-    eq(text_call("Chimera → Guts").color, WARM, "who hit whom"); eq(text_call("3 817").color, WARM, "its number")
+    eq(text_call("Guts", 2).color, WARM, "who was hurt"); eq(text_call("3 817").color, WARM, "his number")
 end)
 
 test("bars are filled by row.fill", function()
     local s = fresh()
     show({ mode = "live", live = live_model(), history_index = 1, history_count = 0 }, s)
-    for name, fill in pairs({ Guts = 1, Torinald = 0.84, Casca = 0.47, Guard = 0.02, ["Chimera → Casca"] = 0.79 }) do
+    for name, fill in pairs({ Guts = 1, Torinald = 0.84, Casca = 0.47, Guard = 0.02 }) do
         eq(bar_of(name).share, fill, name)
         eq(bar_of(name).w, bar_of("Guts").w, "as wide as the others: " .. name)
     end
+    eq(bar_of("Casca", 2).share, 0.79, "what she took"); eq(bar_of("Casca", 2).w, bar_of("Guts").w, "as wide")
     -- a missing or silly fill never breaks the bar
     local odd = live_model()
     odd.damage.rows[1].fill = 7
@@ -293,7 +295,6 @@ test("party bars take the colour of the vocation, a second of the same vocation 
     eq(bar_of("Yves", 2).color, yves, "the same colour in the healing block")
     -- the other kinds
     eq(bar_of("Guard").color, C.ally, "an ally")
-    eq(bar_of("Chimera → Guts").color, C.enemy, "damage to the party: the enemies' purple")
 
     -- the shade is the model's (view.lua ranks the whole party of the fight): the window does not rank the rows
     -- it shows, so a character keeps its colour when another one joins the list or the rows change places
@@ -420,7 +421,10 @@ test("click on a name returns select_actor when the menu is open", function()
         eq(ids[b.id], nil, "unique id " .. b.id)
         ids[b.id] = true
     end
-    eq(ids["taken:Chimera → Guts"], nil, "taken rows have no button")
+
+    ui.press("taken:ch100000_00")
+    a = draw(state, s)
+    eq(a.select_actor, "ch100000_00", "whoever was hurt")
 
     -- the button is the whole row: the name, the numbers and the bar under them
     local b = ui.find("invisible_button", "damage:ch000000_00")
@@ -612,7 +616,7 @@ test("summary draws the summary blocks", function()
     eq(ui.balanced(), true, "balanced")
     local list = texts()
     local dealt, healed = "Dealt", "Healed"
-    for _, t in ipairs({ "Victory", "5:18", "Chimera", "80 000 HP", "3:48", "Goblin ×3", "3 700 HP", "2 of 3",
+    for _, t in ipairs({ "Victory", "5:18", "Chimera", "80 000", "3:48", "Goblin ×3", "3 700", "2 of 3",
         dealt, "Guts", "44 463", "43%", "Allies", "Guard", "908", healed, "7 012", "85%",
         "Party", "≈ 68 640", "88%" }) do
         eq(index_of(list, t) ~= nil, true, "summary shows " .. t)
@@ -812,7 +816,7 @@ test("switched-off live blocks are not drawn", function()
     s:set("live_taken", false)
     draw(state, s)
     eq(has_text("Damage to party"), false, "no «Damage to party» title")
-    eq(has_text("Chimera → Guts"), false, "and no rows")
+    eq(has_text("3 817"), false, "and no rows"); eq(count_text("Guts"), 1, "his damage row stays")
     eq(has_text("Damage to enemies"), true, "damage stays")
     eq(has_text("Healing"), true, "healing stays")
     eq(has_text("Chimera"), true, "the header stays")
@@ -822,8 +826,8 @@ test("switched-off live blocks are not drawn", function()
     s:set("live_damage", false)
     draw(state, s)
     eq(has_text("Damage to enemies"), false, "no damage title")
-    eq(count_text("Guts"), 0, "no damage rows"); eq(has_text("Guard"), false, "nor allies")
-    eq(has_text("Chimera → Guts"), true, "taken stays"); eq(count_text("Yves"), 1, "the healer stays")
+    eq(has_text("52 898"), false, "no damage rows"); eq(has_text("Guard"), false, "nor allies")
+    eq(has_text("3 817"), true, "taken stays"); eq(count_text("Yves"), 1, "the healer stays")
 
     s:set("live_damage", true)
     s:set("live_heal", false)
@@ -982,10 +986,11 @@ test("the size of the meter at 100 %: its letters, bars, gaps and width", functi
     end
     for text, at in pairs({ Chimera = { 48, 312.1979 }, ["Damage to enemies"] = { 48, 358.5521 },
         Guts = { 89.0926, 391.6771 }, Torinald = { 89.0926, 435.3021 }, ["Damage to party"] = { 48, 615.4271 },
-        ["Chimera → Guts"] = { 89.0926, 648.5521 }, Healing = { 48, 741.4271 } }) do
+        Healing = { 48, 741.4271 } }) do
         near(text_call(text).x, at[1], 1e-3, "where it begins: " .. text)
         near(text_call(text).y, at[2], 1e-3, "how high: " .. text)
     end
+    near(text_call("Guts", 2).x, 89.0926, 1e-3, "who was hurt"); near(text_call("Guts", 2).y, 648.5521, 1e-3, "how high")
     near(right_of(text_call("40%")), 473, 1e-3, "the content is 425 px wide"); eq(Overlay.WIDTH, 425, "as it says")
     local rule, crest, gauge = rec.calls_of("rule")[1], rec.calls_of("crest")[1], bar_of("Guts")
     near(rule.x0, 35.5, 1e-3, "the rule"); near(rule.x1, 485.5, 1e-3, "its end")
@@ -1288,7 +1293,7 @@ test("long names are cut to fit their bar", function()
     local m = live_model()
     local long = string.rep("Immensely Long Name ", 8)
     m.damage.rows[1].name = long
-    m.taken.rows[1].label = "Chimera → " .. long
+    m.taken.rows[1].name = "Hurt " .. long
     draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
     -- the drawn text that starts with `prefix`
     local function drawn_with(prefix)
@@ -1298,7 +1303,7 @@ test("long names are cut to fit their bar", function()
     end
     for _, case in ipairs({
         { prefix = "Immensely", numbers = "52 898" },
-        { prefix = "Chimera → Imm", numbers = "3 817" },
+        { prefix = "Hurt Imm", numbers = "3 817" },
     }) do
         local drawn = drawn_with(case.prefix)
         eq(drawn ~= nil, true, case.prefix .. ": drawn, shortened")
@@ -1477,7 +1482,7 @@ test("the blocks' titles differ at a glance: the damage, the healing, the damage
         local own, top, lit = C.vocation[job], 0, 0
         for shift = 0, 16, 8 do top = math.max(top, (own >> shift) & 0xFF) end
         for shift = 0, 16, 8 do lit = lit | ((((own >> shift) & 0xFF) * bright * 255 // top) // 1 | 0) << shift end
-        -- the Trickster's purple is nearly the enemies': his bar never stands in their block, and has his crest
+        -- the Trickster's purple is nearly the enemies': his bar never stands in their block
         if job ~= TRICKSTER then
             eq(apart(PARTY, lit) > 70, true, "no vocation's bar: " .. job .. ": " .. apart(PARTY, lit))
         end
@@ -1494,10 +1499,11 @@ test("a row is the crest, the name, the numbers and the game's bar in the row's 
     eq(rule[1].x0 < row.x and rule[1].x1 > row.x + row.w, true, "past the rows on both sides")
     eq(rule[1].y > rec.find_text("Chimera").y and rule[1].y < rec.find_text("Damage to enemies").y, true, "there")
     eq(#rec.calls_of("add_rect_filled") + #rec.calls_of("add_rect_filled_multi_color"), 0, "no band, no mark")
-    -- crests: the party's four in the damage block, the healer's
+    -- crests: the party's four in the damage block, those of the two who were hurt, the healer's
     local crests, jobs = rec.calls_of("crest"), {}
     for i, c in ipairs(crests) do jobs[i] = c.job end
-    eq(table.concat(jobs, " "), table.concat({ WARRIOR, FIGHTER, MAGE, MAGE, MAGE }, " "), "the vocations' crests")
+    eq(table.concat(jobs, " "), table.concat({ WARRIOR, FIGHTER, MAGE, MAGE, WARRIOR, MAGE, MAGE }, " "),
+        "the vocations' crests")
     eq(crests[1].y, row.y, "from the row's top"); near(crests[1].size, row.h, 1e-6, "as high as the row")
     -- bars: one a row, under the name, their dark base from the name's edge to the row's
     local gauges = rec.calls_of("gauge")
@@ -1516,7 +1522,7 @@ test("a row is the crest, the name, the numbers and the game's bar in the row's 
     eq(gauges[5].color, C.ally, "an ally's")
     eq(gauges[6].color, C.enemy, "damage to the party: the enemies' purple")
     eq(rec.find_text("Guard").x, name.x, "a name without a crest keeps to the line")
-    eq(rec.find_text("Chimera → Guts").x, name.x, "who hit whom too")
+    eq(text_call("Guts", 2).x, name.x, "who was hurt too")
     for _, c in ipairs(rec.calls) do
         if c.text then
             eq(c.x >= row.x - 1e-6 and right_of(c) <= row.x + row.w + 1e-6, true,
@@ -1653,6 +1659,7 @@ test("a block's title has its total and its rate in the columns of its rows", fu
         near(edge("8 243"), edge("7 012"), 1e-6, "the healing")
         near(edge("26/s"), edge("22/s"), 1e-6, "its rate")
         near(edge("6 844"), edge("27"), 1e-6, "the damage to the party")
+        near(edge("21/s"), edge("12/s"), 1e-6, "its rate")
         eq(rec.find_text("130 642").px > rec.find_text("52 898").px, true, "as large as the title")
         -- a row's are the widest
         m = rows_model({ "1 152 898", "11 166/s", "60%" })
@@ -1685,7 +1692,7 @@ test("each number is measured as it is drawn: in its style, at its size", functi
     local m = live_model()
     show({ mode = "live", live = m }, s)
     local row = item_at(rec.find_text("Guts").y)
-    for _, t in ipairs({ "40%", "34%", "7%", "85%", "3 817", "3 027" }) do
+    for _, t in ipairs({ "40%", "34%", "7%", "85%", "56%", "44%" }) do
         near(right(t), row.x + row.w, 1e-6, "to the edge: " .. t)
     end
     for _, t in ipairs({ "44 176", "908", "130 642" }) do
@@ -1767,21 +1774,19 @@ test("a rate has room for four digits from the first one on, a block without rat
     timed(function(s, clock)
         local m = rows_model({ "10", "1/s", "40%" })
         m.damage.total, m.damage.per_sec = "10", "1/s"
-        m.taken = live_model().taken
         show({ mode = "live", fight = 1, live = m }, s)
         local title = rec.calls_of("number")
         local x = {}
         for i, c in ipairs(title) do x[i] = c.x end
         m = rows_model({ "10", "9 999/s", "40%" })
-        m.damage.total, m.damage.per_sec, m.taken = "10", "9 999/s", live_model().taken
+        m.damage.total, m.damage.per_sec = "10", "9 999/s"
         clock.t = clock.t + 1
         show({ mode = "live", fight = 1, live = m }, s)
         for i, c in ipairs(rec.calls_of("number")) do
             if not c.text:find("/s", 1, true) then eq(c.x, x[i], "nothing moved: " .. c.text) end
         end
-        local taken = rec.find_text("3 817")
-        local row = item_at(taken.y)
-        near(edge("3 817"), row.x + row.w, 1e-6, "no room kept where there are no rates")
+        show({ mode = "summary", summary = summary_model() }, s)
+        near(rec.find_text("43%").x - edge("44 463"), 15, 1e-6, "no room kept where there are no rates")
     end)
 end)
 
@@ -1875,7 +1880,7 @@ test("the names and the numbers as opaque as the one constant says", function()
         local ok, err = pcall(function()
             show(LIVE, fresh())
             local alpha = opacity == 1 and 0xFF or 0xD9
-            for _, t in ipairs({ "Guts", "52 898", "166/s", "40%", "130 642", "Chimera", "Chimera → Guts", "3 817" }) do
+            for _, t in ipairs({ "Guts", "52 898", "166/s", "40%", "130 642", "Chimera", "3 817", "12/s" }) do
                 eq(rec.find_text(t).color >> 24, alpha, t .. " at " .. opacity)
             end
             eq(rec.find_text("Damage to enemies").color >> 24, 0xFF, "a title has its own")
@@ -1955,7 +1960,7 @@ test("the summary: diamonds without an edge, hollow once killed; the armor lines
     local full, hollow = rec.calls_of("add_quad_filled"), rec.calls_of("add_quad")
     eq(#full, 1, "the living one's"); eq(#hollow, 1, "the killed one's")
     local killed = rec.find_text("Chimera")
-    eq(rec.find_text("80 000 HP").color, DIMMER, "the HP dimmer")
+    eq(rec.find_text("80 000").color, DIMMER, "the HP dimmer")
     eq(rec.find_text("3:48").color, WARM, "its end light")
     eq(hollow[1].points[2].x < killed.x, true, "before the name")
     near(hollow[1].points[2].y, middle_of(killed), 1, "level with it")
@@ -1975,12 +1980,15 @@ end)
 test("the enemies' names are as light as the party's; their titles, diamonds and bars have the enemies' colour",
     function()
     local s = fresh()
-    show(LIVE, s)
+    local m = live_model()
+    m.taken.rows[2].shade = 3 -- whose own bar would be darker
+    show({ mode = "live", live = m }, s)
     local party = rec.find_text("Guts").color
     eq(party, WARM, "the party's ink")
-    for _, name in ipairs({ "Chimera → Guts", "Chimera → Casca" }) do
-        eq(rec.find_text(name).color, party, name)
-        eq(bar_of(name).color, C.enemy, "its bar: " .. name)
+    for _, name in ipairs({ "Guts", "Casca" }) do
+        eq(text_call(name, 2).color, party, "who was hurt: " .. name)
+        eq(bar_of(name, 2).color, C.enemy, "not his vocation's colour: " .. name)
+        eq(bar_of(name, 2).bright, nil, "nor its shade: " .. name)
     end
     eq(rec.find_text("Damage to party").color, C.enemy_label, "the block's title")
     show({ mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }, s)
@@ -2022,7 +2030,7 @@ test("a party member without a vocation has the unknown crest; empty blocks, 0 a
     m.taken.rows, m.heal.rows = {}, {}
     m.header.hp_text, m.header.time = nil, nil
     show({ mode = "live", live = m, notice = "Game update?" }, s)
-    eq(#rec.calls_of("crest"), 4, "a crest for each of the party")
+    eq(#rec.calls_of("crest"), 4, "a crest for each of the party who has a row")
     eq(rec.calls_of("crest")[1].job, nil, "unknown")
     local g = rec.calls_of("gauge")
     eq(g[1].color, C.unknown, "its grey bar"); eq(g[2].share, 0, "no fill")
@@ -2174,14 +2182,14 @@ test("the summary at the usual width: nothing cut, nothing over another, no dots
             -- what the lines say, whole
             for _, e in ipairs(m.enemies) do
                 at(list, e.times and e.name .. " " .. e.times or e.name)
-                at(list, e.hp, e.hp_short); at(list, e.status)
+                at(list, e.hp); at(list, e.status)
             end
             at(list, i18n.t("jfight_of", 28, 32)); at(list, "125:48")
         end
     end)
 end)
 
-test("a living enemy's HP in the summary: beside the longest names its unit goes, no name is cut", function()
+test("the summary's enemies: the numbers of their HP alone, whole beside the longest names", function()
     in_each_language(function(lines, lang)
         for _, name in ipairs(LONGEST[lang]) do
             for _, hp in ipairs({ { 3700, 900 }, { 75000, 21982 }, { 288000, 273575 }, { 1200000, 1100200 } }) do
@@ -2191,15 +2199,8 @@ test("a living enemy's HP in the summary: beside the longest names its unit goes
                 local list = lines({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
                 none_over_another(list)
                 at(list, name)
-                local full = at(list, one.hp, one.hp_short)
-                local left = at(list, one.status, one.status_short)
-                eq(left.text == one.status or full.text == one.hp_short, true, "the full HP's goes first: " .. name)
+                at(list, i18n.num(hp[1])); at(list, i18n.t("jalive_left", i18n.num(hp[2])))
             end
-            -- a short name has room for all of it
-            local m = summary_model()
-            m.enemies = { foes("Griffin", 1, 0, 288000, 288000, nil, 273575) }
-            local list = lines({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
-            at(list, "288 000 HP"); at(list, i18n.t("jalive_left", "273 575") .. " HP")
         end
     end)
 end)
@@ -2236,7 +2237,7 @@ test("the summary's lines stand in columns: the HP, what became of them, the num
     in_each_language(function(lines, lang, k)
         local m = full_summary(lang)
         local list = lines({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
-        local function hp_of(e) return at(list, e.hp, e.hp_short).x1 end
+        local function hp_of(e) return at(list, e.hp).x1 end
         local hp, status = hp_of(m.enemies[1]), at(list, m.enemies[1].status).x1
         for _, e in ipairs(m.enemies) do
             near(hp_of(e), hp, 1e-6, "the HP: " .. e.hp)
@@ -2266,7 +2267,7 @@ test("the summary's title: the time right after it, which fight it is at the rig
     end)
 end)
 
-test("no room for a name: the HP of every line lose their unit, then the name is cut, its count stays", function()
+test("no room for a name: it is cut, its count and the HP stay", function()
     in_each_language(function(lines, lang)
         local function pair_of(name)
             local m = summary_model()
@@ -2274,26 +2275,23 @@ test("no room for a name: the HP of every line lose their unit, then the name is
             return lines({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
         end
         local upto = i18n.t("jupto", "224 000")
-        -- letter by letter: whole with the unit, whole without it, cut
-        local seen, last = {}, 0
+        -- letter by letter: whole, then cut
+        local seen, was_cut = {}, false
         for n = 8, 40 do
             local name = ("Harpy of the Ancient Battlegrounds of Bakbattahl"):sub(1, n)
             local list = pair_of(name)
-            local unit = pcall(at, list, upto .. " HP")
+            none_over_another(list)
             local whole = pcall(at, list, name .. " ×23")
-            local stage = unit and 1 or whole and 2 or 3
-            eq(stage >= last, true, "in this order: " .. name)
-            if unit then eq(whole, true, "a cut name beside a HP with its unit: " .. name) else at(list, upto) end
-            at(list, unit and "80 000 HP" or "80 000") -- the other line goes with it
-            at(list, "3:48"); at(list, i18n.t("jof", 20, 23)) -- and what became of them is always whole
-            if stage == 3 then
+            eq(whole and was_cut, false, "in this order: " .. name)
+            at(list, upto); at(list, "80 000"); at(list, "3:48"); at(list, i18n.t("jof", 20, 23)) -- always whole
+            if not whole then
                 local kept
                 for _, t in ipairs(list) do if t.text:sub(1, 6) == name:sub(1, 6) then kept = t.text end end
                 eq(kept:sub(-#" ×23"), " ×23", "the count stays: " .. kept)
             end
-            seen[stage], last = true, stage
+            seen[whole], was_cut = true, not whole
         end
-        eq(seen[1] and seen[2] and seen[3], true, "each of the three was seen")
+        eq(seen[true] and seen[false], true, "both were seen")
     end)
 end)
 

@@ -71,6 +71,8 @@ end
 
 -- A row of the party's table: as high as FULL, down to LEAST with more than four people.
 local PEOPLE_H, FULL, LEAST, MOST_PEOPLE = 288, 72, 50, 8
+local PEOPLE_GAP = 18          -- between the last member and the blocks under him
+local BLOCK_H = 48             -- a block's title and the air under it
 local BIG, SMALL = 70, 35      -- an enemy's row with a medallion and without
 local TOP_H, TOP_CREST = 40, 30
 
@@ -113,7 +115,7 @@ end
 local function fallen(p, m, y)
     local z = places(p)
     p:title(z.L, z.HALF, y, i18n.t("jtab_enemies"), C.lilac, m.killed)
-    y = y + 54
+    y = y + BLOCK_H
     -- as many as fit, the largest first; one row for the others
     local n, shown, h, best = #m.rows, 0, 0, 0
     for i, r in ipairs(m.rows) do
@@ -132,7 +134,7 @@ local function highlights(p, m, y)
     local z = places(p)
     if #m.top == 0 then return end
     p:title(z.MID, z.R, y, i18n.t("jtop"), C.gold)
-    y = y + 54
+    y = y + BLOCK_H
     for _, t in ipairs(m.top) do
         local left = math.min(p:number(z.R, y, t.value, 20, C.white, 240) - 8, z.R - 108)
         local crest = left - TOP_CREST
@@ -164,15 +166,13 @@ function Tabs.summary(p, m)
         end
         y = y + h
     end
-    y = math.max(y, TOP + TOTALS_H + PEOPLE_H) + 12
-    fallen(p, m, y)
-    highlights(p, m, y)
+    fallen(p, m, y + PEOPLE_GAP)
+    highlights(p, m, y + PEOPLE_GAP)
 end
 
 -- The whole session ---------------------------------------------------------------------------------
 
 local LEAST_LINES, REST_H = 4, 35 -- how many lines the lower blocks keep
-local BLOCK_H = 54             -- a block's title and the air under it
 local BIG_PX, SMALL_PX = 26, 22
 
 -- How much lower a smaller text goes to stand on the line of a larger one.
@@ -213,7 +213,7 @@ end
 -- -> where they end
 local function session_people(p, m, y)
     local z = places(p)
-    local n, room = #m.people, BOTTOM - BLOCK_H - LEAST_LINES * TOP_H - 12 - y
+    local n, room = #m.people, BOTTOM - BLOCK_H - LEAST_LINES * TOP_H - PEOPLE_GAP - y
     local rows = whole_rows(n, LEAST, room, REST_H)
     local h = math.min(FULL, (room - (rows < n and REST_H or 0)) / math.max(1, rows))
     for i = 1, rows do
@@ -247,8 +247,7 @@ end
 
 function Tabs.session(p, m)
     session_totals(p, m)
-    local y = TOP + TOTALS_H
-    y = math.max(session_people(p, m, y), y + PEOPLE_H) + 12
+    local y = session_people(p, m, TOP + TOTALS_H) + PEOPLE_GAP
     boss_block(p, m, y)
     highlights(p, m, y)
 end
@@ -263,7 +262,7 @@ local ROOMY = 31               -- a line of the table where all of them have roo
 local function list_rows(rows)
     local out = {}
     for i, r in ipairs(rows) do
-        out[i] = { name = r.name, times = r.times, under = r.hp, note = r.status }
+        out[i] = { name = r.name, times = r.times, under = r.under, note = r.status }
     end
     return out
 end
