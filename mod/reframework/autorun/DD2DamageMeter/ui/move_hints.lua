@@ -1,12 +1,12 @@
 -- What is drawn over the paused world with the meter while the player moves it (main/move_meter.lua): one line that
 -- says what the keys do, as the hints of the mod's screen and as large, on a soft dark backing; and where the game does
--- not show its HUD under the pause, dim frames where its map and the player's bars are, for the meter to be put clear
--- of them. No game logic; the words come from i18n.
+-- not show its HUD under the pause, dim frames where its map, the player's bars and its hints of what the buttons do
+-- are, for the meter to be put clear of them. No game logic; the words come from i18n.
 --
 --   MoveHints.draw(state) -> err    never raises: nil, or the message of an error caught
 --     state = { sign = function(vk) -> tag | nil, name (what the signs of the keys are now), meter = nil or { x0, y0,
---               x1, y1 }, where the meter is, in pixels of the picture, frames = 0..1, how much of the two frames is
---               to be seen (nil: none) }
+--               x1, y1 }, where the meter is, in pixels of the picture, frames = 0..1, how much of the frames is to
+--               be seen (nil: none) }
 -- The line stands over the bars, in the middle; while the meter is there, in the first free one of its other places. The
 -- game's HUD is in the middle 16:9 of the picture and so are the frames.
 local i18n = require("DD2DamageMeter/i18n")
@@ -26,8 +26,10 @@ local EDGE = 36                              -- from the picture's sides
 local LOW, HIGHER = 916, 150                 -- where its middle goes: over the bars and their numbers; under the place
                                              -- of a boss's bar
 local TOP, BOTTOM = 34, 1046                 -- and, beside a meter as high as the picture, at its very edges
--- The map, and the player's two bars at their longest, as the game has them.
-local FRAMES = { { 100, 695, 375, 930 }, { 570, 1000, 1350, 1036 } }
+-- The map, the player's two bars at their longest, and what the buttons do, as the game has them. The last has names of
+-- skills on both sides of the buttons: at the right there is room for the longest one, a Russian one; at the left the
+-- frame begins beside the bars' one, which the longest names go past.
+local FRAMES = { { 100, 695, 375, 930 }, { 570, 1000, 1350, 1036 }, { 1355, 845, 1851, 1015 } }
 local FRAME, INSIDE, THICK = 0x66F3FBFF, 0x40000000, 1.5
 
 local function hints()

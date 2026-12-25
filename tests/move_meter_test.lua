@@ -495,7 +495,7 @@ test("the gamepad alone: its cross moves it; what is held on moves nothing after
     eq(Run.at(), "settings 3 meter bar_size", "the next press does"); eq(Run.errors(), "0 nil")
 end)
 
-test("where the game does not show its HUD under the pause its map and bars are framed, but not at once", function()
+test("where the game does not show its HUD under the pause its places are framed, but not at once", function()
     local function rects()
         local n = 0
         for _, c in ipairs(W.rec.calls_of("add_rect")) do n = n + (c.color >> 24 > 0 and 1 or 0) end
@@ -516,10 +516,10 @@ test("where the game does not show its HUD under the pause its map and bars are 
     -- they go: the frames come
     gauges.player = function() return { alpha = 0 } end
     frames(30)
-    eq(rects(), 2, "without it both")
+    eq(rects(), 3, "without it all")
     gauges.player = function() return nil end
     frames(5)
-    eq(rects(), 2, "nor when nothing is known of it")
+    eq(rects(), 3, "nor when nothing is known of it")
     gauges.player = function() error("no bars") end
     frames(5)
     eq(Run.phase(), "move", "an error of that ends nothing")
