@@ -16,8 +16,9 @@
 -- place that knows how they get their lists), then all of it is moved to its place in the box, and what does not fit is
 -- left out: a row that would cross the upper or the lower edge with all that is in it, bars and backings are cut. A
 -- meter higher than the box is moved up as far as the block in focus asks for. What is wider than the box, as a meter
--- made very large by hand, is drawn as large as fits. What was laid out is kept, and drawn again as it lies, until a
--- setting, the box, the display, the language or the width of a letter is another.
+-- made very large by hand or the card of a thing on a display of 4:3, is drawn as large as fits. What was laid out is
+-- kept, and drawn again as it lies, until a setting, the box, the display, the language or the width of a letter is
+-- another.
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
@@ -311,10 +312,11 @@ local function record(calls, real)
 end
 
 -- The files draw while this runs: on lists of ours, the meter in a window that is none, from 0, 0 on, with nobody's
--- mouse in it; a point of the world is its place. -> the calls, in the order they lie over each other
+-- mouse in it; a point of the world is its place, the display as large as F says. -> the calls, in the order they lie
+-- over each other
 local SPACING = 4                          -- imgui's own between two rows of a window
 
-local function borrowed(real, work)
+local function borrowed(real, F, work)
     local imgui, draw = Gfx.imgui, Gfx.draw
     local under, over = {}, {}
     local back, window = record(under, real), record(over, real)
@@ -338,7 +340,10 @@ local function borrowed(real, work)
     }
     for name, fn in pairs(lent) do rawset(imgui, name, fn) end
     rawset(draw, "world_to_screen", function(point) return { x = point.x, y = point.y } end)
+    local display = Gfx.display
+    Gfx.display = function() return F.w, F.h end
     local ok, err = pcall(work, back)
+    Gfx.display = display
     rawset(draw, "world_to_screen", nil)
     for name in pairs(lent) do rawset(imgui, name, nil) end
     if not ok then error(err, 0) end
@@ -431,6 +436,11 @@ local function smaller(settings, k)
     return setmetatable({ values = setmetatable({ scale = v.scale * k }, { __index = v }) }, { __index = settings })
 end
 
+-- The measures of a display × k.
+local function on_smaller(F, k)
+    return { w = F.w * k, h = F.h * k, u = F.u * k, box_w = F.box_w, box_h = F.box_h }
+end
+
 -- Whole pixels, so that a moved drawing has its lines as sharp as they were.
 local function round(v) return floor(v + 0.5) end
 
@@ -446,22 +456,24 @@ local function round(v) return floor(v + 0.5) end
 -- laid adds top and bottom: from where to where it is, in pixels.
 local TRIES = 4                            -- letters do not grow quite as the size does
 
--- -> { calls, dx, dy }: what is drawn and how far it is moved; nil when the part draws nothing
-local function laid(real, part, settings, F, box)
+-- -> { calls, dx, dy }: what is drawn and how far it is moved; nil when the part draws nothing. by_display: its sizes
+-- go by the display alone, no setting changes them
+local function laid(real, part, settings, F, box, by_display)
     local x0, x1 = box.x0 + PAD_X * F.u, box.x1 - PAD_X * F.u
     local y0, y1 = box.y0 + PAD_Y * F.u, box.y1 - PAD_Y * F.u
     if part.under and part.under.bottom then y0 = max(y0, part.under.bottom) end
     if part.over and part.over.top then y1 = min(y1, part.over.top) end
     local calls, left, right, loose
     for _ = 1, TRIES do
-        calls = borrowed(real, function(back)
+        calls = borrowed(real, F, function(back)
             local err = part.draw(settings, F, back)
             if err then error(err, 0) end
         end)
         if #calls == 0 then return nil end
         left, right, loose = width_of(calls, part)
         if loose or right - left <= x1 - x0 + 1 then break end
-        settings = smaller(settings, (x1 - x0) / (right - left))
+        local k = (x1 - x0) / (right - left)
+        if by_display then F = on_smaller(F, k) else settings = smaller(settings, k) end
     end
     local bands = bands_of(calls, 6 * F.u)
     local dx, dy
@@ -790,7 +802,7 @@ local function draw(kind, settings, box, focus)
         local F = { w = w, h = h, u = h / GUI_H, box_w = box.x1 - box.x0, box_h = box.y1 - box.y0 }
         parts, kept, lacking = {}, nil, false
         for i, part in ipairs(EXAMPLES[kind](settings, focus)) do
-            parts[i] = laid(real, part, settings, F, box) or false
+            parts[i] = laid(real, part, settings, F, box, Example.on_leather(kind)) or false
         end
         if not lacking then
             kept = { parts = parts, kind = kind, focus = focus, w = w, h = h, epoch = Gfx.epoch(), lang = i18n.lang(),

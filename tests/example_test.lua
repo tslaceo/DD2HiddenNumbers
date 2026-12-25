@@ -691,6 +691,37 @@ test("only the rows for the leather of the game's menus have no hole", function(
     for _, kind in ipairs({ "augment", "ring", "gear", "food", "camp" }) do eq(Example.on_leather(kind), true, kind) end
 end)
 
+test("the rows of a thing's card are whole on every display, names and values, and the lines around them", function()
+    for kind in pairs(Example.KINDS) do
+        for _, lang in ipairs(Example.on_leather(kind) and { "ru", "en" } or {}) do
+            local all = words(draw(kind, { lang = lang }))
+            for _, d in ipairs(DISPLAYS) do
+                for _, scale in ipairs({ 0.5, 1, 1.5, 2 }) do
+                    local shot = draw(kind, { lang = lang, display = d, sizes = { scale = scale } })
+                    local what, b = table.concat({ kind, lang, d[1] .. "x" .. d[2], scale }, " "), shot.box
+                    eq(words(shot), all, what)
+                    local right, large = nil, 0
+                    for _, c in ipairs(shot.calls) do
+                        if c.fn == "seam" and c.x0 == c.x1 then right = math.max(right or b.x0, c.x1) end
+                        if c.text then large = math.max(large, c.raw.px) end
+                    end
+                    right = right or b.x1            -- a card without lines down
+                    for _, c in ipairs(shot.calls) do
+                        if c.text then eq(c.x1 < right, true, what .. ": before the last line down: " .. c.text) end
+                        if c.fn == "seam" then eq(c.x1 < b.x1 - 1, true, what .. ": a line, whole") end
+                    end
+                    -- as large as in the game, by the display's height; smaller only where the box is too narrow for it
+                    if d[1] / d[2] >= 1.6 then
+                        near(large, 24 * shot.u / Skin.FONT_K, 0.01, what .. ": the letters")
+                    else
+                        eq(large > 0.8 * 24 * shot.u / Skin.FONT_K, true, what .. ": no smaller than it has to be")
+                    end
+                end
+            end
+        end
+    end
+end)
+
 -- An error of its own ----------------------------------------------------------------------------------
 
 test("an example that fails is not there, and says why; the screen stays", function()
@@ -717,7 +748,7 @@ test("an example that fails is not there, and says why; the screen stays", funct
 end)
 
 test("the lists are given back, also after an error: what draws next draws on the game's", function()
-    local own = Overlay.draw
+    local own, display = Overlay.draw, Gfx.display
     for _, fails in ipairs({ false, true }) do
         if fails then Overlay.draw = function() error("no meter") end end
         draw("meter", { broken = true })
@@ -726,7 +757,7 @@ test("the lists are given back, also after an error: what draws next draws on th
                 "get_window_pos", "set_next_window_pos" }) do
             eq(rawget(Gfx.imgui, name), nil, name)
         end
-        eq(rawget(Gfx.draw, "world_to_screen"), nil)
+        eq(rawget(Gfx.draw, "world_to_screen"), nil); eq(Gfx.display, display, "nor another display")
         local rec = S.record()
         eq(Gfx.imgui.get_window_draw_list(), rec.window); eq(Gfx.imgui.get_background_draw_list(), rec.back)
         rec.remove()
