@@ -3,31 +3,31 @@
 --              game/heals.lua, the scene change) and the self-check: game methods that cannot be found (hooked, or
 --              only called: the battle mode, the party, a hit's HP, victim and element, names, an enemy's data) are
 --              listed in DD2DM.info().missing and in a one-line notice, and everything else keeps working;
---   each frame battle mode -> fight clock -> Fight -> history, the party's HP poll, the overlay and the toggle key,
---              the journal's key, the settings window's key, the game's pause and the hidden-stats panel; while the
---              journal is open, its keys, models and window instead of the overlay (and no panel);
---              while the settings window is open, its keys, and its model and window over the overlay; last, whether
---              the game is held for one of the two;
---   menu       in REFramework's own window a line that says where the settings are, a button that opens the
---              settings window and the settings key's button (ui/menu.lua).
+--   each frame battle mode -> fight clock -> Fight -> history, the party's HP poll, who holds the game paused, the
+--              mod's screen (its keys, the gamepad, the mouse), the toggle key; then what is drawn: the numbers by the
+--              game's bars, the hidden-stats panel and the meter, or the screen in their place, or the meter while it
+--              is moved; last, whether the game is held as the screen needs it;
+--   menu       in REFramework's own window a line that says where the settings are, a button that opens them and the
+--              settings key's button (ui/menu.lua).
 -- Some of this file's own code is in main/, each part given this file's state and settings at load (its init):
 -- debug_log.lua (debug.log, collect.jsonl), history_json.lua (history.json), bars_frame.lua (the numbers by the
 -- game's bars, the signs at the boss), plate_frame.lua (the enemy plate), hidden_frame.lua (the hidden-stats panel),
--- journal_window.lua (the journal), windows.lua (the journal and the settings window as they come and go, and the hold
--- on the game meanwhile), pad_keys.lua (the gamepad on them), move_meter.lua (the meter moved by hand);
--- draw_failed.lua is what they and this file do with an error of the drawing. Lua compiles a chunk with at most 200
--- local variables active at once, and each top-level local here keeps its place to the end of the file: 155 are used
--- (tests/main_locals_test.lua fails past 160), so new code goes into a part rather than into more top-level locals.
--- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/), or by REFramework's
--- imgui, by the setting `renderer` ("native", "imgui"). The ui files draw through ui/gfx.lua either way: what they draw
+-- screen_frame.lua (the mod's screen, the journal and the settings: what opens it, its keys, its models),
+-- windows.lua (that screen as it comes and goes, and the hold on the game meanwhile), pad_keys.lua (the gamepad on
+-- it), move_meter.lua (the meter moved by hand); draw_failed.lua is what they and this file do with an error of the
+-- drawing. Lua compiles a chunk with at most 200 local variables active at once, and each top-level local here keeps
+-- its place to the end of the file (tests/main_locals_test.lua fails past 160), so new code goes into a part rather
+-- than into more top-level locals.
+-- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/): what the ui files draw
 -- between begin_frame and end_frame of a frame is recorded, and shown right before the game's next LateUpdateBehavior
 -- (on_late_update), the only place its GUI may be written but for one: the game moves the bars over heads in it, so
--- right after it the numbers over them are put where the bars are then (on_late_updated). When the game's look cannot
--- be had (a method or type it stands on is missing, it is not ready in 10 s) or the drawing raises while it is on,
--- imgui draws, and debug.log says why; an error of reading the game or of building a model leaves it on. It is tried
--- again when the setting is switched or the scripts are reset, and one not ready in time also after a scene-type
--- change. A script reset hides what the game shows of the mod, and the next start destroys it. REFramework's own menu
--- (ui/menu.lua) is always imgui's.
+-- right after it the numbers over them are put where the bars are then (on_late_updated). While the game's GUI cannot
+-- be had nothing of the mod is seen, the fights are counted all the same, and REFramework's log and its menu say so; it
+-- is tried again by itself, at a scene-type change, as a save is loaded and as the scripts are reset. A part whose
+-- drawing raises in three frames running is switched off until a save is loaded or the scripts are reset
+-- (main/draw_failed.lua); the others go on. A script reset hides what the game shows of the mod, and the next start
+-- destroys it. REFramework's own menu (ui/menu.lua) is drawn by its imgui, and so are, unseen, the windows the mouse
+-- finds the meter and the screen by while that menu is open.
 -- Hits and heals reach only the open fight, which counts the ones that involve the party or an enemy the party fought
 -- (fight.lua); a fight ends 3 s after the game's battle mode drops, and a battle that comes back inside that time, or
 -- a party hit on one of its enemies, keeps it going; a hit on any other enemy starts a new fight (clock.lua). A fight
@@ -44,9 +44,9 @@
 -- the kept fight goes on in place of the new one:
 -- the new object counts as that enemy (fight.lua's alias), the hits and heals the new fight took before the blow (at
 -- most RETURN_KEEP) are counted in it, the time from its end to the new fight's start is no fighting time, and when
--- it ends again its snapshot takes its own history entry's place (the journal stays on what it showed; history.json
--- is written as after any kept fight). Only the newest kept fight can be continued, and only a kept one; the
--- clock knows nothing of it, and a new world keeps it (reset_world).
+-- it ends again its snapshot takes its own history entry's place (the choice in the journal stays on what it was on;
+-- history.json is written as after any kept fight). Only the newest kept fight can be continued, and only a kept one;
+-- the clock knows nothing of it, and a new world keeps it (reset_world).
 -- While a fight is open each party member's skill state is read once per frame (one field each): a heal with no other
 -- source just after a member's Argent Tonic is hers (game/heals.lua).
 -- A heal on a party member or an ally that the game gave no source for (game/heals.lua: no healer, source
@@ -62,92 +62,82 @@
 -- with the setting `journal` on each one also goes into the sum of the session (session.lua), which has all of them
 -- since the game was started and is never saved. Everything read from the game is reset when the player
 -- character is gone at a scene change, or when a party read finds another player character (a loaded save).
--- The window's models are built with the switches in the settings (live_*, show_allies, summary_*): a block that is
--- off is not built, and a change in the settings window rebuilds them at once.
--- Each new fight shows the window, unless the setting `meter_in_fight` is off: then the fight starts with it hidden
--- (the data are collected all the same), and the toggle key shows it (and the settings window while it is open).
--- Switched off, the setting hides the window as the settings window closes, but for a summary while
--- `summary_after_fight` is on; switched on, it waits for the next fight.
--- What the end of a kept fight does to the window:
---   `summary_after_fight` on: it shows the summary, unless the player hid the window during the fight (S.unopened: it
---     is hidden only because the fight did not open it);
---   off, `meter_in_fight` on: it hides the window, and a summary the toggle key shows then knows no auto-hide;
---   both off: nothing, the window is the toggle key's alone: shown it goes on to the summary, hidden it stays hidden.
+-- The meter's models are built with the switches in the settings (live_*, show_allies, summary_*): a block that is off
+-- is not built, and a change of a switch has them built anew.
+-- Each new fight shows the meter, unless the setting `meter_in_fight` is off: then the fight starts with it hidden (the
+-- data are collected all the same), and the toggle key shows it. Switched off, the setting hides the meter as the mod's
+-- screen closes, but for a summary while `summary_after_fight` is on; switched on, it waits for the next fight.
+-- What the end of a kept fight does to the meter:
+--   `summary_after_fight` on: it shows the summary, unless the player hid the meter during the fight (S.unopened: it is
+--     hidden only because the fight did not open it);
+--   off, `meter_in_fight` on: it hides the meter, and a summary the toggle key shows then knows no auto-hide;
+--   both off: nothing, the meter is the toggle key's alone: shown it goes on to the summary, hidden it stays hidden.
 -- With the setting `debug` on, reframework/data/DD2DamageMeter/debug.log gets one line per finished fight (and after it
 -- one with the enemy plate's cost since the last such line), per resume after a short break of the battle, per fight
 -- continued by a returning enemy, per caught error and per address the game gave to another character (tell_reuse in
--- main/debug_log.lua, at most 20 of each kind a game session); it starts afresh in each game session and stops at
--- 5 MB. The first error of each place is in REFramework's log too, whatever `debug` says. With `debug` on, and never
--- while the game is paused in a menu, the debug collector (game/collector.lua) also writes
--- what the mod meets in the game to reframework/data/DD2DamageMeter/collect.jsonl: each enemy kind's table in each
--- state, the first time the plate (a kind in sight, met after the plate's frame) or a hit on a living one meets it; the
--- player's weapons and enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on enemies,
--- the knock hits and the bones a party member's blows on a weak part or a head land on, from the hit sink
--- (game/hits.lua reads their fields only then); a party member's new character object (game/actors.lua); and the
--- hidden-stats evidence: a snapshot of the player's numbers and equipment
+-- main/debug_log.lua, at most 20 of each kind a game session); it starts afresh in each game session and stops at 5 MB.
+-- The first error of each place is in REFramework's log too, whatever `debug` says. With `debug` on, and never while
+-- the game is paused, by a menu or by the mod, the debug collector (game/collector.lua) also writes what the mod meets
+-- in the game to reframework/data/DD2DamageMeter/collect.jsonl: each enemy kind's table in each state, the first time
+-- the plate (a kind in sight, met after the plate's frame) or a hit on a living one meets it; the player's weapons and
+-- enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on enemies, the knock hits and the
+-- bones a party member's blows on a weak part or a head land on, from the hit sink (game/hits.lua reads their fields
+-- only then); a party member's new character object (game/actors.lua); and the hidden-stats evidence: a snapshot of the
+-- player's numbers and equipment
 -- (game/stat_check.lua) every 2 s and 1 s after a pause's end, a record each time his augments or gear changed
 -- together with his numbers (a new world, or what changed while `debug` was off, is no change). The file is appended
 -- to, kept across game sessions, and stops at 200 MB with one debug.log line; debug.log also gets its size at the
 -- session's first record, after each fight's plate line one with the cost of the meets and of the evidence's
 -- snapshots, and once a game session one when the player's augments cannot be read for the evidence (stat_sample in
--- main/debug_log.lua). While the game draws the mod, one line after each fight, and one each time the journal or the
--- settings window has closed, tells how many elements the game holds for it (log_elements there). Each time the
+-- main/debug_log.lua). One line after each fight, and one each time the mod's screen has closed, tells how many elements
+-- the game holds for the mod (log_elements there). Each time the
 -- hidden-stats panel stops being shown (nothing hovered on its screens any more), debug.log gets one line with its cost
 -- since the last such line (log_hidden_cost in main/hidden_frame.lua); the first time in a game session it is placed on
 -- a screen by an anchor with a part that fell back to its measured place, one line naming the parts (tell_anchor, there
 -- too). The first read of an enemy kind's table for the journal is one line with its time (table_read in
 -- main/debug_log.lua).
--- With the setting `history_file` on, the kept fights (with their detail) are read from reframework/data/DD2DamageMeter/
--- history.json once per Lua state (when it first loads this file, or else when the setting is switched on), and the
--- whole history is written there (history_file.lua, at most 4 MB) after each kept fight, in the frame callback (a
--- fight can end inside a hook: its write waits for the next frame), and when the setting is switched on; off, the file
--- is never read, written or touched.
--- The journal (ui/journal.lua; with the setting `journal` on) opens and closes on the press of `journal_key` (not while
--- a key wait holds the keys back, nor in the game's own menus), on the fight the summary shows. While it is open the
--- overlay is not drawn, and the keys of JournalUI.KEYS change its tab, fight and selection (a key that is also the
--- toggle key or the settings key acts only for the journal). Its models are built only while it is open and something
--- changed (its tab, fight or selection, the language, a setting, a kept fight); closed, it costs one key read per
--- frame. Another fight than the one shown starts its selections afresh, whatever brought it (its keys, its opening, a
--- kept fight); a fight continued that takes its own entry's place changes no index, and the selections stay. Before
--- the newest fight stands the page of the whole session (S.session), which a key of its own starts over.
+-- With the setting `history_file` on, the kept fights (with their detail) are read from
+-- reframework/data/DD2DamageMeter/history.json once per Lua state (when it first loads this file, or else when the
+-- setting is switched on), and the whole history is written there (history_file.lua, at most 4 MB) after each kept
+-- fight, in the frame callback (a fight can end inside a hook: its write waits for the next frame), and when the
+-- setting is switched on; off, the file is never read, written or touched.
+-- The journal and the settings are one full screen (main/screen_frame.lua, screen_view.lua, ui/screen.lua) over the
+-- game, which stands paused behind it with its HUD hidden, the meter and everything else of the mod's not drawn. The
+-- press of `journal_key` (with the setting `journal` on) or the gamepad's (`pad_open`) opens it on the newest fight,
+-- that of `settings_key` on the settings where they were left, and so does the button in REFramework's menu; the same
+-- key closes it, the other one goes to its half, Esc closes it. Not while a key wait holds the keys back, and never
+-- over a menu of the game: the campfire's choice of meat and the guild's screens, which do not pause the game, are
+-- looked for at such a press alone. The keys of the screen are its own while it is there, also one that is the toggle
+-- key too. Closed, it costs one key read a frame for each of its two keys. Its models are built when something of them
+-- changed. Before the newest fight in the journal stands the whole session (S.session), which can be started over.
 -- What the row of signs under the boss bar says of a kind of enemy is kept with the fight for the journal
 -- (fight_signs.lua): with the setting `journal` on, a kind's table is read when an enemy of it is hit, until its usual
 -- one is known (EnemyTable.learn: a few reads a kind at most, and a look at its state now and then while it is in
 -- another one than usual; nothing of a kind the plate's model has read in its usual state by then).
--- The settings window (ui/settings_window.lua, its model settings_view.lua) holds every setting. It opens and closes
--- on the press of `settings_key` (also with the journal off; not while a key wait holds the keys back, nor in the
--- game's own menus) or with the menu's button (in a menu of the game it comes up after it). It and the journal never
--- open together: opening one closes the other. It opens among its pages, on the page it was left on; back leads from
--- the rows of a page to the pages and from there out of the window: to the journal when it was opened from it, on what
--- was shown there. While it is open the meter is shown, hidden or not (the open fight, else the last kept fight's
--- summary), so that each change is seen at once, and the keys of SettingsUI.KEYS move its choice and change values (a
--- key that is also the toggle key or the journal key acts only for it). A key wait ends when REFramework's menu opens
--- or closes. A change from it or from the menu goes through settings:set, then apply_changes (the language,
--- history.json, the models). Its model is built only while it is open and a value or the language changed; closed, it
--- costs one key read per frame. The settings are saved when it and REFramework's menu are both closed again,
--- every 5 s while one of them is open, and at once when `debug` or `history_file` is switched on (saving them makes the
--- folder of its files).
--- The place of the meter is no number there but a row that lets the player move it (main/move_meter.lua): the settings
--- window stays open as far as the hold on the game goes, but is not drawn and has no keys, until the place is kept or
--- given up. Without an open fight the meter shows an example of its live window (example_fight.lua) meanwhile, which
--- only that window is ever given. The row of the reset asks for a second confirm (press_again.lua) and then gives
--- every setting its default, but not the language nor the two of the fight journal (Settings:reset), with the same side
--- effects as a change by hand; the fights kept and their file stay.
+-- A change of a setting, on the screen or in REFramework's menu, goes through settings:set, then apply_changes (the
+-- language, history.json, the models). The settings are saved when the screen and REFramework's menu are both closed
+-- again, every 5 s while one of them is open, at once when `debug` or `history_file` is switched on (saving them makes
+-- the folder of its files), and at a script reset. A key wait ends when REFramework's menu opens or closes. The reset
+-- of all gives every setting its default, but not the language nor the two of the fight journal (Settings:reset), with
+-- the same side effects as a change by hand; the fights kept and their file stay.
+-- The place of the meter is no number there but a row that lets the player move it (main/move_meter.lua): the screen
+-- goes, the world is there still paused, with the game's HUD as far as it shows it then, the meter and a line of the
+-- keys, until the place is kept or given up; then the screen is there again. Without an open fight the meter shows an
+-- example of its live window meanwhile (example_fight.lua).
 -- The enemy HP numbers (ui/enemy_bars.lua; the settings `enemy_hp_numbers` and `boss_hp_numbers`, each "off" or a
--- format, and `enemy_hp_size`, the size of both): over each HP bar the game draws now above a hostile character's
--- head, and right of the boss bar it draws at the top of the screen (game/gauges.lua), that character's HP as the
--- meter reads it (game/actors.lua), drawn first in the frame on the background list, so that the meter and the
--- settings window are in front; none while the journal is open. Each one off is neither read nor drawn, and a
+-- format, and `enemy_hp_size`, the size of both): over each HP bar the game draws now above a hostile character's head,
+-- and right of the boss bar it draws at the top of the screen (game/gauges.lua), that character's HP as the meter reads
+-- it (game/actors.lua), drawn first in the frame on the background list, so that the meter is in front; none while the
+-- mod's screen is open. Each one off is neither read nor drawn, and a
 -- setting switched off forgets the bars found. The HP they read in a frame is also the open fight's enemy's under
 -- that bar (Fight:note_hp) and, when the live window's enemy line is about that enemy, that line's in the same frame
 -- (meter_hp in main/bars_frame.lua); with both off the line goes by the counted hits alone, built every LIVE_EVERY s.
--- The damage numbers (damage_numbers.lua, ui/damage_numbers.lua; the settings `damage_numbers`,
--- `damage_numbers_style`, `damage_numbers_size`): each hit on an enemy that the open fight counts becomes the HP it
--- counted, at the hit's point (read by game/hits.lua only while they are on, the journal is closed, the game is not
--- paused and a fight is open), in the attacker's colour as in the meter, or over a line of it; drawn after the enemy
--- HP numbers, before the meter and the settings window, none while the journal is open. Off, nothing is read or drawn,
--- and the numbers live are forgotten (also when the style changes, the journal opens, the game pauses or the world is
--- new).
+-- The damage numbers (damage_numbers.lua, ui/damage_numbers.lua; the settings `damage_numbers`, `damage_numbers_style`,
+-- `damage_numbers_size`): each hit on an enemy that the open fight counts becomes the HP it counted, at the hit's point
+-- (read by game/hits.lua only while they are on, the mod's screen is closed, the game is not paused and a fight is
+-- open), in the attacker's colour as in the meter, or over a line of it; drawn after the enemy HP numbers, before the
+-- meter, none while the screen is open. Off, nothing is read or drawn, and the numbers live are forgotten (also when
+-- the style changes, the screen opens, the game pauses or the world is new).
 -- What a fight tells of the enemies goes by the setting `enemy_info` (PlateFrame.view in main/plate_frame.lua):
 -- "signs", the row of signs under the boss bar; "full", the enemy plate and the status buildup bars; "off", none of
 -- the three. What is not shown is neither read nor built, and what it held is forgotten when the setting changes.
@@ -155,7 +145,7 @@
 -- `signs_status`, sized by `enemy_plate_size`): the weak part of the boss of the boss bar, what works best and worst
 -- on him, from its row of the plate's model, built as for the plate but for him alone, and the one status in effect on
 -- him or nearest to setting off, read as for the buildup bars. Drawn while that bar is drawn and EnemyPlate.HOLD s
--- after, in the plate's place in the order, none while the journal is open. The model is not built with both
+-- after, in the plate's place in the order, none while the mod's screen is open. The model is not built with both
 -- `signs_weak` and `signs_resist` off, the statuses not read with `signs_status` off. With `debug` on it is built for
 -- all the kinds the plate would list, so that the debug collector meets them.
 -- The enemy plate (ui/enemy_plate.lua, its model plate_model.lua; the settings `enemy_plate` and `enemy_plate_size`):
@@ -169,14 +159,14 @@
 -- too), the player's weapon from game/weapon.lua, and the player's own hits on enemies (not DoT ticks nor knock hits)
 -- feed the model from the hit sink. Shown while a fight is open or a hostile bar is drawn and PLATE_LINGER s after;
 -- built at most every PLATE_EVERY s (both in main/plate_frame.lua), drawn after the enemy HP numbers and before the
--- damage numbers, none while the journal is open. Off, nothing of it is read or drawn, and what it held is forgotten
--- (also when the world is new).
+-- damage numbers, none while the mod's screen is open. Off, nothing of it is read or drawn, and what it held is
+-- forgotten (also when the world is new).
 -- The status buildup bars (ui/buildup_bars.lua, their reader game/buildup.lua; the setting `buildup_bars`, sized by
 -- `enemy_hp_size`): under the boss bar the game draws now, how far its boss is from a stagger and from a knock-down
 -- (from the bar's hit controller), and for each status building on it how far it is from setting the status off;
 -- with each, about how many more hits that takes. Read (at most 10 times a second) and drawn only
 -- while that bar is drawn, from the frame's one boss bar read, after the boss's HP numbers and before the enemy plate;
--- none while the journal is open. Off, nothing of it is read or drawn, and its rises are forgotten (also when the
+-- none while the mod's screen is open. Off, nothing of it is read or drawn, and its rises are forgotten (also when the
 -- world is new).
 -- The player's own numbers (ui/player_numbers.lua, their reader game/player_vitals.lua; the setting
 -- `player_numbers`, "off" or one of two formats, sized by `enemy_hp_size`): by the player's HP and stamina bars the
@@ -186,7 +176,7 @@
 -- player's numbers are read only in a frame the game draws its HUD and its screen fade is not up (game/fade.lua:
 -- app.GuiManager, looked up by name in each such frame, as the pause manager; on waking from a sleep the HUD is drawn
 -- again on the black), and drawn at the HUD's alpha (its view's, gauges.player), so that they fade in with its bars;
--- after the buildup bars and before the enemy plate; none while the journal is open. Off, neither the HUD, the fade
+-- after the buildup bars and before the enemy plate; none while the mod's screen is open. Off, neither the HUD, the fade
 -- nor the numbers are read, nothing is drawn, and the bars found are forgotten.
 -- The time left of the player's meal from the campfire (ui/meal_time.lua, its reader game/meal_time.lua; the setting
 -- `meal_time`: the picture of the meat, greying clockwise, a number, both or nothing): left of the game's signs over
@@ -198,44 +188,37 @@
 -- Settings.HIDDEN_PARTS, and the setting `hidden_stats_size`): on the guild's augments screen, the item screen and the
 -- equipment screen, by the game's description, what the hovered augment, ring, weapon, armour, food or potion gives in
 -- the game's own numbers, in short rows of a name and a number.
--- Read and drawn in each frame one of its parts is on, the journal is not drawn (closed, or open and waiting for a
--- pause's end) and the player character is there, paused or not (the item and equipment screens pause the game); its
--- screens are looked for at most every 0.5 s while none of them is drawn. A ring's numbers are read by the vocation of
--- the character the screen shows (by none on the item screen while whose it is is unknown), a share of a stat as what
--- it comes to by that character's base (the share itself while whose it is is unknown).
+-- Read and drawn in each frame one of its parts is on, the mod's screen is not open and the player character is there,
+-- paused or not (the item and equipment screens pause the game); its screens are looked for at most every 0.5 s while
+-- none of them is drawn. A ring's numbers are read by the vocation of the character the screen shows (by none on the
+-- item screen while whose it is is unknown), a share of a stat as what it comes to by that character's base (the share
+-- itself while whose it is is unknown).
 -- The panel is built again only when the thing hovered, whose it is, the game's numbers, that character's or the
--- language changed; drawn after the damage numbers, under the meter and the settings window. With a part off its
+-- language changed; drawn after the damage numbers, under the meter. With a part off its
 -- screen is not read for it and nothing of it is drawn; when one is switched, the panel and the screens found are
 -- forgotten (also when the world is new, with the game's numbers read).
 -- At the campfire, where the meat for the meal is chosen (it does not pause the game), the same frame puts the meal's
 -- numbers and its length into the game's own rows of effects (game/camp_screen.lua, camp_model.lua, ui/camp_rows.lua).
--- While one of the two windows is there to be seen the game is held (main/windows.lua, game/hold.lua): its HUD hidden
--- and, Hold.FADE s later, when that has faded out, paused in the mod's name. That pause is nobody's menu
--- (game/pause.lua tells them apart), and the keys and buttons pressed for the window do nothing in the game, which gets
--- them too (in the moment before the pause they do). The numbers, bars, plate and signs in the world are neither read
--- nor drawn while the HUD is hidden, nor does the debug collector go on in the pause; the meter beside the settings
--- window does. Both are given back when the window has gone and every button of the gamepad is up; at once when it is
--- closed before the pause came, when the window failed, the player character is gone, a menu of the game opened or the
--- scripts are reset; and by the game's own update when no frame of the mod's comes any more. A window that was open
--- without the player character, or that the game refuses the pause, has neither until it is closed. The windows fade in
--- and out (Gfx.fade), the one that goes before the one that comes; one that is going takes no keys, and one that waits
--- for it to go only the gamepad's buttons that close it or lead from the journal to the settings. The gamepad
--- (main/pad_keys.lua; the setting `pad_open`: what opens the journal) is read only while one of them is open or it may
--- open one, never over a menu of the game; the signs beside the hints are the pad's while it was the last thing
--- touched.
--- There are two times (world_time). S.now is the clock's: the windows, the keys, saving, the language. S.t, the `t`
+-- While the screen is there the game is held (main/windows.lua, game/hold.lua): the world goes black, its HUD hidden,
+-- and in the black, when that has faded out, it is paused in the mod's name; then the screen comes. That pause is
+-- nobody's menu (game/pause.lua tells them apart), and the keys and buttons pressed for the screen do nothing in the
+-- game, which gets them too (in the moment before the pause they do). The numbers, bars, plate and signs in the world
+-- are neither read nor drawn while the HUD is hidden, nor does the debug collector go on in the pause. Both are given
+-- back when the screen has gone and every key and button that can have closed it is up; in the same frame when a menu
+-- of the game opened, the pause is not there any more, the player character is gone, the game cannot draw the mod, the
+-- screen failed or the scripts are reset: it is closed then; and by the game's own update when no frame of the mod's
+-- comes any more. Without the player character (at the title) it opens with neither. The gamepad (main/pad_keys.lua) is
+-- read only while the screen is there or it may open it, never over a menu of the game; the signs beside the hints are
+-- the pad's while it was the last thing touched.
+-- There are two times (world_time). S.now is the clock's: the screen, the keys, saving, the language. S.t, the `t`
 -- handed to nearly everything here, is the world's: it stands while the game is paused, by a menu or by the mod, so a
 -- fight's length, its end after quiet and its damage per second, the heals' sources and the summary's auto-hide know
 -- nothing of a pause.
 -- While the game is paused in a menu (game/pause.lua: the pause menu, the map...; read once per frame, before the
 -- keys), the menu has the screen to itself: the meter is hidden, the enemy HP numbers, the buildup bars, the player's
--- numbers, the enemy plate, the signs and the damage numbers are neither read nor drawn (the hidden-stats panel is),
--- the journal's and the settings window's keys open nothing, and one of the two that was open is not drawn and takes
--- no keys (its key wait ends); it is back after the pause as it was. The hidden state of the toggle key and the fight
--- go on unchanged, and the summary's auto-hide counts from the pause's end.
--- The campfire's choice of meat is a menu that does not pause the game: a key or the gamepad that would open one of the
--- two windows over it does nothing. The scene is looked through for that screen at such a press alone, whatever parts
--- of the hidden stats are on; when it cannot be read the window opens.
+-- numbers, the enemy plate, the signs and the damage numbers are neither read nor drawn (the hidden-stats panel is), and
+-- the keys of the mod's screen open nothing. The hidden state of the toggle key and the fight go on unchanged, and the
+-- summary's auto-hide counts from the pause's end.
 -- No game object kept from one frame to a later one is used once a scene change may have destroyed it (a game
 -- method called on such an object can fault inside the game and leave it hung). The objects kept are the
 -- hidden-stats panel's screens with their elements and the game's bars (the overhead ones, the boss bar, the player's
@@ -255,28 +238,18 @@
 --
 -- Reload-safe: the state lives in the global DD2DM (DD2DM.state) and survives a
 -- reload of this file; every method is hooked once per Lua state (game/hook.lua), the frame and menu callbacks are
--- registered once, from BeginRendering, those of LateUpdateBehavior and of a script reset once, at load, whichever
--- look is on (a pause may have to be given back), and all of them find the handlers of the latest load. The parts
+-- registered once, from BeginRendering, those of LateUpdateBehavior and of a script reset once, at load, and all of them
+-- find the handlers of the latest load. The parts
 -- in main/ keep nothing of their own from one load to the next: each load's init gives them its state and settings
 -- anew and starts what they hold per load afresh. Their code is kept in package.loaded like every other module's, so a
 -- reload of this file in the same Lua state does not load an edited main/*.lua again; a new Lua state (Reset scripts)
 -- does.
 --
---   DD2DM.info() -> { version, hooks, missing = { "Type.method(...)" }, draw_missing = { "add_quad"... }, fighting,
---                     history, frame, loads, errors, last_error, language, journal, journal_missing = { name },
---                     settings_missing = { name }, enemy_bars_missing = { name }, damage_numbers_missing = { name },
---                     enemy_plate_missing = { name }, buildup_bars_missing = { name }, boss_signs_missing = { name },
---                     player_numbers_missing = { name }, meal_time_missing = { name },
---                     hidden_stats_missing = { name },
---                     renderer = { state = "off" | "opening" | "ready" | "failed", error, elements, lost, reasons } }
---                   (draw_missing: draw-list calls the overlay found missing and drew plain rectangles for instead;
---                   journal: open or not; journal_missing, settings_missing, enemy_bars_missing,
---                   damage_numbers_missing, enemy_plate_missing, buildup_bars_missing, boss_signs_missing,
---                   player_numbers_missing, meal_time_missing, hidden_stats_missing: the imgui and draw calls the
---                   journal, the settings window, the enemy HP numbers, the damage numbers, the enemy plate, the
---                   buildup bars, the signs, the player's numbers, his meal's time, the hidden-stats panel found
---                   missing; renderer: what the game draws of the mod, Gfx.status of ui/gfx.lua, "off": the setting
---                   is "imgui")
+--   DD2DM.info() -> { version, hooks, missing = { "Type.method(...)" }, fighting, history, frame, loads, errors,
+--                     last_error, language, screen, renderer }
+--                   screen: the phase the mod's screen is in ("dark", "wait", "come", "open", "go", "light", "move"),
+--                   nil while it is closed; renderer: how it stands with the game's GUI the mod is drawn on,
+--                   Gfx.status of ui/gfx.lua
 local VERSION = "1.0.2"
 
 local Fight = require("DD2DamageMeter/fight")
@@ -1203,8 +1176,9 @@ MoveMeter.init({ S = S, settings = settings, guard = guard, ctx = ctx, live_show
 ScreenFrame.init({ S = S, settings = settings, ctx = ctx, guard = guard, keep_ended = keep_ended,
     apply_changes = apply_changes, show_by_settings = show_by_settings })
 
--- Who holds the game now, read before the keys, which open nothing over a menu, and whatever is open (a pause stops the debug collector and gives the evidence its second after it (set_paused), or a snapshot could be taken in
--- the pause menu or as quitting from it starts tearing the world down).
+-- Who holds the game now, read before the keys, which open nothing over a menu, and whatever is open: a pause stops the
+-- debug collector and gives the evidence its second after it (set_paused), or a snapshot could be taken in the pause
+-- menu or as quitting from it starts tearing the world down.
 local function pause_frame(t)
     local others, ours = Hold.look(S.hold)
     S.pause_ours = ours
