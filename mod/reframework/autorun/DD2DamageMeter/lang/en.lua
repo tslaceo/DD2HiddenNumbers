@@ -180,7 +180,7 @@ return {
     -- the settings window: the help of the chosen row; _old: when REFramework draws, where that is not the same
     setting_help_scale = "Scales everything the mod draws, except this screen, the hints under the boss's Health "
         .. "gauge, the hidden stats and the icon of the food buff timer.",
-    setting_help_scale_old = "The size of everything the mod draws, except the row under the boss's bar.",
+    setting_help_scale_old = "Scales everything the mod draws, except the hints under the boss's Health gauge.",
     setting_help_language = "The language of the mod. Auto tries to follow the game's language. If the mod isn't "
         .. "translated into it, you get English.",
     setting_help_renderer = "Like the game: in the game's own font, frames and bars. Old: as the mod looked before "
@@ -214,8 +214,8 @@ return {
         .. "anyone.",
     setting_help_hit_numbers = "The damage of each hit, where it landed. The color is the attacker's, as in the meter. "
         .. "Colored: the number itself. Underlined: a white number with a colored line under it.",
-    setting_help_hit_numbers_old = "The damage of a hit, where it landed. Colored: in the color of whoever hits. "
-        .. "Underlined: on a small plate of that color.",
+    setting_help_hit_numbers_old = "The damage of each hit, where it landed. The color is the attacker's, as in the "
+        .. "meter. Colored: the number itself. Underlined: a number on a small plate of that color.",
     setting_help_damage_numbers_size = "The size of the damage numbers.",
     -- %s: what the numbers are, in words
     setting_help_boss_hp_numbers = "Numbers to the right of the boss's Health gauge. Now: %s.",
@@ -247,8 +247,7 @@ return {
     setting_help_hidden_camp = "What the meal gives and how long it lasts. Shown where you choose the meat at a camp.",
     setting_help_meal_time = "Time left on the camp meal, to the left of the status icons over your Health gauge. The "
         .. "icon turns gray clockwise.",
-    setting_help_meal_time_old = "How much longer the campfire meal works, to the left of the signs over your health "
-        .. "bar.",
+    setting_help_meal_time_old = "Time left on the camp meal, to the left of the status icons over your Health gauge.",
     setting_help_hidden_stats_size = "The size of the panel with the numbers of augments, rings, gear and food.",
     setting_help_toggle_key = "Shows and hides the meter. To change the key, press Confirm, then the new key.",
     setting_help_journal_key = "Opens and closes the fight journal, unless it is turned off. To change the key, press "

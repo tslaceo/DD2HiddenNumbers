@@ -422,7 +422,8 @@ test("the help of every row, in both languages and both looks, in words a player
         :find("Значок", 1, true), nil, "the old look has none")
     for _, look in ipairs({ "native", "imgui" }) do
         eq(help("meal_time", look):find("слева от значков", 1, true) ~= nil, true, look .. ": where it is")
-        eq(row_of(build(s, "en"), "meal_time").help:find("to the left of the ", 1, true) ~= nil, true, look)
+        eq(row_of(build(s, "en"), "meal_time").help:find("to the left of the status icons", 1, true) ~= nil,
+            true, look)
     end
     eq(help("hit_numbers") ~= help("hit_numbers", "imgui"), true, "other plates")
     -- the size of what the hints are now
