@@ -28,7 +28,8 @@
 --   Run.reset()                 REFramework resets the scripts: its callback
 --   Run.reload(state) -> W      the mod's file is loaded again, in the same Lua state or ("new") in a new one with the
 --                               files as they are
---   Run.loading(fn)             the player character is gone while fn runs, and a scene change is told before and after
+--   Run.loading(fn, player)     the player character is gone while fn runs, and a scene change is told before and
+--                               after; `player`: who is there then, nil for the same one
 --   Run.text(s) -> call | nil   a text drawn in this frame;  Run.has(part)   whether one with this in it was
 local R = require("stubs/reframework")
 local ui = require("stubs/ui")
@@ -52,8 +53,9 @@ Run.HELD, Run.FREE = "1 pause, bits 1 2, no lines", "0 pauses"
 
 local W
 
+-- o.real: his real name, where the game keeps the player's (c.real_name of the stubs)
 local function char(go, o)
-    local c = R.character({ go = go, hp = o.hp, max_hp = o.hp, chara_id = o.id })
+    local c = R.character({ go = go, hp = o.hp, max_hp = o.hp, chara_id = o.id, real_name = o.real })
     W.names[c] = o.name
     c.methods["isHostile(app.Character)"] = function() return o.hostile == true end
     c.hc = R.object(HC, {}, { get_Hp = function() return c.hp end, get_CachedCharacter = function() return c end })
@@ -369,8 +371,8 @@ function Run.scene()
         R.int_slot(3) }, nil)
 end
 
-function Run.loading(fn)
-    local player = W.player
+function Run.loading(fn, player)
+    player = player or W.player
     W.player = nil
     Run.scene()
     fn()

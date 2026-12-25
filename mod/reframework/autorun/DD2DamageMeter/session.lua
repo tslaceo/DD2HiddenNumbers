@@ -1,22 +1,31 @@
 -- The sum of every fight kept since the game was started, for the journal's page of the whole session: each finished
 -- fight's Snapshot (fight.lua) is added once and need not be kept for it, so the sum has them all although the history
 -- has the last ones only. Pure Lua, no game. Nothing of it is saved: a new Lua state starts a new session.
--- The newest fight is held apart from the sum of those before it: a fight that goes on after a break takes its place.
+-- Each character the player plays has a page of his own: another save can be loaded without quitting. In a page the
+-- newest fight is held apart from the sum of those before it: a fight that goes on after a break takes its place.
 --
 --   Session.new() -> session
---   session:keep(snap, continued, party)   a finished fight; continued = the snapshot it takes the place of (the same
---                       fight before it went on), nil for a new one; party = { Actor }: the party as it ended, also
---                       those who neither did nor took anything: it was their fight as well
---   session:has(snap) -> boolean   whether this snapshot is the newest fight of the session
---   session:clear()     the session starts over. The fight kept last does not come back with its real end, only when it
+--   session:play(party)   who plays now, by the Actors of the party: total and clear are about his page from here on.
+--                       Without a player in it they stay with the page used last
+--   session:keep(snap, continued, party)   a finished fight, for the page of the player who fought it, from here on the
+--                       one used last; continued = the snapshot it takes the place of (the same fight before it went
+--                       on), on the page that has that one, nil for a new one; party = { Actor }: the party as it
+--                       ended, also those who neither did nor took anything: it was their fight as well
+--   session:has(snap) -> boolean   whether this snapshot is the newest fight of a page
+--   session:clear()     the page starts over. The fight kept last does not come back with its real end, only when it
 --                       went on after this
---   session:total() -> Total | nil   nil without a fight. Built when asked for after a change, the same table until the
---                       next one: only to be read
+--   session:total() -> Total | nil   of the page; nil without a fight. Built when asked for after a change, the same
+--                       table until the next one: only to be read
+--
+-- A page is known by the player's real name (Actor.real_name), for the shown one is another in another language of the
+-- game. While the real one is not known, by the names he was shown under: the page used last of those with this one.
+-- Such a page is his whose real name is read with that shown name later; when he has one already, its fights go there.
+-- With neither name it is the page used last, and a page that has had no name yet is the first one's to come.
 --
 -- An actor's key is an address and says nothing in another fight, so what was one in the fights is one here by its row
--- id: a party member by kind, name and vocation (a new vocation is a row of its own), an enemy by its kind
--- (Fight.kind_key), anybody else by kind and name; "other" and "env" (fight.lua) stay. A pawn's name is the constant
--- one (pawn_name) where it is known, and the row shows the one the game showed last.
+-- id: the player by his vocation (a new one is a row of its own), a pawn by the name and the vocation, an enemy by its
+-- kind (Fight.kind_key), anybody else by kind and name; "other" and "env" (fight.lua) stay. A pawn's name is the
+-- constant one (pawn_name) where it is known, and a row shows the name the game showed last.
 --
 --   Total = a Snapshot as the journal's models of the skills and the defense read it (journal_tabs.lua):
 --     { actors = table<row id, Row>, enemies = {} (none), duration = session.time, detail = { heals }, session = Sums }
@@ -33,12 +42,14 @@
 --   A fight counts for LEAST_TIME s at least, as in its own damage per second: otherwise two fights of one blow each
 --   would give more per second together than either did.
 local Fight = require("DD2DamageMeter/fight")
+local Names = require("DD2DamageMeter/names")
 
 local Session = {}
 Session.__index = Session
 
 local LEAST_TIME = 1
 local PARTY = { player = true, pawn = true }
+local MOST = { max = true, lead = true }  -- the numbers of a sum that are the largest of the fights'
 
 local function deep_copy(v)
     if type(v) ~= "table" then return v end
@@ -67,20 +78,33 @@ local function empty_sum()
         session = { fights = 0, time = 0, dealt = 0, boss = part(), rest = part(), bosses = {} } }
 end
 
-function Session.new()
-    return setmetatable({
+local function new_page()
+    return {
+        real = nil,          -- the real name of the character it is of, nil while it is not known
+        shown = {},          -- name the game has shown him under -> true
         sum = empty_sum(),   -- the fights before the last one
         last = nil,          -- { snap, party }: the newest one
-        emptied = nil,       -- the snapshot that was the newest one as the session started over
+        emptied = nil,       -- the snapshot that was the newest one as the page started over
         whole = nil,         -- total()'s answer, until something changes
-    }, Session)
+    }
+end
+
+function Session.new()
+    return setmetatable({ pages = { new_page() } }, Session)  -- the one used last first
 end
 
 local function row_id(actor)
     if actor.kind == "enemy" then return Fight.kind_key(actor) end
     if actor.key == "other" or actor.key == "env" then return actor.key end
+    local job = ":" .. tostring(actor.job or "?")
+    if actor.kind == "player" then return "player" .. job end
     local id = actor.kind .. ":" .. tostring(actor.pawn_name or actor.name or actor.key)
-    return PARTY[actor.kind] and id .. ":" .. tostring(actor.job or "?") or id
+    return PARTY[actor.kind] and id .. job or id
+end
+
+-- The name the game showed the character under, nil when it gave none.
+local function shown_name(actor)
+    return Names.met_as(actor, actor.base_id or actor.key)
 end
 
 -- The Actor as the sum has it: with the row's id for a key, and still with a name when it had none.
@@ -122,7 +146,9 @@ local function member_row(sum, id, actor)
             session = { time = 0, party = 0, boss = { time = 0, dealt = 0 }, rest = { time = 0, dealt = 0 } } }
         sum.actors[id] = r
     end
+    local before = r.actor
     r.actor = named(actor, id)
+    if before ~= nil and shown_name(actor) == nil then r.actor.name = before.name end
     return r
 end
 
@@ -210,36 +236,125 @@ local function add(sum, fight)
     sum.duration = all.time
 end
 
+-- Adds the sum `from` to `into`; `from` is of no use after it.
+local function add_sum(into, from)
+    for k, v in pairs(from) do
+        local had = into[k]
+        if had == nil or k == "actor" or (k == "ref" and not says_what(had)) then
+            into[k] = v
+        elseif type(v) == "number" then
+            into[k] = MOST[k] and math.max(had, v) or had + v
+        elseif k ~= "ref" then
+            add_sum(had, v)
+        end
+    end
+end
+
+-- Two pages turned out to be one character's: `into` gets the fights of `from`.
+local function join(into, from)
+    local older, newer = into.last, from.last
+    if older ~= nil and (newer == nil or older.snap.t1 > newer.snap.t1) then older, newer = newer, older end
+    if older ~= nil then add(into.sum, older) end
+    add_sum(into.sum, from.sum)
+    into.last, into.emptied, into.whole = newer, from.emptied or into.emptied, nil
+end
+
+local function drop(pages, page)
+    for i, p in ipairs(pages) do
+        if p == page then return table.remove(pages, i) end
+    end
+end
+
+-- The page of this player, the one used last from here on.
+local function page_of(self, player)
+    local pages = self.pages
+    local real, shown = player and player.real_name, player and shown_name(player)
+    if real == nil and shown == nil then return pages[1] end
+    local his, unsure
+    for _, p in ipairs(pages) do
+        if real ~= nil and p.real == real then
+            his = p
+        elseif unsure == nil and (real == nil or p.real == nil) then
+            local nameless = p.real == nil and next(p.shown) == nil
+            if nameless or (shown ~= nil and p.shown[shown]) then unsure = p end
+        end
+    end
+    if his ~= nil and unsure ~= nil then join(his, drop(pages, unsure)) end
+    local page = his or unsure or new_page()
+    drop(pages, page)
+    table.insert(pages, 1, page)
+    page.real = page.real or real
+    if shown ~= nil then page.shown[shown] = true end
+    return page
+end
+
+-- The player's Actor in a party. nil without one
+local function player_in(party)
+    for _, actor in ipairs(party or {}) do
+        if actor.kind == "player" then return actor end
+    end
+    return nil
+end
+
+-- The one who fought it. A fight that went on in a world made anew can have two Actors of his: the one that has a real
+-- name.
+local function player_of(snap, party)
+    local found
+    for _, stats in pairs(snap.actors) do
+        local actor = stats.actor
+        if actor.kind == "player" and (found == nil or found.real_name == nil) then found = actor end
+    end
+    return found or player_in(party)
+end
+
+-- The page this snapshot is the newest fight of, or was as it started over.
+local function page_with(self, snap)
+    if snap == nil then return nil end
+    for _, p in ipairs(self.pages) do
+        if p.emptied == snap or (p.last ~= nil and p.last.snap == snap) then return p end
+    end
+    return nil
+end
+
+function Session:play(party)
+    page_of(self, player_in(party))
+end
+
 function Session:keep(snap, continued, party)
-    if continued ~= nil and continued == self.emptied and snap.duration <= continued.duration then
-        self.emptied = snap
+    local page = page_of(self, player_of(snap, party))
+    page = page_with(self, continued) or page
+    if continued ~= nil and continued == page.emptied and snap.duration <= continued.duration then
+        page.emptied = snap
         return
     end
-    local last = self.last
-    if last ~= nil and last.snap ~= continued then add(self.sum, last) end
+    local last = page.last
+    if last ~= nil and last.snap ~= continued then add(page.sum, last) end
     local there = {}
     -- copied: an Actor changes with the game, and this fight is summed up later
     for i, actor in ipairs(party or {}) do there[i] = named(actor, actor.key) end
-    self.last, self.emptied, self.whole = { snap = snap, party = there }, nil, nil
+    page.last, page.emptied, page.whole = { snap = snap, party = there }, nil, nil
 end
 
 function Session:has(snap)
-    return self.last ~= nil and self.last.snap == snap
+    local page = page_with(self, snap)
+    return page ~= nil and page.emptied ~= snap
 end
 
 function Session:clear()
-    if self.last ~= nil then self.emptied = self.last.snap end
-    self.sum, self.last, self.whole = empty_sum(), nil, nil
+    local page = self.pages[1]
+    if page.last ~= nil then page.emptied = page.last.snap end
+    page.sum, page.last, page.whole = empty_sum(), nil, nil
 end
 
 function Session:total()
-    if self.last == nil then return nil end
-    if self.whole == nil then
-        local whole = deep_copy(self.sum)
-        add(whole, self.last)
-        self.whole = whole
+    local page = self.pages[1]
+    if page.last == nil then return nil end
+    if page.whole == nil then
+        local whole = deep_copy(page.sum)
+        add(whole, page.last)
+        page.whole = whole
     end
-    return self.whole
+    return page.whole
 end
 
 return Session

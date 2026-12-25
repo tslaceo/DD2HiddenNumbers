@@ -55,7 +55,7 @@ test("a short and a long fight: all the damage over all the time, not the mean o
     eq(all.session.time, 110, "110 s"); eq(all.duration, 110, "the length of the sum")
     eq(all.session.dealt, 91000, "the party's damage")
     near(all.session.dealt / all.session.time, 827.2727, 1e-3, "a second")
-    local g = all.actors["player:Guts:5"]
+    local g = all.actors["player:5"]
     eq(g.dealt, 60600, "Guts, both fights in one row"); eq(g.session.time, 110, "his time")
     eq(g.session.party, 91000, "the party's damage in his fights"); eq(g.hits, 2, "his hits")
     eq(all.actors["pawn:Alex:1"].dealt, 30400, "Alex")
@@ -68,7 +68,7 @@ test("a pawn there for some fights only: his own time, his share of the damage o
     local a = s:total().actors
     eq(a["pawn:Alex:1"].session.time, 10, "Alex: the first"); eq(a["pawn:Alex:1"].session.party, 2000, "its damage")
     eq(a["pawn:Casca:3"].session.time, 30, "Casca: the second"); eq(a["pawn:Casca:3"].session.party, 6000, "its damage")
-    eq(a["player:Guts:5"].session.time, 40, "Guts: both"); eq(a["player:Guts:5"].session.party, 8000, "all of it")
+    eq(a["player:5"].session.time, 40, "Guts: both"); eq(a["player:5"].session.party, 8000, "all of it")
 end)
 
 test("a fight a member of the party neither did nor took anything in is his too", function()
@@ -96,10 +96,10 @@ test("a new vocation is a row of its own, with its own time", function()
     local s = session_of(fight(10, { { guts(5), foe(1), 1000 } }), fight(20, { { guts(10), foe(1), 4000 } }),
         fight(5, { { guts(5), foe(1), 200 } }))
     local a = s:total().actors
-    eq(a["player:Guts:5"].session.time, 15, "the first and the third")
-    eq(a["player:Guts:5"].dealt, 1200, "their damage")
-    eq(a["player:Guts:10"].session.time, 20, "the second"); eq(a["player:Guts:10"].dealt, 4000, "its damage")
-    eq(a["player:Guts:10"].session.party, 4000, "the party's damage in it alone")
+    eq(a["player:5"].session.time, 15, "the first and the third")
+    eq(a["player:5"].dealt, 1200, "their damage")
+    eq(a["player:10"].session.time, 20, "the second"); eq(a["player:10"].dealt, 4000, "its damage")
+    eq(a["player:10"].session.party, 4000, "the party's damage in it alone")
 end)
 
 test("a hired pawn the game shows under two names is one row, under the name shown last", function()
@@ -124,11 +124,211 @@ test("a hired pawn the game shows under two names is one row, under the name sho
     eq(s:total().actors["pawn:Torinald:1"].dealt, 605, "his too")
 end)
 
+-- One for each character ----------------------------------------------------------------------------
+
+-- The party of one who plays now: `shown` by the game under this name (nil: it gives none), his real name (nil: not
+-- read).
+local function party(shown, real, job)
+    local a = actor(shown or "ch000000_00", "player", { base_id = "ch000000", real_name = real, job = job or 5 })
+    return { a }
+end
+
+-- A fight of `damage` in 10 s by the one of this party, kept with it.
+local function fought(s, who, damage, continued)
+    local snap = fight(10, { { who[1], foe(1), damage } })
+    s:keep(snap, continued, who)
+    return snap
+end
+
+-- What the page shows to the one of this party: "2 fights 300", and his rows.
+local function shows(s, who)
+    s:play(who)
+    local all, rows = s:total(), {}
+    if all == nil then return "nothing" end
+    for id, r in pairs(all.actors) do
+        if r.actor.kind == "player" then rows[#rows + 1] = id .. " " .. r.actor.name .. " " .. (r.dealt or 0) end
+    end
+    table.sort(rows)
+    return all.session.fights .. " of " .. all.session.dealt .. ": " .. table.concat(rows, ", ")
+end
+
+test("two characters in turn and back: each has the fights of his own", function()
+    local s, guts_, merigold = Session.new(), party("Guts", "Guts"), party("Merigold", "Merigold", 2)
+    fought(s, guts_, 100)
+    eq(shows(s, merigold), "nothing", "she has fought nobody yet")
+    eq(shows(s, guts_), "1 of 100: player:5 Guts 100", "his is as it was")
+    fought(s, merigold, 7)
+    fought(s, merigold, 8)
+    eq(shows(s, merigold), "2 of 15: player:2 Merigold 15", "hers")
+    fought(s, party("Guts", "Guts"), 200)
+    eq(shows(s, party("Guts", "Guts")), "2 of 300: player:5 Guts 300", "his, from another load")
+    eq(shows(s, party("Merigold", "Merigold")), "2 of 15: player:2 Merigold 15", "hers still")
+end)
+
+test("a character shown under another name in another language is the same one, under the name shown last", function()
+    local s = Session.new()
+    fought(s, party("Гатс", "Guts"), 100)
+    fought(s, party("Gustave", "Guts"), 200)
+    eq(shows(s, party("Gustave", "Guts")), "2 of 300: player:5 Gustave 300", "one row")
+    fought(s, party("Гатс", "Guts"), 1)
+    eq(shows(s, party("Гатс", "Guts")), "3 of 301: player:5 Гатс 301", "and back")
+    -- a nickname that the game has given to two of them
+    fought(s, party("Gustave", "Merigold"), 5)
+    eq(shows(s, party("Gustave", "Merigold")), "1 of 5: player:5 Gustave 5", "another one")
+    eq(shows(s, party("Gustave", "Guts")), "3 of 301: player:5 Гатс 301", "not mixed up")
+end)
+
+test("without a real name the shown one tells them apart, without any it is the one used last", function()
+    local s = Session.new()
+    fought(s, party("Guts"), 100)
+    fought(s, party("Merigold"), 7)
+    eq(shows(s, party("Guts")), "1 of 100: player:5 Guts 100", "by the shown name")
+    fought(s, party(), 10)
+    eq(shows(s, party("Guts")), "2 of 110: player:5 Guts 110", "no name: his, who was looked at last, still called so")
+    eq(shows(s, party("Merigold")), "1 of 7: player:5 Merigold 7", "not hers")
+    eq(shows(s, party()), "1 of 7: player:5 Merigold 7", "no name")
+    eq(shows(s, {}), "1 of 7: player:5 Merigold 7", "nobody there")
+    eq(shows(s, nil), "1 of 7: player:5 Merigold 7", "no party known")
+    -- of two shown alike: the one used last
+    fought(s, party("Kaede", "Merigold"), 1)
+    fought(s, party("Kaede", "Triss"), 2)
+    eq(shows(s, party("Kaede")), "1 of 2: player:5 Kaede 2", "hers, who played last")
+end)
+
+test("the very first fight without any name goes to the first one that has one", function()
+    for _, real in ipairs({ "Guts", false }) do
+        local s = Session.new()
+        fought(s, party(), 100)
+        eq(shows(s, party("Guts", real or nil)):match("^1 of 100: "), "1 of 100: ", "his")
+        eq(shows(s, party("Merigold", "Merigold")), "nothing", "nobody else's")
+    end
+end)
+
+test("a real name read only after a fight: the fight is his whom the page is of then", function()
+    local s = Session.new()
+    fought(s, party("Gustave"), 100)
+    eq(shows(s, party("Gustave", "Guts")), "1 of 100: player:5 Gustave 100", "the first one: his now")
+    eq(shows(s, party("Гатс", "Guts")), "1 of 100: player:5 Gustave 100", "whatever he is shown as")
+    -- a load later, in another language, and the name is not there at once: he has a page already
+    fought(s, party("Гатс"), 20)
+    fought(s, party("Гатс"), 3)
+    eq(shows(s, party("Гатс", "Guts")), "3 of 123: player:5 Гатс 123", "all of them on one page")
+    eq(shows(s, party("Гатс")), "3 of 123: player:5 Гатс 123", "and there is no other")
+end)
+
+test("two pages that turn out to be of one character: all of both, the newest fight still able to go on", function()
+    local function blow(attack, id) return { skill = { attack = attack, id = id } } end
+    -- `at`: when it ends; the first of the fights in time is on the page of the real name, or the last
+    local function one(who, at, damage, ref, took)
+        local ogre, alex = foe(5), pawn("Alex", 1)
+        local f = Fight.new(at - 10)
+        F.hit(f, at - 9, who[1], ogre, 90000, 90000 - damage, blow("cut", ref))
+        F.hit(f, at - 8, ogre, who[1], 2000, 2000 - took)
+        f:add_heal({ t = at - 7, target = who[1], healer = alex, amount = 9, effective = 9,
+            source = { kind = "item", item_id = 38 } })
+        f:note_boss(ogre.key, ogre.max_hp)
+        f:finish(at, "win")
+        return f:snapshot(at, true)
+    end
+    for _, order in ipairs({ { 10, 20, 30, 40 }, { 30, 40, 10, 20 } }) do
+        local s, known, unknown = Session.new(), party("Guts", "Guts"), party("Gustave")
+        local a, b = one(known, order[1], 100, nil, 1), one(known, order[2], 300, nil, 2)
+        local c, d = one(unknown, order[3], 50, "Job05_Cut", 4), one(unknown, order[4], 20, nil, 8)
+        s:keep(a, nil, known) s:keep(b, nil, known) s:keep(c, nil, unknown) s:keep(d, nil, unknown)
+        s:play(party("Gustave", "Guts"))
+        local newest, before = order[1] == 10 and d or b, order[1] == 10 and b or d
+        eq(s:has(newest), true, "the newest fight is the one that can go on"); eq(s:has(before), false, "no other")
+        local all = s:total()
+        eq(all.session.fights .. " " .. all.session.time .. " " .. all.session.dealt, "4 40 470", "the fights")
+        eq(all.duration, 40, "as long"); eq(all.session.boss.dealt, 470, "with a boss")
+        eq(all.session.bosses.c5.fights .. " " .. all.session.bosses.c5.dealt, "4 470", "the ogre")
+        local g = all.actors["player:5"]
+        eq(g.dealt .. " " .. g.taken .. " " .. g.hits, "470 15 4", "his sums"); eq(g.session.time, 40, "his time")
+        eq(g.taken_from.c5 .. " " .. g.taken_by.c5, "15 4", "what took his health")
+        eq(g.skills.cut.hits .. " " .. g.skills.cut.total .. " " .. g.skills.cut.max, "4 470 300", "the skill")
+        eq(g.skills.cut.ref.id, "Job05_Cut", "by the fight that named it")
+        eq(all.detail.heals["pawn:Alex:1"]["player:5"]["item:38"].amount, 36, "what healed him")
+        s:keep(one(party("Gustave", "Guts"), 60, 1000, nil, 0), newest)
+        eq(s:total().session.fights, 4, "it went on: no fight more")
+    end
+end)
+
+test("a page started over before its real name was read stays so: its last fight does not come back", function()
+    local s = Session.new()
+    fought(s, party("Guts", "Guts"), 100)
+    local early = fought(s, party("Gustave"), 5)
+    s:clear()
+    s:play(party("Gustave", "Guts"))
+    fought(s, party("Gustave", "Guts"), 5, early)
+    eq(shows(s, party("Gustave", "Guts")), "1 of 100: player:5 Guts 100", "the other fights are his")
+end)
+
+test("whose the fight is: who fought it, before who is in the party as it is kept", function()
+    local s = Session.new()
+    local snap = fight(10, { { party("Guts", "Guts")[1], foe(1), 100 } })
+    s:keep(snap, nil, party("Merigold", "Merigold"))
+    eq(shows(s, party("Merigold", "Merigold")), "nothing", "not hers")
+    eq(shows(s, party("Guts", "Guts")):match("^1 of 100: "), "1 of 100: ", "his")
+    -- made anew in the middle of it, and only one of the two has the real name
+    for _, reals in ipairs({ { "Guts", nil }, { nil, "Guts" } }) do
+        s = Session.new()
+        fought(s, party("Merigold", "Merigold"), 7)
+        local a, b = party("Gustave", reals[1])[1], party("Gustave", reals[2])[1]
+        s:keep(fight(10, { { a, foe(1), 100 }, { b, foe(1), 10 } }))
+        eq(shows(s, party("Guts", "Guts")), "1 of 110: player:5 Gustave 110", "one player")
+    end
+end)
+
+test("a fight the player only stood by in is his by the party", function()
+    local s, alex = Session.new(), pawn("Alex", 1)
+    fought(s, party("Merigold", "Merigold"), 5)
+    s:keep(fight(10, { { alex, foe(1), 100 } }), nil, { party("Guts", "Guts")[1], alex })
+    eq(shows(s, party("Guts", "Guts")), "1 of 100: player:5 Guts 0", "his")
+    eq(shows(s, party("Merigold", "Merigold")), "1 of 5: player:5 Merigold 5", "not hers")
+end)
+
+test("starting over is of the one shown alone", function()
+    local s, guts_, merigold = Session.new(), party("Guts", "Guts"), party("Merigold", "Merigold")
+    fought(s, guts_, 100)
+    local hers = fought(s, merigold, 7)
+    s:play(guts_)
+    s:clear()
+    eq(shows(s, guts_), "nothing", "started over"); eq(shows(s, merigold), "1 of 7: player:5 Merigold 7", "not hers")
+    eq(s:has(hers), true, "her newest fight")
+    fought(s, guts_, 3)
+    eq(shows(s, guts_), "1 of 3: player:5 Guts 3", "his, anew")
+end)
+
+test("a fight that goes on stays where it was, whoever plays when it ends; also after a start over", function()
+    local s, guts_, merigold = Session.new(), party("Guts", "Guts"), party("Merigold", "Merigold")
+    local function longer(who, seconds, damage) return fight(seconds, { { who[1], foe(1), damage } }) end
+    local first = fought(s, guts_, 100)
+    fought(s, merigold, 7)
+    eq(s:has(first), true, "his newest, though she has played since")
+    local on = longer(merigold, 20, 150)
+    s:keep(on, first, merigold)
+    eq(shows(s, guts_):match("^1 of 150: "), "1 of 150: ", "still his, in its own place")
+    eq(shows(s, merigold), "1 of 7: player:5 Merigold 7", "not hers")
+    s:play(guts_)
+    s:clear()
+    s:play(merigold)
+    local same = longer(merigold, 20, 150)
+    s:keep(same, on, merigold)
+    eq(shows(s, guts_), "nothing", "its real end does not bring it back")
+    eq(shows(s, merigold), "1 of 7: player:5 Merigold 7", "to nobody")
+    s:play(merigold)
+    s:keep(longer(guts_, 60, 500), same, guts_)
+    eq(shows(s, guts_), "1 of 500: player:5 Guts 500", "it went on: whole, and his")
+    eq(shows(s, merigold), "1 of 7: player:5 Merigold 7", "hers as ever")
+end)
+
+-- ----------------------------------------------------------------------------------------------------
+
 test("a pawn of the player's name and vocation is not the player; two pawns alike are one row, one time", function()
     local s = session_of(fight(10, { { guts(), foe(1), 1000 }, { pawn("Guts", 5), foe(1), 10 },
         { pawn("Guts", 5), foe(1), 20 } }))
     local a = s:total().actors
-    eq(a["player:Guts:5"].dealt, 1000, "the player"); eq(a["pawn:Guts:5"].dealt, 30, "the two pawns")
+    eq(a["player:5"].dealt, 1000, "the player"); eq(a["pawn:Guts:5"].dealt, 30, "the two pawns")
     eq(a["pawn:Guts:5"].session.time, 10, "one fight")
 end)
 
@@ -173,7 +373,7 @@ end)
 test("over a hundred fights: all of them count", function()
     local s = Session.new()
     for _ = 1, 130 do s:keep(fight(2, { { guts(), foe(1), 10 } })) end
-    eq(s:total().session.fights, 130, "130 fights"); eq(s:total().actors["player:Guts:5"].dealt, 1300, "their damage")
+    eq(s:total().session.fights, 130, "130 fights"); eq(s:total().actors["player:5"].dealt, 1300, "their damage")
 end)
 
 test("a fight without length counts for a second, as in its own damage a second", function()
@@ -193,7 +393,7 @@ test("fights with a boss and the rest: the time and the damage of each apart, fo
     local boss, rest = all.session.boss, all.session.rest
     eq(boss.fights .. " " .. boss.time .. " " .. boss.dealt, "1 100 60000", "with a boss")
     eq(rest.fights .. " " .. rest.time .. " " .. rest.dealt, "1 10 2000", "the rest")
-    local g, alex = all.actors["player:Guts:5"].session, all.actors["pawn:Alex:1"].session
+    local g, alex = all.actors["player:5"].session, all.actors["pawn:Alex:1"].session
     eq(g.boss.time .. " " .. g.boss.dealt .. " " .. g.rest.time .. " " .. g.rest.dealt, "100 50000 10 2000", "Guts")
     eq(alex.boss.time .. " " .. alex.boss.dealt .. " " .. alex.rest.time .. " " .. alex.rest.dealt, "100 10000 0 0",
         "Alex, not there for the rest")
@@ -229,7 +429,7 @@ test("skills: hits, sum and best over the fights, named by the fight with the mo
     local g1, e1, g2, e2 = guts(), foe(1), guts(), foe(1)
     local s = session_of(fight(10, { { g1, e1, 100, blow("cut") }, { g1, e1, 300, blow("cut") } }),
         fight(10, { { g2, e2, 200, blow("cut", "Job05_Cut") } }), fight(10, { { g2, e2, 50, blow("push") } }))
-    local sk = s:total().actors["player:Guts:5"].skills
+    local sk = s:total().actors["player:5"].skills
     eq(sk.cut.hits .. " " .. sk.cut.total .. " " .. sk.cut.max, "3 600 300", "one skill of two fights")
     eq(sk.cut.ref.id, "Job05_Cut", "a hit that names the skill before one that does not")
     eq(sk.push.total, 50, "another")
@@ -241,7 +441,7 @@ test("what took health is by kind, how many of them counted; his own damage and 
         fight(10, { { g1, one, 10 }, { one, g1, 100 }, { two, g1, 50 }, { wolf, g1, 7 } }),
         fight(10, { { g2, one, 10 }, { one, g2, 30 }, { nil, g2, 5, { own = "blood_pact", skill = {} } },
             { nil, g2, 3, { status = "Burn", skill = { status = "Burn" } } } }))
-    local r = s:total().actors["player:Guts:5"]
+    local r = s:total().actors["player:5"]
     eq(r.taken, 195, "all he took")
     eq(r.taken_from.c1, 180, "the first kind"); eq(r.taken_by.c1, 3, "two in one fight, one in the other")
     eq(r.taken_from.c2, 7, "the second kind"); eq(r.taken_from["self:blood_pact"], 5, "his own")
@@ -262,7 +462,7 @@ test("heals by who healed whom with what, over the fights; an ally by name", fun
     end
     local all = session_of(one(100), one(50)):total()
     local h = all.detail.heals
-    local g = "player:Guts:5"
+    local g = "player:5"
     eq(h["pawn:Casca:3"][g]["skill:x"].amount, 150, "Casca's"); eq(h["pawn:Casca:3"][g]["skill:x"].n, 2, "two heals")
     eq(h[g][g]["item:38"].amount, 2, "his own"); eq(h["ally:Leo"][g]["skill:x"].amount, 4, "an ally's")
     eq(all.actors["ally:Leo"].actor.name, "Leo", "who is there to be named")
