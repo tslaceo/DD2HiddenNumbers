@@ -456,6 +456,7 @@ test("on the way in the help melts where the game's does, and the example is cut
             seen = true
             eq(shot.page.hole[3] <= 1905.01, true, what)
             eq(shot.page.hole[3] - shot.page.hole[1] > 0, true, what)
+            near((shot.page.hole[5] - shot.page.hole[1]) / shot.k, 628, 0.01, what .. ": its picture is not squeezed")
         end
     end
     eq(seen, true)

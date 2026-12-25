@@ -5,7 +5,7 @@
 --   Example.of(settings, key, col) -> kind, focus | nil     which example the row `key` of the settings has (col: the
 --                       chosen column of the meter's sections); nil: none. focus: what of it is to be seen
 --   Example.on_leather(kind) -> boolean    its rows are for the leather of the game's menus: they need no hole in the
---                       page, as all the others do, which stand over the world
+--                       page, as all the others do, which stand over a fight
 --   Example.draw(kind, settings, box, focus) -> err     draws it into box = { x0, y0, x1, y1 } (pixels of the picture),
 --                       on the window's list, and nothing outside of it; edge: nothing past this x either, while the
 --                       box is still on its way in. A part that is switched off draws nothing. Never raises: err = nil

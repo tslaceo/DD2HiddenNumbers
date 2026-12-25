@@ -59,6 +59,12 @@ local function spec(more, w, h)
     return s
 end
 
+-- What the real host does with a piece the game refused.
+local function refuse(el)
+    el.refused, el.p.Visible = true, { false }
+    host.lacks[el.art] = true
+end
+
 -- One frame with that page and cover and what `draw` draws; the writes it took are in host.log.
 local function frame(page, cover, draw)
     canvas:begin(host.h)
@@ -255,7 +261,8 @@ test("the hole is cut out of the leather, the veins and the sheets", function()
     for _, art in ipairs({ "ground", "veins", "sheet" }) do eq(copy(art).p.MaskType[1], 0, art .. ": cut") end
     eq(copy("veins").parent.parent, ground, "the veins are on it too")
     frame(spec({ hole = { 1196, 300, 1824, 654 } }))
-    eq(written(), "Position", "one that moves")
+    eq(written(), "Position Position Position", "one that moves, with the picture in it and the dark under that")
+    at(mask, 1196, 300, 628, 354, "the hole there")
     frame(spec())
     eq(mask.p.Visible[1], false, "gone"); eq(copy("ground").p.MaskType[1], 1, "whole again")
     -- a game that cannot
@@ -263,6 +270,102 @@ test("the hole is cut out of the leather, the veins and the sheets", function()
     host.lacks.MaskMode = true
     frame(spec({ hole = { 1196, 304, 1824, 658 } }))
     eq(#seen("Rect"), 3, "no mask"); eq(copy("ground").p.MaskType[1], 1, "the leather is whole")
+end)
+
+-- The picture in the hole, its dark ground and the panel they are on, whether seen or not.
+local function behind()
+    local panel, dark, picture
+    for _, el in ipairs(host.made) do
+        if el.art == "still" then
+            if el.kind == "Panel" then panel = el elseif el.kind == "Rect" then dark = el else picture = el end
+        end
+    end
+    return panel, dark, picture
+end
+
+test("a picture fills the hole to the point, under the leather, and nothing else is seen there", function()
+    for _, size in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 } }) do
+        local w, h = size[1], size[2]
+        local what = w .. "x" .. h
+        world(w, h)
+        local k, x = math.min(w / 1920, h / 1080), 0
+        x = (w - 1920 * k) / 2
+        for _, down in ipairs({ 0, 36 }) do
+            frame(spec({ hole = { x + 1196 * k, (304 + down) * k, x + 1824 * k, (658 + down) * k } }, w, h))
+            local panel, dark, picture = behind()
+            eq(#seen("Texture", "still"), 1, what .. ": seen"); eq(picture.parent, panel, "on a panel of its own")
+            eq(panel.parent, nil, "on the screen"); eq(dark.parent, panel, "with its dark ground")
+            eq(panel.p.Priority[1] < copy("ground").parent.p.Priority[1], true, "under the leather")
+            eq(dark.p.Priority[1] < picture.p.Priority[1], true, "that under it")
+            eq(dark.p.Color[1] >> 24, 0xFF, "whole")
+            local mask = seen("Rect", "hole")[1].p
+            local x0, y0, wide, high = mask.Position[1], mask.Position[2], mask.Size[1], mask.Size[2]
+            at(dark, x0, y0, wide, high, what .. ": the dark ground")
+            at(picture, x0, y0, wide, high * 444 / 440.5, what .. ": its black rows are under the leather")
+            near(wide / high, 784 / 441, 0.006, what .. ": not out of shape")
+        end
+        eq(select(3, behind()).p.Color[1], 0xFF808080, "half as bright")
+    end
+end)
+
+test("the picture keeps its size where the hole is cut at the edge, fades with the page, goes with the hole", function()
+    world()
+    frame(spec({ hole = { 1700, 304, 1905, 658, 2328 }, alpha = 0.5 }))
+    local panel, dark, picture = behind()
+    at(picture, 1700, 304, 628, 354 * 444 / 440.5, "all of it"); at(dark, 1700, 304, 205, 354, "as wide as the hole")
+    near(panel.p.Fade[1], 0.5, 0.01, "as the leather")
+    frame(spec())
+    eq(is_seen(picture), false, "no hole, no picture")
+    frame(spec({ hole = { 1196, 304, 1824, 658 } }))
+    eq(is_seen(picture), true, "again"); eq(select(3, behind()), picture, "the same one")
+    frame(nil)
+    eq(is_seen(picture), false, "nor without a page")
+end)
+
+test("no picture, no hole: the leather is whole, and the hole is there when the picture is", function()
+    local told = spec({ hole = { 1196, 304, 1824, 658 } })
+    local function whole(what)
+        eq(#seen("Texture", "still"), 0, what .. ": no picture"); eq(#seen("Rect", "hole"), 0, what .. ": no hole")
+        for _, art in ipairs({ "ground", "veins", "sheet" }) do
+            eq(copy(art).p.MaskType[1], 1, what .. ": " .. art .. " is whole")
+        end
+        eq(is_seen(select(2, behind())), false, what .. ": nor its dark ground")
+    end
+    world()
+    host.lacks.Texture = true                              -- the file is not there yet
+    frame(told)
+    whole("not there")
+    host.lacks.Texture = nil
+    frame(told)
+    eq(#seen("Texture", "still"), 1, "one that comes later"); eq(copy("ground").p.MaskType[1], 0, "with its hole")
+    -- refused in the very frame that shows it, whichever of its three is
+    for _, kind in ipairs({ "Panel", "Rect", "Texture" }) do
+        for _, name in ipairs({ "Position", "Fade", "Color", "Visible" }) do
+            world()
+            frame(spec())
+            local set, hit = host.set, false
+            function host:set(el, prop, a, b)
+                if el.art == "still" and el.kind == kind and prop == name and a ~= false then
+                    hit = true
+                    return refuse(el)
+                end
+                return set(self, el, prop, a, b)
+            end
+            frame(told)
+            local what = kind .. "'s " .. name
+            if hit then
+                eq(#seen("Rect", "hole") == 0 or #seen("Texture", "still") == 1, true, what .. ": no hole to the world")
+                if #seen("Rect", "hole") == 0 then whole(what) end
+            end
+            local made = #host.made
+            frame(told)
+            eq(#host.made, made, what .. ": not tried again by itself")
+            -- the host lets it be tried again when the full screen is opened next
+            host.set, host.lacks.still = set, nil
+            frame(told)
+            eq(#seen("Texture", "still"), 1, what .. ": tried again"); eq(copy("ground").p.MaskType[1], 0, "the hole")
+        end
+    end
 end)
 
 test("no page leaves nothing of it to be seen, told or not told", function()
@@ -403,12 +506,6 @@ test("a look that is refused while it is written leaves its place", function()
     frame(spec())
     eq(#seen("Rect"), 4, "the plain ground"); eq(copy("ground"), nil, "no leather")
 end)
-
--- What the real host does with a piece the game refused.
-local function refuse(el)
-    el.refused, el.p.Visible = true, { false }
-    host.lacks[el.art] = true
-end
 
 test("a piece that is refused, as it is made or later, leaves its place, and the rest of the page is whole", function()
     local told = spec({ hole = { 100, 200, 300, 400 } })
