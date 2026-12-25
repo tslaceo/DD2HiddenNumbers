@@ -218,6 +218,20 @@ test("the light of the first column", function()
     S.near_box(only(S.open({ depth = 1, root = "journal" }).frame().of("glow")), 108, 164, 372, 232, 0.01)
 end)
 
+test("the lines of the first column are the game's: each as long, and none begins where another does", function()
+    for _, size in ipairs({ { 1920, 1080 }, { 1280, 720 }, { 3440, 1440 }, { 3840, 2160 } }) do
+        local lines = {}
+        for _, c in ipairs(S.open({ depth = 1, display = size }).frame().of("screen_line")) do
+            if c.x0 < 200 then lines[#lines + 1] = c end
+        end
+        eq(#lines, 3)
+        for i, x in ipairs({ 108, 109, 106 }) do
+            near(lines[i].x0, x, 0.01, "line " .. i); near(lines[i].x1, x + 334, 0.01, "its end")
+            near(lines[i].y0, 166 + 64 * (i - 1), 0.01, "its place")
+        end
+    end
+end)
+
 -- Under it the stem of the red ornament goes on, a part of the still page.
 test("the line down the first column's side ends 160 under its start, as the game's", function()
     local side

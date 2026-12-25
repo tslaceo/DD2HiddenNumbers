@@ -78,7 +78,8 @@ local TITLE, TITLE_X, TITLE_Y, TITLE_SIZE = "Hidden Numbers", 93, 83.5, 42
 -- of the red ornament, a part of the page.
 local ROOT_X, ROOT_TEXT, ROOT_W, TOP, STEP, ROOT_SIZE = 112, 118, 242, 166, 64, 28
 local ROOT_LIT_W, ROOT_LIT_Y0, ROOT_LIT_Y1 = 256, 2, 62
-local ROOT_LINE, ROOT_LINE_END, SIDE_Y0, SIDE_Y1 = 109, 431, 158, 318
+local ROOT_LINES, ROOT_LINE_W, ROOT_ROOM = { 108, 109, 106 }, 334, 313  -- where each line begins; a text's room
+local SIDE_Y0, SIDE_Y1 = 158, 318
 local ROOTS = { { "journal", "setting_fight_journal" }, { "settings", "settings_title" } }
 local ROOT_GONE = 0.6                      -- of the way inside: from there on it is not seen
 -- The torn sheets' left edges: the second column's, the third's; how far that one goes, and the second column with it.
@@ -255,12 +256,14 @@ local function draw_root(b, state, s)
     local alpha = clamp(1 - s / ROOT_GONE)
     if alpha <= 0 then return end
     b:upright(ROOT_X, SIDE_Y0, SIDE_Y1, alpha)
-    for i = 0, #ROOTS do b:line(i == 0 and "top" or "row", ROOT_LINE, ROOT_LINE_END, TOP + i * STEP, alpha) end
+    for i, x in ipairs(ROOT_LINES) do
+        b:line(i == 1 and "top" or "row", x, x + ROOT_LINE_W, root_y(i), alpha)
+    end
     for i, root in ipairs(ROOTS) do
         local y = root_y(i)
         if s == 0 then b:hit("root:" .. root[1], ROOT_X, y, ROOT_X + ROOT_W, y + STEP) end
         b:text(ROOT_TEXT, y + STEP / 2, i18n.t(root[2]), ROOT_SIZE,
-            faded(root[1] == state.at.root and WHITE or GREY, alpha), ROOT_LINE_END - ROOT_TEXT)
+            faded(root[1] == state.at.root and WHITE or GREY, alpha), ROOT_ROOM)
     end
 end
 
