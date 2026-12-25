@@ -42,8 +42,10 @@
   pages to turn any more.
   - Summary has the highlights of the fight: the strongest hit, the skill with the most damage, the most damage taken,
     and what armor absorbed.
-  - Enemies shows one bar of an enemy's health, split by who took it, and the signs of the fight: where to hit it, what
-    works on it and what does not. Fights saved before do not have the signs.
+  - Enemies shows one bar of an enemy's health, split by who took it, and a table of how much of each type of damage its
+    weak point, its body and its toughest part take, from the game's own numbers. If they change in the fight, when the
+    enemy is enraged or wounded, or in a second phase, there is a row for that too. A fight saved before shows the table
+    once you have fought that enemy again.
   - Defense brings damage taken and healing together for each party member. Damage to Party, Healing, Chart and Record
     are gone as tabs.
   - Most large enemies have a picture, taken from the game's pawn badges, in the list of fights too; the others have
@@ -77,7 +79,7 @@
 - Sizes and the meter's background are on a slider like the game's, with the number beside it. A press is 10%, sizes go
   from 50 to 150%. In `settings.json` you can still write more, up to 200% for the meter and 300% for the others.
 - Each size changes one thing now, and stands next to it: "Meter Size" is new, "Damage Number Size" and "Health Number
-  Size" are as before, and "Hint Size" sets the hints about enemies, the debilitation buildup too. The one size of
+  Size" are as before, and "Hint Size" sets the hints under a boss's health bar. The one size of
   everything, which was multiplied with the others, is gone. What you had set for it is moved into the first three.
 - The settings are put together by what you see on the screen, and their names say what they change, in the game's own
   words where it has them. Everything you have set is kept but the thickness of the bars. Where to find what has a new
@@ -89,8 +91,7 @@
   - Meter Sections: this was "What to show". "Damage Dealt" was "Dealt", "Damage Taken" was "Taken".
   - On-Screen Numbers: "Damage Numbers" is "Show" and "Style" of the damage numbers in one, "Boss Health" was "At the
     boss", "Enemy Health" was "Over enemies".
-  - Enemy Weaknesses: "Table of Nearby Enemies" was the enemy plate's "Show", "Debilitation Buildup" was "Status
-    buildup".
+  - Enemy Weaknesses: "Debilitations" set to All was "Status buildup".
 - "Move Meter": the screen steps aside, and you move the meter over the paused game with the arrows, the D-pad or the
   mouse, with the game's HUD there, so that you see what it would cover. Without a fight you see an example of it. F
   keeps the place, the right mouse button puts the meter back.
@@ -106,16 +107,17 @@
   save, and a line in REFramework's menu says so. Your fights are counted either way.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
   fight went on.
-- A cleaner fight. By default a boss now has one row of signs under its health bar. A white diamond with "Head ×1.5"
-  says where to hit it and how many times more a melee hit does there than on the body. A green sword is an element that
-  works best on it, a red sword one that works worst; the sign beside the sword is the element. At the right end is the
-  status in effect or closest to setting off (from 30% on). The enemy plate and the status buildup rows are no longer
-  shown by default: set "Hints" under "Enemy Weaknesses" to "Full" to get them back. This also applies if you update
-  from an earlier version. If you had both of them off, "Hints" is set to "Off" after the update.
-- New settings under "Enemy Weaknesses": "Hints" (Short, Full, Off) and a switch for each part of the row ("Weak
-  Point/Weaknesses", "Resistances", "Debilitation"). "Hint Size" sets the size of what it shows.
+- A cleaner fight. A boss now has one row of signs under its health bar. A white diamond with "Head ×1.5" says where to
+  hit it and how many times more a melee hit does there than on the body. A green sword is an element that works best on
+  it, a red sword one that works worst; the sign beside the sword is the element. At the right end is the status in effect
+  or closest to setting off (from 30% on).
+- The enemy plate, the table of the enemies around you, is gone from the fight. What it said is in the journal, on each
+  enemy's page.
+- New settings under "Enemy Weaknesses": a switch each for "Weak Point/Weaknesses" and "Resistances", and "Debilitations":
+  One, the status at the end of the row; All, the rows of the status buildup, with stagger and knock-down; or Off.
+  If you had both the enemy plate and the status buildup off, all three are off after the update.
 - Debilitations are called what the game calls them: Caught Fire, Torched, Tarred, Blighted, Unconscious,
-  Ice-Bound and so on. The status buildup and the enemy plate had words of the mod's own for them.
+  Ice-Bound and so on. The status buildup had words of the mod's own for them.
 - When you change the game's language, the names of enemies change with it, in the fights already kept too.
 - "Bar Thickness" under "Damage Meter" is a percent now (100% to start with) instead of pixels. "Shadow" and "Outline"
   are gone: the game's own text does not use them.
@@ -142,7 +144,6 @@
 - "Absorbed by Armor" (it was "Armor absorbed") no longer shows "≈ 0" with a large percentage for a character whose
   hits all ended at 0 for another reason, such as Blood Pact.
 - Hiding the meter with F6 or × during battle music now lasts: it used to come back when the music ended without a hit.
-- An enemy of two bodies (the Evil Eye) is one enemy on the enemy plate.
 - "Victory" now means that the biggest enemy of the fight was killed. A boss that left alive used to count as one, and a
   kill the game did not mark as a won battle did not. Hunting deer or oxen is not a victory. Fights saved before get
   the right title too.

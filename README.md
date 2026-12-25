@@ -72,7 +72,7 @@ How a fight is counted:
 
 ### Weaknesses and buildup
 
-By default a boss fight shows one row of signs under the boss's health bar. From the left:
+A boss fight shows one row of signs under the boss's health bar. From the left:
 
 - where to hit it: a white diamond (the one a weak-point hit has in the damage numbers), a word and a number. "Head
   ×1.5" means that a melee hit on its head does one and a half times the damage of the same hit on its body. The word is
@@ -91,35 +91,20 @@ The signs are the game's own: a sword with the element beside it in the element'
 sign for (Tarred, Blindness...) is written as a word. When the bar is too narrow for the whole row, the second swords of
 each colour go first, then the weapon types, then the red ones; the weak part goes last. A status that comes or goes
 does not change the rest of the row. The row shows only with the boss's health bar, so ordinary enemies have none, and
-a boss whose table the mod could not read shows only its status. `signs_weak` switches off the weak part and what is
-green, `signs_resist` what is red and `signs_status` the status; `enemy_plate_size` sets the size.
+a boss whose table the mod could not read shows only its status. Under "Enemy Weaknesses" (F8), "Weak Point/Weaknesses"
+switches off the weak part and what is green, "Resistances" what is red. "Hint Size" sets the size.
 
-For the whole tables, set "Hints" under "Enemy Weaknesses" (F8) to Full (`enemy_info`). In place of the row you then
-get two parts:
+Set "Debilitations" there to All to see everything that builds up on the boss, as gauges under the row in place of the
+one status at its end. First how far the boss is from a stagger and from a knock-down (Stagger "41 841 / 65 000",
+Knockdown), then a row for each status building on it (Blighted, Caught Fire, Unconscious...; not an enemy's own
+elemental aura, nor a status it is immune to): its name, the one the game uses, how far it is ("1 800 / 5 000") and about
+how many more hits set it off ("≈ 7 hits", from its last rises), over a thin bar in its colour as wide as the boss's bar.
+Once a status sets off, its row shows how long it still lasts ("8 s left") on a bar that drains. Each trigger makes the
+boss resist that status more, and its row then says how much ("resistance 20%", then 50% and 80%); the hits estimate
+starts anew. A row goes when it is back to 0 (the boss staggered, the status worn off or over).
 
-- The table of nearby enemies, the enemy plate. In a fight, a small plate left of the boss's health bar, or at the top
-  of the screen without a boss, tells what the enemies near you are weak to and shrug off. It is a table with a column
-  per damage type (slash, strike, ranged, fire, ice, lightning, holy, magick) and a row per kind of enemy with how many
-  there are ("Goblin ×5") and what each type does to its body in the game's table in use ("0.8", "1.0"). A row for its
-  weak point and one for its head follow when they take clearly more or less than the body ("·" where the part takes
-  what the body takes). The best value of each row is underlined; "No Data" stands across a row whose table could not
-  be read. Below the table: the status conditions that do not work on each kind (under a boss, on the boss; Blindness is
-  marked ?, see "Help check the hidden stats"), then a "you:" line with what you hit with now and what it gets there
-  (your hits of the last 10 seconds, or before your first hit your weapon and its enchant). A table too wide for its
-  place is drawn with a smaller font, so the plate stays clear of the boss's bar. It shows while a fight is open or an
-  enemy's health bar is drawn, and for 3 seconds after. `enemy_plate` switches it off, `enemy_plate_size` sets its
-  size and that of the buildup (50 to 150%, more in the file).
-- Debilitation buildup at the boss. Under the boss's health bar, first how far the boss is from a stagger and from a
-  knock-down (Stagger "41 841 / 65 000", Knockdown), then a row for each status building on it (Blighted, Caught Fire,
-  Unconscious...; not an enemy's own elemental aura, nor a status it is immune to): its name, the one the game uses, how
-  far it is ("1 800 / 5 000") and about how many more hits set it off ("≈ 7 hits", from its last rises), over a thin bar
-  in its colour as wide as the boss's bar. Once a status sets off, its row shows how long it still lasts ("8 s left") on
-  a bar that drains. Each trigger makes the boss resist that status more, and its row then says how much ("resistance
-  20%", then 50% and 80%); the hits estimate starts anew. A row goes when it is back to 0 (the boss staggered, the
-  status worn off or over). `buildup_bars` switches them off; `enemy_plate_size` sets their size.
-
-"Hints" set to Off hides all of these: the row of signs, the enemy plate and the buildup. The meter, the damage
-numbers and the health numbers stay; they have settings of their own.
+What each type of damage does to an enemy, ordinary ones too, is in the journal after the fight: a table on its page under
+Enemies.
 
 ### Hidden stats of augments, rings, weapons, armor and food
 
@@ -238,11 +223,12 @@ The tabs:
 2. Enemies - on the left the fight's enemies, one row each; enemies with the same name, health and weaknesses share a row
    ("Goblin ×5"). On the right the chosen one:
    - when it was killed and by whom, or how much health it had left;
-   - the same signs as under a boss's health bar in a fight: where to hit it, what works best on it in green and worst
-     in red. Fights saved by an earlier version of the mod do not have them;
+   - a table of how much of each type of damage it takes, from the game's own numbers: "×1.2" is a fifth more than usual,
+     "×0.5" half, "×0.0" nothing. A row for its weak point (or its head), one for its body, and "Toughest Part" when some
+     part of it takes clearly less than the body; the game does not say which part that is. More rows follow for an enemy
+     whose numbers change in the fight: "Weak Point, Enraged", "Head, Wounded", "Head, 2nd Phase". What stands out as
+     best in a row is underlined. A fight saved by an earlier version shows the table once you have fought that enemy again;
    - "No Effect": the status conditions that do not work on it;
-   - the multiplier the game really applied to each type of damage it took, the type with the most damage first: green
-     from ×1.2 on, red at ×0.5 and less;
    - one bar: its whole health, split by who took it, each in the colour of their vocation. Grey is what others took,
      and what is dark was left. The percentages on this page are of that health. If it healed and took more damage
      than it has health, or if its health is not known, they are of the damage it took;
@@ -388,7 +374,7 @@ what you saw:
 - The Ring of Imperception: whether the hit that finds you below 30% deals nothing.
 - The Ring of Reversal: how much an enemy's hit heals you.
 
-The signs at the boss and the enemy plate mark Blindness with ? too, and the journal leaves it out. The game keeps a
+The hints at the boss mark Blindness with ? too, and the journal leaves it out. The game keeps a
 flag for it with each enemy, but nothing I tried builds it up: a censer, Warfarer skills, items, pawns, enemies. If you
 play a Trickster and see Blindness rising under a boss's bar, tell me.
 
@@ -474,13 +460,10 @@ Enemy Weaknesses, what the mod tells about the enemies while you fight them (see
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Hints | `enemy_info` | `signs` | `signs` (Short): one row under the boss's health bar; `full` (Full): the enemy plate and the debilitation buildup; `off` (Off): neither, and nothing of it is read from the game |
-| Weak Point/Weaknesses | `signs_weak` | `true` | With Short: the boss's weak part and how many times more a melee hit does there, and in green what works best on it |
-| Resistances | `signs_resist` | `true` | With Short: in red, what works worst on the boss |
-| Debilitation | `signs_status` | `true` | With Short: the debilitation in effect on the boss, or the one closest to setting off, from 30% on |
-| Table of Nearby Enemies | `enemy_plate` | `true` | With Full: the enemy plate |
-| Debilitation Buildup | `buildup_bars` | `true` | With Full: the rows under the boss's health bar |
-| Hint Size | `enemy_plate_size` | `1.0` | Size of the row of signs, and with Full of the enemy plate and the debilitation buildup |
+| Weak Point/Weaknesses | `signs_weak` | `true` | The boss's weak part and how many times more a melee hit does there, and in green what works best on it |
+| Resistances | `signs_resist` | `true` | In red, what works worst on the boss |
+| Debilitations | `signs_status` | `one` | `one` (One): the debilitation in effect on the boss, or the one closest to setting off, from 30% on; `all` (All): gauges for each that builds up, for a stagger and for a knock-down; `off` (Off): none |
+| Hint Size | `enemy_plate_size` | `1.0` | Size of the row of signs and of the gauges |
 
 Hidden Stats (see "Hidden stats" above):
 
@@ -503,8 +486,8 @@ Key Bindings:
 | Open Settings | `settings_key` | `119` (F8) | The same |
 | Journal on Controller | `pad_open` | `l1_r3` | What opens the journal on a gamepad and closes the mod's screen: `l1_r3` (L1 + R3, on an Xbox gamepad LB + RS) or `off` |
 
-Settings of an older version are read as before. If the enemy plate and the status buildup were both off there, "Hints"
-is Off. What is gone since then, such as the choice of the old look, is left out of the file the next time it is
+Settings of an older version are read as before. If the enemy plate and the status buildup were both off there, the three
+hints under the boss's bar are off. What is gone since then, such as the choice of the old look, is left out of the file the next time it is
 written.
 
 ## The look of the meter
@@ -540,9 +523,9 @@ part of the mod that fails.
 - `settings.json` - your settings. A file that cannot be read (a comma too few after a change by hand) is kept as
   `settings.unreadable.json`, and the mod starts with its defaults; REFramework's log says so.
 - `debug.log` - only with "Debug Log" on: notes for the developer. A line for every finished or dropped fight,
-  followed by the cost of the enemy plate, or of the boss's table for the signs (frames, builds, average and largest
-  time per frame in ms), and the time the reads for `collect.jsonl` took; once for each kind of enemy, how long
-  reading its table for the journal took; what the hidden stats cost each time they stop being shown; a fight that
+  followed by the cost of the boss's table for the signs (frames, builds, average and largest time per frame in ms),
+  and the time the reads for `collect.jsonl` took; once for each state of each kind of enemy, how long reading its
+  table for the journal took; what the hidden stats cost each time they stop being shown; a fight that
   goes on after a short break of the battle; once a game session, each screen whose panel was placed at a spot
   measured beforehand because a part of the game's layout could not be read, and augments that cannot be read for
   `collect.jsonl`; when the player character goes or comes back and when the scene changes (a load, a return to the
@@ -552,8 +535,8 @@ part of the mod that fails.
   in each game session (each start of the game, or REFramework's "Reset Scripts"), replacing the previous session's
   log, and stops growing at 5 MB.
 - `collect.jsonl` - only with "Debug Log" on, and never while the game is paused: what the mod meets in the game, so
-  that the developer can check the enemy plate, the damage figures and the hidden stats against it. One line of JSON for
-  each new thing: each kind of enemy's damage table in each of its states, each weapon in each hand and every change of
+  that the developer can check the enemy tables, the damage figures and the hidden stats against it. One line of JSON for
+  each new thing: the damage table of each kind of enemy your party hit, in each of its states, each weapon in each hand and every change of
   its enchant, each attack that got the game's bonus for the enemy's state, each kind of hit on an enemy that had no
   source (a fall, a slam, a burn nobody can be blamed for), each bone of a weak part or a head your party hit (the game
   has no names for the weak parts), every time the game recreates a party member's character, and every change of your
@@ -577,10 +560,9 @@ part of the mod that fails.
 
 ## Known limits
 
-- The multipliers in the journal are measured on the hits of your party and its allies: a damage type none of them hit
-  with has none. They are averages over the parts that were hit, so they can differ from the signs above them, which
-  come from the game's table.
-- Arrows to the head show ×1.0: that is what the game applies to them, whatever its own tables say.
+- The table of an enemy in the journal is the game's own: what one hit takes is also a matter of the enemy's defense, of
+  its state (a downed enemy takes more) and of the difficulty. It fills up a hit at a time, so an enemy you hit once or
+  twice in all your fights can have fewer rows.
 - The names of the elements (fire, ice, lightning, holy, dark) are the mod's own words; the game has none of its
   own for them. The status names and the defense labels are the game's.
 - Enemy attacks have no names in the journal: the game has only internal names for them, so damage taken is listed by
@@ -663,8 +645,8 @@ part of the mod that fails.
 3. Report it in the Bugs tab of the mod's Nexus page or in the [Issues of its GitHub
    repository](https://github.com/tslaceo/DD2HiddenNumbers/issues), and attach
    `reframework\data\DD2DamageMeter\debug.log` (before the next game session, which replaces it) and REFramework's log,
-   `re2_framework_log.txt` in the game folder. If it is about the signs at the boss or the enemy plate (a weakness that
-   is wrong or missing), attach `reframework\data\DD2DamageMeter\collect.jsonl` too: it holds every enemy table the mod
+   `re2_framework_log.txt` in the game folder. If it is about the hints at the boss or the table in the journal (a weakness
+   that is wrong or missing), attach `reframework\data\DD2DamageMeter\collect.jsonl` too: it holds every enemy table the mod
    read while the log was on. Say what you saw and what you expected, and give the game version, the REFramework version
    and the mod's version. The mod's version is in the name of the archive (`HiddenNumbers-<version>.zip`) and in
    REFramework's log: look for "Hidden Numbers", the line `[DD2DamageMeter] Hidden Numbers <version> loaded ...`.
