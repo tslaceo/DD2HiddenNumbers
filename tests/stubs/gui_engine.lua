@@ -44,7 +44,8 @@
 --                        REFramework makes a resource of it all the same, and the screen is never ready
 --   E.at_first           what those elements have at first, as on a screen just opened that is still coming: another
 --                        place and size than the mod's, turned, hidden and with no strength in their colour
---   E.refuses[setter] = true   that setter raises (now), as "set_Scale"
+--   E.refuses[setter] = true   that setter raises (now), as "set_Scale";  E.refuses[setter] = fn(element) -> boolean:
+--                        for those elements
 --   E.resources          { [path] = times loaded }
 --   E.refs               { [path] = references a script took on it }
 --   E.holders            every resource holder made: { path, dead }; the game raises on a dead one
@@ -74,7 +75,8 @@ local CLASSES = {
         ControlPoint = WHOLE, BlendType = WHOLE, ColorType = WHOLE, Color = COLOR, ColorLeft = COLOR,
         ColorRight = COLOR, ColorTop = COLOR, ColorBottom = COLOR } },
     ["via.gui.Texture"] = { parent = "via.gui.Rect", props = { UVSequence = OBJECT, UVSequenceNo = WHOLE,
-        UVPatternNo = WHOLE, TilingSize = SIZE } },
+        UVPatternNo = WHOLE, TilingSize = SIZE, UVType = WHOLE, UVU = SINGLE, UVV = SINGLE, UVW = SINGLE,
+        UVH = SINGLE } },
     ["via.gui.Circle"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
         Size = SIZE, ControlPoint = WHOLE, Color = COLOR, ArcStart = SINGLE, ArcAngle = FLOAT2, InnerRatio = SINGLE,
         Subdiv = WHOLE } },
@@ -190,6 +192,11 @@ function M.install(R)
         E.writes = E.writes + 1
     end
 
+    local function refused(o, setter)
+        local how = E.refuses[setter]
+        if how == true or how and how(o) then error(setter .. " raised") end
+    end
+
     local function permanent(o)
         o.permanent = true
         return o
@@ -225,12 +232,21 @@ function M.install(R)
             R.method(class, "set_" .. prop .. "(" .. kind .. ")", function(o, v)
                 alive(o)
                 write()
-                if E.refuses["set_" .. prop] then error("set_" .. prop .. " raised") end
+                refused(o, "set_" .. prop)
                 o.props[prop] = TAKE[kind](v)
+                assert(prop ~= "UVSequence" or v.path:find("%.uvs$"), "no sheet of pictures")
                 if o.brought then o.brought[prop] = nil end
             end)
         end
     end
+    -- a picture that is alone in its file, in props.Texture
+    R.method("via.gui.Texture", "setTexture(via.render.TextureResourceHolder)", function(o, holder)
+        alive(o)
+        write()
+        refused(o, "setTexture")
+        o.props.Texture = TAKE[OBJECT](holder)
+        assert(holder.path:find("%.tex$"), "no picture alone")
+    end)
     R.method("via.gui.Control", "get_ColorScale()", function(o)
         return alive(o).props.ColorScale or { x = 1.0, y = 1.0, z = 1.0, w = 1.0 }
     end)
@@ -427,7 +443,9 @@ function M.install(R)
         E.resources[path] = (E.resources[path] or 0) + 1
         if E.raising[path] then error("loading raised") end
         if E.missing[path] then return nil end
-        assert(kind == "via.gui.GUIResource" or kind == "via.uvsequence.UVSequenceResource", kind)
+        local ending = { ["via.gui.GUIResource"] = "%.gui$", ["via.uvsequence.UVSequenceResource"] = "%.uvs$",
+            ["via.render.TextureResource"] = "%.tex$" }
+        assert(ending[kind] and path:find(ending[kind]), kind .. " of " .. path)
         return {
             get_address = function() return address_of(path) end,
             add_ref = function(self)

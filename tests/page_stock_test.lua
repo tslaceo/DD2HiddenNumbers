@@ -33,6 +33,7 @@ local function world()
     function host:page_coming() return false end
     function host:veins() return 0.25, 0.5, 0.75, 0.2 end
     function host:wake_veins() end
+    function host:found() end
     canvas = Canvas.new({ px = function() return 20 end, width = function(s) return Bounds.width(s, 1) end,
         stretch = function() return 1 end, epoch = function() return 0 end })
     local ticks, ready = 0, false

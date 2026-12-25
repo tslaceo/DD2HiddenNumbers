@@ -225,6 +225,40 @@ test("whatever ends the moving: the meter where it belongs, the keys and the gam
     end
 end)
 
+test("Esc in the black on the way to the meter closes the screen, and nothing is moved", function()
+    local ways = {
+        ["the screen going"] = function() eq(W.cover > 0 and W.cover < 1, true, "not black yet") end,
+        ["all black"] = function() while W.cover < 1 do frame() end end,
+        ["the black still waiting"] = function()
+            W = Run.world()
+            frames(3)
+            W.page_ready = false
+            press(F8)
+            until_phase("wait")
+            mod("main/move_meter").start()
+            W.S.screen.want = "move"
+            frame()
+        end,
+    }
+    for what, go in pairs(ways) do
+        W = Run.open("settings")
+        W.S.screen.at.settings = { page = "meter", inside = true, rows = { meter = "move_meter" } }
+        W.S.screen.at.depth = 3
+        frame()
+        press(ENTER)
+        go()
+        eq(Run.phase(), what == "the black still waiting" and "wait" or "go", what)
+        eq(W.S.screen.want, "move", what .. ": the meter is wanted")
+        local home = kept()
+        press(ESC)
+        eq(W.S.screen.want, nil, what .. ": closed")
+        until_phase("closed")
+        frames(2)
+        eq(Run.held(), FREE, what); eq(W.S.move, nil, what .. ": no meter is moved"); eq(kept(), home, what)
+        eq(Run.errors(), "0 nil", what)
+    end
+end)
+
 test("the scripts reset while it is moved: the game is given back, the next load knows nothing of it", function()
     moving()
     hold({ RIGHT }, 30)

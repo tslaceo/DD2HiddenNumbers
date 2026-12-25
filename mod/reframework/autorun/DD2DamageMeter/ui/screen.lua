@@ -240,7 +240,7 @@ local function page(b, s, hole)
         k = k, x = b.x, y = b.y, w = b.w, h = b.h,
         sheets = { { x = X(SHEET_2 - NEAR * s), alpha = 1 - s }, { x = X(SHEET_3 - FAR * s), alpha = 1 } },
         head = 1, foot = 1, alpha = 1,
-        hole = hole and { X(hole[1]), Y(hole[2]), X(hole[3]), Y(hole[4]) } or nil,
+        hole = hole and { X(hole[1]), Y(hole[2]), X(hole[3]), Y(hole[4]), X(hole[5]) } or nil,
     })
 end
 

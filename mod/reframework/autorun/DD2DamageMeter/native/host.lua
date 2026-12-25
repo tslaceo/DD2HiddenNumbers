@@ -64,7 +64,8 @@
 --                                is waited for again. A "Rect" or a "Panel" with an art, any name, is one of a kind
 --                                that can be missed. An error in making such a one, a "Copy", a picture of
 --                                Skin.PAGE_SHEETS or a "Circle" is no error of the host's: nil, and that art is lost
---                                (host:has) until the screen is opened anew
+--                                (host:has) until the screen is opened anew; "still", the picture behind the examples,
+--                                until the full screen is shown again
 --   host:set(element, name, a, b)    writes one property (SET below); writes each time: the caller keeps what it wrote.
 --                                An error in it goes to the caller, but for an element that can be missed (as in
 --                                host:add): that one is hidden for good (element.refused) and its art lost; and but for
@@ -72,6 +73,8 @@
 --                                panel's "MaskMode" and "Scale" and a material's numbers ("Float0" .. "Float2"): not
 --                                written any more; and but for a "Message" with b true, a key's sign: the text is empty
 --                                then. All that is told in host.lost, by the art, the property or the sign
+--   host:found(art)              what was refused before and is tried again is all on the screen now, its last write
+--                                taken: it goes from host.lost
 --   The looks of the mod's full screen (Skin.DONORS, page):
 --   host:page_soon()             they may be wanted later: told in each frame it could be opened in. Their files are
 --                                asked for, one a tick and each once, so that the game may have them loaded by then and
@@ -153,6 +156,8 @@ local LOANS = {
     ["via.gui.TextureSet"] = { "set_Position", "set_Color", "set_Priority", "set_Visible", "set_ControlPoint",
         "copyProperties", "get_Name", "get_Parent" },
 }
+-- What puts a picture that is alone in its file: with one missing, such a picture is lost.
+local ALONE = { "setTexture", "set_UVType", "set_UVU", "set_UVV", "set_UVW", "set_UVH" }
 -- What only makes it look better: a missing one is not written.
 local WISHES = {
     ["via.gui.View"] = { "set_GUIBuffer" },
@@ -246,6 +251,7 @@ local function prerequisites(self)
     if find_type(SCENE_MANAGER) == nil then return SCENE_MANAGER .. " is missing" end
     look_up(LOANS, methods)
     look_up(WISHES, methods)
+    look_up({ ["via.gui.Texture"] = ALONE }, methods)
     self.m = methods
     self.whole_wedge = has_all(methods, "via.gui.Circle") and has_all(methods, "app.GUIBase")
         and methods["via.gui.Panel"].set_Saturation ~= nil and methods["via.gui.Texture"].set_MaskType ~= nil
@@ -461,8 +467,29 @@ local function holder_of(self, kind, path)
     return holder
 end
 
+-- Whether a picture of Skin.SHEETS is alone in its file, no sheet.
+local function is_alone(name)
+    return Skin.SHEETS[name]:find("%.tex$") ~= nil
+end
+
 local function sheet_holder(self, name)
-    return holder_of(self, "via.uvsequence.UVSequenceResource", Skin.SHEETS[name])
+    if not is_alone(name) then return holder_of(self, "via.uvsequence.UVSequenceResource", Skin.SHEETS[name]) end
+    for _, method in ipairs(ALONE) do
+        if self.m["via.gui.Texture"][method] == nil then error("via.gui.Texture." .. method .. " is missing", 0) end
+    end
+    return holder_of(self, "via.render.TextureResource", Skin.SHEETS[name])
+end
+
+-- Has a new element show what the holder has: a sheet, whose pattern is told later, or a picture alone, all of it.
+local BY_SHARES = 1       -- UVType: what of the picture is shown, from the left top, in shares of its size
+local function put_sheet(el, name, holder)
+    if not is_alone(name) then return write(el, "set_UVSequence", holder) end
+    write(el, "setTexture", holder)
+    write(el, "set_UVType", BY_SHARES)
+    write(el, "set_UVU", 0.0)
+    write(el, "set_UVV", 0.0)
+    write(el, "set_UVW", 1.0)
+    write(el, "set_UVH", 1.0)
 end
 
 -- host.lost: what is lost is told once, also when it is looked for again and again in vain; `why` as of the last try.
@@ -945,6 +972,10 @@ function Host:set(el, name, a, b)
     if not ok then refuse(self, el.art, err, el) end
 end
 
+function Host:found(art)
+    not_lost(self, art)
+end
+
 function Host:has(kind, art)
     if kind == "Texture" then return self.sheets[art] == true and not self.refused[art] end
     if kind == "Scale" or kind == "MaskMode" then
@@ -1006,7 +1037,7 @@ local function add_missable(self, kind, art, parent, from)
         if Skin.DONORS[art].page then self.page_looks[#self.page_looks + 1] = el end
         ok, err = pcall(copy_look, self, el, from)
     elseif kind == "Texture" then
-        ok, err = pcall(write, el, "set_UVSequence", from)
+        ok, err = pcall(put_sheet, el, art, from)
     end
     if not ok then return refuse(self, art, err, el) end
     return el
@@ -1031,7 +1062,7 @@ function Host:add(kind, art, parent)
     end
     local el = make(self, kind, parent)
     if kind == "Texture" then
-        write(el, "set_UVSequence", from)
+        put_sheet(el, art, from)
     elseif kind == "Text" then
         write(el, "set_FontSlot", 0)               -- the game's main face
         SET.Tags(self, el, false)                  -- a "<" in a name is a letter
@@ -1084,6 +1115,9 @@ function Host:lend_page()
         end
     end
     if self.tries > 0 and wait_for_lost(self, true, true) then self.tries = self.tries - 1 end
+    -- the picture behind the examples is tried again each time, also when the game refused it: it leaves a few elements
+    -- behind then, for which there has to be room
+    if self:room() > PAGE_ROOM then self.refused.still = nil end
 end
 
 -- The game destroyed an object those looks were taken from: what shows them is hidden for good and all three go. When

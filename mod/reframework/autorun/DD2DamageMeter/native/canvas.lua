@@ -97,9 +97,10 @@
 --   canvas:page(spec)      nil: no page; or { k = pixels a unit, x, y = the corner of the field of 1920 x 1080 units,
 --                          w, h = the picture's size, sheets = { { x = its torn left edge, alpha } }, head = 0..1, the
 --                          ornament and the lines of the header, foot = 0..1, the dark band behind the hints,
---                          hole = { x0, y0, x1, y1 } where the game is seen through it, or nil, alpha }. The numbers
---                          are taken at once. The leather, the long lines of the header and the band reach the
---                          picture's edges, whatever its shape
+--                          hole = { x0, y0, x1, y1, right } where a still of the game's is seen through it, or nil;
+--                          right: how far that goes (nil: x1), for a hole that is cut at x1; alpha }. The numbers are
+--                          taken at once. The leather, the long lines of the header and the band reach the picture's
+--                          edges, whatever its shape
 --   canvas:cover(a)        black over everything drawn here, 0..1
 --   canvas:has_page() -> boolean      whether what is shown next has anything of the full screen (below)
 --   canvas:page_ready() -> boolean    whether all of the page and of what is drawn with it is there, or not to be had;
@@ -1206,6 +1207,7 @@ function Canvas:page(spec)
     t.hole = nil
     if spec.hole ~= nil then
         for i = 1, 4 do t.hole_at[i] = round(spec.hole[i]) end
+        t.hole_at[5] = round(spec.hole[5] or spec.hole[3])
         t.hole = t.hole_at
     end
     self.unit, t.page = spec.k, true

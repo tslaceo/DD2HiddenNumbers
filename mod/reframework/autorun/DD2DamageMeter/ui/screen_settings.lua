@@ -1,16 +1,18 @@
 -- The settings on the mod's full screen (ui/screen.lua, whose brush draws all of this and whose units these are): the
 -- list of the sections in the second column, the rows of the chosen one beside it, inside a section the help of the
--- chosen row and under it, in a hole cut into the leather, the live example (ui/example.lua); one that belongs on the
--- leather of the game's menus has no hole. Beside the list the help stands where it comes in from, its first letters
--- are seen at the picture's edge; not on a display that is wider than the picture, where that edge is in the middle of
--- the leather. No game logic and no texts of its own.
+-- chosen row and under it the live example (ui/example.lua), in a hole cut into the leather, through which a still of
+-- the game's is seen (native/page.lua; without it there is no hole); one that belongs on the leather of the game's
+-- menus has none. Beside the list the help stands where it comes in from, its first letters are seen at the picture's
+-- edge; not on a display that is wider than the picture, where that edge is in the middle of the leather. No game logic
+-- and no texts of its own.
 --
 -- Going inside, the columns move to the left: the rows take the place of the sections, which stay as a dim strip that
 -- melts under the torn sheet of the rows. `s` is how far they are on their way, 0..1.
 --
 --   ScreenSettings.plan(b, state, s) -> plan    where everything is in this frame: plan = { what, lit (what the
---                  light lies under: a section, a row, a cell of the table), hole | nil (where the world is seen, and
---                  the example over it), ... }, both { x0, y0, x1, y1 }, the rest for draw
+--                  light lies under: a section, a row, a cell of the table), hole | nil (where the still is seen, and
+--                  the example over it; its fifth number: how far the still goes, where the hole is cut at the
+--                  picture's edge), ... }, both { x0, y0, x1, y1 }, the rest for draw
 --   ScreenSettings.draw(b, state, plan, s) -> example_err    draws it; the message of an error of the example alone
 --
 -- A row's value is in the middle of its place, between two arrows on the chosen row; a size is a knob on the game's
@@ -106,7 +108,7 @@ function ScreenSettings.plan(b, state, s)
         if plan.box[1] >= SEEN then
             plan.box = nil
         elseif not Example.on_leather(plan.kind) then
-            plan.hole = { plan.box[1], plan.box[2], math.min(plan.box[3], SEEN), plan.box[4] }
+            plan.hole = { plan.box[1], plan.box[2], math.min(plan.box[3], SEEN), plan.box[4], plan.box[3] }
         end
     end
     return plan

@@ -181,6 +181,48 @@ for _, case in ipairs({
     end)
 end
 
+-- What is seen of the band behind the hints: how many pictures, how many plain pieces.
+local function band(W)
+    for _, it in ipairs(laid(W)) do
+        if it.order == 2 and it.o.class == "Panel" then
+            local n = { Texture = 0, Rect = 0 }
+            for _, part in ipairs(it.o.children) do
+                if part.props.Visible ~= false then n[part.class] = n[part.class] + 1 end
+            end
+            return n.Texture .. " " .. n.Rect
+        end
+    end
+    return "none"
+end
+
+test("the picture of the band behind the hints refused: a plain one in its place, and the drawer goes on", function()
+    local W = ready({ settings = { journal = true } })
+    Run.press(F8)
+    Run.until_phase("open")
+    eq(band(W), "2 0", "the game's picture, where it is taken")
+    W = ready({ settings = { journal = true } })
+    local method = sdk.find_type_definition("via.gui.Texture"):get_method("set_UVSequence")
+    local call, refused = method.call, 0
+    rawset(method, "call", function(self, this, holder, ...)
+        if holder.path == "Gui/ui01/ui0135/ui013502/UVS_ui011601.uvs" then
+            refused = refused + 1
+            error("refused")
+        end
+        return call(self, this, holder, ...)
+    end)
+    for i = 1, 5 do
+        Run.press(i % 2 == 0 and F7 or F8)
+        Run.until_phase("open")
+        Run.frames(30)
+        eq(Run.phase(), "open", i .. ": it stays"); eq(band(W), "0 3", i .. ": the plain band")
+        Run.press(i % 2 == 0 and F7 or F8)
+        Run.until_phase("closed")
+    end
+    eq(refused, 1, "tried once"); eq(lost(W), "foot", "told, and nothing else is lost")
+    eq(W.M.info().renderer.state, "ready", "the drawer has never failed"); eq(Run.errors(), "0 nil", "no error")
+    rawset(method, "call", nil)
+end)
+
 -- What it cannot do without -------------------------------------------------------------------------
 
 -- The texts the player sees.
@@ -318,6 +360,119 @@ test("a write refused from the page on, the meter's too: nothing stays held, the
     eq(texts(W) > 0, true, "the meter is there again after a load"); eq(menu(W), "", "nothing to say")
     Run.press(F8)
     Run.until_phase("open")
+end)
+
+-- The picture behind the examples --------------------------------------------------------------------
+
+local STILL = Skin.SHEETS.still
+
+-- What the player sees of an element: whether it and all it is on is there.
+local function is_seen(o)
+    while o ~= nil do
+        if o.dead or o.props.Visible == false then return false end
+        o = o.parent
+    end
+    return true
+end
+
+-- The picture as it is seen now, and the hole in the leather over it (nil: none).
+local function example_place(W)
+    local picture, hole
+    for _, o in ipairs(W.E.elements) do
+        if o.props.Texture ~= nil and is_seen(o) then picture = o end
+        if o.class == "Rect" and o.props.MaskType == 2 and is_seen(o) then hole = o end
+    end
+    return picture, hole
+end
+
+local function first_example(W)
+    Run.press(F8)
+    Run.until_phase("open")
+    if not Run.at():find("^settings 3") then Run.press(0x0D) end
+    Run.frames(60)
+    eq(W.page.hole ~= nil, true, "an example is told: " .. Run.at())
+end
+
+test("an example stands over a picture of the game's own, which the hole shows and nothing else", function()
+    for _, d in ipairs({ { 1280, 720 }, { 3440, 1440 } }) do
+        local W = ready({ display = d })
+        first_example(W)
+        local picture, hole = example_place(W)
+        eq(picture.props.Texture.path, STILL, "the picture")
+        eq(T.str(picture.props.Position), T.str(hole.props.Position), "in the hole")
+        local size, room = picture.props.Size, hole.props.Size
+        eq(size.w, room.w, "as wide"); eq(size.h > room.h, true, "its black rows past it")
+        Run.press(F8)
+        Run.until_phase("closed")
+        eq(example_place(W), nil, "gone with the screen")
+        -- another world: the game takes all that hangs on the mod's screen
+        for _, go in ipairs(W.E.live(Skin.OBJECT_NAME)) do W.E.kill(go) end
+        for _, holder in ipairs(W.E.holders) do holder.dead = true end
+        Run.loading(function() Run.frames(10) end)
+        Run.frames(200)
+        first_example(W)
+        eq(select(2, example_place(W)) ~= nil and example_place(W).dead ~= true, true, "there again")
+        eq(#W.M.info().renderer.lost, 0, "nothing is lost"); eq(Run.errors(), "0 nil", "no error")
+    end
+end)
+
+test("the picture behind the examples and the one of the band behind the hints: each refused leaves the other",
+    function()
+    local FOOT = "Gui/ui01/ui0135/ui013502/UVS_ui011601.uvs"
+    for _, w in ipairs({ { FOOT }, { STILL }, { FOOT, STILL } }) do
+        local W, told = ready(), {}
+        for _, path in ipairs(w) do told[path] = true end
+        for path, setter in pairs({ [FOOT] = "set_UVSequence", [STILL] = "setTexture" }) do
+            local method = sdk.find_type_definition("via.gui.Texture"):get_method(setter)
+            local call = method.call
+            rawset(method, "call", function(self, this, holder, ...)
+                if told[holder.path] and holder.path == path then error("refused") end
+                return call(self, this, holder, ...)
+            end)
+        end
+        first_example(W)
+        local what = table.concat(w, " and ")
+        local picture, hole = example_place(W)
+        eq(band(W), told[FOOT] and "0 3" or "2 0", what .. ": the band, the game's or a plain one")
+        eq(picture ~= nil, not told[STILL], what .. ": the still"); eq(hole ~= nil, not told[STILL], "and its hole")
+        local names = table.move(W.M.info().renderer.lost, 1, 9, 1, {})
+        table.sort(names)
+        eq(table.concat(names, ","), told[FOOT] and (told[STILL] and "foot,still" or "foot") or "still", "told")
+        eq(Run.errors(), "0 nil", what .. ": no error")
+    end
+end)
+
+test("no picture to be had: the example is on the leather, the screen stays, the log says it once; and it is there "
+    .. "when it can be had at the next opening", function()
+    for _, how in ipairs({ "missing", "raising", "setTexture", "set_UVType", "set_Position" }) do
+        local W = ready()
+        local broken = true
+        local function breaks(o)
+            return broken and (how ~= "set_Position" or o ~= nil and o.props.Texture ~= nil)
+        end
+        if W.E[how] then W.E[how][STILL] = true else W.E.refuses[how] = breaks end
+        for _ = 1, 3 do
+            first_example(W)
+            Run.frames(700)
+            local picture, hole = example_place(W)
+            eq(picture, nil, how .. ": no picture"); eq(hole, nil, how .. ": no hole to the world")
+            eq(Run.phase(), "open", how .. ": the screen stays"); eq(texts(W) > 0, true, how .. ": with its texts")
+            eq(Run.errors(), "0 nil", how .. ": no error")
+            Run.press(F8)
+            Run.until_phase("closed")
+        end
+        local said, log = 0, Run.R.files["DD2DamageMeter/debug.log"]
+        for why in log:gmatch("not found: still (%b())") do said, W.why = said + 1, why end
+        eq(said, 1, how .. ": said once"); eq(#W.why > 6, true, how .. ": with why: " .. W.why)
+        broken = false
+        if W.E[how] then W.E[how] = {} end
+        first_example(W)
+        local picture, hole = example_place(W)
+        eq(picture ~= nil and hole ~= nil, true, how .. ": there now")
+        eq(table.concat(W.M.info().renderer.lost, ","), "", how .. ": and not lost any more")
+        log = Run.R.files["DD2DamageMeter/debug.log"]
+        eq(log:match(".*(renderer: [^\n]*)"):find("not found"), nil, how .. ": the log's last word on it")
+    end
 end)
 
 -- An error in its drawing --------------------------------------------------------------------------

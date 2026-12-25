@@ -2201,6 +2201,107 @@ test("a look of theirs that the game refuses is lost alone, for good", function(
     eq(host:has("Copy", "row"), true, "the others are")
 end)
 
+-- The picture behind the examples --------------------------------------------------------------------------
+
+local STILL = "Gui/ui99/ui060804_Option/TEX_ui060804_OptionThumb_023_00_IM.tex"
+local function still() return E.late(host.add, host, "Texture", "still") end
+
+test("the picture behind the examples is one alone in its file: all of it, by a holder of its own each time", function()
+    world()
+    ready()
+    lend(10)
+    eq(host:has("Texture", "still"), true, "there")
+    for _ = 1, 2 do
+        for _, holder in ipairs(E.holders) do holder.dead = true end
+        local p = still().obj.props
+        eq(p.Texture.path, STILL, "the file"); eq(p.UVSequence, nil, "no sheet of pictures")
+        eq(T.str({ p.UVType, p.UVU, p.UVV, p.UVW, p.UVH }), T.str({ 1, 0.0, 0.0, 1.0, 1.0 }), "all of it")
+    end
+    eq(E.refs[STILL], 1, "the file is held once"); eq(#host.lost, 0, "nothing is lost")
+end)
+
+test("a game without what puts that picture has all else, and says so once", function()
+    for _, name in ipairs({ "setTexture", "set_UVType", "set_UVH" }) do
+        world()
+        local methods = sdk.find_type_definition("via.gui.Texture").methods
+        for i = #methods, 1, -1 do
+            if methods[i].name == name then table.remove(methods, i) end
+        end
+        ready()
+        lend(10)
+        eq(host:has("Texture", "still"), false, name .. ": none"); eq(still(), nil, "nor made")
+        eq(table.concat(host.lost, ","), "still", "told")
+        eq(host.reasons.still, "via.gui.Texture." .. name .. " is missing", "why")
+        eq(host:has("Texture", "header"), true, "the other pictures are there"); eq(host.state, "ready", "ready")
+    end
+end)
+
+test("that picture refused, as it is put or later: none now, told once, and tried when the screen is opened next",
+    function()
+    for _, setter in ipairs({ "setTexture", "set_UVW", "set_Position" }) do
+        world()
+        ready()
+        lend(10)
+        E.refuses[setter] = function(o) return o.props.Texture ~= nil or setter == "setTexture" end
+        local el = still()
+        if setter == "set_Position" then E.late(host.set, host, el, "Position", 1, 2) end
+        if el then eq(el.refused, true, setter .. ": refused"); eq(el.obj.props.Visible, false, "hidden") end
+        lend(50)
+        eq(host:has("Texture", "still"), false, setter .. ": none while the screen is there")
+        eq(host.state, "ready", "no failure"); eq(table.concat(host.lost, ","), "still", "told")
+        for _ = 1, 3 do
+            tick(3)
+            lend(5)
+            eq(host:has("Texture", "still"), true, setter .. ": the next time it is tried")
+            eq(host:page_coming(), false, "and not waited for")
+            el = still()
+            if setter == "set_Position" then E.late(host.set, host, el, "Position", 1, 2) end
+            eq(host:has("Texture", "still"), false, "refused again"); eq(#host.lost, 1, "told once")
+        end
+        E.refuses = {}
+        tick(3)
+        lend(5)
+        eq(still().refused, nil, setter .. ": till the game takes it")
+        eq(table.concat(host.lost, ","), "still", "all of it has to be seen first")
+        host:found("still")
+        eq(#host.lost, 0, setter .. ": it is not lost any more"); eq(host.reasons.still, nil, "nor why")
+        host:found("still")
+        eq(#host.lost, 0, "nothing the second time")
+    end
+end)
+
+test("that picture's file not there or raising: the same", function()
+    for _, how in ipairs({ "missing", "raising", "no_holder", "bad_holder" }) do
+        world()
+        ready()
+        E[how][STILL] = how == "bad_holder" and "other" or true
+        lend(100)
+        eq(host:has("Texture", "still"), false, how .. ": none"); eq(still(), nil, "nor made")
+        eq(host:page_coming(), false, "waited for no longer"); eq(host:has("Copy", "ground"), true, "the rest is there")
+        eq(host.state, "ready", "no failure")
+        lend(50, 0.25)
+        eq(table.concat(host.lost, ","), "still", how .. ": told")
+        E[how] = {}
+        tick(3)
+        lend(5)
+        eq(host:has("Texture", "still"), true, how .. ": there the next time"); eq(#host.lost, 0, "and found")
+    end
+end)
+
+test("a picture refused each time leaves the host its room", function()
+    world()
+    ready()
+    lend(10)
+    E.refuses.setTexture = true
+    for i = 1, 2000 do
+        lend(2)
+        still()
+        tick(1)
+        if i % 50 == 0 then host:scene_changed() end
+    end
+    eq(host.state, "ready", "ready"); eq(host:room() >= 100, true, "room: " .. host:room())
+end)
+
 test("the veins are read from the hidden screen, where the game moves them", function()
     world()
     ready()

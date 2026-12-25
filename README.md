@@ -190,13 +190,12 @@ F6, F7 and F8 can be changed in the settings. In the mod's screen:
 |---|---|---|
 | Up / Down | D-pad | Choose |
 | F or Enter | Cross (A) | Go in; on a setting: turn it on or off, or give it a new key |
-| Right mouse button or Backspace | Circle (B) | Go back; from the first column, close the screen |
+| Esc, Backspace or the right mouse button | Circle (B) | Go back; from the first column, close the screen |
 | Left / Right | D-pad, for the tabs also L1 / R1 (LB / RB) | Change the setting; the other column of a table; the previous or next tab of a fight |
 | PgUp / PgDn | L2 / R2 (LT / RT) | In the journal: a newer or an older fight |
 | R | Square (X) | Inside a section of the settings: the chosen setting goes back to its default. On "Whole Session": start it over |
 | Del | Square (X) | In the list of sections: reset all settings |
 | F7 or F8 | L1 + R3 (LB + RS) | Close the screen. The key of the other half goes there without closing |
-| Esc | | Close the screen |
 
 The mouse works as in the game's menus: pointing at a line chooses it, the left button goes in, the wheel moves the
 choice. Held arrows repeat. The bottom of the screen shows the keys that do something at the moment, with the game's

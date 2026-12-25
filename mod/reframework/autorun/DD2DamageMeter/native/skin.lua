@@ -64,8 +64,8 @@ function Skin.shade(style, px)
     return px / (Skin.STYLES[style].size or px)
 end
 
--- Picture sheets (UVSequence): name -> path. PAGE_SHEETS: the ones only the mod's full screen has pictures of, loaded
--- when that is first asked for.
+-- Picture sheets (UVSequence, .uvs), and a picture alone in its file (.tex): name -> path. PAGE_SHEETS: the ones only
+-- the mod's full screen has pictures of, loaded when that is first asked for.
 Skin.SHEETS = {
     job = "Gui/ui01/Common/job/UVS_job_01.uvs",
     line = "Gui/ui01/Common/line/Decoration/UVS_line_04.uvs",
@@ -83,8 +83,10 @@ Skin.SHEETS = {
     arrows = "Gui/ui01/ui0131/ui013104/UVS_ui013104_02.uvs",
     foot = "Gui/ui01/ui0135/ui013502/UVS_ui011601.uvs",
     frieze = "Gui/ui01/Common/line/Decoration/UVS_line_04.uvs",
+    -- a scene of a fight that the System screen shows beside its own options: a cyclops' leg and a warrior before it
+    still = "Gui/ui99/ui060804_Option/TEX_ui060804_OptionThumb_023_00_IM.tex",
 }
-Skin.PAGE_SHEETS = { header = true, slider = true, arrows = true, foot = true, frieze = true }
+Skin.PAGE_SHEETS = { header = true, slider = true, arrows = true, foot = true, frieze = true, still = true }
 
 -- The single pictures of list:picture: name -> { sheet, pattern, plain = how much of its width a plain strip has that
 -- stands in for it }. The arrow looks to the left.
@@ -254,6 +256,9 @@ Skin.PAGE = {
         job = 22, gauge = 20, across = 18, badge = 16, status = 8, items_line = 8, corner = 4, turned = 4, top = 3,
         upright = 2, arrows = 2, down = 2, track = 2, frieze = 2, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1,
         grey = 1, wedge = 1 },
+    -- the still behind the examples, darker than the game has it, so that they are read on it: h: its rows of points,
+    -- seen: those above the black ones at its lower edge, up to the middle of the last, or some of the black would show
+    still = { h = 444, seen = 440.5, color = 0xFF808080 },
     -- the dark band behind the hints, across the picture: the game's is a black frame that stretches, of which only the
     -- middles of its upper and lower edges are seen. Each of them has a half of it, y to y; color: how much of the
     -- black. plain: without that picture it comes from y0 to y1 and goes from y2 to y3, as softly
