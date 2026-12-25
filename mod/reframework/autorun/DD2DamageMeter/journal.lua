@@ -32,16 +32,18 @@
 --     enemy, a session that cannot be summed up has none: the others are there
 --   Journal.groups(snap, ctx, also|nil) -> { Group }   the fight's enemies, those that look the same together
 --     (View.look, and one medallion or none), whatever their kinds, in the order of View.enemies; also(kind key) ->
---     text: what has to be the same besides. Group = { kind = the kind key of its first one, chara_id = that one's,
+--     text: what has to be the same besides. Group = { key, chara_id = its first one's, kind = that one's kind key,
 --     members = { { key, e = snap.enemies entry } } (Journal.by_death), max_hp (0 unknown), killed = how many }
 --   Journal.row(group, ctx) -> Row = View.enemies_row of the group and { badge }   badge = the number of its
 --     medallion, nil without a picture
 --   Journal.rest(groups, ctx) -> { Row }   rest[i] is the row that stands for groups[i] and all after it: "Ещё 4",
 --     "до 22 400" (the plain number when all have the same), "3 из 4"
---   Journal.enemies(snap|nil, ctx, sel) -> { rows = { Row and under }, sel, card|nil }
+--   Journal.enemies(snap|nil, ctx, sel, key|nil) -> { rows = { Row, under and key }, sel, card|nil }
 --     rows: of Journal.groups, those apart whose cards say other weaknesses (signs, immune);
 --     under = the row's full health in words, for a line of its own: "до 22 400 здоровья", "" when it is not known;
---     sel = sel clamped to 1..#rows (1 when there are none); card = the card of rows[sel]
+--     key = the key of its first enemy, by which the row is found again when the names, and so the rows, are others;
+--     sel = the row that has the enemy `key`, else sel clamped to 1..#rows (1 when there are none); card = the card of
+--     rows[sel]
 --     Card = { name, times, badge, status = "убит на 3:48, добил Alex" | "убито 20 из 23" | "жив, 21 982 из 22 400 HP",
 --              signs | nil = { place = { kind, times } | nil, weak = { jt }, weak_weapon, resist = { jt },
 --                resist_weapon } (what the row under the boss bar says of it, signs_model.lua; the detail's `signs`),
@@ -214,8 +216,8 @@ function Journal.groups(snap, ctx, also)
     end
     for i, list in ipairs(View.alike(View.enemies(snap), look)) do
         local first = list[1]
-        local g = { kind = Fight.kind_key(first.actor), chara_id = whole(first.actor.chara_id), members = {},
-            max_hp = first.max_hp, killed = 0 }
+        local g = { key = first.key, kind = Fight.kind_key(first.actor), chara_id = whole(first.actor.chara_id),
+            members = {}, max_hp = first.max_hp, killed = 0 }
         for n, e in ipairs(list) do
             g.members[n] = { key = e.key, e = snap.enemies[e.key] }
             if e.killed then g.killed = g.killed + 1 end
@@ -667,7 +669,7 @@ local function card_of(snap, g, row, ctx)
     return card
 end
 
-function Journal.enemies(snap, ctx, sel)
+function Journal.enemies(snap, ctx, sel, key)
     local said = {}                           -- by the kind
     local function also(kind)
         said[kind] = said[kind] or weaknesses(detail_of(snap), kind, ctx)
@@ -676,8 +678,11 @@ function Journal.enemies(snap, ctx, sel)
     local groups, rows = snap and Journal.groups(snap, ctx, also) or {}, {}
     for i, g in ipairs(groups) do
         local row = Journal.row(g, ctx)
-        row.under = row.hp ~= "" and ctx.i18n.t("jfull_hp", row.hp) or ""
+        row.under, row.key = row.hp ~= "" and ctx.i18n.t("jfull_hp", row.hp) or "", g.key
         rows[i] = row
+        for _, m in ipairs(g.members) do
+            if m.key == key then sel = i end
+        end
     end
     local i = type(sel) == "number" and math.tointeger(sel) or 1
     i = math.max(1, math.min(i, #rows))

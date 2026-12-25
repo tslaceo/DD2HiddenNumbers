@@ -344,6 +344,30 @@ test("list: those of one look whose cards say another weakness are apart, in the
         "what the card does not say does not count")
 end)
 
+test("list: the enemy that was chosen stays chosen, in the row that has it now", function()
+    local f = Fight.new(0)
+    for i, x in ipairs({ { "g1", "ch2261", 900 }, { "h1", "ch2265", 900 }, { "g2", "ch2261", 900 },
+            { "w", "ch2300", 500 }, { "h2", "ch2265", 900 } }) do
+        F.hit(f, 10 - i, F.GUTS, enemy(x[1], x[2], x[3]), x[3], 100)
+    end
+    local snap = f:snapshot(20, true)
+    local told = { ch2261 = "Гоблин", ch2265 = "Хобгоблин", ch2300 = "Волк" }
+    local ctx = F.skeletons_ctx(told)
+    local rows = Journal.enemies(snap, ctx, 1).rows
+    eq(field(rows, "name"), "Гоблин | Хобгоблин | Волк"); eq(field(rows, "key"), "g1 | h1 | w", "each row's first one")
+    local function chosen(sel, key)
+        local m = Journal.enemies(snap, ctx, sel, key)
+        return m.sel .. " " .. m.card.name .. " " .. (m.card.times or "-")
+    end
+    eq(chosen(1, "w"), "3 Волк -", "by its key, whatever the number")
+    eq(chosen(2, "nobody"), "2 Хобгоблин ×2", "one that is not there: by the number")
+    told.ch2265 = "Гоблин"
+    eq(chosen(1, "g1"), "1 Гоблин ×4"); eq(chosen(2, "h1"), "1 Гоблин ×4", "in one row with the first now")
+    eq(chosen(3, "w"), "2 Волк -", "the row over it is gone")
+    told.ch2265 = "Хобгоблин"
+    eq(chosen(1, "h1"), "2 Хобгоблин ×2", "apart again")
+end)
+
 test("card: of several kinds that look the same it is about all of them", function()
     local ctx, snap = F.skeletons_ctx(F.SKELETONS), F.skeletons()
     local m = Journal.enemies(snap, ctx, 2)
