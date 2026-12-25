@@ -18,17 +18,6 @@ local F = require("journal_fixture")
 
 local DISPLAYS = { { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 }, { 1280, 800 } }
 
--- The words of the screen's own, for as long as the files of the languages do not have them.
-for lang, texts in pairs({
-    ru = { journal_empty = "Боёв пока нет", journal_off_where = "Журнал боёв выключен. Включить его можно в "
-        .. "настройках: раздел «Общее», строка «Журнал боёв»." },
-    en = { journal_empty = "No fights yet", journal_off_where = "The fight journal is off. To turn it on: Settings, "
-        .. "General, Fight journal." },
-}) do
-    local own = require("DD2DamageMeter/lang/" .. lang)
-    for key, text in pairs(texts) do own[key] = own[key] or text end
-end
-
 local TAGS = { [0x25] = "ARROW_L", [0x27] = "ARROW_R" }
 local function sign_of(vk) return TAGS[vk], "?" end
 
