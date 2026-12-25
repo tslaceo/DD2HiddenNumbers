@@ -180,7 +180,7 @@ test("list: the game's lines, 13 of them, and one down the left side", function(
     near(side[1].y1 - side[1].y0, 832, 0.01)
 end)
 
-test("list: the light is around the chosen row, whose texts are brighter; with the choice left of it these alone", function()
+test("list: the light is around the chosen row, its texts are brighter; only these with the choice left", function()
     local shot = draw({ "list" }, { list = lines(3) }, at(2, 2))
     local glow = of(shot, "glow")
     eq(#glow, 1)
@@ -193,7 +193,8 @@ test("list: the light is around the chosen row, whose texts are brighter; with t
     eq(find(shot, "Победа, 2:00").color >> 24 > find(shot, "Победа, 1:00").color >> 24, true, "its second line too")
     shot = draw({ "list" }, { list = lines(3) }, at(1, 2))
     eq(#of(shot, "glow"), 0, "the choice is in the first column")
-    eq(find(shot, "Огр 2").color, 0x99F3FBFF, "whose summary is beside the list"); eq(find(shot, "Огр 1").color, 0x59F3FBFF)
+    eq(find(shot, "Огр 2").color, 0x99F3FBFF, "whose summary is beside the list")
+    eq(find(shot, "Огр 1").color, 0x59F3FBFF, "the others")
     eq(find(shot, "Победа, 2:00").color >> 24 > find(shot, "Победа, 1:00").color >> 24, true, "the second line too")
 end)
 
@@ -624,7 +625,8 @@ test("fight: the multipliers of an enemy that have no room are counted", functio
         local m = model({ tab = "enemies", lang = lang })
         i18n.set(lang)
         local all = {}
-        for i, jt in ipairs({ "Slash", "Blow", "Shoot", "Magic", "Fire", "Ice", "Thunder", "Light", "Dark", "Status" }) do
+        for i, jt in ipairs({ "Slash", "Blow", "Shoot", "Magic", "Fire", "Ice", "Thunder", "Light", "Dark",
+                "Status" }) do
             all[i] = { label = Journal.type_label(jt), mult = "×0." .. 70 + i }
         end
         for n = 0, #all do
@@ -670,6 +672,263 @@ test("fight: a model that is not there yet leaves the page empty, the tabs and t
     eq(find(shot, m.header.outcome) ~= nil, true)
     eq(#of(shot, "gauge"), 0)
     eq(#texts(shot) <= 7, true, "four tabs and the line")
+end)
+
+-- Each number in its place ----------------------------------------------------------------------------
+-- Every value of the rows is made another one here, the names too: two that are swapped, or one of another row, are not
+-- where they are looked for.
+
+-- fields: "dealt share ...": what is made different in each row given.
+local function telling()
+    local n = 100
+    return function(rows, fields)
+        for _, row in ipairs(rows) do
+            for field in fields:gmatch("%S+") do
+                n = n + 1
+                row[field] = (field == "name" or field == "skill" or field == "who") and "N" .. n or tostring(n)
+            end
+        end
+        return rows
+    end
+end
+
+-- Each value ends where its heading does, and under it. columns: { { the heading's key or its text, a field of the
+-- row } }
+local function under(shot, what, row, columns)
+    for _, c in ipairs(columns) do
+        local heading, value = find(shot, i18n.t(c[1])) or find(shot, c[1]), find(shot, row[c[2]])
+        local place = what .. ", " .. c[2]
+        eq(heading ~= nil and value ~= nil, true, place .. " is there")
+        near(value.x1, heading.x1, 1, place .. ": under its heading")
+        eq(value.middle > heading.middle + 10, true, place)
+    end
+end
+
+-- The same, all of them in the line of the text `name`. -> its middle
+local function line_of(shot, what, name, row, columns)
+    local line = find(shot, name)
+    eq(line ~= nil, true, what .. " " .. name .. " is there")
+    under(shot, what .. " " .. name, row, columns)
+    for _, c in ipairs(columns) do
+        near(find(shot, row[c[2]]).middle, line.middle, 5, what .. " " .. name .. ", " .. c[2] .. ": in its line")
+    end
+    return line.middle
+end
+
+-- The value stands in the line of `name`, right of it. -> where it ends
+local function beside_it(shot, what, name, value)
+    local line, c = find(shot, name), find(shot, value)
+    eq(line ~= nil and c ~= nil, true, what .. " " .. name .. " is there")
+    near(c.middle, line.middle, 9, what .. " " .. name .. ": in its line"); eq(c.x > line.x1, true, what .. ": after it")
+    return c.x1
+end
+
+-- Of what stands for the rows that have no room one is drawn. -> it
+local function one_of(shot, what, rest)
+    local drawn
+    for _, r in pairs(rest) do
+        if find(shot, r.name) then drawn = drawn == nil and r or error(what .. ": two rows for the others") end
+    end
+    return drawn or error(what .. ": no row for the others")
+end
+
+local MEMBER = { { "dealt", "dealt" }, { "jcol_per_sec", "per_sec" }, { "jcol_taken", "taken" }, { "healed", "healed" } }
+
+local function fight_rows(m)
+    local tell = telling()
+    tell({ m }, "dealt per_sec taken healed killed")
+    tell(m.people, "name dealt share per_sec taken healed")
+    m.rows[2] = {}
+    tell(m.rows, "name hp hp_short status status_short")
+    tell(m.top, "label name who value")
+end
+
+test("each number in its place: the summary beside the list", function()
+    local m = model({ snap = F.chart, tab = "enemies" })
+    local s = m.summary
+    fight_rows(s)
+    local shot = draw({ "summary" }, m, at(2, 1))
+    line_of(shot, "all", i18n.t("jparty"), s, MEMBER)
+    eq(#s.people, 2)
+    for _, one in ipairs(s.people) do
+        line_of(shot, "member", one.name, one, MEMBER)
+        local share = find(shot, one.share)
+        eq(share.x > find(shot, one.dealt).x1 and share.x1 < find(shot, one.per_sec).x, true, "between the two")
+        beside_it(shot, "member", one.name, one.share)
+    end
+    for _, r in ipairs(s.rows) do
+        eq(beside_it(shot, "enemy", r.name, r.hp_short) < beside_it(shot, "enemy", r.name, r.status_short), true, r.name)
+    end
+    beside_it(shot, "enemies", i18n.t("jtab_enemies"), s.killed)
+    eq(#s.top > 1, true)
+    for _, t in ipairs(s.top) do
+        beside_it(shot, "highlight", t.label, t.value)
+        near(find(shot, t.name .. ", " .. t.who).x, find(shot, t.label).x, 0.01, "under its label")
+        near(find(shot, t.name .. ", " .. t.who).middle, find(shot, t.label).middle + 21, 1, "right under it")
+    end
+end)
+
+local WHOLE = { { "jcol_fought", "time" }, { "jcol_per_sec", "per_sec" }, { "jcol_boss", "boss" },
+    { "jcol_rest", "rest" }, { "jcol_total", "dealt" } }
+
+test("each number in its place: the whole session, beside the list and opened", function()
+    for _, page in ipairs({ "summary", "fight" }) do
+        for _, size in ipairs({ { 4, 3 }, { 16, 14 } }) do
+            local m = model({ session = F.crowd_session(size[1], size[2]), ctx = F.crowd_ctx })
+            local s, tell = m.summary, telling()
+            local what = page .. ", " .. size[1] .. " people:"
+            tell({ s }, "time per_sec boss rest dealt")
+            tell(s.people, "name time per_sec share boss rest dealt")
+            tell(s.bosses, "name time per_sec")
+            for _, r in pairs(s.people_rest) do tell({ r }, "name dealt") end
+            for _, r in pairs(s.bosses_rest) do tell({ r }, "name time per_sec") end
+            local shot = draw({ page }, m, at(page == "fight" and 3 or 2, 0))
+            line_of(shot, what .. " all", i18n.t("jparty"), s, WHOLE)
+            local columns, seen = { { "jcol_share", "share" }, table.unpack(WHOLE) }, 0
+            for _, one in ipairs(s.people) do
+                if find(shot, one.name) then
+                    line_of(shot, what, one.name, one, columns)
+                    seen = seen + 1
+                end
+            end
+            if size[1] == 4 then eq(seen, 4) else
+                eq(seen > 4, true, what .. " " .. seen)
+                local rest = one_of(shot, what .. " people", s.people_rest)
+                line_of(shot, what, rest.name, rest, { { "jcol_total", "dealt" } })
+            end
+            -- the bosses' own headings are the lower ones of their names
+            local title, low = find(shot, i18n.t("jbosses")), {}
+            for _, c in ipairs(texts(shot)) do
+                if math.abs(c.middle - title.middle) < 4 then low[c.text] = c.x1 end
+            end
+            local bosses = 0
+            local function boss(b)
+                near(beside_it(shot, what, b.name, b.time), low[i18n.t("jcol_fought")], 1, what .. " its time")
+                near(beside_it(shot, what, b.name, b.per_sec), low[i18n.t("jcol_per_sec")], 1, what .. " a second")
+                bosses = bosses + 1
+            end
+            for _, b in ipairs(s.bosses) do if find(shot, b.name) then boss(b) end end
+            if size[2] == 3 then eq(bosses, 3) else boss(one_of(shot, what .. " bosses", s.bosses_rest)) end
+        end
+    end
+end)
+
+test("each number in its place: the tab of the summary", function()
+    local m = model({ snap = F.chart })
+    local s = m.body
+    fight_rows(s)
+    local shot = draw({ "fight" }, m, at(3, 1))
+    line_of(shot, "all", i18n.t("jparty"), s, MEMBER)
+    for _, one in ipairs(s.people) do
+        -- the heading of the damage is over the share too
+        line_of(shot, "member", one.name, one, { { "dealt", "share" }, MEMBER[2], MEMBER[3], MEMBER[4] })
+        local dealt = beside_it(shot, "member", one.name, one.dealt)
+        near(dealt, find(shot, one.share).x1 - 80 * 0.902, 1, "left of its share")
+    end
+    for _, r in ipairs(s.rows) do
+        eq(beside_it(shot, "enemy", r.name, r.hp) < beside_it(shot, "enemy", r.name, r.status), true, r.name)
+    end
+    local title
+    for _, c in ipairs(texts(shot)) do title = c.text == i18n.t("jtab_enemies") and c or title end -- not the tab's name
+    near(find(shot, s.killed).middle, title.middle, 5, "how many were killed: in the title of the enemies")
+    eq(#s.top > 1, true)
+    for _, t in ipairs(s.top) do
+        eq(beside_it(shot, "highlight", t.label, t.name) < beside_it(shot, "highlight", t.label, t.value), true, t.label)
+    end
+end)
+
+local TABLE = { { "jcol_hits", "hits" }, { "jcol_damage", "value" }, { "%", "share" }, { "jcol_avg", "avg" },
+    { "jcol_max", "max" } }
+
+-- The list at the left of a tab: the name and at the end of its line `note`, `under` right under it.
+local function listed(shot, rows, under, note)
+    for _, r in ipairs(rows) do
+        beside_it(shot, "list", r.name, r[note])
+        local name, second = find(shot, r.name), find(shot, r[under])
+        near(second.x, name.x, 0.01, r.name); near(second.middle, name.middle + 26, 8, r.name .. ": under it")
+    end
+end
+
+test("each number in its place: the tab of the enemies", function()
+    local m = model({ snap = F.chart, tab = "enemies" })
+    local tell, body = telling(), m.body
+    local c = body.card
+    tell(body.rows, "name hp status")
+    tell({ c }, "name status")
+    tell(c.people, "name hits value share avg max")
+    for _, one in ipairs(c.people) do tell(one.skills, "name hits value share avg max") end
+    c.others = tell({ {}, {} }, "name value share")
+    c.attacks = { total = "777", rows = tell({ {}, {} }, "name value") }
+    local shot = draw({ "fight" }, m, at(3, 1, "enemies"))
+    listed(shot, body.rows, "hp", "status")
+    beside_it(shot, "card", c.name, c.status)
+    local skills = 0
+    for _, one in ipairs(c.people) do
+        local last = line_of(shot, "member", one.name, one, TABLE)
+        for _, s in ipairs(one.skills) do
+            local y = line_of(shot, "skill", s.name, s, TABLE)
+            eq(y > last, true, "one under another")
+            last, skills = y, skills + 1
+        end
+    end
+    eq(#c.people > 1 and skills > 2, true)
+    for _, o in ipairs(c.others) do line_of(shot, "other", o.name, o, { TABLE[2], TABLE[3] }) end
+    beside_it(shot, "attacks", i18n.t("jattacks"), "777")
+    for _, r in ipairs(c.attacks.rows) do
+        near(find(shot, r.value).x, find(shot, r.name).x1 + 8 * 0.902, 1, "its attack " .. r.name)
+        beside_it(shot, "attacks", r.name, r.value)
+    end
+end)
+
+test("each number in its place: the tab of the skills", function()
+    for _, many in ipairs({ false, true }) do
+        local m = model({ tab = "skills", snap = many and F.crowd(4) or F.chart, ctx = many and F.crowd_ctx or nil })
+        local tell, body = telling(), m.body
+        tell(body.choices, "name value share")
+        tell(body.rows, "skill who hits value share avg max")
+        for _, r in pairs(body.rest) do tell({ r }, "name value share") end
+        local shot, seen = draw({ "fight" }, m, at(3, 1, "skills")), 0
+        listed(shot, body.choices, "value", "share")
+        for _, r in ipairs(body.rows) do
+            if find(shot, r.skill) then
+                line_of(shot, "skill", r.skill, r, TABLE)
+                beside_it(shot, "skill", r.skill, r.who)
+                seen = seen + 1
+            end
+        end
+        eq(many and seen < #body.rows or seen == #body.rows and seen > 2, true, seen .. " of " .. #body.rows)
+        if many then
+            local rest = one_of(shot, "skills", body.rest)
+            line_of(shot, "the others", rest.name, rest, { TABLE[2], TABLE[3] })
+        end
+    end
+end)
+
+test("each number in its place: the tab of the defense", function()
+    local LOST, GOT = { "jcol_taken", "taken" }, { "healed", "healed" }
+    local m = model({ tab = "defense" })
+    local tell, body = telling(), m.body
+    tell({ body }, "armor taken healed")
+    tell(body.people, "name armor taken healed")
+    for i, one in ipairs(body.people) do
+        one.hurts, one.heals = tell({ {}, {} }, "name value"), tell({ {}, {} }, "name value")
+        one.taken_fill, one.healed_fill = 0.1 * i, 0.1 * i + 0.05
+    end
+    eq(#body.people, 2)
+    local shot = draw({ "fight" }, m, at(3, 1, "defense"))
+    under(shot, "all", body, { { "jcol_armor", "armor" }, LOST, GOT })
+    for i, one in ipairs(body.people) do
+        local y = line_of(shot, "member", one.name, one, { { "jcol_armor", "armor" }, LOST, GOT })
+        for _, s in ipairs(one.hurts) do line_of(shot, "hurt", s.name, s, { { "jcol_taken", "value" } }) end
+        for _, s in ipairs(one.heals) do line_of(shot, "heal", s.name, s, { { "healed", "value" } }) end
+        local bars = {}
+        for _, c in ipairs(of(shot, "gauge")) do
+            if c.y > y and c.y < y + 40 then bars[#bars + 1] = c end
+        end
+        table.sort(bars, function(a, b) return a.x < b.x end)
+        eq(#bars, 2, "two bars under " .. one.name)
+        near(bars[1].share, 0.1 * i, 0.001, "lost"); near(bars[2].share, 0.1 * i + 0.05, 0.001, "healed")
+    end
 end)
 
 -- Everything -------------------------------------------------------------------------------------------
