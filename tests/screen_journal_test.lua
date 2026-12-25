@@ -1,0 +1,736 @@
+package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
+
+-- The journal on the full screen (ui/screen_journal.lua with the pages of ui/journal_tabs.lua and the pen of
+-- ui/journal_pen.lua). What is drawn is looked at in the units of the game's menus (1920 x 1080 on the picture), the
+-- same on every display.
+local T = require("testlib")
+local test, eq, near = T.test, T.eq, T.near
+require("stubs/ui").install()
+local Native = require("stubs/native")
+local Bounds = require("window_bounds")
+local i18n = require("DD2DamageMeter/i18n")
+local Journal = require("DD2DamageMeter/journal")
+local JournalTabs = require("DD2DamageMeter/journal_tabs")
+local Kit = require("DD2DamageMeter/ui/kit")
+local Pen = require("DD2DamageMeter/ui/journal_pen")
+local ScreenJournal = require("DD2DamageMeter/ui/screen_journal")
+local F = require("journal_fixture")
+
+local DISPLAYS = { { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 }, { 1280, 800 } }
+
+-- The words of the screen's own, for as long as the files of the languages do not have them.
+for lang, texts in pairs({
+    ru = { journal_empty = "Боёв пока нет", journal_off_where = "Журнал боёв выключен. Включить его можно в "
+        .. "настройках: раздел «Общее», строка «Журнал боёв»." },
+    en = { journal_empty = "No fights yet", journal_off_where = "The fight journal is off. To turn it on: Settings, "
+        .. "General, Fight journal." },
+}) do
+    local own = require("DD2DamageMeter/lang/" .. lang)
+    for key, text in pairs(texts) do own[key] = own[key] or text end
+end
+
+local TAGS = { [0x25] = "ARROW_L", [0x27] = "ARROW_R" }
+local function sign_of(vk) return TAGS[vk], "?" end
+
+-- What the page's list draws besides the calls of stubs/native.lua.
+local function add_screen_calls(rec)
+    local function add(fn, names)
+        rawset(rec.window, fn, function(_, ...)
+            local c = { fn = fn }
+            for i, name in ipairs(names) do
+                c[name] = select(i, ...)
+                if name ~= "kind" and type(c[name]) ~= "number" then error(fn .. ": no number " .. name, 2) end
+            end
+            rec.calls[#rec.calls + 1] = c
+        end)
+    end
+    add("screen_line", { "kind", "x0", "x1", "y", "alpha" })
+    add("upright", { "x", "y0", "y1", "alpha" })
+    add("glow", { "x0", "y0", "x1", "y1", "alpha" })
+end
+
+-- One frame of some of the three. what: { "list", "summary", "fight" }; o: display, light, slide.
+-- -> { calls (their places in units, a text with its x1 and middle), hits (in units, all of them), u }
+local function draw(what, m, at, o)
+    o = o or {}
+    local d = o.display or { 2560, 1440 }
+    local u = math.min(d[1] / 1920, d[2] / 1080)
+    local x, y = (d[1] - 1920 * u) / 2, (d[2] - 1080 * u) / 2
+    local rec = Native.install()
+    rec.width = Bounds.width
+    add_screen_calls(rec)
+    local kit = Kit.new({ dl = rec.window, x = x, y = y, w = 1920 * u, h = 1080 * u })
+    local pen = Pen.new(kit, u, sign_of, {})
+    local shot = { calls = {}, hits = {}, u = u }
+    local ok, err = pcall(function()
+        for _, fn in ipairs(what) do
+            for _, h in ipairs(ScreenJournal[fn](pen, m, at, o) or {}) do
+                shot.hits[#shot.hits + 1] = { h[1], (h[2] - x) / u, (h[3] - y) / u, (h[4] - x) / u, (h[5] - y) / u }
+            end
+        end
+    end)
+    rec.remove()
+    if not ok then error("draw raised: " .. tostring(err), 2) end
+    for _, c in ipairs(rec.calls) do
+        local r = setmetatable({}, { __index = c })
+        for _, f in ipairs({ "x", "x0", "x1", "cx" }) do r[f] = c[f] and (c[f] - x) / u end
+        for _, f in ipairs({ "y", "y0", "y1", "cy" }) do r[f] = c[f] and (c[f] - y) / u end
+        for _, f in ipairs({ "w", "h", "size", "px" }) do r[f] = c[f] and c[f] / u end
+        if c.points then
+            r.points = {}
+            for i, q in ipairs(c.points) do r.points[i] = { x = (q.x - x) / u, y = (q.y - y) / u } end
+        end
+        if c.text then
+            r.x1 = r.x + Bounds.width(c.text, c.px) / u
+            r.middle = r.y + Pen.TEXT_MIDDLE * r.px
+        end
+        shot.calls[#shot.calls + 1] = r
+    end
+    return shot
+end
+
+local function of(shot, fn)
+    local out = {}
+    for _, c in ipairs(shot.calls) do
+        if c.fn == fn then out[#out + 1] = c end
+    end
+    return out
+end
+
+local function texts(shot)
+    local out = {}
+    for _, c in ipairs(shot.calls) do
+        if c.text then out[#out + 1] = c end
+    end
+    return out
+end
+
+local function find(shot, s)
+    for _, c in ipairs(texts(shot)) do
+        if c.text == s then return c end
+    end
+end
+
+-- Whether that name, which may be cut, has its middle at this height.
+local function beside(shot, name, middle)
+    for _, c in ipairs(texts(shot)) do
+        if c.text:sub(1, 10) == name:sub(1, 10) and math.abs(c.middle - middle) < 1.5 then return true end
+    end
+    return false
+end
+
+local function hit(shot, id)
+    for _, h in ipairs(shot.hits) do
+        if h[1] == id then return h end
+    end
+end
+
+-- A list of n fights, with the session's line unless it is told not to have one.
+local function lines(n, without_session)
+    local list = {}
+    for i = 1, n do list[i] = { name = "Огр " .. i, outcome = "Победа", time = i .. ":00" } end
+    if not without_session then list[0] = { name = "Вся сессия", outcome = n .. " боёв", time = "52:29" } end
+    return list
+end
+
+local function at(depth, fight, tab, sel)
+    return { root = "journal", depth = depth, fight = fight, tab = tab or "summary", sel = sel or 1 }
+end
+
+local BUILD = { summary = JournalTabs.summary, enemies = Journal.enemies, skills = JournalTabs.skills,
+    defense = JournalTabs.defense }
+
+local function model(o)
+    local ctx = (o.ctx or F.ctx)(o.lang or "ru")
+    local m = { list = o.list or lines(3) }
+    if o.session then
+        m.header = JournalTabs.session_header(o.session, ctx)
+        m.summary = JournalTabs.session(o.session, ctx)
+        m.body = (o.tab or "summary") == "summary" and m.summary or BUILD[o.tab](o.session, ctx, o.sel or 1)
+    else
+        local snap = o.snap or F.snap
+        m.header, m.summary = Journal.header(snap, ctx, 1, 3), JournalTabs.summary(snap, ctx)
+        m.body = BUILD[o.tab or "summary"](snap, ctx, o.sel or 1)
+    end
+    return m
+end
+
+-- The list --------------------------------------------------------------------------------------------
+
+test("list: the whole session first, a fight under it: who, how it ended, how long, in rows of 64", function()
+    local list = { [0] = { name = "Вся сессия", outcome = "2 боя", time = "5:55" },
+        { name = "Ящер", times = "×2", outcome = "Победа", time = "0:48" }, { name = "Бой окончен", time = "3:51" } }
+    local shot = draw({ "list" }, { list = list }, at(2, 1))
+    eq(#texts(shot), 7, "two lines a row, and how many of it")
+    for i, s in ipairs({ "Вся сессия", "Ящер", "Бой окончен" }) do
+        near(find(shot, s).x, 510, 0.01, s .. ": at the column's left")
+        near(find(shot, s).middle, 166 + 64 * (i - 1) + 23.5, 0.01, s .. ": in its row")
+        near(find(shot, s).px, 25 / 1.2, 0.01, s .. ": the size of the game's")
+    end
+    for i, s in ipairs({ "2 боя, 5:55", "Победа, 0:48", "3:51" }) do
+        near(find(shot, s).middle, 166 + 64 * (i - 1) + 48, 0.01, s .. ": under the name")
+    end
+    near(find(shot, "×2").middle, find(shot, "Ящер").middle, 0.01, "how many beside the name")
+end)
+
+test("list: the game's lines, 13 of them, and one down the left side", function()
+    local shot = draw({ "list" }, { list = lines(3) }, at(2, 1))
+    local rules = of(shot, "screen_line")
+    eq(#rules, 13, "over the twelve rows and under them, empty ones too")
+    for i, c in ipairs(rules) do
+        eq(c.kind, "row")
+        near(c.y, 166 + 64 * (i - 1), 0.01, "line " .. i)
+        near(c.x0, 496, 4.01, "line " .. i .. " starts")
+        near(c.x1 - c.x0, 364, 0.01, "line " .. i .. " is as long as the game's")
+    end
+    local side = of(shot, "upright")
+    eq(#side, 1)
+    near(side[1].x, 504, 0.01)
+    near(side[1].y1 - side[1].y0, 832, 0.01)
+end)
+
+test("list: the light is around the chosen row, whose texts are brighter; none with the choice left of it", function()
+    local shot = draw({ "list" }, { list = lines(3) }, at(2, 2))
+    local glow = of(shot, "glow")
+    eq(#glow, 1)
+    near(glow[1].x0, 500, 0.01)
+    near(glow[1].y0, 166 + 128 - 4, 0.01)
+    near(glow[1].x1, 872, 0.01)
+    near(glow[1].y1, 166 + 192 + 4, 0.01)
+    eq(find(shot, "Огр 2").color, 0x99F3FBFF, "chosen")
+    eq(find(shot, "Огр 1").color, 0x59F3FBFF, "not chosen")
+    eq(find(shot, "Победа, 2:00").color >> 24 > find(shot, "Победа, 1:00").color >> 24, true, "its second line too")
+    shot = draw({ "list" }, { list = lines(3) }, at(1, 2))
+    eq(#of(shot, "glow"), 0, "the choice is in the first column")
+    eq(find(shot, "Огр 2").color, 0x59F3FBFF)
+end)
+
+test("list: the light is the caller's when he gives one: asked in pixels, nothing drawn here", function()
+    local asked = {}
+    local shot = draw({ "list" }, { list = lines(3) }, at(2, 0),
+        { light = function(...) asked[#asked + 1] = { ... } end, display = { 3440, 1440 } })
+    eq(#of(shot, "glow"), 0)
+    eq(#asked, 1)
+    near(asked[1][1], 440 + 500 * 4 / 3, 0.01)
+    near(asked[1][2], 162 * 4 / 3, 0.01)
+    near(asked[1][3], 440 + 872 * 4 / 3, 0.01)
+    near(asked[1][4], 234 * 4 / 3, 0.01)
+end)
+
+test("list: a row is one for the mouse, in the first column's time too", function()
+    for _, depth in ipairs({ 1, 2 }) do
+        local shot = draw({ "list" }, { list = lines(3) }, at(depth, 1))
+        eq(#shot.hits, 4)
+        for i = 0, 3 do
+            local h = hit(shot, "fight:" .. i)
+            near(h[2], 504, 0.01)
+            near(h[3], 166 + 64 * i, 0.01)
+            near(h[4], 850, 0.01)
+            near(h[5], 166 + 64 * (i + 1), 0.01)
+        end
+    end
+end)
+
+test("list: one fight, no session: a row; as many as have room: no scroll bar", function()
+    local shot = draw({ "list" }, { list = lines(1, true) }, at(2, 1))
+    eq(#texts(shot), 2)
+    near(find(shot, "Огр 1").middle, 189.5, 0.01, "in the first row")
+    eq(#shot.hits, 1)
+    eq(#of(draw({ "list" }, { list = lines(11) }, at(2, 11)), "add_rect_filled"), 0, "twelve with the session")
+    eq(#of(draw({ "list" }, { list = lines(12) }, at(2, 11)), "add_rect_filled") > 0, true, "thirteen")
+end)
+
+test("list: a hundred fights go along with the choice, which is in the middle but at the ends", function()
+    local list, last = lines(100), nil
+    for fight = 0, 100 do
+        local shot = draw({ "list" }, { list = list }, at(2, fight))
+        eq(#shot.hits, 12, "twelve rows")
+        local first = math.max(0, math.min(fight - 6, 89))
+        eq(shot.hits[1][1], "fight:" .. first, "from")
+        eq(shot.hits[12][1], "fight:" .. first + 11, "to")
+        near(of(shot, "glow")[1].y0, 166 + 64 * (fight - first) - 4, 0.01, "the light is on it")
+        local top, bottom = math.huge, 0
+        for _, c in ipairs(of(shot, "add_rect_filled")) do
+            eq(c.x0 >= 846 and c.x1 <= 864, true, "the scroll bar is left of the sheet's edge")
+            if c.x1 - c.x0 > 6 then top, bottom = math.min(top, c.y0), math.max(bottom, c.y1) end
+        end
+        near((bottom - top) / 768, 12 / 101, 0.004, "as much of it as is seen")
+        near((top - 166) / 768, first / 101, 0.004, "where that is")
+        eq(last == nil or top >= last, true, "it goes down")
+        last = top
+    end
+end)
+
+test("list: a fight that is no longer there is not chosen, and nothing breaks", function()
+    for _, n in ipairs({ 1, 5, 100 }) do
+        local shot = draw({ "list", "summary" }, { list = lines(n) }, at(2, n + 1))
+        eq(#of(shot, "glow"), 0)
+        eq(#shot.hits, math.min(12, n + 1))
+    end
+    for _, tab in ipairs(Journal.TABS) do
+        local shot = draw({ "list", "fight" }, { list = lines(2) }, at(3, 7, tab))
+        eq(hit(shot, "tab:skills") ~= nil, true, "the tabs stay")
+    end
+    draw({ "list" }, { list = lines(3) }, { root = "journal", depth = 1 })
+end)
+
+test("list: a fight that came while one is open moves the strip, the open one keeps its place in it", function()
+    local list = lines(3)
+    local before = draw({ "list" }, { list = list }, at(3, 2))
+    table.insert(list, 1, { name = "Гуль", outcome = "Победа", time = "0:39" })
+    local after = draw({ "list" }, { list = list }, at(3, 3))
+    local function bright(shot)
+        local out = {}
+        for _, c in ipairs(texts(shot)) do
+            if c.x < 119 and c.color >> 24 == 0x50 then out[#out + 1] = c end
+        end
+        return out
+    end
+    eq(#bright(before), 1)
+    eq(#bright(after), 1)
+    near(bright(after)[1].y - bright(before)[1].y, 64, 0.01)
+end)
+
+test("list: on its way to the strip it goes left and gets dim, and no letter reaches over the sheet's edge", function()
+    local list = lines(3)
+    list[1].name, list[1].times = "Высший скелет-военачальник", "×3"
+    local was
+    for i = 0, 10 do
+        local k = i / 10
+        local shot = draw({ "list" }, { list = list }, at(3, 2), { slide = k })
+        local x, edge = 504 - 392 * k, 864 - 680 * k
+        near(of(shot, "upright")[1].x, x, 0.01)
+        for _, c in ipairs(of(shot, "screen_line")) do eq(c.x1 <= edge + 0.01, true, "a line ends at the edge") end
+        for _, c in ipairs(texts(shot)) do
+            eq(c.x >= x + 5.99 and c.x1 <= edge + 0.01, true, "«" .. c.text .. "» at " .. k)
+        end
+        local alpha = texts(shot)[1].color >> 24
+        eq(was == nil or alpha < was, true, "dimmer")
+        was = alpha
+        eq(#shot.hits > 0, k == 0, "for the mouse only where it stands in the column")
+        eq(#of(shot, "glow") > 0, k == 0, "the light too")
+    end
+    local shot = draw({ "list" }, { list = list }, at(3, 2))
+    near(of(shot, "upright")[1].x, 112, 0.01, "the strip, without being told")
+    eq(#shot.hits, 0)
+end)
+
+test("list: the letters of the strip get fainter towards the edge", function()
+    local shot = draw({ "list" }, { list = { { name = "Мммммммммм", outcome = "Победа", time = "1:00" } } }, at(3, 1))
+    local row = {}
+    for _, c in ipairs(texts(shot)) do
+        if c.text:find("м", 1, true) or c.text:find("М", 1, true) then row[#row + 1] = c end
+    end
+    table.sort(row, function(a, b) return a.x < b.x end)
+    eq(#row >= 2, true, "letters by themselves")
+    for i = 2, #row do eq(row[i].color >> 24 < row[i - 1].color >> 24, true, "letter " .. i) end
+end)
+
+test("switched off: where to switch it on in place of the list, nothing else, at every display and language", function()
+    for _, lang in ipairs({ "ru", "en" }) do
+        i18n.set(lang)
+        for _, d in ipairs(DISPLAYS) do
+            local shot = draw({ "list", "summary" }, { off = true, list = lines(3) }, at(2, 0), { display = d })
+            local all = {}
+            for _, c in ipairs(shot.calls) do
+                eq(c.text ~= nil, true, "words alone")
+                eq(c.x >= 509.9 and c.x1 <= 850, true, "in the column: " .. c.text)
+                all[#all + 1] = c.text
+            end
+            eq(table.concat(all, " "), i18n.t("journal_off_where"))
+            eq(#all > 1, true, "in lines")
+            eq(#shot.hits, 0)
+        end
+    end
+end)
+
+-- The summary -----------------------------------------------------------------------------------------
+
+test("summary: without a fight it says so in its place, and the list has lines without rows", function()
+    for _, lang in ipairs({ "ru", "en" }) do
+        i18n.set(lang)
+        for _, m in ipairs({ { list = {} }, {} }) do
+            local shot = draw({ "list", "summary" }, m, at(2, 1))
+            eq(#texts(shot), 1)
+            eq(texts(shot)[1].text, i18n.t("journal_empty"))
+            near(texts(shot)[1].x, 911, 0.01)
+            eq(#of(shot, "screen_line"), 13)
+            eq(#shot.hits, 0)
+        end
+    end
+end)
+
+test("summary: how the fight ended, the sums, the members with crests and bars, the bosses' medallions", function()
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local shot = draw({ "summary" }, m, at(2, 1))
+    eq(find(shot, m.header.outcome).color, 0x99F3FBFF, "white")
+    eq(find(shot, m.header.time) ~= nil, true, "how long")
+    for _, s in ipairs({ m.summary.dealt, m.summary.per_sec, m.summary.taken, m.summary.healed }) do
+        eq(find(shot, s) ~= nil, true, "the party's " .. s)
+    end
+    for _, one in ipairs(m.summary.people) do
+        eq(beside(shot, one.name, find(shot, one.dealt).middle), true, one.name .. ": his number in his line")
+    end
+    local bars = of(shot, "gauge")
+    eq(#bars, #m.summary.people, "a bar each")
+    for i, c in ipairs(bars) do
+        near(c.x, 960.5, 0.01)
+        near(c.x + c.w, 1822.5, 0.01)
+        near(c.share, m.summary.people[i].fill, 0.001)
+    end
+    eq(#of(shot, "crest"), 4, "a crest each")
+    local drawn = {}
+    for _, c in ipairs(of(shot, "badge")) do
+        if c.drawn then drawn[#drawn + 1] = c end
+    end
+    eq(#drawn, 2, "the bosses among the rows shown")
+    for i, c in ipairs(drawn) do
+        eq(c.number, ({ 33, 31 })[i])
+        eq(beside(shot, m.summary.rows[({ 1, 5 })[i]].name, c.y + c.size / 2), true, "beside its name")
+    end
+end)
+
+test("summary: a highlight says what and whose under it; the armour's lines have nothing there", function()
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local shot = draw({ "summary" }, m, at(2, 1))
+    local under, without = 0, 0
+    for _, t in ipairs(m.summary.top) do
+        local label = find(shot, t.label)
+        eq(label ~= nil, true, t.label)
+        if t.who then
+            local line = find(shot, t.name .. ", " .. t.who)
+            eq(line ~= nil and line.y > label.y, true, "under " .. t.label)
+            under = under + 1
+        else
+            eq(find(shot, t.name), nil, "nothing under " .. t.label)
+            without = without + 1
+        end
+    end
+    eq(under > 0 and without > 0, true, "both kinds are there")
+end)
+
+test("summary: more than eight members: the last row says how many more", function()
+    local m = model({ session = F.crowd_session(16, 5), ctx = F.crowd_ctx })
+    local shot = draw({ "summary" }, m, at(2, 0))
+    eq(#of(shot, "gauge"), 7)
+    local rest = find(shot, m.summary.people_rest[8].name)
+    near(rest.x, 960.5, 0.01, "in the names' column")
+end)
+
+test("summary: the whole session has its own columns and its bosses", function()
+    local m = model({ session = F.crowd_session(4, 5), ctx = F.crowd_ctx })
+    local shot = draw({ "summary" }, m, at(2, 0))
+    for _, key in ipairs({ "jcol_fought", "jcol_per_sec", "jcol_share", "jcol_boss", "jcol_rest", "jcol_total",
+        "jbosses", "jtop" }) do
+        eq(find(shot, i18n.t(key)) ~= nil, true, key)
+    end
+    for _, b in ipairs(m.summary.bosses) do eq(find(shot, b.per_sec) ~= nil, true, b.name) end
+    m = model({ session = F.crowd_session(4, 0), ctx = F.crowd_ctx })
+    eq(find(draw({ "summary" }, m, at(2, 0)), i18n.t("jbosses")), nil, "none: no title")
+end)
+
+-- An opened fight -------------------------------------------------------------------------------------
+
+test("fight: four tabs over the whole width, the current one white, a key's sign at each end", function()
+    for _, tab in ipairs(Journal.TABS) do
+        local shot = draw({ "fight" }, model({ tab = tab }), at(3, 1, tab))
+        local last = 240 + 52.5
+        for _, id in ipairs(Journal.TABS) do
+            local word, h = find(shot, i18n.t("jtab_" .. id)), nil
+            for _, one in ipairs(shot.hits) do
+                if one[1] == "tab:" .. id and one[4] - one[2] > 60 then h = one end
+            end
+            near(h[2], last, 0.01, id .. ": beside the one before")
+            near(h[4] - h[2], (1582.5 - 105) / 4, 0.01, id .. ": equal parts")
+            near((word.x + word.x1) / 2, (h[2] + h[4]) / 2, 1, id .. ": in the middle")
+            eq(word.color == 0x99F3FBFF, id == tab, id .. ": white")
+            last = h[4]
+        end
+        local keys = of(shot, "key")
+        eq(#keys, 2)
+        eq(keys[1].tag .. " " .. keys[2].tag, "ARROW_L ARROW_R")
+        near(keys[1].x, 266.25, 0.01)
+        near(keys[2].x, 1796.25, 0.01)
+    end
+    local shot = draw({ "fight" }, model({ tab = "skills" }), at(3, 1, "skills"))
+    local function alpha(id) return find(shot, i18n.t("jtab_" .. id)).color >> 24 end
+    eq(alpha("skills") > alpha("summary"), true, "the current one stands out")
+    eq(alpha("enemies"), alpha("summary"), "the others are alike")
+end)
+
+test("fight: the sign at an end of the tabs leads the mouse where the key does; nothing at the last one", function()
+    local function ends(tab, session)
+        local m = session and model({ tab = tab, session = F.crowd_session(4, 5), ctx = F.crowd_ctx })
+            or model({ tab = tab })
+        local shot = draw({ "fight" }, m, at(3, session and 0 or 1, tab))
+        local left, right = "-", "-"
+        for _, h in ipairs(shot.hits) do
+            if h[1]:find("^tab:") and h[4] - h[2] < 60 then
+                if h[2] < 300 then left = h[1] else right = h[1] end
+            end
+        end
+        return left .. " " .. right
+    end
+    eq(ends("summary"), "- tab:enemies")
+    eq(ends("enemies"), "tab:summary tab:skills")
+    eq(ends("defense"), "tab:skills -")
+    eq(ends("summary", true), "- tab:skills", "the session has no enemies: over them")
+    eq(ends("skills", true), "tab:summary tab:defense")
+end)
+
+test("fight: a tab the whole session has not is dimmer and nothing for the mouse", function()
+    local shot = draw({ "fight" }, model({ session = F.crowd_session(4, 5), ctx = F.crowd_ctx }), at(3, 0))
+    eq(hit(shot, "tab:enemies"), nil)
+    local word, other = find(shot, i18n.t("jtab_enemies")), find(shot, i18n.t("jtab_skills"))
+    eq(word.color >> 24 < other.color >> 24, true)
+    eq(find(shot, i18n.t("jcol_total")) ~= nil, true, "its summary is the session's")
+end)
+
+test("fight: its line under the tabs: how it ended, how long, whom", function()
+    local m = model({ tab = "skills" })
+    local shot = draw({ "fight" }, m, at(3, 1, "skills"))
+    local outcome, time, names = find(shot, m.header.outcome), find(shot, m.header.time), find(shot, m.header.names[1])
+    near(outcome.x, 240, 0.01)
+    near(outcome.middle, 249, 0.01)
+    eq(outcome.x1 < time.x and time.x1 < names.x, true, "one after another")
+end)
+
+test("whom it was with: the fullest of the header's lines that fits, not cut, in the summary and the fight", function()
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    eq(#m.header.names > 1, true, "there are shorter ones")
+    for _, fn in ipairs({ "summary", "fight" }) do
+        local shot, shown = draw({ fn }, m, at(fn == "fight" and 3 or 2, 1)), nil
+        for i, names in ipairs(m.header.names) do shown = shown or find(shot, names) and i end
+        eq(shown ~= nil, true, fn .. ": one of them, not cut")
+        local c = find(shot, m.header.names[shown])
+        eq(c.x > find(shot, m.header.time).x1, true, fn .. ": right of the time")
+        eq(c.x1 <= 1822.6, true, fn .. ": inside")
+        if shown > 1 then
+            local wider = Bounds.width(m.header.names[shown - 1], c.px)
+            eq(wider > 1822.5 - find(shot, m.header.time).x1 - 34, true, fn .. ": the fuller one has no room")
+        end
+    end
+    eq(find(draw({ "summary" }, m, at(2, 1)), m.header.names[1]), nil, "the fullest is too long beside the list")
+end)
+
+test("fight: the enemies: the chosen row is lit, each is one for the mouse, the medallion is the card's", function()
+    local m = model({ tab = "enemies", sel = 1, snap = F.crowd(4), ctx = F.crowd_ctx })
+    local shot = draw({ "fight" }, m, at(3, 1, "enemies", 1))
+    eq(m.body.rows[1].badge ~= nil, true, "a boss")
+    local badges = of(shot, "badge")
+    eq(#badges, 1, "in the card alone")
+    eq(badges[1].drawn and badges[1].x > 630, true, "beside the list")
+    eq(#of(shot, "glow"), 1)
+    for i = 1, Pen.LIST_ROWS do
+        local h = hit(shot, "sel:" .. i)
+        near(h[2], 240, 0.01)
+        eq(h[4] < badges[1].x, true, "left of the card")
+    end
+    local asked = {}
+    shot = draw({ "fight" }, m, at(3, 1, "enemies", 1), { light = function(...) asked[#asked + 1] = { ... } end })
+    eq(#asked, 1, "the caller's light")
+    eq(#of(shot, "glow"), 0)
+end)
+
+test("fight: every line of the party's table is there while it has room, and higher than in a crowd", function()
+    local function table_of(skills)
+        local m = model({ tab = "enemies" })
+        local people = {}
+        for i = 1, 4 do
+            people[i] = { name = "Guts", kind = "player", job = 2, value = "1", share = "1%", hits = "1", skills = {},
+                rest = {} }
+            for j = 1, skills do
+                local line = { name = "s" .. i .. j, value = "1", share = "1%", hits = "1", avg = "1", max = "1" }
+                people[i].skills[j], people[i].rest[j] = line, { name = "rest", value = "1", share = "1%" }
+            end
+        end
+        m.body.card.people, m.body.card.others = people, {}
+        local shot, lines_seen = draw({ "fight" }, m, at(3, 1, "enemies")), 0
+        for _, c in ipairs(texts(shot)) do lines_seen = lines_seen + (c.text:find("^s%d%d$") and 1 or 0) end
+        return lines_seen, find(shot, "s12").middle - find(shot, "s11").middle, find(shot, "rest")
+    end
+    local n, high, rest = table_of(2)
+    eq(n, 8, "all of them")
+    near(high, 31 * 0.902, 0.01, "as high as there is room for")
+    eq(rest, nil)
+    n, high, rest = table_of(3)
+    eq(n < 12 and rest ~= nil, true, "not all of them: how many more is said")
+    near(high, 28 * 0.902, 0.01, "closer in a crowd")
+end)
+
+test("fight: a model that is not there yet leaves the page empty, the tabs and the line stay", function()
+    local m = model({ tab = "skills" })
+    m.body = nil
+    local shot = draw({ "fight" }, m, at(3, 1, "skills"))
+    eq(find(shot, m.header.outcome) ~= nil, true)
+    eq(#of(shot, "gauge"), 0)
+    eq(#texts(shot) <= 7, true, "four tabs and the line")
+end)
+
+-- Everything -------------------------------------------------------------------------------------------
+
+-- What a call covers of the picture; nil for what may lie under a text. The second: whether it is a line.
+local function seen(c)
+    if c.text then
+        local half = 1.2 * c.px * 0.4
+        return false, c.x, c.middle - half, c.x1, c.middle + half
+    elseif c.fn == "badge" then
+        if not c.drawn then return nil end
+        -- its picture has an empty edge
+        local e = c.size * 0.07
+        return false, c.x + e, c.y + e, c.x + c.size - e, c.y + c.size - e
+    elseif c.fn == "crest" or c.fn == "key" or c.fn == "gauge" or c.fn == "icon" and c.color >> 24 > 0 then
+        return false, Bounds.box(c)
+    elseif c.fn == "screen_line" then
+        return true, c.x0, c.y - 0.5, c.x1, c.y + 0.5
+    elseif c.fn == "upright" then
+        return true, c.x - 0.5, c.y0, c.x + 0.5, c.y1
+    elseif c.fn == "add_rect_filled" then
+        return true, c.x0, c.y0, c.x1, c.y1
+    end
+end
+
+local function name_of(c) return c.text and "«" .. c.text .. "»" or c.fn end
+
+local function problems(shot, room, where, out)
+    local list = {}
+    for _, c in ipairs(shot.calls) do
+        local is_line, x0, y0, x1, y1 = seen(c)
+        if x0 then
+            list[#list + 1] = { x0, y0, x1, y1, c, is_line }
+            if x0 < room[1] - 0.6 or y0 < room[2] - 0.6 or x1 > room[3] + 0.6 or y1 > room[4] + 0.6 then
+                out[#out + 1] = string.format("%s: %s is out at %.1f %.1f %.1f %.1f", where, name_of(c), x0, y0, x1, y1)
+            end
+        end
+    end
+    table.sort(list, function(a, b) return a[2] < b[2] end)
+    local e = 0.6 / shot.u -- places are whole pixels in the end
+    for i, a in ipairs(list) do
+        for j = i + 1, #list do
+            local b = list[j]
+            if b[2] >= a[4] - e then break end
+            if a[1] < b[3] - e and b[1] < a[3] - e and not (a[6] and b[6]) and not (a[6] and b[5].fn == "key") then
+                out[#out + 1] = string.format("%s: %s and %s", where, name_of(a[5]), name_of(b[5]))
+            end
+        end
+    end
+    return #list
+end
+
+local function first_of(list) return #list .. ": " .. table.concat(list, "\n", 1, math.min(#list, 12)) end
+
+local LONG, LONG_TOO = "Высший скелет-военачальник", "Dread Behemoth of the Unmoored World"
+
+local function long_list(lang)
+    local list = lines(100)
+    for i = 1, 100 do
+        list[i].name = i % 2 == 0 and LONG or LONG_TOO
+        list[i].times = i % 3 == 0 and "×23" or nil
+        list[i].outcome = lang == "ru" and "Бой окончен" or "Fight over"
+        list[i].time = "1:59:59"
+    end
+    list[0].outcome, list[0].time = lang == "ru" and "1234 боя" or "1234 fights", "99:59:59"
+    return list
+end
+
+test("a crowd with long names on every display, in both languages: nothing over another, nothing out", function()
+    local out, looked = {}, 0
+    local COLUMN, SUMMARY, WHOLE = { 490, 157, 864, 991 }, { 904, 160, 1822.5, 990 }, { 235, 150, 1826, 960 }
+    local function look_at(what, m, place, room, name)
+        for _, d in ipairs(DISPLAYS) do
+            looked = looked + problems(draw({ what }, m, place, { display = d }), room,
+                string.format("%s, %s, %dx%d", what, name, d[1], d[2]), out)
+        end
+    end
+    for _, lang in ipairs({ "ru", "en" }) do
+        local list = long_list(lang)
+        look_at("list", { list = list }, at(2, 50), COLUMN, lang)
+        look_at("list", { list = list }, at(2, 0), COLUMN, lang .. " the session")
+        look_at("list", { list = list }, at(3, 50), { 100, 157, 184, 991 }, lang .. " the strip")
+        for _, people in ipairs({ 1, 4, 5, 7, 8 }) do
+            local snap, where = F.crowd(people), lang .. ", " .. people .. " people"
+            local function of_tab(tab, sel)
+                return model({ snap = snap, ctx = F.crowd_ctx, lang = lang, tab = tab, sel = sel, list = list })
+            end
+            look_at("summary", of_tab("summary"), at(2, 1), SUMMARY, where)
+            for _, tab in ipairs(Journal.TABS) do
+                for _, sel in ipairs(tab == "enemies" and { 1, 2, 9, 20 } or tab == "skills" and { 1, 3 } or { 1 }) do
+                    look_at("fight", of_tab(tab, sel), at(3, 1, tab, sel), WHOLE, where .. " " .. tab .. " " .. sel)
+                end
+            end
+        end
+        for _, size in ipairs({ { 4, 14 }, { 7, 5 }, { 16, 0 } }) do
+            local total = F.crowd_session(size[1], size[2])
+            total.session.time, total.session.fights, total.session.rest.fights = 360000, 1234, 1234
+            for _, a in pairs(total.actors) do
+                if a.session then a.session.time = 359999 end
+            end
+            local where = lang .. " session, " .. size[1] .. " people"
+            local function of_tab(tab)
+                return model({ session = total, ctx = F.crowd_ctx, lang = lang, tab = tab, list = list })
+            end
+            look_at("summary", of_tab("summary"), at(2, 0), SUMMARY, where)
+            for _, tab in ipairs({ "summary", "skills", "defense" }) do
+                look_at("fight", of_tab(tab), at(3, 0, tab), WHOLE, where .. " " .. tab)
+            end
+        end
+    end
+    eq(looked > 50000, true, "looked at: " .. looked)
+    eq(#out, 0, first_of(out))
+end)
+
+test("only names are cut, with «…»; a number, a word of the table or a label never", function()
+    local cut, stop = Bounds.cuts(Kit)
+    local ok, err = pcall(function()
+        for _, lang in ipairs({ "ru", "en" }) do
+            for _, people in ipairs({ 4, 8 }) do
+                for _, tab in ipairs(Journal.TABS) do
+                    for _, sel in ipairs({ 1, 5, 9 }) do
+                        local m = model({ snap = F.crowd(people), ctx = F.crowd_ctx, lang = lang, tab = tab, sel = sel,
+                            list = long_list(lang) })
+                        draw({ "list", "summary", "fight" }, m, at(2, 1, tab, sel))
+                    end
+                end
+                for _, tab in ipairs({ "summary", "skills", "defense" }) do
+                    local m = model({ session = F.crowd_session(people * 2, 5), ctx = F.crowd_ctx, lang = lang,
+                        tab = tab })
+                    draw({ "summary", "fight" }, m, at(3, 0, tab))
+                end
+            end
+        end
+    end)
+    stop()
+    if not ok then error(err) end
+    local allowed = { [LONG] = true, [LONG_TOO] = true }
+    for _, lang in ipairs({ "ru", "en" }) do
+        i18n.set(lang)
+        for job = 1, 10 do allowed[i18n.t("job_" .. job)] = true end
+    end
+    eq(#cut > 0, true, "some are")
+    for _, c in ipairs(cut) do
+        -- under a highlight: what it was with, and whose
+        local fine = allowed[c.text] or F.is_crowd_name(c.text) or F.is_crowd_name(c.text:match("^(.*), ") or "")
+        eq(fine, true, "cut: «" .. c.text .. "» to «" .. c.shown .. "»")
+    end
+end)
+
+test("the same places on every display", function()
+    local function places(d)
+        local shot = draw({ "list", "summary" }, model({ list = lines(20) }), at(2, 7), { display = d })
+        local out = {}
+        for _, c in ipairs(texts(shot)) do out[#out + 1] = { c.text, c.x, c.middle } end
+        return out
+    end
+    local first = places({ 1920, 1080 })
+    for _, d in ipairs(DISPLAYS) do
+        local other = places(d)
+        eq(#other, #first)
+        for i, c in ipairs(other) do
+            eq(c[1], first[i][1])
+            near(c[2], first[i][2], 1, c[1])
+            near(c[3], first[i][3], 1, c[1])
+        end
+    end
+end)
+
+T.finish()
