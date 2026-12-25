@@ -186,7 +186,7 @@ end
 
 local HUD = SceneText.HUD
 -- The blocks' titles: the damage and the healing apart at a glance, the damage to the party and the summary's enemies
--- in the enemies' light purple. The Trickster's purple has nearly the same hue: his bar is told apart by the block it
+-- in the enemies' light purple. The Trickster's purple has nearly the same hue: that bar is told apart by the block it
 -- stands in and by its crest.
 local TITLES = { damage = abgr(0xE8896A, 255), heal = abgr(0x86D99A, 255), enemies = C.enemy_label, other = HUD.label }
 
