@@ -72,6 +72,8 @@
 --                                panel's "MaskMode" and "Scale" and a material's numbers ("Float0" .. "Float2"): not
 --                                written any more; and but for a "Message" with b true, a key's sign: the text is empty
 --                                then. All that is told in host.lost, by the art, the property or the sign
+--   host:found(art)              what was refused before and is tried again is all on the screen now, its last write
+--                                taken: it goes from host.lost
 --   The looks of the mod's full screen (Skin.DONORS, page):
 --   host:page_soon()             they may be wanted later: told in each frame it could be opened in. Their files are
 --                                asked for, one a tick and each once, so that the game may have them loaded by then and
@@ -965,6 +967,10 @@ function Host:set(el, name, a, b)
     if el.refused then return end
     local ok, err = pcall(SET[name], self, el, a, b)
     if not ok then refuse(self, el.art, err, el) end
+end
+
+function Host:found(art)
+    not_lost(self, art)
 end
 
 function Host:has(kind, art)

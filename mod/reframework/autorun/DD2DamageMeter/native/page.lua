@@ -168,7 +168,9 @@ local function put_still(self, host, spec, x0, y0, x1, y1, right)
     if there(B.dark) then box(host, B.dark, x0, y0, max(0, x1 - x0), max(0, y1 - y0)) end
     box(host, picture, x0, y0, max(0, right - x0), max(0, y1 - y0) * S.h / S.seen)
     if there(B.panel) then see(host, B.panel, true) end
-    return there(picture) ~= nil and there(B.panel) ~= nil
+    if there(picture) == nil or there(B.panel) == nil then return false end
+    if there(B.dark) then host:found("still") end
+    return true
 end
 
 local function put_ground(self, host, spec)

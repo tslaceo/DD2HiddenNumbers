@@ -434,23 +434,24 @@ end
 -- Whole pixels, so that a moved drawing has its lines as sharp as they were.
 local function round(v) return floor(v + 0.5) end
 
--- A part of an example, drawn and put into its room: part = {
+-- A part of an example, drawn and put into its room, the box within its edges: part = {
 --   draw(settings, F, back) -> err    draws it; F: the frame's measures; back: the list under
---   room   its share of the box from top to bottom, { from, to } (nil: all of it)
+--   under, over    the parts it stands under and over, put before it: its room is what they leave of the box. With both
+--          it is not there when it is higher than that
 --   side   "left" (default), "right", "middle" of the room; "bar": the game's own bar begins at the left; "drawn":
---          where it is drawn, 0 the box's left edge, as far as it is whole there
---   high   "top" (default) or "middle"; "drawn": the same from the box's upper edge
+--          where it is drawn, 0 the box's left edge
+--   high   "top" (default); "middle" of the box or "drawn", where it is drawn, 0 the box's upper edge: both as far as
+--          it is in its room there
 --   framed its backing is a frame, to be seen whole;  focus  for lifted }
+-- laid adds top and bottom: from where to where it is, in pixels.
 local TRIES = 4                            -- letters do not grow quite as the size does
 
 -- -> { calls, dx, dy }: what is drawn and how far it is moved; nil when the part draws nothing
 local function laid(real, part, settings, F, box)
-    local b0, b1 = 0, 1
-    if part.room then b0, b1 = part.room[1], part.room[2] end
-    local high = box.y1 - box.y0
     local x0, x1 = box.x0 + PAD_X * F.u, box.x1 - PAD_X * F.u
-    local y0 = max(box.y0 + PAD_Y * F.u, box.y0 + high * b0)
-    local y1 = min(box.y1 - PAD_Y * F.u, box.y0 + high * b1)
+    local y0, y1 = box.y0 + PAD_Y * F.u, box.y1 - PAD_Y * F.u
+    if part.under and part.under.bottom then y0 = max(y0, part.under.bottom) end
+    if part.over and part.over.top then y1 = min(y1, part.over.top) end
     local calls, left, right, loose
     for _ = 1, TRIES do
         calls = borrowed(real, function(back)
@@ -469,15 +470,16 @@ local function laid(real, part, settings, F, box)
     elseif part.side == "middle" then
         dx = (x0 + x1 - left - right) / 2
     elseif part.side == "drawn" then
-        dx = max(x0 - left, min(box.x0, x1 - right))
+        dx = box.x0
     else
         dx = x0 - left
     end
     if part.high == "middle" or part.high == "drawn" then
         local top, bottom = math.huge, -math.huge
         for _, b in ipairs(bands) do top, bottom = min(top, b.y0), max(bottom, b.y1) end
-        local wanted = part.high == "drawn" and min(box.y0, y1 - bottom) or (y0 + y1 - top - bottom) / 2
-        dy = max(y0 - top, wanted)
+        if part.under and part.over and bottom - top > y1 - y0 then return nil end
+        dy = part.high == "drawn" and box.y0 or (box.y0 + box.y1 - top - bottom) / 2
+        dy = max(y0 - top, min(dy, y1 - bottom))
     else
         local top = part.focus and lifted(bands, part.focus, y1 - y0) or math.huge
         if not part.focus then
@@ -488,7 +490,10 @@ local function laid(real, part, settings, F, box)
         dy = y0 - top
     end
     dx, dy = round(dx), round(dy)
-    for _, b in ipairs(bands) do b.seen = b.y0 + dy >= box.y0 and b.y1 + dy <= box.y1 end
+    for _, b in ipairs(bands) do
+        b.seen = b.y0 + dy >= box.y0 and b.y1 + dy <= box.y1
+        part.top, part.bottom = min(part.top or math.huge, b.y0 + dy), max(part.bottom or -math.huge, b.y1 + dy)
+    end
     return { calls = calls, dx = dx, dy = dy }
 end
 
@@ -597,9 +602,14 @@ function EXAMPLES.summary(settings, focus)
         focus = focus_on(summary_sections(m), focus, settings.values) } }
 end
 
+-- The numbers grow with both of their sizes up to 150 % of each: larger ones have no places on the picture.
+local MOST = 1.5 * 1.5
+
 function EXAMPLES.hits(settings)
     if settings.values.damage_numbers == false then return {} end
     return { { side = "drawn", high = "drawn", draw = function(s, F)
+        local size, most = Gfx.scale(s.values) * s.values.damage_numbers_size, MOST * Gfx.factor()
+        if size > most then s = smaller(s, most / size) end
         local list = DamageNumbers.new()
         for i, n in ipairs(ExampleFight.hits()) do
             n.point = { x = F.box_w * n.at[1], y = F.box_h * n.at[2] }
@@ -610,8 +620,8 @@ function EXAMPLES.hits(settings)
     end } }
 end
 
-local function boss_bar(room)
-    return { room = room, side = "right", high = "drawn", draw = function(s, F, back)
+local function boss_bar()
+    return { side = "right", high = "drawn", draw = function(s, F, back)
         local b, y = ExampleFight.BOSS, boss_y(F)
         game_bar(back, F, 0, y, BOSS_W, BOSS_H, share(b), FOE, true)
         local at = place(F, 0, y, BOSS_W)
@@ -620,8 +630,8 @@ local function boss_bar(room)
     end }
 end
 
-local function enemy_bar(room)
-    return { room = room, side = "middle", high = "middle", draw = function(s, F, back)
+local function enemy_bar()
+    return { side = "middle", high = "middle", draw = function(s, F, back)
         local e, half, y = ExampleFight.ENEMY, EnemyBars.BAR_HALF_WIDTH, 200
         local x = GUI_W / 4
         game_bar(back, F, x - half, y, 2 * half, OWN_H, share(e), FOE)
@@ -642,8 +652,8 @@ local function own(F, back, x)
     return { hp = hp, sp = sp, alpha = 1 }, up
 end
 
-local function player_bars(room)
-    return { room = room, side = "right", high = "drawn", draw = function(s, F, back)
+local function player_bars()
+    return { side = "right", high = "drawn", draw = function(s, F, back)
         local bars = own(F, back, 0)
         if s.values.player_numbers == "off" then return nil end
         return PlayerNumbers.draw(bars, ExampleFight.VITALS, s)
@@ -653,8 +663,12 @@ end
 function EXAMPLES.boss_bar() return { boss_bar() } end
 function EXAMPLES.enemy_bar() return { enemy_bar() } end
 function EXAMPLES.player_bars() return { player_bars() } end
--- Each where it is alone; the enemy's room keeps his numbers off the others' when they are large.
-function EXAMPLES.all_bars() return { boss_bar({ 0, 0.29 }), enemy_bar({ 0.29, 0.71 }), player_bars({ 0.66, 1 }) } end
+-- Each where it is alone; the enemy's gives way to the others when their numbers are large.
+function EXAMPLES.all_bars()
+    local boss, enemy, player = boss_bar(), enemy_bar(), player_bars()
+    enemy.under, enemy.over = boss, player
+    return { boss, player, enemy }
+end
 
 local function plate() return model("plate", function() return ExampleFight.plate(i18n) end) end
 

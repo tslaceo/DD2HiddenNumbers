@@ -376,10 +376,12 @@ end)
 
 test("no picture to be had: the example is on the leather, the screen stays, the log says it once; and it is there "
     .. "when it can be had at the next opening", function()
-    for _, how in ipairs({ "missing", "raising", "setTexture", "set_UVType" }) do
+    for _, how in ipairs({ "missing", "raising", "setTexture", "set_UVType", "set_Position" }) do
         local W = ready()
         local broken = true
-        local function breaks() return broken end
+        local function breaks(o)
+            return broken and (how ~= "set_Position" or o ~= nil and o.props.Texture ~= nil)
+        end
         if W.E[how] then W.E[how][STILL] = true else W.E.refuses[how] = breaks end
         for _ = 1, 3 do
             first_example(W)
@@ -399,6 +401,9 @@ test("no picture to be had: the example is on the leather, the screen stays, the
         first_example(W)
         local picture, hole = example_place(W)
         eq(picture ~= nil and hole ~= nil, true, how .. ": there now")
+        eq(table.concat(W.M.info().renderer.lost, ","), "", how .. ": and not lost any more")
+        log = Run.R.files["DD2DamageMeter/debug.log"]
+        eq(log:match(".*(renderer: [^\n]*)"):find("not found"), nil, how .. ": the log's last word on it")
     end
 end)
 

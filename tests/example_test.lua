@@ -17,7 +17,8 @@ local Overlay = require("DD2DamageMeter/ui/overlay")
 local SettingsView = require("DD2DamageMeter/settings_view")
 local i18n = require("DD2DamageMeter/i18n")
 
-local DISPLAYS = { { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 }, { 1280, 800 } }
+local DISPLAYS = { { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 }, { 1280, 800 },
+    { 1024, 768 }, { 1280, 960 }, { 1280, 1024 } }
 
 -- What a call covers, in pixels: Bounds.box, for a number as for a text, for the backing with the soft edge around it,
 -- for a line across with the height it has when it is asked for none. u: pixels of a unit of the display's height.
@@ -372,7 +373,7 @@ test("the three sorts of health numbers together, each by its bar", function()
     eq(texts:find("1 240 / 1 500", 1, true) ~= nil, true, texts); eq(texts:find("1 290") ~= nil, true, texts)
 end)
 
--- The examples with a bar of the game's: the shares of those bars from top to bottom, and the side they go on past the
+-- The examples with a bar of the game's: the shares of those bars as they are drawn, and the side they go on past the
 -- box at (whole: the one of them that does not). Bars of the mod's own come after them.
 local BOSS, HP = ExampleFight.BOSS.hp / ExampleFight.BOSS.full, ExampleFight.VITALS.hp / ExampleFight.VITALS.hp_full
 local ENEMY, SP = ExampleFight.ENEMY.hp / ExampleFight.ENEMY.full, 1
@@ -381,7 +382,7 @@ local GAME_BARS = {
     { "boss_bar", { BOSS }, cut = "left", set = { boss_hp_numbers = "off" } },
     { "player_bars", { HP, SP }, cut = "left" },
     { "player_bars", { HP, SP }, cut = "left", set = { player_numbers = "off" } },
-    { "all_bars", { BOSS, ENEMY, HP, SP }, cut = "left", whole = 2 },
+    { "all_bars", { BOSS, HP, SP, ENEMY }, cut = "left", whole = 4 },
     { "signs", { BOSS }, cut = "right", focus = "signs_weak" },
     { "signs", { BOSS }, cut = "right", focus = "signs_resist" },
     { "meal", { HP, SP }, cut = "right" },
@@ -427,14 +428,18 @@ end)
 -- What the sliders give: 50 % to 150 % of each size.
 local SLID = { 0.5, 1, 1.5 }
 
+-- fn(shot, what, size): with each size of everything and each of the numbers' own; size: both together
 local function each_shot(kind, more, fn)
     for _, d in ipairs(DISPLAYS) do
-        for _, size in ipairs(SLID) do
-            for _, lang in ipairs({ "ru", "en" }) do
-                local o = { display = d, lang = lang, sizes = { damage_numbers_size = size, enemy_hp_size = size,
-                    enemy_plate_size = size } }
-                for k, v in pairs(more or {}) do o[k] = v end
-                fn(draw(kind, o), table.concat({ kind, o.focus or "", d[1] .. "x" .. d[2], size, lang }, " "), size)
+        for _, scale in ipairs(SLID) do
+            for _, size in ipairs(SLID) do
+                for _, lang in ipairs({ "ru", "en" }) do
+                    local o = { display = d, lang = lang, sizes = { scale = scale, damage_numbers_size = size,
+                        enemy_hp_size = size, enemy_plate_size = size } }
+                    for k, v in pairs(more or {}) do o[k] = v end
+                    fn(draw(kind, o), table.concat({ kind, o.focus or "", d[1] .. "x" .. d[2], scale, size, lang },
+                        " "), scale * size)
+                end
             end
         end
     end
@@ -462,7 +467,7 @@ test("the player's bars are as far from the box's lower edge as from the screen'
         each_shot(kind, nil, function(shot, what)
             local bars, b = shot.of("gauge"), shot.box
             for i, y in ipairs({ 1010 + 7 / 2, 1026.6 + 7 / 2 }) do
-                local bar = bars[#bars - 2 + i]
+                local bar = bars[kind == "all_bars" and i + 1 or i]
                 near(b.y1 - (bar.y0 + bar.y1) / 2, (1080 - y) * shot.u, 1.5, what .. ": bar " .. i)
             end
         end)
@@ -470,7 +475,7 @@ test("the player's bars are as far from the box's lower edge as from the screen'
 end)
 
 test("an enemy's bar is in the middle with its numbers, alone and among the others", function()
-    for _, w in ipairs({ { "enemy_bar", 1 }, { "all_bars", 2 } }) do
+    for _, w in ipairs({ { "enemy_bar", 1 }, { "all_bars", 4 } }) do
         each_shot(w[1], nil, function(shot, what)
             local bar, b, text = shot.of("gauge")[w[2]], shot.box, nil
             for _, c in ipairs(shot.calls) do
@@ -482,32 +487,111 @@ test("an enemy's bar is in the middle with its numbers, alone and among the othe
     end
 end)
 
--- Of the picture behind the examples, in shares of it: where the monster's leg is, and the warrior before it.
-local LEG = { 0.39, 0, 0.66, 0.73 }
-local WARRIOR = { 0.13, 0.4, 0.41, 1 }
-
-test("the damage numbers are on the monster's leg, none on the warrior or on another one", function()
-    each_shot("hits", nil, function(shot, what, size)
-        local b, numbers = shot.box, {}
-        local w, h = b.x1 - b.x0, b.y1 - b.y0
+test("all of the health numbers are there together, none over another or over another's bar", function()
+    each_shot("all_bars", nil, function(shot, what)
+        eq(#shot.of("gauge"), 4, what .. ": the bars")
+        local texts = {}
         for _, c in ipairs(shot.calls) do
-            local x0, y0, x1, y1 = (c.x0 - b.x0) / w, (c.y0 - b.y0) / h, (c.x1 - b.x0) / w, (c.y1 - b.y0) / h
-            local of = what .. ": " .. (c.text or c.fn)
-            eq(x1 < WARRIOR[1] or x0 > WARRIOR[3] or y1 < WARRIOR[2], true, of .. " is not on the warrior")
-            if size <= 1 then
-                eq(x0 >= LEG[1] and x1 <= LEG[3] and y0 >= LEG[2] and y1 <= LEG[4], true, of .. " is on the leg")
-            end
-            if c.text then numbers[#numbers + 1] = c end
+            if c.text then texts[#texts + 1] = c end
         end
-        eq(#numbers, 4, what)
-        for i, one in ipairs(numbers) do
-            for j = i + 1, #numbers do
-                local other = numbers[j]
-                eq(one.x1 < other.x0 or one.x0 > other.x1 or one.y1 < other.y0 or one.y0 > other.y1, true,
-                    what .. ": " .. one.text .. " and " .. other.text)
+        eq(#texts, 4, what .. ": the numbers: " .. words(shot))
+        for i, one in ipairs(texts) do
+            for j, other in ipairs(shot.calls) do
+                -- a number is over its own bar, or beside it
+                if other ~= one and not (other.fn == "gauge" and shot.of("gauge")[i] == other) then
+                    eq(one.x1 <= other.x0 or one.x0 >= other.x1 or one.y1 <= other.y0 + 1 or one.y0 >= other.y1 - 1,
+                        true, table.concat({ what, one.text, other.text or other.fn, j }, " "))
+                end
             end
         end
     end)
+end)
+
+-- What a file of settings can hold is larger than what the sliders give.
+local function each_large(kind, more, fn)
+    for _, d in ipairs(DISPLAYS) do
+        for _, w in ipairs({ { 1, 3 }, { 1.5, 2 }, { 1.5, 3 }, { 2, 1.5 }, { 2, 2 }, { 2, 3 } }) do
+            local o = { display = d, sizes = { scale = w[1], damage_numbers_size = w[2], enemy_hp_size = w[2],
+                enemy_plate_size = w[2] } }
+            for k, v in pairs(more or {}) do o[k] = v end
+            fn(draw(kind, o), table.concat({ kind, d[1] .. "x" .. d[2], w[1], w[2] }, " "))
+        end
+    end
+end
+
+-- Short ones are not made smaller to fit across, so they are the highest.
+local SHORT = { boss_hp_numbers = "percent", enemy_hp_numbers = "percent", player_numbers = "current_max" }
+
+test("health numbers too large to be together: the boss's is there, and none is over another", function()
+    for _, set in ipairs({ {}, SHORT }) do
+        each_large("all_bars", { set = set }, function(shot, what)
+            local texts = {}
+            for _, c in ipairs(shot.calls) do
+                if c.text then texts[#texts + 1] = c end
+            end
+            eq(texts[1] ~= nil and texts[1].text:find("69%%") ~= nil, true, what .. ": the boss's: " .. words(shot))
+            for i, one in ipairs(texts) do
+                for j = i + 1, #texts do
+                    local other = texts[j]
+                    eq(one.y1 <= other.y0 + 1 or one.y0 >= other.y1 - 1, true, what .. ": " .. one.text .. other.text)
+                end
+            end
+        end)
+    end
+end)
+
+test("large health numbers are whole, and as far from the box's edge as all else", function()
+    for _, set in ipairs({ {}, SHORT }) do
+        for _, kind in ipairs({ "boss_bar", "player_bars" }) do
+            each_large(kind, { set = set }, function(shot, what)
+                local b, texts = shot.box, 0
+                for _, c in ipairs(shot.calls) do
+                    if c.text then
+                        texts = texts + 1
+                        eq(c.y0 >= b.y0 + 9 * shot.u and c.y1 <= b.y1 - 9 * shot.u, true, what .. ": " .. c.text)
+                    end
+                end
+                eq(texts, kind == "boss_bar" and 1 or 2, what .. ": " .. words(shot))
+            end)
+        end
+    end
+end)
+
+-- Of the picture behind the examples, in shares of it: where the monster's leg is, and the warrior before it: down to
+-- his shoulders, and below, where his arm reaches out.
+local LEG = { 0.39, 0, 0.66, 0.73 }
+local WARRIOR = { { 0.13, 0.39, 0.37, 0.65 }, { 0.13, 0.65, 0.41, 1 } }
+
+test("the damage numbers are on the monster's leg, none on the warrior or on another one", function()
+    for _, style in ipairs({ "rise", "plates" }) do
+        local function look(shot, what, size)
+            local b, numbers = shot.box, {}
+            local w, h = b.x1 - b.x0, b.y1 - b.y0
+            what = style .. " " .. what
+            for _, c in ipairs(shot.calls) do
+                local x0, y0, x1, y1 = (c.x0 - b.x0) / w, (c.y0 - b.y0) / h, (c.x1 - b.x0) / w, (c.y1 - b.y0) / h
+                local of = what .. ": " .. (c.text or c.fn)
+                for _, r in ipairs(WARRIOR) do
+                    eq(x1 < r[1] or x0 > r[3] or y1 < r[2] or y0 > r[4], true, of .. " is not on the warrior")
+                end
+                -- larger ones may be wider than the leg: they are still about it
+                local out = size <= 1 and 0 or 0.11
+                eq(x0 >= LEG[1] - out and x1 <= LEG[3] + out and y0 >= LEG[2] and y1 <= LEG[4] + out / 2, true,
+                    of .. " is on the leg")
+                if c.text then numbers[#numbers + 1] = c end
+            end
+            eq(#numbers, 4, what)
+            for i, one in ipairs(numbers) do
+                for j = i + 1, #numbers do
+                    local other = numbers[j]
+                    eq(one.x1 < other.x0 or one.x0 > other.x1 or one.y1 < other.y0 or one.y0 > other.y1, true,
+                        what .. ": " .. one.text .. " and " .. other.text)
+                end
+            end
+        end
+        each_shot("hits", { set = { damage_numbers_style = style } }, look)
+        each_large("hits", { set = { damage_numbers_style = style } }, function(shot, what) look(shot, what, 2.25) end)
+    end
 end)
 
 test("the rows of the signs show the signs they are about, also at 150 %", function()

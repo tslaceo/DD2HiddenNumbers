@@ -35,6 +35,7 @@ local function new_host(w, h)
         return table.unpack(self.pulse)
     end
     function host:wake_veins() self.woken = self.woken + 1 end
+    function host:found(art) self.whole = art end
     return host
 end
 
@@ -353,6 +354,7 @@ test("no picture, no hole: the leather is whole, and the hole is there when the 
             end
             frame(told)
             local what = kind .. "'s " .. name
+            eq(host.whole, not hit and "still" or nil, what .. ": taken whole, or not")
             if hit then
                 eq(#seen("Rect", "hole") == 0 or #seen("Texture", "still") == 1, true, what .. ": no hole to the world")
                 if #seen("Rect", "hole") == 0 then whole(what) end
@@ -364,6 +366,7 @@ test("no picture, no hole: the leather is whole, and the hole is there when the 
             host.set, host.lacks.still = set, nil
             frame(told)
             eq(#seen("Texture", "still"), 1, what .. ": tried again"); eq(copy("ground").p.MaskType[1], 0, "the hole")
+            eq(host.whole, "still", what .. ": and the host is told")
         end
     end
 end)

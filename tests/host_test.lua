@@ -2195,7 +2195,7 @@ end)
 
 -- The picture behind the examples --------------------------------------------------------------------------
 
-local STILL = Skin.SHEETS.still
+local STILL = "Gui/ui99/ui060804_Option/TEX_ui060804_OptionThumb_023_00_IM.tex"
 local function still() return E.late(host.add, host, "Texture", "still") end
 
 test("the picture behind the examples is one alone in its file: all of it, by a holder of its own each time", function()
@@ -2254,6 +2254,11 @@ test("that picture refused, as it is put or later: none now, told once, and trie
         tick(3)
         lend(5)
         eq(still().refused, nil, setter .. ": till the game takes it")
+        eq(table.concat(host.lost, ","), "still", "all of it has to be seen first")
+        host:found("still")
+        eq(#host.lost, 0, setter .. ": it is not lost any more"); eq(host.reasons.still, nil, "nor why")
+        host:found("still")
+        eq(#host.lost, 0, "nothing the second time")
     end
 end)
 
