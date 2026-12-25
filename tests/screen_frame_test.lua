@@ -317,6 +317,67 @@ test("REFramework's button opens the settings, also out of the journal; not over
     eq(Run.at(), "settings 2 general"); eq(Run.errors(), "0 nil")
 end)
 
+test("pressed in the very frame a menu of the game opens: the screen goes for the menu, without a word of its own",
+    function()
+    for what, press_it in pairs({
+        ["its own key"] = function() ui.keys_down[F8] = true end,
+        ["the other half's"] = function() ui.keys_down[F7] = true end,
+        ["REFramework's button"] = function(W) W.S.screen.asked = true end,
+    }) do
+        local W = Run.open(what == "REFramework's button" and "journal" or "settings")
+        sounds(W)
+        W.careless = true
+        W.G.menu(true)
+        press_it(W)
+        frame()
+        ui.keys_down[F7], ui.keys_down[F8] = nil, nil
+        frames(3)
+        eq(Run.phase(), nil, what .. ": closed"); eq(W.S.screen.want, nil, what .. ": not wanted")
+        eq(sounds(W), "", what .. ": without a sound"); eq(W.G.ours(), 0, what .. ": the pause is the menu's alone")
+        W.G.menu(false)
+        frames(2)
+        W.careless = false
+        eq(Run.phase(), nil, what .. ": and it does not come after it")
+        all_well(W, what)
+    end
+end)
+
+test("a battle that ends while the world goes black is in the journal as it comes", function()
+    local W = Run.world()
+    frames(3)
+    Run.battle(true)
+    Run.blow(100)
+    frame(1)
+    Run.blow(100)
+    press(F7)
+    eq(Run.phase(), "dark", "going"); eq(W.S.history:count(), 0, "it goes on")
+    W.mode = 0
+    until_phase("open")
+    eq(W.S.history:count(), 1, "ended meanwhile, and there"); eq(Run.has("Goblin"), true, "in the list")
+    press(ESC)
+    until_phase("closed")
+    eq(Run.errors(), "0 nil")
+end)
+
+test("nothing of how it moved the last time is there when it comes again, nor of what the mouse could hit", function()
+    local W = Run.open("settings")
+    local motion = W.S.screen.motion
+    motion.of_before = true
+    press(ESC)
+    until_phase("closed")
+    W.S.screen.hits = { { "of before", 0, 0, 1920, 1080 } }
+    local Screen = mod("ui/screen")
+    local draw, first = Screen.draw, nil
+    Screen.draw = function(o)
+        first = first or { o.motion.of_before, #W.S.screen.hits }
+        return draw(o)
+    end
+    press(F8)
+    until_phase("open")
+    Screen.draw = draw
+    eq(first[1], nil, "no motion"); eq(first[2], 0, "no hit")
+end)
+
 -- Keys at the wrong moment --------------------------------------------------------------------------
 
 test("a key held as it opens does nothing in it until it was let go", function()

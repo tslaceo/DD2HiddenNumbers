@@ -307,6 +307,30 @@ test("a pause that raises as it is asked for is given back if it is there after 
     end
 end)
 
+test("while the last pause is not given back no other is asked for: the game never counts two", function()
+    for lag = 2, 8 do
+        game()
+        G.lag, G.late = lag, true
+        eq(take(), true, "taken")
+        G.raising[Pauses.REQUEST] = true
+        Hold.give_back(h)                    -- the game shows nothing of the pause yet, and does not take it back
+        G.raising = {}
+        for _ = 1, 60 do
+            local taken, why, now = Hold.take(h, clock)
+            eq(G.ours() <= 1, true, "lag " .. lag .. ": never two")
+            if h.owed then
+                eq(taken, false, "not taken meanwhile"); eq(why, nil, "but later")
+                eq(now, "the game has not taken back the mod's last one", "why not now")
+            end
+            frame()
+        end
+        eq(h.paused, true, "lag " .. lag .. ": then it is"); eq(G.ours(), 1, "once")
+        Hold.give_back(h)
+        frame(60)
+        eq(G.ours(), 0, "none left"); eq(G.below, nil, "none given back too often")
+    end
+end)
+
 test("what the game does not take back now is given back later", function()
     -- the call raises
     game()

@@ -423,6 +423,32 @@ test("a key that does not come up holds the game no longer than three seconds", 
     end
 end)
 
+test("a clock that goes back meanwhile makes it no longer: the game goes on at once", function()
+    into("open")
+    R.state.keys_down[F] = true
+    V.want = nil
+    until_phase("light")
+    seconds(1)
+    eq(G.ours(), 1, "the key is waited for")
+    V.t = V.t - 50
+    frame()
+    eq(held(), FREE, "given back"); eq(#V.told, 1, "told")
+end)
+
+test("the same for a pause that cannot be asked for: closed at once", function()
+    world()
+    frame(12)
+    V.want = "screen"
+    until_phase("wait")
+    G.gone("app.PauseManager")
+    until_phase("wait")
+    seconds(0.2)
+    eq(V.phase, "wait", "it may come yet")
+    V.t = V.t - 50
+    frame(2)
+    eq(Windows.phase(), nil, "closed"); eq(#V.lost, 1, "told"); eq(held(), FREE, "nothing is held")
+end)
+
 test("opened again while the key is still down: the same pause goes on", function()
     into("open")
     R.state.keys_down[F] = true
@@ -535,14 +561,14 @@ test("no frame comes any more, in each phase: the game's own update gives all ba
         frame(5)
         eq(#V.lost, wanted and 1 or 0, phase .. ": told when the frames are back"); eq(V.phase, nil, "closed")
     end
-    -- what the game did not take back is tried again there
+    -- what the game did not take back is tried again there, the cursor too
     into("open")
-    G.raising[Pauses.REQUEST] = true
+    G.raising[Pauses.REQUEST], P.raising = true, true
     for _ = 1, 60 do Windows.tick() end
-    eq(G.ours(), 1, "not taken back")
-    G.raising = {}
+    eq(G.ours(), 1, "not taken back"); eq(P.cursor, true, "nor the cursor")
+    G.raising, P.raising = {}, false
     for _ = 1, 30 do Windows.tick() end
-    eq(G.ours(), 0, "then")
+    eq(G.ours(), 0, "then"); eq(P.cursor, false, "and that")
 end)
 
 test("the way out of the game raising, the pause goes all the same", function()
