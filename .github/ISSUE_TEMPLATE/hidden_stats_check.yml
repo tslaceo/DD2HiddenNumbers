@@ -33,7 +33,7 @@ body:
       label: collect.jsonl
       description: |
         Zip reframework\data\DD2DamageMeter\collect.jsonl and drag the zip here (GitHub does not take a .jsonl file as
-        it is; "Developer log" must be on while you check, "Debug" before 2.0). It holds your character's numbers and equipment, the names of your
+        it is; "Debug Log" must be on while you check, "Debug" before 2.0). It holds your character's numbers and equipment, the names of your
         party and what the mod saw in fights; nothing from outside the game.
   - type: input
     id: versions
