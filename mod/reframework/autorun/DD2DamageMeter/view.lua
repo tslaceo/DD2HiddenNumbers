@@ -4,7 +4,8 @@
 -- ctx = { names = Names, i18n = i18n }; both are passed in so texts and names can be stubbed.
 -- show = the player's switches (nil: everything): a block whose key is false is not built (nil in the model), and
 -- `allies` / `other` = false leave the ally rows / the Other rows (Other, "Falls and environment") out of the blocks
--- that have them.
+-- that have them. An Other row is there only when it has at least a hundredth of what the party did in that block, or
+-- the party did nothing.
 --   View.live:    damage, taken, heal, allies, other
 --   View.summary: enemies, damage, allies, other, heal, armor
 -- The summary's title: "Victory" when the fight's biggest enemy was killed (Fight.victory), else "Fight over". Each of
@@ -157,6 +158,12 @@ local function pseudo_entry(snap, key, field)
     return nil
 end
 
+-- The entry of a pseudo-actor (pseudo_entry) when it is worth a row beside a party that did `total`: at least a
+-- hundredth of that, anything while the party did nothing.
+local function worth_a_row(entry, total)
+    return entry and entry.value >= total / 100 and entry or nil
+end
+
 -- One row of a character list: `total` (when given) adds a share, `duration` a per-second value.
 -- `order` is the pawn's roster slot (nil for the player and allies), `job` the party member's vocation (nil when
 -- unknown) and `shade` which member of that vocation it is (see shades); the window colours by them.
@@ -174,15 +181,15 @@ end
 
 -- Damage rows of the party (with shares; none when the damage block is off) and the grey rows (outside totals and
 -- shares): the allies, then the enemies' own damage ("Falls and environment"), then Other, each unless `show` leaves
--- it out (the last two both follow `other`).
+-- it out (the last two both follow `other`) or, of these two, there is next to nothing of it (worth_a_row).
 local function damage_rows(snap, ctx, duration, show)
     local party = ranked(snap, PARTY, "dealt", "hits")
+    local total = total_of(party)
     local grey = wanted(show, "allies") and ranked(snap, ALLY, "dealt", "hits") or {}
     if wanted(show, "other") then
-        grey[#grey + 1] = pseudo_entry(snap, "env", "dealt")
-        grey[#grey + 1] = pseudo_entry(snap, "other", "dealt")
+        grey[#grey + 1] = worth_a_row(pseudo_entry(snap, "env", "dealt"), total)
+        grey[#grey + 1] = worth_a_row(pseudo_entry(snap, "other", "dealt"), total)
     end
-    local total = total_of(party)
     local top = party[1] and party[1].value or 0
     -- grey rows are measured against the party's best; with no party damage, against the biggest of their own
     local grey_top = top
@@ -223,12 +230,13 @@ local function heal_name(s, ctx)
     return string.format("%s (%s)", name, table.concat(labels, ", "))
 end
 
--- Party healing rows (with shares), then the grey Other row (no share, outside the total) unless `show` leaves it out.
+-- Party healing rows (with shares), then the grey Other row (no share, outside the total) unless `show` leaves it out
+-- or there is next to nothing of it (worth_a_row).
 local function heal_rows(snap, ctx, duration, show)
     local list = ranked(snap, PARTY, "heal_done")
-    local other = wanted(show, "other") and pseudo_entry(snap, "other", "heal_done") or nil
     local top = list[1] and list[1].value or 0
     local total = total_of(list)
+    local other = wanted(show, "other") and worth_a_row(pseudo_entry(snap, "other", "heal_done"), total) or nil
     local rows = {}
     for _, e in ipairs(list) do
         rows[#rows + 1] = character_row(e, heal_name(e.stats, ctx), ctx, top, total, duration)

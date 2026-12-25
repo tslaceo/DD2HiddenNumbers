@@ -173,7 +173,7 @@ test("character rows carry the actor's vocation like its order", function()
         stats(voc(GUTS, 5), { dealt = 44463, hits = 300, heal_done = 300 }),
         stats(TORI, { dealt = 31494, hits = 200, heal_done = 200 }), -- vocation unknown
         stats(GUARD, { dealt = 908, hits = 3 }),
-        stats(OTHER, { dealt = 50, hits = 1, heal_done = 20 }),
+        stats(OTHER, { dealt = 1100, hits = 1, heal_done = 20 }),
     })
     local function jobs(rows)
         local out = {}
@@ -216,7 +216,7 @@ test("party rows carry their shade: the rank among the fight's party members of 
         stats(voc(YVES, 3), { dealt = 500, hits = 3, heal_done = 80 }),
         stats(voc(TORI, 1), { dealt = 50, hits = 1 }),
         stats(GUARD, { dealt = 908, hits = 3 }),
-        stats(OTHER, { dealt = 5, hits = 1, heal_done = 5 }),
+        stats(OTHER, { dealt = 20, hits = 1, heal_done = 5 }),
         stats(voc(CHIMERA, 3), { taken = 600 }), -- an enemy is no party member, whatever it carries
     }
     local live = View.live(snapshot(list), 318.5, ctx())
@@ -315,16 +315,16 @@ test("an ally-only fight scales the ally bars against the allies' own top", func
 end)
 
 test("Other damage row sits after the allies, outside totals and shares", function()
-    local snap = party_snap({ stats(GUARD, { dealt = 908, hits = 4 }), stats(OTHER, { dealt = 200, hits = 3 }) })
+    local snap = party_snap({ stats(GUARD, { dealt = 908, hits = 4 }), stats(OTHER, { dealt = 2000, hits = 3 }) })
     local m = View.live(snap, 318.5, ctx())
-    eq(m.damage.total, "103 428", "Other's 200 stays out of the total")
+    eq(m.damage.total, "103 428", "Other's 2 000 stays out of the total")
     eq(m.damage.per_sec, "325/s", "and out of the rate")
     eq(#m.damage.rows, 6, "four members, the guard, Other")
     eq(names_of(m.damage.rows), "Guts,Torinald,Casca,Yves,Guard,Other", "grey rows last, Other after the allies")
     local o = m.damage.rows[6]
     eq(o.name, "Other", "labelled Other"); eq(o.kind, "other", "kind"); eq(o.key, "other", "key")
-    eq(o.value, "200", "value"); eq(o.per_sec, "1/s", "rate"); eq(o.share, nil, "no share")
-    near(o.fill, 200 / 44463, 1e-9, "fill against the party's top")
+    eq(o.value, "2 000", "value"); eq(o.per_sec, "6/s", "rate"); eq(o.share, nil, "no share")
+    near(o.fill, 2000 / 44463, 1e-9, "fill against the party's top")
     eq(m.damage.rows[1].share, "43%", "party shares are unchanged"); eq(m.damage.rows[4].share, "6%", "last party share")
     eq(View.live(snap, 318.5, ctx("ru")).damage.rows[6].name, i18n.t("other"), "Russian name from i18n")
 
@@ -351,22 +351,22 @@ test("Other damage row sits after the allies, outside totals and shares", functi
     eq(m.damage.rows[1].fill, 1, "the allies' top"); eq(m.damage.rows[2].fill, 0.5, "half of it")
 
     -- the summary: next to the allies rows, never in the party block
-    local s = View.summary(party_snap({ stats(GUARD, { dealt = 908, hits = 4 }), stats(OTHER, { dealt = 200, hits = 3 }) }), ctx())
+    local s = View.summary(party_snap({ stats(GUARD, { dealt = 908, hits = 4 }), stats(OTHER, { dealt = 2000, hits = 3 }) }), ctx())
     eq(names_of(s.damage.rows), "Guts,Torinald,Casca,Yves", "summary damage has the party only")
     eq(s.damage.total, "103 428", "summary total")
     eq(s.damage.rows[1].share, "43%", "summary shares are unchanged")
     eq(names_of(s.allies.rows), "Guard,Other", "allies rows, then Other")
     local so = s.allies.rows[2]
-    eq(so.kind, "other", "kind"); eq(so.value, "200", "value"); eq(so.share, nil, "no share"); eq(so.per_sec, nil, "no rate")
-    near(so.fill, 200 / 44463, 1e-9, "fill against the party's top")
-    s = View.summary(party_snap({ stats(OTHER, { dealt = 200, hits = 3 }) }), ctx("ru"))
+    eq(so.kind, "other", "kind"); eq(so.value, "2 000", "value"); eq(so.share, nil, "no share"); eq(so.per_sec, nil, "no rate")
+    near(so.fill, 2000 / 44463, 1e-9, "fill against the party's top")
+    s = View.summary(party_snap({ stats(OTHER, { dealt = 2000, hits = 3 }) }), ctx("ru"))
     eq(names_of(s.allies.rows), i18n.t("other"), "Other alone is in the allies rows too")
     eq(View.summary(snapshot({ stats(OTHER, { dealt = 200, hits = 1 }) }), ctx()).allies.rows[1].fill, 1, "summary: own top")
 end)
 
 -- The enemies' own damage is a grey row of its own, beside Other and under Other's switch.
 test("«Falls and environment» sits after the allies and before Other, outside totals, under Other's switch", function()
-    local snap = party_snap({ stats(GUARD, { dealt = 908, hits = 4 }), stats(OTHER, { dealt = 200, hits = 3 }),
+    local snap = party_snap({ stats(GUARD, { dealt = 908, hits = 4 }), stats(OTHER, { dealt = 2000, hits = 3 }),
         stats(ENV, { dealt = 2000, hits = 2 }) })
     local m = View.live(snap, 318.5, ctx())
     eq(names_of(m.damage.rows), "Guts,Torinald,Casca,Yves,Guard,Falls and environment,Other", "after the allies")
@@ -449,6 +449,33 @@ test("the names of a member's own sources", function()
     eq(View.own_name("self:blood_pact", i), "Blood Pact", "blood_pact"); eq(View.own_name("self:self", i), "Self", "self")
     eq(View.own_name("self:lifesteal", i), "Lifesteal", "lifesteal"); eq(View.own_name("self:regen", i), "Regeneration", "regen")
     eq(View.own_name("other", i), nil, "Other"); eq(View.own_name("self:bogus", i), nil, "unknown"); eq(View.own_name(nil, i), nil, "nil")
+end)
+
+test("«Falls and environment» and Other have a row from a hundredth of the party's on, each for itself", function()
+    local function rows(env, other, healed, party_heals)
+        local snap = snapshot({ stats(GUTS, { dealt = 6000, hits = 3, heal_done = party_heals or 0 }),
+            stats(CASCA, { dealt = 4000, hits = 2 }), stats(GUARD, { dealt = 1, hits = 1 }),
+            stats(ENV, { dealt = env, hits = 1 }), stats(OTHER, { dealt = other, hits = 1, heal_done = healed or 0 }) })
+        return View.live(snap, 10, ctx()), View.summary(snap, ctx())
+    end
+    for _, case in ipairs({
+        { 99, 99.9, "Guard" }, { 100, 99, "Guard,Falls and environment" }, { 2, 100, "Guard,Other" },
+        { 100, 5000, "Guard,Falls and environment,Other" },
+    }) do
+        local live, after = rows(case[1], case[2])
+        local what = case[1] .. " and " .. case[2]
+        eq(names_of(live.damage.rows), "Guts,Casca," .. case[3], "in the fight: " .. what .. " of 10 000")
+        eq(names_of(after.allies.rows), case[3], "after it: " .. what)
+        eq(live.damage.total, "10 000", "the total is the party's"); eq(live.damage.rows[1].share, "60%", "and the shares")
+    end
+    for _, case in ipairs({ { 4, 500, "Guts" }, { 5, 500, "Guts,Other" }, { 0.5, 0, "Other" } }) do
+        local live, after = rows(0, 0, case[1], case[2])
+        eq(names_of(live.heal.rows), case[3], "healing: " .. case[1] .. " of " .. case[2])
+        eq(names_of(after.heal.rows), case[3], "after it: " .. case[1] .. " of " .. case[2])
+    end
+    -- the party did nothing yet: however little there is
+    local snap = snapshot({ stats(GUTS), stats(ENV, { dealt = 900, hits = 1 }), stats(OTHER, { dealt = 1, hits = 1 }) })
+    eq(names_of(View.live(snap, 10, ctx()).damage.rows), "Falls and environment,Other", "no damage of the party's")
 end)
 
 test("a member's own heals are his healing row, by his plain name", function()
@@ -1018,7 +1045,7 @@ end)
 -- The party with a guard and Other next to it (damage, and healing from Other).
 local function grey_snap()
     return party_snap({
-        stats(GUARD, { dealt = 908, hits = 4 }), stats(OTHER, { dealt = 200, hits = 3, heal_done = 50 }),
+        stats(GUARD, { dealt = 908, hits = 4 }), stats(OTHER, { dealt = 2000, hits = 3, heal_done = 50 }),
     })
 end
 
@@ -1060,7 +1087,7 @@ test("allies and Other rows follow show", function()
     eq(names_of(View.live(snap, 100, ctx(), {}).damage.rows), "Guts,Torinald,Casca,Yves,Guard,Other", "all by default")
     local m = View.live(snap, 100, ctx(), { allies = false })
     eq(names_of(m.damage.rows), "Guts,Torinald,Casca,Yves,Other", "no allies")
-    near(m.damage.rows[5].fill, 200 / 44463, 1e-9, "Other is still measured against the party")
+    near(m.damage.rows[5].fill, 2000 / 44463, 1e-9, "Other is still measured against the party")
     eq(names_of(m.heal.rows), "Torinald,Other", "the healing block has no allies to drop")
     m = View.live(snap, 100, ctx(), { other = false })
     eq(names_of(m.damage.rows), "Guts,Torinald,Casca,Yves,Guard", "no Other row in the damage block")
