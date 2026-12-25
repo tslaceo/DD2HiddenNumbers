@@ -167,7 +167,7 @@ test("under a weapon's card: its lines begin and end as the card's do, two rows 
     end
 end)
 
-test("a section with no room at 40 a row is not drawn; one that just has it is", function()
+test("with less room than 40 a row the rows are close together, with a text's letters; under 27 each none", function()
     natively({ 1920, 1080 }, function(rec, d)
         local function calls(y, n, bottom)
             rec.clear()
@@ -177,22 +177,36 @@ test("a section with no room at 40 a row is not drawn; one that just has it is",
             eq(HiddenStatsUI.draw({ rows = rows }, a, settings), nil, "no error")
             return #rec.calls
         end
-        eq(calls(888, 3, 974), 0, "three rows under 888: 28 each")
+        local function under(y, ...)
+            local a = { x = 1212, y = y, width = 480, bottom = 974, section = { x = 1193.7, y = y } }
+            return draw(rec, d, { ... }, a)
+        end
+        local p = under(888, ROWS[1], ROWS[2], ROWS[1])
+        for i, l in ipairs(p.across) do near(l.y0, 888 + 86 / 3 * i, 1e-6, "three rows under 888: 28.7 each") end
+        for i, c in ipairs(p.texts) do
+            near(c.size, 20, 1e-6, "a text's letters")
+            near(c.middle, 888 + 86 / 3 * ((i + 1) // 2 - 0.5), 1e-6, "in the middle of the row")
+        end
+        near(under(934, ROWS[1]).texts[1].size, 24, 1e-6, "40 for one"); near(under(935, ROWS[1]).texts[1].size, 20,
+            1e-6, "39 for one")
+        eq(calls(947, 1, 974) > 0, true, "27 for one"); eq(calls(948, 1, 974), 0, "26 for one")
+        eq(calls(888, 4, 974), 0, "four rows under 888")
         eq(calls(950, 1, 974), 0, "under the panel of the special skills")
-        eq(calls(934, 1, 974) > 0, true, "40 for one"); eq(calls(935, 1, 974), 0, "39 for one")
         eq(calls(974, 1, 974), 0, "no room at all"); eq(calls(950, 1, nil) > 0, true, "no limit said")
         -- a text takes the height it needs, the rows share what is left
         local text = { text = "Барбатос и ещё 1" }
-        local a = { x = 1212, y = 875, width = 480, bottom = 974, section = { x = 1193.7, y = 875 } }
-        local p = draw(rec, d, { ROWS[1], text }, a)
-        near(p.across[1].y0, 875 + 48, 1e-6, "room for all of it")
-        a = { x = 1212, y = 880, width = 480, bottom = 974, section = { x = 1193.7, y = 880 } }
-        p = draw(rec, d, { ROWS[1], text }, a)
+        near(under(875, ROWS[1], text).across[1].y0, 875 + 48, 1e-6, "room for all of it")
+        p = under(880, ROWS[1], text)
         near(p.across[1].y0, 880 + 45, 1e-6, "the row lower"); near(p.across[2].y0, 974, 1e-6, "the text as high")
-        a = { x = 1212, y = 930, width = 480, bottom = 974, section = { x = 1193.7, y = 930 } }
+        -- and is as close as they are when that is not enough
+        p = under(888, text, ROWS[1], ROWS[2])
+        for i, l in ipairs(p.across) do near(l.y0, 888 + 86 / 3 * i, 1e-6, "a text and two rows, all alike") end
+        near(p.texts[1].middle, 888 + 86 / 6, 1e-6, "the text in the middle of its own")
+        near(under(930, text).across[1].y0, 974, 1e-6, "a text alone in the room there is")
         rec.clear()
-        HiddenStatsUI.draw({ rows = { text } }, a, settings)
-        eq(#rec.calls, 0, "a text alone that has no room")
+        HiddenStatsUI.draw({ rows = { text } }, { x = 1212, y = 950, width = 480, bottom = 974,
+            section = { x = 1193.7, y = 950 } }, settings)
+        eq(#rec.calls, 0, "a text alone that has none")
     end)
 end)
 
