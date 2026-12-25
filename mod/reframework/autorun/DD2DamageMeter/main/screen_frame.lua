@@ -325,6 +325,8 @@ function ScreenFrame.step()
     local was = Windows.phase()
     local phase = Windows.step(S.now, X.want)
     lost()
+    -- a press in the frame after it closed itself: it does not come before it was not wanted for a frame
+    if phase == nil and X.want ~= nil then close(true) end
     if phase ~= was then
         if phase == "wait" then X.motion, X.hits = {}, {} end
         if phase == "come" and was == "wait" then keep_ended() end

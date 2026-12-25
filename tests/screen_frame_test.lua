@@ -167,6 +167,41 @@ test("the pad opens the journal, never with the journal off", function()
     eq(Run.phase(), nil, "the gamepad opens nothing")
 end)
 
+test("a press in the very frame after the screen closed itself leaves nothing wanted, and the next one opens it",
+    function()
+    for what, breaks in pairs({
+        ["the pause gone"] = function(W) W.G.renew() end,
+        ["an error in its drawing"] = function()
+            local Screen = mod("ui/screen")
+            local draw = Screen.draw
+            Screen.draw = function()
+                Screen.draw = draw
+                error("boom")
+            end
+        end,
+    }) do
+        -- the third: the gamepad's second button, the first one is down already
+        for _, open in ipairs({ function() press(F8) end, function() press(F7) end,
+                function() Run.pad(Run.B.l1 | Run.B.r3) end }) do
+            local W = Run.open("settings")
+            W.G.buttons = Run.B.l1
+            frame()
+            breaks(W)
+            frame()
+            eq(Run.phase(), nil, what .. ": closed")
+            open()
+            frames(3)
+            eq(Run.phase(), nil, what .. ": it does not come yet")
+            eq(W.S.screen.want, nil, what .. ": nor is it wanted")
+            W.G.buttons = 0
+            local hidden = W.S.hidden
+            press(0x75)
+            eq(W.S.hidden, not hidden, what .. ": the meter's key works")
+            all_well(W, what, { errors = true })
+        end
+    end
+end)
+
 -- REFramework's button for the settings pressed.
 local function button(W)
     ui.drawing_ui, ui.header_open = true, true
@@ -237,7 +272,8 @@ test("nothing opens over a menu of the game, the campfire's and the guild's incl
     all_well(W, "all gone")
 end)
 
-test("the scene is looked through for those menus at a press that would open it and before the pause, no more", function()
+test("the scene is looked through for those menus at a press that would open it and before the pause, no more",
+    function()
     local W = Run.world()
     local asks, HiddenScreens = 0, mod("game/hidden_screens")
     HiddenScreens.menu_up = function() asks = asks + 1 return false end
