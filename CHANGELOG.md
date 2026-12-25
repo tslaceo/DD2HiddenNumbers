@@ -2,25 +2,31 @@
 
 ## Unreleased
 
-- The game itself now draws the mod: its own font, frames, crests and bars, for the meter, the journal, the settings
-  window and every number over the scene. The look before is one setting away: "Look" under "General" in the settings
-  (F8), set to "Old". If the game's look cannot start, for example after a game update, the mod goes back to the old one
-  by itself.
-- In the game's look the numbers stay in place while they change: totals, damage per second and percent stand in
-  columns, and the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are
-  orange for damage to enemies, light purple for damage to the party and green for healing.
-- In the game's look the health numbers are as large as the game's own button hints: yours, those over enemies and the
-  boss's. Your health and stamina are as see-through as the hints, too. "Health Number Size" still makes them
-  larger or smaller; yours stop growing where they would reach the subtitles.
+- The game itself now draws the mod: its own font, crests, bars and key signs, for the meter, the journal, the
+  settings and every number over the scene. The look before 2.0, drawn by REFramework, is gone, and with it the
+  settings that were for that look alone.
+- The journal (F7) and the settings (F8) are one full screen now, made like the game's own System screen: the world
+  goes dark, the screen comes up, and the game waits until you close it. Its HUD is hidden meanwhile. The keys, the
+  gamepad and the mouse do there what they do in the game's menus, and the bottom of the screen shows which of them do
+  something, with the game's own signs. It makes the game's own menu sounds.
+- The meter is a quarter larger than before at the same "Overall Size", so that its small letters are as large as
+  those of the game's HUD. In a new install, and if you never moved it, it stands higher, at the top left.
+- The numbers of the meter stay in place while they change: totals, damage per second and percent stand in columns, and
+  the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are orange for
+  damage to enemies, light purple for damage to the party and green for healing.
+- The health numbers are as large as the game's own button hints: yours, those over enemies and the boss's. Your health
+  and stamina are as see-through as the hints, too. "Health Number Size" still makes them larger or smaller; yours stop
+  growing where they would reach the subtitles.
 - Your own health and stamina numbers can do without the part in brackets. "Your Health and Stamina" under "On-Screen
   Numbers" is a choice now: Off, "1 240 / 1 500", or "1 240 / 1 500 (1 800)" with the full maximum in brackets while a
   part of it is lost, as they were. The one you have set stays.
-- In the game's look a damage number stays where the hit landed instead of rising. "Damage Numbers" under "On-Screen
+- A damage number stays where the hit landed instead of rising. "Damage Numbers" under "On-Screen
   Numbers" is a choice of Colored, the number in the attacker's colour, Underlined, a white number with a line of that
   colour under it, or Off. The one you have set stays: Colored used to be called Rise, Underlined Plates. A hit with a
   bonus for the enemy's state has a gold diamond before it instead of the "!" after it, a weak-point hit a white one.
-- The journal (F7) is redrawn, with four tabs instead of seven: Summary, Enemies, Skills and Defense. Each is one page
-  in a window that keeps its size; nothing has pages to turn any more.
+- The journal opens on a list of your last 100 fights, the newest first, with the summary of the one you stand on beside
+  it. F opens the fight: four tabs instead of seven, Summary, Enemies, Skills and Defense, each on one page. Nothing has
+  pages to turn any more.
   - Summary has the highlights of the fight: the strongest hit, the skill with the most damage, the most damage taken,
     and what armor absorbed.
   - Enemies shows one bar of an enemy's health, split by who took it, and the signs of the fight: where to hit it, what
@@ -32,35 +38,32 @@
   health and what became of it: the time it was killed at, the health a single living one had left ("alive, 21 982 HP"),
   or for several of a kind how many were killed ("20 of 23"). The header says which of the kept fights it is
   ("Fight 1 of 28").
-- The journal has new keys: Left and Right for the tabs, Up and Down to choose in the list, PgUp and PgDn for a newer or
-  an older fight. Home and End do nothing there any more. The window shows the keys as the game draws them.
-- The journal has a page for the whole session: PgUp from the newest fight (L2 on a gamepad). It counts every fight
+- In the journal Up and Down choose, Left and Right turn the tabs, PgUp and PgDn go to a newer or an older fight. Home
+  and End do nothing there any more.
+- The first line of the journal's list is the whole session. It counts every fight
   since you started the game and shows for the party and each member the time in a fight, the damage per second, also
   apart for the fights with bosses and the others, the share and the total damage; below are the bosses and the
   highlights. Skills and Defense add up the session too. It starts over when you leave the game, or when you press R
-  (Square on a gamepad) twice on that page. To compare two setups with it, fight similar enemies with both: the damage
+  (Square on a gamepad) on it and say yes. To compare two setups with it, fight similar enemies with both: the damage
   per second depends on the enemy.
 - The journal keeps the last 100 fights. The setting "Fights kept" is gone.
 - "Show Meter" under "Damage Meter" says when the meter comes up by itself: in a fight and after it with the summary,
   only in a fight, only after a fight, or only by its key. Set to "During Fights" it hides as the fight ends, and F6
   shows the summary. If you had "Meter opens in a fight" off, it is set to "By Key Only" after the update, and nothing
   changes: the window shows only when you press F6.
-- While the journal or the settings window is open the game is paused and its HUD is hidden. Close the window and the
-  game goes on.
-- The journal and the settings work with a gamepad. L1 + R3 (LB + RS on an Xbox one) opens and closes the journal;
-  "Journal on Controller" under "Key Bindings" switches that off. In the journal L1 and R1 turn the tabs, L2 and R2 the
-  fights, the D-pad chooses, Circle closes and Triangle opens the settings. The signs in the windows are the gamepad's
-  after you press a button on it, the keyboard's after a key.
-- The two windows fade in and out.
+- The mod's screen works with a gamepad. L1 + R3 (LB + RS on an Xbox one) opens it on the journal and closes it;
+  "Journal on Controller" under "Key Bindings" switches that off. The D-pad chooses, Cross goes in, Circle goes back,
+  L1 and R1 turn the tabs, L2 and R2 the fights.
 - Time spent in a pause no longer counts into a fight, so the damage per second does not drop after one. Nor does it cut
   short the healing of a mage's area any more.
-- The settings window (F8) works like the game's own Options now: seven pages at the left, the settings of the chosen
-  one beside them, and once you go into a page, a few words at the right on what the chosen setting does. Enter goes in,
-  Backspace goes back; PgUp and PgDn do nothing there any more. The window opens in the middle of the screen, wherever
-  the meter is. Opened from the journal, it leads back there.
+- The settings are laid out like the game's own: seven sections at the left, the settings of the chosen one beside
+  them. Go into a section, and at the right you read what the chosen setting does and see a live example of it in its
+  real size: the meter, the damage numbers, a boss's bar with its signs, the rows of a ring. It changes as you change
+  the setting.
+- Sizes and the dark backdrop are on a slider like the game's, with the number beside it. A press is 10 %, sizes go from
+  50 to 150 %. In `settings.json` you can still write more, up to 200 % for the overall size and 300 % for the others.
 - The settings are put together by what you see on the screen, and their names say what they change, in the game's own
-  words where it has them. The words on the chosen setting also say what its value gives, for example which health
-  numbers you get. Everything you have set is kept. Where to find what has a new name:
+  words where it has them. Everything you have set is kept. Where to find what has a new name:
   - General: "Overall Size" was "Size", "Debug Log" was "Debug", and "Fight Journal" (Off, Until You Quit, Saved to
     Disk) is "Keep a journal" and "Save between sessions" in one.
   - Damage Meter: "Show Meter" was "Meter opens in a fight", "Bar Thickness" was "Bars", "Dark Backdrop" is "Halo" and
@@ -70,16 +73,19 @@
     boss", "Enemy Health" was "Over enemies".
   - Enemy Weaknesses: "Table of Nearby Enemies" was the enemy plate's "Show", "Debilitation Buildup" was "Status
     buildup".
-- "Move Meter": the settings step aside, and you move the meter over the paused game with the arrows, the D-pad or the
-  mouse. Without a fight you see an example of it. Enter keeps the place, Backspace puts the meter back.
-- "Reset Settings" under "General": press it twice, and every setting, the keys and the meter's place are as in a new
-  install. The language, the fight journal and its fights stay.
+- "Move Meter": the screen steps aside, and you move the meter over the paused game with the arrows, the D-pad or the
+  mouse, with the game's HUD there, so that you see what it would cover. Without a fight you see an example of it. F
+  keeps the place, the right mouse button puts the meter back.
+- "Reset Selected" (R) puts the chosen setting back to its default, "Reset All" (Del, in the list of sections) all of
+  them, the keys and the meter's place too, after a question. The language, the fight journal and its fights stay.
 - The meter no longer has a dark panel to choose, and its setting "Style" is gone. If you had the panel, the soft dark
   backdrop behind the text is on after the update; "Dark Backdrop" under "Damage Meter" switches it off.
 - The summary's "Armor" is called "Absorbed", with two lines: "Enemies", what their armor took off your hits, and
   "Party", what yours took off theirs. In a character's details they are "Absorbed by enemies" and "Absorbed by armor".
-- In the game's own menus F7 and F8 no longer open anything, and an open journal or settings window is hidden until
-  you are back in the game. Nor do they open anything while you choose the meat at a campfire.
+- In the game's own menus F7 and F8 no longer open anything. Nor do they while the game loads, or while you choose the
+  meat at a campfire.
+- If a part of the mod keeps failing, for example after a game update, only that part is switched off, until you load a
+  save, and a line in REFramework's menu says so. Your fights are counted either way.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
   fight went on.
 - A cleaner fight. By default a boss now has one row of signs under its health bar. A white diamond with "Head ×1.5"
@@ -92,25 +98,23 @@
   and Weaknesses", "Resistances", "Debilitation"). "Hint Size" sets the row and the enemy plate.
 - Debilitations are called what the game calls them, everywhere: Caught Fire, Torched, Tarred, Blighted, Unconscious,
   Ice-Bound and so on. The status buildup and the enemy plate had words of the mod's own for them.
-- "Shadow" and "Outline" are listed only when REFramework draws the mod: the game's own text does not use them.
-- "Bar Thickness" under "Damage Meter" is now a percent in the game's look (50 to 300 %, 100 % to start with). The
-  thickness in pixels you may have set before counts only when REFramework draws.
-- The size of everything the mod draws now goes with the screen, so that 100 % looks the same at 720p, 1080p, 1440p and
-  4K; until now the text was small at 1440p and tiny at 4K. The size you have set is converted once, the next time you
-  load into the world: nothing gets larger or smaller for you, only the number in the settings changes (for example, 145
-  % at 1440p becomes 110 %). The exceptions are sizes outside of what the setting now holds, 50 to 200 %: a very large
-  one on a screen smaller than 1080p (at 720p more than 130 %) becomes 200 % and is smaller than it was, a small one at
-  4K (less than 100 %) or 1440p (less than 65 %) becomes 50 % and is larger.
+- "Bar Thickness" under "Damage Meter" is a percent now (100 % to start with) instead of pixels. "Shadow" and "Outline"
+  are gone: the game's own text does not use them.
+- The size of everything the mod draws now goes with the screen, so that 100 % looks the same at 720p, 1080p, 1440p
+  and 4K; until now the text was small at 1440p and tiny at 4K. The size you have set is converted once, the next time
+  you load into the world: only the number in the settings changes (for example, 145 % at 1440p becomes 110 %),
+  rounded to 10 %. The exceptions are sizes outside of what the setting now holds, 50 to 200 %: a very large one on a
+  screen smaller than 1080p (at 720p more than 130 %) becomes 200 % and is smaller than it was, a small one at 4K
+  (less than 100 %) or 1440p (less than 65 %) becomes 50 % and is larger.
 - Black bars around the game's picture no longer put the mod out of place, for example at 2560x1440 in borderless mode
   on an ultrawide screen: the numbers are at their health bars, everything has its right shape, and the meter stays in
-  the picture. The place you gave the meter now counts from the picture's edge, not from the screen's. When REFramework
-  draws the mod, you can also put the meter on the black bars, out of the way.
+  the picture. The place you gave the meter now counts from the picture's edge, not from the screen's.
 - A new install on a screen smaller than 1080p starts with a larger "Overall Size" (150 % at 720p), so that the text is
   as large there as at 1080p.
 - If the place you gave the meter is off the screen, for example after a switch to a smaller resolution, the meter is
   now shown at the edge. The place is kept: back on the larger screen the meter is where it was.
-- Saved fights take much less room in `history.json`: it holds the last 100 now, fewer only if many of them had dozens of
-  enemies. It used to hold about 25. A file from before shrinks with the next fight.
+- Saved fights take much less room in `history.json`: it holds the last 100 now, fewer only if many of them had dozens
+  of enemies. It used to hold about 25. A file from before shrinks with the next fight.
 - A slam or a part breaking off an enemy that burns, is poisoned or frozen goes to whoever hit it last, as it should,
   and no longer to whoever set the status.
 - A burning enemy that only touches a pawn no longer starts a fight of 0:00.
@@ -130,8 +134,7 @@
 - The hidden stats of augments and rings are a part of the game's own block now. There is no panel with sentences any
   more, but a few short rows in the game's lines and letters, a name and a number, as it has them for a weapon. A share
   of a base stat is shown as what it comes to for the character on the screen: "Defense +159", and under it how much
-  less damage that is. The whole sentences are in RINGS.md. In the old look the same rows are in a small panel, and
-  "Panel size" is for that look only.
+  less damage that is. The whole sentences are in RINGS.md.
 - Hidden stats: weapons and armor have them too, where the game's card leaves a number out: how much more a weapon does
   to the enemies it is made against, how much it adds to the unconscious buildup, what the Dragon's Dogma adds with each
   hit, how much less armor lets through in the Lost Rites. Up to three rows under the card, on the item and equipment
@@ -167,7 +170,7 @@
 - Debug Log: errors that keep happening are written to `debug.log` even if they began before it was switched on, and
   nothing is lost when it is the first setting you ever change.
 - The first error of each part of the mod that fails is now in REFramework's log too (`re2_framework_log.txt` in the
-  game folder), without "Debug Log". If the settings window does not open, that file is enough to report the bug.
+  game folder), without "Debug Log". If the settings do not open, that file is enough to report the bug.
 
 ## 1.0.2
 

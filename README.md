@@ -5,11 +5,11 @@ debilitation buildup, a damage meter for your party, and what augments, rings, w
 does not touch damage, healing or your saves.
 
 A REFramework Lua mod. It watches what the game reports and reads the game's own tables. To draw itself, it adds a
-screen of its own to the game's interface. It does one thing to the game itself: while the journal or the settings
-window is open, the game is paused and its HUD is hidden. The amounts of damage, healing and health are the game's own
-numbers for every hit and heal, and so are the multipliers the game applied to your hits. Who gets the credit for a
-heal area, an item or a status condition is the mod's own attribution, and the health that armor absorbed is a
-recalculation.
+screen of its own to the game's interface. It does one thing to the game itself: while the mod's screen, with the fight
+journal and the settings, is open, the game is paused and its HUD is hidden. The amounts of damage, healing and health
+are the game's own numbers for every hit and heal, and so are the multipliers the game applied to your hits. Who gets
+the credit for a heal area, an item or a status condition is the mod's own attribution, and the health that armor
+absorbed is a recalculation.
 
 ## What it shows
 
@@ -28,18 +28,15 @@ recalculation.
   attacks (one row) and status damage (burning, poison, shock, frost) with hits, total, max, share and perfect-timing
   hits, then the full damage with overkill, what the enemies absorbed of it, what the character's own armor absorbed
   and what the shield blocked.
-- The fight journal (F7): a large window with four tabs about a finished fight: the summary with its highlights, every
-  enemy with where to hit it and who took how much of its health with which skill, the skills of the whole party, and
-  what each of you took and was healed by. See "The journal" below.
+- The fight journal (F7): the list of your last fights on the mod's own full screen, and four tabs about each of them:
+  the summary with its highlights, every enemy with where to hit it and who took how much of its health with which
+  skill, the skills of the whole party, and what each of you took and was healed by. See "The journal" below.
 - Damage numbers where a hit lands on an enemy: the damage the meter counts for it, shown there for a second and a
   half. Quick hits of one attacker's skill add up into one number. "Damage Numbers" in the settings is a choice of
   Colored (the default), the number in the attacker's colour, Underlined, a white number with a line of that colour
   under it, or Off. A hit is marked when the game adds a bonus for the enemy's state (a downed enemy, for example):
   bigger, with a gold diamond before it. Buffs such as the Trickster's incense or a jump attack are not marked. A
-  weak-point hit has a small white diamond. "Damage Number Size" sets their size (50 to 300 %). With the old look
-  (Look: Old) Colored numbers rise and fade within a second and Underlined ones are on small plates of the attacker's
-  colour; there a marked hit has a "!" after it, or a gold border on its plate, instead of the gold diamond, and the
-  diamond of a weak-point hit has the colour of its number.
+  weak-point hit has a small white diamond. "Damage Number Size" sets their size.
 - History. The last 100 fights can be paged with the arrows in the summary's header and in the journal. If you want,
   they are kept in a file and are still there after a restart of the game.
 - The whole session. A page of the journal adds up every fight since you started the game: who did how much a second,
@@ -60,18 +57,17 @@ How a fight is counted:
 ### Health numbers
 
 - Over enemies: above the game's health bar over an enemy's head, "12 340 / 18 000 · 69%". At a boss: to the right of
-  the boss's health bar at the top of the screen. `enemy_hp_numbers` and `boss_hp_numbers` pick what each shows or
-  switch it off, and `enemy_hp_size` sets the size of both (50 to 300 %). At 100 % they are as large as the game's own
-  button hints; in the old look those over enemies are a little smaller than the boss's.
+  the boss's health bar at the top of the screen. "Enemy Health" and "Boss Health" pick what each shows or switch it
+  off, and "Health Number Size" sets the size of both. At 100 % they are as large as the game's own button hints.
 - Your own health and stamina: above the right end of your health bar at the bottom of the screen (where the whole
   bar ends, so the numbers stay put while it empties), your health and its max ("3 031 / 3 031"); while damage has cut
   the max, the full max follows in brackets ("3 031 / 3 031 (3 100)"). The same for your stamina under the right end
   of its bar ("1 202 / 1 300"). Only yours, not your pawns', and only while the game shows its own bars. They are
   hidden while the screen is black or fading (when you wake up after sleeping, for one) and fade in with the bars.
-  In the game's look they are as large and as see-through as the game's button hints. `player_numbers` leaves out the
-  part in brackets or switches them off; `enemy_hp_size` sets their size. In the game's look they stop growing where
-  they would reach the subtitles: at about 150 % with "Overall Size" at 100 %, sooner with a larger one (at about 100 %
-  with it at 150 %). They are smaller while the game's row of signs over your health bar is so long that it would reach
+  They are as large and as see-through as the game's button hints. "Your Health and Stamina" leaves out the part in
+  brackets or switches them off; "Health Number Size" sets their size. They stop growing where they would reach the
+  subtitles: at about 150 % with "Overall Size" at 100 %, sooner with a larger one (at about 100 % with it at 150 %).
+  They are smaller while the game's row of signs over your health bar is so long that it would reach
   them, and beside a very long one without the part in brackets.
 
 ### Weaknesses and buildup
@@ -92,12 +88,11 @@ By default a boss fight shows one row of signs under the boss's health bar. From
   status that lasts less than a second in all, such as Shock, is left out.
 
 The signs are the game's own: a sword with the element beside it in the element's own colour. A status the game has no
-sign for (Tarred, Blind...) is written as a word, and with the old look (Look: Old) the swords are words
-too. When the bar is too narrow for the whole row, the second swords of each colour go first, then the weapon types,
-then the red ones; the weak part goes last. A status that comes or goes does not change the rest of the row. The row
-shows only with the boss's health bar, so ordinary enemies have none, and a boss whose table the mod could not read
-shows only its status. `signs_weak` switches off the weak part and what is green, `signs_resist` what is red and
-`signs_status` the status; `enemy_plate_size` sets the size.
+sign for (Tarred, Blind...) is written as a word. When the bar is too narrow for the whole row, the second swords of
+each colour go first, then the weapon types, then the red ones; the weak part goes last. A status that comes or goes
+does not change the rest of the row. The row shows only with the boss's health bar, so ordinary enemies have none, and
+a boss whose table the mod could not read shows only its status. `signs_weak` switches off the weak part and what is
+green, `signs_resist` what is red and `signs_status` the status; `enemy_plate_size` sets the size.
 
 For the whole tables, set "Hints" under "Enemy Weaknesses" (F8) to Full (`enemy_info`). In place of the row you then
 get two parts:
@@ -135,25 +130,26 @@ its own in the settings.
 
 ### Everywhere
 
-- While the game is paused in a menu (the pause menu, the map...), the window, the health numbers, the signs at the
-  boss, the status buildup, your health and stamina numbers, the enemy plate and the damage numbers are hidden until it
-  closes. So are an open journal and settings window: they come back with the game, and F7 and F8 open nothing until
-  then. Nor do they, or L1 + R3, while you choose the meat at a campfire.
-- While the journal or the settings window is open the mod pauses the game and hides its HUD, so you can read in the
-  middle of a fight; close the window and the game goes on. The numbers in the world are hidden meanwhile too. On the
-  title screen and while the game loads the windows open without a pause, and a window open then has none until you
-  close it.
+- While the game is paused in a menu (the pause menu, the map...), everything the mod draws is hidden until it closes,
+  and F7 and F8 open nothing until then. Nor do they, or L1 + R3, while you choose the meat at a campfire or while the
+  game loads.
+- The journal and the settings are one full screen, made like the game's own System screen. While it is open the mod
+  pauses the game and hides its HUD, so you can read in the middle of a fight; close the screen and the game goes on.
+  The screen is never open over a game that runs: if the pause cannot be had, or something takes it away, it closes.
+  On the title screen, where there is nothing to pause, it opens without one.
 - A pause, the game's or the mod's, is no part of a fight: its time and the damage per second stand still.
-- Each part has a switch and a size in the settings window (F8). F6 hides the meter window (a new fight brings it
-  back, unless you set it not to show in fights), and each block of it during a fight and of the summary has its own
-  switch: a block that is off is not built or drawn, and the data are still collected for the journal.
+- Each part has a switch in the settings (F8). F6 hides the meter (a new fight brings it back, unless you set it not to
+  show in fights), and each block of it during a fight and of the summary has its own switch: a block that is off is not
+  built or drawn, and the data are still collected for the journal.
+- If a part of the mod keeps failing, for example after a game update, only that part is switched off, until you load a
+  save. A line in REFramework's menu says so, and the reason is in REFramework's log.
 - English and Russian, following the game's language by default.
 
 ## Requirements
 
 - Dragon's Dogma 2 on PC (tested on `DD2.exe` 4.2.0.0).
 - [REFramework](https://www.nexusmods.com/dragonsdogma2/mods/8) from its Nexus page. Tested on build 01422, the one on
-  that page, and on nightly 01433; you do not need a nightly. Nothing else is needed.
+  that page. Nothing else is needed.
 
 ## Install
 
@@ -181,14 +177,33 @@ The mod has not been tested together with Better Better Item Description or Clea
 
 | Key | What it does |
 |---|---|
-| F6 | Show / hide the window; a new fight brings it back, if "Show Meter" is set so (the key can be changed, see Settings) |
-| F7 | Open / close the fight journal (the key can be changed, see Settings); its own keys are under "The journal" |
-| F8 | Open / close the settings window (the key can be changed in it); its own keys are under "Settings" |
-| L1 + R3 (LB + RS) on a gamepad | Open the fight journal, close the journal or the settings window (see "Journal on Controller" under Settings) |
-| Insert | REFramework's own menu; while it is open the mod's windows take the mouse |
+| F6 | Show / hide the meter; a new fight brings it back, if "Show Meter" is set so |
+| F7 | Open the mod's screen on the fight journal, on the newest fight; close it |
+| F8 | Open the mod's screen on the settings; close it |
+| L1 + R3 (LB + RS) on a gamepad | Open the journal, close the mod's screen (see "Journal on Controller" under Settings) |
+| Insert | REFramework's own menu; while it is open the meter takes the mouse |
 
-The window does not take the mouse or the keyboard while you play. Only while REFramework's menu is open (Insert)
-does the window react to the mouse:
+F6, F7 and F8 can be changed in the settings. In the mod's screen:
+
+| Key | Gamepad | What it does |
+|---|---|---|
+| Up / Down | D-pad | Choose |
+| F or Enter | Cross (A) | Go in; on a setting: turn it on or off, or give it a new key |
+| Right mouse button or Backspace | Circle (B) | Go back; from the first column, close the screen |
+| Left / Right | D-pad, for the tabs also L1 / R1 (LB / RB) | Change the setting; the other column of a table; the previous or next tab of a fight |
+| PgUp / PgDn | L2 / R2 (LT / RT) | In the journal: a newer or an older fight |
+| R | Square (X) | Inside a section of the settings: the chosen setting goes back to its default. On "Whole Session": start it over |
+| Del | Square (X) | In the list of sections: reset all settings |
+| F7 or F8 | L1 + R3 (LB + RS) | Close the screen. The key of the other half goes there without closing |
+| Esc | | Close the screen |
+
+The mouse works as in the game's menus: pointing at a line chooses it, the left button goes in, the wheel moves the
+choice. Held arrows repeat. The bottom of the screen shows the keys that do something at the moment, with the game's
+own signs: the gamepad's after you press a button on it, the keyboard's after a key. If your game confirms with
+Circle, Circle and Cross trade places here too. "Reset All" and "Start Over" ask first.
+
+The meter does not take the mouse or the keyboard while you play. Only while REFramework's menu is open (Insert) does it
+react to the mouse:
 
 - click a character's name or bar: that character's details; the ‹ at the top left goes back;
 - the arrows ‹ › in the summary's header page through the last fights (they show once there are two);
@@ -198,19 +213,20 @@ does the window react to the mouse:
 
 ## The journal
 
-F7 opens a large window in the middle of the screen on the fight the summary shows, and F7 closes it again. It has one
-size for all its tabs, and at any "Overall Size" it is no larger than the screen. While it is open the fight window and
-the summary are not drawn; they come back when it closes. A fight that starts or ends while it is open does not close
-it: the journal stays on the fight it shows, or, if it showed the newest fight, goes on to the one just finished. It
-shows finished fights only; with no finished fight yet it says "No fights yet". Open it right after a battle and that
-battle is in it already. A fight the game never made a battle of (blows, but no battle music) comes there 10 seconds
-after its last blow, and those seconds do not pass while the journal has the game paused.
+F7 opens the mod's screen on the journal. At the left are its two halves, "Fight Journal" and "Settings"; beside them
+the fights, the newest first, up to 100: the biggest enemy, how the fight ended and how long it took. Over them is
+"Whole Session". At the right you see the summary of the fight you stand on. F opens that fight over the whole width,
+with its tabs; go back, and you are in the list again.
 
-At the top are the tabs, and under them the fight: how it ended, how long it took, its enemies ("Ogre, Saurian ×2") and
-which of the kept fights it is ("Fight 2 of 28"). A fight is a "Victory" when its biggest enemy, the one with the most
-full health, was killed; otherwise, or when loading a save or going back to the title cut it short, it is "Fight over".
-Animals such as deer and oxen do not count: a hunt is a "Fight over", and beside other enemies the biggest of those
-decides.
+The screen remembers where you were while the game runs, but F7 always opens on the newest fight. Only finished fights
+are there; open it right after a battle and that battle is in it already. A fight the game never made a battle of
+(blows, but no battle music) comes there 10 seconds after its last blow, and those seconds do not pass while the
+screen has the game paused.
+
+Over an open fight you read how it ended, how long it took and its enemies ("Ogre, Saurian ×2"). A fight is a
+"Victory" when its biggest enemy, the one with the most full health, was killed; otherwise, or when loading a save or
+going back to the title cut it short, it is "Fight over". Animals such as deer and oxen do not count: a hunt is a
+"Fight over", and beside other enemies the biggest of those decides.
 
 The tabs:
 
@@ -243,8 +259,8 @@ Most large enemies have a picture, taken from the game's pawn badges; the others
 goes along with your choice; any other that does not fit ends in a line such as "5 more", with the rest added up. When
 an enemy's page has room for only one skill of a party member, it shows the strongest one, without such a line.
 
-Before the newest fight, one PgUp from it, is the page of the whole session. It adds up every fight since you started
-the game, also those the journal no longer keeps, and is empty again when you leave the game. Its Summary has the
+"Whole Session", the first line of the list, adds up every fight since you started
+the game, also those the journal no longer keeps, and starts anew when you leave the game. Its Summary has the
 number of fights, how many of them were with a boss (an enemy the game shows its boss health bar for), and the time you
 fought. For the party and for each member it shows the time in a fight, the damage per second in all of them, in those
 with bosses and in those without, the share and the total damage. The damage per second is all the damage over all the
@@ -255,22 +271,6 @@ Enemies is only there for a single fight.
 
 To compare two setups, play some fights with one, start the session over with R and play with the other. The comparison
 is fair only against similar enemies: the same party does more damage per second to one enemy than to another.
-
-While the journal is open:
-
-| Key | Gamepad | What it does |
-|---|---|---|
-| F7 | Circle (B) | Close the journal |
-| F8 | Triangle (Y) | Open the settings |
-| Left / Right | L1 / R1 (LB / RB) | The previous / next tab |
-| Up / Down | D-pad up / down | Choose an enemy in Enemies, the whole party or one member in Skills |
-| PgUp / PgDn | L2 / R2 (LT / RT) | A newer / an older fight; before the newest one is the whole session |
-| R | Square (X) | On the page of the whole session: start it over, when you press it twice within 3 seconds. The fights in the journal stay. A fight that goes on after that counts whole |
-
-The window shows these keys where they work, with the game's own signs: the gamepad's after you press a button on it,
-the keyboard's after a key. If your game confirms with Circle, Cross closes. With REFramework's menu open (Insert) the
-journal also takes the mouse: click a tab, a row of the list on the left, or a key's sign to do what the key does.
-Without the menu the mouse goes to the game.
 
 ## Hidden stats
 
@@ -291,9 +291,9 @@ how long the very piece under the cursor has left, in days and hours of the game
 5 h"). In the storage chest food does not age, and there the rows say so.
 
 At the campfire, where you choose the meat, the numbers of the meal stand at the right end of the game's own rows,
-beside its pluses: "+15%", "use -15%" for stamina, "loss gauge -15%" for the max health a hit takes. How long the meal lasts
-is in the empty row under them. With an Orienteer among your pawns they are the stronger numbers the meal then gives;
-the game's pluses stay the same.
+beside its pluses: "+15%", "use -15%" for stamina, "loss gauge -15%" for the max health a hit takes. How long the meal
+lasts is in the empty row under them. With an Orienteer among your pawns they are the stronger numbers the meal then
+gives; the game's pluses stay the same.
 
 While your meal works, the picture of the meat stands to the left of the game's signs over your health bar, as large as
 they are, on a dark disc with a thin light rim. It turns grey clockwise as the time runs out, and to the left of it are
@@ -302,8 +302,7 @@ the seconds of the last minute), only the number, or nothing.
 
 The rows are one more part of the game's own block, with its lines and letters: under the last line of the thing's card
 on the item and equipment screens, and at the guild a table of their own right above the header of the augments in use,
-like the game's table below it. When REFramework draws the mod ("Look: Old" under General), they are in a small dark
-panel in the same place instead.
+like the game's table below it.
 
 Almost all the numbers come from the game's own tables while you play, so a patch that changes them changes the rows
 too. A few are written into the mod as they are in game version 4.2.0.0, because the game keeps them in its code or in
@@ -355,7 +354,7 @@ were read in the running game.
 
 A row that changes your own numbers takes a minute to check:
 
-1. Turn on "Debug Log" in the settings window (F8, under General).
+1. Turn on "Debug Log" in the settings (F8, under General).
 2. Change one augment at a vocation guild, or one ring on the equipment screen.
 3. Go back to the game for a couple of seconds.
 4. Zip `reframework\data\DD2DamageMeter\collect.jsonl` (GitHub does not take a .jsonl file as it is) and attach the
@@ -386,71 +385,59 @@ Trickster and see Blind rising under a boss's bar, tell me.
 
 ## Settings
 
-F8 opens the mod's settings window in the middle of the screen, laid out like the game's own Options, and F8 closes it.
-The pages are at the left: General, Damage Meter, Meter Sections, On-Screen Numbers, Enemy Weaknesses, Hidden Stats, Key
-Bindings. The settings of the chosen one are beside them. Go into a page and its settings move to the left, with a few
-words at the right on what the chosen one does. A setting that has no effect as the others are set now, such as the size
-of numbers that are off, is not listed. The keys at the bottom are the ones that work at the moment.
+F8 opens the mod's screen on the settings, laid out like the game's own. The sections are General, Damage Meter, Meter
+Sections, On-Screen Numbers, Enemy Weaknesses, Hidden Stats and Key Bindings, with the settings of the chosen one
+beside them. Go into a section, and at the right you read what the chosen setting does and see a live example of it,
+drawn by the same code as in a fight and in its real size: the meter, the damage numbers, a boss's bar with its signs,
+the rows of a ring. It changes with the setting. A setting that has no effect as the others are set now, such as the
+size of numbers that are off, is not listed. The keys are under "Keys and mouse" above.
 
-The settings window and the journal are never open together. Opened from the journal, the settings window leads back
-there.
-While it is open the fight window is shown even if you hid it (the fight going on, else the last fight's summary),
-so each change is seen at once; it is hidden again when the settings window closes, if it was. Changes apply at
-once and are saved to `reframework\data\DD2DamageMeter\settings.json` when the settings window closes (and
-REFramework's menu, if it is open), or every 5 seconds while it is open; switching on "Debug Log" or "Saved to
-Disk" saves them at once.
+Sizes and the backdrop are on a slider: a press is one mark, 10 %. Sizes go from 50 to 150 % there, with 100 % in the
+middle.
 
-| Key | Gamepad | What it does |
-|---|---|---|
-| Up / Down | D-pad up / down | Choose a page or a setting |
-| Enter or Right | Cross (A) or D-pad right | From the pages: into the chosen one |
-| Left / Right | D-pad left / right | Change the chosen setting: a switch flips, a choice goes to the previous / next one, a number goes down / up by a step (1 for seconds and pixels, 5 % for the overall size and the backdrop, 10 % for the rest). In the table of "Meter Sections": the other column |
-| Enter | Cross (A) | Flip the chosen switch, or turn the backdrop off and on again as dark as it was; "Move Meter" and "Reset Settings" do what they say; on a key, wait for the key you press next on the keyboard (Esc or Circle cancels, so does opening or closing REFramework's menu; a key another setting has is not taken) |
-| Backspace | Circle (B) | Back to the pages; from the pages out of the window |
-| F8 | L1 + R3 (LB + RS) | Close the window |
+Changes apply at once and are saved to `reframework\data\DD2DamageMeter\settings.json` when the screen closes (and
+REFramework's menu, if it is open), or every 5 seconds while it is open; switching on "Debug Log" or "Saved to Disk"
+saves them at once.
 
-With REFramework's menu open (Insert) the window also takes the mouse: click a page
-(once more to go into it), a setting (a switch flips, a key waits for a key; from the pages the first click only goes
-in), the arrows at the value of the chosen setting, or the keys at the bottom. In REFramework's menu (Script Generated
-UI -> Hidden Numbers) there are a button that opens the settings window and the settings window key's button, in case
-F8 is taken.
+The file takes more than the sliders do: `scale` from 0.5 to 2, the other sizes from 0.5 to 3, `opacity` from 0.1 to
+1. A number outside of that counts as the nearest end, and the slider shows the number as it is ("105 %"). Beyond 150
+% less is tested, and a part may not have the room it needs. Edit the file while the game is closed: the mod writes it
+while it runs.
+
+In REFramework's menu (Script Generated UI -> Hidden Numbers) there are a button that opens the settings and one that
+changes their key, in case F8 is taken.
 
 General:
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Overall Size | `scale` | `1.0` | Size of everything the mod draws, except the signs at the boss and, when the game draws, the hidden stats and the icon of the food buff timer (50 to 200 %). It goes with the screen: 100 % looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p a new install starts with more (150 % at 720p), so that the text is as large as at 1080p |
+| Overall Size | `scale` | `1.0` | Size of everything the mod draws, except its own screen, the signs at the boss, the hidden stats and the icon of the food buff timer. It goes with the screen: 100 % looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p a new install starts with more (150 % at 720p), so that the text is as large as at 1080p |
 | Language | `language` | `auto` | `auto` (Auto) follows the game's language (English or Russian; any other game language gives English), or `en`, `ru` |
-| Look | `renderer` | `native` | `native` (Like the game): the game itself draws the mod, with its own font and frames; `imgui` (Old): REFramework draws it, as before 2.0. It covers the whole mod, not only the meter |
 | Fight Journal | `journal`, `history_file` | `true`, `false` | Until You Quit: the last 100 finished fights are kept for the summary and the journal while the game runs. Saved to Disk: also in `history.json`, so that they are still there after a restart of the game, see "Files the mod writes". Off: the journal key does nothing, and the fights do not count for the whole session. The whole session is never saved. An older settings file with the journal off and saving on goes on saving until you change this row |
 | Debug Log | `debug` | `false` | Writes `debug.log` and `collect.jsonl`, see below |
-| Reset Settings | | | Puts every setting back to its default, the keys and the meter's place too, when you press Enter twice within 3 seconds. The language, the fight journal and its fights stay |
 
 `scale_by_display` in the file is not a setting: it marks that `scale` already goes with the screen, so that a size from
 an older version is converted only once.
 
-Damage Meter (more in "The look of the window" below):
+Damage Meter (more in "The look of the meter" below):
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Show Meter | `meter_in_fight`, `summary_after_fight` | `true`, `true` | When the window comes up by itself. During and After Fights: in a fight and, with the summary, after it. During Fights: it hides as the fight ends, and F6 shows the summary. After Fights: only the summary. By Key Only: never (the end of a fight leaves it as F6 left it). F6 shows and hides it at any time; the next fight goes by this setting again. The settings window shows it while it is open. If you hid it with F6 during a fight, no summary comes up after that one. The data are collected either way |
-| Hide Summary After | `summary_autohide` | `0` (Never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu, the journal or the settings window is open |
-| Dark Backdrop | `halo`, `opacity` | `false`, `0.78` | A soft dark patch behind the text that fades out at its edges, for bright scenes: off, or how dark it is (20 to 100 %) |
-| Bar Thickness | `bar_size` | `1.0` | How thick the meter's bars are in the game's look (50 to 300 %; "Overall Size" makes them thicker too). The game's bar has a least thickness, so low values may look the same |
-| Bar thickness | `bar_px` | `3` | The same in the old look, in pixels (1 to 8 px) |
-| Move Meter | `window_x`, `window_y` | `40`, `300` | See below. In the file: pixels from the left and the top edge of the game's picture, less than 0 on a black bar beside it (the defaults are those at 1920x1080, in proportion at other resolutions) |
-| Shadow | `shadow` | `0.8` | Only in the old look: how strong the dark shadow under the text is (0 = none, up to 100 %) |
-| Outline | `outline` | `true` | Only in the old look: a thin dark outline around the numbers |
+| Show Meter | `meter_in_fight`, `summary_after_fight` | `true`, `true` | When the window comes up by itself. During and After Fights: in a fight and, with the summary, after it. During Fights: it hides as the fight ends, and F6 shows the summary. After Fights: only the summary. By Key Only: never (the end of a fight leaves it as F6 left it). F6 shows and hides it at any time; the next fight goes by this setting again. If you hid it with F6 during a fight, no summary comes up after that one. The data are collected either way |
+| Hide Summary After | `summary_autohide` | `0` (Never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu or the mod's screen is open |
+| Dark Backdrop | `halo`, `opacity` | `false`, `0.78` | A soft dark patch behind the text that fades out at its edges, for bright scenes: off, or how dark it is (10 to 100 %) |
+| Bar Thickness | `bar_size` | `1.0` | How thick the meter's bars are ("Overall Size" makes them thicker too). The game's bar has a least thickness, so low values may look the same |
+| Move Meter | `window_x`, `window_y` | `40`, `20` | See below. In the file: pixels from the left and the top edge of the game's picture (the defaults are those at 1920x1080, in proportion at other resolutions) |
 
-"Move Meter" puts the settings window aside while the game stays paused, and you see the meter alone: the one of
-the fight going on, or an example of it when there is none. Move it with the arrows or the D-pad, the longer you hold
-the faster, two at once go diagonally; with REFramework's menu open before you start, also by dragging it with the
-mouse. Enter (Cross) keeps the place, Backspace (Circle) or F8 puts the meter back where it was, and either way you are
-back in the settings. The meter cannot leave the game's picture. Only in the old look it can also stand on the black
-bars beside it, if your resolution gives you some. A place that is off the screen later, for example after you switch to
-a smaller resolution, is kept, but the window is shown at the edge until you move it or go back to the larger one.
+"Move Meter" leads out of the screen and back to the game, which stays paused, with its HUD, so that you see where the
+map and the health bars are. You move the meter of the fight going on, or an example of it when there is none, with
+the arrows or the D-pad, the longer you hold the faster, two at once go diagonally; or drag it with the mouse. F or
+Enter (Cross) keeps the place, Backspace or the right mouse button (Circle) puts the meter back where it was, and
+either way you are back in the settings. The meter cannot leave the game's picture. A place that is off the screen
+later, for example after you switch to a smaller resolution, is kept, but the meter is shown at the edge until you
+move it or go back to the larger one.
 
-Meter Sections: a table with a row per block of the window and two columns, "During Fight" and "After Fight" (the
+Meter Sections: a table with a row per block of the meter and two columns, "During Fight" and "After Fight" (the
 summary); "—" means that there is no such block then. A block or rows that are off are not built or drawn; the mod
 still collects everything, and the journal shows it.
 
@@ -469,11 +456,11 @@ On-Screen Numbers, described at the top of this page:
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
 | Damage Numbers | `damage_numbers`, `damage_numbers_style` | `true`, `rise` | The damage of each hit where it landed: Off, Colored (`rise`) or Underlined (`plates`) |
-| Damage Number Size | `damage_numbers_size` | `1.0` | 50 to 300 % |
+| Damage Number Size | `damage_numbers_size` | `1.0` | Their size |
 | Boss Health | `boss_hp_numbers` | `all` | The numbers to the right of the boss's bar, by an example of what they show: "12 340" (`current`), "12 340 / 18 000" (`current_max`), "69%" (`percent`), "12 340 · 69%" (`current_percent`), "12 340 / 18 000 · 69%" (`all`), or Off (`off`) |
 | Enemy Health | `enemy_hp_numbers` | `all` | The same above the enemies' heads |
 | Your Health and Stamina | `player_numbers` | `current_max_full` | The numbers at your own bars, by an example of what they show: "1 240 / 1 500" (`current_max`), "1 240 / 1 500 (1 800)" (`current_max_full`), with the full maximum in brackets while a part of it is lost, or Off (`off`). `true` and `false` from an older version count as `current_max_full` and `off` |
-| Health Number Size | `enemy_hp_size` | `1.0` | The size of the three above, of the debilitation buildup and of the food buff timer's number (50 to 300 %) |
+| Health Number Size | `enemy_hp_size` | `1.0` | The size of the three above, of the debilitation buildup and of the food buff timer's number |
 
 Enemy Weaknesses, what the mod tells about the enemies while you fight them (see "Weaknesses and buildup" above):
 
@@ -485,7 +472,7 @@ Enemy Weaknesses, what the mod tells about the enemies while you fight them (see
 | Debilitation | `signs_status` | `true` | With Short: the debilitation in effect on the boss, or the one closest to setting off, from 30 % on |
 | Table of Nearby Enemies | `enemy_plate` | `true` | With Full: the enemy plate |
 | Debilitation Buildup | `buildup_bars` | `true` | With Full: the rows under the boss's health bar. "Health Number Size" sets their size |
-| Hint Size | `enemy_plate_size` | `1.0` | Size of the row of signs and of the enemy plate (50 to 300 %) |
+| Hint Size | `enemy_plate_size` | `1.0` | Size of the row of signs and of the enemy plate |
 
 Hidden Stats (see "Hidden stats" above):
 
@@ -496,44 +483,34 @@ Hidden Stats (see "Hidden stats" above):
 | Weapons and Armor | `hidden_gear` | `true` | What the card of a weapon or a piece of armor leaves out, on the same two screens |
 | Food and Potions | `hidden_food` | `true` | The numbers of food, potions and extracts, on the item screen |
 | Camp Meal | `hidden_camp` | `true` | What a meal gives and how long it lasts, where you choose the meat at a campfire |
-| Food Buff Timer | `meal_time` | `both` | How much longer your camp meal works, by the signs over your health bar: `picture` (Icon), `number` (Number), `both` (Both), `off` (Off). In the old look there is no icon, only the number. "Health Number Size" sets the size of the number |
-| Panel size | `hidden_stats_size` | `1.0` | Only in the old look: size of the panel's text (50 to 300 %), on top of "Overall Size" |
+| Food Buff Timer | `meal_time` | `both` | How much longer your camp meal works, by the signs over your health bar: `picture` (Icon), `number` (Number), `both` (Both), `off` (Off). "Health Number Size" sets the size of the number |
 
 Key Bindings:
 
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
-| Show/Hide Meter | `toggle_key` | `117` (F6) | A Windows virtual-key code: choose it, press Enter, then the key you want |
-| Open Journal | `journal_key` | `118` (F7) | The same. No two of the three keys can be one key (a show/hide key of F7 gives the journal F8 and the settings window F9) |
+| Show/Hide Meter | `toggle_key` | `117` (F6) | A Windows virtual-key code: choose it, press F or Enter, then the key you want on the keyboard. Esc or Circle cancels; a key another setting has is not taken |
+| Open Journal | `journal_key` | `118` (F7) | The same. No two of the three keys can be one key (a show/hide key of F7 gives the journal F8 and the settings F9) |
 | Open Settings | `settings_key` | `119` (F8) | The same |
-| Journal on Controller | `pad_open` | `l1_r3` | What opens the journal on a gamepad, and closes it and the settings window: `l1_r3` (L1 + R3, on an Xbox gamepad LB + RS) or `off` |
+| Journal on Controller | `pad_open` | `l1_r3` | What opens the journal on a gamepad and closes the mod's screen: `l1_r3` (L1 + R3, on an Xbox gamepad LB + RS) or `off` |
 
-## The look of the window
+Settings of an older version are read as before. What is gone since then, such as the choice of the old look, is left
+out of the file the next time it is written.
 
-The game itself draws the mod: the texts are in the game's own font, and the crests, frames and bars are the pictures
-of its own menus and HUD, read from your game files. If that cannot start, for example after a game update, REFramework
-draws the mod the way it did before 2.0 (with "Debug Log" on, `debug.log` says why). You can also choose that look
-yourself: "Look" under "General" in the settings.
+## The look of the meter
 
-In the game's look a row's bar is the one the game draws by a pawn's name, in the colour of the character's vocation.
-Numbers stay in place while they change: in each block of the meter the totals, the damage per second and the percent
-stand in columns, the block's own total and rate over those of its rows. The per-second numbers and the percent are
-updated twice a second, the totals and the bars at once. Each block has a title of its own colour: orange for damage to
+The game itself draws the mod: the texts are in the game's own font, and the crests, bars and key signs are the
+pictures of its own menus and HUD, read from your game files. If that cannot start, for example after a game update,
+the mod goes on trying and says so in REFramework's menu; your fights are counted and kept in the journal meanwhile.
+
+A row's bar is the one the game draws by a pawn's name, in the colour of the character's vocation. Numbers stay in
+place while they change: in each block of the meter the totals, the damage per second and the percent stand in
+columns, the block's own total and rate over those of its rows. The per-second numbers and the percent are updated
+twice a second, the totals and the bars at once. Each block has a title of its own colour: orange for damage to
 enemies, light purple for damage to the party, green for healing.
 
-The meter stands straight over the scene, without a background. For bright scenes (snow, the sky) you can turn on a
-soft dark backdrop behind the text, whoever draws: "Dark Backdrop" under "Damage Meter" in the settings.
-
-What follows describes the look REFramework draws. The window is drawn in the colours of the game's own menus and
-HUD, like the game's control hints: light warm text, a header with a larger title and a thin bronze line under it, and
-under each character's name a thin bar on a dark track. Each block (damage, damage to the party, healing, and in the
-summary the enemies, the allies and what was absorbed) starts on a dark band that fades out to the right, with a short
-coloured mark at its left and the block's title in its colour (gold for damage, light purple for the damage to the party
-and the enemies, light green for healing, dim for the rest). The damage, damage to the party and healing blocks also
-show their total at the right of the band. Who hit your party ("Goblin → Guts") is written in light purple. In the
-summary each enemy has a purple diamond, an empty one once it (or every enemy of its row) was killed. In a character's
-details the column headings sit on such a band and every second row is faintly darker. The text has a dark shadow and
-the numbers a thin dark outline, so they stay readable on any scene.
+The meter stands straight over the scene, without a background. For bright scenes (snow, the sky) you can turn on a soft
+dark backdrop behind the text: "Dark Backdrop" under "Damage Meter" in the settings.
 
 The colour of a bar tells who it is. Your party's bars, for damage and for healing, have the colour of each
 character's vocation, like its crest: Fighter red, Archer gold, Mage light blue, Thief green, Warrior dark red,
@@ -542,11 +519,7 @@ three party members have the same vocation, the second is a lighter and the thir
 place in the party: you, then the main pawn, then the support pawns). A party member whose vocation the mod could
 not read is grey. Allies are a warm grey, "Other" a darker grey, and the rows of "Damage to party" purple like the
 game's enemy health bars. The mod reads the vocations with the party, so a fight in the history keeps the colours
-it had. The journal uses the same colours on its own dark panel; there this look has no pictures of enemies, crests or
-key signs, and a member's name is written in the member's colour instead.
-
-The mouse works the same whoever draws: with REFramework's menu open, click a name or its bar to see the details,
-use the ‹, the arrows and the ×, and drag the window by its header or a block's title to move it.
+it had. The journal uses the same colours.
 
 ## Files the mod writes
 
@@ -557,16 +530,16 @@ part of the mod that fails.
 - `settings.json` - your settings.
 - `debug.log` - only with "Debug Log" on: notes for the developer. A line for every finished or dropped fight,
   followed by the cost of the enemy plate, or of the boss's table for the signs (frames, builds, average and largest
-  time per frame in ms), and the time the reads for `collect.jsonl` took; once for each kind of enemy, how long reading
-  its table for the journal took; the hidden stats panel's cost each time it stops being shown; a fight that goes on
-  after a short break of the battle; once a game session, each screen whose panel was placed at a spot measured
-  beforehand because a part of the game's layout could not be read, and augments that cannot be read for
+  time per frame in ms), and the time the reads for `collect.jsonl` took; once for each kind of enemy, how long
+  reading its table for the journal took; what the hidden stats cost each time they stop being shown; a fight that
+  goes on after a short break of the battle; once a game session, each screen whose panel was placed at a spot
+  measured beforehand because a part of the game's layout could not be read, and augments that cannot be read for
   `collect.jsonl`; when the player character goes or comes back and when the scene changes (a load, a return to the
-  title); who draws the mod, the game or REFramework, and why when the game's look could not start; a file the mod could
-  not write, and a `history.json` it could not read; and the errors it caught (a handler that fails again and again is
-  reported now and then, not every time; switching the log on starts that count again). It starts afresh in each game
-  session (each start of the game, or REFramework's "Reset Scripts"), replacing the previous session's log, and stops
-  growing at 5 MB.
+  title); whether the game draws the mod, and why when that could not start; a part that was switched off; a file the
+  mod could not write, and a `history.json` it could not read; and the errors it caught (a handler that fails again
+  and again is reported now and then, not every time; switching the log on starts that count again). It starts afresh
+  in each game session (each start of the game, or REFramework's "Reset Scripts"), replacing the previous session's
+  log, and stops growing at 5 MB.
 - `collect.jsonl` - only with "Debug Log" on, and never while the game is paused: what the mod meets in the game, so
   that the developer can check the enemy plate, the damage figures and the hidden stats against it. One line of JSON for
   each new thing: each kind of enemy's damage table in each of its states, each weapon in each hand and every change of
@@ -663,7 +636,7 @@ part of the mod that fails.
   once it does (in the debug log, `held=` is the number of hits that waited and never got counted).
 - A fight in which no direct hit passed between your party and a living enemy (only battle music, or only
   burn/poison ticks) is not kept.
-- The mod uses the game's own font, or REFramework's default one when REFramework draws; there is no font setting.
+- The mod uses the game's own font; there is no font setting.
   Japanese, Chinese and Korean text is not a goal of this version.
 - Health numbers appear only where the game shows its own health bar: over an enemy's head or at the boss bar at
   the top of the screen. An enemy whose bar the game does not show gets none.
@@ -673,7 +646,7 @@ part of the mod that fails.
 
 ## Report a bug
 
-1. In the settings window (F8) turn on "Debug Log" (under General). If that window does not open, go on without it:
+1. In the settings (F8) turn on "Debug Log" (under General). If they do not open, go on without it:
    `re2_framework_log.txt` is then enough, the mod's first error is in it.
 2. Repeat what went wrong.
 3. Report it in the Bugs tab of the mod's Nexus page or in the [Issues of its GitHub
@@ -688,8 +661,8 @@ part of the mod that fails.
 ## Build from source
 
 - Tests: Lua 5.4 - `for f in tests/*_test.lua; do lua "$f" || exit 1; done` (Git Bash, from the repository root).
-- Deploy into the game: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy.ps1 -GameDir "<game folder>"`
-  (keeps your settings).
+- Deploy into the game: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy.ps1 -GameDir "<game
+  folder>"` (keeps your settings).
 - Release archive: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1` ->
   `out\HiddenNumbers-<version>.zip`.
 

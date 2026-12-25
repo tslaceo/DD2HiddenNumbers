@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before you fill this in: turn on "Debug Log" in the settings window (F8, under General; "Debug" before 2.0) and repeat what went wrong.
+        Before you fill this in: turn on "Debug Log" in the settings (F8, under General; "Debug" before 2.0) and repeat what went wrong. If the settings do not open, go on without it: `re2_framework_log.txt` in the game folder has the mod's first error.
   - type: textarea
     id: what
     attributes:
