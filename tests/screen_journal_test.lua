@@ -1067,6 +1067,178 @@ test("fight: under a table the card's bar and people are lower and end where the
     eq(drawn(5, false).bar < five.bar - 20, true, "without «No Effect» less low")
 end)
 
+-- A height of a tab's page, in the units of the picture.
+local function page_y(y) return 285 + (y - 170) * 0.902 end
+
+-- The height the highest bar of the page was asked at: it is drawn thinner, about the same middle.
+local function bar_of(shot)
+    local y = math.huge
+    for _, g in ipairs(of(shot, "gauge")) do y = math.min(y, g.y) end
+    return y + 6.1875 / 2 - 8.25 / 2 * 0.902
+end
+
+-- The crowd's first enemy (sel: another one) with `rows` rows in its table, each member with at most `skills` lines.
+-- o: people (4), others (false: nobody else hit it), immune (false: every status works on it), lang, sel
+local crowds = {}
+local function with_table(rows, skills, o)
+    local people = o.people or 4
+    crowds[people] = crowds[people] or F.with_tables(F.crowd(people))
+    local m = model({ tab = "enemies", snap = crowds[people], ctx = F.crowd_ctx, lang = o.lang, sel = o.sel })
+    local c = m.body.card
+    c.takes.rows[6] = { label = "Шестая", cells = c.takes.rows[2].cells }
+    c.takes.rows = table.move(c.takes.rows, 1, rows, 1, {})
+    for _, p in ipairs(c.people) do
+        if #p.skills > skills then p.skills = table.move(p.skills, 1, skills, 1, {}) end
+    end
+    if o.others == false then c.others = {} end
+    if o.immune == false then c.immune = nil end
+    return m
+end
+
+-- The heights of a card with a table as it is drawn: heads, first and last (the table's rows), immune | nil, bar, and
+-- column = { { text, y } }, what stands at the left under the bar, from the top down.
+local function card_drawn(shot, c)
+    local rows = c.takes.rows
+    local o = { heads = find(shot, c.takes.heads[1]).y, first = find(shot, rows[1].label).y,
+        last = find(shot, rows[#rows].label).y, bar = bar_of(shot), column = {} }
+    if c.immune then o.immune = find(shot, i18n.t("jimmune")).y end
+    local name = c.people and find(shot, c.people[1].name)
+    for _, t in ipairs(texts(shot)) do
+        if name and math.abs(t.x - name.x) < 0.6 and t.y > o.bar and t.y < page_y(895) - 0.1 then
+            table.insert(o.column, { t.text, t.y })
+        end
+    end
+    table.sort(o.column, function(a, b) return a[2] < b[2] end)
+    return o
+end
+
+test("fight: the rows of an enemy's table stand apart where the page has room, and take nothing from who hit it",
+    function()
+    local K, seen = 0.902, { close = 0, roomy = 0 }
+    -- all the lines of all of them, as high and with as much air as they get at the most; the second: where they end
+    local function everything(c)
+        local list, y = {}, 68
+        for _, p in ipairs(c.people) do
+            list[#list + 1] = { p.name, y }
+            for i, s in ipairs(p.skills) do list[#list + 1] = { s.name, y + 35 + 31 * (i - 1) } end
+            y = y + 35 + 31 * #p.skills + 22
+        end
+        y = y - (#c.others > 0 and 8 or 22)
+        for _, one in ipairs(c.others) do
+            list[#list + 1] = { one.name, y }
+            y = y + 31
+        end
+        return list, y
+    end
+    for rows = 1, 6 do
+        for _, immune in ipairs({ true, false }) do
+            local least = with_table(rows, 1, { people = 1, others = false, immune = immune })
+            local free = card_drawn(draw({ "fight" }, least, at(3, 1, "enemies")), least.body.card)
+            eq(free.first - free.heads > 24.5 * K, true, rows .. " rows, one line under them: roomy")
+            local close = math.max(346, 253 + 27 * rows + 4 + (immune and 31 or 0) + 10)
+            for people = 1, 4 do
+                for _, others in ipairs({ true, false }) do
+                    for _, skills in ipairs({ 0, 1, 2, 3, 5, 10 }) do
+                        local m = with_table(rows, skills, { people = people, others = others, immune = immune })
+                        local c = m.body.card
+                        local o = card_drawn(draw({ "fight" }, m, at(3, 1, "enemies")), c)
+                        local where = string.format("%d rows, %d people, %d lines, others %s, no effect %s: ", rows,
+                            people, skills, others, immune)
+                        local all, high = everything(c)
+                        local fits = free.bar + high * K <= page_y(884) + 0.01
+                        if o.first - o.heads > 24.5 * K then
+                            seen.roomy = seen.roomy + 1
+                            eq(fits, true, where .. "roomy only with room")
+                            near(o.bar, free.bar, 0.01, where .. "one roomy height")
+                            if rows > 1 then near(o.last - o.first, 35 * K * (rows - 1), 0.01, where .. "a row") end
+                            eq(#o.column, #all, where .. "every line of theirs")
+                            for i, line in ipairs(all) do
+                                eq(o.column[i][1], line[1], where .. i)
+                                near(o.column[i][2] - o.bar, line[2] * K, 0.01, where .. i .. ": as high as ever")
+                            end
+                        else
+                            seen.close = seen.close + 1
+                            eq(fits, false, where .. "close only without it")
+                            near(o.first - o.heads, 24 * K, 0.01, where .. "the headings")
+                            near(o.last - o.first, 27 * K * (rows - 1), 0.01, where .. "a row")
+                            near(o.bar, page_y(close), 0.01, where .. "the bar, and what is under it, where it was")
+                        end
+                    end
+                end
+            end
+        end
+    end
+    eq(seen.roomy > 100 and seen.close > 100, true, "both: " .. seen.roomy .. ", " .. seen.close)
+end)
+
+test("fight: a table with room: with one or two who hit it, not with four; so for an enemy that nothing hit", function()
+    local function roomy(m)
+        local o = card_drawn(draw({ "fight" }, m, at(3, 1, "enemies")), m.body.card)
+        return o.first - o.heads > 24.5 * 0.902
+    end
+    for _, lang in ipairs({ "ru", "en" }) do
+        for sel = 1, 2 do
+            local where = lang .. " " .. sel
+            eq(roomy(with_table(3, 2, { people = 1, lang = lang, sel = sel })), true, where .. ": one")
+            eq(roomy(with_table(3, 2, { people = 2, lang = lang, sel = sel })), true, where .. ": two")
+            eq(roomy(with_table(3, 2, { lang = lang, sel = sel })), false, where .. ": four")
+            eq(roomy(with_table(3, 10, { people = 1, lang = lang, sel = sel })), false, where .. ": a long list")
+            local m = with_table(5, 0, { lang = lang, sel = sel })
+            local c = m.body.card
+            c.people, c.bar, c.others, c.empty = nil, nil, nil, i18n.t("jno_hits")
+            eq(roomy(m), true, where .. ": nobody")
+            local shot = draw({ "fight" }, m, at(3, 1, "enemies"))
+            local line = find(shot, i18n.t("jno_hits"))
+            eq(line.y - find(shot, i18n.t("jimmune")).y > 35 * 0.902, true, where .. ": what is said of it is under")
+            eq(line.y < find(shot, i18n.t("jattacks")).y - 27, true, where .. ": and over what it did")
+        end
+    end
+end)
+
+test("fight: a table with room: the headings are its own, «No Effect» and the bar apart, a line is of its row", function()
+    for _, lang in ipairs({ "ru", "en" }) do
+        for _, d in ipairs(DISPLAYS) do
+            local m = with_table(5, 1, { people = 1, others = false, lang = lang })
+            local shot = draw({ "fight" }, m, at(3, 1, "enemies"), { display = d })
+            local c = m.body.card
+            local o, where = card_drawn(shot, c), lang .. " " .. d[1] .. "x" .. d[2] .. ": "
+            local _, rows = takes_drawn(shot, c.takes)
+            local row = (o.last - o.first) / 4
+            eq(o.first - o.heads < row and o.first - o.heads > 0.8 * row, true, where .. "the headings by the rows")
+            eq(o.immune - o.last > row + 3, true, where .. "«No Effect» further than a row")
+            eq(o.bar - o.immune > row + 3, true, where .. "the bar too")
+            local lines_seen = 0
+            for _, line in ipairs(of(shot, "add_rect_filled")) do
+                for i, r in ipairs(rows) do
+                    for _, cell in ipairs(r.cells) do
+                        if math.abs(line.x0 - cell.x) < 1 and line.y0 > cell.middle and line.y0 < cell.middle + 20 then
+                            lines_seen = lines_seen + 1
+                            local under = (i < #rows and rows[i + 1].label or find(shot, i18n.t("jimmune"))).middle
+                            eq(under - line.y1 > 1.6 * (line.y0 - cell.middle), true, where .. "nearer to its own")
+                        end
+                    end
+                end
+            end
+            eq(lines_seen, 6, where .. "a line under the most of a row")
+        end
+    end
+end)
+
+test("fight: a card without a table has its lines where they were, however much room there is", function()
+    for _, signs in ipairs({ true, false }) do
+        local m = model({ tab = "enemies", snap = F.crowd(1), ctx = F.crowd_ctx })
+        local c = m.body.card
+        eq(c.takes == nil and c.signs ~= nil and c.immune ~= nil and #c.mults > 0, true, "all that can be there")
+        if not signs then c.signs = nil end
+        c.people[1].skills, c.others = {}, {}
+        local shot = draw({ "fight" }, m, at(3, 1, "enemies"))
+        local y = 229 + (signs and 42 or 0)
+        near(find(shot, i18n.t("jimmune")).y, page_y(y), 0.01, "what does nothing to it")
+        near(find(shot, c.mults[1].mult).y, page_y(y + 31), 0.01, "how much of each type it took")
+        near(bar_of(shot), page_y(346), 0.01, "its health")
+    end
+end)
+
 test("fight: the multipliers of an enemy that have no room are counted", function()
     for _, lang in ipairs({ "ru", "en" }) do
         local m = model({ tab = "enemies", lang = lang })
@@ -1727,6 +1899,13 @@ test("a crowd with long names on every display, in both languages: nothing over 
             for _, sel in ipairs({ 1, 2, 9 }) do
                 look_at("fight", of_tab("enemies", sel, tables), at(3, 1, "enemies", sel), WHOLE,
                     where .. " table " .. sel)
+            end
+            for _, rows in ipairs(people <= 4 and { 1, 3, 5 } or {}) do
+                for skills = 0, 3 do
+                    local few = with_table(rows, skills, { people = people, lang = lang, sel = 1 + skills % 2 })
+                    look_at("fight", few, at(3, 1, "enemies", 1 + skills % 2), WHOLE,
+                        string.format("%s, a table of %d and %d lines", where, rows, skills))
+                end
             end
         end
         for _, size in ipairs({ { 4, 14 }, { 7, 5 }, { 16, 0 } }) do
