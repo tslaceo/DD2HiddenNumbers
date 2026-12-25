@@ -37,11 +37,13 @@ local TOP = 166
 -- units up to the sheet's edge, so that its first letters are as faint as the game's.
 local SECTION_X, SECTION_TEXT, SECTION_W, SECTION_H, SECTION_SIZE = 504, 510, 346, 64, 28
 local SECTION_LINE, SECTION_LINE_END, SECTION_LINES = 497, 850, 12
+local SECTION_LIT_W = 364                  -- the light's box, wider than the row as in the game
 local SIDE_Y0, SIDE_Y1, SIDE_ALPHA = 158, 957, 0.68
 local EDGE, MELT, LETTERS = 864, 190, 60
 
 -- The rows, by their places inside a section.
 local ROW_X, ROW_TEXT, ROW_END, ROW_H, ROW_SIZE = 211, 229, 1141, 48, 24
+local ROW_LIT_W, CELL_LIT_W = 940, 238     -- the light's boxes
 local LINE_X, LINE_END = 221, 1189
 local ROOM = 10                            -- the least between two texts of a row
 local VALUE_X, ARROW_X, ARROW = 952, 176, 36  -- the value's middle, the arrows' from there, their size
@@ -85,13 +87,14 @@ function ScreenSettings.plan(b, state, s)
     if not inside then
         local at = TOP + (page - 1) * SECTION_H
         plan.what = "page:" .. page
-        plan.lit = { SECTION_X + plan.sx, at, SECTION_X + SECTION_W + plan.sx, at + SECTION_H }
+        plan.lit = { SECTION_X + plan.sx, at, SECTION_X + SECTION_LIT_W + plan.sx, at + SECTION_H }
     elseif rows[n].cells then
         plan.what = "cell:" .. key .. ":" .. col
-        plan.lit = { CELLS[col] - CELL_HALF + dx, y, CELLS[col] + CELL_HALF + dx, y + ROW_H }
+        local x = CELLS[col] - CELL_HALF + dx
+        plan.lit = { x, y, x + CELL_LIT_W, y + ROW_H }
     else
         plan.what = "row:" .. key
-        plan.lit = { ROW_X + dx, y, ROW_END + dx, y + ROW_H }
+        plan.lit = { ROW_X + dx, y, ROW_X + ROW_LIT_W + dx, y + ROW_H }
     end
     if s > 0 or b.x < 1 then plan.lines = help_lines(b, rows[n].help) end
     if s <= 0 then return plan end
