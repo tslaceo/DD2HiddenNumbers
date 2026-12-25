@@ -259,9 +259,13 @@ end
 
 local SEGMENT_GAP = 3
 -- The bar of its health, under a table as low as that needs; the people's from the bar, where they and what it did end.
-local BAR_Y, BAR_AIR, PEOPLE_FROM_BAR, PEOPLE_END, ATTACKS_Y = 346, 10, 68, 884, 895
+local BAR_Y, PEOPLE_FROM_BAR, PEOPLE_END, ATTACKS_Y = 346, 68, 884, 895
 local PERSON_H, LINE_H, AIR, LEAST_AIR = 35, 28, 22, 10
 local ROOMY = 31               -- a line of the table where all of them have room so
+-- How the lines of a card with a table stand: from its headings to the first row, a row, the air under the last one,
+-- "No Effect", the air over the bar. Close, and apart where the page has room.
+local CLOSE = { heads = 24, row = 27, under = 4, immune = 31, bar = 10 }
+local APART = { heads = 31, row = 35, under = 9, immune = 40, bar = 13 }
 
 local function list_rows(rows)
     local out = {}
@@ -352,7 +356,7 @@ end
 
 -- How much of each type its places take. The columns are where they are on every card, with a medallion or without: as
 -- wide as their headings or the numbers need, and the room that the labels do not want shared among them.
-local HEAD_PX, HEAD_H, TAKES_H = 16, 24, 27
+local HEAD_PX = 16
 local COLUMN, COLUMN_GAP, LABEL_ROOM = 80, 20, 296
 local BEST_Y, BEST_H = 21, 1.5      -- the line under the most of a row, from the row's top
 local TAKES = { bad = C.bad, good = C.good, none = C.dim }
@@ -361,17 +365,17 @@ local function column_width(p, head)
     return math.max(COLUMN, p:width(head, HEAD_PX) + COLUMN_GAP)
 end
 
--- -> where it ends
-local function takes_table(p, takes, x, y)
+-- stand: CLOSE or APART.
+local function takes_table(p, takes, x, y, stand)
     local z = places(p)
-    local first, spare = y + HEAD_H, z.R - z.B - LABEL_ROOM
+    local first, spare = y + stand.heads, z.R - z.B - LABEL_ROOM
     for _, head in ipairs(takes.heads) do spare = spare - column_width(p, head) end
     spare = math.max(0, spare) / #takes.heads
     local right = z.R
     for i = #takes.heads, 1, -1 do
         p:right(right, y, takes.heads[i], HEAD_PX, C.sand)
         for n, row in ipairs(takes.rows) do
-            local cell, cell_y = row.cells[i], first + (n - 1) * TAKES_H
+            local cell, cell_y = row.cells[i], first + (n - 1) * stand.row
             local color = TAKES[cell.tone] or C.white
             local left = p:right(right, cell_y, cell.text, TEXT_PX, color)
             if cell.best then p:rect(left, cell_y + BEST_Y, right, cell_y + BEST_Y + BEST_H, color) end
@@ -379,7 +383,7 @@ local function takes_table(p, takes, x, y)
         right = right - column_width(p, takes.heads[i]) - spare
     end
     for n, row in ipairs(takes.rows) do
-        local from, row_y = x, first + (n - 1) * TAKES_H
+        local from, row_y = x, first + (n - 1) * stand.row
         if row.weak then
             p:diamond(x, row_y + 3, 14)
             from = x + 24
@@ -387,30 +391,35 @@ local function takes_table(p, takes, x, y)
         local room = right - from
         p:text(from, row_y, row.label, TEXT_PX, C.white, room, (p:narrow(row.label, TEXT_PX, room)))
     end
-    return first + #takes.rows * TAKES_H
 end
 
 local CARD_PX = 26
 
--- Without a picture of this enemy the texts start at the card's left edge. -> where the bar of its health is
-local function card_top(p, c)
+-- Where the lines under the name are, by `stand`: { stand, takes, signs, immune, mults, bar }.
+local function card_lines(p, c, stand)
+    local y = places(p).card_y + 48
+    local at = { stand = stand, takes = y }
+    if c.takes then y = y + stand.heads + #c.takes.rows * stand.row + stand.under end
+    at.signs = y
+    if c.signs then y = y + 42 end
+    at.immune = y
+    if c.immune then y = y + stand.immune end
+    at.mults = y
+    at.bar = c.takes and math.max(BAR_Y, y + stand.bar) or BAR_Y
+    return at
+end
+
+-- at: card_lines. Without a picture of this enemy the texts start at the card's left edge.
+local function card_top(p, c, at)
     local z = places(p)
     local name_y = z.card_y - 2
     local x = c.badge and p:badge(c.badge, z.medal_x, z.medal_y, z.medal) and z.B or z.A
     local left = p:right(z.R, name_y + on_line(CARD_PX, TEXT_PX), c.status, TEXT_PX, C.sand, (z.R - z.B) * 0.6)
     p:counted(x, name_y, c.name, c.times, CARD_PX, C.white, left - 2 * GAP - x)
-    local y = z.card_y + 48
-    if c.takes then y = takes_table(p, c.takes, x, y) + 4 end
-    if c.signs then
-        signs_line(p, c.signs, x, y)
-        y = y + 42
-    end
-    if c.immune then
-        immune_line(p, c.immune, x, y)
-        y = y + 31
-    end
-    if c.mults then mults_line(p, c.mults, x, y) end
-    return c.takes and math.max(BAR_Y, y + BAR_AIR) or BAR_Y
+    if c.takes then takes_table(p, c.takes, x, at.takes, at.stand) end
+    if c.signs then signs_line(p, c.signs, x, at.signs) end
+    if c.immune then immune_line(p, c.immune, x, at.immune) end
+    if c.mults then mults_line(p, c.mults, x, at.mults) end
 end
 
 -- The enemy's health by who took it, at y; what is left of it stays dark.
@@ -494,6 +503,17 @@ local function plan(people, others, top)
     return n, air, Pen.share_lines(needs, math.tointeger(lines) or 0), line_h
 end
 
+-- The lines of the card (card_lines). A table stands apart only where the people and the others under it still have all
+-- there is for them, every line, the higher ones and the whole air: it takes nothing from them.
+local function stands(p, c)
+    if c.takes then
+        local at = card_lines(p, c, APART)
+        local _, air, _, line_h = plan(c.people or {}, #(c.others or {}), at.bar + PEOPLE_FROM_BAR)
+        if air == AIR and line_h == ROOMY then return at end
+    end
+    return card_lines(p, c, CLOSE)
+end
+
 local function people_table(p, c, y)
     local z = places(p)
     headings(p, y - 33)
@@ -532,12 +552,13 @@ function Tabs.enemies(p, m)
     p:list(list_rows(m.rows), m.sel, TOP)
     local c = m.card
     if c == nil then return end
-    local bar_y = card_top(p, c)
+    local at = stands(p, c)
+    card_top(p, c, at)
     if c.empty then
-        p:text(z.A, bar_y, c.empty, TEXT_PX, C.sand)
+        p:text(z.A, at.bar, c.empty, TEXT_PX, C.sand)
     else
-        health_bar(p, c.bar, bar_y)
-        people_table(p, c, bar_y + PEOPLE_FROM_BAR)
+        health_bar(p, c.bar, at.bar)
+        people_table(p, c, at.bar + PEOPLE_FROM_BAR)
     end
     if c.attacks then attacks_line(p, c.attacks) end
 end
