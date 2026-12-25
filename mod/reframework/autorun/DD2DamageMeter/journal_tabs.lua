@@ -29,8 +29,8 @@
 --     people = { a member + { armor|nil, taken, taken_fill, hurts, hurts_rest, healed|nil, healed_fill, heals,
 --              heals_rest } }: by the health lost, the most first (ties in party order). Both fills are on one scale,
 --              the largest of all the losses and heals.
---     hurts = { { name, times|nil, value } }: what took it, the most first: an enemy kind ("Скелет", "×4"), another
---              character by name, his own damage by its source (View.own_name: Blood Pact, Self), Other
+--     hurts = { { name, times|nil, value } }: what took it, the most first: enemies of one name ("Скелет", "×4"),
+--              another character by name, his own damage by its source (View.own_name: Blood Pact, Self), Other
 --     heals = { { name, value, healer, kind, job, shade } }: what gave him health, the most first, each source by who
 --              healed: the healing spot by the game's message, a skill by its name, an item, a member's own heal by its
 --              source (Lifesteal, Regeneration)
@@ -49,7 +49,6 @@
 --     people_rest[n] = { name = "Ещё 3", dealt }, bosses_rest[n] = { name, time, per_sec }: what stands for the n-th
 --              and those after it
 --     top    = the first three lines of the summary's
-local Fight = require("DD2DamageMeter/fight")
 local Journal = require("DD2DamageMeter/journal")
 local View = require("DD2DamageMeter/view")
 
@@ -164,7 +163,7 @@ local function by_value(a, b)
     return a.id < b.id
 end
 
--- What took a party member's health, by whom it is blamed on: an enemy kind (Fight.kind_key; its enemies counted),
+-- What took a party member's health, by whom it is blamed on: the enemies of one name (counted, whatever their kinds),
 -- another character, his own damage by its source (View.own_name), or Other (no attacker, or one the snapshot does not
 -- know): { { id, name, times|nil, value: number } }, the most first.
 local function hurts_of(snap, m, ctx)
@@ -174,19 +173,15 @@ local function hurts_of(snap, m, ctx)
         local s = not own and akey ~= "other" and snap.actors[akey] or nil
         local actor = s and s.actor
         local enemy = actor ~= nil and actor.kind == "enemy"
-        local id = (own and "s:" .. akey) or (enemy and "k:" .. Fight.kind_key(actor))
-            or (actor and "a:" .. tostring(akey)) or "other"
+        local name = own or (actor and View.actor_name(actor, ctx)) or i18n.t("other")
+        local id = (own and "s:" .. akey) or (enemy and "e:" .. name) or (actor and "a:" .. tostring(akey)) or "other"
         local g = by[id]
         if not g then
-            g = { id = id, value = 0, enemies = 0, name = own or i18n.t("other") }
+            g = { id = id, value = 0, enemies = 0, name = name }
             by[id] = g
             list[#list + 1] = g
         end
         g.value = g.value + amount
-        -- a kind is named after its enemy of the smallest key
-        if actor and (g.key == nil or tostring(akey) < tostring(g.key)) then
-            g.key, g.name = akey, View.actor_name(actor, ctx)
-        end
         -- only those that took health; in a session's sum one key stands for all of a kind (session.lua)
         if enemy and amount > 0 then g.enemies = g.enemies + (m.stats.taken_by and m.stats.taken_by[akey] or 1) end
     end

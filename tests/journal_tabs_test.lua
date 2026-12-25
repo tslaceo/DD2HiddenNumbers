@@ -327,6 +327,19 @@ test("defense: what hit him: enemies by kind, another character, his own damage 
     eq(lines(JournalTabs.defense(f:snapshot(10), F.ctx("en")).people[1].hurts), lines(p.hurts), "no detail")
 end)
 
+test("defense: enemies of one name are one line whatever their kinds, in the highlights and a session too", function()
+    local f = Fight.new(0)
+    for i, id in ipairs({ "ch2261", "ch2265", "ch2266", "ch2300" }) do
+        local foe = { key = "s" .. i, name = id, kind = "enemy", base_id = id, chara_id = 2260 + i, max_hp = 15000 * i }
+        F.hit(f, i, foe, F.GUTS, 2000, 2000 - 100 * i)
+    end
+    local snap, ctx = f:snapshot(10, true), F.skeletons_ctx(F.SKELETONS)
+    eq(lines(JournalTabs.defense(snap, ctx).people[1].hurts), "Скелет ×3 600 | Огр 400", "a fight")
+    eq(JournalTabs.summary(snap, ctx).top[1].name, "Скелет ×3", "not the ogre, whose blow was the largest")
+    local d = JournalTabs.defense(total_of(snap, snap), ctx)
+    eq(lines(d.people[1].hurts), "Скелет ×6 1 200 | Огр ×2 800", "a session")
+end)
+
 test("defense: of a kind only the enemies that took health are counted, on both pages", function()
     local function lizards()
         local f = Fight.new(0)
