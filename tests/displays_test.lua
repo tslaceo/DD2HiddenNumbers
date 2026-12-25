@@ -441,7 +441,7 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
                 local where = string.format("%s %s %dx%d", name, lang, d[1], d[2])
                 local signs = { place = SIGNS.place, weak = SIGNS.weak, resist = SIGNS.resist,
                     status = { id = 7, name = name, share = 0.5 } }
-                local building = { id = 7, name = name, value = 11800, max = 15000, hits = 17, resistance = 0.5,
+                local building = { id = 7, name = name, value = 11800, max = 15000, resistance = 0.5,
                     immunity = 2 }
                 local active = { id = 7, name = name, active = true, remain = 12, duration = 20, at = 1 }
                 for _, words_only in ipairs({ false, true }) do

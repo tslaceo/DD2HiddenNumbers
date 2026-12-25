@@ -5534,8 +5534,8 @@ test("the poise rows: stagger and knock-down from the boss bar's TargetHitCtrl, 
         "the poise first, then the statuses")
     poise.lean, poise.blown = 42841, 42841
     frame(0.15)
-    eq(buildup_text(), "Stagger 42 841 / 65 000 · ≈ 23 hits | Knockdown 42 841 / 195 000 | Unconscious 313 / 1 400",
-        "a rise of 1 000 on both: the stagger ceil(22 159 / 1 000), the knock-down no estimate")
+    eq(buildup_text(), "Stagger 42 841 / 65 000 | Knockdown 42 841 / 195 000 | Unconscious 313 / 1 400",
+        "a rise of 1 000 on both: as they are now, and no guess at how many hits are left")
     poise.lean, poise.blown = 0, 0
     frame(0.15)
     eq(buildup_text(), "Unconscious 313 / 1 400", "staggered and reset: the poise rows gone")
@@ -5567,17 +5567,17 @@ test("the buildup bars: under the boss bar while it is drawn, from the frame's o
     local n = buildup_reads(2) - reads
     eq(n >= 8 and n <= 10, true, "a second of 50 frames: " .. n .. " reads")
     eq(buildup_text(), "Unconscious 313 / 1 400", "drawn every frame")
-    -- the party's hits raise it: the hits left from the rises
+    -- the party's hits raise it
     for _, v in ipairs({ 413, 513 }) do
         faint.value = v
         frame(0.15)
     end
-    eq(buildup_text(), "Unconscious 513 / 1 400 · ≈ 9 hits", "two rises of 100: ceil(887 / 100)")
+    eq(buildup_text(), "Unconscious 513 / 1 400", "two rises of 100")
     -- the bar gone: nothing read, the last rows for a second more
     b.drawn = false
     reads = buildup_reads(2)
     for _ = 1, 4 do frame(0.2) end
-    eq(buildup_text(), "Unconscious 513 / 1 400 · ≈ 9 hits", "the bar gone 0.8 s: they stay")
+    eq(buildup_text(), "Unconscious 513 / 1 400", "the bar gone 0.8 s: they stay")
     frame(0.3)
     eq(buildup_text(), "", "1.1 s: gone")
     eq(buildup_reads(2), reads, "nothing read meanwhile")
@@ -6303,7 +6303,7 @@ test("the game's language is looked at once in two seconds; while it stays, no n
     end
 end)
 
-test("a new world forgets the enemies' tables and the buildup's rises", function()
+test("a new world forgets the enemies' tables and the buildup's last answer", function()
     world()
     local M = load()
     local resets = {}
@@ -6318,7 +6318,7 @@ test("a new world forgets the enemies' tables and the buildup's rises", function
     frame()
     R.method("app.CharacterManager", "get_ManualPlayer", function() return nil end)
     scene_change()
-    eq(resets["game/enemy_table"], 1, "the tables"); eq(resets["game/buildup"], 1, "the rises")
+    eq(resets["game/enemy_table"], 1, "the tables"); eq(resets["game/buildup"], 1, "the buildup")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -9810,7 +9810,7 @@ test("with every part drawn by the game at once each text stands once: no copies
         end
         W.guis = W.guis or {}
         player_hud()
-        mod("game/buildup").read = function() return { { id = "lean", value = 1800, max = 5000, hits = 7 } } end
+        mod("game/buildup").read = function() return { { id = "lean", value = 1800, max = 5000 } } end
         W.mode = 2
         game_frame(E)
         hit(W.casca, boss, 43, boss.hp - 43, nil, { SlashDamage = 43 })

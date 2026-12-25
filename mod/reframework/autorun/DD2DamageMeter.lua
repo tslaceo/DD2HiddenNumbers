@@ -143,8 +143,7 @@
 --     in (game/enemy_table.lua), and the one status in effect on him or nearest to setting off;
 --   with `signs_status` at "all", under that row or in its place the status buildup bars (ui/buildup_bars.lua, their
 --     reader game/buildup.lua): how far he is from a stagger and from a knock-down (from the bar's hit controller), and
---     for each status building on him how far it is from setting the status off; with each, about how many more hits
---     that takes.
+--     for each status building on him how far it is from setting the status off.
 -- Read (his table once a second, his statuses at most 10 times a second) only while the bar is drawn, from the frame's
 -- one boss bar read; drawn after the HP numbers and the player's. What the settings do not ask for is neither read nor
 -- drawn, and what it held is forgotten when one is switched off, all of it when the world is new. All that these
@@ -1113,7 +1112,7 @@ local function apply_changes(changed)
             if settings.values[key] == "off" then gauges.reset() end
         elseif key:find("^signs_") then
             -- what is under the boss bar is made anew; one part off: the bars found are forgotten, as when the HP
-            -- numbers go off, and with no statuses their rises
+            -- numbers go off, and with no statuses what was read of them
             BarsFrame.forget_signs()
             if settings.values[key] == false or settings.values[key] == "off" then gauges.reset() end
             if settings.values.signs_status == "off" then Buildup.reset() end

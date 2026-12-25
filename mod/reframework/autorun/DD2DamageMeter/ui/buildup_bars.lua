@@ -3,14 +3,14 @@
 -- bar, TOP_GAP px under the segment marks the game draws under the bar (MARKS_BELOW), or UNDER_ROW px under the row of
 -- signs where there is one (ui/boss_signs.lua): the row's word on the left in the warm white of the pawns' speech,
 -- FONT_SIZE px high; its numbers on the right, a little smaller, in the dimmer white, their digits staying where they
--- are while they change ("1 800 / 5 000 · ≈ 7 ударов"; a status in effect: "ещё 12 с"; after either, the resistance
--- earlier triggers raised: " · устойчивость 20%"), all of it as opaque as every text over the scene (SceneText.seen);
+-- are while they change ("1 800 / 5 000"; a status in effect: "ещё 12 с"; after either, the resistance earlier
+-- triggers raised: " · устойчивость 20%"), all of it as opaque as every text over the scene (SceneText.seen);
 -- and under them the bar the game has by a pawn's name, BAR_PX px high, in the row's colour, filled value / threshold,
 -- or for a status in effect, full when it is set off and drained to empty over its duration, every frame. All px are ×
 -- `enemy_plate_size` × Gfx.factor(). On the background draw list (under every window). Everything stays between the
--- boss bar's two ends, so it never covers the boss's HP numbers right of the bar: a text too long is cut (the hits go
--- first, then the resistance, then the numbers are cut with "…"; the word gets what the numbers leave, WORD_GAP px
--- away, no more than at 100 %, and goes when no letter of it fits). No game access; the texts from i18n.
+-- boss bar's two ends, so it never covers the boss's HP numbers right of the bar: a text too long is cut (the
+-- resistance goes first, then the numbers are cut with "…"; the word gets what the numbers leave, WORD_GAP px away, no
+-- more than at 100 %, and goes when no letter of it fits). No game access; the texts from i18n.
 --
 -- An active row is Buildup.read's row of a status in effect: active = true and a remain (s) above 0, with its
 -- duration (s, may be nil) and at (the read's t); any other row is a building one.
@@ -20,12 +20,10 @@
 --     after it (Journal.mark_unclear: "Ослепление ?")
 --   BuildupBars.left(row, t) -> s   an active row's seconds left at t: max(0, remain - (t - at)), so that it drains
 --     between the reads; remain as read without a t, without an at, or with t before at
---   BuildupBars.numbers(row, t, no_hits, no_resist) -> text   an active row's "ещё N с" (buildup_left; N the seconds
---     left at t, whole and rounded up, so "ещё 1 с" lasts until the end); a building row's "value / max · ≈ N
---     ударов" (buildup_hits, its plural form by I18n.tn), the hits only with a threshold and a hits count and not
---     `no_hits`, "value / max" without hits, "value" alone without a threshold. Then, on either and not
---     `no_resist`, " · устойчивость 20%" (buildup_resist, round(resistance × 100)) when its immunity is 1 or more
---     and its resistance above 0
+--   BuildupBars.numbers(row, t, no_resist) -> text   an active row's "ещё N с" (buildup_left; N the seconds left at
+--     t, whole and rounded up, so "ещё 1 с" lasts until the end); a building row's "value / max", "value" alone
+--     without a threshold. Then, on either and not `no_resist`, " · устойчивость 20%" (buildup_resist,
+--     round(resistance × 100)) when its immunity is 1 or more and its resistance above 0
 --   BuildupBars.color_of(name) -> ImU32   a status's colour by its name, a poise row's by its id ("lean", "blown")
 --     (RGB below), B0B0B0 for any other
 --   BuildupBars.draw(bar, rows, settings, t, row_ends) -> err
@@ -129,16 +127,13 @@ function BuildupBars.left(row, t)
     return row.remain
 end
 
-function BuildupBars.numbers(row, t, no_hits, no_resist)
+function BuildupBars.numbers(row, t, no_resist)
     local text
     if timed(row) then
         text = i18n.t("buildup_left", i18n.num(math.ceil(BuildupBars.left(row, t))))
     else
         text = i18n.num(row.value)
-        if finite(row.max) then
-            text = text .. " / " .. i18n.num(row.max)
-            if not no_hits and finite(row.hits) then text = text .. SEP .. i18n.tn("buildup_hits", row.hits) end
-        end
+        if finite(row.max) then text = text .. " / " .. i18n.num(row.max) end
     end
     if not no_resist and resisted(row) then
         text = text .. SEP .. i18n.t("buildup_resist", i18n.num(row.resistance * 100))
@@ -171,11 +166,10 @@ local function cut(s, max_w, px, size)
     return at(lo)
 end
 
--- The row's numbers at t within `room` px: whole, else without the hits, else without the resistance too, else cut.
+-- The row's numbers at t within `room` px: whole, else without the resistance, else cut.
 local function fit_numbers(row, room, px, t)
     local text, size = BuildupBars.numbers(row, t), SceneText.number_size
     if size(text, px) > room then text = BuildupBars.numbers(row, t, true) end
-    if size(text, px) > room then text = BuildupBars.numbers(row, t, true, true) end
     if size(text, px) > room then text = cut(text, room, px, size) end
     return text
 end

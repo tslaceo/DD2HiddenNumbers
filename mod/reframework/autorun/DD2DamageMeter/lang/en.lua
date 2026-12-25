@@ -284,14 +284,10 @@ return {
     status_Blind = "Blindness",
     status_WetElectric = "Shock (Wet)",
 
-    -- the status buildup bars under the boss bar (ui/buildup_bars.lua): about how many more hits set a status off;
-    -- the boss's poise rows, how far it is from a stagger and from a knock-down
+    -- the status buildup bars under the boss bar (ui/buildup_bars.lua): the boss's poise rows, how far it is from a
+    -- stagger and from a knock-down
     buildup_lean = "Stagger",
     buildup_blown = "Knockdown",
-    buildup_hits_one = "≈ %s hit",
-    buildup_hits_few = "≈ %s hits",
-    buildup_hits_many = "≈ %s hits",
-    buildup_hits_other = "≈ %s hits",
     -- a status set off: how long it still lasts; the resistance earlier triggers raised
     buildup_left = "%s s left",
     buildup_resist = "resistance %s%%",
