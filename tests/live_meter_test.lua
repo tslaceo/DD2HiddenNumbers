@@ -17,7 +17,7 @@ local function rows(W)
     return #keys, keys[#keys]
 end
 
-test("a small grey row the meter has stays until there is clearly less than a hundredth of it, in this fight", function()
+test("a small grey row the meter has stays until there is clearly less than a hundredth of it", function()
     local W = Run.world()
     Run.frames(3)
     local function falls(amount)
@@ -46,7 +46,7 @@ test("a small grey row the meter has stays until there is clearly less than a hu
     eq(rows(W), 1, "0.77 %"); eq(Run.errors(), "0 nil")
 end)
 
-test("the game that does not tell the medallions as the journal opens tells them later, however many fights ask", function()
+test("medallions the game does not tell as the journal opens are there later, however many fights ask", function()
     local answers, asked = false, 0
     local W = Run.world({ before = function()
         R.method(PAWN, "convertEnemyToBadgeID(app.CharacterID)", function()
@@ -73,7 +73,8 @@ test("the game that does not tell the medallions as the journal opens tells them
     Run.press(0x76)
     Run.until_phase("open")
     local list = W.S.screen.models.journal.list
-    eq(#list, 4); eq(list[1].badge or list[4].badge, nil, "no answer"); eq(asked < 3, true, "asked " .. asked .. " times")
+    eq(#list, 4); eq(list[1].badge or list[4].badge, nil, "no answer")
+    eq(asked < 3, true, "asked " .. asked .. " times")
     Run.leave()
     Run.until_phase("closed")
     answers = true

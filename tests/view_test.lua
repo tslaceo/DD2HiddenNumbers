@@ -1029,7 +1029,7 @@ test("the summary's enemies are the journal's rows, the last line its line for t
     end
 end)
 
-test("the summary has its kinds in the journal's order also where only the damage they took tells them apart, or nothing",
+test("the summary has its kinds in the journal's order also where only the damage they took tells them apart",
 function()
     local function both(list, enemies)
         local snap, names = snapshot(list, { enemies = enemies }), {}

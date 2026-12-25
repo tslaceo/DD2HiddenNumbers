@@ -125,7 +125,7 @@ test("no page of the settings waits for an element", function()
     enough()
 end)
 
-test("nor does one of the journal, however large the fight, and the strips of its titles are all in the stock", function()
+test("nor does one of the journal, however large the fight; the strips of its titles are all in the stock", function()
     start()
     local strips = host.pictures.frieze or 0
     local build = { summary = JournalTabs.summary, enemies = Journal.enemies, skills = JournalTabs.skills,

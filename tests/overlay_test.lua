@@ -2189,7 +2189,7 @@ test("the summary at the usual width: nothing cut, nothing over another, no dots
     end)
 end)
 
-test("the summary's enemies: the numbers of their HP alone, whole beside the longest names, which are not cut", function()
+test("the summary's enemies: the numbers of their HP alone, whole beside the longest names", function()
     in_each_language(function(lines, lang)
         for _, name in ipairs(LONGEST[lang]) do
             for _, hp in ipairs({ { 3700, 900 }, { 75000, 21982 }, { 288000, 273575 }, { 1200000, 1100200 } }) do
