@@ -197,8 +197,8 @@ test("the number looks as the HP numbers do: their size, their style, their colo
         local hp = rec.calls[1]
         eq(before > 0, true, "the HP numbers first")
         eq(text.px, hp.px, "the size"); eq(text.fn, hp.fn, "the same call"); eq(text.style, hp.style, "style")
-        eq(text.color, hp.color, "colour")
-        eq(text.alpha, 0.3, "as dense, faded with the HUD"); eq(hp.alpha, text.alpha, "alike")
+        eq(text.color, 0x99F3FBFF, "60 % opaque"); eq(text.color, hp.color, "colour")
+        eq(text.alpha, 0.5, "faded with the HUD"); eq(hp.alpha, text.alpha, "alike")
     end
     local dial = draw(meal(1080), { alpha = 0.5 })
     eq(dial.alpha, 0.5, "the picture too")

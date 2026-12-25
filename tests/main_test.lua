@@ -226,7 +226,7 @@ function Drawn.right(c) return c.x + utf8.len(c.text) * c.px / 2 end
 
 -- A party member's colour in the damage numbers.
 function Drawn.ink(kind, job, shade)
-    return mod("ui/damage_numbers").ink({ kind = kind, job = job, shade = shade })
+    return mod("ui/scene_text").seen(mod("ui/damage_numbers").ink({ kind = kind, job = job, shade = shade }))
 end
 
 local function shown()
@@ -3835,9 +3835,9 @@ end)
 
 -- The enemy numbers drawn this frame: the texts in their white over the scene, joined by "|".
 local function numbers()
-    local list = {}
+    local list, S = {}, mod("ui/scene_text")
     for _, c in ipairs(Drawn.scene()) do
-        if c.color == mod("ui/scene_text").HUD.text then list[#list + 1] = c.text end
+        if c.color == S.seen(S.HUD.text) then list[#list + 1] = c.text end
     end
     return table.concat(list, "|")
 end

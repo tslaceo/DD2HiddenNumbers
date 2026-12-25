@@ -7,13 +7,17 @@ local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local View = require("DD2DamageMeter/view")
 local Overlay = require("DD2DamageMeter/ui/overlay")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local GAUGE = require("DD2DamageMeter/native/skin").GAUGE
 local Bounds = require("window_bounds")
 local rec = require("stubs/native").install() -- the game's lists: a letter is half its font size wide
 
 local C = Overlay.COLORS
-local WARM, DIMMER, FAINT = 0xFFF3FBFF, 0xB3F0FBFF, 0x99F0FBFF
+local WARM, DIMMER = 0x99F3FBFF, 0x99F0FBFF -- as they are drawn, 60 % opaque
+
+-- A colour of its own as the meter draws a text in it.
+local function drawn(color) return color & 0xFFFFFF | 0x99000000 end
 
 -- ImGuiWindowFlags (ImGui 1.92.0), as the overlay passes them.
 local NO_TITLE_BAR, NO_MOVE, NO_BACKGROUND, NO_MOUSE_INPUTS, NO_FOCUS_ON_APPEARING, NO_NAV = 1, 4, 128, 512, 4096, 196608
@@ -247,7 +251,8 @@ test("imgui paints nothing: its window is there for the mouse alone", function()
     eq(ui.calls_of("push_style_color")[1][2] >> 24, 0, "...made transparent")
 end)
 
-test("the sizes and the colours of the texts: the title larger, the numbers a little smaller, HP and time dimmer",
+test("the sizes and the colours of the texts: the title larger, the numbers a little smaller, HP and time in the "
+    .. "dimmer white",
     function()
     local s = fresh()
     show({ mode = "live", live = live_model() }, s)
@@ -256,8 +261,8 @@ test("the sizes and the colours of the texts: the title larger, the numbers a li
     near(foot_of(name), foot_of(numbers), 1e-6, "on one line")
     local title, hp, time = text_call("Chimera"), text_call("31 200 / 80 000"), text_call("5:18")
     eq(title.px > name.px and hp.px < name.px, true, "the title larger, the HP smaller")
-    eq(title.color, WARM, "the title warm white"); eq(hp.color, FAINT, "the HP dimmer")
-    eq(time.color, DIMMER, "the time dimmer"); near(foot_of(title), foot_of(hp), 1e-6, "on one line")
+    eq(title.color, WARM, "the title warm white"); eq(hp.color, DIMMER, "the HP in the dimmer")
+    eq(time.color, DIMMER, "the time too"); near(foot_of(title), foot_of(hp), 1e-6, "on one line")
     eq(name.color, WARM, "a name"); eq(numbers.color, WARM, "its numbers")
     eq(text_call("Guts", 2).color, WARM, "who was hurt"); eq(text_call("3 817").color, WARM, "his number")
 end)
@@ -1531,14 +1536,14 @@ test("the blocks' titles differ at a glance: the damage, the healing, the damage
     end
     local s = fresh()
     show(LIVE, s)
-    eq(rec.find_text("Damage Dealt").color, DAMAGE, "damage to enemies")
-    eq(rec.find_text("Healing").color, HEAL, "healing")
-    eq(rec.find_text("Damage Taken").color, PARTY, "damage to the party")
+    eq(rec.find_text("Damage Dealt").color, drawn(DAMAGE), "damage to enemies")
+    eq(rec.find_text("Healing").color, drawn(HEAL), "healing")
+    eq(rec.find_text("Damage Taken").color, drawn(PARTY), "damage to the party")
     local sum = summary_model()
     show({ mode = "summary", summary = sum, history_index = 1, history_count = 1 }, s)
-    eq(rec.find_text(sum.damage.title).color, DAMAGE, "the summary's damage")
-    eq(rec.find_text(sum.heal.title).color, HEAL, "its healing")
-    eq(rec.find_text(i18n.t("enemies")).color, PARTY, "its enemies")
+    eq(rec.find_text(sum.damage.title).color, drawn(DAMAGE), "the summary's damage")
+    eq(rec.find_text(sum.heal.title).color, drawn(HEAL), "its healing")
+    eq(rec.find_text(i18n.t("enemies")).color, drawn(PARTY), "its enemies")
     eq(apart(DAMAGE, HEAL) > 150 and apart(DAMAGE, PARTY) > 100 and apart(HEAL, PARTY) > 100, true, "far apart")
     local bright = GAUGE.glow.bright
     for job = 1, 10 do                                                   -- as bright as the bar makes them
@@ -1935,23 +1940,97 @@ test("a full meter and ten enemies' numbers stay far under the elements that the
     eq(all <= 140, true, "with the enemies: " .. all)
 end)
 
-test("the names and the numbers as opaque as the one constant says", function()
-    local full = Overlay.OPACITY
-    eq(full, 1, "opaque for now")
-    for _, opacity in ipairs({ 1, 0.85 }) do
-        Overlay.OPACITY = opacity
-        local ok, err = pcall(function()
-            show(LIVE, fresh())
-            local alpha = opacity == 1 and 0xFF or 0xD9
-            for _, t in ipairs({ "Guts", "52 898", "166/s", "40%", "130 642", "Chimera", "3 817", "12/s" }) do
-                eq(rec.find_text(t).color >> 24, alpha, t .. " at " .. opacity)
+-- fn(alpha) with the texts over the scene `opacity` opaque; alpha: a whole colour's then, of 255.
+local function at_opacity(opacity, fn)
+    local usual = SceneText.OPACITY
+    SceneText.OPACITY = opacity
+    local ok, err = pcall(fn, math.floor(255 * opacity + 0.5))
+    SceneText.OPACITY = usual
+    if not ok then error(err, 0) end
+end
+
+test("every text of the meter and the enemies' diamonds are 60 % opaque, as the game's control hints; the bars, the "
+    .. "crests, the lines and the backdrop are not touched", function()
+    local label, hud = C.enemy_label, T.str(SceneText.HUD)
+    local s = fresh()
+    s.values.halo, s.values.opacity = true, 0.78
+    ui.drawing_ui = true                                                 -- the header's buttons too
+    local counted = {}
+    for _, state in ipairs({ { mode = "live", live = live_model() }, { mode = "live", details = details_model() },
+        { mode = "summary", summary = summary_model(), history_index = 1, history_count = 3 } }) do
+        state.notice = "Game update?"
+        show(state, s)
+        for _, c in ipairs(rec.calls) do
+            local what = c.fn .. " " .. (c.text or "")
+            counted[c.fn] = (counted[c.fn] or 0) + 1
+            if c.text or c.fn:find("^add_quad") then
+                eq(c.color >> 24, 0x99, what); eq(c.alpha, nil, what .. ": by its colour alone")
+            elseif c.fn == "back" then
+                eq(c.alpha, 0.78, "as dark as the setting says")
+            else
+                eq((c.color or 0xFF000000) >> 24, 0xFF, what); eq(c.alpha, nil, what .. ": whole")
             end
-            eq(rec.find_text("Damage Dealt").color >> 24, 0xFF, "a title has its own")
-            eq(rec.find_text("5:18").color, DIMMER, "and so has the time")
-        end)
-        Overlay.OPACITY = full
-        if not ok then error(err, 0) end
+        end
     end
+    for _, fn in ipairs({ "text", "number", "add_quad", "add_quad_filled", "gauge", "crest", "rule", "line",
+        "back" }) do
+        eq((counted[fn] or 0) > 0, true, "looked at: " .. fn)
+    end
+    eq(C.enemy_label, label, "the journal's colour is as it was")
+    eq(T.str(SceneText.HUD), hud, "and so are everybody's")
+end)
+
+test("another value of the constant holds from the next draw; what is fainter by itself is not made stronger",
+    function()
+    local s = fresh()
+    for _, opacity in ipairs({ 1, 0.85, 0.65, 0.3, 0.6 }) do
+        at_opacity(opacity, function(alpha)
+            local function is(text, own)
+                eq(rec.find_text(text).color >> 24, math.min(own, alpha), text .. " at " .. opacity)
+            end
+            show(LIVE, s)
+            for _, t in ipairs({ "Guts", "52 898", "166/s", "40%", "130 642", "Chimera", "3 817", "12/s",
+                "Damage Dealt", "Damage Taken", "Healing" }) do is(t, 0xFF) end
+            is("5:18", 0xB3); is("31 200 / 80 000", 0x99)
+            show({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
+            for _, t in ipairs({ "Goblin ×3", "killed", "Allies", i18n.t("armor") }) do is(t, 0xFF) end
+            is("80 000", 0xB3)
+            eq(rec.calls_of("add_quad")[1].color >> 24, alpha, "a diamond as its name")
+            eq(rec.calls_of("add_quad_filled")[1].color >> 24, alpha, "the other too")
+            show({ mode = "live", details = details_model() }, s)
+            is(i18n.t("details_total"), 0x99); is("43 798", 0xFF)
+        end)
+    end
+end)
+
+test("while the picture fades the texts are that much of their 60 %", function()
+    local s = fresh()
+    local canvas = require("DD2DamageMeter/native/canvas").new({ px = Gfx.px, epoch = function() return 0 end,
+        stretch = function() return 1 end, width = function(text) return game_width(text, 1) end })
+    local host, made = { generation = 1 }, {}
+    function host:room() return 1500 - #made end
+    function host:has() return true end
+    function host:set(el, name, value) el.is[name] = value end
+    function host:add(kind)
+        made[#made + 1] = { kind = kind, is = {} }
+        return made[#made]
+    end
+    Gfx.fake({ window = canvas.window, back = canvas.back, width = game_width })
+    canvas:begin(1440)
+    canvas:fade(0.5)
+    local _, err = draw(LIVE, s)
+    eq(err, nil, "the meter")
+    canvas:fade(1)
+    canvas:publish()
+    for _ = 1, 10 do canvas:apply(host) end
+    local texts_made = 0
+    for _, el in ipairs(made) do
+        if el.kind == "Text" then
+            texts_made = texts_made + 1
+            eq(el.is.Color >> 24, 0x4D, "half of 60 %: " .. el.is.Message)
+        end
+    end
+    eq(texts_made > 20, true, "all of them: " .. texts_made)
 end)
 
 test("the bar of a third member of a vocation is the darker one, as his shade", function()
@@ -2024,12 +2103,12 @@ test("the summary: diamonds without an edge, hollow once killed; the armor lines
     eq(#full, 1, "the living one's"); eq(#hollow, 1, "the killed one's")
     local killed = rec.find_text("Chimera")
     eq(rec.find_text("80 000").color, DIMMER, "the HP dimmer")
-    eq(rec.find_text("killed").color, WARM, "its end light")
+    eq(rec.find_text("killed").color, WARM, "its end as light as the names")
     eq(hollow[1].points[2].x < killed.x, true, "before the name")
     near(hollow[1].points[2].y, middle_of(killed), 1, "level with it")
-    eq(rec.find_text("5:18").color, WARM, "the time light")
+    eq(rec.find_text("5:18").color, WARM, "the time too")
     eq(rec.find_text("Fight 2 of 3").color, DIMMER, "which fight it is, quieter")
-    eq(rec.find_text("Allies").color, 0xFFB6D6EC, "the grey blocks' titles in the labels' beige")
+    eq(rec.find_text("Allies").color, 0x99B6D6EC, "the grey blocks' titles in the labels' beige")
     eq(rec.find_text("≈ 68 640").color, WARM, "the armor's number")
     eq(rec.find_text("88%").color, WARM, "and share")
     eq(rec.find_text("Party").color, DIMMER, "its label dimmer")
@@ -2053,13 +2132,13 @@ test("the enemies' names are as light as the party's; their titles, diamonds and
         eq(bar_of(name, 2).color, C.enemy, "not his vocation's colour: " .. name)
         eq(bar_of(name, 2).bright, nil, "nor its shade: " .. name)
     end
-    eq(rec.find_text("Damage Taken").color, C.enemy_label, "the block's title")
+    eq(rec.find_text("Damage Taken").color, drawn(C.enemy_label), "the block's title")
     show({ mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }, s)
     eq(rec.find_text("Chimera").color, party, "a killed one")
     eq(rec.find_text("Goblin ×3").color, party, "a living one")
-    eq(rec.find_text(i18n.t("enemies")).color, C.enemy_label, "the list's title")
-    eq(rec.calls_of("add_quad")[1].color, C.enemy_label, "the killed one's diamond")
-    eq(rec.calls_of("add_quad_filled")[1].color, C.enemy_label, "the living one's")
+    eq(rec.find_text(i18n.t("enemies")).color, drawn(C.enemy_label), "the list's title")
+    eq(rec.calls_of("add_quad")[1].color, drawn(C.enemy_label), "the killed one's diamond")
+    eq(rec.calls_of("add_quad_filled")[1].color, drawn(C.enemy_label), "the living one's")
 end)
 
 test("the details: the crest by the name, the headings over a bronze line, the columns aligned", function()

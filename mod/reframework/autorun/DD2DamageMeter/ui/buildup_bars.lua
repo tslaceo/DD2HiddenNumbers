@@ -2,15 +2,15 @@
 -- stagger and one for a knock-down, then a row for each status building on it or in effect, each as wide as the boss
 -- bar, TOP_GAP px under the segment marks the game draws under the bar (MARKS_BELOW), or UNDER_ROW px under the row of
 -- signs where there is one (ui/boss_signs.lua): the row's word on the left in the warm white of the pawns' speech,
--- FONT_SIZE px high; its numbers on the right, a little smaller and dimmer, their digits staying where they are while
--- they change ("1 800 / 5 000 · ≈ 7 ударов"; a status in effect: "ещё 12 с"; after either, the resistance earlier
--- triggers raised: " · устойчивость 20%"); and under them the bar the game has by a pawn's name, BAR_PX px high, in the
--- row's colour, filled value / threshold, or for a status in effect, full when it is set off and drained to empty over
--- its duration, every frame. All px are × `enemy_plate_size` × Gfx.factor(). On the background draw list (under every
--- window). Everything stays between the boss bar's two ends, so it never covers the boss's HP numbers right of the bar:
--- a text too long is cut (the hits go first, then the resistance, then the numbers are cut with "…"; the word gets what
--- the numbers leave, WORD_GAP px away, no more than at 100 %, and goes when no letter of it fits). No game access; the
--- texts from i18n.
+-- FONT_SIZE px high; its numbers on the right, a little smaller, in the dimmer white, their digits staying where they
+-- are while they change ("1 800 / 5 000 · ≈ 7 ударов"; a status in effect: "ещё 12 с"; after either, the resistance
+-- earlier triggers raised: " · устойчивость 20%"), all of it as opaque as every text over the scene (SceneText.seen);
+-- and under them the bar the game has by a pawn's name, BAR_PX px high, in the row's colour, filled value / threshold,
+-- or for a status in effect, full when it is set off and drained to empty over its duration, every frame. All px are ×
+-- `enemy_plate_size` × Gfx.factor(). On the background draw list (under every window). Everything stays between the
+-- boss bar's two ends, so it never covers the boss's HP numbers right of the bar: a text too long is cut (the hits go
+-- first, then the resistance, then the numbers are cut with "…"; the word gets what the numbers leave, WORD_GAP px
+-- away, no more than at 100 %, and goes when no letter of it fits). No game access; the texts from i18n.
 --
 -- An active row is Buildup.read's row of a status in effect: active = true and a remain (s) above 0, with its
 -- duration (s, may be nil) and at (the read's t); any other row is a building one.
@@ -190,7 +190,8 @@ end
 
 -- The rows from x0 to x1, the first one's text at y; every px is × scale; gap: what WORD_GAP is in px.
 local function rows_at(list, x0, x1, y, scale, gap, t)
-    local bg, HUD, px = imgui.get_background_draw_list(), SceneText.HUD, SceneText.hud_px(FONT_SIZE * scale)
+    local bg, px = imgui.get_background_draw_list(), SceneText.hud_px(FONT_SIZE * scale)
+    local white, dim = SceneText.HUD.text, SceneText.seen(SceneText.HUD.dim)
     local w, h, small = math.max(0, x1 - x0), BAR_PX * scale, px * NUMBERS
     -- how high the bar's dark base is, a little more than h, and no less than the bar can be
     local base = GAUGE.base.h * math.max(GAUGE.MIN_U, h / GAUGE.HEIGHT)
@@ -199,8 +200,8 @@ local function rows_at(list, x0, x1, y, scale, gap, t)
         local numbers = fit_numbers(r, w, small, t)
         local nw = SceneText.number_size(numbers, small)
         local word = fit_word(BuildupBars.label(r), w - nw - gap, px)
-        if word then SceneText.draw(bg, x0, y, word, HUD.text, px) end
-        bg:number(x1 - nw, y + SceneText.on_line(px, small), HUD.dim, numbers, small, "scene")
+        if word then SceneText.draw(bg, x0, y, word, white, px) end
+        bg:number(x1 - nw, y + SceneText.on_line(px, small), dim, numbers, small, "scene")
         y = y + px + TEXT_GAP * scale
         bg:gauge(x0, y + (base - h) / 2, w, h, share(r, t), BuildupBars.color_of(r.name or r.id))
         y = y + base + ROW_GAP * scale

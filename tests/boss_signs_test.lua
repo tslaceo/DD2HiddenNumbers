@@ -20,6 +20,9 @@ local LEFT, RIGHT = 752 + 8 / 3, 752 + 776 * 4 / 3 - 8 / 3
 
 local GREEN, RED, WHITE = 0xFF8ADB9F, 0xFF7C86E8, 0xFFF3FBFF
 
+-- The colour of a word beside the signs of that colour: 60 % opaque.
+local function word_in(color) return color & 0xFFFFFF | 0x99000000 end
+
 local HEAD, SPOT = { kind = "head", times = 1.5 }, { kind = "spot", times = 2.5 }
 local FAINT = { id = 3, name = "Faint", share = 0.82 }
 
@@ -94,7 +97,8 @@ test("the row at 1440p, to the pixel", function()
     near(seen[1][2], LEFT, 0.01, "the diamond begins at the bar's end"); eq(seen[1][6].color, WHITE, "white")
     near(seen[1][3] - seen[1][2], 2 * 0.336 * place.px, 0.01, "as large as before a damage number")
     near((seen[1][4] + seen[1][5]) / 2, 212, 0.01, "its middle")
-    near(place.x, seen[1][3] + 11, 0.01, "the word after it"); eq(place.color, WHITE, "in the same white")
+    near(place.x, seen[1][3] + 11, 0.01, "the word after it")
+    eq(place.color, word_in(WHITE), "in the same white, 60 % opaque")
     near(place.px * Skin.FONT_K, 26, 1e-9, "26 px in the game's font"); eq(place.style, "scene", "style")
     near(place.y + 0.485 * place.px, 212, 0.01, "on the signs' middle")
     near(light.x, seen[2][3] + 34, 0.01, "the green sign after it"); near(light.y, 187, 0.01, "top")
@@ -184,7 +188,7 @@ test("a weapon is a word: the good one before the green signs, the bad one after
     local seen = seen_now()
     eq(told(seen), "* Голова ×1,5 Дробящий <Thunder> <Light> <Fire> <Ice> Стрелковый",
         "the Cyclops in a rage")
-    eq(seen[3][6].color, GREEN, "green"); eq(seen[8][6].color, RED, "red")
+    eq(seen[3][6].color, word_in(GREEN), "green"); eq(seen[8][6].color, word_in(RED), "red")
     near(seen[3][6].px * Skin.FONT_K, 26, 1e-9, "as large as the other words")
     near(seen[3][2] - seen[2][3], 34, 0.01, "after the place")
     near(seen[4][2] - seen[3][3], 12, 0.01, "its signs close to it")
@@ -227,13 +231,37 @@ test("each status by its sign or word, in its colour; an unclear one marked, an 
     eq(told(seen_now()), "42 =", "the game has no name for it")
 end)
 
+test("every word is 60 % opaque, the diamond, the signs and the gauge are whole; read at each draw", function()
+    local s, SceneText = fresh(), require("DD2DamageMeter/ui/scene_text")
+    local usual = SceneText.OPACITY
+    for _, icons in ipairs({ {}, NO_SIGNS }) do
+        rec.icons = icons
+        for _, opacity in ipairs({ 1, 0.8, 0.6 }) do
+            SceneText.OPACITY = opacity
+            local ok, err = pcall(function()
+                draw(signs(HEAD, { { "Fire", "Ice" }, "Blow" }, { { "Thunder" }, "Slash" }, FAINT), BAR, s)
+                for _, c in ipairs(rec.calls) do
+                    local whole = not c.text
+                    if c.color >> 24 ~= 0 then
+                        eq(c.color >> 24, whole and 0xFF or math.floor(255 * opacity + 0.5),
+                            (c.text or c.name or c.fn) .. " at " .. opacity)
+                    end
+                    eq(c.alpha, nil, "by its colour alone")
+                end
+            end)
+            SceneText.OPACITY = usual
+            if not ok then error(err, 0) end
+        end
+    end
+end)
+
 test("where the game has no signs all are words, two of one colour with a dot between them", function()
     local s = fresh()
     rec.icons = NO_SIGNS
     draw(signs(HEAD, { "Fire" }, { "Thunder" }, FAINT), BAR, s)
     local seen = seen_now()
     eq(told(seen), "* Голова ×1,5 Огонь Молния Обморок =", "from the left")
-    eq(seen[3][6].color, GREEN, "green"); eq(seen[4][6].color, RED, "red")
+    eq(seen[3][6].color, word_in(GREEN), "green"); eq(seen[4][6].color, word_in(RED), "red")
     for i = 2, 5 do near((seen[i][4] + 0.485 * seen[i][6].px), 212, 1e-6, "on the row's middle: " .. seen[i][1]) end
     draw(signs(nil, { { "Fire", "Ice" }, "Blow" }, { { "Thunder" }, "Slash" }), BAR, s)
     eq(told(seen_now()), "Дробящий · Огонь · Лёд Молния · Режущий", "as two lists")
@@ -249,7 +277,7 @@ end)
 local function parts(seen)
     local place, n, green, red = "", { [GREEN] = 0, [RED] = 0 }, "", ""
     for _, s in ipairs(seen) do
-        local color = s[6].color
+        local color = s[6].color | 0xFF000000
         if s[1] == "Слабое место ×2,5" then place = "place " elseif s[1] == "×2,5" then place = "times "
         elseif s[1] == "Дробящий" then green = "blow"
         elseif s[1] == "Стрелковый" then red = "shoot"

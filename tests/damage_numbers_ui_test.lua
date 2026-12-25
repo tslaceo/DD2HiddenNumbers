@@ -8,10 +8,14 @@ local Settings = require("DD2DamageMeter/settings")
 local Kit = require("DD2DamageMeter/ui/kit")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
 local UI = require("DD2DamageMeter/ui/damage_numbers")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local rec = require("stubs/native").install() -- the game's lists; a letter is half its font size wide
 
-local WHITE = 0xFFF3FBFF -- all the texts' over the scene
+local WHITE = 0x99F3FBFF -- all the texts' over the scene, 60 % opaque
+
+-- A colour as it is over the scene.
+local function drawn(color) return color & 0xFFFFFF | 0x99000000 end
 
 -- REFramework's draw.world_to_screen: by default a world point's x and y are its place on the screen.
 local project
@@ -79,12 +83,12 @@ test("the colour: a party member's vocation in their shade, an ally's, everythin
     list:add(hit(OGRE, GOB, { point = at(900, 100) }), 50, 0)
     draw(list, s, 0)
     local function color_of(text) return rec.find_text(text).color end
-    local first = UI.ink({ kind = "player", job = 5, shade = 1 })
+    local first = drawn(UI.ink({ kind = "player", job = 5, shade = 1 }))
     eq(color_of("10"), first, "the player's number in the first shade")
-    eq(color_of("20"), UI.ink({ kind = "pawn", job = 5, shade = 2 }), "the pawn's in the second")
+    eq(color_of("20"), drawn(UI.ink({ kind = "pawn", job = 5, shade = 2 })), "the pawn's in the second")
     eq(color_of("20") ~= first, true, "two Warriors: two shades")
-    eq(color_of("30"), UI.ink({ kind = "ally" }), "an ally's in the allies' colour")
-    eq(color_of("40"), UI.ink({ kind = "other" }), "nobody's burn tick in the grey of the others")
+    eq(color_of("30"), drawn(UI.ink({ kind = "ally" })), "an ally's in the allies' colour")
+    eq(color_of("40"), drawn(UI.ink({ kind = "other" })), "nobody's burn tick in the grey of the others")
     eq(color_of("50"), color_of("40"), "an enemy's blow on an enemy too")
 end)
 
@@ -261,7 +265,7 @@ end)
 
 -- What the two styles differ in: the colour of the number, a line under it.
 local STYLES = { rise = { lines = 0 }, plates = { lines = 1 } }
-local function color_in(style, n) return style == "plates" and WHITE or UI.ink(n) end
+local function color_in(style, n) return style == "plates" and WHITE or drawn(UI.ink(n)) end
 
 test("a number stands where the hit landed for 1.5 s and fades at the end, in both styles alike", function()
     for style, want in pairs(STYLES) do
@@ -272,7 +276,7 @@ test("a number stands where the hit landed for 1.5 s and fades at the end, in bo
         eq(#rec.calls, 1 + want.lines, style .. ": the number, and nothing behind it")
         local c = rec.calls_of("text")[1]
         eq(c.style, "scene", "style"); eq(c.layer, "back", "on the background list"); eq(c.text, "1 234", "text")
-        eq(c.px, 18, style .. ": the size asked"); eq(c.alpha, 1, "opaque")
+        eq(c.px, 18, style .. ": the size asked"); eq(c.alpha, 1, "not faded")
         eq(c.color, color_in(style, list.items[1]), style .. ": its colour")
         near(c.x + 5 * 9 / 2, 800, 1, "centred on the point"); near(c.y + 9, 500, 1, "in the middle")
         for _, t in ipairs({ 0.3, 0.8, 1.3 }) do
@@ -280,7 +284,7 @@ test("a number stands where the hit landed for 1.5 s and fades at the end, in bo
             local later = rec.calls_of("text")[1]
             eq(later.x, c.x, style .. ": it stands at " .. t); eq(later.y, c.y, "and does not rise")
             near(later.alpha, t == 1.3 and 0.5 or 1, 1e-9, "faded only at the end")
-            eq(later.color >> 24, 255, "the fading is the alpha's")
+            eq(later.color, c.color, "the fading is the alpha's")
         end
         draw(list, s, 1.51)
         eq(#list.items, 0, style .. ": over")
@@ -344,7 +348,7 @@ test("plates: the number white, under it a line of the attacker's colour, as lar
         local line, t = rec.calls_of("add_rect_filled")[1], rec.calls_of("text")[1]
         eq(t.color, WHITE, "white"); near(t.px, 18 * size, 1e-9, "its size")
         eq(line.color & 0xFFFFFF, UI.ink(list.items[1]) & 0xFFFFFF, "the line in the attacker's colour")
-        near(line.color >> 24, 255 * t.alpha, 0.5, "fading with it")
+        near(line.color >> 24, 153 * t.alpha, 0.5, "60 % opaque and fading with it")
         -- 5 px under a text of the game's font size 38, 6 px longer at both ends, 46 px under its box's top
         local k = t.px * 1.2 / 38
         near(line.y1 - line.y0, 5 * k, 0.5, "as thick"); near(line.x0, t.x - 6 * k, 1, "longer on the left")
@@ -397,7 +401,7 @@ test("a crit is larger with a gold diamond, a weak hit has a white one, in both 
                 draw(list, s, 0.3)
                 local d, t = rec.calls_of("add_quad_filled")[1], rec.calls_of("text")[1]
                 near(t.px, plain.px * 1.4, 1e-9, style .. ": larger"); eq(t.color, color, "the number as before")
-                eq(t.text, "100", style .. ": no «!»"); eq(d.color, UI.GOLD, "a gold diamond")
+                eq(t.text, "100", style .. ": no «!»"); eq(d.color, drawn(UI.GOLD), "a gold diamond")
                 eq(d.points[2].x < t.x, true, "before the number, not touching it")
                 near((d.points[1].y + d.points[3].y) / 2, t.y + 0.485 * t.px, 1e-6, "level with the digits' middle")
                 eq(#rec.calls_of("add_quad_filled"), 1, "one diamond, no dark one under it")
@@ -412,8 +416,31 @@ test("a crit is larger with a gold diamond, a weak hit has a white one, in both 
     list:add(hit(CASCA, GOB), 100, 0, 1)
     list.items[1].crit = true
     draw(list, s, 1.3)
-    near(rec.calls_of("add_quad_filled")[1].color >> 24, 127.5, 0.5, "fading")
+    near(rec.calls_of("add_quad_filled")[1].color >> 24, 76.5, 0.5, "fading")
     near(rec.calls_of("text")[1].alpha, 0.5, 1e-9, "as the number does")
+end)
+
+test("the number, its diamond and its line are as opaque as the one constant says, × the fade", function()
+    local usual = SceneText.OPACITY
+    for _, opacity in ipairs({ 1, 0.8, 0.6, 0.3 }) do
+        SceneText.OPACITY = opacity
+        local ok, err = pcall(function()
+            for style, want in pairs(STYLES) do
+                local s, list = fresh({ damage_numbers_style = style }), DamageNumbers.new()
+                list:add(hit(CASCA, GOB, { weak_damage = true }), 100, 0, 1)
+                for t, fade in pairs({ [0.5] = 1, [1.3] = 0.5, [1.4] = 0.25 }) do
+                    draw(list, s, t)
+                    eq(#rec.calls, 2 + want.lines, "all of it")
+                    for _, c in ipairs(rec.calls) do
+                        near((c.color >> 24) * (c.alpha or 1), 255 * opacity * fade, 1,
+                            style .. " " .. c.fn .. " at " .. opacity .. ", " .. t .. " s")
+                    end
+                end
+            end
+        end)
+        SceneText.OPACITY = usual
+        if not ok then error(err, 0) end
+    end
 end)
 
 test("nothing raises for no number, no vocation, none and huge amounts", function()

@@ -6,9 +6,11 @@ local ui = require("stubs/ui").install()
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
+local Gfx = require("DD2DamageMeter/ui/gfx")
 local rec = require("stubs/native").install() -- the game's lists; a letter is half its font size wide
 
-local WHITE = 0xFFF3FBFF
+local WHITE = 0x99F3FBFF -- 60 % opaque
 
 local function make_settings(over)
     local saved = over or {}
@@ -36,10 +38,10 @@ local function round(v)
     return math.floor(v + 0.5)
 end
 
--- A text over the scene, on the list under every window, its digits in cells, opaque, `size` px high.
+-- A text over the scene, on the list under every window, its digits in cells, 60 % opaque, `size` px high.
 local function look(c, size, what)
     eq(c.fn .. " " .. c.layer .. " " .. c.style, "number back scene", "the look " .. what)
-    eq(c.color, WHITE, "warm white " .. what); eq(c.alpha == nil or c.alpha == 1, true, "opaque " .. what)
+    eq(c.color, WHITE, "warm white, 60 % opaque " .. what); eq(c.alpha, nil, "and no less " .. what)
     near(c.px * 1.2, size, 1e-9, "the font size " .. what)
     eq(c.x, round(c.x), "a whole pixel " .. what); eq(c.y, round(c.y), "a whole pixel " .. what)
 end
@@ -146,6 +148,55 @@ test("a marked bar's text can be put over the bar's next place, as if it were dr
             eq(x1 .. " " .. y1, c.x .. " " .. c.y, "to the pixel")
         end
     end
+end)
+
+test("as opaque as the constant says, read at each draw: over the heads, with a mark or without, and at the boss",
+    function()
+    local s, usual = fresh(), SceneText.OPACITY
+    for _, opacity in ipairs({ 1, 0.8, 0.3, 0.6 }) do
+        SceneText.OPACITY = opacity
+        local ok, err = pcall(function()
+            draw({ { x = 960, y = 400, hp = 100, full = 200 },
+                { x = 300, y = 400, hp = 50, full = 200, mark = {} } }, s)
+            eq(EnemyBars.draw_boss({ x = 564, y = 109.5, width = 776, hp = 5, full = 10 }, s), nil, "no error")
+            eq(#rec.calls, 3, "three numbers")
+            for i, c in ipairs(rec.calls) do
+                eq(c.color >> 24, math.floor(255 * opacity + 0.5), "number " .. i .. " at " .. opacity)
+            end
+        end)
+        SceneText.OPACITY = usual
+        if not ok then error(err, 0) end
+    end
+end)
+
+test("a marked bar's text stays as opaque when it goes with the bar after the frame", function()
+    local s = fresh()
+    local canvas = require("DD2DamageMeter/native/canvas").new({ px = Gfx.px, epoch = function() return 0 end,
+        stretch = function() return 1 end, width = function(text) return utf8.len(text) / 2 end })
+    local host, made = { generation = 1 }, {}
+    function host:room() return 1500 - #made end
+    function host:has() return true end
+    function host:set(el, name, a, b) el.is[name] = { a, b } end
+    function host:add()
+        made[#made + 1] = { is = {} }
+        return made[#made]
+    end
+    Gfx.fake({ window = canvas.window, back = canvas.back })
+    local ok, err = pcall(function()
+        for frame = 1, 3 do
+            canvas:begin(1080)
+            eq(EnemyBars.draw({ { x = 900 + frame, y = 400, hp = 100, full = 200, mark = {} } }, s), nil, "no error")
+            canvas:publish()
+            canvas:apply(host)
+            eq(#made, 1, "one text"); eq(made[1].is.Color[1], WHITE, "60 % where the frame has it")
+            local x = made[1].is.Position[1]
+            canvas:follow(host, function(tie) return EnemyBars.over(tie, 950 + frame, 400) end)
+            eq(made[1].is.Position[1], x + 50, "it goes with the bar")
+            eq(made[1].is.Color[1], WHITE, "60 % there too")
+        end
+    end)
+    Gfx.fake(rec)
+    if not ok then error(err, 0) end
 end)
 
 test("nothing at all for no bar, for off, or for a bar the format leaves without text", function()

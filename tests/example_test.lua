@@ -13,6 +13,7 @@ local ExampleFight = require("DD2DamageMeter/example_fight")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Skin = require("DD2DamageMeter/native/skin")
 local Overlay = require("DD2DamageMeter/ui/overlay")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
 local SettingsView = require("DD2DamageMeter/settings_view")
 local i18n = require("DD2DamageMeter/i18n")
 
@@ -353,6 +354,32 @@ test("the meter is as large as in a fight, and looks the same", function()
             end
             eq(dx % 1 == 0 and dy % 1 == 0 or math.abs(dx - math.floor(dx + 0.5)) < 1e-6, true, "moved by whole pixels")
         end
+    end
+end)
+
+test("the texts of what stands over a fight are as opaque as there, 60 %; those on the game's menus are not touched",
+    function()
+    local usual = SceneText.OPACITY
+    for kind in pairs(Example.KINDS) do
+        local at = {}
+        for _, opacity in ipairs({ 0.6, 0.3 }) do
+            SceneText.OPACITY = opacity
+            local ok, shot = pcall(draw, kind)
+            SceneText.OPACITY = usual
+            if not ok then error(shot, 0) end
+            local colors = {}
+            for _, c in ipairs(shot.calls) do
+                if c.text then
+                    colors[#colors + 1] = c.color
+                    if not Example.on_leather(kind) then
+                        near((c.color >> 24) * (c.raw.alpha or 1), 255 * opacity, 1, kind .. ": " .. c.text)
+                    end
+                end
+            end
+            eq(#colors > 0, true, kind .. " has texts")
+            at[opacity] = table.concat(colors, " ")
+        end
+        eq(at[0.6] == at[0.3], Example.on_leather(kind), kind)
     end
 end)
 
@@ -943,6 +970,7 @@ test("it is laid out once and drawn as it lies, until something it is made of ch
         changed("the language", function() i18n.set("ru") end)
         changed("the display", function() ui.display = { x = 2560, y = 1440 } end)
         changed("the widths of the letters", function() Gfx.fake(rec) end)
+        changed("the texts' opacity", function() SceneText.OPACITY = 0.8 end)
         -- one that fails is tried anew
         Overlay.draw = function() error("no meter") end
         settings.values.bar_size = 1
@@ -950,7 +978,7 @@ test("it is laid out once and drawn as it lies, until something it is made of ch
         Overlay.draw = own
         eq(select(3, frame()), nil, "there again")
     end)
-    Overlay.draw = own
+    Overlay.draw, SceneText.OPACITY = own, 0.6
     i18n.set("en")
     rec.remove()
     if not ok then error(err, 0) end

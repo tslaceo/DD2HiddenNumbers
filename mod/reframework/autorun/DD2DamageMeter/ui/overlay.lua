@@ -1,10 +1,11 @@
 -- The meter window: draws the display models (view.lua) over the game's picture and reports what the player did with
 -- it. No game logic and no texts of its own: every string comes from the models or from i18n. The game draws it
--- (ui/gfx.lua), each text once, in its own font, in the white and the soft shade of its pawns' speech; there is no
--- window background. A header with a larger title and the game's ornamental rule under it; blocks, each with a title in
--- a colour of its own (TITLES) and its total at the right; a row for each character, the name on the left, the numbers
--- on the right, the game's bar under them. An unseen window of imgui's lies over it, by which the mouse is read: the
--- rows are buttons, and it can be dragged, while the REFramework menu is open.
+-- (ui/gfx.lua), each text once, in its own font, in the white and the soft shade of its pawns' speech, but no more
+-- opaque than SceneText.OPACITY, the blocks' titles and the enemies' diamonds too; the bars, the crests and the lines
+-- are whole; there is no window background. A header with a larger title and the game's ornamental rule under it;
+-- blocks, each with a title in a colour of its own (TITLES) and its total at the right; a row for each character, the
+-- name on the left, the numbers on the right, the game's bar under them. An unseen window of imgui's lies over it, by
+-- which the mouse is read: the rows are buttons, and it can be dragged, while the REFramework menu is open.
 -- A party member's row starts with the crest of their vocation, as high as the row, and its bar has the vocation's
 -- colour (a second or third member of the same vocation a lighter or darker shade of it), in the damage to the party
 -- the enemies'; allies and Other have colours of their own, no crest, and keep to the same line. With `halo` there is
@@ -53,7 +54,6 @@
 -- 0 or more); nil before anything was.
 -- Overlay.WIDTH: the width of the window's content at meter_size 1 on a display of 1920 x 1080 (imgui's padding comes
 -- on each side; the details of a character can be wider).
--- Overlay.OPACITY: how opaque the names and the numbers are (0..1).
 -- Overlay.COLORS = { vocation = { colour by app.Character.JobEnum }, unknown, ally, other, enemy, enemy_label }   ImU32
 -- Overlay.shade(color, rank), Overlay.brightness(rank): the shade of a vocation's colour for the rank-th party member
 -- of it, and how bright his bar is.
@@ -97,7 +97,6 @@ local FREE = 40             -- on a lower one what a large meter leaves of it, h
 local FONT_SIZE = 14        -- the rows' names
 local WIDTH = 340
 Overlay.WIDTH = LARGER * WIDTH
-Overlay.OPACITY = 1
 local STYLE = "scene"       -- how its texts are drawn (native/skin.lua)
 -- The other texts' sizes against the rows' names.
 local TITLE_K, SUB_K, TIME_K, NUMBERS_K, HEADS_K = 16 / FONT_SIZE, 0.88, 0.96, 0.92, 0.84
@@ -196,10 +195,7 @@ local TITLES = { damage = abgr(0xE8896A, 255), heal = abgr(0x86D99A, 255), taken
     enemies = C.enemy_label, other = HUD.label }
 
 -- The texts' colours: the names' (the enemies' too) and the numbers', a dimmer one, a table's headings'.
-local function inks()
-    local text = SceneText.faded(HUD.text, Overlay.OPACITY)
-    return { text = text, value = text, dim = HUD.dim, heading = HUD.heading }
-end
+local INK = { text = HUD.text, value = HUD.text, dim = HUD.dim, heading = HUD.heading }
 
 -- What the controls of the header do.
 local CLICK = {
@@ -265,10 +261,12 @@ local function number_width(c, text, k)
 end
 
 -- `text` at `k` (1 by default) × the rows' size, on the lower line of a text of that size at (x, y); a number's digits
--- in cells of one width. Nothing for an empty or missing text.
+-- in cells of one width. Every text of the meter goes through here, its colour as SceneText.seen has it. Nothing for an
+-- empty or missing text.
 local function put(c, x, y, color, text, number, k)
     if not text or text == "" then return end
     local px = c.px * (k or 1)
+    color = SceneText.seen(color)
     y = y + SceneText.on_line(c.px, px)
     if number then return c.dl:number(x, y, color, text, px, STYLE) end
     c.dl:text(x, y, color, text, px, STYLE)
@@ -504,13 +502,14 @@ end
 -- Positions handed to the draw list: filled anew for each call (the binding copies them), never a new table.
 local TOP, RIGHT, BOTTOM, LEFT = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }
 
--- An enemy's diamond centred at (cx, cy), `r` from its centre to each corner, in the enemies' light purple; only
--- its outline once killed.
+-- An enemy's diamond centred at (cx, cy), `r` from its centre to each corner, in the enemies' light purple, as opaque
+-- as his name; only its outline once killed.
 local function diamond(c, cx, cy, r, hollow)
-    if not hollow then return SceneText.diamond(c.dl, cx, cy, r, C.enemy_label) end
+    local color = SceneText.seen(C.enemy_label)
+    if not hollow then return SceneText.diamond(c.dl, cx, cy, r, color) end
     TOP[1], TOP[2], RIGHT[1], RIGHT[2] = cx, cy - r, cx + r, cy
     BOTTOM[1], BOTTOM[2], LEFT[1], LEFT[2] = cx, cy + r, cx - r, cy
-    c.dl:add_quad(TOP, RIGHT, BOTTOM, LEFT, C.enemy_label, math.max(1, round(c.px / 16)))
+    c.dl:add_quad(TOP, RIGHT, BOTTOM, LEFT, color, math.max(1, round(c.px / 16)))
 end
 
 -- The summary's enemies: a diamond, the name, the full HP, dim, and what became of them.
@@ -549,8 +548,8 @@ end
 
 -- The header line: optional back button, the crest of the party member `o.member` whose details these are, a larger
 -- title with an optional `sub` text, the time and the controls (buttons only while the REFramework menu is open) at the
--- right edge, all of them smaller than the rows' names and dimmer; then the rule under it. `o.lasted`: the time as the
--- `sub` text, as light as the title.
+-- right edge, all of them smaller than the rows' names, in the dimmer white; then the rule under it. `o.lasted`: the
+-- time as the `sub` text, as light as the title.
 local function header(c, o)
     local p = imgui.get_cursor_screen_pos()
     local x0, y0, x1 = p.x, p.y, p.x + c.w
@@ -771,7 +770,7 @@ local function draw_view(view, state, v, interactive, actions, wp)
     local row_h = (BAR_TOP + ROW_END) * scale + base_h
     local c = {
         scale = scale, interactive = interactive, actions = actions, dl = imgui.get_window_draw_list(),
-        memo = measure_at(model, px), px = px, ink = inks(), live = view == "live", first_block = true,
+        memo = measure_at(model, px), px = px, ink = INK, live = view == "live", first_block = true,
         w = WIDTH * scale, pad = PADDING * scale, btn_w = BUTTON_WIDTH * scale, header_h = HEADER * scale,
         line_h = LINE * scale, bar_row_h = row_h, base_h = base_h, gauge_h = base_h / GAUGE.base.h * GAUGE.HEIGHT,
         lead = row_h * LEAD, crest_out = row_h * CREST_OUT, -- where a row's name and its crest start
