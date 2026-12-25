@@ -177,6 +177,9 @@ test("elements: none while one of the four is not known", function()
     local r = row({ Fire = 2 })
     r.body.Ice = nil
     eq(said(r), nil, "nothing to compare with")
+    r = row({ Fire = 2 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 2 }) })
+    r.weak[1].mult.Ice = nil
+    eq(said(r), "head 2", "nor on the weak part")
 end)
 
 -- weapon types ------------------------------------------------------------------------------------------------------

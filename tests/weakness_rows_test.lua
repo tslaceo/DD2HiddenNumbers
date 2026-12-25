@@ -194,6 +194,9 @@ test("a fight that went on keeps what was known of a kind, whose table may be go
     eq(told(WeaknessRows.kept(fight({}, earlier), "c2300")), DEMON_SAYS, "from before")
     eq(told(WeaknessRows.kept(fight({ [2300] = PLAIN }, earlier), "c2300")), DEMON_SAYS, "not all of it is known again")
     eq(told(WeaknessRows.kept(fight({ [2300] = DEMON }, fight({ [2300] = PLAIN })), "c2300")), DEMON_SAYS, "more now")
+    local TWICE = kind({ part("body", 2, 2, 2, 2, 2, 2, 2, 2) })
+    eq(told(WeaknessRows.kept(fight({ [2300] = PLAIN }, fight({ [2300] = TWICE })), "c2300")),
+        "body: 1 1 1 1 1 1 1 1", "as many rows: as it is now")
     earlier.detail = nil
     eq(fight({}, earlier).detail.weaknesses, nil, "an earlier one without a detail")
 end)
@@ -255,6 +258,9 @@ test("fullest: the most rows of a kind, the fight's own first, then the newest",
     damaged.detail.weaknesses.c2300 = { "x", "x", "x", "x", { place = "body", mult = { 3, 3, 3, 3, 3, 3, 3, 3 } } }
     history:push(damaged)
     eq(says_of(own, "c2300"), DEMON_SAYS, "a damaged one")
+    history = History.new(1)
+    history:push(damaged)
+    eq(says_of(own, "c2300"), ONE_SAYS, "of which no more can be shown than of its own")
 end)
 
 test("differ: by the rows of the usual state, and by those of a state that both know", function()

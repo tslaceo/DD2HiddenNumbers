@@ -630,13 +630,26 @@ test("card: the table of its weaknesses, in place of the signs and of the measur
     eq(table.concat(c.takes.heads, " "), "Режущий Дробящий Стрелковый Огонь Лёд Молния Свет Магия")
     eq(table_text(c.takes), "Голова*: ×1,2+! ×1,2+! ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0\n"
         .. "Тело: ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0\n"
-        .. "Самое крепкое место: ×0,25- ×0,5-! ×0,00 ×0,5-! ×0,5-! ×0,5-! ×0,5-! ×0,5-!\n"
+        .. "Самое крепкое место: ×0,25- ×0,5- ×0,00 ×0,5- ×0,5- ×0,5- ×0,5- ×0,5-\n"
         .. "Голова, 2-я фаза*: ×1,5+! ×1,5+! ×1,2+ ×1,2+ ×1,2+ ×1,2+ ×1,2+ ×1,2+")
     eq(c.signs, nil, "no signs"); eq(c.mults, nil, "no measured ones"); eq(c.immune ~= nil, true, "No Effect stays")
     c = card(snap, 1, "en")
     eq(table.concat(c.takes.heads, " "), "Slash Strike Ranged Fire Ice Lightning Holy Magick")
-    eq(c.takes.rows[4].label, "Head, 2nd phase"); eq(c.takes.rows[3].label, "Toughest Part")
+    eq(c.takes.rows[4].label, "Head, 2nd Phase"); eq(c.takes.rows[3].label, "Toughest Part")
     eq(c.takes.rows[4].cells[1].text, "×1.5")
+end)
+
+test("card: the most of a table's row is marked while at most half of the types share it", function()
+    local _, snap = F.build()
+    local function marked(...)
+        snap.detail.weaknesses = { c2300 = { { place = "body", mult = { ... } } } }
+        local out = {}
+        for i, cell in ipairs(card(snap, 1).takes.rows[1].cells) do out[i] = cell.best and "!" or "." end
+        return table.concat(out)
+    end
+    eq(marked(1, 1, 1, 3, 1, 1, 1, 1), "...!....", "one"); eq(marked(2, 2, 2, 1, 2, 1, 1, 1), "!!!.!...", "four")
+    eq(marked(2, 2, 2, 1, 2, 1, 1, 2), "........", "five"); eq(marked(1, 1, 0.8, 1, 1, 1, 1, 1), "........", "seven")
+    eq(marked(1, 1, 1, 1, 1, 1, 1, 1), "........", "all")
 end)
 
 test("card: each place and each state of the table has a name of its own in both languages", function()
@@ -682,7 +695,7 @@ test("card: the longest table of the kind that any fight has, its own first, the
     new.detail.weaknesses.c2300 = { DEMON[1] }
     history:push(old)
     old.detail.weaknesses = { c2300 = { DEMON[3] } }
-    eq(shown(old, 1), "Самое крепкое место: ×0,25- ×0,5-! ×0,00 ×0,5-! ×0,5-! ×0,5-! ×0,5-! ×0,5-!", "its own first")
+    eq(shown(old, 1), "Самое крепкое место: ×0,25- ×0,5- ×0,00 ×0,5- ×0,5- ×0,5- ×0,5- ×0,5-", "its own first")
     new.detail.weaknesses.c2300 = { DEMON[1], DEMON[2] }
     eq(select(2, shown(old, 1):gsub("\n", "")), 1, "two rows where another fight knows more")
     old.detail = nil
@@ -707,10 +720,14 @@ end)
 
 test("card: of a row of several kinds the signs and the statuses of the one of which they are known", function()
     local ctx, snap = F.skeletons_ctx(F.SKELETONS), F.skeletons()
-    snap.detail.signs = { c2265 = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = {} } }
-    snap.detail.kinds = { c2265 = { enabled = 0xFFFFFF - 4 } }
-    local c = Journal.enemies(snap, ctx, 2).card
-    eq(c.times, "×3", "two kinds in it"); eq(c.signs.place.times, 1.5, "the signs"); eq(#c.immune, 1, "the status")
+    for _, kind in ipairs({ "c2261", "c2265" }) do
+        snap.detail.signs = { [kind] = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = {} } }
+        snap.detail.kinds = { [kind] = { enabled = 0xFFFFFF - 4 } }
+        local c = Journal.enemies(snap, ctx, 2).card
+        eq(c.times, "×3", "two kinds in it")
+        eq(c.signs and c.signs.place.times, 1.5, "the signs of " .. kind)
+        eq(c.immune and #c.immune, 1, "the status of " .. kind)
+    end
 end)
 
 test("card: the signs kept with the fight, checked", function()

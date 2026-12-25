@@ -92,7 +92,7 @@
 -- how many elements the game holds for the mod (log_elements there). Each time the hidden-stats panel stops being shown
 -- (nothing hovered on its screens any more), debug.log gets one line with its cost since the last such line
 -- (log_hidden_cost in main/hidden_frame.lua); the first time in a game session it is placed on a screen by an anchor
--- with a part that fell back to its measured place, one line naming the parts (tell_anchor, there too). The first read
+-- with a part that fell back to its measured place, one line naming the parts (tell_anchor, there too). Each state read
 -- of an enemy kind's table for the journal is one line with its time (table_read in main/debug_log.lua).
 -- With the setting `history_file` on, the kept fights (with their detail) are read from
 -- reframework/data/DD2DamageMeter/history.json once per Lua state (when it first loads this file, or else when the
@@ -111,7 +111,7 @@
 -- the character in the world now, which can be started over; the fights in the list are of all characters.
 -- How much of each damage type the places of an enemy take is kept with the fight for the journal (weakness_rows.lua):
 -- with the setting `journal` on, a kind's tables are read when an enemy of it is hit, one of its states a hit, until all
--- of them are known (EnemyTable.learn). A fight kept without them shows those of the newest one that has the kind.
+-- of them are known (EnemyTable.learn). The journal shows the most rows that any kept fight has of the kind.
 -- A change of a setting, on the screen or in REFramework's menu, goes through settings:set, then apply_changes (the
 -- language, history.json, the models). The settings are saved when the screen and REFramework's menu are both closed
 -- again, every 5 s while one of them is open, at once when `debug` or `history_file` is switched on (saving them makes

@@ -51,7 +51,7 @@
 --     Card = { name, times, badge, status = "убит на 3:48, добил Alex" | "убито 20 из 23" | "жив, 21 982 из 22 400 HP",
 --              takes | nil = { heads = { the names of the types }, rows = { { label, weak = true | nil, cells = { {
 --                text = "×1,2", tone = "bad" | "good" | "none" (takes nothing) | nil (as it is), best = true | nil (the
---                most of its row, unless all are the same) } } } } }: how much of each type its places take
+--                most of its row, unless more than half of it is that) } } } } }: how much of each type its places take
 --                (weakness_rows.lua), by this fight or the one in ctx.history that has the most rows of a kind of the
 --                row (WeaknessRows.fullest). With it neither signs nor mults,
 --              signs | nil = { place = { kind, times } | nil, weak = { jt }, weak_weapon, resist = { jt },
@@ -504,10 +504,12 @@ local function place_label(row, i18n)
 end
 
 local function table_row(row, i18n)
-    local hi, lo = math.max(table.unpack(row.mult)), math.min(table.unpack(row.mult))
+    local hi, n = math.max(table.unpack(row.mult)), 0
+    for _, v in ipairs(row.mult) do n = n + (v == hi and 1 or 0) end
+    local stands_out = 2 * n <= #row.mult
     local cells = {}
     for i, v in ipairs(row.mult) do
-        cells[i] = { text = i18n.mult(v), best = hi > lo and v == hi or nil,
+        cells[i] = { text = i18n.mult(v), best = stands_out and v == hi or nil,
             tone = v == 0 and "none" or v < 1 and "bad" or v > 1 and "good" or nil }
     end
     return { label = place_label(row, i18n), weak = row.weak or nil, cells = cells }

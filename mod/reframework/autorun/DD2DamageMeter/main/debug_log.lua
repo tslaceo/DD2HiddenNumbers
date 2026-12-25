@@ -120,7 +120,7 @@ local function collector_meet(character, actor, t)
     c.calls, c.ms, c.max = c.calls + 1, c.ms + ms, math.max(c.max, ms)
 end
 
--- os.clock steps by whole milliseconds on Windows: the average over the kinds says more than one line.
+-- os.clock steps by whole milliseconds on Windows: the average over many such lines says more than one of them.
 local function table_read(chara_id, ms, tbl)
     log_line(string.format("enemy table: %d read in %.3fms, %s", chara_id, ms,
         tbl and "state " .. tbl.state or "nothing found"))
