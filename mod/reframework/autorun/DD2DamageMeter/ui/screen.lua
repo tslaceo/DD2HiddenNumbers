@@ -7,7 +7,7 @@
 -- pixels a unit as fit both ways, the field stands in its middle, and the leather goes on to its edges: so every
 -- display has the same layout. A font size here is the game's own.
 --
---   Screen.draw(state) -> hits, err, example_err    one frame, in the game's look alone. Never raises. state = {
+--   Screen.draw(state) -> hits, err, example_err, page_err    one frame, in the game's look alone. Never raises. state = {
 --     at          where the choice is: { root = "journal" | "settings", depth = 1 (the first column) | 2 (the second) |
 --                 3 (inside), settings = SettingsView.place's, fight, tab, sel, dialog = nil | { id = "reset" |
 --                 "start_over", yes } }
@@ -27,7 +27,12 @@
 --     of the chosen row), "yes", "no", and the journal's own. With a dialog up only its two answers
 --   err           the message of an error caught: the frame is not whole, the screen is to be closed
 --   example_err   the message of an error of the live example alone, which is then not there
+--   page_err      the same of a page of the journal: the list of the fights, the summary beside it, the opened fight
 --   Screen.KEYS   { [action] = virtual key code }
+--   Screen.hint_line(hints, sign, place)    one line of such hints by itself, over whatever is there, `sign` as above.
+--                 place(w, k, pw, ph) -> right, middle    where its right end and its middle go, in pixels of the
+--                 picture, by its width, the pixels a unit takes and the picture's size; what lies under it can be
+--                 drawn there. Raises what goes wrong
 --
 -- The page itself (leather, sheets, ornament, the hole for the example) is told to Gfx.page each frame; who closes the
 -- screen tells it nil.
@@ -205,12 +210,12 @@ local function asked(sign)
     end
 end
 
-local function brush(state, hits, started)
+local function brush(state, hits)
     local w, h = Gfx.display()
     if w == nil then return nil end
     local k = math.min(w / W, h / H)
     local x, y, dl = (w - W * k) / 2, (h - H * k) / 2, imgui.get_window_draw_list()
-    local kit = Kit.new({ dl = dl, x = x, y = y, w = W * k, h = H * k, scale = k, started = started })
+    local kit = Kit.new({ dl = dl, x = x, y = y, w = W * k, h = H * k, scale = k })
     local missing = {}
     return setmetatable({
         k = k, x = x, y = y, w = w, h = h, dl = dl, kit = kit, hits = hits, motion = state.motion or {}, t = state.t,
@@ -267,18 +272,20 @@ local function keys_of(b, hint)
     return { one or two, one and two }
 end
 
-local function draw_hints(b, state)
-    local x = HINT_RIGHT
-    for i = #state.hints, 1, -1 do
-        x = b:right(x, HINT_Y, state.hints[i][1], HINT_SIZE, WHITE)
-        local keys, gap = keys_of(b, state.hints[i]), HINT_GAP
+-- The hints with their right end at x -> where they start. Unseen they are only measured.
+local function draw_hints(b, hints, x, middle, unseen)
+    for i = #hints, 1, -1 do
+        local word = hints[i][1]
+        if unseen then x = x - b:width(word, HINT_SIZE) else x = b:right(x, middle, word, HINT_SIZE, WHITE) end
+        local keys, gap = keys_of(b, hints[i]), HINT_GAP
         for n = #keys, 1, -1 do
             local w = b:sign_width(b.pen, keys[n], HINT_SIZE)
-            b:sign(b.pen, keys[n], x - gap - w / 2, HINT_Y, HINT_SIZE)
+            if not unseen then b:sign(b.pen, keys[n], x - gap - w / 2, middle, HINT_SIZE) end
             x, gap = x - gap - w, HINT_PAIR
         end
-        x = x - HINT_APART
+        if i > 1 then x = x - HINT_APART end
     end
+    return x
 end
 
 -- The journal ---------------------------------------------------------------------------------------
@@ -297,26 +304,35 @@ local function draw_journal(b, state, s)
                 (y1 - b.y) / k - LIGHT_OUT)
         end
     end
-    local function take(hits)
+    -- one of its pages; an error in it, of one fight's numbers perhaps, leaves the others and the way back there
+    local err
+    local function put(draw, ...)
+        local ok, hits = pcall(draw, ...)
+        if not ok then
+            Gfx.fade(1)
+            err = err or tostring(hits)
+            return
+        end
         for _, hit in ipairs(hits or {}) do b.hits[#b.hits + 1] = hit end
     end
-    take(ScreenJournal.list(b.pen, m, at, { light = light_of("fight:" .. tostring(at.fight)), slide = s }))
+    put(ScreenJournal.list, b.pen, m, at, { light = light_of("fight:" .. tostring(at.fight)), slide = s })
     -- the summary beside the list goes, the opened fight comes, each with the sheet it is on
     if s < 0.5 then
         Gfx.fade(1 - 2 * s)
-        ScreenJournal.summary(moved(b.pen, -FAR * s), m)
+        put(ScreenJournal.summary, moved(b.pen, -FAR * s), m)
     elseif s > 0.5 then
         Gfx.fade(2 * s - 1)
         local what = "sel:" .. tostring(at.tab) .. ":" .. tostring(at.sel)
-        take(ScreenJournal.fight(moved(b.pen, FAR * (1 - s)), m, at, { light = light_of(what) }))
+        put(ScreenJournal.fight, moved(b.pen, FAR * (1 - s)), m, at, { light = light_of(what) })
     end
     Gfx.fade(1)
+    return err
 end
 
 -- The frame -----------------------------------------------------------------------------------------
 
-local function fill(state, hits, started)
-    local b = brush(state, hits, started)
+local function fill(state, hits)
+    local b = brush(state, hits)
     if b == nil then return nil end        -- a minimized game: nothing to draw on
     local at, m = state.at, b.motion
     local s = slide(m, at.depth == 3 and 1 or 0, b.t)
@@ -331,22 +347,32 @@ local function fill(state, hits, started)
     end
     b:text(TITLE_X, TITLE_Y, TITLE, TITLE_SIZE, SAND)
     draw_root(b, state, s)
-    local example_err
-    if settings then example_err = ScreenSettings.draw(b, state, plan, s) else draw_journal(b, state, s) end
+    local example_err, page_err
+    if settings then
+        example_err = ScreenSettings.draw(b, state, plan, s)
+    else
+        page_err = draw_journal(b, state, s)
+    end
     -- where nothing was lit this time the light does not set off from later
     if m.strip and not m.strip.told then m.strip = nil end
-    if not b.quiet then draw_hints(b, state) end
+    if not b.quiet then draw_hints(b, state.hints, HINT_RIGHT, HINT_Y) end
     ScreenDialog.draw(b, at.dialog, breath)
-    return example_err
+    return example_err, page_err
 end
 
 function Screen.draw(state)
-    local hits, started = {}, { fonts = 0 }
-    local ok, result = pcall(fill, state, hits, started)
-    if ok then return hits, nil, result end
-    for _ = 1, started.fonts do pcall(imgui.pop_font_size) end
+    local hits = {}
+    local ok, result, page_err = pcall(fill, state, hits)
+    if ok then return hits, nil, result, page_err end
     pcall(Gfx.fade, 1)
     return {}, tostring(result)
+end
+
+function Screen.hint_line(hints, sign, place)
+    local b = brush({ at = {}, sign = sign, t = 0 }, {})
+    if b == nil then return end
+    local k, right, middle = b.k, place(-draw_hints(b, hints, 0, 0, true) * b.k, b.k, b.w, b.h)
+    draw_hints(b, hints, (right - b.x) / k, (middle - b.y) / k)
 end
 
 return Screen

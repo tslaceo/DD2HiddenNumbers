@@ -476,15 +476,56 @@ end)
 
 -- Errors --------------------------------------------------------------------------------------------
 
+test("an error in a page of the journal leaves only that page out", function()
+    for _, bad in ipairs({ "list", "summary", "fight" }) do
+        local seen, faded = {}, {}
+        local pages, fade = {}, Gfx.fade
+        for _, name in ipairs({ "list", "summary", "fight" }) do
+            pages[name] = function()
+                if name == bad then
+                    Gfx.fade(0.3)
+                    error("no " .. name)
+                end
+                seen[name] = true
+                faded[#faded + 1] = seen.fade
+                return { { "of:" .. name, 1, 2, 3, 4 } }
+            end
+        end
+        with_journal(pages, function()
+            Gfx.fade = function(k) seen.fade = k; fade(k) end
+            for _, depth in ipairs({ 2, 3 }) do
+                local what = bad .. " fails, depth " .. depth
+                seen, faded = {}, {}
+                local there = depth == 2 and "summary" or "fight"
+                local shot = S.open({ root = "journal", depth = depth, broken = true }).frame()
+                eq(shot.err, nil, what .. ": the screen stays")
+                if bad == "list" or bad == there then
+                    eq(shot.page_err:find("no " .. bad, 1, true) ~= nil, true, what .. ": told")
+                else
+                    eq(shot.page_err, nil, what)
+                end
+                for _, name in ipairs({ "list", there }) do
+                    eq(seen[name] == true, name ~= bad, what .. ": " .. name)
+                    eq(shot.by_id["of:" .. name] ~= nil, name ~= bad, what .. ": the mouse on " .. name)
+                end
+                eq(faded[1] or 1, 1, what .. ": nothing of the failed page's fading is left")
+                eq(seen.fade, 1, what .. ": nor at the end")
+                eq(#shot.texts(90, 96), 1, what .. ": the title is there")
+            end
+            Gfx.fade = fade
+        end)
+    end
+end)
+
 test("an error is told, not raised, and leaves nothing behind", function()
-    with_journal({ list = function() Gfx.fade(0.3); error("no list") end }, function()
-        local faded
-        local fade = Gfx.fade
-        Gfx.fade = function(k) faded = k; fade(k) end
-        local shot = S.open({ root = "journal", depth = 2, broken = true }).frame()
-        Gfx.fade = fade
-        eq(shot.err:find("no list", 1, true) ~= nil, true); eq(#shot.hits, 0); eq(faded, 1, "the fade is taken back")
-    end)
+    local ScreenDialog = require("DD2DamageMeter/ui/screen_dialog")
+    local draw, fade, faded = ScreenDialog.draw, Gfx.fade, nil
+    ScreenDialog.draw = function() Gfx.fade(0.3); error("no dialog") end
+    Gfx.fade = function(k) faded = k; fade(k) end
+    local ok, shot = pcall(function() return S.open({ depth = 2, broken = true }).frame() end)
+    ScreenDialog.draw, Gfx.fade = draw, fade
+    eq(ok, true, tostring(shot))
+    eq(shot.err:find("no dialog", 1, true) ~= nil, true); eq(#shot.hits, 0); eq(faded, 1, "the fade is taken back")
 end)
 
 test("a minimized game: nothing to draw on, no error", function()

@@ -9,7 +9,7 @@
 --                            key_sign, still = true (each frame is at the end of every movement), t, sizes (settings
 --                            as they are, whatever the file would make of them) }
 --   show.frame(more) -> shot    one frame with the fields of `more` changed for good; show.wait(s): seconds pass
---   shot = { hits, by_id, err, example_err, rec, page, calls, model, row, k, x, y }: calls: those on the lists in the
+--   shot = { hits, by_id, err, example_err, page_err, rec, page, calls, model, row, k, x, y }: calls: those on the lists in the
 --                            screen's own units (1920 x 1080), each { fn, ... }: a text { x, x1, middle, size (the
 --                            game's font size), color, text }, any other piece its box x0, y0, x1, y1 and `alpha`;
 --                            hits and by_id in units too; row: the model of the chosen one
@@ -30,33 +30,6 @@ local S = {}
 
 local FONT_K, TEXT_TOP = 1.2, 0.822 * 1.2 - 0.485
 
--- What belongs to the other parts of the full screen and may not be there yet: as their contract says.
-for lang, texts in pairs({
-    ru = { dialog_reset = "Сбросить все настройки? Клавиши и место метра тоже вернутся к начальным. Язык и журнал боёв "
-        .. "останутся как есть.",
-        dialog_start_over = "Начать сессию заново? «Вся сессия» начнёт считать с нуля. Бои в журнале останутся.",
-        dialog_yes = "Да", dialog_no = "Нет" },
-    en = { dialog_reset = "Reset all settings? Keys and the meter's place go back to the defaults too. The language "
-        .. "and the fight journal stay as they are.",
-        dialog_start_over = "Start the session over? “Whole Session” will count from zero. The fights in the journal "
-        .. "stay.",
-        dialog_yes = "Yes", dialog_no = "No" },
-}) do
-    local own = require("DD2DamageMeter/lang/" .. lang)
-    for key, text in pairs(texts) do own[key] = own[key] or text end
-end
-if SettingsView.slider == nil then
-    function SettingsView.slider(settings, key)
-        local v, step = settings.values, SettingsView.STEPS[key]
-        if key == "backdrop" then
-            local value = v.halo and v.opacity or 0
-            return { at = math.max(0, math.min(10, value * 10)), value = value }
-        end
-        if key ~= "scale" and key ~= "bar_size" and not key:find("_size$") or step == nil then return nil end
-        return { at = math.max(0, math.min(10, (v[key] - 0.5) * 10)), value = v[key] }
-    end
-end
-
 function S.record()
     local rec = Native.install()
     rec.width = Bounds.width
@@ -74,9 +47,7 @@ end
 function S.settings(set)
     local saved = { scale_by_display = true }
     for k, v in pairs(set or {}) do saved[k] = v end
-    local s = Settings.load({ read = function() return saved end, write = function() end })
-    s.drawn_by = "native"
-    return s
+    return Settings.load({ read = function() return saved end, write = function() end })
 end
 
 local TAGS = { [0x08] = "BACK", [0x46] = "F", [0x52] = "R", [0x2E] = "DELETE", [0x25] = "ARROW_L", [0x27] = "ARROW_R",
@@ -136,18 +107,18 @@ function S.open(o)
                 col = o.col } }
         local model = SettingsView.build(settings, i18n)
         local Screen = require("DD2DamageMeter/ui/screen")
-        local ok, hits, err, example_err = pcall(Screen.draw, { at = at, model = model, hints = o.hints or {},
+        local ok, hits, err, example_err, page_err = pcall(Screen.draw, { at = at, model = model, hints = o.hints or {},
             sign = o.sign or sign_of, key_sign = o.key_sign, waiting = o.waiting, pad = o.pad,
             motion = o.still and {} or motion, t = show.t, journal = o.journal or {}, pictured = settings })
         rec.remove()
         i18n.set("en")
         if not ok then error("Screen.draw raised: " .. tostring(hits), 2) end
-        if err and not o.broken then error("Screen.draw failed: " .. err, 2) end
+        if (err or page_err) and not o.broken then error("Screen.draw failed: " .. (err or page_err), 2) end
         T.eq(ui.balanced(), true, "stacks balanced")
         local f = { k = math.min(d[1] / 1920, d[2] / 1080) }
         f.x, f.y = (d[1] - 1920 * f.k) / 2, (d[2] - 1080 * f.k) / 2
-        local shot = { rec = rec, page = rec.page, err = err, example_err = example_err, model = model, calls = {},
-            hits = {}, by_id = {}, k = f.k, x = f.x, y = f.y, settings = settings }
+        local shot = { rec = rec, page = rec.page, err = err, example_err = example_err, page_err = page_err, model = model,
+            calls = {}, hits = {}, by_id = {}, k = f.k, x = f.x, y = f.y, settings = settings }
         local p, key = SettingsView.place(settings, at.settings)
         shot.chosen_page = model.pages[p]
         for _, row in ipairs(model.pages[p].rows) do

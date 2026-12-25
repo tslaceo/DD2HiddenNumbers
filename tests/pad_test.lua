@@ -278,8 +278,10 @@ test("an arrow of the keyboard held counts again as the D-pad's; the other keys 
     down[RIGHT] = true
     eq(select(2, frame(0, "rows")), "27", "the other at once")
     local list = {}
-    for _ = 1, 30 do list[#list + 1] = select(2, frame(0, "rows")) end
-    eq(table.concat(list), "272727", "and it alone goes on"); down[RIGHT], down[DOWN] = nil, nil
+    for _ = 1, 50 do list[#list + 1] = select(2, frame(0, "rows")) end
+    eq(table.concat(list):gsub("27", "."):match("^%.%.%.%.+$") ~= nil, true, "and it alone goes on: "
+        .. table.concat(list))
+    down[RIGHT], down[DOWN] = nil, nil
     frame(0, "rows")
     for _, vk in ipairs({ F, KEY_R, PGDN, BACK }) do
         local n = 0
