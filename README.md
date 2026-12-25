@@ -137,7 +137,7 @@ its own in the settings.
 - The journal and the settings are one full screen, made like the game's own System screen. While it is open the mod
   pauses the game and hides its HUD, so you can read in the middle of a fight; close the screen and the game goes on.
   The screen is never open over a game that runs: if the pause cannot be had, or something takes it away, it closes.
-  On the title screen, where there is nothing to pause, it opens without one.
+  For the same reason it does not open on the title screen, where there is nothing to pause.
 - A pause, the game's or the mod's, is no part of a fight: its time and the damage per second stand still.
 - Each part has a switch in the settings (F8). F6 hides the meter (a new fight brings it back, unless you set it not to
   show in fights), and each block of it during a fight and of the summary has its own switch: a block that is off is not
@@ -529,7 +529,8 @@ The mod's own files are only under `reframework\data\DD2DamageMeter\`. It also w
 log, `re2_framework_log.txt` in the game folder, such as its name and version when it loads, and the first error of each
 part of the mod that fails.
 
-- `settings.json` - your settings.
+- `settings.json` - your settings. A file that cannot be read (a comma too few after a change by hand) is kept as
+  `settings.unreadable.json`, and the mod starts with its defaults; REFramework's log says so.
 - `debug.log` - only with "Debug Log" on: notes for the developer. A line for every finished or dropped fight,
   followed by the cost of the enemy plate, or of the boss's table for the signs (frames, builds, average and largest
   time per frame in ms), and the time the reads for `collect.jsonl` took; once for each kind of enemy, how long
