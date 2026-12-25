@@ -154,6 +154,27 @@ local CALLS = {
         box(r, x0, y0, x1, y1)
         r.alpha = maybe(alpha, "alpha")
     end,
+    picture = function(r, _, name, cx, cy, w, h, color, alpha, turn)
+        r.name, r.cx, r.cy, r.w, r.h = str(name, "name"), num(cx, "cx"), num(cy, "cy"), num(w, "w"), num(h, "h")
+        r.color, r.alpha, r.turn = int(color, "color"), maybe(alpha, "alpha"), maybe(turn, "turn")
+        if require("DD2DamageMeter/native/skin").PICTURES[name] == nil then error("no picture " .. name, 3) end
+    end,
+    screen_line = function(r, _, kind, x0, x1, y, alpha)
+        r.kind, r.x0, r.x1, r.y = str(kind, "kind"), num(x0, "x0"), num(x1, "x1"), num(y, "y")
+        r.alpha = maybe(alpha, "alpha")
+        if kind ~= "row" and kind ~= "top" and kind ~= "track" then error("no line " .. kind, 3) end
+    end,
+    upright = function(r, _, x, y0, y1, alpha)
+        r.x, r.y0, r.y1, r.alpha = num(x, "x"), num(y0, "y0"), num(y1, "y1"), maybe(alpha, "alpha")
+    end,
+    glow = function(r, _, x0, y0, x1, y1, alpha)
+        box(r, x0, y0, x1, y1)
+        r.alpha = maybe(alpha, "alpha")
+    end,
+    plate = function(r, _, x0, y0, x1, y1, alpha)
+        box(r, x0, y0, x1, y1)
+        r.alpha = maybe(alpha, "alpha")
+    end,
     badge = function(r, _, number, x, y, size, alpha)
         r.number, r.x, r.y, r.size = number, num(x, "x"), num(y, "y"), num(size, "size")
         r.alpha = maybe(alpha, "alpha")

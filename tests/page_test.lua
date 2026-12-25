@@ -1,0 +1,546 @@
+-- What the mod's full screen holds still (native/page.lua), as the canvas is told it and shows it: with a host that
+-- only keeps what is written, and once with the real one on the engine's fake.
+package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
+
+local T = require("testlib")
+local test, eq, near = T.test, T.eq, T.near
+local Canvas = require("DD2DamageMeter/native/canvas")
+local Skin = require("DD2DamageMeter/native/skin")
+
+local P, WHITE = Skin.PAGE, 0xFFFFFFFF
+
+-- A host that keeps what is made and written: el.p[name] = { a, b }, host.log = { { el, name, a, b } }.
+local function new_host(w, h)
+    local host = { made = {}, log = {}, generation = 1, page_epoch = 0, lacks = {}, w = w, h = h, lent = 0, woken = 0,
+        coming = false, pulse = { 0.25, 0.5, 0.75, 0.2 } }
+    function host:room() return 1500 - #self.made end
+    function host:has(kind, art) return not self.lacks[kind] and (art == nil or not self.lacks[art]) end
+    function host:full() error("no room") end
+    function host:add(kind, art, parent)
+        assert(self:has(kind, art), "made without its art")
+        local el = { kind = kind, art = art, parent = parent, p = { Visible = { true } }, n = #self.made + 1 }
+        self.made[el.n] = el
+        return el
+    end
+    function host:set(el, name, a, b)
+        assert(a == a and b == b, "not a number for " .. name)
+        assert(not el.gone, "an element of a look that was given back is written")
+        el.p[name] = { a, b }
+        self.log[#self.log + 1] = { el, name, a, b }
+    end
+    function host:lend_page() self.lent = self.lent + 1 end
+    function host:page_coming() return self.coming end
+    function host:veins()
+        if self.pulse == nil then return nil end
+        return table.unpack(self.pulse)
+    end
+    function host:wake_veins() self.woken = self.woken + 1 end
+    return host
+end
+
+local host, canvas
+
+local function new_canvas()
+    return Canvas.new({ px = function() return 20 end, width = function(s) return #s * 0.5 end,
+        stretch = function() return 1 end, epoch = function() return 0 end })
+end
+
+local function world(w, h)
+    host, canvas = new_host(w or 1920, h or 1080), new_canvas()
+end
+
+-- What the full screen tells on a picture of that size, with `more` in place of some of it.
+local function spec(more, w, h)
+    w, h = w or 1920, h or 1080
+    local k = math.min(w / P.W, h / P.H)
+    local s = { k = k, x = (w - P.W * k) / 2, y = (h - P.H * k) / 2, w = w, h = h, head = 1, foot = 1, alpha = 1,
+        sheets = { { x = 184 * k, alpha = 1 } } }
+    for name, v in pairs(more or {}) do s[name] = v end
+    return s
+end
+
+-- One frame with that page and cover and what `draw` draws; the writes it took are in host.log.
+local function frame(page, cover, draw)
+    canvas:begin(host.h)
+    canvas:page(page)
+    if cover then canvas:cover(cover) end
+    if draw then draw(canvas.window, canvas.back) end
+    canvas:publish()
+    host.log = {}
+    return canvas:apply(host)
+end
+
+-- Whether an element is to be seen: it and what it is on.
+local function is_seen(el)
+    while el ~= nil do
+        if el.gone or not el.p.Visible[1] or (el.p.Fade and el.p.Fade[1] == 0) then return false end
+        el = el.parent
+    end
+    return true
+end
+
+local function seen(kind, art)
+    local out = {}
+    for _, el in ipairs(host.made) do
+        if el.kind == kind and el.art == art and is_seen(el) then out[#out + 1] = el end
+    end
+    return out
+end
+
+local function copy(art) return seen("Copy", art)[1] end
+
+-- The black over all, seen or not.
+local function black()
+    for _, el in ipairs(host.made) do
+        if el.kind == "Rect" and el.parent == nil and el.p.Priority[1] == 8191 then return el end
+    end
+    return nil
+end
+
+local function at(el, x, y, w, h, what)
+    near(el.p.Position[1], x, 1e-6, what .. " x"); near(el.p.Position[2], y, 1e-6, what .. " y")
+    near(el.p.Size[1], w, 1e-6, what .. " w"); near(el.p.Size[2], h, 1e-6, what .. " h")
+end
+
+local function written()
+    local out = {}
+    for i, w in ipairs(host.log) do out[i] = w[2] end
+    return table.concat(out, " ")
+end
+
+test("without a page nothing is made and no look is asked for", function()
+    world()
+    frame(nil)
+    eq(#host.made, 0, "elements"); eq(host.lent, 0, "looks")
+    eq(canvas:page_ready(), false, "nor is one ready")
+end)
+
+test("the page is the game's System screen, unit for unit", function()
+    world()
+    frame(spec())
+    at(copy("ground"), -320, 0, 2560, 1080, "the leather")
+    at(copy("veins"), -320, 0, 2560, 1080, "the veins")
+    at(copy("sheet"), 184, 0, 476, 1080, "the sheet")
+    eq(copy("sheet").p.Color[1], 0x33FFFFFF, "its strength")
+    at(copy("head0"), 88, 28, 789, 3, "the first line"); at(copy("head5"), 196, 131, 135, 3, "the last one")
+    eq(copy("head2").p.Color[1], 0x33FFFFFF, "their strength")
+    local ornament = seen("Texture", "header")
+    eq(#ornament, 2, "the ornament")
+    at(ornament[1], 75, -2, 432, 149, "across"); at(ornament[2], 50, 143, 80, 360, "down")
+    eq(ornament[1].p.Pattern[2], 7, "its picture"); eq(ornament[2].p.Color[1], 0x80FFFFFF, "its strength")
+    local band = seen("Rect")
+    eq(#band, 3, "the band behind the hints comes, is there and goes")
+    at(band[1], 0, 967, 1920, 19, "comes"); at(band[2], 0, 986, 1920, 37, "there")
+    at(band[3], 0, 1023, 1920, 16, "goes")
+    eq(band[1].p.Down[1], 0x000A0B0B, "from nothing"); eq(band[1].p.Down[2], band[2].p.Color[1], "to its colour")
+    eq(band[3].p.Down[2], 0x000A0B0B, "and to nothing")
+end)
+
+test("the leather, the veins, the long lines and the band reach the edges of a picture of any shape", function()
+    for _, size in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 2560, 1080 },
+            { 3840, 2160 }, { 1280, 800 }, { 5120, 1440 }, { 1024, 768 } }) do
+        local w, h = size[1], size[2]
+        local what = w .. "x" .. h
+        world(w, h)
+        frame(spec(nil, w, h))
+        for _, art in ipairs({ "ground", "veins" }) do
+            local p = copy(art).p
+            eq(p.Position[1] <= 0.001 and p.Position[2] <= 0.001, true, what .. ": from the corner")
+            eq(p.Position[1] + p.Size[1] >= w - 0.001, true, what .. ": to the right edge")
+            eq(p.Position[2] + p.Size[2] >= h - 0.001, true, what .. ": and the lower one")
+            near(p.Size[1] / p.Size[2], 2560 / 1080, 1e-9, what .. ": not out of shape")
+        end
+        local k = math.min(w / 1920, h / 1080)
+        local long = copy("head2").p
+        near(long.Position[1], 88 * k, 1e-6, what .. ": a long line as far from the edge")
+        near(long.Position[1] + long.Size[1], w - (1920 - 1648) * k, 1e-6, what .. ": at both ends")
+        near(copy("head3").p.Position[1], (w - 1920 * k) / 2 + 88 * k, 1e-6, what .. ": a short one stays by the title")
+        eq(copy("sheet").p.Size[2], h, what .. ": a sheet is as high as the picture")
+        local band = seen("Rect")
+        eq(band[2].p.Size[1], w, what .. ": the band")
+        for i = 1, 2 do
+            eq(band[i].p.Position[2] + band[i].p.Size[2], band[i + 1].p.Position[2], what .. ": no line in the band")
+        end
+        frame(nil, 1)
+        local p = black().p
+        eq(p.Position[1] < 0 and p.Position[1] + p.Size[1] > w and p.Position[2] < 0
+            and p.Position[2] + p.Size[2] > h, true, what .. ": the cover")
+    end
+end)
+
+test("a page told twice the same writes only how the veins are now", function()
+    world()
+    local told = spec({ hole = { 1196, 304, 1824, 658 } })
+    frame(told)
+    eq(frame(told), true, "whole")
+    eq(#host.log, 0, "nothing where they stand: " .. written())
+    host.pulse = { 0.3, 0.6, 0.8, 0.1 }
+    frame(told)
+    eq(written(), "Float0 Float1 Float2 Fade", "the three numbers and their strength")
+    local veins = copy("veins")
+    eq(veins.p.Float0[1], 0.3, "0"); eq(veins.p.Float1[1], 0.6, "1"); eq(veins.p.Float2[1], 0.8, "2")
+    near(veins.parent.p.Fade[1], 0.07, 1e-9, "seven tenths of the game's")
+    host.log = {}
+    canvas:apply(host)
+    eq(#host.log, 0, "nor in a tick without a new frame")
+    host.pulse = { 0.4, 0.6, 0.8, 0.1 }
+    canvas:apply(host)
+    eq(written(), "Float0", "but for the veins")
+    host.pulse = nil
+    frame(told)
+    eq(written(), "Fade", "not to be had: they stand still"); near(veins.parent.p.Fade[1], 0.1575, 1e-9, "as at rest")
+end)
+
+test("what changes is written alone", function()
+    world()
+    frame(spec())
+    frame(spec({ sheets = { { x = 300, alpha = 1 } } }))
+    eq(written(), "Position", "a sheet that moves"); eq(copy("sheet").p.Position[1], 300, "there")
+    frame(spec({ sheets = { { x = 300, alpha = 0.5 } } }))
+    eq(written(), "Color", "one that fades"); eq(copy("sheet").p.Color[1], 0x1AFFFFFF, "half")
+    frame(spec({ sheets = { { x = 300, alpha = 0.5 } }, head = 0.5 }))
+    eq(written(), "Fade", "the header")
+    frame(spec({ sheets = { { x = 300, alpha = 0.5 } }, head = 0.5, foot = 0 }))
+    eq(#seen("Rect"), 0, "no band")
+    frame(spec({ sheets = { { x = 300, alpha = 0.5 }, { x = 700, alpha = 1 } } }))
+    eq(#seen("Copy", "sheet"), 2, "two sheets")
+    frame(spec({ sheets = {} }))
+    eq(#seen("Copy", "sheet"), 0, "none")
+    frame(spec({ alpha = 0.5 }))
+    near(copy("ground").parent.p.Fade[1], 0.5, 0.01, "all of it")
+    near(copy("head1").parent.p.Fade[1], 0.5, 0.01, "each part")
+end)
+
+test("the numbers are taken at once, and a wrong page raises and is none", function()
+    world()
+    local told = spec({ hole = { 1, 2, 30, 40 } })
+    canvas:begin(1080)
+    canvas:page(told)
+    told.x, told.sheets[1].x, told.hole[1] = 77, 77, 7
+    canvas:publish()
+    canvas:apply(host)
+    eq(copy("sheet").p.Position[1], 184, "the sheet"); eq(copy("head3").p.Position[1], 88, "the header")
+    for what, bad in pairs({ ["no unit"] = { k = 0 }, ["no number"] = { x = 0 / 0 }, ["no place"] = { sheets = { {} } },
+            ["half a hole"] = { hole = { 1, 2 } }, ["no share"] = { alpha = "all" } }) do
+        canvas:begin(1080)
+        eq(pcall(canvas.page, canvas, spec(bad)), false, what .. ": raises")
+        canvas:publish()
+        canvas:apply(host)
+        eq(copy("ground"), nil, what .. ": no page")
+    end
+end)
+
+test("the hole is cut out of the leather, the veins and the sheets", function()
+    world()
+    frame(spec())
+    local ground = copy("ground").parent
+    eq(#seen("Rect"), 3, "no mask without a hole")
+    for _, art in ipairs({ "ground", "veins", "sheet" }) do eq(copy(art).p.MaskType[1], 1, art .. ": whole") end
+    frame(spec({ hole = { 1196.2, 304, 1824, 658 } }))
+    eq(ground.p.MaskMode[1], 2, "inside out")
+    local mask
+    for _, el in ipairs(seen("Rect")) do
+        if el.p.MaskType then mask = el end
+    end
+    eq(mask.parent, ground, "on the leather's panel"); eq(mask.p.MaskType[1], 2, "a mask")
+    at(mask, 1196, 304, 628, 354, "the hole")
+    for _, art in ipairs({ "ground", "veins", "sheet" }) do eq(copy(art).p.MaskType[1], 0, art .. ": cut") end
+    eq(copy("veins").parent.parent, ground, "the veins are on it too")
+    frame(spec({ hole = { 1196, 300, 1824, 654 } }))
+    eq(written(), "Position", "one that moves")
+    frame(spec())
+    eq(mask.p.Visible[1], false, "gone"); eq(copy("ground").p.MaskType[1], 1, "whole again")
+    -- a game that cannot
+    world()
+    host.lacks.MaskMode = true
+    frame(spec({ hole = { 1196, 304, 1824, 658 } }))
+    eq(#seen("Rect"), 3, "no mask"); eq(copy("ground").p.MaskType[1], 1, "the leather is whole")
+end)
+
+test("no page leaves nothing of it to be seen, told or not told", function()
+    for _, how in ipairs({ "nil", "not told" }) do
+        world()
+        frame(spec({ hole = { 1, 2, 30, 40 } }), 0.5)
+        if how == "nil" then
+            frame(nil, 0)
+        else
+            canvas:begin(1080)
+            canvas:publish()
+            canvas:apply(host)
+        end
+        for _, el in ipairs(host.made) do eq(is_seen(el), false, how .. ": " .. el.kind .. " " .. tostring(el.art)) end
+        host.log = {}
+        frame(nil)
+        eq(#host.log, 0, how .. ": and it costs nothing more")
+        frame(spec())
+        eq(#seen("Rect") == 3 and copy("ground") ~= nil, true, how .. ": it comes back")
+    end
+end)
+
+test("what is told between two frames counts for the next one", function()
+    world()
+    canvas:page(spec())
+    canvas:cover(0.5)
+    canvas:begin(1080)
+    canvas:publish()
+    canvas:apply(host)
+    eq(copy("ground") ~= nil, true, "the page"); eq(black().p.Color[1], 0x80000000, "the cover")
+    frame(nil)
+    eq(copy("ground"), nil, "and for no other")
+end)
+
+test("the page lies under both lists and the cover over them", function()
+    world()
+    for _, n in ipairs({ 1, 40, 3000 }) do
+        host.room = function() return 5000 end
+        for _ = 1, 100 do
+            if frame(spec(), 0.5, function(window, back)
+                for i = 1, n do
+                    back:add_rect_filled({ i, 1 }, { i + 1, 9 }, WHITE)
+                    window:add_rect_filled({ i, 20 }, { i + 1, 29 }, WHITE)
+                end
+            end) then break end
+            host.full = function() end
+        end
+        local top, low, high = nil, math.huge, 0
+        for _, el in ipairs(host.made) do
+            if el.parent == nil and el.p.Visible[1] then
+                local order = el.p.Priority[1]
+                if el.kind == "Panel" then
+                    eq(order < 8, true, "the page: " .. order)
+                elseif el.p.Color[1] == 0x80000000 then
+                    top = order
+                else
+                    low, high = math.min(low, order), math.max(high, order)
+                end
+            end
+        end
+        eq(low > 8, true, n .. ": the lists are over the page: " .. low)
+        eq(top, 8191, "the cover is as high as the game tells apart"); eq(high < top, true, n .. ": over all: " .. high)
+    end
+end)
+
+test("the cover: black, as strong as told, without a look of the game's", function()
+    world(3440, 1440)
+    frame(nil, 0)
+    eq(#host.made, 0, "none for nothing")
+    frame(nil, 0.25)
+    eq(#host.made, 1, "one rectangle"); eq(host.lent, 0, "nothing lent")
+    eq(host.made[1].p.Color[1], 0x40000000, "a quarter")
+    frame(nil, 1)
+    eq(written(), "Color", "one number"); eq(host.made[1].p.Color[1], 0xFF000000, "all")
+    frame(nil, 7)
+    eq(#host.log, 0, "no more than all")
+    frame(nil, 0)
+    eq(is_seen(host.made[1]), false, "gone")
+end)
+
+-- What is seen of the page: art (or kind) -> how many.
+local function inventory()
+    local out = {}
+    for _, el in ipairs(host.made) do
+        if el.kind ~= "Panel" and is_seen(el) then
+            local name = el.art or el.kind
+            out[name] = (out[name] or 0) + 1
+        end
+    end
+    return out
+end
+
+test("a look the game does not have leaves out its own part, and the page is ready all the same", function()
+    world()
+    frame(spec())
+    local all = inventory()
+    local arts = { header = "Texture" }
+    for art, donor in pairs(Skin.DONORS) do arts[art] = donor.page and "Copy" or nil end
+    for art in pairs(arts) do
+        world()
+        host.lacks[art] = true
+        frame(spec())
+        eq(canvas:page_ready(), true, art .. ": ready")
+        local got = inventory()
+        for name, n in pairs(all) do
+            local want = name == art and 0 or n
+            if name == "Rect" and art == "ground" then want = n + 1 end     -- the plain ground
+            eq(got[name] or 0, want, "without " .. art .. ": " .. name)
+        end
+    end
+    world(2560, 1080)
+    host.lacks.ground = true
+    frame(spec({ hole = { 1, 2, 30, 40 } }, 2560, 1080))
+    local plain = seen("Rect")[2]
+    at(plain, 0, 0, 2560, 1080, "the plain ground"); eq(plain.p.Color[1] >> 24, 0xFF, "dark and whole")
+    eq(plain.p.MaskType[1], 0, "with the hole")
+    host.lacks.ground = nil
+    frame(spec({}, 2560, 1080))
+    eq(copy("ground") ~= nil, true, "one that comes later joins"); eq(plain.p.Visible[1], false, "in its place")
+end)
+
+test("a look that is refused while it is written leaves its place", function()
+    world()
+    frame(spec())
+    local leather = copy("ground")
+    leather.refused, leather.p.Visible = true, { false }       -- as the host does
+    host.lacks.ground = true
+    frame(spec())
+    eq(#seen("Rect"), 4, "the plain ground"); eq(copy("ground"), nil, "no leather")
+end)
+
+test("the page is ready when nothing is to be waited for, and is made ready before it is told", function()
+    world()
+    host.coming = true
+    eq(canvas:page_ready(), false, "not yet")
+    canvas:apply(host)
+    eq(host.lent, 1, "asking has the looks lent"); eq(canvas:page_ready(), false, "waited for")
+    for _, el in ipairs(host.made) do eq(is_seen(el), false, "unseen: " .. el.kind) end
+    host.coming = false
+    canvas:apply(host)
+    eq(canvas:page_ready(), true, "there")
+    local made = #host.made
+    frame(spec())
+    eq(#host.made, made, "all of it was made"); eq(canvas:page_ready(), true, "ready")
+    host.coming = true
+    frame(spec())
+    eq(canvas:page_ready(), false, "a look that has to come again")
+    frame(nil)
+    host.lent = 0
+    for _ = 1, 3 do frame(nil) end
+    eq(host.lent, 0, "nothing is lent any more once nobody asks")
+end)
+
+test("the veins flare up when the page comes to be seen, each time", function()
+    world()
+    frame(spec(), 1)
+    eq(host.woken, 0, "not in the dark")
+    frame(spec(), 0.9)
+    frame(spec(), 0.5)
+    frame(spec(), 0)
+    eq(host.woken, 1, "once")
+    frame(nil)
+    frame(spec({ alpha = 0 }))
+    eq(host.woken, 1, "not unseen")
+    frame(spec())
+    eq(host.woken, 2, "the next time")
+end)
+
+test("looks that were given back are made anew on the panels that are there", function()
+    world()
+    local function lines(window) window:screen_line("row", 100, 200, 50); window:glow(1, 2, 300, 40, 0.25) end
+    frame(spec(), nil, lines)
+    local before, panels = #host.made, 0
+    for _, el in ipairs(host.made) do
+        if el.kind == "Copy" then el.gone = true elseif el.kind == "Panel" then panels = panels + 1 end
+    end
+    host.page_epoch = host.page_epoch + 1
+    frame(spec(), nil, lines)
+    local copies = 0
+    for i = before + 1, #host.made do
+        eq(host.made[i].kind, "Copy", "only looks are made"); copies = copies + 1
+    end
+    eq(copies, 11, "all of them"); eq(host.woken, 2, "and the veins flare up")
+    eq(copy("ground").parent, seen("Copy", "sheet")[1].parent, "on their panel")
+    eq(#seen("Copy", "row"), 1, "the row's line"); eq(#seen("Copy", "cursor"), 1, "the light")
+end)
+
+test("a screen opened anew has the page anew, every number written", function()
+    world()
+    frame(spec(), 0.5)
+    local want, before = inventory(), #host.made
+    for _, el in ipairs(host.made) do el.gone = true end
+    host.generation = 2
+    frame(spec(), 0.5)
+    eq(T.str(inventory()), T.str(want), "all of it")
+    eq(#host.made, 2 * before, "made anew")
+end)
+
+test("on the real host: opened by the first page, given back half a minute after it, used again", function()
+    local R = require("stubs/reframework")
+    local Host = require("DD2DamageMeter/native/host")
+    R.new()
+    local E = require("stubs/gui_engine").install(R)
+    local now = 0
+    host = Host.new({ clock = function() return now end })
+    host:display(3440, 1440)
+    host:start()
+    canvas = new_canvas()
+    local writes                           -- of the canvas, since the last show began
+    local function show(page, draw, n, dt)
+        writes = 0
+        for _ = 1, n or 1 do
+            now = now + (dt or 0.016)
+            canvas:begin(1440)
+            canvas:page(page)
+            if draw then draw(canvas.window) end
+            canvas:publish()
+            E.late(host.step, host)
+            local before = E.writes
+            if host.state == "ready" then E.late(canvas.apply, canvas, host) end
+            writes = writes + E.writes - before
+        end
+    end
+    show(nil, nil, 200)
+    eq(host.state, "ready", "ready: " .. tostring(host.error))
+    local screens = #E.live(Skin.OBJECT_NAME)
+    local told = spec({ hole = { 1596, 405, 2432, 877 } }, 3440, 1440)
+    local function draw(window)
+        window:screen_line("row", 300, 1500, 400)
+        window:screen_line("top", 300, 1500, 300)
+        window:screen_line("track", 1086, 1454, 350)
+        window:upright(150, 210, 1300)
+        window:glow(666, 216, 1162, 312, 0.25)
+        window:plate(600, 400, 2800, 1000)
+        window:picture("knob", 1200, 350, 27, 40, WHITE)
+        window:picture("arrow", 1600, 350, 48, 48, WHITE, 1, 180)
+    end
+    local function shown()
+        local out = {}
+        for _, el in ipairs(E.elements) do
+            local up = el
+            while up ~= nil and up.props.Visible ~= false and not up.dead do up = up.parent end
+            if up == nil and el.copied_from and not el.dead then
+                out[el.copied_from.plain_name] = (out[el.copied_from.plain_name] or 0) + 1
+            end
+        end
+        return out
+    end
+    local function row()
+        for _, el in ipairs(E.elements) do
+            if not el.dead and el.copied_from and el.copied_from.plain_name == "mat_UnderLine" then return el.props end
+        end
+    end
+    local elements
+    for round = 1, 3 do
+        show(told, draw, 20)
+        eq(canvas:page_ready(), true, "ready within a third of a second")
+        eq(#E.live(Skin.OBJECT_NAME), screens + 3, "three more objects")
+        local names = shown()
+        for _, name in ipairs({ "mat_fireline", "mat_bg", "mat_UnderLine", "mat_Line00", "mat_Line00_v", "texset_line",
+                "s9g_cursor", "s9g_DialogBg", "mat_line_00", "mat_line_05" }) do
+            eq(names[name], 1, round .. ": " .. name)
+        end
+        eq(names.tex_, 2, round .. ": both leathers")
+        eq(row().Position.x, 300, round .. ": in its place"); eq(row().Size.w, 1200, round .. ": as long as asked")
+        show(told, draw, 10)
+        eq(writes, 0, round .. ": nothing is written for nothing")
+        elements = elements or host.elements
+        eq(host.elements, elements, round .. ": the elements serve again")
+        show(nil, nil, 130, 0.25)
+        eq(#E.live(Skin.OBJECT_NAME), screens, round .. ": given back")
+        eq(next(shown()), nil, round .. ": nothing of it is seen")
+        eq(host.state, "ready", round .. ": " .. tostring(host.error))
+    end
+    -- a world left with the screen open: the game takes the objects, all of them or the page's alone
+    show(told, draw, 20)
+    for _, go in ipairs(E.live(Skin.OBJECT_NAME)) do
+        if go.gui.path == Skin.DONORS.ground.path then E.kill(go) end
+    end
+    host:scene_changed()
+    show(told, draw, 20)
+    eq(shown().mat_fireline, 1, "the page's taken: there again")
+    for _, go in ipairs(E.live(Skin.OBJECT_NAME)) do E.kill(go) end
+    host:scene_changed()
+    show(told, draw, 200)
+    eq(host.state, "ready", "all taken: open again"); eq(shown().mat_fireline, 1, "with the page")
+end)
+
+T.finish()

@@ -79,7 +79,33 @@
 --                                               colours, both lighter than on their sheet; under it a soft dark disc as
 --                                               large as the square with a thin light rim in it (Skin.DIAL). false: the
 --                                               game cannot do that (now), and nothing is drawn
+--   For the mod's full screen, with looks of the game's System screen and menus (Skin.DONORS, page); a unit is a
+--   1080th of the display's height, or as large as the page was told last. Without the game's look a plain piece stands
+--   in, but for the arrow:
+--     picture(name, cx, cy, w, h, color, alpha, turn)     a picture of Skin.PICTURES with its middle at cx, cy, turned
+--                                               by `turn` degrees (nil: 0)
+--     screen_line(kind, x0, x1, y, alpha)       a line, y: its middle: "row" under a row of a list, "top" over its
+--                                               first one, "track" along a slider
+--     upright(x, y0, y1, alpha)                 the same down the side of a list, x: its middle
+--     glow(x0, y0, x1, y1, alpha)               the light under the chosen row; alpha: its strength, all of it (it
+--                                               breathes between 0.125 and 0.25 in the game: the caller does that)
+--     plate(x0, y0, x1, y1, alpha)              the leather of a dialog, its sides melting away
+--
+-- Under both lists lies the page of that screen (native/page.lua), over them the cover. Both are told anew for each
+-- frame: one that is told nothing (since the last canvas:publish) is without.
+--   canvas:page(spec)      nil: no page; or { k = pixels a unit, x, y = the corner of the field of 1920 x 1080 units,
+--                          w, h = the picture's size, sheets = { { x = its torn left edge, alpha } }, head = 0..1, the
+--                          ornament and the lines of the header, foot = 0..1, the dark band behind the hints,
+--                          hole = { x0, y0, x1, y1 } where the game is seen through it, or nil, alpha }. The numbers
+--                          are taken at once. The leather, the long lines of the header and the band reach the
+--                          picture's edges, whatever its shape
+--   canvas:cover(a)        black over everything drawn here, 0..1
+--   canvas:page_ready() -> boolean    whether all of the page, and what the calls above draw with, is there, or not to
+--                          be had. Asked while no page is told, it has them made ready, unseen: not to be asked for
+--                          nothing
 local Skin = require("DD2DamageMeter/native/skin")
+local Write = require("DD2DamageMeter/native/write")
+local Page = require("DD2DamageMeter/native/page")
 
 local Canvas = {}
 Canvas.__index = Canvas
@@ -89,12 +115,12 @@ local DISPLAY_H = 1080         -- the height the skin's sizes are for, and the d
 local LAYERS = { "back", "window" }
 -- The priorities. The game orders the elements of our screen by them modulo 8192: one above 8191 would lie under what
 -- was drawn before it (a text under the window it is in). So both lists are below that, all of the background list's
--- under the window's.
-local FIRST = { back = 0, window = 4096 }
-local LAST = { back = 4095, window = 8191 }
+-- under the window's; below them is the page, above them the cover.
+local FIRST = { back = Page.UNDER, window = 4096 }
+local LAST = { back = 4095, window = Page.OVER - 1 }
 local ORDER_GAP = 2            -- between two neighbours, so that one more in between seldom moves the rest
 -- The most elements a list shows: so many have priorities of their own at that gap. More than the host makes in all.
-local MOST = 4095 // ORDER_GAP
+local MOST = (LAST.back - FIRST.back) // ORDER_GAP
 local MAX_NUMBERS = 1500       -- number texts kept (Canvas:padded)
 local REGION_STEP = 64         -- a text's box grows in these steps, so that a new number seldom changes it
 
@@ -102,25 +128,9 @@ local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 local FONT_K, TEXT_TOP = Skin.FONT_K, Skin.TEXT_TOP
 local G = Skin.GAUGE
 
--- A whole number of pixels; raises for what is no finite number, before it gets to the game.
-local function round(v)
-    local r = floor(v + 0.5)
-    if math.type(r) ~= "integer" then error("not a finite number: " .. tostring(v), 3) end
-    return r
-end
-
--- `color` with its own alpha × alpha.
-local function faded(color, alpha)
-    if alpha == nil or alpha >= 1 then return color & 0xFFFFFFFF end
-    local a = floor(((color >> 24) & 0xFF) * max(0, alpha) + 0.5)
-    return (color & 0xFFFFFF) | (a << 24)
-end
-
-local function share_of(alpha)
-    if alpha == nil then return 1 end
-    -- in steps an eye does not see, so that a fade writes no more than it has to
-    return floor(max(0, min(1, alpha)) * 255 + 0.5) / 255
-end
+local round, faded, share_of = Write.round, Write.faded, Write.share
+local place, box, paint = Write.place, Write.box, Write.paint
+local fade, see, order, pattern = Write.fade, Write.see, Write.order, Write.pattern
 
 -- Taking down --------------------------------------------------------------------------------------
 
@@ -458,66 +468,93 @@ function List:gauge(x, y, w, h, share, color, alpha, bright)
     c.bright = bright and max(0, min(1, bright)) or 1
 end
 
+-- The full screen's pieces.
+
+-- How many pixels a unit is; and the frame needs the looks of the page's.
+local function unit_of(list)
+    list.canvas.telling.lends = true
+    return list.canvas.unit or list.canvas.h / DISPLAY_H
+end
+
+function List:picture(name, cx, cy, w, h, color, alpha, turn)
+    local P, k = Skin.PICTURES[name], unit_of(self)
+    if P == nil then error("no picture " .. tostring(name), 2) end
+    color = faded(color, alpha)
+    if color >> 24 == 0 or not (w > 0 and h > 0) then return end
+    local there = self.canvas.lent[P.sheet] ~= false
+    if not there then
+        if P.plain == nil then return end
+        w = max(k, w * P.plain)
+    end
+    local pw, ph = max(1, round(w)), max(1, round(h))
+    -- its edges on whole pixels, not its middle
+    local x, y = round(cx - pw / 2), round(cy - ph / 2)
+    if not there then return rect(self, x, y, x + pw, y + ph, color) end
+    local c = add_box(self, P.sheet, x + pw / 2, y + ph / 2, pw, ph, color)
+    c.seq, c.pat, c.turn = 0, P.pattern, turn or 0
+end
+
+local SCREEN_LINES = { row = "row", top = "top", track = "track" }
+
+-- A line `art` of the page's, from its first point to the right or down; `plain`: how thick a plain one is.
+local function screen_line(list, art, x0, y0, x1, y1, base, plain_color, plain, alpha)
+    local k, down = unit_of(list), x0 == x1
+    local length = down and y1 - y0 or x1 - x0
+    round(x0 + y0 + length)               -- raises when one of them is no finite number
+    local lent = list.canvas.lent[art] ~= false
+    local color = faded(lent and base or plain_color, alpha)
+    if length <= 0 or color >> 24 == 0 then return end
+    if lent then
+        add_box(list, art, x0, y0, length, Skin.SEAM.h * k, color).turn = down and 90 or 0
+        return
+    end
+    local t = max(1, round(plain * k))
+    if down then
+        local x = round(x0 - t / 2)
+        return rect(list, x, y0, x + t, y1, color)
+    end
+    local y = round(y0 - t / 2)
+    rect(list, x0, y, x1, y + t, color)
+end
+
+function List:screen_line(kind, x0, x1, y, alpha)
+    local art, S, T = SCREEN_LINES[kind], Skin.SEAM, Skin.TRACK
+    if art == nil then error("no line of the full screen's: " .. tostring(kind), 2) end
+    if art == "track" then return screen_line(self, art, x0, y, x1, y, T.color, T.color, T.plain, alpha) end
+    screen_line(self, art, x0, y, x1, y, WHITE, S.color, S.strip, alpha)
+end
+
+function List:upright(x, y0, y1, alpha)
+    screen_line(self, "upright", x, y0, x, y1, WHITE, Skin.SEAM.color, Skin.SEAM.strip, alpha)
+end
+
+function List:glow(x0, y0, x1, y1, alpha)
+    unit_of(self)
+    if self.canvas.lent.cursor == false then
+        return self:strip(x0, y0, x1, y1, min(1, (alpha or 1) / Skin.CURSOR.full))
+    end
+    local color = faded(WHITE, alpha)
+    if color >> 24 == 0 or not (x1 > x0 and y1 > y0) then return end
+    local x, y = round(x0), round(y0)
+    add_box(self, "cursor", x, y, max(1, round(x1) - x), max(1, round(y1) - y), color)
+end
+
+function List:plate(x0, y0, x1, y1, alpha)
+    unit_of(self)
+    local lent = self.canvas.lent
+    if lent.plate == false or lent.plate_skin == false then return self:leather(x0, y0, x1, y1, alpha) end
+    local color = faded(WHITE, alpha)
+    if color >> 24 == 0 or not (x1 > x0 and y1 > y0) then return end
+    local x, y = round(x0), round(y0)
+    add_box(self, "plate", x, y, max(1, round(x1) - x), max(1, round(y1) - y), color)
+end
+
 -- Showing -------------------------------------------------------------------------------------------
--- An element here is the host's table; beside its own fields it keeps what was written to it last.
-
-local function place(host, el, x, y)
-    if el.x ~= x or el.y ~= y then
-        host:set(el, "Position", x, y)
-        el.x, el.y = x, y                    -- after it: a write that raised in follow is made again by the next apply
-    end
-end
-
-local function resize(host, el, w, h)
-    if el.w ~= w or el.h ~= h then
-        el.w, el.h = w, h
-        host:set(el, "Size", w, h)
-    end
-end
-
-local function box(host, el, x, y, w, h)
-    place(host, el, x, y)
-    resize(host, el, w, h)
-end
-
-local function paint(host, el, color)
-    if el.color ~= color then
-        el.color = color
-        host:set(el, "Color", color)
-    end
-end
-
-local function fade(host, el, alpha)
-    if el.alpha ~= alpha then
-        el.alpha = alpha
-        host:set(el, "Fade", alpha)
-    end
-end
-
-local function see(host, el, on)
-    if el.seen ~= on then
-        el.seen = on
-        host:set(el, "Visible", on)
-    end
-end
-
-local function order(host, el, n)
-    if el.order ~= n then
-        el.order = n
-        host:set(el, "Priority", n)
-    end
-end
+-- An element here is the host's table; beside its own fields it keeps what was written to it last (native/write.lua).
 
 local function write_box(host, el, c)
     box(host, el, c.x, c.y, c.w, c.h)
     paint(host, el, c.color)
-end
-
-local function pattern(host, el, seq, pat)
-    if el.seq ~= seq or el.pat ~= pat then
-        el.seq, el.pat = seq, pat
-        host:set(el, "Pattern", seq, pat)
-    end
 end
 
 local function write_picture(host, el, c)
@@ -862,10 +899,7 @@ function WEDGE.write(host, p, c)
 end
 
 local function write_turned(host, el, c)
-    if el.turn ~= c.turn then
-        el.turn = c.turn
-        host:set(el, "Rotation", c.turn)
-    end
+    Write.turn(host, el, c.turn)
     write_box(host, el, c)
 end
 
@@ -881,6 +915,101 @@ local function seam_kind(art)
         end,
         write = write_turned,
     }
+end
+
+-- The full screen's pieces. A picture that may be turned, about its middle.
+local function turned_picture_kind(sheet)
+    return {
+        parts = 1, kind = "Texture", art = sheet,
+        make = function(host)
+            local el = host:add("Texture", sheet)
+            if el ~= nil then host:set(el, "ControlPoint", 5) end
+            return el
+        end,
+        write = function(host, el, c)
+            pattern(host, el, c.seq, c.pat)
+            write_turned(host, el, c)
+        end,
+    }
+end
+
+-- A panel's looks of the page's are in panel.looks: they go (Canvas:drop_looks) and come back, the panel stays.
+local function lent_part(host, panel, art, n, control)
+    local el = panel.looks[art]
+    if el == nil then
+        if not host:has("Copy", art) or host:room() < 1 then return nil end
+        el = host:add("Copy", art, panel)
+        if el == nil then return nil end
+        panel.looks[art] = el
+        order(host, el, n)
+        host:set(el, "ControlPoint", control)
+    end
+    if el.refused then return nil end
+    return el
+end
+
+local function panel_of_looks(host)
+    local panel = host:add("Panel")
+    panel.looks = {}
+    return panel
+end
+
+-- Has a panel stretched with all that is on it: what is drawn there with corners or a picture of one size is made for
+-- a display 1080 high. How many times it is now: 1 where the game does not do it.
+local function stretched(host, panel, across, down)
+    if host:has("Scale") then
+        Write.once(host, panel, "Scale", across, down)
+        if host:has("Scale") then return across, down end
+    end
+    return 1, 1
+end
+
+local CURSOR = { parts = 2, kind = "Copy", art = "cursor", page = true, make = panel_of_looks }
+
+function CURSOR.write(host, panel, c, canvas)
+    place(host, panel, c.x, c.y)
+    local grid = lent_part(host, panel, "cursor", 0, 0)
+    if grid == nil then return end
+    local kx, ky = stretched(host, panel, canvas:unit_px(), canvas:unit_px())
+    box(host, grid, 0, 0, c.w / kx, c.h / ky)
+    paint(host, grid, c.color)
+end
+
+-- The line of a slider has no size of its own: it is as long as its panel is stretched.
+local TRACK = { parts = 2, kind = "Copy", art = "track", page = true, make = panel_of_looks }
+
+function TRACK.write(host, panel, c, canvas)
+    local T = Skin.TRACK
+    local across = c.w / T.seen
+    place(host, panel, c.x - T.from * across, c.y)
+    local line = lent_part(host, panel, "track", 0, 4)
+    if line == nil then return end
+    stretched(host, panel, across, canvas:unit_px())
+    place(host, line, 0, 0)
+    paint(host, line, c.color)
+end
+
+local PLATE = { parts = 3, kind = "Copy", art = "plate", page = true, make = panel_of_looks }
+
+function PLATE.write(host, panel, c, canvas)
+    local P = Skin.PLATE
+    place(host, panel, c.x, c.y)
+    -- the mask first: without it the whole leather would be seen
+    local mask = lent_part(host, panel, "plate", 0, 0)
+    local skin = mask ~= nil and lent_part(host, panel, "plate_skin", 1, 0) or nil
+    if skin == nil then
+        if panel.looks.plate_skin ~= nil then see(host, panel.looks.plate_skin, false) end
+        return
+    end
+    Write.once(host, mask, "MaskType", 2)
+    Write.once(host, skin, "MaskType", 0)
+    local kx, ky = stretched(host, panel, canvas:unit_px(), canvas:unit_px())
+    local w, h = c.w / kx, c.h / ky
+    paint(host, mask, P.mask)
+    box(host, mask, 0, 0, w, h)
+    local side = max(P.side, w - P.x, h - P.y)
+    box(host, skin, P.x, P.y, side, side)
+    paint(host, skin, c.color)
 end
 
 local KINDS = {
@@ -905,8 +1034,14 @@ local KINDS = {
         write = write_box,
     },
     gauge = GAUGE, corner = CORNER, ring = RING, grey = GREY, wedge = WEDGE,
+    slider = turned_picture_kind("slider"), arrows = turned_picture_kind("arrows"),
+    cursor = CURSOR, track = TRACK, plate = PLATE,
 }
 for art in pairs(SEAMS) do KINDS[art] = seam_kind(art) end
+for _, art in ipairs({ "row", "top", "upright" }) do
+    KINDS[art] = seam_kind(art)
+    KINDS[art].page = true
+end
 for style, kind in pairs(TEXT_KIND) do KINDS[kind] = text_kind(style) end
 for style, kind in pairs(CELLS_KIND) do KINDS[kind] = text_kind(style, true) end
 
@@ -921,6 +1056,9 @@ function Canvas.new(o)
     -- a frame's records by list, and the ones among them that have a tie
     self.taking = { back = { n = 0 }, window = { n = 0 }, ties = { n = 0 } }
     self.shown = { back = { n = 0 }, window = { n = 0 }, ties = { n = 0 } }
+    -- the page and the cover as they are told for the next frame, and as the frame handed over has them; lends: one of
+    -- its pieces is drawn with looks of the page's
+    self.telling, self.told = { cover = 0, sheets = {}, hole_at = {} }, { cover = 0, sheets = {}, hole_at = {} }
     for _, layer in ipairs(LAYERS) do
         self[layer] = setmetatable({ native = true, canvas = self, buf = self.taking[layer] }, List)
     end
@@ -1021,7 +1159,53 @@ function Canvas:fade(k)
     self.faint = share_of(k)
 end
 
+-- A share, `or_else` when none is told.
+local function share(v, or_else)
+    if v == nil then return or_else end
+    if type(v) ~= "number" or v ~= v then error("not a share: " .. tostring(v), 3) end
+    return max(0, min(1, v))
+end
+
+function Canvas:page(spec)
+    local t = self.telling
+    t.page = nil
+    if spec == nil then return end
+    round(spec.k + spec.x + spec.y + spec.w + spec.h)
+    if not (spec.k > 0) then error("no unit: " .. tostring(spec.k), 2) end
+    t.k, t.x, t.y, t.w, t.h = spec.k, spec.x, spec.y, spec.w, spec.h
+    t.head, t.foot, t.alpha = share(spec.head, 1), share(spec.foot, 1), share(spec.alpha, 1)
+    local told, n = spec.sheets or {}, 0
+    for i, sheet in ipairs(told) do
+        round(sheet.x)
+        local s = t.sheets[i] or {}
+        t.sheets[i], n = s, i
+        s.x, s.alpha = sheet.x, share(sheet.alpha, 1)
+    end
+    for i = #t.sheets, n + 1, -1 do t.sheets[i] = nil end
+    t.hole = nil
+    if spec.hole ~= nil then
+        for i = 1, 4 do t.hole_at[i] = round(spec.hole[i]) end
+        t.hole = t.hole_at
+    end
+    self.unit, t.page = spec.k, true
+end
+
+function Canvas:cover(a)
+    self.telling.cover = share(a, 0)
+end
+
+function Canvas:page_ready()
+    self.asked = true
+    return self.ready == true
+end
+
+-- Pixels a unit of the full screen.
+function Canvas:unit_px()
+    return self.unit or self.h / DISPLAY_H
+end
+
 function Canvas:begin(h)
+    if h ~= nil and h ~= self.h then self.unit = nil end
     self.h = h or self.h
     self.faint, self.faint_from.back, self.faint_from.window = 1, 0, 0
     local epoch = self.epoch()
@@ -1039,6 +1223,9 @@ end
 function Canvas:publish()
     self:fade(1)
     self.taking, self.shown = self.shown, self.taking
+    local next_one = self.told
+    self.told, self.telling = self.telling, next_one
+    next_one.page, next_one.cover, next_one.lends = nil, 0, nil
     -- the lists leave the frame handed over: a call that comes before the next begin would still get into it
     for _, layer in ipairs(LAYERS) do self[layer].buf = self.taking[layer] end
     self.framed, self.whole = true, false
@@ -1054,6 +1241,22 @@ end
 
 function Canvas:forget()
     for _, layer in ipairs(LAYERS) do self.pools[layer] = {} end
+    self.under, self.ready = Page.new(), false
+    self.whole = false
+end
+
+-- The looks of the page's are given back, and their elements hidden: the next ones are made anew.
+function Canvas:drop_looks()
+    for _, layer in ipairs(LAYERS) do
+        for name, pool in pairs(self.pools[layer]) do
+            if KINDS[name].make == panel_of_looks then
+                for _, panel in ipairs(pool) do panel.looks = {} end
+            elseif KINDS[name].page then
+                self.pools[layer][name] = nil
+            end
+        end
+    end
+    self.under:drop_looks()
     self.whole = false
 end
 
@@ -1154,11 +1357,32 @@ local function show_layer(self, host, layer)
     end
 end
 
+-- What the page's donors lend, and its sheets.
+local PAGE_LOOKS = {}
+for art, donor in pairs(Skin.DONORS) do
+    if donor.page then PAGE_LOOKS[art] = "Copy" end
+end
+for sheet in pairs(Skin.PAGE_SHEETS) do PAGE_LOOKS[sheet] = "Texture" end
+
+local function show_page(self, host)
+    local told, asked = self.told, self.asked
+    self.asked = nil
+    if self.framed then self.under:cover(host, told.cover) end
+    if told.page or told.lends or asked then host:lend_page() end
+    self.ready = (told.page or asked) and self.under:prepare(host) or false
+    if self.framed then self.under:apply(host, told.page and told or nil) end
+end
+
 function Canvas:apply(host)
     if self.generation ~= host.generation then
         self:forget()
-        self.generation = host.generation
+        self.generation, self.page_epoch = host.generation, host.page_epoch
     end
+    if self.page_epoch ~= host.page_epoch then
+        self:drop_looks()
+        self.page_epoch = host.page_epoch
+    end
+    if self.framed or self.asked then show_page(self, host) end
     if self.whole or not self.framed then return self.whole end
     self.left, self.whole = MAKE_A_TICK, true
     self.no_signs, self.no_dials = not host:has("Texture", "status"), not host:has("Wedge", "item")
@@ -1166,6 +1390,10 @@ function Canvas:apply(host)
     for _, layer in ipairs(LAYERS) do show_layer(self, host, layer) end
     -- last: a line may have been refused just now, and the next frame draws its strip
     for art in pairs(SEAMS) do self.lent[art] = host:has("Copy", art) end
+    if self.told.lends then
+        for art, kind in pairs(PAGE_LOOKS) do self.lent[art] = host:has(kind, art) end
+        self.lent.track = self.lent.track and host:has("Scale")
+    end
     return self.whole
 end
 

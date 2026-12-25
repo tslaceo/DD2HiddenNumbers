@@ -14,6 +14,7 @@ local function new_host()
     function host:room() return self.limit - #self.made end
     function host:has(kind, art) return not self.lacks[kind] and (art == nil or not self.lacks[art]) end
     function host:full() self.was_full = true end
+    function host:lend_page() self.lent = (self.lent or 0) + 1 end
     function host:add(kind, art, parent)
         assert(self:has(kind, art), "made without its art")
         if self.fails and self.fails(kind, art) then
@@ -1741,6 +1742,186 @@ end)
 test("a text's width is that of the font size it is drawn at", function()
     world()
     near(canvas:text_width("abcd", 10), 4 * 0.5 * 10 * K, 1e-9, "width")
+end)
+
+-- The full screen's pieces --------------------------------------------------------------------------
+
+test("a picture of the full screen's: its middle where asked, whole pixels, turned", function()
+    world(1080)
+    frame(function(dl)
+        dl:picture("knob", 952.4, 190, 20, 30, WHITE)
+        dl:picture("tick", 700, 190, 2, 30, WHITE, 0.5)
+        dl:picture("arrow", 640, 190, 36, 36, 0x99F3FBFF, 1)
+        dl:picture("arrow", 1264, 190, 36, 36, 0x99F3FBFF, 1, 180)
+        dl:picture("knob", 0, 0, 0, 30, WHITE)
+        dl:picture("knob", 0, 0, 20, 30, 0x00FFFFFF)
+    end)
+    local list = seen("Texture")
+    eq(#list, 4, "nothing of the empty and the clear one"); eq(host.lent, 1, "the sheets are asked for")
+    local knob, tick, left, right = list[1], list[2], list[3], list[4]
+    eq(knob.art, "slider", "the slider's sheet"); eq(knob.p.Pattern[2], 0, "its picture")
+    eq(knob.p.ControlPoint[1], 5, "by its middle"); at(knob, 952, 190, 20, 30, "the knob")
+    eq(tick.p.Pattern[2], 1, "the mark"); eq(tick.p.Color[1], 0x80FFFFFF, "half")
+    eq(left.art, "arrows", "the arrows' sheet"); eq(left.p.Rotation[1], 0, "to the left")
+    eq(right.p.Rotation[1], 180, "to the right"); at(right, 1264, 190, 36, 36, "turned about its middle")
+    eq(pcall(frame, function(dl) dl:picture("cross", 1, 1, 2, 2, WHITE) end), false, "no such picture")
+end)
+
+test("without its sheet the knob and the marks are plain strips, and an arrow is left out", function()
+    world(1080)
+    host.lacks.slider, host.lacks.arrows = true, true
+    local function draw(dl)
+        dl:picture("knob", 952, 190, 20, 30, WHITE)
+        dl:picture("tick", 700, 190, 2, 30, WHITE)
+        dl:picture("arrow", 640, 190, 36, 36, WHITE)
+    end
+    frame(draw)
+    frame(draw)
+    local list = seen()
+    eq(#list, 2, "two"); eq(list[1].kind, "Rect", "plain")
+    at(list[1], 948, 175, 8, 30, "the knob, narrower"); at(list[2], 700, 175, 1, 30, "a mark")
+end)
+
+test("the lines of the full screen: from end to end, as high as the game's by the unit", function()
+    world(1440)
+    frame(function(dl)
+        dl:screen_line("row", 294.5, 1585.25, 285.5, 0.5)
+        dl:screen_line("top", 294.5, 1585.25, 221)
+        dl:upright(150, 210, 1319)
+        dl:screen_line("row", 300, 300, 1)
+        dl:upright(150, 210, 100)
+        dl:screen_line("row", 300, 400, 1, 0)
+    end)
+    local list = seen("Copy")
+    eq(#list, 3, "nothing of an empty and a clear one")
+    eq(list[1].art .. list[2].art .. list[3].art, "rowtopupright", "each its own look")
+    at(list[1], 294.5, 285.5, 1290.75, 4, "under a row"); eq(list[1].p.Color[1], 0x80FFFFFF, "half")
+    eq(list[1].p.ControlPoint[1], 4, "by its middle"); eq(list[1].p.Rotation[1], 0, "to the right")
+    at(list[2], 294.5, 221, 1290.75, 4, "over the first"); eq(list[2].p.Color[1], WHITE, "as the game's")
+    at(list[3], 150, 210, 1109, 4, "down the side"); eq(list[3].p.Rotation[1], 90, "down")
+    eq(pcall(frame, function(dl) dl:screen_line("side", 1, 9, 2) end), false, "no such line")
+    -- a picture that is higher than the field: the unit is the page's
+    world(800)
+    canvas:page({ k = 2 / 3, x = 0, y = 40, w = 1280, h = 800 })
+    canvas:page(nil)
+    frame(function(dl) dl:screen_line("row", 100, 200, 50) end)
+    near(seen("Copy")[1].p.Size[2], 2, 1e-9, "two thirds of three")
+end)
+
+test("the line along a slider is its picture stretched to where it is to be seen", function()
+    world(1440)
+    frame(function(dl) dl:screen_line("track", 1086, 1454, 253, 0.5) end)
+    local panel = seen("Panel")[1]
+    local line = parts(panel)[1]
+    local across = 368 / 276
+    eq(line.art, "track", "its look"); eq(line.p.Size, nil, "it has no size of its own")
+    near(panel.p.Scale[1], across, 1e-9, "stretched"); near(panel.p.Scale[2], 4 / 3, 1e-9, "as high as the unit")
+    near(panel.p.Position[1] + 4 * across, 1086, 1e-9, "its first pixel"); eq(panel.p.Position[2], 253, "its middle")
+    eq(line.p.ControlPoint[1], 4, "by the middle"); eq(line.p.Color[1], 0x13F3FBFF, "half of the game's")
+    for _, lost in ipairs({ "track", "Scale" }) do
+        world(1440)
+        host.lacks[lost] = true
+        local function draw(dl) dl:screen_line("track", 1086, 1454, 253) end
+        frame(draw)
+        frame(draw)
+        local list = seen()
+        eq(#list, 1, "without " .. lost); eq(list[1].kind, "Rect", "a plain one")
+        at(list[1], 1086, 253, 368, 1, "in its place"); eq(list[1].p.Color[1], 0x26F3FBFF, "of its colour")
+    end
+end)
+
+test("the light under the chosen row: the game's, its edges as wide as at 1080", function()
+    world(1440)
+    frame(function(dl) dl:glow(666.6, 216, 1162.6, 312, 0.25) end)
+    local panel = seen("Panel")[1]
+    local grid = parts(panel)[1]
+    eq(grid.art, "cursor", "its look"); at(panel, 667, 216, nil, nil, "there")
+    near(panel.p.Scale[1], 4 / 3, 1e-9, "the panel is stretched"); near(panel.p.Scale[2], 4 / 3, 1e-9, "evenly")
+    at(grid, 0, 0, 372, 72, "and the light has the size at 1080"); eq(grid.p.Color[1], 0x40FFFFFF, "its strength")
+    frame(function(dl) dl:glow(666.6, 216, 1162.6, 312, 0.125) end)
+    eq(#host.log, 1, "a breath writes one number"); eq(grid.p.Color[1], 0x20FFFFFF, "its strength")
+    -- a game that does not stretch
+    world(1440)
+    host.lacks.Scale = true
+    frame(function(dl) dl:glow(666, 216, 1162, 312, 0.25) end)
+    at(parts(seen("Panel")[1])[1], 0, 0, 496, 96, "as large all the same")
+    -- without the look: the strip that lists have elsewhere, as strong at its strongest
+    world(1440)
+    host.lacks.cursor = true
+    for _, alpha in ipairs({ 0.125, 0.25098, 0.25098 }) do
+        frame(function(dl) dl:glow(666, 216, 1162, 312, alpha) end)
+    end
+    local strip = seen("Panel")
+    eq(#strip, 1, "one"); near(strip[1].p.Fade[1], Skin.STRIP.alpha, 0.003, "its strength")
+    eq(parts(strip[1])[1].art, "select", "the lists' own")
+end)
+
+test("a dialog's plate: its leather cut by the game's soft shape, which does not fade with it", function()
+    world(1440)
+    local function draw(alpha) return function(dl) dl:plate(626, 413, 2814, 1027, alpha) end end
+    frame(draw(0.5))
+    local panel = seen("Panel")[1]
+    local mask, skin = parts(panel)[1], parts(panel)[2]
+    eq(mask.art .. " " .. skin.art, "plate plate_skin", "the shape and the leather")
+    eq(mask.p.MaskType[1], 2, "a mask"); eq(skin.p.MaskType[1], 0, "cut by it")
+    at(panel, 626, 413, nil, nil, "there"); at(mask, 0, 0, 1641, 460.5, "as large at 1080")
+    at(skin, -209, -310, 2048, 2048, "the leather lies as in the game")
+    eq(mask.p.Color[1], 0xF5141412, "the shape is whole"); eq(skin.p.Color[1], 0x80FFFFFF, "the leather fades")
+    frame(draw(0.75))
+    eq(#host.log, 1, "a fade writes one number")
+    frame(function(dl) dl:plate(0, 0, 3440, 1027) end)
+    eq(skin.p.Size[1] - 209 >= 2580, true, "a wide one is all leather")
+    for _, lost in ipairs({ "plate", "plate_skin" }) do
+        world(1440)
+        host.lacks[lost] = true
+        frame(draw(1))
+        for _, el in ipairs(host.made) do eq(el.art ~= "plate_skin", true, "no leather without its shape") end
+        frame(draw(1))
+        eq(#seen("Copy"), 1, "without " .. lost); eq(seen("Copy")[1].art, "leather", "the windows' leather")
+    end
+end)
+
+test("the full screen's pieces fade with the rest, and one that is refused is a plain one in the next frame", function()
+    world(1080)
+    local function draw(dl)
+        dl:screen_line("row", 1, 100, 10)
+        dl:screen_line("track", 1, 277, 30)
+        dl:glow(1, 40, 200, 90, 0.25)
+        dl:plate(1, 100, 900, 500)
+        dl:picture("knob", 50, 50, 20, 30, WHITE)
+    end
+    frame(function(dl)
+        canvas:fade(0.5)
+        draw(dl)
+    end)
+    local alpha = {}
+    for _, el in ipairs(host.made) do
+        if el.p.Color then alpha[el.art] = el.p.Color[1] >> 24 end
+    end
+    eq(alpha.row, 0x80, "a line"); eq(alpha.track, 0x13, "the slider's"); eq(alpha.cursor, 0x20, "the light")
+    eq(alpha.plate_skin, 0x80, "the plate"); eq(alpha.plate, 0xF5, "but not its shape")
+    eq(alpha.slider, 0x80, "a knob")
+    for _, el in ipairs(host.made) do
+        if el.art == "row" then el.refused, el.p.Visible = true, { false } end
+    end
+    host.lacks.row = true
+    frame(draw)
+    frame(draw)
+    local rects = seen("Rect")
+    eq(#rects, 1, "the plain line"); at(rects[1], 1, 9, 99, 2, "in its place")
+end)
+
+test("a frame without the full screen's pieces asks for none of its looks", function()
+    world()
+    frame(function(dl, back)
+        dl:leather(0, 0, 500, 500)
+        dl:strip(0, 0, 500, 50)
+        back:text(5, 5, WHITE, "12", 20, "scene")
+    end)
+    eq(host.lent, nil, "none")
+    frame(function(dl) dl:upright(1, 2, 300) end)
+    frame(function() end)
+    eq(host.lent, 1, "one frame, one ask")
 end)
 
 T.finish()
