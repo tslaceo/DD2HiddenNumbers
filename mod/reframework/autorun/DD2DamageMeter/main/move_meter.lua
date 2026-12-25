@@ -3,7 +3,7 @@
 -- seen with the open fight's numbers or an example's (example_fight.lua), a line of what the keys do and, where the
 -- game does not show its HUD under the pause, frames in the places of its map and bars (ui/move_hints.lua).
 -- The arrows or the gamepad's cross move it: a press by STEP, held on for AFTER s ever faster, two of them across; the
--- mouse, while the REFramework menu is open, takes it anywhere. All of it stays in the room there is (Gfx.room). Its
+-- mouse, while the REFramework menu is open, takes it anywhere. All of it stays in the picture (Overlay.inside). Its
 -- place is S.move's until the player confirms: only then do the settings `window_x`, `window_y` take it, so whatever
 -- else ends the moving is a cancel, and the meter is where it stood. It is over then, but what is seen of it stays until
 -- the world is black (MoveMeter.forget).
@@ -68,8 +68,8 @@ function MoveMeter.forget()
     S.move = nil
 end
 
--- All of it in the room, by its size as it was drawn last (it was not yet in the frame it was begun in). One larger
--- than the room has its upper left corner there.
+-- All of it in the picture, by its size as it was drawn last (it was not yet in the frame it was begun in). One larger
+-- than the picture has its upper left corner there.
 local function keep_inside(M)
     local left, right, down = Overlay.extent()
     if M.shown and left ~= nil then M.x, M.y = Overlay.inside(M.x, M.y, left, right, down) end

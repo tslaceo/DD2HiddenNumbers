@@ -186,9 +186,9 @@
 -- found is forgotten.
 -- The hidden-stats panel (ui/hidden_stats.lua; its model hidden_stats_model.lua, its rows hidden_stats_rows.lua,
 -- its reads game/hidden_screens.lua, game/hidden_stats.lua and game/hidden_food.lua; a switch for each part,
--- Settings.HIDDEN_PARTS, and the setting `hidden_stats_size`): on the guild's augments screen, the item screen and the
--- equipment screen, by the game's description, what the hovered augment, ring, weapon, armour, food or potion gives in
--- the game's own numbers, in short rows of a name and a number.
+-- Settings.HIDDEN_PARTS): on the guild's augments screen, the item screen and the equipment screen, by the game's
+-- description, what the hovered augment, ring, weapon, armour, food or potion gives in the game's own numbers, in short
+-- rows of a name and a number.
 -- Read and drawn in each frame one of its parts is on, the mod's screen is not open and the player character is there,
 -- paused or not (the item and equipment screens pause the game); its screens are looked for at most every 0.5 s while
 -- none of them is drawn. A ring's numbers are read by the vocation of the character the screen shows (by none on the

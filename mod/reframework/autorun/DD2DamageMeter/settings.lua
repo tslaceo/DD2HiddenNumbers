@@ -10,8 +10,9 @@ Settings.DEFAULTS = {
     summary_autohide = 0,   -- seconds, 0 = never
     meter_in_fight = true,  -- a new fight shows the meter window; off: it starts hidden, the toggle key shows it
     summary_after_fight = true, -- the end of a fight shows its summary; off: see hides_after_fight
-    window_x = 40,          -- pixels from the picture's upper left corner, less than 0 on the black beside it
-                            -- (Gfx.room); the default place is the one on 1920 x 1080, see follow_display
+    window_x = 40,          -- pixels from the picture's upper left corner; the meter is drawn where all of it is in
+                            -- the picture, whatever place this is (Overlay.inside). The default place is the one on
+                            -- 1920 x 1080, see follow_display
     window_y = 20,
     opacity = 0.78,
     scale = 1.0,            -- the size of everything; what is "px" below is × scale × Gfx.factor(), the display's
