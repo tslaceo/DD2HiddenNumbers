@@ -533,7 +533,7 @@ test("a click finds what is seen there: a tab of the journal, a page and a switc
             press(F7)
             press(F8)
             frame()
-            x, y, h = find("Hidden stats")
+            x, y, h = find("Hidden Stats")
             click(x + 3, y + h / 2)
             frame()
             eq(M.state.settings_window.page, "hidden_stats", where .. ": the page")

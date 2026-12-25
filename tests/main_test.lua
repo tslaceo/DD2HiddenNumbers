@@ -6162,7 +6162,7 @@ test("Summary after a fight switched off during battle music: the summary before
     eq(M.info().errors, 0, "no error caught")
 end)
 
--- "Show it", each choice by the two settings it is of.
+-- "Show Meter", each choice by the two settings it is of.
 local SHOWN = { both = { true, true }, fight = { true, false }, after = { false, true }, key = { false, false } }
 
 test("when the meter shows itself, from every choice to every other: what is on the screen as the settings close",

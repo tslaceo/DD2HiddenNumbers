@@ -57,7 +57,7 @@ local faded = SceneText.faded
 local TITLE_Y, TITLE_PX, PAGE_Y, PAGE_GAP = 40, 30, 48.5, 22 -- the title, the page's name right of it
 -- The two columns: the pages, and the rows SHIFT right of them until they take their place.
 local TOP, ROW = 104, 48
-local PAGES_W, SHIFT = 270, 320
+local PAGES_W, SHIFT = 290, 320
 local ROWS_W = RIGHT - LEFT - SHIFT
 local STRIP_OUT, STRIP_LEFT = 10, 24        -- how far the strip reaches past the words; its left end at least
 local LINE_W = 1.5
@@ -250,7 +250,7 @@ local function draw_value(V, row, y, on, color)
             NAME_PX, C.gold)
     end
     if V.state.sure == row.key then
-        return p:right(V.right - NAME_X, middle - NAME_UP, i18n.t("jsure"), NAME_PX, C.gold)
+        return p:right(V.right - NAME_X, middle - NAME_UP, i18n.t("reset_sure"), NAME_PX, C.gold)
     end
     if row.kind == "key" then
         V.keys:sign(row.vk, x, middle, KEY_PX, 2 * (ARROW_X - ARROW_HALF))

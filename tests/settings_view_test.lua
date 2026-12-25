@@ -143,37 +143,37 @@ test("the model: names, values with their units, switches, keys, the table's cel
         return m
     end
     values("ru", "native", {
-        "Общее: Размер всего мода 105 %, Язык Как в игре, Вид мода Как в игре, Журнал боёв Сохранять на диск, "
-            .. "Лог для разработчика Выключено, Сбросить настройки ",
-        "Метр: Когда показывать В бою и после, Убирать сводку через 10 с, Тёмный фон 78 %, Толщина полос 100 %, "
+        "Общее: Размер всего мода 105 %, Язык Авто, Вид мода Как в игре, Журнал боёв Сохранять на диск, "
+            .. "Отладочный лог Выключено, Сбросить настройки ",
+        "Метр урона: Показывать метр В бою и после, Убирать сводку через 10 с, Тёмный фон 78 %, Толщина полос 100 %, "
             .. "Передвинуть метр ",
-        "Что в метре: Список врагов -/Включено, Урон по врагам Включено/Включено, Урон по группе Включено/-, "
-            .. "Лечение Включено/Включено, Поглотила броня -/Включено, Союзники не из группы Включено/Включено, "
+        "Что в метре: Враги -/Включено, Нанесённый урон Включено/Включено, Полученный урон Включено/-, "
+            .. "Лечение Включено/Включено, Поглощено бронёй -/Включено, Союзники вне группы Включено/Включено, "
             .. "Падения и прочее Включено/Включено",
-        "Цифры на экране: Урон по врагам Плашки, Размер урона 100 %, Здоровье босса 12 340 / 18 000 · 69%, "
-            .. "Здоровье врагов 12 340 / 18 000, Твои здоровье и выносливость "
-            .. "1 240 / 1 500 (1 800), Размер здоровья 100 %",
-        "Слабости врагов: Подсказки Кратко, Куда и чем бить Включено, Что не берёт Включено, "
-            .. "Горит, спит, отравлен… Включено, Размер подсказок 100 %",
+        "Цифры на экране: Цифры урона Подчёркнутые, Размер цифр урона 100 %, "
+            .. "Здоровье босса 12 340 / 18 000 · 69%, Здоровье врагов 12 340 / 18 000, "
+            .. "Твои здоровье и выносливость 1 240 / 1 500 (1 800), Размер цифр здоровья 100 %",
+        "Слабости врагов: Подсказки Кратко, Слабое место и слабости Включено, Устойчивость Включено, "
+            .. "Недуг Включено, Размер подсказок 100 %",
         "Скрытые числа: Усилители Включено, Кольца Включено, Оружие и броня Включено, Еда и зелья Включено, "
-            .. "Ужин у костра Включено, Таймер еды Значок",
+            .. "Походная еда Включено, Таймер еды Значок",
         "Клавиши: Показать или скрыть метр F6, Открыть журнал F7, Открыть настройки F8, Журнал с геймпада L1 + R3",
     })
     s:set("summary_autohide", 0); s:set("live_heal", false); s:set("enemy_info", "full"); s:set("halo", false)
     local m = values("en", "imgui", {
-        "General: Overall size 105%, Language Same as game, Look Like the game, Fight journal Saved to disk, "
-            .. "Developer log Off, Reset settings ",
-        "Meter: Show it In a fight and after, Hide the summary after Never, Dark backdrop Off, Bar thickness 3 px, "
-            .. "Move the meter , Shadow 80%, Outline On",
-        "Inside the meter: Enemies -/On, Damage to enemies On/On, Damage to the party On/-, Healing Off/On, "
-            .. "Absorbed by armor -/On, Allies outside the party On/On, Falls and other On/On",
-        "Numbers on screen: Damage to enemies Plates, Damage number size 100%, Boss health 12 340 / 18 000 · 69%, "
-            .. "Enemy health 12 340 / 18 000, Your Health and Stamina 1 240 / 1 500 (1 800), "
-            .. "Health number size 100%",
-        "Enemy weaknesses: Hints Full, Table of enemies nearby On, Debilitation buildup On, Hint size 100%",
-        "Hidden stats: Augments On, Rings On, Weapons and armor On, Food and potions On, Campfire meal On, "
-            .. "Food buff timer Number, Panel size 100%",
-        "Keys: Show or hide the meter F6, Open the journal F7, Open the settings F8, Journal on a gamepad L1 + R3",
+        "General: Overall Size 105%, Language Auto, Look Like the game, Fight Journal Saved to Disk, "
+            .. "Debug Log Off, Reset Settings ",
+        "Damage Meter: Show Meter During and After Fights, Hide Summary After Never, Dark Backdrop Off, "
+            .. "Bar thickness 3 px, Move Meter , Shadow 80%, Outline On",
+        "Meter Sections: Enemies -/On, Damage Dealt On/On, Damage Taken On/-, Healing Off/On, "
+            .. "Absorbed by Armor -/On, Allies Outside the Party On/On, Falls and Other On/On",
+        "On-Screen Numbers: Damage Numbers Underlined, Damage Number Size 100%, "
+            .. "Boss Health 12 340 / 18 000 · 69%, Enemy Health 12 340 / 18 000, "
+            .. "Your Health and Stamina 1 240 / 1 500 (1 800), Health Number Size 100%",
+        "Enemy Weaknesses: Hints Full, Table of Nearby Enemies On, Debilitation Buildup On, Hint Size 100%",
+        "Hidden Stats: Augments On, Rings On, Weapons and Armor On, Food and Potions On, Camp Meal On, "
+            .. "Food Buff Timer Number, Panel size 100%",
+        "Key Bindings: Show/Hide Meter F6, Open Journal F7, Open Settings F8, Journal on Controller L1 + R3",
     })
     -- what goes with the values
     eq(row_of(m, "toggle_key").vk, 0x75, "the key itself, for its sign"); eq(row_of(m, "scale").vk, nil, "no key")
@@ -183,7 +183,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
     eq(cells[1].key .. " " .. tostring(cells[1].on), "live_heal false", "a cell and its switch")
     eq(cells[2].key .. " " .. tostring(cells[2].on), "summary_heal true", "the other")
     eq(row_of(m, "section_enemies").cells[1], false, "no such section in a fight")
-    eq(table.concat(m.pages[3].columns, "/"), "In a fight/After it", "the table's columns")
+    eq(table.concat(m.pages[3].columns, "/"), "During Fight/After Fight", "the table's columns")
     eq(m.pages[2].columns, nil, "no other page has any")
     -- the names of the rows' values that were not seen yet
     i18n.set("en")
@@ -219,9 +219,9 @@ local PAIRS = {
         steps = { off = { "true rise", "true plates" }, rise = { "true plates", "false" },
             plates = { "false", "true rise" } } },
 }
-local READS = { both = "In a fight and after", fight = "Only in a fight", after = "Only after a fight",
-    key = "Only by its key", off = "Off", game = "Until you quit", disk = "Saved to disk", rise = "Numbers",
-    plates = "Plates" }
+local READS = { both = "During and After Fights", fight = "During Fights", after = "After Fights",
+    key = "By Key Only", off = "Off", game = "Until You Quit", disk = "Saved to Disk", rise = "Colored",
+    plates = "Underlined" }
 
 local function of_file(x)
     if x == "true" then return true end
@@ -384,8 +384,8 @@ test("the help of every row, in both languages and both looks, in words a player
                         eq(#r.help > 10 and r.help:find("setting_", 1, true) == nil and r.help:find("%%[sd]") == nil,
                             true, what)
                         eq(r.help:sub(-1), ".", what); eq(r.label:find("setting_", 1, true), nil, r.label)
-                        for _, word in ipairs({ "REFramework", "HP", "imgui", "Debug", "статус", "Статус", "status",
-                                                "Status", "Плашка врагов", "плашка врагов", "enemy plate" }) do
+                        for _, word in ipairs({ "REFramework", "HP", "imgui", "статус", "Статус", "Status",
+                                                "Плашка врагов", "плашка врагов", "enemy plate" }) do
                             eq(r.help:find(word, 1, true), nil, what); eq(r.label:find(word, 1, true), nil, r.label)
                         end
                     end
@@ -398,9 +398,14 @@ test("the help of every row, in both languages and both looks, in words a player
         s.drawn_by = by or "native"
         return row_of(build(s, "ru"), key).help
     end
-    eq(help("boss_hp_numbers"), "Цифры справа от полосы босса. Сейчас: сколько здоровья осталось, сколько всего и "
-        .. "процент.", "the sample in words")
-    eq(help("enemy_hp_numbers"), "Цифры над головой врага. Сейчас: выключены.", "none")
+    for value, words in pairs({ off = "выключены", current = "текущее здоровье",
+        current_max = "текущее и максимальное здоровье", percent = "здоровье в процентах",
+        current_percent = "текущее здоровье числом и в процентах",
+        all = "текущее и максимальное здоровье и процент" }) do
+        s:set("boss_hp_numbers", value); s:set("enemy_hp_numbers", value)
+        eq(help("boss_hp_numbers"), "Цифры справа от полосы здоровья босса. Сейчас: " .. words .. ".", value)
+        eq(help("enemy_hp_numbers"), "Цифры над головами врагов. Сейчас: " .. words .. ".", value)
+    end
     for value, words in pairs({ off = "выключены", current_max = "сколько есть и максимум",
         current_max_full = "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна" }) do
         s:set("player_numbers", value)
@@ -413,17 +418,21 @@ test("the help of every row, in both languages and both looks, in words a player
     -- true for the look that draws
     eq(help("scale"):find("скрытых чисел", 1, true) ~= nil, true, "the hidden stats are as large as the game's words")
     eq(help("scale", "imgui"):find("скрытых чисел", 1, true), nil, "not in the old look")
-    eq(help("meal_time"):find("Картинка", 1, true) ~= nil, true, "a picture"); eq(help("meal_time", "imgui")
-        :find("Картинка", 1, true), nil, "the old look has none")
+    eq(help("meal_time"):find("Значок", 1, true) ~= nil, true, "an icon"); eq(help("meal_time", "imgui")
+        :find("Значок", 1, true), nil, "the old look has none")
     for _, look in ipairs({ "native", "imgui" }) do
         eq(help("meal_time", look):find("слева от значков", 1, true) ~= nil, true, look .. ": where it is")
-        eq(row_of(build(s, "en"), "meal_time").help:find("to the left of the signs", 1, true) ~= nil, true, look)
+        eq(row_of(build(s, "en"), "meal_time").help:find("to the left of the ", 1, true) ~= nil, true, look)
     end
     eq(help("hit_numbers") ~= help("hit_numbers", "imgui"), true, "other plates")
     -- the size of what the hints are now
-    eq(help("enemy_plate_size"), "Размер строки под полосой босса.", "the row")
+    eq(help("enemy_plate_size"), "Размер строки под полосой здоровья босса.", "the row")
     s:set("enemy_info", "full")
-    eq(help("enemy_plate_size"):find("Размер таблицы врагов", 1, true), 1, "the table")
+    eq(help("enemy_plate_size"), "Размер таблицы врагов. Для накопления недугов есть «Размер цифр здоровья» на "
+        .. "вкладке «Цифры на экране».", "the table, and where the size of the rest is")
+    local en = build(s, "en")
+    eq(row_of(en, "enemy_plate_size").help, "The size of the table of enemies. For the debilitation buildup, use “"
+        .. row_of(en, "enemy_hp_size").label .. "” under “" .. en.pages[4].name .. "”.", "by the names they have")
 end)
 
 test("the meal's timer in the old look: a number or nothing, whatever the game's look would show", function()

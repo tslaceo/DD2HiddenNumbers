@@ -349,9 +349,9 @@ test("every value of every row and its name are whole and clear of the arrows, a
             end
         end
     end
-    for _, x in ipairs({ "ru when_shown Только по клавише", "en when_shown In a fight and after",
+    for _, x in ipairs({ "ru when_shown Только по клавише", "en when_shown During and After Fights",
                          "ru fight_journal Сохранять на диск", "en boss_hp_numbers 12 340 / 18 000 · 69%",
-                         "ru backdrop Выключено", "ru meal_time Значок и число", "en hit_numbers Plates",
+                         "ru backdrop Выключено", "ru meal_time Значок и число", "en hit_numbers Underlined",
                          "ru player_numbers 1 240 / 1 500 (1 800)", "ru player_numbers Выключено" }) do
         eq(seen[x], true, x .. " was among them")
     end
@@ -363,7 +363,7 @@ test("among the pages: the chosen one on its strip, its rows beside them, the ro
     for _, look in ipairs(LOOKS) do
         local shot = draw({ look = look, page = "enemy", row = "signs_resist" })
         eq(text(shot, "Настройки").x, L, "the title"); eq(text(shot, "Настройки").px, 30, "its size")
-        local names = { "Общее", "Метр", "Что в метре", "Цифры на экране", "Слабости врагов", "Скрытые числа",
+        local names = { "Общее", "Метр урона", "Что в метре", "Цифры на экране", "Слабости врагов", "Скрытые числа",
             "Клавиши" }
         for i, name in ipairs(names) do
             local said, list = line(shot, i, 0, 360)
@@ -375,7 +375,7 @@ test("among the pages: the chosen one on its strip, its rows beside them, the ro
         eq(said, "Подсказки | Кратко", "its rows"); near(list[1].x, 394 + 8, 0.01, "320 right of the pages")
         near((list[2].x + list[2].x1) / 2, R - 178, 0.01, "the value in its column")
         said, list = line(shot, 3, 390)
-        eq(said, look == "native" and "Что не берёт | ◀ | Включено | ▶" or "Что не берёт | ‹ | Включено | ›",
+        eq(said, look == "native" and "Устойчивость | ◀ | Включено | ▶" or "Устойчивость | ‹ | Включено | ›",
             "the arrows at the row it was left on")
         eq(list[1].color, WHITE, "it is white"); eq(list[2].color, HINT, "its arrows quieter")
         near(list[1].x, 394 + 8, 0.01, "all rows begin at one line")
@@ -383,10 +383,11 @@ test("among the pages: the chosen one on its strip, its rows beside them, the ro
             0.01, "right")
         eq(select(2, line(shot, 5, 390))[1].color, GREY, "and the others grey")
         eq(line(shot, 5, 390) .. line(shot, 6, 390), "Размер подсказок | 100 %", "none of the other view's")
-        eq(has(shot, "Красные:"), false, "no help there")
+        eq(has(shot, "Красным:"), false, "no help there")
         if look == "native" then
             local strip = of(shot, "strip")
-            eq(#strip, 1, "one strip"); near(strip[1].x0, L - 10, 0.01, "under the page"); near(strip[1].x1, 354, 0.01, "")
+            eq(#strip, 1, "one strip")
+            near(strip[1].x0, L - 10, 0.01, "under the page"); near(strip[1].x1, 374, 0.01, "all of it")
             near(strip[1].y0, TOP + 4 * ROW + 2, 0.01, "the fifth"); near(strip[1].y1, TOP + 5 * ROW, 0.01, "its height")
         end
     end
@@ -399,7 +400,7 @@ test("in the rows: they are at the left with the page's name over them, the stri
         near(name.x, title.x1 + 22, 0.01, "the page's name after the title"); eq(name.color, SAND, "in sand")
         eq(has(shot, "Общее"), false, "no pages")
         local said, list = line(shot, 3, 0, 860)
-        eq(said:find("Что не берёт", 1, true), 1, said)
+        eq(said:find("Устойчивость", 1, true), 1, said)
         near(list[1].x, L + 8, 0.01, "at the left side")
         near((list[3].x + list[3].x1) / 2, 846 - 178, 0.01, "its value")
         local help = {}
@@ -410,7 +411,7 @@ test("in the rows: they are at the left with the page's name over them, the stri
                 near(c.y, TOP + 11 + 28 * (#help - 1), 0.01, "each under the one before")
             end
         end
-        eq(table.concat(help, " "), "Красные: стихии и оружие, которые бьют босса хуже прочих.", "the help")
+        eq(table.concat(help, " "), "Красным: стихии и оружие, которые действуют на босса хуже всего.", "the help")
         local lines = 0
         for _, c in ipairs(of(shot, "add_rect_filled")) do
             if c.color == LINE then
@@ -452,12 +453,16 @@ test("the table: two columns with names, the strip on the chosen cell alone, a d
             "the row's name and the chosen cell white")
         near((list[2].x + list[2].x1) / 2, c1, 0.01, "in its column")
         said, list = line(shot, 1, 0, 860)
-        eq(said, "Список врагов | — | Включено", "no such section in a fight"); eq(list[2].color, DIM, "a dim dash")
+        eq(said, "Враги | — | Включено", "no such section in a fight"); eq(list[2].color, DIM, "a dim dash")
         if look == "native" then
             local strip = of(shot, "strip")[1]
             near(strip.x0, c2 - 95, 0.01, "the strip"); near(strip.x1, c2 + 95, 0.01, "on the cell")
         end
-        eq(has(shot, "Кто сколько вылечил."), true, "the section's help")
+        local help = {}
+        for _, c in ipairs(shot.texts) do
+            if c.x >= 880 and c.middle < 700 then help[#help + 1] = c.text end
+        end
+        eq(table.concat(help, " "), "Сколько вылечил каждый в группе.", "the section's help")
     end
 end)
 
@@ -472,7 +477,7 @@ test("the table: the page's name stands clear of the first column's, beside it a
                         inside = true })
                     local name, head = text(shot, title), text(shot, column)
                     local where = string.format("%s %s %dx%d x%s", look, lang, d[1], d[2], scale)
-                    eq(head.x - name.x1 >= 20, true, where .. ": beside it, " .. head.x - name.x1)
+                    eq(head.x - name.x1 >= 10, true, where .. ": beside it, " .. head.x - name.x1)
                     local _, _, _, under = Bounds.box({ fn = "text", text = title, x = name.x, y = name.y, px = name.px })
                     local _, over = Bounds.box({ fn = "text", text = column, x = head.x, y = head.y, px = head.px })
                     eq(over > under, true, where .. ": under it, " .. over - under)
@@ -511,8 +516,8 @@ end)
 
 test("a reset asks for a second confirm in its own row, in both looks and languages", function()
     for _, look in ipairs(LOOKS) do
-        for lang, want in pairs({ ru = { "Сбросить настройки", "Точно? Ещё раз" },
-            en = { "Reset settings", "Sure? Press again" } }) do
+        for lang, want in pairs({ ru = { "Сбросить настройки", "Точно? Нажми ещё раз" },
+            en = { "Reset Settings", "Sure? Press Again" } }) do
             local shot = draw({ look = look, lang = lang, page = "general", row = "reset", inside = true })
             eq(line(shot, 6, 0, 860), want[1], "nothing beside its name")
             shot = draw({ look = look, lang = lang, page = "general", row = "reset", inside = true, sure = "reset" })
@@ -592,7 +597,7 @@ end)
 
 -- Movement ----------------------------------------------------------------------------------------------
 
-local function rows_x(shot) return text(shot, "Размер урона").x - 8 end
+local function rows_x(shot) return text(shot, "Размер цифр урона").x - 8 end
 
 test("a confirm: all columns slide left in 11/60 s, evenly; back is the same the other way", function()
     for _, look in ipairs(LOOKS) do

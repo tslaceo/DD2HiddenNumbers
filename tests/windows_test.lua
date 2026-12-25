@@ -2099,7 +2099,7 @@ end)
 
 -- The reset of the settings --------------------------------------------------------------------------
 
-local SURE = "Sure? Press again"
+local SURE = "Sure? Press Again"
 
 -- The settings open on the reset's row, with settings that are not the defaults.
 local function on_reset(o)
@@ -2148,7 +2148,7 @@ test("the reset: a confirm asks, a second one gives every setting its default; t
         eq(choice(), "rows: general reset", "on the same row"); eq(held(), HELD, "the window is there, the game held")
         eq(M.info().history, 1, "the fight is still in the journal"); eq(M.state.session:total() ~= nil, true, "both")
         eq(R.files[HISTORY_FILE], file, "and in its file")
-        eq(M.state.settings_window.model.pages[2].rows[1].value, "In a fight and after", "the window shows it")
+        eq(M.state.settings_window.model.pages[2].rows[1].value, "During and After Fights", "the window shows it")
         -- the keys are the first ones again
         press(F8)
         frames(30)
@@ -2205,7 +2205,7 @@ test("the reset is not done by a second confirm that comes late, or after anythi
         ["left and right"] = function() press(LEFT) end,
         ["closed and opened"] = function()
             press(F8) frames(20) press(F8) frames(20)
-            eq(ui.has_text("Reset settings"), true, "there again"); eq(ui.has_text(SURE), false, "without the question")
+            eq(ui.has_text("Reset Settings"), true, "there again"); eq(ui.has_text(SURE), false, "without the question")
             press(RIGHT)
         end,
     }) do
