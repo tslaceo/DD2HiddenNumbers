@@ -83,6 +83,11 @@ local function written(raw, number)
         if more == nil or more_share ~= share then return nil end
         x = x + more
     end
+    if number.times then
+        local times, times_share = value_of(raw, number.times)
+        if times == nil or times_share then return nil end
+        x = x * times
+    end
     if number.over then
         local over = value_of(raw, number.over)
         if over == nil or over == 0 then return nil end
@@ -148,6 +153,7 @@ function SkillRows.needs(kind, id, form)
         for _, number in ipairs(line.nums) do
             need(number)
             need(number.plus)
+            need(number.times)
             need(number.over)
         end
     end

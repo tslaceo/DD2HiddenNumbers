@@ -123,6 +123,19 @@ test("without its second part a price is left out whole", function()
     eq(SkillRows.card("skill", 53, 1, raw), nil, "a sum without one of its parts")
 end)
 
+test("a form that takes a part of the first one's stamina is counted from it, not written without that part", function()
+    local RATE = "Job05Parameter.HeavyRunningThrustParam.StaminaConsumeRate"
+    local raw = numbers("skill", 50, 2)
+    raw[RATE] = 0.5
+    eq(SkillRows.card("skill", 50, 2, raw).cost, "Stamina 50, then 30 per second", "another part in a new version")
+    eq(SkillRows.card("skill", 50, 3, raw).cost, "Stamina 50, then 30 per second", "the third form too")
+    eq(SkillRows.card("skill", 50, 1, raw).cost, "Stamina 100, then 60 per second", "the first one takes it whole")
+    for _, bad in ipairs({ 0 / 0, 1 / 0, "0.65", { share = 0.65 }, false }) do
+        raw[RATE] = bad or nil
+        eq(SkillRows.card("skill", 50, 2, raw), nil, "without it: " .. tostring(bad))
+    end
+end)
+
 test("nothing read: a card of words alone, or none", function()
     eq(SkillRows.card("skill", 1, 1, nil), nil)
     eq(SkillRows.card("skill", 49, 1, {}), nil)

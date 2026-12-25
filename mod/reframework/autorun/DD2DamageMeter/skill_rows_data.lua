@@ -10,13 +10,13 @@
 --   Line = { ru, en, value = { ru, en } | nil, nums = { Number, ... }, before | follows = true | nil }
 --     a name and its number; without a value a line of words. "{n}" in the number, or in the words, stands for nums[n]
 --     before: words over the rows after them: there only with one of these;  follows: words about the rows before them
---   Number = { key, build, as, over = { key, build } | nil, plus = { key, build } | nil }
+--   Number = { key, build, as, over = { key, build } | nil, plus = { key, build } | nil, times = { key, build } | nil }
 --     key: a whole number is an entry of the game's stamina table: how much it takes, or { share } of the maximum.
 --       A text is the way to a number from the game's app.JobParameter: its fields, a whole number for a place in a
 --       list (from 0), "(x)" after a curve for its value there, "-" in front of a number the game keeps below zero.
 --       "Shell.<hash>" begins at the app.ShellParam of that hash. "heal" is counted, not read (skill_numbers.lua)
 --     build: that number in the game's build 26256634, for when it cannot be read; nil: there is none to stand in
---     as: how it is written (skill_rows.lua);  over: divided by that one;  plus: that one added
+--     as: how it is written (skill_rows.lua);  plus: that one added;  times: multiplied by that one;  over: divided by it
 -- Without a price here: the skills that take stamina in several ways at once (Keen Sight 16, Torrent Shot 21, Spellhold
 -- 27, Seching Blade 75, Wild Furie 79, Sparkchain Stake 84, Brontide 112) and those with two amounts under one number in
 -- the game's table (Ensnare 40, Inspirit 59, Ladder Launch 60).
@@ -58,10 +58,11 @@ local function taken(entry)
     return TAKES[entry]
 end
 
--- A number: an entry of the stamina table, or { key, build }.
-local function number(source, as)
-    if type(source) == "table" then return { key = source[1], build = source[2], as = as } end
-    return { key = source, build = taken(source), as = as }
+-- A number: an entry of the stamina table, or { key, build }; `rate`: { key, build } of the part of it that is taken.
+local function number(source, as, rate)
+    local times = rate and { key = rate[1], build = rate[2] }
+    if type(source) == "table" then return { key = source[1], build = source[2], as = as, times = times } end
+    return { key = source, build = taken(source), as = as, times = times }
 end
 
 -- The prices of a skill's forms, each written by `line` from what the form is given with.
@@ -86,11 +87,11 @@ local function drain(...)
     end, ...)
 end
 
--- { a, b }: a at once, then b all the time.
+-- { a, b, rate = { key, build } | nil }: a at once, then b all the time; with a rate that part of both.
 local function then_drain(...)
     return by_form(function(pair)
         return { ru = "Выносливость {1}, потом {2}/с", en = "Stamina {1}, then {2} per second",
-            nums = { number(pair[1], "amount"), number(pair[2], "per_second") } }
+            nums = { number(pair[1], "amount", pair.rate), number(pair[2], "per_second", pair.rate) } }
     end, ...)
 end
 
@@ -166,7 +167,9 @@ skill[101] = flat(4030) -- Blades of the Pyre
 skill[108] = flat(4031) -- Fanged Schism
 skill[109] = flat(4032) -- Combustive Caper
 -- Warrior
-skill[50] = then_drain({ 5110, 5111 }) -- Goring Lunge: and 5113 for the last blow at a large foe
+-- Goring Lunge: from the second form on the lunge itself takes a part of it; and 5113, whole, for the blow at its end
+skill[50] = then_drain({ 5110, 5111 },
+    { 5110, 5111, rate = { "Job05Parameter.HeavyRunningThrustParam.StaminaConsumeRate", 0.65 } })
 skill[51] = flat(5120) -- Rending Sweep
 skill[52] = flat(5131) -- Skyward Sunder
 -- what comes before the first swing and the swing itself; 5142 again for each one after it whose moment was missed
@@ -177,7 +180,7 @@ skill[56] = flat(5170) -- Bellow
 skill[57] = flat(5180) -- Knoll Breaker
 skill[58] = flat(5190) -- Savage Lash
 skill[59] = flat(5200, false) -- Revivify
-skill[61] = flat(5220) -- Arc of Might
+skill[61] = flat(5220) -- Arc of Might: never less than 800
 skill[110] = flat(5400) -- Iron Cleave
 skill[111] = then_drain({ 5300, 5301 }) -- Blood Pact
 -- Sorcerer
@@ -187,7 +190,7 @@ skill[64] = flat(6005) -- Thundermine
 skill[65] = flat(6004) -- Decanter
 skill[66] = flat(6007) -- Seism
 skill[67] = flat(6006) -- Prescient Flare
-skill[68] = flat(6000) -- Meteoron
+skill[68] = flat(6000) -- Meteoron: never less than 700, so is the next
 skill[69] = flat(6008) -- Maelstrom
 skill[113] = then_drain({ 6012, 6013 }) -- Chilling Embrace
 -- Mystic Spearhand

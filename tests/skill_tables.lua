@@ -97,6 +97,7 @@ Tables.jobs = {
         _StealthParam = { _Elements = array(level({ _ConsumeStamina = -0.06 }), level({ _ConsumeStamina = -0.035 })) },
     },
     Job05Parameter = {
+        HeavyRunningThrustParam = { StaminaConsumeRate = 0.65 },
         WarCryParam = { BuffParams = array(buff(15, 100, 100, 100, 100), buff(15, 100, 135, 135, 135)) },
     },
     Job06Parameter = {},
