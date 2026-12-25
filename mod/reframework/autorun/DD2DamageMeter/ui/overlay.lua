@@ -144,8 +144,8 @@ Overlay.COLORS = {
     unknown = abgr(0x8A8580, 255), -- a party member whose vocation could not be read
     ally = abgr(0x8C8170, 255),
     other = abgr(0x7A7570, 255),   -- damage and healing nobody can be blamed for
-    enemy = abgr(0x8D5CA6, 255),   -- the damage to the party: purple, like the game's enemy health bars
-    enemy_label = abgr(0xC9A9DA, 255), -- who hit whom, and the summary's enemies
+    enemy = abgr(0x8F367F, 255),   -- the damage to the party: the pinkish purple of the game's enemy health bars
+    enemy_label = abgr(0xE6B4DC, 255), -- the same, light: the titles of the enemies' blocks, the enemies' diamonds
 }
 local C = Overlay.COLORS
 
@@ -186,14 +186,14 @@ end
 
 local HUD = SceneText.HUD
 -- The blocks' titles: the damage and the healing apart at a glance, the damage to the party and the summary's enemies
--- in the light purple of the enemies' names, which is no vocation's either.
+-- in the enemies' light purple. The Trickster's purple has nearly the same hue: his bar is told apart by the block it
+-- stands in and by its crest.
 local TITLES = { damage = abgr(0xE8896A, 255), heal = abgr(0x86D99A, 255), enemies = C.enemy_label, other = HUD.label }
 
--- The texts' colours: the names' and the numbers', the enemies' names', a dimmer one, a table's headings'.
+-- The texts' colours: the names' (the enemies' too) and the numbers', a dimmer one, a table's headings'.
 local function inks()
     local text = SceneText.faded(HUD.text, Overlay.OPACITY)
-    return { text = text, value = text, enemy = SceneText.faded(C.enemy_label, Overlay.OPACITY), dim = HUD.dim,
-        heading = HUD.heading }
+    return { text = text, value = text, dim = HUD.dim, heading = HUD.heading }
 end
 
 -- What the controls of the header do.
@@ -378,10 +378,10 @@ local function put_columns(c, right, y, cells, cols, color, k)
 end
 
 -- One row with a bar: under the mouse the menus' selection light; the crest of a party `member` (a row of the model);
--- the name `left` (in `label_color`, light by default), at the right the numbers `cells` (cells_of) in the columns
--- `cols`, a little smaller; under them the game's bar in the row's colour, `fill` (0..1) of it. With an `id` and the
--- REFramework menu open the row is a button (all of it, the bar too); returns true when it was clicked.
-local function bar(c, id, color, fill, left, cells, cols, label_color, member)
+-- the name `left`, at the right the numbers `cells` (cells_of) in the columns `cols`, a little smaller; under them the
+-- game's bar in the row's colour, `fill` (0..1) of it. With an `id` and the REFramework menu open the row is a button
+-- (all of it, the bar too); returns true when it was clicked.
+local function bar(c, id, color, fill, left, cells, cols, member)
     local p = imgui.get_cursor_screen_pos()
     local x, y, h, dl = p.x, p.y, c.bar_row_h, c.dl
     local x1 = x + c.w
@@ -395,7 +395,7 @@ local function bar(c, id, color, fill, left, cells, cols, label_color, member)
     local ty = y + NAME * c.scale - SceneText.MIDDLE * c.px
     if hovered then dl:select(x, y, x1, y + h, LIT) end
     if member then dl:crest(member.job, x - c.crest_out, y, h) end
-    put(c, x + c.lead, ty, label_color or c.ink.text, fit(c, left or "", c.w - columns_width(c, cols) - c.lead - c.pad))
+    put(c, x + c.lead, ty, c.ink.text, fit(c, left or "", c.w - columns_width(c, cols) - c.lead - c.pad))
     put_columns(c, x1, ty, cells, cols, c.ink.value, NUMBERS_K)
     -- its dark base, about the middle of the height asked, is what stands under the name
     dl:gauge(x + c.lead, y + BAR_TOP * c.scale + (c.base_h - c.gauge_h) / 2, math.max(0, c.w - c.lead), c.gauge_h,
@@ -423,7 +423,7 @@ end
 local function actor_bars(c, block, rows, cols)
     for _, row in ipairs(rows) do
         local id = row.key and row.kind ~= "other" and (block .. ":" .. row.key)
-        if bar(c, id, row_color(row), row.fill, row.name, cells_of(c, block, row), cols, nil,
+        if bar(c, id, row_color(row), row.fill, row.name, cells_of(c, block, row), cols,
                 PARTY[row.kind] and row or nil) then
             c.actions.select_actor = row.key
         end
@@ -506,7 +506,7 @@ end
 -- Positions handed to the draw list: filled anew for each call (the binding copies them), never a new table.
 local TOP, RIGHT, BOTTOM, LEFT = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }
 
--- An enemy's diamond centred at (cx, cy), `r` from its centre to each corner, in the light purple of the names; only
+-- An enemy's diamond centred at (cx, cy), `r` from its centre to each corner, in the enemies' light purple; only
 -- its outline once killed.
 local function diamond(c, cx, cy, r, hollow)
     if not hollow then return SceneText.diamond(c.dl, cx, cy, r, C.enemy_label) end
@@ -515,9 +515,9 @@ local function diamond(c, cx, cy, r, hollow)
     c.dl:add_quad(TOP, RIGHT, BOTTOM, LEFT, C.enemy_label, math.max(1, round(c.px / 16)))
 end
 
--- The summary's enemies: a diamond, the name in light purple, the full HP, dim, and what became of them. When a name
--- has no room beside its HP, the HP of all lose their unit, so that their digits stay in line; when that is not enough,
--- the HP a living one has left lose it too.
+-- The summary's enemies: a diamond, the name, the full HP, dim, and what became of them. When a name has no room beside
+-- its HP, the HP of all lose their unit, so that their digits stay in line; when that is not enough, the HP a living
+-- one has left lose it too.
 local ENEMY_FACTS = { { "hp", "status" }, { "hp_short", "status" }, { "hp_short", "status_short" } }
 
 local function enemy_lines(c, rows)
@@ -533,7 +533,7 @@ local function enemy_lines(c, rows)
         end
         if whole then break end
     end
-    local ink, r = { c.ink.enemy, c.ink.dim, c.ink.value }, DIAMOND * c.scale
+    local ink, r = { c.ink.text, c.ink.dim, c.ink.value }, DIAMOND * c.scale
     for _, e in ipairs(rows) do
         local x, middle = fact_line(c, lead, e.name, e.times, e[hp], e[status], last, ink)
         diamond(c, x + r, middle, r, e.killed == true)
@@ -643,7 +643,7 @@ local function live_view(c, m, v)
         local cols = columns(c, "enemies", m.taken.rows, m.taken.total)
         section(c, "enemies", m.taken.title, m.taken.total, nil, cols)
         for _, row in ipairs(m.taken.rows) do
-            bar(c, nil, C.enemy, row.fill, row.label, cells_of(c, "enemies", row), cols, c.ink.enemy)
+            bar(c, nil, C.enemy, row.fill, row.label, cells_of(c, "enemies", row), cols)
         end
     end
     if m.heal and on(v.live_heal) then

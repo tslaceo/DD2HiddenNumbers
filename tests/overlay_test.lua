@@ -21,7 +21,7 @@ local NO_BRING_TO_FRONT_ON_FOCUS = 8192
 local COND_ALWAYS = 1
 
 -- app.Character.JobEnum
-local FIGHTER, MAGE, WARRIOR = 1, 3, 5
+local FIGHTER, MAGE, WARRIOR, TRICKSTER = 1, 3, 5, 9
 
 local function make_settings(over)
     local saved = over or {}
@@ -257,8 +257,7 @@ test("the sizes and the colours of the texts: the title larger, the numbers a li
     eq(title.color, WARM, "the title warm white"); eq(hp.color, FAINT, "the HP dimmer")
     eq(time.color, DIMMER, "the time dimmer"); near(middle_of(title), middle_of(hp), 1e-6, "level")
     eq(name.color, WARM, "a name"); eq(numbers.color, WARM, "its numbers")
-    eq(text_call("Chimera → Guts").color, 0xFFDAA9C9, "who hit whom: light purple #C9A9DA")
-    eq(text_call("3 817").color, WARM, "its number light")
+    eq(text_call("Chimera → Guts").color, WARM, "who hit whom"); eq(text_call("3 817").color, WARM, "its number")
 end)
 
 test("bars are filled by row.fill", function()
@@ -294,7 +293,7 @@ test("party bars take the colour of the vocation, a second of the same vocation 
     eq(bar_of("Yves", 2).color, yves, "the same colour in the healing block")
     -- the other kinds
     eq(bar_of("Guard").color, C.ally, "an ally")
-    eq(bar_of("Chimera → Guts").color, C.enemy, "damage to the party: enemy purple")
+    eq(bar_of("Chimera → Guts").color, C.enemy, "damage to the party: the enemies' purple")
 
     -- the shade is the model's (view.lua ranks the whole party of the fight): the window does not rank the rows
     -- it shows, so a character keeps its colour when another one joins the list or the rows change places
@@ -359,7 +358,8 @@ test("the shades of a colour", function()
     eq(C.unknown, 0xFF80858A, "unknown #8A8580")
     eq(C.ally, 0xFF70818C, "allies #8C8170")
     eq(C.other, 0xFF70757A, "Other #7A7570")
-    eq(C.enemy, 0xFFA65C8D, "enemies #8D5CA6")
+    eq(C.enemy, 0xFF7F368F, "enemies #8F367F")
+    eq(C.enemy_label, 0xFFDCB4E6, "their titles and diamonds #E6B4DC")
 end)
 
 test("no input flags while the REFramework menu is closed", function()
@@ -1453,9 +1453,9 @@ end)
 
 local LIVE = { mode = "live", live = live_model() }
 
-test("the blocks' titles differ at a glance: the damage, the healing, the damage to the party; no bar's colour",
-    function()
-    local DAMAGE, HEAL, PARTY = 0xFF6A89E8, 0xFF9AD986, 0xFFDAA9C9       -- E8896A, 86D99A, C9A9DA
+test("the blocks' titles differ at a glance: the damage, the healing, the damage to the party; no bar's colour"
+    .. " but the Trickster's", function()
+    local DAMAGE, HEAL, PARTY = 0xFF6A89E8, 0xFF9AD986, 0xFFDCB4E6       -- E8896A, 86D99A, E6B4DC
     local function apart(a, b)
         local d = 0
         for shift = 0, 16, 8 do d = d + math.abs(((a >> shift) & 0xFF) - ((b >> shift) & 0xFF)) end
@@ -1477,7 +1477,10 @@ test("the blocks' titles differ at a glance: the damage, the healing, the damage
         local own, top, lit = C.vocation[job], 0, 0
         for shift = 0, 16, 8 do top = math.max(top, (own >> shift) & 0xFF) end
         for shift = 0, 16, 8 do lit = lit | ((((own >> shift) & 0xFF) * bright * 255 // top) // 1 | 0) << shift end
-        eq(apart(PARTY, lit) > 70, true, "no vocation's bar: " .. job .. ": " .. apart(PARTY, lit))
+        -- the Trickster's purple is nearly the enemies': his bar never stands in their block, and has his crest
+        if job ~= TRICKSTER then
+            eq(apart(PARTY, lit) > 70, true, "no vocation's bar: " .. job .. ": " .. apart(PARTY, lit))
+        end
     end
 end)
 
@@ -1951,9 +1954,7 @@ test("the summary: diamonds without an edge, hollow once killed; the armor lines
     show({ mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }, s)
     local full, hollow = rec.calls_of("add_quad_filled"), rec.calls_of("add_quad")
     eq(#full, 1, "the living one's"); eq(#hollow, 1, "the killed one's")
-    eq(full[1].color, C.enemy_label, "purple")
-    local killed, alive = rec.find_text("Chimera"), rec.find_text("Goblin ×3")
-    eq(killed.color, C.enemy_label, "light purple"); eq(alive.color, C.enemy_label, "killed or not")
+    local killed = rec.find_text("Chimera")
     eq(rec.find_text("80 000 HP").color, DIMMER, "the HP dimmer")
     eq(rec.find_text("3:48").color, WARM, "its end light")
     eq(hollow[1].points[2].x < killed.x, true, "before the name")
@@ -1969,6 +1970,25 @@ test("the summary: diamonds without an edge, hollow once killed; the armor lines
         for _, other in ipairs(rec.texts()) do if other == t then n = n + 1 end end
         eq(n, 1, "drawn once: " .. t)
     end
+end)
+
+test("the enemies' names are as light as the party's; their titles, diamonds and bars have the enemies' colour",
+    function()
+    local s = fresh()
+    show(LIVE, s)
+    local party = rec.find_text("Guts").color
+    eq(party, WARM, "the party's ink")
+    for _, name in ipairs({ "Chimera → Guts", "Chimera → Casca" }) do
+        eq(rec.find_text(name).color, party, name)
+        eq(bar_of(name).color, C.enemy, "its bar: " .. name)
+    end
+    eq(rec.find_text("Damage to party").color, C.enemy_label, "the block's title")
+    show({ mode = "summary", summary = summary_model(), history_index = 2, history_count = 3 }, s)
+    eq(rec.find_text("Chimera").color, party, "a killed one")
+    eq(rec.find_text("Goblin ×3").color, party, "a living one")
+    eq(rec.find_text(i18n.t("enemies")).color, C.enemy_label, "the list's title")
+    eq(rec.calls_of("add_quad")[1].color, C.enemy_label, "the killed one's diamond")
+    eq(rec.calls_of("add_quad_filled")[1].color, C.enemy_label, "the living one's")
 end)
 
 test("the details: the crest by the name, the headings over a bronze line, the columns aligned", function()
