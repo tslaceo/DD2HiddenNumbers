@@ -294,7 +294,8 @@ local function guild(o)
     local comp = R.object("app.ui040101_00", { _TxtAbilityInfo = text, _TxtAbilityInfoName = name, DispLvIndex = 1,
                                                _PnlAbilityRoot = root, _CharaTab = tab })
     setmetatable(comp.fields, { __index = function(_, k)
-        return k == "_FlowNow" and o.flow or k == "MovieSkillId" and o.skill or nil
+        return k == "_FlowNow" and o.flow or k == "MovieSkillId" and o.skill
+            or k == "MovieSkillLv" and o.skill and 2 or nil
     end })
     local specs = {}
     local tree = nil

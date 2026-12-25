@@ -11,8 +11,9 @@ local PICKPOCKET, THUNDERMINE = 20, 64
 local WEAPON, CORE = { 10, 11, 12, 20, 22 }, { 8, 9, 19 }
 local OTHERS = { 0, 1, 2, 3, 4, 5, 6, 7, 13, 14, 15, 16, 17, 18, 21, 23, 24 }
 
-local w -- the current fake world, read live: flow, form (DispLvIndex), movie (MovieSkillId), list (the list's chosen
-        -- one: { type, id, core }), hint, name and the panels' places, lines, box (get_DisplaySize), visible
+local w -- the current fake world, read live: flow, form (DispLvIndex), movie (MovieSkillId), level (MovieSkillLv), list
+        -- (the list's chosen one: { type, id, core }), hint, name and the panels' places, lines, box (get_DisplaySize),
+        -- visible
 local s -- the screen as game/hidden_screens.lua keeps it
 
 local function live(obj, fields)
@@ -49,8 +50,8 @@ end
 -- The guild's screen as it stands on 3440 x 1440: the canvas's x 1234 is 1164 there.
 local function world(o)
     R.new({ containers = true })
-    w = { flow = 10, form = 0, movie = THUNDERMINE, chara = PLAYER_ID, list = { type = 3, id = THUNDERMINE }, slid = 0,
-        placed = 0,
+    w = { flow = 10, form = 0, movie = THUNDERMINE, level = 1, chara = PLAYER_ID, slid = 0, placed = 0,
+        list = { type = 3, id = THUNDERMINE },
         hint = { x = 1164, y = 495, lines = 2, box = { 480, 58 } }, name = { x = 1164, y = 319, box = { 150, 29 } },
         core_hint = { x = 1164, y = 495, lines = 1, box = { 300, 28 } },
         core_name = { x = 1164, y = 319, box = { 180, 29 } },
@@ -71,7 +72,8 @@ local function world(o)
         _TxtNormalKeyInfo = element("txt_Info2", w.core_hint),
         _TxtNormalInfoName = element("txt_SkillName", w.core_name) }
     local fields = { _FlowNow = function() return w.flow end, DispLvIndex = function() return w.form end,
-        MovieSkillId = function() return w.movie end, _Main_ContentsListCtrl = function() return ctrl end }
+        MovieSkillId = function() return w.movie end, MovieSkillLv = function() return w.level end,
+        _Main_ContentsListCtrl = function() return ctrl end }
     for name, el in pairs(els) do fields[name] = function() return not w.no_texts and el or nil end end
     local comp = live(R.object("app.ui040101_00", {}), fields)
     local control = element("PNL_Control", {}, {
@@ -97,9 +99,10 @@ test("a weapon skill: the one its card shows, the form shown and whose", functio
     local h = hover()
     eq(h.kind, "skill", "kind"); eq(h.id, THUNDERMINE, "id"); eq(h.form, 1, "form"); eq(h.chara_id, PLAYER_ID, "whose")
     eq(h.screen, "augments", "the guild's screen")
-    for index, form in pairs({ [0] = 1, [1] = 2, [2] = 3 }) do
-        w.form = index
-        eq(hover().form, form, "form " .. form)
+    -- a third form's card has the level of a form before it: 1 or 2, by the skill
+    for _, c in ipairs({ { 0, 1, 1 }, { 1, 2, 2 }, { 2, 1, 3 }, { 2, 2, 3 } }) do
+        w.form, w.level = c[1], c[2]
+        eq(hover().form, c[3], "index " .. c[1] .. ", level " .. c[2])
     end
     w.chara = nil
     eq(hover().chara_id, nil, "nobody known"); eq(hover().id, THUNDERMINE, "the skill all the same")
@@ -108,6 +111,18 @@ test("a weapon skill: the one its card shows, the form shown and whose", functio
     eq(hover().id, THUNDERMINE, "the equipped one under the cursor")
     w.movie = 0
     eq(hover(), nil, "an empty slot")
+end)
+
+test("the form is the one the card's text is of, also after the index went back to the row's own", function()
+    -- leafed to the first form of a skill whose second one is to be bought
+    world({ form = 0, level = 1 })
+    eq(hover().form, 1, "leafed to")
+    w.flow, w.form = 11, 1
+    eq(hover().form, 1, "the question whether to buy: the card is not filled anew")
+    w.flow = 10
+    eq(hover().form, 1, "back in the list without having bought it")
+    w.level = 2
+    eq(hover().form, 2, "filled anew")
 end)
 
 test("a core skill: the id of the skill in the list's chosen row, not the row's own", function()
@@ -155,6 +170,13 @@ test("what cannot be told is nothing: a hidden card, a form or an id unread", fu
     w.form = nil
     eq(hover(), nil, "no form")
     w.form = 0
+    for _, level in ipairs({ -1, 0, 3, 1.5, "1" }) do
+        w.level = level
+        eq(hover(), nil, "level " .. level)
+    end
+    w.level = nil
+    eq(hover(), nil, "no level")
+    w.level = 1
     for _, id in ipairs({ -1, "x" }) do
         w.movie = id
         eq(hover(), nil, "id " .. id)

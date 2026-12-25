@@ -8,8 +8,11 @@
 --     chosen in the screen's row of characters, nil when it cannot be read
 --     Hover = { kind, id, form, chara_id, screen = "augments", place = Place }
 --       kind "skill": a weapon skill, id its app.HumanCustomSkillID, form 1, 2 or 3 as it is leafed to. By what the
---         game filled the card with (MovieSkillId, DispLvIndex), not by the list beside it: among the skills in the
---         slots the card is that of the slot under the cursor, and the list stays where it was.
+--         game filled the card with (MovieSkillId, MovieSkillLv), not by the list beside it: among the skills in the
+--         slots the card is that of the slot under the cursor, and the list stays where it was. Nor by the form it
+--         leafs from (DispLvIndex, from 0): with the question whether to buy that one goes back to the row's own form,
+--         and the card keeps the text of the form leafed to. It tells the third form alone: the game's data give that
+--         one the level 1 or 2, and no skill shown with a third form is still to be bought.
 --       kind "core": a core skill, id its app.HumanNormalSkillID, form 1. By the list's chosen row, which the card is
 --         filled from; the row's own Id is -1 there, the skill's is in its NormalSkill.
 --     Place: in GUI space (1920 x 1080, across stretched with the display), read anew on every call; a part that
@@ -35,7 +38,7 @@ local GuildSkills = {}
 
 local RETRY = 0.5
 local LINE_H = 30                      -- of the hint, in its font of 20
-local FORMS = 3
+local THIRD = 2                        -- DispLvIndex at a third form
 local CORE_ROW = 2                     -- app.ui040101_00.ContentsType NormalSkill
 
 local WEAPON = { kind = "skill", name = "_TxtCustomInfoName", hint = "_TxtCustomKeyInfo",
@@ -73,13 +76,19 @@ local function skill_of(comp, card)
     local id, form
     if card == WEAPON then
         local index = Safe.enum(Safe.field(comp, "DispLvIndex"))
-        id, form = Safe.enum(Safe.field(comp, "MovieSkillId")), index and index + 1
+        id = Safe.enum(Safe.field(comp, "MovieSkillId"))
+        if index == THIRD then
+            form = 3
+        elseif index == 0 or index == 1 then
+            form = Safe.enum(Safe.field(comp, "MovieSkillLv"))
+            if form ~= 1 and form ~= 2 then return nil end
+        end
     else
         local row = Safe.call(Safe.field(comp, "_Main_ContentsListCtrl"), "get_SelectedInfo")
         if Safe.enum(Safe.field(row, "ContenstsType")) ~= CORE_ROW then return nil end
         id, form = Safe.enum(Safe.field(Safe.field(row, "NormalSkill"), "SkillID")), 1
     end
-    if id == nil or id <= 0 or form == nil or form < 1 or form > FORMS then return nil end
+    if id == nil or id <= 0 or form == nil then return nil end
     return id, form
 end
 
