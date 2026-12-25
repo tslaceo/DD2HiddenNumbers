@@ -751,17 +751,24 @@ test("the rows of a thing's card are whole on every display, names and values, a
     end
 end)
 
-test("a row too long for the card has the narrower letters it has in the game", function()
-    local own, row = ExampleFight.hidden, { name = string.rep("Урон ", 9) .. "Урон", value = "+100" }
-    draw("ring", { lang = "en" })                     -- the rows are asked for anew with another language
-    ExampleFight.hidden = function() return { row } end
-    local ok, shot = pcall(draw, "ring", { lang = "ru" })
-    ExampleFight.hidden = own
-    draw("ring", { lang = "en" })
-    if not ok then error(shot, 0) end
-    local name, value = shot.text(row.name), shot.text(row.value)
-    eq(name.raw.narrow < 1, true, "narrower"); eq(value.raw.narrow, name.raw.narrow, "both alike")
-    eq(name.x1 < value.x0, true, "apart")
+test("a row too long for the card has the narrower letters it has in the game, as high as a short one's", function()
+    local own, row = ExampleFight.hidden, { name = string.rep("Урон ", 7) .. "Урон", value = "+100" }
+    for _, d in ipairs(DISPLAYS) do
+        local what = d[1] .. "x" .. d[2] .. ": "
+        local function shown(name)
+            draw("ring", { lang = "en", display = d }) -- the rows are asked for anew with another language
+            ExampleFight.hidden = function() return { { name = name, value = row.value } } end
+            local ok, shot = pcall(draw, "ring", { lang = "ru", display = d })
+            ExampleFight.hidden = own
+            draw("ring", { lang = "en" })
+            if not ok then error(shot, 0) end
+            return shot.text(name), shot.text(row.value)
+        end
+        local name, value = shown(row.name)
+        eq(name.raw.narrow < 1 and name.raw.narrow > 0.8, true, what .. "narrower, " .. name.raw.narrow)
+        eq(value.raw.narrow, name.raw.narrow, what .. "both alike"); eq(name.x1 < value.x0, true, what .. "apart")
+        near(name.raw.px, shown("Урон").raw.px, 1e-6, what .. "the example takes it for no wider than it is")
+    end
 end)
 
 -- An error of its own ----------------------------------------------------------------------------------

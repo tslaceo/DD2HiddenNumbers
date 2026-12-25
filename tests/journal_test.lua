@@ -190,6 +190,21 @@ test("fights: all the enemies of one name are counted, anew once another kind ge
     eq(line(), "Skeleton / ×4 / Победа / 0:20", "in another language of the game not all are called the same")
 end)
 
+test("fights: the names of two enemies of one CharaID are watched each by itself", function()
+    local f = Fight.new(0)
+    for i, id in ipairs({ "ch2261_01", "ch2261_02" }) do F.hit(f, i, F.GUTS, enemy("s" .. i, id, 15000), 15000, 0) end
+    for _, late in ipairs({ "ch2261_01", "ch2261_02" }) do
+        local snap = f:snapshot(20, true)
+        local told = { ch2261_01 = "Скелет", ch2261_02 = "Скелет" }
+        told[late] = nil
+        local h, ctx = history_of(snap), F.skeletons_ctx(told)
+        Journal.list(h, nil, ctx)
+        told[late] = "Скелет"
+        eq(entry(Journal.list(h, nil, ctx)[1]), "Скелет / ×2 / Победа / 0:20", late .. " is told late")
+        eq(Journal.header(snap, ctx, 1, 1).names[1], "Скелет ×2", "as its header has it")
+    end
+end)
+
 test("fights: a line is built once a kept fight, and anew for another language or a name not known yet", function()
     local enemies, built = View.enemies, 0
     View.enemies = function(snap)
@@ -322,11 +337,75 @@ test("list: those of one look whose cards say another weakness are apart, in the
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire") }), TOGETHER, "the same signs")
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire", 1.500001) }), TOGETHER, "the same as it is said")
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Light") }), APART, "another element")
+    for what, other in pairs({ weak_weapon = "Slash", resist = { "Ice", "Thunder" }, resist_weapon = "Slash" }) do
+        local signs = weak("Fire")
+        signs[what] = other
+        eq(counts({ c2261 = weak("Fire"), c2265 = signs }), APART, "another " .. what)
+    end
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire", 2) }), APART, "the head takes another multiple")
     eq(counts({ c2261 = weak("Fire") }), APART, "of one nothing is said")
     eq(counts(nil, { c2261 = { enabled = 0xFFFFFF }, c2265 = { enabled = 0xFFFFFF - 4 } }), APART, "one cannot sleep")
     eq(counts(nil, { c2261 = { enabled = 0xFFFFFF, weak = 1 }, c2265 = { enabled = 0xFFFFFF, weak = 2 } }), TOGETHER,
         "what the card does not say does not count")
+end)
+
+test("list: healths that are shown alike are one row of one health, and no \"up to\"", function()
+    local f = Fight.new(0)
+    F.hit(f, 1, F.GUTS, enemy("a", "ch2261", 812.4), 812.4, 10)
+    F.hit(f, 2, F.GUTS, enemy("b", "ch2261", 812.3), 812.3, 10)
+    F.hit(f, 3, F.GUTS, enemy("c", "ch2265", 811.6), 811.6, 10)
+    local snap, ctx = f:snapshot(20, true), F.skeletons_ctx(F.SKELETONS)
+    local groups = Journal.groups(snap, ctx)
+    eq(#groups, 1, "one look"); eq(Journal.row(groups[1], ctx).hp, "812", "in the journal")
+    eq(View.summary(snap, ctx).enemies[1].hp, "812", "in the meter")
+    ctx = plain_ctx("ru")
+    groups = Journal.groups(snap, ctx)
+    eq(#groups, 2, "two names"); eq(Journal.rest(groups, ctx)[1].hp, "812", "of all that have no row of their own")
+end)
+
+test("list: a row's enemies are in the order they died in, then those that live", function()
+    local f = Fight.new(0)
+    for i, x in ipairs({ { "d", 9 }, { "a" }, { "c", 5 }, { "e", 7 }, { "b" } }) do
+        local e = enemy(x[1], "ch2261", 15000)
+        F.hit(f, i / 10, F.GUTS, e, 15000, 9000)
+        if x[2] then F.hit(f, x[2], F.GUTS, e, 9000, 0) end
+    end
+    local snap = f:snapshot(20, true)
+    local function order()
+        local out = {}
+        for i, m in ipairs(Journal.groups(snap, F.skeletons_ctx(F.SKELETONS))[1].members) do
+            eq(m.e, snap.enemies[m.key], "its entry")
+            out[i] = m.key
+        end
+        return table.concat(out, " ")
+    end
+    eq(order(), "c e d a b", "by the time, the living by their keys")
+    snap.enemies.c.killed_at = nil
+    eq(order(), "e d c a b", "one whose time is not known is after those with one")
+end)
+
+test("list: the enemy that was chosen stays chosen, in the row that has it now", function()
+    local f = Fight.new(0)
+    for i, x in ipairs({ { "g1", "ch2261", 900 }, { "h1", "ch2265", 900 }, { "g2", "ch2261", 900 },
+            { "w", "ch2300", 500 }, { "h2", "ch2265", 900 } }) do
+        F.hit(f, 10 - i, F.GUTS, enemy(x[1], x[2], x[3]), x[3], 100)
+    end
+    local snap = f:snapshot(20, true)
+    local told = { ch2261 = "Гоблин", ch2265 = "Хобгоблин", ch2300 = "Волк" }
+    local ctx = F.skeletons_ctx(told)
+    local rows = Journal.enemies(snap, ctx, 1).rows
+    eq(field(rows, "name"), "Гоблин | Хобгоблин | Волк"); eq(field(rows, "key"), "g1 | h1 | w", "each row's first one")
+    local function chosen(sel, key)
+        local m = Journal.enemies(snap, ctx, sel, key)
+        return m.sel .. " " .. m.card.name .. " " .. (m.card.times or "-")
+    end
+    eq(chosen(1, "w"), "3 Волк -", "by its key, whatever the number")
+    eq(chosen(2, "nobody"), "2 Хобгоблин ×2", "one that is not there: by the number")
+    told.ch2265 = "Гоблин"
+    eq(chosen(1, "g1"), "1 Гоблин ×4"); eq(chosen(2, "h1"), "1 Гоблин ×4", "in one row with the first now")
+    eq(chosen(3, "w"), "2 Волк -", "the row over it is gone")
+    told.ch2265 = "Хобгоблин"
+    eq(chosen(1, "h1"), "2 Хобгоблин ×2", "apart again")
 end)
 
 test("card: of several kinds that look the same it is about all of them", function()

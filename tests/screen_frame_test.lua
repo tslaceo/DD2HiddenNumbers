@@ -799,6 +799,101 @@ test("a damaged fight of the file: the list is there with a line for it, and the
     until_phase("closed")
 end)
 
+-- The journal, open on a fight with these enemies, { { name, full health }, ... }, among the rows of its enemies. Their
+-- names are asked of the game anew: rename(from, to), the models are built anew by it.
+local function among_enemies(list)
+    local W = Run.world()
+    local told, Names = {}, mod("names")
+    Names.enemy = function(_, base_id) return told[base_id] or "Unnamed Enemy" end
+    frames(3)
+    Run.battle(true)
+    for i, e in ipairs(list) do
+        local id = "ch22000" .. i .. "_00"
+        told[id] = e[1]
+        Run.blow(100, { victim = Run.char(id .. "_1", { name = e[1], id = 220000 + i, hostile = true, hp = e[2] }) })
+        frame(0.5)
+    end
+    Run.battle(false)
+    frame(3.1)
+    frame()
+    press(F7)
+    until_phase("open")
+    press(F)
+    frames(20)
+    return W, function(from, to)
+        for id, name in pairs(told) do if name == from then told[id] = to end end
+        mod("main/screen_frame").changed()
+        frame()
+    end
+end
+
+-- The fight of `snap` with one more enemy, larger than its others.
+local function with_a_larger(snap)
+    local copy, enemies = {}, { larger = { actor = { key = "larger", kind = "enemy", base_id = "ch220001_00",
+        chara_id = 9 }, hp = 5000, max_hp = 5000 } }
+    for k, v in pairs(snap) do copy[k] = v end
+    for k, v in pairs(snap.enemies) do enemies[k] = v end
+    copy.enemies = enemies
+    return copy
+end
+
+test("an enemy that is chosen stays chosen when names told late make other rows of them", function()
+    local W, rename
+    local function chosen() return Run.at() .. " " .. W.S.screen.models.journal.body.card.name end
+    local function begin()
+        W, rename = among_enemies({ { "Goblin", 900 }, { "Hobgoblin", 800 }, { "Chief", 800 }, { "Wolf", 500 },
+            { "Boar", 400 } })
+        eq(chosen(), "journal 3 fight 1 enemies 1 Goblin")
+        press(DOWN) press(DOWN) press(DOWN)
+        eq(chosen(), "journal 3 fight 1 enemies 4 Wolf")
+    end
+    begin()
+    rename("Chief", "Hobgoblin")
+    eq(chosen(), "journal 3 fight 1 enemies 3 Wolf", "the row over it is gone")
+    press(UP)
+    eq(chosen(), "journal 3 fight 1 enemies 2 Hobgoblin", "the keys go on from there")
+    rename("Hobgoblin", "Hob")
+    eq(chosen(), "journal 3 fight 1 enemies 2 Hob", "another name, the same row")
+    begin()
+    press(RIGHT)
+    eq(Run.at(), "journal 3 fight 1 skills 1")
+    rename("Chief", "Hobgoblin")
+    press(LEFT)
+    eq(chosen(), "journal 3 fight 1 enemies 3 Wolf", "from another tab")
+    begin()
+    press(F7)
+    until_phase("closed")
+    rename("Chief", "Hobgoblin")
+    press(F7)
+    until_phase("open")
+    press(F)
+    eq(chosen(), "journal 3 fight 1 enemies 3 Wolf", "the screen opened anew")
+    begin()
+    press(F7)
+    until_phase("closed")
+    local history = W.S.history
+    local before = history:get(1)
+    local longer = with_a_larger(before)
+    history:replace_newest(longer)
+    mod("main/screen_frame").fight_kept(longer, before)
+    press(F7)
+    until_phase("open")
+    press(F)
+    eq(chosen(), "journal 3 fight 1 enemies 5 Wolf", "the fight went on")
+    eq(Run.errors(), "0 nil")
+end)
+
+test("another fight with the same enemies begins at its first row", function()
+    local W = among_enemies({ { "Goblin", 900 }, { "Wolf", 500 } })
+    W.S.history:push(with_a_larger(W.S.history:get(1)))
+    mod("main/screen_frame").changed()
+    frame()
+    eq(W.S.screen.models.journal.body.rows[2].name, "Goblin", "the larger one is over it")
+    press(PGDN)
+    press(PGUP)
+    eq(Run.at(), "journal 3 fight 1 enemies 1", "not where the other fight has the first one of this")
+end)
+
 test("a session that cannot be summed up is left out: the settings and the fights are there", function()
     local W = Run.world()
     frames(3)

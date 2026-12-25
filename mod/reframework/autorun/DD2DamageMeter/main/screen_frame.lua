@@ -75,8 +75,10 @@ local S, settings, ctx, guard, env
 -- where it was while REFramework's menu is open, waits = the setting that waits for its key, by_pad = whether that was
 -- asked for with the gamepad, shows = the two settings of when the meter shows itself, as they were when it opened,
 -- motion (Screen.draw), asked = a button wants the settings, ended = the end of the fight that was kept as it opened,
--- told = the errors told since it opened, rev = counts what changed, models = { settings, journal = Screen.draw's, keys
--- = { [name] = what each was built from }, rows = { of = the page and the tab, n } } }
+-- told = the errors told since it opened, foes = { snap, rows }: the tab of the enemies as it was built last, of which
+-- fight and the rows that the choice there counts, kept while it is closed; rev = counts what changed, models =
+-- { settings, journal = Screen.draw's, keys = { [name] = what each was built from }, rows = { of = the page and the
+-- tab, n } } }
 local X
 
 -- Opening and closing ------------------------------------------------------------------------------------
@@ -394,7 +396,10 @@ local function build_body(snap)
     if at.tab == "summary" then return m.journal.summary end
     local body
     if at.tab == "enemies" then
-        body = Journal.enemies(snap, ctx, at.sel)
+        -- names the game told since can have made other rows of them: the choice stays on its enemy
+        local was = X.foes ~= nil and X.foes.snap == snap and X.foes.rows[at.sel]
+        body = Journal.enemies(snap, ctx, at.sel, was and was.key)
+        X.foes = { snap = snap, rows = body.rows }
     else
         body = JournalTabs[at.tab](snap, ctx, at.sel)
     end
@@ -476,7 +481,11 @@ end
 function ScreenFrame.fight_kept(snap, continued)
     ScreenFrame.changed()
     if settings.values.journal or S.session:has(continued) then S.session:keep(snap, continued, actors.party()) end
-    if continued == nil then ScreenView.fight_kept(X.at, S.history:count()) end
+    if continued == nil then
+        ScreenView.fight_kept(X.at, S.history:count())
+    elseif X.foes ~= nil and X.foes.snap == continued then
+        X.foes.snap = snap
+    end
 end
 
 function ScreenFrame.init(e)

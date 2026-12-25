@@ -28,9 +28,9 @@
 --     enemies: some = { n = how many, killed = how many of them, lo, hi = their smallest and largest full HP (0
 --     unknown), first = one of them when they look the same, nil for enemies of any, left = the health a single
 --     living one has left (nil: not told) }
---       name: that one's, or "Ещё 4";  hp: "8 000", "до 22 400" of different ones, "" unknown;  status: "убит",
---       "жив, 21 982", or "жив" without `left`; of several "20 из 23", "живы" while none of them is killed;  killed:
---       whether all of them were
+--       name: that one's, or "Ещё 4";  hp: "8 000", "до 22 400" when they are shown to differ, "" unknown;  status:
+--       "убит", "жив, 21 982", or "жив" without `left`; of several "20 из 23", "живы" while none of them is killed;
+--       killed: whether all of them were
 --   View.times(n, i18n) -> "×23" | nil   nil for one
 --   View.shades(snap) -> table<tostring(actor key), integer>   which member of its vocation each party member is
 --   View.look(entry, ctx) -> text   what a line shows of an enemy (an entry of View.enemies) by itself, its name and
@@ -360,7 +360,7 @@ end
 function View.enemies_row(some, ctx)
     local i18n = ctx.i18n
     local hp = some.hi > 0 and i18n.num(some.hi) or ""
-    if some.lo < some.hi then hp = i18n.t("jupto", hp) end
+    if hp ~= "" and i18n.num(some.lo) ~= hp then hp = i18n.t("jupto", hp) end
     return {
         name = some.first and actor_name(some.first.actor, ctx) or i18n.t("jmore", some.n),
         times = some.first and View.times(some.n, i18n) or nil,
