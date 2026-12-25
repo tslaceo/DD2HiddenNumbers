@@ -187,7 +187,7 @@ end
 -- `store.read()` returns the saved table or nil; `store.write(table)` saves the whole table.
 -- A store that fails never breaks the mod: an unreadable file counts as missing, a failed
 -- write leaves the new value live (and the settings dirty, to be written by a later flush).
--- Seven things are mended while loading, without writing: a file from before the summary had its own
+-- Eight things are mended while loading, without writing: a file from before the summary had its own
 -- allies switch gives it the saved show_allies; one from before the summary's own switch gives it the
 -- saved meter_in_fight (a meter kept out of fights is not to come after them, unasked for, with an
 -- update); a file of a version whose meter could stand on a dark panel (`style`, which is no setting any
@@ -195,7 +195,9 @@ end
 -- equal to either of them, moves to the first of F7..F12 that no other key has; a saved scale without its
 -- mark is one in pixels, until follow_display turns it; a file with the one switch the hidden stats had
 -- (`hidden_stats`, which is no setting any more) off has all of their parts off; one from before the player's numbers
--- were a choice has a switch for them, which on gave what "current_max_full" gives.
+-- were a choice has a switch for them, which on gave what "current_max_full" gives; one from before the hints on
+-- enemies were a choice (`enemy_info`) with both of those there were off, the plate and the buildup bars, has the
+-- hints off, and the two on again, or "full" would show nothing.
 function Settings.load(store)
     local ok, saved = pcall(store.read)
     if not ok or type(saved) ~= "table" then saved = {} end
@@ -219,6 +221,10 @@ function Settings.load(store)
         end
     end
     if saved.player_numbers == false then values.player_numbers = "off" end -- and true is the default
+    if normalize("enemy_info", saved.enemy_info) == nil and saved.enemy_plate == false
+            and saved.buildup_bars == false then
+        values.enemy_info, values.enemy_plate, values.buildup_bars = "off", true, true
+    end
     local fresh = normalize("scale", saved.scale) == nil
     values.scale_by_display = saved.scale_by_display == true or fresh
     local placed = normalize("window_x", saved.window_x) ~= nil or normalize("window_y", saved.window_y) ~= nil

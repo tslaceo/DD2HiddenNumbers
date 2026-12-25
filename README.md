@@ -496,8 +496,8 @@ Key Bindings:
 | Open Settings | `settings_key` | `119` (F8) | The same |
 | Journal on Controller | `pad_open` | `l1_r3` | What opens the journal on a gamepad and closes the mod's screen: `l1_r3` (L1 + R3, on an Xbox gamepad LB + RS) or `off` |
 
-Settings of an older version are read as before. What is gone since then, such as the choice of the old look, is left
-out of the file the next time it is written.
+Settings of an older version are read as before. If the enemy plate and the status buildup were both off there, "Hints"
+is Off. What is gone since then, such as the choice of the old look, is left out of the file the next time it is written.
 
 ## The look of the meter
 

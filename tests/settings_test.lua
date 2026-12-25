@@ -688,6 +688,39 @@ test("what a fight says of an enemy, what opens the journal on a gamepad: one of
     end
 end)
 
+test("both hints on enemies switched off before there was a choice of them: no hints, and both on for whoever wants them",
+    function()
+    local function hints(v)
+        return v.enemy_info .. " " .. tostring(v.enemy_plate) .. " " .. tostring(v.buildup_bars)
+    end
+    local function load(t) return hints(Settings.load(memory_store(t)).values) end
+    eq(load({ enemy_plate = false, buildup_bars = false }), "off true true", "both off")
+    eq(load({ enemy_plate = false, buildup_bars = false, enemy_info = "none" }), "off true true",
+        "a choice that is none does not count")
+    eq(load({ enemy_plate = false, buildup_bars = true }), "signs false true", "the plate off alone")
+    eq(load({ enemy_plate = true, buildup_bars = false }), "signs true false", "the buildup off alone")
+    eq(load({ enemy_plate = false }), "signs false true", "nothing said of the other")
+    eq(load({ enemy_plate = false, buildup_bars = 0 }), "signs false true", "a number is no switch")
+    eq(load({ enemy_plate = true, buildup_bars = true }), "signs true true", "neither off")
+    eq(load(nil), "signs true true", "a new install"); eq(load({}), "signs true true", "an empty file")
+    for _, info in ipairs({ "signs", "full", "off" }) do
+        eq(load({ enemy_info = info, enemy_plate = false, buildup_bars = false }), info .. " false false",
+            info .. " chosen: all as saved")
+    end
+
+    -- loading writes nothing; the next change saves it, and it is as chosen from then on
+    local store = memory_store({ enemy_plate = false, buildup_bars = false })
+    local s = Settings.load(store)
+    eq(s.dirty, false, "nothing to write"); eq(#store.writes, 0, "nothing written")
+    s:set("enemy_info", "full")
+    eq(s:flush(), true, "written at the next change"); eq(hints(store.data), "full true true", "Full has both")
+    eq(load(store.data), "full true true", "at the next start too")
+    -- a reset gives what a new install has
+    s = Settings.load(memory_store({ enemy_plate = false, buildup_bars = false }))
+    eq(table.concat(s:reset(1), " "):find("enemy_info", 1, true) ~= nil, true, "told as changed")
+    eq(hints(s.values), "signs true true", "the default")
+end)
+
 local PARTS = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp" }
 
 test("each part of the hidden stats has a switch of its own, on by default", function()
@@ -746,6 +779,8 @@ test("the settings file of 1.0.2: what became of its settings, all in one load, 
         eq(v.history_size, nil, where .. "no number of fights"); eq(v.history_file, true, where .. "still in the file")
         eq(v.halo, true, where .. "the panel is the backdrop"); eq(v.style, nil, where .. "and no style")
         eq(v.player_numbers, "off", where .. "the player's numbers still off")
+        eq(v.enemy_info, "off", where .. "no hints on enemies, as both were off")
+        eq(v.enemy_plate and v.buildup_bars, true, where .. "both there when they are asked for")
         eq(v.language, "ru", where .. "the rest as it was"); eq(v.enemy_hp_size, 1.2, where .. "sizes")
     end
     converted(s.values, "loaded: ")

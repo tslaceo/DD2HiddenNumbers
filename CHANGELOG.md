@@ -94,7 +94,7 @@
   works best on it, a red sword one that works worst; the sign beside the sword is the element. At the right end is the
   status in effect or closest to setting off (from 30 % on). The enemy plate and the status buildup rows are no longer
   shown by default: set "Hints" under "Enemy Weaknesses" to "Full" to get them back. This also applies if you update
-  from an earlier version.
+  from an earlier version. If you had both of them off, "Hints" is set to "Off" after the update.
 - New settings under "Enemy Weaknesses": "Hints" (Short, Full, Off) and a switch for each part of the row ("Weak Spot
   and Weaknesses", "Resistances", "Debilitation"). "Hint Size" sets the row and the enemy plate.
 - Debilitations are called what the game calls them: Caught Fire, Torched, Tarred, Blighted, Unconscious,
