@@ -1,15 +1,18 @@
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
 -- A camp meal's numbers in the game's rows: which row each one stands in and in what words (camp_model.lua), and where
--- it is drawn (ui/camp_rows.lua), in both looks and on every display.
+-- it is drawn (ui/camp_rows.lua), on every display.
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
 local I18n = require("DD2DamageMeter/i18n")
 local Model = require("DD2DamageMeter/camp_model")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
-local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
+local Gfx = require("DD2DamageMeter/ui/gfx")
 local Bounds = require("window_bounds")
+local rec = require("stubs/native").install()
+rec.width = Bounds.width -- its texts about as wide as in the game's font
+Gfx.fake(rec)
 
 local FONT_K = 1.2
 local DISPLAYS = { { 1280, 720 }, { 1280, 800 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1440 }, { 3440, 1440 },
@@ -101,47 +104,32 @@ test("what cannot be told is left out: the party, the length, a word", function(
         "with the augment")
 end)
 
--- What the player sees, in GUI units from the window's left end and top: { text, x0, x1, middle, color, size }.
-local function drawn(look, d, rows, anchor)
+-- What the player sees, in GUI units from the window's left end and top: { text, x0, x1, middle, color, size, style }.
+local function drawn(d, rows, anchor)
     ui.reset()
-    HiddenStatsUI.reset()
     ui.display = { x = d[1], y = d[2] }
-    local rec = look == "native" and require("stubs/native").install() or nil
-    if rec then rec.width = Bounds.width end
-    local ok, err = pcall(function()
-        local e = HiddenStatsUI.draw_camp(rows, anchor)
-        if e then error(e) end
-    end)
+    rec.clear()
+    local err = HiddenStatsUI.draw_camp(rows, anchor)
+    if err then error("draw failed: " .. err, 2) end
     local u, left, top = d[2] / 1080, anchor.x * d[1] / 1920, anchor.y * d[2] / 1080
-    local out = { others = 0, u = u }
-    for _, c in ipairs(rec and rec.calls or ui.calls) do
+    local out = { others = 0 }
+    for _, c in ipairs(rec.calls) do
         if c.fn == "text" then
             local x0, _, x1 = Bounds.box(c)
             out[#out + 1] = { text = c.text, x0 = (x0 - left) / u, x1 = (x1 - left) / u, color = c.color,
                 middle = (c.y + c.px * 0.485 - top) / u, size = c.px * FONT_K / u, style = c.style }
-        elseif c.fn == "add_text" then
-            if c.col == EnemyPlate.COLORS.name then
-                local w = utf8.len(c.text) * ui.char_w * c.px / 14
-                out[#out + 1] = { text = c.text, x0 = (c.x - left) / u, x1 = (c.x + w - left) / u, color = c.col,
-                    middle = (c.y + c.px / 2 - top) / u, size = c.px * FONT_K / u, layer = c.layer }
-            end
-        elseif c.fn and c.fn:find("^add_") or rec then
+        else
             out.others = out.others + 1
         end
     end
-    if rec then rec.remove() end
-    if not ok then error(err, 0) end
-    eq(ui.balanced(), true, "stacks balanced")
     return out
 end
 
 local function each(fn)
-    for _, look in ipairs({ "native", "imgui" }) do
-        for _, d in ipairs(DISPLAYS) do
-            for _, lang in ipairs({ "ru", "en" }) do
-                I18n.set(lang)
-                fn(look, d, lang, look .. " " .. lang .. " " .. d[1] .. "x" .. d[2] .. ": ")
-            end
+    for _, d in ipairs(DISPLAYS) do
+        for _, lang in ipairs({ "ru", "en" }) do
+            I18n.set(lang)
+            fn(d, lang, lang .. " " .. d[1] .. "x" .. d[2] .. ": ")
         end
     end
     I18n.set("ru")
@@ -149,33 +137,27 @@ end
 
 test("in the middle of the game's rows, right-aligned as far from the right upright as its words are from the left one",
     function()
-    each(function(look, d, lang, what)
+    each(function(d, lang, what)
         for _, of in ipairs({ ROTTEN, STEAK, NECK, AGED }) do
             local rows = Model.rows(usually(of, lang))
-            local p = drawn(look, d, rows, WINDOW)
-            -- places of the old look are whole pixels
-            local near_to = look == "native" and 1e-6 or 0.51 / p.u
+            local p = drawn(d, rows, WINDOW)
             eq(#p, #rows + 1, what .. "one text a row and the length's word"); eq(p.others, 0, what .. "nothing else")
             local i = 1
             for _, r in ipairs(rows) do
                 if r.name then
                     eq(p[i].text, r.name, what .. "our word")
-                    near(p[i].x0, 26, near_to, what .. "where the game's begin")
+                    near(p[i].x0, 26, 1e-6, what .. "where the game's begin")
                     i = i + 1
                 end
                 local c = p[i]
                 eq(c.text, r.value, what .. "whole in the languages the mod has")
-                near(c.x1, 492, near_to, what .. "its right end")
-                near(c.middle, MIDDLES[r.at], near_to, what .. "row " .. r.at)
+                near(c.x1, 492, 1e-6, what .. "its right end")
+                near(c.middle, MIDDLES[r.at], 1e-6, what .. "row " .. r.at)
                 near(c.size, 24, 1e-6, what .. "as large as the game's words")
-                if look == "native" then
-                    eq(c.color, 0x66B6D6EC, what .. "their colour"); eq(c.style, "menu", what .. "their letters")
-                    if r.game then
-                        local ends = 26 + Bounds.width(r.game, 24 / FONT_K)
-                        eq(c.x0 - ends >= 12, true, what .. "clear of «" .. r.game .. "»: " .. c.x0 - ends)
-                    end
-                else
-                    eq(c.layer, "background", what .. "under the windows")
+                eq(c.color, 0x66B6D6EC, what .. "their colour"); eq(c.style, "menu", what .. "their letters")
+                if r.game then
+                    local ends = 26 + Bounds.width(r.game, 24 / FONT_K)
+                    eq(c.x0 - ends >= 12, true, what .. "clear of «" .. r.game .. "»: " .. c.x0 - ends)
                 end
                 i = i + 1
             end
@@ -185,18 +167,17 @@ end)
 
 test("it goes with the window wherever that is", function()
     local rows = Model.rows(usually(AGED))
-    for _, look in ipairs({ "native", "imgui" }) do
-        local p = drawn(look, { 3440, 1440 }, rows, { x = 700.5, y = 400 })
-        near(p[1].x1, 492, 0.5, look .. " right"); near(p[1].middle, 70, 0.5, look .. " first row")
-        eq(HiddenStatsUI.draw_camp(rows, nil), nil, "no place: nothing")
-        eq(HiddenStatsUI.draw_camp({}, WINDOW), nil, "no rows: nothing")
-    end
+    local p = drawn({ 3440, 1440 }, rows, { x = 700.5, y = 400 })
+    near(p[1].x1, 492, 1e-6, "right"); near(p[1].middle, 70, 1e-6, "first row")
+    rec.clear()
+    eq(HiddenStatsUI.draw_camp(rows, nil), nil, "no place"); eq(HiddenStatsUI.draw_camp({}, WINDOW), nil, "no rows")
+    eq(#rec.calls, 0, "nothing")
 end)
 
 -- What is drawn in each of the window's rows, "+15% | - | use -15%...", nothing of it nearer than 12 units to the
--- game's text at its left (in the old look that is taken for 1.15 times as wide as the mod's own).
-local function by_rows(look, d, rows, what)
-    local p = drawn(look, d, rows, WINDOW)
+-- game's text at its left.
+local function by_rows(d, rows, what)
+    local p = drawn(d, rows, WINDOW)
     local out, texts = { "-", "-", "-", "-", "-" }, {}
     for _, r in ipairs(rows) do texts[r.at] = r.game end
     for _, c in ipairs(p) do
@@ -204,9 +185,8 @@ local function by_rows(look, d, rows, what)
             if math.abs(c.middle - middle) < 1 then
                 out[at] = (out[at] ~= "-" and out[at] .. " " or "") .. c.text
                 local s = texts[at]
-                local wide = s and (look == "native" and Bounds.width(s, 24 / FONT_K)
-                    or utf8.len(s) * ui.char_w * 24 / 14 * 1.15) or 0
-                eq(s == nil or c.x0 - 26 - wide >= 12 - 1 / p.u, true, what .. c.text .. " is clear of «"
+                local wide = s and Bounds.width(s, 24 / FONT_K) or 0
+                eq(s == nil or c.x0 - 26 - wide >= 12 - 1e-6, true, what .. c.text .. " is clear of «"
                     .. tostring(s) .. "»: " .. c.x0 - 26 - wide)
             end
         end
@@ -217,20 +197,18 @@ end
 test("beside a long word of another language the number stands alone, beside one longer still there is none",
     function()
     I18n.set("en")
-    for _, look in ipairs({ "native", "imgui" }) do
-        for _, d in ipairs(DISPLAYS) do
-            local what = look .. " " .. d[1] .. "x" .. d[2] .. ": "
-            eq(by_rows(look, d, Model.rows(usually(AGED, "long")), what),
-                "+15% | +15% | use -15% | -15% | Duration 24 min", what .. "no room for «loss»")
-            eq(by_rows(look, d, Model.rows(usually(AGED, "longest")), what),
-                "- | +15% | use -15% | - | Duration 24 min", what .. "no room for a number")
-            eq(by_rows(look, d, Model.rows(meal(HARE[1], set_of(10, 10, 10, 10), HARE[2], "longest")), what),
-                "- | +10% | use -10% | - | Duration 24 min", what .. "nor is our own word there without its number")
-            local m = usually(AGED)
-            m.words = {}
-            eq(by_rows(look, d, Model.rows(m), what), "+15% | +15% | -15% | -15% | Duration 24 min",
-                what .. "the words not known: the numbers alone")
-        end
+    for _, d in ipairs(DISPLAYS) do
+        local what = d[1] .. "x" .. d[2] .. ": "
+        eq(by_rows(d, Model.rows(usually(AGED, "long")), what),
+            "+15% | +15% | use -15% | -15% | Duration 24 min", what .. "no room for «loss»")
+        eq(by_rows(d, Model.rows(usually(AGED, "longest")), what),
+            "- | +15% | use -15% | - | Duration 24 min", what .. "no room for a number")
+        eq(by_rows(d, Model.rows(meal(HARE[1], set_of(10, 10, 10, 10), HARE[2], "longest")), what),
+            "- | +10% | use -10% | - | Duration 24 min", what .. "nor is our own word there without its number")
+        local m = usually(AGED)
+        m.words = {}
+        eq(by_rows(d, Model.rows(m), what), "+15% | +15% | -15% | -15% | Duration 24 min",
+            what .. "the words not known: the numbers alone")
     end
     -- the least room: 12 units
     local width = Bounds.width("loss gauge -15%", 24 / FONT_K)
@@ -238,12 +216,12 @@ test("beside a long word of another language the number stands alone, beside one
     local dots = math.floor(free / Bounds.width("i", 24 / FONT_K))
     for more, want in pairs({ [0] = "loss gauge -15%", [1] = "-15%" }) do
         local rows = { { at = 4, value = "loss gauge -15%", bare = "-15%", game = string.rep("i", dots + more) } }
-        eq(drawn("native", { 1920, 1080 }, rows, WINDOW)[1].text, want, "a letter more: " .. more)
+        eq(drawn({ 1920, 1080 }, rows, WINDOW)[1].text, want, "a letter more: " .. more)
     end
     dots = math.floor((492 - 26 - Bounds.width("+15%", 24 / FONT_K) - 12) / Bounds.width("i", 24 / FONT_K))
     for more, want in pairs({ [0] = 1, [1] = 0 }) do
         local rows = { { at = 1, value = "+15%", game = string.rep("i", dots + more) } }
-        eq(#drawn("native", { 1920, 1080 }, rows, WINDOW), want, "a number without a shorter form, more: " .. more)
+        eq(#drawn({ 1920, 1080 }, rows, WINDOW), want, "a number without a shorter form, more: " .. more)
     end
     I18n.set("ru")
 end)

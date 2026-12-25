@@ -144,8 +144,9 @@ local function camp_frame(hover)
         S.hidden_view, built = V, true
         V.rows = CampModel.rows(hover.meal)
     end
-    local err = HiddenStatsUI.draw_camp(V.rows, hover.anchor)
-    if err then draw_failed("campfire", err) end
+    if not draw_failed.off("campfire") then
+        draw_failed.note("campfire", HiddenStatsUI.draw_camp(V.rows, hover.anchor))
+    end
     return true, built
 end
 
@@ -203,9 +204,8 @@ local function hidden_stats_frame(t)
         S.hidden_view, built = V, true
         V.panel = HiddenStatsModel.panel(entry, raw, shown)
     end
-    if V.panel ~= nil then
-        local err = HiddenStatsUI.draw(V.panel, hover.anchor, settings)
-        if err then draw_failed("hidden stats", err) end
+    if V.panel ~= nil and not draw_failed.off("hidden stats") then
+        draw_failed.note("hidden stats", HiddenStatsUI.draw(V.panel, hover.anchor))
         tell_anchor(hover)
     end
     return true, built
@@ -259,7 +259,6 @@ function HiddenFrame.reset()
     HiddenScreens.reset()
     HiddenStatsGame.reset()
     HiddenFood.reset()
-    HiddenStatsUI.reset()
     forget_hidden()
 end
 

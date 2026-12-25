@@ -15,13 +15,9 @@
 --     end of the row of signs (gauges.signs), bars = gauges.player's (its alpha fades this in with the HUD, its `hp`
 --     tells where the bar is), numbers = PlayerNumbers.box()'s (their font size is taken), or nil when there are none.
 --     By settings.values.meal_time: "picture" (in the last minute with the number), "number", "both", "off". Where the
---     game cannot draw the picture, or has none for it, and when imgui draws, the number stands for it. Nothing without
---     a meal, without a sign's place, or at an alpha of 0. Never raises: everything runs under one pcall and the font
---     size pushed is popped again; err = nil or the message of the error caught
---   MealTimeUI.missing() -> { name }: the imgui calls found missing, in order, not tried again until Gfx.epoch() grows
---     or MealTimeUI.reset()
+--     game cannot draw the picture, or has none for it, the number stands for it. Nothing without a meal, without a
+--     sign's place, or at an alpha of 0. Never raises: err = nil or the message of the error caught
 local i18n = require("DD2DamageMeter/i18n")
-local Kit = require("DD2DamageMeter/ui/kit")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
@@ -37,22 +33,8 @@ local STEP = 24            -- of the row: from the middle of a sign to the next 
 local SQUARE = 28          -- the picture's square and the dark disc under it, as large as the game's under a sign
 local RIM = SQUARE * Skin.DIAL.rim.size -- how wide the rim about the picture is
 local NUMBER_GAP = 3       -- between the rim and the number
-local CLEAR = 4            -- between this and the HP numbers, at least: imgui's texts have an outline and a shadow
+local CLEAR = 4            -- between this and the HP numbers
 local LAST_MINUTE = 60
-
-local missing, epoch       -- the calls found missing, and Gfx.epoch() as of then
-
-function MealTimeUI.reset()
-    missing, epoch = {}, Gfx.epoch()
-end
-MealTimeUI.reset()
-
-function MealTimeUI.missing()
-    local list = {}
-    for name in pairs(missing) do list[#list + 1] = name end
-    table.sort(list)
-    return list
-end
 
 local function finite(x)
     return type(x) == "number" and x == x and x ~= math.huge and x ~= -math.huge
@@ -68,26 +50,16 @@ function MealTimeUI.text(left)
     return i18n.t("hs_minutes", string.format("%d", (seconds + 59) // 60))
 end
 
--- The display's size and the background list, nil when either is missing.
-local function surface()
-    if epoch ~= Gfx.epoch() then missing, epoch = {}, Gfx.epoch() end
-    local dw, dh = Kit.display_size(missing)
-    if not dw then return nil end
-    local ok, bg = Kit.try(missing, "get_background_draw_list")
-    if not ok or bg == nil then return nil end
-    return bg, dw, dh
-end
-
 -- Where all goes: at = { cx, cy: the picture's middle; x, y: the number's top left, nil without one }, in px.
--- o = { cx, sy: the signs' line; unit; bar: the HP bar's top; numbers; gap: between a number and the bar; clear:
--- between this and the HP numbers; w, h: the number's size, nil without one; pictured }.
+-- o = { cx, sy: the signs' line; unit; bar: the HP bar's top; numbers; gap: between a number and the bar; w, h: the
+-- number's size, nil without one; pictured }.
 local function place(o)
-    local half, disc = RIM / 2 * o.unit, SQUARE / 2 * o.unit
+    local half, disc, clear = RIM / 2 * o.unit, SQUARE / 2 * o.unit, CLEAR * o.unit
     local right = o.cx + half -- the rim ends here, or a number alone
     local at = { cx = o.cx, cy = o.sy }
     local n, bottom = o.numbers, math.huge
-    if n ~= nil and math.max(right + o.clear, o.pictured and o.cx + disc or 0) > n.x0 then
-        bottom = n.y0 - o.clear
+    if n ~= nil and math.max(right + clear, o.pictured and o.cx + disc or 0) > n.x0 then
+        bottom = n.y0 - clear
         if o.pictured then at.cy = math.min(o.sy, bottom - disc) end
     end
     if o.w then
@@ -97,28 +69,22 @@ local function place(o)
     return at
 end
 
-local function draw(started, meal, sign, bars, numbers, settings)
+local function draw(meal, sign, bars, numbers, settings)
     local v = settings.values
     local show = v.meal_time
     if show == "off" or type(meal) ~= "table" or type(sign) ~= "table" or type(bars) ~= "table" then return end
     local alpha = finite(bars.alpha) and math.min(1, bars.alpha) or 1
     if alpha <= 0 then return end
-    local bg, dw, dh = surface()
-    if not bg then return end
-    local unit, scale = dh / GUI_H, Gfx.scale(v)
+    local dw, dh = Gfx.display()
+    if not dw then return end
+    local bg, unit = imgui.get_background_draw_list(), dh / GUI_H
     local sx, sy = EnemyBars.to_screen(sign.x, sign.y, dw, dh)
     local o = { cx = sx - STEP * unit, sy = sy, unit = unit, bar = math.huge, numbers = numbers,
-        gap = EnemyBars.TEXT_GAP * scale, pictured = Gfx.native() and show ~= "number" and meal.picture ~= nil }
+        gap = EnemyBars.TEXT_GAP * Gfx.scale(v), pictured = show ~= "number" and meal.picture ~= nil }
     if type(bars.hp) == "table" and finite(bars.hp.y) then o.bar = bars.hp.y * unit end
     local px = numbers and numbers.px or PlayerNumbers.font_px(settings)
-    local outline, shadow = SceneText.reach(px)
-    o.clear = math.max(CLEAR * unit, outline + shadow)
     local text = MealTimeUI.text(meal.left)
-    local function measure()
-        imgui.push_font_size(px)
-        started.fonts = started.fonts + 1
-        o.w, o.h = SceneText.number_size(text, px)
-    end
+    local function measure() o.w, o.h = SceneText.number_size(text, px) end
     if not o.pictured or show == "both" or math.ceil(meal.left) < LAST_MINUTE then measure() end
     local at = place(o)
     if o.pictured and not bg:dial(meal.picture, at.cx, at.cy, SQUARE * unit, math.floor(360 * meal.gone), alpha) then
@@ -126,17 +92,12 @@ local function draw(started, meal, sign, bars, numbers, settings)
         if not o.w then measure() end
         at = place(o)
     end
-    if o.w then
-        PlayerNumbers.number(bg, round(at.x), round(at.y), text, px, alpha)
-    end
+    if o.w then PlayerNumbers.number(bg, round(at.x), round(at.y), text, px, alpha) end
 end
 
 function MealTimeUI.draw(meal, sign, bars, numbers, settings)
-    local started = { fonts = 0 }
-    local ok, err = pcall(draw, started, meal, sign, bars, numbers, settings)
-    for _ = 1, started.fonts do pcall(imgui.pop_font_size) end
-    if ok then return nil end
-    return tostring(err)
+    local ok, err = pcall(draw, meal, sign, bars, numbers, settings)
+    return not ok and tostring(err) or nil
 end
 
 return MealTimeUI

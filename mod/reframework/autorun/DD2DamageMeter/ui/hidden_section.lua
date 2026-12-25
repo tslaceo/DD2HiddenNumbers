@@ -1,14 +1,13 @@
--- The hidden stats of what is hovered when the game draws the mod (ui/gfx.lua): one more section of the block the game
--- itself draws, with its own lines, its letters and its rows; no backing and no title. On the item screens it hangs
--- under the last line of the item's card, and its lines across begin and end as that one does. At the guild it is a
--- table of its own over the header of the equipped augments, as far from it as the game's table under that header,
--- which it mirrors: it grows upwards, and its standing lines end a little past its last line. All sizes are the game's,
--- in its GUI space (1920 x 1080): a size goes by the display's height, a place across is stretched with the display, so
--- everything is measured from the section's left end. The meter's scale and the setting hidden_stats_size have no part
--- in it. No game access, no texts of its own.
+-- The hidden stats of what is hovered: one more section of the block the game itself draws, with its own lines, its
+-- letters and its rows; no backing and no title. On the item screens it hangs under the last line of the item's card,
+-- and its lines across begin and end as that one does. At the guild it is a table of its own over the header of the
+-- equipped augments, as far from it as the game's table under that header, which it mirrors: it grows upwards, and its
+-- standing lines end a little past its last line. All sizes are the game's, in its GUI space (1920 x 1080): a size goes
+-- by the display's height, a place across is stretched with the display, so everything is measured from the section's
+-- left end. No setting of the mod changes it. No game access, no texts of its own.
 --
 --   HiddenSection.draw(bg, rows, anchor, dw, dh)
---     bg: the native background list; dw, dh: the display's size in px
+--     bg: the background list; dw, dh: the display's size in px
 --     rows: { { name, value } | { text } } (HiddenStatsModel.panel's, checked by the caller). A name stands at the left
 --       and its value at the right, both in the greys of that screen's own rows. A name and its value too long for one
 --       line are drawn smaller, so that APART units stay between them. A text is wrapped, smaller and all in the gold

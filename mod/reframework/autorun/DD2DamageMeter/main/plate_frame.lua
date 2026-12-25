@@ -204,9 +204,8 @@ local function plate_frame(t, bars, boss)
             V.plate = nil
         end
     end
-    if V.plate ~= nil and asked.plate then
-        local err = EnemyPlate.draw(V.plate, settings, boss, t)
-        if err then draw_failed("enemy plate", err) end
+    if V.plate ~= nil and asked.plate and not draw_failed.off("enemy plate") then
+        draw_failed.note("enemy plate", EnemyPlate.draw(V.plate, settings, boss, t))
     end
     return true, built
 end

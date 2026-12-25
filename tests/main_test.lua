@@ -155,14 +155,18 @@ local function world(opts)
 end
 
 -- The windows come and go at once here; how they fade, and what holds the game meanwhile: windows_test.lua.
+-- What the mod draws goes on the game's lists: W.rec has them (stubs/native.lua), but in a world with the game's own
+-- GUI (gui_world), where it is looked for on the game's screen.
 local function load()
     local M = dofile(ENTRY)
     mod("main/windows").SECONDS = 0
+    if W.engine == nil then W.rec = require("stubs/native").install() end
     return M
 end
 
 -- One game frame `dt` seconds after the last one: BeginRendering (a callback that returns STOP is removed, as in
--- REFramework builds since 2026-08), then the frame callbacks. ui.calls holds what this frame drew.
+-- REFramework builds since 2026-08), then the frame callbacks. W.rec.calls holds what this frame drew, ui.calls the
+-- windows and buttons of imgui it made.
 local function frame(dt)
     W.t = W.t + (dt or 0.02)
     for i = #W.entries, 1, -1 do
@@ -170,13 +174,54 @@ local function frame(dt)
         if e.name == "BeginRendering" and e.fn() == re.CallbackNextAction.STOP then table.remove(W.entries, i) end
     end
     ui.clear_calls()
+    if W.rec then W.rec.clear() end
     R.advance(1)
 end
 
 -- The REFramework menu draws the scripts' UI.
 local function draw_ui()
     ui.clear_calls()
+    if W.rec then W.rec.clear() end
     for _, fn in ipairs(W.draw_ui) do fn() end
+end
+
+local Drawn = {} -- what this frame drew: one local for all, this file has nearly as many as Lua takes
+
+-- Whether the mod wrote `s`, on the screen or in REFramework's menu.
+function Drawn.has(s)
+    return W.rec.find_text(s) ~= nil or ui.has_text(s)
+end
+
+-- The texts under every window, over the scene.
+function Drawn.scene()
+    local list = {}
+    for _, c in ipairs(W.rec.calls) do
+        if c.layer == "back" and c.text ~= nil then list[#list + 1] = c end
+    end
+    return list
+end
+
+-- The first of them that reads `text`, nil without one.
+function Drawn.scene_text(text)
+    for _, c in ipairs(Drawn.scene()) do
+        if c.text == text then return c end
+    end
+    return nil
+end
+
+-- Where in this frame's drawing the first call is that `is` says yes to, nil without one.
+function Drawn.order(is)
+    for i, c in ipairs(W.rec.calls) do
+        if is(c) then return i end
+    end
+    return nil
+end
+
+function Drawn.right(c) return c.x + utf8.len(c.text) * c.px / 2 end
+
+-- A party member's colour in the damage numbers.
+function Drawn.ink(kind, job, shade)
+    return mod("ui/damage_numbers").ink({ kind = kind, job = job, shade = shade })
 end
 
 local function shown()
@@ -428,7 +473,7 @@ test("loads with no game types and reports them missing", function()
     eq(M.info().errors, 0, "and raise nothing")
     eq(shown(), false, "no window without a fight")
     draw_ui()
-    eq(ui.has_text(mod("i18n").t("missing_methods", #HOOKED + 1 + #CALLED)), true, "the notice in the REFramework menu")
+    eq(Drawn.has(mod("i18n").t("missing_methods", #HOOKED + 1 + #CALLED)), true, "the notice in the REFramework menu")
     eq(#R.bad, 0, "no slot read with the wrong kind")
 end)
 
@@ -448,10 +493,10 @@ test("the self-check also lists the game methods the meter calls without a hook"
     local notice = mod("i18n").t("missing_methods", 2)
     frame() -- the menu callback is registered from the first frame
     draw_ui()
-    eq(ui.has_text(notice), true, "the notice in the REFramework menu")
+    eq(Drawn.has(notice), true, "the notice in the REFramework menu")
     W.mode = 2
     frame()
-    eq(ui.has_text(notice), true, "and under the live window")
+    eq(Drawn.has(notice), true, "and under the live window")
     local logged = false
     for _, line in ipairs(R.logs) do
         if line:find("not found", 1, true) and line:find(HC .. ".get_Hp", 1, true) then logged = true end
@@ -484,14 +529,14 @@ test("a full fake fight: mode 2, two hits, one heal, mode 0 → one history entr
     frame()
     use_item(38, W.player, 550, 2144.926)
     frame(1)
-    eq(ui.has_text("Casca"), true, "Casca's bar in the live window")
-    eq(ui.has_text("Guts"), true, "Guts' bar in the live window")
+    eq(Drawn.has("Casca"), true, "Casca's bar in the live window")
+    eq(Drawn.has("Guts"), true, "Guts' bar in the live window")
 
     W.mode = 0
     frame()
     eq(M.info().fighting, true, "mode 0 only opens the end grace")
     eq(M.info().history, 0, "nothing is kept yet")
-    eq(ui.has_text("Casca"), true, "the live window stays")
+    eq(Drawn.has("Casca"), true, "the live window stays")
     frame(3.1)
     local info = M.info()
     eq(info.fighting, false, "the end of the grace ends it")
@@ -508,7 +553,7 @@ test("a full fake fight: mode 2, two hits, one heal, mode 0 → one history entr
     near(snap.actors[guts.key].heal_done, 230.935, 1e-6, "Guts healed himself")
     near(snap.actors[guts.key].heal_sources["item:38"], 230.935, 1e-6, "with item 38")
     eq(shown(), true, "the window turns into the summary")
-    eq(ui.has_text(mod("i18n").t("fight_over")), true, "summary title")
+    eq(Drawn.has(mod("i18n").t("fight_over")), true, "summary title")
 
     local log = R.files[LOG_FILE] or ""
     eq(lines_with(log, "fight end"), 1, "one debug line for the fight")
@@ -1187,7 +1232,7 @@ test("a fight without a hit between the party and an enemy is not kept", functio
     eq(M.info().history, 1, "DoT-only fight not pushed")
     eq(M.state.history:get(1), real, "the real fight is still the newest")
     eq(shown(), true, "its summary is back")
-    eq(ui.has_text(mod("i18n").t("fight_over")), true, "the summary title")
+    eq(Drawn.has(mod("i18n").t("fight_over")), true, "the summary title")
     local log = R.files[LOG_FILE] or ""
     eq(lines_with(log, "fight end"), 1, "one kept fight in the debug log")
     eq(lines_with(log, "dropped end"), 2, "two dropped ones")
@@ -1277,7 +1322,7 @@ test("a corpse hit after the end opens no fight", function()
     eq(M.info().history, 1, "no phantom fight")
     eq(M.state.history:get(1), real, "the real fight is still the newest")
     eq(M.state.mode, "summary", "its summary stays")
-    eq(ui.has_text(mod("i18n").t("victory")), true, "the summary title: the goblin was killed")
+    eq(Drawn.has(mod("i18n").t("victory")), true, "the summary title: the goblin was killed")
 
     -- battle music with only corpse hits in it is not kept either
     fight(function() hit(W.player, W.goblin, 500, 0) end)
@@ -1301,7 +1346,7 @@ test("a burn tick after the end keeps the summary", function()
     frame()
     eq(M.state.mode, "summary", "the summary stays")
     eq(shown(), true, "on screen")
-    eq(ui.has_text(mod("i18n").t("fight_over")), true, "the summary title")
+    eq(Drawn.has(mod("i18n").t("fight_over")), true, "the summary title")
     dot_tick(W.goblin, 30, W.goblin.hp - 30)
     frame(10.5)
     eq(M.info().history, 1, "nothing added")
@@ -1409,11 +1454,11 @@ test("a missing method shows a one-line notice in the window, the rest keeps wor
     W.mode = 2
     frame()
     local notice = mod("i18n").t("missing_methods", 1)
-    eq(ui.has_text(notice), true, "the notice under the live window")
-    eq(ui.texts()[#ui.texts()], notice, "as its last line")
+    eq(Drawn.has(notice), true, "the notice under the live window")
+    eq(W.rec.texts()[#W.rec.texts()], notice, "as its last line")
     hit(W.casca, W.goblin, 405.1336, 2647.901)
     end_battle()
-    eq(ui.has_text(notice), true, "and under the summary")
+    eq(Drawn.has(notice), true, "and under the summary")
     near(party_dealt(M.state.history:get(1)), 405.134, 1e-6, "hits are still counted")
 
     -- in Russian too, uncut (auto -> en -> ru in the settings window)
@@ -1421,7 +1466,7 @@ test("a missing method shows a one-line notice in the window, the rest keeps wor
     window_click("dd2dm_snext:language")
     eq(mod("i18n").lang(), "ru", "in Russian")
     frame()
-    eq(ui.has_text(mod("i18n").t("missing_methods", 1)), true, "the Russian notice fits the window")
+    eq(Drawn.has(mod("i18n").t("missing_methods", 1)), true, "the Russian notice fits the window")
 end)
 
 test("the language follows the game; the settings window changes it at once and the save waits", function()
@@ -1498,14 +1543,14 @@ test("window actions: history, details, back, hide and move", function()
     local actors = mod("game/actors")
     ui.drawing_ui = true
     frame()
-    eq(ui.has_text("Guts"), true, "the newest fight: Guts")
-    eq(ui.has_text("Casca"), false, "Casca not in it")
+    eq(Drawn.has("Guts"), true, "the newest fight: Guts")
+    eq(Drawn.has("Casca"), false, "Casca not in it")
 
     ui.press("history_next")
     frame()
     frame()
     eq(M.state.history_index, 2, "one step back")
-    eq(ui.has_text("Casca"), true, "the older fight: Casca")
+    eq(Drawn.has("Casca"), true, "the older fight: Casca")
     ui.press("history_next")
     frame()
     eq(M.state.history_index, 2, "the oldest is the end")
@@ -1565,15 +1610,15 @@ test("a switched-off block is not built", function()
     local live = M.state.live_model
     eq(live.taken, nil, "the damage to the party is off")
     eq(live.damage ~= nil and live.heal ~= nil, true, "damage and healing are built")
-    eq(ui.has_text(i18n.t("damage_to_party")), false, "and the window does not show it")
-    eq(ui.has_text(i18n.t("damage_to_enemies")), true, "while the others it does")
+    eq(Drawn.has(i18n.t("damage_to_party")), false, "and the window does not show it")
+    eq(Drawn.has(i18n.t("damage_to_enemies")), true, "while the others it does")
 
     end_battle()
     frame()
     local summary = M.state.summary_model
     eq(summary.armor, nil, "the armor block is off"); eq(summary.allies, nil, "so is the allies block: both its switches")
     eq(summary.enemies ~= nil and summary.damage ~= nil and summary.heal ~= nil, true, "the others are built")
-    eq(ui.has_text(i18n.t("armor")), false, "not shown either"); eq(ui.has_text(i18n.t("enemies")), true, "enemies are")
+    eq(Drawn.has(i18n.t("armor")), false, "not shown either"); eq(Drawn.has(i18n.t("enemies")), true, "enemies are")
 end)
 
 test("the window is built with the settings' switches", function()
@@ -1606,7 +1651,7 @@ test("the window is built with the settings' switches", function()
 end)
 
 test("a switch change rebuilds the windows at once", function()
-    world({ settings = { renderer = "imgui" } }) -- the outline is a setting of that look alone
+    world()
     local M = load()
     local i18n = mod("i18n")
     frame()
@@ -1617,7 +1662,7 @@ test("a switch change rebuilds the windows at once", function()
     frame()
     ui.keys_down[ENTER] = nil
     eq(M.state.summary_model.heal, nil, "the summary is rebuilt without the block, in the frame of the key")
-    eq(ui.has_text(i18n.t("healed")), false, "and drawn without it")
+    eq(Drawn.has(i18n.t("healed")), false, "and drawn without it")
     frame()
     window_set("summary_heal", true)
     frame()
@@ -1635,9 +1680,9 @@ test("a switch change rebuilds the windows at once", function()
     end
     frame()
     local before = M.state.summary_model
-    window_set("outline", false)
+    window_click("dd2dm_snext:bar_size")
     frame()
-    eq(M.state.settings.values.outline, false, "the outline is off")
+    eq(M.state.settings.values.bar_size, 1.1, "the bars are thicker")
     eq(M.state.summary_model, before, "the look of the window needs no rebuild")
 
     -- in a fight the live window changes with the next frame, not within 0.1 s
@@ -2746,15 +2791,16 @@ test("debug log: one line per fight and per caught error, only when on, at most 
     eq(lines_with(log, "boom"), 1, "with its message")
     for _ = 1, 50 do frame() end
     imgui.begin_window = begin_window
-    eq(lines_with(R.files[LOG_FILE], "boom"), 10, "an error of every frame: its first 10 only")
-    eq(M.info().errors, 51, "but all counted")
+    eq(M.info().errors, 3, "the third failed frame running switches the part off")
+    eq(lines_with(R.files[LOG_FILE], "boom"), 4, "each told, and that")
+    eq(lines_with(R.files[LOG_FILE], "overlay: switched off after 3 failed frames running"), 1, "in these words")
     eq(ui.balanced(), true, "imgui stacks balanced")
 
-    -- the cap: one more line fits, then a last line says the log is full (drawn by imgui: no line about who draws)
-    world({ settings = { debug = true, renderer = "imgui" } })
+    -- the cap: one more line fits, then a last line says the log is full
+    world({ settings = { debug = true } })
     M = load()
-    M.state.log_bytes = LOG_MAX - 200
     frame()
+    M.state.log_bytes = LOG_MAX - 200
     fight(strike)
     fight(strike)
     fight(strike)
@@ -2780,48 +2826,13 @@ test("debug log: one line per fight and per caught error, only when on, at most 
     eq(lines_with(R.files[LOG_FILE], "fight end"), 3, "a reload appends too")
 end)
 
-test("a draw call the overlay finds missing is named in info() and once in the debug log", function()
-    world({ settings = { debug = true } })
-    local M = load()
-    frame()
-    W.mode = 2
-    frame()
-    eq(#M.info().draw_missing, 0, "nothing missing")
-    eq(lines_with(R.files[LOG_FILE], "draw call missing"), 0, "nothing logged")
-
-    -- a REFramework without the gradient: the bands fade in steps, and the mod says so
-    local multi = ui.draw_list.add_rect_filled_multi_color
-    ui.draw_list.add_rect_filled_multi_color = nil
-    frame()
-    for _ = 1, 5 do frame() end
-    ui.draw_list.add_rect_filled_multi_color = multi
-    eq(table.concat(M.info().draw_missing, ","), "add_rect_filled_multi_color", "named in info()")
-    eq(lines_with(R.files[LOG_FILE], "draw call missing: add_rect_filled_multi_color"), 1, "one debug line, not one a frame")
-    eq(M.info().errors, 0, "no error: the overlay draws without it")
-
-    -- without the debug log nothing is written, info() still tells
-    world()
-    M = load()
-    frame()
-    W.mode = 2
-    ui.draw_list.add_rect_filled_multi_color = nil
-    frame()
-    ui.draw_list.add_rect_filled_multi_color = multi
-    eq(table.concat(M.info().draw_missing, ","), "add_rect_filled_multi_color", "info() with debug off")
-    eq(R.files[LOG_FILE], nil, "no debug.log")
-end)
-
 test("errors caught before Debug is switched on use up none of its lines in debug.log", function()
     world()
     local M = load()
     frame()
     W.mode = 2
     frame()
-    -- a REFramework without the gradient, and hits that raise, both with Debug off
-    local multi = ui.draw_list.add_rect_filled_multi_color
-    ui.draw_list.add_rect_filled_multi_color = nil
-    frame()
-    ui.draw_list.add_rect_filled_multi_color = multi
+    -- hits that raise with Debug off
     mod("fight").add_hit = function() error("the game changed") end
     for _ = 1, 25 do strike() end
     local caught, last = M.info().errors, M.info().last_error
@@ -2833,14 +2844,12 @@ test("errors caught before Debug is switched on use up none of its lines in debu
     window_set("debug", true)
     eq(M.info().errors, caught, "info() counts on, not afresh")
     eq(M.info().last_error, last, "and keeps the last one")
-    eq(lines_with(R.files[LOG_FILE], "draw call missing: add_rect_filled_multi_color"), 1, "the missing draw call")
     for _ = 1, 25 do
         strike()
         frame()
     end
     eq(lines_with(R.files[LOG_FILE], "the game changed"), 10, "the first 10 errors since Debug came on, no more")
     eq(M.info().errors, caught + 25, "all counted")
-    eq(lines_with(R.files[LOG_FILE], "draw call missing"), 1, "the draw call told once")
     -- off and on again: afresh once more; off, nothing
     window_set("debug", false)
     local log = R.files[LOG_FILE]
@@ -2849,7 +2858,7 @@ test("errors caught before Debug is switched on use up none of its lines in debu
     window_set("debug", true)
     strike()
     eq(lines_with(R.files[LOG_FILE], "the game changed"), 11, "on again: told again")
-    eq(#R.logs, ref_log + 2, "REFramework's log: the first error of each time Debug came on, no draw call")
+    eq(#R.logs, ref_log + 2, "REFramework's log: the first error of each time Debug came on")
 end)
 
 test("the first error of each place is in REFramework's log, also with Debug off", function()
@@ -3671,7 +3680,7 @@ test("F7 opens and closes the journal", function()
     frame()
     eq(journal_shown(), true, "released: still open")
     eq(M.state.journal.index, 1, "on the newest fight")
-    eq(ui.has_text(i18n.t("jclose")), true, "the hint"); eq(ui.has_text("F7"), true, "names the key")
+    eq(Drawn.has(i18n.t("jclose")), true, "the hint"); eq(Drawn.has("F7"), true, "names the key")
     press(F7)
     eq(M.info().journal, false, "pressed again: closed")
     eq(journal_shown(), false, "not drawn")
@@ -3696,7 +3705,7 @@ test("F7 opens and closes the journal", function()
     eq(M.info().journal, false, "F7 is no longer the key")
     press(F9)
     eq(M.info().journal, true, "F9 is")
-    eq(ui.has_text("F9"), true, "and the hint says so")
+    eq(Drawn.has("F9"), true, "and the hint says so")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -3760,7 +3769,7 @@ test("the page of the whole session: before the newest fight, without the enemie
     frame()
     eq(J.tab, "summary", "from the enemies to the summary"); eq(J.model.header.fight, "Вся сессия", "it says so")
     eq(J.model.header.outcome, "2 боя", "its fights"); eq(type(J.model.body.bosses), "table", "its own summary")
-    eq(ui.has_text("Начать заново"), true, "the hint")
+    eq(Drawn.has("Начать заново"), true, "the hint")
     press(PGDN)
     eq(J.tab, "enemies", "back on the enemies of the fight")
     frame()
@@ -3812,9 +3821,9 @@ test("start over: only on the page of the session, at the second press within 3 
     press(PGUP)
     press(KEY_R)
     frame()
-    eq(session:total().session.fights, 2, "asked first"); eq(ui.has_text("Точно? Ещё раз"), true, "so")
+    eq(session:total().session.fights, 2, "asked first"); eq(Drawn.has("Точно? Ещё раз"), true, "so")
     frame(3)
-    eq(ui.has_text("Начать заново"), true, "3 s later it has forgotten")
+    eq(Drawn.has("Начать заново"), true, "3 s later it has forgotten")
     press(KEY_R)
     eq(session:total().session.fights, 2, "asked anew")
     -- anything else is a no
@@ -3849,8 +3858,8 @@ test("start over: only on the page of the session, at the second press within 3 
     press(KEY_R)
     frame()
     eq(session:total(), nil, "the second press: empty"); eq(M.info().history, 3, "the fights stay")
-    eq(ui.has_text("В этой сессии боёв пока нет"), true, "the page says so")
-    eq(ui.has_text("Начать заново"), false, "nothing more to start over")
+    eq(Drawn.has("В этой сессии боёв пока нет"), true, "the page says so")
+    eq(Drawn.has("Начать заново"), false, "nothing more to start over")
     press(PGDN)
     frame()
     eq(J.model.header.fight, "Бой 1 из 3", "a fight beside it as ever")
@@ -3872,12 +3881,12 @@ test("the time to be sure runs on while the game stands for the journal", functi
     press(KEY_R)
     local t = M.state.t
     frame(1)
-    eq(ui.has_text("Точно? Ещё раз"), true, "1 s later still asked")
+    eq(Drawn.has("Точно? Ещё раз"), true, "1 s later still asked")
     M.state.hold.paused = true
     frame(3)
     M.state.hold.paused = false
     eq(M.state.t - t < 3, true, "the world's time stood")
-    eq(ui.has_text("Точно? Ещё раз"), false, "forgotten by the clock's")
+    eq(Drawn.has("Точно? Ещё раз"), false, "forgotten by the clock's")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -3907,7 +3916,7 @@ test("a tab of an older version that is no more is the first one, its model buil
     frame()
     local J = M.state.journal
     eq(J.tab, "summary", "the first tab"); eq(type(J.model.body.people), "table", "its model")
-    eq(ui.has_text(mod("i18n").t("jtop")), true, "drawn")
+    eq(Drawn.has(mod("i18n").t("jtop")), true, "drawn")
     press(RIGHT)
     eq(J.tab, "enemies", "the next one")
     eq(M.info().errors, 0, "no error caught")
@@ -4111,9 +4120,9 @@ test("a language switch rebuilds the journal", function()
     frame()
     fight(strike)
     press(F7)
-    eq(ui.has_text("Враги"), true, "the tab title in Russian")
-    eq(ui.has_text("Навыки"), true, "and the other tabs")
-    eq(ui.has_text("Закрыть"), true, "the hint in Russian")
+    eq(Drawn.has("Враги"), true, "the tab title in Russian")
+    eq(Drawn.has("Навыки"), true, "and the other tabs")
+    eq(Drawn.has("Закрыть"), true, "the hint in Russian")
     local J = M.state.journal
     eq(J.model.header.outcome, "Бой окончен", "the fight's line in Russian")
     local status = J.model.body.card.status
@@ -4128,10 +4137,10 @@ test("a language switch rebuilds the journal", function()
     eq(i18n.lang(), "en", "English")
     press(F7)
     eq(settings_shown(), false, "the journal closed the settings window")
-    eq(ui.has_text("Enemies"), true, "the tab title in English")
-    eq(ui.has_text("Skills"), true, "and the other tabs")
-    eq(ui.has_text("Враги"), false, "no Russian title left")
-    eq(ui.has_text("Close"), true, "the hint in English")
+    eq(Drawn.has("Enemies"), true, "the tab title in English")
+    eq(Drawn.has("Skills"), true, "and the other tabs")
+    eq(Drawn.has("Враги"), false, "no Russian title left")
+    eq(Drawn.has("Close"), true, "the hint in English")
     local english = J.model.header.outcome
     eq(english, i18n.t("fight_over"), "the fight's line rebuilt"); eq(english ~= "Бой окончен", true, "in English")
     eq(M.info().errors, 0, "no error caught")
@@ -4152,7 +4161,7 @@ test("a language switch rebuilds the journal", function()
     eq(i18n.lang(), "en", "the game switched to English")
     frame()
     eq(J.model.header.outcome, english, "the fight's line rebuilt")
-    eq(ui.has_text("Close"), true, "the hint in English")
+    eq(Drawn.has("Close"), true, "the hint in English")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -4443,57 +4452,37 @@ test("info reports 1.0.2, 11 hooks and the journal", function()
     eq(info.hooks, 11, "hooks")
     eq(#HOOKED, 11, "the hooked methods")
     eq(info.journal, false, "the journal is closed")
-    eq(type(info.journal_missing), "table", "journal_missing")
-    eq(type(info.enemy_bars_missing), "table", "enemy_bars_missing")
-    eq(type(info.enemy_plate_missing), "table", "enemy_plate_missing")
-    eq(#info.journal_missing, 0, "nothing missing before it is drawn")
     frame()
     press(F7)
     eq(M.info().journal, true, "open")
-    eq(#M.info().journal_missing, 0, "nothing missing: " .. T.str(M.info().journal_missing))
     local get = imgui.get_display_size
     imgui.get_display_size = nil
     frame()
     imgui.get_display_size = get
-    eq(contains(M.info().journal_missing, "get_display_size"), true, "a missing imgui call is named")
-    eq(journal_shown(), true, "and the journal still draws")
+    eq(journal_shown(), true, "a display whose size cannot be asked: it still draws")
     eq(M.info().errors, 0, "no error caught")
 end)
 
 -- The enemy HP numbers ---------------------------------------------------------------------------------
 
--- The enemy plate's backing drawn this frame on the background list, nil without one.
-local function plate_box()
-    local back = mod("ui/enemy_plate").COLORS.back
-    for _, c in ipairs(ui.calls_of("add_rect_filled")) do
-        if c.layer == "background" and c.col == back then return c end
-    end
-    return nil
+-- The enemy plate's backing drawn this frame, nil without one.
+function Drawn.plate_box()
+    return W.rec.calls_of("back", "back")[1]
 end
 
 -- Whether the text call `c` lies inside `box` (nil: no box).
-local function inside(c, box)
+function Drawn.inside(c, box)
     return box ~= nil and c.x >= box.x0 and c.x <= box.x1 and c.y >= box.y0 and c.y <= box.y1
 end
 
--- The enemy numbers drawn this frame: the texts in the meter's text colour on the background list, joined by "|";
--- not the enemy plate's names, which have that colour too.
+-- The enemy numbers drawn this frame: the texts in their white over the scene, joined by "|"; not the enemy plate's
+-- names, which have that colour too.
 local function numbers()
-    local list = {}
-    local text, box = mod("ui/enemy_bars").COLORS.text, plate_box()
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and c.col == text and not inside(c, box) then list[#list + 1] = c.text end
+    local list, box = {}, Drawn.plate_box()
+    for _, c in ipairs(Drawn.scene()) do
+        if c.color == mod("ui/scene_text").HUD.text and not Drawn.inside(c, box) then list[#list + 1] = c.text end
     end
     return table.concat(list, "|")
-end
-
--- The font size of the first enemy number drawn this frame.
-local function numbers_px()
-    local text = mod("ui/enemy_bars").COLORS.text
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and c.col == text then return c.px end
-    end
-    return nil
 end
 
 -- The game calls that read the bars: those that read the scene's GUIs, but the hidden-stats panel's (bars_scene).
@@ -4555,41 +4544,32 @@ test("enemy HP numbers over the hostile bars the game draws, with the meter's HP
     strike()
     frame(0.2)
     eq(numbers(), "3 043 / 3 700 · 82%", "after a hit")
-    eq(ui.has_text("3 043 / 3 700"), true, "the meter's header says the same")
+    eq(Drawn.has("3 043 / 3 700"), true, "the meter's header says the same")
     -- the game shows and hides the bars
     hidden.drawn, guard.hostile = true, true
     frame()
     eq(numbers(), "3 043 / 3 700 · 82%|900 / 900 · 100%|1 000 / 2 000 · 50%", "every bar drawn and hostile")
     hidden.drawn, guard.hostile = false, false
-    -- a format from the settings window; the numbers are drawn before its panel, so they lie under it
+    -- a format from the settings window, which lies over them
     window_click("dd2dm_sprev:enemy_hp_numbers")
     eq(M.state.settings.values.enemy_hp_numbers, "current_percent", "all <- current_percent")
     frame()
     eq(numbers(), "3 043 · 82%", "the new format")
-    local panel = mod("ui/kit").COLORS.panel
-    local first_number, first_panel
-    for i, c in ipairs(ui.calls) do
-        if c.fn == "add_text" and c.layer == "background" and not first_number then first_number = i end
-        if c.fn == "add_rect_filled" and c.col == panel and c.layer == "background" and not first_panel then
-            first_panel = i
-        end
-    end
-    eq(first_number ~= nil and first_panel ~= nil and first_number < first_panel, true, "under the settings panel")
-    -- their size from the settings window: 15 px × scale × the setting, 10 % a step
-    eq(numbers_px(), 15, "15 px at scale 1 and 100 %")
+    -- their size from the settings window, 10 % a step
+    local function size() return Drawn.scene_text("3 043 · 82%").px end
+    local px = size()
     window_click("dd2dm_snext:enemy_hp_size")
     eq(M.state.settings.values.enemy_hp_size, 1.1, "100 % -> 110 %")
     frame()
-    eq(numbers_px(), 16.5, "15 px × 1.1")
+    near(size(), px * 1.1, 1e-9, "× 1.1")
     window_click("dd2dm_snext:scale")
     frame()
-    near(numbers_px(), 15 * 1.05 * 1.1, 1e-9, "and × the meter's scale")
+    near(size(), px * M.state.settings.values.scale * 1.1, 1e-9, "and × the meter's scale")
     press(F8)
     ui.drawing_ui = false
     end_battle()
     eq(numbers(), "3 043 · 82%", "with the summary too")
     eq(M.info().errors, 0, "no error caught")
-    eq(#M.info().enemy_bars_missing, 0, "no imgui call missing")
 end)
 
 test("enemy HP numbers off, or the journal open: the game's bars are neither read nor drawn", function()
@@ -4678,15 +4658,6 @@ test("a bar or a character that raises does not break the frame; a new world for
     eq(gauges.count(), 0, "forgotten with the old world")
 end)
 
--- The enemy number drawn this frame whose text is `text` (its text-coloured copy), nil without one.
-local function number_call(text)
-    local beige = mod("ui/enemy_bars").COLORS.text
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and c.col == beige and c.text == text then return c end
-    end
-    return nil
-end
-
 test("boss HP numbers right of the boss bar the game draws, with the meter's HP, under the windows", function()
     world()
     bars_scene()
@@ -4695,12 +4666,12 @@ test("boss HP numbers right of the boss bar the game draws, with the meter's HP,
     local b = boss_bar(griffin)
     frame()
     eq(numbers(), "40 000 / 90 000 · 44%", "the griffin's HP, all by default")
-    -- its place on the stub's 1920 × 1080 display: the bar's right end at 564 + 776, the text 10 px after it, its
-    -- middle on the bar's (106 + 7 / 2), 18 px
-    local c = number_call("40 000 / 90 000 · 44%")
-    eq(c.x, 1340 + 10, "10 px after the bar's right end")
-    eq(c.y, math.floor(109.5 - 9 + 0.5), "its middle on the bar's")
-    eq(c.px, 18, "18 px at scale 1 and 100 %")
+    -- its place on the stub's 1920 × 1080 display: after the bar's right end at 564 + 776, its middle on the bar's
+    -- (106 + 7 / 2)
+    local c = Drawn.scene_text("40 000 / 90 000 · 44%")
+    local after = c.x - 1340
+    eq(after > 5 and after < 20, true, "after the bar's right end")
+    near(c.y + 0.485 * c.px, 109.5, 1, "its middle on the bar's")
     -- with the bars over heads: both, the overhead ones first
     gauge(W.goblin)
     frame(1)
@@ -4727,25 +4698,17 @@ test("boss HP numbers right of the boss bar the game draws, with the meter's HP,
         end
     end
     eq(asked, 0, "nothing but its app.Character component and its name asked of the GameObject")
-    -- the format from the settings window; drawn before its panel, so under it
+    -- the format from the settings window
     window_click("dd2dm_sprev:boss_hp_numbers")
     eq(M.state.settings.values.boss_hp_numbers, "current_percent", "all <- current_percent")
     eq(M.state.settings.values.enemy_hp_numbers, "all", "the numbers over enemies keep theirs")
     frame()
     eq(numbers(), "3 053 / 3 700 · 83%|35 500 · 39%", "the new format")
-    local panel = mod("ui/kit").COLORS.panel
-    local boss_at, panel_at
-    for i, call in ipairs(ui.calls) do
-        if call.fn == "add_text" and call.text == "35 500 · 39%" and not boss_at then boss_at = i end
-        if call.fn == "add_rect_filled" and call.col == panel and call.layer == "background" and not panel_at then
-            panel_at = i
-        end
-    end
-    eq(boss_at ~= nil and panel_at ~= nil and boss_at < panel_at, true, "under the settings panel")
-    -- the size of both from «Размер цифр»: 18 px × 1.1
+    -- the size of both from «Размер цифр»: × 1.1
+    local px = Drawn.scene_text("35 500 · 39%").px
     window_click("dd2dm_snext:enemy_hp_size")
     frame()
-    near(number_call("35 500 · 39%").px, 18 * 1.1, 1e-9, "18 px × 1.1")
+    near(Drawn.scene_text("35 500 · 39%").px, px * 1.1, 1e-9, "× 1.1")
     -- the numbers over enemies off: the boss's stay
     M.state.settings:set("enemy_hp_size", 1)
     for _ = 1, 5 do window_click("dd2dm_sprev:enemy_hp_numbers") end
@@ -4755,13 +4718,12 @@ test("boss HP numbers right of the boss bar the game draws, with the meter's HP,
     -- the bar moves: read every frame
     b.x = 600
     frame()
-    eq(number_call("35 500 · 39%").x, 600 + 776 + 10, "after the moved bar")
+    eq(Drawn.scene_text("35 500 · 39%").x, 600 + 776 + after, "after the moved bar")
     press(F8)
     ui.drawing_ui = false
     end_battle()
     eq(numbers(), "35 500 · 39%", "with the summary too")
     eq(M.info().errors, 0, "no error caught")
-    eq(#M.info().enemy_bars_missing, 0, "no imgui call missing")
 end)
 
 -- The game calls made on `c` itself (its own methods, not its hit controller's or its GameObject's) so far.
@@ -4834,20 +4796,20 @@ test("the meter's enemy line shows the HP the boss bar's numbers show, in the sa
     hit(W.casca, drake, 8449, 151551)
     frame(0.2)
     eq(numbers(), "151 551 / 200 000 · 76%", "the boss bar's numbers")
-    eq(ui.has_text("151 551 / 200 000"), true, "the meter's line says the same")
+    eq(Drawn.has("151 551 / 200 000"), true, "the meter's line says the same")
     -- a hit right after the live window's last build: both follow it in the next frame
     hit(W.casca, drake, 2319, 149232)
     frame()
     eq(numbers(), "149 232 / 200 000 · 75%", "the numbers after the hit")
-    eq(ui.has_text("149 232 / 200 000"), true, "the meter's line in the same frame")
-    eq(ui.has_text("151 551 / 200 000"), false, "not the HP before the hit")
+    eq(Drawn.has("149 232 / 200 000"), true, "the meter's line in the same frame")
+    eq(Drawn.has("151 551 / 200 000"), false, "not the HP before the hit")
     -- HP the game takes away outside the hits the mod sees: the line follows the bar all the same
     drake.hp = 148000
     frame()
     eq(numbers(), "148 000 / 200 000 · 74%", "the numbers")
-    eq(ui.has_text("148 000 / 200 000"), true, "the meter's line in the same frame")
+    eq(Drawn.has("148 000 / 200 000"), true, "the meter's line in the same frame")
     frame(0.2)
-    eq(ui.has_text("148 000 / 200 000"), true, "and after the live window's next build")
+    eq(Drawn.has("148 000 / 200 000"), true, "and after the live window's next build")
     -- no game call of its own: a frame's calls, on every object the game gives (the drake, its hit controller and
     -- GameObject, the boss bar's objects, the managers, the statics), are those of a frame in which the meter takes
     -- nothing from the bar (no Actor matched)
@@ -4855,11 +4817,11 @@ test("the meter's enemy line shows the HP the boss bar's numbers show, in the sa
     local cached = actors.cached
     actors.cached = function() return nil end
     local idle = frame_calls()
-    eq(ui.has_text("148 000 / 200 000"), true, "the line as it was")
+    eq(Drawn.has("148 000 / 200 000"), true, "the line as it was")
     actors.cached = cached
     drake.hp = 147000
     local taking = frame_calls()
-    eq(ui.has_text("147 000 / 200 000"), true, "the line took the bar's HP")
+    eq(Drawn.has("147 000 / 200 000"), true, "the line took the bar's HP")
     eq(table.concat(call_keys(taking), "\n"), table.concat(call_keys(idle), "\n"), "the same calls, in the same order")
     -- of the boss's own objects, only the numbers' read: its HP and full HP, the bar's boss through its hit controller
     eq(tally(taking, { [drake] = "drake", [drake.hc] = "hc", [drake.go] = "go" }),
@@ -4882,7 +4844,7 @@ test("the meter's enemy line: a bar over another character at a reused address, 
     frame()
     strike()
     frame(0.2)
-    eq(ui.has_text("3 043 / 3 700"), true, "the goblin's line")
+    eq(Drawn.has("3 043 / 3 700"), true, "the goblin's line")
     local key = actors.of(W.goblin).key
     -- the goblin goes, alive; the game gives its address to an ogre, under the bar
     local ogre = char("ch230001_00_1", { name = "Ogre", hostile = true, hp = 8000, max_hp = 9000 })
@@ -4891,12 +4853,12 @@ test("the meter's enemy line: a bar over another character at a reused address, 
     frame()
     eq(numbers(), "8 000 / 9 000 · 89%", "the ogre's numbers")
     eq(actors.cached(ogre).key, key, "the address's Actor")
-    eq(ui.has_text("3 043 / 3 700"), true, "the line still the goblin's")
+    eq(Drawn.has("3 043 / 3 700"), true, "the line still the goblin's")
     frame(0.2)
     eq(actors.cached(ogre).max_hp, 9000, "the plate's look cached the ogre, under the same key")
     eq(actors.cached(ogre).key, key, "the same key")
     frame()
-    eq(ui.has_text("3 043 / 3 700"), true, "the line still the goblin's")
+    eq(Drawn.has("3 043 / 3 700"), true, "the line still the goblin's")
     local e = M.state.fight:snapshot(M.state.t).enemies[key]
     near(e.hp, 3043.035, 1e-6, "the goblin's HP untouched"); eq(e.max_hp, 3700, "its full HP too")
     -- debug off: nothing told; on: one debug.log line for the enemy, with both full HPs, the first time only
@@ -5078,24 +5040,24 @@ test("the meter's enemy line and the numbers over heads: the enemy the line is a
     strike()
     frame(0.2)
     eq(numbers(), "3 043 / 3 700 · 82%", "the goblin's numbers")
-    eq(ui.has_text("3 043 / 3 700"), true, "the meter's line says the same")
+    eq(Drawn.has("3 043 / 3 700"), true, "the meter's line says the same")
     hit(W.casca, W.goblin, 500, 2543.035)
     frame()
     eq(numbers(), "2 543 / 3 700 · 69%", "after a hit")
-    eq(ui.has_text("2 543 / 3 700"), true, "the meter's line in the same frame")
+    eq(Drawn.has("2 543 / 3 700"), true, "the meter's line in the same frame")
     W.goblin.hp = 2000
     frame(0.2)
-    eq(ui.has_text("2 000 / 3 700"), true, "HP lost outside the hits")
+    eq(Drawn.has("2 000 / 3 700"), true, "HP lost outside the hits")
     -- an ogre with more HP heads the line: the goblin's numbers leave it alone, its own HP is the ogre's
     local ogre = char("ch230001_00_1", { name = "Ogre", hostile = true, hp = 9000, max_hp = 9000 })
     hit(W.casca, ogre, 1000, 8000)
     frame(0.2)
     eq(M.state.live_model.header.title, "Ogre", "the ogre heads the line")
-    eq(ui.has_text("8 000 / 9 000"), true, "with its HP")
+    eq(Drawn.has("8 000 / 9 000"), true, "with its HP")
     W.goblin.hp = 1500
     frame()
     eq(numbers(), "1 500 / 3 700 · 41%", "the goblin's numbers")
-    eq(ui.has_text("8 000 / 9 000"), true, "the line still the ogre's")
+    eq(Drawn.has("8 000 / 9 000"), true, "the line still the ogre's")
     -- the numbers over heads off: nothing read, the line goes by the hits as before
     for _ = 1, 5 do window_click("dd2dm_sprev:enemy_hp_numbers") end
     eq(M.state.settings.values.enemy_hp_numbers, "off", "off")
@@ -5129,10 +5091,10 @@ test("the meter's enemy line stays with one of two equal enemies, and goes to th
     hit(W.casca, ogre, 8900, 0)
     frame(0.5)
     eq(title(), "Cyclops", "the ogre dead: the living one")
-    eq(ui.has_text("8 600 / 9 000"), true, "with its HP")
+    eq(Drawn.has("8 600 / 9 000"), true, "with its HP")
     hit(W.casca, cyclops, 8600, 0)
     frame(0.5)
-    eq(ui.has_text("0 / 9 000"), true, "none alive")
+    eq(Drawn.has("0 / 9 000"), true, "none alive")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -5302,11 +5264,11 @@ local function at(x, y, extra)
     return f
 end
 
--- The texts drawn this frame on the background list whose colour, without its alpha, is `color`'s.
+-- The texts over the scene this frame in this colour.
 local function texts_in(color)
     local list = {}
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and c.col & 0xFFFFFF == color & 0xFFFFFF then list[#list + 1] = c.text end
+    for _, c in ipairs(Drawn.scene()) do
+        if c.color == color then list[#list + 1] = c.text end
     end
     return table.concat(list, "|")
 end
@@ -5354,28 +5316,19 @@ test("damage numbers: each counted hit on an enemy at its point, in the meter's 
     hit(W.casca, W.goblin, 10, W.goblin.hp - 10, at(800, 500))
     hit(W.rook, W.goblin, 20, W.goblin.hp - 20, at(1000, 500))
     frame()
-    local fighter, first, second = kit.actor_color("player", 1, 1), kit.actor_color("pawn", 5, 1),
-        kit.actor_color("pawn", 5, 2)
+    local fighter, first, second = Drawn.ink("player", 1, 1), Drawn.ink("pawn", 5, 1),
+        Drawn.ink("pawn", 5, 2)
     eq(first ~= second, true, "two Warriors, two shades")
     eq(texts_in(fighter), "100", "the player's hit")
     eq(texts_in(first), "10", "the first Warrior's in its shade")
     eq(texts_in(second), "20", "the second Warrior's in the other shade")
-    -- the order: the enemy numbers, then the damage numbers, then the settings window's panel
+    -- over the enemy numbers, under the settings window
     window_click("dd2dm_srow:damage_numbers_size")
     hit(W.casca, W.goblin, 15, W.goblin.hp - 15, at(800, 500))
     frame()
-    local beige, panel = mod("ui/enemy_bars").COLORS.text, kit.COLORS.panel
-    local enemy_at, number_at, panel_at
-    for i, c in ipairs(ui.calls) do
-        if c.fn == "add_text" and c.layer == "background" then
-            if c.col == beige then enemy_at = enemy_at or i end
-            if c.col & 0xFFFFFF == first & 0xFFFFFF then number_at = number_at or i end
-        end
-        if c.fn == "add_rect_filled" and c.col == panel and c.layer == "background" then panel_at = panel_at or i end
-    end
-    eq(enemy_at ~= nil and number_at ~= nil and panel_at ~= nil, true, "all three drawn")
-    eq(enemy_at < number_at, true, "over the enemy HP numbers")
-    eq(number_at < panel_at, true, "under the settings window's panel")
+    local enemy_at = Drawn.order(function(c) return c.layer == "back" and c.text == numbers() end)
+    local number_at = Drawn.order(function(c) return c.layer == "back" and c.text and c.color == first end)
+    eq(enemy_at ~= nil and number_at ~= nil and enemy_at < number_at, true, "over the enemy HP numbers")
     -- Casca's second hit came within 0.3 s of the first: one number, the sum; the numbers add up to the meter
     eq(texts_in(first), "25", "merged with the first")
     local dealt = M.state.fight:snapshot(W.t).actors[mod("game/actors").of(W.casca).key].dealt
@@ -5384,20 +5337,19 @@ test("damage numbers: each counted hit on an enemy at its point, in the meter's 
     ui.drawing_ui = false
     -- a hit on the party, a hit the fight holds, a hit with no HP: no number
     local ogre = char("ch221004_60_24", { hostile = true, hp = 9000, max_hp = 9000 })
-    frame(1)
+    frame(1.6)
     hit(W.goblin, W.casca, 30, W.casca.hp - 30, at(600, 600))
     hit(char("ch111003_00", { hp = 1500 }), ogre, 500, 8500, at(600, 600))
     hit(W.player, W.goblin, 0, W.goblin.hp, at(600, 600))
     frame()
     eq(#M.state.numbers.items, 0, "none of them")
     eq(M.info().errors, 0, "no error caught")
-    eq(#M.info().damage_numbers_missing, 0, "no call missing")
 end)
 
 test("damage numbers off, or the journal open: the hit point is not read and nothing is drawn", function()
     numbers_world({ damage_numbers = false })
     local M = load()
-    local first = mod("ui/kit").actor_color("pawn", 5, 1)
+    local first = Drawn.ink("pawn", 5, 1)
     local reads = { n = 0 }
     local function strike_at(x, y)
         hit(W.casca, W.goblin, 10, W.goblin.hp - 10, counted_at(reads, x, y), {})
@@ -5451,7 +5403,7 @@ end)
 test("damage numbers: the style and the size from the settings window; a crit and a weak point", function()
     numbers_world()
     local M = load()
-    local first = mod("ui/kit").actor_color("pawn", 5, 1)
+    local first = Drawn.ink("pawn", 5, 1)
     W.mode = 2
     frame()
     -- the enemy's defence step raised the DamageRate (a downed enemy): a crit; a weak point too
@@ -5460,10 +5412,11 @@ test("damage numbers: the style and the size from the settings window; a crit an
     -- a DamageRate of 2.2 the step left as it was (the Trickster's incense, a buff): no crit
     hit(W.player, W.goblin, 220, W.goblin.hp - 220, at(300, 400, { DamageRate = 2.2 }), {})
     frame()
-    eq(texts_in(first), "380!", "a crit: «!»")
-    eq(texts_in(mod("ui/kit").actor_color("player", 1, 1)), "220", "the incense: no «!»")
-    eq(#ui.calls_of("add_quad_filled") >= 2, true, "a weak point: its diamond")
-    -- plates
+    eq(texts_in(first), "380", "a crit, larger")
+    eq(texts_in(Drawn.ink("player", 1, 1)), "220", "the incense: none")
+    near(Drawn.scene_text("380").px / Drawn.scene_text("220").px, 1.4 * 1.35, 0.1, "and popping")
+    eq(#W.rec.calls_of("add_quad_filled", "back"), 1, "its diamond, and none by the other")
+    -- underlined
     window_click("dd2dm_snext:hit_numbers")
     eq(M.state.settings.values.damage_numbers_style, "plates", "rise -> plates")
     eq(#M.state.numbers.items, 0, "a new style starts afresh")
@@ -5471,26 +5424,21 @@ test("damage numbers: the style and the size from the settings window; a crit an
     ui.drawing_ui = false
     hit(W.casca, W.goblin, 50, W.goblin.hp - 50, at(800, 500))
     frame()
-    local plate
-    for _, r in ipairs(ui.calls_of("add_rect_filled")) do
-        if r.layer == "background" and r.col & 0xFFFFFF == first & 0xFFFFFF then plate = r end
+    local line
+    for _, r in ipairs(W.rec.calls_of("add_rect_filled", "back")) do
+        if r.color & 0xFFFFFF == first & 0xFFFFFF then line = r end
     end
-    eq(plate ~= nil, true, "a plate in Casca's colour on the background list")
-    near((plate.x0 + plate.x1) / 2, 800, 0.5, "on the hit point")
+    eq(line ~= nil, true, "a line in Casca's colour")
+    near((line.x0 + line.x1) / 2, 800, 1, "under the hit point's number")
     -- the size: × 1.1 a step
-    local function px_of(text)
-        for _, c in ipairs(ui.calls_of("add_text")) do
-            if c.text == text and c.layer == "background" then return c.px end
-        end
-    end
-    eq(px_of("50"), 14, "14 px")
+    eq(Drawn.scene_text("50").px, 18, "18 px")
     window_click("dd2dm_snext:damage_numbers_size")
     eq(M.state.settings.values.damage_numbers_size, 1.1, "100 % -> 110 %")
     press(F8)
     ui.drawing_ui = false
     hit(W.rook, W.goblin, 60, W.goblin.hp - 60, at(1000, 500))
     frame()
-    near(px_of("60"), 14 * 1.1, 1e-9, "14 px × 1.1")
+    near(Drawn.scene_text("60").px, 18 * 1.1, 1e-9, "18 px × 1.1")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -5517,7 +5465,7 @@ test("damage numbers: an enemy's slam within 3 s of a friend's hit on it is in t
     local M = load()
     local kit = mod("ui/kit")
     local actors = mod("game/actors")
-    local first = kit.actor_color("pawn", 5, 1)
+    local first = Drawn.ink("pawn", 5, 1)
     local eir = char("ch300700_00_1", { name = "Eir", hp = 1200, max_hp = 1500 })
     local function has(texts, text) return ("|" .. texts .. "|"):find("|" .. text .. "|", 1, true) ~= nil end
     W.mode = 2
@@ -5527,19 +5475,20 @@ test("damage numbers: an enemy's slam within 3 s of a friend's hit on it is in t
     own_tick(W.goblin, 900, at(600, 300))                       -- the goblin slams down 0.5 s later
     frame()
     eq(has(texts_in(first), "900"), true, "the slam in Casca's shade: " .. texts_in(first))
-    eq(texts_in(kit.COLORS.other), "", "nothing grey")
+    eq(texts_in(Drawn.ink("other")), "", "nothing grey")
     near(M.state.fight:snapshot(W.t).actors[actors.of(W.casca).key].dealt, 910, 1e-6, "the meter counts it hers")
     hit(eir, W.goblin, 20, W.goblin.hp - 20, at(900, 500))       -- Eir's spell, an ally from its end
     frame(0.5)
     own_tick(W.goblin, 540, at(650, 300))
     frame()
-    eq(has(texts_in(kit.COLORS.ally), "540"), true, "an ally's slam in the ally colour: " .. texts_in(kit.COLORS.ally))
-    eq(texts_in(kit.COLORS.other), "", "still nothing grey")
+    local allys = texts_in(Drawn.ink("ally"))
+    eq(has(allys, "540"), true, "an ally's slam in the ally colour: " .. allys)
+    eq(texts_in(Drawn.ink("other")), "", "still nothing grey")
     -- no friend's hit on it in the 3 s before: «Падения и среда», grey as before
     frame(3.5)
     own_tick(W.goblin, 150, at(700, 300))
     frame()
-    eq(texts_in(kit.COLORS.other), "150", "a slam nobody caused: grey")
+    eq(texts_in(Drawn.ink("other")), "150", "a slam nobody caused: grey")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -5568,7 +5517,7 @@ test("F8 opens and closes the settings window, also with the journal off", funct
     ui.keys_down[F8] = nil
     frame()
     eq(settings_shown(), true, "released: still open")
-    eq(ui.has_text(mod("i18n").t("settings_title")), true, "its title")
+    eq(Drawn.has(mod("i18n").t("settings_title")), true, "its title")
     press(F8)
     eq(settings_shown(), false, "pressed again: closed")
     eq(M.state.settings_window.open, false, "closed")
@@ -5597,7 +5546,7 @@ test("F8 opens and closes the settings window, also with the journal off", funct
     eq(settings_shown(), false, "F8 is no longer the key")
     press(F10)
     eq(settings_shown(), true, "F10 is")
-    eq(ui.has_text("F10") and not ui.has_text("F8"), true, "and the hint says so")
+    eq(Drawn.has("F10") and not Drawn.has("F8"), true, "and the hint says so")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -6495,7 +6444,7 @@ test("a change from the settings window has the side effects of one from the men
     eq(i18n.lang(), "ru", "Russian at once")
     eq(J.dirty, true, "the journal will be built again")
     frame()
-    eq(ui.has_text("Настройки"), true, "the window itself in Russian, from the next frame")
+    eq(Drawn.has("Настройки"), true, "the window itself in Russian, from the next frame")
     -- history_file: written at once
     local seen = watch_history_file()
     window_set("history_file", true)
@@ -6519,7 +6468,7 @@ test("the settings window's key wait: the next new key; Esc gives up; another ke
     frame()
     eq(Menu.waiting_for(), "toggle_key", "waiting for the toggle key")
     frame()
-    eq(ui.has_text(mod("i18n").t("press_a_key")), true, "the row says so")
+    eq(Drawn.has(mod("i18n").t("press_a_key")), true, "the row says so")
     eq(v.toggle_key, F6, "the held Enter is not taken")
     ui.keys_down[ENTER] = nil
     frame()
@@ -6548,7 +6497,7 @@ test("the settings window's key wait: the next new key; Esc gives up; another ke
     press(0x41)
     eq(v.toggle_key, 0x41, "A taken")
     eq(Menu.capturing(), false, "the wait is over")
-    eq(ui.has_text("A"), true, "the row shows it")
+    eq(Drawn.has("A"), true, "the row shows it")
     press(DOWN)
     eq(choice(), "rows: keys journal_key", "the keys move the choice again")
     -- the settings key itself, from its row
@@ -6588,7 +6537,7 @@ test("a click in the settings window ends a key wait", function()
     draw_ui()
     eq(Menu.waiting_for(), "settings_key", "the menu waits")
     frame()
-    eq(ui.has_text(mod("i18n").t("press_a_key")), true, "the row says so")
+    eq(Drawn.has(mod("i18n").t("press_a_key")), true, "the row says so")
     ui.press("dd2dm_sback")
     frame()
     eq(Menu.capturing(), false, "Cancel"); eq(settings_shown(), true, "the window stays")
@@ -6682,7 +6631,7 @@ test("a key wait ends when REFramework's menu opens or closes", function()
     eq(Menu.capturing(), false, "closed: the wait is over")
     press(F8)
     eq(settings_shown(), true, "F8 opens the window")
-    eq(ui.has_text(i18n.t("press_a_key")), false, "no key prompt in it")
+    eq(Drawn.has(i18n.t("press_a_key")), false, "no key prompt in it")
     press(F10)
     eq(v.settings_key, F8, "F10 does not become the settings key")
     window_row("settings_key")
@@ -6747,20 +6696,16 @@ test("the journal key and the settings key act only for the window that has them
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("info names the imgui calls the settings window found missing", function()
+test("the settings window draws also while the display's size cannot be asked", function()
     world()
     local M = load()
-    eq(type(M.info().settings_missing), "table", "settings_missing")
-    eq(#M.info().settings_missing, 0, "nothing before it is drawn")
     frame()
     press(F8)
-    eq(#M.info().settings_missing, 0, "nothing missing: " .. T.str(M.info().settings_missing))
     local get = imgui.get_display_size
     imgui.get_display_size = nil
     frame()
     imgui.get_display_size = get
-    eq(contains(M.info().settings_missing, "get_display_size"), true, "a missing imgui call is named")
-    eq(settings_shown(), true, "and the window still draws")
+    eq(settings_shown(), true, "it still draws")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -6818,7 +6763,7 @@ test("paused in a menu: no meter, no enemy or boss numbers, no damage numbers; a
     gauge(W.goblin)
     local griffin = char("ch250000_00", { name = "Griffin", hostile = true, hp = 40000, max_hp = 90000 })
     boss_bar(griffin)
-    local first = mod("ui/kit").actor_color("pawn", 5, 1)
+    local first = Drawn.ink("pawn", 5, 1)
     W.mode = 2
     frame()
     hit(W.casca, W.goblin, 10, W.goblin.hp - 10, at(800, 500))
@@ -7010,7 +6955,7 @@ test("a PauseManager that is missing, raises or gives no answer counts as not pa
     bars_scene()
     local M = load()
     gauge(W.goblin)
-    local first = mod("ui/kit").actor_color("pawn", 5, 1)
+    local first = Drawn.ink("pawn", 5, 1)
     local function all_drawn(what)
         hit(W.casca, W.goblin, 10, W.goblin.hp - 10, at(800, 500))
         frame()
@@ -7122,17 +7067,16 @@ local function building_boss(statuses, poise)
     return c
 end
 
--- The buildup rows drawn this frame: the texts on the background list under the boss bar (FULL HD: x 564 to 1340,
--- under y 113), each SceneText's own copy, a row's joined by " ", the rows by " | "; "" without one.
+-- The buildup rows drawn this frame: the texts over the scene under the boss bar (FULL HD: x 564 to 1340, under
+-- y 113), a row's joined by " ", the rows by " | "; "" without one.
 local function buildup_text()
-    local st = mod("ui/scene_text").COLORS
     local rows, y = {}, nil
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and c.x >= 564 and c.x <= 1340 and c.y > 113 and c.col ~= st.shadow
-                and c.col ~= st.outline then
-            if c.y ~= y then
+    for _, c in ipairs(Drawn.scene()) do
+        if c.x >= 564 and c.x <= 1340 and c.y > 113 then
+            local middle = c.y + 0.485 * c.px -- a row's texts may be of two sizes
+            if y == nil or math.abs(middle - y) > 1.5 then
                 rows[#rows + 1] = c.text
-                y = c.y
+                y = middle
             else
                 rows[#rows] = rows[#rows] .. " " .. c.text
             end
@@ -7209,7 +7153,6 @@ test("the buildup bars: under the boss bar while it is drawn, from the frame's o
     eq(buildup_reads(2), reads, "the bar gone: nothing read")
     eq(buildup_text(), "", "nor drawn")
     eq(M.info().errors, 0, "no error caught")
-    eq(#M.info().buildup_bars_missing, 0, "no imgui call missing")
 end)
 
 test("a status set off drains every frame, between the reads: the frame's t reaches the buildup bars", function()
@@ -7338,13 +7281,18 @@ local function player_hud(o)
     return h
 end
 
--- The player's numbers drawn this frame: the texts in the enemy numbers' beige on the background list at the bottom
--- of the screen (under y 900), joined by "|".
-local function player_numbers()
-    local beige, list = mod("ui/enemy_bars").COLORS.text, {}
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and c.col == beige and c.y > 900 then list[#list + 1] = c.text end
+-- The player's numbers drawn this frame: the texts over the scene at the bottom of the screen (under y 900).
+function Drawn.player()
+    local list = {}
+    for _, c in ipairs(Drawn.scene()) do
+        if c.y > 900 then list[#list + 1] = c end
     end
+    return list
+end
+
+local function player_numbers()
+    local list = {}
+    for i, c in ipairs(Drawn.player()) do list[i] = c.text end
     return table.concat(list, "|")
 end
 
@@ -7356,13 +7304,11 @@ test("the player's numbers: HP above its HUD bar, stamina below its bar, from th
     local h = player_hud()
     frame()
     eq(player_numbers(), "3 031 / 3 031 (3 100)|1 202 / 1 300", "the HP with its full max in brackets, the stamina")
-    -- on 1920 × 1080, by the bars' full-length backgrounds, not their fills: the HP text's right edge at the HP
-    -- bar's right end (669.8 + 780), its bottom 3 px above the bar's top (1010); the stamina text's right edge at
-    -- its bar's right end (669.8 + 780), its top 3 px under the bar's bottom (1026.6 + 6)
-    local function width(text) return utf8.len(text) * ui.char_w * 15 / 14 end
-    local hp, sp = number_call("3 031 / 3 031 (3 100)"), number_call("1 202 / 1 300")
-    near(hp.x + width(hp.text), 669.8 + 780, 0.5, "the HP text's right edge"); near(hp.y + 15, 1010 - 3, 0.5, "y")
-    near(sp.x + width(sp.text), 669.8 + 780, 0.5, "the stamina text's right edge"); near(sp.y, 1032.6 + 3, 0.5, "y")
+    -- on 1920 × 1080, by the bars' full-length backgrounds, not their fills: the right edges of both at the bars' right
+    -- end (669.8 + 780), the HP over its bar's top (1010), the stamina under its bar's bottom (1026.6 + 6)
+    local hp, sp = table.unpack(Drawn.player())
+    near(Drawn.right(hp), 669.8 + 780, 1, "the HP text's right edge"); eq(hp.y + hp.px < 1010, true, "over its bar")
+    near(Drawn.right(sp), 669.8 + 780, 1, "the stamina text's right edge"); eq(sp.y > 1032, true, "under its bar")
     -- read every frame: healed up to the full max, a sprint below 0
     h.v.hp, h.v.hp_max, h.v.sp = 3100, 3100, -120
     frame()
@@ -7370,20 +7316,12 @@ test("the player's numbers: HP above its HUD bar, stamina below its bar, from th
     -- only the player's numbers: no pawn's
     eq(#R.calls_of("get_Hit") > 0, true, "read")
     for _, c in ipairs(R.calls_of("get_Hit")) do eq(c.this, W.player, "asked of the player alone") end
-    -- their size: the enemy numbers', from the settings window; drawn before its panel, so they lie under it
+    -- their size: the enemy numbers', from the settings window
+    local px = Drawn.player()[1].px
     window_click("dd2dm_snext:enemy_hp_size")
     eq(M.state.settings.values.enemy_hp_size, 1.1, "100 % -> 110 %")
     frame()
-    eq(number_call("3 100 / 3 100").px, 16.5, "15 px × 1.1")
-    local panel = mod("ui/kit").COLORS.panel
-    local first_number, first_panel
-    for i, c in ipairs(ui.calls) do
-        if c.fn == "add_text" and c.text == "3 100 / 3 100" and not first_number then first_number = i end
-        if c.fn == "add_rect_filled" and c.col == panel and c.layer == "background" and not first_panel then
-            first_panel = i
-        end
-    end
-    eq(first_number ~= nil and first_panel ~= nil and first_number < first_panel, true, "under the settings panel")
+    near(Drawn.scene_text("3 100 / 3 100").px, px * 1.1, 1e-9, "× 1.1")
     press(F8)
     ui.drawing_ui = false
     -- the game hides its HUD: none, and the numbers are not read
@@ -7396,7 +7334,6 @@ test("the player's numbers: HP above its HUD bar, stamina below its bar, from th
     frame()
     eq(player_numbers(), "3 100 / 3 100|-120 / 1 300", "shown again")
     eq(M.info().errors, 0, "no error caught")
-    eq(#M.info().player_numbers_missing, 0, "no imgui call missing")
 end)
 
 test("nothing is read for the player's numbers while paused, with the journal open, or with the setting off", function()
@@ -7498,14 +7435,8 @@ local function gui_manager()
     return W.gui
 end
 
--- The player's numbers' own copies drawn this frame (their beige at any alpha, at the bottom of the screen), in order.
-local function player_calls()
-    local beige, list = mod("ui/enemy_bars").COLORS.text & 0xFFFFFF, {}
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and c.col & 0xFFFFFF == beige and c.y > 900 then list[#list + 1] = c end
-    end
-    return list
-end
+-- How dense this text is drawn, 0..255.
+function Drawn.dense(c) return (c.color >> 24) * c.alpha end
 
 local BOTH = "3 031 / 3 031 (3 100)|1 202 / 1 300"
 
@@ -7517,6 +7448,7 @@ test("the player's numbers: none while the game's screen fade is up, then faded 
     local h = player_hud()
     frame()
     eq(player_numbers(), BOTH, "in play: shown")
+    local full = Drawn.dense(Drawn.player()[1])
     -- falling asleep (the probe's sleep_01): the screen fades to black, the game stops drawing its HUD
     W.fade_any, W.fade_ex = true, true
     h.drawn = false
@@ -7529,17 +7461,18 @@ test("the player's numbers: none while the game's screen fade is up, then faded 
     h.scale = { x = 1, y = 1, z = 1, w = 0.484949 }
     local on_numbers = calls_on(h.numbers)
     for _ = 1, 3 do frame() end
-    eq(#player_calls(), 0, "on the black: none, at any alpha")
+    eq(#Drawn.player(), 0, "on the black: none, at any alpha")
     eq(on_numbers(), 0, "the player's numbers not read")
-    -- the fade over while the HUD still fades in: the numbers at its alpha (124 of 255), read each frame
+    -- the fade over while the HUD still fades in: the numbers at its alpha, read each frame
     W.fade_ex = false
     frame()
-    local list = player_calls()
+    local list = Drawn.player()
     eq(#list, 2, "both"); eq(list[1].text, "3 031 / 3 031 (3 100)", "the HP")
-    eq(list[1].col, 0x7CB2DBEA, "at the HUD's alpha"); eq(list[2].col, 0x7CB2DBEA, "the stamina too")
+    near(Drawn.dense(list[1]), full * 0.484949, 1, "at the HUD's alpha")
+    near(Drawn.dense(list[2]), Drawn.dense(list[1]), 1e-6, "the stamina too")
     h.scale = { x = 1, y = 1, z = 1, w = 0.5 }
     frame()
-    eq(player_calls()[1].col, 0x80B2DBEA, "half")
+    near(Drawn.dense(Drawn.player()[1]), full / 2, 1, "half")
     -- the picture back (sleep_10): isFadeMove alone still true, the HUD in full
     h.scale = { x = 1, y = 1, z = 1, w = 1 }
     frame()
@@ -7548,7 +7481,7 @@ test("the player's numbers: none while the game's screen fade is up, then faded 
     -- isFadeDispAny alone hides them too
     W.fade_any = true
     frame()
-    eq(#player_calls(), 0, "isFadeDispAny: none")
+    eq(#Drawn.player(), 0, "isFadeDispAny: none")
     W.fade_any = false
     frame()
     eq(player_numbers(), BOTH, "back")
@@ -7633,7 +7566,7 @@ local function signs_at()
 end
 
 test("the time of the player's meal: by his HUD's signs, gone in every case his numbers go", function()
-    world()
+    world({ settings = { meal_time = "number" } })
     bars_scene()
     pause_manager()
     gui_manager()
@@ -7643,9 +7576,10 @@ test("the time of the player's meal: by his HUD's signs, gone in every case his 
     signs_at()
     frame()
     local BOTH_AND = BOTH .. "|12 min"
-    eq(player_numbers(), BOTH_AND, "half of 24 minutes left; imgui has the number for the picture")
-    local time = number_call("12 min")
-    near(time.x + utf8.len(time.text) * ui.char_w * 15 / 14, 910 - 24 + 9.75, 0.51, "it ends left of the first sign")
+    eq(player_numbers(), BOTH_AND, "half of 24 minutes left")
+    local time = Drawn.scene_text("12 min")
+    eq(Drawn.right(time) < 910, true, "left of the first sign"); eq(Drawn.right(time) > 910 - 48, true, "beside it")
+    local full = Drawn.dense(time)
     local function gone(what)
         frame(0.5)
         eq(player_numbers(), "", what .. ": none")
@@ -7664,8 +7598,7 @@ test("the time of the player's meal: by his HUD's signs, gone in every case his 
     eq(player_numbers(), BOTH_AND, "back")
     h.scale = { x = 1, y = 1, z = 1, w = 0.5 }
     frame()
-    local list = player_calls()
-    eq(list[#list].text, "12 min", "it"); eq(list[#list].col, 0x80B2DBEA, "fades in with the HUD")
+    near(Drawn.dense(Drawn.scene_text("12 min")), full / 2, 1, "it fades in with the HUD")
     h.scale = { x = 1, y = 1, z = 1, w = 1 }
     for _, case in ipairs({ { 1398.0, "|0:42" }, { 1440.0, "" }, { 0.0, "" }, { 10.0, "|24 min" } }) do
         W.meal.gone = case[1]
@@ -7675,7 +7608,7 @@ test("the time of the player's meal: by his HUD's signs, gone in every case his 
     W.meal.kind = nil
     frame(0.5)
     eq(player_numbers(), BOTH, "no meal")
-    eq(M.info().errors, 0, "no error caught"); eq(#M.info().meal_time_missing, 0, "no imgui call missing")
+    eq(M.info().errors, 0, "no error caught")
 end)
 
 test("the meal's time has a switch of its own: with it off nothing is read for it, with his numbers off it stays",
@@ -7691,10 +7624,10 @@ test("the meal's time has a switch of its own: with it off nothing is read for i
     for _ = 1, 10 do frame(0.5) end
     eq(W.meal_reads, 0, "off: the meal is not read"); eq(bar_reads(), 0, "nor the HUD")
     eq(on_hud(), 0, "nor its lines")
-    window_click("dd2dm_snext:meal_time")
+    window_set("meal_time", "number")
     press(F8)
     ui.drawing_ui = false
-    eq(M.state.settings.values.meal_time, "both", "on")
+    eq(M.state.settings.values.meal_time, "number", "on")
     frame()
     eq(player_numbers(), "12 min", "the time alone: no numbers of his")
     local reads = W.meal_reads
@@ -7714,7 +7647,7 @@ test("the meal's time has a switch of its own: with it off nothing is read for i
         resets = resets + 1
         return reset()
     end
-    window_click("dd2dm_sprev:meal_time")
+    window_set("meal_time", "off")
     eq(M.state.settings.values.meal_time, "off", "off again")
     eq(resets, 1, "what was found is forgotten")
     press(F8)
@@ -7727,7 +7660,7 @@ end)
 
 test("the journal's boss bar and the meal's HUD: each read once a frame, neither needs nor stops the other", function()
     world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_info = "off",
-        player_numbers = false } })
+        player_numbers = false, meal_time = "number" } })
     bars_scene()
     local M = load()
     local gauges, reads = mod("game/gauges"), { boss = 0, player = 0 }
@@ -7745,10 +7678,10 @@ test("the journal's boss bar and the meal's HUD: each read once a frame, neither
         eq(reads.boss .. " " .. reads.player, boss .. " " .. player, what .. ": the boss bar's reads, the HUD's")
         eq(player_numbers(), text, what .. ": the timer")
     end
-    local function click(what, key, value)       -- in the settings window, which stays closed before and after
+    local function change(key, value)       -- in the settings window, which stays closed before and after
         ui.drawing_ui = true
         press(F8)
-        if what then window_click(what .. key) else window_set(key, value) end
+        window_set(key, value)
         eq(M.state.settings.values[key], value, key)
         press(F8)
         ui.drawing_ui = false
@@ -7763,20 +7696,20 @@ test("the journal's boss bar and the meal's HUD: each read once a frame, neither
     frame()
     hit(W.player, ogre, 100, 39900)
     costs("a fight", 1, 1, "12 min")
-    click("dd2dm_sprev:", "meal_time", "off")
+    change("meal_time", "off")
     costs("the timer off", 1, 0, "")
     bar.drawn = true
     frame(0.5)
     eq(M.state.fight:enemy(mod("game/actors").of(ogre).key).boss, true, "the boss is noted all the same")
-    click("dd2dm_snext:", "meal_time", "both"); click(nil, "journal", false)
+    change("meal_time", "number"); change("journal", false)
     costs("the journal off", 0, 1, "12 min")
-    click(nil, "journal", true)
+    change("journal", true)
     costs("both on again", 1, 1, "12 min")
     eq(M.info().errors, 0, "no error caught")
 end)
 
 test("a new world forgets the meal, and a read of it that raises does not break the frame", function()
-    world()
+    world({ settings = { meal_time = "number" } })
     bars_scene()
     local M = load()
     player_hud()
@@ -7855,30 +7788,21 @@ end
 -- joined, with a space where a gap lies between two (the table's cells), the lines joined by " / "; "" without a
 -- plate.
 local function plate_text()
-    local box = plate_box()
+    local box = Drawn.plate_box()
     if box == nil then return "" end
     local lines, y, right = {}, nil, nil
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and inside(c, box) then
+    for _, c in ipairs(Drawn.scene()) do
+        if Drawn.inside(c, box) then
             if c.y ~= y then
                 lines[#lines + 1] = ""
                 y, right = c.y, nil
             end
             if right and c.x > right + 0.5 then lines[#lines] = lines[#lines] .. " " end
             lines[#lines] = lines[#lines] .. c.text
-            right = c.x + utf8.len(c.text) * ui.char_w * c.px / 14
+            right = Drawn.right(c)
         end
     end
     return table.concat(lines, " / ")
-end
-
--- The font size of the plate's first text this frame.
-local function plate_px()
-    local box = plate_box()
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and inside(c, box) then return c.px end
-    end
-    return nil
 end
 
 -- The builds of the plate's model from now on: { t, kinds, weapon, boss_id } each.
@@ -8068,7 +7992,7 @@ test("the boss bar's boss heads the plate, left of its bar; its kind is always l
     eq(last.boss_id, 1303, "the boss bar's boss")
     eq(kinds_of(last), "1303 Griffin ×1, 1101 Goblin ×1", "first, the others after it")
     eq(plate_text(), "Griffin no data / Goblin no data", "its row first, then the goblin's")
-    local box = plate_box()
+    local box = Drawn.plate_box()
     local left = mod("ui/enemy_bars").boss_left({ x = b.x, y = b.y + 3.5, width = 776 }, 1920, 1080)
     eq(box.x1 <= left - mod("ui/enemy_plate").GAP, true, "left of the boss bar: " .. box.x1 .. " < " .. left)
     -- the boss in the fight and in sight: counted once
@@ -8141,7 +8065,7 @@ test("the boss's block holds HOLD (1 s) after its bar went, with its cached tabl
     frame(0.2)
     eq(built[#built].boss_id, nil, "1.1 s: no boss")
     eq(plate_text(), BLOCK, "the same rows, the griffin a living enemy of the fight")
-    local box = plate_box()
+    local box = Drawn.plate_box()
     near((box.x0 + box.x1) / 2, 960, 1, "centred: no boss bar to stand by")
     -- a boss killed while held is left out
     b.drawn = true
@@ -8401,30 +8325,21 @@ test("the plate lies over the HP numbers, under the damage numbers and the windo
     gauge(goblin)
     W.mode = 2
     frame()
-    eq(plate_px(), 14, "14 px at scale 1 and 100 %")
+    -- the goblin's name on the plate: the first text there without a table
+    local function size() return Drawn.scene_text("Goblin").px end
+    local px = size()
     window_click("dd2dm_snext:enemy_plate_size")
     eq(M.state.settings.values.enemy_plate_size, 1.1, "100 % -> 110 %")
     hit(W.casca, goblin, 10, goblin.hp - 10, at(800, 500))
     frame()
-    near(plate_px(), 14 * 1.1, 1e-9, "14 px × 1.1")
-    local kit = mod("ui/kit")
-    local back, beige, panel = mod("ui/enemy_plate").COLORS.back, mod("ui/enemy_bars").COLORS.text, kit.COLORS.panel
-    local casca = kit.actor_color("pawn", 5, 1)
-    local hp_at, plate_at, number_at, panel_at
-    for i, c in ipairs(ui.calls) do
-        if c.layer == "background" then
-            if c.fn == "add_text" and c.col == beige then hp_at = hp_at or i end
-            if c.fn == "add_rect_filled" and c.col == back then plate_at = plate_at or i end
-            if c.fn == "add_text" and c.col & 0xFFFFFF == casca & 0xFFFFFF then number_at = number_at or i end
-            if c.fn == "add_rect_filled" and c.col == panel then panel_at = panel_at or i end
-        end
-    end
-    eq(hp_at ~= nil and plate_at ~= nil and number_at ~= nil and panel_at ~= nil, true, "all four drawn")
-    eq(hp_at < plate_at, true, "over the HP numbers")
-    eq(plate_at < number_at, true, "under the damage numbers")
-    eq(number_at < panel_at, true, "under the settings window's panel")
+    near(size(), px * 1.1, 1e-9, "× 1.1")
+    local casca, hp = Drawn.ink("pawn", 5, 1), numbers()
+    local hp_at = Drawn.order(function(c) return c.layer == "back" and c.text == hp end)
+    local plate_at = Drawn.order(function(c) return c.layer == "back" and c.fn == "back" end)
+    local number_at = Drawn.order(function(c) return c.layer == "back" and c.text and c.color == casca end)
+    eq(hp_at ~= nil and plate_at ~= nil and number_at ~= nil, true, "all three drawn")
+    eq(hp_at < plate_at, true, "over the HP numbers"); eq(plate_at < number_at, true, "under the damage numbers")
     eq(M.info().errors, 0, "no error caught")
-    eq(#M.info().enemy_plate_missing, 0, "no imgui call missing")
 end)
 
 test("a new world resets EnemyTable, Weapon, Buildup and the model", function()
@@ -8616,6 +8531,7 @@ local function signs_scene(o, faint)
     bars_scene()
     pause_manager()
     local M = load()
+    setmetatable(W.rec.icons, { __index = function() return false end }) -- every sign in words, to be read
     local w = { n = {} }
     w.griffin = building_boss({ faint or { id = 3, value = 700, max = 1400 } }, { lean = 41841, blown = 41841 })
     w.goblin = foe("ch220003_00_20", "Goblin", 1101)
@@ -8651,12 +8567,11 @@ local function read_in(w, frames)
     return table.concat(out, ", ")
 end
 
--- Whose names the plate shows: those drawn on the background list. (plate_box does not find the plate beside the
--- buildup rows or the signs: their bars' tracks have its backing's colour.)
+-- Whose names the plate shows.
 local function on_plate()
     local out = {}
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and (c.text == "Griffin" or c.text == "Goblin") then out[#out + 1] = c.text end
+    for _, c in ipairs(Drawn.scene()) do
+        if c.text == "Griffin" or c.text == "Goblin" then out[#out + 1] = c.text end
     end
     return table.concat(out, ", ")
 end
@@ -8681,7 +8596,7 @@ test("signs, the default: one row under the boss bar, no plate, no buildup rows;
     local n = w.n["enemy_table.read 1303"]
     eq(n >= 8 and n <= 10, true, "a second of 50 frames: " .. n .. " builds")
     eq(#R.calls_of("get_Size") - sizes, 50, "the boss bar read once a frame")
-    eq(M.info().errors, 0, "no error caught"); eq(#M.info().boss_signs_missing, 0, "no imgui call missing")
+    eq(M.info().errors, 0, "no error caught")
 end)
 
 test("signs: a kind of sign switched off costs no reading that only it needs", function()
@@ -8737,12 +8652,12 @@ end)
 test("signs: the row holds its place HOLD (1 s) after the bar went, without reading the boss; then it goes", function()
     local M, w = signs_scene({ player_numbers = false })
     frame()
-    local x = number_call("Head ×2").x
+    local x = Drawn.scene_text("Head ×2").x
     w.b.drawn = false
     local on_him = calls_on(table.move(w.griffin.status_objects, 1, #w.griffin.status_objects, 2, { w.griffin }))
     w.n = {}
     frame(0.5)
-    eq(buildup_text(), ROW, "0.5 s: the same row"); eq(number_call("Head ×2").x, x, "in the same place")
+    eq(buildup_text(), ROW, "0.5 s: the same row"); eq(Drawn.scene_text("Head ×2").x, x, "in the same place")
     frame(0.45)
     eq(buildup_text(), ROW, "0.95 s")
     frame(0.1)
@@ -8758,10 +8673,8 @@ test("signs: a status in effect drains while the bar blinks off", function()
     local _, w = signs_scene({ signs_weak = false, signs_resist = false, player_numbers = false },
         { id = 3, value = 0, max = 1400, active = true, remain = 120, frames = 240 }) -- 2 of 4 s left
     local function fill()
-        for _, c in ipairs(ui.calls_of("add_rect_filled")) do
-            if c.layer == "background" and c.col == mod("ui/buildup_bars").color_of("Faint") then return c.x1 - c.x0 end
-        end
-        return 0
+        local gauge = W.rec.calls_of("gauge", "back")[1]
+        return gauge and gauge.share or 0
     end
     frame()
     local full = fill() * 2
@@ -9566,16 +9479,13 @@ local function augment_hover(name, who, chara_id)
              anchor = GUILD_ANCHOR }
 end
 
--- The panel's lines drawn this frame, in order, "name: value" for a row: the texts on the background list in the
--- plate's beige or grey (not SceneText's shadow or outline copies), those at one height joined.
+-- The lines about the thing hovered drawn this frame, in order, "name: value" for a row: the texts over the scene,
+-- those at one height joined.
 local function hidden_lines()
-    local C = mod("ui/enemy_plate").COLORS
     local out, y = {}, nil
-    for _, c in ipairs(ui.calls_of("add_text")) do
-        if c.layer == "background" and (c.col == C.name or c.col == C.immune) then
-            if c.y == y then out[#out] = out[#out] .. ": " .. c.text else out[#out + 1] = c.text end
-            y = c.y
-        end
+    for _, c in ipairs(Drawn.scene()) do
+        if c.y == y then out[#out] = out[#out] .. ": " .. c.text else out[#out + 1] = c.text end
+        y = c.y
     end
     return out
 end
@@ -9600,7 +9510,7 @@ test("paused, Кольцо признания hovered on the item screen: the pa
     frame()
     eq(overlay_shown(), false, "paused: no meter")
     eq(hidden_text(), "Макс. здоровье: +200", "the ring's panel")
-    eq(#ui.calls_of("add_rect_filled") > 0, true, "on its panel")
+    eq(#W.rec.calls_of("seam", "back") > 0, true, "between the game's own lines")
     frame()
     eq(hidden_text(), "Макс. здоровье: +200", "drawn each frame")
     eq(W.hs.ring_jobs[#W.hs.ring_jobs], 4, "read by the player's vocation")
@@ -9609,7 +9519,6 @@ test("paused, Кольцо признания hovered on the item screen: the pa
     frame()
     eq(hidden_text(), "", "no panel")
     eq(M.info().errors, 0, "no error caught")
-    eq(#M.info().hidden_stats_missing, 0, "no imgui call missing")
 end)
 
 local PARTS = { hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",
@@ -9871,8 +9780,7 @@ test("a weapon and armour: their rows by the character shown, by no vocation; no
     frame()
     eq(hidden_text(), "Сила за удар: +21 (макс. +420)", "of his 420")
     eq(#W.hs.ring_jobs, 0, "no ring read"); eq(#W.hs.totals, 0, "nor the totals")
-    local back = ui.calls_of("add_rect_filled")
-    eq(back[#back].y0 >= 888, true, "under the card")
+    eq(Drawn.scene()[1].y >= 888, true, "under the card")
     W.hover = gear_hover(1010, "equipment", "pawn", CASCA_ID)
     frame()
     eq(hidden_text(), "Сила за удар: +19 (макс. +380)", "of her 380")
@@ -10005,7 +9913,7 @@ test("the campfire: the meal's numbers while a meat is chosen, built once a meal
     W.hover = camp(meal)
     frame()
     eq(hidden_text(), "+10% / +10% / расход -10% / Длительность: 24 мин", "in the game's rows, not paused")
-    eq(#ui.calls_of("add_rect_filled", "background"), 0, "no panel")
+    eq(#W.rec.calls_of("seam"), 0, "no block of its own")
     local rows = M.state.hidden_view.rows
     W.hover = camp(meal)
     frame()
@@ -10366,8 +10274,7 @@ test("a new world resets the hidden-stats modules and forgets the panel kept", f
     world({ settings = { language = "ru" } })
     local M = load()
     local resets = {}
-    for _, name in ipairs({ "game/hidden_screens", "game/hidden_stats", "game/hidden_food",
-        "ui/hidden_stats" }) do
+    for _, name in ipairs({ "game/hidden_screens", "game/hidden_stats", "game/hidden_food" }) do
         local m = mod(name)
         local reset = m.reset
         m.reset = function(...)
@@ -10385,7 +10292,6 @@ test("a new world resets the hidden-stats modules and forgets the panel kept", f
     eq(resets["game/hidden_screens"], 1, "the screens forgotten")
     eq(resets["game/hidden_stats"], 1, "the game's numbers read forgotten")
     eq(resets["game/hidden_food"], 1, "food's too")
-    eq(resets["ui/hidden_stats"], 1, "the panel's drawing reset")
     eq(M.state.hidden_view.panel, nil, "the panel kept forgotten")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -11124,7 +11030,8 @@ local function gui_world(opts)
     W.resets = {}
     re.on_script_reset = function(fn) W.resets[#W.resets + 1] = fn end
     ui.display = { x = 2560, y = 1440 }
-    return require("stubs/gui_engine").install(R)
+    W.engine = require("stubs/gui_engine").install(R)
+    return W.engine
 end
 
 -- The game's LateUpdateBehavior: what the mod does right before it, what the game does in it (W.moves), what the mod
@@ -11176,7 +11083,7 @@ local function game_shows(E, s)
     return false
 end
 
-test("the game draws the mod: from its first frame on, switched to imgui and back in the settings window", function()
+test("the game draws the mod, from its first frame on", function()
     local E = gui_world({ settings = { debug = true } })
     local M = load()
     game_frame(E)
@@ -11186,32 +11093,13 @@ test("the game draws the mod: from its first frame on, switched to imgui and bac
     until_ready(E, M)
     game_frame(E)
     eq(game_shows(E, "Casca"), true, "the summary, by the game")
-    eq(ui.has_text("Casca"), false, "not by imgui")
-    eq(ui.balanced(), true, "imgui's stacks are balanced")
+    eq(#ui.calls_of("add_text"), 0, "nothing by imgui"); eq(ui.balanced(), true, "its stacks are balanced")
     local info = M.info().renderer
     eq(info.elements > 5, true, "elements: " .. tostring(info.elements)); eq(#info.lost, 0, "nothing lost")
     eq(info.error, nil, "no error")
     local log = R.files[LOG_FILE]
     eq(lines_with(log, "renderer: opening"), 1, "told once"); eq(lines_with(log, "renderer: ready"), 1, "and once")
     eq(log:find("renderer: ready\n", 1, true) ~= nil, true, "with no count: hardly anything is made yet")
-    -- the old look, live: a click on the row's arrow in a window the game draws
-    window_click("dd2dm_snext:renderer")
-    eq(M.state.settings.values.renderer, "imgui", "switched")
-    press(F8)
-    ui.drawing_ui = false
-    game_frame(E)
-    eq(ui.has_text("Casca"), true, "imgui draws it")
-    eq(#E.live(GUI_NAME), 0, "nothing of the mod's is left in the game")
-    eq(M.info().renderer.state, "off", "off")
-    game_frame(E)
-    eq(lines_with(R.files[LOG_FILE], "renderer: imgui"), 1, "told")
-    -- and back
-    window_click("dd2dm_snext:renderer")
-    press(F8)
-    ui.drawing_ui = false
-    until_ready(E, M)
-    game_frame(E)
-    eq(game_shows(E, "Casca"), true, "the game's look again"); eq(ui.has_text("Casca"), false, "alone")
     eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
 end)
 
@@ -11238,12 +11126,6 @@ test("with debug on, how many elements the game holds for the mod is told after 
         eq(told()[i + 1], M.info().renderer.elements, "as many as there are")
     end
     eq(told()[3] >= told()[2] and told()[2] > told()[1], true, "never fewer: " .. T.str(told()))
-    M.state.settings:set("renderer", "imgui")
-    game_frame(E)
-    press(F7)
-    press(F7)
-    game_frame(E)
-    eq(#told(), 3, "none when imgui draws")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -11279,60 +11161,42 @@ test("with debug on, no room for more elements is told apart from what the game 
     eq(lines_with(log, "not found"), 0, "nothing not found")
 end)
 
-test("a part that raises while the game draws: one debug line, and imgui goes on from the next frame", function()
+test("a part that raises for a frame or two costs these frames alone; the third running switches it off", function()
     local E = gui_world({ settings = { debug = true } })
     local M = load()
     game_frame(E)
     fight(strike)
     until_ready(E, M)
-    game_frame(E)
     local begin_window = imgui.begin_window
-    imgui.begin_window = function() error("boom") end
-    game_frame(E)
-    imgui.begin_window = begin_window
-    eq(M.info().renderer.state, "failed", "failed")
-    eq(M.info().renderer.error:find("boom", 1, true) ~= nil, true, "why: " .. tostring(M.info().renderer.error))
-    eq(#E.live(GUI_NAME), 0, "destroyed")
-    for _ = 1, 20 do game_frame(E) end
-    eq(ui.has_text("Casca"), true, "imgui draws the mod")
-    eq(lines_with(R.files[LOG_FILE], "renderer: failed (overlay: "), 1, "one line")
-    eq(M.info().errors, 1, "one error, not one a frame")
-    scene_change()
-    game_frame(E)
-    eq(M.info().renderer.state, "failed", "a scene change does not try it again")
-end)
-
-test("the settings window offers what the look that draws now has, also after the game's look has failed", function()
-    local E = gui_world()
-    local M = load()
-    until_ready(E, M)
-    press(F8)
-    game_frame(E)
-    local function has(key)
-        for _, page in ipairs(M.state.settings_window.model.pages) do
-            for _, r in ipairs(page.rows) do
-                if r.key == key then return true end
-            end
-        end
-        return false
+    local function failed(frames)
+        imgui.begin_window = function() error("boom") end
+        for _ = 1, frames do game_frame(E) end
+        imgui.begin_window = begin_window
+        game_frame(E)
+        return game_shows(E, "Casca")
     end
-    eq(has("bar_size") and not has("bar_px"), true, "the game draws: the bars in percent")
-    mod("ui/gfx").begin_frame(M.state.settings)
-    mod("ui/gfx").fail("boom")
-    game_frame(E); game_frame(E); game_frame(E)
-    eq(M.info().renderer.state, "failed", "failed"); eq(M.state.settings.values.renderer, "native", "the setting stays")
-    eq(has("bar_px") and not has("bar_size"), true, "REFramework draws: in pixels")
+    eq(failed(1), true, "one frame"); eq(failed(2), true, "two, after one that was drawn")
+    eq(M.info().errors, 3, "each counted"); eq(mod("main/draw_failed").any(), false, "nothing is off")
+    eq(failed(3), false, "three running: the meter is off")
+    for _ = 1, 5 do game_frame(E) end
+    eq(M.info().errors, 6, "not tried again"); eq(M.info().renderer.state, "ready", "the game goes on drawing")
+    eq(lines_with(R.files[LOG_FILE], "overlay: switched off"), 1, "one line")
+    ui.drawing_ui = true
+    draw_ui()
+    eq(ui.has_text("Hidden Numbers: " .. mod("i18n").t("menu_part_off")), true, "REFramework's menu says so")
+    ui.drawing_ui = false
+    load_a_save()
+    for _ = 1, 3 do game_frame(E) end
+    eq(mod("main/draw_failed").any(), false, "a save loaded: on again")
 end)
 
 local function boom() return "boom" end
 
--- Each part that draws: the name its errors go by, its ui module and the function of it that draws (a window's gives
--- its actions first), and what has to be there for it to be drawn.
+-- Each part that draws over the scene, and the meter: the name its errors go by, its ui module and the function of it
+-- that draws (the meter's gives its actions first), and what has to be there for it to be drawn.
 local function some_boss() return { character = W.goblin } end
 local PARTS = {
     { "overlay", "ui/overlay", "draw", window = true },
-    { "settings window", "ui/settings_window", "draw", window = true, ready = function() press(F8) end },
-    { "journal", "ui/journal", "draw", window = true, ready = function() press(F7) end },
     { "enemy bars", "ui/enemy_bars", "draw", ready = function()
         mod("game/gauges").shown = function() return {} end
     end },
@@ -11360,20 +11224,28 @@ local PARTS = {
     end },
 }
 
-test("an error of any part's drawing gives the game's look up, by that part's name", function()
+test("three failed frames of any part switch it off, by its name, and nothing else", function()
     for _, part in ipairs(PARTS) do
         local name = part[1]
         local E = gui_world({ settings = { enemy_info = "full" } })
         local M = load()
+        local off = mod("main/draw_failed").off
         fight(strike)
         until_ready(E, M)
         if part.ready then part.ready() end
         mod(part[2])[part[3]] = part.window and function() return {}, "boom" end or boom
         game_frame(E)
-        eq(M.info().renderer.state, "failed", name)
-        eq(M.info().renderer.error, name .. ": boom", name .. ": why")
-        eq(M.info().last_error, name .. ": boom", name .. ": reported too")
-        eq(M.info().errors, 1, name .. ": once")
+        eq(M.info().last_error, name .. ": boom", name .. ": reported"); eq(off(name), false, name .. ": once")
+        for _ = 1, 5 do
+            if name == "enemy plate" then part.ready() end
+            game_frame(E)
+        end
+        eq(M.info().errors, 3, name .. ": three times"); eq(off(name), true, name .. ": off")
+        for _, other in ipairs(PARTS) do
+            if other[1] ~= name then eq(off(other[1]), false, name .. ": not " .. other[1]) end
+        end
+        eq(M.info().renderer.state, "ready", name .. ": the game goes on drawing")
+        eq(game_shows(E, "Casca"), name ~= "overlay", name .. ": the meter")
     end
 end)
 
@@ -11408,7 +11280,7 @@ test("the signs under the boss bar drawn by the game: its own signs, a word for 
     table.sort(want)
     eq(table.concat(signs, " "), table.concat(want, " "), "fire and ice")
     eq(game_shows(E, "Ranged"), true, "an arrow has no sign"); eq(game_shows(E, "Fire"), false, "fire has")
-    eq(game_shows(E, "Head ×2"), true, "the place"); eq(ui.has_text("Head ×2"), false, "nothing of it by imgui")
+    eq(game_shows(E, "Head ×2"), true, "the place"); eq(#ui.calls_of("add_text"), 0, "nothing by imgui")
     eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
 end)
 
@@ -11450,17 +11322,13 @@ test("the meal drawn by the game: the meat's own picture, greying; with a number
     eq(M.info().renderer.state, "ready", "the game goes on drawing"); eq(M.info().renderer.lost[1], "item", "told")
 end)
 
-test("his numbers drawn by the game keep clear of its signs, with a meal or without; imgui's do not ask for them",
-    function()
-    local asked = 0
+test("his numbers drawn by the game keep clear of its signs, with a meal or without", function()
     local function signs_to(x)
         mod("game/gauges").signs = function()
-            asked = asked + 1
             return x and { left = { x = 1920 - x, y = 996 }, right = { x = x, y = 996 } } or nil
         end
     end
-    local settings = { meal_time = "off", enemy_info = "off" }
-    local E = gui_world({ settings = settings })
+    local E = gui_world({ settings = { meal_time = "off", enemy_info = "off" } })
     local M = load()
     W.guis = {}
     player_hud()
@@ -11484,22 +11352,13 @@ test("his numbers drawn by the game keep clear of its signs, with a meal or with
     signs_to(1300)
     eq(stamina() < 20, true, "smaller beside a long row")
     eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
-    settings.renderer = "imgui"
-    world({ settings = settings })
-    bars_scene()
-    load()
-    player_hud()
-    signs_to(1300)
-    asked = 0
-    frame(); frame()
-    eq(player_numbers(), BOTH, "imgui's"); eq(asked, 0, "the signs are not read")
 end)
 
 test("with every part drawn by the game at once each text stands once: no copies behind it, no other part over it",
     function()
     for info, words in pairs({ signs = { "Casca", "Head ×2" }, full = { "Casca", "Stagger" } }) do
         local E, M = boss_with_signs({ enemy_info = info, player_numbers = true, boss_hp_numbers = "all",
-            enemy_hp_numbers = "all", outline = true, shadow = 1 })
+            enemy_hp_numbers = "all" })
         local gauges = mod("game/gauges")
         local boss, ogre = gauges.boss().character, foe("ch221004_00_01", "Ogre", 1202)
         gauges.shown = function() return { { character = ogre, x = 960, y = 540 } } end
@@ -11540,19 +11399,17 @@ test("with every part drawn by the game at once each text stands once: no copies
     end
 end)
 
-test("an error of the signs' drawing gives the game's look up, by their name; imgui draws the words", function()
+test("the signs' drawing that fails takes the row alone off the screen", function()
     local E, M = boss_with_signs({ debug = true })
-    local draw = mod("ui/boss_signs").draw
+    eq(game_shows(E, "Head ×2"), true, "there")
     mod("ui/boss_signs").draw = boom
-    game_frame(E)
-    eq(M.info().renderer.state, "failed", "given up"); eq(M.info().renderer.error, "boss signs: boom", "why")
-    eq(M.info().last_error, "boss signs: boom", "reported too"); eq(M.info().errors, 1, "once")
-    mod("ui/boss_signs").draw = draw
-    game_frame(E)
-    eq(ui.has_text("Fire") and ui.has_text("Head ×2") and ui.has_text("Ice"), true, "imgui's words")
+    for _ = 1, 5 do game_frame(E) end
+    eq(M.info().last_error, "boss signs: boom", "told"); eq(M.info().errors, 3, "three times")
+    eq(game_shows(E, "Head ×2"), false, "gone"); eq(M.info().renderer.state, "ready", "the game goes on drawing")
 end)
 
-test("a read or a model that raises is told, but the game goes on drawing; the same part's drawing ends it", function()
+test("a read or a model that raises is told, but switches no part off, however often; the part's drawing does",
+    function()
     local E = gui_world({ settings = { debug = true, enemy_info = "full" } })
     local M = load()
     fight(strike)
@@ -11584,75 +11441,32 @@ test("a read or a model that raises is told, but the game goes on drawing; the s
     M.state.plate_view.built_at = nil
     told("enemy plate", "the plate's model")
     M.state.plate.build = nil -- the class's again
-    for _ = 1, 10 do game_frame(E) end
-    eq(game_shows(E, "Casca"), true, "the meter, by the game"); eq(ui.has_text("Casca"), false, "not by imgui")
+    gauges.shown = function() error("a dying bar") end
+    for _ = 1, 5 do game_frame(E) end
+    eq(M.info().errors, errors + 5, "a read that raises on and on")
+    eq(mod("main/draw_failed").any(), false, "none is off")
+    eq(game_shows(E, "Casca"), true, "the meter is there")
     -- the drawing of the first of them
     gauges.shown = function() return {} end
     mod("ui/enemy_bars").draw = boom
-    game_frame(E)
-    eq(M.info().renderer.state, "failed", "its drawing")
-    eq(M.info().renderer.error, "enemy bars: boom", "why")
-    game_frame(E)
-    eq(ui.has_text("Casca"), true, "imgui draws")
+    for _ = 1, 5 do game_frame(E) end
+    eq(mod("main/draw_failed").off("enemy bars"), true, "its drawing"); eq(M.info().errors, errors + 8, "three frames")
+    eq(game_shows(E, "Casca"), true, "the meter is there still")
 end)
 
-test("an error no part caught gives the game's look up", function()
+test("an error no part caught is told as the window's, and costs the frames it comes in", function()
     local E = gui_world()
     local M = load()
     fight(strike)
     until_ready(E, M)
+    local draw = mod("ui/overlay").draw
     mod("ui/overlay").draw = function() error("boom") end
     game_frame(E)
-    eq(M.info().renderer.state, "failed", "failed")
-    eq(M.info().renderer.error:find("^window: .*boom") ~= nil, true, "why: " .. M.info().renderer.error)
-end)
-
-test("an error inside the journal's or the settings window tells which one gave the game's look up", function()
-    for name, w in pairs({ journal = { F7, JOURNAL_WINDOW }, ["settings window"] = { F8, SETTINGS_WINDOW } }) do
-        local E = gui_world({ settings = { debug = true } })
-        local M = load()
-        fight(strike)
-        until_ready(E, M)
-        press(w[1])
-        local begin_window = imgui.begin_window
-        imgui.begin_window = function(title, ...)
-            if title == w[2] then error("boom") end
-            return begin_window(title, ...)
-        end
-        game_frame(E)
-        imgui.begin_window = begin_window
-        local r = M.info().renderer
-        eq(r.state, "failed", name .. ": given up")
-        eq(r.error:find("^" .. name .. ": .*boom") ~= nil, true, name .. ": by its name: " .. r.error)
-        eq(M.info().errors, 1, name .. ": one error")
-        for _ = 1, 3 do game_frame(E) end
-        eq(lines_with(R.files[LOG_FILE], "renderer: failed (" .. name .. ": "), 1, name .. ": told so, once")
-        eq(ui.find("begin_window", w[2]) ~= nil, true, name .. ": the window is there")
-        eq(#ui.calls_of("add_text") > 0, true, name .. ": imgui draws it")
-        eq(#E.live(GUI_NAME), 0, name .. ": nothing left in the game")
-    end
-end)
-
-test("a part that failed ten times under imgui ends the game's look at its first error there", function()
-    local E = gui_world({ settings = { debug = true, renderer = "imgui" } })
-    local M = load()
-    fight(strike)
-    local draw = mod("ui/damage_numbers").draw
-    mod("ui/damage_numbers").draw = boom
-    for _ = 1, 12 do game_frame(E) end
-    eq(M.info().errors, 12, "failed twelve times")
-    eq(lines_with(R.files[LOG_FILE], "error damage numbers: boom"), 10, "the first ten told")
-    eq(M.info().renderer.state, "off", "imgui's")
-    mod("ui/damage_numbers").draw = draw
-    M.state.settings:set("renderer", "native")
-    until_ready(E, M)
-    mod("ui/damage_numbers").draw = boom
+    eq(M.info().last_error:find("^window: .*boom") ~= nil, true, "told: " .. M.info().last_error)
+    eq(M.info().renderer.state, "ready", "the game goes on drawing")
+    mod("ui/overlay").draw = draw
     game_frame(E)
-    eq(M.info().renderer.state, "failed", "given up at once")
-    eq(M.info().renderer.error, "damage numbers: boom", "why")
-    game_frame(E)
-    eq(lines_with(R.files[LOG_FILE], "error damage numbers: boom"), 10, "that error is not told")
-    eq(lines_with(R.files[LOG_FILE], "renderer: failed (damage numbers: boom)"), 1, "but why imgui draws is")
+    eq(game_shows(E, "Casca"), true, "and the meter is back")
 end)
 
 test("a projection that raises is told, but the game goes on drawing", function()
@@ -11669,20 +11483,33 @@ test("a projection that raises is told, but the game goes on drawing", function(
     eq(M.info().last_error:find("^damage numbers: .*no camera") ~= nil, true, "as before: " .. M.info().last_error)
     eq(lines_with(R.files[LOG_FILE], "error damage numbers: "), 10, "told as any other")
     eq(M.info().renderer.state, "ready", "the game goes on drawing")
-    eq(game_shows(E, "Casca"), true, "the meter with it"); eq(ui.has_text("Casca"), false, "not by imgui")
+    eq(game_shows(E, "Casca"), true, "the meter with it")
+    eq(mod("main/draw_failed").any(), false, "and nothing is off")
 end)
 
-test("a game GUI that takes no writes is given up: no error repeats, imgui draws", function()
+test("a game GUI that takes no writes: nothing is seen, but fights are counted and kept, and it is tried again",
+    function()
     local E = gui_world({ settings = { debug = true } })
     R.method("via.gui.TransformObject", "addChildByScript(via.gui.PlayObject)", function() return false end)
     R.method("via.gui.View", "addChildByScript(via.gui.PlayObject)", function() return false end)
     local M = load()
     fight(strike)
     for _ = 1, 30 do game_frame(E) end
-    eq(M.info().renderer.state, "failed", "failed")
-    eq(ui.has_text("Casca"), true, "imgui draws the mod")
-    eq(lines_with(R.files[LOG_FILE], "renderer: failed"), 1, "one line")
-    eq(#E.live(GUI_NAME), 0, "nothing left")
+    eq(M.info().renderer.state, "waiting", "waiting"); eq(#E.live(GUI_NAME), 0, "nothing left in the game")
+    eq(#ui.calls_of("add_text"), 0, "nor drawn by imgui")
+    W.mode = 2
+    game_frame(E)
+    strike()
+    game_frame(E)
+    eq(M.info().fighting, true, "a fight"); eq(party_dealt(M.state.fight:snapshot(W.t)), 10, "counted")
+    end_battle()
+    eq(M.info().history, 2, "both are kept")
+    for _ = 1, 400 do game_frame(E, 0.1) end
+    eq(M.info().renderer.state, "waiting", "40 s later still")
+    eq(lines_with(R.files[LOG_FILE], "renderer: waiting"), 1, "one line"); eq(M.info().errors, 0, "no error of a part")
+    ui.drawing_ui = true
+    draw_ui()
+    eq(ui.has_text("Hidden Numbers: " .. mod("i18n").t("menu_drawer_waiting")), true, "REFramework's menu says so")
 end)
 
 test("a screen not ready in time is tried again after a scene change", function()
@@ -11690,7 +11517,7 @@ test("a screen not ready in time is tried again after a scene change", function(
     E.ready[GUI_SCREEN] = false
     local M = load()
     for _ = 1, 110 do game_frame(E, 0.1) end
-    eq(M.info().renderer.state, "failed", "ten seconds")
+    eq(M.info().renderer.state, "waiting", "ten seconds")
     E.ready[GUI_SCREEN] = nil
     scene_change()
     until_ready(E, M)
@@ -11714,7 +11541,7 @@ function Heads.new(n, over)
         list[i] = { c = c, at = where, bar = gauge(c, where) }
     end
     local M = load()
-    if (over or {}).renderer ~= "imgui" then until_ready(E, M) end
+    until_ready(E, M)
     game_frame(E)
     return E, M, list
 end
@@ -11836,7 +11663,7 @@ test("a frame shown more than once: the numbers are where the bars are each time
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("after LateUpdateBehavior nothing is asked of the game: imgui's look, no numbers, a look still opening", function()
+test("after LateUpdateBehavior nothing is asked of the game without numbers, or while its screen opens", function()
     -- the calls made after LateUpdateBehavior
     local function after(E, list, also)
         local mid
@@ -11848,11 +11675,7 @@ test("after LateUpdateBehavior nothing is asked of the game: imgui's look, no nu
         late_update(E)
         return #R.calls - mid
     end
-    local E, M, list = Heads.new(5, { renderer = "imgui" })
-    eq(#ui.calls_of("add_text") > 0, true, "imgui draws the numbers")
-    mod("game/gauges").mark = function() error("no mark is needed") end
-    eq(after(E, list), 0, "imgui's look"); eq(M.info().errors, 0, "nor is anything more read in the frame")
-    E, M, list = Heads.new(5, { enemy_hp_numbers = "off", enemy_info = "full" })
+    local E, M, list = Heads.new(5, { enemy_hp_numbers = "off", enemy_info = "full" })
     eq(#mod("game/gauges").shown(W.t), 5, "the bars are read for the enemy plate")
     eq(after(E, list), 0, "the numbers off")
     E, M, list = Heads.new(5)
@@ -11949,6 +11772,7 @@ test("the game's callbacks are registered once, and drive the handlers of the la
     local resets = {}
     re.on_script_reset = function(fn) resets[#resets + 1] = fn end
     M = load()
+    W.rec.remove()
     frame()
     local calls = #R.calls
     late = 0
@@ -11961,9 +11785,9 @@ test("the game's callbacks are registered once, and drive the handlers of the la
     for _, fn in ipairs(resets) do fn() end
     eq(late .. " " .. #resets, "1 1", "both callbacks: a pause for a window is given back in them")
     eq(#R.calls, calls, "no call of the game's")
-    eq(M.info().renderer.state, "failed", "failed")
+    eq(M.info().renderer.state, "waiting", "waiting")
     eq(M.info().renderer.error, "sdk.create_resource is missing", "why")
-    eq(M.info().errors, 0, "no error: imgui draws")
+    eq(M.info().errors, 0, "no error")
 end)
 
 T.finish()

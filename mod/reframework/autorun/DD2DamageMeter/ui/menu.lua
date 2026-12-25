@@ -1,8 +1,10 @@
 -- The mod's part of REFramework's own window, and the key capture of the mod's key settings. The settings themselves
 -- are in the mod's own window (ui/settings_window.lua); REFramework's window keeps a collapsing header with a line
 -- that says so and names its key, a button that opens it, and the settings key's button (a way back when that key
--- clashes with something). Called from re.on_draw_ui; a change goes through settings:set, which validates it (the
--- caller writes the file with settings:flush). Labels from i18n.
+-- clashes with something). Under it, whether the header is folded or not, one line while something of the mod cannot be
+-- seen: the game's screen it is drawn on cannot be had (Gfx.state), or a part of it is switched off after errors
+-- (main/draw_failed.lua). Called from re.on_draw_ui; a change goes through settings:set, which validates it (the caller
+-- writes the file with settings:flush). Labels from i18n.
 --
 -- Menu.draw(settings, i18n) -> actions, err
 --   actions = { changed = { key... }, open_settings = boolean }   the settings changed this frame; the open button
@@ -20,6 +22,9 @@
 -- Menu.poll(settings) -> key|nil   one look at the keys: the first that went down and was not held becomes the
 --                            setting's key (returned when settings:set took it); Esc gives up; a key the settings
 --                            refuse (another key setting's) is not taken and the wait goes on
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local draw_failed = require("DD2DamageMeter/main/draw_failed")
+
 local Menu = {}
 
 local TITLE = "Hidden Numbers"
@@ -142,9 +147,20 @@ local function draw_controls(settings, actions, i18n)
     key_control(settings, actions, "settings_key", i18n.t("menu_settings_key"), i18n)
 end
 
+-- Only the first of the two: with no screen of the game's nothing at all is seen.
+local function draw_trouble(i18n)
+    local key = Gfx.state() == "waiting" and "menu_drawer_waiting" or draw_failed.any() and "menu_part_off" or nil
+    if key ~= nil then imgui.text(TITLE .. ": " .. i18n.t(key)) end
+end
+
+local function draw_all(settings, actions, i18n)
+    draw_controls(settings, actions, i18n)
+    draw_trouble(i18n)
+end
+
 function Menu.draw(settings, i18n)
     local actions = { changed = {}, open_settings = false }
-    local ok, err = pcall(draw_controls, settings, actions, i18n)
+    local ok, err = pcall(draw_all, settings, actions, i18n)
     return actions, (not ok) and tostring(err) or nil
 end
 

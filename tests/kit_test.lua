@@ -1,5 +1,5 @@
--- The kit (ui/kit.lua): its colours, what each piece draws in the game's look, where, and what a change of the look
--- forgets. Its imgui look is tested with the windows drawn by it too (journal_ui_test, settings_window_test).
+-- The kit (ui/kit.lua): its colours, what each piece draws and where, what a new epoch of the drawing forgets, and the
+-- windows made of it.
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
 local T = require("testlib")
@@ -7,22 +7,21 @@ local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Kit = require("DD2DamageMeter/ui/kit")
-local SceneText = require("DD2DamageMeter/ui/scene_text")
+local Overlay = require("DD2DamageMeter/ui/overlay")
 local Native = require("stubs/native")
 local Bounds = require("window_bounds")
 
-local C = Kit.COLORS
-local WHITE, DIM = 0xFFF3FBFF, 0xC8B6D6EC -- the menus' white and beige
+local C = Overlay.COLORS
+local WHITE = 0xFFF3FBFF
 
--- `fn(rec, new)` with the game drawing; new(over) -> a kit of 400 × 300 px at 100, 50, its base font size pushed as its
--- caller has to; a text is half its size a letter wide.
+-- `fn(rec, new)` with the game drawing; new(over) -> a kit of 400 × 300 px at 100, 50; a text is half its size a letter
+-- wide.
 local function native(fn)
     ui.reset()
     local rec = Native.install()
     local function new(over)
         local o = { dl = rec.window, x = 100, y = 50, w = 400, h = 300, scale = 1 }
         for k, v in pairs(over or {}) do o[k] = v end
-        Gfx.imgui.push_font_size(14 * o.scale)
         return Kit.new(o)
     end
     local ok, err = pcall(fn, rec, new)
@@ -47,47 +46,28 @@ test("widths are kept within an epoch and dropped with the next one", function()
     end)
 end)
 
-test("texts in the menus' style and colours, at the size asked for", function()
+test("texts in the menus' style, in the colour and at the size asked for", function()
     native(function(rec, new)
         local k = new()
-        k:text(1, 2, C.text, "a"); k:text(1, 2, C.dim, "b", 20); k:text(1, 2, C.enemy, "c"); k:text(1, 2, C.text, "")
-        local a, b, c = rec.find_text("a"), rec.find_text("b"), rec.find_text("c")
-        eq(a.fn, "text", "the native call"); eq(a.style, "menu", "style"); eq(a.px, 14, "the base size")
-        eq(a.color, WHITE, "white"); eq(b.color, DIM, "beige"); eq(b.px, 20, "its own size")
-        eq(c.color, C.enemy, "a colour that says something stays"); eq(#rec.calls, 3, "nothing for an empty text")
-        eq(#ui.calls_of("push_font_size"), 1, "no font size pushed for them")
+        k:text(1, 2, WHITE, "a"); k:text(1, 2, C.enemy, "b", 20); k:text(1, 2, WHITE, "")
+        local a, b = rec.find_text("a"), rec.find_text("b")
+        eq(a.fn, "text", "the call"); eq(a.style, "menu", "style"); eq(a.px, 14, "the base size")
+        eq(a.color, WHITE, "its colour"); eq(b.color, C.enemy, "another"); eq(b.px, 20, "its own size")
+        eq(#rec.calls, 2, "nothing for an empty text")
     end)
 end)
 
-test("a line: the menu's bronze one, imgui's a pixel high; none without a length", function()
+test("a bar: the game's, as full as the share says, within 0 and 1; none without a width", function()
     native(function(rec, new)
-        new():line(110, 300, 70)
-        new():line(110, 110, 70)
-        local line = rec.calls_of("line")
-        eq(#line, 1, "one"); eq(line[1].x0 .. " " .. line[1].x1 .. " " .. line[1].y, "110 300 70", "its place")
+        local k = new()
+        k:bar(110, 60, 200, 8, C.ally, 0.25, 0.5, 0.7)
+        k:bar(110, 80, 200, 8, C.ally, 3)
+        k:bar(110, 90, 0, 8, C.ally, 1)
+        local bars = rec.calls_of("gauge")
+        eq(#bars, 2, "two"); eq(bars[1].share, 0.25, "its share"); eq(bars[1].color, C.ally, "its colour")
+        eq(bars[1].alpha .. " " .. bars[1].bright, "0.5 0.7", "as faint and as bright as said")
+        eq(bars[2].share, 1, "no more than all of it")
     end)
-    ui.reset()
-    local k = Kit.new({ dl = imgui.get_window_draw_list(), x = 0, y = 0, w = 400, h = 300 })
-    k:line(110, 300, 70)
-    local r = ui.find("add_rect_filled")
-    eq(r.x0 .. " " .. r.y0 .. " " .. r.x1 .. " " .. r.y1, "110 70 300 71", "imgui's"); eq(r.col, C.border, "its colour")
-end)
-
-test("what is selected: the menu's light, or a lighter box with a mark, as strong as alpha says", function()
-    native(function(rec, new)
-        new():selected(110, 60, 300, 90, C.bronze, 0.5)
-        new():selected(110, 60, 110, 90)
-        local light = rec.calls_of("select")
-        eq(#light, 1, "none without a size"); eq(light[1].alpha, 0.5, "at half")
-    end)
-    ui.reset()
-    local k = Kit.new({ dl = imgui.get_window_draw_list(), x = 0, y = 0, w = 400, h = 300 })
-    k:selected(110, 60, 300, 90, C.bronze)
-    k:selected(110, 60, 300, 90, C.bronze, 0.5)
-    local r = ui.calls_of("add_rect_filled")
-    eq(#r, 4, "a box and a mark each"); eq(r[1].col, C.selected, "the box"); eq(r[2].col, C.bronze, "the mark")
-    eq(r[2].x1 - r[2].x0, 3, "3 px")
-    eq(r[3].col, SceneText.faded(C.selected, 0.5), "the box at half"); eq(r[4].col, SceneText.faded(C.bronze, 0.5), "")
 end)
 
 test("what a text was measured at is room enough for it, at any scale, in fractions of a pixel", function()
@@ -106,17 +86,15 @@ test("what a text was measured at is room enough for it, at any scale, in fracti
     end)
 end)
 
-test("under imgui, where widths are whole pixels, a text is cut as before", function()
-    ui.reset()
-    Kit.reset()
-    imgui.push_font_size(14)
-    local k = Kit.new({ dl = imgui.get_window_draw_list(), x = 0, y = 0, w = 400, h = 300, scale = 1 })
-    local w = k:width("Torinald")
-    eq(k:fit("Torinald", w), "Torinald", "room for it"); eq(k:fit("Torinald", w - 0.005), "Torin..", "no tolerance")
-    eq(k:fit("Torinald", w - 0.005, nil, "…"), "Torina…", "another mark")
-    eq(k:fit("abcdef", 10), "", "no room for «..»"); eq(k:fit("abcdef", 14), "..", "just «..»")
-    imgui.pop_font_size()
-    Kit.reset()
+test("a text cut to its room, on a letter, with the mark asked for", function()
+    native(function(_, new)
+        local k = new()
+        local w = k:width("Torinald")
+        eq(k:fit("Torinald", w), "Torinald", "room for it"); eq(k:fit("Torinald", w - 0.5), "Torin..", "cut")
+        eq(k:fit("Torinald", w - 0.5, nil, "…"), "Torina…", "another mark")
+        eq(k:fit("Горгона", k:width("Горгона") - 0.5), "Горг..", "a letter of two bytes is one")
+        eq(k:fit("abcdef", 10), "", "no room for «..»"); eq(k:fit("abcdef", 14), "..", "just «..»")
+    end)
 end)
 
 test("a character's colours, tints and mixes", function()
@@ -126,9 +104,6 @@ test("a character's colours, tints and mixes", function()
     eq(Kit.actor_color("enemy"), C.enemy, "an enemy")
     local tint = Kit.tint(thief, 0.4)
     eq(tint >> 24, 255, "alpha kept")
-    eq(Kit.actor_text("pawn", 4, 1), tint, "a name: the colour 40 % towards white")
-    eq(Kit.actor_text("enemy"), C.enemy_label, "an enemy's name light purple")
-    eq(Kit.actor_text("ally"), C.dim, "an ally's grey"); eq(Kit.actor_text("other"), C.dim, "Other's grey")
     eq(Kit.tint(0xFF000000, 1), 0xFFFFFFFF, "black all the way to white")
     eq(Kit.tint(0xFFFFFFFF, -1), 0xFF000000, "white all the way to black")
     eq(Kit.tint(0x80808080, 0), 0x80808080, "0: unchanged")
@@ -148,7 +123,7 @@ test("the window: the leather as tall as fill says, h when it says nothing; an e
             return Kit.panel({ name = "w", missing = {}, vine = vine, fill = fill,
                 place = function() return 10, 20, 400, 300, 1 end })
         end
-        eq(panel(function(k) k:text(30, 40, C.text, "a"); return 120 end, 0.2), nil, "no error")
+        eq(panel(function(k) k:text(30, 40, WHITE, "a"); return 120 end, 0.2), nil, "no error")
         local l, v = rec.calls_of("leather", "back")[1], rec.calls_of("corners", "back")[1]
         eq(l.x0 .. " " .. l.y0 .. " " .. l.x1 .. " " .. l.y1, "10 20 410 140", "its own height")
         eq(v.y1, 140, "the vines in its corners"); eq(v.size, 80, "a fifth of the width")
@@ -156,42 +131,32 @@ test("the window: the leather as tall as fill says, h when it says nothing; an e
         eq(rec.calls_of("leather")[1].y1, 320, "h"); eq(rec.calls_of("corners")[1].size, 0.145 * 400, "the usual vines")
         panel(function() return 60 end, 0.5)
         eq(rec.calls_of("corners")[1].size, 45, "a low window's vines are smaller than it")
-        local fail, told = Gfx.fail, nil
-        Gfx.fail = function(e) told = e end
-        local err = panel(function(k) k:text(nil, 1, C.text, "a") end)
-        Gfx.fail = fail
-        eq(type(err), "string", "the message"); eq(told, nil, "the look is not given up here, without the part's name")
-        eq(ui.balanced(), true, "balanced")
+        local err = panel(function(k) k:text(nil, 1, WHITE, "a") end)
+        eq(type(err), "string", "the message"); eq(ui.balanced(), true, "balanced")
     end)
 end)
 
-test("a window over another one: its panel lies on its own list, under what it holds", function()
-    local function panel(over, fill)
-        ui.clear_calls()
-        return Kit.panel({ name = "w", missing = {}, over = over, fill = fill,
-            place = function() return 10, 20, 400, 300, 1 end })
-    end
+test("a window over another one: its leather lies on its own list, under what it holds", function()
     native(function(rec)
-        eq(panel(true, function(k) k:text(30, 40, C.text, "a"); return 120 end), nil, "no error")
+        eq(Kit.panel({ name = "w", missing = {}, over = true,
+            place = function() return 10, 20, 400, 300, 1 end,
+            fill = function(k) k:text(30, 40, WHITE, "a"); return 120 end }), nil, "no error")
         local said = {}
         for i, c in ipairs(rec.calls) do said[i] = c.fn .. " " .. c.layer end
         eq(table.concat(said, ", "), "leather window, corners window, text window", "the leather first")
         eq(rec.calls[1].y1, 320, "as high as the window: it is drawn before its content is known")
-    end)
-    ui.reset()
-    for _, over in ipairs({ false, true }) do
-        eq(panel(over, function(k) k:text(30, 40, C.text, "a") end), nil, "no error")
         eq(ui.find("begin_window")[3] & 8192, 8192, "never before REFramework's menu, whatever is clicked")
-        local own = {}
-        for _, c in ipairs(ui.calls) do
-            if c.layer == "window" and c.fn:find("^add_") then own[#own + 1] = c end
-        end
-        eq(#own, over and 2 or 1, "on its own list")
-        if over then
-            eq(own[1].col, C.panel, "the panel, then the text")
-            eq(own[1].x0 .. " " .. own[1].y0 .. " " .. own[1].x1 .. " " .. own[1].y1, "11 21 409 319", "in its edge")
-        end
-    end
+    end)
+end)
+
+test("a line over the scene: a soft dark backdrop under it, no leather", function()
+    native(function(rec)
+        eq(Kit.panel({ name = "w", missing = {}, soft = 0.8, fill = function(k) k:text(30, 40, WHITE, "a") end,
+            place = function() return 10, 20, 400, 60, 1 end }), nil, "no error")
+        local b = rec.calls_of("back", "back")
+        eq(#b, 1, "one"); eq(b[1].x0 .. " " .. b[1].y0 .. " " .. b[1].x1 .. " " .. b[1].y1, "10 20 410 80", "its place")
+        eq(b[1].alpha, 0.8, "that dark"); eq(#rec.calls_of("leather") + #rec.calls_of("corners"), 0, "no leather")
+    end)
 end)
 
 test("a window introduced: known to imgui by its name, with nothing to see and nothing for the mouse", function()
@@ -211,52 +176,46 @@ test("a window introduced: known to imgui by its name, with nothing to see and n
     eq(w[3] & 512, 512, "no mouse, with the menu open too"); eq(ui.balanced(), true, "ended")
 end)
 
-test("the mouse on a button: the menu's light over all of it in the game's look, a lighter box in imgui's", function()
-    local function hover(k)
-        k.interactive = true
+test("the mouse on a button: the menus' light over all of it", function()
+    native(function(rec, new)
+        local k = new({ interactive = true })
         ui.hovered["##b"] = true
         k:button("##a", 110, 60, 50, 20)
         k:button("##b", 110, 90, 50, 20)
-    end
-    native(function(rec, new)
-        hover(new())
         local light = rec.calls_of("select")
         eq(#light, 1, "on the one the mouse is on")
         eq(light[1].x0 .. " " .. light[1].y0 .. " " .. light[1].x1 .. " " .. light[1].y1, "110 90 160 110", "its place")
         eq(light[1].alpha > 0 and light[1].alpha < 0.5, true, "fainter than what is chosen")
-        eq(#rec.calls_of("add_rect_filled"), 0, "no box")
     end)
-    ui.reset()
-    hover(Kit.new({ dl = imgui.get_window_draw_list(), x = 0, y = 0, w = 400, h = 300 }))
-    local r = ui.calls_of("add_rect_filled")
-    eq(#r, 1, "one box"); eq(r[1].col, C.hover, "its colour"); eq(r[1].y0, 90, "its place")
 end)
 
-test("imgui without a call for a window's size: the window takes the size of its content, which is all of it", function()
-    ui.reset()
-    local set, item, at = imgui.set_next_window_size, imgui.item_size, nil
-    imgui.set_next_window_size = nil
-    imgui.item_size = function(a, b)
-        at = table.concat({ ui.cursor.x, ui.cursor.y, a[1], a[2], b[1], b[2] }, " ")
-        return item(a, b)
-    end
-    local missing = {}
-    local function panel()
-        ui.clear_calls()
-        return Kit.panel({ name = "w", missing = missing, fill = function() end,
-            place = function() return 10, 20, 400, 300, 1 end })
-    end
-    local err = panel()
-    local flags = ui.find("begin_window")[3]
-    imgui.set_next_window_size = set
-    local again, placed = panel(), at
-    imgui.item_size = item
-    eq(err, nil, "no error"); eq(again, nil, "nor later"); eq(missing.set_next_window_size, true, "noted")
-    eq(flags & 64, 64, "it sizes itself"); eq(placed, "18 28 18 28 402 312", "from inside its padding, corner to corner")
-    eq(#ui.calls_of("set_next_window_size"), 0, "not asked for again")
-    at, missing = nil, {}
-    eq(panel(), nil, "with the call"); eq(at, nil, "no content is needed")
-    eq(ui.find("begin_window")[3] & 64, 0, "and it does not size itself")
+test("imgui without a call for a window's size: the window is as large as its content, which is all of it", function()
+    native(function()
+        local set, item, at = imgui.set_next_window_size, imgui.item_size, nil
+        imgui.set_next_window_size = nil
+        imgui.item_size = function(a, b)
+            at = table.concat({ ui.cursor.x, ui.cursor.y, a[1], a[2], b[1], b[2] }, " ")
+            return item(a, b)
+        end
+        local missing = {}
+        local function panel()
+            ui.clear_calls()
+            return Kit.panel({ name = "w", missing = missing, fill = function() end,
+                place = function() return 10, 20, 400, 300, 1 end })
+        end
+        local err = panel()
+        local flags = ui.find("begin_window")[3]
+        imgui.set_next_window_size = set
+        local again, placed = panel(), at
+        eq(err, nil, "no error"); eq(again, nil, "nor later"); eq(missing.set_next_window_size, true, "noted")
+        eq(flags & 64, 64, "it sizes itself")
+        eq(placed, "18 28 18 28 402 312", "from inside its padding, corner to corner")
+        eq(#ui.calls_of("set_next_window_size"), 0, "not asked for again")
+        at, missing = nil, {}
+        eq(panel(), nil, "with the call"); eq(at, nil, "no content is needed")
+        eq(ui.find("begin_window")[3] & 64, 0, "and it does not size itself")
+        imgui.item_size = item
+    end)
 end)
 
 T.finish()

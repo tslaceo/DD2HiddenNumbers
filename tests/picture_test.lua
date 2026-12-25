@@ -1,9 +1,9 @@
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
 -- A window that the game's picture does not fill (game/picture.lua, ui/gfx.lua): with black at the sides or above and
--- below, everything the mod draws and the mouse finds is in the picture as it is on a display of the picture's size,
--- in both looks; where the picture is all of the window nothing is done to any call. In the running mod, through the
--- entry file; what is seen is reckoned in the window's px (tests/stubs/view.lua).
+-- below, everything the mod draws and the mouse finds is in the picture as it is on a display of the picture's size;
+-- where the picture is all of the window nothing is done to any call. In the running mod, through the entry file; what
+-- is seen is reckoned in the window's px (tests/stubs/view.lua).
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
@@ -17,7 +17,6 @@ local F7, F8, ENTER, LEFT, UP = 0x76, 0x77, 0x0D, 0x25, 0x26
 local HC, DI = "app.HitController", "app.HitController.DamageInfo"
 local UPDATE = "updateDamage(" .. DI .. ", System.UInt32, System.Single, System.Boolean)"
 local STATIC = { static = true }
-local LOOKS = { "native", "imgui" }
 
 -- { the window, the picture in the middle of it }
 local SIDES = { 3440, 1440, 2560, 1440 }
@@ -75,12 +74,12 @@ local function load_mod()
 end
 
 -- A fresh game on the display d, the player in the world. o: the saved settings.
-local function world(look, d, o)
+local function world(d, o)
     new_state()
     R.new({ io = true })
     ui.install()
     W = { t = 100, names = {}, mode = 0 }
-    local saved = { renderer = look, debug = true, scale = 1, scale_by_display = true, window_x = 40, window_y = 300,
+    local saved = { debug = true, scale = 1, scale_by_display = true, window_x = 40, window_y = 300,
         enemy_info = "off" }
     for k, v in pairs(o or {}) do saved[k] = v end
     R.json_files[SETTINGS_FILE] = saved
@@ -142,7 +141,7 @@ local function settle(M)
     for _ = 1, 100 do
         frame()
         local state = M.info().renderer.state
-        if state == "ready" or state == "off" then return frames(3) end
+        if state == "ready" then return frames(3) end
     end
     error("not ready: " .. T.str({ M.info().renderer.state, tostring(M.info().renderer.error) }))
 end
@@ -197,7 +196,7 @@ local function game_seen()
     return out
 end
 
--- Everything imgui draws, and its windows and buttons, which are there for the mouse in both looks.
+-- The windows and buttons of imgui: they are not seen, but the mouse finds them.
 local function imgui_seen()
     local out = {}
     for _, c in ipairs(ui.calls) do
@@ -241,7 +240,7 @@ end
 local function find(s)
     for _, list in ipairs({ game_seen(), imgui_seen() }) do
         for _, e in ipairs(list) do
-            if e[1]:find(s, 1, true) and (e[1]:find("^Text") or e[1]:find("^add_text")) then return e[2], e[3], e[4] end
+            if e[1]:find(s, 1, true) and e[1]:find("^Text") then return e[2], e[3], e[4] end
         end
     end
     return nil
@@ -306,61 +305,55 @@ local function through(M, fn)
     sound(M, "all the scenes")
 end
 
-for _, look in ipairs(LOOKS) do
-    for _, d in ipairs(BARRED) do
-        test(string.format("%s, a picture of %dx%d in a window of %dx%d: all as on a display of its size", look, d[3],
-                d[4], d[1], d[2]), function()
-            local want = {}
-            through(world(look, { d[3], d[4] }), function(scene) want[scene] = seen(0, 0) end)
-            local cx, cy = corner(d)
-            through(world(look, d), function(scene) same(seen(cx, cy), want[scene], scene) end)
-        end)
-    end
+for _, d in ipairs(BARRED) do
+    test(string.format("a picture of %dx%d in a window of %dx%d: all as on a display of its size", d[3], d[4], d[1],
+            d[2]), function()
+        local want = {}
+        through(world({ d[3], d[4] }), function(scene) want[scene] = seen(0, 0) end)
+        local cx, cy = corner(d)
+        through(world(d), function(scene) same(seen(cx, cy), want[scene], scene) end)
+    end)
 end
 
 test("the numbers stand by the game's own bars, and a blow's where it landed", function()
-    for _, look in ipairs(LOOKS) do
-        for _, d in ipairs(BARRED) do
-            local where = string.format("%s %dx%d", look, d[1], d[2])
-            local M = world(look, d)
-            settle(M)
-            W.mode = 2
-            frames(2)
-            blow(W.goblin, 8642, 0.9, 0.3)
-            frames(2)
-            local f = d[4] / 1080
-            local function by(text, gx, gy, far, what)
-                local x, y = find(text)
-                eq(x ~= nil, true, where .. ": " .. what .. " is there")
-                local bx, by_ = V.seen(gx, gy, 1920, 1080)
-                eq(math.abs(x - bx) < far * f and math.abs(y - by_) < 40 * f, true,
-                    string.format("%s: %s at %.0f %.0f, its bar at %.0f %.0f", where, what, x, y, bx, by_))
-            end
-            by("91 358", 400, 380, 200, "the number over a head at the left")
-            by("7 777", 1500, 520, 200, "the one at the right")
-            by("54 321", 564 + 776, 109.5, 30, "the boss's")
-            by("1 778", 570 + 780, 1010, 320, "the player's")
-            by("8 642", 0.9 * 1920, 0.3 * 1080, 60, "the blow's")
-            sound(M, where)
+    for _, d in ipairs(BARRED) do
+        local where = string.format("%dx%d", d[1], d[2])
+        local M = world(d)
+        settle(M)
+        W.mode = 2
+        frames(2)
+        blow(W.goblin, 8642, 0.9, 0.3)
+        frames(2)
+        local f = d[4] / 1080
+        local function by(text, gx, gy, far, what)
+            local x, y = find(text)
+            eq(x ~= nil, true, where .. ": " .. what .. " is there")
+            local bx, by_ = V.seen(gx, gy, 1920, 1080)
+            eq(math.abs(x - bx) < far * f and math.abs(y - by_) < 40 * f, true,
+                string.format("%s: %s at %.0f %.0f, its bar at %.0f %.0f", where, what, x, y, bx, by_))
         end
+        by("91 358", 400, 380, 200, "the number over a head at the left")
+        by("7 777", 1500, 520, 200, "the one at the right")
+        by("54 321", 564 + 776, 109.5, 30, "the boss's")
+        by("1 778", 570 + 780, 1010, 320, "the player's")
+        by("8 642", 0.9 * 1920, 0.3 * 1080, 60, "the blow's")
+        sound(M, where)
     end
 end)
 
 test("a point of the world out of the picture has no number, one at its very edge has", function()
-    for _, look in ipairs(LOOKS) do
-        local M = world(look, SIDES)
-        settle(M)
-        W.mode = 2
-        frames(2)
-        blow(W.goblin, 1111, -0.02, 0.5)
-        blow(W.goblin, 2222, 1.02, 0.5)
-        frame()
-        eq(find("1 111"), nil, look .. ": left of it"); eq(find("2 222"), nil, look .. ": right of it")
-        eq(find("3 333"), nil, look .. ": nor one of both")
-        blow(W.wolf, 3131, 0.999, 0.5)
-        frame()
-        eq(find("3 131") ~= nil, true, look .. ": at the edge")
-    end
+    local M = world(SIDES)
+    settle(M)
+    W.mode = 2
+    frames(2)
+    blow(W.goblin, 1111, -0.02, 0.5)
+    blow(W.goblin, 2222, 1.02, 0.5)
+    frame()
+    eq(find("1 111"), nil, "left of it"); eq(find("2 222"), nil, "right of it")
+    eq(find("3 333"), nil, "nor one of both")
+    blow(W.wolf, 3131, 0.999, 0.5)
+    frame()
+    eq(find("3 131") ~= nil, true, "at the edge")
 end)
 
 -- The mouse -----------------------------------------------------------------------------------------------------
@@ -386,159 +379,133 @@ local function summary(M)
 end
 
 test("the meter goes where the mouse takes it, and its place is told in the picture's pixels", function()
-    for _, look in ipairs(LOOKS) do
-        for _, d in ipairs(BARRED) do
-            local where = string.format("%s %dx%d", look, d[1], d[2])
-            local cx, cy = corner(d)
-            local M = world(look, d)
-            summary(M)
-            ui.drawing_ui = true
-            frame()
-            local x0, y0 = find("Guts")
-            drag(cx + 700, cy + 410)
-            eq(kept(M), "700 410", where .. ": kept")
-            local x1, y1 = find("Guts")
-            near(x1 - x0, 660, 0.01, where .. ": seen as far across"); near(y1 - y0, 110, 0.01, where .. ": and down")
-            local p = ui.places[OVERLAY]
-            eq(p.x == cx + 700 and p.y == cy + 410, true, where .. ": the window under it")
-            sound(M, where)
-        end
+    for _, d in ipairs(BARRED) do
+        local where = string.format("%dx%d", d[1], d[2])
+        local cx, cy = corner(d)
+        local M = world(d)
+        summary(M)
+        ui.drawing_ui = true
+        frame()
+        local x0, y0 = find("Guts")
+        drag(cx + 700, cy + 410)
+        eq(kept(M), "700 410", where .. ": kept")
+        local x1, y1 = find("Guts")
+        near(x1 - x0, 660, 0.01, where .. ": seen as far across"); near(y1 - y0, 110, 0.01, where .. ": and down")
+        local p = ui.places[OVERLAY]
+        eq(p.x == cx + 700 and p.y == cy + 410, true, where .. ": the window under it")
+        sound(M, where)
     end
 end)
 
--- Where the meter's window is in the picture of d, "x y"; and that all of the meter is where it may be: in the picture
--- when the game draws, in the window when imgui does.
+-- Where the meter's window is in the picture of d, "x y"; and that all of the meter is in it.
 local function stands(d)
     local cx, cy = corner(d)
     local p = ui.places[OVERLAY]
     return string.format("%.0f %.0f", p.x - cx, p.y - cy)
 end
 
-local function all_inside(look, d, what)
+local function all_inside(d, what)
     local x0, y0 = corner(d)
     local w, h = d[3] or d[1], d[4] or d[2]
-    if look == "imgui" then x0, y0, w, h = 0, 0, d[1], d[2] end
     local left, right, down = mod("ui/overlay").extent()
     local p = ui.places[OVERLAY]
     eq(p.x - left >= x0 and p.x + right <= x0 + w and p.y >= y0 and p.y + down <= y0 + h, true,
-        string.format("%s, %s: all of it is there: %.0f %.0f", look, what, p.x, p.y))
+        string.format("%s: all of it is there: %.0f %.0f", what, p.x, p.y))
 end
 
-test("the meter let go on the black: the old look leaves it there, the game's puts it into the picture", function()
-    for _, look in ipairs(LOOKS) do
-        for _, d in ipairs(BARRED) do
-            local where = string.format("%s %dx%d", look, d[1], d[2])
-            local M = world(look, d)
-            summary(M)
-            ui.drawing_ui = true
-            frame()
-            for _, to in ipairs({ { -20, -10 }, { d[1] - 60, d[2] - 20 }, { 5, 3 } }) do
-                drag(to[1], to[2])
-                all_inside(look, d, where)
-                eq(kept(M), stands(d), where .. ": the place kept is the one seen")
-            end
-            local place = stands(d)
-            if look == "imgui" then
-                local p = ui.places[OVERLAY]
-                eq(p.x .. " " .. p.y, "5 3", where .. ": left alone on the black")
-            end
-            ui.drawing_ui = false -- the settings are saved when the menu is closed
-            frames(3)
-            M = load_mod()
-            summary(M)
-            eq(stands(d), place, where .. ": and after a restart")
-            eq(kept(M), place, where .. ": as it was saved")
-            sound(M, where)
+test("the meter let go on the black is put into the picture", function()
+    for _, d in ipairs(BARRED) do
+        local where = string.format("%dx%d", d[1], d[2])
+        local M = world(d)
+        summary(M)
+        ui.drawing_ui = true
+        frame()
+        for _, to in ipairs({ { -20, -10 }, { d[1] - 60, d[2] - 20 }, { 5, 3 } }) do
+            drag(to[1], to[2])
+            all_inside(d, where)
+            eq(kept(M), stands(d), where .. ": the place kept is the one seen")
         end
+        local place = stands(d)
+        ui.drawing_ui = false -- the settings are saved when the menu is closed
+        frames(3)
+        M = load_mod()
+        summary(M)
+        eq(stands(d), place, where .. ": and after a restart")
+        eq(kept(M), place, where .. ": as it was saved")
+        sound(M, where)
     end
 end)
 
-test("the meter's place on the black waits while the game draws it, and while there is no black", function()
+test("a place saved out of the picture: the meter is at its edge, the place is kept as it was saved", function()
     for _, d in ipairs(BARRED) do
         local cx, cy = corner(d)
         local place = string.format("%d %d", 20 - cx, 10 - cy)
         local edge = string.format("%d %d", math.max(0, 20 - cx), math.max(0, 10 - cy))
-        local M = world("native", d, { window_x = 20 - cx, window_y = 10 - cy })
-        local function look(name)
-            M.state.settings:set("renderer", name)
-            for _ = 1, 40 do frame() end
-        end
+        local M = world(d, { window_x = 20 - cx, window_y = 10 - cy })
         summary(M)
-        eq(stands(d), edge, "a place on the black: the picture's edge"); eq(kept(M), place, "it is kept")
-        look("imgui")
-        eq(stands(d), place, "there in the old look"); eq(kept(M), place, "and kept")
-        look("native")
-        eq(stands(d), edge, "and back")
-        look("imgui")
-        eq(stands(d), place, "there again")
+        eq(stands(d), edge, "the picture's edge"); eq(kept(M), place, "it is kept")
         put({ d[3], d[4] })
         frames(3)
-        eq(stands({ d[3], d[4] }), edge, "without the black: the edge")
-        eq(kept(M), place, "the place waits")
+        eq(stands({ d[3], d[4] }), edge, "without the black: the edge"); eq(kept(M), place, "and it is kept")
         put(d)
         frames(3)
-        eq(stands(d), place, "and is there with it")
+        eq(stands(d), edge, "with it again"); eq(kept(M), place, "kept still")
         sound(M, "all of it")
     end
 end)
 
 test("the meter moved by the keys and the mouse stays where it may be, also when that changes meanwhile", function()
-    for _, look in ipairs(LOOKS) do
-        local M = world(look, SIDES)
-        settle(M)
-        ui.drawing_ui = true
-        press(F8)
-        local SW = M.state.settings_window
-        SW.page, SW.inside, SW.rows = "meter", true, { meter = "move_meter" }
-        press(ENTER)
-        frames(3)
-        eq(stands(SIDES), "40 300", look .. ": where it was")
-        ui.keys_down[LEFT], ui.keys_down[UP] = true, true
-        frames(200)
-        ui.keys_down[LEFT], ui.keys_down[UP] = nil, nil
-        frame()
-        all_inside(look, SIDES, "the keys")
-        local x, y = stands(SIDES):match("(%S+) (%S+)")
-        eq(y, "0", look .. ": up to the edge")
-        eq(tonumber(x) < -400, look == "imgui", look .. ": over the black: " .. x)
-        drag(3300, 700)
-        all_inside(look, SIDES, "the mouse")
-        drag(440 + 900, 250)
-        eq(stands(SIDES), "900 250", look .. ": where it was let go")
-        put(ABOVE)
-        frames(3)
-        eq(stands(ABOVE), "900 250", look .. ": another picture")
-        press(ENTER)
-        frames(3)
-        eq(M.state.move, nil, look .. ": done"); eq(kept(M), "900 250", look .. ": kept")
-        sound(M, look)
-    end
+    local M = world(SIDES)
+    settle(M)
+    ui.drawing_ui = true
+    press(F8)
+    local SW = M.state.settings_window
+    SW.page, SW.inside, SW.rows = "meter", true, { meter = "move_meter" }
+    press(ENTER)
+    frames(3)
+    eq(stands(SIDES), "40 300", "where it was")
+    ui.keys_down[LEFT], ui.keys_down[UP] = true, true
+    frames(200)
+    ui.keys_down[LEFT], ui.keys_down[UP] = nil, nil
+    frame()
+    all_inside(SIDES, "the keys")
+    local p = ui.places[OVERLAY]
+    near(p.x - mod("ui/overlay").extent(), 440, 1, "up to the picture's left edge"); eq(p.y, 0, "and to its upper one")
+    drag(3300, 700)
+    all_inside(SIDES, "the mouse")
+    drag(440 + 900, 250)
+    eq(stands(SIDES), "900 250", "where it was let go")
+    put(ABOVE)
+    frames(3)
+    eq(stands(ABOVE), "900 250", "another picture")
+    press(ENTER)
+    frames(3)
+    eq(M.state.move, nil, "done"); eq(kept(M), "900 250", "kept")
+    sound(M, "all of it")
 end)
 
 test("a click finds what is seen there: a tab of the journal, a page and a switch of the settings", function()
-    for _, look in ipairs(LOOKS) do
-        for _, d in ipairs(BARRED) do
-            local where = string.format("%s %dx%d", look, d[1], d[2])
-            local M = world(look, d)
-            summary(M)
-            W.mode = 0
-            frames(400)
-            ui.drawing_ui = true
-            press(F7)
-            frame()
-            local x, y, h = find("Skills")
-            click(x + 3, y + h / 2)
-            frame()
-            eq(M.state.journal.tab, "skills", where .. ": the tab")
-            press(F7)
-            press(F8)
-            frame()
-            x, y, h = find("Hidden Stats")
-            click(x + 3, y + h / 2)
-            frame()
-            eq(M.state.settings_window.page, "hidden_stats", where .. ": the page")
-            sound(M, where)
-        end
+    for _, d in ipairs(BARRED) do
+        local where = string.format("%dx%d", d[1], d[2])
+        local M = world(d)
+        summary(M)
+        W.mode = 0
+        frames(400)
+        ui.drawing_ui = true
+        press(F7)
+        frame()
+        local x, y, h = find("Skills")
+        click(x + 3, y + h / 2)
+        frame()
+        eq(M.state.journal.tab, "skills", where .. ": the tab")
+        press(F7)
+        press(F8)
+        frame()
+        x, y, h = find("Hidden Stats")
+        click(x + 3, y + h / 2)
+        frame()
+        eq(M.state.settings_window.page, "hidden_stats", where .. ": the page")
+        sound(M, where)
     end
 end)
 
@@ -547,51 +514,47 @@ end)
 test("another window mode in the running game: all goes along at the next frame, and back", function()
     -- the whole window, black at the sides with the same picture, a wide picture, black above and below
     local MODES = { { 2560, 1440 }, SIDES, { 3440, 1440 }, ABOVE, { 1920, 1080 }, SIDES, { 2560, 1440 } }
-    for _, look in ipairs(LOOKS) do
-        local function scene(M)
-            summary(M)
-            W.t = 200
-            frames(5)
-        end
-        local M = world(look, MODES[1])
-        scene(M)
-        local Gfx = mod("ui/gfx")
-        for i = 2, #MODES do
-            local d, epoch = MODES[i], Gfx.epoch()
-            put(d)
-            frames(5)
-            local where = string.format("%s, mode %d", look, i)
-            eq(Gfx.epoch() > epoch, true, where .. ": the epoch grows")
-            epoch = Gfx.epoch()
-            frames(3)
-            eq(Gfx.epoch(), epoch, where .. ": once")
-            local cx, cy = corner(d)
-            local w, h = Gfx.display()
-            eq(w, d[3] or d[1], where .. ": as wide as the picture"); eq(h, d[4] or d[2], where .. ": as high")
-            local p = ui.places[OVERLAY]
-            eq(string.format("%.0f %.0f", p.x - cx, p.y - cy), "40 300", where .. ": the meter where it was in it")
-            local gx, gy = find("7 777")
-            local bx, by = V.seen(1500, 520, 1920, 1080)
-            eq(math.abs(gx - bx) < 200 and math.abs(gy - by) < 50, true, where .. ": a number by its bar")
-        end
-        sound(M, look)
+    local function scene(M)
+        summary(M)
+        W.t = 200
+        frames(5)
     end
+    local M = world(MODES[1])
+    scene(M)
+    local Gfx = mod("ui/gfx")
+    for i = 2, #MODES do
+        local d, epoch = MODES[i], Gfx.epoch()
+        put(d)
+        frames(5)
+        local where = "mode " .. i
+        eq(Gfx.epoch() > epoch, true, where .. ": the epoch grows")
+        epoch = Gfx.epoch()
+        frames(3)
+        eq(Gfx.epoch(), epoch, where .. ": once")
+        local cx, cy = corner(d)
+        local w, h = Gfx.display()
+        eq(w, d[3] or d[1], where .. ": as wide as the picture"); eq(h, d[4] or d[2], where .. ": as high")
+        local p = ui.places[OVERLAY]
+        eq(string.format("%.0f %.0f", p.x - cx, p.y - cy), "40 300", where .. ": the meter where it was in it")
+        local gx, gy = find("7 777")
+        local bx, by = V.seen(1500, 520, 1920, 1080)
+        eq(math.abs(gx - bx) < 200 and math.abs(gy - by) < 50, true, where .. ": a number by its bar")
+    end
+    sound(M, "all of it")
 end)
 
 test("the meter put near the right edge of a wide picture is held in a narrower one, and is back after it", function()
-    for _, look in ipairs(LOOKS) do
-        local M = world(look, { 3440, 1440 }, { window_x = 2900, window_y = 900 })
-        summary(M)
-        eq(ui.places[OVERLAY].x, 2900, look .. ": where it was saved")
-        put({ 3440, 1440, 1920, 1080 })
-        frames(3)
-        eq(kept(M), "2900 900", look .. ": the saved place stays")
-        all_inside(look, { 3440, 1440, 1920, 1080 }, "a smaller picture")
-        put({ 3440, 1440 })
-        frames(3)
-        eq(ui.places[OVERLAY].x .. " " .. ui.places[OVERLAY].y, "2900 900", look .. ": back")
-        sound(M, look)
-    end
+    local M = world({ 3440, 1440 }, { window_x = 2800, window_y = 700 })
+    summary(M)
+    eq(ui.places[OVERLAY].x, 2800, "where it was saved")
+    put({ 3440, 1440, 1920, 1080 })
+    frames(3)
+    eq(kept(M), "2800 700", "the saved place stays")
+    all_inside({ 3440, 1440, 1920, 1080 }, "a smaller picture")
+    put({ 3440, 1440 })
+    frames(3)
+    eq(ui.places[OVERLAY].x .. " " .. ui.places[OVERLAY].y, "2800 700", "back")
+    sound(M, "all of it")
 end)
 
 -- The rectangle ------------------------------------------------------------------------------------------------
@@ -618,47 +581,43 @@ test("a rectangle that cannot be read or is none: the whole window, as without o
         ["raising"] = function() V.poison = true end,
         ["no such method"] = function() R.undeclare("via.SceneView") end,
     }
-    for _, look in ipairs(LOOKS) do
-        summary(world(look, { 3440, 1440 }))
-        local want = seen(0, 0)
-        for what, spoil in pairs(BAD) do
-            local M = world(look, { 3440, 1440 })
-            spoil()
-            summary(M)
-            same(seen(0, 0), want, look .. ", " .. what)
-            eq(told(), 1, look .. ", " .. what .. ": told once")
-            sound(M, what)
-        end
+    summary(world({ 3440, 1440 }))
+    local want = seen(0, 0)
+    for what, spoil in pairs(BAD) do
+        local M = world({ 3440, 1440 })
+        spoil()
+        summary(M)
+        same(seen(0, 0), want, what)
+        eq(told(), 1, what .. ": told once")
+        sound(M, what)
     end
 end)
 
 test("a rectangle in the pixels the game draws at, in a larger window: not taken for black bars", function()
-    for _, look in ipairs(LOOKS) do
-        summary(world(look, { 3840, 2160 }))
-        local want = seen(0, 0)
-        local M = world(look, { 3840, 2160 })
-        V.says = { 0, 0, 2560, 1440 }
-        summary(M)
-        same(seen(0, 0), want, look)
-        eq(told(), 1, look .. ": told once")
-        eq(R.files[LOG_FILE]:find("picture: not in the middle: 0.0 0.0 2560.0 1440.0 in 3840 x 2160;", 1, true) ~= nil,
-            true, look .. ": and why")
-        -- known before, and then such a one: nothing of the old one stays
-        put(SIDES)
+    summary(world({ 3840, 2160 }))
+    local want = seen(0, 0)
+    local M = world({ 3840, 2160 })
+    V.says = { 0, 0, 2560, 1440 }
+    summary(M)
+    same(seen(0, 0), want, "the whole window")
+    eq(told(), 1, "told once")
+    eq(R.files[LOG_FILE]:find("picture: not in the middle: 0.0 0.0 2560.0 1440.0 in 3840 x 2160;", 1, true) ~= nil,
+        true, "and why")
+    -- known before, and then such a one: nothing of the old one stays
+    put(SIDES)
+    V.says = nil
+    frame()
+    local Gfx = mod("ui/gfx")
+    eq(Gfx.display(), 2560, "black bars")
+    for what, says in pairs({ corner = { 0, 0, 2560, 1440 }, outside = { 1000, 0, 3560, 1440 } }) do
+        V.says = says
+        frame()
+        eq(Gfx.display(), 3440, "the whole window at once: " .. what)
         V.says = nil
         frame()
-        local Gfx = mod("ui/gfx")
-        eq(Gfx.display(), 2560, look .. ": black bars")
-        for what, says in pairs({ corner = { 0, 0, 2560, 1440 }, outside = { 1000, 0, 3560, 1440 } }) do
-            V.says = says
-            frame()
-            eq(Gfx.display(), 3440, look .. ": the whole window at once: " .. what)
-            V.says = nil
-            frame()
-            eq(Gfx.display(), 2560, look .. ": and back")
-        end
-        sound(M, look)
+        eq(Gfx.display(), 2560, "and back")
     end
+    sound(M, "all of it")
 end)
 
 test("no rectangle for some frames: the picture stays what it was; for good: the whole window", function()
@@ -667,74 +626,70 @@ test("no rectangle for some frames: the picture stays what it was; for good: the
         ["unreadable"] = function() V.says = 17 end,
         ["raising"] = function() V.poison = true end,
     }
-    for _, look in ipairs(LOOKS) do
-        for what, spoil in pairs(NONE) do
-            local where = look .. ", " .. what
-            local M = world(look, SIDES, look == "imgui" and { window_x = -400 } or nil)
-            summary(M)
-            local Gfx = mod("ui/gfx")
-            local place, epoch = stands(SIDES), Gfx.epoch()
-            local function still(n, why)
-                for i = 1, n do
-                    frame()
-                    eq(Gfx.display(), 2560, where .. ", " .. why .. ": frame " .. i)
-                    eq(stands(SIDES), place, where .. ", " .. why .. ": the meter")
-                end
-                eq(Gfx.epoch(), epoch, where .. ", " .. why .. ": nothing measured is forgotten")
+    for what, spoil in pairs(NONE) do
+        local where = what
+        local M = world(SIDES)
+        summary(M)
+        local Gfx = mod("ui/gfx")
+        local place, epoch = stands(SIDES), Gfx.epoch()
+        local function still(n, why)
+            for i = 1, n do
+                frame()
+                eq(Gfx.display(), 2560, where .. ", " .. why .. ": frame " .. i)
+                eq(stands(SIDES), place, where .. ", " .. why .. ": the meter")
             end
-            spoil()
-            still(60, "a second")
-            W.t = W.t + 30 -- one frame of a load that takes as long
-            still(30, "a long frame")
-            V.says, V.poison = nil, nil
-            still(5, "there again")
-            spoil()
-            still(100, "a second time: the time begins anew")
-            eq(told("the last one known stays"), 1, where .. ": told once"); eq(told(), 0, where .. ": as it was")
-            frames(30)
-            eq(Gfx.display(), 3440, where .. ": not for ever")
-            eq(told(), 1, where .. ": told as well")
-            V.says, V.poison = nil, nil
-            frame()
-            eq(Gfx.display(), 2560, where .. ": known at once")
-            -- another window meanwhile
-            spoil()
-            frame()
-            ui.display = { x = 1920, y = 1080 }
-            frame()
-            eq(Gfx.display(), 1920, where .. ": nothing of it in another window")
-            sound(M, where)
+            eq(Gfx.epoch(), epoch, where .. ", " .. why .. ": nothing measured is forgotten")
         end
+        spoil()
+        still(60, "a second")
+        W.t = W.t + 30 -- one frame of a load that takes as long
+        still(30, "a long frame")
+        V.says, V.poison = nil, nil
+        still(5, "there again")
+        spoil()
+        still(100, "a second time: the time begins anew")
+        eq(told("the last one known stays"), 1, where .. ": told once"); eq(told(), 0, where .. ": as it was")
+        frames(30)
+        eq(Gfx.display(), 3440, where .. ": not for ever")
+        eq(told(), 1, where .. ": told as well")
+        V.says, V.poison = nil, nil
+        frame()
+        eq(Gfx.display(), 2560, where .. ": known at once")
+        -- another window meanwhile
+        spoil()
+        frame()
+        ui.display = { x = 1920, y = 1080 }
+        frame()
+        eq(Gfx.display(), 1920, where .. ": nothing of it in another window")
+        sound(M, where)
     end
 end)
 
 test("no main view: at a start the whole window, in a load what the picture was", function()
-    for _, look in ipairs(LOOKS) do
-        local M = world(look, SIDES)
-        V.gone = true
-        settle(M)
-        local Gfx = mod("ui/gfx")
-        eq(Gfx.display(), 3440, look .. ": at a start")
-        V.gone = false
-        frame()
-        eq(Gfx.display(), 2560, look .. ": known at once")
-        V.gone = true
-        local epoch = Gfx.epoch()
-        frames(20)
-        eq(Gfx.display(), 2560, look .. ": a load moves nothing"); eq(Gfx.epoch(), epoch, look .. ": nor forgets")
-        put({ 1920, 1080 })
-        frame()
-        eq(Gfx.display(), 1920, look .. ": another window meanwhile: all of it")
-        V.gone = false
-        frame()
-        eq(Gfx.display(), 1920, look .. ": and with the view there")
-        eq(told(), 0, look .. ": nothing to tell")
-        sound(M, look)
-    end
+    local M = world(SIDES)
+    V.gone = true
+    settle(M)
+    local Gfx = mod("ui/gfx")
+    eq(Gfx.display(), 3440, "at a start")
+    V.gone = false
+    frame()
+    eq(Gfx.display(), 2560, "known at once")
+    V.gone = true
+    local epoch = Gfx.epoch()
+    frames(20)
+    eq(Gfx.display(), 2560, "a load moves nothing"); eq(Gfx.epoch(), epoch, "nor forgets")
+    put({ 1920, 1080 })
+    frame()
+    eq(Gfx.display(), 1920, "another window meanwhile: all of it")
+    V.gone = false
+    frame()
+    eq(Gfx.display(), 1920, "and with the view there")
+    eq(told(), 0, "nothing to tell")
+    sound(M, "all of it")
 end)
 
 test("the picture's rectangle: whole pixels, its share of a projected point, a window known by another size", function()
-    world("imgui", SIDES)
+    world(SIDES)
     local Picture = mod("game/picture")
     local function look(w, h)
         local p = Picture.look(w, h, 0)
@@ -770,7 +725,7 @@ end)
 
 test("where the picture is all of the window no call is touched: the same functions, the same calls", function()
     local function calls_of(d, view)
-        local M = world("imgui", d)
+        local M = world(d)
         if not view then R.undeclare("via.SceneView"); V.gone = true end
         local out = {}
         through(M, function(scene)
@@ -787,11 +742,15 @@ test("where the picture is all of the window no call is touched: the same functi
     end
     same(calls_of({ 2560, 1440 }, true), calls_of({ 2560, 1440 }, false), "call for call")
 
-    local M = world("imgui", { 3440, 1440 })
+    local M = world({ 3440, 1440 })
     settle(M)
     local Gfx = mod("ui/gfx")
-    Gfx.begin_frame(M.state.settings)
-    for name, fn in pairs(imgui) do eq(rawequal(Gfx.imgui[name], fn), true, name .. " is imgui's own") end
+    Gfx.begin_frame()
+    local OURS = { push_font_size = true, pop_font_size = true, calc_text_size = true, get_window_draw_list = true,
+        get_background_draw_list = true }
+    for name, fn in pairs(imgui) do
+        eq(rawequal(Gfx.imgui[name], fn), not OURS[name], name .. " is imgui's own")
+    end
     eq(rawequal(Gfx.draw.world_to_screen, draw.world_to_screen), true, "and the projection the game's")
     Gfx.end_frame()
     local asked = V.asked
@@ -799,55 +758,25 @@ test("where the picture is all of the window no call is touched: the same functi
     eq(V.asked, asked + 10, "the game is asked once a frame")
 end)
 
-test("every call of a draw list that the mod makes is one whose places are known", function()
-    world("imgui", SIDES)
+test("no file that draws asks imgui for a place, or gives it one, that is not turned", function()
+    world(SIDES)
     frame()
     local Gfx = mod("ui/gfx")
-    Gfx.begin_frame(DD2DM.state.settings)
-    ui.clear_calls()
-    local dl = Gfx.imgui.get_background_draw_list()
-    local P = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 } }
-    dl:add_text(P[1], 7, "a")
-    dl:add_rect_filled(P[1], P[2], 7, 3, 0)
-    dl:add_rect(P[1], P[2], 7, 3, 0, 2)
-    dl:add_rect_filled_multi_color(P[1], P[2], 1, 2, 3, 4)
-    dl:add_quad_filled(P[1], P[2], P[3], P[4], 7)
-    dl:add_quad(P[1], P[2], P[3], P[4], 7, 2)
-    Gfx.fade(0.5)
-    Gfx.imgui.get_window_draw_list():add_text(P[1], 0x80FFFFFF, "weak")
-    Gfx.end_frame()
-    local faded = table.remove(ui.calls)
-    eq(faded.x .. " " .. faded.y, "441 2", "a fading window: in its place"); eq(faded.col, 0x40FFFFFF, "and weaker")
-    local known = {}
-    for _, c in ipairs(ui.calls) do
-        known[c.fn] = true
-        eq(c.layer, "background", c.fn .. ": on its list")
-        eq(c.x or c.x0 or c.points[1].x, 441, c.fn .. ": across"); eq(c.y or c.y0 or c.points[1].y, 2, c.fn .. ": down")
-        if c.x1 then eq(c.x1, 443, c.fn .. ": its other corner") end
-        if c.points then eq(c.points[4].x, 447, c.fn .. ": the last corner") end
-        eq(c.col or c.ul == 1 and c.bl == 4 and 7, 7, c.fn .. ": the colours as they were")
-    end
-    eq(P[1][1], 1, "what was given stays as it is")
-    -- and no file that draws makes another one (the damage numbers' own add_hit and add_heal draw nothing), nor asks
-    -- imgui for a place that is not turned
-    known.add_hit, known.add_heal = true, true
     local n = 0
     for module in pairs(package.loaded) do
         if module:find("^DD2DamageMeter/ui/") and module ~= "DD2DamageMeter/ui/gfx" then
             local f = assert(open("mod/reframework/autorun/" .. module .. ".lua", "rb"))
             local text = f:read("a"):gsub("%-%-[^\n]*", "")
             f:close()
-            for name in text:gmatch("[.:\"](add_[a-z_]+)") do
-                n = n + 1
-                if not known[name] then error(module .. " calls " .. name) end
-            end
-            for name in text:gmatch("imgui%.([a-z_]*pos)%f[^a-z_]") do
-                n = n + 1
-                eq(rawequal(Gfx.imgui[name], imgui[name]), false, module .. ": " .. name)
+            for name in text:gmatch("imgui%.([a-z_]+)") do
+                if name:find("_pos$") or name == "item_size" or name == "get_display_size" then
+                    n = n + 1
+                    eq(rawequal(Gfx.imgui[name], imgui[name]), false, module .. ": " .. name)
+                end
             end
         end
     end
-    eq(n > 40, true, "the files were read: " .. n)
+    eq(n > 10, true, "the files were read: " .. n)
 end)
 
 T.finish()

@@ -53,19 +53,19 @@ local function read_gauge(where, read, t)
 end
 
 -- The bars the game draws now over hostile characters (gauges.shown), each with its character's HP; a bar whose HP
--- cannot be read gets no numbers. When the game draws the mod, each is marked for follow_bars.
+-- cannot be read gets no numbers. Each is marked for follow_bars. The HP is read for meter_hp too.
 local function enemy_bars_frame(bars)
     local list = {}
     for _, bar in ipairs(bars) do
         local hp, full = actors.health(bar.character)
         if hp then
             bar.hp, bar.full = hp, full
-            bar.mark = Gfx.native() and gauges.mark(bar) or nil
+            bar.mark = gauges.mark(bar)
             list[#list + 1] = bar
         end
     end
-    local err = EnemyBars.draw(list, settings)
-    if err then draw_failed("enemy bars", err) end
+    if draw_failed.off("enemy bars") then return end
+    draw_failed.note("enemy bars", EnemyBars.draw(list, settings))
 end
 
 -- Where the number of this tie (EnemyBars.draw's) goes now, by its bar; nothing when the bar cannot be read.
@@ -82,13 +82,13 @@ local function follow_bars()
 end
 
 -- The boss bar the game draws now at the top of the screen (gauges.boss), with its target's HP; no numbers when that
--- HP cannot be read.
+-- HP cannot be read. It is read for meter_hp too.
 local function boss_bar_frame(bar)
     local hp, full = actors.health(bar.character)
     if hp == nil then return end
     bar.hp, bar.full = hp, full
-    local err = EnemyBars.draw_boss(bar, settings)
-    if err then draw_failed("boss bar", err) end
+    if draw_failed.off("boss bar") then return end
+    draw_failed.note("boss bar", EnemyBars.draw_boss(bar, settings))
 end
 
 -- With `debug` on, the first time the bar over an enemy of the open fight is left out for its full HP alone
@@ -149,8 +149,8 @@ end
 -- The poise and the status buildup under the boss bar the game draws now (gauges.boss), read from its boss and its
 -- hit controller at most every Buildup.READ_EVERY s; a status in effect drains at the frame's t in between.
 local function buildup_frame(t, bar)
-    local err = BuildupBars.draw(bar, Buildup.read(bar.character, t, bar.hc), settings, t)
-    if err then draw_failed("buildup bars", err) end
+    if draw_failed.off("buildup bars") then return end
+    draw_failed.note("buildup bars", BuildupBars.draw(bar, Buildup.read(bar.character, t, bar.hc), settings, t))
 end
 
 -- The row of signs starts afresh: nothing is held of the last boss bar.
@@ -177,6 +177,7 @@ end
 -- when it was last there (at) and its boss's Actor (boss), his statuses (rows), and the signs built from them, built
 -- again only when what they come from changed; while a status in effect drains, its time alone is brought up to date.
 local function signs_frame(t, bar, row)
+    if draw_failed.off("boss signs") then return end
     local K, v = S.signs, settings.values
     if bar ~= nil then
         K.x, K.y, K.width, K.at = bar.x, bar.y, bar.width, t
@@ -200,28 +201,28 @@ local function signs_frame(t, bar, row)
         K.weak, K.resist, K.status = v.signs_weak, v.signs_resist, v.signs_status
     end
     if signs == nil then return end
-    local err = BossSigns.draw(signs, K, settings)
-    if err then draw_failed("boss signs", err) end
+    draw_failed.note("boss signs", BossSigns.draw(signs, K, settings))
 end
 
 -- The player's own HP and stamina by the HUD bars the game draws now (gauges.player), read from the player's
 -- character; none while the game's screen fade is up (game/fade.lua): on waking from a sleep the game draws its HUD
 -- again while the screen is still black, and the numbers would stand alone on the black. Drawn at the HUD's alpha, so
--- that they come in with its bars once the fade is over; when the game draws the mod they keep clear of its signs over
--- the same bars. Then `meal`, the time of his meal (BarsFrame.meal, nil without one), left of those signs and clear of
--- the numbers. The signs are read only for these two.
+-- that they come in with its bars once the fade is over, and clear of the game's signs over the same bars. Then `meal`,
+-- the time of his meal (BarsFrame.meal, nil without one), left of those signs and clear of the numbers. The signs are
+-- read only for these two.
 local function player_frame(t, bars, meal)
     if fade.up() then return end
-    local numbers, mine = nil, settings.values.player_numbers ~= "off"
-    local signs = (meal ~= nil or mine and Gfx.native()) and gauges.signs(t) or nil
+    local mine = settings.values.player_numbers ~= "off" and not draw_failed.off("player numbers")
+    local timed = meal ~= nil and not draw_failed.off("meal time")
+    if not mine and not timed then return end
+    local signs, numbers = gauges.signs(t), nil
     if mine then
-        local err = PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings, signs and signs.right)
-        if err then draw_failed("player numbers", err) end
+        draw_failed.note("player numbers",
+            PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings, signs and signs.right))
         numbers = PlayerNumbers.box()
     end
-    if meal == nil then return end
-    local err = MealTimeUI.draw(meal, signs and signs.left, bars, numbers, settings)
-    if err then draw_failed("meal time", err) end
+    if not timed then return end
+    draw_failed.note("meal time", MealTimeUI.draw(meal, signs and signs.left, bars, numbers, settings))
 end
 
 -- The player's meal now, nil without one and with the setting off: nothing is read of the game then.
