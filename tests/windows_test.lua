@@ -360,6 +360,29 @@ test("pressed again on the way it turns round where it is, in each phase", funct
     end
 end)
 
+-- In a frame so short that nothing has the time to change, so that only the turn itself could.
+test("turned round at any moment of each phase the black goes on from exactly what it was", function()
+    local turns = 0
+    for _, turn in ipairs({ { "dark", nil, "light" }, { "come", nil, "go" }, { "go", "screen", "come" },
+            { "light", "screen", "dark" }, { "move", nil, "light" }, { "move", "screen", "dark" } }) do
+        local phase, want, back = turn[1], turn[2], turn[3]
+        for after = 0, 60, (phase == "light" or phase == "move") and 4 or 1 do
+            into(phase)
+            for _ = 1, after do
+                if V.phase == phase then frame() end
+            end
+            if V.phase ~= phase then break end
+            local cover = V.cover
+            V.want, dt = want, 1e-6
+            frame()
+            local what = phase .. " to " .. back .. " at " .. cover
+            eq(V.phase, back, what); near(V.cover, cover, 1e-4, what)
+            dt, turns = 1 / 60, turns + 1
+        end
+    end
+    eq(turns > 50, true, "at many of them: " .. turns)
+end)
+
 test("turned round before the pause was asked for: none is", function()
     for _, phase in ipairs({ "dark", "wait" }) do
         world({ talk = false })

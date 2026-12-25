@@ -181,6 +181,48 @@ for _, case in ipairs({
     end)
 end
 
+-- What is seen of the band behind the hints: how many pictures, how many plain pieces.
+local function band(W)
+    for _, it in ipairs(laid(W)) do
+        if it.order == 2 and it.o.class == "Panel" then
+            local n = { Texture = 0, Rect = 0 }
+            for _, part in ipairs(it.o.children) do
+                if part.props.Visible ~= false then n[part.class] = n[part.class] + 1 end
+            end
+            return n.Texture .. " " .. n.Rect
+        end
+    end
+    return "none"
+end
+
+test("the picture of the band behind the hints refused: a plain one in its place, and the drawer goes on", function()
+    local W = ready({ settings = { journal = true } })
+    Run.press(F8)
+    Run.until_phase("open")
+    eq(band(W), "2 0", "the game's picture, where it is taken")
+    W = ready({ settings = { journal = true } })
+    local method = sdk.find_type_definition("via.gui.Texture"):get_method("set_UVSequence")
+    local call, refused = method.call, 0
+    rawset(method, "call", function(self, this, holder, ...)
+        if holder.path == "Gui/ui01/ui0135/ui013502/UVS_ui011601.uvs" then
+            refused = refused + 1
+            error("refused")
+        end
+        return call(self, this, holder, ...)
+    end)
+    for i = 1, 5 do
+        Run.press(i % 2 == 0 and F7 or F8)
+        Run.until_phase("open")
+        Run.frames(30)
+        eq(Run.phase(), "open", i .. ": it stays"); eq(band(W), "0 3", i .. ": the plain band")
+        Run.press(i % 2 == 0 and F7 or F8)
+        Run.until_phase("closed")
+    end
+    eq(refused, 1, "tried once"); eq(lost(W), "foot", "told, and nothing else is lost")
+    eq(W.M.info().renderer.state, "ready", "the drawer has never failed"); eq(Run.errors(), "0 nil", "no error")
+    rawset(method, "call", nil)
+end)
+
 -- What it cannot do without -------------------------------------------------------------------------
 
 -- The texts the player sees.
