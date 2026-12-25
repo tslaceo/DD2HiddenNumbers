@@ -249,6 +249,28 @@ test("a method is called through its holder as REFramework's own: the arguments,
     eq(pcall(S.method("app.X", "boom").call, S.method("app.X", "boom"), x), false, "a raise is the caller's")
 end)
 
+test("member: a field of a type, asked for once, found or not; its value from any object of the type", function()
+    local S = fresh_safe()
+    R.field("app.X", "_On")
+    local asked, td = 0, sdk.find_type_definition("app.X")
+    local get_field = td.get_field
+    td.get_field = function(self, name)
+        asked = asked + 1
+        return get_field(self, name)
+    end
+    local x, y = R.object("app.X", { _On = true }), R.object("app.X", { _On = false })
+    for _ = 1, 3 do
+        eq(S.member("app.X", "_On"):get(x), true, "one"); eq(S.member("app.X", "_On"):get(y), false, "another")
+    end
+    eq(asked, 1, "found once")
+    for _ = 1, 3 do eq(S.member("app.X", "_Off"), nil, "no such field") end
+    eq(asked, 2, "missed once")
+    eq(S.member("app.Y", "_On"), nil, "no such type")
+    x.poison = true
+    local on = S.member("app.X", "_On")
+    eq(pcall(on.get, on, x), false, "a raise is the caller's")
+end)
+
 test("hold: a new holder of the object, nil for nil", function()
     R.new()
     local x = R.object("app.X")

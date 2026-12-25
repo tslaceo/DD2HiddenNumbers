@@ -202,11 +202,21 @@
 -- and the damage numbers are neither read nor drawn (the hidden-stats panel is), and the keys of the mod's screen open
 -- nothing. The hidden state of the toggle key and the fight go on unchanged, and the summary's auto-hide counts from
 -- the pause's end.
+-- While the player is in a talk for which the game takes the camera (an innkeeper, a merchant, a quest; game/talk.lua),
+-- it hides its whole HUD, and nothing of the mod is drawn over the scene either (in_talk): neither the meter, live, the
+-- summary or opened by the toggle key, nor the enemy HP numbers, the player's numbers with his meal's time, the hints
+-- and the damage numbers; the game's bars are not read for them. Unlike a cutscene and a menu a talk is no pause: the
+-- pause tells nothing of it, and the world goes on: the fight is counted, the summary's auto-hide runs on, and the
+-- toggle key does what it does, seen when the talk is over. The hidden-stats panel and the rows on the game's own
+-- screens (a talk leads to the shop, the storage and the guild) and the mod's screen, the moving of the meter with it,
+-- know nothing of it. It is read after the pause, at most once a frame, and only while the meter is open or the
+-- settings want some of the rest; a game that does not say it is taken for one without talks, with one debug.log line
+-- (note_talk in main/debug_log.lua).
 -- No game object kept from one frame to a later one is used once a scene change may have destroyed it (a game
 -- method called on such an object can fault inside the game and leave it hung). The objects kept are the
 -- hidden-stats panel's screens with their elements and the game's bars (the overhead ones, the boss bar, the player's
--- HUD with its view); the pause manager and the GUI manager (the screen fade) are looked up by name in each frame
--- they are read and never kept into the next one. Each frame first reads the party listing anew
+-- HUD with its view); the pause manager, the GUI manager (the screen fade) and the talk manager are looked up by name
+-- in each frame they are read and never kept into the next one. Each frame first reads the party listing anew
 -- (world_frame: the player character and the pawns, once a frame for everything that needs it): without a player
 -- character (a title screen, a load, a save being quit) the world is going, the objects kept are dropped in the first
 -- such frame, and while it lasts neither screens nor bars are read (nor the debug evidence taken); with him back they
@@ -258,6 +268,7 @@ local Hold = require("DD2DamageMeter/game/hold")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 local Badges = require("DD2DamageMeter/game/badges")
+local Talk = require("DD2DamageMeter/game/talk")
 local Buildup = require("DD2DamageMeter/game/buildup")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Overlay = require("DD2DamageMeter/ui/overlay")
@@ -1173,6 +1184,22 @@ local function world_parts(t)
     if v.damage_numbers then guard("damage numbers", damage_numbers_frame, t) end
 end
 
+-- Whether the scene is the game's alone in this frame: the player is in a talk (game/talk.lua). Asked only while the
+-- meter would be there or, with `parts`, something of world_parts may be: what the settings want by the game's bars,
+-- or a damage number that is live. The meter that is being moved is the mod's screen's, whatever he does.
+local function in_talk(parts)
+    local v = settings.values
+    local meter = S.move == nil and not S.hidden and S.mode ~= "idle"
+    if not meter and not (parts and (v.enemy_hp_numbers ~= "off" or v.boss_hp_numbers ~= "off"
+            or v.player_numbers ~= "off" or v.meal_time ~= "off" or BarsFrame.hints_on()
+            or v.damage_numbers and next(S.numbers.items) ~= nil)) then
+        return false
+    end
+    local on, why = Talk.look()
+    DebugLog.note_talk(why)
+    return on
+end
+
 -- The hidden-stats panel, paused or not (the item and equipment screens pause the game): over those, under the meter's
 -- backdrop; while the world is not there, nothing.
 local function hidden_stats_frame(world)
@@ -1185,10 +1212,10 @@ local function hidden_stats_frame(world)
     end
 end
 
--- The meter: hidden by the player or while the game is paused in a menu, but always there while it is moved, with the
--- line of the keys over it. An error of its own ends the moving, for its place could not be seen.
-local function meter_frame(t)
-    local mode, hidden = S.mode, S.move == nil and (S.hidden or S.paused)
+-- The meter: hidden by the player, while the game is paused in a menu or in a talk (`talk`), but always there while it
+-- is moved, with the line of the keys over it. An error of its own ends the moving, for its place could not be seen.
+local function meter_frame(t, talk)
+    local mode, hidden = S.mode, S.move == nil and (S.hidden or S.paused or talk)
     if not hidden then guard("models", build_models, t, mode) end
     local state = overlay_state(mode, hidden)
     MoveMeter.show(state)
@@ -1248,9 +1275,12 @@ local function window_frame(t)
     if phase == "move" then
         Windows.draw("moving the meter", meter_frame, t)
     elseif phase == nil or phase == "dark" or phase == "light" then
-        if world and not paused and not on_hold then world_parts(t) end
+        -- what is over the scene goes in a menu and in a talk, what is on the game's own screens stays
+        local parts = world and not paused and not on_hold
+        local talk = world and not paused and in_talk(parts)
+        if parts and not talk then world_parts(t) end
         hidden_stats_frame(world)
-        meter_frame(t)
+        meter_frame(t, talk)
     else
         ScreenFrame.draw()
     end

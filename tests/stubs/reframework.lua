@@ -11,6 +11,8 @@
 --                                             fn(this, ...), static fn(...)); a type without any declaration is
 --                                             missing: sdk.find_type_definition returns nil, like the game
 --   R.enum(type, { Name = value })            static fields, read by td:get_fields() / field:get_data(nil)
+--   R.field(type, name)                       declares an instance field, for td:get_field(name) / field:get_data(obj),
+--                                             which gives what the object's `fields` have under that name
 --   R.object(type, fields, methods)           managed object; `methods` are per-object overrides keyed by the
 --                                             exact string that is passed to obj:call
 --   R.list(items)                             System.Collections.Generic.List: get_Count, get_Item
@@ -94,6 +96,17 @@ local function find_method(td, sig)
     return nil
 end
 function TD:get_method(sig) return find_method(self, sig) end
+-- The field of that name on the type or its parents.
+function TD:get_field(name)
+    local td = self
+    while td do
+        for _, f in ipairs(td.fields) do
+            if f.name == name then return f end
+        end
+        td = td.parent
+    end
+    return nil
+end
 
 local function record(owner, sig, this, ...)
     W.calls[#W.calls + 1] = { owner = owner, sig = sig, this = this, args = table.pack(...) }
@@ -117,6 +130,7 @@ function FD:get_name() return self.name end
 function FD:is_static() return self.static == true end
 function FD:get_data(obj)
     if self.static then return self.value end
+    if obj.poison then error("poisoned field " .. self.name) end
     return obj.fields[self.name]
 end
 
@@ -183,6 +197,13 @@ function R.method(type_name, sig, fn, opts)
                              static = opts and opts.static or false }, MD)
     td.methods[#td.methods + 1] = m
     return m
+end
+
+function R.field(type_name, name)
+    local td = ty(type_name)
+    local f = setmetatable({ name = name, static = false }, FD)
+    td.fields[#td.fields + 1] = f
+    return f
 end
 
 function R.enum(type_name, values)

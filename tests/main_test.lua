@@ -108,6 +108,7 @@ local function declare_game()
     R.method(BM, "get_IsInBigEnemyOrBossEnemyCombat", function() return false end)
     R.singleton(BM, R.object(BM))
     W.G = Pauses.install(R)                    -- the game's pause and HUD, which the mod's screen holds
+    W.talk = require("stubs/talks").install(R) -- whether the player is in a talk
     W.gui = R.object(GM)
     W.im = R.object(IM)
     W.player = char("ch000000_00", { name = "Guts", chara_id = 2891076981, hp = 1913.991, max_hp = 2400 })
@@ -8482,6 +8483,272 @@ test("with debug on, the first time a screen's panel is placed by an anchor with
     frame()
     eq(lines_with(log(), "anchor fell back"), 3, "one line per screen")
     eq(M.info().errors, 0, "no error caught")
+end)
+
+-- A talk for which the game takes the camera (W.talk.on, stubs/talks.lua) ------------------------------------------
+
+test("in a talk nothing is drawn over the scene nor read for it; the fight is counted, after it all is back", function()
+    local M, w = signs_scene({ signs_status = "all", meal_time = "number" })
+    gui_manager()
+    R.state.project = function(p) return { x = p.x, y = p.y } end
+    player_hud()
+    eat()
+    signs_at()
+    local function dealt() return M.state.fight:snapshot(W.t).actors[mod("game/actors").of(W.casca).key].dealt end
+    local function there(what, goblin, damage)
+        eq(overlay_shown(), true, what .. ": the meter")
+        eq(numbers():find(goblin .. "|40 000 / 90 000 · 44%", 1, true) ~= nil, true,
+            what .. ": the enemies' and the boss's numbers: " .. numbers())
+        eq(buildup_text():find("Head ×2 Fire Ice | " .. GAUGES, 1, true) ~= nil, true,
+            what .. ": the signs and the gauges: " .. buildup_text())
+        eq(player_numbers(), BOTH .. "|12 min", what .. ": the player's numbers and his meal's")
+        eq(Drawn.scene_text("10") ~= nil, damage, what .. ": the damage number")
+    end
+    W.mode = 2
+    frame()
+    hit(W.casca, w.goblin, 10, w.goblin.hp - 10, at(800, 500))
+    frame()
+    there("before", "2 990 / 3 000 · 100%", true)
+    -- from the first line on, in that very frame
+    W.talk.on = true
+    local on_player = calls_on({ W.player.methods.get_Hit(), W.player.methods.get_StaminaManager() })
+    local meals = W.meal_reads
+    eq(read_in(w, 5), "", "nothing read for the numbers and the hints")
+    eq(on_player() + W.meal_reads - meals, 0, "nor for the player's")
+    for _ = 1, 3 do
+        frame()
+        eq(#W.rec.calls, 0, "nothing drawn at all"); eq(overlay_shown(), false, "no meter")
+    end
+    M.on_late_updated()
+    eq(#W.rec.calls, 0, "nor when the game has moved its bars")
+    hit(W.casca, w.goblin, 10, w.goblin.hp - 10, at(800, 500))
+    frame(1.6)
+    eq(M.state.mode .. " " .. dealt(), "live 20", "the fight goes on, its hits are counted")
+    eq(M.state.paused, false, "the world too")
+    -- the last line is said
+    W.talk.on = false
+    frame()
+    there("after", "2 980 / 3 000 · 99%", false)
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the meter opened by F6 is open again after a talk; F6 pressed in a talk is seen after it", function()
+    world({ settings = { summary_after_fight = false } })
+    local M = load()
+    fight(strike)
+    eq(overlay_shown(), false, "no summary by itself")
+    press(F6)
+    eq(overlay_shown(), true, "F6 opens it")
+    local function talk(inside)
+        W.talk.on = true
+        for _ = 1, 3 do
+            frame(5)
+            eq(overlay_shown(), false, "not in the talk")
+        end
+        if inside then inside() end
+        eq(overlay_shown(), false, "to its last line")
+        W.talk.on = false
+        frame()
+        return overlay_shown()
+    end
+    eq(talk(), true, "open again")
+    eq(talk(function() press(F6) end), false, "closed by F6 meanwhile")
+    eq(talk(), false, "closed it stays")
+    eq(talk(function() press(F6) end), true, "opened by F6 meanwhile")
+    eq(talk(function() press(F6) press(F6) end), true, "both: as it was")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a summary's time runs on in a talk; a fight that begins and ends in one shows its summary after it", function()
+    world({ settings = { summary_autohide = 5 } })
+    local M = load()
+    fight(strike)
+    eq(overlay_shown(), true, "the summary")
+    W.talk.on = true
+    frame(3)
+    eq(overlay_shown(), false, "not in the talk")
+    W.talk.on = false
+    frame()
+    eq(overlay_shown(), true, "2 s of its time are left")
+    W.talk.on = true
+    frame(2)
+    W.talk.on = false
+    frame()
+    eq(overlay_shown() or not M.state.hidden, false, "they ran out meanwhile")
+    -- a whole fight behind somebody's back
+    W.talk.on = true
+    W.mode = 2
+    frame()
+    strike()
+    frame(0.2)
+    eq(M.state.mode .. " " .. tostring(M.state.hidden) .. " " .. tostring(overlay_shown()), "live false false",
+        "a fight: the meter would be there")
+    end_battle()
+    eq(M.state.history:count() .. " " .. M.state.mode, "2 summary", "kept")
+    eq(overlay_shown(), false, "still talking")
+    W.talk.on = false
+    frame()
+    eq(overlay_shown(), true, "its summary")
+    frame(5)
+    eq(overlay_shown(), false, "for as long as ever")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the rows on the game's own screens are there in a talk: it leads to the shop and the guild", function()
+    world()
+    pause_manager()
+    local M = load()
+    skills()
+    frame()
+    fight(strike)
+    W.talk.on = true
+    W.rings[3502], W.skills["skill 64 1 2891076981"] = RING_3502, 300
+    local usual = { attack = 10, defence = 10, stamina = 10, max_health = 0, cold = 30 }
+    local meal = { usual = usual, set = usual, seconds = 1440, words = { attack = "Strength ++++",
+        defence = "Defense ++++", stamina = "Stamina +", max_health = "Recovery" } }
+    for _, case in ipairs({
+        { ring_hover(3502), "Max Health: +200", "a ring" }, { skill_hover(64), "en 300 / skill64: f1", "a skill" },
+        { { kind = "camp", screen = "camp", id = 28, meal = meal, anchor = { x = 1000, y = 570 } },
+            "+10% / +10% / cost -10% / Duration: 24 min", "a meal" },
+    }) do
+        W.hover = case[1]
+        for _, paused in ipairs({ false, true }) do
+            W.paused = paused
+            frame()
+            eq(hidden_text(), case[2], case[3] .. (paused and ", the game paused" or ""))
+            eq(overlay_shown(), false, "no meter beside it")
+        end
+        W.paused = false
+    end
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the mod's own screen comes in a talk as ever, and nothing of the meter before or after it", function()
+    world()
+    local M = load()
+    fight(strike)
+    W.talk.on = true
+    frame()
+    for _, key in ipairs({ F7, F8 }) do
+        ui.keys_down[key] = true
+        for _ = 1, 60 do
+            frame()
+            ui.keys_down[key] = nil
+            eq(overlay_shown(), false, "no meter as it comes")
+        end
+        eq(screen_shown(), key == F7 and "journal" or "settings", "there"); eq(#W.rec.calls > 0, true, "and drawn")
+        press_out()
+        for _ = 1, 200 do
+            frame()
+            eq(overlay_shown(), false, "no meter as it goes")
+        end
+        eq(M.state.window.phase, nil, "gone")
+    end
+    W.talk.on = false
+    frame()
+    eq(overlay_shown(), true, "the summary after the talk")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("whether he talks is read once in a frame that would draw something over the scene, and in no other", function()
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = "off",
+        meal_time = "off" }) })
+    bars_scene()
+    pause_manager()
+    R.state.project = function(p) return { x = p.x, y = p.y } end
+    local lookups, lookup = 0, sdk.get_managed_singleton
+    sdk.get_managed_singleton = function(name)
+        if name == W.talk.TYPE then lookups = lookups + 1 end
+        return lookup(name)
+    end
+    local M = load()
+    local v = M.state.settings.values
+    frame()
+    local function costs(what, n)
+        local r, l = W.talk.reads, lookups
+        for _ = 1, 10 do frame() end
+        eq(W.talk.reads - r, n, what .. ": the reads"); eq(lookups - l, n, what .. ": the manager looked up")
+    end
+    costs("no meter, nothing else on", 0)
+    W.mode = 2
+    frame()
+    costs("the meter", 10)
+    W.talk.on = true
+    costs("in a talk", 10)
+    W.talk.on, W.paused = false, true
+    costs("paused", 0)
+    W.paused = false
+    open_screen("journal")
+    costs("the journal open", 0)
+    close_screen()
+    press(F6)
+    costs("the meter closed", 0)
+    hit(W.casca, W.goblin, 10, W.goblin.hp - 10, at(800, 500))
+    costs("a damage number", 10)
+    frame(2)
+    costs("that is over", 0)
+    for key, on in pairs({ enemy_hp_numbers = "all", boss_hp_numbers = "all", player_numbers = "current_max",
+        meal_time = "both", signs_weak = true, signs_resist = true, signs_status = "one" }) do
+        local off = v[key]
+        v[key] = on
+        costs(key, 10)
+        v[key] = off
+    end
+    press(F6)
+    costs("the meter again", 10)
+    local player = W.player
+    W.player = nil
+    frame()
+    costs("no player character", 0)
+    W.player = player
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a game that does not say whether he talks: all is drawn as ever, and one line in debug.log says why", function()
+    for _, case in ipairs({
+        { "is not there", function() W.talk.gone() end },
+        { "cannot be read", function() W.talk.manager.poison = true end },
+        { "cannot be read", function() W.talk.on = "yes" end },
+        { "the game has no ", function() sdk.find_type_definition(W.talk.TYPE).fields = {} end },
+        { "the game has no ", function() R.undeclare(W.talk.TYPE) end },
+    }) do
+        world({ settings = { debug = true } })
+        bars_scene()
+        local M = load()
+        gauge(W.goblin)
+        W.talk.on = true
+        case[2]()
+        W.mode = 2
+        frame()
+        strike()
+        for _ = 1, 30 do
+            frame()
+            eq(overlay_shown() and numbers() ~= "", true, case[1] .. ": the meter and the numbers")
+        end
+        local function told() return lines_with(R.files[LOG_FILE], case[1]) .. lines_with(R.files[LOG_FILE], "talk: ") end
+        eq(told(), "11", case[1] .. ": one line")
+        -- off nothing is told, switched on again it is told anew
+        screen_set("debug", false)
+        frame()
+        eq(told(), "11", "no more of them")
+        screen_set("debug", true)
+        frame()
+        eq(told(), "22", "told again")
+        eq(M.info().errors, 0, "no error caught")
+    end
+    -- it was off all the time: the first line comes when it is on
+    world()
+    local M = load()
+    W.talk.gone()
+    fight(strike)
+    screen_set("debug", true)
+    frame()
+    eq(lines_with(R.files[LOG_FILE], "talk: app.TalkEventManager is not there"), 1, "not taken for told")
+    -- the manager comes back: talks are known again
+    W.talk.renew()
+    W.talk.on = true
+    frame()
+    eq(overlay_shown(), false, "a talk"); eq(M.info().errors, 0, "no error caught")
 end)
 
 -- The hidden-stats evidence -------------------------------------------------------------------------------------------
