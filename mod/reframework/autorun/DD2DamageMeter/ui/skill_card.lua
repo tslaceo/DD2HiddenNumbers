@@ -1,8 +1,8 @@
 -- What the game leaves out of a skill's card at the guild, on the background draw list (under every window), in the
--- card itself: the price at the right end of the line with the skill's name, and rows under the hint of the keys, the
--- last text of the card. In the letters and the grey of the guild's own rows, with its lines over, between and under
--- them; as wide as the game's line over that hint. No backing, no title; no setting changes the look. No game access;
--- the texts are the model's (skill_rows.lua).
+-- card itself: the price at the right end of the line with the skill's name, on that name's lower line, and rows under
+-- the hint of the keys, the last text of the card. In the letters and the grey of the guild's own rows, with its lines
+-- over, between and under them; as wide as the game's line over that hint. No backing, no title; no setting changes the
+-- look. No game access; the texts are the model's (skill_rows.lua).
 --
 --   SkillCard.draw(card, place) -> err
 --     card: SkillRows.card's { cost, rows = { { name, value } | { text } } }; a price or a row without words is
@@ -15,6 +15,8 @@
 --     The rows begin right under the last line of the hint and end above what comes next (place.bottom): of those there
 --       is no room for the last ones are left out.
 --     Never raises: err = nil or the message of the error caught. Nothing without a card or a place.
+--
+--   SkillCard.NAME_FOOT   how far under its middle the skill's name has its lower line, in units
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
@@ -31,6 +33,8 @@ local LINE, COLOR = "guild_line", 0x59F3FBFF -- the guild's lines (Skin.DONORS),
 -- The card as it was measured, in the canvas: the left end of its texts and the length of its line; the hint's top and
 -- its lines; what comes next; the middle of the skill's name and the width the game keeps it in.
 local CARD = { x = 1234, w = 520, y = 495, lines = 3, bottom = 631, name_x = 1234, name_y = 319, name_w = 470 }
+
+SkillCard.NAME_FOOT = 9.8
 
 local function words(s)
     return type(s) == "string" and s:find("%S") ~= nil
@@ -56,9 +60,7 @@ local function draw(card, place)
         return (EnemyBars.to_screen(x, 0, dw, dh))
     end
     local function width(s, size) return (SceneText.size(s, size, "menu")) end
-    local function text(x, middle, s, size)
-        SceneText.draw(dl, x, middle - SceneText.MIDDLE * size, s, COLOR, size, nil, "menu")
-    end
+    local function text(x, y, s, size) SceneText.draw(dl, x, y, s, COLOR, size, nil, "menu") end
     -- the size of a text `long` px wide at px, to fit into `room`
     local function fitting(long, room) return long > room and px * room / long or px end
 
@@ -70,7 +72,8 @@ local function draw(card, place)
         local from = across(name.x, CARD.name_x) + ((name.w or CARD.name_w) / 2 + APART) * u
         if from < right then
             local size = fitting(width(card.cost, px), right - from)
-            text(right - width(card.cost, size), (name.y or CARD.name_y) * u, card.cost, size)
+            local foot = ((name.y or CARD.name_y) + SkillCard.NAME_FOOT) * u
+            text(right - width(card.cost, size), foot - SceneText.FOOT * size, card.cost, size)
         end
     end
 
@@ -85,11 +88,13 @@ local function draw(card, place)
     for i = 1, n do
         local r, middle = rows[i], (top + (i - 0.5) * ROW) * u
         if words(r.text) then
-            text(left, middle, r.text, fitting(width(r.text, px), right - left))
+            local size = fitting(width(r.text, px), right - left)
+            text(left, middle - SceneText.MIDDLE * size, r.text, size)
         else
             local size = fitting(width(r.name, px) + width(r.value, px), right - left - APART * u)
-            text(left, middle, r.name, size)
-            text(right - width(r.value, size), middle, r.value, size)
+            local y = middle - SceneText.MIDDLE * size
+            text(left, y, r.name, size)
+            text(right - width(r.value, size), y, r.value, size)
         end
     end
 end

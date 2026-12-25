@@ -53,7 +53,8 @@ local function draw(card, at)
             local x0, y0, x1, y1 = Bounds.box(c)
             eq(c.style, "menu", "in the menus' letters"); eq(c.color, GREY, "and the guild's grey")
             out.texts[#out.texts + 1] = { text = c.text, size = c.px * FONT_K / u, x0 = (x0 - left) / u,
-                x1 = (x1 - left) / u, y0 = y0 / u, y1 = y1 / u, middle = (c.y + c.px * 0.485) / u }
+                x1 = (x1 - left) / u, y0 = y0 / u, y1 = y1 / u, middle = (c.y + c.px * 0.485) / u,
+                foot = (c.y + c.px * 0.9) / u }
         end
     end
     return out
@@ -111,7 +112,7 @@ test("the price ends where the values do, on the line of the name", function()
         local p = draw({ cost = "300 выносливости", rows = {} }, place(2))
         eq(#p.texts, 1, what .. "alone"); eq(#p.lines, 0, what .. "no rows, no lines")
         near(p.texts[1].x1, RIGHT, 1e-6, what .. "at the right")
-        near(p.texts[1].middle, NAME_Y, 1e-6, what .. "on the name's line")
+        near(p.texts[1].foot, NAME_Y + 9.8, 1e-6, what .. "on the lower line of the name")
         near(p.texts[1].size, 20, 1e-6, what .. "in a row's letters")
     end)
 end)
@@ -128,6 +129,7 @@ test("the price keeps 20 from the name: smaller for a long one, none where there
         local long = string.rep("Выносливость ", 3) .. "300"
         local t = draw({ cost = long }, place(2, 470)).texts[1]
         eq(t.size < short.size, true, what .. "smaller"); near(t.x0, NAME_X + 235 + 20, 1e-6, what .. "just as much")
+        near(t.foot, short.foot, 1e-6, what .. "on the same line")
         eq(#draw({ cost = cost }, place(2, 1000)).texts, 0, what .. "a name as long as the line")
     end)
 end)
