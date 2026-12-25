@@ -248,6 +248,32 @@ test("list: a medallion goes left with its row and is gone before the sheet's ed
     eq(first, 0.82, "from as bright as it was"); eq(was < 0.2, true, "to nearly nothing")
 end)
 
+test("list: a name beside a medallion gets no longer as the medallion goes, there and back", function()
+    local list = lines(2)
+    list[1].name, list[1].badge = LONG .. " " .. LONG, 21
+    list[2].name = LONG .. " " .. LONG
+    -- how far the texts of a row reach, from where the row is
+    local function reach(shot, row, x)
+        local right = 0
+        for _, t in ipairs(texts(shot)) do
+            if t.middle > 166 + 64 * row and t.middle < 166 + 64 * (row + 1) then right = math.max(right, t.x1 - x) end
+        end
+        return right
+    end
+    local last
+    for i = 0, 100 do
+        local k = i / 100
+        local shot = draw({ "list" }, { list = list }, at(3, 2), { slide = k })
+        local x = 504 - 392 * k
+        local with, without = reach(shot, 1, x), reach(shot, 2, x)
+        eq(with <= 293.01, true, "up to where the medallion was, at " .. k .. ": " .. with)
+        eq(i < 2 or with <= last + 0.01, true, "never longer, at " .. k)
+        if k == 0.1 then eq(without > 310, true, "one without a medallion has the whole row") end
+        if i == 100 then near(with, without, 0.01, "the strip is the same for both") end
+        last = with
+    end
+end)
+
 test("list: the light is around the chosen row, its texts are brighter; only these with the choice left", function()
     local shot = draw({ "list" }, { list = lines(3) }, at(2, 2))
     local glow = of(shot, "glow")

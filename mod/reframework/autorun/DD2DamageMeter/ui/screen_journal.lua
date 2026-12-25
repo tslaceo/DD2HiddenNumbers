@@ -86,10 +86,12 @@ local function switched_off(p)
     end
 end
 
--- The medallion in the row at x, fainter the nearer the sheet's edge comes to it; whether there is one.
+-- The medallion in the row at x, fainter the nearer the sheet's edge comes to it.
 local function medallion(p, number, x, y, edge, on)
     local left = (edge - x - MEDAL_X - MEDAL) / (COLUMN_EDGE - COLUMN_X - MEDAL_X - MEDAL)
-    return left > 0 and p:badge(number, x + MEDAL_X, y + (ROW - MEDAL) / 2, MEDAL, (on and 1 or MEDAL_OFF) * left)
+    if left > 0 then
+        p:badge(number, x + MEDAL_X, y + (ROW - MEDAL) / 2, MEDAL, (on and 1 or MEDAL_OFF) * left)
+    end
 end
 
 local function fight_row(p, e, x, y, edge, on, k)
@@ -97,7 +99,9 @@ local function fight_row(p, e, x, y, edge, on, k)
     local under_color = on_the_way(on and UNDER_ON or UNDER_OFF, k)
     local under = e.outcome and e.outcome .. ", " .. e.time or e.time
     local room = TEXT_W
-    if medallion(p, e.badge, x, y, edge, on) then
+    if Skin.badge(e.badge) then
+        medallion(p, e.badge, x, y, edge, on)
+        -- its place stays empty once it is gone: the texts would grow into it for a moment on the way to the strip
         room, edge = MEDAL_X - GAP - TEXT_X, math.min(edge, x + MEDAL_X)
     end
     x = x + TEXT_X

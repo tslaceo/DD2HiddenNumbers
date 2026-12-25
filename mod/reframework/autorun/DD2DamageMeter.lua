@@ -385,7 +385,8 @@ S.numbers = DamageNumbers.new()
 
 Gfx.clock, KeySigns.clock = now, now
 
-local ctx = { names = Names.new(names_game.lookup()), i18n = i18n, badge = Badges.number }
+local ctx = { names = Names.new(names_game.lookup()), i18n = i18n,
+    badge = function(chara_id) return Badges.number(chara_id, S.frame) end }
 
 -- Debug log -----------------------------------------------------------------------------------------
 
@@ -954,8 +955,7 @@ local function build_models(t, mode)
         if fight and (S.models_dirty or t - (S.live_at or -math.huge) >= LIVE_EVERY) then
             S.live_at, S.models_dirty = t, false
             local snap = fight:snapshot(t)
-            local shown = S.live_model and S.live_model.header.key
-            S.live_model = View.live(snap, t, ctx, live_show(), shown)
+            S.live_model = View.live(snap, t, ctx, live_show(), S.live_model)
             S.details_model = details_of(snap)
         end
     elseif mode == "summary" and S.models_dirty then

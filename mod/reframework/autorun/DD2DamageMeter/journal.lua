@@ -30,9 +30,8 @@
 --     language of the game. A damaged fight (a history.json that a hand has been in) has a line like one without an
 --     enemy, a session that cannot be summed up has none: the others are there
 --   Journal.groups(snap) -> { Group }   the fight's enemies, those of one kind (Fight.kind_key) and one full HP
---     together: by full HP, the largest first and an unknown one last; on equal ones the one the party's side hit last
---     first. Group = { id, kind = kind key, chara_id, members = { { key, e = snap.enemies entry } } (Journal.by_death),
---     max_hp (0 unknown), killed = how many }
+--     together, in the order of View.enemies. Group = { id, kind = kind key, chara_id, members = { { key, e =
+--     snap.enemies entry } } (Journal.by_death), max_hp (0 unknown), killed = how many }
 --   Journal.row(group, ctx) -> Row = View.enemies_row of the group and { id, badge }   badge = the number of its
 --     medallion, nil without a picture
 --   Journal.rest(groups, ctx) -> { Row }   rest[i] is the row that stands for groups[i] and all after it: "Ещё 4",
@@ -199,30 +198,19 @@ end
 
 function Journal.groups(snap)
     local by_id, groups = {}, {}
-    for key, e in pairs(snap.enemies or {}) do
+    for _, e in ipairs(View.enemies(snap)) do
         local kind = Fight.kind_key(e.actor)
-        local max_hp = finite(e.max_hp) and e.max_hp > 0 and e.max_hp or 0
-        local id = string.format("%s:%.0f", kind, max_hp)
+        local id = string.format("%s:%.0f", kind, e.max_hp)
         local g = by_id[id]
         if not g then
-            g = { id = id, kind = kind, chara_id = whole(e.actor.chara_id), members = {}, max_hp = max_hp, killed = 0,
-                  taken = 0, last_hit = 0 }
+            g = { id = id, kind = kind, chara_id = whole(e.actor.chara_id), members = {}, max_hp = e.max_hp, killed = 0 }
             by_id[id] = g
             groups[#groups + 1] = g
         end
-        local s = snap.actors and snap.actors[key]
-        g.members[#g.members + 1] = { key = key, e = e }
-        g.taken = g.taken + (s and s.taken or 0)
-        g.last_hit = math.max(g.last_hit, View.last_hit(e))
+        g.members[#g.members + 1] = { key = e.key, e = snap.enemies[e.key] }
         if e.killed then g.killed = g.killed + 1 end
     end
     for _, g in ipairs(groups) do table.sort(g.members, Journal.by_death) end
-    table.sort(groups, function(a, b)
-        if a.max_hp ~= b.max_hp then return a.max_hp > b.max_hp end
-        if a.last_hit ~= b.last_hit then return a.last_hit > b.last_hit end
-        if a.taken ~= b.taken then return a.taken > b.taken end
-        return a.id < b.id
-    end)
     return groups
 end
 

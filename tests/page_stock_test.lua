@@ -17,13 +17,15 @@ local F = require("journal_fixture")
 local W, H = 2560, 1440
 local host, canvas
 
+-- made: how many elements there are; pictures: how many of them by the picture's name
 local function world()
-    host = { made = 0, generation = 1, page_epoch = 0, w = W, h = H }
+    host = { made = 0, pictures = {}, generation = 1, page_epoch = 0, w = W, h = H }
     function host:room() return 1500 - self.made end
     function host:has() return true end
     function host:full() error("no room") end
     function host:add(kind, art, parent)
         self.made = self.made + 1
+        if art ~= nil then self.pictures[art] = (self.pictures[art] or 0) + 1 end
         return { kind = kind, art = art, parent = parent }
     end
     function host:set() end
@@ -122,8 +124,9 @@ test("no page of the settings waits for an element", function()
     enough()
 end)
 
-test("nor does one of the journal, however large the fight", function()
+test("nor does one of the journal, however large the fight, and the strips of its titles are all in the stock", function()
     start()
+    local strips = host.pictures.frieze or 0
     local build = { summary = JournalTabs.summary, enemies = Journal.enemies, skills = JournalTabs.skills,
         defense = JournalTabs.defense }
     for _, lang in ipairs({ "ru", "en" }) do
@@ -149,6 +152,7 @@ test("nor does one of the journal, however large the fight", function()
         end
     end
     enough()
+    eq(strips > 0, true, "strips"); eq(host.pictures.frieze, strips, "no strip made as a page came")
 end)
 
 T.finish()

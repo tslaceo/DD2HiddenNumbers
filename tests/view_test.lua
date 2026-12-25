@@ -478,6 +478,46 @@ test("«Falls and environment» and Other have a row from a hundredth of the par
     eq(names_of(View.live(snap, 10, ctx()).damage.rows), "Falls and environment,Other", "no damage of the party's")
 end)
 
+test("in the fight such a row that is there stays down to 0.8 %; a new fight and the summary start from a hundredth",
+function()
+    local model
+    local function rows(env, other, healed)
+        local snap = snapshot({ stats(GUTS, { dealt = 10000, hits = 3, heal_done = 1000 }),
+            stats(ENV, { dealt = env, hits = 1 }), stats(OTHER, { dealt = other, hits = 1, heal_done = healed }) })
+        model = View.live(snap, 10, ctx(), nil, model)
+        return names_of(model.damage.rows) .. " / " .. names_of(model.heal.rows), View.summary(snap, ctx())
+    end
+    eq(rows(99, 99, 9.9), "Guts / Guts", "none yet")
+    eq(rows(100, 99, 9.9), "Guts,Falls and environment / Guts", "each for itself")
+    eq(rows(99, 100, 9.9), "Guts,Falls and environment,Other / Guts", "the one there stays")
+    eq(rows(99, 99, 10), "Guts,Falls and environment,Other / Guts,Other", "of the healing too")
+    local text, after = rows(80, 80, 8)
+    eq(text, "Guts,Falls and environment,Other / Guts,Other", "at 0.8 %")
+    eq(names_of(after.allies.rows) .. " / " .. names_of(after.heal.rows), " / Guts", "the summary: the plain hundredth")
+    eq(rows(79.9, 80, 7.9), "Guts,Other / Guts", "below it")
+    eq(rows(99, 79.9, 9.9), "Guts / Guts", "gone, they come back from a hundredth on")
+    eq(rows(100, 100, 10), "Guts,Falls and environment,Other / Guts,Other", "as at first")
+    model = nil
+    eq(rows(99, 99, 9.9), "Guts / Guts", "a new fight")
+    -- a poison that ticks every 3 s beside a party that hits all the time: a little above and below a hundredth
+    local function changes(keeps)
+        local n, was = 0, nil
+        model = nil
+        for t = 15, 300 do
+            local snap = snapshot({ stats(GUTS, { dealt = 1000 * t, hits = t }),
+                stats(OTHER, { dealt = 3000 * 0.0102 * (t // 3), hits = 1 }) })
+            model = View.live(snap, t, ctx(), nil, keeps and model or nil)
+            local now = names_of(model.damage.rows)
+            if was ~= nil and now ~= was then n = n + 1 end
+            was = now
+        end
+        return n, was
+    end
+    eq(changes(false) > 50, true, "it would come and go")
+    local n, last = changes(true)
+    eq(n, 0, "it is there from the first tick on"); eq(last, "Guts,Other", "and stays")
+end)
+
 test("a member's own heals are his healing row, by his plain name", function()
     local f = Fight.new(0)
     f:add_heal({ t = 1, target = CASCA, healer = CASCA, amount = 300, effective = 250, source = { kind = "self", name = "lifesteal" } })
@@ -584,7 +624,7 @@ test("header: the biggest enemy alive; the biggest of all once none is", functio
     local g, h = goblin(1), wolf(1, 900)
     local snap = snapshot({ stats(g), stats(h), stats(CHIMERA) }, { enemies = {
         [CHIMERA.key] = foe(CHIMERA, { hp = 0, killed = true }), [g.key] = foe(g, { hp = 100 }), [h.key] = foe(h) } })
-    local function key(shown) return View.live(snap, 10, ctx(), nil, shown).header.key end
+    local function key(shown) return View.live(snap, 10, ctx(), nil, { header = { key = shown } }).header.key end
     eq(key(), g.key, "the chimera is dead"); eq(key(CHIMERA.key), g.key, "though it was the one shown")
     eq(View.live(snap, 10, ctx()).header.hp_text, "100 / 3 700", "its HP")
     snap.enemies[g.key].killed = true
@@ -600,8 +640,8 @@ test("header: among equals it stays with the one it is about until that dies or 
     local strike = striker(f)
     local shown
     local function look(t)
-        shown = View.live(f:snapshot(t), t, ctx(), nil, shown).header.key
-        return shown
+        shown = View.live(f:snapshot(t), t, ctx(), nil, shown)
+        return shown.header.key
     end
     strike(GUTS, a, "N_軽", 100, { t = 1 })
     eq(look(1), a.key, "the first")
@@ -617,7 +657,7 @@ test("header: among equals it stays with the one it is about until that dies or 
     strike(GUTS, a, "N_軽", 10, { t = 12 })
     eq(look(12), CHIMERA.key, "and stays")
     -- one of an earlier fight is nobody here
-    shown = "ch999999_00_1"
+    shown.header.key = "ch999999_00_1"
     eq(look(13), CHIMERA.key, "a key of no enemy")
 end)
 
@@ -990,6 +1030,30 @@ test("the summary's enemies are the journal's rows, the last line its line for t
         -- the harpies and the skeletons are the journal's last ones too
         eq(told(mine[5]), told(Journal.rest(groups, c)[5]), lang .. ": the rest")
     end
+end)
+
+test("the summary has its kinds in the journal's order also where only the damage they took tells them apart, or nothing",
+function()
+    local function both(list, enemies)
+        local snap, names = snapshot(list, { enemies = enemies }), {}
+        for i, g in ipairs(Journal.groups(snap)) do names[i] = Journal.row(g, ctx()).name end
+        return names_of(View.summary(snap, ctx()).enemies), table.concat(names, ",")
+    end
+    -- three wolves took more than the ogre together, and none of them as much as it
+    local list, enemies = {}, {}
+    add_mobs(list, enemies, "ch221001_00", 3, 9000, 0)
+    local ogre = mob("ch230001_00", 1, 9000)
+    list[#list + 1], enemies[ogre.key] = stats(ogre, { taken = 150 }), foe(ogre)
+    for _, last in ipairs({ 0, 5 }) do
+        for _, e in pairs(enemies) do e.last_hit = last end
+        local mine, theirs = both(list, enemies)
+        eq(mine, "Огр,Волк", "the one that took the most, " .. last); eq(theirs, mine, "the journal's, " .. last)
+    end
+    -- nobody hit them: by their keys, whatever the kinds are called
+    local a, b = mob("ch221001_00", 1, 9000), mob("ch230001_00", 1, 9000)
+    a.key, b.key = "z", "a"
+    local mine, theirs = both({ stats(a), stats(b) }, { z = foe(a), a = foe(b) })
+    eq(theirs, mine, "nothing to tell them apart by")
 end)
 
 test("armor rows: whose armor, the HP it saved, its share, each apart", function()
