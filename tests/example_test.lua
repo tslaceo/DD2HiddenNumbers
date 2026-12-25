@@ -424,6 +424,92 @@ test("while the box comes in the coloured end of a bar of the game's is where it
     end
 end)
 
+-- What the sliders give: 50 % to 150 % of each size.
+local SLID = { 0.5, 1, 1.5 }
+
+local function each_shot(kind, more, fn)
+    for _, d in ipairs(DISPLAYS) do
+        for _, size in ipairs(SLID) do
+            for _, lang in ipairs({ "ru", "en" }) do
+                local o = { display = d, lang = lang, sizes = { damage_numbers_size = size, enemy_hp_size = size,
+                    enemy_plate_size = size } }
+                for k, v in pairs(more or {}) do o[k] = v end
+                fn(draw(kind, o), table.concat({ kind, o.focus or "", d[1] .. "x" .. d[2], size, lang }, " "), size)
+            end
+        end
+    end
+end
+
+test("the boss's bar is as far down in the box as on the screen, in its middle where it fits, all of it under it",
+    function()
+    for _, w in ipairs({ { "boss", true }, { "signs", true }, { "buildup", true }, { "boss_bar" }, { "all_bars" },
+            { "signs", false, "signs_weak" }, { "signs", false, "signs_resist" } }) do
+        each_shot(w[1], { focus = w[3] }, function(shot, what)
+            local bar, b = shot.of("gauge")[1], shot.box
+            near((bar.y0 + bar.y1) / 2 - b.y0, (b.y1 - b.y0) * 109.5 / 1080, 1, what .. ": a tenth down")
+            if w[2] then near((bar.x0 + bar.x1) / 2, (b.x0 + b.x1) / 2, 1, what .. ": in the middle") end
+            for _, c in ipairs(shot.calls) do
+                if w[1] == "signs" or w[1] == "buildup" then
+                    eq(c == bar or c.y0 > bar.y1, true, what .. ": under it: " .. (c.text or c.fn))
+                end
+            end
+        end)
+    end
+end)
+
+test("the player's bars are as far from the box's lower edge as from the screen's", function()
+    for _, kind in ipairs({ "player_bars", "meal", "all_bars" }) do
+        each_shot(kind, nil, function(shot, what)
+            local bars, b = shot.of("gauge"), shot.box
+            for i, y in ipairs({ 1010 + 7 / 2, 1026.6 + 7 / 2 }) do
+                local bar = bars[#bars - 2 + i]
+                near(b.y1 - (bar.y0 + bar.y1) / 2, (1080 - y) * shot.u, 1.5, what .. ": bar " .. i)
+            end
+        end)
+    end
+end)
+
+test("an enemy's bar is in the middle with its numbers, alone and among the others", function()
+    for _, w in ipairs({ { "enemy_bar", 1 }, { "all_bars", 2 } }) do
+        each_shot(w[1], nil, function(shot, what)
+            local bar, b, text = shot.of("gauge")[w[2]], shot.box, nil
+            for _, c in ipairs(shot.calls) do
+                if c.text and c.text:find("1.260") then text = c end
+            end
+            near((math.min(bar.x0, text.x0) + bar.x1) / 2, (b.x0 + b.x1) / 2, 1, what .. ": across")
+            near((text.y0 + bar.y1) / 2, (b.y0 + b.y1) / 2, 1, what .. ": down")
+        end)
+    end
+end)
+
+-- Of the picture behind the examples, in shares of it: where the monster's leg is, and the warrior before it.
+local LEG = { 0.39, 0, 0.66, 0.73 }
+local WARRIOR = { 0.13, 0.4, 0.41, 1 }
+
+test("the damage numbers are on the monster's leg, none on the warrior or on another one", function()
+    each_shot("hits", nil, function(shot, what, size)
+        local b, numbers = shot.box, {}
+        local w, h = b.x1 - b.x0, b.y1 - b.y0
+        for _, c in ipairs(shot.calls) do
+            local x0, y0, x1, y1 = (c.x0 - b.x0) / w, (c.y0 - b.y0) / h, (c.x1 - b.x0) / w, (c.y1 - b.y0) / h
+            local of = what .. ": " .. (c.text or c.fn)
+            eq(x1 < WARRIOR[1] or x0 > WARRIOR[3] or y1 < WARRIOR[2], true, of .. " is not on the warrior")
+            if size <= 1 then
+                eq(x0 >= LEG[1] and x1 <= LEG[3] and y0 >= LEG[2] and y1 <= LEG[4], true, of .. " is on the leg")
+            end
+            if c.text then numbers[#numbers + 1] = c end
+        end
+        eq(#numbers, 4, what)
+        for i, one in ipairs(numbers) do
+            for j = i + 1, #numbers do
+                local other = numbers[j]
+                eq(one.x1 < other.x0 or one.x0 > other.x1 or one.y1 < other.y0 or one.y0 > other.y1, true,
+                    what .. ": " .. one.text .. " and " .. other.text)
+            end
+        end
+    end)
+end)
+
 test("the rows of the signs show the signs they are about, also at 150 %", function()
     for _, lang in ipairs({ "ru", "en" }) do
         for _, size in ipairs({ 0.5, 1, 1.25, 1.5 }) do

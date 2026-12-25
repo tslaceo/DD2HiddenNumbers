@@ -435,11 +435,12 @@ end
 local function round(v) return floor(v + 0.5) end
 
 -- A part of an example, drawn and put into its room: part = {
---   draw(settings, F, back) -> err    draws it anywhere; F: the frame's measures; back: the list under
+--   draw(settings, F, back) -> err    draws it; F: the frame's measures; back: the list under
 --   room   its share of the box from top to bottom, { from, to } (nil: all of it)
---   side   "left" (default), "right", "middle" of the room; "bar": the game's own bar begins at the left
---   high   "top" (default) or "middle";  framed: its backing is a frame, to be seen whole
---   focus  for lifted }
+--   side   "left" (default), "right", "middle" of the room; "bar": the game's own bar begins at the left; "drawn":
+--          where it is drawn, 0 the box's left edge, as far as it is whole there
+--   high   "top" (default) or "middle"; "drawn": the same from the box's upper edge
+--   framed its backing is a frame, to be seen whole;  focus  for lifted }
 local TRIES = 4                            -- letters do not grow quite as the size does
 
 -- -> { calls, dx, dy }: what is drawn and how far it is moved; nil when the part draws nothing
@@ -467,13 +468,16 @@ local function laid(real, part, settings, F, box)
         dx = x1 - right
     elseif part.side == "middle" then
         dx = (x0 + x1 - left - right) / 2
+    elseif part.side == "drawn" then
+        dx = max(x0 - left, min(box.x0, x1 - right))
     else
         dx = x0 - left
     end
-    if part.high == "middle" then
+    if part.high == "middle" or part.high == "drawn" then
         local top, bottom = math.huge, -math.huge
         for _, b in ipairs(bands) do top, bottom = min(top, b.y0), max(bottom, b.y1) end
-        dy = max(y0 - top, (y0 + y1 - top - bottom) / 2)
+        local wanted = part.high == "drawn" and min(box.y0, y1 - bottom) or (y0 + y1 - top - bottom) / 2
+        dy = max(y0 - top, wanted)
     else
         local top = part.focus and lifted(bands, part.focus, y1 - y0) or math.huge
         if not part.focus then
@@ -514,6 +518,11 @@ end
 local FOE, HEALTH, STAMINA = 0xFF843C97, 0xFF00FC97, 0xFF75BAE6
 local BAR_H = Skin.GAUGE.HEIGHT / Skin.GAUGE.base.h   -- what dl:gauge is asked for, for a base 1 high
 local BOSS_W, BOSS_H, SHORT_BOSS_W, OWN_W, OWN_H = 776, 7, 588, 780, 7
+
+-- Where the game has its bars, in units: the boss's as far down in the box as on the screen, a share of the height; the
+-- player's, the upper edges of his health and stamina, as far from the box's lower edge as from the screen's.
+local function boss_y(F) return F.box_h / F.u * EnemyBars.BOSS_MIDDLE / GUI_H end
+local HP_Y, SP_Y = 1010, 1026.6
 
 -- One of the game's bars: from x, `middle` its middle; loose: it may go on past the edge of the box.
 local function game_bar(list, F, x, middle, w, h, share, color, loose)
@@ -590,7 +599,7 @@ end
 
 function EXAMPLES.hits(settings)
     if settings.values.damage_numbers == false then return {} end
-    return { { side = "middle", high = "middle", draw = function(s, F)
+    return { { side = "drawn", high = "drawn", draw = function(s, F)
         local list = DamageNumbers.new()
         for i, n in ipairs(ExampleFight.hits()) do
             n.point = { x = F.box_w * n.at[1], y = F.box_h * n.at[2] }
@@ -602,8 +611,8 @@ function EXAMPLES.hits(settings)
 end
 
 local function boss_bar(room)
-    return { room = room, side = "right", high = "middle", draw = function(s, F, back)
-        local b, y = ExampleFight.BOSS, 100
+    return { room = room, side = "right", high = "drawn", draw = function(s, F, back)
+        local b, y = ExampleFight.BOSS, boss_y(F)
         game_bar(back, F, 0, y, BOSS_W, BOSS_H, share(b), FOE, true)
         local at = place(F, 0, y, BOSS_W)
         at.hp, at.full = b.hp, b.full
@@ -622,19 +631,19 @@ local function enemy_bar(room)
     end }
 end
 
--- The player's two bars where the game's HUD has them, their left end at `x`. -> as gauges.player gives them
-local HP_Y, SP_Y = 1010, 1026.6
+-- The player's two bars, their left end at `x`. -> as gauges.player gives them, and how far they are from where they
+-- are on the screen, in units
 local function own(F, back, x)
-    local v = ExampleFight.VITALS
-    game_bar(back, F, x, HP_Y + OWN_H / 2, OWN_W, OWN_H, v.hp / v.hp_full, HEALTH, true)
-    game_bar(back, F, x, SP_Y + OWN_H / 2, OWN_W, OWN_H - 1, v.sp / v.sp_full, STAMINA, true)
-    local hp, sp = place(F, x, HP_Y, OWN_W), place(F, x, SP_Y, OWN_W)
+    local v, up = ExampleFight.VITALS, F.box_h / F.u - GUI_H
+    game_bar(back, F, x, HP_Y + up + OWN_H / 2, OWN_W, OWN_H, v.hp / v.hp_full, HEALTH, true)
+    game_bar(back, F, x, SP_Y + up + OWN_H / 2, OWN_W, OWN_H - 1, v.sp / v.sp_full, STAMINA, true)
+    local hp, sp = place(F, x, HP_Y + up, OWN_W), place(F, x, SP_Y + up, OWN_W)
     hp.height, sp.height = OWN_H, OWN_H - 1
-    return { hp = hp, sp = sp, alpha = 1 }
+    return { hp = hp, sp = sp, alpha = 1 }, up
 end
 
 local function player_bars(room)
-    return { room = room, side = "right", high = "middle", draw = function(s, F, back)
+    return { room = room, side = "right", high = "drawn", draw = function(s, F, back)
         local bars = own(F, back, 0)
         if s.values.player_numbers == "off" then return nil end
         return PlayerNumbers.draw(bars, ExampleFight.VITALS, s)
@@ -644,17 +653,20 @@ end
 function EXAMPLES.boss_bar() return { boss_bar() } end
 function EXAMPLES.enemy_bar() return { enemy_bar() } end
 function EXAMPLES.player_bars() return { player_bars() } end
-function EXAMPLES.all_bars() return { boss_bar({ 0, 0.25 }), enemy_bar({ 0.25, 0.57 }), player_bars({ 0.57, 1 }) } end
+-- Each where it is alone; the enemy's room keeps his numbers off the others' when they are large.
+function EXAMPLES.all_bars() return { boss_bar({ 0, 0.29 }), enemy_bar({ 0.29, 0.71 }), player_bars({ 0.66, 1 }) } end
 
 local function plate() return model("plate", function() return ExampleFight.plate(i18n) end) end
 
--- The boss's bar and what is under it. The bar is as long as there is room for, or, `long`, as in a fight: it goes on
--- past the box then, and what is at its left end is seen as it is there.
+-- The boss's bar and what is under it. The bar is as long as there is room for, in the middle, or, `long`, as in a
+-- fight: it goes on past the box then, and what is at its left end is seen as it is there.
 local function under_the_bar(under, long)
-    return { { high = "middle", side = long and "bar" or nil, draw = function(s, F, back)
-        local w, y = long and BOSS_W or min(SHORT_BOSS_W, (F.box_w / F.u) - 2 * PAD_X), 100
-        game_bar(back, F, 0, y, w, BOSS_H, share(ExampleFight.BOSS), FOE, long)
-        return under and under(place(F, 0, y, w), s)
+    return { { high = "drawn", side = long and "bar" or "drawn", draw = function(s, F, back)
+        local room, y = F.box_w / F.u, boss_y(F)
+        local w = long and BOSS_W or min(SHORT_BOSS_W, room - 2 * PAD_X)
+        local x = long and 0 or (room - w) / 2
+        game_bar(back, F, x, y, w, BOSS_H, share(ExampleFight.BOSS), FOE, long)
+        return under and under(place(F, x, y, w), s)
     end } }
 end
 
@@ -721,12 +733,13 @@ function EXAMPLES.camp(settings)
     end } }
 end
 
--- The left end of the player's bars and the first of the game's signs over them.
+-- The first of the game's signs over the player's bars, from their left end and as they are on the screen.
 local FIRST_SIGN, SIGN_Y = 235, 996
 
 function EXAMPLES.meal()
-    return { { side = "bar", high = "middle", draw = function(s, F, back)
-        return MealTimeUI.draw(ExampleFight.MEAL, place(F, FIRST_SIGN, SIGN_Y), own(F, back, 0), nil, s)
+    return { { side = "bar", high = "drawn", draw = function(s, F, back)
+        local bars, up = own(F, back, 0)
+        return MealTimeUI.draw(ExampleFight.MEAL, place(F, FIRST_SIGN, SIGN_Y + up), bars, nil, s)
     end } }
 end
 
