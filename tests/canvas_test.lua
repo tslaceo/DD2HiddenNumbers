@@ -198,7 +198,8 @@ test("a text's glyphs are made at twice its size at 1080, as those of the game's
         for size = 12, 60, 0.25 do
             local r = raster(size, 1440, s)
             eq(math.type(r), "integer", "a whole number")
-            near(r, 2 * 0.75 * size, 2, s .. ": twice its size at 1080")
+            local want = 2 * 0.75 * size
+            near(r, s == "menu" and math.min(64, want) or want, 2, s .. ": twice its size at 1080")
             if not sizes[r] then sizes[r], n = true, n + 1 end
         end
         eq(n <= 21, true, s .. ": few different ones: " .. n)
@@ -214,6 +215,21 @@ test("a text's glyphs are made at twice its size at 1080, as those of the game's
     rest = 28 * 4 / 3
     raster(50, 1440)
     for _, size in ipairs({ 48, 42, 39, 37.5 }) do eq(raster(size, 1440), 56, "on the way at " .. size) end
+end)
+
+test("on leather the glyphs are never made larger than at 64, as in the game's menus", function()
+    world()
+    -- the title of the mod's full screen, 42 units, on displays of every size and on one that is less wide
+    for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 },
+            { 1280, 800 } }) do
+        local size = 42 * math.min(d[1] / 1920, d[2] / 1080)
+        frame(function(dl) dl:text(100, 50, WHITE, "Hidden Numbers", size / K, "menu") end, d[2])
+        eq(seen("Text")[1].p.Raster[1], 64, "the title, " .. d[1] .. "x" .. d[2])
+    end
+    for size, want in pairs({ [18] = 36, [20] = 40, [24] = 48, [28] = 56, [32] = 64, [33] = 64, [200] = 64 }) do
+        eq(Skin.raster("menu", size, 1080), want, "a text of " .. size)
+    end
+    eq(Skin.raster("scene", 42, 1080), 84, "over the scene as before")
 end)
 
 test("a text is as wide as its glyphs come out at the size they are made at: over the scene, on leather, at rest",

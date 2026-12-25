@@ -44,18 +44,20 @@ Skin.GLYPHS = "õäöüšžÕÄÖÜŠŽ·×≈≤≥→◆‹›…–—?°²�
 -- hints. The speech has it once, but it is a large text: small numbers made at once their size are enlarged on every
 -- display higher than 1080 and blurred by it. At another one (it is 64 unless told) the letters' edges are harder.
 -- `step`: the game keeps the glyphs of every size they were made at, so there are few such sizes, one every `step`.
+-- `most`: the largest of them; the game's menus go no higher, its title of 42 is made at 64 too and is softer for it.
 Skin.STYLES = {
     scene = {
         raster = 2, step = 4, size = 28,
         shadow = { blur = 8, strength = 5.0, rotation = 45.0, distance = 0.0, color = 0xA8000000 },
     },
-    menu = { raster = 2, step = 4 },
+    menu = { raster = 2, step = 4, most = 64 },
 }
 local RASTER_MIN = 8
 
 function Skin.raster(style, px, h)
     local s = Skin.STYLES[style]
-    return math.max(RASTER_MIN, math.floor(px * s.raster * 1080 / h / s.step + 0.5) * s.step)
+    local made = math.max(RASTER_MIN, math.floor(px * s.raster * 1080 / h / s.step + 0.5) * s.step)
+    return math.min(made, s.most or made)
 end
 
 function Skin.shade(style, px)
