@@ -237,6 +237,11 @@ Skin.PAGE = {
         { art = "head2", x = 88, y = 102, w = 1560, wide = true },
         { art = "head3", x = 88, y = 131, w = 342 },
         { art = "head4", x = 94, y = 131, w = 133 }, { art = "head5", x = 196, y = 131, w = 135 } },
+    -- the elements made while all is black, so that no page of it has to wait for its own: by the canvas' kinds, as
+    -- many as the fullest one has (the journal's: a fight of eight members with twenty enemies, the list beside it,
+    -- the title and the hints)
+    stock = { text_menu = 290, cells_menu = 12, rect = 30, row = 24, job = 22, gauge = 20, status = 8, corner = 4,
+        upright = 2, badge = 2, turned = 2, cursor = 1, top = 1 },
     -- the dark band behind the hints, across the picture: it comes from y0 to y1 and goes from y2 to y3
     foot = { color = 0xB80A0B0B, y0 = 967, y1 = 986, y2 = 1023, y3 = 1039 },
 }

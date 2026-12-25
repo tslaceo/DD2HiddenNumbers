@@ -100,9 +100,11 @@
 --                          are taken at once. The leather, the long lines of the header and the band reach the
 --                          picture's edges, whatever its shape
 --   canvas:cover(a)        black over everything drawn here, 0..1
---   canvas:page_ready() -> boolean    whether all of the page, and what the calls above draw with, is there, or not to
---                          be had. Asked while no page is told, it has them made ready, unseen: not to be asked for
---                          nothing
+--   canvas:page_ready() -> boolean    whether all of the page and of what is drawn with it is there, or not to be had;
+--                          while the cover is black also a stock of elements for its fullest page (Skin.PAGE.stock).
+--                          Asked while no page is told, it has all that made ready, unseen: not to be asked for nothing
+-- A frame with a page never comes by halves: the one before stays, with its page, until every element it needs is
+-- made. Only the cover does not wait.
 local Skin = require("DD2DamageMeter/native/skin")
 local Write = require("DD2DamageMeter/native/write")
 local Page = require("DD2DamageMeter/native/page")
@@ -111,6 +113,9 @@ local Canvas = {}
 Canvas.__index = Canvas
 
 local MAKE_A_TICK = 60
+local MAKE_IN_THE_DARK = 240   -- the same while the cover is black: nobody sees how long the tick was (making an
+                               -- element takes the game 0.1 to 0.3 ms)
+local STOCK_LEAVES = 400       -- elements the host has to have left for all the others when the stock is made
 local DISPLAY_H = 1080         -- the height the skin's sizes are for, and the display's until it is known
 local LAYERS = { "back", "window" }
 -- The priorities. The game orders the elements of our screen by them modulo 8192: one above 8191 would lie under what
@@ -703,13 +708,6 @@ local function gauge_picture(host, panel, part, priority)
     return el
 end
 
-function GAUGE.make(host)
-    local p = host:add("Panel")
-    p.line = gauge_part(host, p, "Rect", nil, 20)
-    paint(host, p.line, G.line.color)
-    return p
-end
-
 -- One of the two frames lent by the game's bars. While its look is not there, or when it was refused, a plain strip
 -- has its place, which is hidden once the look comes: the colour says whose bar it is. True when another element has
 -- the place now.
@@ -747,6 +745,14 @@ local function gauge_looks(host, p)
         end
     end
     return added
+end
+
+function GAUGE.make(host)
+    local p = host:add("Panel")
+    p.line = gauge_part(host, p, "Rect", nil, 20)
+    paint(host, p.line, G.line.color)
+    gauge_looks(host, p)
+    return p
 end
 
 function GAUGE.write(host, p, c)
@@ -1364,13 +1370,74 @@ for art, donor in pairs(Skin.DONORS) do
 end
 for sheet in pairs(Skin.PAGE_SHEETS) do PAGE_LOOKS[sheet] = "Texture" end
 
+-- How many elements of a kind there are on both lists together, and how many the frame needs (after count).
+local function there_are(self, name)
+    local back, window = self.pools.back[name], self.pools.window[name]
+    return (back and #back or 0) + (window and #window or 0), (back and back.need or 0) + (window and window.need or 0)
+end
+
+-- Makes elements of a kind, unseen, until there are `n` or there can be no more (its look or sheet is not there, or
+-- the host would have less room left than `leave`); false: the next pass goes on here.
+local function make_up_to(self, host, name, n, leave)
+    local kind = KINDS[name]
+    for _ = there_are(self, name) + 1, n do
+        if kind.art and not host:has(kind.kind, kind.art) or host:room() < kind.parts + leave then return true end
+        if self.left < kind.parts then return false end
+        self.left = self.left - kind.parts
+        local el = kind.make(host)
+        if el == nil then return true end
+        el.seen = true
+        see(host, el, false)
+        local pools = self.pools.window
+        pools[name] = pools[name] or { used = 0, seen = 0, need = 0 }
+        table.insert(pools[name], el)
+    end
+    return true
+end
+
+-- Makes what the frame needs, and in the dark the stock. Two answers: whether all that the frame needs is there, or not
+-- to be had, and whether the stock is too.
+local function make_ready(self, host, dark)
+    local needs, parts = {}, 0
+    if self.framed then
+        for _, layer in ipairs(LAYERS) do count(self, layer) end
+        for _, layer in ipairs(LAYERS) do
+            for name in pairs(self.pools[layer]) do
+                local there, need = there_are(self, name)
+                if need > there and needs[name] == nil then
+                    needs[name], parts = need, parts + (need - there) * KINDS[name].parts
+                end
+            end
+        end
+    end
+    -- too much for the host: it is shown as far as it goes, in the order of its calls
+    if parts > host:room() then return true, true end
+    for name, need in pairs(needs) do
+        if not make_up_to(self, host, name, need, 0) then return false, false end
+    end
+    if dark then
+        for name, n in pairs(Skin.PAGE.stock) do
+            if not make_up_to(self, host, name, n, STOCK_LEAVES) then return true, false end
+        end
+    end
+    return true, true
+end
+
+-- The page of the frame, or the one that is only asked for. False: the frame is not to be shown yet.
 local function show_page(self, host)
     local told, asked = self.told, self.asked
-    self.asked = nil
+    local page, dark = self.framed and told.page, self.framed and told.cover >= 1
+    self.asked, self.ready = nil, false
     if self.framed then self.under:cover(host, told.cover) end
-    if told.page or told.lends or asked then host:lend_page() end
-    self.ready = (told.page or asked) and self.under:prepare(host) or false
-    if self.framed then self.under:apply(host, told.page and told or nil) end
+    if page or asked or self.framed and told.lends then host:lend_page() end
+    if page or asked then
+        local prepared, there, stocked = self.under:prepare(host), true, true
+        if page or dark then there, stocked = make_ready(self, host, dark) end
+        if page and not there then return false end
+        self.ready = prepared and stocked
+    end
+    if self.framed then self.under:apply(host, page and told or nil) end
+    return true
 end
 
 function Canvas:apply(host)
@@ -1382,9 +1449,13 @@ function Canvas:apply(host)
         self:drop_looks()
         self.page_epoch = host.page_epoch
     end
-    if self.framed or self.asked then show_page(self, host) end
+    self.left = self.told.cover >= 1 and MAKE_IN_THE_DARK or MAKE_A_TICK
+    if (self.framed or self.asked) and not show_page(self, host) then
+        self.whole = false
+        return false
+    end
     if self.whole or not self.framed then return self.whole end
-    self.left, self.whole = MAKE_A_TICK, true
+    self.whole = true
     self.no_signs, self.no_dials = not host:has("Texture", "status"), not host:has("Wedge", "item")
     for _, layer in ipairs(LAYERS) do count(self, layer) end
     for _, layer in ipairs(LAYERS) do show_layer(self, host, layer) end

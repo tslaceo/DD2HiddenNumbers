@@ -453,6 +453,114 @@ test("a screen opened anew has the page anew, every number written", function()
     eq(#host.made, 2 * before, "made anew")
 end)
 
+-- As many list calls as the fullest page of the journal has with the list beside it, each word `y` px down.
+local function crowd(y, words)
+    return function(window)
+        for i = 1, words or 270 do window:text(10 + i, y, WHITE, "word " .. i, 24) end
+        for i = 1, 25 do window:add_rect_filled({ i * 9, y }, { i * 9 + 5, y + 9 }, WHITE) end
+        for i = 1, 22 do window:screen_line("row", 10, 400, y + i) end
+        for i = 1, 20 do window:gauge(10, y + i * 20, 300, 6, 0.5, 0xFF3366FF) end
+        for i = 1, 22 do window:crest(i % 10, 10, y + i * 20, 20) end
+    end
+end
+
+local function words()
+    local out = {}
+    for _, el in ipairs(host.made) do
+        if el.kind == "Text" and is_seen(el) then out[#out + 1] = el end
+    end
+    return out
+end
+
+test("in the dark all that the fullest page needs is made, and only then the page is ready", function()
+    world()
+    local ticks, most = 0, 0
+    repeat
+        ticks = ticks + 1
+        local before = #host.made
+        frame(spec(), 1, function(window) window:text(5, 5, WHITE, "a", 24) end)
+        most = math.max(most, #host.made - before)
+        eq(ticks < 9, true, "it ends")
+    until canvas:page_ready()
+    eq(ticks <= 4, true, "in a few ticks: " .. ticks); eq(most <= 300, true, "none of them endless: " .. most)
+    eq(#words(), 1, "what is only kept ready is not seen")
+    local made = #host.made
+    eq(frame(spec(), 0.5, crowd(300)), true, "the fullest page is whole in its first tick")
+    eq(#words(), 270, "all its words"); eq(#host.made, made, "made of what was there")
+    frame(spec(), 0, crowd(300, 100))
+    frame(spec(), 0, crowd(300))
+    eq(#host.made, made, "and so is any that comes after it")
+end)
+
+test("while the page is only asked for, the stock is made in the dark too", function()
+    world()
+    frame(nil, 1)
+    local ticks = 0
+    while not canvas:page_ready() do
+        ticks = ticks + 1
+        frame(nil, 1)
+        eq(ticks < 9, true, "it ends")
+    end
+    local made = #host.made
+    eq(made > 400, true, "made: " .. made)
+    frame(spec(), 1, crowd(300))
+    eq(canvas:page_ready(), true, "ready at once"); eq(#host.made, made, "all of it was there")
+end)
+
+test("a page that needs more than there is never comes by halves: the one before stays till all is made", function()
+    world()
+    frame(spec(), 0, function(window) window:text(5, 5, WHITE, "before", 24) end)
+    frame(spec(), 0, function(window) window:text(5, 5, WHITE, "before", 24) end)
+    local ticks, whole = 0, false
+    repeat
+        ticks = ticks + 1
+        whole = frame(spec({ sheets = { { x = 300, alpha = 1 } } }), 0, crowd(300))
+        if not whole then
+            eq(#words(), 1, "tick " .. ticks .. ": the page before"); eq(words()[1].p.Message[1], "before", "its word")
+            eq(copy("sheet").p.Position[1], 184, "its sheet"); eq(canvas:page_ready(), false, "not ready")
+            eq(#host.log > 0, true, "something is made in each tick")
+        end
+        eq(ticks < 20, true, "it ends")
+    until whole
+    eq(ticks > 2, true, "it takes some: " .. ticks)
+    eq(#words(), 270, "then all of it at once"); eq(copy("sheet").p.Position[1], 300, "with its sheet")
+    -- the black does not wait for it
+    frame(spec(), 0, crowd(300, 700))
+    frame(spec(), 0.5, crowd(300, 700))
+    eq(black().p.Color[1], 0x80000000, "the cover is at once as told")
+end)
+
+test("a page is shown without what cannot be made, whatever that is", function()
+    world()
+    host.lacks.job, host.lacks.row = true, true
+    for _ = 1, 20 do
+        if frame(spec(), 0, crowd(300)) then break end
+    end
+    eq(#words(), 270, "without a sheet and a look")
+    world()
+    function host:room() return 200 - #self.made end
+    function host:full() self.was_full = true end
+    for _ = 1, 20 do
+        if frame(spec(), 0, crowd(300)) then break end
+    end
+    eq(host.was_full, true, "told"); eq(host:room(), 0, "no room: as far as it goes")
+    eq(#words() > 150, true, "in the order of the calls, the words first: " .. #words())
+end)
+
+test("the stock leaves the host room for everything else", function()
+    world()
+    local limit = 700
+    function host:room() return limit - #self.made end
+    for _ = 1, 9 do frame(spec(), 1) end
+    eq(canvas:page_ready(), true, "ready"); eq(host:room() >= 390, true, "room left: " .. host:room())
+end)
+
+test("outside the full screen a big frame is completed by the next ones, as ever", function()
+    world()
+    eq(frame(nil, 0, crowd(300)), false, "not whole")
+    eq(#words() > 40 and #words() < 270, true, "a part of it is there: " .. #words())
+end)
+
 test("on the real host: opened by the first page, given back half a minute after it, used again", function()
     local R = require("stubs/reframework")
     local Host = require("DD2DamageMeter/native/host")
