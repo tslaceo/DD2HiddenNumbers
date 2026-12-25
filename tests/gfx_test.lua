@@ -409,7 +409,10 @@ test("a failure while the full screen is up counts for that alone: the meter is 
         end
         local why = Gfx.page_refused()
         eq(tostring(why):find("set_Message: ", 1, true) ~= nil, true, what .. ": refused: " .. tostring(why))
+        local live = #E.live()
+        frames(60, Gfx.page_ready)
         eq(Gfx.page_ready(), false, what .. ": never ready"); eq(Gfx.given_up(), true, what .. ": which is said")
+        eq(#E.live(), live, what .. ": nor is anything made for it")
         frame()
         frames(200, nil, 0.5)
         Gfx.scene_changed()

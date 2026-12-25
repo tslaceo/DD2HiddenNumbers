@@ -431,6 +431,18 @@ test("a piece that is refused, as it is made or later, leaves its place, and the
     end
 end)
 
+test("a hole refused as it is to be seen: the leather is whole in that same frame", function()
+    world()
+    frame(spec())
+    local set = host.set
+    function host:set(el, name, a, b)
+        if el.art == "hole" and name == "Visible" and a then return refuse(el) end
+        return set(self, el, name, a, b)
+    end
+    frame(spec({ hole = { 100, 200, 300, 400 } }))
+    eq(copy("ground").p.MaskType[1], 1, "not cut by what is not there")
+end)
+
 test("the plain ground is not told to be whole where the game does not know masks", function()
     world()
     host.lacks.ground, host.lacks.hole = true, true

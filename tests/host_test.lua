@@ -1884,6 +1884,10 @@ test("their files can be asked for before that: one a tick, once each, and nothi
     soon(5)
     eq(asked(), 0, "nor in a load")
     E.scene = scene
+    host.sheets.job = nil
+    local job = E.resources[SHEETS.job]
+    soon(1)
+    eq(E.resources[SHEETS.job], job + 1, "a picture's sheet comes first"); eq(asked(), 0, "and alone")
     for n = 1, 3 do
         soon(1)
         eq(asked(), n, "one a tick")
@@ -2035,7 +2039,7 @@ test("one of theirs that is lost is not asked for while the full screen is not t
     eq(table.concat(host.lost, ","), "cursor,job", "lost at once")
     local job = E.resources[SHEETS.job]
     tick()
-    lend()
+    lend(2)
     eq(E.resources[SHEETS.job], job, "what is not the full screen's is not looked for by it")
     E.raising[SHEETS.job] = nil
     tick(130, 0.25)
@@ -2065,6 +2069,10 @@ test("one of theirs that stays lost is looked for sixty times, however often the
     end
     open_often()
     eq(#E.objects - objects, 60, "tries, one object each; none is spent while it is closed")
+    objects = #E.objects
+    E.kill(object_of(CURSOR))
+    open_often()
+    eq(#E.objects - objects, 2, "no more of it when another one is destroyed: that and the third are made anew")
     host:scene_changed()
     tick()
     objects = #E.objects
@@ -2236,12 +2244,18 @@ test("a panel's stretch and hole and a material's numbers: written, and refused 
     E.late(host.set, host, veins, "Float1", 1)
     eq(panel.obj.props.Scale.x, 1.5, "across"); eq(panel.obj.props.Scale.y, 2, "down")
     eq(panel.obj.props.MaskMode, 2, "a hole"); eq(veins.obj.props.VariableFloat1, 1.0, "a number")
-    E.refuses = { set_Scale = true, set_MaskMode = true, set_VariableFloat0 = true }
+    local refused = { set_Scale = 0, set_MaskMode = 0, set_VariableFloat0 = 0 }
+    E.refuses = setmetatable({}, { __index = function(_, name)
+        if refused[name] == nil then return nil end
+        refused[name] = refused[name] + 1
+        return true
+    end })
     for _ = 1, 2 do
         E.late(host.set, host, panel, "Scale", 1, 1)
         E.late(host.set, host, panel, "MaskMode", 0)
         E.late(host.set, host, veins, "Float0", 1)
     end
+    for name, n in pairs(refused) do eq(n, 1, name .. " is asked for once") end
     eq(host:has("Scale"), false, "no stretch"); eq(host:has("MaskMode"), false, "no hole")
     eq(host:has("Copy", "veins"), true, "the veins stay"); eq(host.state, "ready", "ready")
     table.sort(host.lost)

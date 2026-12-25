@@ -269,11 +269,8 @@ function Gfx.fade(k)
 end
 
 function Gfx.empty()
-    if fake ~= nil then
-        if fake.empty then fake.empty() end
-    elseif in_frame then
-        canvas:begin(host.h)
-    end
+    if fake == nil then return canvas:begin(host.h) end
+    if fake.empty then fake.empty() end
 end
 
 function Gfx.page(spec)

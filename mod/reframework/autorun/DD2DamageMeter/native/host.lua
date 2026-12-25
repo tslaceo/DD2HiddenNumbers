@@ -1099,7 +1099,7 @@ end
 
 -- self.ahead: the files still to be asked for.
 local function ask_ahead(self)
-    if not self.soon or self.page_open or #self.ahead == 0 then return end
+    if not self.soon or #self.ahead == 0 then return end
     pcall(holder_of, self, "via.gui.GUIResource", table.remove(self.ahead))
 end
 
