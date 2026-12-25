@@ -10,7 +10,7 @@ local ru = require("DD2DamageMeter/lang/ru")
 local KEYS = {
     "damage_to_enemies", "damage_to_party", "healing", "per_sec", "fight_over", "victory", "enemies",
     "dealt", "healed", "armor", "absorbed_enemies", "absorbed_party",
-    "allies", "other", "normal_attacks", "skill", "item", "killed", "history", "details_hits",
+    "allies", "other", "normal_attacks", "skill", "item", "killed", "details_hits",
     "details_total", "details_max", "type_Slash", "type_Blow", "type_Shoot", "type_Magic",
     "lang_auto", "lang_en", "lang_ru",
     -- the character details
@@ -486,8 +486,11 @@ test("every text the code asks for is there in both languages", function()
     end
     table.sort(missing)
     eq(table.concat(missing, ", "), "", "no text for")
-    -- and none is left that the code neither asks for nor names
+    -- and none is left that the code neither asks for nor names: the name under which a part's errors are caught is none
     for _, text in pairs(sources()) do
+        for _, call in ipairs({ "guard", "Hook%.fail", "draw_failed%.%a+" }) do
+            text = text:gsub(call .. '%("[^"]*"', "")
+        end
         for key in text:gmatch('"(%l[%w_]*)"') do
             asked[key] = true
             for _, ending in ipairs(listed[key] or {}) do asked[key .. ending] = true end

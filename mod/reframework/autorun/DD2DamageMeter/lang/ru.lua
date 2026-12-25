@@ -24,7 +24,6 @@ return {
     armor = "Поглощено",
     absorbed_enemies = "Враги",
     absorbed_party = "Группа",
-    history = "История",
     unnamed_enemy = "Безымянный враг",
 
     example_title = "Пример",

@@ -26,7 +26,6 @@ return {
     armor = "Absorbed", -- the damage armor took off, by whose armor: the two lines after it
     absorbed_enemies = "Enemies",
     absorbed_party = "Party",
-    history = "History",
     unnamed_enemy = "Unnamed enemy", -- an enemy kind the game has no name for
 
     -- the example that the meter shows while it is moved without a fight (example_fight.lua): its title, its enemy, an
