@@ -337,6 +337,11 @@ test("list: those of one look whose cards say another weakness are apart, in the
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire") }), TOGETHER, "the same signs")
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire", 1.500001) }), TOGETHER, "the same as it is said")
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Light") }), APART, "another element")
+    for what, other in pairs({ weak_weapon = "Slash", resist = { "Ice", "Thunder" }, resist_weapon = "Slash" }) do
+        local signs = weak("Fire")
+        signs[what] = other
+        eq(counts({ c2261 = weak("Fire"), c2265 = signs }), APART, "another " .. what)
+    end
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire", 2) }), APART, "the head takes another multiple")
     eq(counts({ c2261 = weak("Fire") }), APART, "of one nothing is said")
     eq(counts(nil, { c2261 = { enabled = 0xFFFFFF }, c2265 = { enabled = 0xFFFFFF - 4 } }), APART, "one cannot sleep")
@@ -356,6 +361,27 @@ test("list: healths that are shown alike are one row of one health, and no \"up 
     ctx = plain_ctx("ru")
     groups = Journal.groups(snap, ctx)
     eq(#groups, 2, "two names"); eq(Journal.rest(groups, ctx)[1].hp, "812", "of all that have no row of their own")
+end)
+
+test("list: a row's enemies are in the order they died in, then those that live", function()
+    local f = Fight.new(0)
+    for i, x in ipairs({ { "d", 9 }, { "a" }, { "c", 5 }, { "e", 7 }, { "b" } }) do
+        local e = enemy(x[1], "ch2261", 15000)
+        F.hit(f, i / 10, F.GUTS, e, 15000, 9000)
+        if x[2] then F.hit(f, x[2], F.GUTS, e, 9000, 0) end
+    end
+    local snap = f:snapshot(20, true)
+    local function order()
+        local out = {}
+        for i, m in ipairs(Journal.groups(snap, F.skeletons_ctx(F.SKELETONS))[1].members) do
+            eq(m.e, snap.enemies[m.key], "its entry")
+            out[i] = m.key
+        end
+        return table.concat(out, " ")
+    end
+    eq(order(), "c e d a b", "by the time, the living by their keys")
+    snap.enemies.c.killed_at = nil
+    eq(order(), "e d c a b", "one whose time is not known is after those with one")
 end)
 
 test("list: the enemy that was chosen stays chosen, in the row that has it now", function()

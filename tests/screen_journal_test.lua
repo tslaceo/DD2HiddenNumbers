@@ -1418,6 +1418,7 @@ test("texts of two sizes in a line stand on one lower line, on every page", func
             local where = lang .. ", " .. people .. " people "
             look_at("summary", of_tab("summary"), at(2, 1), where)
             for _, tab in ipairs(Journal.TABS) do look_at("fight", of_tab(tab, 2), at(3, 1, tab, 2), where .. tab) end
+            look_at("fight", of_tab("enemies", 1), at(3, 1, "enemies", 1), where .. "enemies, one with a weak place")
         end
         for _, size in ipairs({ { 4, 5 }, { 16, 14 } }) do
             local total = F.crowd_session(size[1], size[2])
