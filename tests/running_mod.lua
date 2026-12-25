@@ -144,7 +144,7 @@ function Run.phase() return W.S.window.phase end
 
 function Run.held()
     local G = W.G
-    if G.ours() == 0 and G.hidden() == "" and not G.talk then return Run.FREE end
+    if G.ours() == 0 and G.hidden() == "" and not G.talk and G.balloon.on then return Run.FREE end
     return string.format("%d pause, bits %s, %s", G.ours(), G.hidden(), G.talk and "no lines" or "lines")
 end
 

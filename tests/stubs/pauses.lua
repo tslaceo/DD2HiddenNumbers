@@ -1,8 +1,8 @@
 -- The part of the game that the mod's windows hold and are driven by, laid over tests/stubs/reframework.lua: its pause
--- manager, the HUD's hide bits, the gamepad and the signs of its buttons.
+-- manager, the HUD's hide bits, the balloon of the passers-by, the gamepad and the signs of its buttons.
 --
 --   R.new(); local G = require("stubs/pauses").install(R[, opts])    opts.talk = false: a game without the switch that
---                          hides the spoken lines
+--                          hides the spoken lines; opts.balloon = false: one without the screen of the balloon
 --
 --   G.ours() -> integer    how often the game holds a pause in the mod's name now
 --   G.hidden() -> string   the hide bits set now ("1 2", "")
@@ -11,11 +11,14 @@
 --   G.hud() -> number      how much of the HUD the player sees now, 0..1
 --   G.line = true          somebody speaks;  G.talk  whether the game's switch hides that;  G.drawn  whether the line
 --                          is on the screen: it follows both as the game goes on, at once and without a fade
+--   G.balloon.on           whether the screen of the passers-by's balloon is drawn: they speak all the time, and what is
+--                          drawn is seen under a pause too;  G.other_balloon()  the game makes that screen anew, drawn;
+--                          G.balloon = nil  there is none
 --   G.menu(on)             a menu of the game pauses it (the same kind under another name), or no longer
 --   G.answer = fn          asked at each read of isPausedAny: whether a menu of the game is up (G.menu); an answer that
 --                          is not a boolean is what isPausedAny gives then
---   G.asked, G.set, G.told   what was asked for, in order: "+" / "-" a pause taken / given back; "+1", "-2" the bits;
---                          "+" / "-" the lines hidden / shown
+--   G.asked, G.set, G.told, G.blown   what was asked for, in order: "+" / "-" a pause taken / given back; "+1", "-2"
+--                          the bits; "+" / "-" the lines hidden / shown; the same of the balloon
 --   G.sticks = true        the line is drawn whatever the switch says
 --   G.renew()              the game makes its managers anew: nothing is held on them
 --   G.gone(name)           a manager is not there ("app.PauseManager", "app.GuiManager"); G.back(name): it is again
@@ -35,13 +38,15 @@ M.IS_HIDDEN = "isHideHudBit(app.GuiDefine.HideHudBits)"
 M.HIDE = "setHideHudBit(app.GuiDefine.HideHudBits, System.Boolean)"
 M.IS_TALK_HIDDEN = "get_IsHideTalkHud"
 M.HIDE_TALK = "set_IsHideTalkHud(System.Boolean)"
+M.IS_DRAWN = "get_Enabled"
+M.DRAW = "set_Enabled(System.Boolean)"
 
-local PAUSES, SCREENS = "app.PauseManager", "app.GuiManager"
+local PAUSES, SCREENS, GUI = "app.PauseManager", "app.GuiManager", "via.gui.GUI"
 local NAME, KIND, GAME = "HiddenNumbers", 5, "PauseMenu"
 local FADE = 0.24
 
 function M.install(R, opts)
-    local G = { asked = {}, set = {}, told = {}, talk = false, line = false, drawn = false,
+    local G = { asked = {}, set = {}, told = {}, blown = {}, talk = false, line = false, drawn = false,
         raising = {}, lag = 0, stray = 0, buttons = 0, suffix = "_PS", decide = "R_D",
         cancel = "R_R", counts = {}, seen = {}, bits = {}, managers = {}, level = { 1, 1 } }
 
@@ -108,6 +113,28 @@ function M.install(R, opts)
             G.talk = on
         end)
     end
+    -- the screen of the balloon as the manager has it, looked up at each read
+    local with_balloon = not (opts and opts.balloon == false)
+    local screens = { __index = function(_, name)
+        if name ~= "TalkBalloon" or G.balloon == nil then return nil end
+        return R.object("app.ui022901", { CachedGUI = G.balloon.gui })
+    end }
+    function G.other_balloon()
+        local balloon = { on = true, go = R.object("via.GameObject", {}, { get_Name = function() return "ui022901" end }) }
+        balloon.gui = R.object(GUI, {}, {
+            get_GameObject = function() return balloon.go end,
+            [M.IS_DRAWN] = call(M.IS_DRAWN, function() return balloon.on end),
+            [M.DRAW] = call(M.DRAW, function(_, on)
+                G.blown[#G.blown + 1] = on and "-" or "+"
+                balloon.on = on
+            end),
+        })
+        G.balloon = balloon
+    end
+    if with_balloon then
+        R.method(GUI, M.IS_DRAWN, function() end)
+        R.method(GUI, M.DRAW, function() end)
+    end
     method(SCREENS, "getBtnIconTag(via.hid.GamePadButton)", function(_, bit)
         return "<ICON " .. (bit == 131072 and G.decide or bit == 262144 and G.cancel or "?") .. ">"
     end)
@@ -131,10 +158,12 @@ function M.install(R, opts)
     end
     function G.renew()
         G.counts, G.seen, G.bits, G.wait, G.talk = {}, {}, {}, nil, false
+        if with_balloon then G.other_balloon() end
         for _, name in ipairs({ PAUSES, SCREENS }) do
             G.managers[name] = R.object(name, { PauseInfoList = R.list({}) })
             G.back(name)
         end
+        setmetatable(G.managers[SCREENS].fields, screens)
     end
     function G.ours() return G.counts[NAME] or 0 end
     function G.menu(on)

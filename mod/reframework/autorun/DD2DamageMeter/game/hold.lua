@@ -5,10 +5,10 @@
 --
 -- The HUD goes first: it fades out in the game's own time, so a pause that came with it would leave it on the screen
 -- half gone. The pause is asked for FADE s after the first frame that begins with the HUD hidden; the game goes on
--- until then. Whatever ends the hold ends that time as well. With the HUD go the spoken lines, somebody's words with
--- his face and his name, which the HUD's bits leave on the screen and a pause would hold there: they have a switch of
--- their own. It is theirs alone, the voice goes on until the pause, and a line that is not over is there again after
--- it.
+-- until then. Whatever ends the hold ends that time as well. With the HUD go somebody's words, which its bits leave on
+-- the screen and a pause would hold there. The spoken lines, with his face and his name, have a switch of their own. It
+-- is theirs alone, the voice goes on until the pause, and a line that is not over is there again after it. The balloon
+-- over the heads of passers-by, of pawns and of people who fight has none: its screen is not drawn.
 --
 --   Hold.new() -> h             what is held: plain values, no object of the game
 --   Hold.take(h, t, later) -> true   the game is held: the HUD is hidden, and the pause was asked for (once, however
@@ -33,7 +33,8 @@
 --   Hold.tend(h, ours)          every frame, with what Hold.look said of the mod's own pause: gives back again what
 --                               was noted, and a pause in the mod's name that nothing here holds (left by an earlier
 --                               load of the scripts), every AGAIN frames until it is gone. While the game is held it
---                               hides the spoken lines again when the game shows them: a conversation that ends does
+--                               hides the spoken lines again when the game shows them: a conversation that ends does;
+--                               and the balloon, should its screen be another one
 --   h.paused                    whether the pause is held now
 --   Hold.FADE                   seconds the HUD has to fade out before the pause
 --   Hold.hud_alpha() -> 0..1 | nil   how much of its HUD the game shows by its own number, also under a pause; nil when
@@ -47,6 +48,11 @@
 -- the game has no such bits) there is no fade to wait for. The switch of the spoken lines is one for all in the same
 -- way (a conversation sets it too, and takes it off as it ends): left alone while somebody else has it on. The line
 -- goes without a fade, in the next frame the game makes. The managers are looked up by name at each use.
+--
+-- The balloon: the game switches the drawing of its screen's GameObject on in every frame, and its own ways to hide a
+-- line end it for good. It never touches whether the screen's via.gui.GUI is enabled, and the engine asks that in every
+-- frame, in a pause too, before it draws a screen. So the balloon is gone in the next frame, whenever that comes, with
+-- nothing to wait for. The screen goes on meanwhile: a line that is not over is there again.
 --
 -- The game may carry a request out some frames after it is asked. So nothing is made of its word for AGAIN frames after
 -- one, nor in the first frames of a load: the load before may have given its pause back in its last moment, and it is
@@ -62,6 +68,7 @@ local HIDDEN = "isHideHudBit(app.GuiDefine.HideHudBits)"
 local HIDE = "setHideHudBit(app.GuiDefine.HideHudBits, System.Boolean)"
 local BITS = { 1, 2 }           -- Common: the key guide; ShotCamera: the map, the bars and the pawns' plates
 local TALK_HIDDEN, HIDE_TALK = "get_IsHideTalkHud", "set_IsHideTalkHud(System.Boolean)"
+local GUI, DRAWN, DRAW = "via.gui.GUI", "get_Enabled", "set_Enabled(System.Boolean)"
 local ALPHA = "<HudAlpha>k__BackingField"
 local SPEECH = "ui021101"       -- the screen with the spoken lines, seen drawn only while there is one
 local MAX_GUIS = 512            -- of the scene looked at for it (the game had about 30 to 80)
@@ -75,7 +82,7 @@ end
 -- the one that hid it: the frame that opens the screen may be a long one, and the HUD is hidden at its end. nil at any
 -- other time. h.seen: the game has said that the pause is there. h.bare: the HUD is shown under the pause. h.bits, by
 -- bit, and h.talk: the address of the manager on which the HUD's bit or the switch of the spoken lines was set here,
--- true: on one that has none.
+-- true: on one that has none. h.balloon: the same of the balloon's GUI.
 function Hold.on(h)
     return h.paused or h.since ~= nil
 end
@@ -120,10 +127,8 @@ local function hide_hud(h)
     return told
 end
 
-local function hide_talk(h)
-    if Safe.method(SCREENS, HIDE_TALK) == nil then return end
-    local manager = Safe.singleton(SCREENS)
-    if Safe.call(manager, TALK_HIDDEN) ~= false then return end
+local function hide_talk(h, manager)
+    if Safe.method(SCREENS, HIDE_TALK) == nil or Safe.call(manager, TALK_HIDDEN) ~= false then return end
     h.talk = Safe.address(manager) or true
     Safe.done(manager, HIDE_TALK, true)
 end
@@ -138,6 +143,36 @@ local function show_talk(h)
     local manager = Safe.singleton(SCREENS)
     if manager == nil then return end
     if gone_with(h.talk, Safe.address(manager)) or Safe.done(manager, HIDE_TALK, false) then h.talk = nil end
+end
+
+-- What draws the balloon, nil without one; and whether it can be asked now: not while the game is destroying it.
+local function balloon_of(manager)
+    local gui = Safe.field(Safe.field(manager, "TalkBalloon"), "CachedGUI")
+    return gui, Safe.game_object(gui) ~= nil
+end
+
+local function hide_balloon(h, manager)
+    if Safe.method(GUI, DRAW) == nil then return end
+    local gui, there = balloon_of(manager)
+    if not there or Safe.call(gui, DRAWN) ~= true then return end
+    h.balloon = Safe.address(gui) or true
+    Safe.done(gui, DRAW, false)
+end
+
+local function hide_words(h)
+    local manager = Safe.singleton(SCREENS)
+    hide_talk(h, manager)
+    hide_balloon(h, manager)
+end
+
+local function show_balloon(h)
+    if h.balloon == nil then return end
+    local manager = Safe.singleton(SCREENS)
+    if manager == nil then return end
+    local gui, there = balloon_of(manager)
+    if gui == nil or gone_with(h.balloon, Safe.address(gui)) or there and Safe.done(gui, DRAW, true) then
+        h.balloon = nil
+    end
 end
 
 local function show_hud(h)
@@ -156,6 +191,7 @@ end
 local function show_all(h)
     show_hud(h)
     show_talk(h)
+    show_balloon(h)
 end
 
 -- `settled`: the game's word on whether the pause is there can be taken. One that is not there any more (the game
@@ -238,7 +274,7 @@ function Hold.take(h, t, later)
     if h.since == nil then
         h.since = false
         hide_hud(h)
-        hide_talk(h)
+        hide_words(h)
         if later or next(h.bits) ~= nil or h.talk ~= nil then return true end
     end
     h.since, h.seen, h.bare = nil, nil, nil
@@ -262,7 +298,7 @@ function Hold.give_back(h)
 end
 
 function Hold.tend(h, ours)
-    if Hold.on(h) then hide_talk(h) end
+    if Hold.on(h) then hide_words(h) end
     if h.wait > 0 then
         h.wait = h.wait - 1
         return
@@ -274,10 +310,10 @@ function Hold.tend(h, ours)
         if not h.took then
             h.took = true
             for _, bit in ipairs(BITS) do h.bits[bit] = true end
-            h.talk = true
+            h.talk, h.balloon = true, true
         end
     end
-    if h.owed or h.talk ~= nil or next(h.bits) ~= nil then let_go(h, true) end
+    if h.owed or h.talk ~= nil or h.balloon ~= nil or next(h.bits) ~= nil then let_go(h, true) end
 end
 
 function Hold.hud_alpha()

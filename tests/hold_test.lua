@@ -8,6 +8,7 @@ local R = require("stubs/reframework")
 local Pauses = require("stubs/pauses")
 local Hold = require("DD2DamageMeter/game/hold")
 local Pause = require("DD2DamageMeter/game/pause")
+local Safe = require("DD2DamageMeter/game/safe")
 
 local DT = 1 / 60
 local G, h, clock
@@ -734,6 +735,156 @@ test("a game without that switch, or one that raises: all else as ever", functio
         Hold.give_back(h)
         frame(30)
         eq(G.ours() .. G.hidden(), "0", how .. ": given back"); eq(told(), "", how .. ": nothing asked for")
+    end
+end)
+
+-- The balloon of the passers-by --------------------------------------------------------------------------
+
+local function blown() return table.concat(G.blown, " ") end
+
+test("the passers-by's balloon goes with the HUD and is back with it, each asked for once", function()
+    game()
+    frame()
+    eq(G.balloon.on, true, "somebody chatters")
+    Hold.take(h, clock)
+    eq(G.balloon.on, false, "not drawn at once"); eq(asked(), "", "before the pause")
+    take()
+    frame(50)
+    for _, on in ipairs({ true, false }) do
+        Hold.hud(h, on)
+        frame()
+        eq(G.balloon.on, false, on and "nor with the HUD shown under the pause" or "nor with it hidden again")
+    end
+    eq(blown(), "+", "once")
+    Hold.give_back(h)
+    eq(G.balloon.on, true, "given back at once")
+    frame(20)
+    eq(blown(), "+ -", "once")
+end)
+
+test("a balloon that somebody else does not have drawn is his to show", function()
+    game()
+    G.balloon.on = false
+    take()
+    frame(30)
+    Hold.give_back(h)
+    frame(30)
+    eq(G.balloon.on, false, "still not drawn"); eq(blown(), "", "nothing asked for")
+end)
+
+test("a balloon drawn again meanwhile, or made anew, is hidden again, and the one there is shown in the end", function()
+    for _, paused in ipairs({ false, true }) do
+        for _, how in ipairs({ "drawn again", "made anew" }) do
+            game()
+            Hold.take(h, clock)
+            if paused then take() end
+            if how == "made anew" then G.other_balloon() else G.balloon.on = true end
+            frame()
+            eq(G.balloon.on, false, how .. ": hidden again")
+            Hold.give_back(h)
+            eq(G.balloon.on, true, how .. ": shown")
+            frame(20)
+            eq(blown(), "+ + -", how .. ": as often as it had to be")
+        end
+    end
+end)
+
+test("a balloon the game did not show again is told again later; one that is no more is not", function()
+    game()
+    take()
+    G.raising[Pauses.DRAW] = true
+    Hold.give_back(h)
+    eq(G.balloon.on, false, "not taken"); eq(G.ours() .. G.hidden(), "0", "the rest is back all the same")
+    G.raising = {}
+    frame(12)
+    eq(G.balloon.on, true, "then")
+    game()
+    take()
+    G.other_balloon()
+    G.balloon.on = false
+    Hold.give_back(h)
+    frame(12)
+    eq(G.balloon.on, false, "another screen's is not the mod's")
+    game()
+    take()
+    G.balloon = nil
+    Hold.give_back(h)
+    eq(h.balloon, nil, "nothing is owed without that screen")
+    G.other_balloon()
+    G.balloon.on = false
+    frame(12)
+    eq(G.balloon.on, false, "gone with its screen"); eq(blown(), "+", "nothing more is asked for")
+    -- one the game is about to destroy is not asked for anything, neither way
+    for _, when in ipairs({ "before", "after" }) do
+        game()
+        Safe.reset()
+        local alive = when == "after"
+        R.method("via.Component", "get_Valid", function() return alive end)
+        take()
+        local asked_for = blown()
+        eq(asked_for, alive and "+" or "", when)
+        alive = false
+        Hold.give_back(h)
+        frame(12)
+        eq(blown(), asked_for, when)
+        alive = true
+        frame(12)
+        eq(blown(), when == "after" and "+ -" or "", when .. ": and it was not destroyed after all")
+    end
+    Safe.reset()
+    game()
+    take()
+    local balloon = G.balloon
+    G.gone("app.GuiManager")
+    Hold.give_back(h)
+    eq(balloon.on, false, "no manager: not now")
+    G.back("app.GuiManager")
+    frame(12)
+    eq(balloon.on, true, "back again: then")
+end)
+
+test("a pause that does not come gives the balloon back, and so does one from an earlier load", function()
+    for _, how in ipairs({ "refused", "somebody else's came first" }) do
+        game()
+        Hold.take(h, clock)
+        if how == "refused" then G.raising[Pauses.REQUEST] = true else G.menu(true) end
+        clock = clock + DT
+        Hold.take(h, clock)
+        clock = clock + 1
+        eq(Hold.take(h, clock), false, how); eq(G.balloon.on, true, how .. ": drawn again")
+    end
+    game()
+    take()
+    h = Hold.new()
+    frame(12)
+    eq(G.balloon.on, true, "an earlier load's")
+    frame(50)
+    eq(blown(), "+ -", "once")
+end)
+
+test("the balloon alone is nothing to wait for: it goes under the pause too", function()
+    game({ talk = false })
+    G.bits[1], G.bits[2] = true, true
+    eq(Hold.take(h, clock), true)
+    eq(asked(), "+", "at once"); eq(G.balloon.on, false)
+    Hold.give_back(h)
+    eq(G.balloon.on, true)
+end)
+
+test("a game without that screen or its switch, or one that raises: all else as ever", function()
+    for _, how in ipairs({ "none", "no switch", "not there now", "raising", "says nothing" }) do
+        game((how == "none" or how == "no switch") and { balloon = false } or nil)
+        Safe.reset()
+        if how == "no switch" then G.other_balloon() end
+        if how == "not there now" then G.balloon = nil end
+        if how == "raising" then G.raising[Pauses.IS_DRAWN], G.raising[Pauses.DRAW] = true, true end
+        if how == "says nothing" then G.balloon.gui.methods[Pauses.IS_DRAWN] = function() end end
+        take()
+        eq(G.ours() .. " " .. G.hidden() .. " " .. tostring(G.talk), "1 1 2 true", how .. ": held")
+        Hold.give_back(h)
+        frame(30)
+        eq(G.ours() .. G.hidden() .. tostring(G.talk), "0false", how .. ": given back")
+        eq(blown(), "", how .. ": nothing asked for")
     end
 end)
 
