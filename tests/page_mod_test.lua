@@ -158,16 +158,19 @@ local function closed_by_itself(W, what)
     end
 end
 
+-- What REFramework's menu says of something of the mod that cannot be seen.
 local function menu(W)
     Run.ui.clear_calls()
     Run.ui.header_open = false
     for _, fn in ipairs(W.draw_ui) do fn() end
     local out = {}
-    for _, c in ipairs(Run.ui.calls) do
-        if c.fn == "text" then out[#out + 1] = tostring(c[1] or c.s or c.text) end
+    for _, s in ipairs(Run.ui.texts()) do
+        if s:find("Hidden Numbers: ", 1, true) == 1 then out[#out + 1] = s end
     end
     return table.concat(out, " | ")
 end
+
+local function line(key) return "Hidden Numbers: " .. require("DD2DamageMeter/i18n").t(key) end
 
 test("a write the page cannot do without, refused whenever it is up: three tries, then it does not open; the meter "
     .. "goes on, and a loaded save gives it its tries again", function()
@@ -183,6 +186,7 @@ test("a write the page cannot do without, refused whenever it is up: three tries
         local said = table.concat(lines, "\n")
         eq(select(2, said:gsub("until a save is loaded", "")), 1, setter .. ": said once: " .. said)
         eq(said:find(setter, 1, true) ~= nil, true, setter .. ": with the game's name of it")
+        eq(menu(W), line("menu_part_off"), setter .. ": REFramework's menu says so")
         W.sounds = {}
         local objects, n = #W.E.objects, #Run.R.logs
         for _ = 1, 5 do
@@ -202,7 +206,7 @@ test("a write the page cannot do without, refused whenever it is up: three tries
         Run.frames(60)
         Run.press(F8)
         Run.until_phase("open")
-        eq(#W.M.info().renderer.lost, 0, setter .. ": after a load it is there, whole")
+        eq(#W.M.info().renderer.lost, 0, setter .. ": after a load it is there, whole"); eq(menu(W), "", "nothing to say")
         Run.press(F8)
         Run.until_phase("closed")
     end
@@ -226,7 +230,8 @@ test("a write refused once: the screen closes, the meter is back at once, and th
     end
 end)
 
-test("a write refused from the page on, the meter's too: nothing stays held, and the meter has all its tries", function()
+test("a write refused from the page on, the meter's too: nothing stays held, the meter has all its tries, and a "
+    .. "loaded save brings back both", function()
     local W = refusing("set_Position")
     W.E.refuses = setmetatable({}, { __index = function(_, name) return W.broken and name == "set_Position" end })
     Run.press(F8)
@@ -235,12 +240,14 @@ test("a write refused from the page on, the meter's too: nothing stays held, and
     Run.press(0x28)
     Run.frames(10)
     eq(Run.phase(), nil, "closed"); eq(Run.held(), Run.FREE, "the game goes on")
+    Run.frames(60)
+    eq(menu(W), line("menu_drawer_waiting"), "REFramework's menu: it is tried again")
     Run.frames(60 * 15)
-    eq(W.M.info().renderer.state, "waiting", "given up")
+    eq(W.M.info().renderer.state, "waiting", "given up"); eq(menu(W), line("menu_part_off"), "and so it says then")
     W.broken = false
     Run.loading(function() Run.frames(10) end)
     Run.frames(60)
-    eq(texts(W) > 0, true, "the meter is there again after a load")
+    eq(texts(W) > 0, true, "the meter is there again after a load"); eq(menu(W), "", "nothing to say")
     Run.press(F8)
     Run.until_phase("open")
 end)

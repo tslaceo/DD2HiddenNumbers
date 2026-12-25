@@ -106,8 +106,8 @@ end)
 
 test("one line under the header while the game's screen cannot be had or a part is switched off", function()
     local Gfx, draw_failed = require("DD2DamageMeter/ui/gfx"), require("DD2DamageMeter/main/draw_failed")
-    local state, real = "ready", Gfx.state
-    Gfx.state = function() return state end
+    local state, real, over, given_up = "ready", Gfx.state, false, Gfx.given_up
+    Gfx.state, Gfx.given_up = function() return state end, function() return over end
     local function line()
         local last
         for _, c in ipairs(ui.calls_of("text")) do last = c.text end
@@ -133,10 +133,16 @@ test("one line under the header while the game's screen cannot be had or a part 
         said("menu_drawer_waiting")
         draw_failed.reset()
         said("menu_drawer_waiting")
+        -- its tries are used up: only a load brings it back
+        over = true
+        said("menu_part_off")
+        -- the same of the full screen alone, with the meter there
         state = "ready"
+        said("menu_part_off")
+        over = false
         said(nil)
     end
-    Gfx.state = real
+    Gfx.state, Gfx.given_up = real, given_up
 end)
 
 test("the open button asks for the settings", function()

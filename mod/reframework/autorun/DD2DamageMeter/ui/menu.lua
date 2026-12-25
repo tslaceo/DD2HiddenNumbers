@@ -2,7 +2,8 @@
 -- are on the mod's own screen (ui/screen_settings.lua); REFramework's window keeps a collapsing header with a line
 -- that says so and names their key, a button that opens it, and the settings key's button (a way back when that key
 -- clashes with something). Under it, whether the header is folded or not, one line while something of the mod cannot be
--- seen: the game's screen it is drawn on cannot be had (Gfx.state), or a part of it is switched off after errors
+-- seen: the game's screen it is drawn on cannot be had and is tried again (Gfx.state), or something is off until a save
+-- is loaded, that screen or the mod's full one after their last tries (Gfx.given_up) or a part of the mod after errors
 -- (main/draw_failed.lua). Called from re.on_draw_ui; a change goes through settings:set, which validates it (the caller
 -- writes the file with settings:flush). Labels from i18n.
 --
@@ -147,9 +148,17 @@ local function draw_controls(settings, actions, i18n)
     key_control(settings, actions, "settings_key", i18n.t("menu_settings_key"), i18n)
 end
 
--- Only the first of the two: with no screen of the game's nothing at all is seen.
+-- One line, what helps the player most: to load a save where only that does; else, with no screen of the game's nothing
+-- at all is seen, and it is still tried.
 local function draw_trouble(i18n)
-    local key = Gfx.state() == "waiting" and "menu_drawer_waiting" or draw_failed.any() and "menu_part_off" or nil
+    local key = nil
+    if Gfx.given_up() then
+        key = "menu_part_off"
+    elseif Gfx.state() == "waiting" then
+        key = "menu_drawer_waiting"
+    elseif draw_failed.any() then
+        key = "menu_part_off"
+    end
     if key ~= nil then imgui.text(TITLE .. ": " .. i18n.t(key)) end
 end
 
