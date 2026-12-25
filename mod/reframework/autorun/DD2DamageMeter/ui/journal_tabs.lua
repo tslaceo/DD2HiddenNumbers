@@ -134,7 +134,7 @@ local function highlights(p, m, y)
     p:title(z.MID, z.R, y, i18n.t("jtop"), C.gold)
     y = y + 54
     for _, t in ipairs(m.top) do
-        local left = math.min(p:number(z.R, y, t.value, 20, C.white, 240), z.R - 108)
+        local left = math.min(p:number(z.R, y, t.value, 20, C.white, 240) - 8, z.R - 108)
         local crest = left - TOP_CREST
         p:crest(t, crest, y - 3, TOP_CREST)
         local room = crest - GAP - z.MID

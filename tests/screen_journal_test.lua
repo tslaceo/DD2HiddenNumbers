@@ -619,6 +619,20 @@ test("fight: every line of the party's table is there while it has room, and hig
     near(high, 28 * 0.902, 0.01, "closer in a crowd")
 end)
 
+test("fight: the number of a highlight is clear of the crest before it, however long", function()
+    for _, value in ipairs({ "9 999", "110 799", "1 107 991", "11 107 991" }) do
+        local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+        m.body.top[1].value = value
+        local shot = draw({ "fight" }, m, at(3, 1))
+        local number, crest = find(shot, value), nil
+        for _, c in ipairs(of(shot, "crest")) do
+            local x0, y0, x1, y1 = Bounds.box(c)
+            if x0 > 1500 and math.abs((y0 + y1) / 2 - number.middle) < 6 then crest = x1 end
+        end
+        eq(number.x - crest >= 7, true, value .. ": " .. number.x - crest) -- 8, but for whole pixels
+    end
+end)
+
 test("fight: a model that is not there yet leaves the page empty, the tabs and the line stay", function()
     local m = model({ tab = "skills" })
     m.body = nil
