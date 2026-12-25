@@ -205,7 +205,7 @@ local function hidden_stats_frame(t)
         V.panel = HiddenStatsModel.panel(entry, raw, shown)
     end
     if V.panel ~= nil and not draw_failed.off("hidden stats") then
-        draw_failed.note("hidden stats", HiddenStatsUI.draw(V.panel, hover.anchor, settings))
+        draw_failed.note("hidden stats", HiddenStatsUI.draw(V.panel, hover.anchor))
         tell_anchor(hover)
     end
     return true, built
@@ -259,7 +259,6 @@ function HiddenFrame.reset()
     HiddenScreens.reset()
     HiddenStatsGame.reset()
     HiddenFood.reset()
-    HiddenStatsUI.reset()
     forget_hidden()
 end
 

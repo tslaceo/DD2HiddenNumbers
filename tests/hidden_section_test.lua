@@ -4,14 +4,16 @@ local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
 local I18n = require("DD2DamageMeter/i18n")
-local Settings = require("DD2DamageMeter/settings")
 local Model = require("DD2DamageMeter/hidden_stats_model")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
 local Canvas = require("DD2DamageMeter/native/canvas")
 local Bounds = require("window_bounds")
 local Fixture = require("hidden_fixture")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local rec = require("stubs/native").install()
+rec.width = Bounds.width -- its texts about as wide as in the game's font
+Gfx.fake(rec)
 
-local GOLD = 0x66B6D6EC
 -- a row's name and its number, as the elements of the game's own rows have them
 local NAME, NUMBER, GUILD_GREY = 0x66F3FBFF, 0x59FFFFFF, 0x59F3FBFF
 -- of the game's descriptions, for a line of words
@@ -28,18 +30,10 @@ local GEAR = { x = 1212, y = 888, width = 480, bottom = 974,
     section = { x = 1193.7, y = 888, line = { x = 1199.6, w = 520 } } }
 local GUILD = { x = 967.4, y = 561, width = 523, up = true, section = { x = 967.4, y = 567 } }
 
-local settings
--- fn(rec, d) with the native lists on the display d, texts as wide as the game's.
-local function natively(d, fn)
+-- The display d from here on, { width, height }.
+local function on(d)
     ui.reset()
-    HiddenStatsUI.reset()
-    settings = Settings.load({ read = function() return {} end, write = function() end })
     ui.display = { x = d[1], y = d[2] }
-    local rec = require("stubs/native").install()
-    rec.width = Bounds.width
-    local ok, err = pcall(fn, rec, d)
-    rec.remove()
-    if not ok then error(err, 0) end
 end
 
 -- How much of the length it is drawn at a line of the game's is to be seen: the rest of it fades out at its end.
@@ -74,9 +68,9 @@ end
 
 -- What the player sees of a frame: across = { line } and down = { line }, texts = { text }, all in GUI units from the
 -- section's left end (x) and from the display's top (y).
-local function draw(rec, d, rows, anchor)
+local function draw(d, rows, anchor)
     rec.clear()
-    local err = HiddenStatsUI.draw({ rows = rows }, anchor, settings)
+    local err = HiddenStatsUI.draw({ rows = rows }, anchor)
     if err then error("draw failed: " .. err, 2) end
     local u, left = d[2] / 1080, anchor.section.x * d[1] / 1920
     local out = { across = {}, down = {}, texts = {}, u = u }
@@ -100,116 +94,113 @@ local ROWS = { { name = "Макс. здоровье", value = "+100" }, { name =
 
 test("items: under the block's last line, its standing lines and one under each row, on every display", function()
     for _, d in ipairs(DISPLAYS) do
-        natively(d, function(rec)
-            local what = d[1] .. "x" .. d[2] .. " "
-            local p = draw(rec, d, ROWS, ITEMS)
-            eq(#p.down, 2, what .. "two standing lines")
-            for i, x in ipairs({ 16, 502 }) do
-                near(p.down[i].x0, x, 1e-6, what .. "where the block's are")
-                near(p.down[i].y0, 408, 1e-6, what .. "from its last line")
-            end
-            eq(#p.across, 2, what .. "one under each row, none at the top: the game's is there")
-            for i, l in ipairs(p.across) do
-                near(l.x0, 0, 1e-6, what .. "from the left end")
-                near(l.x1, 530 * SEEN, 1e-6, what .. "as far as the game's line over them")
-                near(l.y0, 408 + 48 * i, 1e-6, what .. "48 a row")
-            end
-            for _, l in ipairs(p.across) do eq(l.art, "items_line", what .. "this screen's lines") end
-            eq(#p.texts, 4, what .. "two rows")
-            for i, c in ipairs(p.texts) do
-                near(c.size, 24, 1e-6, what .. "as large as the game's rows"); eq(c.style, "menu", "its letters")
-                near(c.middle, 408 + 48 * ((i + 1) // 2) - 24, 1e-6, what .. "in the middle of its row")
-                eq(c.color, i % 2 == 1 and NAME or NUMBER, what .. "the game's greys: " .. i)
-                if i % 2 == 1 then near(c.x0, 25, 1e-6, what .. "the names at the left")
-                else near(c.x1, 493, 1e-6, what .. "the numbers at the right") end
-            end
-        end)
+        on(d)
+        local what = d[1] .. "x" .. d[2] .. " "
+        local p = draw(d, ROWS, ITEMS)
+        eq(#p.down, 2, what .. "two standing lines")
+        for i, x in ipairs({ 16, 502 }) do
+            near(p.down[i].x0, x, 1e-6, what .. "where the block's are")
+            near(p.down[i].y0, 408, 1e-6, what .. "from its last line")
+        end
+        eq(#p.across, 2, what .. "one under each row, none at the top: the game's is there")
+        for i, l in ipairs(p.across) do
+            near(l.x0, 0, 1e-6, what .. "from the left end")
+            near(l.x1, 530 * SEEN, 1e-6, what .. "as far as the game's line over them")
+            near(l.y0, 408 + 48 * i, 1e-6, what .. "48 a row")
+        end
+        for _, l in ipairs(p.across) do eq(l.art, "items_line", what .. "this screen's lines") end
+        eq(#p.texts, 4, what .. "two rows")
+        for i, c in ipairs(p.texts) do
+            near(c.size, 24, 1e-6, what .. "as large as the game's rows"); eq(c.style, "menu", "its letters")
+            near(c.middle, 408 + 48 * ((i + 1) // 2) - 24, 1e-6, what .. "in the middle of its row")
+            eq(c.color, i % 2 == 1 and NAME or NUMBER, what .. "the game's greys: " .. i)
+            if i % 2 == 1 then near(c.x0, 25, 1e-6, what .. "the names at the left")
+            else near(c.x1, 493, 1e-6, what .. "the numbers at the right") end
+        end
     end
 end)
 
 test("items: the standing lines go 6.5 past the last one, whatever the number of rows", function()
     for _, d in ipairs(DISPLAYS) do
-        natively(d, function(rec)
-            for n = 1, 3 do
-                local what = d[1] .. "x" .. d[2] .. " " .. n .. ": "
-                local p = draw(rec, d, { table.unpack({ ROWS[1], ROWS[2], ROWS[1] }, 1, n) }, ITEMS)
-                for _, l in ipairs(p.down) do
-                    near(l.y1 - p.across[n].y0, 6.5, 1e-6, what .. "seen past the last line")
-                end
+        on(d)
+        for n = 1, 3 do
+            local what = d[1] .. "x" .. d[2] .. " " .. n .. ": "
+            local p = draw(d, { table.unpack({ ROWS[1], ROWS[2], ROWS[1] }, 1, n) }, ITEMS)
+            for _, l in ipairs(p.down) do
+                near(l.y1 - p.across[n].y0, 6.5, 1e-6, what .. "seen past the last line")
             end
-        end)
+        end
     end
 end)
 
 test("under a weapon's card: its lines begin and end as the card's do, two rows share the room there is", function()
     for _, d in ipairs(DISPLAYS) do
-        natively(d, function(rec)
-            local from = (1199.6 - 1193.7) * d[1] / 1920 / (d[2] / 1080)
-            for n, row in ipairs({ 48, 43 }) do
-                local what = d[1] .. "x" .. d[2] .. " " .. n .. ": "
-                local p = draw(rec, d, { table.unpack(ROWS, 1, n) }, GEAR)
-                eq(#p.across, n, what .. "one under each row"); eq(#p.down, 2, what .. "two standing lines")
-                for i, l in ipairs(p.across) do
-                    near(l.x0, from, 1e-6, what .. "begins with the card's")
-                    near(l.x1, from + 520 * SEEN, 1e-6, what .. "ends with it")
-                    near(l.y0, 888 + row * i, 1e-6, what .. row .. " a row")
-                end
-                eq(p.across[n].y0 <= 974 + 1e-6, true, what .. "over the hints of the keys")
-                for i, x in ipairs({ 16, 502 }) do
-                    near(p.down[i].x0, x, 1e-6, what .. "the standing ones where the card's are")
-                    near(p.down[i].y0, 888, 1e-6, what .. "from its last line")
-                    near(p.down[i].y1, 888 + row * n + 6.5, 1e-6, what .. "a little past the last one")
-                end
-                for i, c in ipairs(p.texts) do
-                    near(c.size, 24, 1e-6, what .. "the letters as large as ever")
-                    near(c.middle, 888 + row * ((i + 1) // 2) - row / 2, 1e-6, what .. "in the middle of the row")
-                end
+        on(d)
+        local from = (1199.6 - 1193.7) * d[1] / 1920 / (d[2] / 1080)
+        for n, row in ipairs({ 48, 43 }) do
+            local what = d[1] .. "x" .. d[2] .. " " .. n .. ": "
+            local p = draw(d, { table.unpack(ROWS, 1, n) }, GEAR)
+            eq(#p.across, n, what .. "one under each row"); eq(#p.down, 2, what .. "two standing lines")
+            for i, l in ipairs(p.across) do
+                near(l.x0, from, 1e-6, what .. "begins with the card's")
+                near(l.x1, from + 520 * SEEN, 1e-6, what .. "ends with it")
+                near(l.y0, 888 + row * i, 1e-6, what .. row .. " a row")
             end
-        end)
+            eq(p.across[n].y0 <= 974 + 1e-6, true, what .. "over the hints of the keys")
+            for i, x in ipairs({ 16, 502 }) do
+                near(p.down[i].x0, x, 1e-6, what .. "the standing ones where the card's are")
+                near(p.down[i].y0, 888, 1e-6, what .. "from its last line")
+                near(p.down[i].y1, 888 + row * n + 6.5, 1e-6, what .. "a little past the last one")
+            end
+            for i, c in ipairs(p.texts) do
+                near(c.size, 24, 1e-6, what .. "the letters as large as ever")
+                near(c.middle, 888 + row * ((i + 1) // 2) - row / 2, 1e-6, what .. "in the middle of the row")
+            end
+        end
     end
 end)
 
 test("with less room than 40 a row the rows are close together, with a text's letters; under 27 each none", function()
-    natively({ 1920, 1080 }, function(rec, d)
-        local function calls(y, n, bottom)
-            rec.clear()
-            local rows = {}
-            for i = 1, n do rows[i] = ROWS[1] end
-            local a = { x = 1212, y = y, width = 480, bottom = bottom, section = { x = 1193.7, y = y } }
-            eq(HiddenStatsUI.draw({ rows = rows }, a, settings), nil, "no error")
-            return #rec.calls
-        end
-        local function under(y, ...)
-            local a = { x = 1212, y = y, width = 480, bottom = 974, section = { x = 1193.7, y = y } }
-            return draw(rec, d, { ... }, a)
-        end
-        local p = under(888, ROWS[1], ROWS[2], ROWS[1])
-        for i, l in ipairs(p.across) do near(l.y0, 888 + 86 / 3 * i, 1e-6, "three rows under 888: 28.7 each") end
-        for i, c in ipairs(p.texts) do
-            near(c.size, 20, 1e-6, "a text's letters")
-            near(c.middle, 888 + 86 / 3 * ((i + 1) // 2 - 0.5), 1e-6, "in the middle of the row")
-        end
-        near(under(934, ROWS[1]).texts[1].size, 24, 1e-6, "40 for one"); near(under(935, ROWS[1]).texts[1].size, 20,
-            1e-6, "39 for one")
-        eq(calls(947, 1, 974) > 0, true, "27 for one"); eq(calls(948, 1, 974), 0, "26 for one")
-        eq(calls(888, 4, 974), 0, "four rows under 888")
-        eq(calls(950, 1, 974), 0, "under the panel of the special skills")
-        eq(calls(974, 1, 974), 0, "no room at all"); eq(calls(950, 1, nil) > 0, true, "no limit said")
-        -- a text takes the height it needs, the rows share what is left
-        local text = { text = "Барбатос и ещё 1" }
-        near(under(875, ROWS[1], text).across[1].y0, 875 + 48, 1e-6, "room for all of it")
-        p = under(880, ROWS[1], text)
-        near(p.across[1].y0, 880 + 45, 1e-6, "the row lower"); near(p.across[2].y0, 974, 1e-6, "the text as high")
-        -- and is as close as they are when that is not enough
-        p = under(888, text, ROWS[1], ROWS[2])
-        for i, l in ipairs(p.across) do near(l.y0, 888 + 86 / 3 * i, 1e-6, "a text and two rows, all alike") end
-        near(p.texts[1].middle, 888 + 86 / 6, 1e-6, "the text in the middle of its own")
-        near(under(930, text).across[1].y0, 974, 1e-6, "a text alone in the room there is")
+    local d = { 1920, 1080 }
+    on(d)
+    local function calls(y, n, bottom)
         rec.clear()
-        HiddenStatsUI.draw({ rows = { text } }, { x = 1212, y = 950, width = 480, bottom = 974,
-            section = { x = 1193.7, y = 950 } }, settings)
-        eq(#rec.calls, 0, "a text alone that has none")
-    end)
+        local rows = {}
+        for i = 1, n do rows[i] = ROWS[1] end
+        local a = { x = 1212, y = y, width = 480, bottom = bottom, section = { x = 1193.7, y = y } }
+        eq(HiddenStatsUI.draw({ rows = rows }, a), nil, "no error")
+        return #rec.calls
+    end
+    local function under(y, ...)
+        local a = { x = 1212, y = y, width = 480, bottom = 974, section = { x = 1193.7, y = y } }
+        return draw(d, { ... }, a)
+    end
+    local p = under(888, ROWS[1], ROWS[2], ROWS[1])
+    for i, l in ipairs(p.across) do near(l.y0, 888 + 86 / 3 * i, 1e-6, "three rows under 888: 28.7 each") end
+    for i, c in ipairs(p.texts) do
+        near(c.size, 20, 1e-6, "a text's letters")
+        near(c.middle, 888 + 86 / 3 * ((i + 1) // 2 - 0.5), 1e-6, "in the middle of the row")
+    end
+    near(under(934, ROWS[1]).texts[1].size, 24, 1e-6, "40 for one"); near(under(935, ROWS[1]).texts[1].size, 20,
+        1e-6, "39 for one")
+    eq(calls(947, 1, 974) > 0, true, "27 for one"); eq(calls(948, 1, 974), 0, "26 for one")
+    eq(calls(888, 4, 974), 0, "four rows under 888")
+    eq(calls(950, 1, 974), 0, "under the panel of the special skills")
+    eq(calls(974, 1, 974), 0, "no room at all"); eq(calls(950, 1, nil) > 0, true, "no limit said")
+    -- a text takes the height it needs, the rows share what is left
+    local text = { text = "Барбатос и ещё 1" }
+    near(under(875, ROWS[1], text).across[1].y0, 875 + 48, 1e-6, "room for all of it")
+    p = under(880, ROWS[1], text)
+    near(p.across[1].y0, 880 + 45, 1e-6, "the row lower"); near(p.across[2].y0, 974, 1e-6, "the text as high")
+    -- and is as close as they are when that is not enough
+    p = under(888, text, ROWS[1], ROWS[2])
+    for i, l in ipairs(p.across) do near(l.y0, 888 + 86 / 3 * i, 1e-6, "a text and two rows, all alike") end
+    near(p.texts[1].middle, 888 + 86 / 6, 1e-6, "the text in the middle of its own")
+    near(under(930, text).across[1].y0, 974, 1e-6, "a text alone in the room there is")
+    rec.clear()
+    HiddenStatsUI.draw({ rows = { text } }, { x = 1212, y = 950, width = 480, bottom = 974,
+        section = { x = 1193.7, y = 950 } })
+    eq(#rec.calls, 0, "a text alone that has none")
 end)
 
 -- The guild's: as far over the line of the header as the game's table begins under the header's other line.
@@ -217,78 +208,77 @@ local GAP = 15.5
 
 test("the guild: a table of its own over the header, growing up, the game's table under the header mirrored", function()
     for _, d in ipairs(DISPLAYS) do
-        natively(d, function(rec)
-            for n = 1, 3 do
-                local what = d[1] .. "x" .. d[2] .. " " .. n .. ": "
-                local p = draw(rec, d, { table.unpack({ ROWS[1], ROWS[2], ROWS[1] }, 1, n) }, GUILD)
-                local foot = 567 - GAP
-                local top = foot - 45 * n
-                eq(#p.down, 2, what .. "two standing lines")
-                eq(#p.across, n + 1, what .. "over, between and under the rows")
-                for i, x in ipairs({ 4, 524 }) do
-                    near(p.down[i].x0, x, 1e-6, what .. "where the table's are")
-                    near(p.down[i].y0, top, 1e-6, what .. "from its first line")
-                    near(p.down[i].y1, foot + 4.5, 1e-6, what .. "a little past its last one")
-                    eq(p.down[i].art, "guild_line", what .. "this screen's lines")
-                end
-                for i, l in ipairs(p.across) do
-                    near(l.y0, top + 45 * (i - 1), 1e-6, what .. "45 a row, the last a gap over the header: " .. i)
-                    near(p.down[1].x0 - l.x0, 4, 1e-6, what .. "past the left one")
-                    near(l.x1 - p.down[2].x0, 3, 1e-6, what .. "past the right one")
-                    eq(l.art, "guild_line", what .. "this screen's lines")
-                end
+        on(d)
+        for n = 1, 3 do
+            local what = d[1] .. "x" .. d[2] .. " " .. n .. ": "
+            local p = draw(d, { table.unpack({ ROWS[1], ROWS[2], ROWS[1] }, 1, n) }, GUILD)
+            local foot = 567 - GAP
+            local top = foot - 45 * n
+            eq(#p.down, 2, what .. "two standing lines")
+            eq(#p.across, n + 1, what .. "over, between and under the rows")
+            for i, x in ipairs({ 4, 524 }) do
+                near(p.down[i].x0, x, 1e-6, what .. "where the table's are")
+                near(p.down[i].y0, top, 1e-6, what .. "from its first line")
+                near(p.down[i].y1, foot + 4.5, 1e-6, what .. "a little past its last one")
+                eq(p.down[i].art, "guild_line", what .. "this screen's lines")
             end
-            local what, p = d[1] .. "x" .. d[2] .. " ", draw(rec, d, ROWS, GUILD)
-            local top = 567 - GAP - 90
-            near(p.texts[1].x0, 13, 1e-6, what .. "the names"); near(p.texts[2].x1, 515, 1e-6, what .. "the numbers")
-            near(p.texts[1].middle, top + 22.5, 1e-6, what .. "in the middle of its row")
-            for i, c in ipairs(p.texts) do eq(c.color, GUILD_GREY, what .. "one grey, the table's: " .. i) end
-        end)
+            for i, l in ipairs(p.across) do
+                near(l.y0, top + 45 * (i - 1), 1e-6, what .. "45 a row, the last a gap over the header: " .. i)
+                near(p.down[1].x0 - l.x0, 4, 1e-6, what .. "past the left one")
+                near(l.x1 - p.down[2].x0, 3, 1e-6, what .. "past the right one")
+                eq(l.art, "guild_line", what .. "this screen's lines")
+            end
+        end
+        local what, p = d[1] .. "x" .. d[2] .. " ", draw(d, ROWS, GUILD)
+        local top = 567 - GAP - 90
+        near(p.texts[1].x0, 13, 1e-6, what .. "the names"); near(p.texts[2].x1, 515, 1e-6, what .. "the numbers")
+        near(p.texts[1].middle, top + 22.5, 1e-6, what .. "in the middle of its row")
+        for i, c in ipairs(p.texts) do eq(c.color, GUILD_GREY, what .. "one grey, the table's: " .. i) end
     end
 end)
 
 test("the section goes where the block is, and to the measured place when that is not read", function()
-    natively({ 1920, 1080 }, function(rec, d)
-        local lower = { x = 1, y = 2, width = 3, section = { x = 1000, y = 500 } }
-        near(draw(rec, d, ROWS, lower).down[1].y0, 500, 1e-6, "under another block's last line")
-        near(rec.calls_of("seam")[1].x0, 1016, 1e-6, "from its left end")
-        HiddenStatsUI.draw({ rows = ROWS }, lower, settings)
-        for _, c in ipairs({ { nil, 1193.7 + 16, 408 }, { true, 967.4 + 4, 567 - GAP - 90 } }) do
-            rec.clear()
-            eq(HiddenStatsUI.draw({ rows = ROWS }, { x = 1, y = 2, width = 3, up = c[1] }, settings), nil, "no error")
-            local first = rec.calls_of("seam")[1]
-            near(first.x0, c[2], 1e-6, "the measured left end"); near(first.y0, c[3], 1e-6, "the measured line")
-        end
-    end)
+    local d = { 1920, 1080 }
+    on(d)
+    local lower = { x = 1, y = 2, width = 3, section = { x = 1000, y = 500 } }
+    near(draw(d, ROWS, lower).down[1].y0, 500, 1e-6, "under another block's last line")
+    near(rec.calls_of("seam")[1].x0, 1016, 1e-6, "from its left end")
+    HiddenStatsUI.draw({ rows = ROWS }, lower)
+    for _, c in ipairs({ { nil, 1193.7 + 16, 408 }, { true, 967.4 + 4, 567 - GAP - 90 } }) do
+        rec.clear()
+        eq(HiddenStatsUI.draw({ rows = ROWS }, { x = 1, y = 2, width = 3, up = c[1] }), nil, "no error")
+        local first = rec.calls_of("seam")[1]
+        near(first.x0, c[2], 1e-6, "the measured left end"); near(first.y0, c[3], 1e-6, "the measured line")
+    end
 end)
 
 test("a text: smaller, all in gold, wrapped, the row as high as its lines need", function()
-    natively({ 2560, 1440 }, function(rec, d)
-        local bane = { text = "Низший дракон, Каратель, Разоритель Священного сада, Разоритель Агамена, Губитель "
-            .. "Вермунда, Губитель островного лагеря и ещё 3" }
-        local p = draw(rec, d, { ROWS[1], bane, ROWS[2] }, ITEMS)
-        local lines, words = {}, {}
-        for _, c in ipairs(p.texts) do
-            if c.size < 23 then lines[#lines + 1], words[#words + 1] = c, c.text end
-        end
-        eq(#lines >= 3, true, "several lines: " .. #lines); eq(table.concat(words, " "), bane.text, "every word")
-        for i, c in ipairs(lines) do
-            near(c.size, 20, 1e-6, "smaller"); eq(c.color, GOLD, "gold"); near(c.x0, 25, 1e-6, "from the left")
-            near(c.middle, 456 + 11 + (i - 0.5) * 27, 1e-6, "27 a line")
-        end
-        near(p.across[2].y0, 456 + 22 + 27 * #lines, 1e-6, "its line under all of them")
-        near(p.across[3].y0 - p.across[2].y0, 48, 1e-6, "then the next row")
-    end)
+    local d = { 2560, 1440 }
+    on(d)
+    local bane = { text = "Низший дракон, Каратель, Разоритель Священного сада, Разоритель Агамена, Губитель "
+        .. "Вермунда, Губитель островного лагеря и ещё 3" }
+    local p = draw(d, { ROWS[1], bane, ROWS[2] }, ITEMS)
+    local lines, words = {}, {}
+    for _, c in ipairs(p.texts) do
+        if c.size < 23 then lines[#lines + 1], words[#words + 1] = c, c.text end
+    end
+    eq(#lines >= 3, true, "several lines: " .. #lines); eq(table.concat(words, " "), bane.text, "every word")
+    for i, c in ipairs(lines) do
+        near(c.size, 20, 1e-6, "smaller"); eq(c.color, GOLD, "gold"); near(c.x0, 25, 1e-6, "from the left")
+        near(c.middle, 456 + 11 + (i - 0.5) * 27, 1e-6, "27 a line")
+    end
+    near(p.across[2].y0, 456 + 22 + 27 * #lines, 1e-6, "its line under all of them")
+    near(p.across[3].y0 - p.across[2].y0, 48, 1e-6, "then the next row")
 end)
 
 test("a name and a value too long for a line are drawn smaller, twenty units apart", function()
-    natively({ 1920, 1080 }, function(rec, d)
-        local row = { name = string.rep("Урон ", 8) .. "Урон", value = "+100 и +200%" }
-        local p = draw(rec, d, { row, ROWS[1] }, ITEMS)
-        eq(p.texts[1].size < 24, true, "smaller"); near(p.texts[1].size, p.texts[2].size, 1e-6, "both alike")
-        near(p.texts[2].x0 - p.texts[1].x1, 20, 0.01, "apart"); near(p.texts[2].x1, 493, 1e-6, "at the right")
-        near(p.texts[3].size, 24, 1e-6, "the next row as ever")
-    end)
+    local d = { 1920, 1080 }
+    on(d)
+    local row = { name = string.rep("Урон ", 8) .. "Урон", value = "+100 и +200%" }
+    local p = draw(d, { row, ROWS[1] }, ITEMS)
+    eq(p.texts[1].size < 24, true, "smaller"); near(p.texts[1].size, p.texts[2].size, 1e-6, "both alike")
+    near(p.texts[2].x0 - p.texts[1].x1, 20, 0.01, "apart"); near(p.texts[2].x1, 493, 1e-6, "at the right")
+    near(p.texts[3].size, 24, 1e-6, "the next row as ever")
 end)
 
 -- How many lines the game's description of an augment takes at the guild, by its own line breaks: the most in any of its
@@ -334,21 +324,20 @@ SHOWN.player.clock = { hours = 71, count = 12, of = 99, stored = true }
 SHOWN.player.won = 0
 local function each(fn)
     for _, d in ipairs(DISPLAYS) do
-        natively(d, function(rec)
-            for _, lang in ipairs({ "ru", "en" }) do
-                I18n.set(lang)
-                for _, item in ipairs(Fixture.LIST) do
-                    for who, shown in pairs(SHOWN) do
-                        local panel = Model.panel(Fixture.entry(item), item.raw(), shown)
-                        if panel then
-                            local anchor = ({ augment = GUILD, ring = ITEMS, food = ITEMS, gear = GEAR })[item.kind]
-                            fn(item, draw(rec, d, panel.rows, anchor), panel, table.concat({ item.name, lang, who,
-                                d[1] .. "x" .. d[2] }, " "), lang)
-                        end
+        on(d)
+        for _, lang in ipairs({ "ru", "en" }) do
+            I18n.set(lang)
+            for _, item in ipairs(Fixture.LIST) do
+                for who, shown in pairs(SHOWN) do
+                    local panel = Model.panel(Fixture.entry(item), item.raw(), shown)
+                    if panel then
+                        local anchor = ({ augment = GUILD, ring = ITEMS, food = ITEMS, gear = GEAR })[item.kind]
+                        fn(item, draw(d, panel.rows, anchor), panel, table.concat({ item.name, lang, who,
+                            d[1] .. "x" .. d[2] }, " "), lang)
                     end
                 end
             end
-        end)
+        end
     end
 end
 
