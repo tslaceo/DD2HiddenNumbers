@@ -141,6 +141,36 @@ test("fights: a fight without an enemy is told by its outcome", function()
     eq(entry(e), "Бой окончен / - / - / 0:12", "nothing twice")
 end)
 
+test("fights: the medallion of the enemy a line is named after, as its row in the summary has it", function()
+    local s, ctx = Session.new(), F.ctx("ru")
+    s:keep(F.snap)
+    local told, asked = {}, 0
+    ctx.badge = function(id)
+        asked = asked + 1
+        return told[id]
+    end
+    local f = Fight.new(0)
+    F.hit(f, 1, F.GUTS, F.LIZ1, 7600, 0)
+    f:finish(48, "end")
+    local g = Fight.new(0)
+    F.hit(g, 1, nil, F.GUTS, 2000, 1900, {})
+    g:finish(12, "end")
+    local h = history_of(F.snap, f:snapshot(48, true), g:snapshot(12, true))
+    local function badges()
+        local list = Journal.list(h, s, ctx)
+        for i, snap in ipairs({ F.snap, f:snapshot(48, true) }) do
+            eq(list[i].badge, Journal.row(Journal.groups(snap)[1], ctx).badge, "the one beside it: " .. i)
+        end
+        return string.format("%s %s %s %s", list[0].badge, list[1].badge, list[2].badge, list[3].badge)
+    end
+    eq(badges(), "nil nil nil nil", "the game does not tell yet")
+    told[2300] = 21
+    eq(badges(), "nil 21 nil nil", "the ogre's, though the line is kept; none for a lizard, no enemy and the session")
+    ctx.badge = nil
+    eq(badges(), "nil nil nil nil", "nobody to ask")
+    eq(asked > 0, true)
+end)
+
 test("fights: a line is built once a kept fight, and anew for another language or a name not known yet", function()
     local groups, built = Journal.groups, 0
     Journal.groups = function(snap)
@@ -228,9 +258,13 @@ test("list: the largest health first; one kind of one full HP is one row, of two
     local m = Journal.enemies(snap, plain_ctx("ru"), 1)
     eq(field(m.rows, "name"), "ch2300 | ch2100 | ch2100 | ch2400 | ch2500", "names")
     eq(field(m.rows, "times"), "nil | ×2 | ×3 | nil | nil", "how many")
-    eq(field(m.rows, "hp"), "80 000 HP | 15 000 HP | 11 000 HP | 9 000 HP | ", "full HP, none when it is not known")
+    eq(field(m.rows, "hp"), "80 000 | 15 000 | 11 000 | 9 000 | ", "full HP, none when it is not known")
+    eq(field(m.rows, "under"), "80 000 здоровья | 15 000 здоровья | 11 000 здоровья | 9 000 здоровья | ",
+        "the line under the name says of what")
     eq(field(m.rows, "status"), "0:06 | 2 из 2 | 2 из 3 | жив | жив", "the time of the kill, how many, alive")
-    eq(Journal.enemies(snap, plain_ctx("en"), 1).rows[3].status, "2 of 3", "English")
+    m = Journal.enemies(snap, plain_ctx("en"), 1)
+    eq(m.rows[3].status, "2 of 3", "English")
+    eq(field(m.rows, "under"), "80 000 HP | 15 000 HP | 11 000 HP | 9 000 HP | ", "English")
 end)
 
 test("list: on equal full HP the one the party hit last comes first", function()
@@ -280,9 +314,9 @@ test("list: what does not fit as one row: how many enemies, the largest health, 
     blow("d", "ch2500", 300, 0)
     local groups = Journal.groups(f:snapshot(5))
     local r = Journal.rest(groups, F.ctx("ru"))[2]
-    eq(r.name, "Ещё 3", "enemies, not rows"); eq(r.hp, "до 9 000 HP", "the largest"); eq(r.status, "2 из 3", "killed")
+    eq(r.name, "Ещё 3", "enemies, not rows"); eq(r.hp, "до 9 000", "the largest"); eq(r.status, "2 из 3", "killed")
     r = Journal.rest(groups, F.ctx("en"))[3]
-    eq(r.name, "1 more", "one"); eq(r.hp, "300 HP", "all of one health"); eq(r.status, "1 of 1", "killed")
+    eq(r.name, "1 more", "one"); eq(r.hp, "300", "all of one health"); eq(r.status, "1 of 1", "killed")
 end)
 
 test("the selection is clamped to the list", function()

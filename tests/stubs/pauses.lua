@@ -1,8 +1,10 @@
 -- The part of the game that the mod's windows hold and are driven by, laid over tests/stubs/reframework.lua: its pause
--- manager, the HUD's hide bits, the balloon of the passers-by, the gamepad and the signs of its buttons.
+-- manager, the HUD's hide bits, the balloon of the passers-by, the prompt to talk to somebody, the gamepad and the
+-- signs of its buttons.
 --
 --   R.new(); local G = require("stubs/pauses").install(R[, opts])    opts.talk = false: a game without the switch that
---                          hides the spoken lines; opts.balloon = false: one without the screen of the balloon
+--                          hides the spoken lines; opts.words = false: one without the screens of the balloon and
+--                          the prompt
 --
 --   G.ours() -> integer    how often the game holds a pause in the mod's name now
 --   G.hidden() -> string   the hide bits set now ("1 2", "")
@@ -14,11 +16,12 @@
 --   G.balloon.on           whether the screen of the passers-by's balloon is drawn: they speak all the time, and what is
 --                          drawn is seen under a pause too;  G.other_balloon()  the game makes that screen anew, drawn;
 --                          G.balloon = nil  there is none
+--   G.prompt, G.other_prompt()   the same of the prompt to talk to somebody
 --   G.menu(on)             a menu of the game pauses it (the same kind under another name), or no longer
 --   G.answer = fn          asked at each read of isPausedAny: whether a menu of the game is up (G.menu); an answer that
 --                          is not a boolean is what isPausedAny gives then
---   G.asked, G.set, G.told, G.blown   what was asked for, in order: "+" / "-" a pause taken / given back; "+1", "-2"
---                          the bits; "+" / "-" the lines hidden / shown; the same of the balloon
+--   G.asked, G.set, G.told   what was asked for, in order: "+" / "-" a pause taken / given back; "+1", "-2" the bits;
+--                          "+" / "-" the lines hidden / shown;  G.balloon_told, G.prompt_told   the same of those two
 --   G.sticks = true        the line is drawn whatever the switch says
 --   G.renew()              the game makes its managers anew: nothing is held on them
 --   G.gone(name)           a manager is not there ("app.PauseManager", "app.GuiManager"); G.back(name): it is again
@@ -46,7 +49,8 @@ local NAME, KIND, GAME = "HiddenNumbers", 5, "PauseMenu"
 local FADE = 0.24
 
 function M.install(R, opts)
-    local G = { asked = {}, set = {}, told = {}, blown = {}, talk = false, line = false, drawn = false,
+    local G = { asked = {}, set = {}, told = {}, balloon_told = {}, prompt_told = {},
+        talk = false, line = false, drawn = false,
         raising = {}, lag = 0, stray = 0, buttons = 0, suffix = "_PS", decide = "R_D",
         cancel = "R_R", counts = {}, seen = {}, bits = {}, managers = {}, level = { 1, 1 } }
 
@@ -113,25 +117,31 @@ function M.install(R, opts)
             G.talk = on
         end)
     end
-    -- the screen of the balloon as the manager has it, looked up at each read
-    local with_balloon = not (opts and opts.balloon == false)
+    -- the screens with somebody's words as the manager has them, looked up at each read
+    local with_words = not (opts and opts.words == false)
+    local WORDS = { TalkBalloon = { "balloon", "ui022901" }, TalkInteract = { "prompt", "ui021301" } }
     local screens = { __index = function(_, name)
-        if name ~= "TalkBalloon" or G.balloon == nil then return nil end
-        return R.object("app.ui022901", { CachedGUI = G.balloon.gui })
+        local word = WORDS[name]
+        if word == nil or G[word[1]] == nil then return nil end
+        return R.object("app." .. word[2], { CachedGUI = G[word[1]].gui })
     end }
-    function G.other_balloon()
-        local balloon = { on = true, go = R.object("via.GameObject", {}, { get_Name = function() return "ui022901" end }) }
-        balloon.gui = R.object(GUI, {}, {
-            get_GameObject = function() return balloon.go end,
-            [M.IS_DRAWN] = call(M.IS_DRAWN, function() return balloon.on end),
-            [M.DRAW] = call(M.DRAW, function(_, on)
-                G.blown[#G.blown + 1] = on and "-" or "+"
-                balloon.on = on
-            end),
-        })
-        G.balloon = balloon
+    for _, word in pairs(WORDS) do
+        local what, screen = word[1], word[2]
+        G["other_" .. what] = function()
+            local go = R.object("via.GameObject", {}, { get_Name = function() return screen end })
+            local shown = { on = true, go = go }
+            shown.gui = R.object(GUI, {}, {
+                get_GameObject = function() return shown.go end,
+                [M.IS_DRAWN] = call(M.IS_DRAWN, function() return shown.on end),
+                [M.DRAW] = call(M.DRAW, function(_, on)
+                    table.insert(G[what .. "_told"], on and "-" or "+")
+                    shown.on = on
+                end),
+            })
+            G[what] = shown
+        end
     end
-    if with_balloon then
+    if with_words then
         R.method(GUI, M.IS_DRAWN, function() end)
         R.method(GUI, M.DRAW, function() end)
     end
@@ -158,7 +168,10 @@ function M.install(R, opts)
     end
     function G.renew()
         G.counts, G.seen, G.bits, G.wait, G.talk = {}, {}, {}, nil, false
-        if with_balloon then G.other_balloon() end
+        if with_words then
+            G.other_balloon()
+            G.other_prompt()
+        end
         for _, name in ipairs({ PAUSES, SCREENS }) do
             G.managers[name] = R.object(name, { PauseInfoList = R.list({}) })
             G.back(name)

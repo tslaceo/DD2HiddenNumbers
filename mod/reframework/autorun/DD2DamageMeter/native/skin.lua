@@ -64,8 +64,8 @@ function Skin.shade(style, px)
     return px / (Skin.STYLES[style].size or px)
 end
 
--- Picture sheets (UVSequence): name -> path. PAGE_SHEETS: the ones only the mod's full screen has pictures of, loaded
--- when that is first asked for.
+-- Picture sheets (UVSequence, .uvs), and a picture alone in its file (.tex): name -> path. PAGE_SHEETS: the ones only
+-- the mod's full screen has pictures of, loaded when that is first asked for.
 Skin.SHEETS = {
     job = "Gui/ui01/Common/job/UVS_job_01.uvs",
     line = "Gui/ui01/Common/line/Decoration/UVS_line_04.uvs",
@@ -76,12 +76,17 @@ Skin.SHEETS = {
     badge = "Gui/ui01/Common/pawnbadge/UVS_paenbadge.uvs",
     item = "Gui/ui01/Common/item/c00/UVS_ui01c00.uvs",
     disc = "Gui/ui01/Common/statuseffect/UVS_statuseffect_03.uvs", -- what the signs over the player's health lie on
-    -- of the System screen: the ornament of its header, the slider, the arrows beside a value
+    -- of the System screen: the ornament of its header, the slider, the arrows beside a value, the dark band under its
+    -- hints; and the strip behind the Status screen's headings, of the same file as the ornamental line
     header = "Gui/ui01/ui0137/ui013701/TEX_ui010801.uvs",
     slider = "Gui/ui06/ui0608/ui060804_00.uvs",
     arrows = "Gui/ui01/ui0131/ui013104/UVS_ui013104_02.uvs",
+    foot = "Gui/ui01/ui0135/ui013502/UVS_ui011601.uvs",
+    frieze = "Gui/ui01/Common/line/Decoration/UVS_line_04.uvs",
+    -- a scene of a fight that the System screen shows beside its own options: a cyclops' leg and a warrior before it
+    still = "Gui/ui99/ui060804_Option/TEX_ui060804_OptionThumb_023_00_IM.tex",
 }
-Skin.PAGE_SHEETS = { header = true, slider = true, arrows = true }
+Skin.PAGE_SHEETS = { header = true, slider = true, arrows = true, foot = true, frieze = true, still = true }
 
 -- The single pictures of list:picture: name -> { sheet, pattern, plain = how much of its width a plain strip has that
 -- stands in for it }. The arrow looks to the left.
@@ -234,29 +239,43 @@ Skin.PAGE = {
     sheet = { w = 476, color = 0x33FFFFFF },
     ornament = { color = 0x80FFFFFF,
         { pattern = 7, x = 75, y = -2, w = 432, h = 149 }, { pattern = 8, x = 50, y = 143, w = 80, h = 360 } },
-    -- y: a line's top. wide: it keeps its distance from the picture's edges where the picture is wider than the field
+    -- y: a line's top. wide: it keeps its distance from the picture's edges where the picture is wider than the field.
+    -- turn: it stands, going up from x, y, for the game turns it by so many degrees about its left end
     lines = { color = 0x33FFFFFF, h = 3,
         { art = "head0", x = 88, y = 28, w = 789, wide = true },
         { art = "head1", x = 88, y = 67, w = 1193, wide = true },
         { art = "head2", x = 88, y = 102, w = 1560, wide = true },
         { art = "head3", x = 88, y = 131, w = 342 },
-        { art = "head4", x = 94, y = 131, w = 133 }, { art = "head5", x = 196, y = 131, w = 135 } },
+        { art = "head4", x = 94, y = 131, w = 133, turn = -90.0 },
+        { art = "head5", x = 196, y = 131, w = 135, turn = -90.0 } },
     -- the elements made while all is black, so that no page of it has to wait for its own: by the canvas' kinds, as
     -- many as the fullest one has: of the journal (a fight of eight members with twenty enemies, the list beside it,
     -- the title and the hints) or of the settings (a table beside its rows' values and the example), also on the way
     -- from one column to the next
     stock = { text_menu = 300, cells_menu = 12, text_scene = 28, cells_scene = 28, rect = 30, row = 26, slider = 24,
-        job = 22, gauge = 20, across = 18, status = 8, items_line = 8, corner = 4, turned = 4, top = 3, upright = 2,
-        badge = 2, arrows = 2, down = 2, track = 2, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1, grey = 1,
-        wedge = 1 },
-    -- the dark band behind the hints, across the picture: it comes from y0 to y1 and goes from y2 to y3
-    foot = { color = 0xB80A0B0B, y0 = 967, y1 = 986, y2 = 1023, y3 = 1039 },
+        job = 22, gauge = 20, across = 18, badge = 16, status = 8, items_line = 8, corner = 4, turned = 4, top = 3,
+        upright = 2, arrows = 2, down = 2, track = 2, frieze = 2, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1,
+        grey = 1, wedge = 1 },
+    -- the still behind the examples, darker than the game has it, so that they are read on it: h: its rows of points,
+    -- seen: those above the black ones at its lower edge, up to the middle of the last, or some of the black would show
+    still = { h = 444, seen = 440.5, color = 0xFF808080 },
+    -- the dark band behind the hints, across the picture: the game's is a black frame that stretches, of which only the
+    -- middles of its upper and lower edges are seen. Each of them has a half of it, y to y; color: how much of the
+    -- black. plain: without that picture it comes from y0 to y1 and goes from y2 to y3, as softly
+    foot = { color = 0xA6FFFFFF, { pattern = 1, 963, 1003.5 }, { pattern = 7, 1003.5, 1044 },
+        plain = { color = 0xA6000000, y0 = 967, y1 = 986, y2 = 1023, y3 = 1039 } },
 }
 
 -- What the lists draw with the page's looks, in the same units; their lines are as high as SEAM's and as plain where
 -- the game's are not to be had. The line along a slider: from, seen: where in the game's picture it begins and how long
 -- it is; plain: how high a plain one is.
 Skin.TRACK = { from = 4, seen = 276, color = 0x26F3FBFF, plain = 1 }
+-- The strip behind a heading: its picture, w x h, is repeated along it, as high as the strip is; line_out: how much
+-- farther than the strip the lines along its edges go at each end.
+Skin.FRIEZE = { pattern = 2, w = 267, h = 48, color = 0x6428323C, line_out = 3 }
+-- The second column's lines in the game, w long, one over each place of a row and one under the last. x: where each
+-- begins, from the column's left side; y0, y1: the line down that side.
+Skin.COLUMN = { w = 364, x = { -6, -8, -7, -6, -8, -10, -6, -8, -4, -8, -8, -8, -8 }, y0 = 158, y1 = 990 }
 -- The light under the chosen row: its share at its brightest in the game, where STRIP is as bright as it goes.
 Skin.CURSOR = { full = 0x40 / 255 }
 -- A dialog's plate: the colour of the shape that cuts the leather (its alpha is what is let through), how large the

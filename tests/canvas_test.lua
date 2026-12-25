@@ -1829,6 +1829,61 @@ test("the lines of the full screen: from end to end, as high as the game's by th
     near(seen("Copy")[1].p.Size[2], 2, 1e-9, "two thirds of three")
 end)
 
+test("the strip behind a heading: its pattern again and again, as it is drawn, and a line along each edge", function()
+    world(1440)
+    local got
+    local function draw(alpha)
+        return function(dl) got = dl:frieze(100.4, 200, 900.2, 263.7, alpha) end
+    end
+    frame(draw(0.5))
+    eq(got, true, "there is one"); eq(host.lent, 1, "its sheet is asked for")
+    local list = seen()
+    eq(#list, 3, "the strip and two lines")
+    local strip = list[1]
+    eq(strip.art, "frieze", "the strip is under its lines"); at(strip, 100, 200, 800, 64, "on whole pixels")
+    eq(strip.p.Pattern[1] .. " " .. strip.p.Pattern[2], "0 2", "its picture")
+    near(strip.p.Tiling[1] / strip.p.Tiling[2], 267 / 48, 1e-9, "one of them has the picture's shape")
+    eq(strip.p.Tiling[2], 64, "and the strip's height"); eq(strip.p.Color[1], 0x3228323C, "half of the game's colour")
+    for i, y in ipairs({ 200, 264 }) do
+        local line = list[i + 1]
+        eq(line.art, "row", "a line of the menus'"); at(line, 96, y, 808, 4, "a little longer than the strip")
+        eq(line.p.Color[1], 0x80FFFFFF, "half")
+    end
+    frame(draw(0.5))
+    eq(#host.log, 0, "the same one writes nothing")
+    frame(draw(1))
+    eq(#host.log, 3, "a fade writes the colours")
+    frame(function(dl)
+        eq(dl:frieze(100, 200, 100, 264), true, "an empty one")
+        eq(dl:frieze(100, 200, 900, 264, 0), true, "a clear one")
+    end)
+    eq(#seen(), 0, "nothing of them")
+end)
+
+test("without its picture, or where the game repeats none, there is no strip, and who asked is told", function()
+    for _, lost in ipairs({ "frieze", "Tiling" }) do
+        world(1440)
+        host.lacks[lost] = true
+        local got
+        local function draw(dl) got = dl:frieze(100, 200, 900, 264) end
+        frame(draw)
+        for _, el in ipairs(seen()) do eq(el.art, "row", lost .. ": never one drawn out") end
+        frame(draw)
+        eq(got, false, lost .. ": told"); eq(#seen(), 0, lost .. ": nothing, its lines neither")
+    end
+    -- one that the game refuses goes in the next frame, and its lines with it
+    world(1440)
+    local got
+    local function draw(dl) got = dl:frieze(100, 200, 900, 264) end
+    frame(draw)
+    local strip = seen("Texture")[1]
+    strip.refused, strip.p.Visible = true, { false }
+    host.lacks.frieze = true
+    frame(draw)
+    frame(draw)
+    eq(got, false, "told"); eq(#seen(), 0, "nothing")
+end)
+
 test("the line along a slider is its picture stretched to where it is to be seen", function()
     world(1440)
     frame(function(dl) dl:screen_line("track", 1086, 1454, 253, 0.5) end)

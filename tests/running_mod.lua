@@ -18,6 +18,7 @@
 --   Run.press(vk), .pad(bits), .chord(), .click(id), .point(id), .right(), .wheel(by)    what the player does, for a
 --                               frame, and lets go in the next one. id: of Screen.draw's hits
 --   Run.open(root, o) -> W      a world with the screen open on "journal" or "settings"
+--   Run.leave()                 out of it by Esc, step by step, until it is not wanted any more
 --   Run.at() -> string          where the choice is: "journal 2 fight 1", "journal 3 fight 1 skills 2", "settings 1",
 --                               "settings 2 meter", "settings 3 general scale" (with ", reset? no" for a question)
 --   Run.held() -> string        what the game holds for the mod: Run.HELD, Run.FREE, or as it is
@@ -144,7 +145,7 @@ function Run.phase() return W.S.window.phase end
 
 function Run.held()
     local G = W.G
-    if G.ours() == 0 and G.hidden() == "" and not G.talk and G.balloon.on then return Run.FREE end
+    if G.ours() == 0 and G.hidden() == "" and not G.talk and G.balloon.on and G.prompt.on then return Run.FREE end
     return string.format("%d pause, bits %s, %s", G.ours(), G.hidden(), G.talk and "no lines" or "lines")
 end
 
@@ -283,6 +284,14 @@ function Run.open(root, o)
     Run.press(root == "journal" and 0x76 or 0x77)
     Run.until_phase("open")
     return W
+end
+
+function Run.leave()
+    for _ = 1, 3 do
+        if W.S.screen.want == nil then return end
+        Run.press(0x1B)
+    end
+    if W.S.screen.want ~= nil then error("three steps back do not close it: " .. Run.at(), 2) end
 end
 
 function Run.at()

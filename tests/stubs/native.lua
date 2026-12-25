@@ -14,6 +14,7 @@
 --                             the one the text was measured in
 --   rec.icons[name] = false   dl:icon answers false for that name (else as native/skin.lua has a sign for it or not)
 --   rec.dials = false         dl:dial answers false: the game cannot draw an item's picture so
+--   rec.friezes = false       dl:frieze answers false: the strip behind a heading is not to be had
 --   rec.remove()              ends it: imgui draws again
 --
 -- Points come as { x, y } tables that the callers fill anew for each call, so their numbers are taken when the call is
@@ -162,6 +163,11 @@ local CALLS = {
     glow = function(r, _, x0, y0, x1, y1, alpha)
         box(r, x0, y0, x1, y1)
         r.alpha = maybe(alpha, "alpha")
+    end,
+    frieze = function(r, rec, x0, y0, x1, y1, alpha)
+        box(r, x0, y0, x1, y1)
+        r.alpha, r.drawn = maybe(alpha, "alpha"), rec.friezes ~= false
+        return r.drawn
     end,
     plate = function(r, _, x0, y0, x1, y1, alpha)
         box(r, x0, y0, x1, y1)

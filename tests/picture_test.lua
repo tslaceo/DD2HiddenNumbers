@@ -14,7 +14,7 @@ local open = io.open -- taken before the stub puts its in-memory io in its place
 local ENTRY = "mod/reframework/autorun/DD2DamageMeter.lua"
 local SETTINGS_FILE, LOG_FILE = "DD2DamageMeter/settings.json", "DD2DamageMeter/debug.log"
 local OVERLAY = "DD2DamageMeter overlay"
-local F7, F8, ENTER, ESC, LEFT, UP = 0x76, 0x77, 0x0D, 0x1B, 0x25, 0x26
+local F7, F8, ENTER, LEFT, UP = 0x76, 0x77, 0x0D, 0x25, 0x26
 local HC, DI = "app.HitController", "app.HitController.DamageInfo"
 local UPDATE = "updateDamage(" .. DI .. ", System.UInt32, System.Single, System.Boolean)"
 local STATIC = { static = true }
@@ -500,7 +500,7 @@ test("the meter moved by the keys and the mouse stays where it may be, also when
     eq(stands(ABOVE), "900 250", "another picture")
     press(ENTER)
     until_phase("open")
-    press(ESC)
+    press(F8)
     until_phase(nil)
     eq(M.state.move, nil, "done"); eq(kept(M), "900 250", "kept")
     sound(M, "all of it")

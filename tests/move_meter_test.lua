@@ -69,7 +69,7 @@ test("out into the paused world and back onto the same row; the arrows move it, 
     press(ENTER)
     until_phase("move")
     eq(W.page, nil, "the page is gone"); eq(Run.held(), SHOWN, "the HUD is there")
-    frames(60)
+    frames(70)
     eq(W.cover, 0, "no black over the world")
     eq(stands(), "40 20", "where the settings have it"); eq(example(), true, "with an example's numbers")
     eq(Run.has("Guts"), true, "of this party"); eq(line(), true)
@@ -81,7 +81,7 @@ test("out into the paused world and back onto the same row; the arrows move it, 
     until_phase("open")
     eq(Run.at(), "settings 3 meter move_meter", "on the same row"); eq(Run.held(), HELD)
     eq(stands(), nil, "no meter"); eq(example() and line(), false); eq(known(), before, "nothing else knows of it")
-    press(ESC)
+    Run.leave()
     until_phase("closed")
     frames(3)
     eq(stands(), nil, "nor in the world: there is no fight"); eq(Run.held(), FREE)
@@ -140,7 +140,9 @@ local OUTS = {
     { "the right button", function() Run.right() end, to = "settings" },
     { "the circle", function() Run.pad(B.circle) end, to = "settings" },
     { "the cross", function() Run.pad(B.cross) end, keeps = true, to = "settings" },
-    { "Esc", function() press(ESC) end },
+    { "Esc", function() press(ESC) end, to = "settings" },
+    { "Esc, held on", function() hold({ ESC }, 120) end, to = "settings" },
+    { "Esc, twice", function() press(ESC) press(ESC) end },
     { "the settings' key", function() press(F8) end },
     { "L1 + R3", function() Run.chord() end },
     { "the journal's key", function() press(F7) end, to = "journal" },
@@ -206,7 +208,7 @@ test("whatever ends the moving: the meter where it belongs, the keys and the gam
                         press(UP)
                         eq(Run.at(), "settings 3 meter bar_size", what .. "the arrows are the screen's again")
                     end
-                    press(ESC)
+                    Run.leave()
                 end
                 until_phase("closed")
                 frames(3)
@@ -220,6 +222,40 @@ test("whatever ends the moving: the meter where it belongs, the keys and the gam
                 if not o.errors then eq(Run.errors(), "0 nil", what) end
             end
         end
+    end
+end)
+
+test("Esc in the black on the way to the meter closes the screen, and nothing is moved", function()
+    local ways = {
+        ["the screen going"] = function() eq(W.cover > 0 and W.cover < 1, true, "not black yet") end,
+        ["all black"] = function() while W.cover < 1 do frame() end end,
+        ["the black still waiting"] = function()
+            W = Run.world()
+            frames(3)
+            W.page_ready = false
+            press(F8)
+            until_phase("wait")
+            mod("main/move_meter").start()
+            W.S.screen.want = "move"
+            frame()
+        end,
+    }
+    for what, go in pairs(ways) do
+        W = Run.open("settings")
+        W.S.screen.at.settings = { page = "meter", inside = true, rows = { meter = "move_meter" } }
+        W.S.screen.at.depth = 3
+        frame()
+        press(ENTER)
+        go()
+        eq(Run.phase(), what == "the black still waiting" and "wait" or "go", what)
+        eq(W.S.screen.want, "move", what .. ": the meter is wanted")
+        local home = kept()
+        press(ESC)
+        eq(W.S.screen.want, nil, what .. ": closed")
+        until_phase("closed")
+        frames(2)
+        eq(Run.held(), FREE, what); eq(W.S.move, nil, what .. ": no meter is moved"); eq(kept(), home, what)
+        eq(Run.errors(), "0 nil", what)
     end
 end)
 
@@ -239,7 +275,7 @@ test("the scripts reset while it is moved: the game is given back, the next load
     eq(W.S.move, nil, "not moved any more"); eq(kept(), "40 20")
     until_phase("open")
     eq(Run.at(), "settings 3 meter move_meter", "the screen is there again, on its row")
-    press(ESC)
+    Run.leave()
     until_phase("closed")
     eq(Run.held(), FREE); eq(Run.errors(), "0 nil")
 end)
@@ -290,7 +326,7 @@ test("with a summary to show the example stands in for it, by the switches of th
     eq(Run.has(mod("i18n").t("damage_to_party")), true, "a block that is on"); eq(Run.has("Healing"), false, "one off")
     press(BACK)
     until_phase("open")
-    press(ESC)
+    Run.leave()
     until_phase("closed")
     frames(3)
     eq(Run.has("Fight Over"), true, "the summary again"); eq(stands(), place); eq(known(), before, "one fight still")
@@ -319,7 +355,7 @@ test("the display changes while it is moved: it is inside of the new one; cancel
     press(BACK)
     ui.display = { x = 1920, y = 1080 }
     until_phase("open")
-    press(ESC)
+    Run.leave()
     until_phase("closed")
     Run.battle(true)
     Run.blow(100)

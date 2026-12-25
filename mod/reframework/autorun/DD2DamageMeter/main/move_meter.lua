@@ -16,8 +16,9 @@
 --   MoveMeter.cancel()           ends it, the meter back at its old place
 --   MoveMeter.forget()           the world is not seen any more: nothing of it is kept
 --   MoveMeter.keys(pressed, held, back) -> "enter" | "back" | nil    once a frame while it is on: the presses
---                                (PadKeys.pressed) and what is held down; back: the mouse says "back". What it gives:
---                                it is over, the place taken or given up
+--                                (PadKeys.pressed) and what is held down; back: Esc or the mouse says "back", as
+--                                Backspace does. What it gives: it is over, the place taken or given up, and the
+--                                screen comes back on the row it was begun from
 --   MoveMeter.show(state)        before the meter is drawn: gives the overlay's state the place and the example
 --   MoveMeter.take(actions) -> boolean   what the mouse did with the meter; true: nobody else's while there is a move
 --   MoveMeter.hints() -> err     after the meter: the line of the keys and the frames

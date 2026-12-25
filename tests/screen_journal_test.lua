@@ -39,7 +39,8 @@ local function add_screen_calls(rec)
     add("glow", { "x0", "y0", "x1", "y1", "alpha" })
 end
 
--- One frame of some of the three. what: { "list", "summary", "fight" }; o: display, light, slide.
+-- One frame of some of the three. what: { "list", "summary", "fight" }; o: display, light, slide, friezes (false: the
+-- strips behind the headings are not to be had).
 -- -> { calls (their places in units, a text with its x1 and middle), hits (in units, all of them), u }
 local function draw(what, m, at, o)
     o = o or {}
@@ -47,7 +48,7 @@ local function draw(what, m, at, o)
     local u = math.min(d[1] / 1920, d[2] / 1080)
     local x, y = (d[1] - 1920 * u) / 2, (d[2] - 1080 * u) / 2
     local rec = Native.install()
-    rec.width = Bounds.width
+    rec.width, rec.friezes = Bounds.width, o.friezes
     add_screen_calls(rec)
     local kit = Kit.new({ dl = rec.window, x = x, y = y, w = 1920 * u, h = 1080 * u })
     local pen = Pen.new(kit, u, sign_of)
@@ -169,16 +170,108 @@ test("list: the game's lines, 13 of them, and one down the left side", function(
     local shot = draw({ "list" }, { list = lines(3) }, at(2, 1))
     local rules = of(shot, "screen_line")
     eq(#rules, 13, "over the twelve rows and under them, empty ones too")
+    local starts = { 498, 496, 497, 498, 496, 494, 498, 496, 500, 496, 496, 496, 496 }
     for i, c in ipairs(rules) do
         eq(c.kind, "row")
         near(c.y, 166 + 64 * (i - 1), 0.01, "line " .. i)
-        near(c.x0, 496, 4.01, "line " .. i .. " starts")
+        near(c.x0, starts[i], 0.01, "line " .. i .. " starts")
         near(c.x1 - c.x0, 364, 0.01, "line " .. i .. " is as long as the game's")
     end
     local side = of(shot, "upright")
     eq(#side, 1)
     near(side[1].x, 504, 0.01)
     near(side[1].y1 - side[1].y0, 832, 0.01)
+end)
+
+-- The medallions that are drawn: a number without a picture is none.
+local function medallions(shot)
+    local out = {}
+    for _, c in ipairs(of(shot, "badge")) do
+        if c.drawn then out[#out + 1] = c end
+    end
+    return out
+end
+
+test("list: a big enemy's medallion at the right end of its row, as bright as the row; a name ends before it", function()
+    local list = lines(4)
+    list[1].name, list[1].badge = LONG .. " " .. LONG, 21
+    list[2].name, list[2].badge = LONG .. " " .. LONG, 28
+    list[3].name = LONG .. " " .. LONG
+    list[4].badge = 0                             -- one the sheet has no picture of
+    for _, depth in ipairs({ 1, 2 }) do
+        local shot = draw({ "list" }, { list = list }, at(depth, 2))
+        local m = medallions(shot)
+        eq(#m, 2, "of the two that have one")
+        for i, c in ipairs(m) do
+            eq(c.number, ({ 21, 28 })[i])
+            near(c.y + c.size / 2, 166 + 64 * i + 32, 0.01, "in the middle of its row's height")
+            near(c.x + c.size / 2, 504 + 315, 0.01, "at its right end")
+            eq(c.x + c.size < 504 + 346, true, "inside the row")
+        end
+        near(m[1].alpha, 0.82, 0.001, "a little dimmer in a row not chosen"); eq(m[2].alpha or 1, 1, "the chosen one's")
+        local names = {}
+        for _, c in ipairs(texts(shot)) do
+            if c.text:sub(1, 20) == LONG:sub(1, 20) then names[#names + 1] = c end
+        end
+        eq(#names, 3)
+        for i, c in ipairs(names) do
+            eq(c.x1 <= (i < 3 and m[i].x or 504 + 338) + 0.01, true, "ends before it: " .. i)
+        end
+        eq(names[3].x1 > m[1].x, true, "a name without one has the whole row")
+        eq(#hit(shot, "fight:1"), 5, "the row is one for the mouse all the same")
+    end
+end)
+
+test("list: a medallion goes left with its row and is gone before the sheet's edge gets to it", function()
+    local list = lines(2)
+    list[1].name, list[1].badge = LONG .. " " .. LONG, 21
+    local was, first
+    for i = 0, 100 do
+        local k = i / 100
+        local shot = draw({ "list" }, { list = list }, at(3, 2), { slide = k })
+        local x, edge = 504 - 392 * k, 864 - 680 * k
+        local c = medallions(shot)[1]
+        if i == 0 then first = c.alpha or 1 end
+        if c then
+            near(c.x + c.size / 2, x + 315, 0.01, "with its row")
+            eq(c.x + c.size <= edge, true, "not over the edge at " .. k)
+            local alpha = c.alpha or 1
+            eq(was == nil or alpha < was, true, "fainter and fainter")
+            if was then eq(was - alpha < 0.2, true, "not at once") end
+            was = alpha
+            for _, t in ipairs(texts(shot)) do
+                if t.middle < 166 + 128 and t.middle > 166 + 64 then eq(t.x1 <= c.x + 0.01, true, "no letter on it") end
+            end
+        end
+        if i == 100 then eq(c, nil, "none in the strip") end
+    end
+    eq(first, 0.82, "from as bright as it was"); eq(was < 0.2, true, "to nearly nothing")
+end)
+
+test("list: a name beside a medallion gets no longer as the medallion goes, there and back", function()
+    local list = lines(2)
+    list[1].name, list[1].badge = LONG .. " " .. LONG, 21
+    list[2].name = LONG .. " " .. LONG
+    -- how far the texts of a row reach, from where the row is
+    local function reach(shot, row, x)
+        local right = 0
+        for _, t in ipairs(texts(shot)) do
+            if t.middle > 166 + 64 * row and t.middle < 166 + 64 * (row + 1) then right = math.max(right, t.x1 - x) end
+        end
+        return right
+    end
+    local last
+    for i = 0, 100 do
+        local k = i / 100
+        local shot = draw({ "list" }, { list = list }, at(3, 2), { slide = k })
+        local x = 504 - 392 * k
+        local with, without = reach(shot, 1, x), reach(shot, 2, x)
+        eq(with <= 293.01, true, "up to where the medallion was, at " .. k .. ": " .. with)
+        eq(i < 2 or with <= last + 0.01, true, "never longer, at " .. k)
+        if k == 0.1 then eq(without > 310, true, "one without a medallion has the whole row") end
+        if i == 100 then near(with, without, 0.01, "the strip is the same for both") end
+        last = with
+    end
 end)
 
 test("list: the light is around the chosen row, its texts are brighter; only these with the choice left", function()
@@ -401,10 +494,7 @@ test("summary: how the fight ended, the sums, the members with crests and bars, 
         near(c.share, m.summary.people[i].fill, 0.001)
     end
     eq(#of(shot, "crest"), 4, "a crest each")
-    local drawn = {}
-    for _, c in ipairs(of(shot, "badge")) do
-        if c.drawn then drawn[#drawn + 1] = c end
-    end
+    local drawn = medallions(shot)
     eq(#drawn, 2, "the bosses among the rows shown")
     for i, c in ipairs(drawn) do
         eq(c.number, ({ 33, 31 })[i])
@@ -431,12 +521,133 @@ test("summary: a highlight says what and whose under it; the armour's lines have
     eq(under > 0 and without > 0, true, "both kinds are there")
 end)
 
+test("summary: what a highlight was with, and whose, is nearly as large as its label, and smaller before it is cut",
+    function()
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local top = m.summary.top
+    top[1].name, top[1].who = "Огонь", "Guts"
+    top[2].name, top[2].who = "Великое землетрясение", "Alexandrina-Marie"
+    top[3].name, top[3].who = LONG .. " " .. LONG, "Alexandrina-Marie"
+    local shot = draw({ "summary" }, m, at(2, 1))
+    local function line(t)
+        for _, c in ipairs(texts(shot)) do
+            if c.text:sub(1, 10) == t.name:sub(1, 10) and c.x > 1380 then return c end
+        end
+    end
+    local label, value = find(shot, top[1].label), find(shot, top[1].value)
+    local short, long, cut = line(top[1]), line(top[2]), line(top[3])
+    near(short.px, 18 / 1.2, 0.01, "18 of the game's units"); eq(short.color, 0x66B6D6EC, "in the help texts' colour")
+    eq(short.px < label.px, true, "still under its label")
+    eq(long.text, top[2].name .. ", " .. top[2].who, "whole")
+    eq(long.px < short.px and long.px >= 15 / 1.2 - 0.01, true, "smaller: " .. long.px)
+    near(cut.px, 15 / 1.2, 0.01, "no smaller than that"); eq(cut.text:sub(-3), "…", "it is cut")
+    for i, c in ipairs({ short, long, cut }) do
+        eq(c.x1 < find(shot, top[i].value).x, true, "clear of the number: " .. i)
+    end
+    -- the rows are where they are, whatever stands in them
+    near(value.middle - label.middle, 7.5, 0.01, "a label with something under it")
+    near(find(shot, top[2].value).middle - value.middle, 46.5, 0.01, "a row")
+end)
+
+-- Where the lowest bar ends and where the title of the block under them is; h: a row's height.
+local function under_people(shot, title, h)
+    local bars, y = of(shot, "gauge"), nil
+    for _, c in ipairs(texts(shot)) do
+        if c.text == title and c.middle > 300 then y = c.middle end
+    end
+    return y - bars[#bars].y, #bars, bars[#bars].y - bars[1].y - h * (#bars - 1)
+end
+
+test("the blocks under the members come up to the last one, on every page of a summary", function()
+    for _, page in ipairs({ { "summary", 2, 66 }, { "fight", 3, 72 * 0.902 } }) do
+        local after = {}
+        for _, people in ipairs({ 1, 2, 3, 4 }) do
+            for i, m in ipairs({ model({ snap = F.crowd(people), ctx = F.crowd_ctx }),
+                model({ session = F.crowd_session(people, 3), ctx = F.crowd_ctx }) }) do
+                local shot = draw({ page[1] }, m, at(page[2], i == 1 and 1 or 0))
+                local far, bars, off = under_people(shot, i18n.t("jtop"), page[3])
+                eq(bars, people)
+                near(off, 0, 0.1, "the rows as high as ever")
+                near(far, after[i] or far, 0.1, table.concat({ page[1], i, people }, " "))
+                after[i] = far
+            end
+        end
+    end
+end)
+
+-- The titles of the blocks under the members: { the left one's, the right one's }.
+local function block_titles(shot, session)
+    local out = {}
+    for i, key in ipairs({ session and "jbosses" or "jtab_enemies", "jtop" }) do
+        for _, c in ipairs(texts(shot)) do
+            if c.text == i18n.t(key) and c.middle > 300 then out[i] = c end
+        end
+    end
+    return out
+end
+
+test("the title of a block lies on the game's patterned strip, on every page of a summary and at every display",
+    function()
+    for _, d in ipairs(DISPLAYS) do
+        for _, page in ipairs({ { "summary", 2 }, { "fight", 3 } }) do
+            for i, m in ipairs({ model({ snap = F.crowd(4), ctx = F.crowd_ctx }),
+                model({ session = F.crowd_session(4, 3), ctx = F.crowd_ctx }) }) do
+                local where = table.concat({ page[1], i, d[1], d[2] }, " ")
+                local shot = draw({ page[1] }, m, at(page[2], i == 1 and 1 or 0), { display = d })
+                local strips, titles = of(shot, "frieze"), block_titles(shot, i == 2)
+                eq(#strips, 2, where .. ": one a block")
+                eq(#of(shot, "screen_line"), 0, where .. ": and no plain line")
+                table.sort(strips, function(a, b) return a.x0 < b.x0 end)
+                for n, strip in ipairs(strips) do
+                    local title, what = titles[n], where .. ": block " .. n
+                    near((strip.y0 + strip.y1) / 2, title.middle, 0.6, what .. ": the title is in its middle")
+                    near(strip.y1 - strip.y0, 2 * 1.2 * title.px, 0.1, what .. ": as high as the game's to its words")
+                    near(title.x - strip.x0, 6, 1, what .. ": it begins a little before them")
+                    for _, c in ipairs(texts(shot)) do
+                        if c.middle > strip.y1 and c.x1 > strip.x0 and c.x < strip.x1 then
+                            eq(c.y > strip.y1 and c.x1 < strip.x1, true, what .. ": «" .. c.text .. "» is under it")
+                        end
+                    end
+                end
+                eq(strips[1].x1 < strips[2].x0 - 10, true, where .. ": the two are apart")
+            end
+        end
+    end
+end)
+
+test("the strip is drawn before the words on it; without it a thin line is under the title, as wide as the block",
+    function()
+    for _, page in ipairs({ { "summary", 2 }, { "fight", 3 } }) do
+        local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+        local shot, strips = draw({ page[1] }, m, at(page[2], 1)), 0
+        local title = block_titles(shot)[1]
+        for _, c in ipairs(shot.calls) do
+            if c.fn == "frieze" then strips = strips + 1 end
+            if c == title then eq(strips, 1, page[1] .. ": the strip first") end
+            if c.text == m.summary.killed then eq(strips, 1, page[1] .. ": before how many were killed too") end
+        end
+        local strip = of(shot, "frieze")[1]
+        shot = draw({ page[1] }, m, at(page[2], 1), { friezes = false })
+        local under = {}
+        for _, c in ipairs(of(shot, "screen_line")) do
+            if c.y > 300 then under[#under + 1] = c end
+        end
+        eq(#under, 2, page[1] .. ": a line a block")
+        for i, plain in ipairs(block_titles(shot)) do
+            eq(under[i].kind, "row"); near(under[i].x0, plain.x, 0.01, "from the title's first letter")
+            near(under[i].y - plain.middle, 21, 0.6, "under it")
+        end
+        near(block_titles(shot)[1].middle, title.middle, 0.01, page[1] .. ": the title is where it was")
+        eq(under[1].x1 < strip.x1, true, "no wider than the block")
+    end
+end)
+
 test("summary: a long name of an enemy is written smaller before it is cut", function()
     local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
     local rows = m.summary.rows
     local function names(...)
         for i, one in ipairs({ ... }) do
-            rows[i].name, rows[i].times, rows[i].hp_short, rows[i].status_short = one[1], one[2], "9 000", "0:48"
+            rows[i].name, rows[i].times, rows[i].hp, rows[i].status = one[1], one[2], "9 000", "0:48"
         end
         return draw({ "summary" }, m, at(2, 1))
     end
@@ -578,12 +789,28 @@ test("fight: the enemies: the chosen row is lit, each is one for the mouse, the 
     eq(#of(shot, "glow"), 0)
 end)
 
+test("the enemies' health: a number alone in both summaries, with its unit under a name in the tab's list", function()
+    for lang, unit in pairs({ en = " HP", ru = " здоровья" }) do
+        for _, page in ipairs({ { "summary", at(2, 1) }, { "fight", at(3, 1, "summary") },
+            { "fight", at(3, 1, "enemies", 1) } }) do
+            local m = model({ lang = lang, tab = page[2].tab or "summary", snap = F.crowd(4), ctx = F.crowd_ctx })
+            local shot = draw({ page[1] }, m, page[2])
+            local what = lang .. " " .. page[1] .. " " .. tostring(page[2].tab)
+            local first = m.summary.rows[1]
+            eq(first.hp:find("^%d[%d ]*$") ~= nil, true, "a number: " .. first.hp)
+            local in_list = page[2].tab == "enemies"
+            eq(find(shot, first.hp) ~= nil, not in_list, what .. ": alone")
+            eq(find(shot, first.hp .. unit) ~= nil, in_list, what .. ": with the unit")
+        end
+    end
+end)
+
 test("fight: a long list of enemies stands, with a place kept, until the choice would leave it", function()
     local kept = {}
     local function first_at(sel, with)
         local m = model({ tab = "enemies", sel = 1 })
         m.body.rows, m.body.sel = {}, sel
-        for i = 1, 24 do m.body.rows[i] = { name = "Огр " .. i, hp = "1", status = "1" } end
+        for i = 1, 24 do m.body.rows[i] = { name = "Огр " .. i, under = "1", status = "1" } end
         local shot = draw({ "fight" }, m, at(3, 1, "enemies", sel), { kept = with })
         local first
         for _, h in ipairs(shot.hits) do first = first or h[1]:match("^sel:(%d+)$") end
@@ -740,7 +967,7 @@ local function fight_rows(m)
     tell({ m }, "dealt per_sec taken healed killed")
     tell(m.people, "name dealt share per_sec taken healed")
     m.rows[2] = {}
-    tell(m.rows, "name hp hp_short status status_short")
+    tell(m.rows, "name hp status")
     tell(m.top, "label name who value")
 end
 
@@ -758,14 +985,14 @@ test("each number in its place: the summary beside the list", function()
         beside_it(shot, "member", one.name, one.share)
     end
     for _, r in ipairs(s.rows) do
-        eq(beside_it(shot, "enemy", r.name, r.hp_short) < beside_it(shot, "enemy", r.name, r.status_short), true, r.name)
+        eq(beside_it(shot, "enemy", r.name, r.hp) < beside_it(shot, "enemy", r.name, r.status), true, r.name)
     end
     beside_it(shot, "enemies", i18n.t("jtab_enemies"), s.killed)
     eq(#s.top > 1, true)
     for _, t in ipairs(s.top) do
         beside_it(shot, "highlight", t.label, t.value)
         near(find(shot, t.name .. ", " .. t.who).x, find(shot, t.label).x, 0.01, "under its label")
-        near(find(shot, t.name .. ", " .. t.who).middle, find(shot, t.label).middle + 21, 1, "right under it")
+        near(find(shot, t.name .. ", " .. t.who).middle, find(shot, t.label).middle + 22, 0.5, "right under it")
     end
 end)
 
@@ -854,14 +1081,14 @@ test("each number in its place: the tab of the enemies", function()
     local m = model({ snap = F.chart, tab = "enemies" })
     local tell, body = telling(), m.body
     local c = body.card
-    tell(body.rows, "name hp status")
+    tell(body.rows, "name under status")
     tell({ c }, "name status")
     tell(c.people, "name hits value share avg max")
     for _, one in ipairs(c.people) do tell(one.skills, "name hits value share avg max") end
     c.others = tell({ {}, {} }, "name value share")
     c.attacks = { total = "777", rows = tell({ {}, {} }, "name value") }
     local shot = draw({ "fight" }, m, at(3, 1, "enemies"))
-    listed(shot, body.rows, "hp", "status")
+    listed(shot, body.rows, "under", "status")
     beside_it(shot, "card", c.name, c.status)
     local skills = 0
     for _, one in ipairs(c.people) do
@@ -989,15 +1216,23 @@ end
 
 local function name_of(c) return c.text and "«" .. c.text .. "»" or c.fn end
 
+local FRIEZE_OUT = 6           -- a strip behind a heading reaches so far past its block
+
 local function problems(shot, room, where, out)
     local list = {}
+    local function put(c, more, is_line, x0, y0, x1, y1)
+        if x0 == nil then return end
+        list[#list + 1] = { x0, y0, x1, y1, c, is_line }
+        if x0 < room[1] - more or y0 < room[2] - 0.6 or x1 > room[3] + more or y1 > room[4] + 0.6 then
+            out[#out + 1] = string.format("%s: %s is out at %.1f %.1f %.1f %.1f", where, name_of(c), x0, y0, x1, y1)
+        end
+    end
     for _, c in ipairs(shot.calls) do
-        local is_line, x0, y0, x1, y1 = seen(c)
-        if x0 then
-            list[#list + 1] = { x0, y0, x1, y1, c, is_line }
-            if x0 < room[1] - 0.6 or y0 < room[2] - 0.6 or x1 > room[3] + 0.6 or y1 > room[4] + 0.6 then
-                out[#out + 1] = string.format("%s: %s is out at %.1f %.1f %.1f %.1f", where, name_of(c), x0, y0, x1, y1)
-            end
+        if c.fn == "frieze" then
+            -- its edges: what is on it is between them
+            for _, y in ipairs({ c.y0, c.y1 }) do put(c, FRIEZE_OUT + 0.6, true, c.x0, y - 0.5, c.x1, y + 0.5) end
+        else
+            put(c, 0.6, seen(c))
         end
     end
     table.sort(list, function(a, b) return a[2] < b[2] end)
@@ -1021,6 +1256,7 @@ local function long_list(lang)
     for i = 1, 100 do
         list[i].name = i % 2 == 0 and LONG or LONG_TOO
         list[i].times = i % 3 == 0 and "×23" or nil
+        list[i].badge = i % 5 < 3 and 20 + i % 14 or nil
         list[i].outcome = lang == "ru" and "Бой окончен" or "Fight Over"
         list[i].time = "1:59:59"
     end

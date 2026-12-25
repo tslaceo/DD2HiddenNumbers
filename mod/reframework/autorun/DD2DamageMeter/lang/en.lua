@@ -9,7 +9,7 @@ return {
     allies = "Allies",
     other = "Other",
     env = "Falls and Environment", -- the grey row of the damage enemies did to themselves (a fall)
-    -- a party member's own damage and heals, by source: "Blood Pact → Guts", "→ Guts · Lifesteal"
+    -- a party member's own damage and heals, by source: a line among those who hurt or healed him
     own_blood_pact = "Blood Pact",
     own_self = "Self",
     own_lifesteal = "Lifesteal",
@@ -447,13 +447,14 @@ return {
     jof = "%d of %d", -- killed, all of that kind
     jkilled_count = "killed %d of %d",
     jalive = "alive",
-    jalive_left = "alive, %s", -- in the summary after a fight: the HP it has left, " HP" follows where there is room
+    jalive_left = "alive, %s", -- in the summary after a fight: the HP it has left
     jalive_all = "alive", -- several of a kind, none killed
     jalive_hp = "alive, %s of %s HP",
     jkilled_at = "killed at %s", -- fight time, e.g. "4:12"
     jkilled_by = "killed by %s", -- who dealt the killing blow, the time not known
     jkilled_at_by = "killed at %s, by %s",
-    jupto = "up to %s", -- the full HP of the largest of several enemies, " HP" after it where there is room
+    jfull_hp = "%s HP", -- under an enemy's name in the list of the Enemies tab: its full HP, a number or jupto
+    jupto = "up to %s", -- the full HP of the largest of several enemies
     jimmune = "No Effect", -- before the statuses that cannot work on it
     jother_enemies = "Other Enemies", -- the damage enemies did to it
     jattacks = "Dealt by It", -- the damage it did, before its amount

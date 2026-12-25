@@ -103,6 +103,29 @@ test("the sections' names fit their column", function()
     end
 end)
 
+-- Where the game's thirteen begin, from the column's left side; the journal's list has the same.
+local LINES = { -6, -8, -7, -6, -8, -10, -6, -8, -4, -8, -8, -8, -8 }
+
+test("the section list has the game's lines: thirteen, each as long, and the one down its side", function()
+    for _, size in ipairs({ { 1920, 1080 }, { 1280, 720 }, { 3440, 1440 }, { 3840, 2160 } }) do
+        local shot = S.open({ depth = 2, display = size }).frame()
+        local lines = {}
+        for _, c in ipairs(shot.of("screen_line")) do
+            if c.kind ~= "track" and c.x0 > 480 and c.x0 < 520 then lines[#lines + 1] = c end
+        end
+        eq(#lines, 13)
+        for i, x in ipairs(LINES) do
+            near(lines[i].x0, 504 + x, 0.01, "line " .. i); near(lines[i].x1, 504 + x + 364, 0.01, "its end")
+            near(lines[i].y0, 166 + 64 * (i - 1), 0.01, "its place")
+        end
+        local side
+        for _, c in ipairs(shot.of("upright")) do
+            if math.abs(c.x0 - 504) < 0.01 then side = c end
+        end
+        near(side.y0, 158, 0.01); near(side.y1, 158 + 832, 0.01, "down past the last line")
+    end
+end)
+
 test("the lines: twelve sections' worth, and one under each row", function()
     local shot = S.open({ page = "meter", row = "backdrop" }).frame()
     local rows, sections = {}, {}
@@ -117,7 +140,7 @@ test("the lines: twelve sections' worth, and one under each row", function()
     near(rows[1].x0, 221, 0.01); near(rows[1].x1, 1189, 0.01)
     for i = 2, #rows do eq(rows[i].kind, "row"); near(rows[i].y0, 166 + 48 * (i - 1), 0.01) end
     for i, c in ipairs(sections) do
-        near(c.y0, 166 + 64 * (i - 1), 0.01); near(c.x0, 497 - 392, 0.01)
+        near(c.y0, 166 + 64 * (i - 1), 0.01); near(c.x0, 504 + LINES[i] - 392, 0.01)
         near(c.x1, 864 - 680, 0.01, "they end at the sheet's edge")
     end
 end)
@@ -456,6 +479,7 @@ test("on the way in the help melts where the game's does, and the example is cut
             seen = true
             eq(shot.page.hole[3] <= 1905.01, true, what)
             eq(shot.page.hole[3] - shot.page.hole[1] > 0, true, what)
+            near((shot.page.hole[5] - shot.page.hole[1]) / shot.k, 628, 0.01, what .. ": its picture is not squeezed")
         end
     end
     eq(seen, true)

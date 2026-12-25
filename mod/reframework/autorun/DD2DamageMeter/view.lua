@@ -3,17 +3,18 @@
 -- drawing; the window only lays the rows out.
 -- ctx = { names = Names, i18n = i18n }; both are passed in so texts and names can be stubbed.
 -- show = the player's switches (nil: everything): a block whose key is false is not built (nil in the model), and
--- `allies` / `other` = false leave the ally rows / the Other rows (Other, "Falls and environment") out of the blocks
--- that have them.
+-- `allies` / `other` = false leave the ally rows / the Other rows (Other, "Falls and Environment") out of the blocks
+-- that have them. An Other row is there only when it has at least a hundredth of what the party did in that block, or
+-- the party did nothing; one the live window has stays until it is below 0.8 %, or it would come and go with the hits.
 --   View.live:    damage, taken, heal, allies, other
 --   View.summary: enemies, damage, allies, other, heal, armor
 -- The summary's title: "Victory" when the fight's biggest enemy was killed (Fight.victory), else "Fight Over". Each of
 -- its lines has its facts apart, for the window to put in columns: enemies = View.enemies_row of each, armor = { label,
 -- value = "≈ 1 032", share = "88%" }.
 -- The live window's header = { title, time, key, hp_text }: key is the actor key of the enemy it is about (nil without
--- one), hp_text that enemy's View.header_hp. That is the biggest enemy alive, or the biggest once none is. View.live
--- takes as `shown` the key the header had before: of several as big the header stays with that one, as it would jump
--- from one to another with the hits.
+-- one), hp_text that enemy's View.header_hp. That is the biggest enemy alive, or the biggest once none is: of several
+-- as big the one the header was about before, as it would jump from one to another with the hits. What there was before
+-- is told by `shown`, the fight's model that View.live gave the last time.
 --   View.header_hp(e, i18n) -> "31 200 / 80 000" | nil   a snapshot's (or the fight's) enemy entry { max_hp, hp,
 --     killed }: its HP left (0 once killed, its full HP while not known) / its full HP; nil without a full HP
 --     (main/bars_frame.lua puts the HP its HP numbers read into the header between two builds of the live window)
@@ -23,18 +24,19 @@
 --     "self:lifesteal", "self:regen": Fight's taken_from and heal source keys), nil for any other key
 --   View.health(entry) -> left, full   an enemy entry's { max_hp, hp, killed }: the health it has left (0 once killed,
 --     all of it while not known) and its full health (0 unknown)
---   View.enemies_row(some, ctx) -> { name, times = "×23"|nil, hp, hp_short, status, status_short, killed }   a line
---     about some of the fight's enemies: some = { n = how many, killed = how many of them, lo, hi = their smallest and
---     largest full HP (0 unknown), first = an enemy entry when they are of one kind, nil for enemies of any, left = the
---     health a single living one has left (nil: not told) }
---       name: the kind's, or "Ещё 4";  hp: "8 000 HP", "до 22 400 HP" of different ones, "" unknown;  hp_short: the
---       same without the unit;  status: when it was killed ("3:48", without a time the word), "жив, 21 982 HP", or
---       "жив" without `left`; of several "20 из 23", "живы" while none of a kind is killed;  status_short: the same
---       without the unit;  killed: whether all of them were
+--   View.enemies_row(some, ctx) -> { name, times = "×23"|nil, hp, status, killed }   a line about some of the fight's
+--     enemies: some = { n = how many, killed = how many of them, lo, hi = their smallest and largest full HP (0
+--     unknown), first = an enemy entry when they are of one kind, nil for enemies of any, left = the health a single
+--     living one has left (nil: not told) }
+--       name: the kind's, or "Ещё 4";  hp: "8 000", "до 22 400" of different ones, "" unknown;  status: when it was
+--       killed ("3:48", without a time the word), "жив, 21 982", or "жив" without `left`; of several "20 из 23",
+--       "живы" while none of a kind is killed;  killed: whether all of them were
 --   View.times(n, i18n) -> "×23" | nil   nil for one
 --   View.shades(snap) -> table<tostring(actor key), integer>   which member of its vocation each party member is
---   View.last_hit(snap.enemies entry) -> number   when the party's side last hit it, 0 for never (or not kept);
---     enemies of the same full HP go by it, the latest first
+--   View.enemies(snap) -> { { key, actor, max_hp, hp, killed, killed_at, taken, last_hit } }   the fight's enemies in
+--     the order every list of them keeps, a kind or a row of several where its first one stands: by full HP, the
+--     largest first and an unknown one (0) last, then the one the party's side hit last, then the one that took the
+--     most damage. last_hit = 0 for never (or not kept)
 --   View.skill_groups(skills, ctx) -> { { key, ref, hits, value, max, perfect, before, after, types } }
 --     skill entries (raw key -> { ref, hits, total, max[, before, after, types] }) merged into skills, best first
 local Fight = require("DD2DamageMeter/fight")
@@ -47,6 +49,10 @@ local ALLY = { ally = true }
 -- Whether `show` leaves `key` on: it does unless `show` is a table that has false there.
 local function wanted(show, key)
     return type(show) ~= "table" or show[key] ~= false
+end
+
+local function finite(x)
+    return type(x) == "number" and x == x and x ~= math.huge and x ~= -math.huge
 end
 
 -- Seconds a fight has lasted. The snapshot already knows it; `now` only covers a snapshot
@@ -157,6 +163,23 @@ local function pseudo_entry(snap, key, field)
     return nil
 end
 
+-- Whether the block of a model (nil for none) has a row of that actor.
+local function has_row(block, key)
+    if block == nil then return false end
+    for _, row in ipairs(block.rows) do
+        if row.key == key then return true end
+    end
+    return false
+end
+
+-- The entry of a pseudo-actor (pseudo_entry) when it is worth a row beside a party that did `total`: at least a
+-- hundredth of that, or 1/125 when the block had its row before (`shown`: that block of the live window's last model,
+-- nil for none); anything while the party did nothing.
+local function worth_a_row(entry, total, shown)
+    if entry == nil then return nil end
+    return entry.value >= total / (has_row(shown, entry.key) and 125 or 100) and entry or nil
+end
+
 -- One row of a character list: `total` (when given) adds a share, `duration` a per-second value.
 -- `order` is the pawn's roster slot (nil for the player and allies), `job` the party member's vocation (nil when
 -- unknown) and `shade` which member of that vocation it is (see shades); the window colours by them.
@@ -173,16 +196,16 @@ local function character_row(e, name, ctx, top, total, duration)
 end
 
 -- Damage rows of the party (with shares; none when the damage block is off) and the grey rows (outside totals and
--- shares): the allies, then the enemies' own damage ("Falls and environment"), then Other, each unless `show` leaves
--- it out (the last two both follow `other`).
-local function damage_rows(snap, ctx, duration, show)
+-- shares): the allies, then the enemies' own damage ("Falls and Environment"), then Other, each unless `show` leaves
+-- it out (the last two both follow `other`) or, of these two, there is next to nothing of it (worth_a_row, `shown`).
+local function damage_rows(snap, ctx, duration, show, shown)
     local party = ranked(snap, PARTY, "dealt", "hits")
+    local total = total_of(party)
     local grey = wanted(show, "allies") and ranked(snap, ALLY, "dealt", "hits") or {}
     if wanted(show, "other") then
-        grey[#grey + 1] = pseudo_entry(snap, "env", "dealt")
-        grey[#grey + 1] = pseudo_entry(snap, "other", "dealt")
+        grey[#grey + 1] = worth_a_row(pseudo_entry(snap, "env", "dealt"), total, shown)
+        grey[#grey + 1] = worth_a_row(pseudo_entry(snap, "other", "dealt"), total, shown)
     end
-    local total = total_of(party)
     local top = party[1] and party[1].value or 0
     -- grey rows are measured against the party's best; with no party damage, against the biggest of their own
     local grey_top = top
@@ -223,12 +246,13 @@ local function heal_name(s, ctx)
     return string.format("%s (%s)", name, table.concat(labels, ", "))
 end
 
--- Party healing rows (with shares), then the grey Other row (no share, outside the total) unless `show` leaves it out.
-local function heal_rows(snap, ctx, duration, show)
+-- Party healing rows (with shares), then the grey Other row (no share, outside the total) unless `show` leaves it out
+-- or there is next to nothing of it (worth_a_row, `shown`).
+local function heal_rows(snap, ctx, duration, show, shown)
     local list = ranked(snap, PARTY, "heal_done")
-    local other = wanted(show, "other") and pseudo_entry(snap, "other", "heal_done") or nil
     local top = list[1] and list[1].value or 0
     local total = total_of(list)
+    local other = wanted(show, "other") and worth_a_row(pseudo_entry(snap, "other", "heal_done"), total, shown) or nil
     local rows = {}
     for _, e in ipairs(list) do
         rows[#rows + 1] = character_row(e, heal_name(e.stats, ctx), ctx, top, total, duration)
@@ -240,54 +264,15 @@ local function heal_rows(snap, ctx, duration, show)
     return rows, total
 end
 
--- Who a taken-damage entry is blamed on: the attacker's actor (nil when unknown) and the key
--- rows are merged by (enemies of one kind, see Fight.kind_key, share it); a member's own damage is its source's name.
-local function blame(snap, attacker_key, ctx)
-    local own = View.own_name(attacker_key, ctx.i18n)
-    if own then return nil, attacker_key, own end
-    local a = attacker_key ~= "other" and snap.actors[attacker_key]
-    local actor = a and a.actor
-    if not actor then return nil, "other" end
-    if actor.kind == "enemy" then return actor, "enemy:" .. Fight.kind_key(actor) end
-    return actor, attacker_key
-end
-
--- "enemy → member" rows. Enemies of one kind that hit the same member are one row with a
--- count; a member's own damage is "Blood Pact → member" or "Self → member"; a hit nobody can be blamed for is
--- "Other". Also the rows' total.
-local function taken_rows(snap, ctx)
-    local list = {}
-    for _, v in pairs(snap.actors) do
-        if PARTY[v.actor.kind] then
-            local mine = {} -- this member's rows by what they are blamed on
-            for attacker_key, amount in pairs(v.taken_from) do
-                if amount > 0 then
-                    local attacker, who, own = blame(snap, attacker_key, ctx)
-                    local g = mine[who]
-                    if not g then
-                        g = { value = 0, count = 0, attacker = attacker, victim = v.actor, own = own }
-                        mine[who] = g
-                        list[#list + 1] = g
-                    end
-                    g.value = g.value + amount
-                    g.count = g.count + 1
-                end
-            end
-        end
-    end
-    for _, g in ipairs(list) do
-        local who = g.own or (g.attacker and actor_name(g.attacker, ctx)) or ctx.i18n.t("other")
-        if g.attacker and g.attacker.kind == "enemy" and g.count > 1 then who = who .. " ×" .. g.count end
-        g.label = who .. " → " .. actor_name(g.victim, ctx)
-        g.key = g.label
-    end
-    sort_entries(list)
-    local top = list[1] and list[1].value or 0
+-- What each party member took, with shares: whoever and whatever it came from, his own damage too.
+local function taken_rows(snap, ctx, duration)
+    local list = ranked(snap, PARTY, "taken")
+    local top, total = list[1] and list[1].value or 0, total_of(list)
     local rows = {}
-    for _, g in ipairs(list) do
-        rows[#rows + 1] = { label = g.label, value = ctx.i18n.num(g.value), fill = fill_of(g.value, top) }
+    for i, e in ipairs(list) do
+        rows[i] = character_row(e, actor_name(e.stats.actor, ctx), ctx, top, total, duration)
     end
-    return rows, total_of(list)
+    return rows, total
 end
 
 -- When the party's side last hit an enemy entry (Fight's last_hit); 0 for never, or for an entry kept without it.
@@ -296,16 +281,15 @@ local function last_hit(e)
     if type(t) == "number" and t == t then return t end
     return 0
 end
-View.last_hit = last_hit
 
--- Enemies the fight saw, the biggest first: largest full HP, then the one the party's side hit last, then the most
--- damage taken. An enemy that only hit the party has no HP yet: its full HP is shown.
-local function enemy_entries(snap)
+-- An enemy that only hit the party has no HP yet: its full HP is shown.
+function View.enemies(snap)
     local list = {}
-    for key, e in pairs(snap.enemies) do
-        local s = snap.actors[key]
+    for key, e in pairs(snap.enemies or {}) do
+        local s = snap.actors and snap.actors[key]
+        local max_hp = finite(e.max_hp) and e.max_hp > 0 and e.max_hp or 0
         list[#list + 1] = {
-            key = key, actor = e.actor, max_hp = e.max_hp or 0, hp = e.hp or e.max_hp or 0,
+            key = key, actor = e.actor, max_hp = max_hp, hp = e.hp or max_hp,
             killed = e.killed, killed_at = e.killed_at, taken = s and s.taken or 0, last_hit = last_hit(e),
         }
     end
@@ -328,7 +312,7 @@ end
 View.header_hp = header_hp
 
 local function header_enemy(snap, shown)
-    local list, main = enemy_entries(snap), nil
+    local list, main = View.enemies(snap), nil
     for _, e in ipairs(list) do
         if not e.killed then
             main = main or e
@@ -353,17 +337,13 @@ function View.times(n, i18n)
     return n > 1 and "×" .. i18n.num(n) or nil
 end
 
-local function finite(x)
-    return type(x) == "number" and x == x and x ~= math.huge and x ~= -math.huge
-end
-
 function View.health(e)
     local full = finite(e.max_hp) and e.max_hp or 0
     if e.killed then return 0, full end
     return finite(e.hp) and e.hp or full, full
 end
 
--- What became of the enemies of a line; the second answer, where there is one, is the same without the unit.
+-- What became of the enemies of a line.
 local function status_of(some, i18n)
     local e = some.first
     if e == nil then return i18n.t("jof", some.killed, some.n) end
@@ -371,23 +351,19 @@ local function status_of(some, i18n)
         return some.killed > 0 and i18n.t("jof", some.killed, some.n) or i18n.t("jalive_all")
     end
     if some.killed == 0 then
-        if some.left == nil then return i18n.t("jalive") end
-        local short = i18n.t("jalive_left", i18n.num(some.left))
-        return short .. " HP", short
+        return some.left and i18n.t("jalive_left", i18n.num(some.left)) or i18n.t("jalive")
     end
     return finite(e.killed_at) and i18n.time(e.killed_at) or i18n.t("killed")
 end
 
 function View.enemies_row(some, ctx)
-    local i18n, short = ctx.i18n, ""
-    if some.hi > 0 then short = i18n.num(some.hi) end
-    if some.lo < some.hi then short = i18n.t("jupto", short) end
-    local status, status_short = status_of(some, i18n)
+    local i18n = ctx.i18n
+    local hp = some.hi > 0 and i18n.num(some.hi) or ""
+    if some.lo < some.hi then hp = i18n.t("jupto", hp) end
     return {
         name = some.first and actor_name(some.first.actor, ctx) or i18n.t("jmore", some.n),
         times = some.first and View.times(some.n, i18n) or nil,
-        hp = short ~= "" and short .. " HP" or "", hp_short = short,
-        status = status, status_short = status_short or status, killed = some.killed == some.n,
+        hp = hp, status = status_of(some, i18n), killed = some.killed == some.n,
     }
 end
 
@@ -405,49 +381,34 @@ local function row_of(list, ctx, any)
     return View.enemies_row(some, ctx)
 end
 
--- Enemies split into kinds (Fight.kind_key: the CharaID, else the base_id): { id, list, max_hp } each, in no
--- particular order.
+-- Enemies split into kinds (Fight.kind_key: the CharaID, else the base_id): the entries of each, a kind where its
+-- first entry stands.
 local function kinds_of(entries)
     local by_id, kinds = {}, {}
     for _, e in ipairs(entries) do
         local id = Fight.kind_key(e.actor)
         local kind = by_id[id]
         if not kind then
-            kind = { id = id, list = {}, max_hp = 0 }
+            kind = {}
             by_id[id] = kind
             kinds[#kinds + 1] = kind
         end
-        kind.list[#kind.list + 1] = e
-        kind.max_hp = math.max(kind.max_hp, e.max_hp)
+        kind[#kind + 1] = e
     end
     return kinds
 end
 
-local MAX_GROUP_ROWS = 3 -- kinds besides the main one that get a row of their own
+local MAX_KINDS = 4 -- kinds of enemy that get a row of their own
 
--- The main enemy (with all of its kind), then the other kinds as group rows (most numerous
--- first, then the biggest HP), then everything left over counted in one row; a lone leftover
--- enemy is named instead.
+-- A row for each kind in the order of View.enemies, as in the journal's summary; then everything left over counted in
+-- one row; a lone leftover enemy is named instead.
 local function enemy_rows(snap, ctx)
-    local list = enemy_entries(snap)
-    if #list == 0 then return {} end
-    local main_id = Fight.kind_key(list[1].actor)
-    local main, others = nil, {}
-    for _, kind in ipairs(kinds_of(list)) do
-        if kind.id == main_id then main = kind else others[#others + 1] = kind end
-    end
-    table.sort(others, function(a, b)
-        if #a.list ~= #b.list then return #a.list > #b.list end
-        if a.max_hp ~= b.max_hp then return a.max_hp > b.max_hp end
-        return a.id < b.id
-    end)
-    local rows = { row_of(main.list, ctx) }
-    local rest = {}
-    for i, kind in ipairs(others) do
-        if i <= MAX_GROUP_ROWS then
-            rows[#rows + 1] = row_of(kind.list, ctx)
+    local rows, rest = {}, {}
+    for i, kind in ipairs(kinds_of(View.enemies(snap))) do
+        if i <= MAX_KINDS then
+            rows[i] = row_of(kind, ctx)
         else
-            for _, e in ipairs(kind.list) do rest[#rest + 1] = e end
+            for _, e in ipairs(kind) do rest[#rest + 1] = e end
         end
     end
     if #rest > 0 then rows[#rows + 1] = row_of(rest, ctx, #rest > 1) end
@@ -581,15 +542,16 @@ local function extra_rows(s, ctx)
     return rows
 end
 
--- Live window: header, damage (party, then the grey rows: the allies, the enemies' own damage, Other), damage taken,
--- healing (party, then Other).
--- A block `show` switches off is left out. `shown`: the header's key in the model before, nil for none.
+-- Live window: header, damage (party, then the grey rows: the allies, the enemies' own damage, Other), what the party
+-- took, healing (party, then Other).
+-- A block `show` switches off is left out. `shown`: the model of this fight before, nil for none.
 function View.live(snap, now, ctx, show, shown)
     local i18n = ctx.i18n
     local duration = duration_of(snap, now)
-    local m = { header = header_model(snap, duration, ctx, shown) }
+    shown = shown or {}
+    local m = { header = header_model(snap, duration, ctx, shown.header and shown.header.key) }
     if wanted(show, "damage") then
-        local party, grey, dealt = damage_rows(snap, ctx, duration, show)
+        local party, grey, dealt = damage_rows(snap, ctx, duration, show, shown.damage)
         for _, row in ipairs(grey) do party[#party + 1] = row end
         m.damage = {
             title = i18n.t("damage_to_enemies"), rows = party,
@@ -597,11 +559,14 @@ function View.live(snap, now, ctx, show, shown)
         }
     end
     if wanted(show, "taken") then
-        local taken, taken_total = taken_rows(snap, ctx)
-        m.taken = { title = i18n.t("damage_to_party"), rows = taken, total = i18n.num(taken_total) }
+        local hurt, taken = taken_rows(snap, ctx, duration)
+        m.taken = {
+            title = i18n.t("damage_to_party"), rows = hurt,
+            total = i18n.num(taken), per_sec = i18n.num(per_second(taken, duration)) .. i18n.t("per_sec"),
+        }
     end
     if wanted(show, "heal") then
-        local heal, healed = heal_rows(snap, ctx, duration, show)
+        local heal, healed = heal_rows(snap, ctx, duration, show, shown.heal)
         m.heal = {
             title = i18n.t("healing"), rows = heal,
             total = i18n.num(healed), per_sec = i18n.num(per_second(healed, duration)) .. i18n.t("per_sec"),

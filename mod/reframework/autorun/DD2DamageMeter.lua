@@ -107,11 +107,12 @@
 -- game, which stands paused behind it with its HUD hidden, the meter and everything else of the mod's not drawn. The
 -- press of `journal_key` (with the setting `journal` on) or the gamepad's (`pad_open`) opens it on the newest fight,
 -- that of `settings_key` on the settings where they were left, and so does the button in REFramework's menu; the same
--- key closes it, the other one goes to its half, Esc closes it. Not while a key wait holds the keys back, and never
--- over a menu of the game: the campfire's choice of meat and the guild's screens, which do not pause the game, are
--- looked for at such a press alone. The keys of the screen are its own while it is there, also one that is the toggle
--- key too. Closed, it costs one key read a frame for each of its two keys. Its models are built when something of them
--- changed. Before the newest fight in the journal stands the whole session (S.session), which can be started over.
+-- key closes it, the other one goes to its half, Esc goes a step back and at last out of it. Not while a key wait
+-- holds the keys back, and never over a menu of the game: the campfire's choice of meat and the guild's screens, which
+-- do not pause the game, are looked for at such a press alone. The keys of the screen are its own while it is there,
+-- also one that is the toggle key too. Closed, it costs one key read a frame for each of its two keys. Its models are
+-- built when something of them changed. Before the newest fight in the journal stands the whole session (S.session),
+-- which can be started over.
 -- What the row of signs under the boss bar says of a kind of enemy is kept with the fight for the journal
 -- (fight_signs.lua): with the setting `journal` on, a kind's table is read when an enemy of it is hit, until its usual
 -- one is known (EnemyTable.learn: a few reads a kind at most, and a look at its state now and then while it is in
@@ -386,7 +387,8 @@ S.numbers = DamageNumbers.new()
 
 Gfx.clock, KeySigns.clock = now, now
 
-local ctx = { names = Names.new(names_game.lookup()), i18n = i18n, badge = Badges.number }
+local ctx = { names = Names.new(names_game.lookup()), i18n = i18n,
+    badge = function(chara_id) return Badges.number(chara_id, S.frame) end }
 
 -- Debug log -----------------------------------------------------------------------------------------
 
@@ -955,8 +957,7 @@ local function build_models(t, mode)
         if fight and (S.models_dirty or t - (S.live_at or -math.huge) >= LIVE_EVERY) then
             S.live_at, S.models_dirty = t, false
             local snap = fight:snapshot(t)
-            local shown = S.live_model and S.live_model.header.key
-            S.live_model = View.live(snap, t, ctx, live_show(), shown)
+            S.live_model = View.live(snap, t, ctx, live_show(), S.live_model)
             S.details_model = details_of(snap)
         end
     elseif mode == "summary" and S.models_dirty then
