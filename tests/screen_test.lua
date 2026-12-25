@@ -300,7 +300,7 @@ test("the dialog: the black over all, the plate, a line for each sentence, the a
             words[#words + 1] = c.text
             near((c.x + c.x1) / 2, 960, 0.6, c.text .. ": in the middle")
         end
-        eq(table.concat(words, "|"), "Сбросить все настройки?|Клавиши и место метра тоже вернутся к начальным.|"
+        eq(table.concat(words, "|"), "Сбросить все настройки?|Клавиши и место метра вернутся к начальным.|"
             .. "Язык и журнал боёв останутся как есть.|Да|Нет")
         near(shot.text("Сбросить все настройки?").middle, 422.5, 0.01)
         near(shot.text("Да").middle, 620, 0.01); near(shot.text("Нет").middle, 684, 0.01)

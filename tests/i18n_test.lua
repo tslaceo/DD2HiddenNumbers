@@ -14,7 +14,7 @@ local KEYS = {
     "details_total", "details_max", "type_Slash", "type_Blow", "type_Shoot", "type_Magic",
     "lang_auto", "lang_en", "lang_ru",
     -- the character details
-    "details_perfect", "details_full_damage", "details_armor_saved", "details_guard",
+    "details_perfect", "details_full_damage", "details_enemies_saved", "details_armor_saved", "details_guard",
     -- DoT rows in the character details
     "dot_burn", "dot_poison", "dot_shock", "dot_frost", "dot",
     -- the settings (their pages, rows, values and help: "every text the code asks for") and the menu's line on them
@@ -81,10 +81,9 @@ local SETTINGS_TEXTS = {
     settings_title = { "Настройки", "Settings" },
     switch_on = { "Включено", "On" },
     switch_off = { "Выключено", "Off" },
-    settings_in_window = { "Настройки — в окне мода, клавиша %s",
-        "The settings are in the mod's own window, key %s" },
+    settings_in_window = { "Настройки: клавиша %s", "Settings: the %s key" },
     open_settings = { "Открыть настройки", "Open Settings" },
-    menu_settings_key = { "Клавиша окна настроек", "Settings window key" },
+    menu_settings_key = { "Клавиша настроек", "Settings key" },
     press_a_key = { "Нажми клавишу (Esc: отмена)", "Press a Key (Esc to Cancel)" },
     -- the pages and their rows
     sgroup_general = { "Общее", "General" },
@@ -178,6 +177,8 @@ local SETTINGS_TEXTS = {
     myfmt_current_max_full = { "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна",
         "current and maximum; in brackets, the full maximum when you have a loss gauge" },
     journal_empty = { "Боёв пока нет", "No fights yet" },
+    journal_off_where = { "Журнал боёв выключен. Включить его можно в настройках: «Общее» → «Журнал боёв».",
+        "The fight journal is off. You can turn it on in the settings: “General” → “Fight Journal”." },
 }
 
 -- The journal's texts, key -> { ru, en }.
@@ -234,14 +235,15 @@ local JOURNAL_TEXTS = {
     jno_hits = { "Ударов не было", "No hits" }, jno_damage = { "Урона не было", "No damage" },
     -- the highlights
     jtop = { "Главное", "Highlights" }, jtop_hit = { "Самый сильный удар", "Strongest hit" },
-    jtop_skill = { "Больше всего урона", "Most damage" }, jtop_taken = { "Больше всего получено", "Most taken" },
-    jtop_armor = { "Поглощено группой", "Absorbed by the party" },
-    jtop_defence = { "Поглощено врагами", "Absorbed by enemies" },
+    jtop_skill = { "Больше всего урона", "Most damage" }, jtop_taken = { "Больше всех получил", "Most taken" },
+    jtop_armor = { "Броня группы сняла", "Absorbed by the party's armor" },
+    jtop_defence = { "Броня врагов сняла", "Absorbed by the enemies' armor" },
 }
 
 -- The journal's new look (the redesign): renamed and new texts, key -> { ru, en }.
 local REDESIGN_TEXTS = {
     details_armor_saved = { "Поглощено бронёй", "Absorbed by armor" },
+    details_enemies_saved = { "Поглощено врагами", "Absorbed by enemies" },
     -- the summary's heading says what it is, its lines only whose armor
     armor = { "Поглощено", "Absorbed" }, absorbed_enemies = { "Враги", "Enemies" }, absorbed_party = { "Группа", "Party" },
     unknown_skill = { "Неизвестный навык", "Unknown skill" },

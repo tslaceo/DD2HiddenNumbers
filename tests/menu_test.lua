@@ -95,12 +95,12 @@ test("the menu holds only the line, the open button and the settings key button"
         eq(#actions.changed, 0, "nothing changed")
     end
     i18n.set("ru")
-    eq(i18n.t("settings_in_window", "F8"), "Настройки — в окне мода, клавиша F8", "the line in Russian")
+    eq(i18n.t("settings_in_window", "F8"), "Настройки: клавиша F8", "the line in Russian")
     -- the line names the key the settings have
     local s = fresh("ru")
     s:set("settings_key", F9)
     draw(s)
-    eq(ui.has_text("Настройки — в окне мода, клавиша F9"), true, "with the key set")
+    eq(ui.has_text("Настройки: клавиша F9"), true, "with the key set")
     eq(key_button().label, "F9##dd2dm_settings_key", "the button shows it too")
 end)
 

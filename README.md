@@ -235,7 +235,7 @@ The tabs:
    healing done, with a bar against the best of you, and the party's totals above. Below on the left the enemies, the
    largest first: their health and when each was killed. Below on the right the highlights: the strongest hit, the
    skill with the most damage, the most damage one of you took from one kind of enemy (or from yourself: Blood Pact
-   counts too), and how much the party and the enemies absorbed.
+   counts too), and how much the party's and the enemies' armor absorbed.
 2. Enemies - on the left the fight's enemies, one row each; enemies of one kind and health share a row ("Goblin ×5"). On
    the right the chosen one:
    - when it was killed and by whom, or how much health it had left;

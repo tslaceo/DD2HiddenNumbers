@@ -564,8 +564,8 @@ local function extra_rows(s, ctx)
         rows[#rows + 1] = { label = i18n.t("details_full_damage"), value = i18n.num(s.dealt_full) }
     end
     if s.enemy_def_before > 0 then
-        rows[#rows + 1] = armor_row(i18n.t("jtop_defence"), s.enemy_def_before, s.enemy_def_after, s.enemy_def_saved,
-            i18n)
+        rows[#rows + 1] = armor_row(i18n.t("details_enemies_saved"), s.enemy_def_before, s.enemy_def_after,
+            s.enemy_def_saved, i18n)
     end
     if s.armor_before > 0 then
         rows[#rows + 1] = armor_row(i18n.t("details_armor_saved"), s.armor_before, s.armor_after, s.armor_saved, i18n)

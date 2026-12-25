@@ -2301,7 +2301,7 @@ test("the details' lines under the skills: the number and its share in columns",
     in_each_language(function(lines)
         local d = details_model()
         d.extra = { { label = i18n.t("details_full_damage"), value = "55 000" },
-            { label = i18n.t("jtop_defence"), value = "≈ 18 694", share = "50%" },
+            { label = i18n.t("details_enemies_saved"), value = "≈ 18 694", share = "50%" },
             { label = i18n.t("details_armor_saved"), value = "≈ 1 032", share = "8%" } }
         local list = lines({ mode = "live", live = live_model(), details = d })
         for _, t in ipairs({ "≈ 18 694", "≈ 1 032" }) do near(at(list, t).x1, at(list, "55 000").x1, 1e-6, t) end

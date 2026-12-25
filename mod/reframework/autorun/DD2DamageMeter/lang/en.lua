@@ -54,7 +54,8 @@ return {
     details_max = "Max",
     details_perfect = "Perfect",
     details_full_damage = "Full damage (with overkill)",
-    details_armor_saved = "Absorbed by armor", -- the enemies' is jtop_defence
+    details_enemies_saved = "Absorbed by enemies", -- what their armor took off the character's hits
+    details_armor_saved = "Absorbed by armor", -- the character's own
     details_guard = "Blocked by shield",
 
     -- damage types (the game's DamageType names)
@@ -236,15 +237,14 @@ return {
     hint_reset_selected = "Reset Selected", -- one row, or one cell of a table
     hint_start_over = "Start Over", -- the whole session
     -- its questions before a reset, and their answers
-    dialog_reset = "Reset all settings? Keys and the meter's place go back to the defaults too. The language and the "
-        .. "fight journal stay as they are.",
-    dialog_start_over = "Start the session over? “Whole Session” will count from zero. The fights in the journal stay.",
+    dialog_reset = "Reset all settings? Keys and the meter's place go back to the defaults. The language and the fight "
+        .. "journal stay as they are.",
+    dialog_start_over = "Start “Whole Session” over? It will hold only new fights. The earlier ones stay in the list.",
     dialog_yes = "Yes",
     dialog_no = "No",
     -- its journal: in place of the summary without a fight, in place of the list when it is switched off
     journal_empty = "No fights yet",
-    journal_off_where = "The fight journal is off. You can turn it on in the settings: section “General”, row “Fight "
-        .. "Journal”.",
+    journal_off_where = "The fight journal is off. You can turn it on in the settings: “General” → “Fight Journal”.",
     -- what the keys at the bottom of the mod's screen do
     hint_confirm = "Confirm",
     hint_cancel = "Cancel", -- the wait for one, or the moving of the meter
@@ -254,9 +254,9 @@ return {
     hint_done = "Done",
     -- REFramework's menu: where the settings are (%s: the settings key's name), the button that opens them, the label
     -- of the settings key's button; what is wrong: a part of the mod is off, the game's drawing is not to be had yet
-    settings_in_window = "The settings are in the mod's own window, key %s",
+    settings_in_window = "Settings: the %s key",
     open_settings = "Open Settings",
-    menu_settings_key = "Settings window key",
+    menu_settings_key = "Settings key",
     menu_part_off = "Part of the mod kept failing and is off until you load a save; the log says why.",
     menu_drawer_waiting = "The mod can't draw on the screen yet and keeps trying; your fights are still counted.",
 
@@ -460,6 +460,6 @@ return {
     jtop_hit = "Strongest hit",
     jtop_skill = "Most damage", -- of one skill
     jtop_taken = "Most taken", -- by one member from one source
-    jtop_armor = "Absorbed by the party",
-    jtop_defence = "Absorbed by enemies",
+    jtop_armor = "Absorbed by the party's armor",
+    jtop_defence = "Absorbed by the enemies' armor",
 }

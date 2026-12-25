@@ -49,6 +49,7 @@ return {
     details_max = "Макс.",
     details_perfect = "Идеальных",
     details_full_damage = "Полный урон (с перебором)",
+    details_enemies_saved = "Поглощено врагами",
     details_armor_saved = "Поглощено бронёй",
     details_guard = "Заблокировано щитом",
 
@@ -223,14 +224,14 @@ return {
     hint_reset_selected = "Сбросить выбранное",
     hint_start_over = "Начать заново",
     -- its questions before a reset, and their answers
-    dialog_reset = "Сбросить все настройки? Клавиши и место метра тоже вернутся к начальным. Язык и журнал боёв "
-        .. "останутся как есть.",
-    dialog_start_over = "Начать сессию заново? «Вся сессия» начнёт считать с нуля. Бои в журнале останутся.",
+    dialog_reset = "Сбросить все настройки? Клавиши и место метра вернутся к начальным. Язык и журнал боёв останутся "
+        .. "как есть.",
+    dialog_start_over = "Начать «Всю сессию» заново? В ней будут только новые бои. Прежние останутся в списке.",
     dialog_yes = "Да",
     dialog_no = "Нет",
     -- its journal: without a fight, and when it is switched off
     journal_empty = "Боёв пока нет",
-    journal_off_where = "Журнал боёв выключен. Включить его можно в настройках: раздел «Общее», строка «Журнал боёв».",
+    journal_off_where = "Журнал боёв выключен. Включить его можно в настройках: «Общее» → «Журнал боёв».",
     -- what the keys at the bottom of the mod's screen do
     hint_confirm = "Подтвердить",
     hint_cancel = "Отмена",
@@ -238,9 +239,9 @@ return {
     hint_move = "Двигать",
     hint_done = "Готово",
     -- REFramework's menu
-    settings_in_window = "Настройки — в окне мода, клавиша %s",
+    settings_in_window = "Настройки: клавиша %s",
     open_settings = "Открыть настройки",
-    menu_settings_key = "Клавиша окна настроек",
+    menu_settings_key = "Клавиша настроек",
     menu_part_off = "Часть мода выключилась из-за повторных ошибок и заработает снова, когда загрузишь сохранение; "
         .. "причина записана в логе.",
     menu_drawer_waiting = "Мод пока не может рисовать на экране и пробует снова, а бои всё равно считает.",
@@ -442,7 +443,7 @@ return {
     jtop = "Главное",
     jtop_hit = "Самый сильный удар",
     jtop_skill = "Больше всего урона",
-    jtop_taken = "Больше всего получено",
-    jtop_armor = "Поглощено группой",
-    jtop_defence = "Поглощено врагами",
+    jtop_taken = "Больше всех получил",
+    jtop_armor = "Броня группы сняла",
+    jtop_defence = "Броня врагов сняла",
 }

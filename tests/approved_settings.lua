@@ -207,12 +207,12 @@ return {
         dialog_yes = { en = "Yes", ru = "Да" },
         dialog_no = { en = "No", ru = "Нет" },
         dialog_reset = {
-          en = "Reset all settings? Keys and the meter's place go back to the defaults too. The language and the fight "
+          en = "Reset all settings? Keys and the meter's place go back to the defaults. The language and the fight "
             .. "journal stay as they are.",
-          ru = "Сбросить все настройки? Клавиши и место метра тоже вернутся к начальным. Язык и журнал боёв останутся "
-            .. "как есть." },
+          ru = "Сбросить все настройки? Клавиши и место метра вернутся к начальным. Язык и журнал боёв останутся как "
+            .. "есть." },
         dialog_start_over = {
-          en = "Start the session over? “Whole Session” will count from zero. The fights in the journal stay.",
-          ru = "Начать сессию заново? «Вся сессия» начнёт считать с нуля. Бои в журнале останутся." },
+          en = "Start “Whole Session” over? It will hold only new fights. The earlier ones stay in the list.",
+          ru = "Начать «Всю сессию» заново? В ней будут только новые бои. Прежние останутся в списке." },
     },
 }
