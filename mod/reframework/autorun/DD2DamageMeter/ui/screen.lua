@@ -81,7 +81,7 @@ local ROOT_GONE = 0.6                      -- of the way inside: from there on i
 local SHEET_2, SHEET_3, FAR, NEAR = 461, 864, 680, 392
 -- The light reaches past its row: left, up and down, right.
 local LIGHT_OUT, LIGHT_RIGHT = 4, 22
-local HINT_RIGHT, HINT_Y, HINT_SIZE, HINT_GAP, HINT_APART, HINT_PAIR = 1824, 1002, 18, 8, 22, 4
+local HINT_RIGHT, HINT_Y, HINT_SIZE, HINT_GAP, HINT_APART, HINT_PAIR = 1824, 1002, 18, 7, 12, 4
 
 -- F, the right mouse button by its key (Backspace), R, Del.
 Screen.KEYS = { enter = 0x46, back = 0x08, reset = 0x52, reset_all = 0x2E, up = 0x26, down = 0x28, left = 0x25,
