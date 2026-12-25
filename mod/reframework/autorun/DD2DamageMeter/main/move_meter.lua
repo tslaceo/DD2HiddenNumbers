@@ -2,7 +2,12 @@
 -- settings, for which the mod's screen gives way to the paused world (main/windows.lua, its phase "move"). The meter is
 -- seen with the open fight's numbers or an example's (example_fight.lua), a line of what the keys do and, where the
 -- game does not show its HUD under the pause, frames in the places of its map, bars, hints and lines of what was
--- picked up (ui/move_hints.lua).
+-- picked up (ui/move_hints.lua). A frame of the same look goes with the meter: the room it takes from its place on when
+-- it is at its largest with the settings as they are. That is a party of four with a row for each in every block, in
+-- the fight or in its summary, whichever is higher of those that come by themselves (by the toggle key alone: of both),
+-- as the overlay lays it out itself (ExampleFight.largest, Overlay.measure); and never less than the meter that is
+-- seen. A meter that grows stays where it stands, also over the picture's lower edge, and so the frame goes on under
+-- that.
 -- The arrows or the gamepad's cross move it: a press by STEP, held on for AFTER s ever faster, two of them across; the
 -- mouse, while the REFramework menu is open, takes it anywhere. All of it stays in the picture (Overlay.inside). Its
 -- place is S.move's until the player confirms: only then do the settings `window_x`, `window_y` take it, so whatever
@@ -10,8 +15,9 @@
 -- the world is black (MoveMeter.forget).
 --
 --   MoveMeter.init(env)          at each load, before anything else here. env = { S, settings, guard, ctx } of the
---                                entry file, live_show() -> the switches of the live window's blocks, and sign(vk) ->
---                                tag | nil, letters, the signs of the hints. What is kept is in S.move
+--                                entry file, live_show(), summary_show() -> the switches of the live window's and
+--                                the summary's blocks, and sign(vk) -> tag | nil, letters, the signs of the hints.
+--                                What is kept is in S.move
 --   MoveMeter.on() -> boolean    whether it is being moved
 --   MoveMeter.start()
 --   MoveMeter.cancel()           ends it, the meter back at its old place
@@ -22,7 +28,8 @@
 --                                screen comes back on the row it was begun from
 --   MoveMeter.show(state)        before the meter is drawn: gives the overlay's state the place and the example
 --   MoveMeter.take(actions) -> boolean   what the mouse did with the meter; true: nobody else's while there is a move
---   MoveMeter.hints() -> err     after the meter: the line of the keys and the frames
+--   MoveMeter.hints() -> err     after the meter: the line of the keys and the frames. One that cannot be measured is
+--                                left out, an error of the entry file's log
 local ExampleFight = require("DD2DamageMeter/example_fight")
 local actors = require("DD2DamageMeter/game/actors")
 local gauges = require("DD2DamageMeter/game/gauges")
@@ -47,8 +54,9 @@ local S, settings, guard, env                -- the entry file's, set by MoveMet
 
 -- S.move = { x, y = its place, at = the same in whole pixels, for the overlay, home = where it stood, clock = when its
 -- keys were read last, moved, ended, dx, dy, since = the arrows held and since when, done = confirmed while the mouse
--- held it, shown = it was drawn, example, lang, seen = when its hints were drawn first, frames = how much of the frames
--- is there, drawn_at }
+-- held it, shown = it was drawn, example, lang, largest = the overlay's states of the largest meter (false: they or
+-- their sizes are not to be had), notice = the overlay's, seen = when its hints were drawn first, frames = how much of
+-- the frames of the HUD is there, drawn_at }
 
 function MoveMeter.on()
     return S.move ~= nil and not S.move.ended
@@ -136,9 +144,24 @@ function MoveMeter.keys(pressed, held, back)
     return nil
 end
 
+-- The largest meter in the views that come by themselves, or in both.
+local function largest_views()
+    local live, summary = ExampleFight.largest(env.live_show(), env.summary_show(), env.ctx)
+    local in_fight, after = settings.values.meter_in_fight ~= false, settings.values.summary_after_fight
+    local views = {}
+    if in_fight or not after then views[1] = { mode = "live", live = live } end
+    if after or not in_fight then views[#views + 1] = { mode = "summary", summary = summary } end
+    return views
+end
+
 function MoveMeter.show(state)
     local M = S.move
     if M == nil then return end
+    M.notice = state.notice
+    if M.largest == nil then
+        M.largest = false
+        guard("largest meter", function() M.largest = largest_views() end)
+    end
     if state.mode ~= "live" or state.live == nil then
         local lang = env.ctx.i18n.lang()
         if M.lang ~= lang then
@@ -181,12 +204,32 @@ local function frames_now(M)
     return M.frames
 end
 
+-- The room of the largest meter at the place of the one that is seen, `meter`, and at least that one's; nil: not to be
+-- had.
+local function room(M, meter, x, y)
+    if not M.largest then return nil end
+    local all = { table.unpack(meter) }
+    local ok = guard("largest meter", function()
+        for _, view in ipairs(M.largest) do
+            view.notice = M.notice
+            local left, right, down, err = Overlay.measure(view, settings)
+            if err then error(err, 0) end
+            all[1], all[3], all[4] = math.min(all[1], x - left), math.max(all[3], x + right), math.max(all[4], y + down)
+        end
+    end)
+    if not ok then M.largest = false end
+    return ok and all or nil
+end
+
 function MoveMeter.hints()
-    local M, meter = S.move, nil
+    local M, meter, largest = S.move, nil, nil
     if M == nil then return nil end
-    local left, right, down = Overlay.extent()
-    if left ~= nil then meter = { M.at.x - left, M.at.y, M.at.x + right, M.at.y + down } end
-    return MoveHints.draw({ sign = env.sign, meter = meter, frames = frames_now(M) })
+    local left, right, down, x, y = Overlay.extent()
+    if left ~= nil then
+        meter = { x - left, y, x + right, y + down }
+        largest = room(M, meter, x, y)
+    end
+    return MoveHints.draw({ sign = env.sign, meter = meter, largest = largest, frames = frames_now(M) })
 end
 
 function MoveMeter.init(e)

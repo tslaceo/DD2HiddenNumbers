@@ -514,11 +514,184 @@ test("the gamepad alone: its cross moves it; what is held on moves nothing after
     eq(Run.at(), "settings 3 meter bar_size", "the next press does"); eq(Run.errors(), "0 nil")
 end)
 
+-- The largest meter -------------------------------------------------------------------------------------
+
+-- The frame of the largest meter in this frame, { x0, y0, x1, y1 }, the last of the frames; open: it goes on under the
+-- picture. nil without one.
+local function frame_of_largest()
+    local all = {}
+    for _, c in ipairs(W.rec.calls) do
+        if c.color == 0x66F3FBFF or c.color == 0x40000000 then all[#all + 1] = c end -- a frame's line, its inside
+    end
+    local f = all[#all]
+    if f == nil then return nil end
+    local open = f.fn == "add_rect_filled"     -- its sides are the last then, its top and its inside before them
+    if open then f = all[#all - 3] end
+    return { f.x0, f.y0, f.x1, f.y1, open = open or nil }
+end
+
+-- Where the meter is that was drawn last, as the frame is given.
+local function meter_now()
+    local left, right, down, x, y = mod("ui/overlay").extent()
+    return { x - left, y, x + right, y + down }
+end
+
+local function around(f, m, what)
+    eq(f ~= nil, true, what .. ": a frame")
+    eq(f[1] <= m[1] + 1e-6 and f[2] <= m[2] + 1e-6 and f[3] >= m[3] - 1e-6 and (f.open or f[4] >= m[4] - 1e-6), true,
+        what .. ": the meter is in it")
+end
+
+test("a frame around the largest meter goes with it: by the arrows and by the mouse, from the first moment", function()
+    W = Run.open("settings")
+    W.S.screen.at.settings, W.S.screen.at.depth = { page = "meter", inside = true, rows = { meter = "move_meter" } }, 3
+    frame()
+    eq(frame_of_largest(), nil, "none on the screen")
+    press(ENTER)
+    until_phase("move")
+    for _ = 1, 40 do
+        frame()
+        local f, m = frame_of_largest(), meter_now()
+        around(f, m, "at rest")
+        near(f[1], m[1], 1e-6); near(f[2], m[2], 1e-6, "from its place on"); near(f[3], m[3], 1e-6, "as wide")
+        eq(f[4] > m[4] + 100, true, "the example is not that high")
+    end
+    local high = frame_of_largest()[4] - frame_of_largest()[2]
+    ui.keys_down[RIGHT], ui.keys_down[DOWN] = true, true
+    for _ = 1, 50 do
+        frame()
+        local f, m = frame_of_largest(), meter_now()
+        near(f[1], m[1], 1e-6, "with it"); near(f[2], m[2], 1e-6)
+    end
+    ui.keys_down[RIGHT], ui.keys_down[DOWN] = nil, nil
+    frames(2)
+    near(frame_of_largest()[4] - frame_of_largest()[2], high, 1e-6, "as high as before")
+    ui.drawing_ui = true
+    frames(2)
+    moving({ ready = function() ui.drawing_ui = true frame() end })
+    ui.mouse_down = true
+    frame()
+    for i = 1, 5 do
+        ui.places[OVERLAY] = { x = 600 + 20 * i, y = 100 + 10 * i }
+        frame()
+        near(frame_of_largest()[1], meter_now()[1], 1e-6, "held by the mouse")
+        near(frame_of_largest()[2], 100 + 10 * i, 1e-6)
+    end
+    ui.mouse_down, ui.drawing_ui = false, false
+    frames(2)
+    until_phase("open")
+    eq(frame_of_largest(), nil, "gone with the meter"); eq(Run.errors(), "0 nil")
+end)
+
+-- A fight of four with six enemies of different kinds, everybody hurt.
+local function full_fight()
+    local party = { W.pawn }
+    for i = 2, 3 do
+        party[i] = Run.char("ch10000" .. i .. "_00", { name = "Pawn " .. i, id = 1000 + i, hp = 100000 })
+    end
+    R.method("app.PawnManager", "get_PawnCharacterList", function() return R.list(party) end)
+    frames(200)                                -- the party is read now and then
+    Run.battle(true)
+    for i = 1, 6 do
+        local foe = Run.char("ch22100" .. i .. "_00", { name = "Foe " .. i, id = 221000 + i, hostile = true,
+            hp = 10000 + i })
+        for _, one in ipairs({ W.player, party[1], party[2], party[3] }) do
+            Run.blow(100, { attacker = one, victim = foe })
+            Run.blow(10, { attacker = foe, victim = one })
+        end
+    end
+    frames(30)
+end
+
+test("the frame is where the largest meter is drawn after it, also where that has no room above the lower edge",
+    function()
+    -- without the blocks that these stubs have nothing for
+    local settings = { live_heal = false, summary_heal = false, summary_armor = false }
+    for _, y in ipairs({ 100, 5000 }) do
+        local at_edge = y > 1080
+        moving({ settings = settings })
+        if at_edge then hold({ DOWN }, 200) end
+        frames(3)
+        local f, there = frame_of_largest(), stands()
+        eq(f.open == true, at_edge, "it goes on under the picture: " .. y)
+        press(ENTER)
+        until_phase("open")
+        Run.leave()
+        until_phase("closed")
+        full_fight()
+        eq(stands(), there, "the meter stays where it was put, however high it gets")
+        local m = meter_now()
+        eq(#W.S.live_model.damage.rows, 4); eq(#W.S.live_model.taken.rows, 4)
+        for i = 1, 3 do near(m[i], f[i], 1e-6, y .. ": side " .. i) end
+        if at_edge then
+            eq(m[4] > 1080, true, "under the picture's edge")
+        else
+            near(m[4], f[4], 1e-6, "as high as the frame said")
+        end
+        eq(Run.errors(), "0 nil")
+    end
+end)
+
+test("the frame goes by the settings: the blocks, the sizes, and whether there is a summary at all", function()
+    local function high(settings, o)
+        o = o or {}
+        o.settings = settings
+        moving(o)
+        local f, m = frame_of_largest(), meter_now()
+        around(f, m, "the meter")
+        return (f.open and math.huge or f[4]) - f[2]
+    end
+    local usual = high({})
+    eq(high({ summary_after_fight = false }) < usual, true, "in fights alone the summary does not count")
+    eq(high({ meter_in_fight = false }), usual, "after them alone the higher one, the summary, is there")
+    eq(high({ meter_in_fight = false, summary_after_fight = false }), usual, "by its key both can come")
+    eq(high({ summary_enemies = false, summary_heal = false }) < usual, true, "fewer blocks")
+    eq(high({ bar_size = 1.5 }) > usual, true, "thicker bars"); eq(high({ meter_size = 1.2 }) > usual, true, "larger")
+    eq(high({ meter_size = 0.5 }) < usual, true, "smaller")
+    eq(high({ show_allies = false, summary_allies = false, live_other = false, summary_other = false }), usual,
+        "allies and falls do not count")
+    -- with nearly everything off the example is higher, with its ally and its fall
+    local little = { live_taken = false, live_heal = false, summary_after_fight = false }
+    moving({ settings = little })
+    local f, m = frame_of_largest(), meter_now()
+    for i = 1, 4 do near(f[i], m[i], 1e-6, "then the frame lies around that: " .. i) end
+    high({ language = "ru" }); high({}, { display = { 1280, 720 } })
+    high({ meter_size = 1.5 }, { display = { 1280, 720 } })
+    eq(Run.errors(), "0 nil")
+end)
+
+test("moved during a fight the frame is there as well; an error of its own takes only the frame away", function()
+    W = Run.world()
+    Run.battle(true)
+    frames(3)
+    Run.blow(1000)
+    frames(10)
+    press(F8)
+    until_phase("open")
+    W.S.screen.at.settings, W.S.screen.at.depth = { page = "meter", inside = true, rows = { meter = "move_meter" } }, 3
+    frame()
+    press(ENTER)
+    until_phase("move")
+    frames(5)
+    around(frame_of_largest(), meter_now(), "the fight's")
+    eq(Run.has("Goblin"), true, "with its numbers"); eq(Run.errors(), "0 nil")
+    local Overlay = mod("ui/overlay")
+    local measure = Overlay.measure
+    Overlay.measure = function() return nil, nil, nil, "it broke" end
+    frames(20)
+    eq(frame_of_largest(), nil, "no frame"); eq(line(), true, "the line is there"); eq(Run.phase(), "move")
+    eq(Run.errors(), "1 largest meter: it broke", "told once")
+    Overlay.measure = measure
+    press(BACK)
+    until_phase("open")
+end)
+
 test("where the game does not show its HUD under the pause its places are framed, but not at once", function()
+    -- all but the largest meter's own
     local function rects()
         local n = 0
         for _, c in ipairs(W.rec.calls_of("add_rect")) do n = n + (c.color >> 24 > 0 and 1 or 0) end
-        return n
+        return n - 1
     end
     -- the bars are there: no frame ever
     W = Run.open("settings")

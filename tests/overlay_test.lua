@@ -1307,6 +1307,91 @@ test("a place given with the state is the window's while it is given; then it is
     ui.drawing_ui = false
 end)
 
+-- What a frame drew and where, and what it asked of imgui, as one text.
+local function whole_frame()
+    local out = {}
+    for _, list in ipairs({ rec.calls, ui.calls }) do
+        for _, c in ipairs(list) do
+            out[#out + 1] = table.concat({ c.fn, tostring(c.text or c.id), tostring(c.x or c.x0), tostring(c.y or c.y0),
+                tostring(c.color), tostring(c.px or c.w) }, " ")
+        end
+    end
+    return table.concat(out, "\n")
+end
+
+test("a meter measured is as large as once it is drawn: at any size, on any display, with any switches", function()
+    local states = { { mode = "live", live = live_model() }, { mode = "summary", summary = summary_model() },
+        { mode = "live", live = live_model(), notice = "Game update?" },
+        { mode = "summary", summary = summary_model(), details = details_model() } }
+    local n = 0
+    for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 3440, 1440 }, { 3840, 2160 } }) do
+        for _, size in ipairs({ 0.5, 1, 1.5 }) do
+            for _, set in ipairs({ {}, { bar_size = 1.5, halo = true }, { bar_size = 0.5, live_taken = false,
+                    summary_enemies = false, summary_allies = false } }) do
+                for i, state in ipairs(states) do
+                    local where = string.format("%dx%d x%g, state %d", d[1], d[2], size, i)
+                    local s = fresh()
+                    ui.display = { x = d[1], y = d[2] }
+                    s.values.meter_size = size
+                    for k, v in pairs(set) do s.values[k] = v end
+                    local left, right, down, err
+                    for _ = 1, 8 do                -- on a low display it settles as the window does
+                        rec.clear()
+                        left, right, down, err = Overlay.measure(state, s)
+                        eq(err, nil, where); eq(#rec.calls, 0, where .. ": nothing is drawn")
+                        eq(ui.balanced(), true, where)
+                    end
+                    eq(Overlay.extent(), nil, where .. ": it is not the meter's size")
+                    for _ = 1, 8 do show(state, s) end
+                    local a, b, c = Overlay.extent()
+                    near(left, a, 1e-6, where .. ": left"); near(right, b, 1e-6, where .. ": right")
+                    near(down, c, 1e-6, where .. ": down")
+                    n = n + 1
+                end
+            end
+        end
+    end
+    eq(n, 144)
+    local s = fresh()
+    eq(Overlay.measure({ mode = "hidden", live = live_model() }, s), nil, "nothing to be drawn has no size")
+    eq(Overlay.measure({ mode = "summary" }, s), nil)
+end)
+
+test("the meter that is there knows nothing of another one that is measured", function()
+    local function frames(measuring)
+        local s, out = fresh(), {}
+        ui.display, ui.drawing_ui, s.values.meter_size = { x = 1280, y = 720 }, true, 1.5
+        local t = 0
+        local clock = Gfx.clock
+        Gfx.clock = function() return t end
+        for i = 1, 40 do
+            t = i * 0.05
+            local m = live_model()
+            m.damage.per_sec, m.damage.rows[1].value = i .. "/s", tostring(1000 * (41 - i)) -- it grows narrower
+            if measuring then
+                Overlay.measure({ mode = "summary", summary = summary_model() }, s)
+                Overlay.measure({ mode = "live", live = live_model(), fight = "another" }, s)
+            end
+            show({ mode = "live", live = m, fight = 1 }, s)
+            out[i] = whole_frame()
+        end
+        Gfx.clock, ui.drawing_ui = clock, false
+        return out
+    end
+    local alone, beside = frames(false), frames(true)
+    for i = 1, 40 do eq(beside[i], alone[i], "frame " .. i) end
+end)
+
+test("an error as a meter is measured is told, and its window is closed", function()
+    local s = fresh()
+    local broken = live_model()
+    broken.damage.rows[1].name = {}
+    local left, _, _, err = Overlay.measure({ mode = "live", live = broken }, s)
+    eq(left, nil); eq(type(err), "string"); eq(ui.balanced(), true, "closed")
+    show({ mode = "live", live = live_model() }, s)
+    eq(has_text("Chimera"), true, "the meter goes on")
+end)
+
 test("the window is not put anywhere while the player drags it, and where he leaves it is its place", function()
     local s = fresh()
     ui.drawing_ui = true
