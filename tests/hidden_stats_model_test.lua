@@ -918,10 +918,10 @@ test("the lines read from the game's code and tables", function()
         { "Job08_02", { v1 = 5.9 }, "+5 процентных пунктов к шансу добычи с мелких врагов",
             "+5 percentage points of loot chance from smaller enemies" },
         -- its own 1.5 is not shown: the code does not use it
-        { "Job09_00", { v1 = 1.5 }, "сигнал о ближайшей находке с 60 м, чаще с 30, 15 и 4 м",
-            "signals the nearest find from 60 m, faster from 30, 15 and 4 m" },
+        { "Job09_00", { v1 = 1.5 }, "сигнал о ближайшем редком предмете с 60 м, чаще с 30, 15 и 4 м",
+            "signals the nearest treasure from 60 m, faster from 30, 15 and 4 m" },
         { "Job10_04", { v1 = 0.4 }, "рядом с гончей: -60% выносливости на рывок, а вне боя и на прыжок с рывка",
-            "with a hound nearby: -60% stamina for sprints, and for sprint jumps out of battle" },
+            "with a hound nearby: -60% stamina for dashing, and for jumps out of a dash when not in battle" },
         { 3533, { v1 = 15 }, "+15% к скорости чтения заклинаний", "+15% spell casting speed" },
         { 3534, { v1 = 25, v2 = 20 }, "+25% к скорости чтения заклинаний | plain:-20% макс. здоровья",
             "+25% spell casting speed | plain:-20% max health" },
