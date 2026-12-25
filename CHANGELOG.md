@@ -5,15 +5,28 @@
 - The game itself now draws the mod: its own font, crests, bars and key signs, for the meter, the journal, the
   settings and every number over the scene. The look before 2.0, drawn by REFramework, is gone, and with it the
   settings that were for that look alone.
+- The mod speaks as the game does, in English and in Russian: its words for the same things, its way of naming a
+  setting and of saying what it does. "Damage to enemies" is "Damage Dealt", "Damage to party" is "Damage Taken", the
+  weak spot is the weak point, blunt is strike.
+- Weapon skills have hidden stats at the vocation guild. At the end of the line with the skill's name is its price, for
+  the form you look at: "130 Stamina", "30 Stamina, then 60 per second", "80% Stamina, at least 700". Where the
+  description keeps a number to itself that matters, it stands in a few rows under the text. "Skills" under "Hidden
+  Stats" switches it off.
 - The journal (F7) and the settings (F8) are one full screen now, made like the game's own System screen: the world
   goes dark, the screen comes up, and the game waits until you close it. Its HUD is hidden meanwhile. The keys, the
   gamepad and the mouse do there what they do in the game's menus, and the bottom of the screen shows which of them do
-  something, with the game's own signs. It makes the game's own menu sounds.
+  something, with the game's own signs. It makes the game's own menu sounds. Esc goes one step back, as in the game's
+  menus, and closes the screen from the first column.
 - The meter is a quarter larger than before at the same "Overall Size", so that its small letters are as large as
   those of the game's HUD. In a new install, and if you never moved it, it stands higher, at the top left.
 - The numbers of the meter stay in place while they change: totals, damage per second and percent stand in columns, and
   the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are orange for
-  damage to enemies, light purple for damage to the party and green for healing.
+  damage dealt, light purple for damage taken and green for healing.
+- "Damage Taken" in the meter has one row for each party member, with the amount, the damage per second and the share,
+  in place of the pairs "Goblin ×4 → Guts", of which a large fight had more than the screen could hold. Who did it is in
+  the journal, under Defense.
+- "Falls and Environment" and "Other" are in the meter only when they come to 1% or more of what the party did. The
+  journal always has them.
 - The health numbers are as large as the game's own button hints: yours, those over enemies and the boss's. Your health
   and stamina are as see-through as the hints, too. "Health Number Size" still makes them larger or smaller; yours stop
   growing where they would reach the subtitles.
@@ -31,13 +44,14 @@
     and what armor absorbed.
   - Enemies shows one bar of an enemy's health, split by who took it, and the signs of the fight: where to hit it, what
     works on it and what does not. Fights saved before do not have the signs.
-  - Defense brings damage taken and healing together for each party member. Damage to party, Healing, Chart and Record
+  - Defense brings damage taken and healing together for each party member. Damage to Party, Healing, Chart and Record
     are gone as tabs.
-  - Most large enemies have a picture, taken from the game's pawn badges; the others have none.
+  - Most large enemies have a picture, taken from the game's pawn badges, in the list of fights too; the others have
+    none.
 - The summary after a fight has everything in columns, and its lines are no longer cut short: an enemy's name, its full
-  health and what became of it: the time it was killed at, the health a single living one had left ("alive, 21 982 HP"),
-  or for several of a kind how many were killed ("20 of 23"). The header says which of the kept fights it is
-  ("Fight 1 of 28").
+  health and what became of it: the time it was killed at, the health a single living one had left ("alive, 21 982"), or
+  for several of a kind how many were killed ("20 of 23"). The largest enemies come first. The header says which of the
+  kept fights it is ("Fight 1 of 28").
 - In the journal Up and Down choose, Left and Right turn the tabs, PgUp and PgDn go to a newer or an older fight. Home
   and End do nothing there any more.
 - The first line of the journal's list is the whole session. It counts every fight
@@ -59,16 +73,16 @@
 - The settings are laid out like the game's own: seven sections at the left, the settings of the chosen one beside
   them. Go into a section, and at the right you read what the chosen setting does and see a live example of it in its
   real size: the meter, the damage numbers, a boss's bar with its signs, the rows of a ring. It changes as you change
-  the setting.
-- Sizes and the dark backdrop are on a slider like the game's, with the number beside it. A press is 10 %, sizes go from
-  50 to 150 %. In `settings.json` you can still write more, up to 200 % for the overall size and 300 % for the others.
+  the setting. Behind it is a scene of a fight from the game's own options.
+- Sizes and the meter's background are on a slider like the game's, with the number beside it. A press is 10%, sizes go
+  from 50 to 150%. In `settings.json` you can still write more, up to 200% for the overall size and 300% for the others.
 - The settings are put together by what you see on the screen, and their names say what they change, in the game's own
   words where it has them. Everything you have set is kept but the thickness of the bars. Where to find what has a new
   name:
   - General: "Overall Size" was "Size", "Debug Log" was "Debug", and "Fight Journal" (Off, Until You Quit, Saved to
     Disk) is "Keep a journal" and "Save between sessions" in one.
-  - Damage Meter: "Show Meter" was "Meter opens in a fight", "Bar Thickness" was "Bars", "Dark Backdrop" is "Halo" and
-    "Background" in one, and "Move Meter" stands for "Position X" and "Position Y".
+  - Damage Meter: "Show Meter" was "Meter opens in a fight", "Bar Thickness" was "Bars", "Background Opacity" is "Halo"
+    and "Background" in one, and "Move Meter" stands for "Position X" and "Position Y".
   - Meter Sections: this was "What to show". "Damage Dealt" was "Dealt", "Damage Taken" was "Taken".
   - On-Screen Numbers: "Damage Numbers" is "Show" and "Style" of the damage numbers in one, "Boss Health" was "At the
     boss", "Enemy Health" was "Over enemies".
@@ -80,9 +94,9 @@
 - "Reset Selected" (R) puts the chosen setting back to its default, "Reset All" (Del, in the list of sections) all of
   them, the keys and the meter's place too, after a question. The language, the fight journal and its fights stay.
 - The meter no longer has a dark panel to choose, and its setting "Style" is gone. If you had the panel, the soft dark
-  backdrop behind the text is on after the update; "Dark Backdrop" under "Damage Meter" switches it off.
+  backdrop behind the text is on after the update; "Background Opacity" under "Damage Meter" switches it off.
 - The summary's "Armor" is called "Absorbed", with two lines: "Enemies", what their armor took off your hits, and
-  "Party", what yours took off theirs. In a character's details they are "Absorbed by enemies" and "Absorbed by armor".
+  "Party", what yours took off theirs. In a character's details they are "Absorbed by Enemies" and "Absorbed by Armor".
 - In the game's own menus F7 and F8 no longer open anything. Nor do they while the game loads, or while you choose the
   meat at a campfire.
 - If a part of the mod keeps failing, for example after a game update, only that part is switched off, until you load a
@@ -92,26 +106,26 @@
 - A cleaner fight. By default a boss now has one row of signs under its health bar. A white diamond with "Head ×1.5"
   says where to hit it and how many times more a melee hit does there than on the body. A green sword is an element that
   works best on it, a red sword one that works worst; the sign beside the sword is the element. At the right end is the
-  status in effect or closest to setting off (from 30 % on). The enemy plate and the status buildup rows are no longer
+  status in effect or closest to setting off (from 30% on). The enemy plate and the status buildup rows are no longer
   shown by default: set "Hints" under "Enemy Weaknesses" to "Full" to get them back. This also applies if you update
   from an earlier version. If you had both of them off, "Hints" is set to "Off" after the update.
-- New settings under "Enemy Weaknesses": "Hints" (Short, Full, Off) and a switch for each part of the row ("Weak Spot
-  and Weaknesses", "Resistances", "Debilitation"). "Hint Size" sets the row and the enemy plate.
+- New settings under "Enemy Weaknesses": "Hints" (Short, Full, Off) and a switch for each part of the row ("Weak
+  Point/Weaknesses", "Resistances", "Debilitation"). "Hint Size" sets the row and the enemy plate.
 - Debilitations are called what the game calls them: Caught Fire, Torched, Tarred, Blighted, Unconscious,
   Ice-Bound and so on. The status buildup and the enemy plate had words of the mod's own for them.
 - When you change the game's language, the names of enemies change with it, in the fights already kept too.
-- "Bar Thickness" under "Damage Meter" is a percent now (100 % to start with) instead of pixels. "Shadow" and "Outline"
+- "Bar Thickness" under "Damage Meter" is a percent now (100% to start with) instead of pixels. "Shadow" and "Outline"
   are gone: the game's own text does not use them.
-- The size of everything the mod draws now goes with the screen, so that 100 % looks the same at 720p, 1080p, 1440p
+- The size of everything the mod draws now goes with the screen, so that 100% looks the same at 720p, 1080p, 1440p
   and 4K; until now the text was small at 1440p and tiny at 4K. The size you have set is converted once, the next time
-  you load into the world: only the number in the settings changes (for example, 145 % at 1440p becomes 110 %),
-  rounded to 10 %. The exceptions are sizes outside of what the setting now holds, 50 to 200 %: a very large one on a
-  screen smaller than 1080p (at 720p more than 130 %) becomes 200 % and is smaller than it was, a small one at 4K
-  (less than 100 %) or 1440p (less than 65 %) becomes 50 % and is larger.
+  you load into the world: only the number in the settings changes (for example, 145% at 1440p becomes 110%),
+  rounded to 10%. The exceptions are sizes outside of what the setting now holds, 50 to 200%: a very large one on a
+  screen smaller than 1080p (at 720p more than 130%) becomes 200% and is smaller than it was, a small one at 4K
+  (less than 100%) or 1440p (less than 65%) becomes 50% and is larger.
 - Black bars around the game's picture no longer put the mod out of place, for example at 2560x1440 in borderless mode
   on an ultrawide screen: the numbers are at their health bars, everything has its right shape, and the meter stays in
   the picture. The place you gave the meter now counts from the picture's edge, not from the screen's.
-- A new install on a screen smaller than 1080p starts with a larger "Overall Size" (150 % at 720p), so that the text is
+- A new install on a screen smaller than 1080p starts with a larger "Overall Size" (150% at 720p), so that the text is
   as large there as at 1080p.
 - If the place you gave the meter is off the screen, for example after a switch to a smaller resolution, the meter is
   now shown at the edge. The place is kept: back on the larger screen the meter is where it was.
@@ -125,7 +139,7 @@
 - An enemy that burned to death just after the battle is not told as killed later than the fight was long.
 - Townsfolk who fight on your side are all among the allies now. The game gives some of them only 10 health, and the
   mod took those for critters: their damage was nowhere.
-- "Absorbed by armor" (it was "Armor absorbed") no longer shows "≈ 0" with a large percentage for a character whose
+- "Absorbed by Armor" (it was "Armor absorbed") no longer shows "≈ 0" with a large percentage for a character whose
   hits all ended at 0 for another reason, such as Blood Pact.
 - Hiding the meter with F6 or × during battle music now lasts: it used to come back when the music ended without a hit.
 - An enemy of two bodies (the Evil Eye) is one enemy on the enemy plate.
@@ -151,19 +165,18 @@
   lasts. With an Orienteer in the party these are the stronger numbers.
 - After the campfire you see how much longer the meal works, to the left of the signs over your health bar: the picture
   of the meat, on a dark disc with a thin light rim, turns grey as the time runs out, and beside it are the minutes
-  left. "Food Buff Timer" under "Hidden Stats" leaves only the icon, only the number, or nothing.
-- The hidden stats have a switch for each part instead of one for all: Augments, Rings, Weapons and Armor, Food and
-  Potions, Camp Meal. If you had them off, all five are off.
+  left. "Camp Meal Timer" under "Hidden Stats" leaves only the icon, only the number, or nothing.
+- The hidden stats have a switch for each part instead of one for all: Augments, Skills, Rings, Weapons and Armor, Food
+  and Potions, Camp Meal. If you had them off, all of these are off.
 - Hidden stats: the lines that were guesses were settled by reading the game's code, and none of them is marked any
-  more.
-  Several were wrong. The Ring of Reassurance gives a pawn +50 % of all its defense, not +50 points; the Ring of
+  more. Several were wrong. The Ring of Reassurance gives a pawn +50% of all its defense, not +50 points; the Ring of
   Requital and the Ring of Preservation also count weapon and armor, not only the base stat. The Ring of Contingency
-  leaves you 1 health and 5 seconds when nothing hits you, not 5 health. The Ring of Imperception does not hide you:
-  at 30 % health or less an enemy's hit deals no damage, and for 5 seconds after it enemies can't hurt you. The Ring
-  of Benevolence heals 3 % a second whenever you are at a quarter of your health or less. The Ring of Gallantry works
-  against every hit from the front, not only ranged ones. Prolificity is +1 percentage point of loot chance, not
-  +20 %. The rings of Levity, Derision, Master and Myrmidon and the augment Detection have numbers now. RINGS.md
-  lists them all.
+  leaves you 1 health and 5 seconds when nothing hits you, not 5 health. The Ring of Imperception does not hide you: at
+  30% health or less an enemy's hit deals no damage, and for 5 seconds after it enemies can't hurt you. The Ring of
+  Benevolence heals 3% a second whenever you are at a quarter of your health or less. The Ring of Gallantry works
+  against every hit from the front, not only ranged ones. Prolificity is +1 percentage point of loot chance, not +20%.
+  The rings of Levity, Derision, Master and Myrmidon and the augment Detection have numbers now. RINGS.md lists them
+  all.
 - Hidden stats: for a Warfarer, the Rings of Plunderage and Rejuvenescence now show the numbers of the weapon in hand,
   as the game counts them. They used to show those of bare hands.
 - Hidden stats: how much less damage a defense bonus means is exact now, without "up to". It is worked out by the game's
