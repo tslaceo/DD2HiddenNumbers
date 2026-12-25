@@ -29,7 +29,9 @@ local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local Overlay = require("DD2DamageMeter/ui/overlay")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
 local SignsModel = require("DD2DamageMeter/signs_model")
+local SkillCard = require("DD2DamageMeter/ui/skill_card")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Skin = require("DD2DamageMeter/native/skin")
 local i18n = require("DD2DamageMeter/i18n")
@@ -47,8 +49,8 @@ local OF = {
     hit_numbers = "hits", damage_numbers_size = "hits", boss_hp_numbers = "boss_bar", enemy_hp_numbers = "enemy_bar",
     player_numbers = "player_bars", enemy_hp_size = "all_bars",
     signs_status = "signs", enemy_plate = "plate", buildup_bars = "buildup",
-    hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",
-    hidden_camp = "camp", meal_time = "meal",
+    hidden_augments = "augment", hidden_skills = "skill", hidden_rings = "ring", hidden_gear = "gear",
+    hidden_food = "food", hidden_camp = "camp", meal_time = "meal",
 }
 local BY_INFO = { signs = "signs", full = "plate", off = "boss" }
 
@@ -702,6 +704,24 @@ for what, switch in pairs({ augment = "hidden_augments", ring = "hidden_rings", 
     end
 end
 
+-- A skill's card at the guild, made short: its name, which the game has in the middle of a longer line, and right under
+-- it the rows, as wide as the game's line there; in units.
+local SKILL_W, NAME_SIZE, NAME_TO_ROWS, NAME_COLOR = 520, 24, 27, SceneText.HUD.heading
+
+function EXAMPLES.skill(settings)
+    if settings.values.hidden_skills == false then return {} end
+    return { { draw = function(_, F, back)
+        local skill = model("skill", function() return ExampleFight.skill(i18n.lang()) end)
+        local y, px = 100, NAME_SIZE * F.u / FONT_K
+        local wide = SceneText.size(skill.name, px, "menu")
+        SceneText.draw(back, 0, y * F.u - SceneText.MIDDLE * px, skill.name, NAME_COLOR, px, nil, "menu")
+        local at, name = place(F, 0, y + NAME_TO_ROWS), place(F, wide / F.u / 2, y)
+        name.w = wide / F.u
+        at.lines, at.bottom, at.name, at.line = 0, GUI_H, name, { x = at.x, w = SKILL_W }
+        return SkillCard.draw(skill, at)
+    end } }
+end
+
 -- The window of a meal's effects: the lines around its five rows, where ui/camp_rows.lua counts from.
 local CAMP_LEFT, CAMP_RIGHT, CAMP_TOP, CAMP_ROW, CAMP_ROWS = 16, 502, 46, 48, 5
 
@@ -733,7 +753,7 @@ end
 Example.KINDS = {}
 for kind in pairs(EXAMPLES) do Example.KINDS[kind] = true end
 
-local ON_LEATHER = { augment = true, ring = true, gear = true, food = true, camp = true }
+local ON_LEATHER = { augment = true, skill = true, ring = true, gear = true, food = true, camp = true }
 function Example.on_leather(kind) return ON_LEATHER[kind] == true end
 
 -- The last one laid out: its parts and what they were made of.

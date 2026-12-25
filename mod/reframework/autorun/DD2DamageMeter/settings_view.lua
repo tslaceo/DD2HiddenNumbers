@@ -77,8 +77,8 @@ SettingsView.GROUPS = {
         "player_numbers", "enemy_hp_size" } },
     { id = "enemy", keys = { "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate",
         "buildup_bars", "enemy_plate_size" } },
-    { id = "hidden_stats", keys = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp",
-        "meal_time" } },
+    { id = "hidden_stats", keys = { "hidden_augments", "hidden_skills", "hidden_rings", "hidden_gear", "hidden_food",
+        "hidden_camp", "meal_time" } },
     { id = "keys", keys = { "toggle_key", "journal_key", "settings_key", "pad_open" } },
 }
 

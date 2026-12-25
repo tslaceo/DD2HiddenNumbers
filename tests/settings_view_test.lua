@@ -24,7 +24,7 @@ local WANT = {
     { "numbers", "hit_numbers(damage_numbers damage_numbers_style) damage_numbers_size boss_hp_numbers "
         .. "enemy_hp_numbers player_numbers enemy_hp_size" },
     { "enemy", "enemy_info signs_weak signs_resist signs_status enemy_plate buildup_bars enemy_plate_size" },
-    { "hidden_stats", "hidden_augments hidden_rings hidden_gear hidden_food hidden_camp meal_time" },
+    { "hidden_stats", "hidden_augments hidden_skills hidden_rings hidden_gear hidden_food hidden_camp meal_time" },
     { "keys", "toggle_key journal_key settings_key pad_open" },
 }
 
@@ -45,7 +45,7 @@ local KINDS = {
     key = "toggle_key journal_key settings_key",
     action = "move_meter",
     number = "summary_autohide scale backdrop bar_size enemy_hp_size damage_numbers_size enemy_plate_size",
-    switch = "debug hidden_augments hidden_rings hidden_gear hidden_food hidden_camp "
+    switch = "debug hidden_augments hidden_skills hidden_rings hidden_gear hidden_food hidden_camp "
         .. "enemy_plate buildup_bars signs_weak signs_resist signs_status",
 }
 
@@ -96,7 +96,7 @@ test("pages and rows in order, every setting once: a row, a cell of the table or
         end
         eq(table.concat(rows, " "), want[2], "the rows of " .. want[1])
     end
-    eq(#SettingsView.ROWS, n, "the rows are the pages' rows"); eq(n, 39, "thirty-nine of them")
+    eq(#SettingsView.ROWS, n, "the rows are the pages' rows"); eq(n, 40, "forty of them")
     for key in pairs(Settings.DEFAULTS) do
         eq(seen[key], key ~= "scale_by_display" or nil, key .. " is on the screen") -- a mark, nothing to choose
         seen[key] = nil
@@ -151,8 +151,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Твои здоровье и выносливость 1 240 / 1 500 (1 800), Размер цифр здоровья 100 %",
         "Слабости врагов: Подсказки Кратко, Слабое место и слабости Включено, Устойчивость Включено, "
             .. "Недуг Включено, Размер подсказок 100 %",
-        "Скрытые числа: Усилители Включено, Кольца Включено, Оружие и броня Включено, Еда и зелья Включено, "
-            .. "Походная еда Включено, Таймер еды Значок и число",
+        "Скрытые числа: Усилители Включено, Навыки Включено, Кольца Включено, Оружие и броня Включено, "
+            .. "Еда и зелья Включено, Походная еда Включено, Таймер еды Значок и число",
         "Клавиши: Показать или скрыть метр F6, Открыть журнал F7, Открыть настройки F8, Журнал с геймпада L1 + R3",
     })
     s:set("summary_autohide", 0); s:set("live_heal", false); s:set("enemy_info", "full"); s:set("halo", false)
@@ -166,7 +166,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Boss Health 12 340 / 18 000 · 69%, Enemy Health 12 340 / 18 000, "
             .. "Your Health and Stamina 1 240 / 1 500 (1 800), Health Number Size 100%",
         "Enemy Weaknesses: Hints Full, Table of Nearby Enemies On, Debilitation Buildup On, Hint Size 100%",
-        "Hidden Stats: Augments On, Rings On, Weapons and Armor On, Food and Potions On, Camp Meal On, "
+        "Hidden Stats: Augments On, Skills On, Rings On, Weapons and Armor On, Food and Potions On, Camp Meal On, "
             .. "Food Buff Timer Both",
         "Key Bindings: Show/Hide Meter F6, Open Journal F7, Open Settings F8, Journal on Controller L1 + R3",
     })

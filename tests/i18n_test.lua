@@ -130,6 +130,7 @@ local SETTINGS_TEXTS = {
     setting_enemy_plate_size = { "Размер подсказок", "Hint Size" },
     sgroup_hidden_stats = { "Скрытые числа", "Hidden Stats" },
     setting_hidden_augments = { "Усилители", "Augments" },
+    setting_hidden_skills = { "Навыки", "Skills" },
     setting_hidden_rings = { "Кольца", "Rings" },
     setting_hidden_gear = { "Оружие и броня", "Weapons and Armor" },
     setting_hidden_food = { "Еда и зелья", "Food and Potions" },

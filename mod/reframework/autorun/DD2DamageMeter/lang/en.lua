@@ -104,6 +104,7 @@ return {
     setting_enemy_plate_size = "Hint Size",
     sgroup_hidden_stats = "Hidden Stats",
     setting_hidden_augments = "Augments",
+    setting_hidden_skills = "Skills",
     setting_hidden_rings = "Rings",
     setting_hidden_gear = "Weapons and Armor",
     setting_hidden_food = "Food and Potions",
@@ -215,6 +216,8 @@ return {
     setting_help_enemy_plate_size_full = "The size of the table of enemies. For the debilitation buildup, use “Health "
         .. "Number Size” under “On-Screen Numbers”.",
     setting_help_hidden_augments = "What the selected augment really gives. Shown at the guild, by its description.",
+    setting_help_hidden_skills = "How much Stamina the selected skill takes and what the game leaves out about it. "
+        .. "Shown at the guild.",
     setting_help_hidden_rings = "What the selected ring really gives. Shown under its description in your items and "
         .. "when changing equipment.",
     setting_help_hidden_gear = "What the game leaves out about weapons and armor. Shown under their description in "

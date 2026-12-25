@@ -148,6 +148,8 @@ test("every thing with hidden numbers has rows with texts in both languages", fu
             eq(#rows >= 2, true, lang .. " " .. what .. ": " .. #rows)
         end
         eq(#ExampleFight.camp(lang) >= 3, true, lang .. " camp")
+        local skill = ExampleFight.skill(lang)
+        eq(#skill.name > 0 and #skill.cost > 0 and #skill.rows >= 1, true, lang .. " skill")
     end
     i18n.set("en")
 end)

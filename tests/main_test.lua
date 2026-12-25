@@ -8015,7 +8015,7 @@ test("paused, Кольцо признания hovered on the item screen: the pa
 end)
 
 local PARTS = { hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",
-    hidden_camp = "camp" }
+    hidden_camp = "camp", hidden_skills = "skill" }
 
 test("with every part off, HiddenScreens.current is never called; one on, it is, for that; off again, it is forgotten",
     function()
@@ -8051,16 +8051,134 @@ test("each part of the hidden stats is switched by itself", function()
     local M = load()
     hidden_screens()
     frame()
-    eq(W.hs.parts, "augment camp food gear ring", "all of them on")
+    eq(W.hs.parts, "augment camp food gear ring skill", "all of them on")
     for key, kind in pairs(PARTS) do
         screen_set(key, false)
         frame()
-        eq(W.hs.parts, (("augment camp food gear ring "):gsub(kind .. " ", ""):gsub(" $", "")), key .. " off")
+        eq(W.hs.parts, (("augment camp food gear ring skill "):gsub(kind .. " ", ""):gsub(" $", "")), key .. " off")
         screen_set(key, true)
         frame()
-        eq(W.hs.parts, "augment camp food gear ring", key .. " on again")
+        eq(W.hs.parts, "augment camp food gear ring skill", key .. " on again")
     end
     eq(M.info().errors, 0, "no error caught")
+end)
+
+-- The skills at the guild: the numbers and the words faked at their modules' edge. SkillNumbers.read gives what
+-- W.skills says of "kind id form chara" (what was read in W.skill_reads); a card is its price with the mod's language
+-- and one row with the number read.
+local function skills()
+    hidden_screens()
+    W.skills, W.skill_reads = {}, {}
+    mod("game/skill_numbers").read = function(kind, id, form, chara_id)
+        local key = table.concat({ kind, id, form, tostring(chara_id) }, " ")
+        W.skill_reads[#W.skill_reads + 1] = key
+        return W.skills[key]
+    end
+    mod("skill_rows").card = function(kind, id, form, raw)
+        if raw == "raises" then error("a card") end
+        if raw == nil then return nil end
+        return { cost = mod("i18n").lang() .. " " .. raw, rows = { { name = kind .. id, value = "f" .. form } } }
+    end
+end
+
+local function skill_hover(id, form, chara_id, kind)
+    return { kind = kind or "skill", id = id, form = form or 1, screen = "augments", chara_id = chara_id or PLAYER_ID,
+        place = { x = 1234, y = 495, lines = 2, bottom = 631, line = { x = 1234, w = 520 },
+            name = { x = 1234, y = 319, w = 150 } } }
+end
+
+test("a skill chosen at the guild: its price and its rows, in the frame it is chosen in", function()
+    world({ settings = { language = "ru" } })
+    local M = load()
+    skills()
+    W.skills = { ["skill 77 1 2891076981"] = 300, ["skill 77 2 2891076981"] = 450, ["skill 77 1 2283028347"] = 200,
+        ["skill 5 1 2891076981"] = 90, ["core 120 1 2891076981"] = 7 }
+    frame()
+    eq(hidden_text(), "", "nothing without a skill")
+    for _, w in ipairs({
+        { skill_hover(77), "ru 300 / skill77: f1" }, { skill_hover(77, 2), "ru 450 / skill77: f2", "the other form" },
+        { skill_hover(77, 1, CASCA_ID), "ru 200 / skill77: f1", "the pawn's" },
+        { skill_hover(5), "ru 90 / skill5: f1", "the next in the list" },
+        { skill_hover(6), "", "one without numbers: not the last one's" },
+        { skill_hover(120, 1, nil, "core"), "ru 7 / core120: f1", "a core skill" },
+        { skill_hover(120), "", "a weapon skill of the same number" },
+        { nil, "", "none chosen" }, { skill_hover(77), "ru 300 / skill77: f1", "back" },
+    }) do
+        W.hover = w[1]
+        frame()
+        eq(hidden_text(), w[2], w[3])
+    end
+    -- the augments, on the next tab
+    W.augments.Job05_00 = { v1 = 200, v2 = 0 }
+    W.hover = augment_hover("Job05_00", "player", PLAYER_ID)
+    frame()
+    eq(hidden_text():find("skill", 1, true), nil, "an augment's rows alone"); eq(hidden_text() ~= "", true)
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a skill's numbers are read when it is chosen and twice a second after that, its words when the language is "
+    .. "another", function()
+    world({ settings = { language = "ru" } })
+    local M = load()
+    skills()
+    local key = "skill 77 1 2891076981"
+    W.hover = skill_hover(77)
+    frame(0.1)
+    eq(#W.skill_reads, 1, "read"); eq(hidden_text(), "", "not to be had yet")
+    W.skills[key] = 300
+    for _ = 1, 3 do frame(0.1) end
+    eq(#W.skill_reads, 1, "not on every frame")
+    frame(0.3)
+    eq(#W.skill_reads, 2, "half a second later"); eq(hidden_text(), "ru 300 / skill77: f1", "there now")
+    mod("i18n").set("en")
+    frame(0.01)
+    eq(hidden_text(), "en 300 / skill77: f1", "en at once")
+    -- drawn where the card is now, whenever it was read
+    local x = Drawn.scene()[1].x
+    W.hover = skill_hover(77)
+    W.hover.place.line.x = 1134
+    frame(0.01)
+    eq(Drawn.scene()[1].x < x, true, "with the card")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a card that cannot be built or drawn takes nothing else with it", function()
+    world({ settings = { language = "ru" } })
+    local M = load()
+    skills()
+    W.skills = { ["skill 77 1 2891076981"] = "raises", ["skill 5 1 2891076981"] = 90 }
+    W.hover = skill_hover(77)
+    for _ = 1, 5 do frame(0.01) end
+    eq(M.info().errors, 1, "a build that raises is not tried on every frame")
+    W.hover = skill_hover(5)
+    frame()
+    eq(hidden_text(), "ru 90 / skill5: f1", "the next one is there")
+    W.hover.place.x = "left"
+    for _ = 1, 4 do frame(0.01) end
+    eq(mod("main/draw_failed").off("skills"), true, "one that cannot be drawn is switched off, by its own name")
+    W.rings[3502] = RING_3502
+    W.hover = ring_hover(3502)
+    frame()
+    eq(hidden_text(), "Макс. здоровье: +200", "the other parts are there")
+end)
+
+test("with debug on, the parts of a skill's place that were not read are named once for each of the two cards",
+    function()
+    world({ settings = { language = "ru", debug = true } })
+    load()
+    skills()
+    W.skills = { ["skill 77 1 2891076981"] = 300, ["core 120 1 2891076981"] = 7 }
+    local function log() return R.files[LOG_FILE] or "" end
+    W.hover = skill_hover(77)
+    frame()
+    eq(lines_with(log(), "place fell back"), 0, "all of them read")
+    W.hover.place.lines, W.hover.place.line, W.hover.place.name.w = nil, nil, nil
+    for _ = 1, 3 do frame() end
+    eq(lines_with(log(), "hidden stats: skill place fell back: lines, line, name"), 1, "named, once")
+    W.hover = skill_hover(120, 1, nil, "core")
+    W.hover.place.x, W.hover.place.y, W.hover.place.bottom = nil, nil, nil
+    frame()
+    eq(lines_with(log(), "hidden stats: core place fell back: x, y, bottom"), 1, "the other card's")
 end)
 
 test("with the journal open: no panel and no screen read; closed: the panel is back", function()
@@ -8785,7 +8903,8 @@ test("a new world resets the hidden-stats modules and forgets the panel kept", f
     world({ settings = { language = "ru" } })
     local M = load()
     local resets = {}
-    for _, name in ipairs({ "game/hidden_screens", "game/hidden_stats", "game/hidden_food" }) do
+    for _, name in ipairs({ "game/hidden_screens", "game/hidden_stats", "game/hidden_food",
+            "game/skill_numbers" }) do
         local m = mod(name)
         local reset = m.reset
         m.reset = function(...)
@@ -8802,7 +8921,7 @@ test("a new world resets the hidden-stats modules and forgets the panel kept", f
     scene_change()
     eq(resets["game/hidden_screens"], 1, "the screens forgotten")
     eq(resets["game/hidden_stats"], 1, "the game's numbers read forgotten")
-    eq(resets["game/hidden_food"], 1, "food's too")
+    eq(resets["game/hidden_food"], 1, "food's too"); eq(resets["game/skill_numbers"], 1, "and the skills'")
     eq(M.state.hidden_view.panel, nil, "the panel kept forgotten")
     eq(M.info().errors, 0, "no error caught")
 end)

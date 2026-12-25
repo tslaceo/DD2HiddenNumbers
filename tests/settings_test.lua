@@ -14,7 +14,7 @@ local KEYS = {
     "boss_hp_numbers", "enemy_hp_numbers", "enemy_hp_size", "buildup_bars", "player_numbers",
     "damage_numbers", "damage_numbers_style", "damage_numbers_size",
     "enemy_plate", "enemy_plate_size",
-    "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp", "meal_time",
+    "hidden_augments", "hidden_skills", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp", "meal_time",
     "meter_in_fight", "summary_after_fight",
     "enemy_info", "signs_weak", "signs_resist", "signs_status",
 }
@@ -721,11 +721,11 @@ test("both hints on enemies switched off before there was a choice of them: no h
     eq(hints(s.values), "signs true true", "the default")
 end)
 
-local PARTS = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp" }
+local PARTS = { "hidden_augments", "hidden_skills", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp" }
 
 test("each part of the hidden stats has a switch of its own, on by default", function()
     local function load(t) return Settings.load(memory_store(t)).values end
-    eq(table.concat(Settings.HIDDEN_PARTS, " "), table.concat(PARTS, " "), "the five, in this order")
+    eq(table.concat(Settings.HIDDEN_PARTS, " "), table.concat(PARTS, " "), "the six, in this order")
     for _, key in ipairs(PARTS) do
         eq(Settings.DEFAULTS[key], true, key .. " on by default"); eq(load(nil)[key], true, "loaded without a file")
         local off = load({ [key] = false })
@@ -737,7 +737,7 @@ test("each part of the hidden stats has a switch of its own, on by default", fun
     end
 end)
 
-test("a file with the one switch the hidden stats had: off, all five are off; on or missing, on; it is not saved again",
+test("a file with the one switch the hidden stats had: off, all six are off; on or missing, on; it is not saved again",
     function()
     local store = memory_store({ hidden_stats = false })
     local s = Settings.load(store)

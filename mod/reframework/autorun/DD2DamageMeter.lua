@@ -201,6 +201,8 @@
 -- forgotten (also when the world is new, with the game's numbers read).
 -- At the campfire, where the meat for the meal is chosen (it does not pause the game), the same frame puts the meal's
 -- numbers and its length into the game's own rows of effects (game/camp_screen.lua, camp_model.lua, ui/camp_rows.lua).
+-- At the guild, while a skill's card is shown, it puts the skill's price and what the game leaves out about it into that
+-- card (game/guild_skills.lua, game/skill_numbers.lua, skill_rows.lua, ui/skill_card.lua).
 -- While the screen is there the game is held (main/windows.lua, game/hold.lua): the world goes black, its HUD hidden,
 -- and in the black, when that has faded out, it is paused in the mod's name; then the screen comes. That pause is
 -- nobody's menu (game/pause.lua tells them apart), and the keys and buttons pressed for the screen do nothing in the

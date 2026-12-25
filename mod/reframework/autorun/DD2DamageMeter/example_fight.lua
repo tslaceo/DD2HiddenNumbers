@@ -23,6 +23,8 @@
 --   ExampleFight.buildup(t) -> { Row }                game/buildup.lua's rows of him: the poise, a status that builds
 --   ExampleFight.hidden(what) -> { Row }              HiddenStatsModel.panel's rows of one thing: "augment", "ring",
 --             "gear", "food"
+--   ExampleFight.skill(lang) -> { name, cost, rows }  a skill chosen at the guild: its name, and its card as
+--             SkillRows.card gives it
 --   ExampleFight.camp(lang) -> { Row }                CampModel.rows of a meal at the campfire
 local CampModel = require("DD2DamageMeter/camp_model")
 local Fight = require("DD2DamageMeter/fight")
@@ -64,6 +66,13 @@ local THINGS = {
     gear = { HiddenStatsData.gear(10410),
         { special = 1, v1 = 200, v2 = 0, v3 = 0, fields = {}, aura = { rate = 10 } } },
     food = { HiddenStatsData.food(28), { health = 160, later = { days = 2, heal = 300 }, meal = 10 } },
+}
+-- Thundermine at the guild.
+local SKILL = {
+    ru = { name = "Раскат грома", cost = "Выносливость 300",
+        rows = { { name = "Рассеется через", value = "30 с или 9 атак" } } },
+    en = { name = "Thundermine", cost = "Stamina 300",
+        rows = { { name = "Dissipates after", value = "30 s or 9 attacks" } } },
 }
 -- A Beast-Steak at the campfire. The game's own words in that window, which the numbers stand beside.
 local CAMP = { attack = 10, defence = 10, stamina = 10, max_health = 0 }
@@ -160,6 +169,8 @@ function ExampleFight.hidden(what)
     local panel = HiddenStatsModel.panel(THINGS[what][1], THINGS[what][2])
     return panel and panel.rows or {}
 end
+
+function ExampleFight.skill(lang) return SKILL[lang] or SKILL.en end
 
 function ExampleFight.camp(lang)
     local none = { attack = 0, defence = 0, stamina = 0, max_health = 0 }

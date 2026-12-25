@@ -1,14 +1,16 @@
 -- The hidden-stats panel's frame, a part of the entry file (DD2DamageMeter.lua, whose header tells what the panel
 -- shows and when): what is hovered on the panel's screens, its meaning and the game's numbers for it, the panel built
 -- (hidden_stats_model.lua) and drawn (ui/hidden_stats.lua), and with `debug` on its cost and the line about an anchor
--- that fell back; and at the campfire the numbers of the meal under the cursor in the game's own rows (camp_model.lua).
+-- that fell back; at the campfire the numbers of the meal under the cursor in the game's own rows (camp_model.lua); and
+-- at the guild the price and the rows of the skill chosen (skill_rows.lua) in its card (ui/skill_card.lua).
 -- The functions work on the entry file's state S and settings, and what they keep is kept in S
 -- (S.hidden_view, S.hidden_cost, S.anchor_told), as when they were in that file.
 --
 --   HiddenFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S,
 --     settings, log_line (the entry file's debug.log line) }. Starts the panel kept and its cost afresh.
 --   HiddenFrame.reset()     a new world: the screens found, the game's numbers read and the panel kept are forgotten
---   HiddenFrame.SWITCHES = { [setting] = Hover.kind }   the setting of each part of the hidden stats
+--   HiddenFrame.SWITCHES = { [setting] = Hover.kind }   the setting of each part of the hidden stats ("skill" for
+--     both kinds of skills)
 --   HiddenFrame.wanted() -> boolean   whether any part is on, by the settings now; asked before each frame here
 --   HiddenFrame.switched()  a part was switched: the screens found are looked for anew, for the parts on now, and the
 --     panel kept is forgotten
@@ -17,10 +19,13 @@ local i18n = require("DD2DamageMeter/i18n")
 local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
 local HiddenStatsModel = require("DD2DamageMeter/hidden_stats_model")
 local CampModel = require("DD2DamageMeter/camp_model")
+local SkillRows = require("DD2DamageMeter/skill_rows")
 local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
 local HiddenFood = require("DD2DamageMeter/game/hidden_food")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
+local SkillNumbers = require("DD2DamageMeter/game/skill_numbers")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
+local SkillCard = require("DD2DamageMeter/ui/skill_card")
 local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
 local HiddenFrame = {}
@@ -28,14 +33,15 @@ local HiddenFrame = {}
 -- The entry file's, set by HiddenFrame.init: its state, its settings and its debug.log line.
 local S, settings, log_line
 
-HiddenFrame.SWITCHES = { hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",
-    hidden_camp = "camp" }
+HiddenFrame.SWITCHES = { hidden_augments = "augment", hidden_skills = "skill", hidden_rings = "ring",
+    hidden_gear = "gear", hidden_food = "food", hidden_camp = "camp" }
 local parts = {} -- HiddenScreens.current's: the parts on, as of the last HiddenFrame.wanted
 
 -- The hidden-stats panel kept (hidden_stats_frame): what it was built from (kind; id: the augment's name or the item's
 -- id; lang; who; raw: the game's numbers as read, the same table while they are; shown: HiddenStatsModel.panel's
 -- `shown`, of the character the screen shows) and panel, the Panel built (nil: none for it); of a camp meal kind, id,
--- lang, raw (the Meal) and rows; empty while nothing is hovered. forget_hidden starts it afresh.
+-- lang, raw (the Meal) and rows; of a skill kind, id, form, chara_id, lang, read_at and card, SkillRows.card's (nil:
+-- none for it); empty while nothing is hovered. forget_hidden starts it afresh.
 local function forget_hidden()
     S.hidden_view = {}
 end
@@ -160,6 +166,41 @@ local function camp_frame(hover)
     return true, built
 end
 
+-- The same line for the place of a skill's card (GuildSkills.current's Place), once for each of the two:
+-- "hidden stats: skill place fell back: lines, name".
+local PLACE_PARTS = { "x", "y", "lines", "line", "bottom" }
+local function tell_place(hover)
+    if not settings.values.debug or S.anchor_told[hover.kind] then return end
+    local place, missing = hover.place, {}
+    for _, part in ipairs(PLACE_PARTS) do
+        if place[part] == nil then missing[#missing + 1] = part end
+    end
+    if not (place.name.x and place.name.y and place.name.w) then missing[#missing + 1] = "name" end
+    if #missing == 0 then return end
+    S.anchor_told[hover.kind] = true
+    log_line("hidden stats: " .. hover.kind .. " place fell back: " .. table.concat(missing, ", "))
+end
+
+-- The skill whose card the guild shows (HiddenScreens.current's kinds "skill" and "core"): its price and its rows, by
+-- the game's numbers read when another skill, form or character is shown and every REREAD seconds after that, and built
+-- anew then or when the language changed; drawn every frame where that card is. Gives what hidden_stats_frame does.
+local REREAD = 0.5
+local function skill_frame(hover, t)
+    local V, built, lang = S.hidden_view, false, i18n.lang()
+    if V.kind ~= hover.kind or V.id ~= hover.id or V.form ~= hover.form or V.chara_id ~= hover.chara_id
+            or V.lang ~= lang or t < V.read_at or t - V.read_at >= REREAD then
+        -- noted first: a build that raises is not tried again on every frame
+        V = { kind = hover.kind, id = hover.id, form = hover.form, chara_id = hover.chara_id, lang = lang, read_at = t }
+        S.hidden_view, built = V, true
+        V.card = SkillRows.card(V.kind, V.id, V.form, SkillNumbers.read(V.kind, V.id, V.form, V.chara_id))
+    end
+    if V.card ~= nil and not draw_failed.off("skills") then
+        draw_failed.note("skills", SkillCard.draw(V.card, hover.place))
+        tell_place(hover)
+    end
+    return true, built
+end
+
 -- The hidden-stats panel this frame, paused or not: what is hovered on the guild's augments screen, the item screen or
 -- the equipment screen (HiddenScreens.current, for the parts that are on), its meaning (HiddenStatsData), the game's
 -- numbers for it (HiddenStatsGame; a ring's by the vocation of the character the screen shows, a Warfarer's by the
@@ -178,6 +219,7 @@ local function hidden_stats_frame(t)
     end
     local kind, id, entry, raw = hover.kind, nil, nil, nil
     if kind == "camp" then return camp_frame(hover) end
+    if kind == "skill" or kind == "core" then return skill_frame(hover, t) end
     if kind == "augment" then
         id = hover.name
         entry = HiddenStatsData.augment(id)
@@ -269,6 +311,7 @@ function HiddenFrame.reset()
     HiddenScreens.reset()
     HiddenStatsGame.reset()
     HiddenFood.reset()
+    SkillNumbers.reset()
     forget_hidden()
 end
 

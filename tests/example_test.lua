@@ -103,8 +103,8 @@ test("every row of every section has the example the design names, or none", fun
         enemy_hp_numbers = "enemy_bar", player_numbers = "player_bars", enemy_hp_size = "all_bars",
         enemy_info = "signs", signs_weak = "signs", signs_resist = "signs", signs_status = "signs",
         enemy_plate = "plate", buildup_bars = "buildup", enemy_plate_size = "signs",
-        hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",
-        hidden_camp = "camp", meal_time = "meal", hidden_stats_size = false,
+        hidden_augments = "augment", hidden_skills = "skill", hidden_rings = "ring", hidden_gear = "gear",
+        hidden_food = "food", hidden_camp = "camp", meal_time = "meal", hidden_stats_size = false,
         toggle_key = false, journal_key = false, settings_key = false, pad_open = false,
     }
     local settings = settings_with()
@@ -362,6 +362,32 @@ test("the example follows the value at once", function()
     local on, off = draw("boss_bar"), draw("boss_bar", { set = { boss_hp_numbers = false } })
     eq(#on.calls > 1, true); eq(#on.of("gauge"), 1); eq(#off.of("gauge"), 1, "the game's bar is there without them")
     eq(#draw("augment", { set = { hidden_augments = false } }).calls, 0, "a thing without hidden numbers")
+    eq(#draw("skill", { set = { hidden_skills = false } }).calls, 0, "a skill without them")
+end)
+
+test("a skill at the guild: its name as the game has it, the price at the end of that line, the rows under it",
+    function()
+    for lang, want in pairs({
+        ru = "Раскат грома|Выносливость 300|Рассеется через|30 с или 9 атак",
+        en = "Thundermine|Stamina 300|Dissipates after|30 s or 9 attacks",
+    }) do
+        for _, d in ipairs(DISPLAYS) do
+            local shot = draw("skill", { display = d, lang = lang })
+            local got = {}
+            for _, c in ipairs(shot.calls) do if c.text then got[#got + 1] = c.text end end
+            eq(table.concat(got, "|"), want, d[1] .. "x" .. d[2])
+            local texts = {}
+            for s in want:gmatch("[^|]+") do texts[#texts + 1] = shot.text(s) end
+            local name, cost, label, value = table.unpack(texts)
+            near(cost.x1, value.x1, 1e-6, "the price ends where the values do")
+            near(name.x0, label.x0, 1e-6, "the name begins where theirs do")
+            eq(name.x1 < cost.x0 and label.x1 < value.x0 and label.y0 > name.y0, true, "apart")
+            eq(name.raw.px > cost.raw.px, true, "the game's letters there are larger")
+            local lines = shot.of("seam")
+            eq(#lines, 2, "over the row and under it")
+            for _, l in ipairs(lines) do eq(l.raw.art, "guild_line", "the guild's") end
+        end
+    end
 end)
 
 test("the three sorts of health numbers together, each by its bar", function()
@@ -517,8 +543,10 @@ end)
 test("only the rows for the leather of the game's menus have no hole", function()
     local n = 0
     for kind in pairs(Example.KINDS) do n = n + (Example.on_leather(kind) and 1 or 0) end
-    eq(n, 5)
-    for _, kind in ipairs({ "augment", "ring", "gear", "food", "camp" }) do eq(Example.on_leather(kind), true, kind) end
+    eq(n, 6)
+    for _, kind in ipairs({ "augment", "skill", "ring", "gear", "food", "camp" }) do
+        eq(Example.on_leather(kind), true, kind)
+    end
 end)
 
 -- An error of its own ----------------------------------------------------------------------------------

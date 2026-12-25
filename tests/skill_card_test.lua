@@ -70,7 +70,8 @@ local ROWS = { { name = "Рассеется через", value = "30 с или 9
     { text = "Не действует на боссов" }, { name = "Четвёртая", value = "4" } }
 local function rows(n) return table.move(ROWS, 1, n, 1, {}) end
 
-test("the rows stand right under the last line of the hint, 28 high, with a line over, between and under them", function()
+test("the rows stand right under the last line of the hint, 28 high, with a line over, between and under them",
+    function()
     each_display(function(what)
         for lines = 1, 3 do
             local n = 4 - lines
@@ -152,7 +153,8 @@ test("what could not be read of the place is where it was measured", function()
         local card = { cost = "Выносливость 300", rows = rows(4) }
         local full = draw(card, place(3, 470))
         for part, at in pairs({
-            everything = { name = {} }, ["the name too"] = {}, ["the line"] = place(3, 470), ["the width of the name"] = place(3),
+            everything = { name = {} }, ["the name too"] = {}, ["the line"] = place(3, 470),
+            ["the width of the name"] = place(3),
         }) do
             if part == "the line" then at.line = nil end
             if part == "the width of the name" then at.name.w = nil end
@@ -163,7 +165,8 @@ test("what could not be read of the place is where it was measured", function()
                 near(l.y, full.lines[i].y, 1e-6, what .. part)
             end
             for i, t in ipairs(p.texts) do
-                near(t.x0, full.texts[i].x0, 1e-6, what .. part); near(t.middle, full.texts[i].middle, 1e-6, what .. part)
+                near(t.x0, full.texts[i].x0, 1e-6, what .. part)
+                near(t.middle, full.texts[i].middle, 1e-6, what .. part)
             end
         end
     end)
@@ -180,13 +183,11 @@ test("nothing to show draws nothing, and nothing raises", function()
     eq(#rec.calls, 0, "nothing drawn")
     local p = draw({ rows = { { name = "a" }, ROWS[2] } }, place(1))
     eq(#p.lines, 2, "a row without words takes no place"); near(p.lines[1].y, HINT + LINE_H, 1e-6)
-    local seam = rec.seam
     ui.display = nil
     eq(SkillCard.draw({ cost = "a" }, place(1)), nil, "no display")
     ui.display = { x = 1920, y = 1080 }
     local err = SkillCard.draw({ rows = rows(1) }, { x = "left", name = {} })
     eq(type(err), "string", "an error is given, not raised")
-    rec.seam = seam
 end)
 
 T.finish()

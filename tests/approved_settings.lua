@@ -162,6 +162,9 @@ return {
         { row = "hidden_augments",
           en = "What the selected augment really gives. Shown at the guild, by its description.",
           ru = "Показывает, что на самом деле даёт выбранный усилитель в гильдии." },
+        { row = "hidden_skills",
+          en = "How much Stamina the selected skill takes and what the game leaves out about it. Shown at the guild.",
+          ru = "Показывает, сколько выносливости берёт выбранный навык и чего игра о нём не говорит." },
         { row = "hidden_rings",
           en = "What the selected ring really gives. Shown under its description in your items and when changing "
             .. "equipment.",

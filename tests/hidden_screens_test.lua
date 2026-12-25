@@ -1066,7 +1066,8 @@ test("a skill's card at the guild: on the same screen as the augments, whichever
             local h = HS.current(t, parts)
             return h and h.kind or "-"
         end
-        return kind({ augment = true, skill = true }) .. " " .. kind({ augment = true }) .. " " .. kind({ skill = true })
+        return table.concat({ kind({ augment = true, skill = true }), kind({ augment = true }),
+            kind({ skill = true }) }, " ")
     end
     eq(kinds(0), "augment augment -", "the augments")
     -- the augments' panel is hidden on the tabs of the skills, its text stays

@@ -99,6 +99,7 @@ return {
     setting_enemy_plate_size = "Размер подсказок",
     sgroup_hidden_stats = "Скрытые числа",
     setting_hidden_augments = "Усилители",
+    setting_hidden_skills = "Навыки",
     setting_hidden_rings = "Кольца",
     setting_hidden_gear = "Оружие и броня",
     setting_hidden_food = "Еда и зелья",
@@ -205,6 +206,7 @@ return {
     setting_help_enemy_plate_size_full = "Размер таблицы врагов. Для накопления недугов есть «Размер цифр здоровья» на "
         .. "вкладке «Цифры на экране».",
     setting_help_hidden_augments = "Показывает, что на самом деле даёт выбранный усилитель в гильдии.",
+    setting_help_hidden_skills = "Показывает, сколько выносливости берёт выбранный навык и чего игра о нём не говорит.",
     setting_help_hidden_rings = "Показывает, что на самом деле даёт выбранное кольцо.",
     setting_help_hidden_gear = "Показывает, чего игра не говорит об оружии и броне.",
     setting_help_hidden_food = "Показывает, сколько восстанавливают и насколько усиливают еда, зелья и экстракты.",

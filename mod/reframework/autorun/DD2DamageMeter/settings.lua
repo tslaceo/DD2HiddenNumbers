@@ -70,9 +70,10 @@ Settings.DEFAULTS = {
     enemy_plate_size = 1.0, -- of the plate, a factor of its 14 px × scale, and of the signs, a factor of their sizes,
                             -- which follow the display's height and not the scale
     -- the hidden stats, each part by itself (Settings.HIDDEN_PARTS): what the augment, the ring, the weapon or armour,
-    -- the food or potion under the cursor gives, on the guild's augments, item and equipment screens, and what a meal
-    -- gives at the campfire
+    -- the food or potion under the cursor gives, on the guild's augments, item and equipment screens, what a skill
+    -- chosen at the guild takes and does, and what a meal gives at the campfire
     hidden_augments = true,
+    hidden_skills = true,
     hidden_rings = true,
     hidden_gear = true,
     hidden_food = true,
@@ -80,7 +81,8 @@ Settings.DEFAULTS = {
 }
 
 -- The switches of the hidden stats, in the order shown. Before 2.0 they were one, `hidden_stats`.
-Settings.HIDDEN_PARTS = { "hidden_augments", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp" }
+Settings.HIDDEN_PARTS = { "hidden_augments", "hidden_skills", "hidden_rings", "hidden_gear", "hidden_food",
+    "hidden_camp" }
 
 -- What the HP numbers show, over heads and at the boss bar alike.
 local HP_FORMATS = { values = { off = true, current = true, current_max = true, percent = true, current_percent = true,
