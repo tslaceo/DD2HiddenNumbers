@@ -48,7 +48,8 @@ end
 function Bounds.box(c, width)
     if c.fn == "text" or c.fn == "add_text" then
         local middle, size = c.y + c.px * 0.485, c.px * FONT_K
-        return c.x, middle - 0.47 * size, c.x + (width or Bounds.width)(c.text, c.px), middle + 0.55 * size
+        local w = (width or Bounds.width)(c.text, c.px) * (c.narrow or 1)
+        return c.x, middle - 0.47 * size, c.x + w, middle + 0.55 * size
     elseif c.fn == "gauge" then
         local u, middle = math.max(0.8, c.h / 6.1875), c.y + c.h / 2
         return c.x, middle - 4 * u, c.x + c.w, middle + 4 * u

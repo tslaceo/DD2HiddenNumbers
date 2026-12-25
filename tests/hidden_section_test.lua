@@ -19,6 +19,7 @@ local NAME, NUMBER, GUILD_GREY = 0x66F3FBFF, 0x59FFFFFF, 0x59F3FBFF
 -- of the game's descriptions, for a line of words
 local GOLD = 0x66B6D6EC
 local FONT_K = 1.2
+local SPACE = Bounds.width(" ", 1) / FONT_K -- how wide one is, x the font size
 local DISPLAYS = { { 1280, 720 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 },
     { 5120, 1440 } }
 
@@ -83,7 +84,7 @@ local function draw(d, rows, anchor)
         if c.fn ~= "seam" then
             local x0, y0, x1, y1 = Bounds.box(c)
             out.texts[#out.texts + 1] = { text = c.text, color = c.color, size = c.px * FONT_K / u, style = c.style,
-                x0 = (x0 - left) / u, x1 = (x1 - left) / u, y0 = y0 / u, y1 = y1 / u,
+                narrow = c.narrow, x0 = (x0 - left) / u, x1 = (x1 - left) / u, y0 = y0 / u, y1 = y1 / u,
                 middle = (c.y + c.px * 0.485) / u }
         end
     end
@@ -271,14 +272,56 @@ test("a text: smaller, all in gold, wrapped, the row as high as its lines need",
     near(p.across[3].y0 - p.across[2].y0, 48, 1e-6, "then the next row")
 end)
 
-test("a name and a value too long for a line are drawn smaller, twenty units apart", function()
+-- A row whose name and value are `long` units wide in all, in letters of the size `size`.
+local function row_of(long, size)
+    local value = "+20%"
+    local letter = Bounds.width("о", size / FONT_K)
+    local n = math.floor((long - Bounds.width(value, size / FONT_K)) / letter)
+    return { name = string.rep("о", n), value = value }, n * letter + Bounds.width(value, size / FONT_K)
+end
+
+test("a name and a value with room for a space between them are as large as ever; with less their letters are narrower",
+    function()
+    -- the room of a row on each screen, from the left end of the names to the right one of the values
+    for _, screen in ipairs({ { ITEMS, 468 }, { GUILD, 502 } }) do
+        local anchor, room = screen[1], screen[2]
+        for _, d in ipairs(DISPLAYS) do
+            on(d)
+            for _, want in ipairs({ room - 40, room - 8, room + 6, room + 40, room + 90 }) do
+                local row, long = row_of(want, 24)
+                local what = d[1] .. "x" .. d[2] .. " " .. room .. " for " .. long .. ": "
+                local p = draw(d, { row, ROWS[1] }, anchor)
+                local name, value = p.texts[1], p.texts[2]
+                near(name.size, 24, 1e-6, what .. "as high as the rows beside it")
+                near(value.size, 24, 1e-6, what .. "the value too")
+                near(name.narrow, math.min(1, (room - SPACE * 24) / long), 1e-6, what .. "as wide as there is room")
+                eq(value.narrow, name.narrow, what .. "both alike")
+                near(value.x1 - name.x0, room, 1e-6, what .. "from end to end")
+                eq(value.x0 - name.x1 >= SPACE * 24 - 1e-6, true, what .. "a space between them")
+                eq(p.texts[3].narrow, 1, what .. "the next row as ever")
+            end
+        end
+    end
+end)
+
+test("letters are never narrower than 0.8 of their width: a longer row is smaller as well", function()
     local d = { 1920, 1080 }
     on(d)
-    local row = { name = string.rep("Урон ", 8) .. "Урон", value = "+100 и +200%" }
-    local p = draw(d, { row, ROWS[1] }, ITEMS)
-    eq(p.texts[1].size < 24, true, "smaller"); near(p.texts[1].size, p.texts[2].size, 1e-6, "both alike")
-    near(p.texts[2].x0 - p.texts[1].x1, 20, 0.01, "apart"); near(p.texts[2].x1, 493, 1e-6, "at the right")
-    near(p.texts[3].size, 24, 1e-6, "the next row as ever")
+    local p = draw(d, { (row_of(700, 24)), ROWS[1] }, ITEMS)
+    local name, value = p.texts[1], p.texts[2]
+    eq(name.narrow, 0.8, "no narrower"); eq(value.narrow, 0.8, "the value too")
+    eq(name.size < 24, true, "smaller"); near(value.size, name.size, 1e-6, "both alike")
+    near(value.x0 - name.x1, SPACE * 24, 0.01, "apart"); near(value.x1, 493, 1e-6, "at the right")
+end)
+
+test("rows close together are all in the small letters, a long one of them narrower", function()
+    local d = { 1920, 1080 }
+    on(d)
+    local row, long = row_of(490, 20)
+    local anchor = { x = 1212, y = 888, width = 480, bottom = 974, section = { x = 1193.7, y = 888 } }
+    local p = draw(d, { ROWS[1], row, ROWS[2] }, anchor)
+    for i, c in ipairs(p.texts) do near(c.size, 20, 1e-6, "one height: " .. i) end
+    near(p.texts[3].narrow, (468 - SPACE * 20) / long, 1e-6, "narrower"); eq(p.texts[1].narrow, 1, "the others not")
 end)
 
 -- How many lines the game's description of an augment takes at the guild, by its own line breaks: the most in any of its
@@ -293,30 +336,17 @@ local function description_lines(id)
     return tonumber(LINES[job]:sub(n + 1, n + 1)) or error("not known: " .. id)
 end
 
--- Rows that say it whole rather than shortly: a little smaller than the game's rows, so that the name stands apart from
--- the value; by name, or by name and value, the size they stay above (the letters of a line of words are 20).
-local LONG = { ["Устойчивость к режущему урону"] = 23, ["Устойчивость к дробящему урону"] = 23,
-    ["Устойчивость к воспламенению"] = 23, ["Устойчивость к ледяным оковам"] = 23,
-    ["Удары врагов исцеляют"] = 23, ["Урон стихией, к которой враг уязвим"] = 23,
-    ["Скорость чтения заклинаний без пешек"] = 20, ["Воскрешение наёмной пешки"] = 20,
-    ["Шанс дополнительного золота / мяса"] = 20, ["Восстановление здоровья: 3% в секунду"] = 23,
-    ["Дополнительная добыча: ≈ с 1 врага из 100"] = 23,
-    ["Dash Stamina Cost without Pawns"] = 22, ["Stamina Recovery without Pawns"] = 22,
-    ["Bare-Handed Knockdown Power"] = 23, ["Support Pawn's Revival"] = 23, ["Weapon Skill Stamina Recovered"] = 23,
-    ["Расход выносливости на блок щитом"] = 21, ["Восстановление выносливости без пешек"] = 19,
-    ["Defense of a Revived Pawn"] = 23, ["Выносливость за серию ударов"] = 23,
-    ["Побед до усиления: осталось 100 из 100"] = 23,
-    ["Получаемый урон в забытых обрядах"] = 21, ["Chance of Gold per Hit"] = 23,
-    ["Отравление: -15,5 здоровья в секунду, до 15 мин"] = 19, ["Отравление: -14,5 здоровья в секунду, до 15 мин"] = 19,
-    ["Blighted: -15.5 Health per second, up to 15 min"] = 19.9,
-    ["Blighted: -14.5 Health per second, up to 15 min"] = 19.9,
-    ["Blighted: -15.5 per second, up to 15 min"] = 23, ["Blighted: -14.5 per second, up to 15 min"] = 23,
-    ["Защита отряда от холода"] = 23, ["Party Chilled Resistance"] = 23,
-    ["Восстановление выносливости: -10%, 5 мин"] = 21, ["Восстановление макс. выносливости"] = 21,
-    ["Camp Meal: Attack and Defense: +10%"] = 23, ["Camp Meal: Attack and Defense: +15%"] = 23,
-    -- three rows under a weapon's card are close together, all of them in a text's letters
-    ["Восстановление здоровья: 150 в секунду"] = 19.9, ["Получаемый урон: +150%"] = 19.9,
-    ["Passive Healing: 150 per second"] = 19.9, ["Damage Taken: +150%"] = 19.9 }
+-- Rows that say it whole rather than shortly: the letters of their name and value are narrower; by name, how much of
+-- their width they keep at least with the widths of this test (Bounds.width).
+local NARROW = { ["Восстановление выносливости без пешек"] = 0.82, ["Отравление"] = 0.83,
+    ["Скорость чтения заклинаний без пешек"] = 0.86, ["Шанс дополнительного золота / мяса"] = 0.88,
+    ["Воскрешение наёмной пешки"] = 0.88, ["Восстановление выносливости"] = 0.92,
+    ["Получаемый урон в забытых обрядах"] = 0.92, ["Расход выносливости на блок щитом"] = 0.93,
+    ["Восстановление макс. выносливости"] = 0.93, ["Восстановление здоровья"] = 0.99,
+    ["Устойчивость к ледяным оковам"] = 0.99, ["Устойчивость к дробящему урону"] = 0.99,
+    ["Blighted"] = 0.85, ["Dash Stamina Cost without Pawns"] = 0.95, ["Stamina Recovery without Pawns"] = 0.97 }
+-- Three rows under a weapon's card are close together, all of them in a text's letters: by its item.
+local CLOSE = { [1906] = true }
 
 -- Every augment, ring, weapon, armour, food and potion as it is shown, on every display, in both languages, for a
 -- character at the end of the game, a pawn and one nobody knows; the player's food has the longest words a clock can
@@ -347,7 +377,7 @@ end
 
 test("everything there is, in both languages, on every display: no name near its number, nothing out of its frame",
     function()
-    local n = 0
+    local n, narrowed = 0, {}
     each(function(item, p, panel, what)
         n = n + 1
         local guild = item.kind == "augment"
@@ -358,14 +388,14 @@ test("everything there is, in both languages, on every display: no name near its
             if r.name then
                 local name, value = p.texts[i + 1], p.texts[i + 2]
                 eq(name.text .. "|" .. value.text, r.name .. "|" .. r.value, what .. ": whole")
-                local least = LONG[r.name] or LONG[r.name .. ": " .. r.value]
-                if least then
-                    eq(name.size < 24 and name.size > least, true, what .. ": a little smaller: " .. r.name
-                        .. " " .. name.size)
-                else
-                    near(name.size, 24, 1e-6, what .. ": as large as the game's rows: " .. r.name)
+                for _, c in ipairs({ name, value }) do
+                    near(c.size, CLOSE[item.id] and 20 or 24, 1e-6, what .. ": as high as every row: " .. c.text)
+                    eq(c.narrow, name.narrow, what .. ": both alike: " .. r.name)
                 end
-                if value.x0 - name.x1 < 19.99 then
+                if name.narrow < 1 then
+                    narrowed[r.name] = math.min(narrowed[r.name] or 1, name.narrow)
+                end
+                if value.x0 - name.x1 < SPACE * name.size - 0.01 then
                     error(string.format("%s: %s and %s only %.1f apart", what, r.name, r.value, value.x0 - name.x1), 0)
                 end
                 i = i + 2
@@ -394,6 +424,10 @@ test("everything there is, in both languages, on every display: no name near its
         end
     end)
     eq(n > 1500, true, "looked at: " .. n)
+    for name, k in pairs(narrowed) do
+        eq(k >= (NARROW[name] or 1), true, "narrower than it may be: " .. name .. " " .. k)
+    end
+    for name in pairs(NARROW) do eq(narrowed[name] ~= nil, true, "in letters as wide as ever: " .. name) end
 end)
 
 test("the lines of every augment's description are known, and of no other", function()

@@ -888,6 +888,20 @@ test("what a frame has drawn so far can be dropped: only that frame's, and only 
     Gfx.fake(nil)
 end)
 
+test("a text's width goes with how narrow its letters are, by the game's own and by the tests' width", function()
+    world()
+    ready()
+    local function asked(what)
+        local whole = Gfx.text_width("Guts", 20, "menu")
+        eq(whole > 0, true, what .. ": a width")
+        near(Gfx.text_width("Guts", 20, "menu", nil, 0.9), 0.9 * whole, 1e-9, what)
+    end
+    asked("the game's")
+    Gfx.fake({ width = function(s, size) return #s * size end })
+    asked("the test's")
+    Gfx.fake(nil)
+end)
+
 test("the fake for the ui files' tests", function()
     world({ engine = false })
     local epoch = Gfx.epoch()

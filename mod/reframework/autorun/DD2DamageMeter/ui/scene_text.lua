@@ -1,14 +1,17 @@
 -- Text straight over the scene, in the white and the soft shade of the pawns' speech, on leather without a shade. Drawn
 -- by all that stands by the game's own bars, heads and screens; no game access, no texts of its own.
 --
---   SceneText.draw(dl, x, y, text, color, px, alpha, style, rest)   the text in `color`, its top left at (x, y), on the
---     draw list dl, px high; alpha (0..1, default 1) fades it; style: "scene" unless given, or "menu"; rest: the size
---     one whose size is animated comes to rest at
+--   SceneText.draw(dl, x, y, text, color, px, alpha, style, rest, narrow)   the text in `color`, its top left at (x, y),
+--     on the draw list dl, px high; alpha (0..1, default 1) fades it; style: "scene" unless given, or "menu"; rest: the
+--     size one whose size is animated comes to rest at; narrow: how much of their width its letters have (default 1)
 --   SceneText.number(dl, x, y, text, px, alpha, tie)   a number by one of the game's bars, in SceneText.HUD.text: its
 --     digits stay where they are when others change; tie: what Gfx.follow is to know it by, for one that goes with its
 --     bar
 --   SceneText.number_size(text, px) -> w, h   its size
---   SceneText.size(text, px, style, rest) -> w, h   the size of `text` drawn so
+--   SceneText.size(text, px, style, rest, narrow) -> w, h   the size of `text` drawn so
+--   SceneText.fitted(px, long, room) -> px, narrow   how texts that are `long` wide at px in all are drawn to have room
+--     in `room`: as the game does it, as high as the ones beside them, their letters narrower; but not below NARROWEST
+--     of their width: longer ones are smaller as well
 --   SceneText.hud_px(px) -> px   the font size to ask for a text that is to come out px high: the lists draw one FONT_K
 --     × the size asked
 --   SceneText.faded(color, alpha) -> ImU32   color with its own alpha × alpha (0..1)
@@ -26,6 +29,7 @@ SceneText.HUD = { text = 0xFFF3FBFF, dim = 0xB3F0FBFF, faint = 0x99F0FBFF, label
 SceneText.MIDDLE = 0.485
 local STYLE = "scene"      -- of a text unless it is given
 local DIAMOND_R = 0.336    -- × the font size
+local NARROWEST = 0.8
 local FONT_K = 1.2         -- the lists' (native/skin.lua): a text asked at px has the game's font at px × this
 
 function SceneText.faded(color, alpha)
@@ -38,8 +42,15 @@ function SceneText.hud_px(px)
     return px / FONT_K
 end
 
-function SceneText.size(text, px, style, rest)
-    return Gfx.text_width(text, px, style or STYLE, rest), px
+function SceneText.size(text, px, style, rest, narrow)
+    return Gfx.text_width(text, px, style or STYLE, rest, narrow), px
+end
+
+function SceneText.fitted(px, long, room)
+    if long <= room then return px, 1 end
+    local narrow = room / long
+    if narrow >= NARROWEST then return px, narrow end
+    return px * narrow / NARROWEST, NARROWEST
 end
 
 function SceneText.diamond_r(px)
@@ -55,8 +66,8 @@ function SceneText.diamond(dl, cx, cy, r, color)
     dl:add_quad_filled(TOP, RIGHT, BOTTOM, LEFT, color)
 end
 
-function SceneText.draw(dl, x, y, text, color, px, alpha, style, rest)
-    dl:text(x, y, color, text, px, style or STYLE, alpha, rest)
+function SceneText.draw(dl, x, y, text, color, px, alpha, style, rest, narrow)
+    dl:text(x, y, color, text, px, style or STYLE, alpha, rest, narrow)
 end
 
 function SceneText.number(dl, x, y, text, px, alpha, tie)

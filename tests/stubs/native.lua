@@ -5,7 +5,8 @@
 --   local rec = require("stubs/native").install()   -- after the ui file's modules are the ones the test uses
 --   ... draw ...
 --   rec.calls                 every call on the two lists, in order: { fn = "gauge", layer = "window" | "back", ... },
---                             the arguments under the names of the contract (see CALLS) and by position (r[1]...)
+--                             the arguments under the names of the contract (see CALLS) and by position (r[1]...); a
+--                             text's narrow is 1 when none was given
 --   rec.calls_of(fn[, layer]) -> { call }   the ones of one kind (of one list)
 --   rec.texts() -> { string } every text drawn, in order (add_text, text and number)
 --   rec.find_text(s) -> call | nil   the first text drawn that is `s`
@@ -105,9 +106,10 @@ local CALLS = {
         r.color, r.thickness = int(color, "color"), thickness
     end,
     -- native only
-    text = function(r, rec, x, y, color, s, px, style, alpha, rest)
+    text = function(r, rec, x, y, color, s, px, style, alpha, rest, narrow)
         text(r, rec, x, y, color, s, px, style, alpha)
-        r.rest = maybe(rest, "rest")
+        r.rest, r.narrow = maybe(rest, "rest"), maybe(narrow, "narrow") or 1
+        if not (r.narrow > 0 and r.narrow <= 1) then error("not a share of the letters' width: " .. r.narrow, 3) end
     end,
     number = function(r, rec, x, y, color, s, px, style, alpha, tie)
         text(r, rec, x, y, color, s, px, style, alpha)

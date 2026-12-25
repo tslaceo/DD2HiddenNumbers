@@ -363,7 +363,9 @@ local SET = {
     -- a picture's: how large one of it is; it is repeated over the box from the left top on
     Tiling = function(self, el, w, h) write(el, "set_TilingSize", size(self, w, h)) end,
     Message = function(_, el, s) write(el, "set_Message", s) end,
-    FontSize = function(self, el, px) write(el, "set_FontSize", size(self, px, px)) end,
+    -- how wide the letters are and how high, each to a tenth of a percent, never more than asked (the game keeps 11 bits
+    -- of it); it places and draws them by these two as they are, on no whole pixels
+    FontSize = function(self, el, w, h) write(el, "set_FontSize", size(self, w, h)) end,
     Raster = function(self, el, px) write(el, "set_RasterSize", size(self, px + 0.0, px + 0.0)) end, -- Skin.raster
     Region = function(self, el, w, h) write(el, "set_RegionSize", size(self, w, h)) end,
     Tags = function(_, el, on) write(el, "set_DisableMessageTag", not on) end,
@@ -1373,7 +1375,7 @@ local PHASES = {
             fit_display(self)
             self.ruler = self:add("Text")
             SET.Visible(self, self.ruler, false)
-            SET.FontSize(self, self.ruler, RULER_PX)
+            SET.FontSize(self, self.ruler, RULER_PX, RULER_PX)
             self.ruler_raster = Skin.raster("menu", RULER_PX, self.h)
             SET.Raster(self, self.ruler, self.ruler_raster)
             SET.Region(self, self.ruler, 1600, RULER_PX * 1.6)
