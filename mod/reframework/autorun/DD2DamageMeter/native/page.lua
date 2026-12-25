@@ -28,6 +28,7 @@ Page.__index = Page
 local GROUND, FOOT = 1, 2              -- the panels' order, the header's aside
 local BEHIND = 0                       -- under both, what is seen through the hole
 local HOLE, PLAIN, LEATHER, VEINS, SHEETS = 0, 1, 2, 3, 4  -- on the ground's panel; the sheets from there on
+local PLAIN_FOOT = 3                   -- on the foot's panel the plain band's three, then the picture's halves
 local CUT, WHOLE, MASK = 0, 1, 2       -- MaskType: cut by the panel's mask, not cut, the mask
 local INSIDE_OUT = 2                   -- MaskMode: what is under the mask is not seen
 local BLACK, WHITE = 0xFF000000, 0xFFFFFFFF
@@ -37,7 +38,7 @@ local box, paint, see, round = Write.box, Write.paint, Write.see, Write.round
 local max = math.max
 
 function Page.new()
-    return setmetatable({ looks = {}, sheets = {}, lines = {}, ornament = {}, behind = {} }, Page)
+    return setmetatable({ looks = {}, sheets = {}, lines = {}, ornament = {}, behind = {}, halves = {} }, Page)
 end
 
 local function panel(host, order)
@@ -119,10 +120,10 @@ function Page:prepare(host)
     end
     if self.head == nil then self.head = panel(host, Page.BETWEEN) end
     if self.foot == nil then
-        local F = Skin.PAGE.foot
+        local F = Skin.PAGE.foot.plain
         local clear = F.color & 0xFFFFFF
         self.foot = panel(host, FOOT)
-        -- its soft edges above and below can be missed
+        -- the plain band; its soft edges above and below can be missed
         self.band = { above = piece(host, "Rect", "band", self.foot, 1), middle = rect(host, self.foot, 2, F.color),
             below = piece(host, "Rect", "band", self.foot, 3) }
         if self.band.above ~= nil then host:set(self.band.above, "Down", clear, F.color) end
@@ -141,7 +142,17 @@ function Page:prepare(host)
     end
     for i, l in ipairs(Skin.PAGE.lines) do
         local el = part(host, self.lines, i, "Copy", l.art, self.head, i)
-        if el ~= nil then paint(host, el, Skin.PAGE.lines.color) end
+        if el ~= nil then
+            paint(host, el, Skin.PAGE.lines.color)
+            if l.turn then Write.turn(host, el, l.turn) end
+        end
+    end
+    for i, half in ipairs(Skin.PAGE.foot) do
+        local el = part(host, self.halves, i, "Texture", "foot", self.foot, PLAIN_FOOT + i)
+        if el ~= nil then
+            Write.pattern(host, el, 0, half.pattern)
+            paint(host, el, Skin.PAGE.foot.color)
+        end
     end
     return not host:page_coming()
 end
@@ -240,16 +251,37 @@ local function put_head(self, host, spec)
     see(host, self.head, alpha > 0)
 end
 
+-- The plain band, or none of it.
+local function plain_foot(self, host, spec, on)
+    local F, k, y = Skin.PAGE.foot.plain, spec.k, spec.y
+    local y0, y1, y2, y3 = round(y + F.y0 * k), round(y + F.y1 * k), round(y + F.y2 * k), round(y + F.y3 * k)
+    local function put(el, from, to)
+        if there(el) == nil then return end
+        if on then box(host, el, 0, from, spec.w, to - from) end
+        see(host, el, on)
+    end
+    put(self.band.above, y0, y1)
+    put(self.band.middle, y1, y2)
+    put(self.band.below, y2, y3)
+end
+
+-- Both kinds lie on whole pixels: two pieces would show a line where they meet.
 local function put_foot(self, host, spec)
-    local F, k, y = Skin.PAGE.foot, spec.k, spec.y
+    local halves, k, y = self.halves, spec.k, spec.y
     local alpha = Write.share(spec.foot * spec.alpha)
     Write.fade(host, self.foot, alpha)
-    -- on whole pixels: two of them would show a line where they meet
-    local y0, y1, y2, y3 = round(y + F.y0 * k), round(y + F.y1 * k), round(y + F.y2 * k), round(y + F.y3 * k)
-    local band = self.band
-    if band.above ~= nil then box(host, band.above, 0, y0, spec.w, y1 - y0) end
-    box(host, band.middle, 0, y1, spec.w, y2 - y1)
-    if band.below ~= nil then box(host, band.below, 0, y2, spec.w, y3 - y2) end
+    local function both() return there(halves[1]) ~= nil and there(halves[2]) ~= nil end
+    if both() then
+        for i, half in ipairs(Skin.PAGE.foot) do
+            local y0, y1 = round(y + half[1] * k), round(y + half[2] * k)
+            box(host, halves[i], 0, y0, spec.w, y1 - y0)
+        end
+    end
+    local pictured = both()                          -- one may have been refused just now
+    for i = 1, #Skin.PAGE.foot do
+        if there(halves[i]) then see(host, halves[i], pictured) end
+    end
+    plain_foot(self, host, spec, not pictured)
     see(host, self.foot, alpha > 0)
 end
 

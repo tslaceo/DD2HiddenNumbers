@@ -18,6 +18,7 @@
 -- A row's value is in the middle of its place, between two arrows on the chosen row; a size is a knob on the game's
 -- slider (SettingsView.slider), with its number beside it, the real one also where it is between two marks or past the
 -- end. A table's row has its two switches, the light lies on one of them.
+local Skin = require("DD2DamageMeter/native/skin")
 local Example = require("DD2DamageMeter/ui/example")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local SettingsView = require("DD2DamageMeter/settings_view")
@@ -38,12 +39,14 @@ local TOP = 166
 -- The sections: their place in the second column. The strip that is left of them inside a section melts away over MELT
 -- units up to the sheet's edge, so that its first letters are as faint as the game's.
 local SECTION_X, SECTION_TEXT, SECTION_W, SECTION_H, SECTION_SIZE = 504, 510, 346, 64, 28
-local SECTION_LINE, SECTION_LINE_END, SECTION_LINES = 497, 850, 12
-local SIDE_Y0, SIDE_Y1, SIDE_ALPHA = 158, 957, 0.68
+local SECTION_ROOM = 340                   -- for its name
+local SECTION_LIT_W = 364                  -- the light's box, wider than the row as in the game
+local SIDE_ALPHA = 0.68                    -- of the line down their side, inside a section
 local EDGE, MELT, LETTERS = 864, 190, 60
 
 -- The rows, by their places inside a section.
 local ROW_X, ROW_TEXT, ROW_END, ROW_H, ROW_SIZE = 211, 229, 1141, 48, 24
+local ROW_LIT_W, CELL_LIT_W = 940, 238     -- the light's boxes
 local LINE_X, LINE_END = 221, 1189
 local ROOM = 10                            -- the least between two texts of a row
 local VALUE_X, ARROW_X, ARROW = 952, 176, 36  -- the value's middle, the arrows' from there, their size
@@ -87,13 +90,14 @@ function ScreenSettings.plan(b, state, s)
     if not inside then
         local at = TOP + (page - 1) * SECTION_H
         plan.what = "page:" .. page
-        plan.lit = { SECTION_X + plan.sx, at, SECTION_X + SECTION_W + plan.sx, at + SECTION_H }
+        plan.lit = { SECTION_X + plan.sx, at, SECTION_X + SECTION_LIT_W + plan.sx, at + SECTION_H }
     elseif rows[n].cells then
         plan.what = "cell:" .. key .. ":" .. col
-        plan.lit = { CELLS[col] - CELL_HALF + dx, y, CELLS[col] + CELL_HALF + dx, y + ROW_H }
+        local x = CELLS[col] - CELL_HALF + dx
+        plan.lit = { x, y, x + CELL_LIT_W, y + ROW_H }
     else
         plan.what = "row:" .. key
-        plan.lit = { ROW_X + dx, y, ROW_END + dx, y + ROW_H }
+        plan.lit = { ROW_X + dx, y, ROW_X + ROW_LIT_W + dx, y + ROW_H }
     end
     if s > 0 or b.x < 1 then plan.lines = help_lines(b, rows[n].help) end
     if s <= 0 then return plan end
@@ -146,9 +150,11 @@ end
 local function draw_sections(b, state, plan, s)
     local sx, edge = plan.sx, plan.edge
     local under = { whole = edge - LETTERS, last = edge, gone = edge, melt = MELT, k = s }  -- the sheet
-    b:upright(SECTION_X + sx, SIDE_Y0, SIDE_Y1, 1 + (SIDE_ALPHA - 1) * s)
-    for i = 0, SECTION_LINES do
-        b:line(i == 0 and "top" or "row", SECTION_LINE + sx, math.min(SECTION_LINE_END + sx, edge), TOP + i * SECTION_H)
+    local lines = Skin.COLUMN
+    b:upright(SECTION_X + sx, lines.y0, lines.y1, 1 + (SIDE_ALPHA - 1) * s)
+    for i, out in ipairs(lines.x) do
+        local x = SECTION_X + sx + out
+        b:line(i == 1 and "top" or "row", x, math.min(x + lines.w, edge), TOP + (i - 1) * SECTION_H)
     end
     for i, page in ipairs(state.model.pages) do
         local y = TOP + (i - 1) * SECTION_H
@@ -157,7 +163,7 @@ local function draw_sections(b, state, plan, s)
         end
         local color, middle = i == plan.page and WHITE or GREY, y + SECTION_H / 2
         if s == 0 then
-            b:text(SECTION_TEXT, middle, page.name, SECTION_SIZE, color, SECTION_LINE_END - SECTION_TEXT)
+            b:text(SECTION_TEXT, middle, page.name, SECTION_SIZE, color, SECTION_ROOM)
         else
             melting(b, SECTION_TEXT + sx, middle, page.name, SECTION_SIZE, color, under)
         end

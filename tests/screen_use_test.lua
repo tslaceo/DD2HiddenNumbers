@@ -23,7 +23,7 @@ local function seconds(s)
 end
 
 local function close()
-    press(ESC)
+    Run.leave()
     until_phase("closed")
 end
 
@@ -122,7 +122,7 @@ test("the journal opened right after a battle has that fight, and it is kept onc
         eq(W.S.fight, nil, "over"); eq(W.S.mode, "summary"); eq(W.S.history:count(), 1, "kept once")
         near(W.S.history:get(1).duration, to - from, 1e-6, "as long"); eq(dealt(W.S.history:get(1)), 1000)
         eq(W.S.session:total().session.fights, 1, "once in the session")
-        press(ESC)
+        Run.leave()
         seconds(3)
         eq(on_disk(), 1, "written"); eq(Run.errors(), "0 nil")
     end
@@ -372,8 +372,8 @@ test("the summary's time to hide counts from the closing, and stands while it is
     seconds(20)
     close()
     local closed = W.S.t
-    seconds(4.3)
-    eq(W.S.hidden, false, "4.3 s after it")
+    seconds(3.7)                             -- the world has been coming up from the black for a second
+    eq(W.S.hidden, false, "less than 5 s after it: " .. W.S.t - closed)
     seconds(1)
     eq(W.S.hidden, true, "5 s after it: " .. W.S.t - closed)
 end)
@@ -622,7 +622,7 @@ test("a meter's key that is one of the screen's own is only that there, and the 
         open("settings")
         press(vk)
         eq(W.S.hidden, false, vk .. ": on the screen")
-        press(ESC)
+        Run.leave()
         until_phase("closed")
         frames(3)
         eq(W.S.hidden, false, vk .. ": nor by the closing")
@@ -1053,7 +1053,7 @@ test("closed it costs the reading of its keys; open, no model is built while not
     press(RIGHT) press(LEFT)
     local tabs = built
     eq(tabs <= 4, true, "a tab: only that: " .. tabs)
-    press(ESC)
+    Run.leave()
     until_phase("closed")
     built = 0
     frames(60)

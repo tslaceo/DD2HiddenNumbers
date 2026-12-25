@@ -24,6 +24,8 @@ local CIRCLE = 262144
 local HELD, FREE = "1 pause, bits 1 2, HUD 0, no lines", "0 pauses, bits none"
 local WITH_PAGE = { come = true, open = true, go = true }
 local PHASES = { "dark", "wait", "come", "open", "move", "go", "light" }
+local RISES, FALLS = { dark = true, go = true }, { come = true, light = true, move = true }
+local FASTEST = 13                -- the black changes by no more in a second: less than a quarter of it in a frame
 
 local speech, tend, up = Hold.speech, Hold.tend, PadKeys.up
 local FIND = "findComponents(System.Type)"
@@ -108,10 +110,13 @@ local function frame(n)
         local phase = V.phase
         if phase ~= nil then
             eq(V.k >= 0 and V.k <= 1, true, phase .. ": k " .. tostring(V.k))
-            near(V.cover, phase == "open" and 0 or phase == "wait" and 1
-                or (phase == "dark" or phase == "go") and V.k or 1 - V.k, 1e-9, phase .. ": the black")
+            if phase == "open" then eq(V.cover, 0, "open: no black") end
+            if phase == "wait" then eq(V.cover, 1, "wait: all black") end
+            eq(V.cover >= 0 and V.cover <= 1, true, phase .. ": the black is a share: " .. V.cover)
+            if phase == was and RISES[phase] then eq(V.cover >= before - 1e-9, true, phase .. ": it only grows") end
+            if phase == was and FALLS[phase] then eq(V.cover <= before + 1e-9, true, phase .. ": it only goes") end
             if not V.jumps then
-                near(V.cover, before, dt / Windows.DARK + 1e-6, tostring(was) .. " to " .. phase .. ": no jump")
+                near(V.cover, before, dt * FASTEST + 1e-6, tostring(was) .. " to " .. phase .. ": no jump")
             end
             if not WITH_PAGE[phase] and phase ~= "wait" then eq(V.page, nil, phase .. ": no page over the world") end
             if WITH_PAGE[phase] or phase == "move" then
@@ -183,9 +188,8 @@ test("the whole way there and back, each part as long as it should be at any fra
         local from = V.t
         lasts("wait", Windows.DARK, "the world to black")
         eq(asked(), "", "the game goes on until all is black")
-        until_phase("come")
-        local black = V.t - from
-        eq(black > Hold.FADE and black < Hold.FADE + 4 * dt + 1e-6, true, fps .. ": in the black after " .. black)
+        lasts("come", Windows.BLACK, "all black")
+        eq(V.t - from > Hold.FADE, true, fps .. ": the HUD is gone by then")
         eq(held(), HELD, "held as it comes"); eq(V.k, 0, "from the black")
         lasts("open", Windows.COME, "the screen from the black")
         eq(V.k, 1, "whole"); eq(V.cover, 0, "no black over it"); eq(pointer(), true, "with the cursor")
@@ -201,6 +205,65 @@ test("the whole way there and back, each part as long as it should be at any fra
         eq(asked(), "+ -", "one pause"); eq(table.concat(V.held, " "), "+ -", "told once each")
         eq(#V.lost, 0, "nothing lost"); eq(#V.errors, 0, "no error"); eq(#V.log, 0, "nothing to tell")
     end
+end)
+
+-- How much of what is under the black was seen in a recording of the game's own System screen, ms after each part
+-- began. A frame of the recording is 17 ms, in which up to a fifth of all may change.
+local GAMES = {
+    dark = { { 34, 0.9 }, { 51, 0.8 }, { 76, 0.49 }, { 97, 0.24 }, { 130, 0.14 }, { 155, 0 }, { 330, 0 } },
+    come = { { 17, 0.08 }, { 33, 0.16 }, { 42, 0.31 }, { 62, 0.6 }, { 71, 0.65 }, { 92, 0.87 }, { 100, 0.93 },
+        { 117, 0.99 } },
+    go = { { 9, 0.96 }, { 30, 0.71 }, { 47, 0.51 }, { 63, 0.37 }, { 80, 0.26 }, { 105, 0.15 }, { 122, 0.1 },
+        { 143, 0.05 }, { 159, 0 }, { 310, 0 } },
+    light = { { 20, 0.15 }, { 41, 0.29 }, { 58, 0.44 }, { 70, 0.53 }, { 99, 0.75 }, { 179, 0.79 }, { 333, 0.86 },
+        { 454, 0.89 }, { 574, 0.92 }, { 724, 0.95 }, { 824, 0.98 }, { 929, 0.99 }, { 1130, 1 } },
+}
+
+test("the black comes and goes as over the game's own menu", function()
+    world({ fps = 1000 })
+    frame(5)
+    for _, part in ipairs({ { "dark", "screen" }, { "come", "screen" }, { "go", nil }, { "light", nil } }) do
+        local phase = part[1]
+        V.want = part[2]
+        until_phase(phase)
+        local from, i = V.t, 1
+        while GAMES[phase][i] ~= nil do
+            local ms, seen = table.unpack(GAMES[phase][i])
+            if (V.t - from) * 1000 >= ms - 1e-6 then
+                near(1 - V.cover, seen, 0.1, phase .. ", after " .. ms .. " ms")
+                i = i + 1
+            else
+                frame()
+            end
+        end
+        if phase == "come" then until_phase("open") end
+    end
+    until_phase(nil)
+end)
+
+test("the pause is kept as long as all is black on the way out", function()
+    into("open")
+    V.want = nil
+    local black = 0
+    while V.phase ~= "light" do
+        frame()
+        if V.cover == 1 and V.phase == "go" then
+            black = black + dt
+            eq(held(), HELD, "nothing goes on unseen")
+        end
+    end
+    near(black, 0.15, 2 * dt, "as long as the game's"); eq(held(), FREE, "given back as the world comes")
+end)
+
+test("wanted again while all is black on the way out it comes at once", function()
+    into("open")
+    V.want = nil
+    while V.cover < 1 do frame() end
+    eq(V.phase, "go")
+    V.want = "screen"
+    frame()
+    eq(V.phase, "come"); eq(asked(), "+", "the same pause")
+    until_phase("open")
 end)
 
 test("from the journal to the settings nothing goes black: the same is wanted", function()
@@ -292,11 +355,34 @@ test("pressed again on the way it turns round where it is, in each phase", funct
             V.want = want
             frame()
             eq(V.phase, back, phase .. " turns round")
-            near(V.cover, cover, dt / Windows.DARK + 1e-6, phase .. ": as black as it was")
+            near(V.cover, cover, dt * FASTEST + 1e-6, phase .. ": as black as it was")
             until_phase(want and "open" or nil)
             eq(held(), want and HELD or FREE, phase .. ": and all is as it should be"); eq(#V.lost, 0, "nothing lost")
         end
     end
+end)
+
+-- In a frame so short that nothing has the time to change, so that only the turn itself could.
+test("turned round at any moment of each phase the black goes on from exactly what it was", function()
+    local turns = 0
+    for _, turn in ipairs({ { "dark", nil, "light" }, { "come", nil, "go" }, { "go", "screen", "come" },
+            { "light", "screen", "dark" }, { "move", nil, "light" }, { "move", "screen", "dark" } }) do
+        local phase, want, back = turn[1], turn[2], turn[3]
+        for after = 0, 60, (phase == "light" or phase == "move") and 4 or 1 do
+            into(phase)
+            for _ = 1, after do
+                if V.phase == phase then frame() end
+            end
+            if V.phase ~= phase then break end
+            local cover = V.cover
+            V.want, dt = want, 1e-6
+            frame()
+            local what = phase .. " to " .. back .. " at " .. cover
+            eq(V.phase, back, what); near(V.cover, cover, 1e-4, what)
+            dt, turns = 1 / 60, turns + 1
+        end
+    end
+    eq(turns > 50, true, "at many of them: " .. turns)
 end)
 
 test("turned round before the pause was asked for: none is", function()
@@ -373,7 +459,7 @@ test("back from moving the meter the HUD has its time to go before the page come
         local from = V.t
         until_phase("come")
         local took = V.t - from
-        eq(took >= Hold.FADE - 1e-6 and took < Hold.FADE + 4 * dt, true, fps .. ": " .. took)
+        eq(took >= Hold.FADE - 1e-6 and took < Windows.DARK + Windows.BLACK + 2 * dt + 1e-6, true, fps .. ": " .. took)
     end
 end)
 
@@ -585,6 +671,27 @@ test("no frame comes any more, in each phase: the game's own update gives all ba
     G.raising, P.raising = {}, false
     for _ = 1, 30 do Windows.tick() end
     eq(G.ours(), 0, "then"); eq(P.cursor, false, "and that")
+end)
+
+test("whatever happens while all is black on the way out: no black is left", function()
+    for what, happens in pairs({
+        ["a script reset"] = function() Windows.let_go() end,
+        ["a load"] = function() S.world = false frame() end,
+        ["the pause gone"] = function() G.renew() frame() end,
+        ["an error"] = function() V.draw = function() error("boom") end frame() end,
+        ["no frame any more"] = function() for _ = 1, 40 do Windows.tick() end end,
+        ["the clock set back"] = function() V.t = V.t - 1000 seconds(3) end,
+        ["a frame of ten seconds"] = function() V.jumps = true V.t = V.t + 10 seconds(3) end,
+        ["wanted anew and not"] = function() V.want = "screen" frame(2) V.want = nil seconds(3) end,
+    }) do
+        into("open")
+        V.want = nil
+        repeat frame() until V.cover == 1
+        eq(V.phase, "go", what)
+        happens()
+        eq(V.cover, 0, what .. ": no black"); eq(held(), FREE, what .. ": given back")
+        eq(Windows.phase(), nil, what .. ": closed")
+    end
 end)
 
 test("the way out of the game raising, the pause goes all the same", function()
@@ -1070,7 +1177,7 @@ test("in a fight nothing waits for a line: the screen comes as fast as without o
             S.fighting = true
             until_phase("dark")
             local took = until_phase("come")
-            eq(took < Hold.FADE + 4 * dt + 1e-6, true, fps .. ", " .. c[1] .. ": " .. took)
+            eq(took < Windows.DARK + Windows.BLACK + 2 * dt + 1e-6, true, fps .. ", " .. c[1] .. ": " .. took)
         end
     end
     -- it begins in the middle of the waiting

@@ -1901,7 +1901,7 @@ test("their files can be asked for before that: one a tick, once each, and nothi
     for _, path in ipairs({ SYSTEM, CURSOR, DIALOG }) do eq(E.refs[path], 1, "each stays loaded") end
     eq(#E.objects, objects, "no object"); eq(host.elements, elements, "no element")
     eq(#host.lost, 0, "nothing is lost"); eq(host:page_coming(), false, "nothing is waited for")
-    lend(5)
+    lend(6)
     eq(host:page_coming(), false, "and it is there at once"); eq(#E.objects, objects + 3, "with one object each")
 end)
 

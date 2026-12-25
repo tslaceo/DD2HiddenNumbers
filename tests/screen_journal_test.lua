@@ -169,10 +169,11 @@ test("list: the game's lines, 13 of them, and one down the left side", function(
     local shot = draw({ "list" }, { list = lines(3) }, at(2, 1))
     local rules = of(shot, "screen_line")
     eq(#rules, 13, "over the twelve rows and under them, empty ones too")
+    local starts = { 498, 496, 497, 498, 496, 494, 498, 496, 500, 496, 496, 496, 496 }
     for i, c in ipairs(rules) do
         eq(c.kind, "row")
         near(c.y, 166 + 64 * (i - 1), 0.01, "line " .. i)
-        near(c.x0, 496, 4.01, "line " .. i .. " starts")
+        near(c.x0, starts[i], 0.01, "line " .. i .. " starts")
         near(c.x1 - c.x0, 364, 0.01, "line " .. i .. " is as long as the game's")
     end
     local side = of(shot, "upright")

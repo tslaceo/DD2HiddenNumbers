@@ -277,8 +277,15 @@ local function open_screen(root)
     end
 end
 
+-- Out of the screen by Esc, from the column the choice is in.
+local function press_out()
+    for _ = 1, 3 do
+        if DD2DM.state.screen.want ~= nil then press(ESC) end
+    end
+end
+
 local function close_screen()
-    if DD2DM.state.screen.want ~= nil then press(ESC) end
+    press_out()
     settle()
     frame()
 end
@@ -9032,7 +9039,7 @@ test("the mod's own pause: no weapon look and no evidence snapshot in it, the sn
     armed("wp02_000_00")
     for _ = 1, 5 do frame(1) end
     eq(W.snaps, snaps, "no snapshot"); eq(#collected("weapon"), 1, "no weapon look")
-    press(ESC)
+    press_out()
     until_given_back()
     eq(W.snaps, snaps, "none as the game goes on")
     frame(0.5)

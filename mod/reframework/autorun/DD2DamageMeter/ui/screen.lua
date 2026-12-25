@@ -74,16 +74,19 @@ local BREATH, BRIGHT, DIM = 3.0, 0x40 / 255, 0x20 / 255
 local WHITE, GREY, SAND = 0x99F3FBFF, 0x59F3FBFF, 0x99B6D6EC
 
 local TITLE, TITLE_X, TITLE_Y, TITLE_SIZE = "Hidden Numbers", 93, 83.5, 42
--- The first column: its rows, the line down its left side.
+-- The first column: its rows, the chosen one's light, the line down its left side; what goes on under that is the stem
+-- of the red ornament, a part of the page.
 local ROOT_X, ROOT_TEXT, ROOT_W, TOP, STEP, ROOT_SIZE = 112, 118, 242, 166, 64, 28
-local ROOT_LINE, ROOT_LINE_END, SIDE_Y0, SIDE_Y1 = 109, 431, 158, 476
+local ROOT_LIT_W, ROOT_LIT_Y0, ROOT_LIT_Y1 = 256, 2, 62
+local ROOT_LINES, ROOT_LINE_W, ROOT_ROOM = { 108, 109, 106 }, 334, 313  -- where each line begins; a text's room
+local SIDE_Y0, SIDE_Y1 = 158, 318
 local ROOTS = { { "journal", "setting_fight_journal" }, { "settings", "settings_title" } }
 local ROOT_GONE = 0.6                      -- of the way inside: from there on it is not seen
 -- The torn sheets' left edges: the second column's, the third's; how far that one goes, and the second column with it.
 local SHEET_2, SHEET_3, FAR, NEAR = 461, 864, 680, 392
--- The light reaches past its row: left, up and down, right.
-local LIGHT_OUT, LIGHT_RIGHT = 4, 22
-local HINT_RIGHT, HINT_Y, HINT_SIZE, HINT_GAP, HINT_APART, HINT_PAIR = 1824, 1002, 18, 7, 12, 4
+-- The light is so much larger, all round, than the box it is given.
+local LIGHT_OUT = 4
+local HINT_RIGHT, HINT_Y, HINT_SIZE, HINT_GAP, HINT_APART, HINT_PAIR = 1824, 1002, 18, 7, 9, 4
 
 -- F, the right mouse button by its key (Backspace), R, Del.
 Screen.KEYS = { enter = 0x46, back = 0x08, reset = 0x52, reset_all = 0x2E, up = 0x26, down = 0x28, left = 0x25,
@@ -199,7 +202,7 @@ end
 -- Under a dialog no row is lit.
 function Brush:light(what, x0, y0, x1, y1)
     if self.quiet then return end
-    glow(self, fly(self.motion, what, { x0 = x0 - LIGHT_OUT, y0 = y0 - LIGHT_OUT, x1 = x1 + LIGHT_RIGHT,
+    glow(self, fly(self.motion, what, { x0 = x0 - LIGHT_OUT, y0 = y0 - LIGHT_OUT, x1 = x1 + LIGHT_OUT,
         y1 = y1 + LIGHT_OUT }, self.t))
 end
 
@@ -253,19 +256,22 @@ local function draw_root(b, state, s)
     local alpha = clamp(1 - s / ROOT_GONE)
     if alpha <= 0 then return end
     b:upright(ROOT_X, SIDE_Y0, SIDE_Y1, alpha)
-    for i = 0, #ROOTS do b:line(i == 0 and "top" or "row", ROOT_LINE, ROOT_LINE_END, TOP + i * STEP, alpha) end
+    for i, x in ipairs(ROOT_LINES) do
+        b:line(i == 1 and "top" or "row", x, x + ROOT_LINE_W, root_y(i), alpha)
+    end
     for i, root in ipairs(ROOTS) do
         local y = root_y(i)
         if s == 0 then b:hit("root:" .. root[1], ROOT_X, y, ROOT_X + ROOT_W, y + STEP) end
         b:text(ROOT_TEXT, y + STEP / 2, i18n.t(root[2]), ROOT_SIZE,
-            faded(root[1] == state.at.root and WHITE or GREY, alpha), ROOT_LINE_END - ROOT_TEXT)
+            faded(root[1] == state.at.root and WHITE or GREY, alpha), ROOT_ROOM)
     end
 end
 
 local function light_root(b, state)
     for i, root in ipairs(ROOTS) do
         if root[1] == state.at.root then
-            b:light("root:" .. root[1], ROOT_X, root_y(i), ROOT_X + ROOT_W, root_y(i) + STEP)
+            local y = root_y(i)
+            b:light("root:" .. root[1], ROOT_X, y + ROOT_LIT_Y0, ROOT_X + ROOT_LIT_W, y + ROOT_LIT_Y1)
         end
     end
 end
@@ -312,13 +318,13 @@ local function kept(m, name, of)
     return m[name]
 end
 
--- Its own part draws in the same units with a pen; what it lights is told in pixels, with the light's reach.
+-- Its own part draws in the same units with a pen; what it lights is told in pixels, as large as the light is.
 local function draw_journal(b, state, s)
     local at, m = state.at, state.journal or {}
     local function light_of(what)
         return function(x0, y0, x1, y1)
             local k = b.k
-            b:light(what, (x0 - b.x) / k + LIGHT_OUT, (y0 - b.y) / k + LIGHT_OUT, (x1 - b.x) / k - LIGHT_RIGHT,
+            b:light(what, (x0 - b.x) / k + LIGHT_OUT, (y0 - b.y) / k + LIGHT_OUT, (x1 - b.x) / k - LIGHT_OUT,
                 (y1 - b.y) / k - LIGHT_OUT)
         end
     end

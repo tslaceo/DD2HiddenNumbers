@@ -3,17 +3,19 @@
 -- game is held: its HUD hidden and, once that has faded out, paused in the mod's name (game/hold.lua). What is on the
 -- screen is not known here, only when it is there and how black it is.
 --
--- The phases, and how long each takes (seconds, whatever the frames):
+-- The phases, and how long each takes (seconds, whatever the frames). The times, and how the black comes and goes in
+-- them (WAYS), are those of the game's own System screen:
 --   "dark"   the world to black, DARK. The HUD goes with it: it lies over the mod's black, and takes Hold.FADE
---   "wait"   all is black. The pause is asked for, and all is waited for that has to end or to come first
---            (Windows.wait_for), for as short as can be: the game goes on until it is paused. A fade or a menu of the
---            game's that began in this time closes the screen. The page can be built here, unseen
+--   "wait"   all is black, for BLACK at least. The pause is asked for, and all is waited for that has to end or to
+--            come first (Windows.wait_for), no longer than it takes: the game goes on until it is paused. A fade or a
+--            menu of the game's that began in this time closes the screen. The page can be built here, unseen
 --   "come"   the screen up from the black, COME
 --   "open"   the screen
---   "go"     the screen to black, GO
---   "light"  the world up from the black, LIGHT. The game is given back as it begins, so nothing of the screen is ever
---            seen over a game that goes on; but only once every key and button that could have closed it is up
---            (PadKeys.up), so that the press does nothing in the game, or LONGEST s after. It lasts until then
+--   "go"     the screen to black, and on in the black with the pause still there, GO in all
+--   "light"  the world up from the black, LIGHT: most of its light at once, the rest slowly. The game is given back as
+--            it begins, so nothing of the screen is ever seen over a game that goes on; but only once every key and
+--            button that could have closed it is up (PadKeys.up), so that the press does nothing in the game, or
+--            LONGEST s after. It lasts until then
 --   "move"   the world up from the black with the pause kept and the HUD shown again, as far as the game shows it under
 --            a pause: for the meter to be moved. It lasts until something else is wanted
 -- A change of mind turns round where it is: the black goes on from what it was. From the journal to the settings
@@ -36,9 +38,10 @@
 --                                paused (somebody else pauses the game), pause_ours (Hold.look), world (the player
 --                                character is there), fighting (a fight goes on), pad.used
 --   Windows.step(t, want) -> phase, k    once a frame, before anything is drawn. t: seconds, also in a pause. want:
---                                "screen", "move", or nil for the world. phase: nil while all is over; k: how far it
---                                is, 0..1. Tells Gfx.cover how black it is, and takes the page away (Gfx.page) where
---                                the world is seen; the page itself is told by who draws it, from "wait" on
+--                                "screen", "move", or nil for the world. phase: nil while all is over; k: how much of
+--                                its time is over, 0..1. Tells Gfx.cover how black it is, and takes the page away
+--                                (Gfx.page) where the world is seen; the page itself is told by who draws it, from
+--                                "wait" on
 --   Windows.phase() -> phase, k  the same again, for the rest of the frame
 --   Windows.draw(where, frame, ...)    what is drawn in a phase, an error caught; where: its name in debug.log. Every
 --                                frame of "come", "open", "go" and "move" needs one, or the screen is closed. A frame
@@ -61,7 +64,7 @@ local Sounds = require("DD2DamageMeter/game/sounds")
 local PadKeys = require("DD2DamageMeter/main/pad_keys")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 
-local Windows = { DARK = 10 / 60, COME = 16 / 60, GO = 10 / 60, LIGHT = 40 / 60, WAIT = 2 }
+local Windows = { DARK = 9 / 60, BLACK = 11 / 60, COME = 7 / 60, GO = 19 / 60, LIGHT = 68 / 60, WAIT = 2 }
 
 local LONGEST = 3
 local LATE = 0.5              -- seconds in the black after which a pause that cannot be asked for yet is given up
@@ -69,7 +72,29 @@ local IDLE = 30
 
 local LENGTH = { dark = Windows.DARK, come = Windows.COME, go = Windows.GO, light = Windows.LIGHT,
     move = Windows.LIGHT }
-local RISES = { dark = true, go = true }                                   -- the black grows, in the others it goes
+local GOES = 10 / 19           -- of "go": then all is black
+local QUICK, MOST = 6 / 68, 0.75  -- of "light": then so much of the light is there
+
+-- Of the phases in which the black comes or goes: how black it is when k of the time is over, and the k at which it is
+-- that black. The game mixes the black with what is under it by their light, so a share here is one of the light.
+local function smooth(k) return k * k * (3 - 2 * k) end
+local function smooth_at(a) return a <= 0 and 0 or a >= 1 and 1 or 0.5 - math.sin(math.asin(1 - 2 * a) / 3) end
+local WAYS = {
+    dark = { smooth, smooth_at },
+    come = { function(k) return smooth(1 - k) end, function(a) return 1 - smooth_at(a) end },
+    go = { function(k) return 1 - (1 - math.min(1, k / GOES)) ^ 2 end,
+        function(a) return GOES * (1 - math.sqrt(1 - a)) end },
+    light = {
+        function(k)
+            if k < QUICK then return 1 - MOST * k / QUICK end
+            return (1 - MOST) * ((1 - k) / (1 - QUICK)) ^ 2
+        end,
+        function(a)
+            if a > 1 - MOST then return QUICK * (1 - a) / MOST end
+            return 1 - (1 - QUICK) * math.sqrt(a / (1 - MOST))
+        end },
+}
+WAYS.move = WAYS.light
 local PAUSED = { come = true, open = true, go = true, move = true }        -- never over a game that goes on
 local CURSOR = { come = true, open = true }                                -- the mouse is the screen's
 local NO_PAGE = { dark = true, move = true, light = true }
@@ -89,14 +114,15 @@ local function black()
     local W = S.window
     if W.phase == nil or W.phase == "open" then return 0 end
     if W.phase == "wait" then return 1 end
-    return RISES[W.phase] and W.k or 1 - W.k
+    return math.max(0, math.min(1, WAYS[W.phase][1](W.k)))
 end
 
 -- Another phase, as black as it is now.
 local function enter(phase)
     local W, a = S.window, black()
-    W.phase, W.k = phase, RISES[phase] and a or 1 - a
-    if phase == "wait" then W.k, W.waited, W.late, W.speech = 0, 0, nil, nil end
+    local way = WAYS[phase]
+    W.phase, W.k = phase, way and math.max(0, math.min(1, way[2](a))) or phase == "wait" and 0 or 1
+    if phase == "wait" then W.waited, W.late, W.speech = 0, nil, nil end
     if phase == "light" then W.left = nil end
 end
 
@@ -225,7 +251,7 @@ local function go_on(want, passed)
     if phase ~= "wait" then return end       -- it lasts a frame at least, for the page to be asked for
     if want == nil then
         enter("light")
-    elseif Windows.wait_for() == nil then
+    elseif W.waited > Windows.BLACK - 1e-6 and Windows.wait_for() == nil then
         W.hidden = nil
         enter(want == "move" and "move" or "come")
     end

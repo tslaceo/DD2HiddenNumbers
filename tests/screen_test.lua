@@ -175,7 +175,7 @@ end)
 
 test("the light reaches past its row and flies to the next one in 3 frames", function()
     local show = S.open({ page = "numbers", row = "hit_numbers" })
-    S.near_box(only(show.frame().of("glow")), 207, 162, 1163, 218, 0.01)
+    S.near_box(only(show.frame().of("glow")), 207, 162, 1155, 218, 0.01)
     frames(show, 4, { row = "boss_hp_numbers" }, function(shot, i)
         near(only(shot.of("glow")).y0, 162 + 96 * math.min(1, i / 3), 0.01, "frame " .. i)
     end)
@@ -212,9 +212,33 @@ test("the light lies under the words", function()
     end
 end)
 
+-- The game's is 256 x 60 in a row of 64, and 4 larger all round.
 test("the light of the first column", function()
-    S.near_box(only(S.open({ depth = 1 }).frame().of("glow")), 108, 226, 376, 298, 0.01)
-    S.near_box(only(S.open({ depth = 1, root = "journal" }).frame().of("glow")), 108, 162, 376, 234, 0.01)
+    S.near_box(only(S.open({ depth = 1 }).frame().of("glow")), 108, 228, 372, 296, 0.01)
+    S.near_box(only(S.open({ depth = 1, root = "journal" }).frame().of("glow")), 108, 164, 372, 232, 0.01)
+end)
+
+test("the lines of the first column are the game's: each as long, and none begins where another does", function()
+    for _, size in ipairs({ { 1920, 1080 }, { 1280, 720 }, { 3440, 1440 }, { 3840, 2160 } }) do
+        local lines = {}
+        for _, c in ipairs(S.open({ depth = 1, display = size }).frame().of("screen_line")) do
+            if c.x0 < 200 then lines[#lines + 1] = c end
+        end
+        eq(#lines, 3)
+        for i, x in ipairs({ 108, 109, 106 }) do
+            near(lines[i].x0, x, 0.01, "line " .. i); near(lines[i].x1, x + 334, 0.01, "its end")
+            near(lines[i].y0, 166 + 64 * (i - 1), 0.01, "its place")
+        end
+    end
+end)
+
+-- Under it the stem of the red ornament goes on, a part of the still page.
+test("the line down the first column's side ends 160 under its start, as the game's", function()
+    local side
+    for _, c in ipairs(S.open({ depth = 1 }).frame().of("upright")) do
+        if math.abs(c.x0 - 112) < 8 then side = c end
+    end
+    eq(side ~= nil, true); near(side.y0, 158, 0.01); near(side.y1, 318, 0.01)
 end)
 
 -- The hints and the mouse ---------------------------------------------------------------------------
@@ -244,7 +268,7 @@ test("the hints stand as near to each other as the game's", function()
             for i = 1, 3 do
                 local word, last = shot.text(HINTS[4 - i][1]), i < 3 and shot.text(HINTS[3 - i][1])
                 near(word.x - keys[i].x1, 7, 0.01, word.text .. ": from its sign")
-                if last then near(keys[i].x0 - last.x1, 12, 0.01, word.text .. ": from the last word") end
+                if last then near(keys[i].x0 - last.x1, 9, 0.01, word.text .. ": from the last word") end
             end
         end
     end
