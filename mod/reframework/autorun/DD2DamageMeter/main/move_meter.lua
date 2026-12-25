@@ -92,7 +92,7 @@ local function move_by(M, dx, dy)
 end
 
 local function step(M, dx, dy)
-    local far = math.max(1, STEP * Gfx.factor())
+    local far = STEP * Gfx.factor()
     move_by(M, dx * far, dy * far)
 end
 

@@ -28,12 +28,14 @@
 -- edge is its place. While he moves it by the keys (state.at, main/move_meter.lua) it stands there and nowhere else,
 -- and the mouse can take it anywhere: it has no buttons then. After that it is where the settings say, or, when they
 -- say what they said, where it stood; a mouse that still holds it then has no hold on it until the button was up.
+-- On a display lower than FULL_H a size above 100 % is no larger than all of the window has room for (scale_of).
 --
 -- Overlay.draw(state, settings) -> actions, err
 --   state   = { mode = "live"|"summary"|"hidden", live, fight, summary, details, history_index, history_count,
---             notice, at }  (fight: any value that tells the fight of `live` from the one before; history_index 1 =
---             the newest fight; notice: nil or a text drawn as one dim line under the view, e.g. the self-check's
---             missing game methods; at: nil or { x, y }, the window's place in place of the settings')
+--             notice, at, any_height }  (fight: any value that tells the fight of `live` from the one before;
+--             history_index 1 = the newest fight; notice: nil or a text drawn as one dim line under the view, e.g. the
+--             self-check's missing game methods; at: nil or { x, y }, the window's place in place of the settings';
+--             any_height: it is as large as the settings say also where the display is too low for it)
 --   actions = { select_actor = key|nil, history = -1|0|1, hide = boolean, back = boolean,
 --               moved = { x = number, y = number }|nil }
 --             history is the change of history_index (-1 towards the newest); back asks to leave the
@@ -89,6 +91,8 @@ local CLICK_THROUGH_FLAGS = WIN_NO_MOUSE_INPUTS | WIN_NO_NAV
 
 -- The meter is drawn this many times the sizes below, which are in px, × `meter_size` × Gfx.factor().
 local LARGER = 1.25
+local FULL_H = 1080         -- the height of the display they are given for;
+local FREE = 40             -- on a lower one what a large meter leaves of it, half of that over the default place
 local FONT_SIZE = 14        -- the rows' names
 local WIDTH = 340
 Overlay.WIDTH = LARGER * WIDTH
@@ -207,8 +211,9 @@ local HIDE = { id = "hide", glyph = "×" }
 local BACK = { id = "back", glyph = "‹" }
 
 -- Where the window is, for which place of the settings, and whether a drag is under way (place_window, follow_drag,
--- keep_inside), how large what is in it is (Overlay.extent), and while the player moves it which place was asked for
--- last (st.at) and where it stood before (st.stood), and after that whether the mouse may still hold it (st.let_go);
+-- keep_inside), how large what is in it is (Overlay.extent) and how high each view was when it was drawn last, in px by
+-- its scale (st.high), and while the player moves it which place was asked for last (st.at) and where it stood before
+-- (st.stood), and after that whether the mouse may still hold it (st.let_go);
 -- what was measured of each model drawn (weak keys, so a model that is gone takes its widths with it) and Gfx.epoch()
 -- as of that; what is kept of a view from one frame to the next (keep_view).
 local st
@@ -225,7 +230,7 @@ local function forget_epoch()
 end
 
 function Overlay.reset()
-    st = { x = nil, y = nil, dragging = false, look = false }
+    st = { x = nil, y = nil, dragging = false, look = false, high = {} }
     kept = {}
     forget_epoch()
 end
@@ -741,9 +746,22 @@ local function pick_view(state)
     return nil
 end
 
+-- How many times the sizes above `view` is drawn. The texts are as many pixels on a low display as on a higher one, so
+-- a large meter could be higher than it: there it is only as large as it may be for the height it had last, by whole
+-- percents, or it would be another size with every frame. It is never smaller than at 100 %.
+local function scale_of(view, state, v)
+    local usual = Gfx.factor()
+    local scale, high = usual * v.meter_size, st.high[view]
+    local _, h = Gfx.display()
+    if scale > usual and high ~= nil and h ~= nil and h < FULL_H and not state.any_height then
+        scale = math.max(usual, math.min(scale, math.floor(100 * (h - FREE) / high) / 100))
+    end
+    return LARGER * scale
+end
+
 -- Returns the window's left, right and lower end: what is drawn and imgui's padding.
 local function draw_view(view, state, v, interactive, actions, wp)
-    local scale = LARGER * (Gfx.factor() * v.meter_size)
+    local scale = scale_of(view, state, v)
     local px = SceneText.hud_px(FONT_SIZE * scale)
     local model = state[view]
     local origin = imgui.get_cursor_screen_pos()
@@ -768,8 +786,9 @@ local function draw_view(view, state, v, interactive, actions, wp)
     end
     if type(state.notice) == "string" and state.notice ~= "" then plain_line(c, state.notice) end
     backdrop(c, v, origin)
-    local side = math.max(origin.x - wp.x, RULE_OUT * scale)
-    return origin.x - side, origin.x + c.w + side, c.bottom + origin.y - wp.y
+    local side, bottom = math.max(origin.x - wp.x, RULE_OUT * scale), c.bottom + origin.y - wp.y
+    if not state.any_height then st.high[view] = (bottom - wp.y) / (scale / LARGER) end
+    return origin.x - side, origin.x + c.w + side, bottom
 end
 
 -- Puts the window, before it begins, where the settings say when they say another place than it was last put or left at

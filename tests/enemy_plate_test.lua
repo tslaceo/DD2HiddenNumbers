@@ -1055,12 +1055,12 @@ test("never off screen without a boss: 1280 × 720 at size 3, a crowd with long 
     local plate = crowd_plate()
     plate.rows[2].immune = every_status()
     draw(plate, s, nil, 1)
-    local back, f = backing(), 720 / 1080 -- the sizes follow the display
-    eq(back.x0 >= 8 * f, true, "the left edge past the margin")
-    eq(back.x1 <= 1280 - 8 * f, true, "the right edge before it")
+    local back = backing()
+    eq(back.x0 >= 8, true, "the left edge past the margin")
+    eq(back.x1 <= 1280 - 8, true, "the right edge before it")
     near((back.x0 + back.x1) / 2, 640, 1, "centred")
     eq(#line_middles() > 5 + 3, true, "the immunity line wrapped")
-    inside(back, 13 * f, "")
+    inside(back, 13, "")
     ui.display = { x = 1920, y = 1080 }
 end)
 

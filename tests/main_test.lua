@@ -3726,8 +3726,8 @@ test("the one size of an older file, in pixels, goes into the others once, in th
     near(v.meter_size, 1.1, 1e-12, "turned when there is one")
     eq(M.info().errors, 0, "no error caught")
     -- a game minimized while it loads: the size known from the title is not the display's now
-    M, v, me = start({ scale = 1.43 }, 1280, 720, false)
-    eq(mod("ui/gfx").factor(), 2 / 3, "known at the title")
+    M, v, me = start({ scale = 1.43 }, 3840, 2160, false)
+    eq((mod("ui/gfx").factor()), 2, "known at the title")
     ui.display = { x = 0, y = 0 }
     W.player = me
     frame(); frame()
@@ -3735,10 +3735,12 @@ test("the one size of an older file, in pixels, goes into the others once, in th
     ui.display = { x = 3440, y = 1440 }
     frame()
     near(v.meter_size, 1.1, 1e-12, "turned when the display's is there")
-    -- a new install on a small display
+    -- a small display: as many pixels as on 1920 x 1080
+    M, v = start({ scale = 1.25 }, 1280, 720)
+    near(v.meter_size, 1.3, 1e-12, "that size, to the nearest step")
     M, v = start(nil, 1280, 720)
-    near(v.meter_size, 1.5, 1e-12, "as large as at 1920 x 1080")
-    eq(R.json_files[SETTINGS_FILE].meter_size, 1.5, "saved")
+    near(v.meter_size, 1, 1e-12, "100 % for a new install"); eq(v.window_x, 40, "at the default place")
+    eq(R.json_files[SETTINGS_FILE], nil, "nothing to save")
     eq(M.info().errors, 0, "no error caught")
 end)
 

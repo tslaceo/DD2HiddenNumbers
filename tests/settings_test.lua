@@ -34,9 +34,9 @@ local function memory_store(data)
     return store
 end
 
--- A display's factor as ui/gfx.lua has it: the smaller of the width to 1920 and the height to 1080.
+-- A display's factor as ui/gfx.lua has it: the smaller of the width to 1920 and the height to 1080, never under 1.
 local function factor(w, h)
-    return math.min(w / 1920, h / 1080)
+    return math.max(1, math.min(w / 1920, h / 1080))
 end
 
 local function count_keys(t)
@@ -1024,17 +1024,20 @@ test("the one size of 1.0.2, in pixels, goes into those it multiplied: all as la
         { 1, 1920, 1080, "1 1 1 1" }, { 1.25, 1920, 1080, "1.3 1.3 1.3 1" }, { 0.6, 1920, 1080, "0.6 0.6 0.6 1" },
         { 1, 2560, 1440, "0.8 0.8 0.8 1" }, { 1.43, 3440, 1440, "1.1 1.1 1.1 1" },
         { 1.25, 2560, 1440, "0.9 0.9 0.9 1" }, { 1, 3840, 2160, "0.5 0.5 0.5 1" }, { 2, 3840, 2160, "1 1 1 1" },
-        { 1, 1280, 720, "1.5 1.5 1.5 1" }, { 1.25, 1280, 720, "1.9 1.9 1.9 1" },
+        -- on a smaller display a size is as many pixels as at 1920 x 1080
+        { 1, 1280, 720, "1 1 1 1" }, { 1.25, 1280, 720, "1.3 1.3 1.3 1" }, { 0.8, 1280, 800, "0.8 0.8 0.8 1" },
         { 1, 1920, 1200, "1 1 1 1" }, -- higher than 16:9: its width says how large it is
-        -- as far as they go: the meter to 200 %, the others to 300 %; the least of all is 50 %
-        { 2, 1280, 720, "2 3 3 1" }, { 0.6, 3840, 2160, "0.5 0.5 0.5 1" },
+        -- as far as they go: 50 % is the least
+        { 2, 1280, 720, "2 2 2 1" }, { 0.6, 3840, 2160, "0.5 0.5 0.5 1" },
     }) do
         eq(turned({ scale = w[1] }, w[2], w[3]), w[4], w[1] .. " at " .. w[2] .. "x" .. w[3])
     end
     -- sizes of their own, multiplied before it was rounded
     local own = { scale = 1.25, damage_numbers_size = 1.1, enemy_hp_size = 1.5, enemy_plate_size = 0.9 }
     eq(turned(own, 1920, 1080), "1.3 1.4 1.9 0.9"); eq(turned(own, 2560, 1440), "0.9 1 1.4 0.9")
-    eq(turned(own, 3840, 2160), "0.6 0.7 0.9 0.9"); eq(turned(own, 1280, 720), "1.9 2.1 2.8 0.9")
+    eq(turned(own, 3840, 2160), "0.6 0.7 0.9 0.9"); eq(turned(own, 1280, 720), "1.3 1.4 1.9 0.9")
+    -- 300 % is the most of the two that had a size of their own
+    eq(turned({ scale = 2, damage_numbers_size = 1.8, enemy_hp_size = 1.2 }, 1920, 1080), "2 3 2.4 1")
     -- the rest of what is about the meter is not of that size
     local _, v = turned({ scale = 2, bar_size = 1.4, window_x = 41, window_y = 310 }, 1920, 1080)
     near(v.bar_size, 1.4, 1e-12, "how thick the bars are"); eq(v.window_x, 41, "a saved place"); eq(v.window_y, 310)
@@ -1105,36 +1108,18 @@ test("no size saved, or one that cannot be read: 100 % of the display, nothing t
     eq(broken:flush(), false, "not written")
 end)
 
-test("a new install on a display smaller than 1920 x 1080 starts with texts as large as there, once", function()
-    for _, d in ipairs({ { 1280, 720, 1.5 }, { 1280, 800, 1.5 }, { 1366, 768, 1.4 }, { 1600, 900, 1.2 },
-        { 1024, 768, 1.9 }, { 1920, 1080, 1 }, { 1920, 1200, 1 }, { 2560, 1440, 1 }, { 3440, 1440, 1 },
-        { 3840, 2160, 1 } }) do
-        local where = d[1] .. "x" .. d[2]
-        local store = memory_store(nil)
-        local s = Settings.load(store)
+test("a new install starts at 100 % on every display", function()
+    for _, d in ipairs({ { 1024, 768 }, { 1280, 720 }, { 1280, 800 }, { 1920, 800 }, { 1920, 1080 }, { 3440, 1440 },
+        { 3840, 2160 } }) do
+        local s = Settings.load(memory_store(nil))
         s:follow_display(factor(d[1], d[2]))
-        local want = string.format("%g %g %g 1", d[3], d[3], d[3]) -- the row of signs is large enough as it is
-        eq(sizes(s.values), want, where)
-        if d[3] ~= 1 then
-            eq(s:flush(), true, where .. ": something to save")
-            for _, next_one in ipairs({ { 3840, 2160 }, { 1280, 720 } }) do
-                local again = Settings.load(store)
-                again:follow_display(factor(next_one[1], next_one[2]))
-                eq(sizes(again.values), want, where .. ": once, whatever the next start's display is")
-            end
-        end
+        eq(sizes(s.values), "1 1 1 1", d[1] .. "x" .. d[2])
     end
     -- a size chosen before the display is known is the player's
     local s = Settings.load(memory_store(nil))
     s:set("meter_size", 0.8)
-    s:follow_display(factor(1280, 720))
-    eq(sizes(s.values), "0.8 1.5 1.5 1", "chosen: it stays")
-    -- a file with a size of the meter is no new install, nor one of an older version
-    s = Settings.load(memory_store({ meter_size = 1, window_x = 40, window_y = 20 }))
-    eq(s:follow_display(factor(1280, 720)), false, "a file of this version"); eq(sizes(s.values), "1 1 1 1")
-    s = Settings.load(memory_store({ scale = 1, scale_by_display = true }))
-    s:follow_display(factor(1280, 720))
-    eq(sizes(s.values), "1 1 1 1", "100 % chosen on a small display")
+    s:follow_display(factor(3840, 2160))
+    eq(sizes(s.values), "0.8 1 1 1", "chosen: it stays")
 end)
 
 test("a reset: everything as a new install has it on this display, but the language and the journal", function()
@@ -1189,13 +1174,13 @@ test("a reset before the display is known, and twice", function()
     eq(#s:reset(factor(3840, 2160)), 0, "again: nothing changes")
     eq(s:set("toggle_key", 0x78), true, "a key is free to be chosen as ever")
     -- the old size that was still to go into the others goes with them, also when it is all there was to reset
-    for _, f in ipairs({ 0, factor(1280, 720) }) do
+    for _, f in ipairs({ 0, factor(3840, 2160) }) do
         local store = memory_store({ scale = 2 })
         s = Settings.load(store)
-        eq(#s:reset(f > 0 and f or nil), f > 0 and 5 or 0, "the three sizes and the place, on a display")
+        eq(#s:reset(f > 0 and f or nil), f > 0 and 2 or 0, "the place, on a display")
         eq(s:flush(), true, "to be saved"); eq(store.data.scale, nil, "the old one is gone")
-        s:follow_display(factor(1280, 720))
-        eq(sizes(s.values), "1.5 1.5 1.5 1", "as in a new install")
+        s:follow_display(factor(3840, 2160))
+        eq(sizes(s.values), "1 1 1 1", "as in a new install")
     end
 end)
 
@@ -1211,7 +1196,7 @@ test("the meter's place: the default one is of the display too, a saved or a cho
     eq(again.values.window_y, 40, "saved by now: it stays")
     s = Settings.load(memory_store(nil))
     s:follow_display(factor(1280, 720))
-    eq(s.values.window_x, 27, "x at 720"); eq(s.values.window_y, 13, "y at 720")
+    eq(s.values.window_x, 40, "x at 720"); eq(s.values.window_y, 20, "y at 720: as many pixels as at 1080")
     s = Settings.load(memory_store({ window_x = 900 }))
     s:follow_display(factor(3840, 2160))
     eq(s.values.window_x, 900, "a saved one stays"); eq(s.values.window_y, 20, "whole")
@@ -1245,7 +1230,7 @@ test("the meter's old default place gives way to the new one, any other stays", 
         return { window_x = x, window_y = y, scale = 1, scale_by_display = true, renderer = "native" }
     end
     eq(place(later(40, 300), 1920, 1080), "40 20", "at 1080"); eq(place(later(53, 400), 3440, 1440), "53 27", "at 1440")
-    eq(place(later(80, 600), 3840, 2160), "80 40", "at 4K"); eq(place(later(27, 200), 1280, 720), "27 13", "at 720")
+    eq(place(later(80, 600), 3840, 2160), "80 40", "at 4K"); eq(place(later(40, 300), 1280, 720), "40 20", "at 720")
     -- moved, by however little
     for _, p in ipairs({ { 53, 401 }, { 54, 400 }, { 53, 27 }, { 2805, 693 }, { 53, 20 } }) do
         eq(place(later(p[1], p[2]), 3440, 1440), p[1] .. " " .. p[2], "a place of its own")
@@ -1266,10 +1251,8 @@ test("what a new install has of one setting, on the display that was told last",
     eq(Settings.as_new(s, "window_x"), 80, "the place at 4K"); eq(Settings.as_new(s, "window_y"), 40, "both")
     eq(s:follow_display(factor(1280, 720)), false, "another display turns nothing")
     eq(s.values.meter_size, 1.3, "indeed")
-    eq(Settings.as_new(s, "window_x"), 27, "but it is that one's now")
-    for _, key in ipairs(SIZES) do
-        near(Settings.as_new(s, key), key == "enemy_plate_size" and 1 or 1.5, 1e-12, "with its larger letters: " .. key)
-    end
+    eq(Settings.as_new(s, "window_x"), 40, "but it is that one's now")
+    for _, key in ipairs(SIZES) do eq(Settings.as_new(s, key), 1, "at 100 %: " .. key) end
     eq(s.values.window_x, 900, "asking changes nothing"); eq(s.dirty, false, "at all")
     s:reset(factor(3840, 2160))
     eq(Settings.as_new(s, "window_x"), 80, "a reset tells the display too")

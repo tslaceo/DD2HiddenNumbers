@@ -606,7 +606,9 @@ end
 
 local ORIGIN = { x = 0, y = 0 }
 
+-- state: as Overlay.draw's; there is room for the upper part of a meter, so its height does not matter.
 local function drawn_meter(state)
+    state.at, state.any_height = ORIGIN, true
     return function(settings) return select(2, Overlay.draw(state, settings)) end
 end
 
@@ -614,24 +616,26 @@ local EXAMPLES = {}
 
 function EXAMPLES.meter(settings, focus)
     local m = model("live", function() return ExampleFight.model(NOBODY, nil, CTX) end)
-    return { { draw = drawn_meter({ mode = "live", live = m, fight = "example", at = ORIGIN }),
+    return { { draw = drawn_meter({ mode = "live", live = m, fight = "example" }),
         focus = focus_on(live_sections(m), focus, settings.values) } }
 end
 
 function EXAMPLES.summary(settings, focus)
     local m = model("summary", function() return ExampleFight.summary(NOBODY, nil, CTX) end)
-    return { { draw = drawn_meter({ mode = "summary", summary = m, at = ORIGIN }),
+    return { { draw = drawn_meter({ mode = "summary", summary = m }),
         focus = focus_on(summary_sections(m), focus, settings.values) } }
 end
 
--- The numbers grow with their size up to 150 %: larger ones have no places on the picture.
+-- The numbers grow with their size, up to MOST times as large against the picture as those of 100 % on 1920 x 1080 are:
+-- larger ones have no places on it. On a smaller display, where the picture is smaller but they are not, that is soon.
 local MOST = 1.5
 
 function EXAMPLES.hits(settings)
     if settings.values.damage_numbers == false then return {} end
     return { { side = "drawn", high = "drawn", draw = function(s, F)
-        local size = s.values.damage_numbers_size
-        if size > MOST then s = smaller(s, MOST / size) end
+        local size = Gfx.factor() * s.values.damage_numbers_size
+        local most = MOST * min(F.w / GUI_W, F.h / GUI_H)
+        if size > most then s = smaller(s, most / size) end
         local list = DamageNumbers.new()
         for i, n in ipairs(ExampleFight.hits()) do
             n.point = { x = F.box_w * n.at[1], y = F.box_h * n.at[2] }

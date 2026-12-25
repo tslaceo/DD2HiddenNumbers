@@ -38,9 +38,10 @@
 --   Gfx.corner() -> x, y | nil    where its upper left corner is in the window; nil when it is all of the window
 --   Gfx.factor() -> f, known  how large the display is against the one the sizes in px are given for (1920 x 1080), by
 --                   its width or its height, whichever leaves less room, so that the sizes follow a changed display at
---                   the next frame. While Gfx.display() is nil (known: false) f is the last one known, before that 1.
---                   Every size in px is drawn times it and the setting of the element's own size. Whatever is placed or
---                   sized by the display's height already (what goes with the game's own bars) does not take it
+--                   the next frame; never less than 1: smaller texts could not be read. While Gfx.display() is nil
+--                   (known: false) f is the last one known, before that 1. Every size in px is drawn times it and the
+--                   setting of the element's own size. Whatever is placed or sized by the display's height already
+--                   (what goes with the game's own bars) does not take it
 --   Gfx.fade(k)               everything drawn on the lists from now on, until the next Gfx.fade or the end of the
 --                   frame, is `k` (0..1) of itself: a window that comes or goes
 --   Gfx.empty()               what this frame has drawn on the lists so far is dropped
@@ -333,7 +334,7 @@ end
 
 function Gfx.factor()
     local w, h = Gfx.display()
-    if w ~= nil then factor = math.min(w / BASE_W, h / BASE_H) end
+    if w ~= nil then factor = math.max(1, math.min(w / BASE_W, h / BASE_H)) end
     return factor or 1, w ~= nil
 end
 

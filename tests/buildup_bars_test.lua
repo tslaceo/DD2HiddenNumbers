@@ -227,7 +227,8 @@ test("the first row's text starts below the bar's segment marks on every display
         ui.display = { x = dw, y = dh }
         draw(FULL_HD, { FAINT }, s)
         local _, middle = EnemyBars.boss_left(FULL_HD, dw, dh)
-        eq(rec.calls[1].y, math.floor(middle + (18 + 16.5) * dh / 1080 + 0.5), dw .. " × " .. dh
+        local unit = dh / 1080
+        eq(rec.calls[1].y, math.floor(middle + 18 * unit + 16.5 * math.max(1, unit) + 0.5), dw .. " × " .. dh
             .. ": 16.5 px under them, more on a higher display")
     end
 end)

@@ -19,6 +19,7 @@ local i18n = require("DD2DamageMeter/i18n")
 
 local DISPLAYS = { { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 }, { 1280, 800 },
     { 1024, 768 }, { 1280, 960 }, { 1280, 1024 } }
+local LARGE = { DISPLAYS[2], DISPLAYS[3], DISPLAYS[4], DISPLAYS[5] } -- those of 1920 x 1080 and more
 
 -- What a call covers, in pixels: Bounds.box, for a number as for a text, for the backing with the soft edge around it,
 -- for a line across with the height it has when it is asked for none. u: pixels of a unit of the display's height.
@@ -309,8 +310,9 @@ end)
 -- As in a fight ----------------------------------------------------------------------------------------
 
 test("the meter is as large as in a fight, and looks the same", function()
-    for _, size in ipairs({ 1, 1.25 }) do
-        for _, d in ipairs(DISPLAYS) do
+    for _, size in ipairs({ 0.5, 0.7, 1, 1.25 }) do
+        -- a larger one is wider than the box of a smaller display
+        for _, d in ipairs(size > 0.7 and LARGE or DISPLAYS) do
             ui.reset()
             ui.display = { x = d[1], y = d[2] }
             i18n.set("ru")
@@ -346,13 +348,24 @@ test("the meter is as large as in a fight, and looks the same", function()
 end)
 
 test("a meter wider than the box is made as large as fits, and no smaller", function()
-    local shot = draw("meter", { sizes = { meter_size = 3 } })
-    local right, left = 0, math.huge
-    for _, c in ipairs(shot.calls) do
-        if c.text or c.fn == "gauge" then right, left = math.max(right, c.x1), math.min(left, c.x0) end
+    for _, d in ipairs(DISPLAYS) do
+        for _, size in ipairs(d[2] < 1080 and { 1, 1.25, 1.5, 3 } or { 3 }) do
+            local shot = draw("meter", { display = d, sizes = { meter_size = size } })
+            local right, left = 0, math.huge
+            for _, c in ipairs(shot.calls) do
+                if c.text or c.fn == "gauge" then right, left = math.max(right, c.x1), math.min(left, c.x0) end
+            end
+            local wide = shot.box.x1 - shot.box.x0
+            eq(right - left <= wide and right - left > 0.85 * wide, true, d[1] .. "x" .. d[2] .. " " .. size .. ": "
+                .. (right - left) / wide)
+        end
     end
-    local wide = shot.box.x1 - shot.box.x0
-    eq(right - left <= wide and right - left > 0.85 * wide, true, (right - left) / wide)
+    -- however often it was drawn before, on a display that is too low for a window that large
+    local low = { display = { 1280, 720 }, sizes = { meter_size = 3 } }
+    local px = draw("meter", low).text("Пример").raw.px
+    draw("hits")
+    eq(draw("meter", low).text("Пример").raw.px, px, "as large again")
+    local shot = draw("meter", { sizes = { meter_size = 3 } })
     eq(shot.text("Пример").raw.px > draw("meter", { sizes = { meter_size = 1.25 } }).text("Пример").raw.px, true)
 end)
 
@@ -423,7 +436,7 @@ local GAME_BARS = {
 test("a bar of the game's is filled as far as its numbers say, of the length that is seen", function()
     for _, w in ipairs(GAME_BARS) do
         for _, d in ipairs(DISPLAYS) do
-            for _, size in ipairs({ 0.5, 1, 3 }) do
+            for _, size in ipairs({ 0.5, 1, d[2] < 1080 and 1.5 or 3 }) do
                 local shot = draw(w[1], { display = d, set = w.set, focus = w.focus, sizes = { enemy_hp_size = size } })
                 local bars, box = shot.of("gauge"), shot.box
                 for i, share in ipairs(w[2]) do
@@ -455,6 +468,13 @@ test("while the box comes in the coloured end of a bar of the game's is where it
         end
     end
 end)
+
+-- How large that size's letters are against the box, 1: as those of 100 % on 1920 x 1080 there. On a smaller display
+-- they are as many pixels, and the box is smaller.
+local function in_box(shot, size)
+    local k = (shot.box.x1 - shot.box.x0) / 628
+    return size * math.max(1, k) / k
+end
 
 -- fn(shot, what, size) with every size the sliders give, 50 % to 150 %, or one of `sizes`.
 local SLID = { 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5 }
@@ -593,7 +613,7 @@ test("the damage numbers are on the monster's leg, none on the warrior or on ano
                     eq(x1 < r[1] or x0 > r[3] or y1 < r[2] or y0 > r[4], true, of .. " is not on the warrior")
                 end
                 -- larger ones may be wider than the leg: they are still about it
-                local out = size <= 1 and 0 or 0.05
+                local out = in_box(shot, size) < 1.01 and 0 or 0.05
                 eq(x0 >= LEG[1] - out and x1 <= LEG[3] + out and y0 >= LEG[2] and y1 <= LEG[4] + out / 2, true,
                     of .. " is on the leg")
                 if c.text then numbers[#numbers + 1] = c end
@@ -632,11 +652,20 @@ test("the rows of the signs show the signs they are about, also at 150 %", funct
     eq(words_of:find("Дробящий") ~= nil and words_of:find("Режущий") ~= nil, true, "the weapons: " .. words_of)
 end)
 
+-- The first of the calls with the text `s`, or, on a display as narrow as 1024 x 768, where not all of a name has room,
+-- with what is left of it.
+local function named(calls, s, what)
+    for _, c in ipairs(calls) do
+        local kept = c.text and what:find(" 1024", 1, true) and c.text:match("^(.*)…$")
+        if c.text == s or kept and s:sub(1, #kept) == kept then return c end
+    end
+end
+
 test("the enemies' table stands with its frame inside of the box, its letters as large as they are asked", function()
     for _, size in ipairs({ 1, 1.25, 1.5 }) do
         for _, d in ipairs(DISPLAYS) do
             local shot, what = draw("plate", { display = d, sizes = { enemy_plate_size = size } }), size .. " " .. d[1]
-            local name, head, u = shot.text("Враг"), shot.text("Огонь"), shot.u
+            local name, head, u = named(shot.calls, "Враг", what), shot.text("Огонь"), shot.u
             eq(name.x0 - shot.box.x0 > 12 * u, true, what .. ": room at the left, " .. (name.x0 - shot.box.x0) / u)
             eq(head.y0 - shot.box.y0 > 12 * u, true, what .. ": and over it, " .. (head.y0 - shot.box.y0) / u)
             -- as large as in a fight, where it fits itself into the room left of the boss's bar; on a wide display that
@@ -647,7 +676,7 @@ test("the enemies' table stands with its frame inside of the box, its letters as
             local rec = S.record()
             EnemyPlate.draw(ExampleFight.plate(i18n), settings, { x = (d[1] / 2 - 396 * u) * 1920 / d[1],
                 y = 109.5, width = 776 }, 0)
-            local real = rec.find_text("Враг").px
+            local real = named(rec.calls, "Враг", what).px
             rec.remove()
             i18n.set("en")
             if d[1] / d[2] < 2 or size <= 1.25 then near(name.raw.px, real, 1e-6, what .. ": its letters") end
@@ -662,13 +691,14 @@ test("the full hints' size: the buildup under the boss's bar, the table under it
     each_shot("hints", nil, function(shot, what, size)
         local there = {}
         for i, s in ipairs(want[what:sub(-2)]) do
-            there[i] = shot.text(s)
+            there[i] = named(shot.calls, s, what)
             eq(there[i] ~= nil, true, what .. ": " .. s .. " of " .. words(shot))
         end
         local status, column, you = there[1], there[3], there[4]
         local bars, box, u = shot.of("gauge"), shot.box, shot.u
         eq(#bars, 2, what .. ": the boss's bar and one of his buildup")
-        near(status.raw.px, 14 / 1.2 * size * (box.x1 - box.x0) / 628, 0.01, what .. ": the buildup's letters")
+        near(status.raw.px, 14 / 1.2 * in_box(shot, size) * (box.x1 - box.x0) / 628, 0.01, what
+            .. ": the buildup's letters")
         -- the soft edge of the table's backing, half of it outside, does not darken the buildup
         local top = math.huge
         for _, c in ipairs(shot.calls) do

@@ -45,6 +45,13 @@ local function meal(left, whole, picture)
     return { left = left, gone = 1 - left / whole, picture = picture == nil and 38 or picture or nil }
 end
 
+-- Where the middle of a number px high is at 100 %: on the signs' line, or as low as it can be over the bar where the
+-- display is so low that it does not fit between the two.
+local function line_of(px, d)
+    local unit = d[2] / 1080
+    return math.min(996 * unit, BAR_TOP * unit - 3 * math.max(1, unit) - (1 - 0.485) * px)
+end
+
 -- How wide a text is drawn.
 local function width(text) return rec.width(text.text, text.px) end
 
@@ -159,7 +166,7 @@ test("the first of the row of signs: a step left of the leftmost, on their line,
             eq(dial.cy + dial.size / 2 <= BAR_TOP * unit + 1e-6, true, what .. ": its disc clear of the bar")
             near(text.x + width(text), dial.cx - (RIM + 3) * unit, 0.51, what .. ": its number ends left of it")
             eq(text.x + width(text) < x0, true, what .. ": clear of it")
-            near(text.y + 0.485 * text.px, 996 * unit, 1, what .. ": on the same line")
+            near(text.y + 0.485 * text.px, line_of(text.px, d), 1, what .. ": on the same line")
         end
     end
 end)
@@ -173,7 +180,7 @@ test("a number alone ends where the picture would, however long it is; nothing b
                 local what = string.format("%dx%d, %d signs, %d s", d[1], d[2], n, left)
                 local _, text = draw(meal(left), { d = d, n = n, values = show("number"), numbers = true })
                 near(text.x + width(text), d[1] / 2 - ((n - 1) / 2 * 24 + 24 - RIM) * unit, 0.51, what)
-                near(text.y + 0.485 * text.px, 996 * unit, 1, what .. ": on the signs' line")
+                near(text.y + 0.485 * text.px, line_of(text.px, d), 1, what .. ": on the signs' line")
             end
         end
     end

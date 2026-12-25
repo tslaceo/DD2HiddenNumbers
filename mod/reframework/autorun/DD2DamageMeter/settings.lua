@@ -235,8 +235,6 @@ function Settings.load(store)
             and saved.buildup_bars == false then
         values.enemy_info, values.enemy_plate, values.buildup_bars = "off", true, true
     end
-    local unscaled = old_scale(saved)
-    local fresh = unscaled == nil and normalize("meter_size", saved.meter_size) == nil
     local placed = normalize("window_x", saved.window_x) ~= nil or normalize("window_y", saved.window_y) ~= nil
     local taken = {}
     for _, key in ipairs(KEYS) do
@@ -250,7 +248,7 @@ function Settings.load(store)
         end
         taken[values[key]] = true
     end
-    return setmetatable({ values = values, store = store, dirty = false, unscaled = unscaled, fresh = fresh,
+    return setmetatable({ values = values, store = store, dirty = false, unscaled = old_scale(saved),
         placed = placed, old = placed and is_old(saved), followed = false }, Settings)
 end
 
@@ -259,38 +257,38 @@ local function to_step(size)
     return math.floor(math.floor(size / Settings.SIZE_STEP + 0.5) * Settings.SIZE_STEP * 100 + 0.5) / 100
 end
 
+-- Whether the meter stands where no player has put it, on a display of the factor `f`: at the default place, which no
+-- file has yet, or, in an older file, where the default was then, in pixels (1.0.2) or in proportion.
+local function never_moved(self, f)
+    local v, D = self.values, Settings.DEFAULTS
+    local function stands(x, y, by)
+        return v.window_x == normalize("window_x", x * by) and v.window_y == normalize("window_y", y * by)
+    end
+    return not self.placed and stands(D.window_x, D.window_y, 1)
+        or self.old and (stands(OLD_X, OLD_Y, 1) or stands(OLD_X, OLD_Y, f))
+end
+
 -- Once in the life of these settings, when the display is known; `f` is its factor (Gfx.factor). The one size an older
 -- file had over the others goes into them, to the nearest step and within their ranges, so that all is as large on this
--- display as it was; the hints on enemies keep theirs: it never was that of their signs. In a new install (no size of
--- the meter saved) a display smaller than the one the sizes are given for gets those that make the texts as large as
--- there: in proportion they would be too small to read. A meter that was never moved gets its default place in
--- proportion to the display: also one of an older file that stands where the default was then, in pixels (1.0.2) or in
--- proportion. Later changes of the display turn nothing: the sizes follow it by themselves, a place stays where it is,
--- only Settings.as_new asks for the factor told last. true when there is something to save.
+-- display as it was; the hints on enemies keep theirs: it never was that of their signs. A meter that was never moved
+-- gets its default place in proportion to the display. Later changes of the display turn nothing: the sizes follow it
+-- by themselves, a place stays where it is, only Settings.as_new asks for the factor told last. true when there is
+-- something to save.
 function Settings:follow_display(f)
     if not (f > 0 and f < math.huge) then return false end
     self.factor = f
     if self.followed then return false end
     self.followed = true
-    local v, D = self.values, Settings.DEFAULTS
-    local function stands(x, y, by)
-        return v.window_x == normalize("window_x", x * by) and v.window_y == normalize("window_y", y * by)
+    if never_moved(self, f) then
+        self:set("window_x", Settings.DEFAULTS.window_x * f)
+        self:set("window_y", Settings.DEFAULTS.window_y * f)
     end
-    if not self.placed and stands(D.window_x, D.window_y, 1)
-            or self.old and (stands(OLD_X, OLD_Y, 1) or stands(OLD_X, OLD_Y, f)) then
-        self:set("window_x", D.window_x * f)
-        self:set("window_y", D.window_y * f)
-    end
-    local old, by = self.unscaled, 1
+    local old = self.unscaled
     if old then
-        by = old.scale / (old.scale_by_display and 1 or f)
+        local by = old.scale / (old.scale_by_display and 1 or f)
         self.unscaled, self.dirty = nil, true
-    elseif self.fresh and f < 1 then
-        by = 1 / f
-    end
-    if by ~= 1 then
-        for _, key in ipairs(SCALED) do
-            if old or v[key] == D[key] then self:set(key, to_step(v[key] * by)) end
+        if by ~= 1 then
+            for _, key in ipairs(SCALED) do self:set(key, to_step(self.values[key] * by)) end
         end
     end
     return self.dirty
@@ -314,7 +312,7 @@ function Settings.as_new(settings, key, f)
 end
 
 -- Every setting as a new install has it, the keys and the meter's place too; only those of KEPT stay. `f`: the
--- display's factor, nil while it is not known (follow_display gives the place and the sizes then, as ever).
+-- display's factor, nil while it is not known (follow_display gives the place then, as ever).
 -- -> { key... }, sorted: the settings that changed. Nothing is written yet.
 function Settings:reset(f)
     local new, changed = new_install(f), {}
@@ -323,7 +321,7 @@ function Settings:reset(f)
             self.values[key], changed[#changed + 1] = value, key
         end
     end
-    self.fresh, self.placed, self.old, self.followed = new.fresh, new.placed, new.old, new.followed
+    self.placed, self.old, self.followed = new.placed, new.old, new.followed
     self.factor = new.factor or self.factor
     self.dirty = self.dirty or #changed > 0 or self.unscaled ~= nil
     self.unscaled = nil
