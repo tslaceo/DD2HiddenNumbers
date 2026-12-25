@@ -88,7 +88,7 @@ By default a boss fight shows one row of signs under the boss's health bar. From
   status that lasts less than a second in all, such as Shock, is left out.
 
 The signs are the game's own: a sword with the element beside it in the element's own colour. A status the game has no
-sign for (Tarred, Blind...) is written as a word. When the bar is too narrow for the whole row, the second swords of
+sign for (Tarred, Blindness...) is written as a word. When the bar is too narrow for the whole row, the second swords of
 each colour go first, then the weapon types, then the red ones; the weak part goes last. A status that comes or goes
 does not change the rest of the row. The row shows only with the boss's health bar, so ordinary enemies have none, and
 a boss whose table the mod could not read shows only its status. `signs_weak` switches off the weak part and what is
@@ -102,8 +102,8 @@ get two parts:
   per damage type (slash, strike, ranged, fire, ice, lightning, holy, magick) and a row per kind of enemy with how many
   there are ("Goblin ×5") and what each type does to its body in the game's table in use ("0.8", "1.0"). A row for its
   weak point and one for its head follow when they take clearly more or less than the body ("·" where the part takes
-  what the body takes). The best value of each row is underlined; "no data" stands across a row whose table could not
-  be read. Below the table: the status conditions that do not work on each kind (under a boss, on the boss; Blind is
+  what the body takes). The best value of each row is underlined; "No Data" stands across a row whose table could not
+  be read. Below the table: the status conditions that do not work on each kind (under a boss, on the boss; Blindness is
   marked ?, see "Help check the hidden stats"), then a "you:" line with what you hit with now and what it gets there
   (your hits of the last 10 seconds, or before your first hit your weapon and its enchant). A table too wide for its
   place is drawn with a smaller font, so the plate stays clear of the boss's bar. It shows while a fight is open or an
@@ -225,8 +225,8 @@ screen has the game paused.
 
 Over an open fight you read how it ended, how long it took and its enemies ("Ogre, Saurian ×2"). A fight is a
 "Victory" when its biggest enemy, the one with the most full health, was killed; otherwise, or when loading a save or
-going back to the title cut it short, it is "Fight over". Animals such as deer and oxen do not count: a hunt is a
-"Fight over", and beside other enemies the biggest of those decides.
+going back to the title cut it short, it is "Fight Over". Animals such as deer and oxen do not count: a hunt is a
+"Fight Over", and beside other enemies the biggest of those decides.
 
 The tabs:
 
@@ -299,7 +299,7 @@ together, it says how many are first ("1 of 5 becomes Rotten Apple in 5 h"). In 
 and there the rows say so.
 
 At the campfire, where you choose the meat, the numbers of the meal stand at the right end of the game's own rows,
-beside its pluses: "+15%", "use -15%" for stamina, "loss gauge -15%" for the max health a hit takes. How long the meal
+beside its pluses: "+15%", "cost -15%" for stamina, "loss gauge -15%" for the max health a hit takes. How long the meal
 lasts is in the empty row under them. With an Orienteer among your pawns they are the stronger numbers the meal then
 gives; the game's pluses stay the same.
 
@@ -387,9 +387,9 @@ what you saw:
 - The Ring of Imperception: whether the hit that finds you below 30% deals nothing.
 - The Ring of Reversal: how much an enemy's hit heals you.
 
-The signs at the boss and the enemy plate mark Blind with ? too, and the journal leaves it out. The game keeps a Blind
-flag for each enemy, but nothing I tried builds it up: a censer, Warfarer skills, items, pawns, enemies. If you play a
-Trickster and see Blind rising under a boss's bar, tell me.
+The signs at the boss and the enemy plate mark Blindness with ? too, and the journal leaves it out. The game keeps a
+flag for it with each enemy, but nothing I tried builds it up: a censer, Warfarer skills, items, pawns, enemies. If you
+play a Trickster and see Blindness rising under a boss's bar, tell me.
 
 ## Settings
 
