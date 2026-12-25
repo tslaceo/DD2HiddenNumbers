@@ -13,6 +13,9 @@
 --                                     an ally, falls, heals of every kind, long names and numbers of seven digits;
 --                                     Fixture.crowd_ctx(lang) the ctx with its names, some kinds with a badge;
 --                                     Fixture.is_crowd_name(s)   whether s is a name of somebody or something in it
+--   Fixture.with_tables(snap) -> snap   that crowd with a table of the weaknesses for each kind: the first two (one
+--                                     with a badge, one without) with as many rows, as long names and numbers as there
+--                                     are
 --   Fixture.crowd_session(people, bosses) -> total   the sum of a session of such fights (session.lua) with that many
 --                                     party members (1 to 16) and kinds of bosses (0 to 14)
 --   Fixture.ctx(lang) -> ctx          { names, i18n } with the language set (default "ru")
@@ -239,6 +242,18 @@ function F.crowd(people)
             resist = { "Thunder", "Ice" }, resist_weapon = "Slash" },
         c2002 = { weak = {}, resist = { "Thunder" } },
     }
+    return snap
+end
+
+function F.with_tables(snap)
+    local function row(place, weak, state, ...) return { place = place, weak = weak, state = state, mult = { ... } } end
+    local most = { row("spot", true, nil, 10.25, 10.25, 0.25, 6, 1.35, 0.75, 2, 1),
+        row("body", nil, nil, 1, 1, 1, 1, 1, 1, 1, 1),
+        row("hard", nil, nil, 0.25, 0.25, 0, 0.05, 0.01, 0.75, 0.25, 0.25),
+        row("spot", true, "Rampage", 10.25, 10.25, 0.25, 6, 1.35, 0.75, 2, 1),
+        row("body", nil, "HeartExposure", 4.5, 4, 4, 6, 2, 4, 4, 4) }
+    snap.detail.weaknesses = { c2001 = most, c2002 = most }
+    for i = 3, #KINDS do snap.detail.weaknesses["c" .. 2000 + i] = { most[2] } end
     return snap
 end
 

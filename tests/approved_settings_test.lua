@@ -27,16 +27,6 @@ local function help_of(key, saved, lang)
     return nil
 end
 
--- The help of an entry of Words.help: its row is there with the short hints, with the full ones, or with both.
-local function shown_help(words, lang)
-    if words.row == "enemy_plate_size" then return help_of(words.row, { enemy_info = words.value }, lang) end
-    local saved = { enemy_info = "signs", [words.row] = words.value }
-    local help = help_of(words.row, saved, lang)
-    if help ~= nil then return help end
-    saved.enemy_info = "full"
-    return help_of(words.row, saved, lang)
-end
-
 -- A no-break space keeps two words on one line: to the reader it is a space.
 local function read(text) return (tostring(text):gsub("\u{A0}", " ")) end
 
@@ -64,13 +54,13 @@ test("there are approved words for every value that the help of a row tells of",
         until value == first or n > count
         eq(n, count, row .. ": its values")
     end
-    for _, value in ipairs({ "signs", "full" }) do eq(approved["enemy_plate_size " .. value], true, value) end
 end)
 
 for _, lang in ipairs({ "en", "ru" }) do
     test("the help of every row says exactly what was approved: " .. lang, function()
         for _, words in ipairs(Words.help) do
-            eq(read(shown_help(words, lang)), words[lang], words.row .. (words.value and " " .. words.value or ""))
+            local help = help_of(words.row, { [words.row] = words.value }, lang)
+            eq(read(help), words[lang], words.row .. (words.value and " " .. words.value or ""))
         end
     end)
 

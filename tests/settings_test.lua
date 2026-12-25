@@ -11,17 +11,18 @@ local KEYS = {
     "live_damage", "live_taken", "live_heal", "live_other",
     "summary_enemies", "summary_damage", "summary_armor", "summary_heal", "summary_allies", "summary_other",
     "journal", "journal_key", "history_file", "settings_key", "pad_open",
-    "boss_hp_numbers", "enemy_hp_numbers", "enemy_hp_size", "buildup_bars", "player_numbers",
+    "boss_hp_numbers", "enemy_hp_numbers", "enemy_hp_size", "player_numbers",
     "damage_numbers", "damage_numbers_style", "damage_numbers_size",
-    "enemy_plate", "enemy_plate_size",
+    "enemy_plate_size",
     "hidden_augments", "hidden_skills", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp", "meal_time",
     "meter_in_fight", "summary_after_fight",
-    "enemy_info", "signs_weak", "signs_resist", "signs_status",
+    "signs_weak", "signs_resist", "signs_status",
 }
 
--- Settings of older versions that there are no more: what drew only when REFramework did, and who draws. (The size over
--- all the others, `scale`, has its own tests.)
-local GONE = { renderer = "imgui", bar_px = 6, outline = false, shadow = 0.4, hidden_stats_size = 1.4 }
+-- Settings of older versions that there are no more: what drew only when REFramework did, who draws, and what a fight
+-- told of the enemies. (The size over all the others, `scale`, has its own tests.)
+local GONE = { renderer = "imgui", bar_px = 6, outline = false, shadow = 0.4, hidden_stats_size = 1.4,
+    enemy_info = "signs", enemy_plate = true, buildup_bars = true }
 
 -- In-memory store; `data` is what the "file" holds, `writes` every table handed to write.
 local function memory_store(data)
@@ -496,17 +497,6 @@ test("boss_hp_numbers: all by default, the same six values as the numbers over e
     eq(s.values.boss_hp_numbers, "all", "the numbers over enemies off: the boss's stay")
 end)
 
-test("buildup_bars: on by default, a switch", function()
-    eq(Settings.DEFAULTS.buildup_bars, true, "the default")
-    local s = Settings.load(memory_store(nil))
-    eq(s.values.buildup_bars, true, "loaded without a file")
-    eq(Settings.LIMITS.buildup_bars, nil, "no range")
-    eq(s:set("buildup_bars", false), true, "off"); eq(s.values.buildup_bars, false, "kept")
-    eq(s:set("buildup_bars", "no"), false, "a text refused")
-    eq(Settings.load(memory_store({ buildup_bars = false })).values.buildup_bars, false, "off loads")
-    eq(Settings.load(memory_store({ buildup_bars = 1 })).values.buildup_bars, true, "a number in the file falls back")
-end)
-
 test("player_numbers: off, with the max or with the full max too, that by default; a file with the switch it was",
     function()
     local function load(t)
@@ -640,13 +630,9 @@ test("damage numbers: on, rising, 100 % by default; the style one of two, the si
     eq(load({ damage_numbers_size = 0 / 0 }).damage_numbers_size, 1.0, "nan falls back")
 end)
 
-test("the enemy plate: on, 100 % by default; the size a factor from 0.5 to 3, clamped", function()
+test("the hints on a boss: 100 % by default; the size a factor from 0.5 to 3, clamped", function()
     local function load(t) return Settings.load(memory_store(t)).values end
     local D = Settings.DEFAULTS
-    eq(D.enemy_plate, true, "on by default"); eq(load(nil).enemy_plate, true, "loaded without a file")
-    eq(load({ enemy_plate = false }).enemy_plate, false, "off kept")
-    eq(load({ enemy_plate = "no" }).enemy_plate, true, "a text falls back")
-    eq(Settings.LIMITS.enemy_plate, nil, "a switch, no range")
     eq(D.enemy_plate_size, 1.0, "100 % by default"); eq(load(nil).enemy_plate_size, 1.0, "loaded")
     local L = Settings.LIMITS.enemy_plate_size
     near(L.min, 0.5, 1e-12, "min 0.5"); near(L.max, 3, 1e-12, "max 3")
@@ -657,16 +643,15 @@ test("the enemy plate: on, 100 % by default; the size a factor from 0.5 to 3, cl
     eq(load({ enemy_plate_size = "2" }).enemy_plate_size, 1.0, "a text falls back")
     eq(load({ enemy_plate_size = 0 / 0 }).enemy_plate_size, 1.0, "nan falls back")
     local s = Settings.load(memory_store(nil))
-    eq(s:set("enemy_plate", false), true, "switched off"); eq(s.values.enemy_plate, false, "off")
-    eq(s:set("enemy_plate", 0), false, "a number is not a switch")
     eq(s:set("enemy_plate_size", 2.5), true, "set"); near(s.values.enemy_plate_size, 2.5, 1e-12, "kept")
     eq(s:set("enemy_plate_size", 9), true, "clamped, not refused"); near(s.values.enemy_plate_size, 3, 1e-12, "to 3")
     eq(s.values.enemy_hp_size, 1.0, "the HP numbers keep their own size")
 end)
 
-test("what a fight says of an enemy, what opens the journal on a gamepad: one of the list, else the first", function()
+test("which debilitations of a boss are shown, what opens the journal on a gamepad: one of the list, else the default",
+    function()
     local function load(t) return Settings.load(memory_store(t)).values end
-    for key, values in pairs({ enemy_info = { "signs", "full", "off" }, pad_open = { "l1_r3", "off" } }) do
+    for key, values in pairs({ signs_status = { "one", "all", "off" }, pad_open = { "l1_r3", "off" } }) do
         eq(Settings.DEFAULTS[key], values[1], key .. " by default"); eq(load(nil)[key], values[1], "without a file")
         eq(Settings.LIMITS[key], nil, "a choice, no range")
         local s = Settings.load(memory_store(nil))
@@ -684,47 +669,66 @@ test("what a fight says of an enemy, what opens the journal on a gamepad: one of
         eq(load({ pad_open = saved }).pad_open, "l1_r3", saved .. " in a file: L1 + R3")
         eq(Settings.load(memory_store(nil)):set("pad_open", saved), false, saved .. " refused")
     end
-    -- a file from before: the new keys at their defaults, the plate's and the buildup's switches as they were
-    local old = load({ enemy_plate = false, buildup_bars = true, outline = false })
-    eq(old.enemy_info, "signs", "the clean view"); eq(old.enemy_plate, false, "the plate's switch is kept")
-    eq(old.buildup_bars, true, "the buildup's too")
-    for _, key in ipairs({ "signs_weak", "signs_resist", "signs_status" }) do
-        eq(old[key], true, key .. " on"); eq(load({ [key] = false })[key], false, key .. " off kept")
+    for _, key in ipairs({ "signs_weak", "signs_resist" }) do
+        eq(Settings.DEFAULTS[key], true, key .. " on"); eq(load({ [key] = false })[key], false, key .. " off kept")
         eq(load({ [key] = "no" })[key], true, "a text falls back")
     end
 end)
 
-test("both hints on enemies switched off before there was a choice of them: no hints, and both on for whoever wants them",
-    function()
-    local function hints(v)
-        return v.enemy_info .. " " .. tostring(v.enemy_plate) .. " " .. tostring(v.buildup_bars)
-    end
+-- The weak point and what works best, what works worst, the debilitations: "true false one".
+local function hints(v)
+    return tostring(v.signs_weak) .. " " .. tostring(v.signs_resist) .. " " .. tostring(v.signs_status)
+end
+
+test("the hints on enemies of older files: what was seen of them stays, but the table of the enemies near", function()
+    local NEW, NONE = "true true one", "false false off"
     local function load(t) return hints(Settings.load(memory_store(t)).values) end
-    eq(load({ enemy_plate = false, buildup_bars = false }), "off true true", "both off")
-    eq(load({ enemy_plate = false, buildup_bars = false, enemy_info = "none" }), "off true true",
-        "a choice that is none does not count")
-    eq(load({ enemy_plate = false, buildup_bars = true }), "signs false true", "the plate off alone")
-    eq(load({ enemy_plate = true, buildup_bars = false }), "signs true false", "the buildup off alone")
-    eq(load({ enemy_plate = false }), "signs false true", "nothing said of the other")
-    eq(load({ enemy_plate = false, buildup_bars = 0 }), "signs false true", "a number is no switch")
-    eq(load({ enemy_plate = true, buildup_bars = true }), "signs true true", "neither off")
-    eq(load(nil), "signs true true", "a new install"); eq(load({}), "signs true true", "an empty file")
-    for _, info in ipairs({ "signs", "full", "off" }) do
-        eq(load({ enemy_info = info, enemy_plate = false, buildup_bars = false }), info .. " false false",
-            info .. " chosen: all as saved")
+    eq(load(nil), NEW, "a new install"); eq(load({}), NEW, "an empty file")
+    -- 1.0.2: that table and the buildup, a switch each
+    eq(load({ enemy_plate = false, buildup_bars = false }), NONE, "both off")
+    eq(load({ enemy_plate = false, buildup_bars = true }), NEW, "the table off alone")
+    eq(load({ enemy_plate = true, buildup_bars = false }), NEW, "the buildup off alone")
+    eq(load({ enemy_plate = true, buildup_bars = true }), NEW, "neither off")
+    eq(load({ enemy_plate = false }), NEW, "nothing said of the other")
+    eq(load({ enemy_plate = false, buildup_bars = 0 }), NEW, "a number is no switch")
+    -- a choice of both together and of the row under the boss's bar, whose parts had a switch each
+    local signs = { enemy_info = "signs", signs_weak = true, signs_resist = true, signs_status = true,
+        enemy_plate = false, buildup_bars = false }
+    eq(load(signs), NEW, "the row, all of it")
+    signs.signs_status = false
+    eq(load(signs), "true true off", "without its debilitation")
+    signs.signs_weak, signs.signs_status = false, true
+    eq(load(signs), "false true one", "without the weak point")
+    signs.signs_resist, signs.signs_status = false, false
+    eq(load(signs), NONE, "without all three")
+    for _, buildup in ipairs({ true, false }) do
+        eq(load({ enemy_info = "full", signs_weak = false, signs_resist = false, signs_status = false,
+            enemy_plate = false, buildup_bars = buildup }), "true true " .. (buildup and "all" or "off"),
+            "the table's part goes to the row, the buildup is " .. tostring(buildup))
+    end
+    eq(load({ enemy_info = "full" }), "true true all", "the buildup was on by default")
+    eq(load({ enemy_info = "off", signs_weak = true, signs_resist = true, signs_status = true, enemy_plate = true,
+        buildup_bars = true }), NONE, "all of it off")
+    eq(load({ enemy_info = "none", enemy_plate = false, buildup_bars = false }), NONE, "a choice that is none")
+    -- a file of now has the last word, whatever else is in it
+    for _, status in ipairs({ "off", "one", "all" }) do
+        eq(load({ signs_weak = false, signs_resist = true, signs_status = status, enemy_info = "off",
+            enemy_plate = false, buildup_bars = false }), "false true " .. status, status)
     end
 
     -- loading writes nothing; the next change saves it, and it is as chosen from then on
     local store = memory_store({ enemy_plate = false, buildup_bars = false })
     local s = Settings.load(store)
     eq(s.dirty, false, "nothing to write"); eq(#store.writes, 0, "nothing written")
-    s:set("enemy_info", "full")
-    eq(s:flush(), true, "written at the next change"); eq(hints(store.data), "full true true", "Full has both")
-    eq(load(store.data), "full true true", "at the next start too")
+    s:set("signs_status", "all")
+    eq(s:flush(), true, "written at the next change"); eq(hints(store.data), "false false all", "as it is now")
+    eq(store.data.enemy_info == nil and store.data.enemy_plate == nil and store.data.buildup_bars == nil, true,
+        "without what was before")
+    eq(load(store.data), "false false all", "at the next start too")
     -- a reset gives what a new install has
     s = Settings.load(memory_store({ enemy_plate = false, buildup_bars = false }))
-    eq(table.concat(s:reset(1), " "):find("enemy_info", 1, true) ~= nil, true, "told as changed")
-    eq(hints(s.values), "signs true true", "the default")
+    eq(table.concat(s:reset(1), " "):find("signs_status", 1, true) ~= nil, true, "told as changed")
+    eq(hints(s.values), NEW, "the default")
 end)
 
 local PARTS = { "hidden_augments", "hidden_skills", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp" }
@@ -785,8 +789,7 @@ test("the settings file of 1.0.2: what became of its settings, all in one load, 
         eq(v.history_size, nil, where .. "no number of fights"); eq(v.history_file, true, where .. "still in the file")
         eq(v.halo, true, where .. "the panel is the backdrop"); eq(v.style, nil, where .. "and no style")
         eq(v.player_numbers, "off", where .. "the player's numbers still off")
-        eq(v.enemy_info, "off", where .. "no hints on enemies, as both were off")
-        eq(v.enemy_plate and v.buildup_bars, true, where .. "both there when they are asked for")
+        eq(hints(v), "false false off", where .. "no hints on enemies, as both were off")
         eq(v.language, "ru", where .. "the rest as it was"); eq(v.enemy_hp_size, 1.2, where .. "sizes")
         eq(v.meter_size, 1, where .. "the meter's own size, which there was none of")
     end
@@ -1126,7 +1129,7 @@ test("a reset: everything as a new install has it on this display, but the langu
     local other = { language = "ru", toggle_key = 0x77, journal_key = 0x75, settings_key = 0x76, summary_autohide = 5,
         window_x = 900, window_y = 800, opacity = 0.5, meter_size = 1.5, pad_open = "off",
         bar_size = 2.0, enemy_hp_numbers = "off", boss_hp_numbers = "percent", enemy_hp_size = 2.0,
-        meal_time = "off", damage_numbers_style = "plates", damage_numbers_size = 2.0, enemy_info = "off",
+        meal_time = "off", damage_numbers_style = "plates", damage_numbers_size = 2.0, signs_status = "all",
         enemy_plate_size = 2.0, player_numbers = "off" }
     for key, default in pairs(Settings.DEFAULTS) do
         if type(default) == "boolean" then other[key] = not default end

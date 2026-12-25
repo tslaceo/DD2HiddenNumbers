@@ -15,7 +15,7 @@
 --     something missing by
 --   DebugLog.write_collect(text)   a record of the debug collector appended to collect.jsonl (Collector.output)
 --   DebugLog.collecting() -> boolean   whether the debug collector works now
---   DebugLog.table_read(chara_id, ms, tbl)   the first read of an enemy kind's table for the journal
+--   DebugLog.table_read(chara_id, ms, tbl)   a read of one state of an enemy kind's table for the journal
 --     (EnemyTable.learn's note): "enemy table: 2270 read in 1.000ms, state Normal"
 --   DebugLog.collector_meet(character, actor, t), DebugLog.stat_sample(t), DebugLog.log_collect_cost(),
 --   DebugLog.note_gone(), DebugLog.note_bars_gone(), DebugLog.tell_reuse(old, new, old_go, new_go),
@@ -112,8 +112,7 @@ local function collecting()
     return settings.values.debug == true and not S.paused and not S.hold.paused
 end
 
--- A meet of the debug collector (a kind in sight after the plate's frame, or a hit's living enemy), timed by os.clock
--- for log_collect_cost.
+-- A meet of the debug collector (a hit's living enemy), timed by os.clock for log_collect_cost.
 local function collector_meet(character, actor, t)
     local c0 = os.clock()
     guard("collector", Collector.enemy, character, actor, t)
@@ -121,7 +120,7 @@ local function collector_meet(character, actor, t)
     c.calls, c.ms, c.max = c.calls + 1, c.ms + ms, math.max(c.max, ms)
 end
 
--- os.clock steps by whole milliseconds on Windows: the average over the kinds says more than one line.
+-- os.clock steps by whole milliseconds on Windows: the average over many such lines says more than one of them.
 local function table_read(chara_id, ms, tbl)
     log_line(string.format("enemy table: %d read in %.3fms, %s", chara_id, ms,
         tbl and "state " .. tbl.state or "nothing found"))
@@ -129,7 +128,7 @@ end
 
 -- "collect calls=95 avg=0.004ms max=2.100ms samples=12 sample_avg=0.310ms sample_max=1.200ms": the debug
 -- collector's meets since the last such line and their average and largest time, then the hidden-stats evidence's
--- snapshots taken since (stat_sample) and theirs, written after each fight's plate line, none when there was neither.
+-- snapshots taken since (stat_sample) and theirs, written after each fight's line, none when there was neither.
 local function log_collect_cost()
     local c = S.collect_cost
     if c.calls == 0 and c.samples == 0 then return end

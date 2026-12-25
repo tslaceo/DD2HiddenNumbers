@@ -24,7 +24,6 @@ local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
 local DamageNumbersUI = require("DD2DamageMeter/ui/damage_numbers")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
-local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local ExampleFight = require("DD2DamageMeter/example_fight")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
@@ -49,11 +48,10 @@ local OF = {
     backdrop = "meter", meter_size = "meter", bar_size = "meter", move_meter = "meter", summary_autohide = "summary",
     hit_numbers = "hits", damage_numbers_size = "hits", boss_hp_numbers = "boss_bar", enemy_hp_numbers = "enemy_bar",
     player_numbers = "player_bars", enemy_hp_size = "all_bars",
-    signs_status = "signs", enemy_plate = "plate", buildup_bars = "buildup",
+    signs_status = "signs", enemy_plate_size = "signs",
     hidden_augments = "augment", hidden_skills = "skill", hidden_rings = "ring", hidden_gear = "gear",
     hidden_food = "food", hidden_camp = "camp", meal_time = "meal",
 }
-local BY_INFO = { signs = "signs", full = "plate", off = "boss" }
 
 function Example.of(settings, key, col)
     local v = settings.values
@@ -61,8 +59,6 @@ function Example.of(settings, key, col)
     if key == "when_shown" then
         return not v.meter_in_fight and v.summary_after_fight and "summary" or "meter"
     end
-    if key == "enemy_plate_size" and v.enemy_info == "full" then return "hints" end
-    if key == "enemy_info" or key == "enemy_plate_size" then return BY_INFO[v.enemy_info] end
     if key == "signs_weak" or key == "signs_resist" then return "signs", key end
     return OF[key]
 end
@@ -185,11 +181,10 @@ for _, name in ipairs({ "leather", "select", "strip" }) do
         put = function(dl, c, _, _, x0, y0, x1, y1) dl[name](dl, x0, y0, x1, y1, c[5]) end,
     }
 end
--- The soft backing: its edge, `soft` wide, is half inside and half outside of what is asked (c.asked), and it covers
--- both. The game's picture of it cannot be cut: what the box leaves of it is put together of plain pieces, each edge
--- getting darker as the picture's does; where two edges meet, in STRIPS, and one of a colour of its own, the meter's
--- much darker one, in FINER, or the steps between them would be seen.
-local STRIPS, FINER = 4, 8
+-- The meter's soft backdrop: its edge, `soft` wide, is half inside and half outside of what is asked (c.asked), and it
+-- covers both. The game's picture of it cannot be cut: what the box leaves of it is put together of plain pieces, each
+-- edge getting darker as the picture's does; where two edges meet, in STRIPS, or the steps between them would be seen.
+local STRIPS = 8
 local CORNER, OPPOSITE = { 0, 0 }, { 0, 0 }
 
 local function shaded(color, k) return color & 0xFFFFFF | floor((color >> 24) * max(0, min(1, k)) + 0.5) << 24 end
@@ -207,7 +202,7 @@ local function edges(a, b, soft, lo, hi)
     return out
 end
 
-local function cut_back(dl, x0, y0, x1, y1, soft, color, strips, box)
+local function cut_back(dl, x0, y0, x1, y1, soft, color, box)
     local function plain(ax0, ay0, ax1, ay1, from, to, down)
         CORNER[1], CORNER[2], OPPOSITE[1], OPPOSITE[2] = ax0, ay0, ax1, ay1
         from, to = shaded(color, from), shaded(color, to)
@@ -223,9 +218,9 @@ local function cut_back(dl, x0, y0, x1, y1, soft, color, strips, box)
                 plain(w[1], h[1], w[2], h[2], w[3], w[4])
             else
                 local at = h[1]
-                for i = 1, strips do
-                    local to = floor(h[1] + (h[2] - h[1]) * i / strips + 0.5)
-                    local k = h[3] + (h[4] - h[3]) * (i - 0.5) / strips
+                for i = 1, STRIPS do
+                    local to = floor(h[1] + (h[2] - h[1]) * i / STRIPS + 0.5)
+                    local k = h[3] + (h[4] - h[3]) * (i - 0.5) / STRIPS
                     if to > at then plain(w[1], at, w[2], to, w[3] * k, w[4] * k) end
                     at = to
                 end
@@ -247,7 +242,7 @@ CALLS.back = {
             return dl:back(a[1] + dx, a[2] + dy, a[3] + dx, a[4] + dy, c[5], c[6])
         end
         cut_back(dl, c.x0 + dx, c.y0 + dy, c.x1 + dx, c.y1 + dy, c.soft,
-            shaded(c[6] or Skin.BACK.color, c[5] or 1), c[6] and FINER or STRIPS, { x0, y0, x1, y1 })
+            shaded(c[6], c[5]), { x0, y0, x1, y1 })
     end,
 }
 
@@ -417,16 +412,14 @@ end
 
 -- Placing ---------------------------------------------------------------------------------------------
 
--- What of a drawing has to be seen across: all but the game's own bars, and the backing where it is no frame. When
--- there is nothing else, the bars.
+-- What of a drawing has to be seen across: all but the game's own bars and the backing. When there is nothing else, the
+-- bars.
 local function width_of(calls, part)
     local x0, x1, bar0, bar1 = math.huge, -math.huge, math.huge, -math.huge
     for _, c in ipairs(calls) do
         if c.loose then
             bar0, bar1 = min(bar0, c.x0), max(bar1, c.x1)
-        elseif c.name == "back" then
-            if part.framed then x0, x1 = min(x0, c.asked[1]), max(x1, c.asked[3]) end
-        elseif c.name ~= "rule" then
+        elseif c.name ~= "back" and c.name ~= "rule" then
             x0, x1 = min(x0, c.x0), max(x1, c.x1)
         end
     end
@@ -458,7 +451,6 @@ local function round(v) return floor(v + 0.5) end
 --          where it is drawn, 0 the box's left edge
 --   high   "top" (default); "middle" of the box or "drawn", where it is drawn, 0 the box's upper edge: both as far as
 --          it is in its room there
---   framed its backing is a frame, to be seen whole, and nothing it stands under is under its soft edge
 --   focus  for lifted }
 -- laid adds top and bottom: from where to where it is, in pixels.
 local TRIES = 4                            -- letters do not grow quite as the size does
@@ -503,11 +495,7 @@ local function laid(real, part, settings, F, box, by_display)
         local top = part.focus and lifted(bands, part.focus, y1 - y0) or math.huge
         if not part.focus then
             for _, c in ipairs(calls) do
-                if c.name ~= "back" or part.framed and part.under then
-                    top = min(top, c.y0)
-                elseif part.framed then
-                    top = min(top, c.asked[2])
-                end
+                if c.name ~= "back" then top = min(top, c.y0) end
             end
         end
         dy = y0 - top
@@ -697,8 +685,6 @@ function EXAMPLES.all_bars()
     return { boss, player, enemy }
 end
 
-local function plate() return model("plate", function() return ExampleFight.plate(i18n) end) end
-
 -- The boss's bar and what is under it. The bar is as long as there is room for, in the middle, or, `long`, as in a
 -- fight: it goes on past the box then, and what is at its left end is seen as it is there.
 local function under_the_bar(under, long)
@@ -707,51 +693,22 @@ local function under_the_bar(under, long)
         local w = long and BOSS_W or min(SHORT_BOSS_W, room - 2 * PAD_X)
         local x = long and 0 or (room - w) / 2
         game_bar(back, F, x, y, w, BOSS_H, share(ExampleFight.BOSS), FOE, long)
-        return under and under(place(F, x, y, w), s)
+        return under(place(F, x, y, w), s)
     end } }
 end
 
-function EXAMPLES.boss() return under_the_bar(nil) end
-
--- The row of signs shortens itself to the bar. All of it, with the status at its right end, fits on the shorter bar;
--- the rows about its signs alone have the bar of a fight, with none of them shortened away, and no status, which would
--- be cut in two.
+-- The hints on a boss as the settings have them: the row of signs, which shortens itself to the bar, the statuses at
+-- its end or under it. The row whole, with one status at its right end, fits on the shorter bar; the rows about
+-- its signs alone have the bar of a fight, with none of them shortened away, and no statuses, which would be cut in
+-- two.
 function EXAMPLES.signs(_, focus)
     return under_the_bar(function(bar, s)
-        local statuses = {}
-        for _, r in ipairs(focus and {} or ExampleFight.buildup(NOW)) do
-            if r.id ~= "lean" then statuses[#statuses + 1] = r end
-        end
-        return BossSigns.draw(SignsModel.build(plate().boss, statuses, NOW, s), bar, s)
+        local rows = focus == nil and ExampleFight.buildup(NOW) or nil
+        local signs = SignsModel.build(ExampleFight.BOSS_TABLE, rows, NOW, s)
+        local err = BossSigns.draw(signs, bar, s)
+        if err or s.values.signs_status ~= "all" then return err end
+        return BuildupBars.draw(bar, rows, s, NOW, signs and BossSigns.bottom(bar, s))
     end, focus ~= nil)
-end
-
-local function building_up(rows)
-    return under_the_bar(function(bar, s) return BuildupBars.draw(bar, rows, s, NOW) end)
-end
-
-function EXAMPLES.buildup(settings)
-    if settings.values.buildup_bars == false then return under_the_bar(nil) end
-    return building_up(ExampleFight.buildup(NOW))
-end
-
--- It stands left of the boss's bar, and fits itself into the room it has there.
-function EXAMPLES.plate(settings)
-    if settings.values.enemy_plate == false then return {} end
-    return { { framed = true, draw = function(s, F)
-        local left = F.w / 2 / F.u + EnemyBars.BOSS_LEFT
-        return EnemyPlate.draw(plate(), s, place(F, left, EnemyBars.BOSS_MIDDLE, BOSS_W), NOW)
-    end } }
-end
-
--- What the full hints have one size for: of the buildup a status alone, which leaves room for the table under it.
-function EXAMPLES.hints(settings)
-    if settings.values.buildup_bars == false then return EXAMPLES.plate(settings) end
-    if settings.values.enemy_plate == false then return EXAMPLES.buildup(settings) end
-    local status = building_up({ ExampleFight.buildup(NOW)[2] })[1]
-    local whole = EXAMPLES.plate(settings)[1]
-    whole.under = status
-    return { status, whole }
 end
 
 -- The rows a thing's card gets, as wide as the card, and its lines.

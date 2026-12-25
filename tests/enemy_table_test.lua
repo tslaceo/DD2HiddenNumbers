@@ -134,13 +134,8 @@ test("reads the Wight's body", function()
     eq(t.body.Thunder, 0.5, "body Thunder")
     eq(t.body.Light, 1.5, "body Light")
     eq(t.body.Dark, nil, "Dark has no column")
-    eq(#t.parts, 1, "one part kind")
-    eq(t.parts[1].kind, "head", "the head")
-    eq(t.parts[1].mult.Slash, 1, "head Slash")
-    eq(t.parts[1].mult.Shoot, 0.8, "head Shoot")
-    eq(t.parts[1].mult.Light, 1.5, "head Light")
+    eq(#t.weak, 0, "its head is no weak part")
     plain(t, "Table")
-    eq(EnemyTable.cached(2270), t, "cached")
 end)
 
 test("the body is the Body part with the smallest RegionNo", function()
@@ -153,59 +148,6 @@ test("the body is the Body part with the smallest RegionNo", function()
     eq(t.body.Slash, 0.75, "r0, not r2")
     eq(t.body.Thunder, 0.5, "r0's elements")
     eq(t.body.Light, 1.5, "r0's Light")
-    eq(#t.parts, 0, "Body parts are no part line")
-end)
-
-test("a weak-region part is weak even when it is a head", function()
-    world()
-    local c = enemy(2270, normal({
-        part{ no = 0, type = BODY, pys = { 1, 1, 1 }, mgc = same_mgc(1) },
-        part{ no = 1, type = HEAD, attr = WEAK, pys = { 1.5, 1.5, 1.2 }, mgc = same_mgc(1) },
-    }))
-    local t = EnemyTable.read(c, 2270, 10)
-    eq(#t.parts, 1, "one part kind")
-    eq(t.parts[1].kind, "weak", "the flag wins over the head")
-    eq(t.parts[1].mult.Slash, 1.5, "its values")
-    -- the flag is one bit of _Attr: the real Wight's r3 has 384 (256 + 128); 128 alone is no weak point
-    world()
-    c = enemy(2270, normal({
-        part{ no = 0, type = BODY, attr = 128, pys = { 1, 1, 1 }, mgc = same_mgc(1) },
-        part{ no = 3, type = HEAD, attr = 384, pys = { 2, 1, 1 }, mgc = same_mgc(1) },
-        part{ no = 4, type = HEAD, attr = 128, pys = { 1.3, 1, 1 }, mgc = same_mgc(1) },
-    }))
-    t = EnemyTable.read(c, 2270, 10)
-    eq(t.body.Slash, 1, "a Body part with 128 is the body")
-    eq(#t.parts, 2, "weak and head")
-    eq(t.parts[1].kind, "weak", "384 is weak")
-    eq(t.parts[1].mult.Slash, 2, "r3")
-    eq(t.parts[2].kind, "head", "128 is a plain head")
-    eq(t.parts[2].mult.Slash, 1.3, "r4")
-end)
-
-test("parts of one kind merge by the largest value per type", function()
-    world()
-    local c = enemy(2530, normal({
-        part{ no = 0, type = BODY, pys = { 1, 1, 1 }, mgc = same_mgc(1) },
-        part{ no = 1, type = HEAD, pys = { 1, 1, 1.2 }, mgc = { 1, 0.8, 1, 1.2, 1 } },
-        part{ no = 3, type = HEAD, pys = { 1.3, 0.9, 1 }, mgc = { 1, 1.5, 1, 1, 1 } },
-        part{ no = 5, type = OTHER, attr = WEAK, pys = { 0.4, 0.3, 0.25 }, mgc = { 0.9, 1, 0.45, 0.2, 0.9 } },
-        part{ no = 6, type = OTHER, attr = WEAK, pys = { 0.35, 0.35, 0.25 }, mgc = { 0.7, 0.8, 0.5, 0.15, 0.7 } },
-    }))
-    local t = EnemyTable.read(c, 2530, 10)
-    eq(#t.parts, 2, "two kinds, one entry each")
-    local weak, head = t.parts[1], t.parts[2]
-    eq(weak.kind, "weak", "weak first")
-    eq(head.kind, "head", "then the head")
-    eq(head.mult.Slash, 1.3, "Slash of r3")
-    eq(head.mult.Blow, 1, "Blow of r1")
-    eq(head.mult.Shoot, 1.2, "Shoot of r1")
-    eq(head.mult.Fire, 1.5, "Fire of r3")
-    eq(head.mult.Thunder, 1.2, "Thunder of r1")
-    eq(weak.mult.Slash, 0.4, "Slash of r5")
-    eq(weak.mult.Blow, 0.35, "Blow of r6")
-    eq(weak.mult.Ice, 0.5, "Ice of r6")
-    eq(weak.mult.Thunder, 0.2, "Thunder of r5")
-    eq(t.body.Slash, 1, "the body is not merged in")
 end)
 
 -- "2 other 1.5/1.5/1.1 0.8, 13 head ..." : number, type, Slash/Blow/Shoot and Fire of each part of Table.weak.
@@ -224,30 +166,17 @@ test("weak: every part with the weak flag by itself, in the table's order, with 
         part{ no = 0, type = OTHER, pys = { 0.6, 0.6, 0.5 }, mgc = same_mgc(0.6) },
         part{ no = 13, type = HEAD, attr = 384, pys = { 1.2, 1.3, 1 }, mgc = same_mgc(0.7) },
         part{ no = 2, type = OTHER, attr = WEAK, pys = { 1.5, 1.5, 1.1 }, mgc = same_mgc(0.8) },
-        part{ no = 1, type = HEAD, pys = { 9, 9, 9 }, mgc = same_mgc(9) },
+        part{ no = 1, type = HEAD, attr = 128, pys = { 9, 9, 9 }, mgc = same_mgc(9) },
         part{ no = 5, type = BODY, attr = WEAK, pys = { 0.5, 0.5, 0.5 }, mgc = same_mgc(1) },
     })), 2530, 10)
     eq(weak_text(t), "13 head 1.2/1.3/1 0.7, 2 other 1.5/1.5/1.1 0.8, 5 body 0.5/0.5/0.5 1",
         "each its own values, not the largest of all; the head without the flag is none")
-    eq(t.parts[1].mult.Slash, 1.5, "the plate's line has the largest ones as before")
     plain(t, "Table")
     world()
     eq(#EnemyTable.read(enemy(2270, normal(wight_parts())), 2270, 10).weak, 0, "no such part: empty")
 end)
 
-test("Other parts without the weak flag are left out", function()
-    world()
-    local c = enemy(2530, normal({
-        part{ no = 0, type = BODY, pys = { 1, 1, 1 }, mgc = same_mgc(1) },
-        part{ no = 4, type = OTHER, attr = 512, pys = { 2, 1.8, 1.2 }, mgc = { 1, 2.5, 1.5, 0.9, 1 } },
-        part{ no = 8, type = OTHER, pys = { 0.1, 0.1, 0.1 }, mgc = same_mgc(0.1) },
-    }))
-    local t = EnemyTable.read(c, 2530, 10)
-    eq(#t.parts, 0, "no part line")
-    eq(t.body.Slash, 1, "the body only")
-end)
-
-test("no Body part: the body is the Other part, parts as read", function()
+test("no Body part: the body is the Other part", function()
     world()
     -- a Griffin-like table: heads and others, no Body part
     local c = enemy(2530, normal({
@@ -258,15 +187,11 @@ test("no Body part: the body is the Other part, parts as read", function()
     local t = EnemyTable.read(c, 2530, 10)
     eq(t.body.Slash, 0.2, "r1: 512 is no weak bit")
     eq(t.body.Fire, 0.4, "r1 Fire")
-    eq(#t.parts, 2, "parts as read")
-    eq(t.parts[1].kind, "weak", "r7: 268 has the weak bit")
-    eq(t.parts[1].mult.Fire, 1.2, "r7 Fire")
-    eq(t.parts[2].kind, "head", "r12")
-    eq(t.parts[2].mult.Fire, 2, "r12 Fire")
+    eq(weak_text(t), "7 head 0.5/0.4/0.3 1.2", "268 has the weak bit")
     plain(t, "Table")
 end)
 
-test("no Body or Other part: body is empty, parts as read", function()
+test("no Body or Other part: the body is empty, the weak parts as read", function()
     world()
     local c = enemy(2530, normal({
         part{ no = 7, type = HEAD, attr = 268, pys = { 0.5, 0.4, 0.3 }, mgc = { 0.6, 1.2, 0.5, 0.2, 0.6 } },
@@ -274,15 +199,13 @@ test("no Body or Other part: body is empty, parts as read", function()
     }))
     local t = EnemyTable.read(c, 2530, 10)
     eq(next(t.body), nil, "body is empty")
-    eq(#t.parts, 2, "parts as read")
-    eq(t.parts[1].kind, "weak", "r7")
-    eq(t.parts[2].kind, "head", "r12")
+    eq(weak_text(t), "7 head 0.5/0.4/0.3 1.2", "r7")
     plain(t, "Table")
 end)
 
 -- The Ghoul of the probe (a live ghoul, state Normal only): r0 and r2 Other, r1 and r3 Head with _Attr 4
 -- (ShootOnRankUp); no Body part at all.
-test("the Ghoul: its body is its Other r0, the head as before", function()
+test("the Ghoul: its body is its Other r0, not its head", function()
     world()
     local ghoul_mgc = { 1, 1, 1, 1, 1.2 }
     local c = enemy(221427977, normal({
@@ -296,11 +219,6 @@ test("the Ghoul: its body is its Other r0, the head as before", function()
         eq(t.body[jt], 1, "body " .. jt)
     end
     eq(t.body.Light, 1.2, "body Light")
-    eq(#t.parts, 1, "one part kind")
-    eq(t.parts[1].kind, "head", "the head")
-    eq(t.parts[1].mult.Shoot, 1.2, "head Shoot")
-    eq(t.parts[1].mult.Slash, 1, "head Slash")
-    eq(t.parts[1].mult.Light, 1.2, "head Light")
     plain(t, "Table")
 end)
 
@@ -314,7 +232,6 @@ test("no Body part: the Other part with the smallest RegionNo", function()
     eq(t.body.Slash, 0.8, "r0, not r2")
     eq(t.body.Shoot, 1.1, "r0's Shoot")
     eq(t.body.Fire, 1.3, "r0's elements")
-    eq(#t.parts, 0, "plain Other parts are no part line")
 end)
 
 test("no Body part: a plain Other part before a weak one", function()
@@ -326,9 +243,7 @@ test("no Body part: a plain Other part before a weak one", function()
     local t = EnemyTable.read(c, 2530, 10)
     eq(t.body.Slash, 0.7, "r1, not the weak r0")
     eq(t.body.Ice, 0.9, "r1's elements")
-    eq(#t.parts, 1, "the weak part stays")
-    eq(t.parts[1].kind, "weak", "r0 is weak")
-    eq(t.parts[1].mult.Slash, 2, "r0's values")
+    eq(weak_text(t), "0 other 2/2/2 2", "r0 stays a weak part")
 end)
 
 test("no Body part and only weak Other parts: the smallest weak one", function()
@@ -342,11 +257,7 @@ test("no Body part and only weak Other parts: the smallest weak one", function()
     eq(t.body.Slash, 1.2, "r3, not r5")
     eq(t.body.Blow, 1.1, "r3's Blow")
     eq(t.body.Magic, 0.6, "r3's elements")
-    eq(#t.parts, 2, "weak and head")
-    eq(t.parts[1].kind, "weak", "the weak parts as before")
-    eq(t.parts[1].mult.Slash, 1.5, "merged: r5's Slash")
-    eq(t.parts[1].mult.Magic, 1.5, "merged: r5's Magic")
-    eq(t.parts[2].kind, "head", "r8")
+    eq(weak_text(t), "5 other 1.5/1.5/1.5 1.5, 3 other 1.2/1.1/1 0.6", "both are weak parts still")
 end)
 
 test("a Body part still wins over Other parts", function()
@@ -360,8 +271,7 @@ test("a Body part still wins over Other parts", function()
     eq(t.body.Slash, 0.75, "r4, the Body part")
     eq(t.body.Shoot, 0.6, "r4's Shoot")
     eq(t.body.Light, 1.5, "r4's Light")
-    eq(#t.parts, 1, "the weak part stays")
-    eq(t.parts[1].mult.Slash, 1.8, "r1")
+    eq(weak_text(t), "1 other 1.8/1.8/1.8 1.8", "r1 stays a weak part")
 end)
 
 -- The Fallen dragon of the collector (ch258002_20): no Body part, twelve Other parts; 0 and 1 ×0 for every type, 2
@@ -383,7 +293,6 @@ test("the Fallen dragon: the body skips the parts that take no damage, its part 
     for _, jt in ipairs({ "Slash", "Blow", "Shoot", "Magic", "Fire", "Ice", "Thunder", "Light" }) do
         eq(t.body[jt], 1.2, "r2 " .. jt .. ", not the ×0 of r0")
     end
-    eq(#t.parts, 0, "plain Other parts are no part line")
     plain(t, "Table")
     -- one type above 0 is damage taken: such a part is no part to skip
     world()
@@ -401,8 +310,7 @@ test("the Fallen dragon: the body skips the parts that take no damage, its part 
     })), 2530, 10)
     eq(t.body.Slash, 1.5, "the weak r4, not the ×0 r0")
     eq(t.body.Fire, 1.1, "r4's elements")
-    eq(#t.parts, 1, "the weak part stays")
-    eq(t.parts[1].mult.Slash, 1.5, "r4 as the weak line")
+    eq(weak_text(t), "4 other 1.5/1.4/1.3 1.1", "r4 is a weak part too")
 end)
 
 test("every Other part takes no damage: the body as if none were skipped, the smallest plain one", function()
@@ -446,7 +354,7 @@ test("read at most once a second per kind", function()
     eq(reads(), 2, "a second later: read again")
     eq(t2 ~= t1, true, "a new Table")
     eq(t2.body.Slash, 0.75, "with the values")
-    eq(EnemyTable.cached(2270), t2, "the newest is cached")
+    eq(EnemyTable.read(c, 2270, 11.1), t2, "the newest is given then")
     -- another kind is read on its own
     local c2 = enemy(2271, normal(wight_parts()))
     eq(EnemyTable.read(c2, 2271, 11.2).chara_id, 2271, "another kind")
@@ -456,13 +364,12 @@ test("read at most once a second per kind", function()
     eq(reads(), 4, "an earlier t")
 end)
 
-test("a character that raises keeps the cached table", function()
+test("a character that raises leaves the last table", function()
     world()
     local c = enemy(2270, normal(wight_parts()))
     local t = EnemyTable.read(c, 2270, 10)
     c.methods.get_DamageCalculator = function() error("boom") end
     eq(EnemyTable.read(c, 2270, 11), t, "the same Table")
-    eq(EnemyTable.cached(2270), t, "still cached")
     c.poison = true   -- every call on it raises (a despawned enemy)
     eq(EnemyTable.read(c, 2270, 12), t, "a poisoned character")
     -- a failed read waits its second too
@@ -471,20 +378,20 @@ test("a character that raises keeps the cached table", function()
     eq(reads(), n, "nothing asked")
 end)
 
-test("an unreadable first read gives nil and cached nil", function()
+test("an unreadable first read gives nil", function()
     world()
     local c = enemy(2270, nil)   -- a calculator without its RegionStatusCtrl
     eq(EnemyTable.read(c, 2270, 10), nil, "no control")
-    eq(EnemyTable.cached(2270), nil, "nothing cached")
+    eq(EnemyTable.read(c, 2270, 10.5), nil, "nor anything until the next")
     local c2 = R.character{ go = "ch227001_50_2", chara_id = 2271 }   -- no damage calculator
     eq(EnemyTable.read(c2, 2271, 10), nil, "no calculator")
-    eq(EnemyTable.cached(2271), nil, "nothing cached")
+    eq(EnemyTable.read(nil, 2271, 40), nil, "nothing cached")
     local c3 = enemy(2272, control{ prio = "Normal", states = {} })
     eq(EnemyTable.read(c3, 2272, 10), nil, "no state in the table")
     -- no state of that name in the table
     local c4 = enemy(2273, control{ prio = "Angry", states = { { id = "Normal", parts = wight_parts() } } })
     eq(EnemyTable.read(c4, 2273, 10), nil, "no state Angry")
-    eq(EnemyTable.cached(2273), nil, "nothing cached")
+    eq(EnemyTable.read(nil, 2273, 40), nil, "nothing cached")
     -- the state is listed, but getActiveRegionParam answers none of its numbers
     local rsc = normal(wight_parts())
     rsc.methods[ACTIVE] = function() return nil end
@@ -543,9 +450,7 @@ test("the region numbers come from the state in use only", function()
     eq(t.state, "Down", "the state")
     eq(t.body.Slash, 0.9, "r2 is the body")
     eq(t.body.Light, 1.5, "r2's Light")
-    eq(#t.parts, 1, "one part kind")
-    eq(t.parts[1].kind, "weak", "r3")
-    eq(t.parts[1].mult.Slash, 1.1, "r3's values")
+    eq(weak_text(t), "3 head 1.1/1.1/1.1 0.7", "r3 its weak part")
 end)
 
 test("a lookup that falls back to another state brings none of its values", function()
@@ -557,20 +462,19 @@ test("a lookup that falls back to another state brings none of its values", func
     eq(asked_numbers(), "2 3", "Normal's numbers are not asked")
     eq(t.body.Slash, 0.9, "not Normal's r0 (0.75)")
     eq(t.body.Shoot, 0.9, "not Normal's r0 Shoot (0.6)")
-    eq(t.parts[1].mult.Slash, 1.1, "not Normal's r1 (1.6)")
-    eq(t.parts[1].mult.Magic, 0.7, "not Normal's r1 Magic (1.6)")
+    eq(weak_text(t), "3 head 1.1/1.1/1.1 0.7", "not Normal's r1 (1.6)")
 end)
 
-test("a state that is not in the table fails the read, the cached Table stays", function()
+test("a state that is not in the table fails the read, the last Table stays", function()
     world()
     local o = { prio = "Normal", states = { { id = "Normal", parts = wight_parts() } } }
     local c = enemy(2270, control(o))
     local t = EnemyTable.read(c, 2270, 10)
     o.prio = "Flight"   -- a state the table in use does not list
-    eq(EnemyTable.read(c, 2270, 11), t, "the cached Table")
+    eq(EnemyTable.read(c, 2270, 11), t, "the last Table")
     eq(asked_numbers(), "0 1", "nothing asked in Flight")
     o.prio = nil
-    eq(EnemyTable.read(c, 2270, 12), t, "no state: the cached Table")
+    eq(EnemyTable.read(c, 2270, 12), t, "no state: the last Table")
     o.prio = "Normal"
     local t2 = EnemyTable.read(c, 2270, 13)
     eq(t2 ~= t and t2.state == "Normal", true, "read again once the state is listed")
@@ -580,13 +484,12 @@ test("the field arrays when the getters give nothing; no number is left out", fu
     world()
     local c = enemy(2270, normal({
         part{ no = 0, type = BODY, fields_only = true, pys = { 0.75, 0.75, 0.6 }, mgc = WIGHT_MGC },
-        part{ no = 1, type = HEAD, fields_only = true, pys = { 1, 1, 0.8 }, mgc = WIGHT_MGC },
+        part{ no = 1, type = HEAD, attr = WEAK, fields_only = true, pys = { 1, 1, 0.8 }, mgc = WIGHT_MGC },
     }))
     local t = EnemyTable.read(c, 2270, 10)
     eq(t.body.Shoot, 0.6, "Shoot from _DamageAdjustRatePys[2]")
     eq(t.body.Light, 1.5, "Light from _DamageAdjustRateMgc[4]")
-    eq(t.parts[1].kind, "head", "the type from _RegionType")
-    eq(t.parts[1].mult.Shoot, 0.8, "the head's Shoot")
+    eq(weak_text(t), "1 head 1/1/0.8 0.7", "the type from _RegionType, the flag from _Attr")
     plain(t, "Table")
     -- a value that is no finite number is left out, never made up
     world()
@@ -643,9 +546,8 @@ test("no CharaID, no character or no time: nothing is read", function()
     eq(EnemyTable.read(nil, 2270, 10), nil, "no character, nothing cached")
     eq(EnemyTable.read(c, 2270, nil), nil, "no time")
     eq(#R.calls, 0, "nothing was read")
-    eq(EnemyTable.cached(nil), nil, "cached without a CharaID")
     local t = EnemyTable.read(c, 2270, 10)
-    eq(EnemyTable.read(nil, 2270, 20), t, "no character: the cached Table")
+    eq(EnemyTable.read(nil, 2270, 20), t, "no character: the last Table")
     eq(reads(), 1, "and nothing read")
 end)
 
@@ -671,18 +573,18 @@ test("EnemyTable.peek: the Table read now, kept nowhere", function()
     local c = enemy(2270, normal(wight_parts()))
     local t = EnemyTable.peek(c, 2270)
     eq(t.body.Slash, 0.75, "read"); eq(t.state, "Normal", "its state"); eq(t.chara_id, 2270, "its kind")
-    eq(EnemyTable.cached(2270), nil, "nothing cached")
-    eq(EnemyTable.read(c, 2270, 10) ~= t, true, "the plate's read reads for itself"); eq(reads(), 2, "two reads")
-    local kept = EnemyTable.cached(2270)
+    eq(EnemyTable.read(nil, 2270, 10), nil, "not kept")
+    local kept = EnemyTable.read(c, 2270, 10)
+    eq(kept ~= t, true, "the row's read reads for itself"); eq(reads(), 2, "two reads")
     EnemyTable.peek(c, 2270)
-    eq(EnemyTable.cached(2270), kept, "a peek after it leaves the cache")
-    eq(EnemyTable.read(c, 2270, 10.5), kept, "and its read time"); eq(reads(), 3, "only the peek read")
+    eq(EnemyTable.read(c, 2270, 10.5), kept, "a peek after it leaves the Table and its time")
+    eq(reads(), 3, "only the peek read")
     eq(EnemyTable.peek(c, nil), nil, "no CharaID"); eq(EnemyTable.peek(nil, 2270), nil, "no character")
     eq(EnemyTable.peek(enemy(2271, nil), 2271), nil, "a failed read")
     eq(reads(), 4, "the failed one read; no CharaID or character: nothing")
 end)
 
--- The plate reads nothing more of a part that gives no number.
+-- `read` reads nothing more of a part that gives no number.
 test("a part that gives no number: nothing of its type, flags or number read after its multipliers", function()
     world()
     local fields_read = {}
@@ -709,83 +611,116 @@ test("a part that gives no number: nothing of its type, flags or number read aft
     end
 end)
 
--- The state's name of the control, changed between the reads.
-test("the usual table: the last good one of the state Normal, any other only until there is one", function()
-    world()
-    local state = "Angry"
-    local function rsc(prio)
-        return control({ prio = prio, states = {
-            { id = "Normal", parts = wight_parts() }, { id = "Angry", parts = wight_parts() },
-        } })
+-- What `learn` knows of a kind: "Normal 0.75/0.75 of 2, Angry ...": each state, the usual one first, with its body's
+-- Slash and Blow and how many parts it has.
+local function known(id)
+    local t = EnemyTable.usual(id)
+    if t == nil then return "nothing" end
+    local out = {}
+    for i = 0, #t.others do
+        local s = i == 0 and t or t.others[i]
+        out[#out + 1] = string.format("%s %s/%s of %d", s.state, s.body.Slash, s.body.Blow, #s.all)
     end
-    eq(EnemyTable.usual(2270), nil, "none")
-    local angry = EnemyTable.read(enemy(2270, rsc(state)), 2270, 10)
-    eq(angry.state, "Angry", "read enraged"); eq(EnemyTable.usual(2270), angry, "better than none")
-    local calm = EnemyTable.read(enemy(2270, rsc("Normal")), 2270, 20)
-    eq(EnemyTable.usual(2270), calm, "the usual state")
-    local again = EnemyTable.read(enemy(2270, rsc("Angry")), 2270, 30)
-    eq(EnemyTable.cached(2270), again, "the last one"); eq(EnemyTable.usual(2270), calm, "the usual one stays")
+    return table.concat(out, ", ")
+end
+
+-- A kind of several states, in the state `prio`: enraged its body takes more, down only its head is listed.
+local function several(prio)
+    return control({ prio = prio, states = {
+        { id = "Angry", parts = { part{ no = 0, type = BODY, pys = { 1.5, 1, 1 }, mgc = same_mgc(1) },
+            part{ no = 1, type = HEAD, pys = { 2, 2, 2 }, mgc = same_mgc(1) } } },
+        { id = "Normal", parts = wight_parts() },
+        { id = "Down", parts = { part{ no = 1, type = HEAD, attr = WEAK, pys = { 3, 3, 3 }, mgc = same_mgc(3) } } },
+    } })
+end
+
+test("learn: every state of a kind from its own list, the usual one first, one a call, whatever it is in", function()
+    for _, prio in ipairs({ "Normal", "Angry", "Down", "Unheard" }) do
+        world()
+        EnemyTable.learn(enemy(2270, several(prio)), 2270, 10)
+        eq(known(2270), "Normal 0.75/0.75 of 2", prio .. ": the usual one at the first hit")
+        eq(#R.calls_of(PYS), 2 * 3, "its two parts read and no more")
+        EnemyTable.learn(enemy(2270, several(prio)), 2270, 10)
+        eq(known(2270), "Normal 0.75/0.75 of 2", "another hit at that moment: nothing")
+        EnemyTable.learn(enemy(2270, several(prio)), 2270, 10.01)
+        eq(known(2270), "Normal 0.75/0.75 of 2, Angry 1.5/1 of 2", "the next hit, the next one")
+        EnemyTable.learn(enemy(2270, several(prio)), 2270, 10.02)
+        eq(known(2270), "Normal 0.75/0.75 of 2, Angry 1.5/1 of 2, Down 0.75/0.75 of 2", "all of them")
+        local n = reads()
+        eq(n, 3, "a read a state")
+        for t = 11, 40 do EnemyTable.learn(enemy(2270, several(prio)), 2270, t) end
+        eq(reads(), n, "known: never again")
+    end
+    eq(#R.calls_of(ACTIVE), 0, "the parts in use are not asked: they are those of another state")
+    eq(EnemyTable.read(nil, 2270, 40), nil, "not one the row of signs shows")
+    plain(EnemyTable.usual(2270).body, "body")
+end)
+
+test("learn: each part with what it is; those a state does not list are as in the usual one", function()
+    world()
+    local rsc = control({ prio = "Normal", states = {
+        { id = "Normal", parts = { part{ no = 0, type = BODY, attr = 8, pys = { 1, 1, 1 }, mgc = same_mgc(1) },
+            part{ no = 1, type = HEAD, attr = 4 | 8, pys = { 1, 1, 1.2 }, mgc = same_mgc(1) },
+            part{ no = 2, type = OTHER, attr = WEAK, pys = { 2, 2, 2 }, mgc = same_mgc(2) },
+            R.object("app.IntermediateRegionParam", { _RegionNo = 3, _RegionType = OTHER }, {}) } },
+        { id = "Down", parts = { part{ no = 2, type = OTHER, pys = { 0.5, 0.5, 0.5 }, mgc = same_mgc(0.5) } } },
+    } })
+    EnemyTable.learn(enemy(2270, rsc), 2270, 10)
+    EnemyTable.learn(enemy(2270, rsc), 2270, 11)
+    local function parts_text(t)
+        local out = {}
+        for _, p in ipairs(t.all) do
+            out[#out + 1] = string.format("%d %s%s %g", p.no, p.part, p.weak and " weak" or "", p.mult.Shoot)
+        end
+        return table.concat(out, ", ")
+    end
+    local t = EnemyTable.usual(2270)
+    eq(parts_text(t), "0 body 1, 1 head 1.2, 2 other weak 2", "all that give a number")
+    eq(#t.weak, 1, "the usual Table besides"); eq(t.body.Slash, 1, "its body"); eq(t.chara_id, 2270, "its kind")
+    eq(parts_text(t.others[1]), "2 other 0.5, 0 body 1, 1 head 1.2", "down: its own, then the usual ones")
+    eq(t.others[1].body.Slash, 1, "so its body is known"); eq(#t.others[1].weak, 0, "and it has no weak part")
+end)
+
+test("learn: a kind without a state Normal: the first one it lists is the usual one", function()
+    world()
+    local rsc = control({ prio = "Calm", states = { { id = "Calm", parts = wight_parts() },
+        { id = "Angry", parts = wight_parts() } } })
+    for t = 10, 20 do EnemyTable.learn(enemy(2270, rsc), 2270, t) end
+    eq(known(2270), "Calm 0.75/0.75 of 2, Angry 0.75/0.75 of 2")
+end)
+
+test("learn: a read that gave nothing is made again a second later, three of them at most", function()
+    world()
+    for t = 100, 400 do EnemyTable.learn(enemy(2270, nil), 2270, t / 10) end
+    eq(reads(), 3, "nothing to read: three tries"); eq(EnemyTable.usual(2270), nil, "nothing known")
+    world()
+    for t = 100, 109 do EnemyTable.learn(enemy(2270, nil), 2270, t / 10) end
+    eq(reads(), 1, "one hit after another: no sooner than a second later")
+    EnemyTable.learn(enemy(2270, several("Normal")), 2270, 11)
+    eq(known(2270), "Normal 0.75/0.75 of 2", "there now")
+    EnemyTable.learn(nil, 2270, 20); EnemyTable.learn(enemy(2270, several("Normal")), nil, 20)
+    EnemyTable.learn(enemy(2270, several("Normal")), 2270, nil)
+    eq(reads(), 2, "nobody, no kind, no time: nothing")
+    -- a state that lists nothing is passed over
+    world()
+    local rsc = control({ prio = "Normal", states = { { id = "Normal", parts = wight_parts() },
+        { id = "Empty", parts = {} }, { id = "Angry", parts = wight_parts() } } })
+    for t = 10, 20 do EnemyTable.learn(enemy(2270, rsc), 2270, t) end
+    eq(known(2270), "Normal 0.75/0.75 of 2, Angry 0.75/0.75 of 2"); eq(reads(), 3, "each looked at once")
+end)
+
+test("learn: what a fight's read knows is another matter: neither changes the other", function()
+    world()
+    local t = EnemyTable.read(enemy(2270, several("Angry")), 2270, 10)
+    eq(t.state, "Angry", "the state in use"); eq(EnemyTable.usual(2270), nil, "nothing for the journal")
+    EnemyTable.learn(enemy(2270, several("Angry")), 2270, 10)
+    eq(EnemyTable.read(nil, 2270, 40), t, "the last one read stays"); eq(EnemyTable.usual(2270).state, "Normal", "learnt")
     eq(EnemyTable.usual("x"), nil, "no CharaID")
     EnemyTable.reset()
     eq(EnemyTable.usual(2270), nil, "forgotten")
 end)
 
-test("learn: a kind is read until its usual table is known, a few times at most", function()
-    world()
-    local function rsc(prio)
-        return control({ prio = prio, states = {
-            { id = "Normal", parts = wight_parts() }, { id = "Angry", parts = wight_parts() },
-        } })
-    end
-    EnemyTable.learn(enemy(2270, rsc("Normal")), 2270, 10)
-    eq(EnemyTable.usual(2270).state, "Normal", "read once"); eq(reads(), 1, "one read")
-    eq(EnemyTable.cached(2270), nil, "not one the plate shows")
-    for t = 11, 40 do EnemyTable.learn(enemy(2270, rsc("Normal")), 2270, t) end
-    eq(reads(), 1, "known: never again")
-    world()
-    for t = 10, 40 do EnemyTable.learn(enemy(2270, nil), 2270, t) end
-    eq(reads(), 3, "nothing to read: three tries"); eq(EnemyTable.usual(2270), nil, "nothing known")
-    world()
-    for _ = 1, 9 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, 10) end
-    eq(reads(), 1, "one hit after another: no more often than a read is made")
-    EnemyTable.learn(nil, 2270, 20); EnemyTable.learn(enemy(2270, rsc("Normal")), nil, 20)
-    eq(reads(), 1, "nobody, no kind: nothing")
-end)
-
--- A boss can be enraged at its first hits and for long after them.
-test("learn: a kind met in another state is only looked at until it is in its usual one, for two minutes", function()
-    local function rsc(prio)
-        return control({ prio = prio, states = {
-            { id = "Normal", parts = wight_parts() }, { id = "Angry", parts = wight_parts() },
-        } })
-    end
-    local function parts_read() return #R.calls_of(PYS) end
-    world()
-    EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, 10)
-    local first = parts_read()
-    eq(first > 0, true, "read once"); eq(EnemyTable.usual(2270).state, "Angry", "better than none")
-    for t = 11, 60 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, t) end
-    eq(parts_read(), first, "no part read again while it is enraged"); eq(reads(), 51, "only its state, each second")
-    for _ = 1, 9 do EnemyTable.learn(enemy(2270, rsc("Normal")), 2270, 60.5) end
-    eq(reads(), 51, "no sooner than a second after the last look")
-    EnemyTable.learn(enemy(2270, rsc("Normal")), 2270, 61)
-    eq(EnemyTable.usual(2270).state, "Normal", "calm again: its usual table"); eq(parts_read(), 2 * first, "read")
-    local n = reads()
-    for t = 62, 90 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, t) end
-    eq(reads(), n, "known: never again")
-    -- never calm: given up
-    world()
-    for t = 10, 400 do EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, t) end
-    eq(reads(), 121, "one read and 120 looks"); eq(EnemyTable.usual(2270).state, "Angry", "what there is")
-    -- the plate read it enraged: the looks begin at once
-    world()
-    local angry = EnemyTable.read(enemy(2270, rsc("Angry")), 2270, 10)
-    first = parts_read()
-    EnemyTable.learn(enemy(2270, rsc("Angry")), 2270, 11)
-    eq(parts_read(), first, "only looked at"); eq(EnemyTable.usual(2270), angry, "the plate's")
-end)
-
-test("learn: with a note, the time of a kind's first read, once", function()
+test("learn: with a note, the time of each read of a kind", function()
     local clock, now = os.clock, 0
     local notes = {}
     local function note(chara_id, ms, tbl)
@@ -803,14 +738,13 @@ test("learn: with a note, the time of a kind's first read, once", function()
         return c
     end
     world()
-    local function angry() return control({ prio = "Angry", states = { { id = "Angry", parts = wight_parts() } } }) end
     for t = 10, 20 do
-        EnemyTable.learn(slow(2270, normal(wight_parts())), 2270, t, note)
-        EnemyTable.learn(slow(2271, angry()), 2271, t, note)
+        EnemyTable.learn(slow(2270, several("Angry")), 2270, t, note)
         EnemyTable.learn(slow(2272, nil), 2272, t, note)
     end
     os.clock = clock
-    eq(table.concat(notes, ", "), "2270 2.000 Normal, 2271 2.000 Angry, 2272 2.000 nothing", "one a kind")
+    eq(table.concat(notes, ", "), "2270 2.000 Normal, 2272 2.000 nothing, 2270 2.000 Angry, 2272 2.000 nothing, "
+        .. "2270 2.000 Down, 2272 2.000 nothing")
 end)
 
 test("reset forgets", function()
@@ -818,7 +752,7 @@ test("reset forgets", function()
     local c = enemy(2270, normal(wight_parts()))
     local t = EnemyTable.read(c, 2270, 10)
     EnemyTable.reset()
-    eq(EnemyTable.cached(2270), nil, "nothing cached")
+    eq(EnemyTable.read(nil, 2270, 40), nil, "nothing cached")
     local t2 = EnemyTable.read(c, 2270, 10)
     eq(reads(), 2, "read again at once")
     eq(t2 ~= t, true, "a new Table")

@@ -1,20 +1,19 @@
--- The debug collector: what the mod meets in the game, as records for reframework/data/DD2DamageMeter/collect.jsonl,
--- to check the enemy plate and the hit paths against the game before a release, to learn where the bosses' weak parts
--- are (the game has no names for them), and to check the hidden stats' readings
--- against the player's own numbers. Read-only, every game
--- access under Safe, no hook of its own. The entry file and its parts main/debug_log.lua and main/plate_frame.lua call
--- it only while the setting `debug` is on and the game is not paused in a menu, and main/debug_log.lua writes the file
--- (Collector.output). Each record is written once per game session (a Lua
--- state) and key, except enchant, party_join and stat_check. A record is one line of JSON (HistoryFile.encode) that
--- starts with "t" (os.date's local time, "2026-11-04T21:07:33") and "kind"; plain numbers, strings and booleans after
--- them, a value the game did not give left out.
+-- The debug collector: what the mod meets in the game, as records for reframework/data/DD2DamageMeter/collect.jsonl, to
+-- check what the mod says of the enemies and the hit paths against the game before a release, to learn where the
+-- bosses' weak parts are (the game has no names for them), and to check the hidden stats' readings against the player's
+-- own numbers. Read-only, every game access under Safe, no hook of its own. The entry file and its part
+-- main/debug_log.lua call it only while the setting `debug` is on and the game is not paused in a menu, and
+-- main/debug_log.lua writes the file (Collector.output). Each record is written once per game session (a Lua state) and
+-- key, except enchant, party_join and stat_check. A record is one line of JSON (HistoryFile.encode) that starts with
+-- "t" (os.date's local time, "2026-11-04T21:07:33") and "kind"; plain numbers, strings and booleans after them, a value
+-- the game did not give left out.
 --
 --   Collector.output(fn)   fn(text) gets each record's text, ending in "\n"; nil: the records go nowhere
 --   Collector.enemy(character, actor, t)
---     a live enemy met: by the plate (one in sight under a bar) or by the hit path (a hit on it). The kind is the
---     Actor's CharaID (none, or no character or time: nothing read). Its state in use (RegionStatusCtrl:
---     get_PrioStatusId) is read at most every STATE_EVERY s per kind (and when t went back), nothing else while its
---     key (CharaID, state) is seen; a new key reads the kind's whole table once, from this character:
+--     a live enemy met by the hit path (a hit on it). The kind is the Actor's CharaID (none, or no character or time:
+--     nothing read). Its state in use (RegionStatusCtrl: get_PrioStatusId) is read at most every STATE_EVERY s per kind
+--     (and when t went back), nothing else while its key (CharaID, state) is seen; a new key reads the kind's whole
+--     table once, from this character:
 --     kind "enemy": name, base_id, chara_id, state (none when it cannot be read);
 --       states: every state of get_RegionStatusDataProp():get_IntermediateRegionStatusParams() (at most MAX_STATES),
 --         { id, parts }, its parts its own list (get_IntermediateRegionParams, at most MAX_REGIONS) as EnemyTable.part
@@ -22,8 +21,8 @@
 --       active: for each region number any state lists (first seen first), what getActiveRegionParam answers now:
 --         { asked, part } or { asked, none = true };
 --       has_body: whether the state in use lists a Body part (none when that state is not listed);
---       table: EnemyTable.peek's Table for this character now (its body and part lines; none without a state),
---         read apart from the plate's own reads: its cache stays as it was;
+--       table: EnemyTable.peek's Table for this character now (its body and weak parts; none without a state),
+--         read apart from the row of signs' own reads: what they keep stays as it was;
 --       data: game/enemies.lua's record of the kind (weak, resist, defence, magic_defence, enabled) as read already
 --         (asked without a character: no try spent).
 --   Collector.weapons(t, player)
@@ -32,7 +31,7 @@
 --     kind "weapon" once per (weapon id, hand), looked at when the hand's weapon object changes: hand "right" |
 --       "left", id (the weapon's GameObject name; the key is that with its Job, IsBlunt and ElementType: a name may
 --       be one of many weapons), job (Job), blunt (IsBlunt), element_type (ElementType), original_element
---       (get_OriginalElementType()), answer (Weapon.peek: what Weapon.read gives for him now);
+--       (get_OriginalElementType()), answer (Weapon.read of him now);
 --     kind "enchant" whenever the hand's NowElementType (Weapon.now_element) differs from the one last written for the
 --       hand, the first one seen too: hand, value. A hand without a weapon is not looked at (its entry is stale).
 --   Collector.hit(h)   a Hit of game/hits.lua, only one on an enemy; reads nothing of the game:
@@ -79,8 +78,8 @@ local Collector = {}
 
 local STATE_EVERY = 1    -- s between two reads of a kind's state
 local WEAPON_EVERY = 1   -- s between two looks at the player's weapons
-local MAX_STATES = 32    -- states looked through: twice the plate's (enemy_table.lua), so that a cut there shows here
-local MAX_REGIONS = 128  -- parts of a state looked through: twice the plate's
+local MAX_STATES = 32    -- states looked through: twice as many as enemy_table.lua, so that a cut there shows here
+local MAX_REGIONS = 128  -- parts of a state looked through: twice as many too
 local BONUS_MIN = 0.001  -- an enemy-step bonus above this is one
 local MAX_STAT_CHECKS = 300  -- stat_check records written in a session at most
 local ACTIVE = "getActiveRegionParam(System.Int32)"
@@ -229,7 +228,7 @@ local function weapon_seen(character, weapon, hand)
     if not first("weapon", key) then return end
     put("weapon", {
         hand = hand.name, id = id, job = job, blunt = blunt, element_type = element,
-        original_element = Safe.enum(Safe.call(weapon, "get_OriginalElementType")), answer = Weapon.peek(character),
+        original_element = Safe.enum(Safe.call(weapon, "get_OriginalElementType")), answer = Weapon.read(character),
     }, key)
 end
 

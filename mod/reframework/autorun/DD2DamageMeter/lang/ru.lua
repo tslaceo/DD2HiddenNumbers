@@ -90,12 +90,9 @@ return {
     setting_player_numbers = "Ваши здоровье и выносливость",
     setting_enemy_hp_size = "Размер цифр здоровья",
     sgroup_enemy = "Слабости врагов",
-    setting_enemy_info = "Подсказки",
     setting_signs_weak = "Слабое место и слабости",
     setting_signs_resist = "Устойчивость",
-    setting_signs_status = "Недуг",
-    setting_enemy_plate = "Таблица врагов рядом",
-    setting_buildup_bars = "Накопление недугов",
+    setting_signs_status = "Недуги",
     setting_enemy_plate_size = "Размер подсказок",
     sgroup_hidden_stats = "Скрытые числа",
     setting_hidden_augments = "Усилители",
@@ -126,9 +123,8 @@ return {
     dnum_plates = "Подчёркнутые",
     pad_open_l1_r3 = "L1 + R3",
     pad_open_off = "Выключено",
-    enemy_info_signs = "Кратко",
-    enemy_info_full = "Подробно",
-    enemy_info_off = "Выключено",
+    debil_one = "Один",
+    debil_all = "Все",
     meal_time_picture = "Значок",
     meal_time_number = "Число",
     meal_time_both = "Значок и число",
@@ -191,18 +187,12 @@ return {
     setting_help_enemy_hp_numbers = "Цифры над головами врагов. Сейчас: %s.",
     setting_help_player_numbers = "Цифры у ваших шкал здоровья и выносливости. Сейчас: %s.",
     setting_help_enemy_hp_size = "Размер цифр здоровья и числа в таймере еды.",
-    setting_help_enemy_info = "Кратко: одна строка под шкалой здоровья босса. Подробно: таблица врагов рядом и "
-        .. "накопление недугов у босса.",
     setting_help_signs_weak = "Слабое место босса и во сколько раз удар вблизи туда сильнее, чем по телу. Зелёным: "
         .. "стихии и оружие, которые действуют на него лучше всего.",
     setting_help_signs_resist = "Красным: стихии и оружие, которые действуют на босса хуже всего.",
-    setting_help_signs_status = "Недуг, который сейчас действует на босса или вот-вот сработает.",
-    setting_help_enemy_plate = "Как действует на врагов рядом каждый вид урона и ваше оружие и к каким недугам они "
-        .. "невосприимчивы.",
-    setting_help_buildup_bars = "Под шкалой здоровья босса: сколько осталось до каждого недуга и до того, чтобы его "
-        .. "пошатнуть или сбить с ног.",
-    setting_help_enemy_plate_size = "Размер строки под шкалой здоровья босса.",
-    setting_help_enemy_plate_size_full = "Размер таблицы врагов и накопления недугов у босса.",
+    setting_help_signs_status = "Один: недуг, который действует на босса, а пока такого нет, тот, что накопился "
+        .. "больше всех. Все: накопление каждого недуга и сколько осталось, чтобы пошатнуть босса или сбить его с ног.",
+    setting_help_enemy_plate_size = "Размер подсказок под шкалой здоровья босса.",
     setting_help_hidden_augments = "Показывает, что на самом деле даёт выбранный усилитель в гильдии.",
     setting_help_hidden_skills = "Показывает, сколько выносливости берёт выбранный навык и чего игра о нём не говорит.",
     setting_help_hidden_rings = "Показывает, что на самом деле даёт выбранное кольцо.",
@@ -257,7 +247,7 @@ return {
     element_Light = "Свет",
     element_Dark = "Тьма",
 
-    -- the statuses in the row of signs, the buildup bars and the enemy plate, and in the journal when the game's
+    -- the statuses in the row of signs and the buildup bars, and in the journal when the game's
     -- message is missing: the game's own words, as the titles of its tutorial pages have them. It has none for
     -- Blind and WetElectric (a wet enemy's shock, the buildup bars' alone)
     status_Poison = "Отравление",
@@ -275,35 +265,6 @@ return {
     status_Stone = "Окаменение",
     status_Blind = "Ослепление",
     status_WetElectric = "Оцепенение (мокрый)",
-
-    -- the enemy plate in the fight (ui/enemy_plate.lua): the kinds not listed, a kind's statuses that do not work on
-    -- it (its name, then the list), the "you" line (what the player hits with and what it gets), the part rows'
-    -- labels, an enchant's element; a row with no table read, the "you" line's other kinds at the mult ×1; the
-    -- table's column headers, short; an enemy's state next to its name (the game's ids)
-    plate_more = "+%d ещё",
-    plate_immune = "%s: не действует %s",
-    plate_you = "вы: %s",
-    plate_head = "голова",
-    plate_weak = "слабое место",
-    plate_enchant = "%s (чары)",
-    plate_no_data = "нет данных",
-    plate_others = "остальные %s",
-    plate_col_Slash = "Реж",
-    plate_col_Blow = "Дроб",
-    plate_col_Shoot = "Стрел",
-    plate_col_Fire = "Огонь",
-    plate_col_Ice = "Лёд",
-    plate_col_Thunder = "Молн",
-    plate_col_Light = "Свет",
-    plate_col_Magic = "Маг",
-    plate_state_Angry = "в ярости",
-    plate_state_Injured = "ранен",
-    plate_state_Down = "сбит с ног",
-    plate_state_Flight = "в полёте",
-    plate_state_HeartExposure = "сердце открыто",
-    plate_state_Rampage = "в бешенстве",
-    plate_state_Possess = "вселился",
-    plate_state_GhostWrapped = "в призрачном покрове",
 
     -- the status buildup bars under the boss bar (ui/buildup_bars.lua): about how many more hits set a status off;
     -- the boss's poise rows, how far it is from a stagger and from a knock-down
@@ -433,6 +394,14 @@ return {
     jfull_hp = "%s здоровья",
     jupto = "до %s",
     jimmune = "Не действует",
+    jplace_body = "Тело",
+    jplace_hard = "Самое прочное место",
+    jplace_in = "%s, %s",
+    jstate_Angry = "в ярости",
+    jstate_Injured = "если ранен",
+    jstate_HeartExposure = "сердце открыто",
+    jstate_Rampage = "в ярости",
+    jstate_Serious = "2-я фаза",
     jother_enemies = "Другие враги",
     jattacks = "Сам нанёс",
     no_data = "Нет данных",

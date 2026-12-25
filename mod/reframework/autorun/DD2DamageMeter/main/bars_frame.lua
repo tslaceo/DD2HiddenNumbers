@@ -1,19 +1,18 @@
 -- The numbers drawn by the game's own bars (game/gauges.lua), a part of the entry file (DD2DamageMeter.lua, whose
 -- header tells what each shows and when): one frame's read of the bars, the enemy HP numbers over the bars over heads
 -- and by the boss bar (ui/enemy_bars.lua), the HP they read to the open fight and the live window's enemy line, the
--- status buildup bars under the boss bar (ui/buildup_bars.lua) or, in their place, the row of signs
--- (ui/boss_signs.lua), the player's own numbers by his HUD bars (ui/player_numbers.lua) and the time left of his meal
--- from the campfire (game/meal_time.lua, ui/meal_time.lua). The functions work on
--- the entry file's state S and settings, and what they keep is kept in S (S.full_told, S.full_told_n, S.signs), as
--- when they were in that file.
+-- hints under the boss bar: the row of signs (ui/boss_signs.lua) and the status buildup bars under it
+-- (ui/buildup_bars.lua), the player's own numbers by his HUD bars (ui/player_numbers.lua) and the time left of his meal
+-- from the campfire (game/meal_time.lua, ui/meal_time.lua). The functions work on the entry file's state S and
+-- settings, and what they keep is kept in S (S.full_told, S.full_told_n, S.signs), as when they were in that file.
 --
 --   BarsFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
 --     log_line (the entry file's debug.log line), player_character (the entry file's: the player's character now, or
 --     nil) }
 --   BarsFrame.read_gauge(where, read, t), BarsFrame.enemy_bars_frame(bars), BarsFrame.follow_bars(),
 --   BarsFrame.boss_bar_frame(bar),
---   BarsFrame.meter_hp(bars, boss), BarsFrame.note_boss(bar), BarsFrame.buildup_frame(t, bar),
---   BarsFrame.signs_frame(t, bar, row), BarsFrame.forget_signs(), BarsFrame.meal(t), BarsFrame.forget_meal(),
+--   BarsFrame.meter_hp(bars, boss), BarsFrame.note_boss(bar), BarsFrame.hints_on(), BarsFrame.signs_frame(t, bar),
+--   BarsFrame.buildup_frame(t), BarsFrame.forget_signs(), BarsFrame.meal(t), BarsFrame.forget_meal(),
 --   BarsFrame.player_frame(t, bars, meal)   below
 local i18n = require("DD2DamageMeter/i18n")
 local View = require("DD2DamageMeter/view")
@@ -21,6 +20,8 @@ local SignsModel = require("DD2DamageMeter/signs_model")
 local Hook = require("DD2DamageMeter/game/hook")
 local actors = require("DD2DamageMeter/game/actors")
 local Buildup = require("DD2DamageMeter/game/buildup")
+local EnemyTable = require("DD2DamageMeter/game/enemy_table")
+local Safe = require("DD2DamageMeter/game/safe")
 local PlayerVitals = require("DD2DamageMeter/game/player_vitals")
 local fade = require("DD2DamageMeter/game/fade")
 local gauges = require("DD2DamageMeter/game/gauges")
@@ -29,7 +30,6 @@ local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
-local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local Gfx = require("DD2DamageMeter/ui/gfx")
@@ -38,13 +38,15 @@ local draw_failed = require("DD2DamageMeter/main/draw_failed")
 local BarsFrame = {}
 
 local FULL_TOLD_MAX = 256        -- enemies kept as told by tell_full; past it the list starts afresh
+local HOLD = 1                   -- s the hints under the boss bar stay after it went
+local LOOK_EVERY = 0.1           -- s between two looks at who its boss is and what his table says
 
 -- The entry file's, set by BarsFrame.init: its state, its settings, its debug.log line and its read of the player's
 -- character.
 local S, settings, log_line, player_character
 
--- One frame's read of the game's bars (gauges.shown or gauges.boss), for the HP numbers and the enemy plate alike; one
--- that raises is counted at `where` and gives none.
+-- One frame's read of the game's bars (gauges.shown, gauges.boss or gauges.player); one that raises is counted at
+-- `where` and gives none.
 local function read_gauge(where, read, t)
     local ok, v = pcall(read, t)
     if ok then return v end
@@ -115,7 +117,7 @@ end
 -- left, and so lagged the numbers by a hit or by HP the game took away outside them. No game call of its own: the
 -- bar's character is matched to the Actor the hits made by its address (actors.cached), and a bar whose full HP is not
 -- the full HP the fight's Actor of that enemy has is another character at a reused address: Fight:note_hp leaves it
--- out (checked there, on the fight's own Actor: the enemy plate's actors.of may have cached the newcomer under the same
+-- out (checked there, on the fight's own Actor: the look at a bar's boss may have cached the newcomer under the same
 -- key; with `debug` on, tell_full says so once an enemy). An HP of 0 or less is left out too (a kill is a counted
 -- hit's), and the HP a returning enemy is matched against stays the counted hits' (the entry file's returnable).
 local function meter_hp(bars, boss)
@@ -146,14 +148,7 @@ local function note_boss(bar)
     fight:note_boss(actor.key, full)
 end
 
--- The poise and the status buildup under the boss bar the game draws now (gauges.boss), read from its boss and its
--- hit controller at most every Buildup.READ_EVERY s; a status in effect drains at the frame's t in between.
-local function buildup_frame(t, bar)
-    if draw_failed.off("buildup bars") then return end
-    draw_failed.note("buildup bars", BuildupBars.draw(bar, Buildup.read(bar.character, t, bar.hc), settings, t))
-end
-
--- The row of signs starts afresh: nothing is held of the last boss bar.
+-- The hints under the boss bar start afresh: nothing is held of the last one.
 local function forget_signs()
     S.signs = {}
 end
@@ -166,42 +161,78 @@ local function killed(actor)
     return e ~= nil and e.killed == true
 end
 
--- The row of signs under the boss bar the game draws now (`bar`, nil when it draws none): what `row`, the boss's row
--- of the plate's model (main/plate_frame.lua), says of its table, and its statuses, read as for the buildup bars but
--- without the poise, which no sign tells; not read with `signs_status` off. Once the bar is gone the row stays in
--- its place for EnemyPlate.HOLD s with the statuses last read (a bar that blinks off does not take it along), then
--- nothing is drawn until the next bar. A boss the open fight has as killed has no row, whether the game still draws
--- his bar or not. The fight closes a few seconds after the kill and can no longer tell, while his bar may still be
--- there: what it said last (K.dead) holds until the bar is gone or the next fight opens, no longer, as the game may
--- give the dead boss's address to a living one, who can then have the same Actor. K: the bar's place (x, y, width),
--- when it was last there (at) and its boss's Actor (boss), his statuses (rows), and the signs built from them, built
--- again only when what they come from changed; while a status in effect drains, its time alone is brought up to date.
-local function signs_frame(t, bar, row)
-    if draw_failed.off("boss signs") then return end
+-- Whether the settings ask for any of the hints under the boss bar.
+local function hints_on()
+    local v = settings.values
+    return v.signs_weak or v.signs_resist or v.signs_status ~= "off"
+end
+
+-- Who the boss of the bar is (K.boss, his Actor) and his table in the state he is in (K.tbl, for the row; nil when no
+-- part of the row wants it and for one that is no enemy or whose kind has none): looked up every LOOK_EVERY s, and at
+-- once when the bar has gone over to another character, so that his hints are never those of the one before.
+local function look_at_boss(K, character, t)
+    local addr, v = Safe.address(character), settings.values
+    if addr == K.addr and K.looked ~= nil and t >= K.looked and t - K.looked < LOOK_EVERY then return end
+    if addr ~= K.addr then K.row_was = nil end
+    local boss = actors.of(character)
+    K.looked, K.addr, K.boss, K.tbl = t, addr, boss, nil
+    if (v.signs_weak or v.signs_resist) and boss ~= nil and boss.kind == "enemy" then
+        K.tbl = EnemyTable.read(character, boss.chara_id, t)
+    end
+end
+
+-- The hints under the boss bar the game draws now (`bar`, nil when it draws none), first the row of signs: what his
+-- table says of the boss and, with `signs_status` at "one", the one of his statuses to watch, without the poise,
+-- which no sign tells. The statuses are read at most every Buildup.READ_EVERY s, with the poise at "all", not at all at
+-- "off". Once the bar is gone the hints stay in their place for HOLD s with what was read last (a bar that blinks off
+-- does not take them along), then nothing is drawn until the next bar. A boss the open fight has as killed has none,
+-- whether the game still draws his bar or not. The fight closes a few seconds after the kill and can no longer tell,
+-- while his bar may still be there: what it said last (K.dead) holds until the bar is gone or the next fight opens, no
+-- longer, as the game may give the dead boss's address to a living one, who can then have the same Actor. K: the bar's
+-- place (x, y, width), when it was last there (at), its boss (look_at_boss), his statuses (rows), whether there are
+-- hints this frame (here), and the signs built from all that, built again only when what they come from changed; while
+-- a status in effect drains, its time alone is brought up to date.
+local function signs_frame(t, bar)
     local K, v = S.signs, settings.values
+    K.here = false
     if bar ~= nil then
         K.x, K.y, K.width, K.at = bar.x, bar.y, bar.width, t
-        K.boss = actors.cached(bar.character)
+        look_at_boss(K, bar.character, t)
     elseif K.at == nil then
         return
-    elseif t < K.at or t - K.at > EnemyPlate.HOLD then
+    elseif t < K.at or t - K.at > HOLD then
         forget_signs()
         return
     end
     if S.fight ~= nil then K.dead = killed(K.boss) and K.boss or nil end
     if K.dead ~= nil and K.dead == K.boss then return end
-    if bar ~= nil then K.rows = v.signs_status ~= false and Buildup.read(bar.character, t) or nil end
+    K.here = true
+    if bar ~= nil then
+        K.rows = v.signs_status ~= "off"
+            and Buildup.read(bar.character, t, v.signs_status == "all" and bar.hc or nil) or nil
+    end
     local signs = K.signs
-    local same = K.built and K.row == row and K.built_rows == K.rows and K.weak == v.signs_weak
+    local same = K.built and K.built_tbl == K.tbl and K.built_rows == K.rows and K.weak == v.signs_weak
         and K.resist == v.signs_resist and K.status == v.signs_status
     if same and signs ~= nil and signs.status ~= nil and signs.status.active then same = SignsModel.drain(signs, t) end
     if not same then
-        signs = SignsModel.build(row, K.rows, t, settings)
-        K.built, K.signs, K.row, K.built_rows = true, signs, row, K.rows
+        signs = SignsModel.build(K.tbl, K.rows, t, settings)
+        K.built, K.signs, K.built_tbl, K.built_rows = true, signs, K.tbl, K.rows
         K.weak, K.resist, K.status = v.signs_weak, v.signs_resist, v.signs_status
     end
     if signs == nil then return end
-    draw_failed.note("boss signs", BossSigns.draw(signs, K, settings))
+    K.row_was = true
+    if not draw_failed.off("boss signs") then draw_failed.note("boss signs", BossSigns.draw(signs, K, settings)) end
+end
+
+-- Then, with `signs_status` at "all", his poise and each status that builds or is in effect, as signs_frame has them
+-- this frame; one in effect drains at the frame's t between the reads. Under the row of signs, also while a boss who
+-- had one has nothing to say in it, so that they do not go up and down; under the bar itself when he had none.
+local function buildup_frame(t)
+    local K = S.signs
+    if not K.here or settings.values.signs_status ~= "all" or draw_failed.off("buildup bars") then return end
+    draw_failed.note("buildup bars",
+        BuildupBars.draw(K, K.rows, settings, t, K.row_was and BossSigns.bottom(K, settings) or nil))
 end
 
 -- The player's own HP and stamina by the HUD bars the game draws now (gauges.player), read from the player's
@@ -245,6 +276,7 @@ BarsFrame.follow_bars = follow_bars
 BarsFrame.meter_hp, BarsFrame.buildup_frame, BarsFrame.player_frame, BarsFrame.meal = meter_hp, buildup_frame,
     player_frame, meal
 BarsFrame.note_boss = note_boss
-BarsFrame.signs_frame, BarsFrame.forget_signs, BarsFrame.forget_meal = signs_frame, forget_signs, MealTime.reset
+BarsFrame.hints_on, BarsFrame.signs_frame = hints_on, signs_frame
+BarsFrame.forget_signs, BarsFrame.forget_meal = forget_signs, MealTime.reset
 
 return BarsFrame

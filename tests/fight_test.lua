@@ -764,21 +764,6 @@ test("note_boss: an enemy of the fight is a boss from the moment the game shows 
     eq(snap.enemies[GOB.key].boss, nil, "the other one is none")
 end)
 
-test("kept_as: the enemy a linked body or a returning enemy's new object counts as; none for any other", function()
-    local EYE_A = { key = "a301", name = "Evil Eye", kind = "enemy", base_id = "ch270000_00", chara_id = 469873306 }
-    local EYE_B = { key = "a302", name = "Evil Eye", kind = "enemy", base_id = "ch270000_00", chara_id = 469873306 }
-    local f = Fight.new(0)
-    f:add_hit(hit(P0, EYE_A, { frame = 100, hp0 = 650000, hp1 = 649000, final = 1000 }))
-    eq(f:kept_as(EYE_B.key), nil, "not linked yet")
-    f:add_hit({ t = 1, victim = EYE_B, skill = {}, final = 1000, hp0 = 650000, hp1 = 649000, mirror = true,
-                frame = 100 })
-    eq(f:kept_as(EYE_B.key), EYE_A, "the body kept")
-    f:alias("a303", EYE_A.key)
-    eq(f:kept_as("a303"), EYE_A, "the enemy it continues")
-    eq(f:kept_as(EYE_A.key), nil, "that enemy itself")
-    eq(f:kept_as(GOB.key), nil, "a stranger")
-end)
-
 test("an enemy that only hit the party or an ally is one of the fight's enemies", function()
     local f = Fight.new(0)
     f:add_hit(hit(GOB, PL, { hp0 = 2000, hp1 = 1900 }))

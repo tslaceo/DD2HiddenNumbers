@@ -15,7 +15,7 @@
 --     buildup is above 0 (a building row). None for a status whose enum name starts with "Enchant" (EnchantFire,
 --     EnchantIce, EnchantThunder...: an enemy's own elemental aura, in effect a whole fight); one with no name
 --     is shown. None either for a status the boss is immune to: its bit 1 << id is clear in the controller's
---     EnableStatusConditionFlag (read once a read, by Safe.enum, as game/enemies.lua does for the plate); an unreadable
+--     EnableStatusConditionFlag (read once a read, by Safe.enum, as game/enemies.lua does); an unreadable
 --     flag hides nothing, and an id outside 0..62 has no bit and is shown. Neither kind keeps rises. A building row is
 --     { id, name, value, max, hits, duration, resistance, immunity }, its active, remain and at nil:
 --       id: its app.StatusConditionDef.StatusConditionEnum value (get_StatusConditionId); name: that value's member

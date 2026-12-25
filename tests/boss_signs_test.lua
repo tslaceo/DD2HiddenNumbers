@@ -120,6 +120,22 @@ test("under the segment marks, at each size and height", function()
     end
 end)
 
+test("where the row ends below, for what stands under it: the signs' lower edge, on every display", function()
+    for _, display in ipairs({ { x = 1280, y = 720 }, { x = 1920, y = 1080 }, MOCK, { x = 3840, y = 2160 },
+        { x = 3440, y = 1440 }, { x = 1600, y = 1200 } }) do
+        for _, size in ipairs({ 0.5, 1, 2, 3 }) do
+            local s = fresh({ enemy_plate_size = size }, display)
+            draw(signs(nil, { "Fire" }), BAR, s)
+            near(BossSigns.bottom(BAR, s), seen_now()[1][5], 1e-6, display.x .. " x " .. display.y .. " " .. size)
+        end
+    end
+    -- of a bar whose place cannot be read, where the game has it
+    local s = fresh()
+    near(BossSigns.bottom({}, s), BossSigns.bottom(BAR, s), 1e-6, "no place")
+    ui.display = nil
+    eq(BossSigns.bottom(BAR, s), nil, "no display")
+end)
+
 test("the row does not grow with the size of anything else", function()
     local function first(sizes)
         draw(signs(nil, { "Fire" }), BAR, fresh(sizes))
@@ -298,10 +314,10 @@ test("the row is the same with a status, without one and with any other, whateve
     end)
 end)
 
-test("with the status switched off its room is the row's", function()
+test("without a status at its end, for there is none or all are under the row, its room is the row's", function()
     local widths = {}
-    for i, on in ipairs({ true, false }) do
-        local s = fresh({ signs_status = on })
+    for i, value in ipairs({ "one", "off", "all" }) do
+        local s = fresh({ signs_status = value })
         for width = 1400, 150, -1 do
             draw(signs(FULL[1], FULL[2], FULL[3]), { x = 564, y = 109.5, width = width }, s)
             if parts(seen_now()) ~= "place 2+blow 2-shoot" then
@@ -312,6 +328,7 @@ test("with the status switched off its room is the row's", function()
     end
     -- the gauge, the gap before it, a sign and the gap before that
     near(widths[1] - widths[2], 169.5 + 9 + 37.5 + 25.5, 1.01, "so much narrower a bar holds all of it")
+    eq(widths[3], widths[2], "all of them under it: the same")
 end)
 
 test("nothing overlaps and nothing leaves the bar's ends: every size, display, language and long word", function()
@@ -345,7 +362,7 @@ test("nothing overlaps and nothing leaves the bar's ends: every size, display, l
                     local r, st = RESIST[n // 6 % 2 + 1], STATUS[n // 12 + 1]
                     local what = string.format("%dx%d %.1f %s", display.x, display.y, size, lang)
                     local row, k = signs(p, w, r, st or nil), unit * 0.75 * size
-                    local s = { values = { enemy_plate_size = size } }
+                    local s = { values = { enemy_plate_size = size, signs_status = "one" } }
                     fresh(nil, display)
                     i18n.set(lang)
                     for _, icons in ipairs({ {}, NO_SIGNS }) do

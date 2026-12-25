@@ -12,7 +12,6 @@ local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
 local DamageNumbersUI = require("DD2DamageMeter/ui/damage_numbers")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
-local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local ExampleFight = require("DD2DamageMeter/example_fight")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
@@ -58,10 +57,10 @@ local THINGS = {
         return BossSigns.draw({ place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = { "Thunder" } },
             BOSS, s)
     end },
-    { "the enemy table", "enemy_plate_size", function(s)
-        return EnemyPlate.draw(ExampleFight.plate(i18n), s, nil, 0)
-    end },
     { "the buildup", "enemy_plate_size", function(s) return BuildupBars.draw(BOSS, ExampleFight.buildup(0), s, 0) end },
+    { "the buildup under the row", "enemy_plate_size", function(s)
+        return BuildupBars.draw(BOSS, ExampleFight.buildup(0), s, 0, BossSigns.bottom(BOSS, s))
+    end },
     { "the hidden stats", false, function(s)
         return HiddenStatsUI.draw({ rows = { { name = "Damage", value = "+50%" } } },
             { x = 1212, y = 423, width = 470 }, s)
@@ -78,7 +77,7 @@ local function shown(thing, set, dw, dh)
     ui.reset()
     ui.display = { x = dw or 1920, y = dh or 1080 }
     Gfx.fake(rec)
-    Overlay.reset(); EnemyPlate.reset()
+    Overlay.reset()
     local s = Settings.load({ read = function() return set end, write = function() end })
     s.values.window_x, s.values.window_y = 40, 40
     rec.clear()
@@ -121,9 +120,6 @@ test("a size is worth as much as the display's: 150 % at 1920 x 1080 is as 100 %
     end
 end)
 
--- The bosses' names, short and long, as the game has them.
-local NAMES = { ru = { "Огр", "Низший дракон", "Высший скелет-военачальник" },
-    en = { "Ogre", "Lesser Dragon", "Skeleton Overlord" } }
 local DISPLAYS = { { 1280, 720 }, { 1280, 800 }, { 1920, 800 }, { 1280, 1024 }, { 1920, 1080 }, { 2560, 1440 },
     { 3440, 1440 }, { 3840, 2160 } }
 
@@ -131,19 +127,6 @@ test("nothing has smaller letters at a larger size, whatever room it has: 50 to 
     local things = {}
     for _, thing in ipairs(THINGS) do
         if thing[2] then things[#things + 1] = thing end
-    end
-    for lang, names in pairs(NAMES) do
-        for _, name in ipairs(names) do
-            for _, bar in ipairs({ BOSS, false }) do
-                things[#things + 1] = { "the enemy table, " .. name .. (bar and ", beside a boss's bar" or ""),
-                    "enemy_plate_size", function(s)
-                        i18n.set(lang)
-                        local plate = ExampleFight.plate(i18n)
-                        plate.boss.name = name
-                        return EnemyPlate.draw(plate, s, bar or nil, 0)
-                    end }
-            end
-        end
     end
     for _, thing in ipairs(things) do
         for _, d in ipairs(DISPLAYS) do
@@ -158,7 +141,6 @@ test("nothing has smaller letters at a larger size, whatever room it has: 50 to 
             eq(last > first, true, thing[1] .. " grows")
         end
     end
-    i18n.set("en")
 end)
 
 T.finish()

@@ -127,14 +127,10 @@ test("the health numbers are possible ones", function()
 end)
 
 test("the boss has a weak and a strong side, and a status that builds up", function()
-    for _, lang in ipairs({ "en", "ru" }) do
-        i18n.set(lang)
-        local signs = require("DD2DamageMeter/signs_model").build(ExampleFight.plate(i18n).boss, {}, 0,
-            { values = {} })
-        eq(table.concat(signs.weak), "Fire"); eq(table.concat(signs.resist), "Ice")
-        eq(signs.weak_weapon, "Blow"); eq(signs.resist_weapon, "Slash"); eq(signs.place ~= nil, true, "a weak point")
-    end
-    i18n.set("en")
+    local signs = require("DD2DamageMeter/signs_model").build(ExampleFight.BOSS_TABLE, {}, 0,
+        { values = { signs_weak = true, signs_resist = true, signs_status = "one" } })
+    eq(table.concat(signs.weak), "Fire"); eq(table.concat(signs.resist), "Ice")
+    eq(signs.weak_weapon, "Blow"); eq(signs.resist_weapon, "Slash"); eq(signs.place ~= nil, true, "a weak point")
     local rows = ExampleFight.buildup(7)
     eq(#rows, 2)
     for _, r in ipairs(rows) do eq(r.value > 0 and r.value < r.max and r.at == 7, true, r.name) end

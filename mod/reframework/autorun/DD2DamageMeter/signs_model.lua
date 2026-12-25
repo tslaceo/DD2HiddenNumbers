@@ -2,9 +2,9 @@
 -- that does, which elements and which weapons work best and worst on him, and the one status worth watching. Pure
 -- Lua: no game access, no drawing, no texts.
 --
---   SignsModel.build(row, buildup, t, settings) -> Signs | nil
---     row = the boss's Row of the plate's model (plate.boss, plate_model.lua) | nil;  buildup = the rows of
---     Buildup.read (game/buildup.lua) | nil;  t = the frame's time (s, the clock Buildup.read had);
+--   SignsModel.build(tbl, buildup, t, settings) -> Signs | nil
+--     tbl = the boss's Table in the state he is in now (EnemyTable.read, game/enemy_table.lua) | nil;  buildup = the
+--     rows of Buildup.read (game/buildup.lua) | nil;  t = the frame's time (s, the clock Buildup.read had);
 --     nil when nothing of it is left to say
 --   Signs = { place = Place | nil, weak = { jt }, weak_weapon = jt | nil, resist = { jt }, resist_weapon = jt | nil,
 --       status = Status | nil }
@@ -22,8 +22,7 @@
 --     worse of the two at most `worst` and the other no better than usual. At most `most` of each, the furthest from
 --     the usual first, equal ones in the order of the list; none while a value of the list is not known.
 --   weak_weapon, resist_weapon: the same of Slash, Blow and Shoot (WEAPONS), one of each at most, and only what stands
---     out far: the weapon in the hand cannot be changed in a fight, an element can. For what works best a head's Shoot
---     counts as ARROW_ON_HEAD: the game applies that to arrows there, whatever its table says.
+--     out far: the weapon in the hand cannot be changed in a fight, an element can.
 --   All of it is empty for a boss whose table is not known: nothing is invented.
 --   Status = { id, name, share, active = true | nil, remain, read }   the status in effect, of several the one with the
 --     least time left: remain = the seconds left at t, share = remain / its duration (1 without one); with none in
@@ -34,8 +33,10 @@
 --   SignsModel.drain(signs, t) -> boolean   the time left of the status in effect, and its share, brought to t in the
 --     same tables, for the frames between two reads (all statuses in effect drain alike: it stays the one with the
 --     least left); false once it is over, and then the signs are to be built again
---   The settings `signs_weak` (the place, the weak ones), `signs_resist` and `signs_status` switch each part off; what
---     is shown of the others is the same with it as without.
+--   SignsModel.weak_place(tbl) -> kind   what of the place is called (Place.kind) that a melee hit does the most to,
+--     however little that is; nil for a table without a weak part
+--   The settings `signs_weak` (the place, the weak ones) and `signs_resist` switch each part off, and there is a status
+--     with `signs_status` at "one" alone; what is shown of the others is the same with it as without.
 --   SignsModel.FROM (0.3)
 local SignsModel = {}
 
@@ -43,7 +44,6 @@ local PLACE_FROM = 1.2
 local WHOLE = 10
 local ELEMENTS = { "Fire", "Ice", "Thunder", "Light", best = 1.2, worst = 0.75, most = 2 }
 local WEAPONS = { "Slash", "Blow", "Shoot", best = 1.4, worst = 0.5, most = 1 }
-local ARROW_ON_HEAD = 1
 local NEAR = 0.01    -- the game keeps its values as floats: so far off a limit still counts as on it
 local FROM = 0.3     -- a status that builds is worth a look from this share of its threshold on
 local STATE = 1      -- s: a status that lasts less is no state of the boss
@@ -69,20 +69,20 @@ local function times_of(body, mult, jt)
     return nil
 end
 
--- The same of a melee hit, for a weak part of the row; nil under PLACE_FROM, or when it cannot be told.
-local function melee_times(body, p)
+-- The same of a melee hit, for a weak part of the table; nil under `from`, or when it cannot be told.
+local function melee_times(body, p, from)
     if type(p) ~= "table" then return nil end
     local slash, blow = times_of(body, list(p.mult), "Slash"), times_of(body, list(p.mult), "Blow")
     local times = slash and blow and math.min(slash, blow)
-    return times and times >= PLACE_FROM - NEAR and times or nil
+    return times and times >= from - NEAR and times or nil
 end
 
--- The weak part to hit, and how many times as much a melee hit does at least on the weak parts of its kind; nil without
--- one worth telling.
-local function best_part(row)
-    local body, weak, part, best = list(row.body), list(row.weak), nil, nil
+-- The weak part to hit, and how many times as much a melee hit does at least on the weak parts of its kind, of those
+-- where it is `from` times or more; nil without one.
+local function best_part(tbl, from)
+    local body, weak, part, best = list(tbl.body), list(tbl.weak), nil, nil
     for _, p in ipairs(weak) do
-        local times = melee_times(body, p)
+        local times = melee_times(body, p, from)
         if times and (best == nil or times > best + NEAR
                 or times > best - NEAR and p.part == "head" and part.part ~= "head") then
             part, best = p, times
@@ -91,17 +91,25 @@ local function best_part(row)
     if part == nil then return nil end
     local least = best
     for _, p in ipairs(weak) do
-        local times = melee_times(body, p)
+        local times = melee_times(body, p, from)
         if times and (p.part == "head") == (part.part == "head") then least = math.min(least, times) end
     end
     return part, least
 end
 
-local function place_of(row, part, times)
+local function kind_of(tbl, part)
+    return part.part == "head" and "head" or tbl.state == "HeartExposure" and "heart" or "spot"
+end
+
+local function place_of(tbl, part, times)
     local shown = math.floor(times * 10 + 0.5 + 1e-6) / 10
     if shown >= WHOLE then shown = math.floor(times + 0.5) end
-    return { kind = part.part == "head" and "head" or row.state == "HeartExposure" and "heart" or "spot",
-        times = shown }
+    return { kind = kind_of(tbl, part), times = shown }
+end
+
+function SignsModel.weak_place(tbl)
+    local part = best_part(tbl, 0) or list(tbl.weak)[1]
+    return part and kind_of(tbl, part) or nil
 end
 
 -- What stands out ----------------------------------------------------------------------------------------------------
@@ -128,27 +136,22 @@ local function insert(out, far_of, jt, far, most)
 end
 
 -- The types of `types` that work best and those that work worst, by the values of the body and those of the place's
--- part (nil without a place); `real`: the part's values as what works best is judged by.
-local function stand_out(types, body, part, real)
+-- part (nil without a place).
+local function stand_out(types, body, part)
     local best, worst, far = {}, {}, {}
-    local on_body, on_part, on_real = median(body, types), part and median(part, types), real and median(real, types)
-    if on_body == nil or part and (on_part == nil or on_real == nil) then return best, worst end
+    local on_body, on_part = median(body, types), part and median(part, types)
+    if on_body == nil or part and on_part == nil then return best, worst end
     for _, jt in ipairs(types) do
         local a = body[jt] / on_body
-        local b, c = part and part[jt] / on_part or a, real and real[jt] / on_real or a
-        if math.min(a, b) <= types.worst + NEAR and math.max(a, b) <= 1 + NEAR then
-            insert(worst, far, jt, -math.min(a, b), types.most)
-        elseif math.max(a, c) >= types.best - NEAR and math.min(a, c) >= 1 - NEAR then
-            insert(best, far, jt, math.max(a, c), types.most)
+        local b = part and part[jt] / on_part or a
+        local least, most = math.min(a, b), math.max(a, b)
+        if least <= types.worst + NEAR and most <= 1 + NEAR then
+            insert(worst, far, jt, -least, types.most)
+        elseif most >= types.best - NEAR and least >= 1 - NEAR then
+            insert(best, far, jt, most, types.most)
         end
     end
     return best, worst
-end
-
--- The weapon types' values of the place's part as the game applies them.
-local function weapons_on(part)
-    if part.part ~= "head" then return part.mult end
-    return { Slash = part.mult.Slash, Blow = part.mult.Blow, Shoot = ARROW_ON_HEAD }
 end
 
 -- The status ---------------------------------------------------------------------------------------------------------
@@ -192,22 +195,22 @@ function SignsModel.drain(signs, t)
     return true
 end
 
-function SignsModel.build(row, buildup, t, settings)
+function SignsModel.build(tbl, buildup, t, settings)
     local v = settings.values
     local signs, said = { weak = EMPTY, resist = EMPTY }, false
-    if type(row) == "table" and (v.signs_weak ~= false or v.signs_resist ~= false) then
-        local body, part, times = list(row.body), best_part(row)
+    if type(tbl) == "table" and (v.signs_weak ~= false or v.signs_resist ~= false) then
+        local body, part, times = list(tbl.body), best_part(tbl, PLACE_FROM)
         local mult = part and part.mult
-        local elements, poor_elements = stand_out(ELEMENTS, body, mult, mult)
-        local weapons, poor_weapons = stand_out(WEAPONS, body, mult, part and weapons_on(part))
+        local elements, poor_elements = stand_out(ELEMENTS, body, mult)
+        local weapons, poor_weapons = stand_out(WEAPONS, body, mult)
         if v.signs_weak ~= false then
-            signs.place = part and place_of(row, part, times)
+            signs.place = part and place_of(tbl, part, times)
             signs.weak, signs.weak_weapon = elements, weapons[1]
         end
         if v.signs_resist ~= false then signs.resist, signs.resist_weapon = poor_elements, poor_weapons[1] end
         said = signs.place or signs.weak_weapon or signs.resist_weapon or #signs.weak > 0 or #signs.resist > 0
     end
-    if v.signs_status ~= false then signs.status = status_of(buildup, t) end
+    if v.signs_status == "one" then signs.status = status_of(buildup, t) end
     if not said and signs.status == nil then return nil end
     return signs
 end

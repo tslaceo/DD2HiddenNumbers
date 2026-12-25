@@ -12,6 +12,7 @@ local History = require("DD2DamageMeter/history")
 local HistoryFile = require("DD2DamageMeter/history_file")
 local Session = require("DD2DamageMeter/session")
 local F = require("journal_fixture")
+local WeaknessRows = require("DD2DamageMeter/weakness_rows")
 local json_decode = require("json_decode")
 
 local function card(snap, sel, lang)
@@ -343,10 +344,67 @@ test("list: those of one look whose cards say another weakness are apart, in the
         eq(counts({ c2261 = weak("Fire"), c2265 = signs }), APART, "another " .. what)
     end
     eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire", 2) }), APART, "the head takes another multiple")
-    eq(counts({ c2261 = weak("Fire") }), APART, "of one nothing is said")
+    eq(counts({ c2261 = weak("Fire") }), TOGETHER, "of one nothing is known")
     eq(counts(nil, { c2261 = { enabled = 0xFFFFFF }, c2265 = { enabled = 0xFFFFFF - 4 } }), APART, "one cannot sleep")
+    eq(counts(nil, { c2265 = { enabled = 0xFFFFFF - 4 } }), TOGETHER, "the other was never looked at")
     eq(counts(nil, { c2261 = { enabled = 0xFFFFFF, weak = 1 }, c2265 = { enabled = 0xFFFFFF, weak = 2 } }), TOGETHER,
         "what the card does not say does not count")
+end)
+
+test("list: those of one look with other tables are apart, by what this fight or another knows of both", function()
+    local function mult(fire) return { 1, 1, 1, fire, 1, 1, 1, 1 } end
+    local function body(fire) return { { place = "body", mult = mult(fire) } } end
+    local newer = F.skeletons()
+    newer.detail.weaknesses = { c2261 = body(2), c2265 = body(0.5) }
+    local history = History.new(3)
+    history:push(newer)
+    local ctx = F.skeletons_ctx(F.SKELETONS)
+    ctx.history = function() return history end
+    local function counts(tables, signs)
+        local snap = F.skeletons()
+        snap.detail.weaknesses, snap.detail.signs = tables, signs
+        return field(Journal.enemies(snap, ctx, 1).rows, "times")
+    end
+    local TOGETHER, APART = "nil | ×3 | ×2", "nil | ×2 | nil | ×2"
+    eq(counts({ c2261 = body(2), c2265 = body(2) }), TOGETHER, "the same")
+    eq(counts({ c2261 = body(2), c2265 = body(0.5) }), APART, "another number")
+    local two = { { place = "body", mult = mult(2) }, { place = "hard", mult = mult(1.5) } }
+    eq(counts({ c2261 = body(2), c2265 = two }), APART, "another row")
+    eq(counts({ c2261 = { { place = "head", mult = mult(2) } }, c2265 = body(2) }), APART, "another place")
+    eq(counts({ c2261 = body(2) }), APART, "the other as the newer fight has it")
+    eq(counts(nil), APART, "a fight kept without tables: both as the newer one has them")
+    newer.detail.weaknesses.c2265 = nil
+    eq(counts(nil), TOGETHER, "that one knows only one of them")
+    local FIRE, LIGHT = { weak = { "Fire" } }, { weak = { "Light" } }
+    eq(counts(nil, { c2261 = FIRE, c2265 = LIGHT }), APART, "by their signs")
+    eq(counts({ c2265 = body(2) }, { c2261 = FIRE, c2265 = LIGHT }), TOGETHER, "both tables are known: by them alone")
+    history = History.new(3)
+    eq(counts({ c2261 = body(2) }), TOGETHER, "one was never hit, so nothing is known of it")
+    eq(counts({ c2261 = body(1), c2265 = body(2) }), APART, "one takes every type as it is, one does not")
+    local angry = { { place = "body", mult = mult(2) }, { place = "body", state = "Angry", mult = mult(3) } }
+    eq(counts({ c2261 = body(2), c2265 = angry }), TOGETHER, "one hit once, before its other states were read")
+end)
+
+test("list: a kind of which nothing is known is with the first of its look, whichever that is", function()
+    local f = Fight.new(0)
+    for i, id in ipairs({ "ch2265", "ch2266", "ch2265", "ch2261", "ch2266" }) do
+        F.hit(f, i, F.GUTS, enemy("s" .. i, id, 15000), 15000, 0)
+    end
+    local snap = f:snapshot(20, true)
+    local function body(fire) return { { place = "body", mult = { 1, 1, 1, fire, 1, 1, 1, 1 } } } end
+    local function rows(tables)
+        snap.detail.weaknesses = tables
+        local out = {}
+        for i = 1, 9 do
+            local m = Journal.enemies(snap, F.skeletons_ctx(F.SKELETONS), i)
+            if m.sel ~= i then break end
+            out[i] = (m.card.times or "×1") .. " " .. (m.card.takes and m.card.takes.rows[1].cells[4].text or "none")
+        end
+        return table.concat(out, " | ")
+    end
+    eq(rows({ c2261 = body(2), c2265 = body(0.5) }), "×3 ×2,0 | ×2 ×0,5", "unknown and first")
+    eq(rows({ c2266 = body(2), c2265 = body(0.5) }), "×3 ×2,0 | ×2 ×0,5", "between the two")
+    eq(rows({ c2265 = body(0.5) }), "×5 ×0,5", "two of them"); eq(rows(nil), "×5 none", "all of them")
 end)
 
 test("list: healths that are shown alike are one row of one health, and no \"up to\"", function()
@@ -543,6 +601,136 @@ test("unclear statuses: Blind alone, marked by its entry; mark_unclear adds « ?
     eq(Journal.mark_unclear("Sleep", "Сон"), "Сон", "another status as it is")
     eq(Journal.mark_unclear("Stun", "Stun"), "Stun", "a name that is no entry as it is")
     eq(Journal.mark_unclear(nil, "x"), "x", "no name"); eq(Journal.mark_unclear(5, "5"), "5", "a number")
+end)
+
+-- A card's table: "head*: ×1,2 ×1,0+ ..." a row, "+" for good, "-" for bad, "0" for nothing, "!" for the best.
+local function table_text(takes)
+    if takes == nil then return "none" end
+    local out = {}
+    for i, r in ipairs(takes.rows) do
+        local cells = {}
+        for n, c in ipairs(r.cells) do
+            cells[n] = c.text .. (({ good = "+", bad = "-", none = "0" })[c.tone] or "") .. (c.best and "!" or "")
+        end
+        out[i] = r.label .. (r.weak and "*" or "") .. ": " .. table.concat(cells, " ")
+    end
+    return table.concat(out, "\n")
+end
+
+local ONES = { 1, 1, 1, 1, 1, 1, 1, 1 }
+local DEMON = { { place = "head", weak = true, mult = { 1.2, 1.2, 1, 1, 1, 1, 1, 1 } }, { place = "body", mult = ONES },
+    { place = "hard", mult = { 0.25, 0.5, 0, 0.5, 0.5, 0.5, 0.5, 0.5 } },
+    { place = "head", weak = true, state = "Serious", mult = { 1.5, 1.5, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2 } } }
+
+test("card: the table of its weaknesses, in place of the signs and of the measured multipliers", function()
+    local _, snap = F.build()
+    snap.detail.weaknesses = { c2300 = DEMON }
+    snap.detail.signs = { c2300 = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = {} } }
+    local c = card(snap, 1)
+    eq(table.concat(c.takes.heads, " "), "Режущий Дробящий Стрелковый Огонь Лёд Молния Свет Магия")
+    eq(table_text(c.takes), "Голова*: ×1,2+! ×1,2+! ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0\n"
+        .. "Тело: ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0\n"
+        .. "Самое прочное место: ×0,25- ×0,5- ×0,00 ×0,5- ×0,5- ×0,5- ×0,5- ×0,5-\n"
+        .. "Голова, 2-я фаза*: ×1,5+! ×1,5+! ×1,2+ ×1,2+ ×1,2+ ×1,2+ ×1,2+ ×1,2+")
+    eq(c.signs, nil, "no signs"); eq(c.mults, nil, "no measured ones"); eq(c.immune ~= nil, true, "No Effect stays")
+    c = card(snap, 1, "en")
+    eq(table.concat(c.takes.heads, " "), "Slash Strike Ranged Fire Ice Lightning Holy Magick")
+    eq(c.takes.rows[4].label, "Head, 2nd Phase"); eq(c.takes.rows[3].label, "Toughest Part")
+    eq(c.takes.rows[4].cells[1].text, "×1.5")
+end)
+
+test("card: the most of a table's row is marked while at most half of the types share it", function()
+    local _, snap = F.build()
+    local function marked(...)
+        snap.detail.weaknesses = { c2300 = { { place = "body", mult = { ... } } } }
+        local out = {}
+        for i, cell in ipairs(card(snap, 1).takes.rows[1].cells) do out[i] = cell.best and "!" or "." end
+        return table.concat(out)
+    end
+    eq(marked(1, 1, 1, 3, 1, 1, 1, 1), "...!....", "one"); eq(marked(2, 2, 2, 1, 2, 1, 1, 1), "!!!.!...", "four")
+    eq(marked(2, 2, 2, 1, 2, 1, 1, 2), "........", "five"); eq(marked(1, 1, 0.8, 1, 1, 1, 1, 1), "........", "seven")
+    eq(marked(1, 1, 1, 1, 1, 1, 1, 1), "........", "all")
+end)
+
+test("card: each place and each state of the table has its name in both languages, both sorts of rage one", function()
+    local _, snap = F.build()
+    for _, lang in ipairs({ "ru", "en" }) do
+        local seen = {}
+        local function label(place, state)
+            snap.detail.weaknesses = { c2300 = { { place = place, state = state, mult = ONES } } }
+            local s = card(snap, 1, lang).takes.rows[1].label
+            eq(s:find("_", 1, true), nil, lang .. ": a text for " .. s); eq(seen[s], nil, lang .. ": twice: " .. s)
+            seen[s] = true
+            return s
+        end
+        for _, place in ipairs({ "head", "spot", "body", "hard" }) do
+            label(place)
+            for state in pairs(WeaknessRows.STATES) do
+                if state ~= "Rampage" then label(place, state) end
+            end
+        end
+        eq(i18n.t("jstate_Rampage"), i18n.t("jstate_Angry"), "no enemy met so far has both")
+        eq(label("heart", "HeartExposure"), i18n.t("signs_place_heart"), "it is there only then")
+    end
+end)
+
+test("card: the longest table of the kind that any fight has, its own first, then the newest", function()
+    local ctx, history = F.ctx("ru"), History.new(5)
+    ctx.history = function() return history end
+    local function fight(tables)
+        local _, snap = F.build()
+        snap.detail.weaknesses = tables
+        history:push(snap)
+        return snap
+    end
+    local old = fight(nil)
+    old.detail.signs = { c2300 = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = {} } }
+    local function shown(snap, sel) return table_text(Journal.enemies(snap, ctx, sel).card.takes) end
+    eq(shown(old, 1), "none", "nobody knows it")
+    local c = Journal.enemies(old, ctx, 1).card
+    eq(c.signs.place.times, 1.5, "its signs, then"); eq(#c.mults > 0, true, "and the measured multipliers")
+    fight({ c2300 = { DEMON[1] }, c2210 = { DEMON[2] } })
+    local new = fight({ c2300 = { DEMON[2] } })
+    fight(nil)
+    local BODY = "Тело: ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0 ×1,0"
+    eq(shown(old, 1), BODY, "the newest that has one"); eq(Journal.enemies(old, ctx, 1).card.signs, nil, "no signs")
+    eq(shown(old, 2), BODY, "another kind, from another fight")
+    new.detail.weaknesses.c2300 = { DEMON[1] }
+    history:push(old)
+    old.detail.weaknesses = { c2300 = { DEMON[3] } }
+    eq(shown(old, 1), "Самое прочное место: ×0,25- ×0,5- ×0,00 ×0,5- ×0,5- ×0,5- ×0,5- ×0,5-", "its own first")
+    new.detail.weaknesses.c2300 = { DEMON[1], DEMON[2] }
+    eq(select(2, shown(old, 1):gsub("\n", "")), 1, "two rows where another fight knows more")
+    old.detail = nil
+    eq(shown(old, 1):sub(1, 12), "Голова", "a fight without a detail too")
+    ctx.history = nil
+    eq(shown(old, 1), "none", "no history to look in")
+end)
+
+test("card: of a row of several kinds the table of any of them", function()
+    local ctx, snap = F.skeletons_ctx(F.SKELETONS), F.skeletons()
+    local history = History.new(1)
+    ctx.history = function() return history end
+    local newer = F.skeletons()
+    newer.detail.weaknesses = { c2265 = { DEMON[2] } }
+    history:push(newer)
+    local c = Journal.enemies(snap, ctx, 2).card
+    eq(c.times, "×3", "two kinds in it"); eq(c.takes.rows[1].label, "Тело", "the second one is known")
+    snap.detail.weaknesses = { c2261 = { DEMON[2] }, c2265 = { DEMON[2], DEMON[4] } }
+    c = Journal.enemies(snap, ctx, 2).card
+    eq(c.times, "×3", "of one more is known"); eq(#c.takes.rows, 2, "which is shown")
+end)
+
+test("card: of a row of several kinds the signs and the statuses of the one of which they are known", function()
+    local ctx, snap = F.skeletons_ctx(F.SKELETONS), F.skeletons()
+    for _, kind in ipairs({ "c2261", "c2265" }) do
+        snap.detail.signs = { [kind] = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = {} } }
+        snap.detail.kinds = { [kind] = { enabled = 0xFFFFFF - 4 } }
+        local c = Journal.enemies(snap, ctx, 2).card
+        eq(c.times, "×3", "two kinds in it")
+        eq(c.signs and c.signs.place.times, 1.5, "the signs of " .. kind)
+        eq(c.immune and #c.immune, 1, "the status of " .. kind)
+    end
 end)
 
 test("card: the signs kept with the fight, checked", function()
@@ -766,7 +954,8 @@ end)
 
 test("a fight read back from history.json gives the same models", function()
     local f, snap = F.build()
-    snap.detail.signs = { c2300 = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = {} } }
+    snap.detail.signs = { c2210 = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = {} } }
+    snap.detail.weaknesses = { c2300 = DEMON }
     local lines = {}
     local function dump(v, at)
         if type(v) ~= "table" then

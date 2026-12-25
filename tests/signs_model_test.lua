@@ -4,12 +4,11 @@ local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local SignsModel = require("DD2DamageMeter/signs_model")
 local R = require("stubs/reframework")
-local PlateModel = require("DD2DamageMeter/plate_model")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 
 -- The settings with every sign on, `over` in their place.
 local function settings(over)
-    local v = { signs_weak = true, signs_resist = true, signs_status = true }
+    local v = { signs_weak = true, signs_resist = true, signs_status = "one" }
     for k, x in pairs(over or {}) do v[k] = x end
     return { values = v }
 end
@@ -25,11 +24,9 @@ end
 -- A weak part of the table: its type ("head", "other"...) and its values, ×1 but for `over`.
 local function weak(part, over) return { no = 1, part = part, mult = values(over) } end
 
--- The boss's row as the plate's model makes it of a table with this body and these weak parts.
+-- The boss's table with this body and these weak parts, as game/enemy_table.lua gives it.
 local function row(body, parts, state)
-    local kind = { chara_id = 7, name = "Griffin", count = 1, table = { chara_id = 7, state = state or "Normal",
-        body = values(body), parts = {}, weak = parts or {} } }
-    return PlateModel.new():build(1, { kind }, nil, 7).boss
+    return { chara_id = 7, state = state or "Normal", body = values(body), weak = parts or {} }
 end
 
 -- What the row says but for the status: "head 1.5 +Blow +Light -Fire -Shoot", nil for nothing.
@@ -58,6 +55,20 @@ local function active(id, name, remain, duration, at)
 end
 
 -- the place ------------------------------------------------------------------------------------------------------
+
+test("what the weak place is called, however little a blow does more there", function()
+    local function called(state, ...)
+        return tostring(SignsModel.weak_place({ body = values(), weak = { ... }, state = state }))
+    end
+    eq(called("Normal", weak("head", { Slash = 1.1, Blow = 1.1 })), "head", "under what the row under the bar tells")
+    eq(called("Normal", weak("other", { Slash = 2, Blow = 2 }), weak("head", { Slash = 1.5, Blow = 1.5 })), "spot",
+        "the one a melee hit does the most to")
+    eq(called("Normal", weak("other", { Slash = 2, Blow = 2 }), weak("head", { Slash = 2, Blow = 3 })), "head", "a tie")
+    eq(called("HeartExposure", weak("other")), "heart"); eq(called("HeartExposure", weak("head")), "head")
+    eq(called("Normal", weak("other", { Slash = "x" })), "spot", "one it cannot be told of")
+    eq(called("Normal"), "nil", "no weak part")
+end)
+
 
 -- The place alone.
 local function placed(r)
@@ -166,6 +177,9 @@ test("elements: none while one of the four is not known", function()
     local r = row({ Fire = 2 })
     r.body.Ice = nil
     eq(said(r), nil, "nothing to compare with")
+    r = row({ Fire = 2 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 2 }) })
+    r.weak[1].mult.Ice = nil
+    eq(said(r), "head 2", "nor on the weak part")
 end)
 
 -- weapon types ------------------------------------------------------------------------------------------------------
@@ -178,26 +192,24 @@ test("weapon types: only one that stands out, by the three's median, at most one
         "head 1.2", "blunt is the worse one on the head: not told")
 end)
 
-test("weapon types: an arrow does ×1.0 on a head whatever its table says: none is green for a head's value", function()
+test("weapon types: arrows as the others, on a head as on any other part", function()
     local arrows = { Slash = 1.25, Blow = 1.25, Shoot = 2 }
-    eq(said(row(nil, { weak("head", arrows) })), "head 1.3", "a head: 2 is not what arrows do there")
-    eq(said(row(nil, { weak("other", arrows) })), "spot 1.3 +Shoot", "another part: they do")
-    -- the body easy to shoot: the head with its real ×1.0 is worse than usual for them
-    eq(said(row({ Shoot = 1.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 3 }) })), "head 2", "nor for the body's")
-    -- the red side goes by the table as before
-    eq(said(row({ Shoot = 0.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 2 }) })), "head 2 -Shoot", "red")
-    eq(said(row(nil, { weak("head", { Slash = 2, Blow = 2, Shoot = 0.5 }) })), "head 2 -Shoot", "by the head's value")
-    -- the other types stay
-    eq(said(row(nil, { weak("head", { Slash = 2, Blow = 3, Shoot = 2 }) })), "head 2 +Blow", "blunt on a head")
+    eq(said(row(nil, { weak("head", arrows) })), "head 1.3 +Shoot", "a head")
+    eq(said(row(nil, { weak("other", arrows) })), "spot 1.3 +Shoot", "another part")
+    eq(said(row({ Shoot = 1.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 3 }) })), "head 2 +Shoot", "on both")
+    eq(said(row({ Shoot = 0.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 2 }) })), "head 2 -Shoot",
+        "red for the body's value")
+    eq(said(row(nil, { weak("head", { Slash = 2, Blow = 2, Shoot = 0.5 }) })), "head 2 -Shoot", "for the head's")
 end)
 
 -- the real ones -----------------------------------------------------------------------------------------------------
 
-local COLUMNS = { "Slash", "Blow", "Shoot", "Fire", "Ice", "Thunder", "Light", "Magic" }
 local TYPE_NO = { head = 0, body = 1, other = 2 }
 
--- What is said of a boss of boss_tables.lua in `state`: read by game/enemy_table.lua from a character whose table in
--- use it is, through the plate's model.
+-- The value as the game keeps it: in 32 bits, 1.2 is a little more than 1.2.
+local function single(v) return (string.unpack("f", string.pack("f", v))) end
+
+-- The table of a boss of boss_tables.lua in `state`: read by game/enemy_table.lua from a character who has it in use.
 local function boss_row(boss, state)
     R.new()
     EnemyTable.reset()
@@ -208,9 +220,11 @@ local function boss_row(boss, state)
                 { _RegionNo = no, _RegionType = TYPE_NO[p.part], _Attr = p.weak and 256 or 0 }, {
                 get_RegionNo = function() return no end,
                 get_RegionType = function() return TYPE_NO[p.part] end,
-                ["getDamageAdjustRatePys(app.AttackUserData.AttrPhysicsEnum)"] = function(_, i) return p[i + 1] end,
+                ["getDamageAdjustRatePys(app.AttackUserData.AttrPhysicsEnum)"] = function(_, i)
+                    return single(p[i + 1])
+                end,
                 ["getDamageAdjustRateMgc(app.AttackUserData.ElementType)"] = function(_, i)
-                    return p[i == 0 and 8 or i + 3]
+                    return single(p[i == 0 and 8 or i + 3])
                 end,
             })
             list[#list + 1], by_no[no] = param, param
@@ -233,7 +247,7 @@ local function boss_row(boss, state)
     c.methods.get_DamageCalculator = function() return calc end
     local tbl = EnemyTable.read(c, 7, 1)
     for jt, v in pairs(tbl.body) do eq(type(v), "number", jt) end
-    return PlateModel.new():build(1, { { chara_id = 7, name = boss.name, count = 1, table = tbl } }, nil, 7).boss
+    return tbl
 end
 
 test("the bosses of the game, each by its own table", function()
@@ -354,11 +368,11 @@ end)
 
 -- the whole -------------------------------------------------------------------------------------------------
 
-test("no table known: no place, weak and resist empty, nothing invented", function()
-    local unknown = PlateModel.new():build(1, { { chara_id = 7, name = "Griffin", count = 1 } }, nil, 7).boss
-    eq(unknown.known, false, "the plate's row of a kind with no table")
-    local signs = SignsModel.build(unknown, { building(3, "Faint", 5, 10) }, 0, ON)
-    eq(told(signs), "", "nothing of it"); eq(signs.status.name, "Faint", "the status")
+test("no table known, or one without a body: no place, weak and resist empty, nothing invented", function()
+    for what, unknown in pairs({ ["no table"] = false, ["no body"] = { chara_id = 7, body = {}, weak = {} } }) do
+        local signs = SignsModel.build(unknown or nil, { building(3, "Faint", 5, 10) }, 0, ON)
+        eq(told(signs), "", what .. ": nothing of it"); eq(signs.status.name, "Faint", "the status")
+    end
 end)
 
 test("nil when nothing is left to say", function()
@@ -377,8 +391,11 @@ test("each kind of sign by its own switch: the place and the green, the red, the
     eq(all(), "head 2 +Blow +Fire -Ice -Shoot|Faint", "all")
     eq(all({ signs_weak = false }), "-Ice -Shoot|Faint", "the red alone")
     eq(all({ signs_resist = false }), "head 2 +Blow +Fire|Faint", "no red")
-    eq(all({ signs_status = false }), "head 2 +Blow +Fire -Ice -Shoot|", "no status")
-    eq(all({ signs_weak = false, signs_resist = false, signs_status = false }), "nil", "none")
+    eq(all({ signs_status = "off" }), "head 2 +Blow +Fire -Ice -Shoot|", "no status")
+    eq(all({ signs_status = "all" }), "head 2 +Blow +Fire -Ice -Shoot|", "all of them: none in the row")
+    for _, value in ipairs({ "off", "all" }) do
+        eq(all({ signs_weak = false, signs_resist = false, signs_status = value }), "nil", "none: " .. value)
+    end
     -- a switch changes what is shown, not what is true: what is wasted is judged with the weak part all the same
     r = row({ Fire = 0.4 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 2, Fire = 1.1 }) })
     eq(all({ signs_weak = false }), "|Faint", "fire is worth it on the head")

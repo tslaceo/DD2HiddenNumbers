@@ -237,8 +237,7 @@ test("the boss bar on the display: its right end and middle from its base, else 
     end
 end)
 
-test("the boss bar's left end and middle (the enemy plate's anchor): from its base, else where the game has it",
-function()
+test("the boss bar's left end and middle: from its base, else where the game has it", function()
     local left, middle = EnemyBars.boss_left(WIDE, 1920, 1080)
     near(left, 665.3, 1e-9, "1920 × 1080: the left end as it is"); eq(middle, 109.5, "the middle")
     left, middle = EnemyBars.boss_left(WIDE, 3440, 1440)
@@ -248,7 +247,6 @@ function()
     local right = EnemyBars.boss_anchor(WIDE, 3440, 1440)
     near(right - left, 776 * 1440 / 1080, 1e-9, "the width between them")
     -- without its base: 396 units left of the display's centre (564 - 960), × H / 1080, with BOSS_MIDDLE
-    eq(EnemyBars.BOSS_LEFT, -396, "BOSS_LEFT")
     left, middle = EnemyBars.boss_left({}, 3440, 1440)
     near(left, 3440 / 2 - 396 * 1440 / 1080, 1e-9, "no base on 3440 × 1440: the left end")
     near(middle, 109.5 * 1440 / 1080, 1e-9, "the middle")

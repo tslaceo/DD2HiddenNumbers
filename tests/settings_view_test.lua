@@ -23,7 +23,7 @@ local WANT = {
         .. "section_allies(show_allies summary_allies) section_other(live_other summary_other)" },
     { "numbers", "hit_numbers(damage_numbers damage_numbers_style) damage_numbers_size boss_hp_numbers "
         .. "enemy_hp_numbers player_numbers enemy_hp_size" },
-    { "enemy", "enemy_info signs_weak signs_resist signs_status enemy_plate buildup_bars enemy_plate_size" },
+    { "enemy", "signs_weak signs_resist signs_status enemy_plate_size" },
     { "hidden_stats", "hidden_augments hidden_skills hidden_rings hidden_gear hidden_food hidden_camp meal_time" },
     { "keys", "toggle_key journal_key settings_key pad_open" },
 }
@@ -40,13 +40,13 @@ local CELLS = {
 }
 
 local KINDS = {
-    choice = "language fight_journal when_shown boss_hp_numbers enemy_hp_numbers hit_numbers enemy_info "
+    choice = "language fight_journal when_shown boss_hp_numbers enemy_hp_numbers hit_numbers signs_status "
         .. "pad_open meal_time player_numbers",
     key = "toggle_key journal_key settings_key",
     action = "move_meter",
     number = "summary_autohide backdrop meter_size bar_size enemy_hp_size damage_numbers_size enemy_plate_size",
     switch = "debug hidden_augments hidden_skills hidden_rings hidden_gear hidden_food hidden_camp "
-        .. "enemy_plate buildup_bars signs_weak signs_resist signs_status",
+        .. "signs_weak signs_resist",
 }
 
 local function row_of(m, key)
@@ -96,7 +96,7 @@ test("pages and rows in order, every setting once: a row, a cell of the table or
         end
         eq(table.concat(rows, " "), want[2], "the rows of " .. want[1])
     end
-    eq(#SettingsView.ROWS, n, "the rows are the pages' rows"); eq(n, 40, "forty of them")
+    eq(#SettingsView.ROWS, n, "the rows are the pages' rows"); eq(n, 37, "that many of them")
     for key in pairs(Settings.DEFAULTS) do
         eq(seen[key], true, key .. " is on the screen")
         seen[key] = nil
@@ -149,13 +149,13 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "Цифры на экране: Цифры урона Подчёркнутые, Размер цифр урона 100%, "
             .. "Здоровье босса 12 340 / 18 000 · 69%, Здоровье врагов 12 340 / 18 000, "
             .. "Ваши здоровье и выносливость 1 240 / 1 500 (1 800), Размер цифр здоровья 100%",
-        "Слабости врагов: Подсказки Кратко, Слабое место и слабости Включено, Устойчивость Включено, "
-            .. "Недуг Включено, Размер подсказок 100%",
+        "Слабости врагов: Слабое место и слабости Включено, Устойчивость Включено, Недуги Один, "
+            .. "Размер подсказок 100%",
         "Скрытые числа: Усилители Включено, Навыки Включено, Кольца Включено, Оружие и броня Включено, "
             .. "Еда и зелья Включено, Походная еда Включено, Таймер еды Значок и число",
         "Управление: Показать или скрыть метр F6, Открыть журнал F7, Открыть настройки F8, Журнал с геймпада L1 + R3",
     })
-    s:set("summary_autohide", 0); s:set("live_heal", false); s:set("enemy_info", "full"); s:set("halo", false)
+    s:set("summary_autohide", 0); s:set("live_heal", false); s:set("signs_status", "all"); s:set("halo", false)
     local m = values("en", {
         "General: Language Auto, Fight Journal Saved to Disk, Debug Log Off",
         "Damage Meter: Show Meter During and After Fights, Hide Summary After Never, Background Opacity Off, "
@@ -165,14 +165,14 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "On-Screen Numbers: Damage Numbers Underlined, Damage Number Size 100%, "
             .. "Boss Health 12 340 / 18 000 · 69%, Enemy Health 12 340 / 18 000, "
             .. "Your Health and Stamina 1 240 / 1 500 (1 800), Health Number Size 100%",
-        "Enemy Weaknesses: Hints Full, Table of Nearby Enemies On, Debilitation Buildup On, Hint Size 100%",
+        "Enemy Weaknesses: Weak Point/Weaknesses On, Resistances On, Debilitations All, Hint Size 100%",
         "Hidden Stats: Augments On, Skills On, Rings On, Weapons and Armor On, Food and Potions On, Camp Meal On, "
             .. "Camp Meal Timer Both",
         "Key Bindings: Toggle Meter F6, Open Journal F7, Open Settings F8, Journal on Controller L1 + R3",
     })
     -- what goes with the values
     eq(row_of(m, "toggle_key").vk, 0x75, "the key itself, for its sign"); eq(row_of(m, "meter_size").vk, nil, "no key")
-    eq(row_of(m, "enemy_plate").on, true, "a switch that is on"); eq(row_of(m, "debug").on, false, "off")
+    eq(row_of(m, "signs_weak").on, true, "a switch that is on"); eq(row_of(m, "debug").on, false, "off")
     eq(row_of(m, "backdrop").on, false, "the backdrop is one too")
     eq(row_of(m, "meter_size").on, nil, "no other number")
     local cells = row_of(m, "section_heal").cells
@@ -187,7 +187,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         eq(s:set(key, v), true, key)
         return row_of(SettingsView.build(s, i18n), key).value
     end
-    eq(value("enemy_info", "off"), "Off", "nothing of the enemies")
+    eq(value("signs_status", "off"), "Off", "no debilitation"); eq(value("signs_status", "one"), "One", "one")
     eq(value("boss_hp_numbers", "off"), "Off", "no numbers"); eq(value("boss_hp_numbers", "current"), "12 340", "HP")
     eq(value("boss_hp_numbers", "percent"), "69%", "a percent")
     eq(value("boss_hp_numbers", "current_percent"), "12 340 · 69%", "both")
@@ -333,20 +333,19 @@ test("only the rows that do something now are there", function()
         eq(rows_of("numbers", none), all, key .. " has it")
         none[key] = was
     end
-    none.enemy_info = "full"
-    eq(rows_of("numbers", none), (all:gsub(" enemy_hp_size", "")), "neither the table nor the buildup has")
-    -- the hints: each view its own parts, and a size while a part of it is on
-    local short, long = "enemy_info signs_weak signs_resist signs_status", "enemy_info enemy_plate buildup_bars"
-    eq(rows_of("enemy", {}), short .. " enemy_plate_size", "short")
-    eq(rows_of("enemy", { enemy_info = "full" }), long .. " enemy_plate_size", "in full")
-    eq(rows_of("enemy", { enemy_info = "off" }), "enemy_info", "none")
-    eq(rows_of("enemy", { signs_weak = false, signs_resist = false }), short .. " enemy_plate_size", "one sign left")
-    eq(rows_of("enemy", { signs_weak = false, signs_resist = false, signs_status = false }), short, "no sign left")
-    eq(rows_of("enemy", { enemy_info = "full", enemy_plate = false }), long .. " enemy_plate_size", "the buildup left")
-    eq(rows_of("enemy", { enemy_info = "full", buildup_bars = false }), long .. " enemy_plate_size", "the table left")
-    eq(rows_of("enemy", { enemy_info = "full", enemy_plate = false, buildup_bars = false }), long, "neither")
-    eq(rows_of("enemy", { signs_weak = false, signs_resist = false, signs_status = false, enemy_plate = true,
-        buildup_bars = true }), short, "those of the other view do not count")
+    none.signs_status = "all"
+    eq(rows_of("numbers", none), (all:gsub(" enemy_hp_size", "")), "the buildup has not")
+    -- the hints: a size while one of them is on
+    local hints = "signs_weak signs_resist signs_status"
+    for _, weak in ipairs({ true, false }) do
+        for _, resist in ipairs({ true, false }) do
+            for _, status in ipairs({ "off", "one", "all" }) do
+                eq(rows_of("enemy", { signs_weak = weak, signs_resist = resist, signs_status = status }),
+                    hints .. ((weak or resist or status ~= "off") and " enemy_plate_size" or ""),
+                    tostring(weak) .. " " .. tostring(resist) .. " " .. status)
+            end
+        end
+    end
     -- the keys are always there: none can be taken twice, whatever it does now
     eq(rows_of("keys", { journal = false }), "toggle_key journal_key settings_key pad_open", "without a journal")
     eq(rows_of("general", { journal = false }), "language fight_journal debug", "nor here")
@@ -354,20 +353,17 @@ end)
 
 test("the help of every row, in both languages, in words a player knows", function()
     for _, lang in ipairs({ "ru", "en" }) do
-        for _, info in ipairs({ "signs", "full" }) do
-            local s = make_settings({ enemy_hp_numbers = "off", enemy_info = info })
-            for _, page in ipairs(build(s, lang).pages) do
-                for _, r in ipairs(page.rows) do
-                    local what = lang .. " " .. r.key .. ": " .. r.help
-                    eq(#r.help > 10 and r.help:find("setting_", 1, true) == nil and r.help:find("%%[sd]") == nil,
-                        true, what)
-                    -- a full stop, at the most with a bracket or a quotation mark after it
-                    eq(r.help:gsub("”$", ""):gsub("%)$", ""):sub(-1), ".", what)
-                    eq(r.label:find("setting_", 1, true), nil, r.label)
-                    for _, word in ipairs({ "REFramework", "HP", "imgui", "статус", "Статус", "Status",
-                                            "Плашка врагов", "плашка врагов", "enemy plate" }) do
-                        eq(r.help:find(word, 1, true), nil, what); eq(r.label:find(word, 1, true), nil, r.label)
-                    end
+        local s = make_settings({ enemy_hp_numbers = "off" })
+        for _, page in ipairs(build(s, lang).pages) do
+            for _, r in ipairs(page.rows) do
+                local what = lang .. " " .. r.key .. ": " .. r.help
+                eq(#r.help > 10 and r.help:find("setting_", 1, true) == nil and r.help:find("%%[sd]") == nil, true,
+                    what)
+                -- a full stop, at the most with a bracket or a quotation mark after it
+                eq(r.help:gsub("”$", ""):gsub("%)$", ""):sub(-1), ".", what)
+                eq(r.label:find("setting_", 1, true), nil, r.label)
+                for _, word in ipairs({ "REFramework", "HP", "imgui", "статус", "Статус", "Status" }) do
+                    eq(r.help:find(word, 1, true), nil, what); eq(r.label:find(word, 1, true), nil, r.label)
                 end
             end
         end
@@ -393,10 +389,16 @@ test("the help of every row, in both languages, in words a player knows", functi
     eq(help("when_shown"):find("Клавиша M покажет", 1, true) ~= nil, true, "the key it is")
     eq(help("meal_time"):find("слева от значков", 1, true) ~= nil, true, "where the timer is")
     eq(row_of(build(s, "en"), "meal_time").help:find("beside the status icons", 1, true) ~= nil, true, "too")
-    -- the size of what the hints are now
-    eq(help("enemy_plate_size"), "Размер строки под шкалой здоровья босса.", "the row")
-    s:set("enemy_info", "full")
-    eq(help("enemy_plate_size"), "Размер таблицы врагов и накопления недугов у босса.", "the table and the buildup")
+    -- what each value of the debilitations gives, by its name
+    for lang, names in pairs({ ru = { "Один: ", "Все: " }, en = { "One: ", "All: " } }) do
+        local words = row_of(build(s, lang), "signs_status").help
+        for i, value in ipairs({ "one", "all" }) do
+            s:set("signs_status", value)
+            local r = row_of(build(s, lang), "signs_status")
+            eq(r.value .. ": ", names[i], lang .. " " .. value); eq(r.help, words, "the same words for every value")
+            eq(words:find(names[i], 1, true) ~= nil, true, words)
+        end
+    end
 end)
 
 -- The rows with a slider, and how the file names their numbers.
@@ -558,7 +560,7 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
     local other = { language = "ru", toggle_key = 0x41, journal_key = 0x42, settings_key = 0x43, summary_autohide = 5,
         window_x = 900, window_y = 800, opacity = 0.5, meter_size = 1.5, pad_open = "off",
         bar_size = 2.0, enemy_hp_numbers = "off", boss_hp_numbers = "percent", enemy_hp_size = 2.0, meal_time = "off",
-        damage_numbers_style = "plates", damage_numbers_size = 2.0, enemy_info = "off", enemy_plate_size = 2.0,
+        damage_numbers_style = "plates", damage_numbers_size = 2.0, signs_status = "off", enemy_plate_size = 2.0,
         player_numbers = "off" }
     for key, default in pairs(Settings.DEFAULTS) do
         if type(default) == "boolean" then other[key] = not default end
@@ -578,7 +580,7 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
             when_shown = "meter_in_fight true, summary_after_fight true",
             summary_autohide = "summary_autohide 0", backdrop = "halo false, opacity 0.78", bar_size = "bar_size 1.0",
             move_meter = "window_x 53, window_y 27", hit_numbers = "damage_numbers true, damage_numbers_style rise",
-            enemy_info = "enemy_info signs", hidden_rings = "hidden_rings true", meal_time = "meal_time both",
+            signs_status = "signs_status one", hidden_rings = "hidden_rings true", meal_time = "meal_time both",
             toggle_key = "toggle_key 117", settings_key = "settings_key 119", pad_open = "pad_open l1_r3" }) do
         eq(sets(s, key), want, key); eq(sets(s, key), "", key .. ": nothing more to do")
     end
@@ -645,11 +647,11 @@ test("among the rows: up and down over the rows there are, each page remembers i
     eq(act(s, at, DOWN, DOWN, DOWN, DOWN), "meter > bar_size", "one after another")
     eq(act(s, at, DOWN, DOWN), "meter > move_meter", "to the last")
     eq(act(s, at, UP), "meter > bar_size", "the way back too")
-    eq(act(s, at, BACK, DOWN, DOWN, DOWN, RIGHT, DOWN, DOWN), "enemy > signs_resist", "another page")
+    eq(act(s, at, BACK, DOWN, DOWN, DOWN, RIGHT, DOWN), "enemy > signs_resist", "another page")
     eq(act(s, at, BACK, UP, UP, UP), "meter | bar_size", "the page is on its row")
     eq(act(s, at, DOWN, DOWN, DOWN, ENTER), "enemy > signs_resist", "and the other on its own")
     for _ = 1, 9 do act(s, at, DOWN) end
-    eq(act(s, at), "enemy > enemy_plate_size", "down stops at the last row, over the other view's")
+    eq(act(s, at), "enemy > enemy_plate_size", "down stops at the last row")
     -- what an older load or a hand left there
     eq(act(s, { page = "look", inside = true, rows = 5, col = 9 }), "general > language", "no such page")
     eq(act(s, { page = "journal", rows = { journal = "history_file" } }), "general | language", "a page that was")
@@ -663,15 +665,15 @@ test("the chosen row stays as rows below it come and go; one that goes gives way
         for _, x in ipairs(what.set) do s:set(x[1], x[2]) end
         return act(s, at)
     end
-    local at = { page = "enemy", inside = true }
-    for _, value in ipairs({ "full", "off", "signs" }) do
-        eq(change(at, RIGHT), "enemy > enemy_info", value); eq(s.values.enemy_info, value, "changed")
+    local at = { page = "enemy", inside = true, rows = { enemy = "signs_status" } }
+    for _, value in ipairs({ "all", "off", "one" }) do
+        eq(change(at, RIGHT), "enemy > signs_status", value); eq(s.values.signs_status, value, "changed")
     end
     at = { page = "meter", inside = true }
     for _ = 1, 4 do eq(change(at, RIGHT), "meter > when_shown", "round all four") end
     -- its last sign off: the size under it goes
     at = { page = "enemy", inside = true, rows = { enemy = "enemy_plate_size" } }
-    for _, key in ipairs({ "signs_weak", "signs_resist", "signs_status" }) do s:set(key, false) end
+    s:set("signs_weak", false); s:set("signs_resist", false); s:set("signs_status", "off")
     eq(act(s, at), "enemy > signs_status", "the nearest above"); s:set("signs_weak", true)
     eq(act(s, at), "enemy > enemy_plate_size", "there again: chosen again")
     -- one from an older version

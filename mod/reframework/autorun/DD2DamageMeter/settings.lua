@@ -56,17 +56,13 @@ Settings.DEFAULTS = {
     damage_numbers = true,
     damage_numbers_style = "rise",
     damage_numbers_size = 1.0,
-    -- what a fight says of the enemies: "signs", one row under the game's boss bar (its weak part and what works best
-    -- on it; what works worst; the status in effect or next to set off, each with a switch); "full", the enemy plate
-    -- (what the enemies near you are weak to and resist) and the status buildup bars under the boss bar, each with a
-    -- switch; "off", neither
-    enemy_info = "signs",
+    -- the hints under the game's boss bar: in one row the boss's weak part with what works best on him, and what works
+    -- worst; and his statuses: "off", "one" (the one in effect, else the one built up the most, at the row's end),
+    -- "all" (a gauge for each that builds or is in effect, and for his poise, under the row)
     signs_weak = true,
     signs_resist = true,
-    signs_status = true,
-    enemy_plate = true,
-    buildup_bars = true,
-    enemy_plate_size = 1.0, -- of the signs, the plate and the buildup bars; the signs go by the display's height
+    signs_status = "one",
+    enemy_plate_size = 1.0, -- of all of them; the row goes by the display's height
     -- the hidden stats, each part by itself (Settings.HIDDEN_PARTS): what the augment, the ring, the weapon or armour,
     -- the food or potion under the cursor gives, on the guild's augments, item and equipment screens, what a skill
     -- chosen at the guild takes and does, and what a meal gives at the campfire
@@ -111,7 +107,7 @@ local RULES = {
     meal_time = { values = { picture = true, number = true, both = true, off = true } },
     damage_numbers_style = { values = { rise = true, plates = true } },
     damage_numbers_size = { min = 0.5, max = 3 },
-    enemy_info = { values = { signs = true, full = true, off = true } },
+    signs_status = { values = { off = true, one = true, all = true } },
     enemy_plate_size = { min = 0.5, max = 3 },
 }
 
@@ -194,6 +190,24 @@ local function is_old(saved)
     return false
 end
 
+-- The hints on enemies of a file from before the boss's statuses were a choice, where `signs_status` is a switch or not
+-- there. Its `enemy_info` said what was shown of them: "signs", the row with a switch for each part; "full", a table of
+-- the enemies near, whose place in a fight the row has now, and the buildup of the statuses (`buildup_bars`); "off",
+-- nothing. In 1.0.2 there was no such choice, only those two (`enemy_plate`, the table) with a switch each: both off,
+-- there are no hints.
+local function old_hints(saved, values)
+    if type(saved.signs_status) == "string" then return end
+    local info = saved.enemy_info
+    if info == "full" then
+        values.signs_weak, values.signs_resist = true, true
+        values.signs_status = saved.buildup_bars == false and "off" or "all"
+    elseif info == "off" or info ~= "signs" and saved.enemy_plate == false and saved.buildup_bars == false then
+        values.signs_weak, values.signs_resist, values.signs_status = false, false, "off"
+    elseif saved.signs_status == false then
+        values.signs_status = "off"
+    end
+end
+
 -- `store.read()` returns the saved table or nil; `store.write(table)` saves the whole table.
 -- A store that fails never breaks the mod: an unreadable file counts as missing, a failed
 -- write leaves the new value live (and the settings dirty, to be written by a later flush).
@@ -204,10 +218,9 @@ end
 -- more) turns the backdrop on where it did; a journal key equal to the toggle key, or a settings key
 -- equal to either of them, moves to the first of F7..F12 that no other key has; a file with the one switch the
 -- hidden stats had (`hidden_stats`, which is no setting any more) off has all of their parts off; one from before the
--- player's numbers were a choice has a switch for them, which on gave what "current_max_full" gives; one from before
--- the hints on enemies were a choice (`enemy_info`) with both of those there were off, the plate and the buildup bars,
--- has the hints off, and the two on again, or "full" would show nothing. A file with one size over the others keeps it
--- (`unscaled`) until follow_display puts it into them.
+-- player's numbers were a choice has a switch for them, which on gave what "current_max_full" gives; one with other
+-- hints on enemies has those of now that are nearest to them (old_hints). A file with one size over the others keeps
+-- it (`unscaled`) until follow_display puts it into them.
 function Settings.load(store)
     local ok, saved = pcall(store.read)
     if not ok or type(saved) ~= "table" then saved = {} end
@@ -231,10 +244,7 @@ function Settings.load(store)
         end
     end
     if saved.player_numbers == false then values.player_numbers = "off" end -- and true is the default
-    if normalize("enemy_info", saved.enemy_info) == nil and saved.enemy_plate == false
-            and saved.buildup_bars == false then
-        values.enemy_info, values.enemy_plate, values.buildup_bars = "off", true, true
-    end
+    old_hints(saved, values)
     local placed = normalize("window_x", saved.window_x) ~= nil or normalize("window_y", saved.window_y) ~= nil
     local taken = {}
     for _, key in ipairs(KEYS) do
@@ -270,7 +280,7 @@ end
 
 -- Once in the life of these settings, when the display is known; `f` is its factor (Gfx.factor). The one size an older
 -- file had over the others goes into them, to the nearest step and within their ranges, so that all is as large on this
--- display as it was; the hints on enemies keep theirs: it never was that of their signs. A meter that was never moved
+-- display as it was; the hints on enemies keep theirs: it never was that of their row. A meter that was never moved
 -- gets its default place in proportion to the display. Later changes of the display turn nothing: the sizes follow it
 -- by themselves, a place stays where it is, only Settings.as_new asks for the factor told last. true when there is
 -- something to save.

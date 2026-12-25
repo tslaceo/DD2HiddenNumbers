@@ -75,8 +75,7 @@ SettingsView.GROUPS = {
         "section_armor", "section_allies", "section_other" } },
     { id = "numbers", keys = { "hit_numbers", "damage_numbers_size", "boss_hp_numbers", "enemy_hp_numbers",
         "player_numbers", "enemy_hp_size" } },
-    { id = "enemy", keys = { "enemy_info", "signs_weak", "signs_resist", "signs_status", "enemy_plate",
-        "buildup_bars", "enemy_plate_size" } },
+    { id = "enemy", keys = { "signs_weak", "signs_resist", "signs_status", "enemy_plate_size" } },
     { id = "hidden_stats", keys = { "hidden_augments", "hidden_skills", "hidden_rings", "hidden_gear", "hidden_food",
         "hidden_camp", "meal_time" } },
     { id = "keys", keys = { "toggle_key", "journal_key", "settings_key", "pad_open" } },
@@ -119,9 +118,6 @@ local MERGED = {
 -- What a row without a value does, by the settings that have no other row.
 local ACTIONS = { move_meter = { "window_x", "window_y" } }
 
-local function signs(v) return v.enemy_info == "signs" end
-local function full(v) return v.enemy_info == "full" end
-
 -- When a row has an effect, by the values; any other always has. The journal's key stays with the journal off: no other
 -- row can take it.
 local WORKS = {
@@ -131,11 +127,7 @@ local WORKS = {
         return v.boss_hp_numbers ~= "off" or v.enemy_hp_numbers ~= "off" or v.player_numbers ~= "off"
             or v.meal_time ~= "off"
     end,
-    signs_weak = signs, signs_resist = signs, signs_status = signs, enemy_plate = full, buildup_bars = full,
-    enemy_plate_size = function(v)
-        return (signs(v) and (v.signs_weak or v.signs_resist or v.signs_status))
-            or (full(v) and (v.enemy_plate or v.buildup_bars))
-    end,
+    enemy_plate_size = function(v) return v.signs_weak or v.signs_resist or v.signs_status ~= "off" end,
 }
 
 -- What the enemies' HP numbers show, over heads and at the boss bar alike: each as it looks there.
@@ -158,8 +150,7 @@ local CHOICES = {
         labels = { "switch_off", "mynum_current_max", "mynum_current_max_full" } },
     hit_numbers = { values = { "off", "rise", "plates" }, labels = { "switch_off", "dnum_rise", "dnum_plates" } },
     pad_open = { values = { "l1_r3", "off" }, labels = { "pad_open_l1_r3", "pad_open_off" } },
-    enemy_info = { values = { "signs", "full", "off" },
-        labels = { "enemy_info_signs", "enemy_info_full", "enemy_info_off" } },
+    signs_status = { values = { "off", "one", "all" }, labels = { "switch_off", "debil_one", "debil_all" } },
     meal_time = { values = { "picture", "number", "both", "off" },
         labels = { "meal_time_picture", "meal_time_number", "meal_time_both", "meal_time_off" } },
 }
@@ -265,11 +256,9 @@ end
 -- The rows whose help says in words what the chosen value gives: the i18n family of these words, by the value.
 local IN_WORDS = { boss_hp_numbers = "hpfmt_", enemy_hp_numbers = "hpfmt_", player_numbers = "myfmt_" }
 
--- The help of a row, by its value where that has words of its own; the meter's says which key shows it, that of the
--- hints' size what they are now.
+-- The help of a row, by its value where that has words of its own; the meter's says which key shows it.
 local function help_text(settings, key, i18n)
     local v = settings.values
-    if key == "enemy_plate_size" and full(v) then return i18n.t("setting_help_enemy_plate_size_full") end
     if IN_WORDS[key] then return i18n.t("setting_help_" .. key, i18n.t(IN_WORDS[key] .. v[key])) end
     if key == "when_shown" then return i18n.t("setting_help_when_shown", Menu.key_name(v.toggle_key)) end
     return i18n.t("setting_help_" .. key)

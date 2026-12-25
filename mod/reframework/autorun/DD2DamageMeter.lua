@@ -11,14 +11,13 @@
 --              settings key's button (ui/menu.lua).
 -- Some of this file's own code is in main/, each part given this file's state and settings at load (its init):
 -- debug_log.lua (debug.log, collect.jsonl), settings_json.lua (settings.json), history_json.lua (history.json),
--- bars_frame.lua (the numbers by the game's bars, the signs at the boss), plate_frame.lua (the enemy plate),
--- hidden_frame.lua (the hidden-stats panel), screen_frame.lua (the mod's screen, the journal and the settings: what
--- opens it, its keys, its models), windows.lua (that screen as it comes and goes, and the hold on the game meanwhile),
--- pad_keys.lua (the gamepad on it), move_meter.lua (the meter moved by hand); draw_failed.lua is what they and this
--- file do with an error of the drawing, unreadable.lua what becomes of a settings.json or history.json that cannot be
--- read. Lua compiles a chunk with at most 200 local variables active at once, and each top-level local here keeps its
--- place to the end of the file (tests/main_locals_test.lua fails past 160), so new code goes into a part rather than
--- into more top-level locals.
+-- bars_frame.lua (the numbers by the game's bars, the hints under the boss's), hidden_frame.lua (the hidden-stats
+-- panel), screen_frame.lua (the mod's screen, the journal and the settings: what opens it, its keys, its models),
+-- windows.lua (that screen as it comes and goes, and the hold on the game meanwhile), pad_keys.lua (the gamepad on it),
+-- move_meter.lua (the meter moved by hand); draw_failed.lua is what they and this file do with an error of the drawing,
+-- unreadable.lua what becomes of a settings.json or history.json that cannot be read. Lua compiles a chunk with at most
+-- 200 local variables active at once, and each top-level local here keeps its place to the end of the file
+-- (tests/main_locals_test.lua fails past 160), so new code goes into a part rather than into more top-level locals.
 -- The mod is drawn by the game itself, with its own font and frames (ui/gfx.lua over native/): what the ui files draw
 -- between begin_frame and end_frame of a frame is recorded, and shown right before the game's next LateUpdateBehavior
 -- (on_late_update), the only place its GUI may be written but for one: the game moves the bars over heads in it, so
@@ -55,9 +54,8 @@
 -- "other") is his own: lifesteal when the game asked for at least 10 HP and it comes at most 3 frames after a hit of
 -- his on an enemy began (its damageProc started, game/hits.lua: the game can heal him inside it, before the hit is
 -- counted), else regeneration (attrib.lua).
--- An enemy's own damage (a slam after being blown away) at most 3 s after a friend's hit on it comes from
--- game/hits.lua as that friend's hit (Hit.knock): counted, drawn and kept as the friend's, never fed to the
--- enemy plate (no attack of the player's).
+-- An enemy's own damage (a slam after being blown away) at most 3 s after a friend's hit on it comes from game/hits.lua
+-- as that friend's hit (Hit.knock): counted, drawn and kept as the friend's.
 -- A finished fight is kept (history, summary) only when it has a hit
 -- between the party and an enemy that is not a DoT tick and whose victim still had HP; such ticks and blows
 -- on a corpse do not start a fight either (game/hits.lua). The last History.KEPT kept ones are there with their detail;
@@ -75,30 +73,27 @@
 --     hidden only because the fight did not open it);
 --   off, `meter_in_fight` on: it hides the meter, and a summary the toggle key shows then knows no auto-hide;
 --   both off: nothing, the meter is the toggle key's alone: shown it goes on to the summary, hidden it stays hidden.
--- With the setting `debug` on, reframework/data/DD2DamageMeter/debug.log gets one line per finished fight (and after it
--- one with the enemy plate's cost since the last such line), per resume after a short break of the battle, per fight
--- continued by a returning enemy, per caught error and per address the game gave to another character (tell_reuse in
--- main/debug_log.lua, at most 20 of each kind a game session); it starts afresh in each game session and stops at 5 MB.
--- The first error of each place is in REFramework's log too, whatever `debug` says. With `debug` on, and never while
--- the game is paused, by a menu or by the mod, the debug collector (game/collector.lua) also writes what the mod meets
--- in the game to reframework/data/DD2DamageMeter/collect.jsonl: each enemy kind's table in each state, the first time
--- the plate (a kind in sight, met after the plate's frame) or a hit on a living one meets it; the player's weapons and
+-- With the setting `debug` on, reframework/data/DD2DamageMeter/debug.log gets one line per finished fight, per resume
+-- after a short break of the battle, per fight continued by a returning enemy, per caught error and per address the
+-- game gave to another character (tell_reuse in main/debug_log.lua, at most 20 of each kind a game session); it starts
+-- afresh in each game session and stops at 5 MB. The first error of each place is in REFramework's log too, whatever
+-- `debug` says. With `debug` on, and never while the game is paused, by a menu or by the mod, the debug collector
+-- (game/collector.lua) also writes what the mod meets in the game to reframework/data/DD2DamageMeter/collect.jsonl:
+-- each enemy kind's table in each state, the first time a hit on a living one meets it; the player's weapons and
 -- enchants (looked at once a second); the enemy step's bonuses, the sourceless hits on enemies, the knock hits and the
 -- bones a party member's blows on a weak part or a head land on, from the hit sink (game/hits.lua reads their fields
 -- only then); a party member's new character object (game/actors.lua); and the hidden-stats evidence: a snapshot of the
--- player's numbers and equipment
--- (game/stat_check.lua) every 2 s and 1 s after a pause's end, a record each time his augments or gear changed
--- together with his numbers (a new world, or what changed while `debug` was off, is no change). The file is appended
--- to, kept across game sessions, and stops at 200 MB with one debug.log line; debug.log also gets its size at the
--- session's first record, after each fight's plate line one with the cost of the meets and of the evidence's
--- snapshots, and once a game session one when the player's augments cannot be read for the evidence (stat_sample in
--- main/debug_log.lua). One line after each fight, and one each time the mod's screen has closed, tells how many elements
--- the game holds for the mod (log_elements there). Each time the
--- hidden-stats panel stops being shown (nothing hovered on its screens any more), debug.log gets one line with its cost
--- since the last such line (log_hidden_cost in main/hidden_frame.lua); the first time in a game session it is placed on
--- a screen by an anchor with a part that fell back to its measured place, one line naming the parts (tell_anchor, there
--- too). The first read of an enemy kind's table for the journal is one line with its time (table_read in
--- main/debug_log.lua).
+-- player's numbers and equipment (game/stat_check.lua) every 2 s and 1 s after a pause's end, a record each time his
+-- augments or gear changed together with his numbers (a new world, or what changed while `debug` was off, is no
+-- change). The file is appended to, kept across game sessions, and stops at 200 MB with one debug.log line; debug.log
+-- also gets its size at the session's first record, after each fight's line one with the cost of the meets and of the
+-- evidence's snapshots, and once a game session one when the player's augments cannot be read for the evidence
+-- (stat_sample in main/debug_log.lua). One line after each fight, and one each time the mod's screen has closed, tells
+-- how many elements the game holds for the mod (log_elements there). Each time the hidden-stats panel stops being shown
+-- (nothing hovered on its screens any more), debug.log gets one line with its cost since the last such line
+-- (log_hidden_cost in main/hidden_frame.lua); the first time in a game session it is placed on a screen by an anchor
+-- with a part that fell back to its measured place, one line naming the parts (tell_anchor, there too). Each state read
+-- of an enemy kind's table for the journal is one line with its time (table_read in main/debug_log.lua).
 -- With the setting `history_file` on, the kept fights (with their detail) are read from
 -- reframework/data/DD2DamageMeter/history.json once per Lua state (when it first loads this file, or else when the
 -- setting is switched on), and the whole history is written there (history_file.lua, at most 4 MB) after each kept
@@ -114,10 +109,9 @@
 -- also one that is the toggle key too. Closed, it costs one key read a frame for each of its two keys. Its models are
 -- built when something of them changed. Before the newest fight in the journal stands the whole session (S.session) of
 -- the character in the world now, which can be started over; the fights in the list are of all characters.
--- What the row of signs under the boss bar says of a kind of enemy is kept with the fight for the journal
--- (fight_signs.lua): with the setting `journal` on, a kind's table is read when an enemy of it is hit, until its usual
--- one is known (EnemyTable.learn: a few reads a kind at most, and a look at its state now and then while it is in
--- another one than usual; nothing of a kind the plate's model has read in its usual state by then).
+-- How much of each damage type the places of an enemy take is kept with the fight for the journal (weakness_rows.lua):
+-- with the setting `journal` on, a kind's tables are read when an enemy of it is hit, one of its states a hit, until all
+-- of them are known (EnemyTable.learn). The journal shows the most rows that any kept fight has of the kind.
 -- A change of a setting, on the screen or in REFramework's menu, goes through settings:set, then apply_changes (the
 -- language, history.json, the models). The settings are saved when the screen and REFramework's menu are both closed
 -- again, every 5 s while one of them is open, at once when `debug` or `history_file` is switched on (saving them makes
@@ -142,46 +136,29 @@
 -- open), in the attacker's colour as in the meter, or over a line of it; drawn after the enemy HP numbers, before the
 -- meter, none while the screen is open. Off, nothing is read or drawn, and the numbers live are forgotten (also when
 -- the style changes, the screen opens, the game pauses or the world is new).
--- What a fight tells of the enemies goes by the setting `enemy_info` (PlateFrame.view in main/plate_frame.lua):
--- "signs", the row of signs under the boss bar; "full", the enemy plate and the status buildup bars; "off", none of
--- the three. What is not shown is neither read nor built, and what it held is forgotten when the setting changes.
--- The signs (ui/boss_signs.lua, their model signs_model.lua; the settings `signs_weak`, `signs_resist`,
--- `signs_status`, sized by `enemy_plate_size`): the weak part of the boss of the boss bar, what works best and worst
--- on him, from its row of the plate's model, built as for the plate but for him alone, and the one status in effect on
--- him or nearest to setting off, read as for the buildup bars. Drawn while that bar is drawn and EnemyPlate.HOLD s
--- after, in the plate's place in the order, none while the mod's screen is open. The model is not built with both
--- `signs_weak` and `signs_resist` off, the statuses not read with `signs_status` off. With `debug` on it is built for
--- all the kinds the plate would list, so that the debug collector meets them.
--- The enemy plate (ui/enemy_plate.lua, its model plate_model.lua; the settings `enemy_plate` and `enemy_plate_size`):
--- what the enemy kinds near the player are weak to and shrug off, and what his own attack gets. Its kinds are the boss
--- bar's boss (still the boss EnemyPlate.HOLD s after its bar went, as the plate's place holds), the enemies under the
--- hostile bars (the game's bars are read once a frame for the HP numbers and the plate; no critter) and the open
--- fight's living enemies (a returning enemy's new object is the enemy it continues, two linked bodies are one enemy),
--- one per CharaID with how many there are, in the order first seen since the plate appeared.
--- Each kind's table in use (game/enemy_table.lua) is read from a character in sight, else its last one is taken; its
--- statuses come from game/enemies.lua (tried from a character at most once a second a kind: the tries are the hits'
--- too), the player's weapon from game/weapon.lua, and the player's own hits on enemies (not DoT ticks nor knock hits)
--- feed the model from the hit sink. Shown while a fight is open or a hostile bar is drawn and PLATE_LINGER s after;
--- built at most every PLATE_EVERY s (both in main/plate_frame.lua), drawn after the enemy HP numbers and before the
--- damage numbers, none while the mod's screen is open. Off, nothing of it is read or drawn, and what it held is
--- forgotten (also when the world is new).
--- The status buildup bars (ui/buildup_bars.lua, their reader game/buildup.lua; the setting `buildup_bars`, sized by
--- `enemy_plate_size`): under the boss bar the game draws now, how far its boss is from a stagger and from a knock-down
--- (from the bar's hit controller), and for each status building on it how far it is from setting the status off;
--- with each, about how many more hits that takes. Read (at most 10 times a second) and drawn only
--- while that bar is drawn, from the frame's one boss bar read, after the boss's HP numbers and before the enemy plate;
--- none while the mod's screen is open. Off, nothing of it is read or drawn, and its rises are forgotten (also when the
--- world is new).
--- The player's own numbers (ui/player_numbers.lua, their reader game/player_vitals.lua; the setting
--- `player_numbers`, "off" or one of two formats, sized by `enemy_hp_size`): by the player's HP and stamina bars the
--- game draws now at the bottom of the screen (gauges.player: each bar's full length, not its fill), the HP now / its
--- max as cut by damage (with "current_max_full" the full max in brackets while it is cut) above the HP bar's right
--- end, the same for the stamina under its bar's right end; only the player's own character, no pawn's. The
--- player's numbers are read only in a frame the game draws its HUD and its screen fade is not up (game/fade.lua:
--- app.GuiManager, looked up by name in each such frame, as the pause manager; on waking from a sleep the HUD is drawn
--- again on the black), and drawn at the HUD's alpha (its view's, gauges.player), so that they fade in with its bars;
--- after the buildup bars and before the enemy plate; none while the mod's screen is open. Off, neither the HUD, the fade
--- nor the numbers are read, nothing is drawn, and the bars found are forgotten.
+-- The hints under the boss bar (sized by `enemy_plate_size`; main/bars_frame.lua), of the boss of the bar the game
+-- draws now, while it is drawn and a second after, none while the mod's screen is open:
+--   the row of signs (ui/boss_signs.lua, their model signs_model.lua; the settings `signs_weak`, `signs_resist` and
+--     `signs_status` at "one"): his weak part, what works best and worst on him, from his table in the state he is
+--     in (game/enemy_table.lua), and the one status in effect on him or nearest to setting off;
+--   with `signs_status` at "all", under that row or in its place the status buildup bars (ui/buildup_bars.lua, their
+--     reader game/buildup.lua): how far he is from a stagger and from a knock-down (from the bar's hit controller), and
+--     for each status building on him how far it is from setting the status off; with each, about how many more hits
+--     that takes.
+-- Read (his table once a second, his statuses at most 10 times a second) only while the bar is drawn, from the frame's
+-- one boss bar read; drawn after the HP numbers and the player's. What the settings do not ask for is neither read nor
+-- drawn, and what it held is forgotten when one is switched off, all of it when the world is new. All that these
+-- enemies take of each kind of damage is in the journal.
+-- The player's own numbers (ui/player_numbers.lua, their reader game/player_vitals.lua; the setting `player_numbers`,
+-- "off" or one of two formats, sized by `enemy_hp_size`): by the player's HP and stamina bars the game draws now at the
+-- bottom of the screen (gauges.player: each bar's full length, not its fill), the HP now / its max as cut by damage
+-- (with "current_max_full" the full max in brackets while it is cut) above the HP bar's right end, the same for the
+-- stamina under its bar's right end; only the player's own character, no pawn's. The player's numbers are read only in
+-- a frame the game draws its HUD and its screen fade is not up (game/fade.lua: app.GuiManager, looked up by name in
+-- each such frame, as the pause manager; on waking from a sleep the HUD is drawn again on the black), and drawn at the
+-- HUD's alpha (its view's, gauges.player), so that they fade in with its bars; after the enemies' HP numbers and before
+-- the hints; none while the mod's screen is open. Off, neither the HUD, the fade nor the numbers are read, nothing is
+-- drawn, and the bars found are forgotten.
 -- The time left of the player's meal from the campfire (ui/meal_time.lua, its reader game/meal_time.lua; the setting
 -- `meal_time`: the picture of the meat, greying clockwise, a number, both or nothing): left of the game's signs over
 -- the same HP bar (gauges.signs), in the same frames as those numbers and after them, clear of them. The meal is read
@@ -208,23 +185,23 @@
 -- While the screen is there the game is held (main/windows.lua, game/hold.lua): the world goes black, its HUD hidden,
 -- and in the black, when that has faded out, it is paused in the mod's name; then the screen comes. That pause is
 -- nobody's menu (game/pause.lua tells them apart), and the keys and buttons pressed for the screen do nothing in the
--- game, which gets them too (in the moment before the pause they do). The numbers, bars, plate and signs in the world
--- are neither read nor drawn while the HUD is hidden, nor does the debug collector go on in the pause. Both are given
--- back when the screen has gone and every key and button that can have closed it is up; in the same frame when a menu
--- of the game opened, the pause is not there any more, the player character is gone, the game cannot draw the mod, the
--- screen failed or the scripts are reset: it is closed then; and by the game's own update when no frame of the mod's
--- comes any more. Without the player character (at the title) it does not open. The gamepad (main/pad_keys.lua) is read
--- only while the screen is there or it may open it, never over a menu of the game; the signs beside the hints are the
--- pad's while it was the last thing touched.
+-- game, which gets them too (in the moment before the pause they do). The numbers and the hints in the world are
+-- neither read nor drawn while the HUD is hidden, nor does the debug collector go on in the pause. Both are given back
+-- when the screen has gone and every key and button that can have closed it is up; in the same frame when a menu of the
+-- game opened, the pause is not there any more, the player character is gone, the game cannot draw the mod, the screen
+-- failed or the scripts are reset: it is closed then; and by the game's own update when no frame of the mod's comes any
+-- more. Without the player character (at the title) it does not open. The gamepad (main/pad_keys.lua) is read only
+-- while the screen is there or it may open it, never over a menu of the game; the signs beside the hints are the pad's
+-- while it was the last thing touched.
 -- There are two times (world_time). S.now is the clock's: the screen, the keys, saving, the language. S.t, the `t`
 -- handed to nearly everything here, is the world's: it stands while the game is paused, by a menu or by the mod, so a
 -- fight's length, its end after quiet and its damage per second, the heals' sources and the summary's auto-hide know
 -- nothing of a pause.
 -- While the game is paused in a menu (game/pause.lua: the pause menu, the map...; read once per frame, before the
--- keys), the menu has the screen to itself: the meter is hidden, the enemy HP numbers, the buildup bars, the player's
--- numbers, the enemy plate, the signs and the damage numbers are neither read nor drawn (the hidden-stats panel is), and
--- the keys of the mod's screen open nothing. The hidden state of the toggle key and the fight go on unchanged, and the
--- summary's auto-hide counts from the pause's end.
+-- keys), the menu has the screen to itself: the meter is hidden, the enemy HP numbers, the player's numbers, the hints
+-- and the damage numbers are neither read nor drawn (the hidden-stats panel is), and the keys of the mod's screen open
+-- nothing. The hidden state of the toggle key and the fight go on unchanged, and the summary's auto-hide counts from
+-- the pause's end.
 -- No game object kept from one frame to a later one is used once a scene change may have destroyed it (a game
 -- method called on such an object can fault inside the game and leave it hung). The objects kept are the
 -- hidden-stats panel's screens with their elements and the game's bars (the overhead ones, the boss bar, the player's
@@ -266,7 +243,7 @@ local i18n = require("DD2DamageMeter/i18n")
 local Names = require("DD2DamageMeter/names")
 local View = require("DD2DamageMeter/view")
 local Settings = require("DD2DamageMeter/settings")
-local FightSigns = require("DD2DamageMeter/fight_signs")
+local WeaknessRows = require("DD2DamageMeter/weakness_rows")
 local Safe = require("DD2DamageMeter/game/safe")
 local Hook = require("DD2DamageMeter/game/hook")
 local actors = require("DD2DamageMeter/game/actors")
@@ -281,14 +258,12 @@ local Hold = require("DD2DamageMeter/game/hold")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 local Badges = require("DD2DamageMeter/game/badges")
-local Weapon = require("DD2DamageMeter/game/weapon")
 local Buildup = require("DD2DamageMeter/game/buildup")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Overlay = require("DD2DamageMeter/ui/overlay")
 local Menu = require("DD2DamageMeter/ui/menu")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
 local DamageNumbersUI = require("DD2DamageMeter/ui/damage_numbers")
-local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local Collector = require("DD2DamageMeter/game/collector")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 -- This file's own parts (main/): each takes its state and settings at load (its init, below).
@@ -296,7 +271,6 @@ local DebugLog = require("DD2DamageMeter/main/debug_log")
 local SettingsJson = require("DD2DamageMeter/main/settings_json")
 local HistoryJson = require("DD2DamageMeter/main/history_json")
 local BarsFrame = require("DD2DamageMeter/main/bars_frame")
-local PlateFrame = require("DD2DamageMeter/main/plate_frame")
 local HiddenFrame = require("DD2DamageMeter/main/hidden_frame")
 local PadKeys = require("DD2DamageMeter/main/pad_keys")
 local Windows = require("DD2DamageMeter/main/windows")
@@ -382,14 +356,15 @@ S.history:resize(History.KEPT)
 S.attrib = S.attrib or Attrib.new()
 -- The damage numbers live: made anew by each load (they last a second or so).
 S.numbers = DamageNumbers.new()
--- The enemy plate's model and what it shows (S.plate, S.plate_view), the hidden-stats panel kept (S.hidden_view), the
--- costs debug.log tells (S.plate_cost, S.hidden_cost, S.collect_cost) and what it has told (S.anchor_told,
--- S.full_told, S.reuse_told, the drop counts): set up at each load by the parts that use them (their init, below).
+-- What the hints under the boss bar hold (S.signs), the hidden-stats panel kept (S.hidden_view), the costs debug.log
+-- tells (S.hidden_cost, S.collect_cost) and what it has told (S.anchor_told, S.full_told, S.reuse_told, the drop
+-- counts): set up at each load by the parts that use them (their init, below).
 
 Gfx.clock, KeySigns.clock = now, now
 
 local ctx = { names = Names.new(names_game.lookup()), i18n = i18n,
-    badge = function(chara_id) return Badges.number(chara_id, S.frame) end }
+    badge = function(chara_id) return Badges.number(chara_id, S.frame) end,
+    history = function() return S.history end }
 
 -- Debug log -----------------------------------------------------------------------------------------
 
@@ -609,7 +584,7 @@ end
 -- inside a hook (a party hit on a new enemy in the end grace), and the file is up to 4 MB written at once.
 local function keep_fight(snap, continued)
     -- while the enemies' tables are still there (a new world forgets them once its fight is finished)
-    guard("fight signs", FightSigns.keep, snap, EnemyTable.usual, continued)
+    guard("weaknesses", WeaknessRows.keep, snap, EnemyTable.usual, continued)
     if continued ~= nil and S.history:get(1) == continued then
         S.history:replace_newest(snap)
     else
@@ -657,7 +632,6 @@ local function finish_fight(ev)
         local before = S.before_fight or {}
         S.mode, S.hidden, S.summary_at = before.mode or "idle", before.hidden == true, S.t
         log_line(fight_line("dropped", snap, fight:held()))
-        PlateFrame.log_plate_cost()
         DebugLog.log_collect_cost()
         DebugLog.log_elements()
         return
@@ -671,7 +645,6 @@ local function finish_fight(ev)
         S.hidden = false
     end
     log_line(fight_line("fight", snap, fight:held()))
-    PlateFrame.log_plate_cost()
     DebugLog.log_collect_cost()
     DebugLog.log_elements()
 end
@@ -744,7 +717,6 @@ local hit_sink = {
     end,
     hit = function(h)
         if collecting() then guard("collector", Collector.hit, h) end
-        if PlateFrame.view().plate then guard("enemy plate", PlateFrame.feed_plate, h) end
         if S.fight == nil then return end
         -- it may make the open fight the last kept one, going on
         if S.returning then guard("returning enemy", returning_hit, h) end
@@ -799,12 +771,8 @@ local function reset_world()
     names_game.reset()
     gauges.reset()
     EnemyTable.reset()
-    Weapon.reset()
-    EnemyPlate.reset()
     Buildup.reset()
     S.numbers:clear()
-    S.plate:clear()
-    PlateFrame.forget_plate()
     BarsFrame.forget_signs()
     BarsFrame.forget_meal()
     HiddenFrame.reset()
@@ -1091,16 +1059,9 @@ end
 
 -- Enemy HP numbers ----------------------------------------------------------------------------------
 
--- The enemy HP numbers, the boss bar's, the HP they read to the open fight, the buildup bars, the signs under the boss
--- bar and the player's numbers, by the game's bars as read once a frame (main/bars_frame.lua).
+-- The enemy HP numbers, the boss bar's, the HP they read to the open fight, the hints under the boss bar and the
+-- player's numbers, by the game's bars as read once a frame (main/bars_frame.lua).
 BarsFrame.init({ S = S, settings = settings, log_line = log_line, player_character = player_character })
-
--- Enemy plate ---------------------------------------------------------------------------------------
-
--- Its kinds, model and drawing, the player's hits it takes and the kinds in sight it gives the debug collector
--- (main/plate_frame.lua).
-PlateFrame.init({ S = S, settings = settings, ctx = ctx, log_line = log_line, collecting = collecting,
-    collector_meet = DebugLog.collector_meet, player_character = player_character })
 
 -- Damage numbers ------------------------------------------------------------------------------------
 
@@ -1138,17 +1099,12 @@ local function apply_changes(changed)
             end
         elseif key == "enemy_hp_numbers" or key == "boss_hp_numbers" then
             if settings.values[key] == "off" then gauges.reset() end
-        elseif key == "enemy_info" or key == "enemy_plate" or key == "buildup_bars" or key:find("^signs_") then
-            -- another view, or a part of one off: what no part asks for now is forgotten (the plate's hits and what it
-            -- showed, the buildup's rises, the row of signs), and the bars found, as when the HP numbers go off
-            if settings.values[key] ~= true then
-                local view = PlateFrame.view()
-                if not view.plate then S.plate:clear() end
-                if key == "enemy_info" or not (view.plate or view.model) then PlateFrame.forget_plate() end
-                if not (view.buildup or view.status) then Buildup.reset() end
-                BarsFrame.forget_signs()
-                gauges.reset()
-            end
+        elseif key:find("^signs_") then
+            -- what is under the boss bar is made anew; one part off: the bars found are forgotten, as when the HP
+            -- numbers go off, and with no statuses their rises
+            BarsFrame.forget_signs()
+            if settings.values[key] == false or settings.values[key] == "off" then gauges.reset() end
+            if settings.values.signs_status == "off" then Buildup.reset() end
         elseif key == "player_numbers" then
             -- off: the bars found are forgotten, as when the HP numbers go off
             if settings.values.player_numbers == "off" then gauges.reset() end
@@ -1188,36 +1144,31 @@ local function pause_frame(t)
     set_paused(t, others)
 end
 
--- The numbers, bars, plate and signs in the world. The enemy numbers first, then the buildup bars, then the player's
--- numbers, then the enemy plate or the signs (after the plate's model, which they read), then the damage numbers over
--- them: the background list draws in call order, so the meter's backdrop, drawn after all this, is in front of them. The
--- game's bars are read once for the HP numbers, the buildup bars, the plate, the signs and (the boss bar, in a fight)
--- the journal, only when one wants them; the player's HUD only for his numbers and while he has a meal.
+-- The numbers and the hints in the world. The enemy numbers first, then the player's numbers, then the hints under the
+-- boss bar, then the damage numbers over them: the background list draws in call order, so the meter's backdrop, drawn
+-- after all this, is in front of them. The game's bars are read once for the HP numbers, the hints and (the boss bar,
+-- in a fight) the journal, only when one wants them; the player's HUD only for his numbers and while he has a meal.
 local function world_parts(t)
-    local v, view = settings.values, PlateFrame.view()
-    local over, at_boss, plate = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off", view.plate
-    local buildup, model, signs = view.buildup, view.model, view.signs
-    local bars = (over or view.crowd) and BarsFrame.read_gauge("enemy bars", gauges.shown, t) or nil
+    local v, hints = settings.values, BarsFrame.hints_on()
+    local over, at_boss = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off"
+    local bars = over and BarsFrame.read_gauge("enemy bars", gauges.shown, t) or nil
     local noted = v.journal and S.fight ~= nil  -- which fights are with a boss, for the journal's session
-    local boss = (at_boss or plate or buildup or signs or noted)
-        and BarsFrame.read_gauge("boss bar", gauges.boss, t) or nil
+    local boss = (at_boss or hints or noted) and BarsFrame.read_gauge("boss bar", gauges.boss, t) or nil
     local meal = BarsFrame.read_gauge("meal time", BarsFrame.meal, t)
     local hud = (v.player_numbers ~= "off" or meal)
         and BarsFrame.read_gauge("player bars", gauges.player, t) or nil
     DebugLog.note_bars_gone()
-    if over and bars then guard("enemy bars", BarsFrame.enemy_bars_frame, bars) end
+    if bars then guard("enemy bars", BarsFrame.enemy_bars_frame, bars) end
     if at_boss and boss then guard("boss bar", BarsFrame.boss_bar_frame, boss) end
     -- the HP those numbers read, to the open fight and the meter's enemy line (built below)
-    if S.fight ~= nil and ((over and bars) or (at_boss and boss)) then
-        guard("meter hp", BarsFrame.meter_hp, over and bars or nil, at_boss and boss or nil)
+    if S.fight ~= nil and (bars or (at_boss and boss)) then
+        guard("meter hp", BarsFrame.meter_hp, bars, at_boss and boss or nil)
     end
     if noted and boss then guard("boss of the fight", BarsFrame.note_boss, boss) end
-    if buildup and boss then guard("buildup bars", BarsFrame.buildup_frame, t, boss) end
     if hud then guard("player numbers", BarsFrame.player_frame, t, hud, meal) end
-    if plate or model then guard("enemy plate", PlateFrame.measured_plate_frame, t, bars, boss) end
-    if PlateFrame.in_sight() then guard("collector", PlateFrame.meet_in_sight, t) end
-    if signs then
-        guard("boss signs", BarsFrame.signs_frame, t, boss, model and PlateFrame.boss_row() or nil)
+    if hints then
+        guard("boss signs", BarsFrame.signs_frame, t, boss)
+        guard("buildup bars", BarsFrame.buildup_frame, t)
     end
     if v.damage_numbers then guard("damage numbers", damage_numbers_frame, t) end
 end

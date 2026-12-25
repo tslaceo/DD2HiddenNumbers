@@ -17,8 +17,8 @@
 --   EnemyBars.boss_anchor(bar, dw, dh) -> right, middle   on screen, the boss bar's right end and its middle: from
 --     bar = { x, y, width } as game/gauges.lua gives it (its left end and middle in GUI space, its width in its own
 --     units); when they are not all finite numbers, where the game has the bar (BOSS_RIGHT, BOSS_MIDDLE)
---   EnemyBars.boss_left(bar, dw, dh) -> left, middle   the same for its left end (the enemy plate's anchor,
---     ui/enemy_plate.lua): BOSS_LEFT, BOSS_MIDDLE when the bar cannot be read
+--   EnemyBars.boss_left(bar, dw, dh) -> left, middle   the same for its left end: BOSS_LEFT, BOSS_MIDDLE when the
+--     bar cannot be read
 --   EnemyBars.draw(bars, settings) -> err   bars = { { x, y (the bar's centre in GUI space), hp, full, mark } } (an
 --     entry that is not such a table is skipped). Nothing when no bar has a text. mark: for a bar whose text is to go
 --     with it when it moves after the frame (Gfx.follow), whatever the caller knows the bar by; its text's tie is
@@ -27,9 +27,8 @@
 --   EnemyBars.draw_boss(bar, settings) -> err   bar = { x, y, width, hp, full } (see boss_anchor), or nil for none.
 --     Nothing when it has no text.
 --     Both never raise, whatever they are given: err = nil or the message of the error caught
---   EnemyBars.BAR_HALF_WIDTH, EnemyBars.BAR_TOP, EnemyBars.TEXT_GAP, EnemyBars.FONT_SIZE, EnemyBars.BOSS_LEFT,
---     EnemyBars.BOSS_RIGHT, EnemyBars.BOSS_MIDDLE   the constants below (the size is the player's numbers' too,
---     ui/player_numbers.lua)
+--   EnemyBars.BAR_HALF_WIDTH, EnemyBars.BAR_TOP, EnemyBars.TEXT_GAP, EnemyBars.FONT_SIZE, EnemyBars.BOSS_RIGHT,
+--     EnemyBars.BOSS_MIDDLE   the constants below (the size is the player's numbers' too, ui/player_numbers.lua)
 local i18n = require("DD2DamageMeter/i18n")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
@@ -59,7 +58,7 @@ local BOSS_MIDDLE = 109.5
 local BOSS_GAP = 13        -- px between the bar's right end and the text: past the light at the end of a full bar
 EnemyBars.BAR_HALF_WIDTH, EnemyBars.BAR_TOP = BAR_HALF_WIDTH, BAR_TOP
 EnemyBars.TEXT_GAP, EnemyBars.FONT_SIZE = TEXT_GAP, FONT_SIZE
-EnemyBars.BOSS_LEFT, EnemyBars.BOSS_RIGHT, EnemyBars.BOSS_MIDDLE = BOSS_LEFT, BOSS_RIGHT, BOSS_MIDDLE
+EnemyBars.BOSS_RIGHT, EnemyBars.BOSS_MIDDLE = BOSS_RIGHT, BOSS_MIDDLE
 
 local SEPARATOR = " · "
 

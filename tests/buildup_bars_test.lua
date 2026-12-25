@@ -6,6 +6,7 @@ local ui = require("stubs/ui").install()
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
+local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local rec = require("stubs/native").install() -- the game's lists; a letter is half its font size wide
@@ -29,9 +30,9 @@ local function fresh(over)
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
 
-local function draw(bar, rows, s, t)
+local function draw(bar, rows, s, t, row_ends)
     rec.clear()
-    local err = BuildupBars.draw(bar, rows, s, t)
+    local err = BuildupBars.draw(bar, rows, s, t, row_ends)
     if err then error("draw failed: " .. err, 2) end
 end
 
@@ -230,6 +231,73 @@ test("the first row's text starts below the bar's segment marks on every display
         local unit = dh / 1080
         eq(rec.calls[1].y, math.floor(middle + 18 * unit + 16.5 * math.max(1, unit) + 0.5), dw .. " × " .. dh
             .. ": 16.5 px under them, more on a higher display")
+    end
+end)
+
+test("under the row of signs, where that ends: 8 px, as much more as all of it is larger", function()
+    for _, display in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 3440, 1440 }, { 3840, 2160 } }) do
+        for _, size in ipairs({ 0.5, 1, 2 }) do
+            local s = fresh({ enemy_plate_size = size })
+            ui.display = { x = display[1], y = display[2] }
+            draw(FULL_HD, { FAINT, FIRE }, s, nil, 200.3)
+            local scale = size * math.max(1, display[2] / 1080)
+            eq(rec.calls[1].y, math.floor(200.3 + 8 * scale + 0.5), display[1] .. " x " .. display[2] .. " " .. size)
+            local first, next_one = rec.calls[1].y, rec.calls[4].y
+            draw(FULL_HD, { FAINT, FIRE }, s)
+            near(next_one - first, rec.calls[4].y - rec.calls[1].y, 1e-6, "the rows as far from each other as ever")
+        end
+    end
+end)
+
+test("the row of signs, the gauges under it, the bar's marks and the boss's numbers: none meets another", function()
+    local SIGNS = { place = { kind = "spot", times = 2.5 }, weak = { "Fire", "Ice" }, weak_weapon = "Blow",
+        resist = { "Thunder" }, resist_weapon = "Shoot" }
+    local rows = { { id = "lean", value = 1800, max = 5000, hits = 7 }, { id = "blown", value = 100, max = 195000 },
+        FAINT, FIRE, { id = 14, name = "WetElectric", active = true, remain = 5, duration = 20, at = 0,
+            immunity = 2, resistance = 0.5 }, { id = 7, name = "VirulentPoison", value = 12345, max = 100000 } }
+    -- how far a text's letters are from the place it is asked at, × the size asked
+    local OVER, UNDER = 0.485 - 0.47 * 1.2, 0.485 + 0.55 * 1.2
+    -- the pieces' upper and lower ends, and the rightmost of them
+    local function ends()
+        local top, bottom, right = math.huge, -math.huge, -math.huge
+        for _, c in ipairs(rec.calls) do
+            local y0, y1, x1
+            if c.fn == "icon" then
+                if c.color >> 24 ~= 0 then y0, y1, x1 = c.y, c.y + c.size, c.x + c.size end
+            elseif c.fn == "add_quad_filled" then
+                y0, y1, x1 = c.points[1].y, c.points[3].y, c.points[2].x
+            elseif c.fn == "gauge" then
+                y0, y1, x1 = c.y, c.y + c.h, c.x + c.w
+            else
+                y0, y1, x1 = c.y + OVER * c.px, c.y + UNDER * c.px, c.x + text_width(c)
+            end
+            if y0 then top, bottom, right = math.min(top, y0), math.max(bottom, y1), math.max(right, x1) end
+        end
+        return top, bottom, right
+    end
+    for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 }, { 2560, 1080 },
+        { 3440, 1440 }, { 1024, 768 }, { 1600, 1200 } }) do
+        for size = 0.5, 2, 0.25 do
+            for _, lang in ipairs({ "ru", "en" }) do
+                local s = fresh({ enemy_plate_size = size, signs_status = "all" })
+                local what = d[1] .. "x" .. d[2] .. " " .. size
+                i18n.set(lang)
+                ui.display = { x = d[1], y = d[2] }
+                local _, middle = EnemyBars.boss_left(FULL_HD, d[1], d[2])
+                local marks = middle + BuildupBars.MARKS_BELOW * d[2] / 1080
+                local numbers = EnemyBars.boss_anchor(FULL_HD, d[1], d[2])
+                rec.clear()
+                eq(BossSigns.draw(SIGNS, FULL_HD, s), nil, "the row")
+                local row_top, row_bottom, row_right = ends()
+                eq(row_top > marks, true, what .. ": the row under the marks")
+                draw(FULL_HD, rows, s, 1, BossSigns.bottom(FULL_HD, s))
+                local top, _, right = ends()
+                eq(top >= row_bottom, true, what .. ": the gauges under the row")
+                eq(math.max(right, row_right) <= numbers + 1e-6, true, what .. ": left of the numbers")
+                draw(FULL_HD, rows, s, 1)
+                eq(ends() > marks, true, what .. ": without the row under the marks")
+            end
+        end
     end
 end)
 

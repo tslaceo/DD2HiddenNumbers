@@ -125,7 +125,7 @@ test("no page of the settings waits for an element", function()
     start()
     for _, lang in ipairs({ "ru", "en" }) do
         for _, set in ipairs({ {}, { halo = true, opacity = 1, meter_size = 0.5 },
-                { enemy_info = "full", meter_size = 1.5, enemy_plate_size = 1.5, halo = true, opacity = 0.8 } }) do
+                { signs_status = "all", meter_size = 1.5, enemy_plate_size = 1.5, halo = true, opacity = 0.8 } }) do
             local settings = S.settings(set)
             for _, page in ipairs(SettingsView.GROUPS) do
                 for i, key in ipairs(page.keys) do
@@ -164,12 +164,13 @@ test("nor does one of the journal, however large the fight; the strips of its ti
                 badge = 21 }
         end
         for _, people in ipairs({ 1, 5, 8 }) do
-            local snap = F.crowd(people)
-            for _, tab in ipairs(Journal.TABS) do
-                look(table.concat({ lang, people, tab }, " "), { lang = lang, root = "journal", fight = 50, tab = tab,
-                    journal = { list = list, header = Journal.header(snap, ctx, 1, 3),
+            local function tab_of(snap, tab, what)
+                look(table.concat({ lang, people, tab, what }, " "), { lang = lang, root = "journal", fight = 50,
+                    tab = tab, journal = { list = list, header = Journal.header(snap, ctx, 1, 3),
                         summary = JournalTabs.summary(snap, ctx), body = build[tab](snap, ctx, 1) } })
             end
+            for _, tab in ipairs(Journal.TABS) do tab_of(F.crowd(people), tab) end
+            tab_of(F.with_tables(F.crowd(people)), "enemies", "with tables")
         end
         local total = F.crowd_session(16, 0)
         for _, tab in ipairs({ "summary", "skills", "defense" }) do

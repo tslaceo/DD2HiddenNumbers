@@ -24,13 +24,6 @@ local KEYS = {
     "dialog_reset", "dialog_start_over", "dialog_yes", "dialog_no", "journal_empty", "journal_off_where",
     -- the enemies' own damage, a party member's own damage and heals by source
     "env", "own_blood_pact", "own_self", "own_lifesteal", "own_regen",
-    -- the enemy plate's texts, and its table's column headers
-    "plate_more", "plate_immune", "plate_you", "plate_head", "plate_weak", "plate_enchant", "plate_no_data",
-    "plate_others", "plate_col_Slash", "plate_col_Blow", "plate_col_Shoot", "plate_col_Fire", "plate_col_Ice",
-    "plate_col_Thunder", "plate_col_Light", "plate_col_Magic",
-    -- the enemy's state next to its name
-    "plate_state_Angry", "plate_state_Injured", "plate_state_Down", "plate_state_Flight", "plate_state_HeartExposure",
-    "plate_state_Rampage", "plate_state_Possess", "plate_state_GhostWrapped",   -- seen by the collector
     -- the status buildup bars under the boss bar: the hits left in every plural form
     "buildup_hits_one", "buildup_hits_few", "buildup_hits_many", "buildup_hits_other", "status_WetElectric",
     "buildup_lean", "buildup_blown",
@@ -121,12 +114,9 @@ local SETTINGS_TEXTS = {
     setting_player_numbers = { "Ваши здоровье и выносливость", "Your Health and Stamina" },
     setting_enemy_hp_size = { "Размер цифр здоровья", "Health Number Size" },
     sgroup_enemy = { "Слабости врагов", "Enemy Weaknesses" },
-    setting_enemy_info = { "Подсказки", "Hints" },
     setting_signs_weak = { "Слабое место и слабости", "Weak Point/Weaknesses" },
     setting_signs_resist = { "Устойчивость", "Resistances" },
-    setting_signs_status = { "Недуг", "Debilitation" },
-    setting_enemy_plate = { "Таблица врагов рядом", "Table of Nearby Enemies" },
-    setting_buildup_bars = { "Накопление недугов", "Debilitation Buildup" },
+    setting_signs_status = { "Недуги", "Debilitations" },
     setting_enemy_plate_size = { "Размер подсказок", "Hint Size" },
     sgroup_hidden_stats = { "Скрытые числа", "Hidden Stats" },
     setting_hidden_augments = { "Усилители", "Augments" },
@@ -152,9 +142,8 @@ local SETTINGS_TEXTS = {
     shown_key = { "Только по клавише", "By Key Only" },
     dnum_rise = { "Цветные", "Colored" },
     dnum_plates = { "Подчёркнутые", "Underlined" },
-    enemy_info_signs = { "Кратко", "Short" },
-    enemy_info_full = { "Подробно", "Full" },
-    enemy_info_off = { "Выключено", "Off" },
+    debil_one = { "Один", "One" },
+    debil_all = { "Все", "All" },
     meal_time_picture = { "Значок", "Icon" },
     meal_time_number = { "Число", "Number" },
     meal_time_both = { "Значок и число", "Both" },
@@ -258,21 +247,9 @@ local REDESIGN_TEXTS = {
     damage_to_party = { "Урон по отряду", "Damage Taken" },
 }
 
--- The enemy plate's table, key -> { ru, en }: the short column headers, the immunity line with its kind's name.
-local PLATE_TEXTS = {
-    plate_col_Slash = { "Реж", "Slash" }, plate_col_Blow = { "Дроб", "Strike" }, plate_col_Shoot = { "Стрел", "Rngd" },
-    plate_col_Fire = { "Огонь", "Fire" }, plate_col_Ice = { "Лёд", "Ice" }, plate_col_Thunder = { "Молн", "Ltng" },
-    plate_col_Light = { "Свет", "Holy" }, plate_col_Magic = { "Маг", "Mag" },
-    plate_immune = { "%s: не действует %s", "%s: immune to %s" },
-    -- the enemy's state next to its name
-    plate_state_Angry = { "в ярости", "enraged" }, plate_state_Injured = { "ранен", "injured" },
-    plate_state_Down = { "сбит с ног", "downed" }, plate_state_Flight = { "в полёте", "flying" },
-    plate_state_HeartExposure = { "сердце открыто", "heart exposed" }, -- Fimbul's second state
-    -- three more states the collector saw: Rampage (Низший демон), Possess (Блуждающий огонь),
-    -- GhostWrapped (Дуллахан)
-    plate_state_Rampage = { "в бешенстве", "rampaging" }, plate_state_Possess = { "вселился", "possessing" },
-    plate_state_GhostWrapped = { "в призрачном покрове", "ghost-shrouded" },
-    -- the status buildup bars' hits left: ru «удар / удара / ударов», en "hit / hits"
+-- The buildup of statuses under the boss bar, key -> { ru, en }.
+local BUILDUP_TEXTS = {
+    -- the hits left: ru «удар / удара / ударов», en "hit / hits"
     buildup_hits_one = { "≈ %s удар", "≈ %s hit" }, buildup_hits_few = { "≈ %s удара", "≈ %s hits" },
     buildup_hits_many = { "≈ %s ударов", "≈ %s hits" }, buildup_hits_other = { "≈ %s удара", "≈ %s hits" },
     -- a wet enemy's shock, built up as a status of its own
@@ -434,6 +411,8 @@ local function families()
     for _, row in ipairs(SettingsView.ROWS) do rows[#rows + 1] = row.key end
     for _, g in ipairs(SettingsView.GROUPS) do groups[#groups + 1] = g.id end
     for _, s in ipairs(Journal.STATUSES) do statuses[#statuses + 1] = s.name end
+    local states = {}
+    for id in pairs(require("DD2DamageMeter/weakness_rows").STATES) do states[#states + 1] = id end
     return {
         dialog_ = { "reset", "start_over", "yes", "no" },
         dot_ = { "burn", "poison", "shock", "frost" },
@@ -445,18 +424,17 @@ local function families()
         myfmt_ = { "off", "current_max", "current_max_full" },
         hs_becomes_some_ = { "one", "few", "many", "other" },
         job_ = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" },
+        jplace_ = { "body", "hard" },
+        jstate_ = states,
         jtab_ = Journal.TABS,
-        plate_col_ = require("DD2DamageMeter/ui/enemy_plate").COLUMNS,
-        -- a state or a status without a text is shown by the game's id: those known
-        plate_state_ = { "Angry", "Injured", "Down", "Flight", "HeartExposure", "Rampage", "Possess", "GhostWrapped" },
-        status_ = statuses,
+        status_ = statuses, -- one without a text is shown by the game's id
         setting_ = rows, setting_help_ = rows, sgroup_ = groups,
         signs_place_ = { "head", "heart", "spot" },
     }
 end
 
 -- Keys that reach i18n.t in a variable, from a table or a parameter: all the texts in quotes that begin so.
-local HELD = { "jcol_", "jtop_", "own_", "hpnum_", "mynum_", "lang_", "enemy_info_", "dnum_", "hs_",
+local HELD = { "jcol_", "jtop_", "own_", "hpnum_", "mynum_", "lang_", "debil_", "dnum_", "hs_",
     "pad_open_", "keep_", "shown_", "meal_time_", "setting_help_" }
 
 test("every text the code asks for is there in both languages", function()
@@ -568,12 +546,11 @@ test("the redesign's texts, word for word; «Эффект» is gone", function()
     eq(ru.jcol_effect, nil, "ru: no effect column"); eq(en.jcol_effect, nil, "en: no effect column")
 end)
 
-test("the enemy plate's table texts, word for word; «все типы ×1,0» is gone", function()
-    for key, text in pairs(PLATE_TEXTS) do
+test("the buildup's texts, word for word", function()
+    for key, text in pairs(BUILDUP_TEXTS) do
         eq(ru[key], text[1], "ru." .. key)
         eq(en[key], text[2], "en." .. key)
     end
-    eq(ru.plate_all_normal, nil, "ru: every cell shows its ×1,0"); eq(en.plate_all_normal, nil, "en too")
 end)
 
 test("the self-effects texts, word for word", function()
