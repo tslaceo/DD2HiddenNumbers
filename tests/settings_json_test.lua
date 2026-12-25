@@ -54,7 +54,7 @@ test("a settings.json that cannot be read is kept as settings.unreadable.json be
         eq(R.files[COPY], BROKEN, what .. ": every byte of it")
         eq(W.v.opacity, require("DD2DamageMeter/settings").DEFAULTS.opacity, what .. ": the settings are new ones")
         Run.frames(5)
-        eq(write, d[2] ~= 1080 and BROKEN or nil, what .. ": the copy was there before the first write")
+        eq(write, d[2] > 1080 and BROKEN or nil, what .. ": the copy was there before the first write")
         W.S.settings:set("opacity", 0.3)
         Run.press(0x77)
         Run.until_phase("open")

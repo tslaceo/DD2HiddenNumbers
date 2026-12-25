@@ -1,14 +1,15 @@
 -- The enemy plate in the fight (its model: plate_model.lua): what the enemy kinds near the player are weak to and shrug
 -- off, and what the player's own attack gets, as a small table (a row per kind, a column per damage type) in the game's
 -- own font over its soft dark backing; a thin bronze line under the header, whose words are smaller, as are the lines
--- below the table. It stands left of the boss bar when there is one (its right edge GAP px × the meter's scale before
--- the bar's left end, its top ABOVE GUI units × H / 1080 above the bar's middle), else at the top centre, where the
--- boss bar would be. It never covers the bar and never leaves the screen sideways: it is laid out in the room it has
--- (EnemyPlate.room, EnemyPlate.layout); its height is not limited, so very large settings (the meter's scale ×
--- enemy_plate_size near their tops, a long list) can make it reach the bottom of the screen. On the background draw
--- list (under every window), at FONT_SIZE px × the meter's scale × the setting `enemy_plate_size` (1 while the setting
--- is missing). No game access; the texts from i18n and the journal's names of the types (Journal.type_label) and
--- statuses (status_<name>).
+-- below the table. It stands left of the boss bar when there is one (its right edge GAP px × `scale` before the bar's
+-- left end, its top ABOVE GUI units × H / 1080 above the bar's middle), else at the top centre, where the boss bar
+-- would be. It never covers the bar and never leaves the screen sideways: it is laid out in the room it has
+-- (EnemyPlate.room, EnemyPlate.layout); its height is not limited, so a very large one (a size near its top, a long
+-- list) can reach the bottom of the screen. On the background draw list (under every window), at FONT_SIZE px × the
+-- setting `enemy_plate_size` (1 while it is missing) × Gfx.factor(). `scale`, of its paddings and of what it keeps from
+-- the bar, is that too, but no more than at 100 %: they would take the room of the letters. That room is the one at
+-- 100 % whatever the size, so a larger size never has smaller letters. No game access; the texts from i18n and the
+-- journal's names of the types (Journal.type_label) and statuses (status_<name>).
 --
 --   Colours: "name" (the white of the pawns' speech), "weak" (a mult above ×1, green), "resist" (below, red), "immune"
 --     (×0, and the beige grey of the header, "·", "?" and "нет данных"; the part labels and the immunity lines are
@@ -48,15 +49,17 @@
 --     `em` px (the font size) in, marked `line.indent = true`; a list's "," and the "you" line's ";" stay at the end
 --     of the line broken (when they still fit), the other joints go; a piece (what lies between two joints) too wide
 --     for its line is cut with "…" (at least the "…" itself). No line is wider than `width`.
---   EnemyPlate.layout(plate, width, px, measure) -> L | nil   the plate laid out in `width` px (the room between the
---     paddings) at the set font size px; measure(text, at) -> w, h of a text at the font size `at`.
+--   EnemyPlate.layout(plate, width, px, measure, usual) -> L | nil   the plate laid out in `width` px (the room between
+--     the paddings) at the set font size px, `usual` the one of 100 % (nil: px); measure(text, at) -> w, h of a text at
+--     the font size `at`.
 --     The table: the name column left-aligned, each label at most NAME_EM em wide (an indented one an em in and an em
 --     less), a longer name cut with "…" before its count and state, which stay; then NAME_GAP px × the font's
 --     factor, then the columns, each right-aligned, as wide as its widest header or cell, COL_GAP px × the factor
 --     apart; a note at the columns' left. When the table is wider than `width`, the whole plate is laid out at a
---     smaller font: the largest whole-pixel size under px that fits (the widths go with the font, so the size
---     that should fit, px × width / the table's width, is tried first), down to the floor, MIN_FIT × FONT_SIZE
---     (7 px) when px is larger than FONT_SIZE, else MIN_FIT of px; still wider there, the labels are cut to what the
+--     smaller font: the largest that fits of the whole-pixel sizes and `usual` (the widths go with the font, so the
+--     size that should fit, px × width / the table's width, is tried first), and px gets that one also when it fits
+--     itself but is above it, so that no larger px has a smaller font; down to the floor, MIN_FIT × FONT_SIZE
+--     (7 px) or MIN_FIT of px or of `usual`, whichever is the least; still wider there, the labels are cut to what the
 --     columns leave (at least the "…"), and a table whose columns alone are wider stays wider. The lines below are
 --     wrapped (as wrap) into `width` at that font. nil for a plate with neither.
 --     L = { px, line_h, gap, w, h, lines = { { seg } } }: px the font size used; the lines one under another, line_h
@@ -88,16 +91,16 @@ local imgui = Gfx.imgui
 local EnemyPlate = {}
 
 local GUI_H = 1080         -- the bars' GUI space's height: a GUI unit is dh / GUI_H px
-local FONT_SIZE = 14       -- px × the meter's scale × enemy_plate_size
+local FONT_SIZE = 14       -- px × scale
 local HEAD, BELOW = 0.84, 0.92 -- the sizes of the header's words and of the lines below the table against the table's
-local PAD_X, PAD_TOP, PAD_BOTTOM = 13, 12, 14 -- px × the meter's scale between the plate's edge and its text
+local PAD_X, PAD_TOP, PAD_BOTTOM = 13, 12, 14 -- px × scale between the plate's edge and its text
 local LINE_GAP = 12.7      -- px × the font's factor between two lines
 local COL_GAP = 13         -- px × the font's factor between two columns of the table
 local NAME_GAP = 20        -- px × the font's factor between the name column and the first column
 local NAME_EM = 14         -- em (the font size) a label may take before it is cut
 local MIN_FIT = 0.5        -- of FONT_SIZE, or of a smaller set size: the smallest the fit goes
-local GAP = 24             -- px × the meter's scale between the plate's right edge and the boss bar's left end
-local MARGIN = 8           -- px × the meter's scale the plate keeps from the screen's left and right edges
+local GAP = 24             -- px × scale between the plate's right edge and the boss bar's left end
+local MARGIN = 8           -- px × scale the plate keeps from the screen's left and right edges
 local ABOVE = 37           -- GUI units from the boss bar's middle up to the plate's top
 local HOLD = 1             -- s the boss placement holds after the bar went
 EnemyPlate.LINE_GAP, EnemyPlate.COL_GAP, EnemyPlate.NAME_GAP, EnemyPlate.NAME_EM = LINE_GAP, COL_GAP, NAME_GAP, NAME_EM
@@ -469,14 +472,18 @@ local function size_table(trows, at, name_max, measure)
     return s
 end
 
--- The table's size at the font that fits `width`: the set size px when it fits, else the largest whole-pixel
--- size under it that does, down to the floor (MIN_FIT × FONT_SIZE, or MIN_FIT of a smaller px); still too wide
--- there, its labels cut to what the columns leave.
-local function fit(trows, width, px, measure)
+-- The table's size at the font that fits `width`: the set size px when it fits and is no larger than the largest of
+-- the whole-pixel sizes and `usual` that does, else that one, down to the floor (MIN_FIT × FONT_SIZE, or MIN_FIT of a
+-- smaller px or `usual`); still too wide there, its labels cut to what the columns leave.
+local function fit(trows, width, px, measure, usual)
     local s = size_table(trows, px, NAME_EM * px, measure)
-    if #trows == 0 or s.w <= width then return s end -- no table: nothing to shrink for
-    local floor = MIN_FIT * math.min(px, FONT_SIZE)
+    if #trows == 0 then return s end -- no table: nothing to shrink for
+    local floor = MIN_FIT * math.min(px, usual, FONT_SIZE)
     local function at(size) return size_table(trows, size, NAME_EM * size, measure) end
+    if s.w <= width then
+        local up = px <= usual and math.min(usual, math.ceil(px)) or math.ceil(px)
+        if up == px or at(up).w <= width then return s end
+    end
     -- the widths go with the font: the whole size that should fit first, then a pixel up while one fits, else down
     local top = math.ceil(px) - 1 -- the largest whole size under px
     local n = math.min(top, math.floor(px * width / s.w))
@@ -498,13 +505,17 @@ local function fit(trows, width, px, measure)
             if s.w > width and n > floor then s = at(floor) end
         end
     end
+    if s.at < usual and usual < px then
+        local as_usual = at(usual)
+        if as_usual.w <= width then s = as_usual end
+    end
     if s.w > width then s = size_table(trows, s.at, width - (s.w - s.name), measure) end
     return s
 end
 
-local function layout(trows, blines, width, px, measure)
+local function layout(trows, blines, width, px, measure, usual)
     if #trows == 0 and #blines == 0 then return nil end
-    local s = fit(trows, width, px, measure)
+    local s = fit(trows, width, px, measure, usual or px)
     local at, f = s.at, s.at / FONT_SIZE
     local lines, line_h, w = {}, 0, 0
     -- k: the text's size against `at` (its width goes with it)
@@ -544,8 +555,8 @@ local function layout(trows, blines, width, px, measure)
     return { px = at, line_h = line_h, gap = gap, lines = lines, w = w, h = #lines * line_h + (#lines - 1) * gap }
 end
 
-function EnemyPlate.layout(plate, width, px, measure)
-    return layout(table_rows(plate), below(plate), width, px, measure)
+function EnemyPlate.layout(plate, width, px, measure, usual)
+    return layout(table_rows(plate), below(plate), width, px, measure, usual)
 end
 
 -- The place ---------------------------------------------------------------------------------------------
@@ -593,12 +604,12 @@ local function rect(dl, x0, y0, x1, y1, color)
     dl:add_rect_filled(P, Q, color, 0, 0)
 end
 
--- The laid out plate L with its top left at (x0, y0), w × h: the backing, the texts, the bronze line under the header.
-local function draw_laid(L, x0, y0, w, h, scale)
+-- The laid out plate L with its top left at (x0, y0), w × h: the backing, the texts, the bronze line under the header;
+-- `thick`: a line under a best one.
+local function draw_laid(L, x0, y0, w, h, scale, thick)
     local bg, x1, left, top = imgui.get_background_draw_list(), x0 + w, round(x0 + PAD_X * scale), y0 + PAD_TOP * scale
     bg:back(x0, y0, x1, y0 + h)
     local px, step = L.px, L.line_h + L.gap
-    local thick = math.max(1, round(1.1 * scale))
     for i, line in ipairs(L.lines) do
         local y = round(top + (i - 1) * step)
         local middle = y + SceneText.MIDDLE * px
@@ -620,16 +631,15 @@ local function draw_plate(plate, settings, boss, t)
     local trows, blines = table_rows(plate), below(plate)
     local dw, dh = Gfx.display()
     if #trows == 0 and #blines == 0 or not dw then return end
-    local v = settings.values
-    local scale = Gfx.scale(v)
-    local size = v.enemy_plate_size
+    local size, usual = settings.values.enemy_plate_size, (Gfx.factor()) -- usual: what all is × at 100 %
     if not finite(size) then size = 1 end
-    local room = EnemyPlate.room(boss, dw, dh, scale, t)
-    local px = SceneText.hud_px(FONT_SIZE * scale * size)
-    local L = layout(trows, blines, room - 2 * PAD_X * scale, px, SceneText.size)
+    local scale, letters = usual * math.min(1, size), usual * size
+    local room = EnemyPlate.room(boss, dw, dh, usual, t) - 2 * PAD_X * usual
+    local L = layout(trows, blines, room, SceneText.hud_px(FONT_SIZE * letters), SceneText.size,
+        SceneText.hud_px(FONT_SIZE * usual))
     local w, h = round(L.w + 2 * PAD_X * scale), round(L.h + (PAD_TOP + PAD_BOTTOM) * scale)
     local x0, y0 = EnemyPlate.place(w, h, boss, dw, dh, scale, t)
-    draw_laid(L, x0, y0, w, h, scale)
+    draw_laid(L, x0, y0, w, h, scale, math.max(1, round(1.1 * letters)))
 end
 
 function EnemyPlate.draw(plate, settings, boss, t)

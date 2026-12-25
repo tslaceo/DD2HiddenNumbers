@@ -405,20 +405,21 @@ end)
 -- The settings --------------------------------------------------------------------------------------
 
 test("a value is there at once and saved by itself; what reads it knows in the same frame", function()
-    local W = on_row("general", "scale")
-    local before = W.v.scale
+    local W = on_row("meter", "meter_size")
+    local before = W.v.meter_size
     press(RIGHT)
-    near(W.v.scale, before + 0.1, 1e-9, "the next mark"); eq(Run.has("110"), true, "in its row")
-    eq(saved("scale"), nil, "not on the disk yet")
+    near(W.v.meter_size, before + 0.1, 1e-9, "the next mark"); eq(Run.has("110"), true, "in its row")
+    eq(saved("meter_size"), nil, "not on the disk yet")
     seconds(5.5)
-    near(saved("scale"), before + 0.1, 1e-9, "by itself, the screen still open")
+    near(saved("meter_size"), before + 0.1, 1e-9, "by itself, the screen still open")
     ui.keys_down[RIGHT] = true
     frames(120)
     ui.keys_down[RIGHT] = nil
     frame()
-    near(W.v.scale, 1.5, 1e-9, "held on it goes to the end")
+    near(W.v.meter_size, 1.5, 1e-9, "held on it goes to the end")
     press(KEY_R)
-    near(W.v.scale, 1, 1e-9, "the row's own reset, without a question"); eq(Run.at(), "settings 3 general scale")
+    near(W.v.meter_size, 1, 1e-9, "the row's own reset, without a question")
+    eq(Run.at(), "settings 3 meter meter_size")
     close()
     eq(Run.errors(), "0 nil")
 end)
@@ -427,9 +428,9 @@ test("another language: every text of the screen and of the journal's models is 
     local W = Run.open("journal", { fights = 1 })
     eq(Run.has("Whole Session"), true)
     on_row("general", "language", nil, W)
-    eq(Run.has("Overall Size"), true)
+    eq(Run.has("Fight Journal"), true)
     for _ = 1, 3 do if W.v.language ~= "ru" then press(RIGHT) end end
-    eq(W.v.language, "ru"); eq(Run.has("Размер всего мода"), true); eq(Run.has("Overall Size"), false)
+    eq(W.v.language, "ru"); eq(Run.has("Журнал боёв"), true); eq(Run.has("Fight Journal"), false)
     press(F7)
     eq(Run.has("Вся сессия"), true); eq(Run.has("Whole Session"), false); eq(Run.errors(), "0 nil")
 end)
@@ -449,7 +450,7 @@ test("a switch by a confirm, a cell of the table by the arrows and a confirm", f
     eq(Run.errors(), "0 nil")
 end)
 
-local CHANGED = { toggle_key = F7, journal_key = F6, scale = 1.5, window_x = 700, window_y = 100,
+local CHANGED = { toggle_key = F7, journal_key = F6, meter_size = 1.5, window_x = 700, window_y = 100,
     damage_numbers = false, enemy_info = "off", history_file = true, summary_after_fight = false }
 
 local function is_reset(W)
@@ -653,11 +654,12 @@ test("the gamepad alone: into a fight, its tabs, its neighbours, back, the setti
     Run.pad(B.circle) Run.pad(B.circle)
     eq(Run.at(), "journal 1")
     Run.pad(B.down) Run.pad(B.cross) Run.pad(B.cross)
-    eq(Run.at(), "settings 3 general scale")
+    eq(Run.at(), "settings 3 general language")
+    local language = W.v.language
     Run.pad(B.right)
-    near(W.v.scale, 1.1, 1e-9, "a value")
+    eq(W.v.language ~= language, true, "a value")
     Run.pad(B.square)
-    near(W.v.scale, 1, 1e-9, "the square: its reset")
+    eq(W.v.language, "auto", "the square: its reset")
     Run.pad(B.circle) Run.pad(B.square)
     eq(Run.at(), "settings 2 general, reset? no", "among the sections: of all")
     Run.pad(B.circle)
@@ -730,12 +732,14 @@ test("the mouse: over a row it chooses, a press confirms, the wheel scrolls, the
     eq(Run.at(), "settings 2 sections")
     frames(30)
     -- the arrows of a value
-    Run.click("page:general")
+    Run.click("page:meter")
+    frames(30)
+    Run.click("row:meter_size")
     frames(30)
     Run.click("more")
-    near(W.v.scale, 1.1, 1e-9, "the right arrow")
+    near(W.v.meter_size, 1.1, 1e-9, "the right arrow")
     Run.click("less")
-    near(W.v.scale, 1, 1e-9, "the left one")
+    near(W.v.meter_size, 1, 1e-9, "the left one")
     Run.right()
     frames(30)
     Run.click("root:journal")
@@ -1064,20 +1068,20 @@ end)
 
 test("a settings file of any kind: the screen opens, every page is there, and what the file says stays", function()
     local FILES = {
-        ["between two marks and past them"] = { scale = 1.05, scale_by_display = true, enemy_plate_size = 3,
+        ["between two marks and past them"] = { meter_size = 1.05, enemy_plate_size = 3,
             damage_numbers_size = 0.2, backdrop = 0.33, summary_autohide = 7 },
-        ["no numbers"] = { scale = "abc", enemy_plate_size = 0 / 0, backdrop = {}, window_x = 1 / 0, journal_key = "x",
-            enemy_info = 5, journal = "yes", language = 3 },
-        ["of 1.0.2"] = { overlay_scale = 1.2, bar_px = 6, outline = true, toggle_key = F6, journal_key = F7,
+        ["no numbers"] = { meter_size = "abc", enemy_plate_size = 0 / 0, backdrop = {}, window_x = 1 / 0,
+            journal_key = "x", enemy_info = 5, journal = "yes", language = 3 },
+        ["of 1.0.2"] = { scale = 1.2, bar_px = 6, outline = true, toggle_key = F6, journal_key = F7,
             damage_numbers = true, live_heal = false, show_allies = true, journal = true, language = "en" },
-        ["of an older 2.0"] = { renderer = "imgui", hidden_stats_size = 1.2, settings_key = F8, shadow = false,
-            language = "en" },
+        ["of an older 2.0"] = { scale = 1.3, scale_by_display = true, renderer = "imgui", hidden_stats_size = 1.2,
+            settings_key = F8, shadow = false, language = "en" },
         ["empty"] = {},
     }
     for what, file in pairs(FILES) do
         local W = Run.world({ json = file })
         frames(3)
-        local before = W.v.scale
+        local before = W.v.meter_size
         open("settings")
         for _, page in ipairs(mod("settings_view").GROUPS) do
             W.S.screen.at.settings.page = page.id
@@ -1086,20 +1090,21 @@ test("a settings file of any kind: the screen opens, every page is there, and wh
             for _ = 1, #page.keys do press(DOWN) end
             press(BACK)
         end
-        eq(W.v.scale, before, what .. ": looking changes nothing"); eq(Run.errors(), "0 nil", what)
-        if file.scale == 1.05 then
-            near(W.v.scale, 1.05, 1e-9, "as the file has it")
-            on_row("general", "scale", nil, W)
+        eq(W.v.meter_size, before, what .. ": looking changes nothing"); eq(Run.errors(), "0 nil", what)
+        if file.meter_size == 1.05 then
+            near(W.v.meter_size, 1.05, 1e-9, "as the file has it")
+            on_row("meter", "meter_size", nil, W)
             eq(Run.has("105"), true, "shown as it is")
             press(RIGHT)
-            near(W.v.scale, 1.1, 1e-9, "from there to the next mark")
+            near(W.v.meter_size, 1.1, 1e-9, "from there to the next mark")
         end
         close()
         open("journal")
         close()
         seconds(6)
         eq(Run.errors(), "0 nil", what .. ": saved")
-        eq(type(W.v.scale), "number", what)
+        eq(type(W.v.meter_size), "number", what)
+        eq(saved("scale"), nil, what .. ": only the sizes there are")
     end
 end)
 

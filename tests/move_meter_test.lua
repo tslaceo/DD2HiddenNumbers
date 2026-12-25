@@ -119,8 +119,8 @@ test("the longer the arrows are held the faster it goes; two across, two against
     eq(Run.errors(), "0 nil")
 end)
 
-test("a larger display: a press and the speed are larger alike, a smaller one: never less than a pixel", function()
-    for _, d in ipairs({ { 1280, 720, 1, 2 / 3 }, { 3840, 2160, 2, 2 }, { 3440, 1440, 4 / 3, 4 / 3 } }) do
+test("a larger display: a press and the speed are larger alike; a smaller one: as at 1920 x 1080", function()
+    for _, d in ipairs({ { 1280, 720, 1 }, { 3840, 2160, 2 }, { 3440, 1440, 4 / 3 } }) do
         moving({ display = d })
         local x = W.S.move.x
         press(RIGHT)
@@ -128,7 +128,7 @@ test("a larger display: a press and the speed are larger alike, a smaller one: n
         x = W.S.move.x
         hold({ RIGHT }, 60)
         -- the first step, and from 60 a second to 1300 within 1.2 s, for all but the first quarter of this second
-        near((W.S.move.x - x) / d[4], 1 + 60 * 0.75 + 1240 * 0.75 ^ 3 / (3 * 1.2 ^ 2), 6, d[1] .. ": held for a second")
+        near((W.S.move.x - x) / d[3], 1 + 60 * 0.75 + 1240 * 0.75 ^ 3 / (3 * 1.2 ^ 2), 6, d[1] .. ": held for a second")
     end
 end)
 
@@ -445,9 +445,9 @@ end)
 
 test("at every edge all of it is to be seen, its ornament too", function()
     for _, engine in ipairs({ false, true }) do
-        for _, scale in ipairs({ 1, 1.5 }) do
-            local what = (engine and "drawn by the game " or "") .. scale .. ": "
-            moving({ engine = engine or nil, settings = { scale = scale }, ready = engine and function()
+        for _, size in ipairs({ 1, 1.5 }) do
+            local what = (engine and "drawn by the game " or "") .. size .. ": "
+            moving({ engine = engine or nil, settings = { meter_size = size }, ready = engine and function()
                 line = function() return true end
             end or nil })
             local function at_edge(keys)

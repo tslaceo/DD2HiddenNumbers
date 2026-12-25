@@ -240,7 +240,7 @@ end
 
 -- A world with the meter to be seen; the game refuses `setter` only while the mod's screen is there, black included.
 local function refusing(setter)
-    local W = ready({ json = { debug = false, scale_by_display = true, language = "en" } })
+    local W = ready({ json = { debug = false, language = "en" } })
     Run.battle(true)
     Run.blow(100)
     Run.frames(30)
@@ -388,6 +388,7 @@ end
 local function first_example(W)
     Run.press(F8)
     Run.until_phase("open")
+    if Run.at() == "settings 2 general" then Run.press(0x28) end -- none of its rows has one
     if not Run.at():find("^settings 3") then Run.press(0x0D) end
     Run.frames(60)
     eq(W.page.hole ~= nil, true, "an example is told: " .. Run.at())

@@ -1002,18 +1002,55 @@ test("the size of the meter at 100 %: its letters, bars, gaps and width", functi
     local back = rec.calls_of("back")[1]
     near(back.x0, 35.5, 1e-3, "the backdrop"); near(back.y0, 295.5, 1e-3, "its top")
     near(back.x1, 485.5, 1e-3, "its right end"); near(back.y1, 848.0833, 1e-3, "its lower end")
-    eq(Gfx.scale(s.values), 1, "what the other parts are drawn by is the setting alone")
 end)
 
-test("scale comes from the settings", function()
+test("the size comes from the settings", function()
     local s = fresh()
     local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
     show(state, s)
     local px, bar = text_call("Guts").px, bar_of("Guts")
-    s:set("scale", 2)
+    s:set("meter_size", 2)
     show(state, s)
     near(text_call("Guts").px, 2 * px, 1e-9, "the letters double")
     near(bar_of("Guts").w, 2 * bar.w, 1e-6, "bars are twice as wide")
+end)
+
+test("a large meter is no higher than a low display, but never smaller than at 100 %", function()
+    local s = fresh()
+    s.values.window_y = 20
+    local views = { { mode = "live", live = live_model() }, { mode = "summary", summary = summary_model() } }
+    local function drawn(state, display, size, frames)
+        ui.display = display
+        s.values.meter_size = size
+        for _ = 1, frames do show(state, s) end
+        return rec.calls_of("text")[1].px, select(3, Overlay.extent())
+    end
+    local low, high = { x = 1280, y = 720 }, { x = 1920, y = 1080 }
+    for _, state in ipairs(views) do
+        local mode = state.mode
+        local function model(rows)
+            local m = mode == "live" and live_model() or summary_model()
+            for i = 1, rows do
+                m.damage.rows[i] = { key = "a" .. i, name = "Casca", kind = "pawn", value = "9", fill = 1 }
+            end
+            return { mode = mode, [mode] = m }
+        end
+        local usual = drawn(model(4), high, 1, 2)
+        eq(drawn(model(4), low, 1, 2), usual, mode .. ": as many pixels as on 1920 x 1080")
+        local asked, asked_down = drawn(model(4), high, 1.5, 2)
+        eq(asked_down > 720, true, mode .. ": it would be higher than the display: " .. asked_down)
+        local px, now = drawn(model(4), low, 1.5, 6)
+        eq(px > usual and px < asked, true, mode .. ": larger than at 100 %, but not that large")
+        eq(now <= 680 and now > 660, true, mode .. ": all the display has room for: " .. now)
+        for _ = 1, 5 do eq(drawn(model(4), low, 1.5, 1), px, mode .. ": and it stays as large") end
+        eq(drawn(model(12), low, 1.5, 6), usual, mode .. ": higher than the display at 100 % too: not smaller")
+        eq(drawn(model(1), low, 1.2, 6), usual * 1.2, mode .. ": a low one is as large as it is asked")
+        -- the example beside the settings is as large as it is asked, and leaves the window's height alone
+        local example = model(12)
+        example.any_height = true
+        eq(drawn(example, low, 1.5, 3), asked, mode .. ": any height")
+        eq(drawn(model(1), low, 1.2, 1), usual * 1.2, mode .. ": the window is as it was")
+    end
 end)
 
 test("the window position comes from the settings and is not forced every frame", function()
@@ -1393,11 +1430,11 @@ test("a failure before, in or after the window start never raises", function()
     eq(err:find("values exploded", 1, true) ~= nil, true, "message kept")
     eq(#ui.calls_of("begin_window"), 0, "no window was started")
 
-    -- the scale is missing: fails after begin_window
-    local no_scale = fresh()
-    no_scale.values.scale = nil
-    _, err = safe_draw(state, no_scale)
-    eq(type(err), "string", "no scale")
+    -- the size is missing: fails after begin_window
+    local no_size = fresh()
+    no_size.values.meter_size = nil
+    _, err = safe_draw(state, no_size)
+    eq(type(err), "string", "no size")
     eq(#ui.calls_of("end_window"), 1, "window ended")
 
     -- the drag tracking fails right after begin_window
@@ -1639,12 +1676,12 @@ test("widths learned late, as at a session's first crit, move no column and rene
     end)
 end)
 
-test("15 px at scale 1 between two columns: the names get the rest", function()
+test("15 px at 100 % between two columns: the names get the rest", function()
     timed(function(s)
-        for _, scale in ipairs({ 1, 2 }) do
-            s:set("scale", scale)
-            show({ mode = "live", fight = scale, live = rows_model({ "52 898", "1 166/s", "40%" }) }, s)
-            near(rec.find_text("40%").x - edge("1 166/s"), 15 * scale, 1e-6, "the percent after the rate")
+        for _, size in ipairs({ 1, 2 }) do
+            s:set("meter_size", size)
+            show({ mode = "live", fight = size, live = rows_model({ "52 898", "1 166/s", "40%" }) }, s)
+            near(rec.find_text("40%").x - edge("1 166/s"), 15 * size, 1e-6, "the percent after the rate")
         end
     end)
 end)
@@ -1904,14 +1941,14 @@ end)
 
 test("the bar follows its own size, the meter's and the display's; the row and its crest follow it", function()
     local s = fresh()
-    local function shown(scale, size)
-        s.values.scale, s.values.bar_size = scale, size
+    local function shown(meter, size)
+        s.values.meter_size, s.values.bar_size = meter, size
         show(LIVE, s)
         local g = rec.calls_of("gauge")[1]
         return g.h / GAUGE.HEIGHT * GAUGE.base.h, item_at(g.y), g, rec.calls_of("crest")[1].size
     end
     local base, row, _, crest = shown(1, 1)
-    near(base, 9.375, 1e-6, "9.375 px at scale 1"); near(row.h, 39.625, 1e-6, "in a row of 39.625")
+    near(base, 9.375, 1e-6, "9.375 px at 100 %"); near(row.h, 39.625, 1e-6, "in a row of 39.625")
     near((shown(1.2, 1)), 1.2 * base, 1e-6, "with the meter")
     local thick, it, g, larger = shown(1, 2)
     near(thick, 2 * base, 1e-6, "twice as thick at 200 %")
@@ -1923,7 +1960,7 @@ test("the bar follows its own size, the meter's and the display's; the row and i
         near((shown(1, 1)), d[3], 1e-6, "on " .. d[1] .. "x" .. d[2])
     end
     ui.display = { x = 1280, y = 720 }
-    near((shown(1, 1)), GAUGE.MIN_U * GAUGE.base.h, 1e-9, "as thin as it can be on 1280x720")
+    near((shown(1, 1)), 9.375, 1e-6, "on a smaller display as on 1920x1080")
 end)
 
 test("the buttons are the rows drawn; under the mouse the menus' selection light, as large as the button",
@@ -2041,8 +2078,8 @@ test("a party member without a vocation has the unknown crest; empty blocks, 0 a
     local empty = { title = "x", enemies = {}, damage = { title = "", rows = {} } }
     show({ mode = "summary", summary = empty }, s)
     show({ mode = "live", live = m, details = { name = "?", rows = {}, extra = {} } }, s)
-    for _, scale in ipairs({ 0.5, 2 }) do
-        s.values.scale = scale
+    for _, size in ipairs({ 0.5, 2 }) do
+        s.values.meter_size = size
         show(LIVE, s)
     end
     show({ mode = "hidden", live = m }, s)
@@ -2064,21 +2101,21 @@ end)
 test("a row has the room that the bar takes by the skin's numbers", function()
     local s = fresh()
     for _, size in ipairs({ 0.5, 1, 3 }) do
-        for _, scale in ipairs({ 0.5, 1, 1.8 }) do
-            s.values.bar_size, s.values.scale = size, scale
+        for _, meter in ipairs({ 0.5, 1, 1.8 }) do
+            s.values.bar_size, s.values.meter_size = size, meter
             show(LIVE, s)
             local g, name = rec.calls_of("gauge")[1], rec.find_text("Guts")
             local row, u = item_at(g.y), g.h / GAUGE.HEIGHT
             eq(u >= GAUGE.MIN_U - 1e-9, true, "never thinner than the bar can be")
             -- the dark base as the canvas places it: about the middle of g.h
             local top = g.y + g.h / 2 - GAUGE.base.h * u / 2
-            near(top, row.y + 25 * scale, 1e-6, "from under the name")
-            near(top + GAUGE.base.h * u, row.y + row.h - 5.25 * scale, 1e-6, "to the row's lower edge")
+            near(top, row.y + 25 * meter, 1e-6, "from under the name")
+            near(top + GAUGE.base.h * u, row.y + row.h - 5.25 * meter, 1e-6, "to the row's lower edge")
             near(g.x, name.x, 1e-6, "from the name's left edge")
             near(g.x + g.w, row.x + row.w, 1e-6, "to the row's end")
         end
     end
-    s.values.bar_size, s.values.scale = 0.5, 0.6
+    s.values.bar_size, s.values.meter_size = 0.5, 0.6
     show(LIVE, s)
     near(rec.calls_of("gauge")[1].h, GAUGE.MIN_U * GAUGE.HEIGHT, 1e-9, "the thinnest is the skin's thinnest")
 end)
@@ -2121,7 +2158,7 @@ local function in_each_language(fn)
     local function run(lang, k)
         local s = fresh()
         i18n.set(lang)
-        s:set("scale", k)
+        s:set("meter_size", k)
         rec.width = Bounds.width
         Gfx.fake(rec)
         local function lines(state, menu)

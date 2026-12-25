@@ -62,7 +62,6 @@ return {
     -- the settings: their title, their sections, the names of the rows
     settings_title = "Настройки",
     sgroup_general = "Общее",
-    setting_scale = "Размер всего мода",
     setting_language = "Язык",
     setting_fight_journal = "Журнал боёв",
     setting_debug = "Отладочный лог",
@@ -70,6 +69,7 @@ return {
     setting_when_shown = "Показывать метр",
     setting_summary_autohide = "Убирать сводку через",
     setting_backdrop = "Тёмный фон",
+    setting_meter_size = "Размер метра",
     setting_bar_size = "Толщина полос",
     setting_move_meter = "Передвинуть метр",
     sgroup_sections = "Что в метре",
@@ -160,8 +160,6 @@ return {
     myfmt_current_max_full = "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна",
 
     -- the settings: the help of the chosen row
-    setting_help_scale = "Размер всего, что рисует мод, кроме этого экрана, подсказок под шкалой здоровья босса, "
-        .. "скрытых чисел и значка таймера еды.",
     setting_help_language = "Язык мода. Автоматически: мод старается говорить на языке игры. Если перевода на него "
         .. "нет, будет английский.",
     setting_help_fight_journal = "Хранит до 100 последних боёв. До выхода из игры: пока не закроете игру. Сохранять на "
@@ -174,6 +172,7 @@ return {
     setting_help_summary_autohide = "Сколько сводка остаётся на экране после боя.",
     setting_help_backdrop = "Мягкое тёмное пятно за метром, чтобы он читался на фоне снега и неба. Чем больше, тем "
         .. "темнее.",
+    setting_help_meter_size = "Размер метра и сводки после боя.",
     setting_help_bar_size = "Толщина цветных полос в метре.",
     setting_help_move_meter = "Поставьте метр в любое место экрана.",
     setting_help_section_enemies = "Кого из врагов убили, кто остался жив и сколько у кого было здоровья. Только после "
@@ -191,7 +190,7 @@ return {
     setting_help_boss_hp_numbers = "Цифры справа от шкалы здоровья босса. Сейчас: %s.",
     setting_help_enemy_hp_numbers = "Цифры над головами врагов. Сейчас: %s.",
     setting_help_player_numbers = "Цифры у ваших шкал здоровья и выносливости. Сейчас: %s.",
-    setting_help_enemy_hp_size = "Размер цифр здоровья, накопления недугов и числа в таймере еды.",
+    setting_help_enemy_hp_size = "Размер цифр здоровья и числа в таймере еды.",
     setting_help_enemy_info = "Кратко: одна строка под шкалой здоровья босса. Подробно: таблица врагов рядом и "
         .. "накопление недугов у босса.",
     setting_help_signs_weak = "Слабое место босса и во сколько раз удар вблизи туда сильнее, чем по телу. Зелёным: "
@@ -203,8 +202,7 @@ return {
     setting_help_buildup_bars = "Под шкалой здоровья босса: сколько осталось до каждого недуга и до того, чтобы его "
         .. "пошатнуть или сбить с ног.",
     setting_help_enemy_plate_size = "Размер строки под шкалой здоровья босса.",
-    setting_help_enemy_plate_size_full = "Размер таблицы врагов. Для накопления недугов есть «Размер цифр здоровья» на "
-        .. "вкладке «Цифры на экране».",
+    setting_help_enemy_plate_size_full = "Размер таблицы врагов и накопления недугов у босса.",
     setting_help_hidden_augments = "Показывает, что на самом деле даёт выбранный усилитель в гильдии.",
     setting_help_hidden_skills = "Показывает, сколько выносливости берёт выбранный навык и чего игра о нём не говорит.",
     setting_help_hidden_rings = "Показывает, что на самом деле даёт выбранное кольцо.",

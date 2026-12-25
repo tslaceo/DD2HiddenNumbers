@@ -2,7 +2,8 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
 -- The same picture on every display: what the meter, the sections of the settings, the line of the keys while the meter
 -- is moved and the numbers and signs by the game's bars draw on each is held against what they draw on 1920 x 1080, in
--- both languages, at the default size and at the largest. The journal's crowds are in screen_journal_test.lua.
+-- both languages, at the default size and at the largest: on a smaller display, where the letters are as many pixels
+-- as there, the largest of the sliders. The journal's crowds are in screen_journal_test.lua.
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
@@ -32,8 +33,10 @@ local MODULES = { Overlay, EnemyPlate }
 
 -- { width, height, what the sizes are drawn times }
 local FULL_HD = { 1920, 1080, 1 }
-local DISPLAYS = { { 1280, 720, 2 / 3 }, { 1280, 800, 2 / 3 }, { 1600, 900, 5 / 6 }, FULL_HD, { 1920, 1200, 1 },
+local DISPLAYS = { { 1280, 720, 1 }, { 1280, 800, 1 }, { 1920, 800, 1 }, { 1600, 900, 1 }, FULL_HD, { 1920, 1200, 1 },
     { 2560, 1440, 4 / 3 }, { 3440, 1440, 4 / 3 }, { 3840, 2160, 2 }, { 5120, 1440, 4 / 3 } }
+
+local function is_small(d) return d[1] < FULL_HD[1] or d[2] < FULL_HD[2] end
 
 local function rows(kind, names, first)
     local out = {}
@@ -85,11 +88,11 @@ local function meter_cases()
     local details = { key = "pawn4", name = "Yves", kind = "pawn", order = 4, job = 4, shade = 1, rows = skills,
         extra = { { label = t("details_full_damage"), value = "55 000" },
             { label = t("details_armor_saved"), value = "≈ 1 032", share = "88%" } } }
-    return {
-        { "meter", meter({ mode = "live", live = live }) },
-        { "summary", meter({ mode = "summary", summary = summary }) },
-        { "a crowd's summary", meter({ mode = "summary", summary = crowd }) },
-        { "details", meter({ mode = "summary", summary = summary, details = details }) },
+    return { -- tall: no higher than a low display when it is large
+        { "meter", meter({ mode = "live", live = live }), tall = true },
+        { "summary", meter({ mode = "summary", summary = summary }), tall = true },
+        { "a crowd's summary", meter({ mode = "summary", summary = crowd }), tall = true },
+        { "details", meter({ mode = "summary", summary = summary, details = details }), tall = true },
     }
 end
 
@@ -133,7 +136,7 @@ local function moving(s, picture)
     end
     for _, signs in ipairs({ KEYS, WAYS }) do
         for _, corner in ipairs(STANDS) do
-            meter_at(0, 0)
+            for _ = 1, 4 do meter_at(0, 0) end -- it knows by then how large it may be on a low display
             local left, right, down = Overlay.extent()
             local x = math.ceil(left + corner[1] * math.max(0, math.floor(ui.display.x - right) - left))
             local y = math.floor(corner[2] * math.max(0, ui.display.y - down))
@@ -152,7 +155,7 @@ end
 
 local function screen_cases()
     return { { "sections", pages = sections, roomy = true }, -- an example has more room on a higher display
-        { "moving the meter", pages = moving } }
+        { "moving the meter", pages = moving, tall = true } }
 end
 
 -- The game's bars as it gives them on a 16:9 display.
@@ -238,8 +241,9 @@ local function picture(d)
     return p
 end
 
-local function settings_for(scale)
-    local saved = { scale = scale, scale_by_display = true }
+-- Everything at one size.
+local function settings_for(size)
+    local saved = { meter_size = size, damage_numbers_size = size, enemy_hp_size = size, enemy_plate_size = size }
     local s = Settings.load({ read = function() return saved end, write = function() end })
     s:follow_display((Gfx.factor()))
     return s
@@ -256,9 +260,9 @@ local function on_display(d)
 end
 
 -- The picture of one case on one display.
-local function look_at(case, d, scale)
+local function look_at(case, d, size)
     on_display(d)
-    local p, s = picture(d), settings_for(scale)
+    local p, s = picture(d), settings_for(size)
     local ok, err = pcall(function()
         if case.pages then return case.pages(s, p) end
         p.clear()
@@ -279,12 +283,14 @@ local function draw_all(fn)
         local cases = meter_cases()
         table.move(screen_cases(), 1, 20, #cases + 1, cases)
         table.move(scene_cases(), 1, 20, #cases + 1, cases)
-        for _, scale in ipairs({ 1, 2 }) do
+        for _, size in ipairs({ 1, 1.5, 2 }) do
             for _, case in ipairs(cases) do
-                local base = look_at(case, FULL_HD, scale)
+                local base = look_at(case, FULL_HD, size)
                 for _, d in ipairs(DISPLAYS) do
-                    fn(string.format("%s %s x%d on %dx%d", case[1], lang, scale, d[1], d[2]), case, base,
-                        look_at(case, d, scale), d)
+                    if size == 1 or (size == 1.5) == is_small(d) then
+                        fn(string.format("%s %s x%g on %dx%d", case[1], lang, size, d[1], d[2]), case, base,
+                            look_at(case, d, size), d)
+                    end
                 end
             end
         end
@@ -315,11 +321,18 @@ test("a text is as high on every display, against the display's height or, where
             end
         end
         local f = case.by_height and d[2] / 1080 or d[3]
+        -- the page and the line of the keys are of the picture's size, also on a small display
+        local k = case.pages and math.min(d[1] / 1920, d[2] / 1080) or f
+        -- and with little room there, a text is smaller than asked, but no more than the display is; the meter only
+        -- where it is larger than at 100 %
+        local least = is_small(d) and (case.roomy or case.tall and where:find("x1.5", 1, true))
+            and math.min(d[1] / 1920, d[2] / 1080) * 0.99
         for _, page in ipairs(p.pages) do
             for _, t in ipairs(page) do
                 local same = sizes[t.text] == nil
                 for _, px in ipairs(sizes[t.text] or {}) do
-                    same = same or math.abs(t.px / f - px) < 1e-6
+                    same = same or math.abs(t.px / f - px) < 1e-6 or math.abs(t.px / k - px) < 1e-6
+                        or least and t.px > px * least and t.px < px * 1.21 -- the more without its brackets
                         or case.roomy and d[2] / d[1] > 1080 / 1920 and t.px / f > px * 0.99 -- whole pixels
                 end
                 n = n + 1
@@ -409,12 +422,12 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
         end
     end
     -- the places of the texts, and where the gauge at the bar's right end begins
-    local function drawn_by(d, scale, words_only, draw)
+    local function drawn_by(d, size, words_only, draw)
         on_display(d)
         if words_only then setmetatable(rec.icons, { __index = function() return false end }) end
         local p = picture(d)
         p.clear()
-        local ok, err = pcall(draw, settings_for(scale))
+        local ok, err = pcall(draw, settings_for(size))
         p.take()
         local gauge
         for _, c in ipairs(rec.calls_of("gauge")) do gauge = math.min(gauge or math.huge, c.x) end
@@ -440,11 +453,11 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
                     end)
                     check("signs " .. where, texts, left, gauge)
                 end
-                for _, scale in ipairs({ 1, 2 }) do
-                    check("buildup x" .. scale .. " " .. where, drawn_by(d, scale, false, function(s)
+                for _, size in ipairs({ 1, 2 }) do
+                    check("buildup x" .. size .. " " .. where, drawn_by(d, size, false, function(s)
                         return BuildupBars.draw(BOSS, { building, active }, s, 1)
                     end), left, right)
-                    check("plate x" .. scale .. " " .. where, drawn_by(d, scale, false, function(s)
+                    check("plate x" .. size .. " " .. where, drawn_by(d, size, false, function(s)
                         return EnemyPlate.draw(plate, s, BOSS, 1)
                     end), 0, left)
                 end

@@ -20,7 +20,7 @@
 --   Run.open(root, o) -> W      a world with the screen open on "journal" or "settings"
 --   Run.leave()                 out of it by Esc, step by step, until it is not wanted any more
 --   Run.at() -> string          where the choice is: "journal 2 fight 1", "journal 3 fight 1 skills 2", "settings 1",
---                               "settings 2 meter", "settings 3 general scale" (with ", reset? no" for a question)
+--                               "settings 2 meter", "settings 3 general language" (with ", reset? no" for a question)
 --   Run.held() -> string        what the game holds for the mod: Run.HELD, Run.FREE, or as it is
 --   Run.errors() -> string      "0 nil" without any
 --   Run.blow(amount, o)         a hit on the goblin by the player; o: victim, attacker, point
@@ -129,7 +129,7 @@ function Run.world(o)
     ui.display = { x = d[1], y = d[2] }
     W = { o = o, t = 100, names = {}, mode = 0, sounds = {}, cover = 0 }
     callbacks()
-    local saved = o.json or { debug = true, scale_by_display = true, language = "en" }
+    local saved = o.json or { debug = true, language = "en" }
     for k, v in pairs(o.settings or {}) do saved[k] = v end
     R.json_files[SETTINGS_FILE] = saved
     if o.history then R.json_files[HISTORY_FILE] = o.history end

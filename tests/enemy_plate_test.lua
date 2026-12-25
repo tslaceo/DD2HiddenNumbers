@@ -628,9 +628,9 @@ end
 
 test("the plate: the table and the lines below it on the game's soft backing, each text once, in their order",
 function()
-    for _, scale in ipairs({ 1, 1.5 }) do
-        local s = fresh({ scale = scale })
-        local plate, what = giant_plate(), " at scale " .. scale
+    for _, size in ipairs({ 1, 1.5 }) do
+        local s = fresh({ enemy_plate_size = size })
+        local plate, what = giant_plate(), " at size " .. size
         draw(plate, s, nil, 1)
         local back = rec.calls[1]
         eq(back.fn, "back", "the backing first"); eq(#rec.calls_of("back"), 1, "one")
@@ -644,19 +644,20 @@ function()
         eq(table.concat(rec.texts(), "|"), table.concat(want, "|"), "the texts")
         for _, c in ipairs(texts()) do eq(c.style, "scene", "the style of texts over the world") end
         -- its size: the layout's, and the padding
-        local px = 14 / 1.2 * scale -- the game's font 14 px high
-        local L = EnemyPlate.layout(plate, 1920 - 16 * scale - 26 * scale, px, measure_at)
+        local px = 14 / 1.2 * size -- the game's font 14 px high
+        local pad = 13 * math.min(1, size) -- it does not grow with the letters
+        local L = EnemyPlate.layout(plate, 1920 - 16 - 26, px, measure_at, 14 / 1.2)
         eq(#L.lines, 8, "the header, five rows of the kinds, the immunities, you")
-        near(back.x1 - back.x0, L.w + 26 * scale, 1, "13 px on both sides" .. what)
-        near(back.y1 - back.y0, L.h + 26 * scale, 1, "12 px above, 14 below" .. what)
-        local x, y = EnemyPlate.place(back.x1 - back.x0, back.y1 - back.y0, nil, 1920, 1080, scale, 1)
+        near(back.x1 - back.x0, L.w + 2 * pad, 1, "13 px on both sides" .. what)
+        near(back.y1 - back.y0, L.h + 2 * pad, 1, "12 px above, 14 below" .. what)
+        local x, y = EnemyPlate.place(back.x1 - back.x0, back.y1 - back.y0, nil, 1920, 1080, pad / 13, 1)
         eq(back.x0, x, "at the place's x"); eq(back.y0, y, "and y")
-        inside(back, 13 * scale, what)
+        inside(back, pad, what)
         -- the header: smaller, on its columns' right edges, a bronze line between it and the first row
         local head, name, cell = drawn("Реж"), drawn("Норганский великан"), drawn("0,8")
         near(name.px, px, 1e-9, "a name" .. what); near(head.px, px * 0.84, 1e-9, "the header smaller" .. what)
         near(drawn("вы: Режущий ×0,8").px, px * 0.92, 1e-9, "the lines below too" .. what)
-        near(name.x, back.x0 + 13 * scale, 0.5, "the names at the padding" .. what)
+        near(name.x, back.x0 + pad, 0.5, "the names at the padding" .. what)
         near(right_of(head), right_of(cell), 1e-6, "right-aligned with its column"); eq(cell.y, name.y, "one line")
         local tops = line_middles()
         eq(#tops, 8, "eight lines")
@@ -700,19 +701,19 @@ test("the plate's colours", function()
     eq(color("вы: Режущий (Огр ×0,8; остальные ×1,0)"), YOU, "you: blue")
 end)
 
-test("the size: the game's font 14 px high × the meter's scale × enemy_plate_size, 1 without the setting", function()
+test("the size: the game's font 14 px high × enemy_plate_size, 1 without the setting; the padding only down", function()
     -- the crowd's table is 27.67 px wide per px of font; at 70 px (1937 px) it is wider than the display less the
-    -- margins and the padding (1920 - 32 - 52): drawn at 66 px, the largest whole size that fits
-    for _, case in ipairs({ { 1, nil, 14 / 1.2 }, { 1, 2, 28 / 1.2 }, { 1.5, 0.5, 8.75 }, { 2, 3, 66 } }) do
-        local s = fresh({ scale = case[1] })
-        s.values.enemy_plate_size = case[2]
+    -- margins and the padding of 100 % (1920 - 16 - 26): drawn at 67 px, the largest whole size that fits
+    for _, case in ipairs({ { nil, 14 / 1.2 }, { 1, 14 / 1.2 }, { 2, 28 / 1.2 }, { 0.75, 8.75 }, { 6, 67 } }) do
+        local s = fresh()
+        s.values.enemy_plate_size = case[1]
         draw(crowd_plate(), s, nil, 1)
-        local what = "scale " .. case[1] .. ", size " .. tostring(case[2])
+        local what = "size " .. tostring(case[1])
         local back, name, tops = backing(), drawn("Гоблин ×5"), line_middles()
-        near(name.px, case[3], 1e-9, "drawn at " .. what)
+        near(name.px, case[2], 1e-9, "drawn at " .. what)
         near((back.x0 + back.x1) / 2, 960, 1, "centred at " .. what)
-        near(name.x, back.x0 + 13 * case[1], 0.5, "the padding by the scale alone at " .. what)
-        near(tops[2] - tops[1], case[3] * (1 + 12.7 / 14), 1, "the lines' pitch grows with the font at " .. what)
+        near(name.x, back.x0 + 13 * math.min(1, case[1] or 1), 0.5, "the padding at " .. what)
+        near(tops[2] - tops[1], case[2] * (1 + 12.7 / 14), 1, "the lines' pitch grows with the font at " .. what)
     end
 end)
 
@@ -750,8 +751,9 @@ test("draw never raises", function()
     eq(type(err), "string", "the error comes back")
     rec.clear()
     eq(type(EnemyPlate.draw(plate, nil, nil, 1)), "string", "no settings")
-    eq(type(EnemyPlate.draw(plate, { values = { scale = "big" } }, nil, 1)), "string", "a scale that is not a number")
     eq(#rec.calls, 0, "nothing drawn")
+    eq(EnemyPlate.draw(plate, { values = { enemy_plate_size = "big" } }, nil, 1), nil, "a size that is not a number")
+    near(drawn("Норганский великан").px, 14 / 1.2, 1e-9, "is 1")
     draw(plate, s, 5, 1)
     eq(#texts() > 0, true, "a boss that is not a bar: drawn where the game has the bar")
     draw(plate, s, FULL_HD, nil)
@@ -942,7 +944,7 @@ test("layout: a table wider than the room is laid out at the largest whole-pixel
     eq(L.lines[2][1][1], "Норганский великан", "no name cut")
     eq(L.line_h, 9, "the lines at the font size"); near(L.gap, 12.7 * 9 / 14, 1e-9, "the gap with them")
     eq(L.lines[7][1][1], "Норганский великан: не действует Ослепление ?", "the line below in one (186 px)")
-    -- a set size that is not whole (the meter's scale 1.1): the whole sizes under it
+    -- a set size that is not whole: the whole sizes under it
     eq(EnemyPlate.layout(plate, 440, 15.4, measure_at).px, 14, "15.4 px set, 440 px: 14 px (15 is 464.8 px)")
     eq(EnemyPlate.layout(plate, 470, 15.4, measure_at).px, 15, "470 px: 15 px (15.4 is 477.2 px)")
 end)
@@ -968,7 +970,26 @@ test("layout: the floor is 7 px above 14 px, 50 % at 14 px and below; then the n
     -- below 14 px, 50 % of the set size
     eq(EnemyPlate.layout(plate, 100, 10, measure_at).px, 5, "10 px set: 5 px")
     near(EnemyPlate.layout(plate, 100, 8.4, measure_at).px, 4.2, 1e-9,
-        "8.4 px set (the meter's scale 0.6): 4.2 px, under its whole sizes")
+        "8.4 px set: 4.2 px, under its whole sizes")
+end)
+
+test("layout: a size over the usual one has no smaller letters and no more cut, however little room", function()
+    local plate, usual = giant_plate(), 14 / 1.2 -- the table is 30.99 px wide per px of font
+    -- 365 px: the usual size fits (361.5 px), 12 px do not
+    for _, px in ipairs({ usual, 12, 12.25, 2 * usual }) do
+        near(EnemyPlate.layout(plate, 365, px, measure_at, usual).px, usual, 1e-9, px .. " px set: the usual size")
+    end
+    -- where 12 px fit, one between has the usual size too, or 12 px set would be larger than it
+    near(EnemyPlate.layout(plate, 380, 12.5, measure_at, usual).px, 12, 1e-9, "12.5 px do not fit on 380 px: 12")
+    near(EnemyPlate.layout(plate, 390, 12.5, measure_at, usual).px, 12, 1e-9, "nor do 13: 12, though 12.5 would")
+    -- so little that the labels are cut: at the usual size's floor
+    local L = EnemyPlate.layout(plate, 170, usual, measure_at, usual)
+    near(L.px, usual / 2, 1e-9, "50 % of the usual size"); eq(L.lines[2][1][1]:find("…$") ~= nil, true, "cut")
+    for _, px in ipairs({ 14, 2 * usual }) do
+        local larger = EnemyPlate.layout(plate, 170, px, measure_at, usual)
+        near(larger.px, L.px, 1e-9, px .. " px set: no larger")
+        eq(larger.lines[2][1][1], L.lines[2][1][1], px .. " px set: as much of the name")
+    end
 end)
 
 test("draw: a table wider than the room is drawn smaller and stays left of the bar, on screen at 50 %", function()
@@ -989,23 +1010,21 @@ test("draw: a table wider than the room is drawn smaller and stays left of the b
 end)
 
 test("under FULL_HD's bar at in-range sizes the plate stays left of the bar, its margin kept", function()
-    -- the cases checked: the giant at scale 2 × size 3; the giant ×2 "Angry" (its label cut to 14 em, the count and
-    -- the state kept) at scale 1 × size 3, and at scale 2 × size 3
+    -- the giant, and the giant ×2 "Angry" (its label cut to 14 em, the count and the state kept), the largest there are
     local angry = build({ in_state(NORGAN, "Норганский великан", 2, GIANT_BODY, "Angry", GIANT_PARTS,
         enabled_without("Blind")), kind(SNOW_OGRE, "Снежный огр", 1, OGRE_BODY, OGRE_PARTS) }, { phys = "Slash" },
         NORGAN)
-    local cases = { { 2, giant_plate(), 14, "the giant at scale 2" },
-        { 1, angry, 14, "the giant ×2 «в ярости» at scale 1" }, { 2, angry, 12, "the giant ×2 «в ярости» at scale 2" } }
+    local cases = { { 2, giant_plate(), 16, "the giant" }, { 3, giant_plate(), 16, "the giant" },
+        { 1.5, angry, 14, "the giant ×2 «в ярости»" }, { 3, angry, 14, "the giant ×2 «в ярости»" } }
     for _, case in ipairs(cases) do
-        local scale, what = case[1], case[4] .. " × size 3"
-        local s = fresh({ scale = scale })
-        s.values.enemy_plate_size = 3
+        local size, what = case[1], case[4] .. " at size " .. case[1]
+        local s = fresh({ enemy_plate_size = size })
         draw(case[2], s, FULL_HD, 1)
         local back = backing()
         near(drawn("0,8").px, case[3], 1e-9, "drawn at " .. case[3] .. " px: " .. what)
-        eq(back.x1 <= 564 - 24 * scale, true, "the right edge before the bar: " .. back.x1 .. ", " .. what)
-        eq(back.x0 >= 8 * scale, true, "the margin kept: " .. back.x0 .. ", " .. what)
-        inside(back, 13 * scale, ", " .. what)
+        eq(back.x1 <= 564 - 24, true, "the right edge before the bar: " .. back.x1 .. ", " .. what)
+        eq(back.x0 >= 8, true, "the margin kept: " .. back.x0 .. ", " .. what)
+        inside(back, 13, ", " .. what)
         if case[2] == angry then
             eq(drawn("Норганский ве… ×2 (в ярости)") ~= nil, true,
                 "the label cut to 14 em, its count and state kept: " .. what)
@@ -1036,12 +1055,12 @@ test("never off screen without a boss: 1280 × 720 at size 3, a crowd with long 
     local plate = crowd_plate()
     plate.rows[2].immune = every_status()
     draw(plate, s, nil, 1)
-    local back, f = backing(), 720 / 1080 -- the sizes follow the display
-    eq(back.x0 >= 8 * f, true, "the left edge past the margin")
-    eq(back.x1 <= 1280 - 8 * f, true, "the right edge before it")
+    local back = backing()
+    eq(back.x0 >= 8, true, "the left edge past the margin")
+    eq(back.x1 <= 1280 - 8, true, "the right edge before it")
     near((back.x0 + back.x1) / 2, 640, 1, "centred")
     eq(#line_middles() > 5 + 3, true, "the immunity line wrapped")
-    inside(back, 13 * f, "")
+    inside(back, 13, "")
     ui.display = { x = 1920, y = 1080 }
 end)
 

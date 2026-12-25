@@ -251,7 +251,7 @@ end)
 test("the knob: on its mark, between two, at the ends", function()
     for _, want in ipairs({ { 0.45, 0, "45%" }, { 0.5, 0, "50%" }, { 1, 5, "100%" }, { 1.05, 5.5, "105%" },
             { 1.5, 10, "150%" }, { 3, 10, "300%" } }) do
-        for _, at in ipairs({ { "general", "scale" }, { "meter", "bar_size" }, { "numbers", "damage_numbers_size" },
+        for _, at in ipairs({ { "meter", "meter_size" }, { "meter", "bar_size" }, { "numbers", "damage_numbers_size" },
                 { "numbers", "enemy_hp_size" }, { "enemy", "enemy_plate_size" } }) do
             local shot = S.open({ page = at[1], row = at[2], sizes = { [at[2]] = want[1] } }).frame()
             local y, what = shot.by_id["row:" .. at[2]].y0 + 24, at[2] .. " " .. want[3]
@@ -271,8 +271,8 @@ test("the knob: on its mark, between two, at the ends", function()
 end)
 
 test("the slider's marks, its line and the two signs", function()
-    local shot = S.open({ page = "general", row = "scale" }).frame()
-    local ticks = shot.of("picture", "tick")
+    local shot = S.open({ page = "enemy", row = "enemy_plate_size" }).frame()
+    local ticks, row = shot.of("picture", "tick"), shot.by_id["row:enemy_plate_size"]
     eq(#ticks, 11)
     for i, h in ipairs({ 12, 4, 6, 7, 8, 18, 9, 10, 11, 12, 12 }) do
         near(ticks[i].cx, 814 + 27.6 * (i - 1), 0.01, "tick " .. i); near(ticks[i].h, h, 0.01, "tick " .. i)
@@ -281,7 +281,7 @@ test("the slider's marks, its line and the two signs", function()
     near((track.x0 + track.x1) / 2, 952, 0.01)
     local bars = {}
     for _, c in ipairs(shot.of("add_rect_filled")) do
-        if c.x0 > 780 and c.x1 < 1130 and c.y1 < 214 then bars[#bars + 1] = c end
+        if c.x0 > 780 and c.x1 < 1130 and c.y0 > row.y0 and c.y1 < row.y1 then bars[#bars + 1] = c end
     end
     eq(#bars, 3, "a minus, a plus of two")
     near((bars[1].x0 + bars[1].x1) / 2, 952 - 153, 0.6); near((bars[2].x0 + bars[2].x1) / 2, 952 + 153, 0.6)

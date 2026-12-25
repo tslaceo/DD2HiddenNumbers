@@ -90,7 +90,6 @@ local SETTINGS_TEXTS = {
     press_a_key = { "Нажмите клавишу (Esc: отмена)", "Press a Key (Esc to Cancel)" },
     -- the pages and their rows
     sgroup_general = { "Общее", "General" },
-    setting_scale = { "Размер всего мода", "Overall Size" },
     setting_language = { "Язык", "Language" },
     setting_fight_journal = { "Журнал боёв", "Fight Journal" },
     setting_debug = { "Отладочный лог", "Debug Log" },
@@ -98,6 +97,7 @@ local SETTINGS_TEXTS = {
     setting_when_shown = { "Показывать метр", "Show Meter" },
     setting_summary_autohide = { "Убирать сводку через", "Hide Summary After" },
     setting_backdrop = { "Тёмный фон", "Background Opacity" },
+    setting_meter_size = { "Размер метра", "Meter Size" },
     setting_bar_size = { "Толщина полос", "Bar Thickness" },
     setting_move_meter = { "Передвинуть метр", "Move Meter" },
     hint_move = { "Двигать", "Move" },

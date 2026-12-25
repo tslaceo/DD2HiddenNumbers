@@ -3,7 +3,8 @@
 local Settings = {}
 Settings.__index = Settings
 
--- The full key list; a key not here does not exist. The type of a value is the type of its default.
+-- The full key list; a key not here does not exist. The type of a value is the type of its default. Each size is of
+-- one thing alone, a factor of all the px of it, its letters, gaps and bars, which go by the display too (Gfx.factor).
 Settings.DEFAULTS = {
     language = "auto",      -- "auto" follows the game's language
     toggle_key = 0x75,      -- virtual-key code, F6
@@ -15,9 +16,6 @@ Settings.DEFAULTS = {
                             -- 1920 x 1080, see follow_display
     window_y = 20,
     opacity = 0.78,
-    scale = 1.0,            -- the size of everything; what is "px" below is × scale × Gfx.factor(), the display's
-    scale_by_display = true, -- a mark, not a choice: false while `scale` is one from before the sizes followed the
-                            -- display, a factor of pixels alone (Gfx.scale); see follow_display
     show_allies = true,     -- the fight window's allies
     debug = false,
     -- the blocks of the fight window and of the summary; a block that is off is not built or drawn
@@ -40,12 +38,13 @@ Settings.DEFAULTS = {
     history_file = false,   -- keep the finished fights in history.json
     -- the look of the meter
     halo = false,           -- the backdrop: a soft dark patch behind the text (as dark as `opacity`)
-    bar_size = 1.0,         -- how thick the bars are, a factor of their own thickness × scale
+    meter_size = 1.0,       -- the size of the meter and of the summary
+    bar_size = 1.0,         -- how thick the bars are, on top of meter_size
     -- the numbers over the game's HP bar above an enemy's head: "off", "current", "current_max", "percent",
     -- "current_percent", "all" (current / full · percent)
     enemy_hp_numbers = "all",
     boss_hp_numbers = "all", -- the same, right of the game's boss bar at the top of the screen
-    enemy_hp_size = 1.0,    -- the size of both: a factor of their 18 px × scale
+    enemy_hp_size = 1.0,    -- the size of both, and of the player's numbers below
     -- the player's own HP and stamina numbers by the game's HUD bars, sized by enemy_hp_size: "off", "current_max"
     -- (now / max), "current_max_full" (now / max (full max), the brackets only while the max is cut)
     player_numbers = "current_max_full",
@@ -53,7 +52,7 @@ Settings.DEFAULTS = {
     -- greying; the last minute as a number too), "number" (sized by enemy_hp_size), "both", "off"
     meal_time = "both",
     -- the damage of each hit on an enemy at the point it landed: shown or not, "rise" (coloured numbers) or "plates"
-    -- (white ones with a coloured line under them), their size (a factor of their sizes × scale)
+    -- (white ones with a coloured line under them), their size
     damage_numbers = true,
     damage_numbers_style = "rise",
     damage_numbers_size = 1.0,
@@ -66,9 +65,8 @@ Settings.DEFAULTS = {
     signs_resist = true,
     signs_status = true,
     enemy_plate = true,
-    buildup_bars = true,    -- sized by enemy_hp_size
-    enemy_plate_size = 1.0, -- of the plate, a factor of its 14 px × scale, and of the signs, a factor of their sizes,
-                            -- which follow the display's height and not the scale
+    buildup_bars = true,
+    enemy_plate_size = 1.0, -- of the signs, the plate and the buildup bars; the signs go by the display's height
     -- the hidden stats, each part by itself (Settings.HIDDEN_PARTS): what the augment, the ring, the weapon or armour,
     -- the food or potion under the cursor gives, on the guild's augments, item and equipment screens, what a skill
     -- chosen at the guild takes and does, and what a meal gives at the campfire
@@ -88,7 +86,7 @@ Settings.HIDDEN_PARTS = { "hidden_augments", "hidden_skills", "hidden_rings", "h
 local HP_FORMATS = { values = { off = true, current = true, current_max = true, percent = true, current_percent = true,
     all = true } }
 
-Settings.SCALE_STEP = 0.1   -- of the settings' slider, and what a turned scale is rounded to
+Settings.SIZE_STEP = 0.1    -- of a size's slider, and what the sizes of an older file are rounded to
 
 -- Limits per key: numbers are clamped to [min, max], `integer` ones are rounded too;
 -- a `code` is an identifier, not a quantity: anything outside [min, max] or not a whole number
@@ -104,7 +102,7 @@ local RULES = {
     window_x = { min = -16384, max = 16384, integer = true },
     window_y = { min = -16384, max = 16384, integer = true },
     opacity = { min = 0.1, max = 1 },
-    scale = { min = 0.5, max = 2 },
+    meter_size = { min = 0.5, max = 2 },
     bar_size = { min = 0.5, max = 3 },
     enemy_hp_numbers = HP_FORMATS,
     boss_hp_numbers = HP_FORMATS,
@@ -173,13 +171,23 @@ local KEYS = { "toggle_key", "journal_key", "settings_key" }
 local IS_KEY = { toggle_key = true, journal_key = true, settings_key = true }
 local SPARE_FIRST, SPARE_LAST = 0x76, 0x7B -- F7..F12, tried in turn when a key clashes with one before it
 
+-- The sizes that one more, `scale`, multiplied in older versions: the meter had that one alone.
+local SCALED = { "meter_size", "damage_numbers_size", "enemy_hp_size" }
+
+-- That size, no setting any more, with its mark `scale_by_display`: without it `scale` is a factor of pixels, from
+-- before the sizes followed the display. nil: the file has none, its sizes are as they are to be.
+local function old_scale(saved)
+    local scale = normalize("meter_size", saved.scale)
+    return scale and { scale = scale, scale_by_display = saved.scale_by_display == true }
+end
+
 -- What tells a file of a version before the full screen: settings there are no more, or a scale without its mark. The
 -- meter's default place was another one then.
 local GONE = { "renderer", "bar_px", "outline", "shadow", "hidden_stats_size" }
 local OLD_X, OLD_Y = 40, 300
 
 local function is_old(saved)
-    if saved.scale_by_display ~= true then return true end
+    if saved.scale ~= nil and saved.scale_by_display ~= true then return true end
     for _, key in ipairs(GONE) do
         if saved[key] ~= nil then return true end
     end
@@ -189,17 +197,17 @@ end
 -- `store.read()` returns the saved table or nil; `store.write(table)` saves the whole table.
 -- A store that fails never breaks the mod: an unreadable file counts as missing, a failed
 -- write leaves the new value live (and the settings dirty, to be written by a later flush).
--- Eight things are mended while loading, without writing: a file from before the summary had its own
+-- Seven things are mended while loading, without writing: a file from before the summary had its own
 -- allies switch gives it the saved show_allies; one from before the summary's own switch gives it the
 -- saved meter_in_fight (a meter kept out of fights is not to come after them, unasked for, with an
 -- update); a file of a version whose meter could stand on a dark panel (`style`, which is no setting any
 -- more) turns the backdrop on where it did; a journal key equal to the toggle key, or a settings key
--- equal to either of them, moves to the first of F7..F12 that no other key has; a saved scale without its
--- mark is one in pixels, until follow_display turns it; a file with the one switch the hidden stats had
--- (`hidden_stats`, which is no setting any more) off has all of their parts off; one from before the player's numbers
--- were a choice has a switch for them, which on gave what "current_max_full" gives; one from before the hints on
--- enemies were a choice (`enemy_info`) with both of those there were off, the plate and the buildup bars, has the
--- hints off, and the two on again, or "full" would show nothing.
+-- equal to either of them, moves to the first of F7..F12 that no other key has; a file with the one switch the
+-- hidden stats had (`hidden_stats`, which is no setting any more) off has all of their parts off; one from before the
+-- player's numbers were a choice has a switch for them, which on gave what "current_max_full" gives; one from before
+-- the hints on enemies were a choice (`enemy_info`) with both of those there were off, the plate and the buildup bars,
+-- has the hints off, and the two on again, or "full" would show nothing. A file with one size over the others keeps it
+-- (`unscaled`) until follow_display puts it into them.
 function Settings.load(store)
     local ok, saved = pcall(store.read)
     if not ok or type(saved) ~= "table" then saved = {} end
@@ -227,8 +235,6 @@ function Settings.load(store)
             and saved.buildup_bars == false then
         values.enemy_info, values.enemy_plate, values.buildup_bars = "off", true, true
     end
-    local fresh = normalize("scale", saved.scale) == nil
-    values.scale_by_display = saved.scale_by_display == true or fresh
     local placed = normalize("window_x", saved.window_x) ~= nil or normalize("window_y", saved.window_y) ~= nil
     local taken = {}
     for _, key in ipairs(KEYS) do
@@ -242,41 +248,48 @@ function Settings.load(store)
         end
         taken[values[key]] = true
     end
-    return setmetatable({ values = values, store = store, dirty = false, fresh = fresh, placed = placed,
-        old = placed and is_old(saved), followed = false }, Settings)
+    return setmetatable({ values = values, store = store, dirty = false, unscaled = old_scale(saved),
+        placed = placed, old = placed and is_old(saved), followed = false }, Settings)
 end
 
--- A scale to the nearest step of its slider.
-local function to_step(scale)
-    return math.floor(math.floor(scale / Settings.SCALE_STEP + 0.5) * Settings.SCALE_STEP * 100 + 0.5) / 100
+-- A size to the nearest step of its slider.
+local function to_step(size)
+    return math.floor(math.floor(size / Settings.SIZE_STEP + 0.5) * Settings.SIZE_STEP * 100 + 0.5) / 100
 end
 
--- Once in the life of these settings, when the display is known; `f` is its factor (Gfx.factor). A scale in pixels
--- becomes the one that gives the same size on this display, to the nearest step and within its range. Without a saved
--- scale (a new install) a display smaller than the one the sizes are given for gets the one that makes the texts as
--- large as there: in proportion they would be too small to read. A meter that was never moved gets its default place in
--- proportion to the display: also one of an older file that stands where the default was then, in pixels (1.0.2) or in
--- proportion. Later changes of the display turn nothing: the sizes follow it by themselves, a place stays where it is,
--- only Settings.as_new asks for the factor told last. true when there is something to save.
+-- Whether the meter stands where no player has put it, on a display of the factor `f`: at the default place, which no
+-- file has yet, or, in an older file, where the default was then, in pixels (1.0.2) or in proportion.
+local function never_moved(self, f)
+    local v, D = self.values, Settings.DEFAULTS
+    local function stands(x, y, by)
+        return v.window_x == normalize("window_x", x * by) and v.window_y == normalize("window_y", y * by)
+    end
+    return not self.placed and stands(D.window_x, D.window_y, 1)
+        or self.old and (stands(OLD_X, OLD_Y, 1) or stands(OLD_X, OLD_Y, f))
+end
+
+-- Once in the life of these settings, when the display is known; `f` is its factor (Gfx.factor). The one size an older
+-- file had over the others goes into them, to the nearest step and within their ranges, so that all is as large on this
+-- display as it was; the hints on enemies keep theirs: it never was that of their signs. A meter that was never moved
+-- gets its default place in proportion to the display. Later changes of the display turn nothing: the sizes follow it
+-- by themselves, a place stays where it is, only Settings.as_new asks for the factor told last. true when there is
+-- something to save.
 function Settings:follow_display(f)
     if not (f > 0 and f < math.huge) then return false end
     self.factor = f
     if self.followed then return false end
     self.followed = true
-    local v, D = self.values, Settings.DEFAULTS
-    local function stands(x, y, by)
-        return v.window_x == normalize("window_x", x * by) and v.window_y == normalize("window_y", y * by)
+    if never_moved(self, f) then
+        self:set("window_x", Settings.DEFAULTS.window_x * f)
+        self:set("window_y", Settings.DEFAULTS.window_y * f)
     end
-    if not self.placed and stands(D.window_x, D.window_y, 1)
-            or self.old and (stands(OLD_X, OLD_Y, 1) or stands(OLD_X, OLD_Y, f)) then
-        self:set("window_x", D.window_x * f)
-        self:set("window_y", D.window_y * f)
-    end
-    if not v.scale_by_display then
-        self:set("scale", to_step(v.scale / f))
-        self:set("scale_by_display", true)
-    elseif self.fresh and v.scale == D.scale and f < 1 then
-        self:set("scale", to_step(v.scale / f))
+    local old = self.unscaled
+    if old then
+        local by = old.scale / (old.scale_by_display and 1 or f)
+        self.unscaled, self.dirty = nil, true
+        if by ~= 1 then
+            for _, key in ipairs(SCALED) do self:set(key, to_step(self.values[key] * by)) end
+        end
     end
     return self.dirty
 end
@@ -299,7 +312,7 @@ function Settings.as_new(settings, key, f)
 end
 
 -- Every setting as a new install has it, the keys and the meter's place too; only those of KEPT stay. `f`: the
--- display's factor, nil while it is not known (follow_display gives the place and the scale then, as ever).
+-- display's factor, nil while it is not known (follow_display gives the place then, as ever).
 -- -> { key... }, sorted: the settings that changed. Nothing is written yet.
 function Settings:reset(f)
     local new, changed = new_install(f), {}
@@ -308,9 +321,10 @@ function Settings:reset(f)
             self.values[key], changed[#changed + 1] = value, key
         end
     end
-    self.fresh, self.placed, self.old, self.followed = new.fresh, new.placed, new.old, new.followed
+    self.placed, self.old, self.followed = new.placed, new.old, new.followed
     self.factor = new.factor or self.factor
-    self.dirty = self.dirty or #changed > 0
+    self.dirty = self.dirty or #changed > 0 or self.unscaled ~= nil
+    self.unscaled = nil
     table.sort(changed)
     return changed
 end
@@ -340,12 +354,17 @@ function Settings:set(key, value)
     return true
 end
 
--- Writes the whole table through the store once if anything changed since the last write.
+-- Writes the whole table through the store once if anything changed since the last write. What
+-- waits for the display (follow_display) waits in the file too: the old size over the others is
+-- still there, a place that no player has put the meter at is not.
 -- true when it wrote; false when there was nothing to write or the store failed (the settings
 -- stay dirty then, so the next flush tries again).
 function Settings:flush()
     if not self.dirty then return false end
-    if not pcall(self.store.write, copy(self.values)) then return false end
+    local saved = copy(self.values)
+    for key, value in pairs(self.unscaled or {}) do saved[key] = value end
+    if not self.followed and never_moved(self, 1) then saved.window_x, saved.window_y = nil, nil end
+    if not pcall(self.store.write, saved) then return false end
     self.dirty = false
     return true
 end

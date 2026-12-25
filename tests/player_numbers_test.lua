@@ -87,12 +87,12 @@ test("without the full max, when only the max is asked for: whatever is lost of 
 end)
 
 test("HP above its bar's right end, stamina below its bar's right end, on every display and at every size", function()
-    for _, case in ipairs({ { 1920, 1080, 1, 1 }, { 2560, 1440, 1, 1 }, { 2560, 1440, 1.18, 1 },
-                            { 3440, 1440, 1.5, 1 }, { 1920, 1080, 0.5, 2 } }) do
-        local dw, dh, scale, size = case[1], case[2], case[3], case[4]
-        local what = dw .. " × " .. dh .. " at scale " .. scale .. ", size " .. size
+    for _, case in ipairs({ { 1920, 1080, 1 }, { 2560, 1440, 1 }, { 2560, 1440, 1.18 }, { 3440, 1440, 1.5 },
+                            { 1920, 1080, 0.5 } }) do
+        local dw, dh, size = case[1], case[2], case[3]
+        local what = dw .. " × " .. dh .. " at size " .. size
         local s = fresh()
-        s:set("scale", scale); s:set("enemy_hp_size", size)
+        s:set("enemy_hp_size", size)
         ui.display = { x = dw, y = dh }
         local bars = hud()
         draw(bars, vitals(), s)
@@ -100,7 +100,7 @@ test("HP above its bar's right end, stamina below its bar's right end, on every 
         local hp, sp = rec.calls[1], rec.calls[2]
         -- a bar's left end lands at x × W / 1920, its top at y × H / 1080; its width and height × H / 1080
         local unit = dh / 1080
-        near(hp.px * 1.2, 18 * scale * size * unit, 1e-9, "18 px of the game's font at " .. what)
+        near(hp.px * 1.2, 18 * size * unit, 1e-9, "18 px of the game's font at " .. what)
         near(sp.px, hp.px, 1e-9, "the stamina's too")
         near(right_of(hp), bars.hp.x * dw / 1920 + bars.hp.width * unit, 0.5, "to the HP bar's right end at " .. what)
         near(hp.y + hp.px, bars.hp.y * unit - 0.4 * hp.px, 0.5, "0.4 of its size above the bar at " .. what)
@@ -124,7 +124,7 @@ test("HP above its bar's right end, stamina below its bar's right end, on every 
 end)
 
 test("box: where the HP text was drawn, for what stands beside it; font_px: its size", function()
-    local s = fresh({ scale = 1.18, enemy_hp_size = 1.2 })
+    local s = fresh({ enemy_hp_size = 1.4 })
     ui.display = { x = 2560, y = 1440 }
     PlayerNumbers.draw(nil, nil, s)
     eq(PlayerNumbers.box(), nil, "nothing drawn yet")
@@ -204,8 +204,8 @@ test("draw never raises: an error comes back, junk draws nothing", function()
         eq(PlayerNumbers.draw(case[1], case[2], case[3]), nil, "junk: nothing, no error")
     end
     eq(type(PlayerNumbers.draw(hud(), vitals(), nil)), "string", "no settings")
-    eq(type(PlayerNumbers.draw(hud(), vitals(), { values = { scale = "big", enemy_hp_size = 1 } })), "string",
-        "a scale that is not a number")
+    eq(type(PlayerNumbers.draw(hud(), vitals(), { values = { enemy_hp_size = "big" } })), "string",
+        "a size that is not a number")
     ui.display = nil
     eq(PlayerNumbers.draw(hud(), vitals(), s), nil, "a display of no known size")
     eq(#rec.calls, 0, "nothing drawn")
@@ -222,7 +222,6 @@ local function frame(d, over, v, sign, bars)
     local s = fresh(over)
     rec.width = Bounds.width
     Gfx.fake(rec)
-    s.values.scale_by_display = true
     ui.display = { x = d[1], y = d[2] }
     rec.clear()
     eq(PlayerNumbers.draw(bars or hud(), v or vitals(), s, sign), nil, "no error")
@@ -232,17 +231,19 @@ end
 test("at 100 % the size of the game's control hints and of the numbers over enemies, and their opacity",
     function()
     for _, d in ipairs(DISPLAYS) do
-        local what, f = d[1] .. "x" .. d[2], math.min(d[1] / 1920, d[2] / 1080)
+        local what, f = d[1] .. "x" .. d[2], math.max(1, math.min(d[1] / 1920, d[2] / 1080))
+        local most = 1.2 * 32 / 1.4 * d[2] / 1080 -- under the subtitles
         for _, size in ipairs({ 0.5, 1, 1.5 }) do
             local hp, sp, s = frame(d, { enemy_hp_size = size })
-            near(hp.px * 1.2, 18 * size * f, 1e-9, what .. ": the HP at " .. size)
+            near(hp.px * 1.2, math.min(most, 18 * size * f), 1e-9, what .. ": the HP at " .. size)
             near(sp.px, hp.px, 1e-9, what .. ": the stamina as large")
             eq(PlayerNumbers.font_px(s), hp.px, "font_px")
             eq(PlayerNumbers.box().px, hp.px, "and in the box")
             eq(hp.alpha, 0.6, "60 % opaque"); eq(sp.alpha, 0.6, "both")
             eq(EnemyBars.draw({ { x = 960, y = 540, hp = 5, full = 10 } }, s), nil, "no error")
-            near(rec.calls[3].px, hp.px, 1e-9, what .. ": as over an enemy at " .. size)
+            near(rec.calls[3].px * 1.2, 18 * size * f, 1e-9, what .. ": over an enemy at " .. size)
         end
+        eq(18 * f < most, true, what .. ": as large as over an enemy at 100 %")
     end
 end)
 
@@ -252,19 +253,18 @@ test("clear of the bars, of the subtitles over them and of the display's edge, a
     local SUBTITLES, TOP, BOTTOM = 1301 / 1440 * 1080, 0.04, 1.22
     for _, d in ipairs(DISPLAYS) do
         local unit, bars, sizes = d[2] / 1080, hud(), {}
-        for _, scale in ipairs({ 0.5, 1, 2 }) do
-            for _, size in ipairs({ 0.5, 1, 1.5, 3 }) do
-                local what = string.format("%dx%d, %g x %g", d[1], d[2], scale, size)
-                local hp, sp = frame(d, { scale = scale, enemy_hp_size = size })
-                eq(hp.y - TOP * hp.px > SUBTITLES * unit, true, what .. ": the HP under the subtitles")
-                eq(hp.y + BOTTOM * hp.px < bars.hp.y * unit, true, what .. ": and over its bar")
-                eq(sp.y - TOP * sp.px > (bars.sp.y + bars.sp.height) * unit, true, what .. ": the stamina under")
-                eq(sp.y + BOTTOM * sp.px < d[2], true, what .. ": and inside the display")
-                sizes[scale * size] = hp.px
-            end
+        for _, size in ipairs({ 0.5, 1, 1.5, 2, 3 }) do
+            local what = string.format("%dx%d, %g", d[1], d[2], size)
+            local hp, sp = frame(d, { enemy_hp_size = size })
+            eq(hp.y - TOP * hp.px > SUBTITLES * unit, true, what .. ": the HP under the subtitles")
+            eq(hp.y + BOTTOM * hp.px < bars.hp.y * unit, true, what .. ": and over its bar")
+            eq(sp.y - TOP * sp.px > (bars.sp.y + bars.sp.height) * unit, true, what .. ": the stamina under")
+            eq(sp.y + BOTTOM * sp.px < d[2], true, what .. ": and inside the display")
+            sizes[size] = hp.px
         end
-        eq(sizes[3] > sizes[1.5] and sizes[1.5] > sizes[1], true, "the setting still makes them larger")
-        eq(sizes[6], sizes[3], "until there is no more room")
+        eq(sizes[1.5] > sizes[1], true, "the setting still makes them larger")
+        eq(sizes[2] > sizes[1.5], d[2] >= 1080, "but there is less room on a low display")
+        eq(sizes[3], sizes[2], "until there is no more room")
     end
     -- at 100 % the HP stands on the line of the game's signs over the bar (y 996)
     local hp = frame({ 3440, 1440 })

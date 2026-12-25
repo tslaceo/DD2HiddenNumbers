@@ -45,6 +45,13 @@ local function meal(left, whole, picture)
     return { left = left, gone = 1 - left / whole, picture = picture == nil and 38 or picture or nil }
 end
 
+-- Where the middle of a number px high is at 100 %: on the signs' line, or as low as it can be over the bar where the
+-- display is so low that it does not fit between the two.
+local function line_of(px, d)
+    local unit = d[2] / 1080
+    return math.min(996 * unit, BAR_TOP * unit - 3 * math.max(1, unit) - (1 - 0.485) * px)
+end
+
 -- How wide a text is drawn.
 local function width(text) return rec.width(text.text, text.px) end
 
@@ -61,7 +68,6 @@ local function draw(m, o)
     ui.display = { x = d[1], y = d[2] }
     local saved = o.values or {}
     local s = Settings.load({ read = function() return saved end, write = function() end })
-    s.values.scale_by_display = true
     local bars = o.bars or hud(d[1], d[2], o.bar or LONG)
     bars.alpha = o.alpha or bars.alpha
     local box = nil
@@ -160,7 +166,7 @@ test("the first of the row of signs: a step left of the leftmost, on their line,
             eq(dial.cy + dial.size / 2 <= BAR_TOP * unit + 1e-6, true, what .. ": its disc clear of the bar")
             near(text.x + width(text), dial.cx - (RIM + 3) * unit, 0.51, what .. ": its number ends left of it")
             eq(text.x + width(text) < x0, true, what .. ": clear of it")
-            near(text.y + 0.485 * text.px, 996 * unit, 1, what .. ": on the same line")
+            near(text.y + 0.485 * text.px, line_of(text.px, d), 1, what .. ": on the same line")
         end
     end
 end)
@@ -174,7 +180,7 @@ test("a number alone ends where the picture would, however long it is; nothing b
                 local what = string.format("%dx%d, %d signs, %d s", d[1], d[2], n, left)
                 local _, text = draw(meal(left), { d = d, n = n, values = show("number"), numbers = true })
                 near(text.x + width(text), d[1] / 2 - ((n - 1) / 2 * 24 + 24 - RIM) * unit, 0.51, what)
-                near(text.y + 0.485 * text.px, 996 * unit, 1, what .. ": on the signs' line")
+                near(text.y + 0.485 * text.px, line_of(text.px, d), 1, what .. ": on the signs' line")
             end
         end
     end
@@ -186,7 +192,7 @@ test("a number alone ends where the picture would, however long it is; nothing b
 end)
 
 test("the number looks as the HP numbers do: their size, their style, their colour, their fade", function()
-    for _, v in ipairs({ {}, { scale = 1.5, enemy_hp_size = 1.4 } }) do
+    for _, v in ipairs({ {}, { enemy_hp_size = 2.1 } }) do
         local _, text, _, before = draw(meal(1080), { values = show("number", v), numbers = true, alpha = 0.5 })
         local hp = rec.calls[1]
         eq(before > 0, true, "the HP numbers first")
@@ -238,11 +244,11 @@ test("never over the bar, the signs or the HP numbers: up to 20 signs, a long ba
             { 12, SHORT }, { 20, SHORT } }) do
             for _, choice in ipairs({ "picture", "number", "both" }) do
                 for _, left in ipairs({ 1080, 42 }) do
-                    for _, size in ipairs({ { 0.5, 0.5 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 2, 3 } }) do
+                    for _, size in ipairs({ 0.5, 1, 1.5, 2, 3 }) do
                         local dial, text, box = draw(meal(left), { d = d, n = row[1], bar = row[2],
-                            numbers = true, values = show(choice, { scale = size[1], enemy_hp_size = size[2] }) })
-                        local where = string.format("%dx%d, %d signs, a bar of %d, %s, %d s, %g x %g",
-                            d[1], d[2], row[1], row[2], choice, left, size[1], size[2])
+                            numbers = true, values = show(choice, { enemy_hp_size = size }) })
+                        local where = string.format("%dx%d, %d signs, a bar of %d, %s, %d s, size %g",
+                            d[1], d[2], row[1], row[2], choice, left, size)
                         eq(dial ~= nil or text ~= nil, true, where .. ": it is there")
                         eq(clashes(dial, text, box, d), "", where)
                         local ends = text and text.x + width(text)
@@ -261,7 +267,7 @@ test("never over the bar, the signs or the HP numbers: up to 20 signs, a long ba
 end)
 
 test("where the HP numbers reach as far to the left, picture and number go right above them", function()
-    local large = { scale = 2, enemy_hp_size = 3 }
+    local large = { enemy_hp_size = 3 }
     local dial, text, box = draw(meal(1080), { n = 1, bar = SHORT, numbers = true, values = show("both", large) })
     near(dial.cy, box.y0 - 4 - DISC, 1e-9, "the disc ends over them")
     eq(text.y + text.px <= box.y0 - 4 + 0.51, true, "the number too")
@@ -272,8 +278,8 @@ test("where the HP numbers reach as far to the left, picture and number go right
 end)
 
 test("a number too large for the signs' line goes up from the bar, the picture stays", function()
-    local dial, text = draw(meal(1080), { n = 5, values = show("both", { scale = 2, enemy_hp_size = 3 }) })
-    near(text.y + text.px, BAR_TOP - 3 * 2, 0.51, "over the bar"); near(dial.cy, 996, 1e-9, "the picture")
+    local dial, text = draw(meal(1080), { n = 5, values = show("both", { enemy_hp_size = 3 }) })
+    near(text.y + text.px, BAR_TOP - 3 * 3, 0.51, "over the bar"); near(dial.cy, 996, 1e-9, "the picture")
 end)
 
 test("nothing without a meal, without the signs' place, or at an alpha of 0; and no error whatever is given", function()

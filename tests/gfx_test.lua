@@ -798,22 +798,20 @@ test("another display size grows the epoch", function()
     eq(screen().gui.view.props.ScreenSize.h, 1080, "the screen follows")
 end)
 
-local DISPLAYS = { { 1280, 720, 2 / 3 }, { 1280, 800, 2 / 3 }, { 1600, 900, 5 / 6 }, { 1920, 1080, 1 },
-    { 1920, 1200, 1 }, { 2560, 1440, 4 / 3 }, { 3440, 1440, 4 / 3 }, { 3840, 2160, 2 }, { 5120, 1440, 4 / 3 } }
+local DISPLAYS = { { 1024, 768, 1 }, { 1280, 720, 1 }, { 1280, 800, 1 }, { 1280, 1024, 1 }, { 1920, 800, 1 },
+    { 1600, 900, 1 }, { 1920, 1080, 1 }, { 1920, 1200, 1 }, { 2560, 1440, 4 / 3 }, { 3440, 1440, 4 / 3 },
+    { 3840, 2160, 2 }, { 5120, 1440, 4 / 3 } }
 
-test("the sizes follow the display, by its width or its height, whichever leaves less room", function()
+test("the sizes follow the display, by its width or its height, whichever leaves less room, but not under 1", function()
     world()
     frame()
     for _, d in ipairs(DISPLAYS) do
         ui.display = { x = d[1], y = d[2] }
         local f, known = Gfx.factor()
         near(f, d[3], 1e-12, d[1] .. "x" .. d[2]); eq(known, true, "known")
-        near(Gfx.scale({ scale = 1.5, scale_by_display = true }), 1.5 * d[3], 1e-12, "the setting times it")
-        near(Gfx.scale({ scale = 1.5 }), 1.5 * d[3], 1e-12, "settings of an older load too")
-        eq(Gfx.scale({ scale = 1.5, scale_by_display = false }), 1.5, "a scale still in pixels alone")
     end
     ui.display = { x = 1920, y = 1080 }
-    eq(Gfx.scale({ scale = 0.85, scale_by_display = true }), 0.85, "at 1920x1080 exactly the setting")
+    eq((Gfx.factor()), 1, "at 1920x1080 exactly")
 end)
 
 test("a display that cannot be asked or is no size (a minimized game): the last one known, before that 1", function()

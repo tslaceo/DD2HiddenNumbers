@@ -53,4 +53,34 @@ test("a word wider than a line is broken between characters, never inside a mult
         "a long word starts its own line, then breaks")
 end)
 
+test("a number and the unit after it are never apart", function()
+    local room = (utf8.len("останавливает потерю на 1") + 1) * 7
+    eq(joined("останавливает потерю на 1 с", room), "останавливает потерю на|1 с", "the second is not alone")
+    for unit in ("с сек мин ч день дня дней s sec min h day days"):gmatch("%S+") do
+        for _, mark in ipairs({ "", ".", ",", ")", "…", "»", "," }) do
+            for _, number in ipairs({ "1", "0,5", "2 000", "(15" }) do
+                local whole = number .. " " .. unit .. mark
+                -- room for the word and the number, or for all but the last character
+                for _, n in ipairs({ utf8.len("слово " .. number), utf8.len("слово " .. whole) - 1 }) do
+                    eq(joined("слово " .. whole, n * 7), "слово|" .. whole, whole .. " in " .. n)
+                end
+                eq(joined("слово " .. whole, utf8.len("слово " .. whole) * 7), "слово " .. whole, whole .. " fits")
+            end
+        end
+    end
+    eq(joined("через 2 дня 5 ч", 11 * 7), "через 2 дня|5 ч", "of two of them each with its own")
+    eq(joined("за 1 с\u{A0}без ударов", 9 * 7), "за|1 с\u{A0}без|ударов", "a word held to the unit goes with it")
+end)
+
+test("a unit is a whole word after a number: any other word may be apart from it", function()
+    for _, words in ipairs({ "5 славных", "1 здоровья", "3 часть", "4 чаши", "7 минотавров", "2 дневных", "5 saurians",
+            "3 hits", "6 minutiae", "2 dayspring", "5 s2", "8 +1" }) do
+        local number, word = words:match("^(%S+) (.+)$")
+        eq(joined("слово " .. words, utf8.len("слово " .. number) * 7):find("слово " .. number .. "|", 1, true), 1,
+            words .. ": " .. word .. " apart")
+    end
+    eq(joined("сила с щитом", 6 * 7), "сила с|щитом", "the preposition after a word stays free")
+    eq(joined("слово с", 5 * 7), "слово|с", "no number before it")
+end)
+
 T.finish()

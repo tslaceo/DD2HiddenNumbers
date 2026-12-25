@@ -69,8 +69,8 @@ local PAIRS = {
 }
 
 SettingsView.GROUPS = {
-    { id = "general", keys = { "scale", "language", "fight_journal", "debug" } },
-    { id = "meter", keys = { "when_shown", "summary_autohide", "backdrop", "bar_size", "move_meter" } },
+    { id = "general", keys = { "language", "fight_journal", "debug" } },
+    { id = "meter", keys = { "when_shown", "summary_autohide", "backdrop", "meter_size", "bar_size", "move_meter" } },
     { id = "sections", table = true, keys = { "section_enemies", "section_damage", "section_taken", "section_heal",
         "section_armor", "section_allies", "section_other" } },
     { id = "numbers", keys = { "hit_numbers", "damage_numbers_size", "boss_hp_numbers", "enemy_hp_numbers",
@@ -129,11 +129,12 @@ local WORKS = {
     damage_numbers_size = function(v) return v.damage_numbers end,
     enemy_hp_size = function(v)
         return v.boss_hp_numbers ~= "off" or v.enemy_hp_numbers ~= "off" or v.player_numbers ~= "off"
-            or v.meal_time ~= "off" or (full(v) and v.buildup_bars)
+            or v.meal_time ~= "off"
     end,
     signs_weak = signs, signs_resist = signs, signs_status = signs, enemy_plate = full, buildup_bars = full,
     enemy_plate_size = function(v)
-        return (signs(v) and (v.signs_weak or v.signs_resist or v.signs_status)) or (full(v) and v.enemy_plate)
+        return (signs(v) and (v.signs_weak or v.signs_resist or v.signs_status))
+            or (full(v) and (v.enemy_plate or v.buildup_bars))
     end,
 }
 
@@ -163,15 +164,16 @@ local CHOICES = {
         labels = { "meal_time_picture", "meal_time_number", "meal_time_both", "meal_time_off" } },
 }
 
+local SIZE_STEP = Settings.SIZE_STEP
 SettingsView.STEPS = {
     summary_autohide = 1,                               -- seconds
-    scale = Settings.SCALE_STEP, backdrop = 0.1, bar_size = 0.1, enemy_hp_size = 0.1, damage_numbers_size = 0.1,
-    enemy_plate_size = 0.1,                             -- a mark of the slider
+    backdrop = 0.1, meter_size = SIZE_STEP, bar_size = SIZE_STEP, enemy_hp_size = SIZE_STEP,
+    damage_numbers_size = SIZE_STEP, enemy_plate_size = SIZE_STEP, -- a mark of the slider
 }
 
 -- The rows with a slider: the marks at its two ends, in steps from nothing.
 local SIZE = { 5, 15 }
-local SLIDERS = { scale = SIZE, bar_size = SIZE, enemy_hp_size = SIZE, damage_numbers_size = SIZE,
+local SLIDERS = { meter_size = SIZE, bar_size = SIZE, enemy_hp_size = SIZE, damage_numbers_size = SIZE,
     enemy_plate_size = SIZE, backdrop = { 0, 10 } }
 local DUST = 1e-6           -- a number this near to a mark, in marks, is on it: 1.1 is a little more than 11 tenths
 
@@ -368,10 +370,6 @@ function SettingsView.reset_row(settings, key, col, f)
         local new = Settings.as_new(settings, set, f)
         if settings.values[set] ~= new and not (row.kind == "key" and key_taken(settings, key, new)) then
             list[#list + 1] = { set, new }
-        end
-        -- a size of an older version, in pixels as long as the settings were not turned to the display: not any more
-        if set == "scale" and not settings.values.scale_by_display then
-            list[#list + 1] = { "scale_by_display", true }
         end
     end
     return list
