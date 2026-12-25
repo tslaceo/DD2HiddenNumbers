@@ -389,10 +389,15 @@ local function build_journal()
         if snap == nil then return nil end
         return whole and JournalTabs.session(snap, ctx) or JournalTabs.summary(snap, ctx)
     end)
-    -- an opened fight's page stays for the way back to the list
-    if at.depth ~= 3 then return end
-    renew(j, "body", of .. " " .. at.tab .. " " .. at.sel, function() return build_body(snap) end)
-    m.keys.body = of .. " " .. at.tab .. " " .. at.sel      -- as the model has put it
+    local function page() return of .. " " .. at.tab .. " " .. at.sel end
+    if at.depth ~= 3 then
+        -- the page of the fight gone back from slides out, but not once another one is chosen: its model is of no use to
+        -- the pages of that
+        if m.keys.body ~= page() then j.body, m.keys.body = nil, nil end
+        return
+    end
+    renew(j, "body", page(), function() return build_body(snap) end)
+    m.keys.body = page()                      -- as the model has put it
 end
 
 -- The frame ----------------------------------------------------------------------------------------------

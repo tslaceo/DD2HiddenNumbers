@@ -575,6 +575,65 @@ test("an error of the example or of a page of the journal leaves out that alone,
     all_well(W, "closed", { errors = true })
 end)
 
+-- A fight that is opened slides out to the right for a moment after the player has gone back from it.
+test("the page that slides out is the one that was there or none, whatever is chosen meanwhile", function()
+    local W = Run.open("journal", { fights = 3 })
+    local at, Tabs, JournalTabs = W.S.screen.at, mod("ui/journal_tabs"), mod("journal_tabs")
+    local drawn, pairs_seen = {}, 0
+    for _, name in ipairs({ "summary", "session", "enemies", "skills", "defense" }) do
+        local draw = Tabs[name]
+        Tabs[name] = function(p, m)
+            drawn[#drawn + 1] = m
+            return draw(p, m)
+        end
+    end
+    local all = {}
+    for fight = 0, 2 do
+        for _, id in ipairs(mod("journal").TABS) do
+            if JournalTabs.has(id, fight == 0) then all[#all + 1] = { fight, id } end
+        end
+    end
+    for _, from in ipairs(all) do
+        for _, to in ipairs(all) do
+            local what = table.concat(from, " ") .. " to " .. table.concat(to, " ")
+            at.depth, at.fight, at.tab, at.back_tab, at.sel_tab, at.sel, at.sels = 3, from[1], from[2], nil, nil, 1, {}
+            frames(15)
+            local page = W.S.screen.models.journal.body
+            eq(page ~= nil, true, what .. ": it is there")
+            at.depth, at.fight, at.tab, at.sel_tab = 2, to[1], to[2], nil
+            drawn = {}
+            frames(15)
+            for _, m in ipairs(drawn) do eq(m, page, what .. ": another page than the one that was there") end
+            eq(#drawn > 0, from == to, what .. ": still seen as it goes")
+            eq(Run.errors(), "0 nil", what)
+            pairs_seen = pairs_seen + 1
+        end
+    end
+    eq(pairs_seen, 11 * 11)
+end)
+
+test("the ways by which the player leaves an opened page for another one while it slides out: no error", function()
+    local ways = {
+        { "the session started over from its page", { UP, F, 20, KEY_R, UP, F } },
+        { "from a fight to the session over it", { F, 20, BACK, UP } },
+        { "from the session to the fight under it", { UP, F, 20, BACK, DOWN } },
+        { "from a fight to the next one", { F, 20, BACK, DOWN } },
+        { "closed, and opened again at once", { UP, F, 20, F7, F7 } },
+        { "to the settings and back", { UP, F, 20, F8, F7 } },
+        { "in again before it is out", { F, 20, BACK, F } },
+        { "another tab, back, the session, in again", { F, 20, RIGHT, BACK, UP, F } },
+    }
+    for _, way in ipairs(ways) do
+        local W = Run.open("journal", { fights = 3 })
+        for _, step in ipairs(way[2]) do
+            if step == 20 then frames(20) else press(step) end
+        end
+        frames(30)
+        eq(Run.errors(), "0 nil", way[1])
+        eq(W.S.screen.models.journal.body ~= nil, W.S.screen.at.depth == 3, way[1] .. ": the page of what is open")
+    end
+end)
+
 test("an error of the entry file's own before the screen is drawn: closed at the end of that frame", function()
     for _, phase in ipairs(PHASES) do
         local W = into(phase)
