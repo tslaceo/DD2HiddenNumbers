@@ -19,6 +19,7 @@ local Mouse = {}
 
 local TYPE = "via.hid.Mouse"
 local DEVICES = { "get_MergedDevice", "get_Device" }     -- the first of them the game has
+local AT_CURSOR, AT_DEVICE = "get_ViewCursorPosition", "get_Position"
 local SHOWN, SHOW = "get_ShowCursor", "set_ShowCursor(System.Boolean)"
 local LEFT, RIGHT = 1, 2                                 -- via.hid.MouseButton
 
@@ -36,24 +37,31 @@ local function device()
 end
 
 local function coordinates(place) return place.x, place.y end
+local function fields(place) return place:get_field("x"), place:get_field("y") end
 local function at_imgui() return imgui.get_mouse() end
 local function right_by_imgui() return imgui.is_mouse_down(1) end
 
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e6
+-- A cursor is on a whole pixel: any other number is in other units (the game also has it as a part of the picture).
+local function pixel(v)
+    return type(v) == "number" and math.abs(v) < 1e6 and v == math.floor(v)
 end
 
--- In the pixels of the game's window: from the game, else from imgui, which hears of the mouse in the same window.
-local function place(from)
-    for i = 1, 2 do
-        local at
-        if i == 1 then at = Safe.call(from, "get_Position") else at = Safe.try(at_imgui) end
-        if at ~= nil then
-            local ok, x, y = pcall(coordinates, at)
-            if ok and finite(x) and finite(y) then return x, y end
-        end
+local function pixels(at)
+    if at == nil then return nil end
+    for _, read in ipairs({ coordinates, fields }) do
+        local ok, x, y = pcall(read, at)
+        if ok and pixel(x) and pixel(y) then return x, y end
     end
     return nil
+end
+
+-- In the pixels of the game's window: the cursor's place there, by which the game puts its own pointer back, else the
+-- device's, else imgui's, which hears of the mouse in the same window.
+local function place(from)
+    local x, y = pixels(Safe.native(TYPE, AT_CURSOR))
+    if x == nil then x, y = pixels(Safe.call(from, AT_DEVICE)) end
+    if x == nil then x, y = pixels(Safe.try(at_imgui)) end
+    return x, y
 end
 
 local function turned(from)

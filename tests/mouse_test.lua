@@ -64,6 +64,23 @@ test("nothing while REFramework's menu is open, and no press or move out of what
     eq(m.left, false, "no press"); eq(m.moved, false, "no move")
 end)
 
+test("the place: the cursor's in the window, else the device's, else imgui's; whole pixels, or it is none", function()
+    game()
+    P.at_device, P.at_imgui = { x = 5, y = 6 }, { x = 7, y = 8 }
+    eq(Mouse.read().x, 100, "the cursor's")
+    P.x = nil
+    eq(Mouse.read().x, 5, "the device's")
+    -- a part of the picture, from -1 to 1: other units
+    P.x, P.y, P.at_device = 0.25, -0.5, { x = 0.25, y = -0.5 }
+    eq(Mouse.read().x, 7, "imgui's")
+    P.at_imgui = nil
+    eq(Mouse.read(), nil, "none")
+    P.x, P.y = 0, 0
+    eq(Mouse.read().x, 0, "the corner is a place")
+    R.method("via.hid.Mouse", "get_ViewCursorPosition", function() return { x = 3, y = 4 } end, { static = true })
+    eq(Mouse.read().y, 4, "read either way REFramework gives it")
+end)
+
 test("a game that does not tell: nil; the place alone may come from imgui", function()
     local ways = {
         ["no buttons"] = function() P.buttons = nil end,
