@@ -42,8 +42,8 @@
 --   mult: a multiplier, 0.85 -> "-15%", 1.1 -> "+10%"                               add: 0.1 -> "+10%"
 --   times: what so many percent more makes of it, 400 -> "×5"
 --   share: a share of a whole, unsigned, 0.3 -> "30%"
---   whole: the whole part with its sign, 1.2 -> "+1", missing when it is 0
---   points: the same in percentage points, 1.2 -> "+1 percentage point" (count_points_*)
+--   points: the whole part in percentage points, 1.2 -> "+1 percentage point" (count_points_*), missing when it is 0
+--   in_hundred: the same as about so many enemies of a hundred, 1.2 -> "≈ 1 in 100 enemies" (count_in_hundred_*)
 --   wins: a count of wins in its plural form, 3 -> "3 wins" (count_wins_*)
 --   rest: what a percent leaves of 100, 65 -> "35%"     frames: the game's frames (FPS) as seconds, 240 -> "4"
 --   length: seconds as minutes, 300 -> "5 min", 1728 -> "28 min 48 s", 45 -> "45 s"; frames_length: frames so
@@ -58,21 +58,21 @@
 --   - A fallback one is written only when none before it in its entry was (a curve's top, when its steps cannot be
 --     read). A follows one, the other way round, only when one before it was: what it says belongs to that one.
 -- The rows that hang on the character shown:
---   - stat: add + base[stat] × pct / 100 through I18n.num, «+159», with now as «сейчас +159» (hs_now), with most as
---     «+18 (макс. +356)» (hs_most); without that base number or a known who, the row's own value, the share itself. The
---     same for a no_pawn row (it holds only without pawns) on a pawn: a pawn on the screen means a party with pawns. A
---     `known` row is left out then: it has no bare share.
+--   - stat: add + base[stat] × pct / 100 through I18n.num, «+159», with most as «+18 (макс. +356)» (hs_most); without
+--     that base number or a known who, the row's own value, the share itself. The same for a no_pawn row (it holds only
+--     without pawns) on a pawn: a pawn on the screen means a party with pawns. A `known` row is left out then: it has
+--     no bare share.
 --   - taken: what the bonus does to the damage taken, (damage_left after / damage_left before − 1) × 100 with its sign,
 --     whole, or to one decimal below 1 in size («-0,5%»). The bonus is the stat row's number, or `add`'s value;
 --     equipped: before = total − bonus, after = total; not: before = total, after = total + bonus. The same for every
 --     enemy and every hit the defence counts against: the enemy is not in the step, and the resistances are multiplied
 --     in apart from it. What the game adds only at the hit is not in it: ring 10221's +0.2 to the multiplier (without
 --     pawns; −10,2 % becomes −10,3 % at a defence of 1645) and the defence an armour ability gives by the light.
---   - attack, of_attack: what `add` is of the attack without it, «+1,8%», to one decimal below 10; of_attack's in
---     brackets after the number, «+30 (+1,8% к атаке)» (hs_of_attack).
+--   - of_attack: what `add` is of the attack without it, to one decimal below 10, in brackets after the number,
+--     «+30 (+1,8% к атаке)» (hs_of_attack).
 --   - poison: shown.health × the rate / the seconds between two of its hits, to one decimal; how long at most.
---   taken, attack, of_attack's brackets and poison are left out when anything they need is unknown, or when they round
---   to 0: never guessed.
+--   taken, of_attack's brackets and poison are left out when anything they need is unknown, or when they round to 0:
+--   never guessed.
 -- The rows that hang on the very thing under the cursor:
 --   - becomes: "Becomes Ripened Apple in 2 days 5 h" by shown.clock, "2 of 5 become ..." of a stack that does not turn
 --     as one; without a clock, all the days a fresh one has.
@@ -128,13 +128,13 @@ local CONV = {
     add = function(x) return signed(I18n.dec(x * 100)) .. "%" end,
     times = function(x) return "×" .. I18n.dec(1 + x / 100) end,
     share = function(x) return I18n.dec(x * 100) .. "%" end,
-    whole = function(x)
-        local n = whole(x)
-        return n and signed(I18n.num(n))
-    end,
     points = function(x)
         local n = whole(x)
         return n and signed(I18n.tn("count_points", n))
+    end,
+    in_hundred = function(x)
+        local n = whole(x)
+        return n and I18n.tn("count_in_hundred", n)
     end,
     wins = function(x) return I18n.tn("count_wins", x) end,
     rest = function(x) return I18n.dec(100 - x) .. "%" end,
@@ -224,9 +224,7 @@ end
 
 -- Rows ---------------------------------------------------------------------------------------------------------------
 
-local WHOM = { player = "hs_to_you", pawn = "hs_to_pawn" }
-
-local function whom(who) return I18n.t(WHOM[who] or WHOM.player) end
+local KNOWN = { player = true, pawn = true } -- who a character can be
 
 -- A percent whole, or to one decimal when it is smaller than `from` in size (its size rounded half up, its sign kept),
 -- so that a small bonus on a big total is not shown as 0: 0.48 -> 0.5, 0.97 -> 1, 0.03 -> 0. nil for 0.
@@ -241,7 +239,7 @@ end
 local function bonus_of(row, raw, base)
     local add = row.add == nil and 0 or finite(get(raw, row.add))
     if row.stat == nil or add == nil then return add end
-    if type(base) ~= "table" or WHOM[base.who] == nil then return nil end
+    if type(base) ~= "table" or not KNOWN[base.who] then return nil end
     local stat, pct = finite(base[row.stat]), finite(get(raw, row.pct))
     if not (stat and pct) then return nil end
     return add + stat * pct / 100
@@ -273,19 +271,12 @@ end
 
 local function taken_row(row, raw, shown)
     local before, after = before_after(row, raw, shown, row.taken)
-    if before == nil or WHOM[shown.who] == nil then return nil end
+    if before == nil or not KNOWN[shown.who] then return nil end
     local base, factor = finite(shown.total[row.taken .. "_base"]), finite(shown.total[row.taken .. "_factor"])
     if not (base and factor) then return nil end
     local left = HiddenStatsModel.damage_left
     local change = percent((left(after, base, factor) / left(before, base, factor) - 1) * 100, 1)
-    local name = in_language(row) or I18n.t("hs_damage_" .. row.taken, whom(shown.who))
-    return change and { name = name, value = change }
-end
-
-local function attack_row(row, raw, shown)
-    local before, after = before_after(row, raw, shown, row.attack)
-    local share = before and percent((after / before - 1) * 100, 10)
-    return share and { name = I18n.t("hs_attack"), value = share }
+    return change and { name = in_language(row), value = change }
 end
 
 -- "+30 (+3,8% к атаке)": `value` with what the row's fixed amount is of the attack.
@@ -344,7 +335,6 @@ local function comes_to(row, raw, shown)
     local n = bonus_of(row, raw, shown.base)
     if n == nil then return nil end
     local text = signed(I18n.num(n))
-    if row.now then return I18n.t("hs_now", text) end
     if row.most == nil then return text end
     local most = bonus_of({ stat = row.stat, pct = row.most }, raw, shown.base)
     return most and I18n.t("hs_most", text, signed(I18n.num(most))) or text
@@ -370,7 +360,6 @@ local function write(row, raw, shown)
     if row.equal and get(raw, row.equal[1]) ~= get(raw, row.equal[2]) then return nil end
     if row.stored and not (shown.clock and shown.clock.stored) then return nil end
     if row.taken then return taken_row(row, raw, shown) end
-    if row.attack then return attack_row(row, raw, shown) end
     if row.poison then return poison_row(row, raw, shown) end
     if row.becomes then return becomes_row(row, raw, shown) end
     if row.wins then return wins_row(row, raw, shown) end
@@ -381,7 +370,7 @@ function HiddenStatsModel.needs(entry)
     local base, total, health, clock, won = false, false, false, false, false
     for _, row in ipairs(type(entry) == "table" and entry.rows or {}) do
         base = base or row.stat ~= nil
-        total = total or row.taken ~= nil or row.attack ~= nil or row.of_attack ~= nil
+        total = total or row.taken ~= nil or row.of_attack ~= nil
         health = health or row.poison ~= nil
         clock = clock or row.becomes ~= nil or row.stored ~= nil
         won = won or row.wins ~= nil

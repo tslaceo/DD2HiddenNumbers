@@ -34,8 +34,8 @@
 --       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4); a weapon's v1 / v2,
 --       efficacy.rate, stun, health.add / to / from, gold.<n>.chance / gold (n 1..3), gold.limit / rest, glow.range;
 --       a piece of armour's v1, aura.rate; food's: game/hidden_food.lua's FoodRaw
---     as: num | signed | dec | pct | signed_pct | mult | add | times | share | points | whole | wins | rest | frames |
---       rare | length | frames_length | days, or { ru, en } (hidden_stats_model.lua says how each is shown)
+--     as: num | signed | dec | pct | signed_pct | mult | add | times | share | points | in_hundred | wins | rest |
+--       frames | rare | length | frames_length | days, or { ru, en } (hidden_stats_model.lua says how each is shown)
 --     by: the path of a second number the first is multiplied by before it is shown, or nil
 --     fallback: written only when no line before it was (a curve's top when its steps cannot be read)
 --     follows: written only when a line before it was (a text without numbers that belongs to that line)

@@ -9755,30 +9755,30 @@ test("the panel is built again only when what it shows changed: the thing, whose
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     for _ = 1, 5 do frame() end
     eq(builds, 1, "built once for five frames")
-    eq(hidden_text(), "Физ. защита: сейчас +159", "45 + 30 % × 380")
+    eq(hidden_text(), "Защита: +159", "45 + 30 % × 380")
     W.bases[PLAYER_ID] = base_of("player", 380)
     frame()
     eq(builds, 1, "the same numbers read anew: not built again")
     W.bases[PLAYER_ID] = base_of("player", 400)
     frame()
     eq(builds, 2, "the base changed")
-    eq(hidden_lines()[1], "Физ. защита: сейчас +165", "45 + 30 % × 400")
+    eq(hidden_lines()[1], "Защита: +165", "45 + 30 % × 400")
     -- Z on the guild screen: Casca's augments, her own base
     W.bases[CASCA_ID] = base_of("pawn", 375)
     W.hover = augment_hover("Job01_01", "pawn", CASCA_ID)
     frame()
     eq(builds, 3, "whose changed")
-    eq(hidden_lines()[1], "Физ. защита: сейчас +158", "45 + 30 % × 375")
+    eq(hidden_lines()[1], "Защита: +158", "45 + 30 % × 375")
     eq(W.hs.base[#W.hs.base], CASCA_ID, "the base of the chara id the screen shows")
     -- the game's numbers read anew
     W.augments.Job01_01 = { v1 = 50, v2 = 30 }
     frame()
     eq(builds, 4, "the numbers changed")
-    eq(hidden_lines()[1], "Физ. защита: сейчас +163", "50 + 30 % × 375")
+    eq(hidden_lines()[1], "Защита: +163", "50 + 30 % × 375")
     mod("i18n").set("en")
     frame()
     eq(builds, 5, "the language changed")
-    eq(hidden_text(), "Defense: now +163", "en")
+    eq(hidden_text(), "Defense: +163", "en")
     for _ = 1, 3 do frame() end
     eq(builds, 5, "then not again")
     -- another augment
@@ -9786,7 +9786,7 @@ test("the panel is built again only when what it shows changed: the thing, whose
     W.hover = augment_hover("Job01_02", "pawn", CASCA_ID)
     frame()
     eq(builds, 6, "the thing changed")
-    eq(hidden_text(), "Max carry weight: +15 kg", "Job01_02")
+    eq(hidden_text(), "Max Carry Weight: +15 kg", "Job01_02")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -9800,7 +9800,7 @@ test("whose unknown: no base is read and the row says the share; a ring with no 
     W.hover = augment_hover("Job01_01", nil, CASCA_ID)
     frame()
     eq(#W.hs.base, 0, "no base read")
-    eq(hidden_text(), "Физ. защита: +45 и +30%", "the share itself")
+    eq(hidden_text(), "Защита: +45 и +30%", "the share itself")
     W.hover = augment_hover("Job01_01", nil, nil)
     frame()
     eq(#W.hs.base, 0, "nor without a chara id")
@@ -9812,7 +9812,7 @@ test("whose unknown: no base is read and the row says the share; a ring with no 
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     frame()
     eq(W.hs.base[1], PLAYER_ID, "known: the base of that chara id")
-    eq(hidden_lines()[1], "Физ. защита: сейчас +159", "what it comes to")
+    eq(hidden_lines()[1], "Защита: +159", "what it comes to")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -10049,7 +10049,7 @@ test("the totals and what is on reach the panel, read only for an entry with a r
     W.equipped[PLAYER_ID] = { augments = { Job01_01 = true, Job05_00 = true }, items = { [3502] = true } }
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     for _ = 1, 3 do frame() end
-    eq(hidden_text(), "Физ. защита: сейчас +159 / Физ. урон по тебе: -10%",
+    eq(hidden_text(), "Защита: +159 / Получаемый физ. урон: -10%",
         "on him: the 159 is in his 1645")
     eq(W.hs.totals[1], PLAYER_ID, "his totals")
     eq(W.hs.equipped[1], PLAYER_ID, "what he has on")
@@ -10059,14 +10059,14 @@ test("the totals and what is on reach the panel, read only for an entry with a r
     W.equipped[PLAYER_ID] = { augments = { Job05_00 = true }, items = {} }
     frame()
     eq(builds, 2, "the totals and what is on changed")
-    eq(hidden_lines()[2], "Физ. урон по тебе: -10%", "not on him")
+    eq(hidden_lines()[2], "Получаемый физ. урон: -10%", "not on him")
     -- what he has on cannot be read: no row of the damage
     W.equipped[PLAYER_ID] = { items = {} }
     frame()
-    eq(hidden_text(), "Физ. защита: сейчас +159", "unknown: left out")
+    eq(hidden_text(), "Защита: +159", "unknown: left out")
     W.equipped[PLAYER_ID] = nil
     frame()
-    eq(hidden_text(), "Физ. защита: сейчас +159", "none read: left out")
+    eq(hidden_text(), "Защита: +159", "none read: left out")
     -- Кольцо стойкости on Casca's equipment screen: her totals, her gear, the pawn's damage
     W.rings[3509] = { special = 0, v1 = 0, v2 = 0, v3 = 0, fields = { PhysicalDefence = 50 } }
     W.totals[CASCA_ID] = { phys = 1325, magic = 1240 }
@@ -10142,7 +10142,7 @@ do
     end
 end
 
-local STOUT = "Физ. защита: сейчас +159"
+local STOUT = "Защита: +159"
 
 -- A world where what the player has on is read by the real HiddenScreens.equipped, the rest of the
 -- hidden-stats screens faked as hidden_screens() fakes them: his Human (a Thief, 4) with an AbilityContext whose
@@ -10208,7 +10208,7 @@ test("an augment slot that reads nothing leaves out the damage taken, never «no
     local M = equipped_world()
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     frame()
-    eq(hidden_text(), STOUT .. " / Физ. урон по тебе: -10%",
+    eq(hidden_text(), STOUT .. " / Получаемый физ. урон: -10%",
         "every slot read: Стойкость on him")
     W.slots[4] = nil
     frame()
@@ -10219,7 +10219,7 @@ test("an augment slot that reads nothing leaves out the damage taken, never «no
     eq(hidden_text(), STOUT, "a slot unread is never «not on»")
     W.slots[4] = 0
     frame()
-    eq(hidden_text(), STOUT .. " / Физ. урон по тебе: -9%",
+    eq(hidden_text(), STOUT .. " / Получаемый физ. урон: -9%",
         "every slot read and Стойкость in none: not on him")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -10235,7 +10235,7 @@ test("an augment id with no name in app.HumanAbilityID leaves out the damage tak
     eq(hidden_text(), STOUT, "999 might be Стойкость: never «not on»")
     W.slots[2], W.slots[5] = ABILITY_IDS.Job01_01, 0
     frame()
-    eq(hidden_text(), STOUT .. " / Физ. урон по тебе: -10%",
+    eq(hidden_text(), STOUT .. " / Получаемый физ. урон: -10%",
         "every id named: there")
     eq(M.info().errors, 0, "no error caught")
 end)

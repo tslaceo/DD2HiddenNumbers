@@ -5,8 +5,8 @@
 --   Fixture.LIST = { { kind = "augment" | "ring" | "gear" | "food", id, name (English, as in RINGS.md), raw() ->
 --     the record game/hidden_stats.lua or game/hidden_food.lua gives, ru, en } }
 --     ru, en: the rows as Fixture.text writes them, for a character nobody knows (Fixture.UNKNOWN); an entry without
---     rows then (a silent one, or one whose number hangs on the character) has neither. An augment's are here, the
---     others' are approved_words.lua's less what only a known character, a clock or a count gives.
+--     rows then (a silent one, or one whose number hangs on the character) has neither. They are approved_words.lua's
+--     less what only a known character, a clock or a count gives.
 --   Fixture.PLAYER, Fixture.PAWN, Fixture.UNKNOWN   HiddenStatsModel.panel's `shown`: a character at the end of the
 --     game, a pawn, and none
 --   Fixture.entry(item) -> Entry       its HiddenStatsData entry
@@ -44,15 +44,19 @@ end
 -- the rows that hang on the character
 local OF_SOMEONE = { ["Physical Damage Taken"] = true, ["Magick Damage Taken"] = true, ["Blighted"] = true,
     ["Получаемый физ. урон"] = true, ["Получаемый маг. урон"] = true, ["Отравление"] = true }
--- a ring's share of a stat as it is, its amount alone, its wins in all; of these weapons nothing
-local BARE = { [3508] = "+30", [3510] = "+30", [3540] = "+100%", [3541] = "+100%", [10218] = "+20%", [10219] = "+20%",
-    [10224] = "+50%", [1010] = false, [1207] = false, [1610] = false, [2010] = false }
+-- a share of a stat as it is, a ring's or an augment's amount alone, a ring's wins in all; of these weapons nothing
+local AMOUNT_AND_SHARE = { ru = "+45 и +30%", en = "+45 and +30%" }
+local BARE = { Job01_01 = AMOUNT_AND_SHARE, Job03_00 = AMOUNT_AND_SHARE, Job04_04 = "+30", Job06_04 = "+30",
+    Job07_02 = "+5%", [3508] = "+30", [3510] = "+30", [3540] = "+100%", [3541] = "+100%", [10218] = "+20%",
+    [10219] = "+20%", [10224] = "+50%", [1010] = false, [1207] = false, [1610] = false, [2010] = false }
 -- a fresh thing's whole time
 local DAYS = { en = { "1 day", "2 days", "3 days" }, ru = { "1 день", "2 дня", "3 дня" } }
 
 local function nobodys(id, raw, lang)
     local words, out = Words[id], {}
-    if words[lang] == nil or BARE[id] == false then return nil end
+    local bare = BARE[id]
+    if words[lang] == nil or bare == false then return nil end
+    if type(bare) == "table" then bare = bare[lang] end
     for _, row in ipairs(words[lang]) do
         local name, value = row[1], row[2]
         if words.hours and value == nil then
@@ -61,7 +65,7 @@ local function nobodys(id, raw, lang)
             value = tostring(raw.drop.wins)
         end
         if not OF_SOMEONE[name] then
-            out[#out + 1] = value and name .. ": " .. (BARE[id] or value) or name
+            out[#out + 1] = value and name .. ": " .. (bare or value) or name
         end
     end
     return table.concat(out, " | ")
@@ -70,72 +74,68 @@ end
 local by_id = {}
 function Fixture.of(id) return by_id[id] end
 
-local function add(kind, id, name, raw, ru, en)
-    if kind ~= "augment" then ru, en = nobodys(id, raw, "ru"), nobodys(id, raw, "en") end
-    local item = { kind = kind, id = id, name = name, ru = ru, en = en, raw = function() return raw end }
+local function add(kind, id, name, raw)
+    local item = { kind = kind, id = id, name = name, ru = nobodys(id, raw, "ru"), en = nobodys(id, raw, "en"),
+        raw = function() return raw end }
     Fixture.LIST[#Fixture.LIST + 1], by_id[id] = item, item
 end
 
-local function A(id, name, v1, v2, ru, en) add("augment", id, name, { v1 = v1, v2 = v2 }, ru, en) end
+-- augments: the game has their numbers in single precision, 0.95 as 0.949999988079071
+local function single(x) return (string.unpack("f", string.pack("f", x))) end
+local function A(id, name, v1, v2) add("augment", id, name, { v1 = single(v1), v2 = single(v2) }) end
 
--- augments
-A("Job01_00", "Provocation", 2, 0, "Внимание врагов: +100%", "Threat: +100%")
-A("Job01_01", "Mettle", 45, 30, "Физ. защита: +45 и +30%", "Defense: +45 and +30%")
-A("Job01_02", "Thew", 10, 0, "Макс. переносимый вес: +10 кг", "Max carry weight: +10 kg")
-A("Job01_03", "Dominion", 2, 2, "Удержание поднятого: +2 с | Удержание прижатого: +2 с",
-    "Holding one lifted: +2 s | Holding one pinned: +2 s")
-A("Job01_04", "Diligence", 0.3, 1, "Подъём после падения: -0,3 с | Ползание: -1 с",
-    "Getting up after a fall: -0.3 s | Crawling: -1 s")
-A("Job02_00", "Ambuscade", 0.1, 0, "Урон: +10%", "Damage: +10%")
-A("Job02_01", "Endurance", 150, 0, "Макс. выносливость: +150", "Max stamina: +150")
-A("Job02_02", "Radiance", 0.66, 2, "Расход масла: -34% | Свет: ×2", "Oil use: -34% | Light: ×2")
-A("Job02_03", "Lethality", 0.05, 0, "Урон по уязвимым местам: +5%", "Damage to weak points: +5%")
-A("Job02_04", "Avidity", 1.1, 1.1, "Скорость на скалах: +10% | Скорость на враге: +10%",
-    "Speed on ledges: +10% | Speed on an enemy: +10%")
-A("Job03_00", "Apotropaism", 45, 30, "Маг. защита: +45 и +30%", "Magick defense: +45 and +30%")
-A("Job03_01", "Beatitude", 10, 0, "Лечение: +10%", "Healing: +10%")
-A("Job03_02", "Intervention", 0.7, 0, "Длительность недугов: -30%", "Duration of debilitations: -30%")
-A("Job03_03", "Perpetuation", 1.2, 0, "Длительность: +20%", "Duration: +20%")
-A("Job03_04", "Exaltation", 0.1, 0, "Скорость восстановления: +10%", "Recovery speed: +10%")
-A("Job04_00", "Subtlety", 0.85, 0, "Внимание врагов: -15%", "Threat: -15%")
-A("Job04_01", "Gratification", 4, 0, "Здоровье за добивание: +4%", "Health per finishing blow: +4%")
-A("Job04_02", "Poise", 0.8, 0, "Расход выносливости: -20%", "Stamina use: -20%")
-A("Job04_03", "Vigor", 0.85, 0, "Расход выносливости: -15%", "Stamina use: -15%")
-A("Job04_04", "Verve", 30, 0, "Сила: +30", "Strength: +30")
-A("Job05_00", "Vitality", 200, 0, "Макс. здоровье: +200", "Max health: +200")
-A("Job05_01", "Impact", 1.5, 0, "Сила толчка и тяги: +50%", "Push and pull power: +50%")
-A("Job05_02", "Pertinacity", 30, 0, "Пробивание блока: +30%", "Guard breaking: +30%")
-A("Job05_03", "Dominance", 15, 0, "Сбивание с ног: +15%", "Knockdown power: +15%")
-A("Job05_04", "Intrepidity", 0.95, 0, "Потеря макс. здоровья: -5%", "Loss of max health: -5%")
-A("Job06_00", "Asperity", 20, 0, "Накопление недугов: +20%", "Debilitation buildup: +20%")
-A("Job06_01", "Stasis", 75, 90, "Порча: -25% | Порча головы медузы: -10%",
-    "Spoiling: -25% | Spoiling of a Medusa head: -10%")
-A("Job06_02", "Constancy", 30, 0, "Сопротивление: +30%", "Resistance: +30%")
-A("Job06_03", "Catalysis", 5, 0, "Урон стихией: +5%", "Elemental damage: +5%")
-A("Job06_04", "Sagacity", 30, 0, "Магия: +30", "Magick: +30")
-A("Job07_00", "Conveyance", 1.1, 0, "Скорость с грузом: +10%", "Speed with a load: +10%")
-A("Job07_01", "Opulence", 1.05, 0, "Золото из мешочков: +5%", "Gold from pouches: +5%")
-A("Job07_02", "Polarity", 0, 5, "Сила днём: +5% | Магия ночью: +5%", "Strength by day: +5% | Magick at night: +5%")
-A("Job07_03", "Refulgence", 1.05, 0, "Кристаллы Разлома: +5%", "Rift Crystals: +5%")
-A("Job07_04", "Athleticism", 0.9, 0, "Расход выносливости: -10%", "Stamina use: -10%")
-A("Job08_00", "Sustainment", 30, 0, "Защита пешек: +30", "Defense of the pawns: +30")
-A("Job08_01", "Voracity", 10, 0, "Выносливость за добивание: +10%", "Stamina per finishing blow: +10%")
-A("Job08_02", "Prolificity", 1.2, 0, "Добыча: +1 на 100 врагов", "Loot: +1 in 100 enemies")
-A("Job08_03", "Ascendancy", 30, 0, "Сила и магия пешек: +30", "Pawns' strength and magick: +30")
-A("Job08_04", "Amelioration", 1, 0, "Подъём пешки: -1 с", "Reviving a pawn: -1 s")
-A("Job09_00", "Detection", 1.5, 0, "Дальность: 60 м", "Range: 60 m")
-A("Job09_01", "Enlightenment", 15, 0, "Шанс на +1 изделие: 15%", "Chance of +1 item: 15%")
-A("Job09_02", "Fugacity", 0.35, 0, "Шанс нападения: -65%", "Chance of an ambush: -65%")
-A("Job09_03", "Obfuscation", 0.85, 0, "Зрение врагов: -15%", "Enemy sight: -15%")
-A("Job09_04", "Allure", 1.1, 0, "Рост симпатии: +10%", "Affinity gain: +10%")
-A("Job10_00", "Zeal", 0.95, 0, "Расход выносливости: -5%", "Stamina use: -5%")
-A("Job10_01", "Dynamism", 1, 0, "Ступень веса: -1", "Weight class: -1")
+A("Job01_00", "Provocation", 2, 0)
+A("Job01_01", "Mettle", 45, 30)
+A("Job01_02", "Thew", 10, 0)
+A("Job01_03", "Dominion", 2, 2)
+A("Job01_04", "Diligence", 0.3, 1)
+A("Job02_00", "Ambuscade", 0.1, 0)
+A("Job02_01", "Endurance", 150, 0)
+A("Job02_02", "Radiance", 0.66, 2)
+A("Job02_03", "Lethality", 0.05, 0)
+A("Job02_04", "Avidity", 1.1, 1.1)
+A("Job03_00", "Apotropaism", 45, 30)
+A("Job03_01", "Beatitude", 10, 0)
+A("Job03_02", "Intervention", 0.7, 0)
+A("Job03_03", "Perpetuation", 1.2, 0)
+A("Job03_04", "Exaltation", 0.1, 0)
+A("Job04_00", "Subtlety", 0.85, 0)
+A("Job04_01", "Gratification", 4, 4)
+A("Job04_02", "Poise", 0.8, 0)
+A("Job04_03", "Vigor", 0.85, 0)
+A("Job04_04", "Verve", 30, 0)
+A("Job05_00", "Vitality", 200, 0)
+A("Job05_01", "Impact", 1.5, 0)
+A("Job05_02", "Pertinacity", 30, 0)
+A("Job05_03", "Dominance", 15, 0)
+A("Job05_04", "Intrepidity", 0.95, 0)
+A("Job06_00", "Asperity", 20, 0)
+A("Job06_01", "Stasis", 75, 90)
+A("Job06_02", "Constancy", 30, 0)
+A("Job06_03", "Catalysis", 5, 0)
+A("Job06_04", "Sagacity", 30, 0)
+A("Job07_00", "Conveyance", 1.1, 0)
+A("Job07_01", "Opulence", 1.05, 0)
+A("Job07_02", "Polarity", 0, 5)
+A("Job07_03", "Refulgence", 1.05, 0)
+A("Job07_04", "Athleticism", 0.9, 0)
+A("Job08_00", "Sustainment", 30, 0)
+A("Job08_01", "Voracity", 10, 0)
+A("Job08_02", "Prolificity", 1.2, 0)
+A("Job08_03", "Ascendancy", 30, 0)
+A("Job08_04", "Amelioration", 1, 0)
+A("Job09_00", "Detection", 1.5, 0)
+A("Job09_01", "Enlightenment", 15, 0)
+A("Job09_02", "Fugacity", 0.35, 0)
+A("Job09_03", "Obfuscation", 0.85, 0)
+A("Job09_04", "Allure", 1.1, 0)
+A("Job10_00", "Zeal", 0.95, 0)
+A("Job10_01", "Dynamism", 1, 0)
 A("Job10_02", "Advertence", 0, 0)
-add("augment", "Job10_03", "Fortuity", { additional = { cash = 50, meat = 20, cash_min = 100, cash_max = 10000 } },
-    "Шанс золота / мяса: 50% / 20%", "Chance of gold / meat: 50% / 20%")
-A("Job10_04", "Lupinity", 0.4, 0, "Расход выносливости: -60%", "Stamina use: -60%")
-A("Job10_05", "Generosity", 10, 0.3, "Доля для пешек до 10 м: 30%", "Pawns' share within 10 m: 30%")
-A("Job10_06", "Proficiency", 0.85, 0, "Расход выносливости: -15%", "Stamina use: -15%")
+add("augment", "Job10_03", "Fortuity", { additional = { cash = 50, meat = 20, cash_min = 100, cash_max = 10000 } })
+A("Job10_04", "Lupinity", 0.4, 0)
+A("Job10_05", "Generosity", 10, 0.3)
+A("Job10_06", "Proficiency", 0.85, 0)
 
 -- rings
 local function ring_raw(o)

@@ -35,21 +35,14 @@ local KEYS = {
     -- an active status's time left and the resistance
     "buildup_left", "buildup_resist",
     -- the hidden-stats panel's own texts
-    "hs_none", "hs_now", "hs_to_you", "hs_to_pawn", "hs_damage_phys", "hs_damage_magic", "hs_attack", "hs_most",
-    "hs_of_attack", "hs_becomes", "hs_becomes_some_one", "hs_becomes_some_few", "hs_becomes_some_many",
-    "hs_becomes_some_other", "hs_hours", "hs_minutes", "hs_minutes_seconds", "hs_seconds", "hs_one_day",
+    "hs_none", "hs_most", "hs_of_attack", "hs_becomes", "hs_becomes_some_one", "hs_becomes_some_few",
+    "hs_becomes_some_many", "hs_becomes_some_other", "hs_hours", "hs_minutes", "hs_minutes_seconds", "hs_seconds", "hs_one_day",
     "camp_use", "camp_loss", "camp_length",
 }
 
 -- The hidden-stats panel's texts, key -> { ru, en }.
 local HS_TEXTS = {
     hs_none = { "числа в игре не нашлось", "no number found in the game" },
-    hs_now = { "сейчас %s", "now %s" },
-    hs_to_you = { "по тебе", "to you" },
-    hs_to_pawn = { "по пешке", "to the pawn" },
-    hs_damage_phys = { "Физ. урон %s", "Physical damage %s" },
-    hs_damage_magic = { "Маг. урон %s", "Magick damage %s" },
-    hs_attack = { "К атаке сейчас", "To attack now" },
     hs_most = { "%s (макс. %s)", "%s (max %s)" },
     hs_of_attack = { "%s (%s к атаке)", "%s (%s attack)" },
     hs_becomes = { "Станет %s через %s", "Becomes %s in %s" },
@@ -68,6 +61,9 @@ local HS_TEXTS = {
     count_days_one = { "%s день", "%s day" },
     count_days_few = { "%s дня", "%s days" },
     count_days_many = { "%s дней", "%s days" },
+    count_in_hundred_one = { "≈ с %s врага из 100", "≈ %s in 100 enemies" },
+    count_in_hundred_few = { "≈ с %s врагов из 100", "≈ %s in 100 enemies" },
+    count_in_hundred_many = { "≈ с %s врагов из 100", "≈ %s in 100 enemies" },
     -- counts within a line
     count_points_one = { "%s процентный пункт", "%s percentage point" },
     count_points_few = { "%s процентных пункта", "%s percentage points" },
@@ -451,7 +447,6 @@ local function families()
         type_ = { "Slash", "Blow", "Shoot", "Magic" },
         hpfmt_ = { "off", "current", "current_max", "percent", "current_percent", "all" },
         myfmt_ = { "off", "current_max", "current_max_full" },
-        hs_damage_ = { "phys", "magic" },
         hs_becomes_some_ = { "one", "few", "many", "other" },
         job_ = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" },
         jtab_ = Journal.TABS,

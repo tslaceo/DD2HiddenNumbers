@@ -21,18 +21,16 @@
 --     text = { ru, en } in place of a name and a number: a line of words
 --     stat, pct, add: a share of a stat of the character shown (stat: a key of HiddenStatsModel's base; pct, add: the
 --       paths of the percent and of the fixed part): the number is what that comes to, `value` stands in while nobody
---       is known; now: with the word for "now" before it; most: the path of the percent it adds up to, in brackets
---       after it; no_pawn: `value` for a pawn too (it holds only without pawns); known: the row is left out while
---       nobody is known (a weapon's: the bare share would be taken for one of all the attack, the weapon's included)
+--       is known; most: the path of the percent it adds up to, in brackets after it; no_pawn: `value` for a pawn too
+--       (it holds only without pawns); known: the row is left out while nobody is known (a weapon's: the bare share
+--       would be taken for one of all the attack, the weapon's included)
 --     of_attack = "attack" | "magic_attack": in brackets after the number, what the fixed amount `add` is of all of the
 --       attack of the character shown; without the brackets while that is not known
 --     equal = { path, path }: left out unless the two are one number: the row says it once for both
 --     lang = "ru" | "en": only in that language (where the two do not say it in the same rows)
 --     fallback: there only when no row before it is;  follows: only when one is
 --     Of the character shown or of the very thing under the cursor, and left out when what they need cannot be read:
---     taken = "phys" | "magic": the change of the damage taken (with stat, pct, add or add alone as what is added);
---       without a name of its own it says whose, "to you" or "to the pawn"
---     attack = "attack" | "magic_attack": what the fixed amount `add` is of all of the attack now, as a row of its own
+--     taken = "phys" | "magic": the change of the damage taken (with stat, pct, add or add alone as what is added)
 --     poison: the path of { rate, every, longest }, a share of the full max health every so many frames: {1} in the
 --       value is what that takes in a second, {2} how long it goes on at most
 --     becomes = { ru, en }: what the thing under the cursor turns into, days: the path of the days a fresh one has:
@@ -74,14 +72,10 @@ local function share(ru, en, stat, pct)
     return with(R(ru, en, "{1}", { pct, "signed_pct" }), { stat = stat, pct = pct })
 end
 
--- An augment's: what a share (and the fixed amount `add`) comes to now.
-local function now(ru, en, stat, pct, add)
-    local row = share(ru, en, stat, pct)
-    if add ~= nil then
-        row = with(R(ru, en, { ru = "[{1} и ]{2}", en = "[{1} and ]{2}" }, { add, "signed" }, { pct, "signed_pct" }),
-            { stat = stat, pct = pct, add = add })
-    end
-    return with(row, { now = true })
+-- What the fixed amount v1 and the share v2 of the base stat `stat` come to together, in the row `named` makes.
+local function amount_and_share(named, stat)
+    return with(named({ ru = "[{1} и ]{2}", en = "[{1} and ]{2}" }, { "v1", "signed" }, { "v2", "signed_pct" }),
+        { stat = stat, pct = "v2", add = "v1" })
 end
 
 local function no_pawn(row) return with(row, { no_pawn = true }) end
@@ -90,13 +84,34 @@ local function only(lang, row) return with(row, { lang = lang }) end
 local function fallback(row) return with(row, { fallback = true }) end
 local function follows(row) return with(row, { follows = true }) end
 
--- The change of the damage taken by what a defense row adds.
-local function taken(kind, stat, pct, add) return { taken = kind, stat = stat, pct = pct, add = add } end
--- What a fixed amount is of the attack now, of an augment in a row of its own, of a ring in its row.
-local function attack(kind) return { attack = kind, add = "v1" } end
+-- The names of what more than one thing gives, an augment and a ring for the most part: each has its words here alone.
+-- Each makes a row as R does, from the number's text and its places.
+local function called(ru, en)
+    return function(value, ...) return R(ru, en, value, ...) end
+end
+local threat = called("Внимание врагов", "Enemy Threat")
+local defense, magick_defense = called("Защита", "Defense"), called("Маг. защита", "Magick Defense")
+local max_health, max_stamina = called("Макс. здоровье", "Max Health"), called("Макс. выносливость", "Max Stamina")
+local carry_weight = called("Макс. переносимый вес", "Max Carry Weight")
+local weight_class = called("Ступень веса", "Weight Class")
+local health_per_kill = called("Здоровье за убийство", "Health per Kill")
+local stamina_recovery = called("Восстановление выносливости", "Stamina Recovery")
+local knockdown_power = called("Сбивание с ног", "Knockdown Power")
+local knockdown_resistance = called("Устойчивость к сбиванию", "Knockdown Resistance")
+local affinity_gain = called("Рост симпатии", "Affinity Gain")
+
+-- The change of the damage taken by what the defense row over it adds.
+local TAKEN = { phys = { "Получаемый физ. урон", "Physical Damage Taken" },
+    magic = { "Получаемый маг. урон", "Magick Damage Taken" } }
+local function taken(kind, stat, pct, add)
+    return { ru = TAKEN[kind][1], en = TAKEN[kind][2], taken = kind, stat = stat, pct = pct, add = add }
+end
+
+-- A fixed amount, v1, and what it is of all of the attack.
 local function flat(ru, en, kind)
     return with(R(ru, en, "{1}", { "v1", "signed" }), { of_attack = kind, add = "v1" })
 end
+local STRENGTH, MAGICK = flat("Сила", "Strength", "attack"), flat("Магия", "Magick", "magic_attack")
 
 -- One row a step of a curve: `value` at a distance or a load up to `to`; as many as game/hidden_stats.lua gives.
 local function steps(ru, en)
@@ -111,91 +126,90 @@ end
 local A = Rows.augments
 
 -- Fighter
-A.Job01_00 = { R("Внимание врагов", "Threat", "{1}", { "v1", "mult" }) }
-A.Job01_01 = { now("Физ. защита", "Defense", "phys_defence", "v2", "v1"), taken("phys", "phys_defence", "v2", "v1") }
-A.Job01_02 = { R("Макс. переносимый вес", "Max carry weight", KG, { "v1", "signed" }) }
-A.Job01_03 = { R("Удержание поднятого", "Holding one lifted", SECONDS, { "v1", "signed" }),
-    R("Удержание прижатого", "Holding one pinned", SECONDS, { "v2", "signed" }) }
-A.Job01_04 = { R("Подъём после падения", "Getting up after a fall", LESS_SECONDS, { "v1", "dec" }),
+A.Job01_00 = { threat("{1}", { "v1", "mult" }) }
+A.Job01_01 = { amount_and_share(defense, "phys_defence"), taken("phys", "phys_defence", "v2", "v1") }
+A.Job01_02 = { carry_weight(KG, { "v1", "signed" }) }
+A.Job01_03 = { R("Удержание поднятого врага", "Holding a Lifted Enemy", SECONDS, { "v1", "signed" }),
+    R("Удержание прижатого врага", "Holding a Pinned Enemy", SECONDS, { "v2", "signed" }) }
+A.Job01_04 = { R("Подъём после падения", "Getting Up after a Fall", LESS_SECONDS, { "v1", "dec" }),
     R("Ползание", "Crawling", LESS_SECONDS, { "v2", "dec" }) }
 -- Archer
 A.Job02_00 = { R("Урон", "Damage", "{1}", { "v1", "add" }) }
-A.Job02_01 = { R("Макс. выносливость", "Max stamina", "{1}", { "v1", "signed" }) }
-A.Job02_02 = { R("Расход масла", "Oil use", "{1}", { "v1", "mult" }), R("Свет", "Light", "×{1}", { "v2", "dec" }) }
-A.Job02_03 = { R("Урон по уязвимым местам", "Damage to weak points", "{1}", { "v1", "add" }) }
-A.Job02_04 = { R("Скорость на скалах", "Speed on ledges", "{1}", { "v1", "mult" }),
-    R("Скорость на враге", "Speed on an enemy", "{1}", { "v2", "mult" }) }
+A.Job02_01 = { max_stamina("{1}", { "v1", "signed" }) }
+A.Job02_02 = { R("Расход масла", "Oil Use", "{1}", { "v1", "mult" }),
+    R("Свет фонаря", "Lantern Light", "×{1}", { "v2", "dec" }) }
+A.Job02_03 = { R("Урон по слабым местам", "Damage to Weak Spots", "{1}", { "v1", "add" }) }
+A.Job02_04 = { R("Скорость лазания по скалам", "Climbing Speed on Cliffs", "{1}", { "v1", "mult" }),
+    R("Скорость лазания по врагам", "Climbing Speed on Enemies", "{1}", { "v2", "mult" }) }
 -- Mage
-A.Job03_00 = { now("Маг. защита", "Magick defense", "magic_defence", "v2", "v1"),
-    taken("magic", "magic_defence", "v2", "v1") }
+A.Job03_00 = { amount_and_share(magick_defense, "magic_defence"), taken("magic", "magic_defence", "v2", "v1") }
 A.Job03_01 = { R("Лечение", "Healing", "{1}", { "v1", "signed_pct" }) }
-A.Job03_02 = { R("Длительность недугов", "Duration of debilitations", "{1}", { "v1", "mult" }) }
+A.Job03_02 = { R("Длительность недугов", "Debilitation Duration", "{1}", { "v1", "mult" }) }
 A.Job03_03 = { R("Длительность", "Duration", "{1}", { "v1", "mult" }) }
-A.Job03_04 = { R("Скорость восстановления", "Recovery speed", "{1}", { "v1", "add" }) }
+A.Job03_04 = { stamina_recovery("{1}", { "v1", "add" }) }
 -- Thief
-A.Job04_00 = { R("Внимание врагов", "Threat", "{1}", { "v1", "mult" }) }
-A.Job04_01 = { R("Здоровье за добивание", "Health per finishing blow", "{1}", { "v1", "signed_pct" }) }
-A.Job04_02 = { R("Расход выносливости", "Stamina use", "{1}", { "v1", "mult" }) }
-A.Job04_03 = { R("Расход выносливости", "Stamina use", "{1}", { "v1", "mult" }) }
-A.Job04_04 = { R("Сила", "Strength", "{1}", { "v1", "signed" }), attack("attack") }
+A.Job04_00 = { threat("{1}", { "v1", "mult" }) }
+A.Job04_01 = { health_per_kill("{1}", { "v1", "signed_pct" }) }
+A.Job04_02 = { R("Расход выносливости в захвате", "Stamina Use when Grabbed", "{1}", { "v1", "mult" }) }
+A.Job04_03 = { R("Расход, пока держишь врага", "Clinging and Pinning Stamina", "{1}", { "v1", "mult" }) }
+A.Job04_04 = { STRENGTH }
 -- Warrior
-A.Job05_00 = { R("Макс. здоровье", "Max health", "{1}", { "v1", "signed" }) }
-A.Job05_01 = { R("Сила толчка и тяги", "Push and pull power", "{1}", { "v1", "mult" }) }
-A.Job05_02 = { R("Пробивание блока", "Guard breaking", "{1}", { "v1", "signed_pct" }) }
-A.Job05_03 = { R("Сбивание с ног", "Knockdown power", "{1}", { "v1", "signed_pct" }) }
-A.Job05_04 = { R("Потеря макс. здоровья", "Loss of max health", "{1}", { "v1", "mult" }) }
+A.Job05_00 = { max_health("{1}", { "v1", "signed" }) }
+A.Job05_01 = { R("Сила толчка и тяги", "Push and Pull Power", "{1}", { "v1", "mult" }) }
+A.Job05_02 = { R("Пробивание блока", "Guard Breaking", "{1}", { "v1", "signed_pct" }) }
+A.Job05_03 = { knockdown_power("{1}", { "v1", "signed_pct" }) }
+A.Job05_04 = { R("Потеря макс. здоровья", "Loss Gauge Buildup", "{1}", { "v1", "mult" }) }
 -- Sorcerer
-A.Job06_00 = { R("Накопление недугов", "Debilitation buildup", "{1}", { "v1", "signed_pct" }) }
-A.Job06_01 = { R("Порча", "Spoiling", "-{1}", { "v1", "rest" }),
-    R("Порча головы медузы", "Spoiling of a Medusa head", "-{1}", { "v2", "rest" }) }
-A.Job06_02 = { R("Сопротивление", "Resistance", "{1}", { "v1", "signed_pct" }) }
-A.Job06_03 = { R("Урон стихией", "Elemental damage", "{1}", { "v1", "signed_pct" }) }
-A.Job06_04 = { R("Магия", "Magick", "{1}", { "v1", "signed" }), attack("magic_attack") }
+A.Job06_00 = { R("Накопление недугов у врагов", "Debilitation Buildup on Enemies", "{1}", { "v1", "signed_pct" }) }
+A.Job06_01 = { R("Скорость порчи", "Spoiling Speed", "-{1}", { "v1", "rest" }),
+    R("Скорость порчи головы медузы", "Medusa Head Spoiling Speed", "-{1}", { "v2", "rest" }) }
+A.Job06_02 = { knockdown_resistance("{1}", { "v1", "signed_pct" }) }
+A.Job06_03 = { R("Урон уязвимой стихией", "Damage to Elemental Weakness", "{1}", { "v1", "signed_pct" }) }
+A.Job06_04 = { MAGICK }
 -- Mystic Spearhand
-A.Job07_00 = { R("Скорость с грузом", "Speed with a load", "{1}", { "v1", "mult" }) }
-A.Job07_01 = { R("Золото из мешочков", "Gold from pouches", "{1}", { "v1", "mult" }) }
-A.Job07_02 = { now("Сила днём", "Strength by day", "strength", "v2", "v1"),
-    now("Магия ночью", "Magick at night", "magic", "v2", "v1") }
+A.Job07_00 = { R("Скорость, пока что-то несёшь", "Speed when Carrying or Lifting", "{1}", { "v1", "mult" }) }
+A.Job07_01 = { R("Золото из мешочков", "Gold from Pouches", "{1}", { "v1", "mult" }) }
+A.Job07_02 = { amount_and_share(called("Сила днём", "Strength by Day"), "strength"),
+    amount_and_share(called("Магия ночью", "Magick at Night"), "magic") }
 A.Job07_03 = { R("Кристаллы Разлома", "Rift Crystals", "{1}", { "v1", "mult" }) }
-A.Job07_04 = { R("Расход выносливости", "Stamina use", "{1}", { "v1", "mult" }) }
+A.Job07_04 = { R("Расход на рывок", "Dash Stamina", "{1}", { "v1", "mult" }) }
 -- Magick Archer
-A.Job08_00 = { R("Защита пешек", "Defense of the pawns", "{1}", { "v1", "signed" }) }
-A.Job08_01 = { R("Выносливость за добивание", "Stamina per finishing blow", "{1}", { "v1", "signed_pct" }) }
--- one percentage point: one enemy in a hundred more that leaves something
-A.Job08_02 = { R("Добыча", "Loot", { ru = "{1} на 100 врагов", en = "{1} in 100 enemies" }, { "v1", "whole" }) }
-A.Job08_03 = { R("Сила и магия пешек", "Pawns' strength and magick", "{1}", { "v1", "signed" }) }
-A.Job08_04 = { R("Подъём пешки", "Reviving a pawn", LESS_SECONDS, { "v1", "dec" }) }
+A.Job08_00 = { R("Вся защита пешек", "All Defense of Pawns", "{1}", { "v1", "signed" }) }
+A.Job08_01 = { R("Выносливость за убийство", "Stamina per Kill", "{1}", { "v1", "signed_pct" }) }
+-- one percentage point: about one enemy in a hundred more that leaves something
+A.Job08_02 = { R("Доп. добыча", "Extra Loot", "{1}", { "v1", "in_hundred" }) }
+A.Job08_03 = { R("Сила и магия пешек", "Pawns' Strength and Magick", "{1}", { "v1", "signed" }) }
+A.Job08_04 = { R("Время подъёма пешек", "Pawns' Revival", LESS_SECONDS, { "v1", "dec" }) }
 -- Trickster
-A.Job09_00 = { R("Дальность", "Range", { ru = "60 м", en = "60 m" }) }
-A.Job09_01 = { R("Шанс на +1 изделие", "Chance of +1 item", "{1}", { "v1", "pct" }) }
-A.Job09_02 = { R("Шанс нападения", "Chance of an ambush", "{1}", { "v1", "mult" }) }
-A.Job09_03 = { R("Зрение врагов", "Enemy sight", "{1}", { "v1", "mult" }) }
-A.Job09_04 = { R("Рост симпатии", "Affinity gain", "{1}", { "v1", "mult" }) }
+A.Job09_00 = { R("Сигнал о редких предметах", "Signal near Treasure", { ru = "ближе 60 м", en = "within 60 m" }) }
+A.Job09_01 = { R("Шанс на +1 изделие", "Chance of +1 Item", "{1}", { "v1", "pct" }) }
+A.Job09_02 = { R("Шанс нападения", "Chance of an Ambush", "{1}", { "v1", "mult" }) }
+A.Job09_03 = { R("Зрение врагов", "Enemy Sight", "{1}", { "v1", "mult" }) }
+A.Job09_04 = { affinity_gain("{1}", { "v1", "mult" }) }
 -- Warfarer
-A.Job10_00 = { R("Расход выносливости", "Stamina use", "{1}", { "v1", "mult" }) }
-A.Job10_01 = { R("Ступень веса", "Weight class", "-{1}", { "v1", "num" }) }
+A.Job10_00 = { R("Расход на навык оружия", "Stamina per Weapon Skill", "{1}", { "v1", "mult" }) }
+A.Job10_01 = { weight_class("-{1}", { "v1", "num" }) }
 -- one row: its description is the longest, the block at the guild has no room for a second
-A.Job10_03 = { R("Шанс золота / мяса", "Chance of gold / meat", "{1} / {2}", { "additional.cash", "pct" },
+A.Job10_03 = { R("Шанс доп. золота / мяса", "Chance of Extra Gold / Meat", "{1} / {2}", { "additional.cash", "pct" },
     { "additional.meat", "pct" }) }
-A.Job10_04 = { R("Расход выносливости", "Stamina use", "{1}", { "v1", "mult" }) }
+A.Job10_04 = { R("Расход на рывок и прыжок", "Dash and Jump Stamina", "{1}", { "v1", "mult" }) }
 -- one row too: in some of the game's languages its description is four lines long
-A.Job10_05 = { R("Доля для пешек[ до {2} м]", "Pawns' share[ within {2} m]", "{1}", { "v2", "share" },
+A.Job10_05 = { R("Доля для пешек[ ближе {2} м]", "Pawns' Share[ within {2} m]", "{1}", { "v2", "share" },
     { "v1", "dec" }) }
-A.Job10_06 = { R("Расход выносливости", "Stamina use", "{1}", { "v1", "mult" }) }
+-- the third form of a skill, which only a property of Dark Arisen's gear gives
+A.Job10_06 = { R("Расход на навык Dark Arisen", "Stamina per Dark Arisen Skill", "{1}", { "v1", "mult" }) }
 
 -- Rings by an armour field --------------------------------------------------------------------------------------------
 
-local function field(name, ru, en, value, as) Rows.fields[name] = { R(ru, en, value, { "fields." .. name, as }) } end
-
-field("PhysicalDefence", "Защита", "Defense", "{1}", "signed")
-field("MagicDefence", "Маг. защита", "Magick Defense", "{1}", "signed")
-table.insert(Rows.fields.PhysicalDefence, with(taken("phys", nil, nil, "fields.PhysicalDefence"),
-    { ru = "Получаемый физ. урон", en = "Physical Damage Taken" }))
-table.insert(Rows.fields.MagicDefence, with(taken("magic", nil, nil, "fields.MagicDefence"),
-    { ru = "Получаемый маг. урон", en = "Magick Damage Taken" }))
+Rows.fields.PhysicalDefence = { defense("{1}", { "fields.PhysicalDefence", "signed" }),
+    taken("phys", nil, nil, "fields.PhysicalDefence") }
+Rows.fields.MagicDefence = { magick_defense("{1}", { "fields.MagicDefence", "signed" }),
+    taken("magic", nil, nil, "fields.MagicDefence") }
 
 -- by the names the game has for the debilitations and for the resistances on the cards of armour
-local function resistance(name, ru, en) field(name, "Устойчивость " .. ru, en .. " Resistance", "{1}", "signed_pct") end
+local function resistance(name, ru, en)
+    Rows.fields[name] = { R("Устойчивость " .. ru, en .. " Resistance", "{1}", { "fields." .. name, "signed_pct" }) }
+end
 
 resistance("SlashDefenceRate", "к режущему урону", "Slash")
 resistance("StrikeDefenceRate", "к дробящему урону", "Strike")
@@ -232,9 +246,6 @@ bane(10227, "Барбатос, Сатанакия, низшие демоны", "
 
 local T = Rows.types
 
-local function max_health(path) return R("Макс. здоровье", "Max Health", "{1}", { path, "signed" }) end
-local function max_stamina(path) return R("Макс. выносливость", "Max Stamina", "{1}", { path, "signed" }) end
-local function carry_weight(path) return R("Макс. переносимый вес", "Max Carry Weight", KG, { path, "signed" }) end
 local function casting() return R("Скорость чтения заклинаний", "Casting Speed", "{1}", { "v1", "signed_pct" }) end
 
 -- `row` with the share of the health it holds at or below, or from, the {2} of its name.
@@ -243,16 +254,17 @@ local function at_health(row, path)
     return row
 end
 
-T[1], T[2], T[3] = { max_health("v1") }, { max_stamina("v1") }, { carry_weight("v1") }
-T[4] = { max_health("v1"), max_stamina("v2"), carry_weight("v3") }
-T[5] = { flat("Сила", "Strength", "attack") }
-T[6] = { flat("Магия", "Magick", "magic_attack") }
+T[1], T[2] = { max_health("{1}", { "v1", "signed" }) }, { max_stamina("{1}", { "v1", "signed" }) }
+T[3] = { carry_weight(KG, { "v1", "signed" }) }
+T[4] = { max_health("{1}", { "v1", "signed" }), max_stamina("{1}", { "v2", "signed" }),
+    carry_weight(KG, { "v3", "signed" }) }
+T[5], T[6] = { STRENGTH }, { MAGICK }
 T[7] = { R("Опыт за врагов", "Experience", "{1}", { "v1", "signed_pct" }) }
 T[8] = { R("Дисциплина за врагов", "Discipline", "{1}", { "v1", "signed_pct" }) }
-T[9] = { R("Здоровье за победу", "Health per Kill", "{1}", { "v1", "signed" }) }
+T[9] = { health_per_kill("{1}", { "v1", "signed" }) }
 T[10] = { casting() }
-T[11] = { casting(), R("Макс. здоровье", "Max Health", "-{1}", { "v2", "pct" }) }
-T[12] = { R("Устойчивость к сбиванию", "Knockdown Resistance", "{1}", { "v1", "signed" }) }
+T[11] = { casting(), max_health("-{1}", { "v2", "pct" }) }
+T[12] = { knockdown_resistance("{1}", { "v1", "signed" }) }
 T[13] = { R("Расход выносливости на блок щитом", "Stamina per Shield Block", "-{1}", { "v1", "pct" }) }
 T[14] = { R("Урон после парирования", "Damage after a Parry", FOR_SECONDS, { "v1", "signed_pct" }, { "v2", "dec" }) }
 T[15] = steps("Сила при грузе ≤ {2} кг", "Strength when Load ≤ {2} kg")
@@ -262,10 +274,10 @@ T[16] = { S("При здоровье ≤ {1}", "When Health ≤ {1}", { "v1", "p
 T[17] = { at_health(share("Сила при здоровье ≤ {2}", "Strength when Health ≤ {2}", "strength", "v2"), "v1") }
 T[18] = { share("Сила при полном здоровье", "Strength at Full Health", "strength", "v1") }
 -- v1 is how often it is given, every second
-T[20] = { R("Внимание врагов", "Enemy Threat", { ru = "до +8 в секунду", en = "up to +8 per second" }, { "v1", "dec" }),
+T[20] = { threat({ ru = "до +8 в секунду", en = "up to +8 per second" }, { "v1", "dec" }),
     follows(R("Расстояние", "Distance", { ru = "20 м", en = "20 m" })) }
-T[21] = { R("Восстановление выносливости", "Stamina Recovery", "{1}", { "v1", "signed_pct" }) }
-T[22] = { R("Сбивание с ног", "Knockdown Power", "{1}", { "v1", "signed" }) }
+T[21] = { stamina_recovery("{1}", { "v1", "signed_pct" }) }
+T[22] = { knockdown_power("{1}", { "v1", "signed" }) }
 T[23] = steps("Сила лука ближе {2} м", "Bow Strength within {2} m")
 T[23][5] = fallback(R("Сила лука вблизи", "Bow Strength Close By", UP_TO, { "curve.top", "signed_pct" }))
 T[24] = { R("Получаемый урон спереди", "Damage Taken from the Front", "-{1}", { "v1", "pct" }),
@@ -275,7 +287,7 @@ T[26] = { R("Защита поднятой пешки", "Defense of a Revived Pa
     { "v2", "dec" }) }
 T[27] = { R("Лечение предметами", "Healing from Items", "{1}", { "v1", "signed_pct" }) }
 T[29] = { R("Урон любого удара", "Damage of Any Hit", "1") }
-T[30] = { R("Рост симпатии", "Affinity Gain", "{1}", { "v1", "signed_pct" }) }
+T[30] = { affinity_gain("{1}", { "v1", "signed_pct" }) }
 T[31] = { R("Урон бросаемых предметов", "Thrown Object Damage", "{1}", { "v1", "signed_pct" }),
     R("Урон бросаемой взрывчатки", "Thrown Explosive Damage", "{1}", { "v2", "signed_pct" }),
     R("Урон бросаемых существ", "Thrown Creature Damage", "{1}", { "v3", "signed_pct" }) }
@@ -284,8 +296,7 @@ T[32] = { at_health(R("Неуязвимость при здоровье ≤ {2}"
     R("Перезарядка", "Cooldown", SECONDS, { "v3", "dec" }) }
 T[33] = { R("Шанс", "Chance", "{1}", { "v1", "pct" }),
     R("Замедление врага", "Enemy Slowed", FOR_SECONDS, { "v3", "rest" }, { "v2", "frames" }) }
-T[34] = { R("Макс. здоровье", "Max Health", "{1}", { "v2", "signed_pct" }),
-    R("Макс. выносливость", "Max Stamina", "-{1}", { "v1", "pct" }) }
+T[34] = { max_health("{1}", { "v2", "signed_pct" }), max_stamina("-{1}", { "v1", "pct" }) }
 T[35] = { R("Здоровье в бою", "Health in Battle", LOSS, { "v1", "dec" }),
     follows(R("Удары врагов лечат тебя", "Enemy Hits Heal You", { ru = "на 100% урона", en = "100% of damage" })) }
 T[36] = { R("Здоровье днём", "Health by Day", LOSS, { "v1", "dec" }),
@@ -319,7 +330,7 @@ T[54] = { R("Скорость прыжка по ветру", "Jump Speed with Wi
     R("Сила броска по ветру", "Throw Power with Wind", UP_TO, { "v2", "signed_pct" }) }
 T[55] = { S("Смертельный удар оставит тебе 1 здоровья и даст {1} с неуязвимости",
     "A fatal blow leaves you at 1 health and invulnerable for {1} s", { "v1", "dec" }) }
-T[56] = { R("Ступень веса", "Weight Class", "-1") }
+T[56] = { weight_class("-1") }
 -- the vocation's own chance; the one it is a share of while no vocation is known
 T[57] = { R("Шанс реликвии за удар", "Relic Chance per Hit", "{1}",
         { "pickpocket.base", "pct", "pickpocket.factor" }),
@@ -419,8 +430,7 @@ F.both = with(for_a_time("Вся атака и защита", "All Attack and De
 F.both_then_tired = with(S("{1} к атаке и защите на {2}, потом {3} к восстановлению выносливости на {4}",
     "{1} Attack and Defense for {2}, then {3} Stamina Recovery for {4}", { "boost.attack", "signed_pct" },
     { "boost.seconds", "length" }, { "after.recovery", "signed_pct" }, { "after.seconds", "length" }), BOTH)
-F.recovery = for_a_time("Восстановление выносливости", "Stamina Recovery", "boost.recovery", "signed_pct",
-    "boost.seconds")
+F.recovery = stamina_recovery("{1}, {2}", { "boost.recovery", "signed_pct" }, { "boost.seconds", "length" })
 F.cold = for_a_time("Устойчивость отряда к холоду", "Party Chilled Resistance", "cold.resist", "signed_pct",
     "cold.seconds")
 F.no_spend = R("Бесконечная выносливость", "Infinite Stamina", "{1}", { "no_spend", "length" })
