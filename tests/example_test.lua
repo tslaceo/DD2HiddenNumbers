@@ -372,6 +372,58 @@ test("the three sorts of health numbers together, each by its bar", function()
     eq(texts:find("1 240 / 1 500", 1, true) ~= nil, true, texts); eq(texts:find("1 290") ~= nil, true, texts)
 end)
 
+-- The examples with a bar of the game's: the shares of those bars from top to bottom, and the side they go on past the
+-- box at (whole: the one of them that does not). Bars of the mod's own come after them.
+local BOSS, HP = ExampleFight.BOSS.hp / ExampleFight.BOSS.full, ExampleFight.VITALS.hp / ExampleFight.VITALS.hp_full
+local ENEMY, SP = ExampleFight.ENEMY.hp / ExampleFight.ENEMY.full, 1
+local GAME_BARS = {
+    { "boss_bar", { BOSS }, cut = "left" },
+    { "boss_bar", { BOSS }, cut = "left", set = { boss_hp_numbers = "off" } },
+    { "player_bars", { HP, SP }, cut = "left" },
+    { "player_bars", { HP, SP }, cut = "left", set = { player_numbers = "off" } },
+    { "all_bars", { BOSS, ENEMY, HP, SP }, cut = "left", whole = 2 },
+    { "signs", { BOSS }, cut = "right", focus = "signs_weak" },
+    { "signs", { BOSS }, cut = "right", focus = "signs_resist" },
+    { "meal", { HP, SP }, cut = "right" },
+    { "enemy_bar", { ENEMY } }, { "signs", { BOSS } }, { "boss", { BOSS } }, { "buildup", { BOSS } },
+}
+
+test("a bar of the game's is filled as far as its numbers say, of the length that is seen", function()
+    for _, w in ipairs(GAME_BARS) do
+        for _, d in ipairs(DISPLAYS) do
+            for _, size in ipairs({ 0.5, 1, 3 }) do
+                local shot = draw(w[1], { display = d, set = w.set, focus = w.focus, sizes = { enemy_hp_size = size } })
+                local bars, box = shot.of("gauge"), shot.box
+                for i, share in ipairs(w[2]) do
+                    local c, what = bars[i], table.concat({ w[1], w.focus or "", d[1] .. "x" .. d[2], size, i }, " ")
+                    near(c.raw.share, share, 1e-9, what)
+                    local cut = w.whole ~= i and w.cut
+                    eq(math.abs(c.x0 - box.x0) < 1e-6, cut == "left", what .. ": at the box's left edge")
+                    eq(math.abs(c.x1 - box.x1) < 1e-6, cut == "right", what .. ": at its right edge")
+                end
+            end
+        end
+    end
+end)
+
+test("while the box comes in the coloured end of a bar of the game's is where it stays", function()
+    for _, w in ipairs(GAME_BARS) do
+        local whole = draw(w[1], { set = w.set, focus = w.focus }).of("gauge")
+        for _, edge in ipairs({ 1300, 1500, 1700 }) do
+            local coming = draw(w[1], { set = w.set, focus = w.focus, edge = edge }).of("gauge")
+            for i = 1, #w[2] do
+                local a, ends = whole[i], nil
+                for _, c in ipairs(coming) do
+                    if c.x0 == a.x0 and c.y0 == a.y0 then ends = c.x0 + c.raw.w * c.raw.share end
+                end
+                if a.x0 < edge then
+                    near(ends, math.min(edge, a.x0 + a.raw.w * a.raw.share), 1e-6, w[1] .. " " .. edge .. " " .. i)
+                end
+            end
+        end
+    end
+end)
+
 test("the rows of the signs show the signs they are about, also at 150 %", function()
     for _, lang in ipairs({ "ru", "en" }) do
         for _, size in ipairs({ 0.5, 1, 1.25, 1.5 }) do

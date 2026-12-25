@@ -70,7 +70,7 @@ local floor, max, min = math.floor, math.max, math.min
 local function in_px(units) return units * select(2, Gfx.display()) / GUI_H end
 
 -- A list's calls: what each covers (c.x0 .. c.y1), `across` and `down`: it can be cut that way, and how it is drawn
--- again, moved by dx, dy; one that can be cut takes the place that is left of it.
+-- again, moved by dx, dy; one that can be cut takes the place that is left of it, and the box.
 local CALLS = {}
 
 local FONT_K = Skin.FONT_K
@@ -144,8 +144,12 @@ CALLS.gauge = {
         local base = Skin.GAUGE.base.h * max(Skin.GAUGE.MIN_U, h / Skin.GAUGE.HEIGHT)
         c.x0, c.x1, c.y0, c.y1 = x, x + w, y + (h - base) / 2, y + (h + base) / 2
     end,
-    put = function(dl, c, dx, dy, x0, _, x1)
-        local filled = c[1] + dx + c[3] * c[5]
+    -- A bar that is cut keeps its coloured end where it is. But a loose one looks whole in the box, with its numbers
+    -- beside it: it has its share of the length the box leaves of it.
+    put = function(dl, c, dx, dy, x0, _, x1, _, box)
+        local from, long = c[1] + dx, c[3]
+        if c.loose then from, long = max(from, box.x0), min(from + long, box.x1) - max(from, box.x0) end
+        local filled = from + long * c[5]
         dl:gauge(x0, c[2] + dy, x1 - x0, c[4], max(0, min(1, (filled - x0) / (x1 - x0))), c[6], c[7], c[8])
     end,
 }
@@ -500,7 +504,7 @@ local function put(real, c, dx, dy, box)
         y0, y1 = max(y0, box.y0), min(y1, box.y1)
         if y1 < y0 or y1 == y0 and c.y0 ~= c.y1 then return end
     end
-    CALLS[c.name].put(real, c, dx, dy, x0, y0, x1, y1)
+    CALLS[c.name].put(real, c, dx, dy, x0, y0, x1, y1, box)
 end
 
 -- The examples ----------------------------------------------------------------------------------------
