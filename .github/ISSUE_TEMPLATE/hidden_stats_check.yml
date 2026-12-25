@@ -1,15 +1,15 @@
 name: Hidden stats check
-description: You checked what a ring or an augment does in the game.
+description: You checked what a ring, an augment, a piece of gear or food does in the game.
 title: "Check: "
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for checking. [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists what every ring and augment does, and [Help check the hidden stats](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats) says how to check them.
+        Thanks for checking. [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists what every ring, augment, weapon, armor and food does, and [Help check the hidden stats](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats) says how to check them.
   - type: input
     id: item
     attributes:
-      label: Ring or augment
+      label: What you checked
       placeholder: Ring of Inversion
     validations:
       required: true

@@ -101,13 +101,14 @@ get two parts:
   of the screen without a boss, tells what the enemies near you are weak to and shrug off. It is a table with a column
   per damage type (slash, blunt, ranged, fire, ice, lightning, holy, magic) and a row per kind of enemy with how many
   there are ("Goblin ×5") and what each type does to its body in the game's table in use ("0.8", "1.0"). A row for its
-  weak spot and one for its head follow when they take clearly more or less than the body ("·" where the part takes what
-  the body takes). The best value of each row is underlined; "no data" stands across a row whose table could not be
-  read. Below the table: the status conditions that do not work on each kind (under a boss, on the boss; Blind is marked
-  ?, see "Help check the hidden stats"), then a "you:" line with what you hit with now and what it gets there (your hits
-  of the last 10 seconds, or before your first hit your weapon and its enchant). A table too wide for its place is drawn
-  with a smaller font, so the plate stays clear of the boss's bar. It shows while a fight is open or an enemy's health
-  bar is drawn, and for 3 seconds after. `enemy_plate` switches it off, `enemy_plate_size` sets its size (50 to 300 %).
+  weak spot and one for its head follow when they take clearly more or less than the body ("·" where the part takes
+  what the body takes). The best value of each row is underlined; "no data" stands across a row whose table could not
+  be read. Below the table: the status conditions that do not work on each kind (under a boss, on the boss; Blind is
+  marked ?, see "Help check the hidden stats"), then a "you:" line with what you hit with now and what it gets there
+  (your hits of the last 10 seconds, or before your first hit your weapon and its enchant). A table too wide for its
+  place is drawn with a smaller font, so the plate stays clear of the boss's bar. It shows while a fight is open or an
+  enemy's health bar is drawn, and for 3 seconds after. `enemy_plate` switches it off, `enemy_plate_size` sets its
+  size (50 to 150 %, more in the file).
 - Debilitation buildup at the boss. Under the boss's health bar, first how far the boss is from a stagger and from a
   knock-down (Stagger "41 841 / 65 000", Knock down), then a row for each status building on it (Blighted, Caught Fire,
   Unconscious...; not an enemy's own elemental aura, nor a status it is immune to): its name, the one the game uses, how
@@ -285,10 +286,11 @@ A weapon or a piece of armor gets up to three rows too, if its card leaves a num
 
 Food, potions and extracts say how much health or stamina they give, how much the poison of rotten food takes and for
 how long at most, and what an extract or a drink boosts and for how long ("Strength and Magick Attack +20%, 5 min").
-The numbers are the thing's own, without what a ring or an augment adds to healing. Food that turns says into what, and
-how long the very piece under the cursor has left, in days and hours of the game ("Becomes Ripened Apple in 2 days
-5 h"). When the pieces of a stack do not turn together, it says how many are first ("1 of 5 becomes Rotten Apple in
-5 h"). In the storage chest food does not age, and there the rows say so.
+The numbers are the thing's own, without what a ring or an augment adds to healing. Food that turns says into what,
+and how long the very piece under the cursor has left, in days and hours of the game ("Becomes Ripened Apple in 2 days
+5 h"), with the augment Stasis counted in; in the cold it does not age at all. When the pieces of a stack do not turn
+together, it says how many are first ("1 of 5 becomes Rotten Apple in 5 h"). In the storage chest food does not age,
+and there the rows say so.
 
 At the campfire, where you choose the meat, the numbers of the meal stand at the right end of the game's own rows,
 beside its pluses: "+15%", "use -15%" for stamina, "loss gauge -15%" for the max health a hit takes. How long the meal
@@ -308,7 +310,7 @@ Almost all the numbers come from the game's own tables while you play, so a patc
 too. A few are written into the mod as they are in game version 4.2.0.0, because the game keeps them in its code or in
 a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the
 Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of
-the Ring of Levity, the 9 debilitations of the Ring of Alleviation, how much faster a pawn is up with the Rings of
+the Ring of Levity, the 100% of the Ring of Reversal's healing, how much faster a pawn is up with the Rings of
 Master and Myrmidon, which enemies a weapon or the Rings of Exorcism, Dragonsbane and Demonsbane work on, which meal a
 meat makes, what a piece of food turns into, and which things are counterfeits. A patch that changes one of these makes
 its row wrong until the mod is updated.
@@ -686,7 +688,8 @@ of tslaceo, who chose what it does, tested it in the game and decided what ships
 
 ## License
 
-MIT - see [LICENSE](LICENSE). The mod ships no extracted game data, assets or game text: every name it shows is read
-from the running game. The code holds a few fragments of the game's internal Japanese attack names, used only to
-recognise attacks (in `names.lua`, `game\hits.lua`, `view.lua` and `journal_tabs.lua` in
+MIT - see [LICENSE](LICENSE). The mod ships no extracted game data or assets, and every name of a character, enemy,
+skill or item it shows is read from the running game. Written into it are the names of the debilitations, the
+vocations and the food that other food turns into. The code holds a few fragments of the game's internal Japanese
+attack names, used only to recognise attacks (in `names.lua`, `game\hits.lua`, `view.lua` and `journal_tabs.lua` in
 `reframework\autorun\DD2DamageMeter`).
