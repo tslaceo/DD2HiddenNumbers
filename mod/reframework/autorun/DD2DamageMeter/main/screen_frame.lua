@@ -266,10 +266,17 @@ local function total()
     return nil
 end
 
+-- The display's, nil while it is not known.
+local function display_factor()
+    local f, known = Gfx.factor()
+    return known and f or nil
+end
+
 -- What there is, for ScreenView: one table, its numbers as they are now.
 local function there()
     local c = X.ctx
     c.fights, c.session, c.waiting = S.history:count(), total() ~= nil, X.waits ~= nil
+    c.factor = display_factor()
     return c
 end
 
@@ -282,10 +289,7 @@ local function act(a)
         Menu.capture(what.wait, "window")
         X.waits, X.by_pad = what.wait, S.pad.used
     end
-    if what.reset_all then
-        local f, known = Gfx.factor()
-        env.apply_changes(settings:reset(known and f or nil))
-    end
+    if what.reset_all then env.apply_changes(settings:reset(display_factor())) end
     if what.start_over then
         S.session:clear()
         ScreenFrame.changed()

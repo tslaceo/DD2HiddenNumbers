@@ -523,6 +523,34 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     end
 end)
 
+test("a row reset before the settings were turned to the display is as on that display, and stays so", function()
+    local files = {
+        ["of this version"] = { scale = 1.2, scale_by_display = true, window_x = 900, window_y = 500 },
+        ["of 1.0.2"] = { scale = 1.43, window_x = 900, window_y = 500 },
+        ["of 1.0.2, at 100 %"] = { scale = 1, window_x = 40, window_y = 300 },
+        ["none"] = {},
+    }
+    for _, f in ipairs({ 2 / 3, 1, 4 / 3, 2 }) do
+        local new = make_settings({})
+        new:follow_display(f)
+        for what, file in pairs(files) do
+            what = what .. " at " .. f
+            local s = make_settings(file)
+            for _, key in ipairs({ "move_meter", "scale" }) do
+                for _, x in ipairs(SettingsView.reset_row(s, key, nil, f)) do eq(s:set(x[1], x[2]), true, x[1]) end
+                eq(#SettingsView.reset_row(s, key, nil, f), 0, what .. ": " .. key .. " is as new")
+            end
+            for _, when in ipairs({ "at once", "in the world" }) do
+                for _, key in ipairs({ "window_x", "window_y", "scale", "scale_by_display" }) do
+                    eq(s.values[key], new.values[key], what .. ", " .. when .. ": " .. key)
+                end
+                s:follow_display(f)
+            end
+            eq(s.followed, true, what .. ": it has had its turn")
+        end
+    end
+end)
+
 test("the reset of one row: what a new install has, of a table's row the chosen cell alone", function()
     local other = { language = "ru", toggle_key = 0x41, journal_key = 0x42, settings_key = 0x43, summary_autohide = 5,
         window_x = 900, window_y = 800, opacity = 0.5, scale = 1.5, scale_by_display = true, pad_open = "off",

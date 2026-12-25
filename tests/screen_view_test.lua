@@ -244,8 +244,15 @@ test("the reset of what is chosen: of one row, of one cell; not in the list of t
     walk(ctx, at, { { click("page:keys"), "settings 2 keys", "back" },
         { ENTER, "settings 3 keys > toggle_key", "enter" },
         { RESET, "settings 3 keys > toggle_key", "enter toggle_key=117" } })
+    -- the display is told by who asks
+    ctx.factor = 2
+    walk(ctx, at, { { click("page:meter"), "settings 2 meter", "back" },
+        { ENTER, "settings 3 meter > move_meter", "enter" },
+        { RESET, "settings 3 meter > move_meter", "enter window_x=80 window_y=40" },
+        { click("page:keys"), "settings 2 keys", "back" } })
     -- nor anywhere in the first column
-    walk(ctx, at, { { BACK, "settings 2 keys", "back" }, { BACK, "settings 1", "back" },
+    walk(ctx, at, { { ENTER, "settings 3 keys > toggle_key", "enter" }, { BACK, "settings 2 keys", "back" },
+        { BACK, "settings 1", "back" },
         { RESET, "settings 1", "silent" }, { RESET_ALL, "settings 1", "silent" } })
 end)
 

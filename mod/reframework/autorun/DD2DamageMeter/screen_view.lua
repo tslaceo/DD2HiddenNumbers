@@ -20,7 +20,7 @@
 --           tabs = function(id) -> boolean: whether the page chosen has this tab, rows = function(tab) -> n: how many
 --           rows its list has (nil: it has no list, or that is not known yet); both are asked about the fight that
 --           at.fight says when they are called; waiting = whether a row waits for its new key: nothing else is done and
---           offered then }
+--           offered then; factor = the display's (Gfx.factor), by which a row is reset, nil while it is not known }
 --
 --   ScreenView.new() -> at       a screen that was not opened yet
 --   ScreenView.open(at, root)    it comes up on this one, or changes to it: the settings where the player left them,
@@ -210,7 +210,7 @@ local function reset(ctx, at)
     if at.root == "settings" then
         if at.depth ~= 3 then return nil end
         local _, key, col = SettingsView.place(ctx.settings, at.settings)
-        local set = SettingsView.reset_row(ctx.settings, key, col)
+        local set = SettingsView.reset_row(ctx.settings, key, col, ctx.factor)
         if #set == 0 then return { sound = "stop" } end
         return { set = set, sound = "enter" }
     end

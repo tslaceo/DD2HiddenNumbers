@@ -284,9 +284,10 @@ local function new_install(f)
     return new
 end
 
--- The value of one setting as a new install has it, on the display that follow_display or reset was told last.
-function Settings.as_new(settings, key)
-    return new_install(settings.factor).values[key]
+-- The value of one setting as a new install has it, on the display of the factor `f`; nil: the one that follow_display
+-- or reset was told last.
+function Settings.as_new(settings, key, f)
+    return new_install(f or settings.factor).values[key]
 end
 
 -- Every setting as a new install has it, the keys and the meter's place too; only those of KEPT stay. `f`: the

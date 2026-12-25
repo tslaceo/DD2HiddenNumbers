@@ -32,9 +32,10 @@
 --                       a switch flipped, the previous / next choice (round from the last to the first), the nearest
 --                       mark of a slider that way (from past its end only back, to the end), another number by its
 --                       step within its limits; nil when there is none (a key, an action, a number at its end)
---   SettingsView.reset_row(settings, key, col) -> { { key, value } }   what makes the row as a new install has it on
---                       this display: the settings of it that are not so already; of a table's row the cell `col`
---                       alone. Empty also for a key whose first one another key setting has now
+--   SettingsView.reset_row(settings, key, col, f) -> { { key, value } }   what makes the row as a new install has it on
+--                       this display, whose factor is `f` (nil: the one the settings were told last): the settings of it
+--                       that are not so already; of a table's row the cell `col` alone. Empty also for a key whose first
+--                       one another key setting has now
 --
 -- Where the choice is: at = { page = id, inside, rows = { [page id] = row key }, col = 1|2 }, any field of it nil or out
 -- of date: the page chosen; whether the choice is in its rows (else among the pages); the row each page was left on; the
@@ -360,13 +361,17 @@ local function key_taken(settings, key, vk)
     return false
 end
 
-function SettingsView.reset_row(settings, key, col)
+function SettingsView.reset_row(settings, key, col, f)
     local row, list = BY_KEY[key], {}
     if row == nil then return list end
     for _, set in ipairs(row.cells and { row.cells[cell_of(row.cells, col)] } or row.sets) do
-        local new = Settings.as_new(settings, set)
+        local new = Settings.as_new(settings, set, f)
         if settings.values[set] ~= new and not (row.kind == "key" and key_taken(settings, key, new)) then
             list[#list + 1] = { set, new }
+        end
+        -- a size of an older version, in pixels as long as the settings were not turned to the display: not any more
+        if set == "scale" and not settings.values.scale_by_display then
+            list[#list + 1] = { "scale_by_display", true }
         end
     end
     return list

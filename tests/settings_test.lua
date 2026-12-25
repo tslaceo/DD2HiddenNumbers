@@ -1162,6 +1162,9 @@ test("what a new install has of one setting, on the display that was told last",
     eq(Settings.as_new(s, "window_x"), 80, "a reset tells the display too")
     s:reset(nil)
     eq(Settings.as_new(s, "window_x"), 80, "one that does not know it leaves what was told")
+    s = Settings.load(memory_store({ window_x = 900 }))
+    eq(Settings.as_new(s, "window_x", factor(3840, 2160)), 80, "a display named by who asks")
+    eq(s.factor, nil, "and not kept: the settings have not been turned to it yet")
 end)
 
 T.finish()
