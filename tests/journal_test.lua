@@ -8,7 +8,9 @@ local Fight = require("DD2DamageMeter/fight")
 local Ledger = require("DD2DamageMeter/ledger")
 local Journal = require("DD2DamageMeter/journal")
 local View = require("DD2DamageMeter/view")
+local History = require("DD2DamageMeter/history")
 local HistoryFile = require("DD2DamageMeter/history_file")
+local Session = require("DD2DamageMeter/session")
 local F = require("journal_fixture")
 local json_decode = require("json_decode")
 
@@ -87,6 +89,92 @@ test("header: a victory when the biggest enemy was killed, whatever the game's f
     eq(outcome("win", 9000), "Fight over", "the ogre left alive under the flag")
     eq(outcome("win", 0), "Victory", "the ogre killed"); eq(outcome("end", 0), "Victory", "killed without the flag")
     eq(outcome("abandoned", 0), "Fight over", "cut by a load")
+end)
+
+-- The list of the fights ---------------------------------------------------------------------------------------------
+
+-- A history (history.lua) of the snapshots, the first one the newest.
+local function history_of(...)
+    local h, snaps = History.new(History.KEPT), { ... }
+    for i = #snaps, 1, -1 do h:push(snaps[i]) end
+    return h
+end
+
+local function entry(e)
+    return e and table.concat({ e.name, e.times or "-", e.outcome or "-", e.time }, " / ")
+end
+
+test("fights: the strongest enemy with all of its kind, the outcome and the time, the newest first", function()
+    local f = Fight.new(0)
+    F.hit(f, 1, F.GUTS, F.LIZ1, 7600, 100)
+    F.hit(f, 2, F.GUTS, F.LIZ2, 7600, 0)
+    f:finish(48, "end")
+    local g = Fight.new(0)
+    F.hit(g, 1, F.GUTS, F.OGRE, 75000, 74000)
+    g:finish(3700, "end")
+    local h = history_of(F.snap, f:snapshot(48, true), g:snapshot(3700, true))
+    local list = Journal.list(h, Session.new(), F.ctx("ru"))
+    eq(#list, 3, "a line each")
+    eq(entry(list[1]), "Огр / - / Победа / 4:15", "as the header has it")
+    eq(entry(list[2]), "Ящер / ×2 / Победа / 0:48", "both of them")
+    eq(entry(list[3]), "Огр / - / Бой окончен / 61:40", "it lives")
+    eq(list[0], nil, "a session without a fight has no line")
+    eq(entry(Journal.list(h, nil, F.ctx("en"))[2]), "Ящер / ×2 / Victory / 0:48", "another language, no session")
+end)
+
+test("fights: the whole session is the line 0; no fight at all, no line", function()
+    local s = Session.new()
+    s:keep(F.snap)
+    s:keep(F.chart)
+    local list = Journal.list(history_of(F.chart, F.snap), s, F.ctx("ru"))
+    eq(entry(list[0]), "Вся сессия / - / 2 боя / 5:55", "how many and how long")
+    eq(#list, 2, "the fights from 1 on")
+    local none = Journal.list(history_of(), Session.new(), F.ctx("ru"))
+    eq(#none, 0, "none"); eq(none[0], nil, "none")
+end)
+
+test("fights: a fight without an enemy is told by its outcome", function()
+    local f = Fight.new(0)
+    F.hit(f, 1, nil, F.GUTS, 2000, 1900, {})
+    f:finish(12, "end")
+    local e = Journal.list(history_of(f:snapshot(12, true)), nil, F.ctx("ru"))[1]
+    eq(entry(e), "Бой окончен / - / - / 0:12", "nothing twice")
+end)
+
+test("fights: a line is built once a kept fight, and anew for another language or a name not known yet", function()
+    local groups, built = Journal.groups, 0
+    Journal.groups = function(snap)
+        built = built + 1
+        return groups(snap)
+    end
+    local ok, err = pcall(function()
+        local _, one = F.build()
+        local _, two = F.build_chart()
+        local h, ctx = history_of(one), F.ctx("ru")
+        Journal.list(h, nil, ctx)
+        Journal.list(h, nil, ctx)
+        eq(built, 1, "once")
+        h:push(two)
+        eq(entry(Journal.list(h, nil, ctx)[2]), "Огр / - / Победа / 4:15", "one further down")
+        eq(built, 2, "the new one alone")
+        local _, longer = F.build()
+        h:replace_newest(longer)
+        Journal.list(h, nil, ctx)
+        eq(built, 3, "a fight that went on is another one")
+        Journal.list(h, nil, F.ctx("en"))
+        eq(built, 5, "the language")
+        -- the game told no names yet
+        local told
+        local early = { names = Names.new({ enemy = function() return told end }), i18n = i18n }
+        i18n.set("ru")
+        local _, fresh = F.build()
+        h = history_of(fresh)
+        eq(Journal.list(h, nil, early)[1].name, "Безымянный враг", "without a name")
+        told = "Огр"
+        eq(Journal.list(h, nil, early)[1].name, "Огр", "it has one now")
+    end)
+    Journal.groups = groups
+    if not ok then error(err, 0) end
 end)
 
 -- The list -----------------------------------------------------------------------------------------------------------

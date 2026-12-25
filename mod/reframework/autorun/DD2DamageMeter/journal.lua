@@ -1,6 +1,6 @@
--- The journal's models: a Snapshot with its detail (ledger.lua) turned into ready-to-draw strings for the header of a
--- fight and the Enemies tab (the list of the fight's enemies and the card of the chosen one), plus the names of the
--- tabs, damage types and the game's statuses. Pure functions like view.lua, no game and no drawing.
+-- The journal's models: a Snapshot with its detail (ledger.lua) turned into ready-to-draw strings for the list of the
+-- fights, the header of one and the Enemies tab (the list of the fight's enemies and the card of the chosen one), plus
+-- the names of the tabs, damage types and the game's statuses. Pure functions like view.lua, no game and no drawing.
 -- ctx = { names = Names, i18n = i18n, badge = function(chara_id) -> integer | nil (game/badges.lua) | nil }.
 --
 --   Journal.TABS       { "summary", "enemies", "skills", "defense" } (titles: jtab_<id>)
@@ -20,6 +20,12 @@
 --     "Огр, Ящер ×2, ещё 2", "Огр, ещё 3" } (at most MAX_KINDS named); fight = jfight_of(index, count) when there are
 --     any: also the only one has the whole session before it.
 --     nil snap: outcome jno_fights alone.
+--   Journal.list(history, session|nil, ctx) -> { { name, times|nil, outcome|nil, time } }   a line for each fight of
+--     the history (history.lua), the newest first: the enemy its header names first, as "Огр", "×2" (all of that kind),
+--     how it ended and how long it took. A fight without an enemy has its outcome for a name. [0], beside them and not
+--     counted by #: the whole session (session.lua: "Вся сессия", "21 бой", "52:29"), nil without a fight in it.
+--     A fight's line is built once and kept as long as its snapshot is; only the language builds it anew, or a name
+--     the game had not told yet
 --   Journal.groups(snap) -> { Group }   the fight's enemies, those of one kind (Fight.kind_key) and one full HP
 --     together: by full HP, the largest first and an unknown one last; on equal ones the one the party's side hit last
 --     first. Group = { id, kind = kind key, chara_id, members = { { key, e = snap.enemies entry } } (Journal.by_death),
@@ -237,17 +243,9 @@ end
 
 -- The header ---------------------------------------------------------------------------------------------------------
 
-function Journal.header(snap, ctx, index, count)
-    local i18n = ctx.i18n
-    local h = {}
-    if count and count > 0 then h.fight = i18n.t("jfight_of", index or 1, count) end
-    if snap == nil then
-        h.outcome = i18n.t("jno_fights")
-        return h
-    end
-    h.outcome = i18n.t(Fight.victory(snap) and "victory" or "fight_over")
-    h.time = i18n.time(snap.duration or 0)
-    -- a kind once, wherever its first group stands, with all of its enemies
+-- The kinds of enemy of a fight, the biggest first: { { name, n = how many } }. A kind once, wherever its first group
+-- stands, with all of its enemies.
+local function kinds_of(snap, ctx)
     local kinds, of = {}, {}
     for _, g in ipairs(Journal.groups(snap)) do
         local k = of[g.kind]
@@ -257,6 +255,24 @@ function Journal.header(snap, ctx, index, count)
         end
         k.n = k.n + #g.members
     end
+    return kinds
+end
+
+local function outcome_of(snap, i18n)
+    return i18n.t(Fight.victory(snap) and "victory" or "fight_over")
+end
+
+function Journal.header(snap, ctx, index, count)
+    local i18n = ctx.i18n
+    local h = {}
+    if count and count > 0 then h.fight = i18n.t("jfight_of", index or 1, count) end
+    if snap == nil then
+        h.outcome = i18n.t("jno_fights")
+        return h
+    end
+    h.outcome = outcome_of(snap, i18n)
+    h.time = i18n.time(snap.duration or 0)
+    local kinds = kinds_of(snap, ctx)
     if #kinds == 0 then return h end
     h.names = {}
     for named = math.min(MAX_KINDS, #kinds), 1, -1 do
@@ -269,6 +285,33 @@ function Journal.header(snap, ctx, index, count)
         h.names[#h.names + 1] = table.concat(names, ", ")
     end
     return h
+end
+
+-- The fights' lines -------------------------------------------------------------------------------------------------
+
+-- By the snapshot, which nobody changes: { lang, line }. A snapshot that is gone takes its line along.
+local kept_lines = setmetatable({}, { __mode = "k" })
+
+local function line_of_fight(snap, ctx)
+    local i18n = ctx.i18n
+    local lang, kept = i18n.lang(), kept_lines[snap]
+    if kept and kept.lang == lang then return kept.line end
+    local first, outcome = kinds_of(snap, ctx)[1], outcome_of(snap, i18n)
+    local line = { name = first and first.name or outcome, times = first and View.times(first.n, i18n) or nil,
+                   outcome = first and outcome or nil, time = i18n.time(snap.duration or 0) }
+    if line.name ~= i18n.t("unnamed_enemy") then kept_lines[snap] = { lang = lang, line = line } end
+    return line
+end
+
+function Journal.list(history, session, ctx)
+    local i18n, list = ctx.i18n, {}
+    for i = 1, history:count() do list[i] = line_of_fight(history:get(i), ctx) end
+    local total = session and session:total()
+    if total then
+        list[0] = { name = i18n.t("jsession"), outcome = i18n.tn("jfights", total.session.fights),
+                    time = i18n.long_time(total.session.time) }
+    end
+    return list
 end
 
 -- The card -----------------------------------------------------------------------------------------------------------
