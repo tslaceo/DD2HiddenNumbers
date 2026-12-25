@@ -833,6 +833,27 @@ test("fight: its line under the tabs: how it ended, how long, whom", function()
     eq(outcome.x1 < time.x and time.x1 < names.x, true, "one after another")
 end)
 
+test("fight: its line lies on a strip over the whole width, between the tabs and the page, in every tab", function()
+    for _, d in ipairs(DISPLAYS) do
+        for _, tab in ipairs(Journal.TABS) do
+            local where = table.concat({ tab, d[1], d[2] }, " ")
+            local m = model({ tab = tab, snap = F.crowd(4), ctx = F.crowd_ctx })
+            local shot = draw({ "fight" }, m, at(3, 1, tab), { display = d })
+            local _, above = strips_of(shot)
+            eq(#above, 1, where .. ": one")
+            local strip = above[1]
+            near((strip.y0 + strip.y1) / 2, find(shot, m.header.outcome).middle, 0.6, where .. ": about the words")
+            near(strip.x0, 234, 0.6, where); near(strip.x1, 1828.5, 0.6, where)
+            for _, h in ipairs(shot.hits) do
+                eq(h[5] < strip.y0 or h[3] > strip.y1, true, where .. ": clear of " .. h[1])
+            end
+            for _, c in ipairs(texts(shot)) do
+                eq(c.middle < strip.y1 or c.y > strip.y1, true, where .. ": «" .. c.text .. "» is under it")
+            end
+        end
+    end
+end)
+
 test("whom it was with: the fullest of the header's lines that fits, not cut, in the summary and the fight", function()
     local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
     eq(#m.header.names > 1, true, "there are shorter ones")

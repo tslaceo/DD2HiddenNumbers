@@ -417,6 +417,7 @@ local function tab_row(p, current, session)
 end
 
 local function fight_line(p, h)
+    if h.outcome then p:frieze(X0, X1, FIGHT_Y, TITLE_PX, FIGHT_Y + RULE_Y) end
     local x = put(p, X0, FIGHT_Y, h.outcome or "", FIGHT_PX, C.white, X1 - X0)
     if h.time then x = put(p, x + 12, FIGHT_Y, h.time, FIGHT_PX, C.sand) end
     if not h.names then return end
