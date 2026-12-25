@@ -1071,10 +1071,10 @@ test("a skill's card at the guild: on the same screen as the augments, whichever
     end
     eq(kinds(0), "augment augment -", "the augments")
     -- the augments' panel is hidden on the tabs of the skills, its text stays
-    g.o.root_actual, g.o.flow, g.o.skill = false, 10, 77
+    g.o.root_actual, g.o.flow, g.o.skill = false, 10, 64
     eq(kinds(0.1), "skill - skill", "the weapon skills")
     local h = HS.current(0.1)
-    eq(h.id, 77, "id"); eq(h.form, 2, "form"); eq(h.chara_id, CASCA_ID, "whose"); eq(h.screen, "augments", "screen")
+    eq(h.id, 64, "id"); eq(h.form, 2, "form"); eq(h.chara_id, CASCA_ID, "whose"); eq(h.screen, "augments", "screen")
     eq(scans(), 1, "found once, for both")
     -- what is kept of the card goes when the screen is drawn again
     local kept = require("DD2DamageMeter/game/guild_skills")

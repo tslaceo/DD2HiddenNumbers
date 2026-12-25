@@ -8091,18 +8091,18 @@ test("a skill chosen at the guild: its price and its rows, in the frame it is ch
     world({ settings = { language = "ru" } })
     local M = load()
     skills()
-    W.skills = { ["skill 77 1 2891076981"] = 300, ["skill 77 2 2891076981"] = 450, ["skill 77 1 2283028347"] = 200,
-        ["skill 5 1 2891076981"] = 90, ["core 120 1 2891076981"] = 7 }
+    W.skills = { ["skill 64 1 2891076981"] = 300, ["skill 64 2 2891076981"] = 450, ["skill 64 1 2283028347"] = 200,
+        ["skill 5 1 2891076981"] = 90, ["core 20 1 2891076981"] = 7 }
     frame()
     eq(hidden_text(), "", "nothing without a skill")
     for _, w in ipairs({
-        { skill_hover(77), "ru 300 / skill77: f1" }, { skill_hover(77, 2), "ru 450 / skill77: f2", "the other form" },
-        { skill_hover(77, 1, CASCA_ID), "ru 200 / skill77: f1", "the pawn's" },
+        { skill_hover(64), "ru 300 / skill64: f1" }, { skill_hover(64, 2), "ru 450 / skill64: f2", "the other form" },
+        { skill_hover(64, 1, CASCA_ID), "ru 200 / skill64: f1", "the pawn's" },
         { skill_hover(5), "ru 90 / skill5: f1", "the next in the list" },
         { skill_hover(6), "", "one without numbers: not the last one's" },
-        { skill_hover(120, 1, nil, "core"), "ru 7 / core120: f1", "a core skill" },
-        { skill_hover(120), "", "a weapon skill of the same number" },
-        { nil, "", "none chosen" }, { skill_hover(77), "ru 300 / skill77: f1", "back" },
+        { skill_hover(20, 1, nil, "core"), "ru 7 / core20: f1", "a core skill" },
+        { skill_hover(20), "", "a weapon skill of the same number" },
+        { nil, "", "none chosen" }, { skill_hover(64), "ru 300 / skill64: f1", "back" },
     }) do
         W.hover = w[1]
         frame()
@@ -8121,21 +8121,21 @@ test("a skill's numbers are read when it is chosen and twice a second after that
     world({ settings = { language = "ru" } })
     local M = load()
     skills()
-    local key = "skill 77 1 2891076981"
-    W.hover = skill_hover(77)
+    local key = "skill 64 1 2891076981"
+    W.hover = skill_hover(64)
     frame(0.1)
     eq(#W.skill_reads, 1, "read"); eq(hidden_text(), "", "not to be had yet")
     W.skills[key] = 300
     for _ = 1, 3 do frame(0.1) end
     eq(#W.skill_reads, 1, "not on every frame")
     frame(0.3)
-    eq(#W.skill_reads, 2, "half a second later"); eq(hidden_text(), "ru 300 / skill77: f1", "there now")
+    eq(#W.skill_reads, 2, "half a second later"); eq(hidden_text(), "ru 300 / skill64: f1", "there now")
     mod("i18n").set("en")
     frame(0.01)
-    eq(hidden_text(), "en 300 / skill77: f1", "en at once")
+    eq(hidden_text(), "en 300 / skill64: f1", "en at once")
     -- drawn where the card is now, whenever it was read
     local x = Drawn.scene()[1].x
-    W.hover = skill_hover(77)
+    W.hover = skill_hover(64)
     W.hover.place.line.x = 1134
     frame(0.01)
     eq(Drawn.scene()[1].x < x, true, "with the card")
@@ -8146,8 +8146,8 @@ test("a card that cannot be built or drawn takes nothing else with it", function
     world({ settings = { language = "ru" } })
     local M = load()
     skills()
-    W.skills = { ["skill 77 1 2891076981"] = "raises", ["skill 5 1 2891076981"] = 90 }
-    W.hover = skill_hover(77)
+    W.skills = { ["skill 64 1 2891076981"] = "raises", ["skill 5 1 2891076981"] = 90 }
+    W.hover = skill_hover(64)
     for _ = 1, 5 do frame(0.01) end
     eq(M.info().errors, 1, "a build that raises is not tried on every frame")
     W.hover = skill_hover(5)
@@ -8167,15 +8167,15 @@ test("with debug on, the parts of a skill's place that were not read are named o
     world({ settings = { language = "ru", debug = true } })
     load()
     skills()
-    W.skills = { ["skill 77 1 2891076981"] = 300, ["core 120 1 2891076981"] = 7 }
+    W.skills = { ["skill 64 1 2891076981"] = 300, ["core 20 1 2891076981"] = 7 }
     local function log() return R.files[LOG_FILE] or "" end
-    W.hover = skill_hover(77)
+    W.hover = skill_hover(64)
     frame()
     eq(lines_with(log(), "place fell back"), 0, "all of them read")
     W.hover.place.lines, W.hover.place.line, W.hover.place.name.w = nil, nil, nil
     for _ = 1, 3 do frame() end
     eq(lines_with(log(), "hidden stats: skill place fell back: lines, line, name"), 1, "named, once")
-    W.hover = skill_hover(120, 1, nil, "core")
+    W.hover = skill_hover(20, 1, nil, "core")
     W.hover.place.x, W.hover.place.y, W.hover.place.bottom = nil, nil, nil
     frame()
     eq(lines_with(log(), "hidden stats: core place fell back: x, y, bottom"), 1, "the other card's")

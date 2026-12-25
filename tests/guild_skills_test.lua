@@ -6,7 +6,7 @@ local R = require("stubs/reframework")
 local GuildSkills = require("DD2DamageMeter/game/guild_skills")
 
 local PLAYER_ID = 2891076981
-local PICKPOCKET, THUNDERMINE = 120, 77
+local PICKPOCKET, THUNDERMINE = 20, 64
 -- app.ui040101_00.FlowId: the steps with a weapon skill's card, those with a core skill's, and all the others
 local WEAPON, CORE = { 10, 11, 12, 20, 22 }, { 8, 9, 19 }
 local OTHERS = { 0, 1, 2, 3, 4, 5, 6, 7, 13, 14, 15, 16, 17, 18, 21, 23, 24 }
