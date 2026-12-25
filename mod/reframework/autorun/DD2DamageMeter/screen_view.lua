@@ -269,7 +269,9 @@ local function target(ctx, at, id)
     end
     if at.depth ~= 3 then return nil end
     if kind == "tab" and has_tab(ctx, what) then
-        return 3, function() at.tab, at.back_tab = what, at.tab ~= what and nil or at.back_tab end
+        return 3, function()
+            if at.tab ~= what then at.tab, at.back_tab = what, nil end
+        end
     end
     if kind == "sel" and n and n >= 1 and n <= rows_of(ctx, at) then return 3, function() at.sel = n end end
     return nil

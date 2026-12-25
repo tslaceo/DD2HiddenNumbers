@@ -501,6 +501,22 @@ test("the mouse: over a row of the current column it chooses, a press goes in, c
         { click("row:hit_numbers"), "settings 3 numbers > hit_numbers", "enter" } })
 end)
 
+test("a tab clicked is the player's choice like one by the arrows: the fights beside the session open on it", function()
+    for _, by in ipairs({ click("tab:skills"), RIGHT }) do
+        local ctx, at = make({ fights = 3 })
+        ScreenView.open(at, "journal")
+        -- opened on a fight's enemies, which the session does not have
+        walk(ctx, at, { { UP, "journal 2 fight 0", "move" }, { ENTER, "journal 3 fight 0 summary 1", "enter" } })
+        walk(ctx, at, { { by, "journal 3 fight 0 skills 1", "move" }, { OLDER, "journal 3 fight 1 skills 1", "move" } })
+    end
+    -- a click on the tab that is open already chooses nothing: the tab the player had is still the fights'
+    local ctx, at = make({ fights = 3 })
+    ScreenView.open(at, "journal")
+    walk(ctx, at, { { UP, "journal 2 fight 0", "move" }, { ENTER, "journal 3 fight 0 summary 1", "enter" },
+        { click("tab:summary"), "journal 3 fight 0 summary 1", "silent" },
+        { OLDER, "journal 3 fight 1 enemies 1", "move" } })
+end)
+
 test("the wheel goes up when it is turned away from the player", function()
     local ctx, at = make({ fights = 3 })
     ScreenView.open(at, "journal")
