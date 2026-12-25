@@ -9,13 +9,12 @@ local PlateModel = require("DD2DamageMeter/plate_model")
 local Journal = require("DD2DamageMeter/journal")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
-local SceneText = require("DD2DamageMeter/ui/scene_text")
+local rec = require("stubs/native").install() -- the game's lists; a letter is half its font size wide
 
-local C = EnemyPlate.COLORS
-
--- The plate's ImU32 colours (0xAABBGGRR).
-local NAME, WEAK, RESIST, IMMUNE, YOU, PLAIN = 0xFFB2DBEA, 0xFF6AD18F, 0xFF7A8AE0, 0xFF9A9A9A, 0xFFF0C89C, 0xFFD0E2E8
-local BACK, BORDER = 0x8C000000, 0xFF4A4A4A
+-- The plate's ImU32 colours (0xAABBGGRR): the names and ×1,0; the header, "·" and "?"; a part's label and the
+-- immunities.
+local WHITE, WEAK, RESIST, YOU = 0xFFF3FBFF, 0xFF8ADB9F, 0xFF8C96F0, 0xFFF0CDA0
+local GREY, DIM = 0x99B6D6EC, 0xB3F0FBFF
 
 -- The boss bar as game/gauges.lua gives it: the probes' on 3440 × 1440, and on 1920 × 1080 (All not moved).
 local WIDE = { x = 665.3, y = 109.5, width = 776 }
@@ -511,31 +510,31 @@ end)
 
 -- The place ------------------------------------------------------------------------------------------------
 
-test("place with a boss: the right edge 12 px × scale left of the bar's left end, the top 22 units above its middle",
+test("place with a boss: the right edge 24 px × scale left of the bar's left end, the top 37 units above its middle",
 function()
     EnemyPlate.reset()
-    eq(EnemyPlate.GAP, 12, "GAP"); eq(EnemyPlate.NAME_ABOVE, 22, "NAME_ABOVE")
+    eq(EnemyPlate.GAP, 24, "GAP"); eq(EnemyPlate.ABOVE, 37, "ABOVE")
     for _, case in ipairs({ { 1920, 1080, FULL_HD, 1 }, { 1920, 1080, FULL_HD, 1.5 }, { 3440, 1440, WIDE, 1.18 } }) do
         local dw, dh, bar, scale = case[1], case[2], case[3], case[4]
         local what = dw .. " × " .. dh .. " at scale " .. scale
         local x, y = EnemyPlate.place(300, 80, bar, dw, dh, scale, 1)
         local left, middle = EnemyBars.boss_left(bar, dw, dh)
-        near(x + 300, left - 12 * scale, 0.5, "the right edge at " .. what)
-        near(y, middle - 22 * dh / 1080, 0.5, "the top at " .. what)
+        near(x + 300, left - 24 * scale, 0.5, "the right edge at " .. what)
+        near(y, middle - 37 * dh / 1080, 0.5, "the top at " .. what)
         eq(x, round(x), "a whole pixel"); eq(y, round(y), "a whole pixel")
     end
     -- the bar's base not read: where the game has the bar
     local x = EnemyPlate.place(300, 80, {}, 1920, 1080, 1, 1)
-    eq(x, 564 - 12 - 300, "no base: 396 units left of the centre")
+    eq(x, 564 - 24 - 300, "no base: 396 units left of the centre")
 end)
 
 test("place without a boss: centred on the display, the top where the boss bar's name would be", function()
     EnemyPlate.reset()
     local x, y = EnemyPlate.place(360, 80, nil, 1920, 1080, 1, 1)
-    eq(x, 960 - 180, "centred"); near(y, (109.5 - 22), 0.5, "the top at (BOSS_MIDDLE - 22) units")
+    eq(x, 960 - 180, "centred"); near(y, 109.5 - 37, 0.5, "the top at (BOSS_MIDDLE - 37) units")
     x, y = EnemyPlate.place(360, 80, nil, 1920, 1080, 2, 1)
     eq(x, 960 - 180, "the scale does not move it")
-    near(y, 109.5 - 22, 0.5, "nor its top")
+    near(y, 109.5 - 37, 0.5, "nor its top")
 end)
 
 test("boss placement holds 1 s after the bar goes", function()
@@ -547,7 +546,7 @@ test("boss placement holds 1 s after the bar goes", function()
     x, y = EnemyPlate.place(300, 80, nil, 1920, 1080, 1, 6)
     eq(x, bx, "a second later: still")
     x, y = EnemyPlate.place(300, 80, nil, 1920, 1080, 1, 6.1)
-    eq(x, 960 - 150, "after that: centred"); near(y, 109.5 - 22, 0.5, "at the top")
+    eq(x, 960 - 150, "after that: centred"); near(y, 109.5 - 37, 0.5, "at the top")
     -- the bar back: by it again, and the hold starts anew
     EnemyPlate.place(300, 80, FULL_HD, 1920, 1080, 1, 7)
     x = EnemyPlate.place(300, 80, nil, 1920, 1080, 1, 7.9)
@@ -565,8 +564,8 @@ test("never off screen: a wide plate, or a boss bar near the left edge, keeps x 
     eq(x, 0, "a plate wider than the room left of the bar")
     x = EnemyPlate.place(300, 80, { x = 100, y = 109.5, width = 776 }, 1920, 1080, 1, 1)
     eq(x, 0, "a bar near the left edge")
-    x = EnemyPlate.place(300, 80, { x = 320, y = 109.5, width = 776 }, 1920, 1080, 1, 1)
-    eq(x, 8, "just enough room: 320 - 12 - 300")
+    x = EnemyPlate.place(300, 80, { x = 332, y = 109.5, width = 776 }, 1920, 1080, 1, 1)
+    eq(x, 8, "just enough room: 332 - 24 - 300")
     x = EnemyPlate.place(5000, 80, nil, 1920, 1080, 1, 1)
     eq(x, 0, "centred but wider than the display")
 end)
@@ -575,11 +574,11 @@ test("displays 3440 × 1440 and 1280 × 720: x at least 0, centred by the displa
     for _, display in ipairs({ { 3440, 1440 }, { 1280, 720 }, { 1920, 1080 }, { 2560, 1080 } }) do
         EnemyPlate.reset() -- the boss bar held from the display before
         local dw, dh = display[1], display[2]
-        local x, y = EnemyPlate.place(360, 80, nil, dw, dh, 1, 1)
-        eq(x, round(dw / 2 - 180), "centred on " .. dw); eq(x >= 0, true, "on screen")
-        near(y, (109.5 - 22) * dh / 1080, 0.5, "the top × H / 1080 on " .. dh)
-        x = EnemyPlate.place(360, 80, {}, dw, dh, 1, 1)
-        near(x + 360, dw / 2 - 396 * dh / 1080 - 12, 0.5, "by the boss bar where the game has it on " .. dw)
+        local x, y = EnemyPlate.place(300, 80, nil, dw, dh, 1, 1)
+        eq(x, round(dw / 2 - 150), "centred on " .. dw); eq(x >= 0, true, "on screen")
+        near(y, (109.5 - 37) * dh / 1080, 0.5, "the top × H / 1080 on " .. dh)
+        x = EnemyPlate.place(300, 80, {}, dw, dh, 1, 1)
+        near(x + 300, dw / 2 - 396 * dh / 1080 - 24, 0.5, "by the boss bar where the game has it on " .. dw)
         eq(x >= 0, true, "on screen")
         x = EnemyPlate.place(dw * 2, 80, {}, dw, dh, 1, 1)
         eq(x, 0, "too wide: at 0 on " .. dw)
@@ -588,152 +587,132 @@ end)
 
 -- The drawing ----------------------------------------------------------------------------------------------
 
--- One frame; a drawing error fails the test, the stacks must balance.
+-- One frame; a drawing error fails the test.
 local function draw(plate, s, boss, t)
-    ui.clear_calls()
+    rec.clear()
     local err = EnemyPlate.draw(plate, s, boss, t)
     if err then error("draw failed: " .. err, 2) end
-    eq(ui.balanced(), true, "stacks balanced")
 end
 
 local function texts()
-    return ui.calls_of("add_text")
+    return rec.calls_of("text")
 end
 
 -- The first text drawn that reads `text`, nil without one.
-local function drawn(text)
-    for _, c in ipairs(texts()) do
-        if c.text == text then return c end
-    end
-    return nil
-end
+local drawn = rec.find_text
 
--- The plate's backing this frame: the first filled rectangle.
+-- The plate's backing this frame.
 local function backing()
-    return ui.calls_of("add_rect_filled")[1]
+    return rec.calls_of("back")[1]
 end
 
--- The underlines drawn this frame: the filled rectangles that are neither the backing nor a border strip.
-local function underlines()
-    local list = {}
-    for _, c in ipairs(ui.calls_of("add_rect_filled")) do
-        if c.col ~= BACK and c.col ~= BORDER then list[#list + 1] = c end
+local function right_of(c) return c.x + width(c.text, c.px) end
+
+-- Every text of this frame inside the backing, `pad` px from both its edges.
+local function inside(back, pad, what)
+    for _, c in ipairs(texts()) do
+        eq(c.x >= back.x0 + pad - 0.5 and right_of(c) <= back.x1 - pad + 1, true, "inside: " .. c.text .. what)
+    end
+end
+
+-- The middle of each line drawn, in order (the texts of one line share it, whatever their sizes).
+local function line_middles()
+    local list, last = {}, nil
+    for _, c in ipairs(texts()) do
+        local y = c.y + 0.485 * c.px
+        if last == nil or math.abs(y - last) > 1 then list[#list + 1] = y end
+        last = y
     end
     return list
 end
 
--- The y of each line drawn, in order (the segments of one line share it).
-local function line_tops()
-    local tops, last = {}, nil
-    for _, c in ipairs(texts()) do
-        if c.y ~= last then tops[#tops + 1] = c.y end
-        last = c.y
-    end
-    return tops
-end
-
-test("the plate: black at 55 % with a 1 px border, rounded 4 px × scale, padded 6 / 10 px × scale", function()
+test("the plate: the table and the lines below it on the game's soft backing, each text once, in their order",
+function()
     for _, scale in ipairs({ 1, 1.5 }) do
         local s = fresh({ scale = scale })
-        local plate = giant_plate()
+        local plate, what = giant_plate(), " at scale " .. scale
         draw(plate, s, nil, 1)
-        local px = 14 * scale
-        near(ui.find("push_font_size")[1], px, 1e-9, "14 px × the scale pushed")
-        local back = backing()
-        eq(back.col, BACK, "black at 55 %, first"); near(back.rounding, 4 * scale, 1e-9, "rounded 4 px × scale")
-        eq(back.layer, "background", "on the background list")
-        eq(#ui.calls_of("add_rect_filled"), 7, "the plate and the six underlines")
-        local borders = ui.calls_of("add_rect")
-        eq(#borders, 1, "one outline: the border")
-        local b = borders[1]
-        eq(b.col, BORDER, "0x4A4A4A"); near(b.rounding, 4 * scale, 1e-9, "rounded alike"); eq(b.thickness, 1, "1 px")
-        eq(b.x0, back.x0, "the border on the plate"); eq(b.y0, back.y0, "top"); eq(b.x1, back.x1, "right")
-        eq(b.y1, back.y1, "bottom")
-        -- its size: the layout's, plus the padding; eight lines one pitch apart
-        local L = EnemyPlate.layout(plate, 1920 - 16 * scale - 20 * scale, px, measure_at)
+        local back = rec.calls[1]
+        eq(back.fn, "back", "the backing first"); eq(#rec.calls_of("back"), 1, "one")
+        for _, c in ipairs(rec.calls) do eq(c.layer, "back", "under every window") end
+        local want = {}
+        for _, r in ipairs(EnemyPlate.rows(plate)) do
+            if r.label then want[#want + 1] = r.label[1] end
+            for _, c in ipairs(r.cells or {}) do want[#want + 1] = c[1] end
+        end
+        for _, l in ipairs(EnemyPlate.lines(plate)) do want[#want + 1] = text_of(l) end
+        eq(table.concat(rec.texts(), "|"), table.concat(want, "|"), "the texts")
+        for _, c in ipairs(texts()) do eq(c.style, "scene", "the style of texts over the world") end
+        -- its size: the layout's, and the padding
+        local px = 14 / 1.2 * scale -- the game's font 14 px high
+        local L = EnemyPlate.layout(plate, 1920 - 16 * scale - 26 * scale, px, measure_at)
         eq(#L.lines, 8, "the header, five rows of the kinds, the immunities, you")
-        near(back.x1 - back.x0, L.w + 20 * scale, 1, "the width at scale " .. scale)
-        near(L.w, 411 * scale, 1e-9, "the table's width")
-        local pitch = px + EnemyPlate.LINE_GAP * scale
-        near(back.y1 - back.y0, 8 * pitch - EnemyPlate.LINE_GAP * scale + 12 * scale, 1,
-            "the height at scale " .. scale)
-        -- where it stands: as place says
+        near(back.x1 - back.x0, L.w + 26 * scale, 1, "13 px on both sides" .. what)
+        near(back.y1 - back.y0, L.h + 26 * scale, 1, "12 px above, 14 below" .. what)
         local x, y = EnemyPlate.place(back.x1 - back.x0, back.y1 - back.y0, nil, 1920, 1080, scale, 1)
         eq(back.x0, x, "at the place's x"); eq(back.y0, y, "and y")
-        eq(back.x0, round(back.x0), "a whole pixel"); eq(back.y0, round(back.y0), "a whole pixel")
-        -- the texts: the header first, the giant's name a pitch down at the padding, its cells beside it
-        local list = texts()
-        eq(list[1].text, "Реж", "the header's first column first"); eq(list[1].col, IMMUNE, "grey")
-        near(list[1].y, back.y0 + 6 * scale, 0.5, "6 px × scale down")
-        local name = drawn("Норганский великан")
-        near(name.x, back.x0 + 10 * scale, 0.5, "the name 10 px × scale in"); eq(name.col, NAME, "in the beige")
-        near(name.y, list[1].y + pitch, 0.5, "one line down")
-        eq(name.px, px, "at the font size"); eq(name.layer, "background", "on the background list")
-        local cell = list[10]
-        eq(cell.text, "0,8", "then its first cell"); eq(cell.col, RESIST, "red"); eq(cell.y, name.y, "on its line")
-        near(cell.x + width("0,8", px), list[1].x + width("Реж", px), 0.5, "right-aligned under its header")
+        inside(back, 13 * scale, what)
+        -- the header: smaller, on its columns' right edges, a bronze line between it and the first row
+        local head, name, cell = drawn("Реж"), drawn("Норганский великан"), drawn("0,8")
+        near(name.px, px, 1e-9, "a name" .. what); near(head.px, px * 0.84, 1e-9, "the header smaller" .. what)
+        near(drawn("ты: Режущий ×0,8").px, px * 0.92, 1e-9, "the lines below too" .. what)
+        near(name.x, back.x0 + 13 * scale, 0.5, "the names at the padding" .. what)
+        near(right_of(head), right_of(cell), 1e-6, "right-aligned with its column"); eq(cell.y, name.y, "one line")
+        local tops = line_middles()
+        eq(#tops, 8, "eight lines")
+        for i = 2, 8 do near(tops[i] - tops[i - 1], px + 12.7 * px / 14, 1, "one pitch apart" .. what) end
+        local line = rec.calls_of("line")
+        eq(#line, 1, "one bronze line")
+        eq(line[1].y > head.y + head.px and line[1].y < name.y, true, "under the header")
+        eq(line[1].x0 >= back.x0 and line[1].x1 <= back.x1, true, "inside the backing")
     end
 end)
 
-test("the best of a row is underlined: 1 px under its digits, in its colour", function()
+test("the best of a row is underlined: a line under its digits, as wide, in its colour", function()
     local s = fresh()
     draw(giant_plate(), s, nil, 1)
     local marked = {}
-    for _, u in ipairs(underlines()) do
+    for _, u in ipairs(rec.calls_of("add_rect_filled")) do
         eq(u.y1 - u.y0, 1, "1 px high")
         local under
         for _, c in ipairs(texts()) do
-            if c.x == u.x0 and u.y1 == c.y + 14 then under = c end
+            local d = u.y0 - (c.y + c.px)
+            if math.abs(c.x - u.x0) < 1e-6 and d >= 0 and d < 4 then under = c end
         end
-        eq(under ~= nil, true, "under a text, at the bottom of its line")
-        eq(u.x1 - u.x0, width(under.text, 14), "as wide as its digits: " .. under.text)
-        eq(u.col, under.col, "in its colour: " .. under.text)
+        eq(under ~= nil, true, "right under a text")
+        near(u.x1, right_of(under), 1e-6, "as wide as its digits: " .. under.text)
+        eq(u.color, under.color, "in its colour: " .. under.text)
         marked[#marked + 1] = under.text
     end
     eq(table.concat(marked, " "), "1,0 1,5 1,5 1,2 0,75 1,2",
         "the giant's Fire, its weak spot's Slash and Blow, its head's Fire, the ogre's Thunder, its weak spot's")
-    eq(underlines()[1].col, PLAIN, "×1,0 plain"); eq(underlines()[2].col, WEAK, "×1,5 green")
-    eq(underlines()[5].col, RESIST, "×0,75 red")
 end)
 
 test("the plate's colours", function()
-    eq(C.name, NAME, "name 0xEADBB2"); eq(C.weak, WEAK, "weak 0x8FD16A"); eq(C.resist, RESIST, "resist 0xE08A7A")
-    eq(C.immune, IMMUNE, "immune 0x9A9A9A"); eq(C.you, YOU, "you 0x9CC8F0"); eq(C.plain, PLAIN, "plain 0xE8E2D0")
-    eq(C.back, BACK, "black at 55 %"); eq(C.border, BORDER, "the border")
     local s = fresh()
     draw(crowd_plate(1), s, nil, 1)
-    local by = {}
-    for _, c in ipairs(texts()) do by[c.text] = c.col end
-    eq(by["Гоблин ×5"], NAME, "a name"); eq(by["1,2"], WEAK, "weak"); eq(by["0,8"], RESIST, "resist")
-    eq(by["1,0"], PLAIN, "×1,0 plain"); eq(by["Реж"], IMMUNE, "the header grey"); eq(by["голова"], IMMUNE, "a part")
-    eq(by["·"], IMMUNE, "«·» grey"); eq(by["нет данных"], IMMUNE, "no data grey")
-    eq(by["Огр: не действует Сон"], IMMUNE, "an immunity line"); eq(by["+1 ещё"], PLAIN, "+N plain")
-    eq(by["ты: Режущий (Огр ×0,8; остальные ×1,0)"], YOU, "you")
+    local function color(text) return drawn(text).color end
+    eq(color("Гоблин ×5"), WHITE, "a name warm white"); eq(color("1,2"), WEAK, "weak: green")
+    eq(color("0,8"), RESIST, "resisted: red"); eq(color("1,0"), WHITE, "×1,0 like a name")
+    eq(color("Реж"), GREY, "the header a faint beige"); eq(color("голова"), DIM, "a part's label dimmer than a name")
+    eq(color("·"), GREY, "«·» as the header"); eq(color("нет данных"), GREY, "no data too")
+    eq(color("Огр: не действует Сон"), DIM, "an immunity line"); eq(color("+1 ещё"), DIM, "+N")
+    eq(color("ты: Режущий (Огр ×0,8; остальные ×1,0)"), YOU, "you: blue")
 end)
 
-test("the size: 14 px × the meter's scale × enemy_plate_size, 1 without the setting", function()
-    -- the crowd's table is 369 px wide at 14 px; at 84 px (6 × 369 = 2214) it is wider than the display less the
-    -- margins and the padding (1920 - 32 - 40): drawn at 70 px, the largest whole size that fits (1845 px; 71 is
-    -- 1871)
-    for _, case in ipairs({ { 1, nil, 14, 14 }, { 1, 2, 28, 28 }, { 1.5, 0.5, 10.5, 10.5 }, { 2, 3, 84, 70 } }) do
+test("the size: the game's font 14 px high × the meter's scale × enemy_plate_size, 1 without the setting", function()
+    -- the crowd's table is 27.67 px wide per px of font; at 70 px (1937 px) it is wider than the display less the
+    -- margins and the padding (1920 - 32 - 52): drawn at 66 px, the largest whole size that fits
+    for _, case in ipairs({ { 1, nil, 14 / 1.2 }, { 1, 2, 28 / 1.2 }, { 1.5, 0.5, 8.75 }, { 2, 3, 66 } }) do
         local s = fresh({ scale = case[1] })
         s.values.enemy_plate_size = case[2]
-        local plate = crowd_plate()
-        draw(plate, s, nil, 1)
+        draw(crowd_plate(), s, nil, 1)
         local what = "scale " .. case[1] .. ", size " .. tostring(case[2])
-        near(ui.find("push_font_size")[1], case[3], 1e-9, "pushed at " .. what)
-        near(texts()[1].px, case[4], 1e-9, "drawn at " .. what)
-        local back = backing()
-        local x = EnemyPlate.place(back.x1 - back.x0, back.y1 - back.y0, nil, 1920, 1080, case[1], 1)
-        eq(back.x0, x, "centred at " .. what)
-        near(drawn("Гоблин ×5").x, back.x0 + 10 * case[1], 0.5, "the padding by the scale alone at " .. what)
-        local tops = line_tops()
-        local room = EnemyPlate.room(nil, 1920, 1080, case[1], 1)
-        local L = EnemyPlate.layout(plate, room - 20 * case[1], case[3], measure_at)
-        near(L.px, case[4], 1e-9, "the layout's size at " .. what)
-        eq(#tops, #L.lines, "the lines drawn are the layout's at " .. what)
-        near(tops[2] - tops[1], case[4] + EnemyPlate.LINE_GAP * case[4] / 14, 0.5,
-            "the line gap grows with the font at " .. what)
+        local back, name, tops = backing(), drawn("Гоблин ×5"), line_middles()
+        near(name.px, case[3], 1e-9, "drawn at " .. what)
+        near((back.x0 + back.x1) / 2, 960, 1, "centred at " .. what)
+        near(name.x, back.x0 + 13 * case[1], 0.5, "the padding by the scale alone at " .. what)
+        near(tops[2] - tops[1], case[3] * (1 + 12.7 / 14), 1, "the lines' pitch grows with the font at " .. what)
     end
 end)
 
@@ -741,13 +720,13 @@ test("without a boss bar the plate is centred at the top; the boss place holds a
     local s = fresh()
     draw(crowd_plate(), s, nil, 1)
     local back = backing()
-    near((back.x0 + back.x1) / 2, 960, 1, "centred"); near(back.y0, 109.5 - 22, 0.5, "at the top")
+    near((back.x0 + back.x1) / 2, 960, 1, "centred"); near(back.y0, 109.5 - 37, 0.5, "at the top")
     draw(giant_plate(), s, FULL_HD, 5)
     back = backing()
-    near(back.x1, 564 - 12, 0.5, "by the boss bar")
+    near(back.x1, 564 - 24, 0.5, "by the boss bar")
     draw(giant_plate(), s, nil, 5.5)
     back = backing()
-    near(back.x1, 564 - 12, 0.5, "still, half a second after the bar went")
+    near(back.x1, 564 - 24, 0.5, "still, half a second after the bar went")
     draw(giant_plate(), s, nil, 6.5)
     back = backing()
     near((back.x0 + back.x1) / 2, 960, 1, "centred again")
@@ -756,78 +735,30 @@ end)
 test("nothing at all for a plate without lines", function()
     local s = fresh()
     draw({ rows = {}, more = 0 }, s, nil, 1)
-    eq(#ui.calls, 0, "no imgui call")
+    eq(#rec.calls, 0, "nothing drawn")
     draw(nil, s, nil, 1)
-    eq(#ui.calls, 0, "no plate: none either")
+    eq(#rec.calls, 0, "no plate: nothing either")
 end)
 
-test("the texts are measured once per font size", function()
-    local s = fresh()
-    local plate = crowd_plate()
-    local calc, measured = imgui.calc_text_size, 0
-    imgui.calc_text_size = function(text)
-        measured = measured + 1
-        return calc(text)
-    end
-    draw(plate, s, nil, 1)
-    local once = measured
-    eq(once > 0, true, "measured")
-    draw(plate, s, nil, 2)
-    eq(measured, once, "not again for the same texts")
-    s:set("scale", 1.5)
-    draw(plate, s, nil, 3)
-    eq(measured, 2 * once, "again at another size")
-    imgui.calc_text_size = calc
-end)
-
-test("draw never raises and stays balanced", function()
+test("draw never raises", function()
     local s = fresh()
     local plate = giant_plate()
-    local add_text = ui.draw_list.add_text
-    ui.draw_list.add_text = function() error("draw list broke") end
-    ui.clear_calls()
+    local text = rec.back.text
+    rec.back.text = function() error("draw list broke") end
     local err = EnemyPlate.draw(plate, s, FULL_HD, 1)
+    rec.back.text = text
     eq(type(err), "string", "the error comes back")
-    eq(ui.balanced(), true, "the font size popped again")
-    ui.draw_list.add_text = add_text
-    ui.clear_calls()
+    rec.clear()
     eq(type(EnemyPlate.draw(plate, nil, nil, 1)), "string", "no settings")
     eq(type(EnemyPlate.draw(plate, { values = { scale = "big" } }, nil, 1)), "string", "a scale that is not a number")
-    eq(ui.balanced(), true, "balanced")
-    eq(#texts(), 0, "nothing drawn")
+    eq(#rec.calls, 0, "nothing drawn")
     draw(plate, s, 5, 1)
     eq(#texts() > 0, true, "a boss that is not a bar: drawn where the game has the bar")
     draw(plate, s, FULL_HD, nil)
     eq(#texts() > 0, true, "no time: drawn")
-    -- a measure that breaks after the fit pushed a smaller size: every size popped again
-    s.values.enemy_plate_size = 3
-    local calc = imgui.calc_text_size
-    imgui.calc_text_size = function(text)
-        if #ui.fonts > 0 and ui.fonts[#ui.fonts] < 42 then error("measure broke") end
-        return calc(text)
-    end
-    SceneText.reset()
-    ui.clear_calls()
-    err = EnemyPlate.draw(plate, s, FULL_HD, 1)
-    imgui.calc_text_size = calc
-    eq(type(err), "string", "the error comes back")
-    eq(ui.balanced(), true, "the sizes pushed popped again")
-    s.values.enemy_plate_size = 1
-    -- without the display size or the background list nothing is drawn, nothing raises; a call found missing is
-    -- named and not tried again until reset
-    for _, name in ipairs({ "get_display_size", "get_background_draw_list" }) do
-        local fn = imgui[name]
-        imgui[name] = nil
-        draw(plate, s, FULL_HD, 1)
-        eq(#texts(), 0, "no " .. name .. ": nothing")
-        imgui[name] = fn
-        draw(plate, s, FULL_HD, 1)
-        eq(#texts(), 0, name .. " is not tried again")
-        eq(table.concat(EnemyPlate.missing(), ","), name, "and named")
-        EnemyPlate.reset()
-        draw(plate, s, FULL_HD, 1)
-        eq(#texts() > 0, true, "until reset")
-    end
+    ui.display = nil
+    draw(plate, s, FULL_HD, 1)
+    eq(#rec.calls, 0, "a display of no known size: nothing")
 end)
 
 -- The room and the wrapping --------------------------------------------------------------------------------
@@ -856,18 +787,18 @@ local BLUNT_FIRE = { source = "weapon", types = { { jt = "Blow", by_kind = {} },
 local BLUNT_FIRE_N = { source = "weapon", types = { { jt = "Blow", by_kind = { [NORGAN] = 1 } },
     { jt = "Fire", by_kind = { [NORGAN] = 1.5 }, enchant = true } } }
 
-test("room: from the left margin to 12 px before the boss bar; the display less the margins without one", function()
+test("room: from the left margin to 24 px before the boss bar; the display less the margins without one", function()
     EnemyPlate.reset()
     eq(EnemyPlate.MARGIN, 8, "MARGIN")
-    eq(EnemyPlate.room(FULL_HD, 1920, 1080, 1, 1), 564 - 12 - 8, "by the bar at scale 1")
-    eq(EnemyPlate.room(FULL_HD, 1920, 1080, 1.5, 1), 564 - 18 - 12, "the gap and the margin × scale")
-    near(EnemyPlate.room(WIDE, 3440, 1440, 1, 1), 665.3 * 3440 / 1920 - 20, 1e-9, "3440 × 1440")
-    eq(EnemyPlate.room({}, 1920, 1080, 1, 1), 564 - 20, "a bar that could not be read: where the game has it")
+    eq(EnemyPlate.room(FULL_HD, 1920, 1080, 1, 1), 564 - 24 - 8, "by the bar at scale 1")
+    eq(EnemyPlate.room(FULL_HD, 1920, 1080, 1.5, 1), 564 - 36 - 12, "the gap and the margin × scale")
+    near(EnemyPlate.room(WIDE, 3440, 1440, 1, 1), 665.3 * 3440 / 1920 - 32, 1e-9, "3440 × 1440")
+    eq(EnemyPlate.room({}, 1920, 1080, 1, 1), 564 - 32, "a bar that could not be read: where the game has it")
     eq(EnemyPlate.room({ x = 10, y = 109.5, width = 776 }, 1920, 1080, 1, 1), 0,
         "a bar at the edge: no room, never below 0")
     -- the bar held a second, like the place
     EnemyPlate.room(FULL_HD, 1920, 1080, 1, 5)
-    eq(EnemyPlate.room(nil, 1920, 1080, 1, 5.5), 544, "held half a second after the bar went")
+    eq(EnemyPlate.room(nil, 1920, 1080, 1, 5.5), 532, "held half a second after the bar went")
     eq(EnemyPlate.room(nil, 1920, 1080, 1, 6.1), 1920 - 16, "then the display less the margins")
     eq(EnemyPlate.room(nil, 1280, 720, 2, 7), 1280 - 32, "the margins × scale")
 end)
@@ -948,40 +879,43 @@ end
 
 test("layout: each column right-aligned, as wide as its widest header or cell; the names left-aligned", function()
     i18n.set("ru")
-    eq(EnemyPlate.COL_GAP, 8, "COL_GAP"); eq(EnemyPlate.NAME_GAP, 12, "NAME_GAP")
+    eq(EnemyPlate.COL_GAP, 13, "COL_GAP"); eq(EnemyPlate.NAME_GAP, 20, "NAME_GAP")
     local L = EnemyPlate.layout(giant_plate(), 1000, 14, measure_at)
     eq(L.px, 14, "the set size: it fits")
-    -- the name column: the widest label, "Норганский великан" (126 px); the columns from 126 + 12 px. Their widths
-    -- in characters: Реж 3, Дроб 4, Стрел 5, Огонь 5, Лёд 3, Молн 4 (its header and the ogre's 0,75), Свет 4, Маг 3;
-    -- 8 px between two
-    local rights = { 159, 195, 238, 281, 310, 346, 382, 411 }
+    -- the name column: the widest label, "Норганский великан" (126 px); the columns from 126 + 20 px. A character of a
+    -- cell is 7 px, one of a header 7 × 0.84: Реж as wide as "0,8", Дроб 4 of the header's, Стрел and Огонь 5, Лёд as
+    -- "0,4", Молн as the ogre's "0,75", Свет 4, Маг as "0,8"; 13 px between two
+    local h, right, rights = 7 * 0.84, 126 + 20 - 13, {}
+    for i, w in ipairs({ 21, 4 * h, 5 * h, 5 * h, 21, 28, 4 * h, 21 }) do
+        right = right + 13 + w
+        rights[i] = right
+    end
     local header = L.lines[1]
     for i, s in ipairs(header) do
-        eq(s.x + s.w, rights[i], "header " .. s[1] .. " right-aligned")
+        near(s.x + s.w, rights[i], 1e-6, "header " .. s[1] .. " right-aligned"); eq(s.k, 0.84, "smaller")
     end
-    eq(header[1].x, 138, "Реж 3 characters in its 3-character column")
     eq(L.lines[2][1].x, 0, "the giant's name at the left"); eq(L.lines[2][1][1], "Норганский великан", "whole")
     eq(L.lines[3][1].x, 14, "a part label an em in"); eq(L.lines[3][1][1], "слабое место", "its text")
     for row_i = 2, 6 do
         local line = L.lines[row_i]
-        for i = 2, #line do eq(line[i].x + line[i].w, rights[i - 1], "row " .. row_i .. " cell " .. i - 1) end
+        for i = 2, #line do near(line[i].x + line[i].w, rights[i - 1], 1e-6, "row " .. row_i .. " cell " .. i - 1) end
     end
-    eq(seg_of(L.lines[3], "·").x, 238 - 7, "«·» right-aligned too")
-    eq(L.lines[5][7].x, 346 - 28, "the ogre's 0,75 fills the Молн column")
+    near(seg_of(L.lines[3], "·").x, rights[3] - 7, 1e-6, "«·» right-aligned too")
     eq(L.lines[2][5].under, true, "the giant's Fire underlined"); eq(L.lines[2][4].under, nil, "its Shoot not")
-    eq(L.w, 411, "as wide as the table: the lines below are narrower")
+    near(L.w, rights[8], 1e-6, "as wide as the table: the lines below are narrower")
     eq(L.lines[7][1][1], "Норганский великан: не действует Ослепление ?", "the immunities")
+    near(L.lines[7][1].w, 45 * 7 * 0.92, 1e-6, "a little smaller too")
     eq(L.lines[7][1].x, 0, "at the left"); eq(L.lines[8][1][1], "ты: Режущий ×0,8", "you last")
-    eq(L.line_h, 14, "the line's height"); eq(L.gap, 6, "the gap")
-    near(L.h, 8 * 14 + 7 * 6, 1e-9, "eight lines")
+    eq(L.line_h, 14, "the line's height"); eq(L.gap, 12.7, "the gap")
+    near(L.h, 8 * 14 + 7 * 12.7, 1e-9, "eight lines")
     -- a cell wider than its header widens its column
     L = EnemyPlate.layout(build({ kind(OGRE, "Огр", 1, { Slash = 12.5, Blow = 1, Shoot = 1, Fire = 1, Ice = 1,
         Thunder = 1, Light = 1, Magic = 1 }) }), 1000, 14, measure_at)
-    eq(L.lines[2][2][1], "12,5", "the ogre's slash"); eq(L.lines[2][2].x, 21 + 12, "its column from the name's end")
-    eq(L.lines[1][1].x, 21 + 12 + 28 - 21, "the header right-aligned in the 4-character column")
+    eq(L.lines[2][2][1], "12,5", "the ogre's slash"); near(L.lines[2][2].x, 21 + 20, 1e-6, "from the name's end")
+    near(L.lines[1][1].x, 21 + 20 + 28 - 3 * h, 1e-6, "the header right-aligned in the 4-character column")
     -- no data: the note at the columns' left
     L = EnemyPlate.layout(build({ kind(GOBLIN, "Гоблин", 3), kind(OGRE, "Огр", 1, ALL_ONE) }), 1000, 14, measure_at)
-    eq(L.lines[2][2][1], "нет данных", "the goblins' note"); eq(L.lines[2][2].x, 63 + 12, "at the columns' left")
+    eq(L.lines[2][2][1], "нет данных", "the goblins' note"); eq(L.lines[2][2].x, 63 + 20, "at the columns' left")
 end)
 
 test("layout: a name wider than 14 em is cut with …, its count kept", function()
@@ -991,7 +925,7 @@ test("layout: a name wider than 14 em is cut with …, its count kept", function
     eq(L.lines[2][1][1], string.rep("Д", 24) .. "… ×2", "the name cut, the count kept: 196 px, 14 em")
     eq(L.lines[2][1].w, 196, "14 em")
     eq(L.lines[3][1][1], string.rep("Г", 28), "196 px: whole")
-    eq(L.lines[2][2].x, 196 + 12, "the columns after 14 em")
+    near(L.lines[2][2].x, 196 + 20, 1e-6, "the columns after 14 em")
     -- at 28 px, 14 em is 392 px: the same characters
     L = EnemyPlate.layout(plate, 4000, 28, measure_at)
     eq(L.lines[2][1][1], string.rep("Д", 24) .. "… ×2", "at 28 px")
@@ -999,35 +933,35 @@ end)
 
 test("layout: a table wider than the room is laid out at the largest whole-pixel size that fits", function()
     eq(EnemyPlate.MIN_FIT, 0.5, "MIN_FIT")
-    local plate = giant_plate() -- 411 px at 14 px: 29.36 px per px of font
-    eq(EnemyPlate.layout(plate, 411, 14, measure_at).px, 14, "411 px: it fits at the set size")
-    local L = EnemyPlate.layout(plate, 400, 14, measure_at)
-    eq(L.px, 13, "400 px: 13 px (381.6 px)"); eq(L.w <= 400, true, "and fits: " .. L.w)
+    local plate = giant_plate() -- 433.84 px at 14 px: 30.99 px per px of font
+    eq(EnemyPlate.layout(plate, 434, 14, measure_at).px, 14, "434 px: it fits at the set size")
+    local L = EnemyPlate.layout(plate, 420, 14, measure_at)
+    eq(L.px, 13, "420 px: 13 px (402.9 px)"); eq(L.w <= 420, true, "and fits: " .. L.w)
     L = EnemyPlate.layout(plate, 300, 14, measure_at)
-    eq(L.px, 10, "300 px: 10 px (293.6 px), 11 is 322.9 px"); eq(L.w <= 300, true, "fits: " .. L.w)
+    eq(L.px, 9, "300 px: 9 px (278.9 px), 10 is 309.9 px"); eq(L.w <= 300, true, "fits: " .. L.w)
     eq(L.lines[2][1][1], "Норганский великан", "no name cut")
-    eq(L.line_h, 10, "the lines at the font size"); near(L.gap, 6 * 10 / 14, 1e-9, "the gap with them")
-    eq(L.lines[7][1][1], "Норганский великан: не действует Ослепление ?", "the line below in one (225 px)")
+    eq(L.line_h, 9, "the lines at the font size"); near(L.gap, 12.7 * 9 / 14, 1e-9, "the gap with them")
+    eq(L.lines[7][1][1], "Норганский великан: не действует Ослепление ?", "the line below in one (186 px)")
     -- a set size that is not whole (the meter's scale 1.1): the whole sizes under it
-    eq(EnemyPlate.layout(plate, 400, 15.4, measure_at).px, 13, "15.4 px set, 400 px: 13 px (14 is 411 px)")
-    eq(EnemyPlate.layout(plate, 445, 15.4, measure_at).px, 15, "445 px: 15 px (440.4 px; 15.4 is 452.1 px)")
+    eq(EnemyPlate.layout(plate, 440, 15.4, measure_at).px, 14, "15.4 px set, 440 px: 14 px (15 is 464.8 px)")
+    eq(EnemyPlate.layout(plate, 470, 15.4, measure_at).px, 15, "470 px: 15 px (15.4 is 477.2 px)")
 end)
 
 test("layout: the floor is 7 px above 14 px, 50 % at 14 px and below; then the names give way", function()
     local plate = giant_plate()
-    -- at 7 px the table is 205.5 px, its columns and gap 142.5: the names get 37.5 px, an em less when indented
-    local L = EnemyPlate.layout(plate, 180, 14, measure_at)
+    -- at 7 px the table is 216.9 px, its columns and gap 153.9: the names get 36.1 px, an em less when indented
+    local L = EnemyPlate.layout(plate, 190, 14, measure_at)
     near(L.px, 7, 1e-9, "50 %")
     eq(L.lines[2][1][1], "Норгански…", "the giant cut"); eq(L.lines[3][1][1], "слабое …", "the label too")
     eq(L.lines[4][1][1], "голова", "a label that fits whole"); eq(L.lines[5][1][1], "Снежный о…", "the ogre cut")
-    eq(L.w <= 180, true, "it fits: " .. L.w)
+    eq(L.w <= 190, true, "it fits: " .. L.w)
     -- the columns alone wider than the room: no smaller than 50 %
     L = EnemyPlate.layout(plate, 100, 14, measure_at)
     near(L.px, 7, 1e-9, "still 50 %"); eq(L.w > 100, true, "wider than the room: " .. L.w)
     eq(L.lines[2][1][1], "…", "the names down to the ellipsis")
     -- above 14 px the floor stays 7 px: 28 and 84 px set go down as far as 14 px does
     for _, px in ipairs({ 28, 84 }) do
-        L = EnemyPlate.layout(plate, 180, px, measure_at)
+        L = EnemyPlate.layout(plate, 190, px, measure_at)
         eq(L.px, 7, px .. " px set: 7 px, not " .. px / 2)
         eq(L.lines[2][1][1], "Норгански…", px .. " px set: the same cut as at 14")
     end
@@ -1040,19 +974,17 @@ end)
 test("draw: a table wider than the room is drawn smaller and stays left of the bar, on screen at 50 %", function()
     local s = fresh()
     s.values.enemy_plate_size = 2
-    -- by FULL_HD the room is 544 px, 524 between the paddings; the giant's table is 822 px at 28 px
+    -- by FULL_HD the room is 532 px, 506 between the paddings; the giant's table is 723 px at the set 23.3 px
     draw(giant_plate(), s, FULL_HD, 1)
     local back = backing()
-    eq(texts()[1].px, 17, "17 px: 499 px, 18 is 528")
-    eq(back.x1 <= 564 - 12, true, "left of the bar"); eq(back.x0 >= 8, true, "past the margin")
-    for _, c in ipairs(texts()) do
-        eq(c.x + width(c.text, c.px) <= back.x1 - 10 + 0.5, true, "a text inside the plate: " .. c.text)
-    end
-    -- a bar near the left edge: 60 px between the paddings, the columns alone 142.5 px at 7 px
+    eq(drawn("Норганский великан").px, 16, "16 px: 495.8 px, 17 is 526.8")
+    eq(back.x1 <= 564 - 24, true, "left of the bar"); eq(back.x0 >= 8, true, "past the margin")
+    inside(back, 13, "")
+    -- a bar near the left edge: 42 px between the paddings, less than the columns alone at half the size
     s.values.enemy_plate_size = 1
     draw(giant_plate(), s, { x = 100, y = 109.5, width = 776 }, 2)
     back = backing()
-    near(texts()[1].px, 7, 1e-9, "50 %, no smaller")
+    near(drawn("0,8").px, 14 / 1.2 / 2, 1e-9, "50 %, no smaller")
     eq(back.x0 >= 0, true, "on screen at the left"); eq(back.x1 <= 1920, true, "and at the right")
 end)
 
@@ -1062,21 +994,18 @@ test("under FULL_HD's bar at in-range sizes the plate stays left of the bar, its
     local angry = build({ in_state(NORGAN, "Норганский великан", 2, GIANT_BODY, "Angry", GIANT_PARTS,
         enabled_without("Blind")), kind(SNOW_OGRE, "Снежный огр", 1, OGRE_BODY, OGRE_PARTS) }, { phys = "Slash" },
         NORGAN)
-    local cases = { { 2, giant_plate(), 16, "the giant at scale 2" },
-        { 1, angry, 15, "the giant ×2 «в ярости» at scale 1" }, { 2, angry, 14, "the giant ×2 «в ярости» at scale 2" } }
+    local cases = { { 2, giant_plate(), 14, "the giant at scale 2" },
+        { 1, angry, 14, "the giant ×2 «в ярости» at scale 1" }, { 2, angry, 12, "the giant ×2 «в ярости» at scale 2" } }
     for _, case in ipairs(cases) do
         local scale, what = case[1], case[4] .. " × size 3"
         local s = fresh({ scale = scale })
         s.values.enemy_plate_size = 3
         draw(case[2], s, FULL_HD, 1)
         local back = backing()
-        eq(texts()[1].px, case[3], "drawn at " .. case[3] .. " px: " .. what)
-        eq(back.x1 <= 564 - 12 * scale, true, "the right edge before the bar: " .. back.x1 .. ", " .. what)
+        near(drawn("0,8").px, case[3], 1e-9, "drawn at " .. case[3] .. " px: " .. what)
+        eq(back.x1 <= 564 - 24 * scale, true, "the right edge before the bar: " .. back.x1 .. ", " .. what)
         eq(back.x0 >= 8 * scale, true, "the margin kept: " .. back.x0 .. ", " .. what)
-        for _, c in ipairs(texts()) do
-            eq(c.x + width(c.text, c.px) <= back.x1 - 10 * scale + 0.5, true,
-                "a text inside: " .. c.text .. ", " .. what)
-        end
+        inside(back, 13 * scale, ", " .. what)
         if case[2] == angry then
             eq(drawn("Норганский ве… ×2 (в ярости)") ~= nil, true,
                 "the label cut to 14 em, its count and state kept: " .. what)
@@ -1093,13 +1022,10 @@ test("never covers the bar: a boss immune to every status at sizes 1 to 3 stays 
         draw(plate, s, FULL_HD, 1)
         local back = backing()
         local what = " at size " .. size
-        eq(back.x1 <= 564 - 12, true, "the right edge before the bar" .. what)
+        eq(back.x1 <= 564 - 24, true, "the right edge before the bar" .. what)
         eq(back.x0 >= 8, true, "the left edge on screen, past the margin" .. what)
-        eq(#line_tops() > 6 + 2, true, "the immunity line wrapped" .. what)
-        for _, c in ipairs(texts()) do
-            eq(c.x + width(c.text, c.px) <= back.x1 - 10 + 0.5, true, "a text inside the plate: " .. c.text .. what)
-            eq(c.x >= back.x0 + 10, true, "and past its padding" .. what)
-        end
+        eq(#line_middles() > 6 + 2, true, "the immunity line wrapped" .. what)
+        inside(back, 13, what)
     end
 end)
 
@@ -1114,23 +1040,21 @@ test("never off screen without a boss: 1280 × 720 at size 3, a crowd with long 
     eq(back.x0 >= 8 * f, true, "the left edge past the margin")
     eq(back.x1 <= 1280 - 8 * f, true, "the right edge before it")
     near((back.x0 + back.x1) / 2, 640, 1, "centred")
-    eq(#line_tops() > 5 + 3, true, "the immunity line wrapped")
-    for _, c in ipairs(texts()) do
-        eq(c.x + width(c.text, c.px) <= back.x1 - 10 * f + 1, true, "a text inside the plate: " .. c.text)
-    end
+    eq(#line_middles() > 5 + 3, true, "the immunity line wrapped")
+    inside(back, 13 * f, "")
     ui.display = { x = 1920, y = 1080 }
 end)
 
 test("a wrapped line keeps its colour and its continuation lines sit one em in", function()
     local s = fresh()
-    -- a bar whose room (left - 12 - 8) holds "ты: Дробящий" (84 px) plus the padding, not the whole line (238)
+    -- a bar whose room, 158 px, holds "ты: Дробящий" (64 px) and the padding, not the whole line (182)
     draw(no_table({}, BLUNT_FIRE), s, { x = 190, y = 109.5, width = 776 }, 1)
     local back = backing()
-    eq(back.x1 <= 190 - 12, true, "before the bar")
+    eq(back.x1 <= 190 - 24, true, "before the bar")
     local name, first, moved = drawn("Гигант"), drawn("ты: Дробящий"), drawn("Огонь (зачарование)")
-    eq(first.col, YOU, "blue"); eq(moved.col, YOU, "moved down: blue")
+    eq(first.color, YOU, "blue"); eq(moved.color, YOU, "moved down: blue")
     eq(moved.y > first.y, true, "on the next line")
-    eq(moved.x, first.x + 14, "one em in from the lines' left"); eq(first.x, name.x, "the lines' left")
+    near(moved.x, first.x + name.px, 1e-6, "one em in from the lines' left"); eq(first.x, name.x, "the lines' left")
 end)
 
 test("the immunity line and the you line are each one segment when they fit, and keep their colour wrapped", function()
@@ -1163,150 +1087,30 @@ test("the immunity line and the you line are each one segment when they fit, and
         eq(n_immune > 1, true, "the immunities wrapped at " .. w .. " px")
         eq(n_you > 1, true, "the you line wrapped at " .. w .. " px")
     end
-    -- and drawn so: with a bar at x = 190 the room is 170 px
+    -- and drawn so: with a bar at x = 190 the room is 158 px
     local s = fresh()
     draw(plate, s, { x = 190, y = 109.5, width = 776 }, 1)
-    local seen = { [IMMUNE] = 0, [YOU] = 0, [PLAIN] = 0 }
+    local seen = { [DIM] = 0, [YOU] = 0, [WHITE] = 0 }
     for _, c in ipairs(texts()) do
-        if seen[c.col] then seen[c.col] = seen[c.col] + 1 end
-        if c.text:find(",", 1, true) then eq(c.col == IMMUNE or c.col == YOU, true, "a comma in its line's colour") end
+        if seen[c.color] then seen[c.color] = seen[c.color] + 1 end
+        if c.text:find(",", 1, true) then eq(c.color == DIM or c.color == YOU, true, "a comma in its line's colour") end
     end
-    eq(seen[IMMUNE] > 1, true, "grey texts"); eq(seen[YOU] > 1, true, "blue texts")
-    eq(seen[PLAIN], 0, "nothing plain on this plate: it has no table")
+    eq(seen[DIM] > 1, true, "the immunities"); eq(seen[YOU] > 1, true, "blue texts")
+    eq(seen[WHITE], 1, "white the name alone")
 end)
 
-test("without add_rect the border is four filled strips, the call named and not tried again", function()
+test("a plate of nothing draws nothing; odd and huge ones raise nothing", function()
     local s = fresh()
-    local add_rect = ui.draw_list.add_rect
-    ui.draw_list.add_rect = nil
-    draw(giant_plate(), s, FULL_HD, 1)
-    local fills = ui.calls_of("add_rect_filled")
-    eq(#fills, 5 + 6, "the plate, four strips and the six underlines")
-    eq(fills[1].col, BACK, "the plate first")
-    for i = 2, 5 do eq(fills[i].col, BORDER, "a strip in the border's colour") end
-    eq(fills[2].y1 - fills[2].y0, 1, "the top strip is 1 px high"); eq(fills[2].x0, fills[1].x0, "across the plate")
-    eq(fills[2].x1, fills[1].x1, "to its right edge")
-    eq(fills[3].y0, fills[1].y1 - 1, "the bottom strip at the bottom")
-    eq(fills[4].x1 - fills[4].x0, 1, "the left strip is 1 px wide")
-    eq(fills[5].x0, fills[1].x1 - 1, "the right strip at the right")
-    eq(table.concat(EnemyPlate.missing(), ","), "add_rect", "named")
-    ui.draw_list.add_rect = add_rect
-    draw(giant_plate(), s, FULL_HD, 1)
-    eq(#ui.calls_of("add_rect"), 0, "not tried again")
-    EnemyPlate.reset()
-    draw(giant_plate(), s, FULL_HD, 1)
-    eq(#ui.calls_of("add_rect"), 1, "until reset")
-end)
-
--- When the game draws the mod ---------------------------------------------------------------------------
-
--- fn(rec, settings) with the native lists in place of imgui's; imgui draws again after it, also after an error.
-local function natively(over, fn)
-    local s = fresh(over)
-    local rec = require("stubs/native").install()
-    local ok, err = pcall(fn, rec, s)
-    rec.remove()
-    if not ok then error(err, 0) end
-end
-
-local function right_of(c) return c.x + utf8.len(c.text) * c.px / 2 end
-
-test("native: the same table over the game's soft backing, each text once, a bronze line under the header", function()
-    natively(nil, function(rec, s)
-        local plate = giant_plate()
+    for _, plate in ipairs({ {}, { rows = {} }, { rows = { 5 } } }) do
         draw(plate, s, nil, 0)
-        local back = rec.calls[1]
-        eq(back.fn, "back", "the backing first"); eq(#rec.calls_of("back"), 1, "one")
-        eq(#rec.calls_of("add_rect"), 0, "no border")
-        for _, c in ipairs(rec.calls) do eq(c.layer, "back", "on the background list") end
-        -- every text of the table and of the lines below it, once, in their order
-        local want = {}
-        for _, r in ipairs(EnemyPlate.rows(plate)) do
-            if r.label then want[#want + 1] = r.label[1] end
-            for _, c in ipairs(r.cells or {}) do want[#want + 1] = c[1] end
-        end
-        for _, l in ipairs(EnemyPlate.lines(plate)) do want[#want + 1] = text_of(l) end
-        eq(table.concat(rec.texts(), "|"), table.concat(want, "|"), "the texts")
-        for _, c in ipairs(rec.calls_of("text")) do
-            eq(c.style, "scene", "style")
-            eq(c.x >= back.x0 and right_of(c) <= back.x1 and c.y >= back.y0 and c.y + c.px <= back.y1, true,
-                "inside the backing: " .. c.text)
-        end
-        -- the header: smaller, in the labels' faint beige, over its columns' right edges; the line under it
-        local head, name, cell = rec.find_text("Реж"), rec.find_text("Норганский великан"), rec.find_text("0,8")
-        near(name.px, 14 / 1.2, 1e-9, "the game's font 14 px high"); near(head.px, name.px * 0.84, 1e-9, "smaller")
-        eq(head.color, 0x99B6D6EC, "the header's colour"); eq(name.color, 0xFFF3FBFF, "a name warm white")
-        eq(cell.color, 0xFF8C96F0, "resisted: red"); eq(rec.find_text("1,2").color, 0xFF8ADB9F, "weak: green")
-        near(right_of(head), right_of(cell), 1e-6, "right-aligned with its column")
-        eq(rec.find_text("слабое место").color, 0xB3F0FBFF, "a part's label dimmer")
-        local line = rec.calls_of("line")
-        eq(#line, 1, "one bronze line")
-        eq(line[1].y > head.y + head.px and line[1].y < name.y, true, "between the header and the first row")
-        eq(line[1].x0 >= back.x0 and line[1].x1 <= back.x1, true, "inside the backing")
-        -- the best of a row: a line under it in its colour, as wide as it
-        local under = rec.calls_of("add_rect_filled")
-        eq(#under, 6, "the six best ones")
-        local best = rec.find_text("1,0")
-        near(under[1].x0, best.x, 1e-6, "under the giant's fire"); near(under[1].x1, right_of(best), 1e-6, "as wide")
-        eq(under[1].color, best.color, "in its colour"); eq(under[1].y0 >= best.y + best.px, true, "under it")
-        eq(#ui.calls_of("add_text") + #ui.calls_of("add_rect_filled"), 0, "nothing from imgui")
-    end)
-end)
-
-test("native: left of the boss bar with its own gap, on the screen; in a narrow room a smaller font", function()
-    natively(nil, function(rec, s)
-        draw(giant_plate(), s, FULL_HD, 0)
-        local back = rec.calls_of("back")[1]
-        eq(back.x1, 564 - 24, "24 px before the bar"); near(back.y0, 109.5 - 37, 0.5, "its top above the bar's middle")
-        eq(back.x0 >= 0, true, "on the screen")
-        s:set("enemy_plate_size", 3)
-        rec.clear()
-        draw(giant_plate(), s, FULL_HD, 1)
-        back = rec.calls_of("back")[1]
-        eq(back.x0 >= 8 - 1 and back.x1 <= 540, true, "laid out in its room")
-        for _, c in ipairs(rec.calls_of("text")) do
-            eq(c.x >= back.x0 and right_of(c) <= back.x1 + 1e-6, true, "inside: " .. c.text)
-        end
-        -- held for a second where the bar was
-        rec.clear()
-        draw(giant_plate(), s, nil, 1.5)
-        eq(rec.calls_of("back")[1].x1, back.x1, "held")
-    end)
-    -- the imgui look keeps its own measures
-    eq(EnemyPlate.room(FULL_HD, 1920, 1080, 1, 0), 564 - 12 - 8, "imgui's gap")
-end)
-
-test("native: a plate of nothing draws nothing; odd and huge ones raise nothing", function()
-    natively(nil, function(rec, s)
-        for _, plate in ipairs({ {}, { rows = {} }, { rows = { 5 } } }) do draw(plate, s, nil, 0) end
         eq(#rec.calls, 0, "nothing")
-        eq(EnemyPlate.draw(nil, s, nil, 0), nil, "no plate")
-        draw({ rows = { row(1, "Гоблин", 3) }, more = 0 }, s, FULL_HD, 0)
-        eq(rec.find_text("нет данных") ~= nil, true, "no table read")
-        eq(#rec.calls_of("line"), 0, "no header, no line")
-        local body = { Slash = 1e12, Blow = 0, Fire = -1 }
-        draw({ rows = { row(1, "", 1e9, { body = body }) }, more = 1e9 }, s, { x = 1, y = 1, width = 1 }, 0)
-        eq(rec.find_text("?") ~= nil, true, "a value not read")
-        draw({ rows = {}, you = { types = { { jt = "Slash" } } } }, s, "x", 0)
-    end)
-end)
-
-test("a call found missing under one renderer is tried again under the other", function()
-    local s = fresh()
-    local add_rect = ui.draw_list.add_rect
-    ui.draw_list.add_rect = nil
-    draw(giant_plate(), s, nil, 0)
-    ui.draw_list.add_rect = add_rect
-    eq(table.concat(EnemyPlate.missing(), ","), "add_rect", "imgui's list has no outline")
-    local rec = require("stubs/native").install()
-    local ok, err = pcall(function()
-        draw(giant_plate(), s, nil, 0)
-        eq(#EnemyPlate.missing(), 0, "native: nothing missing")
-    end)
-    rec.remove()
-    if not ok then error(err, 0) end
-    draw(giant_plate(), s, nil, 0)
-    eq(#ui.calls_of("add_rect"), 1, "imgui again: tried anew")
+    end
+    draw({ rows = { row(1, "Гоблин", 3) }, more = 0 }, s, FULL_HD, 0)
+    eq(drawn("нет данных") ~= nil, true, "no table read"); eq(#rec.calls_of("line"), 0, "no header, no line")
+    local body = { Slash = 1e12, Blow = 0, Fire = -1 }
+    draw({ rows = { row(1, "", 1e9, { body = body }) }, more = 1e9 }, s, { x = 1, y = 1, width = 1 }, 0)
+    eq(drawn("?") ~= nil, true, "a value not read")
+    draw({ rows = {}, you = { types = { { jt = "Slash" } } } }, s, "x", 0)
 end)
 
 i18n.set("en")
