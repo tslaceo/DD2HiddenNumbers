@@ -1,15 +1,16 @@
 -- The status buildup bars under the game's boss bar (their reader: game/buildup.lua): the boss's poise, a row for a
 -- stagger and one for a knock-down, then a row for each status building on it or in effect, each as wide as the boss
--- bar, TOP_GAP px under the segment marks the game draws under the bar (MARKS_BELOW): the row's word on the left in the
--- warm white of the pawns' speech, FONT_SIZE px high; its numbers on the right, a little smaller and dimmer, their
--- digits staying where they are while they change ("1 800 / 5 000 · ≈ 7 ударов"; a status in effect: "ещё 12 с"; after
--- either, the resistance earlier triggers raised: " · устойчивость 20%"); and under them the bar the game has by a
--- pawn's name, BAR_PX px high, in the row's colour, filled value / threshold, or for a status in effect, full when it
--- is set off and drained to empty over its duration, every frame. All px are × `enemy_plate_size` × Gfx.factor(), as
--- the enemy plate's. On the background draw list (under every window). Everything stays between the boss bar's two
--- ends, so it never covers the boss's HP numbers right of the bar nor the enemy plate left of it: a text too long is
--- cut (the hits go first, then the resistance, then the numbers are cut with "…"; the word gets what the numbers leave,
--- WORD_GAP px away, no more than at 100 %, and goes when no letter of it fits). No game access; the texts from i18n.
+-- bar, TOP_GAP px under the segment marks the game draws under the bar (MARKS_BELOW), or UNDER_ROW px under the row of
+-- signs where there is one (ui/boss_signs.lua): the row's word on the left in the warm white of the pawns' speech,
+-- FONT_SIZE px high; its numbers on the right, a little smaller and dimmer, their digits staying where they are while
+-- they change ("1 800 / 5 000 · ≈ 7 ударов"; a status in effect: "ещё 12 с"; after either, the resistance earlier
+-- triggers raised: " · устойчивость 20%"); and under them the bar the game has by a pawn's name, BAR_PX px high, in the
+-- row's colour, filled value / threshold, or for a status in effect, full when it is set off and drained to empty over
+-- its duration, every frame. All px are × `enemy_plate_size` × Gfx.factor(). On the background draw list (under every
+-- window). Everything stays between the boss bar's two ends, so it never covers the boss's HP numbers right of the bar:
+-- a text too long is cut (the hits go first, then the resistance, then the numbers are cut with "…"; the word gets what
+-- the numbers leave, WORD_GAP px away, no more than at 100 %, and goes when no letter of it fits). No game access; the
+-- texts from i18n.
 --
 -- An active row is Buildup.read's row of a status in effect: active = true and a remain (s) above 0, with its
 -- duration (s, may be nil) and at (the read's t); any other row is a building one.
@@ -27,14 +28,15 @@
 --     and its resistance above 0
 --   BuildupBars.color_of(name) -> ImU32   a status's colour by its name, a poise row's by its id ("lean", "blown")
 --     (RGB below), B0B0B0 for any other
---   BuildupBars.draw(bar, rows, settings, t) -> err   bar = the boss bar as game/gauges.lua gives it ({ x, y, width },
---     its ends by EnemyBars.boss_left and EnemyBars.boss_anchor; where the game has the bar when they cannot be
---     read); rows = Buildup.read's answer, the poise rows first: one row each, in the order given, for at most
---     MAX_ROWS of those that are active or have a value above 0 (an entry that is not such a row is skipped); t = the
---     frame's time (s, the clock Buildup.read had). The fill is, of the bar's width and at most all of it, an active
---     row's BuildupBars.left(row, t) / duration (all of it without a duration, none at 0), a building row's value /
---     max (none without a threshold). Nothing without a bar or such a row. Never raises, whatever it is given: err =
---     nil or the message of the error caught
+--   BuildupBars.draw(bar, rows, settings, t, row_ends) -> err
+--     bar = the boss bar as game/gauges.lua gives it ({ x, y, width }, its ends by EnemyBars.boss_left and
+--     EnemyBars.boss_anchor; where the game has the bar when they cannot be read); rows = Buildup.read's answer, the
+--     poise rows first: one row each, in the order given, for at most MAX_ROWS of those that are active or have a value
+--     above 0 (an entry that is not such a row is skipped); t = the frame's time (s, the clock Buildup.read had);
+--     row_ends = where the row of signs above ends (BossSigns.bottom's px), nil without one. The fill is, of the bar's
+--     width and at most all of it, an active row's BuildupBars.left(row, t) / duration (all of it without a duration,
+--     none at 0), a building row's value / max (none without a threshold). Nothing without a bar or such a row. Never
+--     raises, whatever it is given: err = nil or the message of the error caught
 --   BuildupBars.MARKS_BELOW   the constant below
 local i18n = require("DD2DamageMeter/i18n")
 local Journal = require("DD2DamageMeter/journal")
@@ -54,6 +56,7 @@ local MARKS_BELOW = 18
 local FONT_SIZE = 14       -- px, a row's word
 local NUMBERS = 0.92       -- the numbers' size against the word's
 local TOP_GAP = 16.5       -- px between the segment marks and the first row's text
+local UNDER_ROW = 8        -- px between the row of signs and that text: with the signs' empty edge about a ROW_GAP
 local TEXT_GAP = 5.4       -- px between a row's text and its bar
 local BAR_PX = 3.5         -- px, a row's bar
 local ROW_GAP = 11.6       -- px between a row's bar and the next row's text
@@ -204,7 +207,7 @@ local function rows_at(list, x0, x1, y, scale, gap, t)
     end
 end
 
-local function draw_rows(bar, rows, settings, t)
+local function draw_rows(bar, rows, settings, t, row_ends)
     if type(bar) ~= "table" or type(rows) ~= "table" then return end
     local list = {}
     for _, r in ipairs(rows) do
@@ -217,12 +220,12 @@ local function draw_rows(bar, rows, settings, t)
     local scale = usual * settings.values.enemy_plate_size
     local left, middle = EnemyBars.boss_left(bar, dw, dh)
     local right = EnemyBars.boss_anchor(bar, dw, dh)
-    rows_at(list, math.ceil(left), math.floor(right), round(middle + MARKS_BELOW * dh / GUI_H + TOP_GAP * scale),
-        scale, WORD_GAP * math.min(scale, usual), t)
+    local top = row_ends and row_ends + UNDER_ROW * scale or middle + MARKS_BELOW * dh / GUI_H + TOP_GAP * scale
+    rows_at(list, math.ceil(left), math.floor(right), round(top), scale, WORD_GAP * math.min(scale, usual), t)
 end
 
-function BuildupBars.draw(bar, rows, settings, t)
-    local ok, err = pcall(draw_rows, bar, rows, settings, t)
+function BuildupBars.draw(bar, rows, settings, t, row_ends)
+    local ok, err = pcall(draw_rows, bar, rows, settings, t, row_ends)
     return not ok and tostring(err) or nil
 end
 

@@ -112,8 +112,7 @@ local function collecting()
     return settings.values.debug == true and not S.paused and not S.hold.paused
 end
 
--- A meet of the debug collector (a kind in sight after the plate's frame, or a hit's living enemy), timed by os.clock
--- for log_collect_cost.
+-- A meet of the debug collector (a hit's living enemy), timed by os.clock for log_collect_cost.
 local function collector_meet(character, actor, t)
     local c0 = os.clock()
     guard("collector", Collector.enemy, character, actor, t)
@@ -129,7 +128,7 @@ end
 
 -- "collect calls=95 avg=0.004ms max=2.100ms samples=12 sample_avg=0.310ms sample_max=1.200ms": the debug
 -- collector's meets since the last such line and their average and largest time, then the hidden-stats evidence's
--- snapshots taken since (stat_sample) and theirs, written after each fight's plate line, none when there was neither.
+-- snapshots taken since (stat_sample) and theirs, written after each fight's line, none when there was neither.
 local function log_collect_cost()
     local c = S.collect_cost
     if c.calls == 0 and c.samples == 0 then return end

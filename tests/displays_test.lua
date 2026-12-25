@@ -21,7 +21,6 @@ local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
-local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local Bounds = require("window_bounds")
@@ -29,7 +28,7 @@ local F = require("journal_fixture")
 local rec = require("stubs/native").install() -- the game's lists
 
 -- What keeps something from one frame to the next.
-local MODULES = { Overlay, EnemyPlate }
+local MODULES = { Overlay }
 
 -- { width, height, what the sizes are drawn times }
 local FULL_HD = { 1920, 1080, 1 }
@@ -397,7 +396,7 @@ test("no text is cut that is whole on 1920 x 1080", function()
     eq(#cut, 0, first_of(cut))
 end)
 
--- The statuses with the longest names, as a sign's word, a buildup row and a line of the plate.
+-- The statuses with the longest names, as a sign's word and a buildup row.
 local LONG = { "VirulentPoison", "Freeze", "FireSpread", "WetElectric" }
 
 test("the longest names of statuses stay in their room by the boss's bar, on every display", function()
@@ -445,8 +444,6 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
                 local building = { id = 7, name = name, value = 11800, max = 15000, hits = 17, resistance = 0.5,
                     immunity = 2 }
                 local active = { id = 7, name = name, active = true, remain = 12, duration = 20, at = 1 }
-                local plate = { boss = { chara_id = 2501, name = "Norgan", count = 1, types = {}, parts = {},
-                    part_rows = {}, immune = LONG }, rows = {}, more = 0 }
                 for _, words_only in ipairs({ false, true }) do
                     local texts, gauge = drawn_by(d, 1, words_only, function(s)
                         return BossSigns.draw(signs, BOSS, s)
@@ -457,9 +454,11 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
                     check("buildup x" .. size .. " " .. where, drawn_by(d, size, false, function(s)
                         return BuildupBars.draw(BOSS, { building, active }, s, 1)
                     end), left, right)
-                    check("plate x" .. size .. " " .. where, drawn_by(d, size, false, function(s)
-                        return EnemyPlate.draw(plate, s, BOSS, 1)
-                    end), 0, left)
+                    check("row and buildup x" .. size .. " " .. where, drawn_by(d, size, false, function(s)
+                        local row = { place = SIGNS.place, weak = SIGNS.weak, resist = SIGNS.resist }
+                        return BossSigns.draw(row, BOSS, s)
+                            or BuildupBars.draw(BOSS, { building, active }, s, 1, BossSigns.bottom(BOSS, s))
+                    end), left, right)
                 end
             end
         end

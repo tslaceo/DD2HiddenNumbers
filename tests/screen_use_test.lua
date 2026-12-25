@@ -451,7 +451,7 @@ test("a switch by a confirm, a cell of the table by the arrows and a confirm", f
 end)
 
 local CHANGED = { toggle_key = F7, journal_key = F6, meter_size = 1.5, window_x = 700, window_y = 100,
-    damage_numbers = false, enemy_info = "off", history_file = true, summary_after_fight = false }
+    damage_numbers = false, signs_status = "off", history_file = true, summary_after_fight = false }
 
 local function is_reset(W)
     for key, default in pairs(mod("settings").DEFAULTS) do
@@ -1071,7 +1071,7 @@ test("a settings file of any kind: the screen opens, every page is there, and wh
         ["between two marks and past them"] = { meter_size = 1.05, enemy_plate_size = 3,
             damage_numbers_size = 0.2, backdrop = 0.33, summary_autohide = 7 },
         ["no numbers"] = { meter_size = "abc", enemy_plate_size = 0 / 0, backdrop = {}, window_x = 1 / 0,
-            journal_key = "x", enemy_info = 5, journal = "yes", language = 3 },
+            journal_key = "x", signs_status = 5, journal = "yes", language = 3 },
         ["of 1.0.2"] = { scale = 1.2, bar_px = 6, outline = true, toggle_key = F6, journal_key = F7,
             damage_numbers = true, live_heal = false, show_allies = true, journal = true, language = "en" },
         ["of an older 2.0"] = { scale = 1.3, scale_by_display = true, renderer = "imgui", hidden_stats_size = 1.2,

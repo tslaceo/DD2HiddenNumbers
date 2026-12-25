@@ -142,7 +142,7 @@ local function bars_frame()
     gauges.mark = function() return "mark" end
     gauges.signs = function() return { left = 1, right = 2 } end
     local BarsFrame = require("DD2DamageMeter/main/bars_frame")
-    values.player_numbers = "on"
+    values.player_numbers, values.signs_status = "on", "all"
     BarsFrame.init({ S = S, settings = { values = values }, log_line = function() end,
         player_character = function() return nil end })
     local function frame()
@@ -152,8 +152,8 @@ local function bars_frame()
         BAR.hp = nil
         BarsFrame.boss_bar_frame(BAR)
         eq(BAR.hp, 50, "the boss's too")
-        BarsFrame.buildup_frame(1, BAR)
-        BarsFrame.signs_frame(1, BAR, nil)
+        BarsFrame.signs_frame(1, BAR)
+        BarsFrame.buildup_frame(1)
         BarsFrame.player_frame(1, {}, { left = 60 })
     end
     return frame, draws, broken, function() return clear_of end

@@ -16,8 +16,8 @@ local SettingsView = require("DD2DamageMeter/settings_view")
 local WHITE, GREY, GOLD, HELP = 0x99F3FBFF, 0x59F3FBFF, 0xFF6EB4DC, 0x66B6D6EC
 local HOLE = { 1196, 304, 1824, 658 }
 local FRAME = 1 / 60
--- Values that show rows which others hide.
-local FULL = { enemy_info = "full" }
+-- What an example shows more of than as new.
+local FULL = { signs_status = "all" }
 
 local function only(list, what)
     eq(#list, 1, what)

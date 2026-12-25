@@ -3,8 +3,8 @@
 -- (approved_settings_test.lua).
 --
 --   help = { { row, value, en, ru }, ... }   row: the key of the row (SettingsView.ROWS); value: where the help hangs
---     on one, the value it is for: the row's own, for "enemy_plate_size" that of enemy_info; without it the help is the
---     same whatever the value. The meter's help names the key it is shown by: here F6, the default
+--     on one, the value of the row it is for; without it the help is the same whatever the value. The meter's help
+--     names the key it is shown by: here F6, the default
 --   texts = { [key] = { en, ru }, ... }   by their keys in lang/en.lua and lang/ru.lua
 return {
     help = {
@@ -130,11 +130,6 @@ return {
         { row = "enemy_hp_size",
           en = "Adjust the size of Health numbers and the camp meal timer's number.",
           ru = "Размер цифр здоровья и числа в таймере еды." },
-        { row = "enemy_info",
-          en = "Select how enemy weaknesses are displayed. Short: one row under the boss's Health gauge. Full: a table "
-            .. "of nearby enemies and the boss's debilitation buildup.",
-          ru = "Кратко: одна строка под шкалой здоровья босса. Подробно: таблица врагов рядом и накопление недугов у "
-            .. "босса." },
         { row = "signs_weak",
           en = "Toggle the display of the boss's weak point and how many times more damage a melee hit deals to it "
             .. "than to the body. Green: the elements and weapons that work best.",
@@ -144,23 +139,13 @@ return {
           en = "Toggle the display of the elements and weapons that work worst on the boss, in red.",
           ru = "Красным: стихии и оружие, которые действуют на босса хуже всего." },
         { row = "signs_status",
-          en = "Toggle the display of the debilitation the boss has, or the one closest to setting in.",
-          ru = "Недуг, который сейчас действует на босса или вот-вот сработает." },
-        { row = "enemy_plate_size", value = "signs",
-          en = "Adjust the size of the row under the boss's Health gauge.",
-          ru = "Размер строки под шкалой здоровья босса." },
-        { row = "enemy_plate_size", value = "full",
-          en = "Adjust the size of the enemy table and the boss's debilitation buildup.",
-          ru = "Размер таблицы врагов и накопления недугов у босса." },
-        { row = "enemy_plate",
-          en = "Toggle the display of a table of nearby enemies: how effective each type of damage and your own weapon "
-            .. "are, and which debilitations they are immune to.",
-          ru = "Как действует на врагов рядом каждый вид урона и ваше оружие и к каким недугам они невосприимчивы." },
-        { row = "buildup_bars",
-          en = "Toggle the display of gauges under the boss's Health gauge that show how close it is to each "
-            .. "debilitation, to a stagger, and to being knocked down.",
-          ru = "Под шкалой здоровья босса: сколько осталось до каждого недуга и до того, чтобы его пошатнуть или сбить "
-            .. "с ног." },
+          en = "Select which of the boss's debilitations are displayed. Closest: the one it has, or the one closest to "
+            .. "setting in. All: how close it is to each of them, to a stagger, and to a knockdown.",
+          ru = "Ближайший: недуг, который сейчас действует на босса или вот-вот сработает. Все: сколько осталось до "
+            .. "каждого недуга и до того, чтобы босса пошатнуть или сбить с ног." },
+        { row = "enemy_plate_size",
+          en = "Adjust the size of the hints under the boss's Health gauge.",
+          ru = "Размер подсказок под шкалой здоровья босса." },
         { row = "hidden_augments",
           en = "Toggle the display of an augment's exact values by its description at the guild.",
           ru = "Показывает, что на самом деле даёт выбранный усилитель в гильдии." },

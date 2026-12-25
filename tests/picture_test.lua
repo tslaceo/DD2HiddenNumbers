@@ -80,7 +80,7 @@ local function world(d, o)
     ui.install()
     W = { t = 100, names = {}, mode = 0, G = Pauses.install(R) } -- the game's pause and HUD
     local saved = { debug = true, meter_size = 1, window_x = 40, window_y = 300,
-        enemy_info = "off" }
+        signs_weak = false, signs_resist = false, signs_status = "off" }
     for k, v in pairs(o or {}) do saved[k] = v end
     R.json_files[SETTINGS_FILE] = saved
     E = require("stubs/gui_engine").install(R)
@@ -289,8 +289,10 @@ local SCENES = {
         blow(W.goblin, 555, 0.05, 0.1)
         frames(2)
     end },
-    { "the enemy plate and the buildup", function(M)
-        M.state.settings:set("enemy_info", "full")
+    { "the row of signs and the buildup", function(M)
+        for key, v in pairs({ signs_weak = true, signs_resist = true, signs_status = "all" }) do
+            M.state.settings:set(key, v)
+        end
         frames(5)
     end },
     { "the numbers after the game has moved its bars", function()

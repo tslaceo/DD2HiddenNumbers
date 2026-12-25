@@ -95,12 +95,9 @@ return {
     setting_player_numbers = "Your Health and Stamina",
     setting_enemy_hp_size = "Health Number Size",
     sgroup_enemy = "Enemy Weaknesses",
-    setting_enemy_info = "Hints", -- what a fight tells of the enemies
     setting_signs_weak = "Weak Point/Weaknesses",
     setting_signs_resist = "Resistances",
     setting_signs_status = "Debilitation",
-    setting_enemy_plate = "Table of Nearby Enemies",
-    setting_buildup_bars = "Debilitation Buildup",
     setting_enemy_plate_size = "Hint Size",
     sgroup_hidden_stats = "Hidden Stats",
     setting_hidden_augments = "Augments",
@@ -131,9 +128,8 @@ return {
     dnum_plates = "Underlined",
     pad_open_l1_r3 = "L1 + R3",
     pad_open_off = "Off",
-    enemy_info_signs = "Short",
-    enemy_info_full = "Full",
-    enemy_info_off = "Off",
+    debil_closest = "Closest",
+    debil_all = "All",
     meal_time_picture = "Icon",
     meal_time_number = "Number",
     meal_time_both = "Both",
@@ -200,20 +196,12 @@ return {
     setting_help_enemy_hp_numbers = "Select the numbers displayed above enemies' heads. Now: %s.",
     setting_help_player_numbers = "Select the numbers displayed at your Health and Stamina gauges. Now: %s.",
     setting_help_enemy_hp_size = "Adjust the size of Health numbers and the camp meal timer's number.",
-    setting_help_enemy_info = "Select how enemy weaknesses are displayed. Short: one row under the boss's Health "
-        .. "gauge. Full: a table of nearby enemies and the boss's debilitation buildup.",
     setting_help_signs_weak = "Toggle the display of the boss's weak point and how many times more damage a melee hit "
         .. "deals to it than to the body. Green: the elements and weapons that work best.",
     setting_help_signs_resist = "Toggle the display of the elements and weapons that work worst on the boss, in red.",
-    setting_help_signs_status = "Toggle the display of the debilitation the boss has, or the one closest to setting "
-        .. "in.",
-    setting_help_enemy_plate = "Toggle the display of a table of nearby enemies: how effective each type of damage and "
-        .. "your own weapon are, and which debilitations they are immune to.",
-    setting_help_buildup_bars = "Toggle the display of gauges under the boss's Health gauge that show how close it is "
-        .. "to each debilitation, to a stagger, and to being knocked down.",
-    setting_help_enemy_plate_size = "Adjust the size of the row under the boss's Health gauge.",
-    -- the same row when the hints are the full ones
-    setting_help_enemy_plate_size_full = "Adjust the size of the enemy table and the boss's debilitation buildup.",
+    setting_help_signs_status = "Select which of the boss's debilitations are displayed. Closest: the one it has, or "
+        .. "the one closest to setting in. All: how close it is to each of them, to a stagger, and to a knockdown.",
+    setting_help_enemy_plate_size = "Adjust the size of the hints under the boss's Health gauge.",
     setting_help_hidden_augments = "Toggle the display of an augment's exact values by its description at the guild.",
     setting_help_hidden_skills = "Toggle the display of how much Stamina the selected skill takes and what the "
         .. "game leaves out about it at the guild.",
@@ -276,7 +264,7 @@ return {
     element_Light = "Holy",
     element_Dark = "Dark",
 
-    -- the statuses in the row of signs, the buildup bars and the enemy plate, and in the journal when the game's
+    -- the statuses in the row of signs and the buildup bars, and in the journal when the game's
     -- message is missing: the game's own words, as the titles of its tutorial pages have them. Electric is
     -- "benumbed" there; it has no word for Blind and WetElectric (a wet enemy's shock, the buildup bars' alone)
     status_Poison = "Blighted",
@@ -294,35 +282,6 @@ return {
     status_Stone = "Petrification",
     status_Blind = "Blindness",
     status_WetElectric = "Shock (Wet)",
-
-    -- the enemy plate in the fight (ui/enemy_plate.lua): the kinds not listed, a kind's statuses that do not work on
-    -- it (its name, then the list), the "you" line (what the player hits with and what it gets), the part rows'
-    -- labels, an enchant's element; a row with no table read, the "you" line's other kinds at the mult ×1; the
-    -- table's column headers, short; an enemy's state next to its name (the game's ids)
-    plate_more = "+%d more",
-    plate_immune = "%s: immune to %s",
-    plate_you = "you: %s",
-    plate_head = "Head",
-    plate_weak = "Weak Point",
-    plate_enchant = "%s (enchant)",
-    plate_no_data = "No Data",
-    plate_others = "others %s",
-    plate_col_Slash = "Slash",
-    plate_col_Blow = "Strike",
-    plate_col_Shoot = "Rngd",
-    plate_col_Fire = "Fire",
-    plate_col_Ice = "Ice",
-    plate_col_Thunder = "Ltng",
-    plate_col_Light = "Holy",
-    plate_col_Magic = "Mag",
-    plate_state_Angry = "enraged",
-    plate_state_Injured = "injured",
-    plate_state_Down = "downed",
-    plate_state_Flight = "flying",
-    plate_state_HeartExposure = "heart exposed",
-    plate_state_Rampage = "rampaging",
-    plate_state_Possess = "possessing",
-    plate_state_GhostWrapped = "ghost-shrouded",
 
     -- the status buildup bars under the boss bar (ui/buildup_bars.lua): about how many more hits set a status off;
     -- the boss's poise rows, how far it is from a stagger and from a knock-down

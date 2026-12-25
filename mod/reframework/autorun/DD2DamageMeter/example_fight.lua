@@ -20,7 +20,8 @@
 --   ExampleFight.VITALS                               the player's, as game/player_vitals.lua reads them: a part of the
 --             maximum is lost
 --   ExampleFight.MEAL                                 a campfire meal as game/meal_time.lua reads it, a part of it over
---   ExampleFight.plate(i18n) -> Plate                 plate_model.lua's of a boss with weak and with strong sides
+--   ExampleFight.BOSS_TABLE                           that boss's weak and strong sides, as game/enemy_table.lua reads
+--             them
 --   ExampleFight.buildup(t) -> { Row }                game/buildup.lua's rows of him: the poise, a status that builds
 --   ExampleFight.hidden(what) -> { Row }              HiddenStatsModel.panel's rows of one thing: "augment", "ring",
 --             "gear", "food"
@@ -31,8 +32,6 @@ local CampModel = require("DD2DamageMeter/camp_model")
 local Fight = require("DD2DamageMeter/fight")
 local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
 local HiddenStatsModel = require("DD2DamageMeter/hidden_stats_model")
-local Journal = require("DD2DamageMeter/journal")
-local PlateModel = require("DD2DamageMeter/plate_model")
 local View = require("DD2DamageMeter/view")
 
 local ExampleFight = {}
@@ -54,10 +53,11 @@ ExampleFight.ENEMY = { hp = 1260, full = 2400 }
 ExampleFight.VITALS = { hp = 1240, hp_max = 1500, hp_full = 1800, sp = 1290, sp_max = 1290, sp_full = 1290 }
 ExampleFight.MEAL = { left = 1080, gone = 0.4, picture = 37 }
 
--- The boss: fire works best on him and ice worst, a blow best and a slash worst, his head takes twice as much.
-local BOSS_ID, BOSS_BODY = "example", { Slash = 0.4, Blow = 1.2, Shoot = 0.8, Fire = 1.2, Ice = 0.4, Thunder = 0.8,
-    Light = 0.8, Magic = 0.8 }
-local BOSS_IMMUNE = { Sleep = true, Freeze = true }
+-- Fire works best on the boss and ice worst, a blow best and a slash worst, his head takes twice as much.
+ExampleFight.BOSS_TABLE = { state = "Normal",
+    body = { Slash = 0.4, Blow = 1.2, Shoot = 0.8, Fire = 1.2, Ice = 0.4, Thunder = 0.8, Light = 0.8, Magic = 0.8 },
+    weak = { { part = "head", mult = { Slash = 0.8, Blow = 2.4, Shoot = 1.6, Fire = 2.4, Ice = 0.8, Thunder = 1.6,
+        Light = 1.6, Magic = 1.6 } } } }
 
 -- What the game has of the things whose hidden numbers are shown: Stasis, the Ring of Inversion, the Plate of the Mad
 -- Sovran, a Beast-Steak.
@@ -145,18 +145,6 @@ function ExampleFight.hits()
         { at = { 0.57, 0.488 }, age = 0.4, amount = 1208, kind = "player", job = JOBS[1], crit = true },
         { at = { 0.58, 0.316 }, age = 0.35, amount = 257, kind = "pawn", job = JOBS[3], weak = true },
     }
-end
-
-function ExampleFight.plate(i18n)
-    local head, enabled = {}, 0
-    for jt, mult in pairs(BOSS_BODY) do head[jt] = 2 * mult end
-    for _, s in ipairs(Journal.STATUSES) do
-        if not BOSS_IMMUNE[s.name] then enabled = enabled | s.bit end
-    end
-    return PlateModel.new():build(1, { { chara_id = BOSS_ID, name = i18n.t("example_enemy"), count = 1,
-        enabled = enabled, table = { chara_id = BOSS_ID, state = "Normal", body = BOSS_BODY,
-            parts = { { kind = "head", mult = head } }, weak = { { part = "head", mult = head } } } } },
-        { phys = "Blow" }, BOSS_ID)
 end
 
 function ExampleFight.buildup(t)

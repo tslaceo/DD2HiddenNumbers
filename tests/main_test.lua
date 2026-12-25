@@ -3833,24 +3833,19 @@ end)
 
 -- The enemy HP numbers ---------------------------------------------------------------------------------
 
--- The enemy plate's backing drawn this frame, nil without one.
-function Drawn.plate_box()
-    return W.rec.calls_of("back", "back")[1]
-end
-
--- Whether the text call `c` lies inside `box` (nil: no box).
-function Drawn.inside(c, box)
-    return box ~= nil and c.x >= box.x0 and c.x <= box.x1 and c.y >= box.y0 and c.y <= box.y1
-end
-
--- The enemy numbers drawn this frame: the texts in their white over the scene, joined by "|"; not the enemy plate's
--- names, which have that colour too.
+-- The enemy numbers drawn this frame: the texts in their white over the scene, joined by "|".
 local function numbers()
-    local list, box = {}, Drawn.plate_box()
+    local list = {}
     for _, c in ipairs(Drawn.scene()) do
-        if c.color == mod("ui/scene_text").HUD.text and not Drawn.inside(c, box) then list[#list + 1] = c.text end
+        if c.color == mod("ui/scene_text").HUD.text then list[#list + 1] = c.text end
     end
     return table.concat(list, "|")
+end
+
+-- The settings `o` with none of the hints under the boss bar.
+local function no_hints(o)
+    o.signs_weak, o.signs_resist, o.signs_status = false, false, "off"
+    return o
 end
 
 -- The game calls that read the bars: those that read the scene's GUIs, but the hidden-stats panel's (bars_scene).
@@ -3861,8 +3856,7 @@ local function bar_reads()
 end
 
 test("a boss is who the game shows its boss bar for: noted in a fight even with all that reads the bar off", function()
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_info = "off",
-        player_numbers = false } })
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false }) })
     bars_scene()
     local M = load()
     local ogre = char("ch250000_00", { hostile = true, hp = 40000, max_hp = 90000, chara_id = 77 })
@@ -3939,10 +3933,9 @@ test("enemy HP numbers over the hostile bars the game draws, with the meter's HP
 end)
 
 test("enemy HP numbers off, or the journal open: the game's bars are neither read nor drawn", function()
-    -- the enemy plate, the buildup bars, the player's numbers and the journal off too: they read the bars for
-    -- themselves
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        enemy_info = "full", buildup_bars = false, player_numbers = false, journal = false } })
+    -- the hints, the player's numbers and the journal off too: they read the bars for themselves
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false,
+        journal = false }) })
     bars_scene()
     local M = load()
     gauge(W.goblin)
@@ -4051,7 +4044,7 @@ test("boss HP numbers right of the boss bar the game draws, with the meter's HP,
     eq(numbers(), "3 053 / 3 700 · 83%", "no target: none")
     b.comp.fields.Target, b.comp.fields.TargetHitCtrl = griffin.go, griffin.hc
     -- the Target GameObject is never read as if it were the character (its name is the griffin's own GameObject's,
-    -- read for the enemy plate's Actor of the boss)
+    -- read for the hints' Actor of the boss)
     local asked = 0
     for _, call in ipairs(R.calls) do
         if call.this == griffin.go and call.sig ~= "getComponent(System.Type)" and call.sig ~= "get_Name" then
@@ -4145,7 +4138,7 @@ end
 test("the meter's enemy line shows the HP the boss bar's numbers show, in the same frame, from their one read",
         function()
     -- seen in game: the meter's line said 151 551 while the boss bar and its numbers said 149 232
-    world({ settings = { enemy_hp_numbers = "off", enemy_plate = false, buildup_bars = false } })
+    world({ settings = no_hints({ enemy_hp_numbers = "off" }) })
     bars_scene()
     local M = load()
     local drake = char("ch255000_00", { name = "Drake", hostile = true, hp = 160000, max_hp = 200000 })
@@ -4193,8 +4186,8 @@ test("the meter's enemy line shows the HP the boss bar's numbers show, in the sa
 end)
 
 test("the meter's enemy line: a bar over another character at a reused address, or at 0 HP, is left out", function()
-    -- the enemy plate on: its look at the bars caches the newcomer under the address's key
-    world({ settings = { enemy_info = "full", boss_hp_numbers = "off", buildup_bars = false } })
+    -- the hints on: their look at the boss bar caches the newcomer under the address's key
+    world({ settings = { boss_hp_numbers = "off" } })
     bars_scene()
     local M = load()
     local actors = mod("game/actors")
@@ -4213,8 +4206,9 @@ test("the meter's enemy line: a bar over another character at a reused address, 
     eq(numbers(), "8 000 / 9 000 · 89%", "the ogre's numbers")
     eq(actors.cached(ogre).key, key, "the address's Actor")
     eq(Drawn.has("3 043 / 3 700"), true, "the line still the goblin's")
-    frame(0.2)
-    eq(actors.cached(ogre).max_hp, 9000, "the plate's look cached the ogre, under the same key")
+    boss_bar(ogre)
+    frame(1)
+    eq(actors.cached(ogre).max_hp, 9000, "the look at the boss bar cached the ogre, under the same key")
     eq(actors.cached(ogre).key, key, "the same key")
     frame()
     eq(Drawn.has("3 043 / 3 700"), true, "the line still the goblin's")
@@ -4390,7 +4384,7 @@ test("with debug on, a reused address of a linked body or of a returning enemy's
 end)
 
 test("the meter's enemy line and the numbers over heads: the enemy the line is about takes their HP", function()
-    world({ settings = { boss_hp_numbers = "off", enemy_plate = false, buildup_bars = false } })
+    world({ settings = no_hints({ boss_hp_numbers = "off" }) })
     bars_scene()
     local M = load()
     gauge(W.goblin)
@@ -4430,7 +4424,7 @@ test("the meter's enemy line and the numbers over heads: the enemy the line is a
 end)
 
 test("the meter's enemy line stays with one of two equal enemies, and goes to the living one", function()
-    world({ settings = { boss_hp_numbers = "off", enemy_hp_numbers = "off", enemy_plate = false } })
+    world({ settings = no_hints({ boss_hp_numbers = "off", enemy_hp_numbers = "off" }) })
     local M = load()
     W.mode = 2
     frame()
@@ -4456,10 +4450,9 @@ test("the meter's enemy line stays with one of two equal enemies, and goes to th
 end)
 
 test("boss HP numbers off, or the journal open: the boss bar is neither read nor drawn", function()
-    -- the enemy plate, the buildup bars, the player's numbers and the journal off too: they read the game's bars for
-    -- themselves
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        enemy_info = "full", buildup_bars = false, player_numbers = false, journal = false } })
+    -- the hints, the player's numbers and the journal off too: they read the game's bars for themselves
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false,
+        journal = false }) })
     bars_scene()
     local M = load()
     boss_bar(char("ch250000_00", { hostile = true, hp = 40000, max_hp = 90000 }))
@@ -4504,8 +4497,8 @@ test("boss HP numbers off, or the journal open: the boss bar is neither read nor
 end)
 
 test("boss HP numbers off, the overhead ones on: the looks take nothing of the boss bar", function()
-    -- the enemy plate and the buildup bars off too: they take the boss bar for themselves
-    world({ settings = { enemy_info = "full", boss_hp_numbers = "off", enemy_plate = false, buildup_bars = false } })
+    -- the hints off too: they take the boss bar for themselves
+    world({ settings = no_hints({ boss_hp_numbers = "off" }) })
     bars_scene()
     local M = load()
     local griffin = char("ch250000_00", { hostile = true, hp = 40000, max_hp = 90000 })
@@ -5459,7 +5452,7 @@ test("the pause costs one game call a frame, the journal open or not", function(
     eq(M.info().errors, 0, "no error caught")
 end)
 
--- The status buildup bars ---------------------------------------------------------------------------------
+-- The status buildup bars: "Debilitation" at "All" ----------------------------------------------------------
 
 local STATUS_ENUM = "app.StatusConditionDef.StatusConditionEnum"
 
@@ -5529,7 +5522,7 @@ local function poise_reads()
 end
 
 test("the poise rows: stagger and knock-down from the boss bar's TargetHitCtrl, over the status rows", function()
-    world({ settings = { enemy_info = "full" } })
+    world({ settings = { signs_status = "all" } })
     bars_scene()
     local M = load()
     local poise = { lean = 41841, blown = 41841 }
@@ -5545,7 +5538,7 @@ test("the poise rows: stagger and knock-down from the boss bar's TargetHitCtrl, 
     poise.lean, poise.blown = 0, 0
     frame(0.15)
     eq(buildup_text(), "Unconscious 313 / 1 400", "staggered and reset: the poise rows gone")
-    -- no boss bar: nothing of it read
+    -- no boss bar: nothing of him read
     b.drawn = false
     local reads = poise_reads()
     for _ = 1, 5 do frame(0.2) end
@@ -5555,7 +5548,7 @@ end)
 
 test("the buildup bars: under the boss bar while it is drawn, from the frame's one boss read, 10 reads a second",
     function()
-    world({ settings = { enemy_info = "full" } })
+    world({ settings = { signs_status = "all" } })
     bars_scene()
     local M = load()
     local faint = { id = 3, value = 313, max = 1400 }
@@ -5563,7 +5556,7 @@ test("the buildup bars: under the boss bar while it is drawn, from the frame's o
     local b = boss_bar(griffin)
     frame()
     eq(buildup_text(), "Unconscious 313 / 1 400", "the status building, under the bar; the burning at 0 has no row")
-    -- one boss read a frame for the HP numbers, the plate and the buildup bars together
+    -- one boss read a frame for the HP numbers, the row of signs and the buildup bars together
     local sizes = #R.calls_of("get_Size")
     frame()
     eq(#R.calls_of("get_Size") - sizes, 1, "the boss bar's size read once")
@@ -5579,17 +5572,19 @@ test("the buildup bars: under the boss bar while it is drawn, from the frame's o
         frame(0.15)
     end
     eq(buildup_text(), "Unconscious 513 / 1 400 · ≈ 9 hits", "two rises of 100: ceil(887 / 100)")
-    -- the bar gone: nothing read, nothing drawn
+    -- the bar gone: nothing read, the last rows for a second more
     b.drawn = false
     reads = buildup_reads(2)
-    for _ = 1, 5 do frame(0.2) end
-    eq(buildup_reads(2), reads, "the bar gone: nothing read")
-    eq(buildup_text(), "", "nor drawn")
+    for _ = 1, 4 do frame(0.2) end
+    eq(buildup_text(), "Unconscious 513 / 1 400 · ≈ 9 hits", "the bar gone 0.8 s: they stay")
+    frame(0.3)
+    eq(buildup_text(), "", "1.1 s: gone")
+    eq(buildup_reads(2), reads, "nothing read meanwhile")
     eq(M.info().errors, 0, "no error caught")
 end)
 
 test("a status set off drains every frame, between the reads: the frame's t reaches the buildup bars", function()
-    world({ settings = { enemy_info = "full" } })
+    world({ settings = { signs_status = "all" } })
     bars_scene()
     local M = load()
     -- Faint set off: 420.6 frames (7.01 s) left of its 480
@@ -5604,9 +5599,9 @@ test("a status set off drains every frame, between the reads: the frame's t reac
 end)
 
 test("nothing is read for the buildup bars while paused, with the journal open, or with the setting off", function()
-    -- the HP numbers, the plate and the player's numbers off: the buildup bars alone want the game's bars
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        player_numbers = false, enemy_info = "full" } })
+    -- all else that wants the game's bars off
+    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false,
+        signs_weak = false, signs_resist = false, signs_status = "all" } })
     bars_scene()
     pause_manager()
     local M = load()
@@ -5633,11 +5628,10 @@ test("nothing is read for the buildup bars while paused, with the journal open, 
     close_screen()
     eq(buildup_text(), "Unconscious 313 / 1 400", "closed: back")
     -- switched off: the bars found forgotten, the boss bar read no more
-    screen_set("buildup_bars", false)
-    eq(M.state.settings.values.buildup_bars, false, "off")
+    screen_set("signs_status", "off")
     eq(mod("game/gauges").count(), 0, "the bars found forgotten")
     none("off")
-    screen_set("buildup_bars", true)
+    screen_set("signs_status", "all")
     eq(buildup_text(), "Unconscious 313 / 1 400", "on again: read and drawn")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -5763,9 +5757,8 @@ test("the player's numbers: HP above its HUD bar, stamina below its bar, from th
 end)
 
 test("nothing is read for the player's numbers while paused, with the journal open, or with the setting off", function()
-    -- the enemy numbers, the plate and the buildup bars off: the player's numbers alone want the game's bars
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        enemy_info = "full", buildup_bars = false } })
+    -- the enemy numbers and the hints off: the player's numbers alone want the game's bars
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off" }) })
     bars_scene()
     pause_manager()
     local M = load()
@@ -5909,8 +5902,7 @@ end)
 
 test("the screen fade is read only while the player's numbers are on and the HUD drawn: a lookup, at most two calls",
     function()
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_plate = false,
-        buildup_bars = false } })
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off" }) })
     bars_scene()
     pause_manager()
     gui_manager()
@@ -6028,8 +6020,8 @@ end)
 
 test("the meal's time has a switch of its own: with it off nothing is read for it, with his numbers off it stays",
     function()
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_info = "off",
-        player_numbers = false, hidden_camp = false, meal_time = "off" } })
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false,
+        hidden_camp = false, meal_time = "off" }) })
     bars_scene()
     local M = load()
     local h = player_hud()
@@ -6070,8 +6062,8 @@ test("the meal's time has a switch of its own: with it off nothing is read for i
 end)
 
 test("the journal's boss bar and the meal's HUD: each read once a frame, neither needs nor stops the other", function()
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", enemy_info = "off",
-        player_numbers = false, meal_time = "number" } })
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false,
+        meal_time = "number" }) })
     bars_scene()
     local M = load()
     local gauges, reads = mod("game/gauges"), { boss = 0, player = 0 }
@@ -6179,144 +6171,13 @@ test("a GuiManager that is missing, raises or gives no answer: the player's numb
     eq(M.info().errors, 0, "no error caught")
 end)
 
--- The enemy plate ------------------------------------------------------------------------------------------
+-- The names in the game's language -------------------------------------------------------------------------
 
 -- A hostile character of the enemy kind `chara_id`, called `name` (o.hp, o.max_hp: 3000 by default).
 local function foe(go, name, chara_id, o)
     o = o or {}
     return char(go, { name = name, hostile = true, chara_id = chara_id, hp = o.hp or 3000, max_hp = o.max_hp or 3000 })
 end
-
--- The lines the enemy plate drew this frame: the texts on the background list inside its backing, a line's pieces
--- joined, with a space where a gap lies between two (the table's cells), the lines joined by " / "; "" without a
--- plate.
-local function plate_text()
-    local box = Drawn.plate_box()
-    if box == nil then return "" end
-    local lines, y, right = {}, nil, nil
-    for _, c in ipairs(Drawn.scene()) do
-        if Drawn.inside(c, box) then
-            if c.y ~= y then
-                lines[#lines + 1] = ""
-                y, right = c.y, nil
-            end
-            if right and c.x > right + 0.5 then lines[#lines] = lines[#lines] .. " " end
-            lines[#lines] = lines[#lines] .. c.text
-            right = Drawn.right(c)
-        end
-    end
-    return table.concat(lines, " / ")
-end
-
--- The builds of the plate's model from now on: { t, kinds, weapon, boss_id } each.
-local function watch_builds(M)
-    local built, model = {}, M.state.plate
-    local build = model.build
-    model.build = function(self, t, kinds, weapon, boss_id)
-        built[#built + 1] = { t = t, kinds = kinds, weapon = weapon, boss_id = boss_id }
-        return build(self, t, kinds, weapon, boss_id)
-    end
-    return built
-end
-
--- A build's kinds: "1101 Goblin ×3, 1202 Ogre ×1".
-local function kinds_of(b)
-    local out = {}
-    for _, k in ipairs(b and b.kinds or {}) do
-        out[#out + 1] = string.format("%d %s ×%d", k.chara_id, k.name, k.count)
-    end
-    return table.concat(out, ", ")
-end
-
-test("a player's hit on an enemy feeds the plate model, only while enemy_plate is on", function()
-    world({ settings = { enemy_info = "full" } })
-    local M = load()
-    local fed = {}
-    local model = M.state.plate
-    local add_hit = model.add_hit
-    model.add_hit = function(self, t, parts)
-        fed[#fed + 1] = { t = t, parts = parts }
-        return add_hit(self, t, parts)
-    end
-    local ogre = foe("ch221004_00_01", "Ogre", 1202)
-    W.mode = 2
-    frame()
-    hit(W.player, ogre, 100, ogre.hp - 100, nil, { SlashDamage = 100 })
-    eq(#fed, 1, "the player's hit")
-    eq(fed[1].t, W.t, "at its time")
-    eq(fed[1].parts.Slash ~= nil and fed[1].parts.Slash.w, 100, "its parts as the ledger splits them")
-    eq(#model.hits, 1, "kept by the model")
-    -- the ogre slams down right after his blow: his damage, but no attack of his
-    own_tick(ogre, 300)
-    local guts = mod("game/actors").of(W.player).key
-    near(M.state.fight:snapshot(W.t).actors[guts].dealt, 400, 1e-6, "the slam is the player's")
-    eq(#fed, 1, "but feeds no plate")
-    -- a pawn's hit, an enemy's hit on the player, the player's hit on a pawn: none
-    hit(W.casca, ogre, 10, ogre.hp - 10, nil, { SlashDamage = 10 })
-    hit(ogre, W.player, 50, W.player.hp - 50, nil, { BlowDamage = 50 })
-    hit(W.player, W.casca, 5, W.casca.hp - 5, nil, { SlashDamage = 5 })
-    eq(#fed, 1, "only the player's hits on enemies")
-    -- a burn tick the player caused: his, but no attack of his
-    local player_key = mod("game/actors").of(W.player).key
-    local dealt = M.state.fight:snapshot(W.t).actors[player_key].dealt
-    W.burning[FIRE_SPREAD] = W.player.chara_id
-    dot_tick(W.goblin, 5, W.goblin.hp - 5)
-    eq(M.state.fight:snapshot(W.t).actors[player_key].dealt, dealt + 5, "the tick is the player's")
-    eq(#fed, 1, "but feeds no plate")
-    -- off from the settings: the hits are forgotten, none is fed
-    screen_set("enemy_plate", false)
-    eq(M.state.settings.values.enemy_plate, false, "off")
-    eq(#M.state.plate.hits, 0, "the hits forgotten")
-    hit(W.player, ogre, 100, ogre.hp - 100, nil, { SlashDamage = 100 })
-    eq(#fed, 1, "off: not fed")
-    -- on again: fed again
-    screen_set("enemy_plate", true)
-    hit(W.player, ogre, 100, ogre.hp - 100, nil, { SlashDamage = 100 })
-    eq(#fed, 2, "on: fed")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the plate lists kinds from the hostile bars and the fight's living enemies, one row per chara_id with the count",
-    function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
-    local M = load()
-    local built = watch_builds(M)
-    local g1, g2, g3 = foe("ch220003_00_20", "Goblin", 1101), foe("ch220003_00_21", "Goblin", 1101),
-        foe("ch220003_00_22", "Goblin", 1101)
-    local ogre = foe("ch221004_00_01", "Ogre", 1202)
-    local b1 = gauge(g1, { x = 300 })
-    gauge(ogre, { x = 500 })
-    local b2 = gauge(g2, { x = 700 })
-    gauge(W.goblin, { x = 900 }) -- no CharaID: no kind
-    frame()
-    eq(kinds_of(built[#built]), "1101 Goblin ×2, 1202 Ogre ×1", "the bars: one entry per kind, in the scene's order")
-    eq(plate_text(), "Goblin ×2 No Data / Ogre No Data", "drawn: one row per kind")
-    eq(numbers(), "3 000 / 3 000 · 100%|3 000 / 3 000 · 100%|3 000 / 3 000 · 100%|3 053 / 3 700 · 83%",
-        "the HP numbers as before")
-    -- a fight: its living enemies count too, out of sight or not, each enemy once
-    W.mode = 2
-    frame()
-    hit(W.casca, g3, 10, g3.hp - 10)
-    hit(W.casca, g1, 10, g1.hp - 10)
-    frame(0.2)
-    eq(kinds_of(built[#built]), "1101 Goblin ×3, 1202 Ogre ×1", "the goblin out of sight counts, those in sight once")
-    eq(plate_text(), "Goblin ×3 No Data / Ogre No Data", "drawn")
-    -- one killed: no longer counted, though its bar is still drawn
-    hit(W.casca, g1, g1.hp, 0)
-    frame(0.2)
-    eq(kinds_of(built[#built]), "1101 Goblin ×2, 1202 Ogre ×1", "the killed one is gone")
-    -- the goblins out of sight or dead: the ogre alone; one back, the goblins keep their first place
-    b1.drawn, b2.drawn = false, false
-    hit(W.casca, g3, g3.hp, 0)
-    frame(0.2)
-    eq(plate_text(), "Ogre No Data", "the ogre alone")
-    b2.drawn = true
-    frame(0.2)
-    eq(plate_text(), "Goblin No Data / Ogre No Data", "the goblins back in their first place")
-    eq(built[#built].boss_id, nil, "no boss")
-    eq(M.info().errors, 0, "no error caught")
-end)
 
 -- The game speaks `language` (6 Russian, 1 English) until W.language is another one: its names of characters go by it.
 function Drawn.game_speaks(language)
@@ -6333,7 +6194,7 @@ end
 test("the game in another language: its names are in it within two seconds, in the fights kept too", function()
     -- the mod's own words go along, or stay in the language chosen for them
     for _, setting in ipairs({ "auto", "ru" }) do
-        world({ settings = { enemy_info = "full", language = setting } })
+        world({ settings = { language = setting } })
         Drawn.game_speaks(6)
         bars_scene()
         local M = load()
@@ -6366,13 +6227,11 @@ test("the game in another language: its names are in it within two seconds, in t
             end
         end
         eq(live(), "Дракон, Стражник", setting .. ": the meter")
-        eq(plate_text(), "Дракон нет данных", setting .. ": the plate")
         W.language = 1
         frame(2)
         frame(0.2)
         eq(mod("i18n").lang(), setting == "auto" and "en" or "ru", setting .. ": the mod's words")
         eq(live(), "Dragon, Guard", setting .. ": the meter then")
-        eq(plate_text(), setting == "auto" and "Dragon No Data" or "Dragon нет данных", setting .. ": the plate then")
         end_battle()
         eq(M.state.summary_model.enemies[1].name, "Dragon", setting .. ": the summary")
         eq(journal(), "Dragon, Dragon", setting .. ": the journal then")
@@ -6443,431 +6302,11 @@ test("the game's language is looked at once in two seconds; while it stays, no n
     end
 end)
 
-test("the plate counts a returning enemy's new object as the enemy it continues, once", function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
-    local M = load()
-    local built = watch_builds(M)
-    frame()
-    demon_fight()
-    local d2 = demon(22612)
-    gauge(d2)
-    frame_at(115.5)
-    eq(kinds_of(built[#built]), "7 Lesser demon ×1", "its bar, before the fight")
-    hit(W.player, d2, 1000, 21612)
-    frame_at(115.7)
-    eq(M.state.fight:snapshot(M.state.t).t0, 50, "the demon's fight goes on")
-    eq(kinds_of(built[#built]), "7 Lesser demon ×1", "its bar and the fight's living enemy are one demon")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the plate counts an enemy of two linked bodies once, whichever body the bar belongs to; killed, not at all",
-    function()
-    -- the body the party hits, and the one its hits are mirrored on; the boss bar's is body `bar_on` of the two
-    for bar_on, what in ipairs({ "the body hit", "the other body" }) do
-        world({ settings = { enemy_info = "full" } })
-        bars_scene()
-        local M = load()
-        local built = watch_builds(M)
-        local bodies = {}
-        for i = 1, 2 do bodies[i] = foe("ch270000_00", "Evil Eye", 1404, { hp = 650000, max_hp = 650000 }) end
-        local function blow(final)
-            local a, b = bodies[1], bodies[2]
-            hit(W.player, a, final, a.hp - final)
-            local di = R.object(DI, { ["<DamageHitController>k__BackingField"] = b.hc, Flag = 566935691817 }, {})
-            R.enter(hook(HC, "damageProc"), { R.CTX, slot(b.hc), slot(di) })
-            R.enter(hook(HC, "updateDamage"), { R.CTX, slot(b.hc), slot(di), R.int_slot(0xFFFFFFFF),
-                R.f32_slot(final), R.int_slot(0) })
-            b.hp = b.hp - final
-            R.leave(nil)
-            R.leave(true)
-        end
-        boss_bar(bodies[bar_on])
-        W.mode = 2
-        frame()
-        eq(kinds_of(built[#built]), "1404 Evil Eye ×1", what .. ": its bar, before a hit")
-        blow(1000)
-        frame(0.2)
-        eq(kinds_of(built[#built]), "1404 Evil Eye ×1", what .. ": one enemy, its bar and the fight's")
-        eq(built[#built].boss_id, 1404, what .. ": the boss")
-        -- killed, the bar still drawn: no kind listed; the plate goes PLATE_LINGER (3 s) after its last kind
-        blow(649000)
-        frame(0.2)
-        eq(kinds_of(built[#built]), "1404 Evil Eye ×1", what .. ": no build with the dead boss")
-        local builds = #built
-        frame(3)
-        frame(0.2)
-        eq(#built, builds, what .. ": nor any later")
-        eq(plate_text(), "", what .. ": no plate for a dead boss")
-        eq(M.info().errors, 0, what .. ": no error caught")
-    end
-end)
-
-test("the boss bar's boss heads the plate, left of its bar; its kind is always listed", function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
-    local M = load()
-    local built = watch_builds(M)
-    local griffin = foe("ch250000_00", "Griffin", 1303, { hp = 40000, max_hp = 90000 })
-    local b = boss_bar(griffin)
-    gauge(foe("ch220003_00_20", "Goblin", 1101))
-    frame()
-    local last = built[#built]
-    eq(last.boss_id, 1303, "the boss bar's boss")
-    eq(kinds_of(last), "1303 Griffin ×1, 1101 Goblin ×1", "first, the others after it")
-    eq(plate_text(), "Griffin No Data / Goblin No Data", "its row first, then the goblin's")
-    local box = Drawn.plate_box()
-    local left = mod("ui/enemy_bars").boss_left({ x = b.x, y = b.y + 3.5, width = 776 }, 1920, 1080)
-    eq(box.x1 <= left - mod("ui/enemy_plate").GAP, true, "left of the boss bar: " .. box.x1 .. " < " .. left)
-    -- the boss in the fight and in sight: counted once
-    W.mode = 2
-    frame()
-    hit(W.casca, griffin, 100, griffin.hp - 100)
-    frame(0.2)
-    eq(kinds_of(built[#built]), "1303 Griffin ×1, 1101 Goblin ×1", "the boss once")
-    -- the bar gone: still the boss for HOLD (1 s), then a living enemy of the fight without a boss bar
-    b.drawn = false
-    frame(0.2)
-    eq(built[#built].boss_id, 1303, "the bar gone 0.2 s: still the boss")
-    frame(1)
-    eq(built[#built].boss_id, nil, "gone 1.2 s: no boss bar, no boss")
-    eq(kinds_of(built[#built]), "1303 Griffin ×1, 1101 Goblin ×1", "in the order the kinds were first seen")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the boss's block holds HOLD (1 s) after its bar went, with its cached table; then crowd lines", function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
-    local M = load()
-    local built = watch_builds(M)
-    local ET, E = mod("game/enemy_table"), mod("game/enemies")
-    -- the griffin's table, read from it in sight, the last one taken out of sight
-    local GRIFFIN = { chara_id = 1303, state = "Normal", body = { Fire = 1.5 }, parts = {} }
-    local read, cache, data = ET.read, ET.cached, E.data
-    local seen = {}
-    ET.read = function(c, id, t)
-        if id ~= 1303 then return read(c, id, t) end
-        seen[#seen + 1] = "read"
-        return GRIFFIN
-    end
-    ET.cached = function(id)
-        if id ~= 1303 then return cache(id) end
-        seen[#seen + 1] = "cached"
-        return GRIFFIN
-    end
-    E.data = function(c, actor)
-        if actor and actor.chara_id == 1303 then seen[#seen + 1] = c == nil and "data:none" or "data:character" end
-        return data(c, actor)
-    end
-    local griffin = foe("ch250000_00", "Griffin", 1303, { hp = 40000, max_hp = 90000 })
-    local b = boss_bar(griffin)
-    gauge(foe("ch220003_00_20", "Goblin", 1101))
-    W.mode = 2
-    frame()
-    hit(W.casca, griffin, 100, griffin.hp - 100)
-    frame(0.2)
-    eq(built[#built].boss_id, 1303, "the boss")
-    local BLOCK = "Slash Strike Rngd Fire Ice Ltng Holy Mag / Griffin ? ? ? 1.5 ? ? ? ? / Goblin No Data"
-    eq(plate_text(), BLOCK, "its row first (the columns its table has no number of «?»), then the goblin's")
-    -- the bar off for one build, then back
-    b.drawn = false
-    seen = {}
-    frame(0.2)
-    local last = built[#built]
-    eq(last.boss_id, 1303, "the bar gone: still the boss")
-    eq(kinds_of(last), "1303 Griffin ×1, 1101 Goblin ×1", "first, once")
-    eq(table.concat(seen, " "), "cached data:none", "its last table and its data, without a character")
-    eq(plate_text(), BLOCK, "the block kept")
-    b.drawn = true
-    frame(0.2)
-    eq(built[#built].boss_id, 1303, "the bar back: the boss"); eq(plate_text(), BLOCK, "the block")
-    -- gone for longer than HOLD: crowd lines (the griffin a living enemy of the fight)
-    b.drawn = false
-    frame(0.5)
-    frame(0.4)
-    eq(built[#built].boss_id, 1303, "0.9 s: still the boss"); eq(plate_text(), BLOCK, "the block")
-    frame(0.2)
-    eq(built[#built].boss_id, nil, "1.1 s: no boss")
-    eq(plate_text(), BLOCK, "the same rows, the griffin a living enemy of the fight")
-    local box = Drawn.plate_box()
-    near((box.x0 + box.x1) / 2, 960, 1, "centred: no boss bar to stand by")
-    -- a boss killed while held is left out
-    b.drawn = true
-    frame(0.2)
-    eq(built[#built].boss_id, 1303, "the bar back")
-    b.drawn = false
-    hit(W.casca, griffin, griffin.hp, 0)
-    frame(0.2)
-    eq(built[#built].boss_id, nil, "killed: no boss"); eq(kinds_of(built[#built]), "1101 Goblin ×1", "nor listed")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the plate tries a kind's enemy data with a character at most once a second; without one it spends no try",
-    function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
-    local M = load()
-    local E, actors = mod("game/enemies"), mod("game/actors")
-    local data, asked = E.data, {}
-    E.data = function(c, actor)
-        asked[#asked + 1] = c ~= nil and "c" or "-"
-        return data(c, actor)
-    end
-    -- no DamageCalculator yet: each try from the goblin fails and spends one of its kind's 3
-    local goblin = foe("ch220003_00_20", "Goblin", 1101)
-    gauge(goblin)
-    frame()
-    for _ = 1, 3 do frame(0.3) end
-    eq(table.concat(asked), "c---", "four builds in 0.9 s: one try with the character, the others without")
-    -- readable now: the next try, a second after the first, finds it (the budget not spent)
-    local calc = R.object(EDC, {}, {
-        get_WeakPointSettings = function() return 64 end,
-        get_ResistSettings = function() return 16 end,
-    })
-    goblin.methods.get_DamageCalculator = function() return calc end
-    frame(0.3)
-    eq(table.concat(asked), "c---c", "1.2 s after the first: tried again")
-    local record = data(nil, actors.of(goblin))
-    eq(record ~= nil and record.weak, 64, "the kind's record read")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("only enemies make rows: a critter under a hostile bar (a chicken) gets none", function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
-    local M = load()
-    local built = watch_builds(M)
-    local chicken = foe("ch280000_00_01", "Chicken", 1999, { hp = 1, max_hp = 1 })
-    eq(mod("game/actors").of(chicken).kind, "other", "a critter is no enemy")
-    local bar = gauge(chicken)
-    gauge(foe("ch220003_00_20", "Goblin", 1101))
-    frame()
-    eq(kinds_of(built[#built]), "1101 Goblin ×1", "the goblin only")
-    eq(plate_text(), "Goblin No Data", "drawn")
-    -- the chicken's bar alone: no kind, no plate
-    W.guis = { bar.gui }
-    frame(1.2)
-    eq(plate_text(), "Goblin No Data", "the last plate kept a while")
-    frame(3)
-    eq(plate_text(), "", "then none: the chicken never listed")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a fight enemy with no bar now uses EnemyTable.cached; one in sight is read; each kind's statuses", function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
-    local M = load()
-    local ET, E = mod("game/enemy_table"), mod("game/enemies")
-    local reads, cached, asked = {}, {}, {}
-    local read, cache, data = ET.read, ET.cached, E.data
-    ET.read = function(c, id, t)
-        reads[#reads + 1] = { c = c, id = id, t = t }
-        return read(c, id, t)
-    end
-    ET.cached = function(id)
-        cached[#cached + 1] = id
-        if id ~= 1202 then return cache(id) end
-        return { chara_id = 1202, state = "Normal", body = { Fire = 1.5, Ice = 0.5 }, parts = {} }
-    end
-    -- the ogre: every status but sleep works on it
-    local mask = 0
-    for _, st in ipairs(mod("journal").STATUSES) do
-        if st.name ~= "Sleep" then mask = mask | st.bit end
-    end
-    E.data = function(c, actor)
-        asked[#asked + 1] = { c = c, id = actor and actor.chara_id }
-        if actor and actor.chara_id == 1202 then return { chara_id = 1202, weak = 0, resist = 0, enabled = mask } end
-        return data(c, actor)
-    end
-    local goblin, ogre = foe("ch220003_00_20", "Goblin", 1101), foe("ch221004_00_01", "Ogre", 1202)
-    gauge(goblin)
-    W.mode = 2
-    frame()
-    hit(W.casca, ogre, 10, ogre.hp - 10) -- the ogre in the fight, out of sight
-    reads, cached, asked = {}, {}, {}
-    frame(1.2) -- a second after the first build: the goblin's data tried with its character again
-    eq(#reads, 1, "one kind read"); eq(reads[1].c, goblin, "the goblin, from its character in sight")
-    eq(reads[1].id, 1101, "by its kind"); eq(reads[1].t, W.t, "at the frame's time")
-    eq(T.str(cached), "1202", "the ogre out of sight: its last table")
-    local who = {}
-    for _, a in ipairs(asked) do
-        who[#who + 1] = a.id .. (a.c == goblin and ":goblin" or a.c == nil and ":none" or ":?")
-    end
-    eq(table.concat(who, " "), "1101:goblin 1202:none", "the enemy data with the character in sight, else without")
-    eq(plate_text(), "Slash Strike Rngd Fire Ice Ltng Holy Mag / Goblin No Data / Ogre ? ? ? 1.5 0.5 ? ? ? / "
-        .. "Ogre: immune to Sleep",
-        "the ogre's table and statuses; the goblin has none")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("nothing is read for the plate while paused, with the journal open, or with the setting off", function()
-    -- the buildup bars and the player's numbers off: they read the game's bars for themselves
-    world({ settings = { enemy_hp_numbers = "off", boss_hp_numbers = "off", buildup_bars = false,
-        player_numbers = false, enemy_info = "full" } })
-    bars_scene()
-    pause_manager()
-    local M = load()
-    local goblin = foe("ch220003_00_20", "Goblin", 1101)
-    local griffin = foe("ch250000_00", "Griffin", 1303, { hp = 40000, max_hp = 90000 })
-    gauge(goblin)
-    boss_bar(griffin)
-    -- the plate's own reads: its modules' and the game calls on the characters it shows
-    local n = 0
-    for _, f in ipairs({ { "game/enemy_table", "read" }, { "game/enemy_table", "cached" }, { "game/weapon", "read" },
-                         { "game/enemies", "data" } }) do
-        local m = mod(f[1])
-        local fn = m[f[2]]
-        m[f[2]] = function(...)
-            n = n + 1
-            return fn(...)
-        end
-    end
-    local function reads() return n + bar_reads() end
-    W.mode = 2
-    frame()
-    eq(plate_text(), "Griffin No Data / Goblin No Data", "on: shown")
-    eq(n > 0 and bar_reads() > 0, true, "and read")
-    local function none(what)
-        local before, on_them = reads(), calls_on({ goblin, griffin, goblin.go, griffin.go, griffin.hc })
-        for _ = 1, 5 do frame(0.5) end
-        eq(reads(), before, what .. ": nothing read")
-        eq(on_them(), 0, what .. ": nothing of its enemies")
-        eq(plate_text(), "", what .. ": nothing drawn")
-    end
-    -- paused in a menu
-    W.paused = true
-    none("paused")
-    W.paused = false
-    frame()
-    eq(plate_text(), "Griffin No Data / Goblin No Data", "the pause over: back")
-    -- the journal open
-    open_screen("journal")
-    none("the journal open")
-    close_screen()
-    eq(plate_text(), "Griffin No Data / Goblin No Data", "closed: back")
-    -- switched off, and the journal too (it wants to know a fight with a boss): the bars found are forgotten
-    M.state.settings:set("journal", false)
-    screen_set("enemy_plate", false)
-    eq(mod("game/gauges").count(), 0, "the bars found forgotten")
-    none("off")
-    -- on again: read and drawn at once
-    screen_set("enemy_plate", true)
-    eq(plate_text(), "Griffin No Data / Goblin No Data", "on again: drawn")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the plate shows while a fight is open or a hostile bar is drawn, and for LINGER (3 s) after neither, then not",
-    function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
-    local M = load()
-    local goblin = foe("ch220003_00_20", "Goblin", 1101)
-    local bar = gauge(goblin)
-    frame()
-    eq(M.state.fight, nil, "no fight")
-    eq(plate_text(), "Goblin No Data", "a hostile bar drawn: shown")
-    bar.drawn = false
-    frame(1)
-    eq(plate_text(), "Goblin No Data", "the bar gone: still there")
-    frame(1.9)
-    eq(plate_text(), "Goblin No Data", "2.9 s after")
-    frame(0.2)
-    eq(plate_text(), "", "3 s after: gone")
-    frame(5)
-    eq(plate_text(), "", "and stays gone")
-    -- a fight, the goblin out of sight: shown; gone 3 s after the fight
-    W.mode = 2
-    frame()
-    hit(W.casca, goblin, 10, goblin.hp - 10)
-    frame(0.2)
-    eq(plate_text(), "Goblin No Data", "a fight: its living enemy")
-    W.mode = 0
-    for _ = 1, 100 do
-        if M.state.fight == nil then break end
-        frame(0.1)
-    end
-    eq(M.state.fight, nil, "the fight is over")
-    eq(plate_text(), "Goblin No Data", "still there")
-    frame(2.8)
-    eq(plate_text(), "Goblin No Data", "2.9 s after the fight")
-    frame(0.2)
-    eq(plate_text(), "", "3 s after: gone")
-    -- a fight whose last enemy is killed: its plate for 3 s more, then none, the fight going on
-    W.mode = 2
-    frame()
-    hit(W.casca, goblin, 10, goblin.hp - 10)
-    frame(0.2)
-    eq(plate_text(), "Goblin No Data", "a new fight")
-    hit(W.casca, goblin, goblin.hp, 0)
-    frame(0.2)
-    eq(plate_text(), "Goblin No Data", "its last enemy killed: the plate stays")
-    frame(2.7)
-    eq(plate_text(), "Goblin No Data", "2.9 s after it last listed one")
-    frame(0.2)
-    eq(plate_text(), "", "3 s after: gone")
-    eq(M.state.fight ~= nil, true, "the fight goes on")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("gauges.shown is looked at for the plate even with enemy_hp_numbers off, the boss bar with boss_hp_numbers off",
-    function()
-    world({ settings = { enemy_info = "full", enemy_hp_numbers = "off", boss_hp_numbers = "off" } })
-    bars_scene()
-    local M = load()
-    gauge(foe("ch220003_00_20", "Goblin", 1101))
-    frame()
-    eq(plate_text(), "Goblin No Data", "the plate")
-    eq(numbers(), "", "no HP numbers")
-    eq(bar_reads() > 0, true, "the bars read for it")
-    boss_bar(foe("ch250000_00", "Griffin", 1303, { hp = 40000, max_hp = 90000 }))
-    frame(1)
-    eq(plate_text(), "Griffin No Data / Goblin No Data", "the boss bar's boss too")
-    eq(numbers(), "", "still no HP numbers")
-    -- the HP numbers on as well: the bars and the boss bar read once a frame for both
-    M.state.settings:set("enemy_hp_numbers", "all")
-    M.state.settings:set("boss_hp_numbers", "all")
-    frame()
-    local draws, bosses = #R.calls_of("get_GlobalPosition"), #R.calls_of("get_Size")
-    frame()
-    eq(#R.calls_of("get_GlobalPosition") - draws, 2, "the overhead bar's and the boss bar's position once each")
-    eq(#R.calls_of("get_Size") - bosses, 1, "the boss bar's size once")
-    eq(numbers(), "3 000 / 3 000 · 100%|40 000 / 90 000 · 44%", "and their HP numbers")
-    eq(plate_text(), "Griffin No Data / Goblin No Data", "with the plate")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the plate lies over the HP numbers, under the damage numbers and the windows; its size from the settings",
-    function()
-    numbers_world({ enemy_info = "full" })
-    bars_scene()
-    local M = load()
-    local goblin = foe("ch220003_00_20", "Goblin", 1101)
-    gauge(goblin)
-    W.mode = 2
-    frame()
-    -- the goblin's name on the plate: the first text there without a table
-    local function size() return Drawn.scene_text("Goblin").px end
-    local px = size()
-    on_row("enemy_plate_size", RIGHT)
-    eq(M.state.settings.values.enemy_plate_size, 1.1, "100 % -> 110 %")
-    hit(W.casca, goblin, 10, goblin.hp - 10, at(800, 500))
-    frame()
-    near(size(), px * 1.1, 1e-9, "× 1.1")
-    local casca, hp = Drawn.ink("pawn", 5, 1), numbers()
-    local hp_at = Drawn.order(function(c) return c.layer == "back" and c.text == hp end)
-    local plate_at = Drawn.order(function(c) return c.layer == "back" and c.fn == "back" end)
-    local number_at = Drawn.order(function(c) return c.layer == "back" and c.text and c.color == casca end)
-    eq(hp_at ~= nil and plate_at ~= nil and number_at ~= nil, true, "all three drawn")
-    eq(hp_at < plate_at, true, "over the HP numbers"); eq(plate_at < number_at, true, "under the damage numbers")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a new world resets EnemyTable, Weapon, Buildup and the model", function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
+test("a new world forgets the enemies' tables and the buildup's rises", function()
+    world()
     local M = load()
     local resets = {}
-    for _, name in ipairs({ "game/enemy_table", "game/weapon", "ui/enemy_plate", "game/buildup" }) do
+    for _, name in ipairs({ "game/enemy_table", "game/buildup" }) do
         local m = mod(name)
         local reset = m.reset
         m.reset = function(...)
@@ -6875,53 +6314,10 @@ test("a new world resets EnemyTable, Weapon, Buildup and the model", function()
             return reset(...)
         end
     end
-    local goblin = foe("ch220003_00_20", "Goblin", 1101)
-    gauge(goblin)
-    W.mode = 2
     frame()
-    hit(W.player, goblin, 100, goblin.hp - 100, nil, { SlashDamage = 100 })
-    frame(0.2)
-    eq(#M.state.plate.hits, 1, "a hit in the model")
-    eq(plate_text(), "Goblin No Data / you: Slash", "and on the plate")
     R.method("app.CharacterManager", "get_ManualPlayer", function() return nil end)
     scene_change()
-    eq(resets["game/enemy_table"], 1, "EnemyTable reset")
-    eq(resets["game/weapon"], 1, "Weapon reset")
-    eq(resets["ui/enemy_plate"], 1, "the plate's drawing reset")
-    eq(resets["game/buildup"], 1, "the buildup's rises forgotten")
-    eq(#M.state.plate.hits, 0, "the model's hits forgotten")
-    eq(next(M.state.plate_view.order), nil, "and the order of its kinds")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("with debug on, the plate's cost is in the debug log at each fight's end", function()
-    world({ settings = { enemy_info = "full", debug = true } })
-    bars_scene()
-    local M = load()
-    local goblin = foe("ch220003_00_20", "Goblin", 1101)
-    gauge(goblin)
-    frame()
-    W.mode = 2
-    frame()
-    hit(W.casca, goblin, 10, goblin.hp - 10)
-    for _ = 1, 5 do frame(0.05) end
-    end_battle()
-    local log = R.files[LOG_FILE] or ""
-    eq(lines_with(log, "plate frames="), 1, "one line, after the fight's")
-    local frames, builds, avg, max = log:match("plate frames=(%d+) builds=(%d+) avg=([%d.]+)ms max=([%d.]+)ms")
-    -- the fight ends in the game step of the last frame, before that frame's plate
-    eq(tonumber(frames), 8, "the frames it was shown before the fight's end")
-    eq(tonumber(builds) >= 3 and tonumber(builds) < 9, true, "a build every 0.1 s at most: " .. tostring(builds))
-    eq(tonumber(avg) <= tonumber(max), true, "the average and the largest, in ms")
-    -- the next fight's line counts its own frames: the last one of the fight before, its two
-    fight(strike)
-    eq(tonumber(R.files[LOG_FILE]:match(".*plate frames=(%d+)")), 3, "counted afresh")
-    eq(lines_with(R.files[LOG_FILE], "plate frames="), 2, "a line per fight")
-    -- off: not measured
-    M.state.settings:set("debug", false)
-    local measured = M.state.plate_cost.frames
-    for _ = 1, 5 do frame() end
-    eq(M.state.plate_cost.frames, measured, "debug off: no frame measured")
+    eq(resets["game/enemy_table"], 1, "the tables"); eq(resets["game/buildup"], 1, "the rises")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -7007,29 +6403,7 @@ local function armed(id, o)
     return o
 end
 
-test("the plate's \"you\" line before the first hit: the weapon's type and the enchant read from its array", function()
-    world({ settings = { enemy_info = "full" } })
-    bars_scene()
-    local M = load()
-    local ogre = foe("ch221004_00_01", "Ogre", 1202)
-    region_table(ogre)
-    gauge(ogre)
-    local hand = armed("wp01_000_00", { now = -1 })
-    frame()
-    eq(plate_text():match("you: .*$"), "you: Slash ×0.8", "no enchant: the weapon's type, the ogre's body value")
-    -- fire on the blades (NowElementType 1), still no hit: the enchant on the line, as after hits
-    hand.now = 1
-    frame(1)
-    eq(#M.state.plate.hits, 0, "no hit yet")
-    eq(plate_text():match("you: .*$"), "you: Slash ×0.8 · Fire (enchant) ×0.8", "the fire enchant from the weapon")
-    -- the enchant over: off the line at the next read
-    hand.now = -1
-    frame(1)
-    eq(plate_text():match("you: .*$"), "you: Slash ×0.8", "the enchant over")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
--- The signs at the boss: the clean view ------------------------------------------------------------------------
+-- The hints under the boss bar ----------------------------------------------------------------------------------
 
 -- A table as game/enemy_table.lua gives it: a body and a weak head twice as easy to cut, ×1 but for `over`.
 local function weak_head(id, over)
@@ -7044,29 +6418,26 @@ end
 
 -- A griffin under the boss bar, its head its weak part, fire good against it and ice wasted on it, Faint building, its
 -- poise up; a goblin under a bar over its head. o = the settings, faint = the Faint of another kind. Returns the mod
--- and w: the griffin, the goblin, b (the boss bar), n (the reads of the tables, the weapon and the enemy data by
--- name).
+-- and w: the griffin (its table w.table), the goblin, b (the boss bar), n (the reads of the tables and the enemy data
+-- by name).
 local function signs_scene(o, faint)
     world({ settings = o })
     bars_scene()
     pause_manager()
     local M = load()
     setmetatable(W.rec.icons, { __index = function() return false end }) -- every sign in words, to be read
-    local w = { n = {} }
+    local w = { n = {}, table = weak_head(1303, { Fire = 1.5, Ice = 0.4 }) }
     w.griffin = building_boss({ faint or { id = 3, value = 700, max = 1400 } }, { lean = 41841, blown = 41841 })
     w.goblin = foe("ch220003_00_20", "Goblin", 1101)
     w.b = boss_bar(w.griffin)
     w.over = gauge(w.goblin, { x = 300 })
-    for _, f in ipairs({ { "game/enemy_table", "read" }, { "game/enemy_table", "cached" }, { "game/weapon", "read" },
-                         { "game/enemies", "data" } }) do
+    for _, f in ipairs({ { "game/enemy_table", "read" }, { "game/enemies", "data" } }) do
         local m = mod(f[1])
         local fn = m[f[2]]
         m[f[2]] = function(c, id, ...)
             local what = f[1]:match("[%w_]+$") .. "." .. f[2] .. (type(id) == "number" and " " .. id or "")
             w.n[what] = (w.n[what] or 0) + 1
-            if what == "enemy_table.read 1303" then
-                return weak_head(1303, { Fire = 1.5, Ice = 0.4 })
-            end
+            if what == "enemy_table.read 1303" then return w.table end
             return fn(c, id, ...)
         end
     end
@@ -7087,22 +6458,13 @@ local function read_in(w, frames)
     return table.concat(out, ", ")
 end
 
--- Whose names the plate shows.
-local function on_plate()
-    local out = {}
-    for _, c in ipairs(Drawn.scene()) do
-        if c.text == "Griffin" or c.text == "Goblin" then out[#out + 1] = c.text end
-    end
-    return table.concat(out, ", ")
-end
-
 local ROW = "Head ×2 Fire Ice Unconscious"
+local GAUGES = "Stagger 41 841 / 65 000 | Knockdown 41 841 / 195 000 | Unconscious 700 / 1 400"
 
-test("signs, the default: one row under the boss bar, no plate, no buildup rows; only the boss read", function()
+test("the default: one row under the boss bar, no buildup rows; only the boss read", function()
     local M, w = signs_scene({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false })
-    eq(M.state.settings.values.enemy_info, "signs", "the default")
     frame()
-    eq(buildup_text(), ROW, "the row"); eq(on_plate(), "", "no plate")
+    eq(buildup_text(), ROW, "the row")
     local on_goblin = calls_on({ w.goblin, w.over.comp })
     eq(read_in(w, 5), "enemy_table.read 1303, statuses, bars", "the boss's table and statuses alone, not its poise")
     eq(on_goblin(), 0, "the goblin and what its bar shows not looked at")
@@ -7127,32 +6489,71 @@ test("signs: a kind of sign switched off costs no reading that only it needs", f
         frame()
         return buildup_text(), read_in(w, 5), M
     end
-    local row, read = scene({ signs_status = false })
+    local row, read = scene({ signs_status = "off" })
     eq(row, "Head ×2 Fire Ice", "no status"); eq(read, "enemy_table.read 1303, bars", "")
     row, read = scene({ signs_weak = false })
     eq(row, "Ice Unconscious", "no place, nothing green"); eq(read, "enemy_table.read 1303, statuses, bars", "")
     row, read = scene({ signs_weak = false, signs_resist = false })
     eq(row, "Unconscious", "the status alone"); eq(read, "statuses, bars", "no table")
     local M
-    row, read, M = scene({ signs_weak = false, signs_resist = false, signs_status = false })
+    row, read = scene({ signs_weak = false, signs_resist = false, signs_status = "all" })
+    eq(row, GAUGES, "the gauges alone"); eq(read, "statuses, poise, bars", "no table, but the poise")
+    row, read, M = scene({ signs_weak = false, signs_resist = false, signs_status = "off" })
     eq(row, "", "none"); eq(read, "", "nothing, not even the boss bar")
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("the enemies' part off: no plate, no buildup, no signs, nothing read; the HP numbers stay", function()
-    local M, w = signs_scene({ enemy_info = "off", player_numbers = false })
+test("the hints off: nothing under the boss bar, nothing read for it; the HP numbers stay", function()
+    local M, w = signs_scene(no_hints({ player_numbers = false }))
     frame()
-    eq(buildup_text() .. on_plate(), "", "nothing drawn")
+    eq(buildup_text(), "", "nothing drawn")
     eq(numbers(), "3 000 / 3 000 · 100%|40 000 / 90 000 · 44%", "the HP numbers are their own settings'")
     eq(read_in(w, 5), "bars", "the bars alone, for the HP numbers")
-    hit(W.player, w.goblin, 10, w.goblin.hp - 10, nil, { SlashDamage = 10 })
-    eq(#M.state.plate.hits, 0, "no hit fed to the plate")
     -- the HP numbers and the journal off as well: the bars are not read either
     M.state.settings:set("journal", false)
     M.state.settings:set("enemy_hp_numbers", "off")
     M.state.settings:set("boss_hp_numbers", "off")
     frame()
     eq(read_in(w, 5), "", "nothing at all")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+-- Where the first text under the boss bar with `word` in it is drawn: the middle of its line, px.
+local function line_y(word)
+    for _, c in ipairs(Drawn.scene()) do
+        if c.x >= 564 and c.x <= 1340 and c.y > 113 and c.text:find(word, 1, true) then return c.y + 0.485 * c.px end
+    end
+end
+
+test("Debilitation at All: the row without its status, the gauges under it, all in one place", function()
+    local M, w = signs_scene({ player_numbers = false, signs_status = "all" })
+    frame()
+    eq(buildup_text(), "Head ×2 Fire Ice | " .. GAUGES, "the row, then the gauges")
+    local row, first = line_y("Head"), line_y("Stagger")
+    -- in another state nothing works better or worse on him: no row, but the gauges stay where they were
+    w.table = { chara_id = 1303, state = "Down", body = { Slash = 1, Fire = 1 }, parts = {}, weak = {} }
+    frame(0.2)
+    eq(buildup_text(), GAUGES, "nothing to say in the row"); near(line_y("Stagger"), first, 1e-9, "they do not go up")
+    w.table = weak_head(1303, { Fire = 1.5, Ice = 0.4 })
+    frame(0.2)
+    near(line_y("Head"), row, 1e-9, "the row back"); near(line_y("Stagger"), first, 1e-9, "over them")
+    -- both parts of the row off: the gauges right under the bar
+    screen_set("signs_weak", false); screen_set("signs_resist", false)
+    frame(0.2)
+    eq(buildup_text(), GAUGES, "alone")
+    eq(line_y("Stagger") < first, true, "in the row's place")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the row and the gauges are read from one look at the boss: his bar once a frame, his statuses 10 times a second",
+    function()
+    local M = signs_scene({ player_numbers = false, enemy_hp_numbers = "off", signs_status = "all" })
+    frame()
+    local sizes, reads = #R.calls_of("get_Size"), buildup_reads(1)
+    for _ = 1, 50 do frame(0.02) end
+    eq(#R.calls_of("get_Size") - sizes, 50, "the boss bar's size once a frame")
+    local n = buildup_reads(1) - reads
+    eq(n >= 8 and n <= 10, true, "a second of 50 frames: " .. n .. " reads")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -7165,28 +6566,32 @@ test("signs: no row without a boss bar, and nothing read of ordinary enemies, in
     frame()
     hit(W.player, w.goblin, 10, w.goblin.hp - 10, nil, { SlashDamage = 10 })
     eq(read_in(w, 5), "bars", "the boss bar looked for, nothing else")
-    eq(buildup_text() .. on_plate(), "", "nothing drawn"); eq(#M.state.plate.hits, 0, "no hit fed to the plate")
+    eq(buildup_text(), "", "nothing drawn")
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("signs: the row holds its place HOLD (1 s) after the bar went, without reading the boss; then it goes", function()
-    local M, w = signs_scene({ player_numbers = false })
-    frame()
-    local x = Drawn.scene_text("Head ×2").x
-    w.b.drawn = false
-    local on_him = calls_on(table.move(w.griffin.status_objects, 1, #w.griffin.status_objects, 2, { w.griffin }))
-    w.n = {}
-    frame(0.5)
-    eq(buildup_text(), ROW, "0.5 s: the same row"); eq(Drawn.scene_text("Head ×2").x, x, "in the same place")
-    frame(0.45)
-    eq(buildup_text(), ROW, "0.95 s")
-    frame(0.1)
-    eq(buildup_text(), "", "1.05 s: gone")
-    eq(on_him(), 0, "nothing of the boss read meanwhile"); eq(next(w.n), nil, "nor any table")
-    w.b.drawn = true
-    frame()
-    eq(buildup_text(), ROW, "the bar back: the row at once")
-    eq(M.info().errors, 0, "no error caught")
+test("signs: the hints hold their place 1 s after the bar went, without reading the boss; then they go", function()
+    for status, hints in pairs({ closest = ROW, all = "Head ×2 Fire Ice | " .. GAUGES }) do
+        local M, w = signs_scene({ player_numbers = false, signs_status = status })
+        frame()
+        local y = line_y("Unconscious")
+        w.b.drawn = false
+        local on_him = calls_on(table.move(w.griffin.status_objects, 1, #w.griffin.status_objects, 2, { w.griffin }))
+        w.n = {}
+        local poise = poise_reads()
+        frame(0.5)
+        eq(buildup_text(), hints, status .. ", 0.5 s: the same"); eq(line_y("Unconscious"), y, "in the same place")
+        frame(0.45)
+        eq(buildup_text(), hints, status .. ", 0.95 s")
+        frame(0.1)
+        eq(buildup_text(), "", status .. ", 1.05 s: gone")
+        eq(on_him(), 0, "nothing of the boss read meanwhile"); eq(next(w.n), nil, "nor any table")
+        eq(poise_reads(), poise, "nor his poise")
+        w.b.drawn = true
+        frame()
+        eq(buildup_text(), hints, status .. ", the bar back: at once")
+        eq(M.info().errors, 0, "no error caught")
+    end
 end)
 
 test("signs: a status in effect drains while the bar blinks off", function()
@@ -7207,19 +6612,17 @@ test("signs: the row of a boss is never another one's; one with no table has no 
     local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off" })
     frame()
     eq(buildup_text(), ROW, "the griffin's")
-    -- the bar goes over to a boss the game gives no CharaID for: no kind of the plate's, whose model stays as it was
+    -- the bar goes over to a boss the game gives no CharaID for
     local nobody = char("ch299999_00", { name = "?", hostile = true, hp = 10, max_hp = 10 })
     W.guis = {}
     w.b.drawn = false
     boss_bar(nobody)
     frame(1)
-    eq(M.state.plate_view.plate.boss.chara_id, 1303, "the griffin's model kept for its last seconds")
     eq(buildup_text(), "", "no CharaID: not the last boss's row")
     -- then to one with no table
     W.guis = {}
     boss_bar(foe("ch221004_00_01", "Ogre", 1202))
     frame(1)
-    eq(M.state.plate_view.plate.boss.chara_id, 1202, "the ogre's model")
     eq(buildup_text(), "", "an unknown table: nothing invented")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -7233,44 +6636,92 @@ local function retarget(w, c)
 end
 
 test("signs: the bar gone over to another boss shows nothing of the first one, from its first frame on", function()
-    for _, debug in ipairs({ false, true }) do
-        local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off", debug = debug })
+    for _, status in ipairs({ "closest", "all" }) do
+        local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off", signs_status = status })
         local ogre = foe("ch221004_00_01", "Ogre", 1202)
         region_table(ogre)
         frame()
-        eq(buildup_text(), ROW, "the griffin's")
+        local griffins = buildup_text()
+        eq(griffins:find("Head ×2", 1, true), 1, "the griffin's")
         retarget(w, ogre)
-        local built = watch_builds(M)
+        w.n = {}
         frame(0.02)
-        eq(#built, 1, "built at once"); eq(built[1].boss_id, 1202, "for the ogre")
-        eq(buildup_text(), "", "the ogre, with nothing above ×1 and nothing wasted")
+        eq(w.n["enemy_table.read 1202"], 1, "looked at at once")
+        eq(buildup_text(), "", "the ogre, with nothing above ×1, nothing wasted and no status")
         for _ = 1, 4 do frame(0.02) end
-        eq(#built, 1, "then at the usual pace")
+        eq(w.n["enemy_table.read 1202"], 1, "then at the usual pace")
         retarget(w, w.griffin)
         frame(0.02)
-        eq(buildup_text(), ROW, "back: the griffin's at once")
+        eq(buildup_text(), griffins, "back: the griffin's at once")
         eq(M.info().errors, 0, "no error caught")
     end
 end)
 
-test("signs: a killed boss has none, whether his bar is still drawn or not, with debug on as with it off", function()
-    for _, debug in ipairs({ false, true }) do
+test("Debilitation at All: a boss nothing is known of has his gauges right under the bar, also after another one",
+    function()
+    local M, w = signs_scene({ player_numbers = false, signs_status = "all" })
+    frame()
+    local ogre = foe("ch221004_00_01", "Ogre", 1202)
+    ogre.methods.get_StatusConditionCtrl = w.griffin.methods.get_StatusConditionCtrl
+    local first = line_y("Stagger")
+    retarget(w, ogre)
+    frame(0.02)
+    eq(buildup_text(), "Unconscious 700 / 1 400", "the ogre's: no table, no poise")
+    eq(line_y("Unconscious") < first, true, "no room left for a row he has not")
+    retarget(w, w.griffin)
+    frame(0.02)
+    eq(buildup_text(), "Head ×2 Fire Ice | " .. GAUGES, "back"); near(line_y("Stagger"), first, 1e-9, "under his row")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("signs: a killed boss has none, whether his bar is still drawn or not, nor any gauges", function()
+    for _, status in ipairs({ "closest", "all" }) do
         for _, drawn in ipairs({ true, false }) do
-            local what = (debug and "debug on" or "debug off") .. (drawn and ", the bar drawn" or ", the bar gone")
-            local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off", debug = debug })
+            local what = status .. (drawn and ", the bar drawn" or ", the bar gone")
+            local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off", signs_status = status })
             W.mode = 2
             frame()
             hit(W.player, w.griffin, 100, w.griffin.hp - 100)
             frame(0.02)
-            eq(buildup_text(), ROW, what .. ": alive")
+            eq(buildup_text():find("Head ×2", 1, true), 1, what .. ": alive")
             hit(W.player, w.griffin, w.griffin.hp, 0)
             w.b.drawn = drawn
             for _ = 1, 40 do
                 frame(0.1)
-                eq(buildup_text(), "", what .. ": no row")
+                eq(buildup_text(), "", what .. ": nothing")
             end
             eq(M.info().errors, 0, what .. ": no error caught")
         end
+    end
+end)
+
+test("signs: a boss of two linked bodies is killed whichever of them the bar belongs to", function()
+    -- the body the party hits, and the one its hits are mirrored on
+    for bar_on, what in ipairs({ "the body hit", "the other body" }) do
+        local M, w = signs_scene({ player_numbers = false, boss_hp_numbers = "off", signs_status = "all" })
+        local bodies = {}
+        for i = 1, 2 do bodies[i] = foe("ch270000_00", "Evil Eye", 1303, { hp = 650000, max_hp = 650000 }) end
+        local function blow(final)
+            local a, b = bodies[1], bodies[2]
+            hit(W.player, a, final, a.hp - final)
+            local di = R.object(DI, { ["<DamageHitController>k__BackingField"] = b.hc, Flag = 566935691817 }, {})
+            R.enter(hook(HC, "damageProc"), { R.CTX, slot(b.hc), slot(di) })
+            R.enter(hook(HC, "updateDamage"), { R.CTX, slot(b.hc), slot(di), R.int_slot(0xFFFFFFFF),
+                R.f32_slot(final), R.int_slot(0) })
+            b.hp = b.hp - final
+            R.leave(nil)
+            R.leave(true)
+        end
+        retarget(w, bodies[bar_on])
+        W.mode = 2
+        frame()
+        blow(1000)
+        frame(0.2)
+        eq(buildup_text(), "Head ×2 Fire Ice", what .. ": alive")
+        blow(649000)
+        frame(0.2)
+        eq(buildup_text(), "", what .. ": killed")
+        eq(M.info().errors, 0, what .. ": no error caught")
     end
 end)
 
@@ -7366,48 +6817,24 @@ test("signs: none while paused, with the journal open or without the player, and
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("the view switched in the settings: each shows its own at once, what is not shown is forgotten", function()
+test("the hints switched in the settings: each shows its own at once, what is not shown is forgotten", function()
     local M, w = signs_scene({ player_numbers = false, enemy_hp_numbers = "off", boss_hp_numbers = "off",
         journal = false })
     frame()
-    local function to(view)
-        on_row("enemy_info", RIGHT)
-        eq(M.state.settings.values.enemy_info, view, "the view")
+    local function to(key, value)
+        screen_set(key, value)
         ui.drawing_ui = false
         frame(0.2)
+        return buildup_text()
     end
-    to("full")
-    eq(on_plate(), "Griffin, Goblin", "the plate")
-    eq(buildup_text():match("^Stagger.*Knockdown.*Unconscious 700 / 1 400") ~= nil, true,
-        "the rows: " .. buildup_text())
-    W.mode = 2
-    frame()
-    hit(W.player, w.griffin, 10, w.griffin.hp - 10, nil, { SlashDamage = 10 })
-    eq(#M.state.plate.hits, 1, "a hit for the plate's line")
-    to("off")
-    eq(on_plate() .. buildup_text(), "", "nothing"); eq(#M.state.plate.hits, 0, "the hits forgotten")
-    eq(mod("game/gauges").count(), 0, "the bars found forgotten"); eq(M.state.plate_view.plate, nil, "and the plate")
-    eq(next(M.state.signs), nil, "and the row")
-    to("signs")
-    eq(buildup_text(), ROW, "the row"); eq(on_plate(), "", "no plate")
-    -- a sign switched off and on in the window
-    screen_set("signs_resist", false)
-    frame(0.2)
-    eq(buildup_text(), "Head ×2 Fire Unconscious", "no resistance at once")
-    screen_set("signs_resist", true)
-    frame(0.2)
-    eq(buildup_text(), ROW, "and back")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("signs: with debug on the kinds in sight are still met for collect.jsonl", function()
-    local M, w = signs_scene({ debug = true, player_numbers = false })
-    region_table(w.goblin)
-    frame()
-    eq(buildup_text(), ROW, "the row alone is drawn"); eq(on_plate(), "", "no plate")
-    local names = {}
-    for _, r in ipairs(collected("enemy")) do names[#names + 1] = r.name end
-    eq(contains(names, "Goblin"), true, "the goblin in sight met: " .. T.str(names))
+    eq(to("signs_status", "all"), "Head ×2 Fire Ice | " .. GAUGES, "all: the gauges under the row")
+    eq(to("signs_status", "off"), "Head ×2 Fire Ice", "off: neither")
+    eq(to("signs_status", "closest"), ROW, "closest: at the row's end")
+    eq(to("signs_resist", false), "Head ×2 Fire Unconscious", "no resistance")
+    eq(to("signs_resist", true), ROW, "and back")
+    to("signs_weak", false); to("signs_resist", false)
+    eq(to("signs_status", "off"), "", "nothing at all")
+    eq(mod("game/gauges").count(), 0, "the bars found forgotten"); eq(next(M.state.signs), nil, "and the row")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -7435,7 +6862,7 @@ local function counts()
         n.weapon or 0, n.enchant or 0, n.bonus or 0, n.sourceless or 0, n.party_join or 0)
 end
 
-test("collect.jsonl: with debug on, what the plate and the hits meet, each once; with debug off or paused nothing",
+test("collect.jsonl: with debug on, what the hits meet and the player holds, each once; off or paused, nothing",
     function()
     world({ settings = { debug = true } })
     bars_scene()
@@ -7446,25 +6873,31 @@ test("collect.jsonl: with debug on, what the plate and the hits meet, each once;
     gauge(ogre)
     local hand = armed("wp01_000_00")
     frame()
-    eq(counts(), "enemy=1 weapon=1 enchant=1 bonus=0 sourceless=0 party_join=0", "the ogre in sight, the sword")
+    eq(counts(), "enemy=0 weapon=1 enchant=1 bonus=0 sourceless=0 party_join=0", "the sword; the ogre only in sight")
+    W.mode = 2
+    frame()
+    hit(W.casca, ogre, 10, ogre.hp - 10)
+    eq(counts(), "enemy=1 weapon=1 enchant=1 bonus=0 sourceless=0 party_join=0", "the ogre hit")
     local r = collected("enemy")[1]
     eq(r.name, "Ogre", "the ogre"); eq(r.chara_id, 1202, "its kind"); eq(r.state, "Normal", "its state")
     eq(#r.states, 2, "both states"); eq(r.has_body, true, "a Body part"); eq(r.table.body.Slash, 0.8, "the body")
     eq(r.data.weak, 64, "its enemy data")
     eq(collected("weapon")[1].id, "wp01_000_00", "the sword"); eq(collected("weapon")[1].answer.phys, "Slash", "slash")
-    for _ = 1, 5 do frame(0.3) end
-    eq(counts(), "enemy=1 weapon=1 enchant=1 bonus=0 sourceless=0 party_join=0", "seen: nothing more")
+    for _ = 1, 5 do
+        frame(0.3)
+        hit(W.casca, ogre, 10, ogre.hp - 10)
+    end
+    eq(counts(), "enemy=1 weapon=1 enchant=1 bonus=0 sourceless=0 party_join=0", "met: nothing more")
     -- the ogre downed: its new state; an enchant
     ogre_table.prio = "Down"
     hand.now = 3
     frame(1)
+    hit(W.casca, ogre, 10, ogre.hp - 10)
     eq(counts(), "enemy=2 weapon=1 enchant=2 bonus=0 sourceless=0 party_join=0", "Down and the enchant")
     eq(collected("enemy")[2].state, "Down", "the state Down"); eq(collected("enchant")[2].value, 3, "Thunder")
-    -- the hit path: a goblin out of sight, a blow with a bonus, a slam; each once
+    -- a goblin, a blow with a bonus, a slam; each once
     local goblin = foe("ch220003_00_20", "Goblin", 1101)
     region_table(goblin)
-    W.mode = 2
-    frame()
     bonus_hit(goblin, 3)
     bonus_hit(goblin, 3)
     frame(3.1)                          -- the slams over 3 s after his blows: «Падения и среда»
@@ -7493,7 +6926,6 @@ test("collect.jsonl: with debug on, what the plate and the hits meet, each once;
     local file = R.files[COLLECT_FILE]
     local imp = foe("ch222000_00_01", "Imp", 1303)
     region_table(imp)
-    gauge(imp)
     armed("wp02_000_00")
     frame(1)
     bonus_hit(imp, 2)
@@ -7691,35 +7123,9 @@ test("with debug and the damage numbers off a hit reads no DamageRate; with debu
     eq(M.info().errors, 0, "no error caught")
 end)
 
--- The hit path's read must not fill the plate's table cache.
-test("with debug on, a kind hit but never in sight shows on the plate as with debug off", function()
-    local function plate_of(debug)
-        world({ settings = { enemy_info = "full", debug = debug } })
-        bars_scene()
-        local M = load()
-        local built = watch_builds(M)
-        local goblin = foe("ch220003_00_20", "Goblin", 1101)
-        region_table(goblin)
-        W.mode = 2
-        frame()
-        hit(W.casca, goblin, 10, goblin.hp - 10)
-        frame(0.2)
-        local kind = built[#built] and built[#built].kinds[1]
-        eq(kind ~= nil and kind.chara_id, 1101, "the goblin listed")
-        eq(M.info().errors, 0, "no error caught")
-        return plate_text(), kind.table
-    end
-    local off_text, off_table = plate_of(false)
-    local on_text, on_table = plate_of(true)
-    eq(#collected("enemy"), 1, "debug on: the collector read the goblin")
-    eq(off_table, nil, "debug off: no table for a kind never in sight")
-    eq(on_table, nil, "debug on: none either")
-    eq(on_text, off_text, "the same plate: " .. off_text)
-end)
-
 test("the table of an enemy's weaknesses is kept with its fight while the journal is on", function()
     local function kept(journal)
-        world({ settings = { journal = journal, enemy_info = "off", history_file = true } })
+        world({ settings = no_hints({ journal = journal, history_file = true }) })
         local M = load()
         local goblin = foe("ch220003_00_20", "Goblin", 1101)
         region_table(goblin).states[1].parts[2].fields._Attr = 256 -- the head: a weak part
@@ -7750,7 +7156,7 @@ end)
 test("the table kept has the usual state's rows also of an enemy down in all of the fight; debug tells the reads' time",
     function()
     for _, debug in ipairs({ true, false }) do
-        world({ settings = { enemy_info = "off", debug = debug } })
+        world({ settings = no_hints({ debug = debug }) })
         local M = load()
         local goblin = foe("ch220003_00_20", "Goblin", 1101)
         local tbl = region_table(goblin)
@@ -7776,9 +7182,7 @@ test("the table kept has the usual state's rows also of an enemy down in all of 
     end
 end)
 
--- The plate's cost line is the plate's alone; the collector's meets have their own.
-test("with debug on, the collector's meets are timed apart from the plate, in a line of their own after each fight",
-    function()
+test("with debug on, the collector's meets are timed, in a line of their own after each fight's", function()
     world({ settings = { debug = true } })
     bars_scene()
     local M = load()
@@ -7796,20 +7200,18 @@ test("with debug on, the collector's meets are timed apart from the plate, in a 
     frame()
     W.mode = 2
     frame()
-    hit(W.casca, ogre, 10, ogre.hp - 10)
-    for _ = 1, 5 do frame(0.05) end
+    for _ = 1, 5 do
+        hit(W.casca, ogre, 10, ogre.hp - 10)
+        frame(0.05)
+    end
     end_battle()
     os.clock, C.enemy = clock, meet
     local log = R.files[LOG_FILE] or ""
     eq(lines_with(log, "collect calls="), 1, "one collector line")
-    local plate_max = log:match("plate frames=%d+ builds=%d+ avg=[%d.]+ms max=([%d.]+)ms")
-    eq(tonumber(plate_max), 0, "the plate's time holds none of the collector's")
     local calls, avg, max = log:match("collect calls=(%d+) avg=([%d.]+)ms max=([%d.]+)ms")
     eq(tonumber(max), 5, "the collector's largest: one meet"); eq(tonumber(avg), 5, "each meet 5 ms")
-    eq(tonumber(calls) >= 3, true, "the plate's meets and the hit's: " .. tostring(calls))
-    local fight_at, plate_at = log:find("fight end", 1, true), log:find("plate frames=", 1, true)
-    local collect_at = log:find("collect calls=", 1, true)
-    eq(fight_at < plate_at and plate_at < collect_at, true, "after the fight's line, next to the plate's")
+    eq(tonumber(calls), 5, "one a hit")
+    eq(log:find("fight end", 1, true) < log:find("collect calls=", 1, true), true, "after the fight's line")
     -- the next fight counts afresh; with debug off nothing is timed
     fight(strike)
     eq(lines_with(R.files[LOG_FILE], "collect calls="), 2, "a line per fight")
@@ -7856,16 +7258,18 @@ test("with debug on, the hidden-stats evidence's snapshots are timed apart from 
 end)
 
 test("the collector reads nothing in the frames between its looks once its keys are seen", function()
-    -- the game calls of 20 frames 0.02 s apart, after the frame that met the ogre and the sword
+    -- the game calls of 20 frames 0.02 s apart, after the hit that met the ogre and the frame that met the sword
     local function window(debug)
-        world({ settings = { enemy_info = "full", debug = debug } })
+        world({ settings = { debug = debug } })
         bars_scene()
         local M = load()
         local ogre = foe("ch221004_00_01", "Ogre", 1202)
         region_table(ogre)
         gauge(ogre)
         armed("wp01_000_00")
+        W.mode = 2
         frame()
+        hit(W.casca, ogre, 10, ogre.hp - 10)
         frame()
         local from = #R.calls
         for _ = 1, 20 do frame(0.02) end
@@ -7876,7 +7280,7 @@ test("the collector reads nothing in the frames between its looks once its keys 
     local off = window(false)
     local on, M = window(true)
     eq(#collected("enemy"), 1, "the ogre recorded"); eq(#collected("weapon"), 1, "the sword recorded")
-    eq(#off > 0, true, "the plate reads the game in those frames: " .. #off .. " calls")
+    eq(#off > 0, true, "the HP numbers read the game in those frames: " .. #off .. " calls")
     eq(#on, #off, "as many game calls with debug on as off")
     eq(table.concat(on, ","), table.concat(off, ","), "the same calls")
     for _, sig in ipairs(on) do
@@ -9871,6 +9275,10 @@ local PARTS = {
         mod("game/gauges").shown = function() return {} end
     end },
     { "boss bar", "ui/enemy_bars", "draw_boss", ready = function() mod("game/gauges").boss = some_boss end },
+    { "boss signs", "ui/boss_signs", "draw", ready = function()
+        mod("game/gauges").boss = some_boss
+        mod("signs_model").build = function() return {} end
+    end },
     { "buildup bars", "ui/buildup_bars", "draw", ready = function()
         mod("game/gauges").boss = some_boss
         mod("game/buildup").read = function() return nil end
@@ -9881,10 +9289,6 @@ local PARTS = {
     { "meal time", "ui/meal_time", "draw", ready = function()
         mod("game/gauges").player = function() return {} end
         mod("game/meal_time").read = function() return { left = 720, gone = 0.5, picture = 38 } end
-    end },
-    { "enemy plate", "ui/enemy_plate", "draw", ready = function() -- one built a moment ago
-        local view = DD2DM.state.plate_view
-        view.plate, view.listed_at, view.built_at, view.near_at = {}, W.t, W.t, W.t
     end },
     { "damage numbers", "ui/damage_numbers", "draw" },
     { "hidden stats", "ui/hidden_stats", "draw", ready = function()
@@ -9897,7 +9301,7 @@ local PARTS = {
 test("three failed frames of any part switch it off, by its name, and nothing else", function()
     for _, part in ipairs(PARTS) do
         local name = part[1]
-        local E = gui_world({ settings = { enemy_info = "full" } })
+        local E = gui_world({ settings = { signs_status = "all" } })
         local M = load()
         local off = mod("main/draw_failed").off
         fight(strike)
@@ -9906,10 +9310,7 @@ test("three failed frames of any part switch it off, by its name, and nothing el
         mod(part[2])[part[3]] = part.window and function() return {}, "boom" end or boom
         game_frame(E)
         eq(M.info().last_error, name .. ": boom", name .. ": reported"); eq(off(name), false, name .. ": once")
-        for _ = 1, 5 do
-            if name == "enemy plate" then part.ready() end
-            game_frame(E)
-        end
+        for _ = 1, 5 do game_frame(E) end
         eq(M.info().errors, 3, name .. ": three times"); eq(off(name), true, name .. ": off")
         for _, other in ipairs(PARTS) do
             if other[1] ~= name then eq(off(other[1]), false, name .. ": not " .. other[1]) end
@@ -10023,7 +9424,7 @@ test("his numbers drawn by the game keep clear of its signs, with a meal or with
             return x and { left = { x = 1920 - x, y = 996 }, right = { x = x, y = 996 } } or nil
         end
     end
-    local E = gui_world({ settings = { meal_time = "off", enemy_info = "off" } })
+    local E = gui_world({ settings = no_hints({ meal_time = "off" }) })
     local M = load()
     W.guis = {}
     player_hud()
@@ -10051,8 +9452,8 @@ end)
 
 test("with every part drawn by the game at once each text stands once: no copies behind it, no other part over it",
     function()
-    for info, words in pairs({ signs = { "Casca", "Head ×2" }, full = { "Casca", "Stagger" } }) do
-        local E, M = boss_with_signs({ enemy_info = info, player_numbers = true, boss_hp_numbers = "all",
+    for status, words in pairs({ closest = { "Casca", "Head ×2" }, all = { "Casca", "Head ×2", "Stagger" } }) do
+        local E, M = boss_with_signs({ signs_status = status, player_numbers = true, boss_hp_numbers = "all",
             enemy_hp_numbers = "all" })
         local gauges = mod("game/gauges")
         local boss, ogre = gauges.boss().character, foe("ch221004_00_01", "Ogre", 1202)
@@ -10087,10 +9488,10 @@ test("with every part drawn by the game at once each text stands once: no copies
                 end
             end
         end
-        for _, word in ipairs(words) do eq(at[word] ~= nil, true, info .. ": " .. word) end
-        eq(pairs_of, info == "full" and 6 or 5,
-            info .. ": the boss's HP by his bar and in the meter, the ogre's, the player's two, and the poise row's")
-        eq(numbers > 5, true, info .. ": the numbers: " .. numbers)
+        for _, word in ipairs(words) do eq(at[word] ~= nil, true, status .. ": " .. word) end
+        eq(pairs_of, status == "all" and 6 or 5,
+            status .. ": the boss's HP by his bar and in the meter, the ogre's, the player's two, and the poise row's")
+        eq(numbers > 5, true, status .. ": the numbers: " .. numbers)
     end
 end)
 
@@ -10105,11 +9506,11 @@ end)
 
 test("a read or a model that raises is told, but switches no part off, however often; the part's drawing does",
     function()
-    local E = gui_world({ settings = { debug = true, enemy_info = "full" } })
+    local E = gui_world({ settings = { debug = true } })
     local M = load()
     fight(strike)
     until_ready(E, M)
-    -- a fight that goes on, with an enemy the plate lists
+    -- a fight that goes on
     W.mode = 2
     game_frame(E)
     local ogre = foe("ch221004_00_01", "Ogre", 1202)
@@ -10130,12 +9531,13 @@ test("a read or a model that raises is told, but switches no part off, however o
     gauges.shown = shown
     gauges.boss = function() error("a dying boss") end
     told("boss bar", "the boss bar's read")
-    gauges.boss = boss
-    -- the plate's build, whose guard has the name of its drawing
-    M.state.plate.build = function() error("a dying enemy") end
-    M.state.plate_view.built_at = nil
-    told("enemy plate", "the plate's model")
-    M.state.plate.build = nil -- the class's again
+    -- the row's model, whose guard has the name of its drawing
+    gauges.boss = some_boss
+    local model = mod("signs_model")
+    local build = model.build
+    model.build = function() error("a dying enemy") end
+    told("boss signs", "the row's model")
+    gauges.boss, model.build = boss, build
     gauges.shown = function() error("a dying bar") end
     for _ = 1, 5 do game_frame(E) end
     eq(M.info().errors, errors + 5, "a read that raises on and on")
@@ -10370,8 +9772,7 @@ test("after LateUpdateBehavior nothing is asked of the game without numbers, or 
         late_update(E)
         return #R.calls - mid
     end
-    local E, M, list = Heads.new(5, { enemy_hp_numbers = "off", enemy_info = "full" })
-    eq(#mod("game/gauges").shown(W.t), 5, "the bars are read for the enemy plate")
+    local E, M, list = Heads.new(5, { enemy_hp_numbers = "off" })
     eq(after(E, list), 0, "the numbers off")
     E, M, list = Heads.new(5)
     eq(after(E, list) > 0, true, "drawn by the game: asked")

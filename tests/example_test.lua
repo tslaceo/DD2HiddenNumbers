@@ -10,7 +10,6 @@ local S = require("screen_fixture")
 local Bounds = require("window_bounds")
 local Example = require("DD2DamageMeter/ui/example")
 local ExampleFight = require("DD2DamageMeter/example_fight")
-local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Skin = require("DD2DamageMeter/native/skin")
 local Overlay = require("DD2DamageMeter/ui/overlay")
@@ -103,8 +102,7 @@ test("every row of every section has the example the design names, or none", fun
         bar_size = "meter", move_meter = "meter", bar_px = false, shadow = false, outline = false,
         hit_numbers = "hits", damage_numbers_size = "hits", boss_hp_numbers = "boss_bar",
         enemy_hp_numbers = "enemy_bar", player_numbers = "player_bars", enemy_hp_size = "all_bars",
-        enemy_info = "signs", signs_weak = "signs", signs_resist = "signs", signs_status = "signs",
-        enemy_plate = "plate", buildup_bars = "buildup", enemy_plate_size = "signs",
+        signs_weak = "signs", signs_resist = "signs", signs_status = "signs", enemy_plate_size = "signs",
         hidden_augments = "augment", hidden_skills = "skill", hidden_rings = "ring", hidden_gear = "gear",
         hidden_food = "food", hidden_camp = "camp", meal_time = "meal", hidden_stats_size = false,
         toggle_key = false, journal_key = false, settings_key = false, pad_open = false,
@@ -127,10 +125,14 @@ test("every row of every section has the example the design names, or none", fun
 end)
 
 test("the example of what a value changes goes by the value", function()
-    for info, kind in pairs({ signs = "signs", full = "plate", off = "boss" }) do
-        eq(Example.of(settings_with({ enemy_info = info }), "enemy_info"), kind)
-        eq(Example.of(settings_with({ enemy_info = info }), "enemy_plate_size"), info == "full" and "hints" or kind,
-            "the size of " .. info)
+    for _, status in ipairs({ "off", "closest", "all" }) do
+        local settings = settings_with({ signs_status = status })
+        for _, key in ipairs({ "signs_weak", "signs_resist" }) do
+            eq(table.concat({ Example.of(settings, key) }, " "), "signs " .. key, "about its own signs")
+        end
+        for _, key in ipairs({ "signs_status", "enemy_plate_size" }) do
+            eq(table.concat({ Example.of(settings, key) }, " "), "signs", "all there is under the bar")
+        end
     end
     for _, w in ipairs({ { true, true, "meter" }, { true, false, "meter" }, { false, true, "summary" },
             { false, false, "meter" } }) do
@@ -140,14 +142,21 @@ end)
 
 -- Where it is ------------------------------------------------------------------------------------------
 
--- Every example as it can be, fn(shot, what).
+-- The hints on a boss as they can be: the row with a debilitation at its end, with all of them under it, those alone,
+-- and none.
+local ALL = { signs_status = "all" }
+local ALONE = { signs_status = "all", signs_weak = false, signs_resist = false }
+local NO_HINTS = { signs_status = "off", signs_weak = false, signs_resist = false }
+
+-- Every example as it can be, fn(shot, what, kind, size, o).
 local function all_of_them(fn)
     local sets = {
         meter = { {}, { set = { halo = true, opacity = 1 } }, { set = { halo = true, opacity = 0.5 },
             focus = "section_heal" }, { focus = "section_taken" } },
         summary = { {}, { focus = "section_armor" }, { focus = "section_allies", set = { halo = true, opacity = 1 } } },
         hits = { {}, { set = { damage_numbers_color = false } } },
-        signs = { {}, { focus = "signs_weak" }, { focus = "signs_resist" } },
+        signs = { {}, { focus = "signs_weak" }, { focus = "signs_resist" }, { set = ALL }, { set = ALONE },
+            { set = NO_HINTS }, { set = ALL, focus = "signs_weak" } },
         meal = { {}, { set = { meal_time = "number" } }, { set = { meal_time = "picture" } } },
     }
     local sizes = { 0.3, 0.5, 1, 1.25, 1.5, 2, 3 }
@@ -160,7 +169,7 @@ local function all_of_them(fn)
                             meter_size = size, damage_numbers_size = size, enemy_hp_size = size,
                             enemy_plate_size = size, bar_size = size } }
                         fn(draw(kind, all), table.concat({ kind, o.focus or "", d[1] .. "x" .. d[2], size, lang }, " "),
-                            kind, size)
+                            kind, size, o)
                     end
                 end
             end
@@ -181,11 +190,11 @@ test("nothing of any example is outside of its box, at any size, on any display,
 end)
 
 test("every example has something to see at every size", function()
-    all_of_them(function(shot, what, kind, size)
+    all_of_them(function(shot, what, kind, size, o)
         local texts = 0
         for _, c in ipairs(shot.calls) do texts = texts + (c.text and 1 or 0) end
         -- the picture alone, and the bar alone, have none
-        if kind ~= "boss" and kind ~= "buildup" and kind ~= "meal" and size <= 2 then
+        if o.set ~= NO_HINTS and o.set ~= ALONE and kind ~= "meal" and size <= 2 then
             eq(texts > 0, true, what .. ": texts")
         end
         eq(#shot.calls > 0, true, what)
@@ -429,8 +438,8 @@ local GAME_BARS = {
     { "signs", { BOSS }, cut = "right", focus = "signs_weak" },
     { "signs", { BOSS }, cut = "right", focus = "signs_resist" },
     { "meal", { HP, SP }, cut = "right" },
-    { "enemy_bar", { ENEMY } }, { "signs", { BOSS } }, { "boss", { BOSS } }, { "buildup", { BOSS } },
-    { "hints", { BOSS } },
+    { "enemy_bar", { ENEMY } }, { "signs", { BOSS } }, { "signs", { BOSS }, set = ALL },
+    { "signs", { BOSS }, set = ALONE }, { "signs", { BOSS }, set = NO_HINTS },
 }
 
 test("a bar of the game's is filled as far as its numbers say, of the length that is seen", function()
@@ -494,14 +503,15 @@ end
 
 test("the boss's bar is as far down in the box as on the screen, in its middle where it fits, all of it under it",
     function()
-    for _, w in ipairs({ { "boss", true }, { "signs", true }, { "buildup", true }, { "hints", true }, { "boss_bar" },
-            { "all_bars" }, { "signs", false, "signs_weak" }, { "signs", false, "signs_resist" } }) do
-        each_shot(w[1], { focus = w[3] }, function(shot, what)
+    for _, w in ipairs({ { "signs", true }, { "signs", true, set = ALL }, { "signs", true, set = ALONE },
+            { "signs", true, set = NO_HINTS }, { "boss_bar" }, { "all_bars" }, { "signs", false, "signs_weak" },
+            { "signs", false, "signs_resist" } }) do
+        each_shot(w[1], { focus = w[3], set = w.set }, function(shot, what)
             local bar, b = shot.of("gauge")[1], shot.box
             near((bar.y0 + bar.y1) / 2 - b.y0, (b.y1 - b.y0) * 109.5 / 1080, 1, what .. ": a tenth down")
             if w[2] then near((bar.x0 + bar.x1) / 2, (b.x0 + b.x1) / 2, 1, what .. ": in the middle") end
             for _, c in ipairs(shot.calls) do
-                if w[1] == "signs" or w[1] == "buildup" or w[1] == "hints" then
+                if w[1] == "signs" then
                     eq(c == bar or c.y0 > bar.y1, true, what .. ": under it: " .. (c.text or c.fn))
                 end
             end
@@ -661,72 +671,49 @@ local function named(calls, s, what)
     end
 end
 
-test("the enemies' table stands with its frame inside of the box, its letters as large as they are asked", function()
-    for _, size in ipairs({ 1, 1.25, 1.5 }) do
-        for _, d in ipairs(DISPLAYS) do
-            local shot, what = draw("plate", { display = d, sizes = { enemy_plate_size = size } }), size .. " " .. d[1]
-            local name, head, u = named(shot.calls, "Враг", what), shot.text("Огонь"), shot.u
-            eq(name.x0 - shot.box.x0 > 12 * u, true, what .. ": room at the left, " .. (name.x0 - shot.box.x0) / u)
-            eq(head.y0 - shot.box.y0 > 12 * u, true, what .. ": and over it, " .. (head.y0 - shot.box.y0) / u)
-            -- as large as in a fight, where it fits itself into the room left of the boss's bar; on a wide display that
-            -- is more than the box has
-            i18n.set("ru")
-            local settings = S.settings()
-            settings.values.enemy_plate_size = size
-            local rec = S.record()
-            EnemyPlate.draw(ExampleFight.plate(i18n), settings, { x = (d[1] / 2 - 396 * u) * 1920 / d[1],
-                y = 109.5, width = 776 }, 0)
-            local real = named(rec.calls, "Враг", what).px
-            rec.remove()
-            i18n.set("en")
-            if d[1] / d[2] < 2 or size <= 1.25 then near(name.raw.px, real, 1e-6, what .. ": its letters") end
-            eq(name.raw.px <= real, true, what .. ": no larger")
-        end
+test("the debilitations at each value: none, the closest at the row's end, all of them under the row or in its place",
+    function()
+    local LEAN, FIRE = { ru = "Пошатнуть", en = "Stagger" }, { ru = "Воспламенение", en = "Caught Fire" }
+    local function look(set, fn)
+        each_shot("signs", { set = set }, function(shot, what, size)
+            local signs, bars = {}, shot.of("gauge")
+            for _, c in ipairs(shot.of("icon")) do signs[#signs + 1] = c end
+            fn(shot, signs, bars, what, size, what:sub(-2))
+        end)
     end
-end)
-
-test("a table wider than the box is made as large as fits, to its last column", function()
-    for _, kind in ipairs({ "plate", "hints" }) do
-        for _, size in ipairs({ 1.5, 2, 3 }) do
-            -- on this display there is more room left of the boss's bar than in the box
-            local shot = draw(kind, { lang = "ru", display = { 3440, 1440 }, sizes = { enemy_plate_size = size } })
-            local what = kind .. " " .. size
-            local name, last = shot.text("Враг"), shot.text("Маг")
-            eq(name ~= nil and last ~= nil, true, what .. ": " .. words(shot))
-            local wide = shot.box.x1 - shot.box.x0
-            eq(name.x0 >= shot.box.x0 and last.x1 <= shot.box.x1, true, what .. ": inside")
-            eq(last.x1 - name.x0 > 0.85 * wide, true, what .. ": " .. (last.x1 - name.x0) / wide)
-        end
-    end
-end)
-
-test("the full hints' size: the buildup under the boss's bar, the table under it, each whole at every size", function()
-    local want = { ru = { "Воспламенение", "Враг", "Огонь", "вы: Дробящий ×1,2" },
-        en = { "Caught Fire", "Enemy", "Fire", "you: Strike ×1.2" } }
-    each_shot("hints", nil, function(shot, what, size)
-        local there = {}
-        for i, s in ipairs(want[what:sub(-2)]) do
-            there[i] = named(shot.calls, s, what)
-            eq(there[i] ~= nil, true, what .. ": " .. s .. " of " .. words(shot))
-        end
-        local status, column, you = there[1], there[3], there[4]
-        local bars, box, u = shot.of("gauge"), shot.box, shot.u
-        eq(#bars, 2, what .. ": the boss's bar and one of his buildup")
-        near(status.raw.px, 14 / 1.2 * in_box(shot, size) * (box.x1 - box.x0) / 628, 0.01, what
-            .. ": the buildup's letters")
-        -- the soft edge of the table's backing, half of it outside, does not darken the buildup
-        local top = math.huge
-        for _, c in ipairs(shot.calls) do
-            if c.fn == "back" or c.fn:find("^add_rect_filled") then top = math.min(top, c.y0) end
-        end
-        eq(top >= bars[2].y1 - 1 and top < column.y0, true, what .. ": under the buildup, " .. top - bars[2].y1)
-        eq(you.y1 < box.y1 - 10 * u, true, what .. ": down to its last line")
+    look({ signs_status = "off" }, function(shot, signs, bars, what)
+        eq(#bars, 1, what .. ": the boss's bar alone"); eq(#signs, 2, what .. ": a green sign and a red one")
+        eq(shot.text(LEAN.ru) or shot.text(LEAN.en), nil, what)
     end)
-    -- what is switched off is not in it
-    local plate = draw("hints", { set = { buildup_bars = false } })
-    local buildup = draw("hints", { set = { enemy_plate = false } })
-    eq(words(plate), words(draw("plate")), "the table alone"); eq(#plate.of("gauge"), 0)
-    eq(words(buildup), words(draw("buildup")), "the buildup alone"); eq(buildup.text("Враг"), nil)
+    look({ signs_status = "closest" }, function(shot, signs, bars, what)
+        eq(#bars, 2, what .. ": and one for the closest")
+        local gauge, last = bars[2], signs[#signs]
+        eq(last.raw.name, "FireSpread", what .. ": with its sign")
+        near((gauge.y0 + gauge.y1) / 2, (last.y0 + last.y1) / 2, 1, what .. ": in the row")
+        near(gauge.x1, bars[1].x1, 3 * shot.u, what .. ": at its end")
+        eq(shot.text(LEAN.ru) or shot.text(LEAN.en), nil, what)
+    end)
+    local under = {}
+    look(ALL, function(shot, signs, bars, what, size, lang)
+        eq(#signs, 2, what .. ": the row without its end")
+        eq(#bars, 3, what .. ": the boss's bar, his poise, a debilitation: " .. words(shot))
+        local first, second = named(shot.calls, LEAN[lang], what), named(shot.calls, FIRE[lang], what)
+        eq(first ~= nil and second ~= nil, true, what .. ": both by their names, " .. words(shot))
+        local row = math.max(signs[1].y1, signs[2].y1)
+        eq(first.y0 >= row and bars[2].y0 >= first.y1 - 1 and second.y0 > bars[2].y1 and bars[3].y0 >= second.y1 - 1,
+            true, what .. ": one under the other")
+        for i = 2, 3 do near(bars[i].x1 - bars[i].x0, bars[1].x1 - bars[1].x0, 2, what .. ": as wide as his bar") end
+        near(first.raw.px, 14 / 1.2 * in_box(shot, size) * (shot.box.x1 - shot.box.x0) / 628, 0.01, what
+            .. ": as large as in a fight")
+        under[what] = first.y0
+    end)
+    look(ALONE, function(shot, signs, bars, what, _, lang)
+        eq(#signs, 0, what .. ": no row"); eq(#bars, 3, what .. ": the same bars")
+        eq(named(shot.calls, LEAN[lang], what).y0 < under[what] - 10 * shot.u, true, what .. ": right under his bar")
+    end)
+    look(NO_HINTS, function(shot, _, _, what)
+        eq(#shot.calls, 1, what .. ": his bar and nothing else")
+    end)
 end)
 
 test("the language can be changed while it is there", function()
@@ -735,16 +722,6 @@ test("the language can be changed while it is there", function()
             eq(draw(kind, { lang = w[1] }).text(w[2]) ~= nil, true, kind .. " " .. w[1])
         end
     end
-end)
-
-test("the backing of the enemies' table is whole, or cut with its soft edge, at the box's edge", function()
-    local shot = draw("plate")
-    eq(shot.text("Враг") ~= nil, true, words(shot))
-    local top = math.huge
-    for _, c in ipairs(shot.calls) do
-        if c.fn == "back" or c.fn:find("^add_rect_filled") then top = math.min(top, c.y0) end
-    end
-    eq(top < shot.text("Огонь").y0, true, "over the headings")
 end)
 
 -- The plain pieces of a cut backing, layer by layer: { { piece... }... }.

@@ -2,9 +2,9 @@
 -- that does, which elements and which weapons work best and worst on him, and the one status worth watching. Pure
 -- Lua: no game access, no drawing, no texts.
 --
---   SignsModel.build(row, buildup, t, settings) -> Signs | nil
---     row = the boss's Row of the plate's model (plate.boss, plate_model.lua) | nil;  buildup = the rows of
---     Buildup.read (game/buildup.lua) | nil;  t = the frame's time (s, the clock Buildup.read had);
+--   SignsModel.build(tbl, buildup, t, settings) -> Signs | nil
+--     tbl = the boss's Table in the state he is in now (EnemyTable.read, game/enemy_table.lua) | nil;  buildup = the
+--     rows of Buildup.read (game/buildup.lua) | nil;  t = the frame's time (s, the clock Buildup.read had);
 --     nil when nothing of it is left to say
 --   Signs = { place = Place | nil, weak = { jt }, weak_weapon = jt | nil, resist = { jt }, resist_weapon = jt | nil,
 --       status = Status | nil }
@@ -34,10 +34,10 @@
 --   SignsModel.drain(signs, t) -> boolean   the time left of the status in effect, and its share, brought to t in the
 --     same tables, for the frames between two reads (all statuses in effect drain alike: it stays the one with the
 --     least left); false once it is over, and then the signs are to be built again
---   SignsModel.weak_place(row) -> kind   what of the place is called (Place.kind) that a melee hit does the most to,
---     however little that is; nil for a row without a weak part
---   The settings `signs_weak` (the place, the weak ones), `signs_resist` and `signs_status` switch each part off; what
---     is shown of the others is the same with it as without.
+--   SignsModel.weak_place(tbl) -> kind   what of the place is called (Place.kind) that a melee hit does the most to,
+--     however little that is; nil for a table without a weak part
+--   The settings `signs_weak` (the place, the weak ones) and `signs_resist` switch each part off, and there is a status
+--     with `signs_status` at "closest" alone; what is shown of the others is the same with it as without.
 --   SignsModel.FROM (0.3)
 local SignsModel = {}
 
@@ -71,7 +71,7 @@ local function times_of(body, mult, jt)
     return nil
 end
 
--- The same of a melee hit, for a weak part of the row; nil under `from`, or when it cannot be told.
+-- The same of a melee hit, for a weak part of the table; nil under `from`, or when it cannot be told.
 local function melee_times(body, p, from)
     if type(p) ~= "table" then return nil end
     local slash, blow = times_of(body, list(p.mult), "Slash"), times_of(body, list(p.mult), "Blow")
@@ -81,8 +81,8 @@ end
 
 -- The weak part to hit, and how many times as much a melee hit does at least on the weak parts of its kind, of those
 -- where it is `from` times or more; nil without one.
-local function best_part(row, from)
-    local body, weak, part, best = list(row.body), list(row.weak), nil, nil
+local function best_part(tbl, from)
+    local body, weak, part, best = list(tbl.body), list(tbl.weak), nil, nil
     for _, p in ipairs(weak) do
         local times = melee_times(body, p, from)
         if times and (best == nil or times > best + NEAR
@@ -99,19 +99,19 @@ local function best_part(row, from)
     return part, least
 end
 
-local function kind_of(row, part)
-    return part.part == "head" and "head" or row.state == "HeartExposure" and "heart" or "spot"
+local function kind_of(tbl, part)
+    return part.part == "head" and "head" or tbl.state == "HeartExposure" and "heart" or "spot"
 end
 
-local function place_of(row, part, times)
+local function place_of(tbl, part, times)
     local shown = math.floor(times * 10 + 0.5 + 1e-6) / 10
     if shown >= WHOLE then shown = math.floor(times + 0.5) end
-    return { kind = kind_of(row, part), times = shown }
+    return { kind = kind_of(tbl, part), times = shown }
 end
 
-function SignsModel.weak_place(row)
-    local part = best_part(row, 0) or list(row.weak)[1]
-    return part and kind_of(row, part) or nil
+function SignsModel.weak_place(tbl)
+    local part = best_part(tbl, 0) or list(tbl.weak)[1]
+    return part and kind_of(tbl, part) or nil
 end
 
 -- What stands out ----------------------------------------------------------------------------------------------------
@@ -202,22 +202,22 @@ function SignsModel.drain(signs, t)
     return true
 end
 
-function SignsModel.build(row, buildup, t, settings)
+function SignsModel.build(tbl, buildup, t, settings)
     local v = settings.values
     local signs, said = { weak = EMPTY, resist = EMPTY }, false
-    if type(row) == "table" and (v.signs_weak ~= false or v.signs_resist ~= false) then
-        local body, part, times = list(row.body), best_part(row, PLACE_FROM)
+    if type(tbl) == "table" and (v.signs_weak ~= false or v.signs_resist ~= false) then
+        local body, part, times = list(tbl.body), best_part(tbl, PLACE_FROM)
         local mult = part and part.mult
         local elements, poor_elements = stand_out(ELEMENTS, body, mult, mult)
         local weapons, poor_weapons = stand_out(WEAPONS, body, mult, part and weapons_on(part))
         if v.signs_weak ~= false then
-            signs.place = part and place_of(row, part, times)
+            signs.place = part and place_of(tbl, part, times)
             signs.weak, signs.weak_weapon = elements, weapons[1]
         end
         if v.signs_resist ~= false then signs.resist, signs.resist_weapon = poor_elements, poor_weapons[1] end
         said = signs.place or signs.weak_weapon or signs.resist_weapon or #signs.weak > 0 or #signs.resist > 0
     end
-    if v.signs_status ~= false then signs.status = status_of(buildup, t) end
+    if v.signs_status == "closest" then signs.status = status_of(buildup, t) end
     if not said and signs.status == nil then return nil end
     return signs
 end

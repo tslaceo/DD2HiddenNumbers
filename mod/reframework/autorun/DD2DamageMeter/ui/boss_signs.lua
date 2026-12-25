@@ -1,9 +1,10 @@
 -- The row of signs under the game's boss bar (what it says: signs_model.lua). From the bar's left end: where to hit the
 -- boss, a white diamond as before a damage number on a weak part, the part's word and how many times as much a hit does
 -- there; in green the weapon and the elements that work best on him; in red the elements and the weapon that work
--- worst. At the bar's right end the status in effect on him, or the one nearest to setting off, with a small gauge. One
--- line under the segment marks the game draws under the bar, on the background list (under every window). No game
--- access; the texts from i18n and the journal's names of the types.
+-- worst. With the setting `signs_status` at "closest", at the bar's right end the status in effect on him, or the one
+-- nearest to setting off, with a small gauge; at "all" they are under the row instead (ui/buildup_bars.lua). One line
+-- under the segment marks the game draws under the bar, on the background list (under every window). No game access;
+-- the texts from i18n and the journal's names of the types.
 --
 -- An element and a status are the game's own signs, tinted; an element's is a sword of that tint and the element beside
 -- it in its own colour (native/skin.lua). What the game has no sign for (a slash, a blow, an arrow, some statuses) is
@@ -12,14 +13,16 @@
 -- Sizes are GUI units, as the bar's: × the display's height / GUI_H × the setting `enemy_plate_size` (the bar itself
 -- grows with the height alone, and so do the row's distance from it and its ends).
 -- Everything stays between the bar's two ends, and nothing meets the status. The row keeps room for a status whether
--- there is one or not (but with `signs_status` off), so that it stays as it is when one comes or goes; a status whose
--- word is longer than what is left has it cut with "…". When there is no room for the whole row the second elements of
--- each colour go first, then the weapons, then what is red, then what is green, then the place's word; its diamond and
--- number go last. The gauge takes at most GAUGE_SHARE of the bar.
+-- there is one or not (with `signs_status` at "closest"), so that it stays as it is when one comes or goes; a status
+-- whose word is longer than what is left has it cut with "…". When there is no room for the whole row the second
+-- elements of each colour go first, then the weapons, then what is red, then what is green, then the place's word; its
+-- diamond and number go last. The gauge takes at most GAUGE_SHARE of the bar.
 --
 --   BossSigns.draw(signs, bar, settings) -> err   signs = SignsModel.build's answer; bar = { x, y, width } of the
 --     boss bar as game/gauges.lua gives it (where the game has the bar when they cannot be read). Nothing without signs
 --     or a bar. Never raises, whatever it is given: err = nil or the message of the error caught
+--   BossSigns.bottom(bar, settings) -> y | nil   the lower edge of the row under that bar, in px, whatever is in it:
+--     for what stands under it. nil while the display is not known
 local i18n = require("DD2DamageMeter/i18n")
 local Journal = require("DD2DamageMeter/journal")
 local Kit = require("DD2DamageMeter/ui/kit")
@@ -215,17 +218,28 @@ local function draw_status(status)
     F.bg:gauge(F.gauge_x, F.middle - h / 2, F.gauge_w, h, status.share, color)
 end
 
+-- How large everything is, × its size in units.
+local function size_of(settings)
+    local size = settings.values.enemy_plate_size
+    return finite(size) and size or 1
+end
+
+-- The middle of the row on the screen, and how high a sign in it is.
+local function middle_of(bar, dw, dh, size)
+    local unit = dh / GUI_H
+    local _, middle = EnemyBars.boss_left(bar, dw, dh)
+    local sign = SIGN * unit * size
+    return middle + (BuildupBars.MARKS_BELOW + TOP_GAP) * unit + sign / 2, sign
+end
+
 -- The frame's measures: k the px of a size, x0 and x1 the row's ends, middle its height on the screen, gauge_x and
 -- gauge_w the status's gauge, keep the room kept for the status's sign or word (nil: none is ever shown). Whether there
 -- is any room between the ends.
 local function measure(bar, dw, dh, size, status_on)
     local unit = dh / GUI_H
     F.bg, F.k, F.px = imgui.get_background_draw_list(), unit * size, SceneText.hud_px(TEXT * unit * size)
-    F.sign = SIGN * F.k
-    local left, middle = EnemyBars.boss_left(bar, dw, dh)
-    local right = EnemyBars.boss_anchor(bar, dw, dh)
-    F.x0, F.x1 = left + END * unit, right - END * unit
-    F.middle = middle + (BuildupBars.MARKS_BELOW + TOP_GAP) * unit + F.sign / 2
+    F.middle, F.sign = middle_of(bar, dw, dh, size)
+    F.x0, F.x1 = EnemyBars.boss_left(bar, dw, dh) + END * unit, EnemyBars.boss_anchor(bar, dw, dh) - END * unit
     F.gauge_w = math.min(GAUGE_W * F.k, (F.x1 - F.x0) * GAUGE_SHARE)
     F.gauge_x = F.x1 - F.gauge_w
     F.keep = status_on and F.sign or nil
@@ -241,9 +255,7 @@ local function draw_row(signs, bar, settings)
     if type(signs) ~= "table" or type(bar) ~= "table" or empty(signs) then return end
     local dw, dh = Gfx.display()
     if not dw then return end
-    local size = settings.values.enemy_plate_size
-    if not finite(size) then size = 1 end
-    if not measure(bar, dw, dh, size, settings.values.signs_status ~= false) then return end
+    if not measure(bar, dw, dh, size_of(settings), settings.values.signs_status == "closest") then return end
     take(signs)
     lay_out(signs.status)
     for i = 1, n_pieces do
@@ -251,6 +263,13 @@ local function draw_row(signs, bar, settings)
         draw_piece(p.kind, p.what, p.x, p.color)
     end
     if signs.status then draw_status(signs.status) end
+end
+
+function BossSigns.bottom(bar, settings)
+    local dw, dh = Gfx.display()
+    if not dw then return nil end
+    local middle, sign = middle_of(bar, dw, dh, size_of(settings))
+    return middle + sign / 2
 end
 
 function BossSigns.draw(signs, bar, settings)
