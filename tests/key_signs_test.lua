@@ -46,4 +46,11 @@ test("a game that does not answer is asked a few times only", function()
     eq(KeySigns.tag(0x76), nil, "no such type")
 end)
 
+test("the sign beside \"Back\": a tag of letters alone, whose text is the action the game has a picture of", function()
+    world({})
+    eq(KeySigns.back():find("^[%w_]+$") ~= nil, true, "a tag the lists take")
+    eq(KeySigns.message(KeySigns.back()), "<BTN BackCancel>", "the game's own")
+    eq(#R.calls, 0, "without asking it")
+end)
+
 T.finish()
