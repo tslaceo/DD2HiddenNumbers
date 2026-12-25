@@ -210,7 +210,7 @@ end
 local function person_y(i, h) return PEOPLE_Y + h * (i - 1) + h / 2 end
 
 -- Where the title of the blocks under n rows of members is.
-local function blocks_y(n, h) return PEOPLE_Y + math.max(PEOPLE_H, n * h) + BLOCK_Y end
+local function blocks_y(n, h) return PEOPLE_Y + n * h + BLOCK_Y end
 
 local function enemies(p, m, y)
     block_title(p, 0, HALF, y, i18n.t("jtab_enemies"), C.lilac, m.killed)

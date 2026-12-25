@@ -71,6 +71,7 @@ end
 
 -- A row of the party's table: as high as FULL, down to LEAST with more than four people.
 local PEOPLE_H, FULL, LEAST, MOST_PEOPLE = 288, 72, 50, 8
+local PEOPLE_GAP = 12          -- between the last member and the blocks under him
 local BIG, SMALL = 70, 35      -- an enemy's row with a medallion and without
 local TOP_H, TOP_CREST = 40, 30
 
@@ -164,9 +165,8 @@ function Tabs.summary(p, m)
         end
         y = y + h
     end
-    y = math.max(y, TOP + TOTALS_H + PEOPLE_H) + 12
-    fallen(p, m, y)
-    highlights(p, m, y)
+    fallen(p, m, y + PEOPLE_GAP)
+    highlights(p, m, y + PEOPLE_GAP)
 end
 
 -- The whole session ---------------------------------------------------------------------------------
@@ -213,7 +213,7 @@ end
 -- -> where they end
 local function session_people(p, m, y)
     local z = places(p)
-    local n, room = #m.people, BOTTOM - BLOCK_H - LEAST_LINES * TOP_H - 12 - y
+    local n, room = #m.people, BOTTOM - BLOCK_H - LEAST_LINES * TOP_H - PEOPLE_GAP - y
     local rows = whole_rows(n, LEAST, room, REST_H)
     local h = math.min(FULL, (room - (rows < n and REST_H or 0)) / math.max(1, rows))
     for i = 1, rows do
@@ -247,8 +247,7 @@ end
 
 function Tabs.session(p, m)
     session_totals(p, m)
-    local y = TOP + TOTALS_H
-    y = math.max(session_people(p, m, y), y + PEOPLE_H) + 12
+    local y = session_people(p, m, TOP + TOTALS_H) + PEOPLE_GAP
     boss_block(p, m, y)
     highlights(p, m, y)
 end

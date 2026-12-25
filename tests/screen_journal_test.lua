@@ -522,6 +522,32 @@ test("summary: what a highlight was with, and whose, is nearly as large as its l
     near(find(shot, top[2].value).middle - value.middle, 46.5, 0.01, "a row")
 end)
 
+-- Where the lowest bar ends and where the title of the block under them is; h: a row's height.
+local function under_people(shot, title, h)
+    local bars, y = of(shot, "gauge"), nil
+    for _, c in ipairs(texts(shot)) do
+        if c.text == title and c.middle > 300 then y = c.middle end
+    end
+    return y - bars[#bars].y, #bars, bars[#bars].y - bars[1].y - h * (#bars - 1)
+end
+
+test("the blocks under the members come up to the last one, on every page of a summary", function()
+    for _, page in ipairs({ { "summary", 2, 66 }, { "fight", 3, 72 * 0.902 } }) do
+        local after = {}
+        for _, people in ipairs({ 1, 2, 3, 4 }) do
+            for i, m in ipairs({ model({ snap = F.crowd(people), ctx = F.crowd_ctx }),
+                model({ session = F.crowd_session(people, 3), ctx = F.crowd_ctx }) }) do
+                local shot = draw({ page[1] }, m, at(page[2], i == 1 and 1 or 0))
+                local far, bars, off = under_people(shot, i18n.t("jtop"), page[3])
+                eq(bars, people)
+                near(off, 0, 0.1, "the rows as high as ever")
+                near(far, after[i] or far, 0.1, table.concat({ page[1], i, people }, " "))
+                after[i] = far
+            end
+        end
+    end
+end)
+
 test("summary: a long name of an enemy is written smaller before it is cut", function()
     local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
     local rows = m.summary.rows
