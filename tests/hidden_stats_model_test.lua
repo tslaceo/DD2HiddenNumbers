@@ -141,7 +141,7 @@ test("the food and potions with an entry are exactly the 115, each with rows and
     for _, id in ipairs({ 59, 60, 61, 62, 64, 65, 66, 68, 69, 713 }) do eq(Data.food(id), nil, "a cure: " .. id) end
     -- every row of theirs is shown and says something, for one whose numbers are known; what the storage chest does
     -- only in it
-    local in_chest = like(PLAYER, nil, { clock = { stored = true } })
+    local in_chest = like(PLAYER, nil, { clock = { hours = 72, stored = true } })
     for _, lang in ipairs({ "ru", "en" }) do
         I18n.set(lang)
         for _, id in ipairs(FOOD) do
@@ -615,13 +615,15 @@ test("food that turns: into what, and when that very piece does", function()
     eq(at({ hours = 53, stored = true }), "Станет спелым яблоком через 2 дня 5 ч | В хранилище не портится", "stored")
     eq(at({ hours = 53, stored = true }, "en"),
         "Becomes Ripened Apple in 2 days 5 h | Does Not Age in Storage", "en")
-    -- the clock unread: all the time a fresh one has; that unread too: no row
+    -- in nobody's bag: all the time a fresh one has
     eq(at(nil), "Станет спелым яблоком через 3 дня", "a fresh one")
-    eq(at({ stored = true }), "Станет спелым яблоком через 3 дня | В хранилище не портится", "in the chest")
-    eq(at({ hours = 0 / 0 }), "Станет спелым яблоком через 3 дня", "no number")
+    -- in a bag or in the chest, and its clock not found: when it turns is not known, so not said
+    eq(at({ stored = true }), "В хранилище не портится", "in the chest")
+    eq(at({}), nil, "in a bag"); eq(at({ hours = 0 / 0 }), nil, "no number")
     I18n.set("ru")
     local function of(raw, clock) return Fixture.text(Model.panel(Data.food(1), raw, { clock = clock })) end
     eq(of({ health = 80 }), "Здоровье: +80", "neither")
+    eq(of({ health = 80, later = { days = 3 } }, {}), "Здоровье: +80", "the rest stays")
     eq(of({ health = 80 }, { hours = 7 }), "Здоровье: +80 | Станет спелым яблоком через 7 ч", "the clock alone")
     eq(of({ health = 80, later = { days = 1 } }), "Здоровье: +80 | Станет спелым яблоком через 1 день", "one day")
     -- every one that turns has its name in both languages, and only those

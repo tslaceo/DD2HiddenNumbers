@@ -95,6 +95,16 @@ local function hidden_total(hover)
     }
 end
 
+-- HiddenStatsModel.panel's `shown.clock`: the time the hovered food has left where it lies. What is in the bag of one
+-- of the party has a clock: one that is not found is unknown (a table without hours). nil for food that lies with
+-- nobody of the party: that one may be fresh and have none yet.
+local UNREAD = {}
+local function clock_of(hover, t)
+    local found = HiddenFood.clock(hover.id, hover.owner, t, HiddenScreens.worn)
+    if found == nil and hover.owner ~= nil and hover.owner == hover.chara_id then return UNREAD end
+    return found
+end
+
 -- HiddenStatsModel.panel's `shown`: whose augments or items the screen shows, and of that character's numbers and of
 -- the hovered thing's own those the entry's rows take (HiddenStatsModel.needs); nothing else is read.
 local function shown_of(hover, entry, t)
@@ -104,7 +114,7 @@ local function shown_of(hover, entry, t)
         base = base and hover.who ~= nil and HiddenScreens.base(hover.chara_id) or nil,
         total = total and hidden_total(hover) or nil,
         health = health and HiddenScreens.max_health(hover.chara_id) or nil,
-        clock = clock and HiddenFood.clock(hover.id, hover.owner, t, HiddenScreens.worn) or nil,
+        clock = clock and clock_of(hover, t) or nil,
         won = won and HiddenStatsGame.won() or nil,
     }
 end

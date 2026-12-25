@@ -16,8 +16,8 @@
 --         the hovered augment or item is on that one (true / false, else unknown)
 --       health: the character's max health
 --       clock: HiddenFood.clock's of the hovered food: { hours, count, of, stored }, the hours of the game until the
---         first of it turns with whoever carries it; count of `of`: how many turn then, nil when all do; stored: it is
---         in the storage chest
+--         first of it turns with whoever carries it, nil when its clock was not found; count of `of`: how many turn
+--         then, nil when all do; stored: it is in the storage chest. nil for food that lies with nobody known
 --       won: the wins there are already with the hovered ring (HiddenStatsGame.won)
 --   Panel = { rows = { { name, value } | { text } } }   in the order of the entry's rows; a { text } is a line of
 --       words.
@@ -76,7 +76,8 @@
 --   never guessed.
 -- The rows that hang on the very thing under the cursor:
 --   - becomes: "Becomes Ripened Apple in 2 days 5 h" by shown.clock, "2 of 5 become ..." of a stack that does not turn
---     as one; without a clock, all the days a fresh one has.
+--     as one; food of nobody known has all the days of a fresh one. One that lies with someone and whose clock was not
+--     found has no such row: it may be about to turn.
 --   - stored: there only of a thing in the storage chest, where its clock stands still.
 --   - wins: how many of the ring's wins are left after shown.won, at least one: the ring turns with the last.
 local I18n = require("DD2DamageMeter/i18n")
@@ -308,8 +309,9 @@ function HiddenStatsModel.days(hours)
 end
 
 local function becomes_row(row, raw, shown)
-    local clock, days = shown.clock or {}, finite(get(raw, row.days))
-    local hours = finite(clock.hours) or days and days * DAY
+    local clock, days = shown.clock, finite(get(raw, row.days))
+    if clock == nil then clock = { hours = days and days * DAY } end
+    local hours = finite(clock.hours)
     if hours == nil then return nil end
     local name, left = in_language(row.becomes), HiddenStatsModel.days(hours)
     if clock.count == nil or clock.of == nil then return { text = I18n.t("hs_becomes", name, left) } end

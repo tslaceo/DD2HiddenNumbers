@@ -8177,6 +8177,7 @@ test("food: its rows, the poison's by the max health of the one the screen shows
     W.food[2] = { health = 200, later = { days = 2, heal = 40, poison = 1 } }
     W.food[3] = { health = 40, poison = { rate = 0.015, every = 180, longest = 54000 } }
     W.health[PLAYER_ID], W.health[CASCA_ID] = 3100, 2900
+    W.clocks["2 " .. PLAYER_ID] = { hours = 48 }
     W.hover = food_hover(2)
     frame()
     eq(hidden_text(), "Здоровье: +200 / Станет гнилым яблоком через 2 дня", "a ripened apple")
@@ -8240,7 +8241,17 @@ test("food that turns: when the very thing under the cursor does, built again on
     W.hover = food_hover(1)
     W.clocks["1 " .. PLAYER_ID] = nil
     frame()
-    eq(hidden_lines()[2], "Becomes Ripened Apple in 3 days", "its clock unread: a fresh one's")
+    eq(hidden_text(), "Health: +80", "in his bag, its clock not found: when it turns is not said")
+    W.hover = food_hover(1, "items", "pawn", CASCA_ID)
+    frame()
+    eq(hidden_lines()[2], "2 of 5 become Ripened Apple in 5 h", "hers is")
+    -- what lies with nobody of the party has the time of a fresh one
+    for what, owner in pairs({ unread = false, ["no one's"] = 0, ["another's"] = 77 }) do
+        W.hover = food_hover(1)
+        W.hover.owner = owner or nil
+        frame()
+        eq(hidden_lines()[2], "Becomes Ripened Apple in 3 days", "its owner " .. what)
+    end
     -- what does not turn has no clock to read
     local asked = #W.hs.clocks
     W.food[3] = { health = 40 }
