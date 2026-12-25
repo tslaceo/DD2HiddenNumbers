@@ -2,11 +2,10 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
 -- The same picture on every display: what the meter, the journal, the settings window, the line of the keys while the
 -- meter is moved and the numbers and signs by the game's bars draw on each is held against what they draw on
--- 1920 x 1080, in both looks, both languages, at the default size and at the largest.
+-- 1920 x 1080, in both languages, at the default size and at the largest.
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
-local Native = require("stubs/native")
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local SettingsView = require("DD2DamageMeter/settings_view")
@@ -28,9 +27,10 @@ local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local Bounds = require("window_bounds")
 local F = require("journal_fixture")
+local rec = require("stubs/native").install() -- the game's lists
 
-local MODULES = { Overlay, JournalUI, SettingsUI, MoveHints, EnemyBars, PlayerNumbers, BuildupBars, EnemyPlate,
-    HiddenStatsUI, BossSigns, MealTimeUI }
+-- What keeps something from one frame to the next.
+local MODULES = { Overlay, JournalUI, SettingsUI, MoveHints, EnemyPlate }
 
 -- { width, height, what the sizes are drawn times }
 local FULL_HD = { 1920, 1080, 1 }
@@ -49,9 +49,15 @@ end
 
 local PARTY = { "Guts", "Torinald", "Alexandrina-Marie", "Yves" }
 
+-- The meter as it stands from its second frame on: by then it knows how large it is, and that all of it is seen.
 local function meter(fields)
     fields.history_index, fields.history_count = 2, 5
-    return function(s) return Overlay.draw(fields, s) end
+    return function(s)
+        local _, e = Overlay.draw(fields, s)
+        if e then return nil, e end
+        rec.clear()
+        return Overlay.draw(fields, s)
+    end
 end
 
 local function meter_cases()
@@ -120,10 +126,14 @@ local function settings_window(s, picture)
 end
 
 -- The meter moved by hand, with its example and the line of the keys: in each corner of the display and in the middle
--- of its sides, as far as all of it is seen there; with the signs of the keyboard and of the gamepad.
+-- of its sides, as far as all of it is seen there; with the signs of the keyboard and of the gamepad. Not where the
+-- meter leaves the line no place at all: at the largest size on 1280 x 720 it is nearly as high as the display, and in
+-- the middle the line lies over it, on its own dark backdrop.
 local WAYS = { [0x25] = "POV_L", [0x26] = "POV_U", [0x27] = "POV_R", [0x28] = "POV_D", [0x0D] = "R_D", [0x08] = "R_R" }
 local KEYS = { [0x25] = "ARROW_L", [0x26] = "ARROW_U", [0x27] = "ARROW_R", [0x28] = "ARROW_D", [0x0D] = "ENTER_L",
     [0x08] = "BACK" }
+
+local LINE = 0.085 -- of the display's height: what the line and its distances take of its top or bottom
 
 local STANDS = { { 0, 0 }, { 0.5, 0 }, { 1, 0 }, { 0, 0.5 }, { 1, 0.5 }, { 0, 1 }, { 0.5, 1 }, { 1, 1 } }
 
@@ -149,7 +159,8 @@ local function moving(s, picture)
                 local _, e = MoveHints.draw({ sign = function(vk) return signs[vk], "key " .. vk end,
                     meter = { x - left, y, x + right, y + down } }, s)
                 if e then error(e) end
-                if n == 2 then picture.take() end
+                local free = corner[1] ~= 0.5 or math.max(y, ui.display.y - y - down) >= LINE * ui.display.y
+                if n == 2 and free then picture.take() end
             end
         end
     end
@@ -212,15 +223,15 @@ local function scene_cases()
         end },
         { "hidden stats", function(s)
             local rows = { { name = "Damage", value = "+50%" }, { text = "Lich, Dragon, Skeleton, Drake" } }
-            return nil, HiddenStatsUI.draw({ rows = rows }, { x = 1212, y = 423, width = 470 }, s)
-        end, by_height = "native" }, -- there a part of the game's own block
+            return nil, HiddenStatsUI.draw({ rows = rows }, { x = 1212, y = 423, width = 470 })
+        end, by_height = true }, -- a part of the game's own block
         { "hidden stats of a weapon", function(s)
             local rows = { { name = "Strength per hit", value = "now +21" },
                 { name = "Per combo at most", value = "now +420" } }
             return nil, HiddenStatsUI.draw({ rows = rows }, { x = 1212, y = 888, width = 480, bottom = 974,
-                section = { x = 1193.7, y = 888, line = { x = 1199.6, w = 520 } } }, s)
-        end, by_height = "native", roomy = true }, -- drawn smaller for want of room, less so on a higher display
-        -- in the game's own rows, in both looks
+                section = { x = 1193.7, y = 888, line = { x = 1199.6, w = 520 } } })
+        end, by_height = true, roomy = true }, -- drawn smaller for want of room, less so on a higher display
+        -- in the game's own rows
         { "campfire", function()
             return nil, HiddenStatsUI.draw_camp({ { at = 1, value = "+15%", game = "Strength +++++" },
                 { at = 3, value = "use -15%", bare = "-15%", game = "Stamina +++++" },
@@ -234,27 +245,22 @@ end
 
 -- What was drawn: texts = { { text, px, x0, y0, x1, y1 } }, a list a page, and `far`: how far right and down anything
 -- reached (0..1 of the display), `near`: how far left and up.
-local function picture(rec, d)
+local function picture(d)
     local p = { pages = {}, right = 0, bottom = 0, left = 1, top = 1 }
     local function reach(x0, y0, x1, y1)
         p.left, p.top = math.min(p.left, x0 / d[1]), math.min(p.top, y0 / d[2])
         p.right, p.bottom = math.max(p.right, x1 / d[1]), math.max(p.bottom, y1 / d[2])
     end
-    function p.clear()
-        ui.clear_calls()
-        if rec then rec.clear() end
-    end
+    p.clear = rec.clear
     function p.take()
         local texts = {}
-        for _, c in ipairs(rec and rec.calls or ui.calls) do
+        for _, c in ipairs(rec.calls) do
             if c.text ~= nil and c.px ~= nil then
-                local w = rec and rec.width(c.text, c.px) or utf8.len(c.text) * ui.char_w * c.px / 14
+                local w = rec.width(c.text, c.px)
                 texts[#texts + 1] = { text = c.text, px = c.px, x0 = c.x, y0 = c.y, x1 = c.x + w, y1 = c.y + c.px }
                 reach(c.x, c.y, c.x + w, c.y + c.px)
-            elseif rec and c.fn ~= "back" and c.fn ~= "rule" then -- their soft ends may leave it
+            elseif c.fn ~= "back" and c.fn ~= "rule" then -- their soft ends may leave it
                 reach(Bounds.box(c))
-            elseif not rec and c.x0 then
-                reach(c.x0, c.y0, c.x1, c.y1)
             end
         end
         p.pages[#p.pages + 1] = texts
@@ -262,21 +268,27 @@ local function picture(rec, d)
     return p
 end
 
-local function settings_for(look, scale)
-    local saved = { renderer = look, scale = scale, scale_by_display = true }
+local function settings_for(scale)
+    local saved = { scale = scale, scale_by_display = true }
     local s = Settings.load({ read = function() return saved end, write = function() end })
     s:follow_display((Gfx.factor()))
     return s
 end
 
--- The picture of one case on one display.
-local function look_at(case, look, d, scale)
+-- A display of this size, nothing kept from the one before, the texts as wide as the game's font makes them.
+local function on_display(d)
     ui.reset()
     ui.display = { x = d[1], y = d[2] }
     for _, M in ipairs(MODULES) do M.reset() end
-    local rec = look == "native" and Native.install() or nil
-    if rec then rec.width = Bounds.width end
-    local p, s = picture(rec, d), settings_for(look, scale)
+    rec.icons = {}
+    rec.width = Bounds.width
+    Gfx.fake(rec) -- nothing measured before
+end
+
+-- The picture of one case on one display.
+local function look_at(case, d, scale)
+    on_display(d)
+    local p, s = picture(d), settings_for(scale)
     local ok, err = pcall(function()
         if case.pages then return case.pages(s, p) end
         p.clear()
@@ -284,28 +296,25 @@ local function look_at(case, look, d, scale)
         if e then error(e) end
         p.take()
     end)
-    if rec then rec.remove() end
     if not ok then error(case[1] .. ": " .. tostring(err)) end
     return p
 end
 
--- Each case in each look, language and size on each display: fn(where, case, base, picture, display, look), `base` the
--- picture on 1920 x 1080. Drawn once for all the tests.
+-- Each case in each language and size on each display: fn(where, case, base, picture, display), `base` the picture on
+-- 1920 x 1080. Drawn once for all the tests.
 local drawn
 local function draw_all(fn)
-    for _, look in ipairs({ "native", "imgui" }) do
-        for _, lang in ipairs({ "en", "ru" }) do
-            i18n.set(lang)
-            local cases = meter_cases()
-            table.move(window_cases(lang), 1, 20, #cases + 1, cases)
-            table.move(scene_cases(), 1, 20, #cases + 1, cases)
-            for _, scale in ipairs({ 1, 2 }) do
-                for _, case in ipairs(cases) do
-                    local base = look_at(case, look, FULL_HD, scale)
-                    for _, d in ipairs(DISPLAYS) do
-                        fn(string.format("%s %s %s x%d on %dx%d", case[1], look, lang, scale, d[1], d[2]), case, base,
-                            look_at(case, look, d, scale), d, look)
-                    end
+    for _, lang in ipairs({ "en", "ru" }) do
+        i18n.set(lang)
+        local cases = meter_cases()
+        table.move(window_cases(lang), 1, 20, #cases + 1, cases)
+        table.move(scene_cases(), 1, 20, #cases + 1, cases)
+        for _, scale in ipairs({ 1, 2 }) do
+            for _, case in ipairs(cases) do
+                local base = look_at(case, FULL_HD, scale)
+                for _, d in ipairs(DISPLAYS) do
+                    fn(string.format("%s %s x%d on %dx%d", case[1], lang, scale, d[1], d[2]), case, base,
+                        look_at(case, d, scale), d)
                 end
             end
         end
@@ -326,7 +335,7 @@ end
 
 test("a text is as high on every display, against the display's height or, where it is narrower, its width", function()
     local wrong, n = {}, 0
-    each(function(where, case, base, p, d, look)
+    each(function(where, case, base, p, d)
         local sizes = {}
         for _, page in ipairs(base.pages) do
             for _, t in ipairs(page) do
@@ -334,8 +343,7 @@ test("a text is as high on every display, against the display's height or, where
                 sizes[t.text][#sizes[t.text] + 1] = t.px
             end
         end
-        local by_height = case.by_height == true or case.by_height == look
-        local f = by_height and d[2] / 1080 or d[3]
+        local f = case.by_height and d[2] / 1080 or d[3]
         for _, page in ipairs(p.pages) do
             for _, t in ipairs(page) do
                 local same = sizes[t.text] == nil
@@ -348,7 +356,7 @@ test("a text is as high on every display, against the display's height or, where
             end
         end
     end)
-    eq(n > 10000, true, "texts looked at: " .. n)
+    eq(n > 5000, true, "texts looked at: " .. n)
     eq(#wrong, 0, first_of(wrong))
 end)
 
@@ -430,89 +438,72 @@ test("the longest names of statuses stay in their room by the boss's bar, on eve
         end
     end
     -- the places of the texts, and where the gauge at the bar's right end begins
-    local function drawn_by(look, d, scale, words_only, draw)
-        ui.reset()
-        ui.display = { x = d[1], y = d[2] }
-        for _, M in ipairs(MODULES) do M.reset() end
-        local rec = look == "native" and Native.install() or nil
-        if rec then
-            rec.width = Bounds.width
-            if words_only then setmetatable(rec.icons, { __index = function() return false end }) end
-        end
-        local p = picture(rec, d)
+    local function drawn_by(d, scale, words_only, draw)
+        on_display(d)
+        if words_only then setmetatable(rec.icons, { __index = function() return false end }) end
+        local p = picture(d)
         p.clear()
-        local ok, err = pcall(draw, settings_for(look, scale))
+        local ok, err = pcall(draw, settings_for(scale))
         p.take()
         local gauge
-        for _, c in ipairs(rec and rec.calls_of("gauge") or ui.calls_of("add_rect_filled")) do
-            gauge = math.min(gauge or math.huge, c.x or c.x0)
-        end
-        if rec then rec.remove() end
+        for _, c in ipairs(rec.calls_of("gauge")) do gauge = math.min(gauge or math.huge, c.x) end
         eq(ok and err, nil, "drawn")
         return p.pages[1], gauge
     end
-    for _, look in ipairs({ "native", "imgui" }) do
-        for _, lang in ipairs({ "en", "ru" }) do
-            i18n.set(lang)
-            for _, d in ipairs(DISPLAYS) do
-                local left, right = EnemyBars.boss_left(BOSS, d[1], d[2]), EnemyBars.boss_anchor(BOSS, d[1], d[2])
-                for _, name in ipairs(LONG) do
-                    local where = string.format("%s %s %s %dx%d", name, look, lang, d[1], d[2])
-                    local signs = { place = SIGNS.place, weak = SIGNS.weak, resist = SIGNS.resist,
-                        status = { id = 7, name = name, share = 0.5 } }
-                    local building = { id = 7, name = name, value = 11800, max = 15000, hits = 17, resistance = 0.5,
-                        immunity = 2 }
-                    local active = { id = 7, name = name, active = true, remain = 12, duration = 20, at = 1 }
-                    local plate = { boss = { chara_id = 2501, name = "Norgan", count = 1, types = {}, parts = {},
-                        part_rows = {}, immune = LONG }, rows = {}, more = 0 }
-                    for _, words_only in ipairs({ false, true }) do
-                        local texts, gauge = drawn_by(look, d, 1, words_only, function(s)
-                            return BossSigns.draw(signs, BOSS, s)
-                        end)
-                        check("signs " .. where, texts, left, gauge)
-                    end
-                    for _, scale in ipairs({ 1, 2 }) do
-                        check("buildup x" .. scale .. " " .. where, drawn_by(look, d, scale, false, function(s)
-                            return BuildupBars.draw(BOSS, { building, active }, s, 1)
-                        end), left, right)
-                        check("plate x" .. scale .. " " .. where, drawn_by(look, d, scale, false, function(s)
-                            return EnemyPlate.draw(plate, s, BOSS, 1)
-                        end), 0, left)
-                    end
+    for _, lang in ipairs({ "en", "ru" }) do
+        i18n.set(lang)
+        for _, d in ipairs(DISPLAYS) do
+            local left, right = EnemyBars.boss_left(BOSS, d[1], d[2]), EnemyBars.boss_anchor(BOSS, d[1], d[2])
+            for _, name in ipairs(LONG) do
+                local where = string.format("%s %s %dx%d", name, lang, d[1], d[2])
+                local signs = { place = SIGNS.place, weak = SIGNS.weak, resist = SIGNS.resist,
+                    status = { id = 7, name = name, share = 0.5 } }
+                local building = { id = 7, name = name, value = 11800, max = 15000, hits = 17, resistance = 0.5,
+                    immunity = 2 }
+                local active = { id = 7, name = name, active = true, remain = 12, duration = 20, at = 1 }
+                local plate = { boss = { chara_id = 2501, name = "Norgan", count = 1, types = {}, parts = {},
+                    part_rows = {}, immune = LONG }, rows = {}, more = 0 }
+                for _, words_only in ipairs({ false, true }) do
+                    local texts, gauge = drawn_by(d, 1, words_only, function(s)
+                        return BossSigns.draw(signs, BOSS, s)
+                    end)
+                    check("signs " .. where, texts, left, gauge)
+                end
+                for _, scale in ipairs({ 1, 2 }) do
+                    check("buildup x" .. scale .. " " .. where, drawn_by(d, scale, false, function(s)
+                        return BuildupBars.draw(BOSS, { building, active }, s, 1)
+                    end), left, right)
+                    check("plate x" .. scale .. " " .. where, drawn_by(d, scale, false, function(s)
+                        return EnemyPlate.draw(plate, s, BOSS, 1)
+                    end), 0, left)
                 end
             end
         end
     end
-    eq(looked > 5000, true, "texts looked at: " .. looked)
+    eq(looked > 1500, true, "texts looked at: " .. looked)
     eq(#wrong, 0, first_of(wrong))
 end)
 
 test("the sizes follow a display that changes while the game runs, at the next frame", function()
-    for _, look in ipairs({ "native", "imgui" }) do
-        i18n.set("en")
-        local cases = meter_cases()
-        table.move(window_cases("en"), 1, 20, #cases + 1, cases)
-        table.move(scene_cases(), 1, 20, #cases + 1, cases)
-        for _, case in ipairs(cases) do
-            if not case.pages then
-                ui.reset()
-                for _, M in ipairs(MODULES) do M.reset() end
-                local rec = look == "native" and Native.install() or nil
-                local s = settings_for(look, 1)
-                local function size(w, h)
-                    ui.display = { x = w, y = h }
-                    ui.clear_calls()
-                    if rec then rec.clear() end
-                    case[2](s)
-                    for _, c in ipairs(rec and rec.calls or ui.calls) do
-                        if c.text and c.px then return c.px end
-                    end
+    i18n.set("en")
+    local cases = meter_cases()
+    table.move(window_cases("en"), 1, 20, #cases + 1, cases)
+    table.move(scene_cases(), 1, 20, #cases + 1, cases)
+    for _, case in ipairs(cases) do
+        if not case.pages then
+            on_display(FULL_HD)
+            local s = settings_for(1)
+            local function size(w, h)
+                ui.display = { x = w, y = h }
+                rec.clear()
+                case[2](s)
+                for _, c in ipairs(rec.calls) do
+                    if c.text and c.px then return c.px end
                 end
-                local small, large, small_again = size(1920, 1080), size(3840, 2160), size(1920, 1080)
-                if rec then rec.remove() end
-                near(large, 2 * small, 1e-9, case[1] .. " " .. look)
-                near(small_again, small, 1e-9, case[1] .. " " .. look .. " back")
             end
+            local small, large, small_again = size(1920, 1080), size(3840, 2160), size(1920, 1080)
+            near(large, 2 * small, 1e-9, case[1])
+            near(small_again, small, 1e-9, case[1] .. " back")
         end
     end
 end)
