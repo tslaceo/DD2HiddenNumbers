@@ -561,13 +561,13 @@ test("summary_after_fight: on by default; a file from before it takes its meter_
     eq(s:flush(), true, "written"); eq(s.store.data.summary_after_fight, false, "the file has its own now")
 end)
 
-test("meal_time: the picture by default, one of four", function()
+test("meal_time: the picture and the number by default, one of four", function()
     local function load(t) return Settings.load(memory_store(t)).values.meal_time end
-    eq(load(nil), "picture", "without a file")
+    eq(load(nil), "both", "without a file")
     for _, value in ipairs({ "picture", "number", "both", "off" }) do eq(load({ meal_time = value }), value, value) end
-    for _, bad in ipairs({ "ring", true, 1 }) do eq(load({ meal_time = bad }), "picture", "not one of them") end
+    for _, bad in ipairs({ "ring", true, 1 }) do eq(load({ meal_time = bad }), "both", "not one of them") end
     -- it is not one of the parts that the old switch of the hidden stats turned off
-    eq(load({ hidden_stats = false }), "picture", "a file with all the hidden stats off")
+    eq(load({ hidden_stats = false }), "both", "a file with all the hidden stats off")
     local s = Settings.load(memory_store(nil))
     eq(s:set("meal_time", "both"), true, "set"); eq(s:set("meal_time", "circle"), false, "refused")
     eq(s.values.meal_time, "both", "the last good value stays")

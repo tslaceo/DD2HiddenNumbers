@@ -57,7 +57,7 @@ Settings.DEFAULTS = {
     player_numbers = "current_max_full",
     -- the time left of the player's meal from the campfire, by the game's signs over his HP bar: "picture" (the meat's,
     -- greying; the last minute as a number too), "number" (sized by enemy_hp_size), "both", "off"; imgui has the number
-    meal_time = "picture",
+    meal_time = "both",
     -- the damage of each hit on an enemy at the point it landed: shown or not, "rise" (numbers; they rise when imgui
     -- draws) or "plates", their size (a factor of their sizes × scale)
     damage_numbers = true,

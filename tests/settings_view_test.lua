@@ -156,7 +156,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "Слабости врагов: Подсказки Кратко, Слабое место и слабости Включено, Устойчивость Включено, "
             .. "Недуг Включено, Размер подсказок 100 %",
         "Скрытые числа: Усилители Включено, Кольца Включено, Оружие и броня Включено, Еда и зелья Включено, "
-            .. "Походная еда Включено, Таймер еды Значок",
+            .. "Походная еда Включено, Таймер еды Значок и число",
         "Клавиши: Показать или скрыть метр F6, Открыть журнал F7, Открыть настройки F8, Журнал с геймпада L1 + R3",
     })
     s:set("summary_autohide", 0); s:set("live_heal", false); s:set("enemy_info", "full"); s:set("halo", false)
@@ -441,7 +441,7 @@ test("the meal's timer in the old look: a number or nothing, whatever the game's
         s.drawn_by = "imgui"
         eq(row_of(build(s), "meal_time").value, value == "off" and "Off" or "Number", value)
         for _, dir in ipairs({ -1, 1 }) do
-            eq(SettingsView.step(s, "meal_time", dir), value == "off" and "picture" or "off", value .. ": the other")
+            eq(SettingsView.step(s, "meal_time", dir), value == "off" and "both" or "off", value .. ": the other")
         end
         eq(s.values.meal_time, value, "nothing changed by looking")
     end

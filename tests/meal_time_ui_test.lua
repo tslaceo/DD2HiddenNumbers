@@ -131,7 +131,7 @@ test("the four choices: a picture, a number, both, nothing; the last minute has 
         eq(dial ~= nil, want[1], choice .. ", 42 s: the picture"); eq(text and text.text, want[3], choice .. ", 42 s")
     end
     local dial, text = draw(meal(1080))
-    eq(dial ~= nil and text == nil, true, "the picture by default")
+    eq(dial ~= nil and text.text == "18 мин", true, "both by default")
 end)
 
 test("where the game's picture cannot be had the number stands for it: no sheet, none for this meat, the old look",

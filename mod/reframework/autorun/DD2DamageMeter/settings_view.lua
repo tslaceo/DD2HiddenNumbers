@@ -162,8 +162,8 @@ local CHOICES = {
     meal_time = { values = { "picture", "number", "both", "off" },
         labels = { "meal_time_picture", "meal_time_number", "meal_time_both", "meal_time_off" } },
 }
--- imgui has no picture for the meal: whatever is chosen but off is the number there.
-local IMGUI_MEAL = { values = { "picture", "off" }, labels = { "meal_time_number", "meal_time_off" } }
+-- imgui has no picture for the meal: whatever is chosen but off is the number there, and turned on again it is both.
+local IMGUI_MEAL = { values = { "both", "off" }, labels = { "meal_time_number", "meal_time_off" } }
 
 SettingsView.STEPS = {
     summary_autohide = 1, bar_px = 1,                   -- seconds, pixels

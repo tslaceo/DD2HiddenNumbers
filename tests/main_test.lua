@@ -7694,7 +7694,7 @@ test("the meal's time has a switch of its own: with it off nothing is read for i
     window_click("dd2dm_snext:meal_time")
     press(F8)
     ui.drawing_ui = false
-    eq(M.state.settings.values.meal_time, "picture", "on")
+    eq(M.state.settings.values.meal_time, "both", "on")
     frame()
     eq(player_numbers(), "12 min", "the time alone: no numbers of his")
     local reads = W.meal_reads
@@ -7768,7 +7768,7 @@ test("the journal's boss bar and the meal's HUD: each read once a frame, neither
     bar.drawn = true
     frame(0.5)
     eq(M.state.fight:enemy(mod("game/actors").of(ogre).key).boss, true, "the boss is noted all the same")
-    click("dd2dm_snext:", "meal_time", "picture"); click(nil, "journal", false)
+    click("dd2dm_snext:", "meal_time", "both"); click(nil, "journal", false)
     costs("the journal off", 0, 1, "12 min")
     click(nil, "journal", true)
     costs("both on again", 1, 1, "12 min")
