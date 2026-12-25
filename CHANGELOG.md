@@ -129,7 +129,7 @@
 - A fight that started with a hit and was cut short by a load or a return to the title ends at its last hit.
 - The hidden stats of augments and rings are a part of the game's own block now. There is no panel with sentences any
   more, but a few short rows in the game's lines and letters, a name and a number, as it has them for a weapon. A share
-  of a base stat is shown as what it comes to for the character on the screen: "Defense now +159", and under it how much
+  of a base stat is shown as what it comes to for the character on the screen: "Defense +159", and under it how much
   less damage that is. The whole sentences are in RINGS.md. In the old look the same rows are in a small panel, and
   "Panel size" is for that look only.
 - Hidden stats: weapons and armor have them too, where the game's card leaves a number out: how much more a weapon does
