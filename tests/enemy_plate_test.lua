@@ -206,7 +206,7 @@ test("an all-×1 row (Нёккен): every cell 1,0 plain, none underlined, no p
     eq(colors_of(rows[2]), "pppppppp", "plain"); eq(best_of(rows[2]), "", "none underlined")
     local lines = EnemyPlate.lines(plate)
     eq(text_of(lines[1]), "Нёккен: не действует Обморожение, Ледяные оковы, Ослепление ?", "its immunities below")
-    eq(text_of(lines[2]), "ты: Режущий ×1,0", "you: its number")
+    eq(text_of(lines[2]), "вы: Режущий ×1,0", "you: its number")
 end)
 
 test("the immunity line: Blind with « ?» after it, in both languages; another status without, the order kept",
@@ -278,7 +278,7 @@ test("a kind's state next to its name when it is not Normal: «Нёккен (р�
     eq(best_of(rows[2]), "Fire", "its injured table's best: Fire ×6")
     local lines = EnemyPlate.lines(plate)
     eq(text_of(lines[1]), "Нёккен (ранен): не действует Обморожение", "the immunity line names it as the table does")
-    eq(text_of(lines[2]), "ты: Режущий ×4,5", "you: the injured table's")
+    eq(text_of(lines[2]), "вы: Режущий ×4,5", "you: the injured table's")
     -- Normal: no word; an id with no word: the id itself
     eq(EnemyPlate.rows(build({ in_state(NOKKEN, "Нёккен", 1, ALL_ONE, "Normal") }))[2].label[1], "Нёккен",
         "Normal: no state word")
@@ -288,7 +288,7 @@ test("a kind's state next to its name when it is not Normal: «Нёккен (р�
         "a row with no data keeps its state")
     -- the words, in both languages
     for _, case in ipairs({ { "Angry", "в ярости", "enraged" }, { "Injured", "ранен", "injured" },
-        { "Down", "повален", "downed" }, { "Flight", "в полёте", "flying" },
+        { "Down", "сбит с ног", "downed" }, { "Flight", "в полёте", "flying" },
         { "HeartExposure", "сердце открыто", "heart exposed" } }) do
         local p = build({ in_state(OGRE, "Огр", 3, ALL_ONE, case[1]) })
         eq(EnemyPlate.rows(p)[2].label[1], "Огр ×3 (" .. case[2] .. ")", "ru " .. case[1] .. ", after the count")
@@ -342,7 +342,7 @@ test("the immunity lines and the you line name a kind with its state, not its co
     eq(#lines, 3, "two immunity lines and you")
     eq(text_of(lines[1]), "Нёккен: не действует Обморожение", "the Normal one's")
     eq(text_of(lines[2]), "Нёккен (ранен): не действует Обморожение", "the injured one's: no longer the same line")
-    eq(text_of(lines[3]), "ты: Режущий (Нёккен ×0,5, Нёккен (ранен) ×4,5)",
+    eq(text_of(lines[3]), "вы: Режущий (Нёккен ×0,5, Нёккен (ранен) ×4,5)",
         "you: each with its state, no count beside the mult")
     eq(#lines[3], 1, "one segment"); eq(lines[3][1][2], "you", "in the you colour")
 end)
@@ -360,13 +360,13 @@ end)
 
 -- The lines below the table -----------------------------------------------------------------------------------
 
-test("«+N ещё» after the table, then the immunity lines, «ты:» last", function()
+test("«+N ещё» after the table, then the immunity lines, «вы:» last", function()
     i18n.set("ru")
     local lines = EnemyPlate.lines(crowd_plate(2))
     eq(#lines, 4, "+N, two immunity lines, you")
     eq(text_of(lines[1]), "+2 ещё", "+N first"); eq(lines[1][1][2], "plain", "plain")
     eq(text_of(lines[2]), "Хобгоблин: не действует Отравление", "an immunity line, without the count")
-    eq(text_of(lines[4]), "ты: Режущий (Огр ×0,8; остальные ×1,0)", "you last")
+    eq(text_of(lines[4]), "вы: Режущий (Огр ×0,8; остальные ×1,0)", "you last")
     eq(lines[4][1][2], "you", "light blue")
     eq(#EnemyPlate.lines(crowd_plate(0)), 3, "no +N for 0")
 end)
@@ -378,12 +378,12 @@ test("without a boss an immunity line per kind that has immunities; under a boss
         "the hobgoblins': «<name>: не действует <list>», the count left to the table")
     eq(#lines[1], 1, "one segment"); eq(lines[1][1][2], "immune", "grey")
     eq(text_of(lines[2]), "Огр: не действует Сон", "the ogre's; the goblins have none")
-    eq(text_of(lines[3]), "ты: Режущий (Огр ×0,8; остальные ×1,0)", "then you")
+    eq(text_of(lines[3]), "вы: Режущий (Огр ×0,8; остальные ×1,0)", "then you")
     -- under a boss: the boss's alone
     lines = EnemyPlate.lines(giant_plate())
     eq(#lines, 2, "the giant's immunities and you")
     eq(text_of(lines[1]), "Норганский великан: не действует Ослепление ?", "the boss's; the ogre's sleep left out")
-    eq(text_of(lines[2]), "ты: Режущий ×0,8", "you: the boss's value")
+    eq(text_of(lines[2]), "вы: Режущий ×0,8", "you: the boss's value")
     lines = EnemyPlate.lines(build({ kind(NORGAN, "Гигант", 1, GIANT_BODY), kind(OGRE, "Огр", 1, OGRE_PLAIN, nil,
         enabled_without("Sleep")) }, nil, NORGAN))
     eq(#lines, 0, "a boss with no immunity: no line, not the crowd's")
@@ -400,7 +400,7 @@ test("no you line when you is nil", function()
     p.you = nil
     local lines = EnemyPlate.lines(p)
     eq(#lines, 2, "the immunity lines only")
-    for _, line in ipairs(lines) do eq(starts(text_of(line), "ты: "), false, "no you line") end
+    for _, line in ipairs(lines) do eq(starts(text_of(line), "вы: "), false, "no you line") end
     eq(#EnemyPlate.rows(p), 5, "the table as before")
 end)
 
@@ -413,18 +413,18 @@ test("you: a kind with no value is left out, all ×1 gives the type ×1,0, a bos
     end
     eq(you_line({ source = "hits", types = { { jt = "Slash", by_kind = { [GOBLIN] = 1, [OGRE] = 0.8 } },
         { jt = "Magic", by_kind = { [OGRE] = 1.3, [GOBLIN] = 2 } } } }),
-        "ты: Режущий (Огр ×0,8; остальные ×1,0) · Магия (Гоблин ×2,0, Огр ×1,3)",
+        "вы: Режущий (Огр ×0,8; остальные ×1,0) · Магия (Гоблин ×2,0, Огр ×1,3)",
         "each type's kinds in parentheses, without their counts, the others at ×1 after them; the"
             .. " hobgoblin has no value: in neither; the kinds in the rows' order")
     eq(you_line({ source = "weapon", types = { { jt = "Slash", by_kind = { [GOBLIN] = 1, [OGRE] = 1 } } } }),
-        "ты: Режущий ×1,0", "all ×1: the type with ×1,0")
-    eq(you_line({ source = "weapon", types = { { jt = "Slash", by_kind = {} } } }), "ты: Режущий",
+        "вы: Режущий ×1,0", "all ×1: the type with ×1,0")
+    eq(you_line({ source = "weapon", types = { { jt = "Slash", by_kind = {} } } }), "вы: Режущий",
         "no kind with a value: the type alone, no invented ×1")
     eq(you_line({ source = "weapon", types = { { jt = "Blow", by_kind = {} } } }, row(NORGAN, "Гигант", 1)),
-        "ты: Дробящий", "a boss with no value: the type alone")
+        "вы: Дробящий", "a boss with no value: the type alone")
     eq(you_line({ source = "weapon", types = { { jt = "Blow", by_kind = { [NORGAN] = 1 } },
         { jt = "Fire", by_kind = { [NORGAN] = 1.5 }, enchant = true } } }, row(NORGAN, "Гигант", 1)),
-        "ты: Дробящий ×1,0 · Огонь (зачарование) ×1,5", "a boss: its values, with the enchant")
+        "вы: Дробящий ×1,0 · Огонь (чары) ×1,5", "a boss: its values, with the enchant")
 end)
 
 test("the you line from the model always carries a number it knows", function()
@@ -435,18 +435,18 @@ test("the you line from the model always carries a number it knows", function()
         local lines = EnemyPlate.lines(build(kinds, { phys = "Slash" }, boss_id))
         return text_of(lines[#lines])
     end
-    eq(you_of({ nokken, ogre }), "ты: Режущий (Огр ×0,8; остальные ×1,0)", "the ogre's slash, the others' ×1")
+    eq(you_of({ nokken, ogre }), "вы: Режущий (Огр ×0,8; остальные ×1,0)", "the ogre's slash, the others' ×1")
     local lines = EnemyPlate.lines(build({ nokken, ogre }, { phys = "Slash" }))
     eq(#lines[#lines], 1, "one segment"); eq(lines[#lines][1][2], "you", "in the you colour, the ; too")
-    eq(you_of({ nokken }), "ты: Режущий ×1,0", "one kind: its number")
-    eq(you_of({ nokken, kind(GOBLIN, "Гоблин", 3, ALL_ONE) }), "ты: Режущий ×1,0", "every kind ×1: ×1,0 alone")
-    eq(you_of({ nokken, ogre, kind(GOBLIN, "Гоблин", 2) }), "ты: Режущий (Огр ×0,8; остальные ×1,0)",
+    eq(you_of({ nokken }), "вы: Режущий ×1,0", "one kind: its number")
+    eq(you_of({ nokken, kind(GOBLIN, "Гоблин", 3, ALL_ONE) }), "вы: Режущий ×1,0", "every kind ×1: ×1,0 alone")
+    eq(you_of({ nokken, ogre, kind(GOBLIN, "Гоблин", 2) }), "вы: Режущий (Огр ×0,8; остальные ×1,0)",
         "a kind with no table left out")
-    eq(you_of({ ogre, kind(GOBLIN, "Гоблин", 2) }), "ты: Режущий (Огр ×0,8)", "no kind at ×1 beside the ogre")
-    eq(you_of({ kind(GOBLIN, "Гоблин", 2), kind(HOBGOBLIN, "Хобгоблин", 1) }), "ты: Режущий",
+    eq(you_of({ ogre, kind(GOBLIN, "Гоблин", 2) }), "вы: Режущий (Огр ×0,8)", "no kind at ×1 beside the ogre")
+    eq(you_of({ kind(GOBLIN, "Гоблин", 2), kind(HOBGOBLIN, "Хобгоблин", 1) }), "вы: Режущий",
         "no kind with a number: the type alone")
-    eq(you_of({ kind(GOBLIN, "Гоблин", 2) }), "ты: Режущий", "one kind without a number: the type alone")
-    eq(you_of({ ogre, nokken }, OGRE), "ты: Режущий ×0,8", "a boss: its own number")
+    eq(you_of({ kind(GOBLIN, "Гоблин", 2) }), "вы: Режущий", "one kind without a number: the type alone")
+    eq(you_of({ ogre, nokken }, OGRE), "вы: Режущий ×0,8", "a boss: its own number")
 end)
 
 test("a boss with no table or an empty body gets no invented ×1,0 on the you line", function()
@@ -457,11 +457,11 @@ test("a boss with no table or an empty body gets no invented ×1,0 on the you li
             { chara_id = GOBLIN, name = "Гоблин", count = 2 } }
         local plate = PlateModel.new():build(1, kinds, { phys = "Slash", enchant = "Dark" }, NORGAN)
         local lines = EnemyPlate.lines(plate)
-        eq(text_of(lines[#lines]), "ты: Режущий · Тьма (зачарование) ×1,0",
+        eq(text_of(lines[#lines]), "вы: Режущий · Тьма (чары) ×1,0",
             case[1] .. ": the slash with no number, Dark ×1 everywhere")
         plate = PlateModel.new():build(1, kinds, { phys = "Slash" }, nil)
         lines = EnemyPlate.lines(plate)
-        eq(text_of(lines[#lines]), "ты: Режущий", case[1] .. ", no boss: no kind with a number")
+        eq(text_of(lines[#lines]), "вы: Режущий", case[1] .. ", no boss: no kind with a number")
     end
 end)
 
@@ -471,9 +471,9 @@ test("the texts in English", function()
         kind(GOBLIN, "Goblin", 4) }, { phys = "Slash" }, NORGAN)
     plate.more = 3
     local rows = EnemyPlate.rows(plate)
-    eq(row_text(rows[1]), " | Slash Blunt Rngd Fire Ice Thndr Holy Mag", "the header")
+    eq(row_text(rows[1]), " | Slash Strike Rngd Fire Ice Ltng Holy Mag", "the header")
     eq(row_text(rows[2]), "Norgan giant | 0.8 0.8 0.8 1.0 0.4 0.8 0.8 0.8", "the English decimal mark")
-    eq(row_text(rows[3]), "  weak spot | 1.5 1.5 · 1.2 0.6 · · ·", "the weak spot")
+    eq(row_text(rows[3]), "  weak point | 1.5 1.5 · 1.2 0.6 · · ·", "the weak spot")
     eq(row_text(rows[4]), "  head | · · · 1.2 · · · ·", "the head")
     eq(row_text(rows[5]), "Goblin ×4 | no data", "no table read")
     local lines = EnemyPlate.lines(plate)
@@ -655,7 +655,7 @@ function()
         -- the header: smaller, on its columns' right edges, a bronze line between it and the first row
         local head, name, cell = drawn("Реж"), drawn("Норганский великан"), drawn("0,8")
         near(name.px, px, 1e-9, "a name" .. what); near(head.px, px * 0.84, 1e-9, "the header smaller" .. what)
-        near(drawn("ты: Режущий ×0,8").px, px * 0.92, 1e-9, "the lines below too" .. what)
+        near(drawn("вы: Режущий ×0,8").px, px * 0.92, 1e-9, "the lines below too" .. what)
         near(name.x, back.x0 + 13 * scale, 0.5, "the names at the padding" .. what)
         near(right_of(head), right_of(cell), 1e-6, "right-aligned with its column"); eq(cell.y, name.y, "one line")
         local tops = line_middles()
@@ -697,7 +697,7 @@ test("the plate's colours", function()
     eq(color("Реж"), GREY, "the header a faint beige"); eq(color("голова"), DIM, "a part's label dimmer than a name")
     eq(color("·"), GREY, "«·» as the header"); eq(color("нет данных"), GREY, "no data too")
     eq(color("Огр: не действует Сон"), DIM, "an immunity line"); eq(color("+1 ещё"), DIM, "+N")
-    eq(color("ты: Режущий (Огр ×0,8; остальные ×1,0)"), YOU, "you: blue")
+    eq(color("вы: Режущий (Огр ×0,8; остальные ×1,0)"), YOU, "you: blue")
 end)
 
 test("the size: the game's font 14 px high × the meter's scale × enemy_plate_size, 1 without the setting", function()
@@ -780,8 +780,8 @@ local function no_table(immune, you)
     return { boss = row(NORGAN, "Гигант", 1, { immune = immune }), rows = {}, more = 0, you = you }
 end
 
--- Blunt, then an enchant of fire, neither with a number: "ты: Дробящий · Огонь (зачарование)", 238 px; and with
--- the giant's numbers, "ты: Дробящий ×1,0 · Огонь (зачарование) ×1,5", 308 px.
+-- Blunt, then an enchant of fire, neither with a number: "вы: Дробящий · Огонь (чары)", 189 px; and with
+-- the giant's numbers, "вы: Дробящий ×1,0 · Огонь (чары) ×1,5", 259 px.
 local BLUNT_FIRE = { source = "weapon", types = { { jt = "Blow", by_kind = {} },
     { jt = "Fire", by_kind = {}, enchant = true } } }
 local BLUNT_FIRE_N = { source = "weapon", types = { { jt = "Blow", by_kind = { [NORGAN] = 1 } },
@@ -805,15 +805,15 @@ end)
 
 test("wrap: a line below the table too wide breaks at its · joints onto indented lines", function()
     local plate = no_table({}, BLUNT_FIRE)
-    eq(shapes(EnemyPlate.wrap(plate, 400, 14, measure)), "ты: Дробящий · Огонь (зачарование)",
+    eq(shapes(EnemyPlate.wrap(plate, 400, 14, measure)), "вы: Дробящий · Огонь (чары)",
         "wide enough: as EnemyPlate.lines gives it")
-    -- 200 px: "ты: Дробящий" is 84 px, the joint and "Огонь (зачарование)" would make 238
-    local lines = EnemyPlate.wrap(plate, 200, 14, measure)
-    eq(shapes(lines), "ты: Дробящий|Огонь (зачарование) (indented)", "broken at the joint, the joint dropped")
+    -- 180 px: "вы: Дробящий" is 84 px, the joint and "Огонь (чары)" would make 189
+    local lines = EnemyPlate.wrap(plate, 180, 14, measure)
+    eq(shapes(lines), "вы: Дробящий|Огонь (чары) (indented)", "broken at the joint, the joint dropped")
     eq(lines[2][1][2], "you", "the piece moved down keeps its colour")
-    -- the continuation line's room is one em smaller: 133 px fit 147 - 14, not 146 - 14
-    eq(shapes(EnemyPlate.wrap(plate, 147, 14, measure)), "ты: Дробящий|Огонь (зачарование) (indented)", "fits")
-    eq(shapes(EnemyPlate.wrap(plate, 146, 14, measure)), "ты: Дробящий|Огонь (зачаровани… (indented)",
+    -- the continuation line's room is one em smaller: 84 px fit 98 - 14, not 97 - 14
+    eq(shapes(EnemyPlate.wrap(plate, 98, 14, measure)), "вы: Дробящий|Огонь (чары) (indented)", "fits")
+    eq(shapes(EnemyPlate.wrap(plate, 97, 14, measure)), "вы: Дробящий|Огонь (чар… (indented)",
         "cut to the room left")
 end)
 
@@ -842,16 +842,16 @@ test("wrap: the you line's ; stays at the end of the line broken, in the you col
     local plate = { rows = { row(GOBLIN, "Гоблин", 5), row(HOBGOBLIN, "Хобгоблин", 2), row(OGRE, "Огр", 1) },
         more = 0, you = { source = "weapon", types = { { jt = "Slash", by_kind = { [GOBLIN] = 1, [HOBGOBLIN] = 1,
         [OGRE] = 0.8 } } } } }
-    -- "ты: Режущий (Огр ×0,8" is 147 px, with its ";" 154, with "; остальные ×1,0)" 266
+    -- "вы: Режущий (Огр ×0,8" is 147 px, with its ";" 154, with "; остальные ×1,0)" 266
     local lines = EnemyPlate.wrap(plate, 160, 14, measure)
     local n = #lines
-    eq(shapes({ lines[n - 1], lines[n] }), "ты: Режущий (Огр ×0,8;|остальные ×1,0) (indented)", "the ; kept")
+    eq(shapes({ lines[n - 1], lines[n] }), "вы: Режущий (Огр ×0,8;|остальные ×1,0) (indented)", "the ; kept")
     for i = n - 1, n do
         eq(#lines[i], 1, "one segment"); eq(lines[i][1][2], "you", "in the you colour, the ; too")
     end
     lines = EnemyPlate.wrap(plate, 150, 14, measure)
     n = #lines
-    eq(shapes({ lines[n - 1], lines[n] }), "ты: Режущий (Огр ×0,8|остальные ×1,0) (indented)",
+    eq(shapes({ lines[n - 1], lines[n] }), "вы: Режущий (Огр ×0,8|остальные ×1,0) (indented)",
         "150 px: the ; would be 154, it goes")
 end)
 
@@ -905,7 +905,7 @@ test("layout: each column right-aligned, as wide as its widest header or cell; t
     near(L.w, rights[8], 1e-6, "as wide as the table: the lines below are narrower")
     eq(L.lines[7][1][1], "Норганский великан: не действует Ослепление ?", "the immunities")
     near(L.lines[7][1].w, 45 * 7 * 0.92, 1e-6, "a little smaller too")
-    eq(L.lines[7][1].x, 0, "at the left"); eq(L.lines[8][1][1], "ты: Режущий ×0,8", "you last")
+    eq(L.lines[7][1].x, 0, "at the left"); eq(L.lines[8][1][1], "вы: Режущий ×0,8", "you last")
     eq(L.line_h, 14, "the line's height"); eq(L.gap, 12.7, "the gap")
     near(L.h, 8 * 14 + 7 * 12.7, 1e-9, "eight lines")
     -- a cell wider than its header widens its column
@@ -1047,11 +1047,11 @@ end)
 
 test("a wrapped line keeps its colour and its continuation lines sit one em in", function()
     local s = fresh()
-    -- a bar whose room, 158 px, holds "ты: Дробящий" (64 px) and the padding, not the whole line (182)
+    -- a bar whose room, 158 px, holds "вы: Дробящий" (64 px) and the padding, not the whole line (144)
     draw(no_table({}, BLUNT_FIRE), s, { x = 190, y = 109.5, width = 776 }, 1)
     local back = backing()
     eq(back.x1 <= 190 - 24, true, "before the bar")
-    local name, first, moved = drawn("Гигант"), drawn("ты: Дробящий"), drawn("Огонь (зачарование)")
+    local name, first, moved = drawn("Гигант"), drawn("вы: Дробящий"), drawn("Огонь (чары)")
     eq(first.color, YOU, "blue"); eq(moved.color, YOU, "moved down: blue")
     eq(moved.y > first.y, true, "on the next line")
     near(moved.x, first.x + name.px, 1e-6, "one em in from the lines' left"); eq(first.x, name.x, "the lines' left")
@@ -1065,7 +1065,7 @@ test("the immunity line and the you line are each one segment when they fit, and
     eq(#lines[2], 1, "the boss's you line is one segment"); eq(lines[2][1][2], "you", "blue")
     lines = EnemyPlate.lines(no_table({ "Poison", "Sleep" }, BLUNT_FIRE))
     eq(text_of(lines[1]), "Гигант: не действует Отравление, Сон", "its comma inside it"); eq(#lines[1], 1, "one")
-    eq(text_of(lines[2]), "ты: Дробящий · Огонь (зачарование)", "its separator inside it"); eq(#lines[2], 1, "one")
+    eq(text_of(lines[2]), "вы: Дробящий · Огонь (чары)", "its separator inside it"); eq(#lines[2], 1, "one")
     -- wrapped: every segment of each line in its colour, the joints and the kept comma too
     local function all_in(line, color)
         for _, seg in ipairs(line) do
@@ -1074,7 +1074,7 @@ test("the immunity line and the you line are each one segment when they fit, and
         return true
     end
     local plate = no_table(every_status(), BLUNT_FIRE_N)
-    for _, w in ipairs({ 100, 150, 210, 300 }) do
+    for _, w in ipairs({ 100, 150, 210, 250 }) do
         lines = EnemyPlate.wrap(plate, w, 14, measure)
         local n_immune, n_you = 0, 0
         for i = 1, #lines do

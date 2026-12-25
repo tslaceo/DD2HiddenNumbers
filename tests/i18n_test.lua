@@ -83,11 +83,11 @@ local SETTINGS_TEXTS = {
     switch_off = { "Выключено", "Off" },
     settings_in_window = { "Настройки: клавиша %s", "Settings: the %s key" },
     open_settings = { "Открыть настройки", "Open Settings" },
-    menu_settings_key = { "Клавиша настроек", "Settings key" },
-    menu_part_off = { "Часть мода выключилась из-за ошибок. Загрузи сохранение.",
+    menu_settings_key = { "Клавиша настроек", "Settings Key" },
+    menu_part_off = { "Часть мода выключилась из-за ошибок. Загрузите сохранение.",
         "Part of the mod is off after errors. Reload your save." },
     menu_drawer_waiting = { "Мод сломался и пробует включиться снова.", "The mod broke and is trying to start again." },
-    press_a_key = { "Нажми клавишу (Esc: отмена)", "Press a Key (Esc to Cancel)" },
+    press_a_key = { "Нажмите клавишу (Esc: отмена)", "Press a Key (Esc to Cancel)" },
     -- the pages and their rows
     sgroup_general = { "Общее", "General" },
     setting_scale = { "Размер всего мода", "Overall Size" },
@@ -97,7 +97,7 @@ local SETTINGS_TEXTS = {
     sgroup_meter = { "Метр урона", "Damage Meter" },
     setting_when_shown = { "Показывать метр", "Show Meter" },
     setting_summary_autohide = { "Убирать сводку через", "Hide Summary After" },
-    setting_backdrop = { "Тёмный фон", "Dark Backdrop" },
+    setting_backdrop = { "Тёмный фон", "Background Opacity" },
     setting_bar_size = { "Толщина полос", "Bar Thickness" },
     setting_move_meter = { "Передвинуть метр", "Move Meter" },
     hint_move = { "Двигать", "Move" },
@@ -111,18 +111,18 @@ local SETTINGS_TEXTS = {
     setting_section_taken = { "Полученный урон", "Damage Taken" },
     setting_section_heal = { "Лечение", "Healing" },
     setting_section_armor = { "Поглощено бронёй", "Absorbed by Armor" },
-    setting_section_allies = { "Союзники вне группы", "Allies Outside the Party" },
+    setting_section_allies = { "Союзники вне отряда", "Allies Outside the Party" },
     setting_section_other = { "Падения и прочее", "Falls and Other" },
     sgroup_numbers = { "Цифры на экране", "On-Screen Numbers" },
     setting_hit_numbers = { "Цифры урона", "Damage Numbers" },
     setting_damage_numbers_size = { "Размер цифр урона", "Damage Number Size" },
     setting_boss_hp_numbers = { "Здоровье босса", "Boss Health" },
     setting_enemy_hp_numbers = { "Здоровье врагов", "Enemy Health" },
-    setting_player_numbers = { "Твои здоровье и выносливость", "Your Health and Stamina" },
+    setting_player_numbers = { "Ваши здоровье и выносливость", "Your Health and Stamina" },
     setting_enemy_hp_size = { "Размер цифр здоровья", "Health Number Size" },
     sgroup_enemy = { "Слабости врагов", "Enemy Weaknesses" },
     setting_enemy_info = { "Подсказки", "Hints" },
-    setting_signs_weak = { "Слабое место и слабости", "Weak Spot and Weaknesses" },
+    setting_signs_weak = { "Слабое место и слабости", "Weak Point/Weaknesses" },
     setting_signs_resist = { "Устойчивость", "Resistances" },
     setting_signs_status = { "Недуг", "Debilitation" },
     setting_enemy_plate = { "Таблица врагов рядом", "Table of Nearby Enemies" },
@@ -135,14 +135,14 @@ local SETTINGS_TEXTS = {
     setting_hidden_gear = { "Оружие и броня", "Weapons and Armor" },
     setting_hidden_food = { "Еда и зелья", "Food and Potions" },
     setting_hidden_camp = { "Походная еда", "Camp Meal" },
-    setting_meal_time = { "Таймер еды", "Food Buff Timer" },
-    sgroup_keys = { "Клавиши", "Key Bindings" },
-    setting_toggle_key = { "Показать или скрыть метр", "Show/Hide Meter" },
+    setting_meal_time = { "Таймер еды", "Camp Meal Timer" },
+    sgroup_keys = { "Управление", "Key Bindings" },
+    setting_toggle_key = { "Показать или скрыть метр", "Toggle Meter" },
     setting_journal_key = { "Открыть журнал", "Open Journal" },
     setting_settings_key = { "Открыть настройки", "Open Settings" },
     setting_pad_open = { "Журнал с геймпада", "Journal on Controller" },
     -- the values
-    lang_auto = { "Авто", "Auto" },
+    lang_auto = { "Автоматически", "Auto" },
     keep_off = { "Выключен", "Off" },
     keep_game = { "До выхода из игры", "Until You Quit" },
     keep_disk = { "Сохранять на диск", "Saved to Disk" },
@@ -159,7 +159,7 @@ local SETTINGS_TEXTS = {
     meal_time_number = { "Число", "Number" },
     meal_time_both = { "Значок и число", "Both" },
     meal_time_off = { "Выключено", "Off" },
-    svalue_pct = { "%d %%", "%d%%" },
+    svalue_pct = { "%d%%", "%d%%" },
     svalue_sec = { "%d с", "%d s" },
     svalue_never = { "Никогда", "Never" },
     -- each HP format as it looks, and in words
@@ -172,14 +172,14 @@ local SETTINGS_TEXTS = {
     mynum_current_max_full = { "1 240 / 1 500 (1 800)", "1 240 / 1 500 (1 800)" },
     hpfmt_off = { "выключены", "off" },
     hpfmt_current = { "текущее здоровье", "current Health" },
-    hpfmt_current_max = { "текущее и максимальное здоровье", "current Health and Max Health" },
+    hpfmt_current_max = { "текущее и максимальное здоровье", "current and maximum Health" },
     hpfmt_percent = { "здоровье в процентах", "Health in percent" },
     hpfmt_current_percent = { "текущее здоровье числом и в процентах", "current Health, also in percent" },
-    hpfmt_all = { "текущее и максимальное здоровье и процент", "current Health, Max Health and percent" },
+    hpfmt_all = { "текущее и максимальное здоровье и процент", "current and maximum Health, and percent" },
     myfmt_off = { "выключены", "off" },
     myfmt_current_max = { "сколько есть и максимум", "current and maximum" },
     myfmt_current_max_full = { "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна",
-        "current and maximum; in brackets, the full maximum when you have a loss gauge" },
+        "current and maximum; in parentheses, the full maximum if part of it is lost" },
     journal_empty = { "Боёв пока нет", "No fights yet" },
     journal_off_where = { "Журнал боёв выключен. Включить его можно в настройках: «Общее» → «Журнал боёв».",
         "The fight journal is off. You can turn it on in the settings: “General” → “Fight Journal”." },
@@ -195,7 +195,7 @@ local JOURNAL_TEXTS = {
     status_VirulentPoison = { "Быстродействующий яд", "Fulminant Poison" },
     status_Sleep = { "Сон", "Sleep" }, status_Faint = { "Обморок", "Unconscious" },
     status_Frostbite = { "Обморожение", "Frostbite" }, status_Freeze = { "Ледяные оковы", "Ice-Bound" },
-    status_Electric = { "Электричество", "Shock" }, status_Wet = { "Намокание", "Drenched" },
+    status_Electric = { "Оцепенение", "Shock" }, status_Wet = { "Намокание", "Drenched" },
     status_Oil = { "Осмоление", "Tarred" }, status_FireSpread = { "Воспламенение", "Caught Fire" },
     status_OilSpread = { "Сожжение", "Torched" }, status_Silence = { "Немота", "Silence" },
     status_Stone = { "Окаменение", "Petrification" }, status_Blind = { "Ослепление", "Blindness" },
@@ -215,55 +215,57 @@ local JOURNAL_TEXTS = {
     jfights_many = { "%s боёв", "%s fights" }, jfights_other = { "%s боя", "%s fights" },
     jfights_kinds = { "с боссами %s, остальных %s", "with bosses %s, without %s" },
     jcol_fought = { "В бою", "In fight" }, jcol_share = { "Доля", "Share" },
-    jcol_boss = { "С боссами", "With bosses" }, jcol_rest = { "С остальными", "Without" },
-    jcol_total = { "Всего урона", "Total damage" }, jbosses = { "Боссы", "Bosses" },
+    jcol_boss = { "С боссами", "With Bosses" }, jcol_rest = { "С остальными", "Without" },
+    jcol_total = { "Всего урона", "Total Damage" }, jbosses = { "Боссы", "Bosses" },
     -- rows that did not fit
     jmore = { "Ещё %d", "%d more" },
     jmore_skills_one = { "Ещё %s навык", "%s more skill" }, jmore_skills_few = { "Ещё %s навыка", "%s more skills" },
     jmore_skills_many = { "Ещё %s навыков", "%s more skills" },
     jmore_skills_other = { "Ещё %s навыка", "%s more skills" },
     -- the party's tables
-    jparty = { "Группа", "Party" }, jcol_per_sec = { "В секунду", "Per second" }, jcol_taken = { "Получено", "Taken" },
+    jparty = { "Отряд", "Party" }, jcol_per_sec = { "В секунду", "Per Second" }, jcol_taken = { "Получено", "Taken" },
     jcol_armor = { "Поглощено", "Absorbed" },
     jcol_hits = { "Ударов", "Hits" }, jcol_damage = { "Урон", "Damage" },
-    jcol_avg = { "Средний", "Average" }, jcol_max = { "Макс.", "Max" }, jparty_all = { "Вся группа", "Whole party" },
+    jcol_avg = { "Средний", "Average" }, jcol_max = { "Макс.", "Max" }, jparty_all = { "Весь отряд", "Whole Party" },
     -- the enemies
     jof = { "%d из %d", "%d of %d" }, jkilled_count = { "убито %d из %d", "killed %d of %d" },
     jalive = { "жив", "alive" }, jalive_all = { "живы", "alive" },
     jalive_left = { "жив, %s", "alive, %s" },
-    jalive_hp = { "жив, %s из %s HP", "alive, %s of %s HP" },
+    jalive_hp = { "жив, %s из %s здоровья", "alive, %s of %s HP" },
     jkilled_at = { "убит на %s", "killed at %s" }, jkilled_by = { "добил %s", "killed by %s" },
     jkilled_at_by = { "убит на %s, добил %s", "killed at %s, by %s" }, jupto = { "до %s", "up to %s" },
-    jimmune = { "Не действует", "No effect" }, jother_enemies = { "Другие враги", "Other enemies" },
+    jimmune = { "Не действует", "No Effect" }, jother_enemies = { "Другие враги", "Other Enemies" },
     jattacks = { "Сам нанёс", "Dealt by it" }, no_data = { "Нет данных", "No data" },
     jno_hits = { "Ударов не было", "No hits" }, jno_damage = { "Урона не было", "No damage" },
     -- the highlights
-    jtop = { "Главное", "Highlights" }, jtop_hit = { "Самый сильный удар", "Strongest hit" },
-    jtop_skill = { "Больше всего урона", "Most damage" }, jtop_taken = { "Больше всех получил", "Most taken" },
-    jtop_armor = { "Броня группы сняла", "Absorbed by the party's armor" },
-    jtop_defence = { "Броня врагов сняла", "Absorbed by the enemies' armor" },
+    jtop = { "Главное", "Highlights" }, jtop_hit = { "Самый сильный удар", "Strongest Hit" },
+    jtop_skill = { "Больше всего урона", "Most Damage Dealt" },
+    jtop_taken = { "Больше всех получил", "Most Damage Taken" },
+    jtop_armor = { "Броня отряда сняла", "Absorbed by the Party's Armor" },
+    jtop_defence = { "Броня врагов сняла", "Absorbed by the Enemies' Armor" },
 }
 
 -- The journal's new look (the redesign): renamed and new texts, key -> { ru, en }.
 local REDESIGN_TEXTS = {
-    details_armor_saved = { "Поглощено бронёй", "Absorbed by armor" },
-    details_enemies_saved = { "Поглощено врагами", "Absorbed by enemies" },
+    details_armor_saved = { "Поглощено бронёй", "Absorbed by Armor" },
+    details_enemies_saved = { "Поглощено врагами", "Absorbed by Enemies" },
     -- the summary's heading says what it is, its lines only whose armor
-    armor = { "Поглощено", "Absorbed" }, absorbed_enemies = { "Враги", "Enemies" }, absorbed_party = { "Группа", "Party" },
-    unknown_skill = { "Неизвестный навык", "Unknown skill" },
+    armor = { "Поглощено", "Absorbed" }, absorbed_enemies = { "Враги", "Enemies" },
+    absorbed_party = { "Отряд", "Party" },
+    unknown_skill = { "Неизвестный навык", "Unknown Skill" },
     -- the meter keeps its own words for the damage to the party
-    damage_to_party = { "Урон по группе", "Damage to party" },
+    damage_to_party = { "Урон по отряду", "Damage Taken" },
 }
 
 -- The enemy plate's table, key -> { ru, en }: the short column headers, the immunity line with its kind's name.
 local PLATE_TEXTS = {
-    plate_col_Slash = { "Реж", "Slash" }, plate_col_Blow = { "Дроб", "Blunt" }, plate_col_Shoot = { "Стрел", "Rngd" },
-    plate_col_Fire = { "Огонь", "Fire" }, plate_col_Ice = { "Лёд", "Ice" }, plate_col_Thunder = { "Молн", "Thndr" },
+    plate_col_Slash = { "Реж", "Slash" }, plate_col_Blow = { "Дроб", "Strike" }, plate_col_Shoot = { "Стрел", "Rngd" },
+    plate_col_Fire = { "Огонь", "Fire" }, plate_col_Ice = { "Лёд", "Ice" }, plate_col_Thunder = { "Молн", "Ltng" },
     plate_col_Light = { "Свет", "Holy" }, plate_col_Magic = { "Маг", "Mag" },
     plate_immune = { "%s: не действует %s", "%s: immune to %s" },
     -- the enemy's state next to its name
     plate_state_Angry = { "в ярости", "enraged" }, plate_state_Injured = { "ранен", "injured" },
-    plate_state_Down = { "повален", "downed" }, plate_state_Flight = { "в полёте", "flying" },
+    plate_state_Down = { "сбит с ног", "downed" }, plate_state_Flight = { "в полёте", "flying" },
     plate_state_HeartExposure = { "сердце открыто", "heart exposed" }, -- Fimbul's second state
     -- three more states the collector saw: Rampage (Низший демон), Possess (Блуждающий огонь),
     -- GhostWrapped (Дуллахан)
@@ -273,11 +275,11 @@ local PLATE_TEXTS = {
     buildup_hits_one = { "≈ %s удар", "≈ %s hit" }, buildup_hits_few = { "≈ %s удара", "≈ %s hits" },
     buildup_hits_many = { "≈ %s ударов", "≈ %s hits" }, buildup_hits_other = { "≈ %s удара", "≈ %s hits" },
     -- a wet enemy's shock, built up as a status of its own
-    status_WetElectric = { "Электричество (мокрый)", "Shock (wet)" },
+    status_WetElectric = { "Оцепенение (мокрый)", "Shock (wet)" },
     -- the poise rows
-    buildup_lean = { "Пошатнуть", "Stagger" }, buildup_blown = { "Опрокинуть", "Knock down" },
+    buildup_lean = { "Пошатнуть", "Stagger" }, buildup_blown = { "Сбить с ног", "Knockdown" },
     -- an active status's time left and the resistance earlier triggers raised
-    buildup_left = { "ещё %s с", "%s s left" }, buildup_resist = { "сопротивление %s %%", "resistance %s%%" },
+    buildup_left = { "ещё %s с", "%s s left" }, buildup_resist = { "устойчивость %s%%", "resistance %s%%" },
 }
 
 -- The string.format conversions of a text in order, e.g. "dss"; "%%" is a literal percent.
@@ -575,7 +577,7 @@ end)
 
 test("the self-effects texts, word for word", function()
     local want = {
-        env = { "Падения и среда", "Falls and environment" },
+        env = { "Падения и среда", "Falls and Environment" },
         own_blood_pact = { "Пакт крови", "Blood Pact" }, own_self = { "Сам себе", "Self" },
         own_lifesteal = { "Вампиризм", "Lifesteal" }, own_regen = { "Восстановление", "Regeneration" },
     }

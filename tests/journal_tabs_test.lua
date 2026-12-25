@@ -76,7 +76,7 @@ test("summary: the highlights, each with whose it is", function()
     F.hit(f, 6, nil, F.TORI, 2400, 2150, { own = "blood_pact" })
     local snap = f:snapshot(10, true)
     local top = JournalTabs.summary(snap, F.ctx("ru")).top
-    eq(field(top, "label"), "Самый сильный удар | Больше всего урона | Больше всех получил | Броня группы сняла | "
+    eq(field(top, "label"), "Самый сильный удар | Больше всего урона | Больше всех получил | Броня отряда сняла | "
         .. "Броня врагов сняла", "labels")
     eq(field(top, "value"), "7 000 | 10 000 | 300 | 90% | 50%", "values")
     eq(top[1].name, "Мороз", "the skill of the hit"); eq(top[1].kind, "player", "whose")
@@ -85,8 +85,8 @@ test("summary: the highlights, each with whose it is", function()
     eq(top[3].name, "Ящер ×2", "the kind that hit the most"); eq(top[3].kind, "player", "whom")
     eq(top[4].name, "≈ 900", "about how much"); eq(top[5].name, "≈ 7 000", "the enemies'")
     eq(top[4].kind, nil, "nobody's")
-    eq(field(JournalTabs.summary(snap, F.ctx("en")).top, "label"), "Strongest hit | Most damage | Most taken | "
-        .. "Absorbed by the party's armor | Absorbed by the enemies' armor", "English")
+    eq(field(JournalTabs.summary(snap, F.ctx("en")).top, "label"), "Strongest Hit | Most Damage Dealt | "
+        .. "Most Damage Taken | Absorbed by the Party's Armor | Absorbed by the Enemies' Armor", "English")
 end)
 
 test("summary: a highlight without a value is left out; no fight, an empty one", function()
@@ -217,7 +217,7 @@ test("session: a hired pawn whose name went to and fro is one member on every pa
     eq(field(people, "time"), "1:00 | 1:00", "all of the time")
     eq(field(people, "dealt"), "12 000 | 3 000", "all of the damage")
     eq(field(people, "per_sec"), "200 | 50", "a second")
-    eq(field(JournalTabs.skills(all, ctx, 1).choices, "name"), "Вся группа | Guts | Godwin", "Skills")
+    eq(field(JournalTabs.skills(all, ctx, 1).choices, "name"), "Весь отряд | Guts | Godwin", "Skills")
     eq(JournalTabs.skills(all, ctx, 3).rows[1].value, "3 000", "with all of the damage")
     local d = JournalTabs.defense(all, ctx)
     eq(field(d.people, "name"):find("Torinald", 1, true), nil, "Defense: no second one")
@@ -228,11 +228,11 @@ end)
 
 test("skills: the whole party first, then the members by the damage dealt, each with his share", function()
     local m = JournalTabs.skills(F.snap, F.ctx("ru"), 1)
-    eq(field(m.choices, "name"), "Вся группа | Torinald | Guts", "names (Leo is an ally)")
+    eq(field(m.choices, "name"), "Весь отряд | Torinald | Guts", "names (Leo is an ally)")
     eq(field(m.choices, "value"), "82 500 | 81 400 | 1 100", "damage")
     eq(field(m.choices, "share"), "nil | 99% | 1%", "shares")
     eq(m.choices[2].kind, "pawn", "kind"); eq(m.choices[2].job, 4, "job"); eq(m.choices[1].kind, nil, "nobody's")
-    eq(JournalTabs.skills(F.snap, F.ctx("en"), 1).choices[1].name, "Whole party", "English")
+    eq(JournalTabs.skills(F.snap, F.ctx("en"), 1).choices[1].name, "Whole Party", "English")
 end)
 
 test("skills: the whole party's rows, each with its member", function()
@@ -384,7 +384,7 @@ test("a counter that is not a number counts as 0, damaged tables as empty ones: 
         local snap = build()
         snap.actors[F.GUTS.key].dealt, snap.actors[F.TORI.key].taken = bad, bad
         snap.actors[F.TORI.key].armor_before = bad
-        eq(field(JournalTabs.skills(snap, ctx, 1).choices, "name"), "Вся группа | Torinald | Guts",
+        eq(field(JournalTabs.skills(snap, ctx, 1).choices, "name"), "Весь отряд | Torinald | Guts",
             "skills " .. tostring(bad))
         eq(field(JournalTabs.summary(snap, ctx).people, "name"), "Torinald | Guts", "summary " .. tostring(bad))
         eq(field(JournalTabs.defense(snap, ctx).people, "name"), "Guts | Torinald", "defense " .. tostring(bad))

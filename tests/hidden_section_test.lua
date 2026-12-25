@@ -297,7 +297,12 @@ end
 -- the value; by name, or by name and value, the size they stay above (the letters of a line of words are 20).
 local LONG = { ["Устойчивость к режущему урону"] = 23, ["Устойчивость к дробящему урону"] = 23,
     ["Устойчивость к воспламенению"] = 23, ["Устойчивость к ледяным оковам"] = 23,
-    ["Устойчивость к переохлаждению"] = 22, ["Удары врагов лечат тебя"] = 22,
+    ["Удары врагов исцеляют"] = 23, ["Урон стихией, к которой враг уязвим"] = 23,
+    ["Скорость чтения заклинаний без пешек"] = 20, ["Воскрешение наёмной пешки"] = 20,
+    ["Шанс дополнительного золота / мяса"] = 20, ["Восстановление здоровья: 3% в секунду"] = 23,
+    ["Дополнительная добыча: ≈ с 1 врага из 100"] = 23,
+    ["Dash Stamina Cost without Pawns"] = 22, ["Stamina Recovery without Pawns"] = 22,
+    ["Bare-Handed Knockdown Power"] = 23, ["Support Pawn's Revival"] = 23, ["Weapon Skill Stamina Recovered"] = 23,
     ["Расход выносливости на блок щитом"] = 21, ["Восстановление выносливости без пешек"] = 19,
     ["Defense of a Revived Pawn"] = 23, ["Выносливость за серию ударов"] = 23,
     ["Побед до усиления: осталось 100 из 100"] = 23,
@@ -306,12 +311,11 @@ local LONG = { ["Устойчивость к режущему урону"] = 23,
     ["Blighted: -15.5 Health per second, up to 15 min"] = 19.9,
     ["Blighted: -14.5 Health per second, up to 15 min"] = 19.9,
     ["Blighted: -15.5 per second, up to 15 min"] = 23, ["Blighted: -14.5 per second, up to 15 min"] = 23,
-    ["Устойчивость отряда к холоду"] = 20, ["Party Chilled Resistance"] = 23,
+    ["Защита отряда от холода"] = 23, ["Party Chilled Resistance"] = 23,
     ["Восстановление выносливости: -10%, 5 мин"] = 21, ["Восстановление макс. выносливости"] = 21,
-    ["Strength and Magick Attack"] = 22, ["Camp Meal: Attack and Defense: +10%"] = 23,
-    ["Camp Meal: Attack and Defense: +15%"] = 23,
+    ["Camp Meal: Attack and Defense: +10%"] = 23, ["Camp Meal: Attack and Defense: +15%"] = 23,
     -- three rows under a weapon's card are close together, all of them in a text's letters
-    ["Пассивное лечение: 150 в секунду"] = 19.9, ["Получаемый урон: +150%"] = 19.9,
+    ["Восстановление здоровья: 150 в секунду"] = 19.9, ["Получаемый урон: +150%"] = 19.9,
     ["Passive Healing: 150 per second"] = 19.9, ["Damage Taken: +150%"] = 19.9 }
 
 -- Every augment, ring, weapon, armour, food and potion as it is shown, on every display, in both languages, for a

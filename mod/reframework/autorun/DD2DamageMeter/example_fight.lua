@@ -69,9 +69,9 @@ local THINGS = {
 }
 -- Thundermine at the guild.
 local SKILL = {
-    ru = { name = "Раскат грома", cost = "Выносливость 300",
+    ru = { name = "Раскат грома", cost = "300 выносливости",
         rows = { { name = "Рассеется через", value = "30 с или 9 атак" } } },
-    en = { name = "Thundermine", cost = "Stamina 300",
+    en = { name = "Thundermine", cost = "300 Stamina",
         rows = { { name = "Dissipates after", value = "30 s or 9 attacks" } } },
 }
 -- A Beast-Steak at the campfire. The game's own words in that window, which the numbers stand beside.

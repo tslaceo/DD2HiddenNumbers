@@ -257,7 +257,7 @@ test("a member's own damage is his own: taken from its source, never dealt, neve
     eq(snap.detail.foes[P0.key], nil, "no foe")
 end)
 
-test("an enemy's own damage is «Falls and environment»'s, its kill too; a tick nobody caused stays Other's", function()
+test("an enemy's own damage is «Falls and Environment»'s, its kill too; a tick nobody caused stays Other's", function()
     local f = Fight.new(0)
     f:add_hit({ t = 1, attacker = nil, victim = GOB, skill = {}, final = 500, hp0 = 3700, hp1 = 3200, own = "self" })
     eq(f:held(), 1, "an enemy the party has not fought: its fall waits like any hit on it")

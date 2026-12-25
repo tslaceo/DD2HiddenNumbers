@@ -140,25 +140,25 @@ test("the model: names, values with their units, switches, keys, the table's cel
         return m
     end
     values("ru", {
-        "Общее: Размер всего мода 105 %, Язык Авто, Журнал боёв Сохранять на диск, Отладочный лог Выключено",
-        "Метр урона: Показывать метр В бою и после, Убирать сводку через 10 с, Тёмный фон 78 %, Толщина полос 100 %, "
+        "Общее: Размер всего мода 105%, Язык Автоматически, Журнал боёв Сохранять на диск, Отладочный лог Выключено",
+        "Метр урона: Показывать метр В бою и после, Убирать сводку через 10 с, Тёмный фон 78%, Толщина полос 100%, "
             .. "Передвинуть метр ",
         "Что в метре: Враги -/Включено, Нанесённый урон Включено/Включено, Полученный урон Включено/-, "
-            .. "Лечение Включено/Включено, Поглощено бронёй -/Включено, Союзники вне группы Включено/Включено, "
+            .. "Лечение Включено/Включено, Поглощено бронёй -/Включено, Союзники вне отряда Включено/Включено, "
             .. "Падения и прочее Включено/Включено",
-        "Цифры на экране: Цифры урона Подчёркнутые, Размер цифр урона 100 %, "
+        "Цифры на экране: Цифры урона Подчёркнутые, Размер цифр урона 100%, "
             .. "Здоровье босса 12 340 / 18 000 · 69%, Здоровье врагов 12 340 / 18 000, "
-            .. "Твои здоровье и выносливость 1 240 / 1 500 (1 800), Размер цифр здоровья 100 %",
+            .. "Ваши здоровье и выносливость 1 240 / 1 500 (1 800), Размер цифр здоровья 100%",
         "Слабости врагов: Подсказки Кратко, Слабое место и слабости Включено, Устойчивость Включено, "
-            .. "Недуг Включено, Размер подсказок 100 %",
+            .. "Недуг Включено, Размер подсказок 100%",
         "Скрытые числа: Усилители Включено, Навыки Включено, Кольца Включено, Оружие и броня Включено, "
             .. "Еда и зелья Включено, Походная еда Включено, Таймер еды Значок и число",
-        "Клавиши: Показать или скрыть метр F6, Открыть журнал F7, Открыть настройки F8, Журнал с геймпада L1 + R3",
+        "Управление: Показать или скрыть метр F6, Открыть журнал F7, Открыть настройки F8, Журнал с геймпада L1 + R3",
     })
     s:set("summary_autohide", 0); s:set("live_heal", false); s:set("enemy_info", "full"); s:set("halo", false)
     local m = values("en", {
         "General: Overall Size 105%, Language Auto, Fight Journal Saved to Disk, Debug Log Off",
-        "Damage Meter: Show Meter During and After Fights, Hide Summary After Never, Dark Backdrop Off, "
+        "Damage Meter: Show Meter During and After Fights, Hide Summary After Never, Background Opacity Off, "
             .. "Bar Thickness 100%, Move Meter ",
         "Meter Sections: Enemies -/On, Damage Dealt On/On, Damage Taken On/-, Healing Off/On, "
             .. "Absorbed by Armor -/On, Allies Outside the Party On/On, Falls and Other On/On",
@@ -167,8 +167,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Your Health and Stamina 1 240 / 1 500 (1 800), Health Number Size 100%",
         "Enemy Weaknesses: Hints Full, Table of Nearby Enemies On, Debilitation Buildup On, Hint Size 100%",
         "Hidden Stats: Augments On, Skills On, Rings On, Weapons and Armor On, Food and Potions On, Camp Meal On, "
-            .. "Food Buff Timer Both",
-        "Key Bindings: Show/Hide Meter F6, Open Journal F7, Open Settings F8, Journal on Controller L1 + R3",
+            .. "Camp Meal Timer Both",
+        "Key Bindings: Toggle Meter F6, Open Journal F7, Open Settings F8, Journal on Controller L1 + R3",
     })
     -- what goes with the values
     eq(row_of(m, "toggle_key").vk, 0x75, "the key itself, for its sign"); eq(row_of(m, "scale").vk, nil, "no key")
@@ -355,7 +355,9 @@ test("the help of every row, in both languages, in words a player knows", functi
                     local what = lang .. " " .. r.key .. ": " .. r.help
                     eq(#r.help > 10 and r.help:find("setting_", 1, true) == nil and r.help:find("%%[sd]") == nil,
                         true, what)
-                    eq(r.help:sub(-1), ".", what); eq(r.label:find("setting_", 1, true), nil, r.label)
+                    -- a full stop, at the most with a bracket or a quotation mark after it
+                    eq(r.help:gsub("”$", ""):gsub("%)$", ""):sub(-1), ".", what)
+                    eq(r.label:find("setting_", 1, true), nil, r.label)
                     for _, word in ipairs({ "REFramework", "HP", "imgui", "статус", "Статус", "Status",
                                             "Плашка врагов", "плашка врагов", "enemy plate" }) do
                         eq(r.help:find(word, 1, true), nil, what); eq(r.label:find(word, 1, true), nil, r.label)
@@ -371,29 +373,30 @@ test("the help of every row, in both languages, in words a player knows", functi
         current_percent = "текущее здоровье числом и в процентах",
         all = "текущее и максимальное здоровье и процент" }) do
         s:set("boss_hp_numbers", value); s:set("enemy_hp_numbers", value)
-        eq(help("boss_hp_numbers"), "Цифры справа от полосы здоровья босса. Сейчас: " .. words .. ".", value)
+        eq(help("boss_hp_numbers"), "Цифры справа от шкалы здоровья босса. Сейчас: " .. words .. ".", value)
         eq(help("enemy_hp_numbers"), "Цифры над головами врагов. Сейчас: " .. words .. ".", value)
     end
     for value, words in pairs({ off = "выключены", current_max = "сколько есть и максимум",
         current_max_full = "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна" }) do
         s:set("player_numbers", value)
-        eq(help("player_numbers"), "Цифры у твоих полос здоровья и выносливости. Сейчас: " .. words .. ".", value)
+        eq(help("player_numbers"), "Цифры у ваших шкал здоровья и выносливости. Сейчас: " .. words .. ".", value)
     end
     s:set("player_numbers", "current_max_full")
-    eq(row_of(build(s, "en"), "player_numbers").help:match("Now: (.+)$"), "current and maximum; in brackets, the full "
-        .. "maximum when you have a loss gauge.", "in English")
+    eq(row_of(build(s, "en"), "player_numbers").help:match("Now: (.+)$"), "current and maximum; in parentheses, the "
+        .. "full maximum if part of it is lost.", "in English")
     eq(help("when_shown"):find("Клавиша M покажет", 1, true) ~= nil, true, "the key it is")
     eq(help("scale"):find("скрытых чисел", 1, true) ~= nil, true, "the hidden stats are as large as the game's words")
     eq(help("meal_time"):find("слева от значков", 1, true) ~= nil, true, "where the timer is")
-    eq(row_of(build(s, "en"), "meal_time").help:find("to the left of the status icons", 1, true) ~= nil, true, "too")
+    eq(row_of(build(s, "en"), "meal_time").help:find("beside the status icons", 1, true) ~= nil, true, "too")
     -- the size of what the hints are now
-    eq(help("enemy_plate_size"), "Размер строки под полосой здоровья босса.", "the row")
+    eq(help("enemy_plate_size"), "Размер строки под шкалой здоровья босса.", "the row")
     s:set("enemy_info", "full")
     eq(help("enemy_plate_size"), "Размер таблицы врагов. Для накопления недугов есть «Размер цифр здоровья» на "
         .. "вкладке «Цифры на экране».", "the table, and where the size of the rest is")
     local en = build(s, "en")
-    eq(row_of(en, "enemy_plate_size").help, "The size of the table of enemies. For the debilitation buildup, use “"
-        .. row_of(en, "enemy_hp_size").label .. "” under “" .. en.pages[4].name .. "”.", "by the names they have")
+    eq(row_of(en, "enemy_plate_size").help, "Adjust the size of the enemy table. To adjust the debilitation "
+        .. "buildup, go to “" .. en.pages[4].name .. ",” then select “"
+        .. row_of(en, "enemy_hp_size").label .. ".”", "by the names they have")
 end)
 
 -- The rows with a slider, and how the file names their numbers.

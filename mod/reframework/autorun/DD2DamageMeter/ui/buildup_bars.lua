@@ -4,7 +4,7 @@
 -- word on the left in the warm white of the pawns' speech, at FONT_SIZE px × the meter's scale × `enemy_hp_size`; its
 -- numbers on the right, a little smaller and dimmer, their digits staying where they are while they change ("1 800 /
 -- 5 000 · ≈ 7 ударов"; a status in effect: "ещё 12 с"; after either, the resistance earlier triggers raised:
--- " · сопротивление 20 %"); and under them the bar the game has by a pawn's name, BAR_PX px × the scale high, in the
+-- " · устойчивость 20%"); and under them the bar the game has by a pawn's name, BAR_PX px × the scale high, in the
 -- row's colour, filled value / threshold, or for a status in effect, full when it is set off and drained to empty over
 -- its duration, every frame. On the background draw list (under every window). Everything stays between the boss bar's
 -- two ends, so it never covers the boss's HP numbers right of the bar nor the enemy plate left of it: a text too long
@@ -14,7 +14,7 @@
 -- An active row is Buildup.read's row of a status in effect: active = true and a remain (s) above 0, with its
 -- duration (s, may be nil) and at (the read's t); any other row is a building one.
 --
---   BuildupBars.label(row) -> text   a poise row's word (buildup_lean «Пошатнуть», buildup_blown «Опрокинуть», by its
+--   BuildupBars.label(row) -> text   a poise row's word (buildup_lean «Пошатнуть», buildup_blown «Сбить с ног», by its
 --     id); a status's: status_<name>, else the enum name itself, else the id; an unclear status's word with " ?"
 --     after it (Journal.mark_unclear: "Ослепление ?")
 --   BuildupBars.left(row, t) -> s   an active row's seconds left at t: max(0, remain - (t - at)), so that it drains
@@ -23,7 +23,7 @@
 --     left at t, whole and rounded up, so "ещё 1 с" lasts until the end); a building row's "value / max · ≈ N
 --     ударов" (buildup_hits, its plural form by I18n.tn), the hits only with a threshold and a hits count and not
 --     `no_hits`, "value / max" without hits, "value" alone without a threshold. Then, on either and not
---     `no_resist`, " · сопротивление 20 %" (buildup_resist, round(resistance × 100)) when its immunity is 1 or more
+--     `no_resist`, " · устойчивость 20%" (buildup_resist, round(resistance × 100)) when its immunity is 1 or more
 --     and its resistance above 0
 --   BuildupBars.color_of(name) -> ImU32   a status's colour by its name, a poise row's by its id ("lean", "blown")
 --     (RGB below), B0B0B0 for any other

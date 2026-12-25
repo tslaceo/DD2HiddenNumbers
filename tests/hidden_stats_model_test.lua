@@ -388,7 +388,7 @@ test("a share of a stat is what it comes to now, for the one on the screen; the 
     -- 45 + 30 % of 380; 45 + 30 % of 375 = 157,5; 45 + 30 % of 373,8
     eq(rows_of("Job01_01", like(PLAYER, nil, { total = NONE })), "Защита: +159", "the player")
     eq(rows_of("Job01_01", like(PAWN, nil, { total = NONE })), "Защита: +158", "a pawn")
-    eq(rows_of("Job03_00", like(PLAYER, nil, { total = NONE })), "Маг. защита: +157", "magick")
+    eq(rows_of("Job03_00", like(PLAYER, nil, { total = NONE })), "Магическая защита: +157", "magick")
     eq(rows_of("Job01_01", like(PLAYER, nil, { total = NONE }), "en"), "Defense: +159", "en")
     eq(rows_of("Job07_02", PLAYER), "Сила днём: +21 | Магия ночью: +19", "Полярность")
     eq(rows_of("Job07_02", PLAYER, "en"), "Strength by Day: +21 | Magick at Night: +19", "en Полярность")
@@ -457,7 +457,7 @@ end)
 
 test("a row of the damage taken says the same for you and for a pawn on the screen", function()
     for _, who in ipairs({ PLAYER, PAWN }) do
-        eq(rows_of("Job01_01", who):match("| (.-):"), "Получаемый физ. урон", "an augment")
+        eq(rows_of("Job01_01", who):match("| (.-):"), "Получаемый физический урон", "an augment")
         eq(rows_of("Job03_00", who, "en"):match("| (.-):"), "Magick Damage Taken", "an augment, en")
         eq(rows_of(3512, who), "Устойчивость к режущему урону: +15%", "slash")
         eq(rows_of(3549, who), "Получаемый урон спереди: -25% | Получаемый урон сзади: +25%", "front and behind")
@@ -484,22 +484,23 @@ test("a defence bonus: what it adds, then the change of the damage taken, by the
     local off = like(PLAYER, "total", { phys = 1486, magic = 1337.8, equipped = false })
     local on = like(PLAYER, "total", { equipped = true })
     for label, shown in pairs({ off = off, on = on }) do
-        eq(rows_of("Job01_01", shown), "Защита: +159 | Получаемый физ. урон: -10%", "Стойкость " .. label)
-        eq(rows_of("Job03_00", shown), "Маг. защита: +157 | Получаемый маг. урон: -11%", "Изгнание " .. label)
+        eq(rows_of("Job01_01", shown), "Защита: +159 | Получаемый физический урон: -10%", "Стойкость " .. label)
+        eq(rows_of("Job03_00", shown), "Магическая защита: +157 | Получаемый магический урон: -11%",
+            "Изгнание " .. label)
     end
     eq(rows_of("Job01_01", off, "en"), "Defense: +159 | Physical Damage Taken: -10%", "en")
     eq(rows_of("Job03_00", off, "en"), "Magick Defense: +157 | Magick Damage Taken: -11%", "en magick")
     -- a pawn: 1080 / 1237,5 of it is left, and 999 / 1155 of the magick
-    eq(rows_of("Job01_01", PAWN), "Защита: +158 | Получаемый физ. урон: -13%", "a pawn")
+    eq(rows_of("Job01_01", PAWN), "Защита: +158 | Получаемый физический урон: -13%", "a pawn")
     eq(rows_of("Job03_00", PAWN, "en"), "Magick Defense: +156 | Magick Damage Taken: -14%", "en, a pawn")
     -- the rings add their field
-    eq(rows_of(3509, off), "Защита: +50 | Получаемый физ. урон: -3%", "Кольцо стойкости")
-    eq(rows_of(3511, on), "Маг. защита: +50 | Получаемый маг. урон: -4%", "Кольцо сохранения")
+    eq(rows_of(3509, off), "Защита: +50 | Получаемый физический урон: -3%", "Кольцо стойкости")
+    eq(rows_of(3511, on), "Магическая защита: +50 | Получаемый магический урон: -4%", "Кольцо сохранения")
     eq(rows_of(8600, on),
-        "Защита: +10 | Получаемый физ. урон: -0,6% | Маг. защита: +10 | Получаемый маг. урон: -0,7%",
+        "Защита: +10 | Получаемый физический урон: -0,6% | Магическая защита: +10 | Получаемый магический урон: -0,7%",
         "Кольцо спокойствия: each under its own")
     eq(rows_of(8600, like(PLAYER, "total", { magic = NONE })),
-        "Защита: +10 | Получаемый физ. урон: -0,6% | Маг. защита: +10", "one total unread: its row only")
+        "Защита: +10 | Получаемый физический урон: -0,6% | Магическая защита: +10", "one total unread: its row only")
     -- the other defences have none
     eq(rows_of("Job08_00", on), "Вся защита пешек: +30", "the pawns' defence")
     eq(rows_of(10221, on), "Вся защита без пешек: +20%", "without pawns")
@@ -512,17 +513,17 @@ test("the damage taken goes by the base in the total and by the game's multiplie
         return (rows_of(3509, like(PLAYER, "total", total)):match("| (.*)"))
     end
     -- the same 400 → 450: 310 / 360 with 380 of it base, 450 / 500 with 100, 500 / 550 with none
-    eq(taken({}), "Получаемый физ. урон: -14%", "380 of it base")
-    eq(taken({ phys_base = 100 }), "Получаемый физ. урон: -10%", "100 of it base")
-    eq(taken({ phys_base = 0 }), "Получаемый физ. урон: -9%", "none of it base")
-    eq(taken({ phys_factor = 1.5 }), "Получаемый физ. урон: -15%", "the multiplier")
-    eq(taken({ magic_base = 0, magic_factor = 3 }), "Получаемый физ. урон: -14%", "not by the magick ones")
+    eq(taken({}), "Получаемый физический урон: -14%", "380 of it base")
+    eq(taken({ phys_base = 100 }), "Получаемый физический урон: -10%", "100 of it base")
+    eq(taken({ phys_base = 0 }), "Получаемый физический урон: -9%", "none of it base")
+    eq(taken({ phys_factor = 1.5 }), "Получаемый физический урон: -15%", "the multiplier")
+    eq(taken({ magic_base = 0, magic_factor = 3 }), "Получаемый физический урон: -14%", "not by the magick ones")
     -- below 1 % with a decimal, from 1 whole; a change that rounds to 0 is no row
-    eq(taken({ phys = 1645 }), "Получаемый физ. урон: -3%", "whole")
+    eq(taken({ phys = 1645 }), "Получаемый физический урон: -3%", "whole")
     eq(rows_of(8600, like(PLAYER, "total", { phys = 2000, magic = NONE, equipped = false })),
-        "Защита: +10 | Получаемый физ. урон: -0,5% | Маг. защита: +10", "0,52 %")
+        "Защита: +10 | Получаемый физический урон: -0,5% | Магическая защита: +10", "0,52 %")
     eq(rows_of(8600, like(PLAYER, "total", { phys = 1121, magic = NONE, equipped = false })),
-        "Защита: +10 | Получаемый физ. урон: -1% | Маг. защита: +10", "0,96 %: 1, not 1,0")
+        "Защита: +10 | Получаемый физический урон: -1% | Магическая защита: +10", "0,96 %: 1, not 1,0")
     eq(taken({ phys = 200000 }), nil, "0,02 %: nothing to say")
 end)
 
@@ -614,7 +615,7 @@ test("food that turns: into what, and when that very piece does", function()
     -- in the storage chest its clock stands
     eq(at({ hours = 53, stored = true }), "Станет спелым яблоком через 2 дня 5 ч | В хранилище не портится", "stored")
     eq(at({ hours = 53, stored = true }, "en"),
-        "Becomes Ripened Apple in 2 days 5 h | Does Not Age in Storage", "en")
+        "Becomes Ripened Apple in 2 days 5 h | Kept Fresh in Storage", "en")
     -- in nobody's bag: all the time a fresh one has
     eq(at(nil), "Станет спелым яблоком через 3 дня", "a fresh one")
     -- in a bag or in the chest, and its clock not found: when it turns is not known, so not said
@@ -643,7 +644,8 @@ test("the wins with a wicked ring: how many are left of how many", function()
     eq(at(250, "en"), "Wins to Upgrade: 1 of 100 left", "more than it takes: the next one turns it")
     eq(at(nil, "en"), "Wins to Upgrade: 100", "the count unread")
     eq(at(2, "en", 10234), "Wins to Upgrade: 1 of 3 left", "the first ring")
-    eq(rows_of(10239, { won = 5 }, "en"), "Rarest Loot: 5% → 9.5% | Extra Loot Rolls: +5", "the last turns no more")
+    eq(rows_of(10239, { won = 5 }, "en"), "Rare Material Drop Rate: 5% → 9.5% | Extra Loot Rolls: +5",
+        "the last turns no more")
 end)
 
 test("needs: what of the character a panel takes, so that nothing else is read", function()
@@ -687,7 +689,7 @@ test("rows whose numbers are missing or 0 are left out", function()
     eq(shown("Job08_02", { v1 = 0.9 }), "nil", "less than one enemy in a hundred")
     for v1, says in pairs({ [1.2] = "≈ с 1 врага из 100", [2.5] = "≈ с 2 врагов из 100",
         [5] = "≈ с 5 врагов из 100", [21] = "≈ с 21 врага из 100" }) do
-        eq(shown("Job08_02", { v1 = v1 }), "Доп. добыча: " .. says, "Рог изобилия, " .. v1)
+        eq(shown("Job08_02", { v1 = v1 }), "Дополнительная добыча: " .. says, "Рог изобилия, " .. v1)
     end
     I18n.set("en")
     eq(shown("Job08_02", { v1 = 1.2 }), "Extra Loot: ≈ 1 in 100 enemies", "en")
@@ -698,7 +700,7 @@ test("rows whose numbers are missing or 0 are left out", function()
     eq(shown("Job10_05", { v2 = 0.3 }), "Доля для пешек: 30%", "its distance unread")
     eq(shown("Job10_05", { v1 = 10 }), "nil", "its share unread")
     -- a curve's top when its steps cannot be read, never beside them
-    eq(shown(3538, ring_raw({ curve = { top = 20 } })), "Сила с лёгким грузом: до +20%", "Кольцо атлетичности")
+    eq(shown(3538, ring_raw({ curve = { top = 20 } })), "Сила с лёгкой поклажей: до +20%", "Кольцо атлетичности")
     eq(shown(3548, ring_raw({ curve = { top = 30, steps = {} } })), "Сила лука вблизи: до +30%", "Кольцо близости")
     -- the vocation unknown: the chance it is a share of
     eq(shown(10231, ring_raw({ pickpocket = { base = 1.5 } })), "Базовый шанс реликвии: 1,5%", "Кольцо ограбления")
@@ -709,7 +711,7 @@ test("rows whose numbers are missing or 0 are left out", function()
         "no defence")
     eq(food(361, { boost = { attack = 35, defence = 35, seconds = 60 } }), "nil", "nothing after")
     -- one number for the attack and the defence only while the two are one
-    eq(food(350, { boost = { attack = 15, defence = 15, seconds = 180 } }), "Вся атака и защита: +15%, 3 мин", "equal")
+    eq(food(350, { boost = { attack = 15, defence = 15, seconds = 180 } }), "Атака и защита: +15%, 3 мин", "equal")
     eq(food(350, { boost = { attack = 15, defence = 20, seconds = 180 } }), "nil", "unlike")
     eq(food(350, { boost = { attack = 15, defence = 15 } }), "nil", "its length unread")
     eq(food(25, { health = 110 }), "Здоровье: +110", "what it turns into and its meal unread")

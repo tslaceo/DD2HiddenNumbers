@@ -404,7 +404,7 @@ test("hits: a bonus record per attack and bonus, a sourceless one per DamageType
     Collector.hit(blow{ victim = PAWN, attacker = GOBLIN, skill = { attack = "x" } })
     eq(#records("bonus"), 3, "none at 0.001 or below, nor without one, nor on the party")
     eq(#records("sourceless"), 0, "every one of them had an attacker")
-    -- a slam with no attacker (Falls and environment), a burn nobody known caused (Other), a mirror
+    -- a slam with no attacker (Falls and Environment), a burn nobody known caused (Other), a mirror
     local slam = { t = 10, victim = GOBLIN, skill = {}, final = 1700, hp0 = 3000, hp1 = 1300, own = "self",
         damage_type = 14, flag = 10753 }
     Collector.hit(slam)

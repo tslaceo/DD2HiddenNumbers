@@ -39,7 +39,7 @@
 --     kind "bonus" once per (attack name, bonus to 2 decimals), when Hit.target_bonus is above BONUS_MIN: attack,
 --       skill, attacker_kind, attacker (his name), before, after (the damage around the defence step), rate_before,
 --       rate_after (the DamageRate around the enemy's step), bonus, victim, base_id, chara_id;
---     kind "sourceless" once per (DamageType, Flag), a hit with no attacker ("Falls and environment", "Other", a
+--     kind "sourceless" once per (DamageType, Flag), a hit with no attacker ("Falls and Environment", "Other", a
 --       mirror): damage_type, flag, victim, base_id, chara_id, damage (Hit.final), removed (the HP it took), dot (a
 --       DoT tick), status (its status), mirror, own;
 --     kind "knock" once per (attack name, the victim's CharaID, else its base_id), a knock hit (Hit.knock: an

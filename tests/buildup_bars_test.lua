@@ -58,7 +58,7 @@ local FIRE = { id = 5, name = "FireSpread", value = 1800, max = 5000, hits = 7 }
 test("the texts: the status word; value / threshold and ≈ hits, the plural forms", function()
     i18n.set("ru")
     eq(BuildupBars.label(FAINT), "Обморок", "the journal's status word")
-    eq(BuildupBars.label({ id = 14, name = "WetElectric" }), "Электричество (мокрый)", "WetElectric's own word")
+    eq(BuildupBars.label({ id = 14, name = "WetElectric" }), "Оцепенение (мокрый)", "WetElectric's own word")
     eq(BuildupBars.numbers(FIRE), "1 800 / 5 000 · ≈ 7 ударов", "7: ударов")
     for n, word in pairs({ [1] = "удар", [2] = "удара", [4] = "удара", [5] = "ударов", [11] = "ударов",
         [21] = "удар", [22] = "удара" }) do
@@ -133,20 +133,20 @@ test("the bar's share: value / threshold, at most all of it; none without a thre
     eq(rec.calls_of("gauge")[1].share, 0, "no threshold: only the track"); eq(said(DIM), "313", "the value alone")
 end)
 
-test("the poise rows: «Пошатнуть» and «Опрокинуть», their colours, their numbers with the hits", function()
+test("the poise rows: «Пошатнуть» and «Сбить с ног», their colours, their numbers with the hits", function()
     i18n.set("ru")
     eq(BuildupBars.label({ id = "lean" }), "Пошатнуть", "stagger")
-    eq(BuildupBars.label({ id = "blown" }), "Опрокинуть", "knock down")
+    eq(BuildupBars.label({ id = "blown" }), "Сбить с ног", "knock down")
     eq(BuildupBars.numbers({ id = "lean", value = 41841, max = 65000, hits = 24 }), "41 841 / 65 000 · ≈ 24 удара",
         "value / threshold · hits")
     eq(BuildupBars.color_of("lean"), abgr(0xD8D8D8), "lean's colour"); eq(BuildupBars.color_of("blown"),
         abgr(0xE07B6A), "blown's")
     i18n.set("en")
-    eq(BuildupBars.label({ id = "lean" }), "Stagger", "en"); eq(BuildupBars.label({ id = "blown" }), "Knock down", "en")
+    eq(BuildupBars.label({ id = "lean" }), "Stagger", "en"); eq(BuildupBars.label({ id = "blown" }), "Knockdown", "en")
     i18n.set("ru")
     draw(FULL_HD, { { id = "lean", value = 41841, max = 65000, hits = 24 },
         { id = "blown", value = 41841, max = 195000 }, FAINT }, fresh())
-    eq(said(WHITE), "Пошатнуть|Опрокинуть|Обморок", "in the order given: the poise first")
+    eq(said(WHITE), "Пошатнуть|Сбить с ног|Обморок", "in the order given: the poise first")
     local lean, blown = rec.calls_of("gauge")[1], rec.calls_of("gauge")[2]
     eq(lean.color, abgr(0xD8D8D8), "in its colour"); eq(blown.color, abgr(0xE07B6A), "and blown")
     near(lean.share, 41841 / 65000, 1e-9, "its share")
@@ -305,7 +305,7 @@ test("an active row's text: «ещё N с», the seconds whole and rounded up; e
     eq(i18n.t("buildup_resist", "20"), "resistance 20%", "en buildup_resist")
     i18n.set("ru")
     eq(i18n.t("buildup_left", "12"), "ещё 12 с", "ru buildup_left")
-    eq(i18n.t("buildup_resist", "20"), "сопротивление 20 %", "ru buildup_resist")
+    eq(i18n.t("buildup_resist", "20"), "устойчивость 20%", "ru buildup_resist")
 end)
 
 test("the drawn time left drains with t: 7.97 at the read, 2.97 five seconds later, 0 past the end", function()
@@ -347,26 +347,26 @@ end)
 test("the resistance after the numbers at immunity 1 and above; none at 0", function()
     i18n.set("ru")
     local building = { id = 3, name = "Faint", value = 313, max = 1400, hits = 11, resistance = 0.2, immunity = 1 }
-    eq(BuildupBars.numbers(building), "313 / 1 400 · ≈ 11 ударов · сопротивление 20 %", "a building row, 20 %")
-    eq(BuildupBars.numbers(ogre({ resistance = 0.8, immunity = 3 })), "ещё 8 с · сопротивление 80 %",
+    eq(BuildupBars.numbers(building), "313 / 1 400 · ≈ 11 ударов · устойчивость 20%", "a building row, 20 %")
+    eq(BuildupBars.numbers(ogre({ resistance = 0.8, immunity = 3 })), "ещё 8 с · устойчивость 80%",
         "an active row, 80 %")
-    eq(BuildupBars.numbers(ogre({ resistance = 0.5, immunity = 2 })), "ещё 8 с · сопротивление 50 %", "50 %")
+    eq(BuildupBars.numbers(ogre({ resistance = 0.5, immunity = 2 })), "ещё 8 с · устойчивость 50%", "50 %")
     eq(BuildupBars.numbers({ value = 313, max = 1400, hits = 11, resistance = 0, immunity = 0 }),
         "313 / 1 400 · ≈ 11 ударов", "immunity 0: none")
     eq(BuildupBars.numbers({ value = 313, max = 1400, resistance = 0.2, immunity = 0 }), "313 / 1 400",
         "immunity 0, a rate notwithstanding: none")
     eq(BuildupBars.numbers({ value = 313, max = 1400, resistance = 0, immunity = 1 }), "313 / 1 400",
         "a rate of 0: none")
-    eq(BuildupBars.numbers({ value = 313, resistance = 0.2, immunity = 1 }), "313 · сопротивление 20 %",
+    eq(BuildupBars.numbers({ value = 313, resistance = 0.2, immunity = 1 }), "313 · устойчивость 20%",
         "no threshold: after the value")
-    eq(BuildupBars.numbers(building, nil, true), "313 / 1 400 · сопротивление 20 %", "without the hits")
+    eq(BuildupBars.numbers(building, nil, true), "313 / 1 400 · устойчивость 20%", "without the hits")
     eq(BuildupBars.numbers(building, nil, true, true), "313 / 1 400", "without the hits and the resistance")
     i18n.set("en")
     eq(BuildupBars.numbers(building), "313 / 1 400 · ≈ 11 hits · resistance 20%", "en")
     i18n.set("ru")
     -- drawn on both kinds of rows
     draw(FULL_HD, { building, ogre({ resistance = 0.2, immunity = 1 }) }, fresh(), 10)
-    eq(said(DIM), "313 / 1 400 · ≈ 11 ударов · сопротивление 20 %|ещё 8 с · сопротивление 20 %", "drawn")
+    eq(said(DIM), "313 / 1 400 · ≈ 11 ударов · устойчивость 20%|ещё 8 с · устойчивость 20%", "drawn")
 end)
 
 test("room short: the hits go first, then the resistance, before the numbers are cut", function()
@@ -375,9 +375,9 @@ test("room short: the hits go first, then the resistance, before the numbers are
     -- a letter is 16.1 px wide (42 px × 0.92 / 1.2 / 2): the whole 46 (741 px), without the hits 32 (515 px), the
     -- numbers alone 11 (177 px); the active row's 28 (451 px) and 7 (113 px)
     local s = fresh({ scale = 1.5, enemy_hp_size = 2 })
-    for _, case in ipairs({ { 760, "313 / 1 400 · ≈ 11 ударов · сопротивление 20 %|ещё 8 с · сопротивление 20 %" },
-        { 600, "313 / 1 400 · сопротивление 20 %|ещё 8 с · сопротивление 20 %" },
-        { 460, "313 / 1 400|ещё 8 с · сопротивление 20 %" }, { 300, "313 / 1 400|ещё 8 с" } }) do
+    for _, case in ipairs({ { 760, "313 / 1 400 · ≈ 11 ударов · устойчивость 20%|ещё 8 с · устойчивость 20%" },
+        { 600, "313 / 1 400 · устойчивость 20%|ещё 8 с · устойчивость 20%" },
+        { 460, "313 / 1 400|ещё 8 с · устойчивость 20%" }, { 300, "313 / 1 400|ещё 8 с" } }) do
         draw({ x = 564, y = 109.5, width = case[1] }, { building, active }, s, 10)
         eq(said(DIM), case[2], case[1] .. " px")
     end

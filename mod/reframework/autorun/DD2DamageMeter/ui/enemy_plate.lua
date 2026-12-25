@@ -38,7 +38,7 @@
 --     segment, so each line is one segment while it fits.
 --     The "you" line (plate_you, left out without plate.you): the types the player hits with, " · " between them, an
 --     enchant's as plate_enchant; with a boss or a single row each with that kind's mult ("Дробящий ×1,0 · Огонь
---     (зачарование) ×1,5"); with more rows each with the kinds whose mult is not ×1 in parentheses after it (named
+--     (чары) ×1,5"); with more rows each with the kinds whose mult is not ×1 in parentheses after it (named
 --     with their state, without the count, "Нёккен (ранен) ×4,5", so no two "×" stand side by side), and
 --     "; остальные ×1,0" (plate_others) after them when some kind is ×1 ("Режущий (Огр ×0,8; остальные ×1,0) ·
 --     Магия (Гоблин ×2,0, Огр ×1,3)"), or " ×1,0" alone when every kind is. A kind with no mult (the model

@@ -853,7 +853,7 @@ test("self-effects: Blood Pact's cost and a member's sourceless heals are his ow
     own_tick(W.goblin, 1000)            -- the goblin falls, over 3 s after the party's last hit on it
     frame(1)
     local live = M.state.live_model
-    eq(row_names(live.damage.rows), "Guts, Casca, Falls and environment", "the fall: a grey row after the party")
+    eq(row_names(live.damage.rows), "Guts, Casca, Falls and Environment", "the fall: a grey row after the party")
     eq(live.damage.rows[3].kind, "other", "grey"); eq(live.damage.total, "20", "outside the party's total")
     eq(row_names(live.taken.rows), "Self → Guts, Blood Pact → Casca", "each one's own, by source")
     eq(row_names(live.heal.rows), "Casca", "his own heals: his healing row"); eq(live.heal.total, "153", "in the total")
@@ -868,7 +868,7 @@ test("self-effects: Blood Pact's cost and a member's sourceless heals are his ow
     near(guts.taken_from["self:self"], 5, 1e-6, "the player's own"); near(guts.dealt, 10, 1e-9, "his blow only")
     near(snap.actors.env.dealt, 1000, 1e-6, "the fall"); eq(snap.actors.other, nil, "nothing left for «Прочее»")
     local summary = M.state.summary_model
-    eq(row_names(summary.allies.rows), "Falls and environment", "the summary's grey rows")
+    eq(row_names(summary.allies.rows), "Falls and Environment", "the summary's grey rows")
     eq(row_names(summary.heal.rows), "Casca", "the summary's healing")
     eq(M.info().errors, 0, "no error caught")
     eq(#R.bad, 0, "no slot read with the wrong kind")
@@ -5501,11 +5501,11 @@ test("the poise rows: stagger and knock-down from the boss bar's TargetHitCtrl, 
     local griffin = building_boss({ { id = 3, value = 313, max = 1400 } }, poise)
     local b = boss_bar(griffin)
     frame()
-    eq(buildup_text(), "Stagger 41 841 / 65 000 | Knock down 41 841 / 195 000 | Unconscious 313 / 1 400",
+    eq(buildup_text(), "Stagger 41 841 / 65 000 | Knockdown 41 841 / 195 000 | Unconscious 313 / 1 400",
         "the poise first, then the statuses")
     poise.lean, poise.blown = 42841, 42841
     frame(0.15)
-    eq(buildup_text(), "Stagger 42 841 / 65 000 · ≈ 23 hits | Knock down 42 841 / 195 000 | Unconscious 313 / 1 400",
+    eq(buildup_text(), "Stagger 42 841 / 65 000 · ≈ 23 hits | Knockdown 42 841 / 195 000 | Unconscious 313 / 1 400",
         "a rise of 1 000 on both: the stagger ceil(22 159 / 1 000), the knock-down no estimate")
     poise.lean, poise.blown = 0, 0
     frame(0.15)
@@ -6532,7 +6532,7 @@ test("the boss's block holds HOLD (1 s) after its bar went, with its cached tabl
     hit(W.casca, griffin, 100, griffin.hp - 100)
     frame(0.2)
     eq(built[#built].boss_id, 1303, "the boss")
-    local BLOCK = "Slash Blunt Rngd Fire Ice Thndr Holy Mag / Griffin ? ? ? 1.5 ? ? ? ? / Goblin no data"
+    local BLOCK = "Slash Strike Rngd Fire Ice Ltng Holy Mag / Griffin ? ? ? 1.5 ? ? ? ? / Goblin no data"
     eq(plate_text(), BLOCK, "its row first (the columns its table has no number of «?»), then the goblin's")
     -- the bar off for one build, then back
     b.drawn = false
@@ -6659,7 +6659,8 @@ test("a fight enemy with no bar now uses EnemyTable.cached; one in sight is read
         who[#who + 1] = a.id .. (a.c == goblin and ":goblin" or a.c == nil and ":none" or ":?")
     end
     eq(table.concat(who, " "), "1101:goblin 1202:none", "the enemy data with the character in sight, else without")
-    eq(plate_text(), "Slash Blunt Rngd Fire Ice Thndr Holy Mag / Goblin no data / Ogre ? ? ? 1.5 0.5 ? ? ? / Ogre: immune to Sleep",
+    eq(plate_text(), "Slash Strike Rngd Fire Ice Ltng Holy Mag / Goblin no data / Ogre ? ? ? 1.5 0.5 ? ? ? / "
+        .. "Ogre: immune to Sleep",
         "the ogre's table and statuses; the goblin has none")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -7342,7 +7343,7 @@ test("the view switched in the settings: each shows its own at once, what is not
     end
     to("full")
     eq(on_plate(), "Griffin, Goblin", "the plate")
-    eq(buildup_text():match("^Stagger.*Knock down.*Unconscious 700 / 1 400") ~= nil, true,
+    eq(buildup_text():match("^Stagger.*Knockdown.*Unconscious 700 / 1 400") ~= nil, true,
         "the rows: " .. buildup_text())
     W.mode = 2
     frame()
@@ -7375,7 +7376,7 @@ test("signs: with debug on the kinds in sight are still met for collect.jsonl", 
     eq(M.info().errors, 0, "no error caught")
 end)
 
--- A hit with no attacker on `victim` whose DamageInfo has this DamageType and Flag (a slam: Falls and environment).
+-- A hit with no attacker on `victim` whose DamageInfo has this DamageType and Flag (a slam: Falls and Environment).
 local function slam(victim, final, damage_type, flag)
     local di = R.object(DI, { ["<DamageHitController>k__BackingField"] = victim.hc, DamageType = damage_type,
         Flag = flag }, {})
@@ -8489,7 +8490,7 @@ test("food that turns: when the very thing under the cursor does, built again on
     W.hover = food_hover(1)
     W.hover.owner = 65535
     frame()
-    eq(table.concat(hidden_lines(), " / ", 2), "Becomes Ripened Apple in 1 day 6 h / Does Not Age in Storage",
+    eq(table.concat(hidden_lines(), " / ", 2), "Becomes Ripened Apple in 1 day 6 h / Kept Fresh in Storage",
         "in the chest")
     W.hover = food_hover(1)
     W.clocks["1 " .. PLAYER_ID] = nil
@@ -8523,7 +8524,8 @@ test("a wicked ring: the wins left, the next one at once", function()
     W.rings[3502], W.won = RING_3502, 43
     W.hover = ring_hover(10238)
     frame()
-    eq(hidden_text(), "Rarest Loot: 5% → 7.3% / Extra Loot Rolls: +4 / Wins to Upgrade: 57 of 100 left", "43 there")
+    eq(hidden_text(), "Rare Material Drop Rate: 5% → 7.3% / Extra Loot Rolls: +4 / Wins to Upgrade: 57 of 100 left",
+        "43 there")
     W.won = 44
     frame()
     eq(hidden_lines()[3], "Wins to Upgrade: 56 of 100 left", "one more")
@@ -8593,7 +8595,7 @@ test("the totals and what is on reach the panel, read only for an entry with a r
     W.equipped[PLAYER_ID] = { augments = { Job01_01 = true, Job05_00 = true }, items = { [3502] = true } }
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     for _ = 1, 3 do frame() end
-    eq(hidden_text(), "Защита: +159 / Получаемый физ. урон: -10%",
+    eq(hidden_text(), "Защита: +159 / Получаемый физический урон: -10%",
         "on him: the 159 is in his 1645")
     eq(W.hs.totals[1], PLAYER_ID, "his totals")
     eq(W.hs.equipped[1], PLAYER_ID, "what he has on")
@@ -8603,7 +8605,7 @@ test("the totals and what is on reach the panel, read only for an entry with a r
     W.equipped[PLAYER_ID] = { augments = { Job05_00 = true }, items = {} }
     frame()
     eq(builds, 2, "the totals and what is on changed")
-    eq(hidden_lines()[2], "Получаемый физ. урон: -10%", "not on him")
+    eq(hidden_lines()[2], "Получаемый физический урон: -10%", "not on him")
     -- what he has on cannot be read: no row of the damage
     W.equipped[PLAYER_ID] = { items = {} }
     frame()
@@ -8617,19 +8619,19 @@ test("the totals and what is on reach the panel, read only for an entry with a r
     W.equipped[CASCA_ID] = { augments = {}, items = { [2001] = true, [3509] = true } }
     W.hover = ring_hover(3509, "equipment", "pawn", CASCA_ID)
     frame()
-    eq(hidden_text(), "Защита: +50 / Получаемый физ. урон: -4%", "on her")
+    eq(hidden_text(), "Защита: +50 / Получаемый физический урон: -4%", "on her")
     eq(W.hs.totals[#W.hs.totals], CASCA_ID, "her totals")
     eq(W.hs.equipped[#W.hs.equipped], CASCA_ID, "her gear")
     -- a change of her totals, of the base in them or of the game's multiplier builds it again
     W.totals[CASCA_ID] = { phys = 450, magic = 1240, phys_base = 100 }
     frame()
-    eq(hidden_lines()[2], "Получаемый физ. урон: -10%", "450 / 500 with 100 of it base")
+    eq(hidden_lines()[2], "Получаемый физический урон: -10%", "450 / 500 with 100 of it base")
     W.totals[CASCA_ID] = { phys = 450, magic = 1240 }
     frame()
-    eq(hidden_lines()[2], "Получаемый физ. урон: -14%", "310 / 360 with 380")
+    eq(hidden_lines()[2], "Получаемый физический урон: -14%", "310 / 360 with 380")
     W.totals[CASCA_ID] = { phys = 450, magic = 1240, phys_factor = 1.5 }
     frame()
-    eq(hidden_lines()[2], "Получаемый физ. урон: -15%", "415 / 490 with the multiplier")
+    eq(hidden_lines()[2], "Получаемый физический урон: -15%", "415 / 490 with the multiplier")
     -- whose unknown: no row of the damage
     W.hover = ring_hover(3509, "equipment", nil, CASCA_ID)
     frame()
@@ -8752,7 +8754,7 @@ test("an augment slot that reads nothing leaves out the damage taken, never «no
     local M = equipped_world()
     W.hover = augment_hover("Job01_01", "player", PLAYER_ID)
     frame()
-    eq(hidden_text(), STOUT .. " / Получаемый физ. урон: -10%",
+    eq(hidden_text(), STOUT .. " / Получаемый физический урон: -10%",
         "every slot read: Стойкость on him")
     W.slots[4] = nil
     frame()
@@ -8763,7 +8765,7 @@ test("an augment slot that reads nothing leaves out the damage taken, never «no
     eq(hidden_text(), STOUT, "a slot unread is never «not on»")
     W.slots[4] = 0
     frame()
-    eq(hidden_text(), STOUT .. " / Получаемый физ. урон: -9%",
+    eq(hidden_text(), STOUT .. " / Получаемый физический урон: -9%",
         "every slot read and Стойкость in none: not on him")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -8779,7 +8781,7 @@ test("an augment id with no name in app.HumanAbilityID leaves out the damage tak
     eq(hidden_text(), STOUT, "999 might be Стойкость: never «not on»")
     W.slots[2], W.slots[5] = ABILITY_IDS.Job01_01, 0
     frame()
-    eq(hidden_text(), STOUT .. " / Получаемый физ. урон: -10%",
+    eq(hidden_text(), STOUT .. " / Получаемый физический урон: -10%",
         "every id named: there")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -8789,7 +8791,7 @@ test("an Equips entry that cannot be read leaves out the damage taken with the r
     W.totals[PLAYER_ID] = { phys = 1536, magic = 1494.94 }
     W.hover = ring_hover(3509)
     frame()
-    eq(hidden_text(), "Защита: +50 / Получаемый физ. урон: -3%",
+    eq(hidden_text(), "Защита: +50 / Получаемый физический урон: -3%",
         "every entry read (a null one is an empty slot): Кольцо стойкости on him")
     W.equips[3] = "unread"
     frame()
@@ -8799,7 +8801,7 @@ test("an Equips entry that cannot be read leaves out the damage taken with the r
     eq(hidden_text(), "Защита: +50", "the ring not among those read: never «not on»")
     W.equips = { 1001, 0, false }
     frame()
-    eq(hidden_text(), "Защита: +50 / Получаемый физ. урон: -3%",
+    eq(hidden_text(), "Защита: +50 / Получаемый физический урон: -3%",
         "every entry read, the ring in none: not on him")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -8863,7 +8865,7 @@ test("the item screen counts a ring in a pawn's bag for that pawn; a bag of no o
     frame()
     eq(W.hs.totals[#W.hs.totals], CASCA_ID, "her totals")
     eq(W.hs.equipped[#W.hs.equipped], CASCA_ID, "her gear")
-    eq(hidden_text(), "Защита: +50 / Получаемый физ. урон: -4%", "on her")
+    eq(hidden_text(), "Защита: +50 / Получаемый физический урон: -4%", "on her")
     -- the bag's owner unknown: no base read, the share; no damage
     local bases = #W.hs.base
     W.hover = ring_hover(10224, "items", nil, nil)

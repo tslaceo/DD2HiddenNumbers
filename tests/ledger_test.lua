@@ -240,7 +240,7 @@ end)
 
 test("a hit with no attacker goes to whom the fight credits it; a member's own makes no foe", function()
     local l = Ledger.new()
-    -- an enemy's fall: «Falls and environment» took the HP off
+    -- an enemy's fall: «Falls and Environment» took the HP off
     l:hit(hit{ victim = GOB, skill = {}, hp0 = 1000, hp1 = 0, types = { Fixed = 1000 }, own = "self" },
         { removed = 1000, role = "dealt", skill = "?", killed = true, enemy = GOB.key, kind = "c52", by = "env" })
     -- a member's own HP cost: no foe

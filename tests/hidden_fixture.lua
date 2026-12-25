@@ -43,7 +43,7 @@ end
 -- What is left of the approved rows when nobody is known.
 -- the rows that hang on the character
 local OF_SOMEONE = { ["Physical Damage Taken"] = true, ["Magick Damage Taken"] = true, ["Blighted"] = true,
-    ["Получаемый физ. урон"] = true, ["Получаемый маг. урон"] = true, ["Отравление"] = true }
+    ["Получаемый физический урон"] = true, ["Получаемый магический урон"] = true, ["Отравление"] = true }
 -- a share of a stat as it is, a ring's or an augment's amount alone, a ring's wins in all; of these weapons nothing
 local AMOUNT_AND_SHARE = { ru = "+45 и +30%", en = "+45 and +30%" }
 local BARE = { Job01_01 = AMOUNT_AND_SHARE, Job03_00 = AMOUNT_AND_SHARE, Job04_04 = "+30", Job06_04 = "+30",

@@ -102,7 +102,7 @@ local function met_as(actor, base_id)
 end
 
 -- The game's name of an enemy kind. `actor`: the enemy it is asked for, if any: when the game has no name for the kind
--- now, the one that enemy was met with. "Unnamed enemy" without either (some kinds have no name at all), the base id
+-- now, the one that enemy was met with. "Unnamed Enemy" without either (some kinds have no name at all), the base id
 -- only without an enemy lookup.
 function Names:enemy(base_id, lang, actor)
     if not self.lookup.enemy then return base_id end

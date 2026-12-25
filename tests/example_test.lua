@@ -248,7 +248,7 @@ end)
 
 test("the block of the chosen row is seen, from its title on", function()
     local titles = {
-        meter = { section_damage = "Урон по врагам", section_taken = "Урон по группе", section_heal = "Лечение",
+        meter = { section_damage = "Урон по врагам", section_taken = "Урон по отряду", section_heal = "Лечение",
             section_allies = "Союзник", section_other = "Падения и среда" },
         summary = { section_enemies = "Враги", section_damage = "Нанесено", section_heal = "Вылечено",
             section_armor = "Поглощено", section_allies = "Союзники", section_other = "Падения и среда" },
@@ -268,7 +268,7 @@ end)
 
 test("the whole block is seen where it fits", function()
     local shot = draw("summary", { focus = "section_armor" })
-    eq(shot.text("Поглощено") ~= nil and shot.text("Группа") ~= nil, true, words(shot))
+    eq(shot.text("Поглощено") ~= nil and shot.text("Отряд") ~= nil, true, words(shot))
     shot = draw("meter", { focus = "section_heal", sizes = { scale = 1.25 } })
     local title = shot.text("Лечение")
     local under = 0
@@ -287,7 +287,7 @@ end)
 
 test("a block that is switched off is gone, and the example stays where it was", function()
     local shot = draw("meter", { focus = "section_heal", set = { live_heal = false } })
-    eq(shot.text("Лечение"), nil); eq(shot.text("Урон по группе") ~= nil, true, words(shot))
+    eq(shot.text("Лечение"), nil); eq(shot.text("Урон по отряду") ~= nil, true, words(shot))
     shot = draw("summary", { focus = "section_armor", set = { summary_armor = false } })
     eq(shot.text("Поглощено"), nil); eq(shot.text("Вылечено") ~= nil, true, words(shot))
     for _, s in ipairs({ "live_damage", "live_taken", "live_heal", "show_allies", "live_other" }) do
@@ -368,8 +368,8 @@ end)
 test("a skill at the guild: its name as the game has it, the price at the end of that line, the rows under it",
     function()
     for lang, want in pairs({
-        ru = "Раскат грома|Выносливость 300|Рассеется через|30 с или 9 атак",
-        en = "Thundermine|Stamina 300|Dissipates after|30 s or 9 attacks",
+        ru = "Раскат грома|300 выносливости|Рассеется через|30 с или 9 атак",
+        en = "Thundermine|300 Stamina|Dissipates after|30 s or 9 attacks",
     }) do
         for _, d in ipairs(DISPLAYS) do
             local shot = draw("skill", { display = d, lang = lang })

@@ -226,8 +226,8 @@ end)
 -- The slider -------------------------------------------------------------------------------------------
 
 test("the knob: on its mark, between two, at the ends", function()
-    for _, want in ipairs({ { 0.45, 0, "45 %" }, { 0.5, 0, "50 %" }, { 1, 5, "100 %" }, { 1.05, 5.5, "105 %" },
-            { 1.5, 10, "150 %" }, { 3, 10, "300 %" } }) do
+    for _, want in ipairs({ { 0.45, 0, "45%" }, { 0.5, 0, "50%" }, { 1, 5, "100%" }, { 1.05, 5.5, "105%" },
+            { 1.5, 10, "150%" }, { 3, 10, "300%" } }) do
         for _, at in ipairs({ { "general", "scale" }, { "meter", "bar_size" }, { "numbers", "damage_numbers_size" },
                 { "numbers", "enemy_hp_size" }, { "enemy", "enemy_plate_size" } }) do
             local shot = S.open({ page = at[1], row = at[2], sizes = { [at[2]] = want[1] } }).frame()

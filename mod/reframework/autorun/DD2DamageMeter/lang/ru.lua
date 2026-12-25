@@ -2,7 +2,7 @@
 return {
     -- window blocks and header
     damage_to_enemies = "Урон по врагам",
-    damage_to_party = "Урон по группе",
+    damage_to_party = "Урон по отряду",
     healing = "Лечение",
     per_sec = "/с",
     allies = "Союзники",
@@ -23,7 +23,7 @@ return {
     healed = "Вылечено",
     armor = "Поглощено",
     absorbed_enemies = "Враги",
-    absorbed_party = "Группа",
+    absorbed_party = "Отряд",
     unnamed_enemy = "Безымянный враг",
 
     example_title = "Пример",
@@ -41,7 +41,7 @@ return {
     dot_poison = "Яд",
     dot_shock = "Ток",
     dot_frost = "Холод",
-    dot = "Урон от состояния",
+    dot = "Урон от недуга",
 
     -- character details
     details_hits = "Ударов",
@@ -80,14 +80,14 @@ return {
     setting_section_taken = "Полученный урон",
     setting_section_heal = "Лечение",
     setting_section_armor = "Поглощено бронёй",
-    setting_section_allies = "Союзники вне группы",
+    setting_section_allies = "Союзники вне отряда",
     setting_section_other = "Падения и прочее",
     sgroup_numbers = "Цифры на экране",
     setting_hit_numbers = "Цифры урона",
     setting_damage_numbers_size = "Размер цифр урона",
     setting_boss_hp_numbers = "Здоровье босса",
     setting_enemy_hp_numbers = "Здоровье врагов",
-    setting_player_numbers = "Твои здоровье и выносливость",
+    setting_player_numbers = "Ваши здоровье и выносливость",
     setting_enemy_hp_size = "Размер цифр здоровья",
     sgroup_enemy = "Слабости врагов",
     setting_enemy_info = "Подсказки",
@@ -105,14 +105,14 @@ return {
     setting_hidden_food = "Еда и зелья",
     setting_hidden_camp = "Походная еда",
     setting_meal_time = "Таймер еды",
-    sgroup_keys = "Клавиши",
+    sgroup_keys = "Управление",
     setting_toggle_key = "Показать или скрыть метр",
     setting_journal_key = "Открыть журнал",
     setting_settings_key = "Открыть настройки",
     setting_pad_open = "Журнал с геймпада",
 
     -- the settings: the values as text
-    lang_auto = "Авто",
+    lang_auto = "Автоматически",
     lang_en = "English",
     lang_ru = "Русский",
     keep_off = "Выключен",
@@ -135,11 +135,11 @@ return {
     meal_time_off = "Выключено",
     switch_on = "Включено",
     switch_off = "Выключено",
-    svalue_pct = "%d %%",
+    svalue_pct = "%d%%",
     svalue_sec = "%d с",
     svalue_never = "Никогда",
-    press_a_key = "Нажми клавишу (Esc: отмена)",
-    press_a_key_pad = "Нажми клавишу на клавиатуре",
+    press_a_key = "Нажмите клавишу (Esc: отмена)",
+    press_a_key_pad = "Нажмите клавишу на клавиатуре",
 
     -- the HP numbers: each format as it looks, and in words
     hpnum_current = "12 340",
@@ -160,49 +160,48 @@ return {
     myfmt_current_max_full = "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна",
 
     -- the settings: the help of the chosen row
-    setting_help_scale = "Размер всего, что рисует мод, кроме этого экрана, подсказок под полосой здоровья босса, "
+    setting_help_scale = "Размер всего, что рисует мод, кроме этого экрана, подсказок под шкалой здоровья босса, "
         .. "скрытых чисел и значка таймера еды.",
-    setting_help_language = "Язык мода. Авто: мод старается говорить на языке игры. Если перевода на него нет, будет "
-        .. "английский.",
-    setting_help_fight_journal = "Хранит до 100 последних боёв. До выхода из игры: пока не закроешь игру. Сохранять на "
+    setting_help_language = "Язык мода. Автоматически: мод старается говорить на языке игры. Если перевода на него "
+        .. "нет, будет английский.",
+    setting_help_fight_journal = "Хранит до 100 последних боёв. До выхода из игры: пока не закроете игру. Сохранять на "
         .. "диск: и после её перезапуска.",
-    setting_help_debug = "Проблема с модом? Включи это, попробуй сделать то же самое, что сломало его в прошлый раз, и "
-        .. "отправь логи разработчику. Как это сделать, написано на странице мода на Nexus. В остальное время можно "
-        .. "держать выключенным.",
+    setting_help_debug = "Проблема с модом? Включите это, попробуйте сделать то же самое, что сломало его в прошлый "
+        .. "раз, и отправьте логи разработчику. Как это сделать, написано на странице мода на Nexus. В остальное время "
+        .. "можно держать выключенным.",
     setting_help_when_shown = "Когда метр появляется сам: в бою, после боя со сводкой или никогда. Клавиша %s покажет "
         .. "и скроет его в любой момент.",
     setting_help_summary_autohide = "Сколько сводка остаётся на экране после боя.",
     setting_help_backdrop = "Мягкое тёмное пятно за метром, чтобы он читался на фоне снега и неба. Чем больше, тем "
         .. "темнее.",
     setting_help_bar_size = "Толщина цветных полос в метре.",
-    setting_help_move_meter = "Поставь метр в любое место экрана.",
+    setting_help_move_meter = "Поставьте метр в любое место экрана.",
     setting_help_section_enemies = "Кого из врагов убили, кто остался жив и сколько у кого было здоровья. Только после "
         .. "боя.",
-    setting_help_section_damage = "Сколько урона нанёс врагам каждый в группе.",
-    setting_help_section_taken = "Сколько урона от врагов получил каждый в группе. Только в бою, после него это есть в "
-        .. "журнале.",
-    setting_help_section_heal = "Сколько вылечил каждый в группе.",
-    setting_help_section_armor = "Сколько урона поглотила броня, у врагов и у группы. Только после боя.",
-    setting_help_section_allies = "Те, кто дерётся рядом, но не состоит в твоей группе, например стражники.",
+    setting_help_section_damage = "Сколько урона нанёс врагам каждый в отряде.",
+    setting_help_section_taken = "Сколько урона получил каждый в отряде. Только в бою, после него это есть в журнале.",
+    setting_help_section_heal = "Сколько вылечил каждый в отряде.",
+    setting_help_section_armor = "Сколько урона поглотила броня, у врагов и у отряда. Только после боя.",
+    setting_help_section_allies = "Те, кто дерётся рядом, но не состоит в вашем отряде, например стражники.",
     setting_help_section_other = "Урон врагов от падений, а ещё урон и лечение, про которые неизвестно, чьи они.",
     setting_help_hit_numbers = "Урон каждого удара там, куда он попал. Цвет того, кто бьёт, как в метре. Цветные: "
         .. "цветное само число. Подчёркнутые: белое число, под ним цветная черта.",
     setting_help_damage_numbers_size = "Размер цифр урона на врагах.",
-    setting_help_boss_hp_numbers = "Цифры справа от полосы здоровья босса. Сейчас: %s.",
+    setting_help_boss_hp_numbers = "Цифры справа от шкалы здоровья босса. Сейчас: %s.",
     setting_help_enemy_hp_numbers = "Цифры над головами врагов. Сейчас: %s.",
-    setting_help_player_numbers = "Цифры у твоих полос здоровья и выносливости. Сейчас: %s.",
+    setting_help_player_numbers = "Цифры у ваших шкал здоровья и выносливости. Сейчас: %s.",
     setting_help_enemy_hp_size = "Размер цифр здоровья, накопления недугов и числа в таймере еды.",
-    setting_help_enemy_info = "Кратко: одна строка под полосой здоровья босса. Подробно: таблица врагов рядом и "
+    setting_help_enemy_info = "Кратко: одна строка под шкалой здоровья босса. Подробно: таблица врагов рядом и "
         .. "накопление недугов у босса.",
     setting_help_signs_weak = "Слабое место босса и во сколько раз удар вблизи туда сильнее, чем по телу. Зелёным: "
         .. "стихии и оружие, которые действуют на него лучше всего.",
     setting_help_signs_resist = "Красным: стихии и оружие, которые действуют на босса хуже всего.",
     setting_help_signs_status = "Недуг, который сейчас действует на босса или вот-вот сработает.",
-    setting_help_enemy_plate = "Как действует на врагов рядом каждый вид урона и твоё оружие и к каким недугам они "
-        .. "неуязвимы.",
-    setting_help_buildup_bars = "Под полосой здоровья босса: сколько осталось до каждого недуга и до того, чтобы он "
-        .. "пошатнулся или упал.",
-    setting_help_enemy_plate_size = "Размер строки под полосой здоровья босса.",
+    setting_help_enemy_plate = "Как действует на врагов рядом каждый вид урона и ваше оружие и к каким недугам они "
+        .. "невосприимчивы.",
+    setting_help_buildup_bars = "Под шкалой здоровья босса: сколько осталось до каждого недуга и до того, чтобы его "
+        .. "пошатнуть или сбить с ног.",
+    setting_help_enemy_plate_size = "Размер строки под шкалой здоровья босса.",
     setting_help_enemy_plate_size_full = "Размер таблицы врагов. Для накопления недугов есть «Размер цифр здоровья» на "
         .. "вкладке «Цифры на экране».",
     setting_help_hidden_augments = "Показывает, что на самом деле даёт выбранный усилитель в гильдии.",
@@ -211,12 +210,12 @@ return {
     setting_help_hidden_gear = "Показывает, чего игра не говорит об оружии и броне.",
     setting_help_hidden_food = "Показывает, сколько восстанавливают и насколько усиливают еда, зелья и экстракты.",
     setting_help_hidden_camp = "Показывает, что даёт походная еда и на сколько её хватит.",
-    setting_help_meal_time = "Сколько ещё действует походная еда: слева от значков состояния над твоей полосой "
+    setting_help_meal_time = "Сколько ещё действует походная еда: слева от значков состояния над вашей шкалой "
         .. "здоровья. Значок сереет по часовой стрелке.",
-    setting_help_toggle_key = "Показывает и скрывает метр. Чтобы сменить клавишу, подтверди и нажми новую.",
+    setting_help_toggle_key = "Показывает и скрывает метр. Чтобы сменить клавишу, подтвердите и нажмите новую.",
     setting_help_journal_key = "Открывает и закрывает журнал боёв, если он не выключен. Чтобы сменить клавишу, "
-        .. "подтверди и нажми новую.",
-    setting_help_settings_key = "Открывает и закрывает настройки. Чтобы сменить клавишу, подтверди и нажми новую.",
+        .. "подтвердите и нажмите новую.",
+    setting_help_settings_key = "Открывает и закрывает настройки. Чтобы сменить клавишу, подтвердите и нажмите новую.",
     setting_help_pad_open = "L1 и R3 вместе открывают журнал и закрывают этот экран. На геймпаде Xbox это "
         .. "LB\u{A0}и\u{A0}RS.",
     -- the mod's screen: what the keys at its bottom do
@@ -226,8 +225,8 @@ return {
     hint_reset_selected = "Сбросить выбранное",
     hint_start_over = "Начать заново",
     -- its questions before a reset, and their answers
-    dialog_reset = "Сбросить все настройки? Клавиши и место метра вернутся к начальным. Язык и журнал боёв останутся "
-        .. "как есть.",
+    dialog_reset = "Сбросить все настройки? Клавиши и место метра вернутся к настройкам по умолчанию. Язык и журнал "
+        .. "боёв останутся как есть.",
     dialog_start_over = "Начать «Всю сессию» заново? В ней будут только новые бои. Прежние останутся в списке.",
     dialog_yes = "Да",
     dialog_no = "Нет",
@@ -244,7 +243,7 @@ return {
     settings_in_window = "Настройки: клавиша %s",
     open_settings = "Открыть настройки",
     menu_settings_key = "Клавиша настроек",
-    menu_part_off = "Часть мода выключилась из-за ошибок. Загрузи сохранение.",
+    menu_part_off = "Часть мода выключилась из-за ошибок. Загрузите сохранение.",
     menu_drawer_waiting = "Мод сломался и пробует включиться снова.",
 
     missing_methods = "Обновление игры? Нет методов: %d",
@@ -261,14 +260,14 @@ return {
 
     -- the statuses in the row of signs, the buildup bars and the enemy plate, and in the journal when the game's
     -- message is missing: the game's own words, as the titles of its tutorial pages have them. It has none for
-    -- Electric, Blind and WetElectric (a wet enemy's shock, the buildup bars' alone)
+    -- Blind and WetElectric (a wet enemy's shock, the buildup bars' alone)
     status_Poison = "Отравление",
     status_VirulentPoison = "Быстродействующий яд",
     status_Sleep = "Сон",
     status_Faint = "Обморок",
     status_Frostbite = "Обморожение",
     status_Freeze = "Ледяные оковы",
-    status_Electric = "Электричество",
+    status_Electric = "Оцепенение",
     status_Wet = "Намокание",
     status_Oil = "Осмоление",
     status_FireSpread = "Воспламенение",
@@ -276,7 +275,7 @@ return {
     status_Silence = "Немота",
     status_Stone = "Окаменение",
     status_Blind = "Ослепление",
-    status_WetElectric = "Электричество (мокрый)",
+    status_WetElectric = "Оцепенение (мокрый)",
 
     -- the enemy plate in the fight (ui/enemy_plate.lua): the kinds not listed, a kind's statuses that do not work on
     -- it (its name, then the list), the "you" line (what the player hits with and what it gets), the part rows'
@@ -284,10 +283,10 @@ return {
     -- table's column headers, short; an enemy's state next to its name (the game's ids)
     plate_more = "+%d ещё",
     plate_immune = "%s: не действует %s",
-    plate_you = "ты: %s",
+    plate_you = "вы: %s",
     plate_head = "голова",
     plate_weak = "слабое место",
-    plate_enchant = "%s (зачарование)",
+    plate_enchant = "%s (чары)",
     plate_no_data = "нет данных",
     plate_others = "остальные %s",
     plate_col_Slash = "Реж",
@@ -300,7 +299,7 @@ return {
     plate_col_Magic = "Маг",
     plate_state_Angry = "в ярости",
     plate_state_Injured = "ранен",
-    plate_state_Down = "повален",
+    plate_state_Down = "сбит с ног",
     plate_state_Flight = "в полёте",
     plate_state_HeartExposure = "сердце открыто",
     plate_state_Rampage = "в бешенстве",
@@ -310,14 +309,14 @@ return {
     -- the status buildup bars under the boss bar (ui/buildup_bars.lua): about how many more hits set a status off;
     -- the boss's poise rows, how far it is from a stagger and from a knock-down
     buildup_lean = "Пошатнуть",
-    buildup_blown = "Опрокинуть",
+    buildup_blown = "Сбить с ног",
     buildup_hits_one = "≈ %s удар",
     buildup_hits_few = "≈ %s удара",
     buildup_hits_many = "≈ %s ударов",
     buildup_hits_other = "≈ %s удара",
     -- a status set off: how long it still lasts; the resistance earlier triggers raised
     buildup_left = "ещё %s с",
-    buildup_resist = "сопротивление %s %%",
+    buildup_resist = "устойчивость %s%%",
 
     -- the row of signs under the boss bar (ui/boss_signs.lua): the boss's weak part, before how many times as much a
     -- hit there does ("Голова ×1,5"): a head, the open heart of a dragon, any other part
@@ -412,7 +411,7 @@ return {
     jmore_skills_other = "Ещё %s навыка",
 
     -- the journal: the headings of the tables
-    jparty = "Группа",
+    jparty = "Отряд",
     jcol_per_sec = "В секунду",
     jcol_taken = "Получено",
     jcol_armor = "Поглощено",
@@ -420,7 +419,7 @@ return {
     jcol_damage = "Урон",
     jcol_avg = "Средний",
     jcol_max = "Макс.",
-    jparty_all = "Вся группа",
+    jparty_all = "Весь отряд",
 
     -- the journal: the enemies
     jof = "%d из %d",
@@ -428,7 +427,7 @@ return {
     jalive = "жив",
     jalive_left = "жив, %s",
     jalive_all = "живы",
-    jalive_hp = "жив, %s из %s HP",
+    jalive_hp = "жив, %s из %s здоровья",
     jkilled_at = "убит на %s",
     jkilled_by = "добил %s",
     jkilled_at_by = "убит на %s, добил %s",
@@ -445,6 +444,6 @@ return {
     jtop_hit = "Самый сильный удар",
     jtop_skill = "Больше всего урона",
     jtop_taken = "Больше всех получил",
-    jtop_armor = "Броня группы сняла",
+    jtop_armor = "Броня отряда сняла",
     jtop_defence = "Броня врагов сняла",
 }

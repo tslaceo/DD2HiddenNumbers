@@ -29,7 +29,7 @@
 --          raw type: Slash Blow Shoot Magic Enchant NonMagicElement Fixed
 --   Hit.own (game/hits.lua): the victim did it to himself, and the hit has no attacker. On a party member it is his own
 --          damage taken, from its source (taken_from["self:<own>"]: Blood Pact, Self), never damage dealt; on an
---          enemy (a fall) it is ENV's damage dealt ("Falls and environment"), its kill "env"'s
+--          enemy (a fall) it is ENV's damage dealt ("Falls and Environment"), its kill "env"'s
 --   Hit.knock (game/hits.lua): an enemy's own damage just after a friend's hit on it, which comes with that friend
 --          as its attacker and the knocking hit's skill reference: counted as that friend's hit like any other (the
 --          fight does not look at the flag)
@@ -88,7 +88,7 @@ Fight.__index = Fight
 -- Pseudo-actors, shown in the window as grey rows outside every total: OTHER for damage and healing nobody
 -- can be blamed for (a burn/poison/shock tick on an enemy whose causer is unknown, a heal with no healer and no known
 -- source), «Прочее»; ENV for the damage enemies did to themselves (Hit.own: a fall) that no friend's hit just before
--- caused (that is the friend's), "Falls and environment".
+-- caused (that is the friend's), "Falls and Environment".
 local OTHER = { key = "other", name = "other", kind = "other", base_id = "other" }
 local ENV = { key = "env", name = "env", kind = "other", base_id = "env" }
 

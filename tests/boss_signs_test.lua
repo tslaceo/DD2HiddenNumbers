@@ -140,7 +140,7 @@ test("the place's words and its number, in both languages", function()
     eq(said({ kind = "heart", times = 10 }, "ru"), "* Сердце ×10", "the heart, whole")
     eq(said({ kind = "heart", times = 10.0 }, "en"), "* Heart ×10", "the heart, whole")
     eq(said(SPOT, "ru"), "* Слабое место ×2,5", "any other")
-    eq(said(SPOT, "en"), "* Weak spot ×2.5", "any other")
+    eq(said(SPOT, "en"), "* Weak Point ×2.5", "any other")
     eq(said({ kind = "spot", times = 2.0 }, "ru"), "* Слабое место ×2", "no «,0»")
     i18n.set("ru")
 end)
@@ -366,10 +366,10 @@ test("the largest size keeps the place beside the status, by its number", functi
     draw(what, BAR, fresh({ enemy_plate_size = 3 }))
     local seen = seen_now()
     eq(seen[1][1] .. " " .. seen[2][1], "* ×2,5", "the diamond and the number")
-    eq(seen[#seen - 1][1]:find("^Эл.*…$") ~= nil, true, "the status's long word cut: " .. seen[#seen - 1][1])
+    eq(seen[#seen - 1][1]:find("^Оц.*…$") ~= nil, true, "the status's long word cut: " .. seen[#seen - 1][1])
     -- alone, the status's word has the whole bar
     draw(signs(nil, nil, nil, { id = 14, name = "WetElectric", share = 0.3 }), BAR, fresh())
-    eq(told(seen_now()), "Электричество (мокрый) =", "whole at the size of 100 %")
+    eq(told(seen_now()), "Оцепенение (мокрый) =", "whole at the size of 100 %")
 end)
 
 -- the module --------------------------------------------------------------------------------------------------

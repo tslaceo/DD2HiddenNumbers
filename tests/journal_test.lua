@@ -313,7 +313,7 @@ test("card: when it was killed and by whom, or the health it has left", function
     e.killer = "env"
     eq(card(snap, 1).status, "убит на 0:05", "nor does a fall")
     e.killed, e.hp = false, 21982.4
-    eq(card(snap, 1).status, "жив, 21 982 из 75 000 HP", "alive")
+    eq(card(snap, 1).status, "жив, 21 982 из 75 000 здоровья", "alive")
     eq(card(snap, 1, "en").status, "alive, 21 982 of 75 000 HP", "English")
     e.max_hp, e.hp = 0, nil
     eq(card(snap, 2).status, "жив", "health not known: the last row")
@@ -321,7 +321,7 @@ end)
 
 test("card: the statuses that cannot work, by the game's names with a capital, without the unclear one", function()
     eq(T.str(card(F.snap, 1).immune and { table.concat(card(F.snap, 1).immune, ", ") }),
-        "Отравление, Быстродействующий яд, Сон, Обморок, Обморожение, Ледяные оковы, Электричество", "ru")
+        "Отравление, Быстродействующий яд, Сон, Обморок, Обморожение, Ледяные оковы, Оцепенение", "ru")
     eq(table.concat(card(F.snap, 1, "en").immune, ", "),
         "Blighted, Fulminant Poison, Sleep, Unconscious, Frostbite, Ice-Bound, Shock", "en")
     eq(card(F.snap, 2).immune, nil, "a kind nothing is known of")
@@ -474,7 +474,7 @@ test("card: allies in one line, falls, Other and other enemies after the party",
     eq(field(c.others, "hits"), "2 | 1 | 1 | ", "hits")
     eq(#c.bar, 2, "the party and one grey part"); near(c.bar[2].share, 8250 / 75000, 1e-9, "all of the others")
     eq(field(card(f:snapshot(5, true), 1, "en").others, "name"),
-        "Allies | Falls and environment | Other | Other enemies", "en")
+        "Allies | Falls and Environment | Other | Other Enemies", "en")
 end)
 
 test("card: what stands for the skills that do not fit", function()
@@ -574,7 +574,7 @@ test("enemies the game has no name for are «Безымянный враг», ea
     local m = Journal.enemies(snap, F.ctx("ru"), 2)
     eq(field(m.rows, "name"), "Огр | Безымянный враг | Безымянный враг", "names"); eq(m.card.times, "×2", "two worms")
     eq(Journal.header(snap, F.ctx("ru"), 1, 1).names[1], "Огр, Безымянный враг ×2, Безымянный враг", "header")
-    eq(Journal.enemies(snap, F.ctx("en"), 2).rows[2].name, "Unnamed enemy", "English")
+    eq(Journal.enemies(snap, F.ctx("en"), 2).rows[2].name, "Unnamed Enemy", "English")
 end)
 
 test("a fight read back from history.json gives the same models", function()
@@ -604,7 +604,7 @@ end)
 test("type labels, tabs and the game's statuses", function()
     i18n.set("ru")
     local want = { Slash = "Режущий", Blow = "Дробящий", Shoot = "Стрелковый", Fire = "Огонь", Ice = "Лёд",
-                   Thunder = "Молния", Light = "Свет", Dark = "Тьма", Magic = "Магия", Status = "Урон от состояния",
+                   Thunder = "Молния", Light = "Свет", Dark = "Тьма", Magic = "Магия", Status = "Урон от недуга",
                    Other = "Прочее" }
     for _, jt in ipairs(Ledger.TYPES) do eq(Journal.type_label(jt), want[jt], jt) end
     eq(T.str(Journal.TABS), "summary enemies skills defense", "tabs")

@@ -673,7 +673,7 @@ test("a model that cannot be built is not tried again each frame; the others and
     eq(Run.at(), "journal 3 fight 2 enemies 1"); eq(Run.phase(), "open"); eq(Run.has("Skills"), true, "its tabs")
     press(RIGHT)
     frames(3)
-    eq(Run.has("Normal attacks"), true, "another tab is whole")
+    eq(Run.has("Standard Attacks"), true, "another tab is whole")
     press(BACK) press(ESC)
     all_well(W, "closed", { errors = true })
 end)
