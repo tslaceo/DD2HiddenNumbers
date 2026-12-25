@@ -19,8 +19,10 @@ local Skin = {}
 Skin.SCREEN = "Gui/ui01/Common/Dummy.gui"
 Skin.OBJECT_NAME = "HiddenNumbers.gui"
 Skin.OUTPUT = 5    -- the render output of the game's own menus
-Skin.SEGMENT = 59  -- over the game's menus, once its view is in the GUI's buffer as theirs are (host.lua), and under
-                   -- its mouse pointer, which is in the last one, 60
+-- Over the game's HUD, its menus and its talk, once its view is in the GUI's buffer as theirs are (host.lua); under its
+-- questions and messages, its mouse pointer and those of its fades that lie over the talk too. No screen of the game's
+-- is in this one, where the order of two would not be certain.
+Skin.SEGMENT = 53
 
 -- A text asked at `px` is drawn at FontSize px * FONT_K (the game's face is small for its size); its top is
 -- px * TEXT_TOP above the asked one, so that the digits' middle stays where imgui had it. A glyph whose width is not
