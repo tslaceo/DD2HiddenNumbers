@@ -288,16 +288,17 @@ end
 -- The fights' lines -------------------------------------------------------------------------------------------------
 
 -- By the snapshot, which nobody changes: { lang, line, chara_id = that of the enemy it is named after | nil, met = {
--- { actor, name } } the names its kinds of enemy had }. A snapshot that is gone takes its line along.
+-- { actor, name } } the names its enemies had }. A snapshot that is gone takes its line along.
 local kept_lines = setmetatable({}, { __mode = "k" })
 
--- One enemy of each kind of the fight, with its name.
+-- The fight's enemies with their names, one of those that Names:enemy cannot tell apart.
 local function met_in(snap, ctx)
     local met, seen = {}, {}
     for _, e in pairs(snap.enemies or {}) do
-        local kind = Fight.kind_key(e.actor)
-        if not seen[kind] then
-            seen[kind], met[#met + 1] = true, { actor = e.actor, name = View.actor_name(e.actor, ctx) }
+        local a = e.actor
+        local asked = table.concat({ tostring(a.base_id or a.key), tostring(a.chara_id), tostring(a.name) }, "\0")
+        if not seen[asked] then
+            seen[asked], met[#met + 1] = true, { actor = a, name = View.actor_name(a, ctx) }
         end
     end
     return met

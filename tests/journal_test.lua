@@ -190,6 +190,21 @@ test("fights: all the enemies of one name are counted, anew once another kind ge
     eq(line(), "Skeleton / ×4 / Победа / 0:20", "in another language of the game not all are called the same")
 end)
 
+test("fights: the names of two enemies of one CharaID are watched each by itself", function()
+    local f = Fight.new(0)
+    for i, id in ipairs({ "ch2261_01", "ch2261_02" }) do F.hit(f, i, F.GUTS, enemy("s" .. i, id, 15000), 15000, 0) end
+    for _, late in ipairs({ "ch2261_01", "ch2261_02" }) do
+        local snap = f:snapshot(20, true)
+        local told = { ch2261_01 = "Скелет", ch2261_02 = "Скелет" }
+        told[late] = nil
+        local h, ctx = history_of(snap), F.skeletons_ctx(told)
+        Journal.list(h, nil, ctx)
+        told[late] = "Скелет"
+        eq(entry(Journal.list(h, nil, ctx)[1]), "Скелет / ×2 / Победа / 0:20", late .. " is told late")
+        eq(Journal.header(snap, ctx, 1, 1).names[1], "Скелет ×2", "as its header has it")
+    end
+end)
+
 test("fights: a line is built once a kept fight, and anew for another language or a name not known yet", function()
     local enemies, built = View.enemies, 0
     View.enemies = function(snap)
