@@ -265,7 +265,8 @@ end
 -- CharacterID (default the player's); the text at o.text_pos (default 967.4, 355) of size o.text_size, the root
 -- _PnlAbilityRoot of size o.root_size (nil: get_Size gives nothing); their visibility o.text_actual / o.text_visible
 -- and o.root_actual / o.root_visible (visibility()); o.tree replaces the view's elements (default guild_tree; false:
--- none).
+-- none). o.flow: the screen's step (nil: not to be read; 10: the list of weapon skills), o.skill: the skill whose card
+-- it shows then.
 local function guild(o)
     o = o or {}
     if o.chara == nil then o.chara = PLAYER_ID end
@@ -290,8 +291,11 @@ local function guild(o)
         get_SelectedCharaID = function() return o.chara end,
     })
     local name = R.object("via.gui.Text", {}, { get_Message = function() return "" end })
-    local comp = R.object("app.ui040101_00", { _TxtAbilityInfo = text, _TxtAbilityInfoName = name,
+    local comp = R.object("app.ui040101_00", { _TxtAbilityInfo = text, _TxtAbilityInfoName = name, DispLvIndex = 1,
                                                _PnlAbilityRoot = root, _CharaTab = tab })
+    setmetatable(comp.fields, { __index = function(_, k)
+        return k == "_FlowNow" and o.flow or k == "MovieSkillId" and o.skill or nil
+    end })
     local specs = {}
     local tree = nil
     if o.tree ~= false then tree = o.tree or guild_tree(specs) end
@@ -1021,7 +1025,7 @@ test("only the kinds wanted: the screens of the others are neither looked for no
         end
         return out
     end
-    for _, kind in ipairs({ "augment", "ring", "gear", "food", "camp" }) do
+    for _, kind in ipairs({ "augment", "skill", "ring", "gear", "food", "camp" }) do
         local HS = fresh()
         local all = {
             augments = guild({ message = detail("Job01_00", "ru") }),
@@ -1043,7 +1047,8 @@ test("only the kinds wanted: the screens of the others are neither looked for no
                 eq(h and h.kind, has and kind or nil, kind .. " on, " .. screen .. " with " .. id)
             end
         end
-        local want = { augment = { augments = true }, camp = { camp = true }, food = { items = true } }
+        local want = { augment = { augments = true }, skill = { augments = true }, camp = { camp = true },
+            food = { items = true } }
         local asked = touched(all)
         for name in pairs(all) do
             eq(asked[name] == true, (want[kind] or { items = true, equipment = true })[name] == true,
@@ -1051,6 +1056,44 @@ test("only the kinds wanted: the screens of the others are neither looked for no
         end
         if kind ~= "ring" then eq(#R.calls_of("get_EquipParam"), 0, kind .. " on: a ring is not asked for") end
     end
+end)
+
+test("a skill's card at the guild: on the same screen as the augments, whichever of the two parts is on", function()
+    local HS = fresh()
+    local g = guild({ message = detail("Job01_00", "ru"), flow = 13, chara = CASCA_ID })
+    local function kinds(t)
+        local function kind(parts)
+            local h = HS.current(t, parts)
+            return h and h.kind or "-"
+        end
+        return kind({ augment = true, skill = true }) .. " " .. kind({ augment = true }) .. " " .. kind({ skill = true })
+    end
+    eq(kinds(0), "augment augment -", "the augments")
+    -- the augments' panel is hidden on the tabs of the skills, its text stays
+    g.o.root_actual, g.o.flow, g.o.skill = false, 10, 77
+    eq(kinds(0.1), "skill - skill", "the weapon skills")
+    local h = HS.current(0.1)
+    eq(h.id, 77, "id"); eq(h.form, 2, "form"); eq(h.chara_id, CASCA_ID, "whose"); eq(h.screen, "augments", "screen")
+    eq(scans(), 1, "found once, for both")
+    -- what is kept of the card goes when the screen is drawn again
+    local kept = require("DD2DamageMeter/game/guild_skills")
+    local seen = {}
+    local current = kept.current
+    kept.current = function(s, ...)
+        seen[#seen + 1] = s.skills or false
+        s.skills = s.skills or {}
+        return current(s, ...)
+    end
+    HS.forget()
+    HS.current(1); HS.current(1.1)
+    eq(seen[1], false, "afresh"); eq(type(seen[2]), "table", "kept")
+    g.o.drawn = false
+    eq(HS.current(1.2), nil, "closed")
+    g.o.drawn = true
+    HS.current(2)
+    eq(seen[3], false, "drawn again: afresh")
+    kept.current = function() error("a fault") end
+    eq(HS.current(2.1), nil, "one that raises gives nothing")
 end)
 
 test("while the campfire's screen is drawn the others are looked for, and come first", function()

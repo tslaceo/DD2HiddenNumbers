@@ -1,7 +1,8 @@
 -- The three screens the hidden-stats panel stands by (the guild's augments screen, the item screen and the
 -- equipment screen; read in the game on 2026-11-06, whose on the item screen on 2026-11-08, the card of a weapon and of
 -- armour on both on 2026-12-23): which one is shown, what is hovered there, whose it is and where the panel goes; and a
--- character's base stats. The campfire's screen is found and watched here with them, and read by game/camp_screen.lua.
+-- character's base stats. The campfire's screen is found and watched here with them, and read by game/camp_screen.lua;
+-- so is the guild's while it shows a skill, by game/guild_skills.lua.
 -- Read-only: every game access under Safe or pcall, no hooks, no setters; never raises.
 --
 -- Each screen is a via.gui.GUI whose GameObject has the screen's name, shown while its get_DrawSelf() is true, with an
@@ -25,13 +26,14 @@
 --     Job10_06 (app.HumanAbilityID), normalised the same way; whose: _CharaTab:get_SelectedCharaID(). Only while the
 --     Augments panel is shown: _PnlAbilityRoot (PNL_AbilitySet) and _TxtAbilityInfo each answer
 --     get_ActualVisible(), else get_Visible(), not false (one that cannot be read counts as shown); on the other tabs
---     the description keeps its last text;
+--     the description keeps its last text. In its steps with a skill's card it is GuildSkills.current's;
 --   ui041901 "camp"          the campfire's choice of meat.
 --
 --   HiddenScreens.current(t, parts) -> Hover | nil   (t: seconds)
 --     parts = { [Hover.kind] = true }: the kinds wanted (nil: all). A screen that has none of them is neither looked
 --     for nor asked, and a thing of another kind is told by its id alone. When they change the caller calls forget.
---     At the campfire CampScreen.hover's, { kind = "camp", ... }; on the other three
+--     At the campfire CampScreen.hover's, { kind = "camp", ... }; for a skill at the guild GuildSkills.current's,
+--     { kind = "skill" | "core", ... }, wanted as the part "skill" both; on the three for anything else
 --     Hover = { kind = "augment", name = "Job05_00" } | { kind = "ring", id = 3502 } | { kind = "gear", id = 1010 }
 --       (a weapon or armour with an entry in hidden_stats_data.lua) | { kind = "food", id = 1 } (food, a potion or an
 --       extract with one), each with
@@ -191,6 +193,7 @@ local NamesGame = require("DD2DamageMeter/game/names_game")
 local Elements = require("DD2DamageMeter/game/elements")
 local HiddenStatsGame = require("DD2DamageMeter/game/hidden_stats")
 local CampScreen = require("DD2DamageMeter/game/camp_screen")
+local GuildSkills = require("DD2DamageMeter/game/guild_skills")
 local HiddenStatsData = require("DD2DamageMeter/hidden_stats_data")
 
 local HiddenScreens = {}
@@ -212,9 +215,9 @@ local ABILITY_CONTEXT = "<AbilityContext>k__BackingField"
 local SCREENS = { ui040101_00 = "augments", ui060301_00 = "items", ui060401_00 = "equipment", ui041901 = "camp" }
 local ORDER = { "ui040101_00", "ui060301_00", "ui060401_00", "ui041901" }
 -- The kinds of things each screen has.
-local KINDS = { augments = { "augment" }, items = { "ring", "gear", "food" }, equipment = { "ring", "gear" },
+local KINDS = { augments = { "augment", "skill" }, items = { "ring", "gear", "food" }, equipment = { "ring", "gear" },
     camp = { "camp" } }
-local ALL = { augment = true, ring = true, gear = true, food = true, camp = true }
+local ALL = { augment = true, skill = true, ring = true, gear = true, food = true, camp = true }
 
 -- The item screens' elements, each name a direct child of the one before (as read in the game): PNL_ItemInfo under the
 -- view, then the description's name and the first storage row under PNL_ItemInfo.
@@ -283,7 +286,8 @@ local screens = {}   -- GUI name -> { screen, gui, go, comp, addr, els, row } of
                      -- complete, tried_at }; line: { key, since, reads, tried_at, y, from, w }, the item block's last
                      -- line for the hover `key`: its y, how far from the block's x it begins, its length; row: { key,
                      -- value, tried_at }, the number read from its scroll list's row for the hover `key` (row_value);
-                     -- camp: what camp_screen.lua knows since that screen was opened
+                     -- camp: what camp_screen.lua knows since that screen was opened; skills: what guild_skills.lua
+                     -- has measured of the cards since it was
 local looked_at = nil -- t of the last look through the GUIs
 local by_text = {}   -- normalised description -> augment name, false when two augments of one language share it;
                      -- every language read
@@ -693,16 +697,26 @@ local function augment_of(message, t)
     return name or nil
 end
 
+-- The character selected on the guild's screen.
+local function guild_chara(s)
+    return chara(Safe.call(Safe.field(s.comp, "_CharaTab"), "get_SelectedCharaID"))
+end
+
 -- Only while the Augments panel is shown: the description keeps its last text on the other tabs.
 local function augment_hover(s, t)
     local text = Safe.field(s.comp, "_TxtAbilityInfo")
     if not (shown(Safe.field(s.comp, "_PnlAbilityRoot")) and shown(text)) then return nil end
     local name = augment_of(Safe.call(text, "get_Message"), t)
     if name == nil then return nil end
-    local chara_id = chara(Safe.call(Safe.field(s.comp, "_CharaTab"), "get_SelectedCharaID"))
+    local chara_id = guild_chara(s)
     local key = s.screen .. "|" .. name .. "|" .. tostring(chara_id)
     return { kind = "augment", name = name, screen = s.screen, who = who_of(chara_id), chara_id = chara_id,
              anchor = guild_anchor(s, t, text, key) }
+end
+
+local function guild_hover(s, t, parts)
+    local skill = parts.skill and GuildSkills.current(s, t, guild_chara) or nil
+    return skill or parts.augment and augment_hover(s, t) or nil
 end
 
 -- The hovered item's id and its Storage, nil when there is none.
@@ -758,12 +772,12 @@ local function current(t, parts)
     end
     -- a screen drawn again (or after another) reads its scroll list's row and its block's last line anew
     if s ~= drawn_last then
-        if s ~= nil then s.row, s.line, s.camp = nil, nil, nil end
+        if s ~= nil then s.row, s.line, s.camp, s.skills = nil, nil, nil, nil end
         drawn_last = s
     end
     if s == nil then return nil end
     if s.screen == "camp" then return CampScreen.hover(s, t, HiddenScreens.player_augments) end
-    if s.screen == "augments" then return augment_hover(s, t) end
+    if s.screen == "augments" then return guild_hover(s, t, parts) end
     return item_hover(s, t, parts)
 end
 
