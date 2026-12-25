@@ -64,7 +64,7 @@ How a fight is counted:
   the max, the full max follows in brackets ("3 031 / 3 031 (3 100)"). The same for your stamina under the right end
   of its bar ("1 202 / 1 300"). Only yours, not your pawns', and only while the game shows its own bars. They are
   hidden while the screen is black or fading (when you wake up after sleeping, for one) and fade in with the bars.
-  They are as large and as see-through as the game's button hints. "Your Health and Stamina" leaves out the part in
+  They are as large as the game's button hints. "Your Health and Stamina" leaves out the part in
   brackets or switches them off; "Health Number Size" sets their size. They stop growing where they would reach the
   subtitles, at about 150%.
   They are smaller while the game's row of signs over your health bar is so long that it would reach
@@ -497,11 +497,12 @@ pictures of its own menus and HUD, read from your game files. If that cannot sta
 the mod goes on trying and says so in REFramework's menu; your fights are counted and kept in the journal meanwhile.
 
 A row's bar is the one the game draws by a pawn's name, in the colour of the character's vocation. Numbers stay in
-place while they change: in each block of the meter the totals, the damage per second and the percent stand in
-columns, the block's own total and rate over those of its rows. The per-second numbers and the percent are updated
+place while they change: the totals, the damage per second and the percent stand in columns, the same ones for all blocks
+of the meter, a block's own total and rate over those of its rows. The per-second numbers and the percent are updated
 twice a second, the totals and the bars at once. Each block has a title of its own colour: orange for damage to
 enemies, light purple for damage to the party, green for healing.
 
+Everything the mod writes over the scene, here and by the health bars, is as see-through as the game's own button hints.
 The meter stands straight over the scene, without a background. For bright scenes (snow, the sky) you can turn on a soft
 dark backdrop behind the text: "Background Opacity" under "Damage Meter" in the settings.
 

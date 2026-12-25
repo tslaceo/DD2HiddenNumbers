@@ -19,17 +19,19 @@
   menus, and closes the screen from the first column.
 - The meter is a quarter larger than before at the same size in the settings, so that its small letters are as large as
   those of the game's HUD. In a new install, and if you never moved it, it stands higher, at the top left.
-- The numbers of the meter stay in place while they change: totals, damage per second and percent stand in columns, and
-  the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are orange for
+- The numbers of the meter stay in place while they change: totals, damage per second and percent stand in columns, the
+  same ones for all of its blocks, and the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are orange for
   damage dealt, light purple for damage taken and green for healing.
 - "Damage Taken" in the meter has one row for each party member, with the amount, the damage per second and the share,
   in place of the pairs "Goblin ×4 → Guts", of which a large fight had more than the screen could hold. Who did it is in
   the journal, under Defense.
 - "Falls and Environment" and "Other" are in the meter only when they come to 1% or more of what the party did. The
   journal always has them.
-- The health numbers are as large as the game's own button hints: yours, those over enemies and the boss's. Your health
-  and stamina are as see-through as the hints, too. "Health Number Size" still makes them larger or smaller; yours stop
-  growing where they would reach the subtitles.
+- The health numbers are as large as the game's own button hints: yours, those over enemies and the boss's. "Health
+  Number Size" still makes them larger or smaller; yours stop growing where they would reach the subtitles.
+- Everything the mod writes over the scene, the meter, the damage and health numbers and the hints under a boss's bar,
+  is as see-through as the game's own button hints. The bars and the signs are not. If the meter is hard to read on
+  bright ground, turn on "Background Opacity" under "Damage Meter".
 - Your own health and stamina numbers can do without the part in brackets. "Your Health and Stamina" under "On-Screen
   Numbers" is a choice now: Off, "1 240 / 1 500", or "1 240 / 1 500 (1 800)" with the full maximum in brackets while a
   part of it is lost, as they were. The one you have set stays.
