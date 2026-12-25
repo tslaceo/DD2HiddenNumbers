@@ -250,10 +250,26 @@ local function rows_of()
     return rows ~= nil and rows.of == page_of(X.at) and rows.n or nil
 end
 
+-- An error of a part of it, that part is only not there.
+local function tell(where, err)
+    if err == nil or X.told[where] then return end
+    X.told[where] = true
+    Hook.fail(where, err)
+end
+
+-- The sum of the session. One that cannot be made is as none: it is asked for in every frame of the screen, the
+-- settings' too, and must not close it.
+local function total()
+    local ok, sum = pcall(S.session.total, S.session)
+    if ok then return sum end
+    tell("session", sum)
+    return nil
+end
+
 -- What there is, for ScreenView: one table, its numbers as they are now.
 local function there()
     local c = X.ctx
-    c.fights, c.session, c.waiting = S.history:count(), S.session:total() ~= nil, X.waits ~= nil
+    c.fights, c.session, c.waiting = S.history:count(), total() ~= nil, X.waits ~= nil
     return c
 end
 
@@ -380,7 +396,7 @@ local function build_journal()
     renew(j, "list", rev, function() return Journal.list(S.history, S.session, ctx) end)
     local whole = at.fight == 0
     local snap
-    if whole then snap = S.session:total() else snap = S.history:get(at.fight) end
+    if whole then snap = total() else snap = S.history:get(at.fight) end
     local of = rev .. " " .. at.fight
     renew(j, "header", of, function()
         if whole then return JournalTabs.session_header(snap, ctx) end
@@ -413,13 +429,6 @@ end
 -- The sign of a key that is a value of the settings: always the keyboard's.
 local function key_sign(vk)
     return KeySigns.tag(vk), Menu.key_name(vk)
-end
-
--- An error of a part of it, that part is only not there.
-local function tell(where, err)
-    if err == nil or X.told[where] then return end
-    X.told[where] = true
-    Hook.fail(where, err)
 end
 
 local function frame()

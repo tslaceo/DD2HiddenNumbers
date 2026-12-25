@@ -358,15 +358,22 @@ end)
 test("summary: without a fight it says so in its place, and the list has lines without rows", function()
     for _, lang in ipairs({ "ru", "en" }) do
         i18n.set(lang)
-        for _, m in ipairs({ { list = {} }, {} }) do
-            local shot = draw({ "list", "summary" }, m, at(2, 1))
-            eq(#texts(shot), 1)
-            eq(texts(shot)[1].text, i18n.t("journal_empty"))
-            near(texts(shot)[1].x, 911, 0.01)
-            eq(#of(shot, "screen_line"), 13)
-            eq(#shot.hits, 0)
-        end
+        local shot = draw({ "list", "summary" }, { list = {} }, at(2, 1))
+        eq(#texts(shot), 1)
+        eq(texts(shot)[1].text, i18n.t("journal_empty"))
+        near(texts(shot)[1].x, 911, 0.01)
+        eq(#of(shot, "screen_line"), 13)
+        eq(#shot.hits, 0)
     end
+end)
+
+test("summary: a list that is not there is not one without a fight: nothing is said, the summary stays", function()
+    eq(#texts(draw({ "list", "summary" }, {}, at(2, 1))), 0)
+    local m = model({})
+    m.list = nil
+    local shot = draw({ "list", "summary" }, m, at(2, 1))
+    eq(find(shot, i18n.t("journal_empty")), nil)
+    eq(find(shot, m.header.outcome) ~= nil and find(shot, m.summary.dealt) ~= nil, true, "of the fight chosen")
 end)
 
 test("summary: how the fight ended, the sums, the members with crests and bars, the bosses' medallions", function()

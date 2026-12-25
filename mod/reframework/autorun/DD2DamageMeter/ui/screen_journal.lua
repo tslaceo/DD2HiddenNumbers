@@ -10,7 +10,8 @@
 --   m    the model: { list = Journal.list(...), header = Journal.header(...) of the fight chosen, or
 --        JournalTabs.session_header(...), summary = JournalTabs.summary(...) or JournalTabs.session(...) of it, body =
 --        the model of the tab `at.tab` of it, off = whether the journal is switched off }; what is nil leaves its place
---        empty. `list` serves every function, summary only ScreenJournal.summary, body only ScreenJournal.fight
+--        empty (a list that is nil is not one without a fight). `list` serves every function, summary only
+--        ScreenJournal.summary, body only ScreenJournal.fight
 --   o    optional: { light = function(x0, y0, x1, y1) that draws the light under what is chosen, in pixels of the
 --        picture (nil: it neither moves nor breathes), slide = 0..1, how far the list is on its way from the second
 --        column to the strip at the left (nil: there where `at` says), kept = where the list was, that of the fights or
@@ -317,8 +318,8 @@ end
 function ScreenJournal.summary(p, m)
     if m.off then return end
     p = p:on_screen({ x = LEFT, y = 0, w = WIDE })
-    local list, header = m.list or {}, m.header or {}
-    if #list == 0 and list[0] == nil then
+    local list, header = m.list, m.header or {}
+    if list ~= nil and #list == 0 and list[0] == nil then
         put(p, 0, HEAD_Y, i18n.t("journal_empty"), OFF_PX, HELP, WIDE)
         return
     end
