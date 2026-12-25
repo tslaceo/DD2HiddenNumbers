@@ -329,7 +329,7 @@ T[53] = Rows.bane[10227]
 T[54] = { R("Скорость прыжка по ветру", "Jump Speed with Wind", UP_TO, { "v1", "signed_pct" }),
     R("Сила броска по ветру", "Throw Power with Wind", UP_TO, { "v2", "signed_pct" }) }
 T[55] = { S("Смертельный удар оставит вам 1 здоровья и даст {1} с неуязвимости",
-    "A fatal blow leaves you at 1 Health, invulnerable for {1} s.", { "v1", "dec" }) }
+    "A fatal blow leaves you at 1 Health, invulnerable for {1} s", { "v1", "dec" }) }
 T[56] = { weight_class("-1") }
 -- the vocation's own chance; the one it is a share of while no vocation is known
 T[57] = { R("Шанс реликвии за удар", "Chance of Spoils per Hit", "{1}",

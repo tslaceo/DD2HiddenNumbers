@@ -161,6 +161,9 @@ end)
 test("a price in shares is there only for shares", function()
     local LEAST = "-Stamina.6000.MinValue"
     eq(SkillRows.card("skill", 68, 1, { [6000] = { share = 0.8 }, [LEAST] = 650 }).cost, "80% Stamina, at least 650")
+    eq(SkillRows.card("skill", 68, 1, { [6000] = { share = 0.8 }, [LEAST] = 80 }).cost, "80% Stamina, at least 80",
+        "no range: the same number is said too")
+    eq(SkillRows.card("skill", 68, 1, { [6000] = { share = 0.8 }, [LEAST] = 0 }).cost, "80% Stamina", "there is none")
     eq(SkillRows.card("skill", 68, 1, { [6000] = { share = 0.8 } }), nil, "without the least amount")
     eq(SkillRows.card("skill", 68, 1, { [6000] = 700, [LEAST] = 700 }), nil, "an amount now")
     eq(SkillRows.card("skill", 79, 1, { [7212] = 90, [7213] = 120 }), nil, "so is a swing's")

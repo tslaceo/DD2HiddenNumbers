@@ -8,9 +8,10 @@
 --       raw: { [key] = number | { share = number } } by the keys of SkillRows.needs. The same table for as long as the
 --       numbers are the same; it is not to be changed by the caller
 --     A skill is read once a world. A number that cannot be read, or cannot be what the game gives (every one of them is
---     finite and above zero), is what it was in the game's build 26256634, or missing when nothing can stand in for it;
---     it is asked for again once in RETRY seconds, TRIES times in all. The character's own are read anew that often for
---     as long as they are asked for, and at once for another character.
+--     finite and above zero; only the least a share takes can be 0: there is none), is what it was in the game's build
+--     26256634, or missing when nothing can stand in for it; it is asked for again once in RETRY seconds, TRIES times
+--     in all. The character's own are read anew that often for as long as they are asked for, and at once for another
+--     character.
 --   SkillNumbers.reset()      forgets all of it: a new world
 --   SkillNumbers.clock        a function that gives seconds
 --
@@ -39,7 +40,7 @@ local VALUE, RATE = 0, 1         -- the Type of an entry of the stamina table
 local LEAST = "-Stamina.%d.MinValue"    -- the key of a share's least amount
 
 local numbers = {}   -- key -> the number read
-local stamina = nil  -- the entries of the stamina table read: ID -> number | { share }, LEAST of an ID -> number
+local stamina = nil  -- the entries of the stamina table read: ID -> number | { share }, LEAST of an ID -> number | 0
 local cards = {}     -- "kind:id:form" -> { raw, at, tries, done, own, who }
 
 function SkillNumbers.reset()
@@ -70,6 +71,12 @@ local function taken(entry)
     return share and { share = share } or nil
 end
 
+-- The least a share takes: 0 when the entry has none, nil when that cannot be read.
+local function least(entry)
+    local v = Safe.field(entry, "MinValue")
+    return v == 0 and 0 or below_zero(v)
+end
+
 -- The whole table, nil while there is nothing in it.
 local function read_stamina()
     local found = {}
@@ -79,7 +86,7 @@ local function read_stamina()
             if id and found[id] == nil then
                 local takes = taken(entry)
                 found[id] = takes or false
-                if type(takes) == "table" then found[LEAST:format(id)] = below_zero(Safe.field(entry, "MinValue")) end
+                if type(takes) == "table" then found[LEAST:format(id)] = least(entry) end
             end
         end
     end

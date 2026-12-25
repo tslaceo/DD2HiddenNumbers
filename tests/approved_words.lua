@@ -835,7 +835,7 @@ return {
         en = { { "Jump Speed with Wind", "up to +7%" }, { "Throw Power with Wind", "up to +5%" } },
         ru = { { "Скорость прыжка по ветру", "до +7%" }, { "Сила броска по ветру", "до +5%" } } },
     [10229] = { kind = "ring", name = "Ring of Contingency",
-        en = { { "A fatal blow leaves you at 1 Health, invulnerable for 5 s." } },
+        en = { { "A fatal blow leaves you at 1 Health, invulnerable for 5 s" } },
         ru = { { "Смертельный удар оставит вам 1 здоровья и даст 5 с неуязвимости" } } },
     [10230] = { kind = "ring", name = "Ring of Levity",
         en = { { "Weight Carried Status", "-1" } },

@@ -207,16 +207,35 @@ test("every number is read from the game, not only the ones of a build", functio
     eq(read > 400, true, "numbers: " .. read)
 end)
 
-test("the least a share takes is read from its entry; the build's stands in for none", function()
-    for _, case in ipairs({ { -650.0, "650" }, { 0.0, "700" }, { 700.0, "700" }, { 0 / 0, "700" },
-        { false, "700" } }) do
+test("the least a share takes is read from its entry, 0 is none; the build's stands in for one not read", function()
+    for _, case in ipairs({ { -650.0, 650 }, { 0.0 }, { -0.0 }, { 0 }, { 700.0, 700 }, { 0 / 0, 700 }, { -1 / 0, 700 },
+        { "0", 700 }, { false, 700 } }) do
         local G = fresh()
         for _, e in ipairs(G.lists[6].fields.Parameters.items) do e.fields.MinValue = case[1] end
         for _, id in ipairs({ 68, 69 }) do
-            eq(SkillRows.card("skill", id, 1, SkillNumbers.read("skill", id, 1)).cost,
-                "80% Stamina, at least " .. case[2], id .. " " .. tostring(case[1]))
+            local raw = SkillNumbers.read("skill", id, 1)
+            for lang, least in pairs({ en = "80% Stamina, at least ", ru = "80% выносливости, не меньше " }) do
+                I18n.set(lang)
+                eq(SkillRows.card("skill", id, 1, raw).cost, case[2] and least .. case[2] or least:match("^[^,]+"),
+                    id .. " " .. lang .. " " .. tostring(case[1]))
+            end
+            I18n.set("en")
         end
     end
+end)
+
+test("no least amount is an answer: it is not asked for again", function()
+    local G = fresh()
+    for _, e in ipairs(G.lists[6].fields.Parameters.items) do e.fields.MinValue = 0.0 end
+    local raw = SkillNumbers.read("skill", 68, 1)
+    local calls = #R.calls
+    for _, e in ipairs(G.lists[6].fields.Parameters.items) do e.fields.MinValue = -650.0 end
+    for _ = 1, 8 do
+        now = now + 1.1
+        eq(SkillNumbers.read("skill", 68, 1), raw, "the same table")
+    end
+    eq(#R.calls, calls, "nothing read")
+    eq(SkillRows.card("skill", 68, 1, raw).cost, "80% Stamina")
 end)
 
 test("the numbers of a new version are in every kind of price", function()

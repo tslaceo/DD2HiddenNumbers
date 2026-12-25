@@ -1021,7 +1021,7 @@ local function long_list(lang)
     for i = 1, 100 do
         list[i].name = i % 2 == 0 and LONG or LONG_TOO
         list[i].times = i % 3 == 0 and "×23" or nil
-        list[i].outcome = lang == "ru" and "Бой окончен" or "Fight over"
+        list[i].outcome = lang == "ru" and "Бой окончен" or "Fight Over"
         list[i].time = "1:59:59"
     end
     list[0].outcome, list[0].time = lang == "ru" and "1234 боя" or "1234 fights", "99:59:59"

@@ -57,7 +57,7 @@ local HS_TEXTS = {
     hs_minutes_seconds = { "%s мин %s с", "%s min %s s" },
     hs_seconds = { "%s с", "%s s" },
     hs_one_day = { "день", "1 day" },
-    camp_use = { "расход %s", "use %s" },
+    camp_use = { "расход %s", "cost %s" },
     camp_loss = { "потеря %s", "loss gauge %s" },
     camp_length = { "Длительность", "Duration" },
     count_days_one = { "%s день", "%s day" },
@@ -214,7 +214,7 @@ local JOURNAL_TEXTS = {
     jfights_one = { "%s бой", "%s fight" }, jfights_few = { "%s боя", "%s fights" },
     jfights_many = { "%s боёв", "%s fights" }, jfights_other = { "%s боя", "%s fights" },
     jfights_kinds = { "с боссами %s, остальных %s", "with bosses %s, without %s" },
-    jcol_fought = { "В бою", "In fight" }, jcol_share = { "Доля", "Share" },
+    jcol_fought = { "В бою", "In Fight" }, jcol_share = { "Доля", "Share" },
     jcol_boss = { "С боссами", "With Bosses" }, jcol_rest = { "С остальными", "Without" },
     jcol_total = { "Всего урона", "Total Damage" }, jbosses = { "Боссы", "Bosses" },
     -- rows that did not fit
@@ -235,8 +235,8 @@ local JOURNAL_TEXTS = {
     jkilled_at = { "убит на %s", "killed at %s" }, jkilled_by = { "добил %s", "killed by %s" },
     jkilled_at_by = { "убит на %s, добил %s", "killed at %s, by %s" }, jupto = { "до %s", "up to %s" },
     jimmune = { "Не действует", "No Effect" }, jother_enemies = { "Другие враги", "Other Enemies" },
-    jattacks = { "Сам нанёс", "Dealt by it" }, no_data = { "Нет данных", "No data" },
-    jno_hits = { "Ударов не было", "No hits" }, jno_damage = { "Урона не было", "No damage" },
+    jattacks = { "Сам нанёс", "Dealt by It" }, no_data = { "Нет данных", "No Data" },
+    jno_hits = { "Ударов не было", "No Hits" }, jno_damage = { "Урона не было", "No Damage" },
     -- the highlights
     jtop = { "Главное", "Highlights" }, jtop_hit = { "Самый сильный удар", "Strongest Hit" },
     jtop_skill = { "Больше всего урона", "Most Damage Dealt" },
@@ -275,7 +275,7 @@ local PLATE_TEXTS = {
     buildup_hits_one = { "≈ %s удар", "≈ %s hit" }, buildup_hits_few = { "≈ %s удара", "≈ %s hits" },
     buildup_hits_many = { "≈ %s ударов", "≈ %s hits" }, buildup_hits_other = { "≈ %s удара", "≈ %s hits" },
     -- a wet enemy's shock, built up as a status of its own
-    status_WetElectric = { "Оцепенение (мокрый)", "Shock (wet)" },
+    status_WetElectric = { "Оцепенение (мокрый)", "Shock (Wet)" },
     -- the poise rows
     buildup_lean = { "Пошатнуть", "Stagger" }, buildup_blown = { "Сбить с ног", "Knockdown" },
     -- an active status's time left and the resistance earlier triggers raised

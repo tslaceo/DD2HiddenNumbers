@@ -7,7 +7,7 @@
 -- that have them.
 --   View.live:    damage, taken, heal, allies, other
 --   View.summary: enemies, damage, allies, other, heal, armor
--- The summary's title: "Victory" when the fight's biggest enemy was killed (Fight.victory), else "Fight over". Each of
+-- The summary's title: "Victory" when the fight's biggest enemy was killed (Fight.victory), else "Fight Over". Each of
 -- its lines has its facts apart, for the window to put in columns: enemies = View.enemies_row of each, armor = { label,
 -- value = "≈ 1 032", share = "88%" }.
 -- The live window's header = { title, time, key, hp_text }: key is the actor key of the enemy it is about (nil without

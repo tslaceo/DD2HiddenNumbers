@@ -6256,7 +6256,7 @@ test("the plate lists kinds from the hostile bars and the fight's living enemies
     gauge(W.goblin, { x = 900 }) -- no CharaID: no kind
     frame()
     eq(kinds_of(built[#built]), "1101 Goblin ×2, 1202 Ogre ×1", "the bars: one entry per kind, in the scene's order")
-    eq(plate_text(), "Goblin ×2 no data / Ogre no data", "drawn: one row per kind")
+    eq(plate_text(), "Goblin ×2 No Data / Ogre No Data", "drawn: one row per kind")
     eq(numbers(), "3 000 / 3 000 · 100%|3 000 / 3 000 · 100%|3 000 / 3 000 · 100%|3 053 / 3 700 · 83%",
         "the HP numbers as before")
     -- a fight: its living enemies count too, out of sight or not, each enemy once
@@ -6266,7 +6266,7 @@ test("the plate lists kinds from the hostile bars and the fight's living enemies
     hit(W.casca, g1, 10, g1.hp - 10)
     frame(0.2)
     eq(kinds_of(built[#built]), "1101 Goblin ×3, 1202 Ogre ×1", "the goblin out of sight counts, those in sight once")
-    eq(plate_text(), "Goblin ×3 no data / Ogre no data", "drawn")
+    eq(plate_text(), "Goblin ×3 No Data / Ogre No Data", "drawn")
     -- one killed: no longer counted, though its bar is still drawn
     hit(W.casca, g1, g1.hp, 0)
     frame(0.2)
@@ -6275,10 +6275,10 @@ test("the plate lists kinds from the hostile bars and the fight's living enemies
     b1.drawn, b2.drawn = false, false
     hit(W.casca, g3, g3.hp, 0)
     frame(0.2)
-    eq(plate_text(), "Ogre no data", "the ogre alone")
+    eq(plate_text(), "Ogre No Data", "the ogre alone")
     b2.drawn = true
     frame(0.2)
-    eq(plate_text(), "Goblin no data / Ogre no data", "the goblins back in their first place")
+    eq(plate_text(), "Goblin No Data / Ogre No Data", "the goblins back in their first place")
     eq(built[#built].boss_id, nil, "no boss")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -6337,7 +6337,7 @@ test("the game in another language: its names are in it within two seconds, in t
         frame(0.2)
         eq(mod("i18n").lang(), setting == "auto" and "en" or "ru", setting .. ": the mod's words")
         eq(live(), "Dragon, Guard", setting .. ": the meter then")
-        eq(plate_text(), setting == "auto" and "Dragon no data" or "Dragon нет данных", setting .. ": the plate then")
+        eq(plate_text(), setting == "auto" and "Dragon No Data" or "Dragon нет данных", setting .. ": the plate then")
         end_battle()
         eq(M.state.summary_model.enemies[1].name, "Dragon", setting .. ": the summary")
         eq(journal(), "Dragon, Dragon", setting .. ": the journal then")
@@ -6480,7 +6480,7 @@ test("the boss bar's boss heads the plate, left of its bar; its kind is always l
     local last = built[#built]
     eq(last.boss_id, 1303, "the boss bar's boss")
     eq(kinds_of(last), "1303 Griffin ×1, 1101 Goblin ×1", "first, the others after it")
-    eq(plate_text(), "Griffin no data / Goblin no data", "its row first, then the goblin's")
+    eq(plate_text(), "Griffin No Data / Goblin No Data", "its row first, then the goblin's")
     local box = Drawn.plate_box()
     local left = mod("ui/enemy_bars").boss_left({ x = b.x, y = b.y + 3.5, width = 776 }, 1920, 1080)
     eq(box.x1 <= left - mod("ui/enemy_plate").GAP, true, "left of the boss bar: " .. box.x1 .. " < " .. left)
@@ -6532,7 +6532,7 @@ test("the boss's block holds HOLD (1 s) after its bar went, with its cached tabl
     hit(W.casca, griffin, 100, griffin.hp - 100)
     frame(0.2)
     eq(built[#built].boss_id, 1303, "the boss")
-    local BLOCK = "Slash Strike Rngd Fire Ice Ltng Holy Mag / Griffin ? ? ? 1.5 ? ? ? ? / Goblin no data"
+    local BLOCK = "Slash Strike Rngd Fire Ice Ltng Holy Mag / Griffin ? ? ? 1.5 ? ? ? ? / Goblin No Data"
     eq(plate_text(), BLOCK, "its row first (the columns its table has no number of «?»), then the goblin's")
     -- the bar off for one build, then back
     b.drawn = false
@@ -6608,11 +6608,11 @@ test("only enemies make rows: a critter under a hostile bar (a chicken) gets non
     gauge(foe("ch220003_00_20", "Goblin", 1101))
     frame()
     eq(kinds_of(built[#built]), "1101 Goblin ×1", "the goblin only")
-    eq(plate_text(), "Goblin no data", "drawn")
+    eq(plate_text(), "Goblin No Data", "drawn")
     -- the chicken's bar alone: no kind, no plate
     W.guis = { bar.gui }
     frame(1.2)
-    eq(plate_text(), "Goblin no data", "the last plate kept a while")
+    eq(plate_text(), "Goblin No Data", "the last plate kept a while")
     frame(3)
     eq(plate_text(), "", "then none: the chicken never listed")
     eq(M.info().errors, 0, "no error caught")
@@ -6659,7 +6659,7 @@ test("a fight enemy with no bar now uses EnemyTable.cached; one in sight is read
         who[#who + 1] = a.id .. (a.c == goblin and ":goblin" or a.c == nil and ":none" or ":?")
     end
     eq(table.concat(who, " "), "1101:goblin 1202:none", "the enemy data with the character in sight, else without")
-    eq(plate_text(), "Slash Strike Rngd Fire Ice Ltng Holy Mag / Goblin no data / Ogre ? ? ? 1.5 0.5 ? ? ? / "
+    eq(plate_text(), "Slash Strike Rngd Fire Ice Ltng Holy Mag / Goblin No Data / Ogre ? ? ? 1.5 0.5 ? ? ? / "
         .. "Ogre: immune to Sleep",
         "the ogre's table and statuses; the goblin has none")
     eq(M.info().errors, 0, "no error caught")
@@ -6690,7 +6690,7 @@ test("nothing is read for the plate while paused, with the journal open, or with
     local function reads() return n + bar_reads() end
     W.mode = 2
     frame()
-    eq(plate_text(), "Griffin no data / Goblin no data", "on: shown")
+    eq(plate_text(), "Griffin No Data / Goblin No Data", "on: shown")
     eq(n > 0 and bar_reads() > 0, true, "and read")
     local function none(what)
         local before, on_them = reads(), calls_on({ goblin, griffin, goblin.go, griffin.go, griffin.hc })
@@ -6704,12 +6704,12 @@ test("nothing is read for the plate while paused, with the journal open, or with
     none("paused")
     W.paused = false
     frame()
-    eq(plate_text(), "Griffin no data / Goblin no data", "the pause over: back")
+    eq(plate_text(), "Griffin No Data / Goblin No Data", "the pause over: back")
     -- the journal open
     open_screen("journal")
     none("the journal open")
     close_screen()
-    eq(plate_text(), "Griffin no data / Goblin no data", "closed: back")
+    eq(plate_text(), "Griffin No Data / Goblin No Data", "closed: back")
     -- switched off, and the journal too (it wants to know a fight with a boss): the bars found are forgotten
     M.state.settings:set("journal", false)
     screen_set("enemy_plate", false)
@@ -6717,7 +6717,7 @@ test("nothing is read for the plate while paused, with the journal open, or with
     none("off")
     -- on again: read and drawn at once
     screen_set("enemy_plate", true)
-    eq(plate_text(), "Griffin no data / Goblin no data", "on again: drawn")
+    eq(plate_text(), "Griffin No Data / Goblin No Data", "on again: drawn")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -6730,12 +6730,12 @@ test("the plate shows while a fight is open or a hostile bar is drawn, and for L
     local bar = gauge(goblin)
     frame()
     eq(M.state.fight, nil, "no fight")
-    eq(plate_text(), "Goblin no data", "a hostile bar drawn: shown")
+    eq(plate_text(), "Goblin No Data", "a hostile bar drawn: shown")
     bar.drawn = false
     frame(1)
-    eq(plate_text(), "Goblin no data", "the bar gone: still there")
+    eq(plate_text(), "Goblin No Data", "the bar gone: still there")
     frame(1.9)
-    eq(plate_text(), "Goblin no data", "2.9 s after")
+    eq(plate_text(), "Goblin No Data", "2.9 s after")
     frame(0.2)
     eq(plate_text(), "", "3 s after: gone")
     frame(5)
@@ -6745,16 +6745,16 @@ test("the plate shows while a fight is open or a hostile bar is drawn, and for L
     frame()
     hit(W.casca, goblin, 10, goblin.hp - 10)
     frame(0.2)
-    eq(plate_text(), "Goblin no data", "a fight: its living enemy")
+    eq(plate_text(), "Goblin No Data", "a fight: its living enemy")
     W.mode = 0
     for _ = 1, 100 do
         if M.state.fight == nil then break end
         frame(0.1)
     end
     eq(M.state.fight, nil, "the fight is over")
-    eq(plate_text(), "Goblin no data", "still there")
+    eq(plate_text(), "Goblin No Data", "still there")
     frame(2.8)
-    eq(plate_text(), "Goblin no data", "2.9 s after the fight")
+    eq(plate_text(), "Goblin No Data", "2.9 s after the fight")
     frame(0.2)
     eq(plate_text(), "", "3 s after: gone")
     -- a fight whose last enemy is killed: its plate for 3 s more, then none, the fight going on
@@ -6762,12 +6762,12 @@ test("the plate shows while a fight is open or a hostile bar is drawn, and for L
     frame()
     hit(W.casca, goblin, 10, goblin.hp - 10)
     frame(0.2)
-    eq(plate_text(), "Goblin no data", "a new fight")
+    eq(plate_text(), "Goblin No Data", "a new fight")
     hit(W.casca, goblin, goblin.hp, 0)
     frame(0.2)
-    eq(plate_text(), "Goblin no data", "its last enemy killed: the plate stays")
+    eq(plate_text(), "Goblin No Data", "its last enemy killed: the plate stays")
     frame(2.7)
-    eq(plate_text(), "Goblin no data", "2.9 s after it last listed one")
+    eq(plate_text(), "Goblin No Data", "2.9 s after it last listed one")
     frame(0.2)
     eq(plate_text(), "", "3 s after: gone")
     eq(M.state.fight ~= nil, true, "the fight goes on")
@@ -6781,12 +6781,12 @@ test("gauges.shown is looked at for the plate even with enemy_hp_numbers off, th
     local M = load()
     gauge(foe("ch220003_00_20", "Goblin", 1101))
     frame()
-    eq(plate_text(), "Goblin no data", "the plate")
+    eq(plate_text(), "Goblin No Data", "the plate")
     eq(numbers(), "", "no HP numbers")
     eq(bar_reads() > 0, true, "the bars read for it")
     boss_bar(foe("ch250000_00", "Griffin", 1303, { hp = 40000, max_hp = 90000 }))
     frame(1)
-    eq(plate_text(), "Griffin no data / Goblin no data", "the boss bar's boss too")
+    eq(plate_text(), "Griffin No Data / Goblin No Data", "the boss bar's boss too")
     eq(numbers(), "", "still no HP numbers")
     -- the HP numbers on as well: the bars and the boss bar read once a frame for both
     M.state.settings:set("enemy_hp_numbers", "all")
@@ -6797,7 +6797,7 @@ test("gauges.shown is looked at for the plate even with enemy_hp_numbers off, th
     eq(#R.calls_of("get_GlobalPosition") - draws, 2, "the overhead bar's and the boss bar's position once each")
     eq(#R.calls_of("get_Size") - bosses, 1, "the boss bar's size once")
     eq(numbers(), "3 000 / 3 000 · 100%|40 000 / 90 000 · 44%", "and their HP numbers")
-    eq(plate_text(), "Griffin no data / Goblin no data", "with the plate")
+    eq(plate_text(), "Griffin No Data / Goblin No Data", "with the plate")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -6847,7 +6847,7 @@ test("a new world resets EnemyTable, Weapon, Buildup and the model", function()
     hit(W.player, goblin, 100, goblin.hp - 100, nil, { SlashDamage = 100 })
     frame(0.2)
     eq(#M.state.plate.hits, 1, "a hit in the model")
-    eq(plate_text(), "Goblin no data / you: Slash", "and on the plate")
+    eq(plate_text(), "Goblin No Data / you: Slash", "and on the plate")
     R.method("app.CharacterManager", "get_ManualPlayer", function() return nil end)
     scene_change()
     eq(resets["game/enemy_table"], 1, "EnemyTable reset")
@@ -8562,7 +8562,7 @@ test("the campfire: the meal's numbers while a meat is chosen, built once a meal
     M.state.settings.values.language = "en"
     mod("i18n").set("en")
     frame()
-    eq(hidden_text(), "+10% / +10% / use -10% / Duration: 28 min 48 s", "another language")
+    eq(hidden_text(), "+10% / +10% / cost -10% / Duration: 28 min 48 s", "another language")
     W.hover = nil
     frame()
     eq(hidden_text(), "", "nothing left"); eq(next(M.state.hidden_view), nil, "nothing kept")
@@ -8574,7 +8574,7 @@ test("the campfire: the meal's numbers while a meat is chosen, built once a meal
     eq(hidden_text(), "Max Health: +200", "the ring's panel")
     W.hover = camp(meal)
     frame()
-    eq(hidden_text(), "+10% / +10% / use -10% / Duration: 24 min", "and back")
+    eq(hidden_text(), "+10% / +10% / cost -10% / Duration: 24 min", "and back")
     eq(M.info().errors, 0, "no error caught")
 end)
 

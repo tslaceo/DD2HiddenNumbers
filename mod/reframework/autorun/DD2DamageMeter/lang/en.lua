@@ -17,7 +17,7 @@ return {
 
     -- summary (what became of its enemies, and "Fight 1 of 28" are the journal's texts: jof, jalive,
     -- jalive_left, jalive_all, jupto, jmore, jfight_of)
-    fight_over = "Fight over",
+    fight_over = "Fight Over",
     victory = "Victory",
     enemies = "Enemies",
     killed = "killed",
@@ -296,7 +296,7 @@ return {
     status_Silence = "Silence",
     status_Stone = "Petrification",
     status_Blind = "Blindness",
-    status_WetElectric = "Shock (wet)",
+    status_WetElectric = "Shock (Wet)",
 
     -- the enemy plate in the fight (ui/enemy_plate.lua): the kinds not listed, a kind's statuses that do not work on
     -- it (its name, then the list), the "you" line (what the player hits with and what it gets), the part rows'
@@ -305,10 +305,10 @@ return {
     plate_more = "+%d more",
     plate_immune = "%s: immune to %s",
     plate_you = "you: %s",
-    plate_head = "head",
-    plate_weak = "weak point",
+    plate_head = "Head",
+    plate_weak = "Weak Point",
     plate_enchant = "%s (enchant)",
-    plate_no_data = "no data",
+    plate_no_data = "No Data",
     plate_others = "others %s",
     plate_col_Slash = "Slash",
     plate_col_Blow = "Strike",
@@ -366,7 +366,7 @@ return {
     hs_seconds = "%s s",
     hs_one_day = "1 day",
     -- a camp meal's numbers in the game's own rows (camp_model.lua): less stamina spent, less max health lost
-    camp_use = "use %s",
+    camp_use = "cost %s",
     camp_loss = "loss gauge %s",
     camp_length = "Duration",
     -- about so many enemies of a hundred, in the row of more loot
@@ -417,7 +417,7 @@ return {
     jfights_many = "%s fights",
     jfights_other = "%s fights",
     jfights_kinds = "with bosses %s, without %s", -- how many of them, after their number and time
-    jcol_fought = "In fight", -- the time
+    jcol_fought = "In Fight", -- the time
     jcol_share = "Share",
     jcol_boss = "With Bosses", -- the damage a second in those fights
     jcol_rest = "Without", -- and in the others
@@ -456,10 +456,10 @@ return {
     jupto = "up to %s", -- the full HP of the largest of several enemies, " HP" after it where there is room
     jimmune = "No Effect", -- before the statuses that cannot work on it
     jother_enemies = "Other Enemies", -- the damage enemies did to it
-    jattacks = "Dealt by it", -- the damage it did, before its amount
-    no_data = "No data",
-    jno_hits = "No hits",
-    jno_damage = "No damage", -- hits that took no HP
+    jattacks = "Dealt by It", -- the damage it did, before its amount
+    no_data = "No Data",
+    jno_hits = "No Hits",
+    jno_damage = "No Damage", -- hits that took no HP
 
     -- the journal: the summary's highlights
     jtop = "Highlights",

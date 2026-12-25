@@ -474,7 +474,7 @@ Counterfeits of other things; the card in the game says so, and the mod's first 
 
 ## Camp meals
 
-Only meat can be cooked at a campfire, these twelve kinds. Where you choose it, the game shows pluses, and the mod puts the numbers at the right end of the same rows: "+15%" for attack and for defense, "use -15%" for stamina and "loss gauge -15%" for the last one, which means that a hit takes less of your max health. The fifth row says how long the meal lasts.
+Only meat can be cooked at a campfire, these twelve kinds. Where you choose it, the game shows pluses, and the mod puts the numbers at the right end of the same rows: "+15%" for attack and for defense, "cost -15%" for stamina and "loss gauge -15%" for the last one, which means that a hit takes less of your max health. The fifth row says how long the meal lasts.
 
 - In brackets: with an Orienteer among your pawns. The mod then shows these numbers; the game's pluses stay as they are.
 - Attack is all of it, physical and magick; defense is all of it, armor included.

@@ -8,7 +8,7 @@
 --     Row = { at, value, bare, game, name }
 --       at: the window's row, 1..5
 --       value: our words at its right end: "+15%"; what goes down is said in words, since the game's word at the left
---         sounds like a gain: "use -15%", "loss gauge -15%"
+--         sounds like a gain: "cost -15%", "loss gauge -15%"
 --       bare: the number alone, for a row too short for the words; nil when the value is one already
 --       game: the game's text at the left of this row, nil when it cannot be read
 --       name: our text at its left, where the game has none: the length in the fifth row, and the word of a number only

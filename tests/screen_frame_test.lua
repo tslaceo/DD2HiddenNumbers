@@ -714,13 +714,13 @@ test("a damaged fight of the file: the list is there with a line for it, and the
     history[2].enemies[key].actor = nil
     W = Run.open("journal", { settings = { history_file = true }, history = history })
     -- (the game of the tests has no names for the enemies of an earlier one: they are as they were met)
-    for i, name in ipairs({ "Goblin 4", "Fight over", "Goblin 2", "Goblin 1" }) do
+    for i, name in ipairs({ "Goblin 4", "Fight Over", "Goblin 2", "Goblin 1" }) do
         eq(W.S.screen.models.journal.list[i].name, name, "fight " .. i)
     end
-    eq(Run.has("Fight over, 0:01"), true, "down to the last one")
+    eq(Run.has("Fight Over, 0:01"), true, "down to the last one")
     press(DOWN)
     frames(5)
-    eq(Run.has("No fights yet"), false); eq(Run.phase(), "open"); eq(Run.has("Fight over, 0:01"), true, "on it too")
+    eq(Run.has("No fights yet"), false); eq(Run.phase(), "open"); eq(Run.has("Fight Over, 0:01"), true, "on it too")
     press(DOWN) press(F)
     frames(20)
     eq(Run.at(), "journal 3 fight 3 enemies 1"); eq(W.S.screen.models.journal.body.rows[1].name, "Goblin 2")

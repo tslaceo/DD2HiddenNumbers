@@ -71,7 +71,7 @@ test("each number beside the game's word, the length in the fifth row, whatever 
         .. "4: [Восстановление +++++] | потеря -15%\n5: Длительность | 24 мин", "29")
     I18n.set("en")
     eq(told(usually(AGED, "en")), "1: [Strength +++++] | +15%\n2: [Defense +++++] | +15%\n"
-        .. "3: [Stamina +++++] | use -15%\n4: [Recovery +++++] | loss gauge -15%\n5: Duration | 24 min",
+        .. "3: [Stamina +++++] | cost -15%\n4: [Recovery +++++] | loss gauge -15%\n5: Duration | 24 min",
         "29 in English")
     I18n.set("ru")
 end)
@@ -174,7 +174,7 @@ test("it goes with the window wherever that is", function()
     eq(#rec.calls, 0, "nothing")
 end)
 
--- What is drawn in each of the window's rows, "+15% | - | use -15%...", nothing of it nearer than 12 units to the
+-- What is drawn in each of the window's rows, "+15% | - | cost -15%...", nothing of it nearer than 12 units to the
 -- game's text at its left.
 local function by_rows(d, rows, what)
     local p = drawn(d, rows, WINDOW)
@@ -200,11 +200,11 @@ test("beside a long word of another language the number stands alone, beside one
     for _, d in ipairs(DISPLAYS) do
         local what = d[1] .. "x" .. d[2] .. ": "
         eq(by_rows(d, Model.rows(usually(AGED, "long")), what),
-            "+15% | +15% | use -15% | -15% | Duration 24 min", what .. "no room for «loss»")
+            "+15% | +15% | cost -15% | -15% | Duration 24 min", what .. "no room for «loss»")
         eq(by_rows(d, Model.rows(usually(AGED, "longest")), what),
-            "- | +15% | use -15% | - | Duration 24 min", what .. "no room for a number")
+            "- | +15% | cost -15% | - | Duration 24 min", what .. "no room for a number")
         eq(by_rows(d, Model.rows(meal(HARE[1], set_of(10, 10, 10, 10), HARE[2], "longest")), what),
-            "- | +10% | use -10% | - | Duration 24 min", what .. "nor is our own word there without its number")
+            "- | +10% | cost -10% | - | Duration 24 min", what .. "nor is our own word there without its number")
         local m = usually(AGED)
         m.words = {}
         eq(by_rows(d, Model.rows(m), what), "+15% | +15% | -15% | -15% | Duration 24 min",

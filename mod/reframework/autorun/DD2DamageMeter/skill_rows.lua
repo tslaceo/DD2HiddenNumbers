@@ -13,6 +13,7 @@
 --
 -- How a number is written (a Number's `as`):
 --   amount: what is taken, "130"; a share of the maximum "80%"      per_second: the same of a frame's, by the second
+--   least: an amount a price does not go below; 0: it has none, and the "[...]" with it is left out
 --   percent: a share of the maximum, 0.09 -> "9", the % is in the text; an amount that is none is missing
 --   whole_per_second: the same, whole      dec: up to 2 decimals (I18n.dec)      num: whole (I18n.num)
 --   tenth: up to 1 decimal      share: 0.24 -> "24", the % is in the text      frames: frames as seconds, 600 -> "10"
@@ -60,6 +61,7 @@ end
 
 local CONV = {
     amount = amount,
+    least = function(x) return x ~= 0 and I18n.dec(x) end,
     per_second = function(x, share) return amount(x * FPS, share) end,
     percent = function(x, share) return share and I18n.dec(x * 100) or nil end,
     whole_per_second = function(x) return I18n.num(x * FPS) end,
@@ -76,7 +78,7 @@ local CONV = {
     end,
 }
 
--- The number as it is written, nil when it or the one it goes with is missing.
+-- The number as it is written, nil when it or the one it goes with is missing, false for a `least` that is none.
 local function written(raw, number)
     local x, share = value_of(raw, number)
     if x == nil then return nil end
@@ -98,8 +100,8 @@ local function written(raw, number)
     return CONV[number.as](x, share)
 end
 
--- `text` with the line's numbers in their places, nil when one is missing; the other end of a range, "[...]", only when
--- it is another one.
+-- `text` with the line's numbers in their places, nil when one is missing; a "[...]" only when its number says more:
+-- the other end of a range when it is another one, a least amount when there is one.
 local function filled(text, nums, raw)
     local shown = {}
     for i, number in ipairs(nums) do
@@ -107,7 +109,9 @@ local function filled(text, nums, raw)
         if shown[i] == nil then return nil end
     end
     text = text:gsub("%[(.-{(%d)}.-)%]", function(part, i)
-        return shown[tonumber(i)] ~= shown[tonumber(i) - 1] and part or ""
+        i = tonumber(i)
+        if nums[i].as == "least" then return shown[i] and part or "" end
+        return shown[i] ~= shown[i - 1] and part or ""
     end)
     return (text:gsub("{(%d)}", function(i) return shown[tonumber(i)] end))
 end

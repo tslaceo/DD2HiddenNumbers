@@ -788,14 +788,14 @@ test("summary: title, time, shares and no per-second values", function()
     snap.outcome = "end"
     eq(View.summary(snap, ctx()).title, "Victory", "killed without the game's flag")
     snap.enemies = { [CHIMERA.key] = foe(CHIMERA), [goblin(1).key] = foe(goblin(1), { killed = true, hp = 0 }) }
-    eq(View.summary(snap, ctx()).title, "Fight over", "the biggest alive")
+    eq(View.summary(snap, ctx()).title, "Fight Over", "the biggest alive")
     snap.outcome = "win"
-    eq(View.summary(snap, ctx()).title, "Fight over", "the biggest alive under the game's flag")
+    eq(View.summary(snap, ctx()).title, "Fight Over", "the biggest alive under the game's flag")
     snap.enemies[CHIMERA.key].killed = true
     snap.outcome = "abandoned"
     eq(View.summary(snap, ctx("ru")).title, i18n.t("fight_over"), "abandoned, Russian")
     snap.outcome, snap.enemies = nil, {}
-    eq(View.summary(snap, ctx()).title, "Fight over", "no enemy")
+    eq(View.summary(snap, ctx()).title, "Fight Over", "no enemy")
 end)
 
 test("summary heal rows carry shares", function()
@@ -1069,7 +1069,7 @@ test("switched-off blocks are not built", function()
     local s = View.summary(snap, ctx(), { enemies = false, armor = false })
     eq(s.enemies, nil, "summary enemies off"); eq(s.armor, nil, "armor off")
     eq(s.damage ~= nil and s.allies ~= nil and s.heal ~= nil, true, "the other blocks stay")
-    eq(s.title, "Fight over", "the title is not a block"); eq(s.time, "5:18", "nor the time")
+    eq(s.title, "Fight Over", "the title is not a block"); eq(s.time, "5:18", "nor the time")
     s = View.summary(snap, ctx(), { damage = false, heal = false })
     eq(s.damage, nil, "damage off"); eq(s.heal, nil, "healing off")
     eq(names_of(s.allies.rows), "Guard,Other", "the grey rows have their own switches")

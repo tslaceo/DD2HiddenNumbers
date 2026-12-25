@@ -70,7 +70,7 @@ test("the texts: the status word; value / threshold and ≈ hits, the plural for
     eq(BuildupBars.label(FAINT), "Unconscious", "en")
     eq(BuildupBars.numbers({ value = 10, max = 100, hits = 1 }), "10 / 100 · ≈ 1 hit", "en 1")
     eq(BuildupBars.numbers({ value = 10, max = 100, hits = 2 }), "10 / 100 · ≈ 2 hits", "en 2")
-    eq(BuildupBars.label({ id = 14, name = "WetElectric" }), "Shock (wet)", "WetElectric's word in English")
+    eq(BuildupBars.label({ id = 14, name = "WetElectric" }), "Shock (Wet)", "WetElectric's word in English")
     -- a status with no word: its enum name, else its number
     eq(BuildupBars.label({ id = 99, name = "Stun" }), "Stun", "no word: the enum name")
     eq(BuildupBars.label({ id = 42 }), "42", "no name: the number")

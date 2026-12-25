@@ -86,9 +86,9 @@ test("header: a victory when the biggest enemy was killed, whatever the game's f
         f:finish(30, flag)
         return Journal.header(f:snapshot(30, true), F.ctx("en"), 1, 1).outcome
     end
-    eq(outcome("win", 9000), "Fight over", "the ogre left alive under the flag")
+    eq(outcome("win", 9000), "Fight Over", "the ogre left alive under the flag")
     eq(outcome("win", 0), "Victory", "the ogre killed"); eq(outcome("end", 0), "Victory", "killed without the flag")
-    eq(outcome("abandoned", 0), "Fight over", "cut by a load")
+    eq(outcome("abandoned", 0), "Fight Over", "cut by a load")
 end)
 
 -- The list of the fights ---------------------------------------------------------------------------------------------

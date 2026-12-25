@@ -9,7 +9,8 @@
 --       after it. Either is nil when the skill has none
 --   Line = { ru, en, value = { ru, en } | nil, nums = { Number, ... }, before | follows = true | nil }
 --     a name and its number; without a value a line of words. "{n}" in the number, or in the words, stands for nums[n];
---     a "[...]" part is the other end of a range: left out when its number is written as the one before it
+--     a "[...]" part is the other end of a range, left out when its number is written as the one before it, or a least
+--     amount, left out when there is none
 --     before: words over the rows after them: there only with one of these;  follows: words about the rows before them
 --   Number = { key, build, as, over = { key, build } | nil, plus = { key, build } | nil, times = { key, build } | nil }
 --     key: a whole number is an entry of the game's stamina table: how much it takes, or { share } of the maximum.
@@ -107,10 +108,10 @@ end
 -- A price in words of its own: a number of the stamina table, or one of a parameter, in each place.
 local function price(ru, en, ...) return { ru = ru, en = en, nums = { ... } } end
 
--- A share of the maximum, but never less than the entry's own least amount.
+-- A share of the maximum, but never less than the entry's own least amount, if it has one.
 local function at_least(entry, least)
-    return { prices = { price("{1}% выносливости, не меньше {2}", "{1}% Stamina, at least {2}",
-        number(entry, "percent"), number({ "-Stamina." .. entry .. ".MinValue", least }, "amount")) } }
+    return { prices = { price("{1}% выносливости[, не меньше {2}]", "{1}% Stamina[, at least {2}]",
+        number(entry, "percent"), number({ "-Stamina." .. entry .. ".MinValue", least }, "least")) } }
 end
 
 local function words(ru, en) return { prices = { { ru = ru, en = en, nums = {} } } } end
