@@ -1,7 +1,8 @@
 -- Game calls that never raise: every helper gives nil when the object, the method or the type is
 -- missing or the call fails (each call runs under pcall).
--- The mod only asks the game. The one thing it sets is what its open windows hold, the pause and the hidden HUD
--- (game/hold.lua, through Safe.done); the game's GUI is written by native/ alone.
+-- The mod only asks the game. What it sets it sets for its own screen: the pause, the hidden HUD and the hidden spoken
+-- lines while it is open (game/hold.lua), the game's cursor (game/mouse.lua), and the sounds it has the game play
+-- (game/sounds.lua). The game's GUI is written by native/ alone.
 --
 -- Keeping what the game gave. REFramework gives an object, a type or a method by a wrapper, and some builds of it give
 -- one they still have in their cache in a state that Lua's garbage collector does not see: put straight into a table or

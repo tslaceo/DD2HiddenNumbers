@@ -1,5 +1,5 @@
--- Who holds the game paused: a menu of the game (the pause menu, the map and the others), the mod itself while one of
--- its windows is open (game/hold.lua), or both. Read-only, under Safe, from app.PauseManager.
+-- Who holds the game paused: a menu of the game (the pause menu, the map and the others), the mod itself while its
+-- screen is open (game/hold.lua), or both. Read-only, under Safe, from app.PauseManager.
 --
 --   Pause.look(o) -> others, ours, records    others: the game is paused by somebody else than the mod, which is what
 --     "paused in a menu" means everywhere in the mod; ours: a pause in the mod's name is there. Both are true only when
