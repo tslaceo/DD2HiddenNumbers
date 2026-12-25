@@ -8,6 +8,7 @@ local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui")
 ui.install()
 local S = require("screen_fixture")
+local Bounds = require("window_bounds")
 local Example = require("DD2DamageMeter/ui/example")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local SettingsView = require("DD2DamageMeter/settings_view")
@@ -153,8 +154,13 @@ test("on the way a name melts more and more and loses no letter before the edge"
         local shot = show.frame(i == 1 and { depth = 3 } or nil)
         local edge, n = shot.page.sheets[2].x, 0
         for _, c in ipairs(shot.calls) do
-            if c.fn == "text" and math.abs(c.middle - (166 + 32)) < 0.01 and math.abs(c.size - 28) < 0.01 then
-                eq((c.x0 + c.x1) / 2 < edge, true, "frame " .. i)
+            if c.fn == "text" and math.abs(c.middle - (166 + 32)) < 0.01 and math.abs(c.size - 28) < 0.01
+                and c.x > 509 - 392 * i / 11 then
+                local at = (c.x0 + c.x1) / 2
+                eq(at < edge, true, "frame " .. i)
+                local melted = 1 - math.max(0, math.min(1, (edge + 14 - at) / 126))
+                near((c.color >> 24) / 0x59, 1 - melted * i / 11, 0.02, "frame " .. i .. ": " .. c.text)
+                eq(c.x1 <= edge - 60 + 0.01 or utf8.len(c.text) == 1, true, "frame " .. i .. ": letter by letter")
                 n = n + utf8.len(c.text)
             end
         end
@@ -328,11 +334,77 @@ test("the help stands beside the rows, the hole of the example under it", functi
     eq(most >= 3, true, "the longest help of all was among them")
 end)
 
-test("at rest beside the list there is neither a help nor an example", function()
-    every_row({ depth = 2 }, function(shot, what)
-        eq(shot.page.hole, nil, what)
-        for _, c in ipairs(shot.texts(1700, 1920)) do eq(c.color ~= HELP, true, what .. ": " .. c.text) end
-    end)
+-- The letters of the help in a shot, line after line from the top: { { text (without its spaces), x, { call } } }.
+local function help_of(shot)
+    local lines = {}
+    for _, c in ipairs(shot.calls) do
+        local n = c.fn == "text" and math.floor((c.middle - 190) / 36 + 1.5)
+        -- an example on the leather has texts of this colour too, but not on these lines
+        if n and c.color & 0xFFFFFF == HELP & 0xFFFFFF and math.abs(c.size - 24) < 0.01 and not in_hole(shot, c)
+            and math.abs(c.middle - 190 - 36 * (n - 1)) < 0.01 then
+            lines[n] = lines[n] or { text = "", x = c.x, calls = {} }
+            lines[n].text = lines[n].text .. c.text:gsub(" ", "")
+            table.insert(lines[n].calls, c)
+        end
+    end
+    return lines
+end
+
+-- How much of a letter the game shows whose middle is at x.
+local function shown_at(x) return math.max(0, math.min(1, (1912 - x) / 38)) end
+
+-- What is seen of a line that starts at x, without its spaces.
+local function seen_from(x, s)
+    local seen, before = "", 0
+    for i, code in utf8.codes(s) do
+        local one = utf8.char(code)
+        local after = Bounds.width(s:sub(1, i + #one - 1), 20)
+        if x + (before + after) / 2 < 1912 then seen = seen .. one end
+        before = after
+    end
+    return (seen:gsub(" ", ""))
+end
+
+local function melts(lines, what)
+    for _, line in ipairs(lines) do
+        for _, c in ipairs(line.calls) do
+            local alpha = (c.color >> 24) / 0x99
+            if c.x1 > 1874 or alpha < 1 then
+                near(alpha, shown_at((c.x + c.x1) / 2), 0.02, what .. ": " .. c.text)
+                eq(alpha > 0, true, what .. ": nothing that is not seen: " .. c.text)
+                eq(utf8.len(c.text), 1, what .. ": letter by letter: " .. c.text)
+            end
+        end
+    end
+end
+
+test("beside the list the help looks out at the picture's edge, and there is no example", function()
+    for _, depth in ipairs({ 1, 2 }) do
+        every_row({ depth = depth }, function(shot, what, key, col)
+            what = what .. " " .. depth
+            eq(shot.page.hole, nil, what)
+            local inside = help_of(S.open({ lang = what:sub(1, 2), set = shot.settings.values,
+                page = shot.chosen_page.id, row = key, col = col, still = true }).frame())
+            local out = help_of(shot)
+            eq(#out, #inside, what .. ": each line of it")
+            for n, line in ipairs(out) do
+                near(line.x, 1196 + 680, 0.01, what)
+                eq(line.text, seen_from(1876, inside[n].calls[1].text), what .. ": its first letters")
+                eq(line.text ~= "", true, what)
+            end
+            melts(out, what)
+        end)
+    end
+end)
+
+test("with leather left at the right the help does not look out", function()
+    for _, d in ipairs({ { 1280, 720 }, { 1280, 800 }, { 1366, 768 }, { 2560, 1440 }, { 3840, 2160 } }) do
+        eq(#help_of(S.open({ depth = 2, page = "meter", display = d }).frame()) > 0, true, d[1] .. "x" .. d[2])
+    end
+    for _, d in ipairs({ { 2560, 1080 }, { 3440, 1440 }, { 5120, 1440 } }) do
+        eq(#help_of(S.open({ depth = 2, page = "meter", display = d }).frame()), 0, d[1] .. "x" .. d[2])
+        eq(#help_of(S.open({ depth = 3, page = "meter", display = d }).frame()) > 0, true, d[1] .. "x" .. d[2])
+    end
 end)
 
 test("the example comes in over the last of the way and pales nothing else", function()
@@ -355,24 +427,34 @@ test("the example comes in over the last of the way and pales nothing else", fun
     near(seen[1], (8 / 11 - 0.7) / 0.3, 1e-6); eq(seen[4], 1); eq(seen[5], 1)
 end)
 
-test("on the way in the help is cut at the edge the game cuts it at, the hole too", function()
-    local show, seen = S.open({ depth = 2, page = "numbers", row = "enemy_hp_size" }), false
-    show.frame()
+test("on the way in the help melts where the game's does, and the example is cut there", function()
+    local show, seen, whole = S.open({ depth = 2, page = "numbers", row = "enemy_hp_size" }), false, false
+    local before = #help_of(show.frame())
     for i = 1, 11 do
         show.wait(FRAME)
         local shot = show.frame(i == 1 and { depth = 3 } or nil)
+        local what, of_help = "frame " .. i, {}
+        local lines = help_of(shot)
+        eq(#lines, before, what .. ": as many lines")
+        melts(lines, what)
+        for _, line in ipairs(lines) do
+            near(line.x, 1196 + 680 * (1 - i / 11), 0.01, what)
+            whole = whole or #line.calls == 1
+            for _, c in ipairs(line.calls) do of_help[c] = true end
+        end
         for _, c in ipairs(shot.calls) do
-            if c.x0 > 1150 and c.y0 > 170 and c.y1 < 960 and c.fn ~= "screen_line" then
-                eq(c.x1 <= 1905.5, true, "frame " .. i .. ": " .. (c.text or c.fn))
+            if c.x0 > 1150 and c.y0 > 170 and c.y1 < 960 and c.fn ~= "screen_line" and not of_help[c] then
+                eq(c.x1 <= 1905.5, true, what .. ": " .. (c.text or c.fn))
             end
         end
         if shot.page.hole then
             seen = true
-            eq(shot.page.hole[3] <= 1905.01, true, "frame " .. i)
-            eq(shot.page.hole[3] - shot.page.hole[1] > 0, true, "frame " .. i)
+            eq(shot.page.hole[3] <= 1905.01, true, what)
+            eq(shot.page.hole[3] - shot.page.hole[1] > 0, true, what)
         end
     end
     eq(seen, true)
+    eq(whole, true, "one text again when it is clear of the edge")
 end)
 
 T.finish()

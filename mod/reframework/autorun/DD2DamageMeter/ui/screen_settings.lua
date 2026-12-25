@@ -1,7 +1,9 @@
 -- The settings on the mod's full screen (ui/screen.lua, whose brush draws all of this and whose units these are): the
 -- list of the sections in the second column, the rows of the chosen one beside it, inside a section the help of the
 -- chosen row and under it, in a hole cut into the leather, the live example (ui/example.lua); one that belongs on the
--- leather of the game's menus has no hole. No game logic and no texts of its own.
+-- leather of the game's menus has no hole. Beside the list the help stands where it comes in from, its first letters
+-- are seen at the picture's edge; not on a display that is wider than the picture, where that edge is in the middle of
+-- the leather. No game logic and no texts of its own.
 --
 -- Going inside, the columns move to the left: the rows take the place of the sections, which stay as a dim strip that
 -- melts under the torn sheet of the rows. `s` is how far they are on their way, 0..1.
@@ -52,8 +54,9 @@ local KNOB_W, KNOB_H = 20, 30
 local CELLS, CELL_HALF, HEAD_Y, HEAD_SIZE = { 800, 1020 }, 110, 150, 18
 
 -- The help and the example under it, which gives way to a long one.
-local HELP_X, HELP_Y, HELP_W, HELP_LINE, HELP_LINES, SEEN = 1196, 190, 628, 36, 3, 1905
-local HOLE = { 1196, 304, 1824, 658 }
+local HELP_X, HELP_Y, HELP_W, HELP_LINE, HELP_LINES = 1196, 190, 628, 36, 3
+local HELP_EDGE = { whole = 1874, last = 1912, gone = 1912, melt = 38, k = 1 }  -- where the game's melts
+local HOLE, SEEN = { 1196, 304, 1824, 658 }, 1905
 local EXAMPLE_FROM = 0.7                   -- of the way inside: from there it comes in
 
 local function clamp(v) return math.max(0, math.min(1, v)) end
@@ -90,8 +93,8 @@ function ScreenSettings.plan(b, state, s)
         plan.what = "row:" .. key
         plan.lit = { ROW_X + dx, y, ROW_END + dx, y + ROW_H }
     end
+    if s > 0 or b.x < 1 then plan.lines = help_lines(b, rows[n].help) end
     if s <= 0 then return plan end
-    plan.lines = help_lines(b, rows[n].help)
     plan.kind, plan.focus = Example.of(state.pictured, key, col)
     if plan.kind ~= nil then
         local down = math.max(0, #plan.lines - HELP_LINES) * HELP_LINE
@@ -105,36 +108,42 @@ function ScreenSettings.plan(b, state, s)
     return plan
 end
 
--- The sections --------------------------------------------------------------------------------------
-
--- A name that goes under the sheet: none of its letters is past the edge, and the nearer to it the fainter they are,
--- the more so the farther the column is on its way (k). Only the last letters are texts of their own.
-local function melting(b, x, middle, s, color, edge, k)
+-- A text that melts away to the right: its letters are the fainter the nearer they are to `gone`, over `melt` units,
+-- and none is drawn whose middle is past `last`. What ends before `whole` stays one text, only the letters behind it
+-- are texts of their own. k: how much of all this there is yet, 0..1.
+local function melting(b, x, middle, s, size, color, edge)
     local function letter(left, right, part)
         local at = (left + right) / 2
-        if at >= edge then return false end
-        local alpha = 1 + (clamp((edge + PAST - at) / MELT) - 1) * k
-        if part ~= " " then b:text(left, middle, part, SECTION_SIZE, faded(color, alpha)) end
+        if at >= edge.last then return false end
+        local alpha = 1 + (clamp((edge.gone - at) / edge.melt) - 1) * edge.k
+        if part ~= " " then b:text(left, middle, part, size, faded(color, alpha)) end
         return true
+    end
+    if x + b:width(s, size) <= edge.whole then
+        letter(x, x + b:width(s, size), s)
+        return
     end
     local whole = 0                        -- how many bytes of it stay one text
     for i, code in utf8.codes(s) do
         local ends = i + #utf8.char(code) - 1
-        if x + b:width(s:sub(1, ends), SECTION_SIZE) > edge - LETTERS then break end
+        if x + b:width(s:sub(1, ends), size) > edge.whole then break end
         whole = ends
     end
-    if whole > 0 then letter(x, x + b:width(s:sub(1, whole), SECTION_SIZE), s:sub(1, whole)) end
+    if whole > 0 then letter(x, x + b:width(s:sub(1, whole), size), s:sub(1, whole)) end
     for i, code in utf8.codes(s) do
         if i > whole then
             local one = utf8.char(code)
-            local left = x + b:width(s:sub(1, i - 1), SECTION_SIZE)
-            if not letter(left, left + b:width(one, SECTION_SIZE), one) then return end
+            local left = x + b:width(s:sub(1, i - 1), size)
+            if not letter(left, left + b:width(one, size), one) then return end
         end
     end
 end
 
+-- The sections --------------------------------------------------------------------------------------
+
 local function draw_sections(b, state, plan, s)
     local sx, edge = plan.sx, plan.edge
+    local under = { whole = edge - LETTERS, last = edge, gone = edge + PAST, melt = MELT, k = s }  -- the sheet
     b:upright(SECTION_X + sx, SIDE_Y0, SIDE_Y1, 1 + (SIDE_ALPHA - 1) * s)
     for i = 0, SECTION_LINES do
         b:line(i == 0 and "top" or "row", SECTION_LINE + sx, math.min(SECTION_LINE_END + sx, edge), TOP + i * SECTION_H)
@@ -148,7 +157,7 @@ local function draw_sections(b, state, plan, s)
         if s == 0 then
             b:text(SECTION_TEXT, middle, page.name, SECTION_SIZE, color, SECTION_LINE_END - SECTION_TEXT)
         else
-            melting(b, SECTION_TEXT + sx, middle, page.name, color, edge, s)
+            melting(b, SECTION_TEXT + sx, middle, page.name, SECTION_SIZE, color, under)
         end
     end
 end
@@ -230,23 +239,9 @@ end
 
 -- The help and the example --------------------------------------------------------------------------
 
--- As much of a line as is left of the edge the game cuts it at.
-local function seen_of(b, s, x)
-    local w = SEEN - x
-    if b:width(s, ROW_SIZE) <= w then return s end
-    local n, wide = 0, 0
-    for i, code in utf8.codes(s) do
-        wide = wide + b:width(utf8.char(code), ROW_SIZE)
-        if wide > w then break end
-        n = i + #utf8.char(code) - 1
-    end
-    return s:sub(1, n)
-end
-
 local function draw_help(b, plan)
-    local x = HELP_X + plan.dx
     for i, s in ipairs(plan.lines or {}) do
-        b:text(x, HELP_Y + (i - 1) * HELP_LINE, seen_of(b, s, x), ROW_SIZE, HELP)
+        melting(b, HELP_X + plan.dx, HELP_Y + (i - 1) * HELP_LINE, s, ROW_SIZE, HELP, HELP_EDGE)
     end
 end
 
