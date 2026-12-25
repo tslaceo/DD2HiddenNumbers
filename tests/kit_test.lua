@@ -53,6 +53,8 @@ test("texts in the menus' style, in the colour and at the size asked for", funct
         eq(a.fn, "text", "the call"); eq(a.style, "menu", "style"); eq(a.px, 14, "the base size")
         eq(a.color, WHITE, "its colour"); eq(b.color, C.enemy, "another"); eq(b.px, 20, "its own size")
         eq(#rec.calls, 2, "nothing for an empty text")
+        k:text(1, 2, WHITE, "c", 20, 0.9)
+        eq(b.narrow, 1, "as wide as ever"); eq(rec.find_text("c").narrow, 0.9, "with narrower letters")
     end)
 end)
 

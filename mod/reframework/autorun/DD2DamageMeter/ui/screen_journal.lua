@@ -47,7 +47,9 @@ local function top_of(y, px, main)
     return y - TEXT_MIDDLE * main + Pen.on_line(main, px)
 end
 
-local function put(p, x, y, s, px, color, w, main) return p:text(x, top_of(y, px, main), s, px, color, w) end
+local function put(p, x, y, s, px, color, w, main, narrow)
+    return p:text(x, top_of(y, px, main), s, px, color, w, narrow)
+end
 local function put_right(p, x, y, s, px, color, w, main) return p:right(x, top_of(y, px, main), s, px, color, w) end
 local function put_number(p, x, y, s, px, color, w, main) return p:number(x, top_of(y, px, main), s, px, color, w) end
 
@@ -165,17 +167,15 @@ local PARTY_PX = font(23)
 -- four of them.
 local PEOPLE_Y, PEOPLE_H, FULL, LEAST, MOST_PEOPLE = 295.5, 264, 66, 46, 8
 local PERSON_X, CREST, PERSON_PX, NUMBER_PX, JOB_PX, SMALL_PX = 49.5, 45, font(25), font(23.5), font(18.5), font(19)
-local LEAST_JOB_PX = font(15)
 local DEALT, SHARE, PER_SEC, TAKEN = 401, 476, 581, 731
 -- The two blocks under it: their titles, where the first ends and the second starts, the bottom.
 local BLOCK_Y, FIRST_ROW, RULE_Y, TITLE_PX, NOTE_PX = 57, 46.5, 21, font(23), font(19)
 local HALF, MID, BOTTOM = 431, 476, 940
 local ENEMY_H, ENEMY_X, BADGE, HP_X, ENEMY_PX, ROW_PX = 37.5, 46.5, 37, 326, font(21.5), font(20)
-local LEAST_ENEMY_PX = font(18)
 -- A highlight's row: how high it is, one with a second line down to that when there is no more room; its label and its
 -- second line from the middle of its number.
 local BEST_H, BEST_TWO_H, BEST_UP, BEST_DOWN = 46.5, 59, 7.5, 14.5
-local BEST_PX, BEST_VALUE_PX, LEAST_BEST_PX = font(18), font(21.5), font(15)
+local BEST_PX, BEST_VALUE_PX = font(18), font(21.5)
 
 local function block_title(p, x0, x1, y, s, color, note)
     p:frieze(x0, x1, y, TITLE_PX, y + RULE_Y)
@@ -183,10 +183,8 @@ local function block_title(p, x0, x1, y, s, color, note)
     put(p, x0, y, s, TITLE_PX, color, right - x0)
 end
 
--- A heading over its column, smaller before it leaves the room it has.
-local function heading(p, x, s, w)
-    put_right(p, x, LABELS_Y, s, p:px_in(s, LABEL_PX, font(12), w), C.sand, nil, LABEL_PX)
-end
+-- A heading over its column, whole as the numbers under it are.
+local function heading(p, x, s, w) put_number(p, x, LABELS_Y, s, LABEL_PX, C.sand, w) end
 
 -- On a strip as high as a block's title has, over both blocks.
 local function head_line(p, h)
@@ -212,9 +210,9 @@ local function person(p, m, y, h, right)
     local x = put(p, PERSON_X, y, m.name, PERSON_PX, C.white, right - GAP - PERSON_X)
     local room = right - GAP - (x + GAP)
     if m.job_label and room > 40 then
-        local px = p:px_in(m.job_label, JOB_PX, LEAST_JOB_PX, room)
-        if not (crested and p:width(m.job_label, px) > room) then
-            put(p, x + GAP, y, m.job_label, px, C.sand, room, PERSON_PX)
+        local narrow, whole = p:narrow(m.job_label, JOB_PX, room)
+        if whole or not crested then
+            put(p, x + GAP, y, m.job_label, JOB_PX, C.sand, room, PERSON_PX, narrow)
         end
     end
     p:share(PERSON_X, y + 25.5 - 8 * tight - Pen.BAR_H / 2, WIDE - PERSON_X, m, m.fill)
@@ -238,8 +236,8 @@ local function enemies(p, m, y)
         local left = put_right(p, HALF, y, r.status, ROW_PX, C.white, nil, ENEMY_PX)
         left = put_right(p, math.min(HP_X, left - GAP), y, r.hp, ROW_PX, C.sand, nil, ENEMY_PX)
         local room = math.min(left, HP_X - 60) - GAP - ENEMY_X
-        local px = p:px_in(r.times and r.name .. " " .. r.times or r.name, ENEMY_PX, LEAST_ENEMY_PX, room)
-        p:counted(ENEMY_X, top_of(y, px, ENEMY_PX), r.name, r.times, px, big and C.white or C.name, room)
+        local narrow = p:narrow(r.times and r.name .. " " .. r.times or r.name, ENEMY_PX, room)
+        p:counted(ENEMY_X, top_of(y, ENEMY_PX), r.name, r.times, ENEMY_PX, big and C.white or C.name, room, nil, narrow)
         y = y + ENEMY_H
     end
 end
@@ -263,7 +261,8 @@ local function highlights(p, top, y)
         if t.who then
             local under = t.name .. ", " .. t.who
             put(p, MID, y - BEST_UP, t.label, ROW_PX, C.name, room)
-            put(p, MID, y + BEST_DOWN, under, p:px_in(under, BEST_PX, LEAST_BEST_PX, room), HELP, room, BEST_PX)
+            local narrow = p:narrow(under, BEST_PX, room)
+            put(p, MID, y + BEST_DOWN, under, BEST_PX, HELP, room, nil, narrow)
         else
             put(p, MID, y, t.label, ROW_PX, C.name, room, BEST_VALUE_PX)
         end

@@ -62,7 +62,7 @@ local function in_units(c, f)
     local r = { fn = c.fn, raw = c, color = c.color, alpha = c.alpha, layer = c.layer }
     if c.fn == "text" or c.fn == "number" then
         r.text, r.size, r.x = c.text, c.px * FONT_K / f.k, X(c.x)
-        r.x1 = r.x + Bounds.width(c.text, c.px) / f.k
+        r.x1 = r.x + Bounds.width(c.text, c.px) * (c.narrow or 1) / f.k
         -- the middle of the element's box, as the game places a text
         r.middle = Y(c.y - c.px * TEXT_TOP) + 0.75 * r.size
         r.x0, r.y0, r.y1 = r.x, r.middle - r.size / 2, r.middle + r.size / 2

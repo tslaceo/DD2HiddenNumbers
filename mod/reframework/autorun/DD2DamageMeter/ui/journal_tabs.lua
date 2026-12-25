@@ -64,8 +64,6 @@ end
 
 local TOTALS_H = 78            -- the totals over a table
 
-local LEAST_PX = 15            -- how small a text of TEXT_PX can get to fit
-
 -- Of `n` rows how many are drawn whole in `room`, `last` high the one for the rest: n, or fewer and then that one.
 local function whole_rows(n, h, room, last)
     room = room + 0.01 -- a room that was a sum of parts may miss a hair of the whole
@@ -83,13 +81,13 @@ local BLOCK_H = 48             -- a block's title and the air under it
 local BIG, SMALL = 70, 35      -- an enemy's row with a medallion and without
 local TOP_H, TOP_CREST = 40, 30
 
--- A member's vocation after his name, whose top is at y: smaller before it is cut, and beside a crest, which says it
--- too, none rather than a cut one.
+-- A member's vocation after his name, whose top is at y: in narrower letters before it is cut, and beside a crest,
+-- which says it too, none rather than a cut one.
 local function vocation(p, x, y, label, room, crested)
     if room <= 60 then return end
-    local px = p:px_in(label, TEXT_PX, LEAST_PX, room)
-    if crested and p:width(label, px) > room then return end
-    p:text(x, y + on_line(NAME_PX, px), label, px, C.sand, room)
+    local narrow, whole = p:narrow(label, TEXT_PX, room)
+    if crested and not whole then return end
+    p:text(x, y + on_line(NAME_PX, TEXT_PX), label, TEXT_PX, C.sand, room, narrow)
 end
 
 local function person_row(p, m, y, h)
@@ -149,8 +147,8 @@ local function highlights(p, m, y)
         local room = crest - GAP - z.MID
         local ends = p:text(z.MID, y + on_line(VALUE_PX, TEXT_PX), t.label, TEXT_PX, C.sand, room * 0.6)
         local most = crest - GAP - ends - GAP
-        local px = p:px_in(t.name, TEXT_PX, LEAST_PX, most)
-        p:right(crest - GAP, y + on_line(VALUE_PX, px), t.name, px, C.sand, most)
+        local narrow = p:narrow(t.name, TEXT_PX, most)
+        p:right(crest - GAP, y + on_line(VALUE_PX, TEXT_PX), t.name, TEXT_PX, C.sand, most, narrow)
         y = y + TOP_H
     end
 end

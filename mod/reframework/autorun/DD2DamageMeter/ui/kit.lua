@@ -9,9 +9,10 @@
 --   Kit.mix(color, other, t) -> ImU32   color t (0..1) of the way to `other`, its own alpha kept
 --   Kit.new{ dl, x, y, scale } -> k   a kit whose corner is at x, y
 --     fields k.x, k.y, k.px (the base font size, 14 px times scale), k.scale, k.dl
---   k:text(x, y, color, s, px); k:width(s, px) -> number; k:fit(s, w, px, mark) -> s cut with `mark` (default "..") to
---                        be at most w wide ("" when not even the mark fits); whole also when it is wider by a rounding
---                        error, so that the width measured of a text is always room enough for it
+--   k:text(x, y, color, s, px, narrow)   narrow: how much of their width its letters have (default 1)
+--   k:width(s, px) -> number; k:fit(s, w, px, mark) -> s cut with `mark` (default "..") to be at most w wide
+--                        ("" when not even the mark fits); whole also when it is wider by a rounding error, so that the
+--                        width measured of a text is always room enough for it
 --   k:rect(x0, y0, x1, y1, color, rounding)
 --   k:bar(x, y, w, h, color, share, alpha, bright)   the game's bar in `color`, share (0..1) of it full, at `alpha`
 --                        (0..1, default 1), `bright` as Kit.bar_bright gives it (default 1)
@@ -79,9 +80,9 @@ function Kit.new(o)
     }, K)
 end
 
-function K:text(x, y, color, s, px)
+function K:text(x, y, color, s, px, narrow)
     if s == nil or s == "" then return end
-    self.dl:text(x, y, color, s, px or self.px, STYLE)
+    self.dl:text(x, y, color, s, px or self.px, STYLE, nil, nil, narrow)
 end
 
 function K:width(s, px)

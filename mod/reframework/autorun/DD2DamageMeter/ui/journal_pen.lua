@@ -20,15 +20,18 @@
 --                                the signs is for such a pen alone
 --   p.x0, p.x1, p.list_w         its pages' sides and its list's width
 --   Pen.font(size) -> px         the font size to ask for to have the one the game's menus say
---   p:width(s, px) -> units;  p:fit(s, w, px) -> s, cut with "…" to be at most w wide
---   p:text(x, y, s, px, color[, w]) -> where it ends    at most w wide (nil: as it is)
---   p:right(x, y, s, px, color[, w]) -> where it starts    the same with its right end at x
---   p:number(x, y, s, px, color, w) -> where it starts    a number with its right end at x: never cut, smaller when w
---                                is not room enough, on the same lower line
+--   p:width(s, px[, narrow]) -> units;  p:fit(s, w, px[, narrow]) -> s, cut with "…" to be at most w wide; narrow, here
+--                                and below: how much of their width the letters have (default 1)
+--   p:narrow(s, px, w) -> narrow, whole    how narrow the letters of s are to be for it to have room in w, no less than
+--                                SceneText.fitted makes them, and whether it has: else it is still to be cut
+--   p:text(x, y, s, px, color[, w[, narrow]]) -> where it ends    at most w wide (nil: as it is)
+--   p:right(x, y, s, px, color[, w[, narrow]]) -> where it starts    the same with its right end at x
+--   p:number(x, y, s, px, color, w) -> where it starts    a number, or the heading over some, with its right end at x:
+--                                never cut; its letters are narrower when w is not room enough, and past the least
+--                                width they may have it is smaller too, on the same lower line
 --   p:middle(x, y, s, px, color, w)    a text at most w wide with its middle, both ways, at x, y
---   p:counted(x, y, name, times, px, color, w[, times_color]) -> where it ends    "name ×4" at most w wide: the name
---                                gives way, how many stays; times nil: the name alone
---   p:px_in(s, px, least, w) -> px    the size from px down to least that s fits w in; least when it fits in none
+--   p:counted(x, y, name, times, px, color, w[, times_color[, narrow]]) -> where it ends    "name ×4" at most w wide:
+--                                the name gives way, how many stays; times nil: the name alone
 --   p:melting(x, y, s, px, color, edge, soft)    a text that goes under a sheet whose edge is at `edge`: over the last
 --                                `soft` units before it the letters get fainter, one that would cross it is not there
 --   p:rule(x0, x1, y)            the line under a row or a title; p:upright(x, y0, y1) the one down a column's left
@@ -48,7 +51,7 @@
 --   p:bar(x, y, w, color, share, h)     the same in a colour. y: its top, Pen.BAR_H x h under which it ends
 --   p:thread(x, y0, y1, who)     a thin upright line of his colour
 --   p:sign(vk, cx, cy, px, room)       a key's sign, its middle at cx, cy, by words of the size px; room: how wide its
---                                name may be, smaller to fit it;  p:sign_width(vk, px) -> how wide it is
+--                                name may be, narrower to fit it;  p:sign_width(vk, px) -> how wide it is
 --   p:button(id, x0, y0, x1, y1)       a place for the mouse
 --   p:strip(x0, y0, x1, y1)      the light under what is chosen; it reaches a little past the row given, as the game's
 --   p:list(rows, sel, y)         the list at the left, from y down: rows = { { name, times|nil, under, note|nil,
@@ -112,7 +115,6 @@ local THREAD_W, THREAD_ALPHA = 3, 0xC0
 local SIGN_W = Skin.KEY.w * Skin.FONT_K   -- a key's sign by words of the size 1
 local LETTERS = 0.8                       -- a key's name against the words beside it
 local LETTER_COLOR = 0xFFBEC4C7
-local LEAST_NUMBER = 0.5                  -- how much smaller a number can get
 local GAP = 14
 local TEXT_MIDDLE = 0.485                 -- a text's middle from its top, in font sizes
 Pen.TEXT_MIDDLE = TEXT_MIDDLE
@@ -165,41 +167,42 @@ end
 
 -- Texts ---------------------------------------------------------------------------------------------
 
-function Pen:width(s, px)
-    return self.k:width(s, px * self.u) / self.u
+function Pen:width(s, px, narrow)
+    return self.k:width(s, px * self.u) / self.u * (narrow or 1)
 end
 
-function Pen:fit(s, w, px)
-    return self.k:fit(s, math.max(0, w) * self.u, px * self.u, CUT)
+function Pen:fit(s, w, px, narrow)
+    return self.k:fit(s, math.max(0, w) / (narrow or 1) * self.u, px * self.u, CUT)
 end
 
-local function put(self, x, y, s, px, color)
+function Pen:narrow(s, px, w)
+    local size, narrow = SceneText.fitted(px, self:width(s, px), w)
+    return narrow, size == px
+end
+
+local function put(self, x, y, s, px, color, narrow)
     x, y = at(self, x, y)
-    self.k:text(x, y, ink(self, color), s, px * self.u)
+    self.k:text(x, y, ink(self, color), s, px * self.u, narrow)
 end
 
-function Pen:text(x, y, s, px, color, w)
-    if w ~= nil then s = self:fit(s, w, px) end
+function Pen:text(x, y, s, px, color, w, narrow)
+    if w ~= nil then s = self:fit(s, w, px, narrow) end
     if s == nil or s == "" then return x end
-    put(self, x, y, s, px, color)
-    return x + self:width(s, px)
+    put(self, x, y, s, px, color, narrow)
+    return x + self:width(s, px, narrow)
 end
 
-function Pen:right(x, y, s, px, color, w)
-    if w ~= nil then s = self:fit(s, w, px) end
+function Pen:right(x, y, s, px, color, w, narrow)
+    if w ~= nil then s = self:fit(s, w, px, narrow) end
     if s == nil or s == "" then return x end
-    local from = x - self:width(s, px)
-    put(self, from, y, s, px, color)
+    local from = x - self:width(s, px, narrow)
+    put(self, from, y, s, px, color, narrow)
     return from
 end
 
 function Pen:number(x, y, s, px, color, w)
-    local wide = self:width(s, px)
-    if wide > w then
-        local small = px * math.max(LEAST_NUMBER, w / wide)
-        return self:right(x, y + on_line(px, small), s, small, color)
-    end
-    return self:right(x, y, s, px, color)
+    local size, narrow = SceneText.fitted(px, self:width(s, px), w)
+    return self:right(x, y + on_line(px, size), s, size, color, nil, narrow)
 end
 
 function Pen:middle(x, y, s, px, color, w)
@@ -207,16 +210,11 @@ function Pen:middle(x, y, s, px, color, w)
     self:text(x - self:width(s, px) / 2, y - TEXT_MIDDLE * px, s, px, color)
 end
 
-function Pen:counted(x, y, name, times, px, color, w, times_color)
-    if times == nil then return self:text(x, y, name, px, color, w) end
-    local space = self:width(" ", px)
-    local ends = self:text(x, y, name, px, color, w - space - self:width(times, px))
-    return self:text(ends + space, y, times, px, times_color or color)
-end
-
-function Pen:px_in(s, px, least, w)
-    while px > least and self:width(s, px) > w do px = math.max(least, px - 1) end
-    return px
+function Pen:counted(x, y, name, times, px, color, w, times_color, narrow)
+    if times == nil then return self:text(x, y, name, px, color, w, narrow) end
+    local space = self:width(" ", px, narrow)
+    local ends = self:text(x, y, name, px, color, w - space - self:width(times, px, narrow), narrow)
+    return self:text(ends + space, y, times, px, times_color or color, nil, narrow)
 end
 
 -- `color` at `share` of its alpha.
@@ -360,10 +358,9 @@ function Pen:sign(vk, cx, cy, px, room)
         self.k.dl:key(tag, cx, cy, px * self.u)
         return
     end
-    local size = LETTERS * px
-    local w = self:width(name, size)
-    if room and w > room then size, w = size * room / w, room end
-    self:text(cx - w / 2, cy - TEXT_MIDDLE * size, name, size, LETTER_COLOR)
+    local size, narrow = LETTERS * px, 1
+    if room then size, narrow = SceneText.fitted(size, self:width(name, size), room) end
+    self:text(cx - self:width(name, size, narrow) / 2, cy - TEXT_MIDDLE * size, name, size, LETTER_COLOR, nil, narrow)
 end
 
 function Pen:button(id, x0, y0, x1, y1)

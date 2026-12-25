@@ -72,7 +72,7 @@ local function draw(what, m, at, o)
             for i, q in ipairs(c.points) do r.points[i] = { x = (q.x - x) / u, y = (q.y - y) / u } end
         end
         if c.text then
-            r.x1 = r.x + Bounds.width(c.text, c.px) / u
+            r.x1 = r.x + Bounds.width(c.text, c.px) * c.narrow / u
             r.middle = r.y + Pen.TEXT_MIDDLE * r.px
         end
         shot.calls[#shot.calls + 1] = r
@@ -521,7 +521,7 @@ test("summary: a highlight says what and whose under it; the armour's lines have
     eq(under > 0 and without > 0, true, "both kinds are there")
 end)
 
-test("summary: what a highlight was with, and whose, is nearly as large as its label, and smaller before it is cut",
+test("summary: what a highlight was with, and whose, is a little smaller than its label, narrower before it is cut",
     function()
     local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
     local top = m.summary.top
@@ -539,9 +539,10 @@ test("summary: what a highlight was with, and whose, is nearly as large as its l
     near(short.px, 18 / 1.2, 0.01, "18 of the game's units"); eq(short.color, 0x66B6D6EC, "in the help texts' colour")
     eq(short.px < label.px, true, "still under its label")
     eq(long.text, top[2].name .. ", " .. top[2].who, "whole")
-    eq(long.px < short.px and long.px >= 15 / 1.2 - 0.01, true, "smaller: " .. long.px)
-    near(cut.px, 15 / 1.2, 0.01, "no smaller than that"); eq(cut.text:sub(-3), "…", "it is cut")
+    eq(short.narrow, 1, "wide"); eq(long.narrow < 1 and long.narrow > 0.8, true, "narrower: " .. long.narrow)
+    eq(cut.narrow, 0.8, "no narrower than that"); eq(cut.text:sub(-3), "…", "it is cut")
     for i, c in ipairs({ short, long, cut }) do
+        near(c.px, short.px, 0.01, "as high: " .. i)
         eq(c.x1 < find(shot, top[i].value).x, true, "clear of the number: " .. i)
     end
     -- the rows are where they are, whatever stands in them
@@ -723,7 +724,7 @@ test("summary: how the fight ended lies on a strip as high as a title's and as w
     near(plain[1].y - find(shot, m.header.outcome).middle, 21, 0.01, "under the words")
 end)
 
-test("summary: a long name of an enemy is written smaller before it is cut", function()
+test("summary: a long name of an enemy has narrower letters before it is cut", function()
     local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
     local rows = m.summary.rows
     local function names(...)
@@ -736,15 +737,18 @@ test("summary: a long name of an enemy is written smaller before it is cut", fun
     near(find(shot, "Огр").px, 21.5 / 1.2, 0.3, "one that fits")
     local alone, counted = find(shot, "Норганский великан"), find(shot, "Блуждающий воин")
     eq(alone ~= nil and counted ~= nil, true, "whole")
-    eq(alone.px < find(shot, "Огр").px and alone.px >= 15 - 0.01, true, "smaller: " .. alone.px)
+    eq(alone.narrow < 1 and alone.narrow > 0.8, true, "narrower: " .. alone.narrow)
     local times = find(shot, "×2")
-    near(times.px, counted.px, 0.01, "how many of them as large as the name")
+    eq(counted.narrow < 1, true, "narrower"); eq(times.narrow, counted.narrow, "how many of them as the name")
     near(times.middle, counted.middle, 0.01); eq(times.x > counted.x1, true, "after it")
     local cut
     for _, c in ipairs(texts(shot)) do
         if c.text:sub(1, 12) == LONG:sub(1, 12) and math.abs(c.x - alone.x) < 0.01 then cut = c end
     end
-    near(cut.px, 15, 0.01, "one that is too long for that too"); eq(cut.text ~= LONG, true, "is cut")
+    eq(cut.narrow, 0.8, "one that is too long for that too"); eq(cut.text ~= LONG, true, "is cut")
+    for _, c in ipairs({ alone, counted, times, cut }) do
+        near(c.px, find(shot, "Огр").px, 0.01, "as high: " .. c.text)
+    end
 end)
 
 test("summary: more than eight members: the last row says how many more", function()
@@ -1451,19 +1455,130 @@ test("the word for the party's sums stands on the line of the numbers, on every 
     end
 end)
 
-test("a number or a name that got smaller for its room stands where it would have", function()
+-- `n` of the digit whose width is known.
+local function digits(n) return string.rep("1", n) end
+
+test("a number too long for its room has narrower letters, as high as the others; past the least width it is smaller",
+    function()
+    local ROOM = 160           -- of the damage dealt, in both summaries
+    for _, page in ipairs({ { "summary", at(2, 1), 1 }, { "fight", at(3, 1), 0.902 } }) do
+        for _, d in ipairs(DISPLAYS) do
+            for _, n in ipairs({ 5, 12, 13, 14, 20, 40 }) do
+                local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+                local s = page[1] == "summary" and m.summary or m.body
+                s.people[1].dealt = digits(n)
+                local shot = draw({ page[1] }, m, page[2], { display = d })
+                local number, other = find(shot, s.people[1].dealt), find(shot, s.people[1].taken)
+                local k = ROOM * page[3] / (Bounds.width(number.text, other.px))
+                local what = page[1] .. " " .. d[1] .. "x" .. d[2] .. ", " .. n .. " digits: "
+                near(number.narrow, math.max(0.8, math.min(1, k)), 1e-6, what .. "its letters")
+                near(number.px, other.px * math.min(1, k / 0.8), 1e-6, what .. "its size")
+                eq(number.x1 - number.x <= ROOM * page[3] + 1e-6, true, what .. "in its room")
+                near(foot(number), foot(other), 1.01 / shot.u, what .. "on the same lower line")
+            end
+        end
+    end
+end)
+
+test("summary: a heading over a column is whole: its letters are narrower before it leaves its room", function()
+    local own = i18n.t
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local ok, err = pcall(function()
+        for _, n in ipairs({ 6, 19, 30 }) do
+            local word = string.rep("о", n)
+            i18n.t = function(key, ...) return key == "healed" and word or own(key, ...) end
+            local shot = draw({ "summary" }, m, at(2, 1))
+            local heading, beside_one = find(shot, word), find(shot, own("jcol_taken"))
+            local k = 165 / Bounds.width(word, 17 / 1.2)
+            near(heading.narrow, math.max(0.8, math.min(1, k)), 1e-6, n .. " letters: narrower")
+            near(heading.px, beside_one.px * math.min(1, k / 0.8), 1e-6, n .. " letters: as high as the others")
+            near(heading.x1, 1822.5, 1, n .. " letters: at its end")
+        end
+    end)
+    i18n.t = own
+    if not ok then error(err, 0) end
+end)
+
+test("a vocation has narrower letters before it is left out beside its crest or, without one, cut", function()
+    -- where the text begins, the room it has: up to the number before it, 14 or 10 units clear of it
+    for _, page in ipairs({ { "summary", at(2, 1), 18.5 / 1.2, 10, 1 },
+            { "fight", at(3, 1), 18 * 0.902, 14, 0.902 } }) do
+        local seen = {}
+        for n = 4, 60 do
+            for _, crested in ipairs({ true, false }) do
+                local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+                local one = (page[1] == "summary" and m.summary or m.body).people[1]
+                one.name, one.job_label = "Guts", string.rep("о", n)
+                if not crested then one.kind = "ally" end
+                local shot = draw({ page[1] }, m, page[2])
+                local name, number, label = find(shot, "Guts"), find(shot, one.dealt), nil
+                for _, c in ipairs(texts(shot)) do
+                    if c.text:sub(1, 6) == one.job_label:sub(1, 6) then label = c end
+                end
+                local gap = page[4] * page[5]
+                local k = (number.x - gap - (name.x1 + gap)) / Bounds.width(one.job_label, page[3])
+                local what = page[1] .. ", " .. n .. " letters, crest " .. tostring(crested) .. ": "
+                if k >= 0.8 or not crested then
+                    near(label.narrow, math.max(0.8, math.min(1, k)), 0.01, what .. "its letters")
+                    near(label.px, page[3], 0.01, what .. "as high as ever")
+                    eq(label.text == one.job_label, k >= 0.8, what .. "whole")
+                    seen[k >= 1 and "wide" or k >= 0.8 and "narrow" or "cut"] = true
+                else
+                    eq(label, nil, what .. "left out")
+                    seen.out = true
+                end
+            end
+        end
+        for _, kind in ipairs({ "wide", "narrow", "cut", "out" }) do eq(seen[kind], true, page[1] .. ": " .. kind) end
+    end
+end)
+
+test("fight: the name of a highlight has narrower letters before it is cut", function()
+    local seen = {}
+    for n = 4, 60 do
+        local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+        local t = m.body.top[1]
+        t.name = string.rep("о", n)
+        local shot = draw({ "fight" }, m, at(3, 1))
+        local label, name = find(shot, t.label), nil
+        for _, c in ipairs(texts(shot)) do
+            if c.text:sub(1, 6) == t.name:sub(1, 6) then name = c end
+        end
+        near(name.px, label.px, 0.01, n .. " letters: as high as the label")
+        eq(name.x - label.x1 >= 14 * 0.902 - 1, true, n .. " letters: clear of it")
+        if name.text ~= t.name then eq(name.narrow, 0.8, n .. " letters: cut only at the least width") end
+        seen[name.text ~= t.name and "cut" or name.narrow < 1 and "narrow" or "wide"] = true
+    end
+    eq(seen.wide and seen.narrow and seen.cut, true, "all three")
+end)
+
+test("a number that got smaller for its room stands where it would have", function()
     local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
     local s = m.summary
-    s.people[1].dealt, s.rows[1].name, s.rows[2].name = "123 456 789 012 345", LONG .. " " .. LONG, "Огр"
+    s.people[1].dealt = "123 456 789 012 345"
     local shot = draw({ "summary" }, m, at(2, 1))
     local whole, small = find(shot, s.people[1].taken), find(shot, s.people[1].dealt)
-    eq(small.px < whole.px - 1, true, "smaller"); near(foot(small), foot(whole), 0.02, "a number")
-    for _, r in ipairs({ s.rows[1], s.rows[2] }) do
-        for _, c in ipairs(texts(shot)) do
-            if c.text:sub(1, 6) == r.name:sub(1, 6) and c.middle > 600 and c.x < 1100 then small = c end
+    eq(small.px < whole.px - 1, true, "smaller"); near(foot(small), foot(whole), 0.02, "on the same lower line")
+end)
+
+test("a key's name that has no sign in the game is written narrower to fit its place", function()
+    local rec = Native.install()
+    rec.width = Bounds.width
+    local ok, err = pcall(function()
+        local kit = Kit.new({ dl = rec.window, x = 0, y = 0 })
+        for _, n in ipairs({ 1, 12, 13, 30 }) do
+            local name = digits(n)
+            rec.clear()
+            Pen.new(kit, 1, function() return nil, name end):sign(0x90, 500, 100, 20, 120)
+            local c = rec.find_text(name)
+            local k = 120 / Bounds.width(name, 16)
+            near(c.narrow, math.max(0.8, math.min(1, k)), 1e-6, n .. " letters: narrower")
+            near(c.px, 16 * math.min(1, k / 0.8), 1e-6, n .. " letters: as high as the other names")
+            near(c.x + Bounds.width(name, c.px) * c.narrow / 2, 500, 0.51, n .. " letters: in the middle")
         end
-        near(foot(small), foot(find(shot, r.hp)), 0.02, "a name")
-    end
+    end)
+    rec.remove()
+    if not ok then error(err, 0) end
 end)
 
 test("a crowd with long names on every display, in both languages: nothing over another, nothing out", function()
