@@ -20,8 +20,9 @@
 --   PadKeys.forget()             instead of it in a frame the pad is not to be read: what is down then is no press
 --                                later
 --   PadKeys.pressed(keys, held) -> { [vk] = true }  which of the screen's `keys` (by code) went down in this frame, on
---                                the keyboard or on the pad; held: { [vk] = down a frame ago }, kept here (a key it
---                                does not know was never seen up). None while a wait for a key runs
+--                                the keyboard or on the pad; an arrow held down counts again and again, as the
+--                                D-pad. held: { [vk] = down a frame ago }, kept here (a key it does not know was
+--                                never seen up). None while a wait for a key runs. After PadKeys.read or .forget
 --   PadKeys.ways(held) -> dx, dy    which way the arrows (by the same `held`) and the D-pad are down now, -1, 0 or 1
 --                                each: right and down are 1, two against each other none
 --   PadKeys.key_used()           a key of the keyboard's opened or closed the screen, or the mouse was used on it
@@ -43,9 +44,11 @@ local LEFT, UP, RIGHT, DOWN, PAGE_UP, PAGE_DOWN, ENTER, BACK, ESC, DEL, F, R =
 local CLOSING = { F, ENTER, BACK, DEL, R, ESC }
 local OPENS = { "journal_key", "settings_key" }
 local CHORD = B.l1 | B.r3
-local AGAIN_AFTER, AGAIN_EVERY = 0.4, 0.1   -- seconds a button of the D-pad is held until it counts again, and then
+local AGAIN_AFTER, AGAIN_EVERY = 0.4, 0.1   -- seconds an arrow or a button of the D-pad is held until it counts again,
+                                            -- and from then on
 
 local WAYS = { [B.up] = UP, [B.down] = DOWN, [B.left] = LEFT, [B.right] = RIGHT }
+local ARROWS = { [UP] = true, [DOWN] = true, [LEFT] = true, [RIGHT] = true }
 local KEYS = {
     screen = { [B.decide] = ENTER, [B.cancel] = BACK, [B.l2] = PAGE_UP, [B.r2] = PAGE_DOWN },
     move = { [B.decide] = ENTER, [B.cancel] = BACK },
@@ -105,6 +108,7 @@ end
 
 function PadKeys.read(t, window, ready, at)
     local P = S.pad
+    P.now = t
     P.at = window ~= nil and at or nil
     if window == nil and (not ready or settings.values.pad_open == "off") then return PadKeys.forget() end
     local now, was = buttons(), P.last
@@ -146,15 +150,36 @@ function PadKeys.read(t, window, ready, at)
     return nil
 end
 
+-- Whether an arrow that stays down counts again; `went`: it came down just now. The one that came down last does.
+local function again(P, vk, went, down)
+    if went then
+        P.arrow, P.arrow_at = vk, P.now + AGAIN_AFTER
+    elseif P.arrow == vk then
+        if not down then
+            P.arrow = nil
+        elseif P.now >= P.arrow_at then
+            P.arrow_at = P.now + AGAIN_EVERY
+            return true
+        end
+    end
+    return false
+end
+
 function PadKeys.pressed(keys, held)
     local P, out = S.pad, {}
     for vk in pairs(keys) do
         local down = reframework:is_key_down(vk) == true
-        if down and held[vk] == false then out[vk], P.used = true, false end
+        local went = down and held[vk] == false
+        if went then out[vk], P.used = true, false end
+        -- one that was held on from somewhere else does nothing here
+        if ARROWS[vk] and again(P, vk, went, down and held[vk] == true) then out[vk] = true end
         held[vk] = down
         if P.keys[vk] then out[vk] = true end
     end
-    if Menu.capturing() then return {} end
+    if Menu.capturing() then
+        P.arrow = nil
+        return {}
+    end
     return out
 end
 
@@ -190,6 +215,7 @@ end
 function PadKeys.init(env)
     S, settings = env.S, env.settings
     if type(S.pad) ~= "table" then S.pad = { used = false } end
+    S.pad.now = S.pad.now or 0
     PadKeys.forget()
 end
 

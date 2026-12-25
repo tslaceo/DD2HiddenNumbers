@@ -263,6 +263,49 @@ test("a D-pad button held counts again after 0.4 s, then every 0.1 s; the others
     for _ = 1, 50 do eq(select(2, frame(B.down, "rows")), "", "still held") end
 end)
 
+test("an arrow of the keyboard held counts again as the D-pad's; the other keys once, and none held from before", function()
+    game()
+    local down = R.state.keys_down
+    frame(0, "rows")
+    down[DOWN] = true
+    local at, from = {}, clock
+    for _ = 1, 100 do
+        if select(2, frame(0, "rows", { dt = 0.01 })) == "28" then at[#at + 1] = clock - from end
+    end
+    T.near(at[1], 0.01, 1e-6, "at once"); T.near(at[2], 0.41, 0.011, "after 0.4 s")
+    T.near(at[3] - at[2], 0.1, 0.011, "then every 0.1 s"); eq(#at >= 7 and #at <= 8, true, "in a second: " .. #at)
+    -- another one with it: the last to come down counts
+    down[RIGHT] = true
+    eq(select(2, frame(0, "rows")), "27", "the other at once")
+    local list = {}
+    for _ = 1, 30 do list[#list + 1] = select(2, frame(0, "rows")) end
+    eq(table.concat(list), "272727", "and it alone goes on"); down[RIGHT], down[DOWN] = nil, nil
+    frame(0, "rows")
+    for _, vk in ipairs({ F, KEY_R, PGDN, BACK }) do
+        local n = 0
+        down[vk] = true
+        for _ = 1, 100 do
+            if select(2, frame(0, "rows")) ~= "" then n = n + 1 end
+        end
+        down[vk] = nil
+        eq(n, 1, string.format("%02X once", vk))
+        frame(0, "rows")
+    end
+    -- the screen opened anew knows nothing of its keys: what is held then was not pressed there
+    down[DOWN] = true
+    frame(0, "rows")
+    held = {}
+    for _ = 1, 100 do eq(select(2, frame(0, "rows")), "", "held on from before") end
+    -- a wait for a key ends it
+    down[DOWN] = nil
+    frame(0, "rows"); down[DOWN] = true
+    eq(select(2, frame(0, "rows")), "28", "pressed anew")
+    Menu.capture("toggle_key", "window")
+    frame(0, "rows")
+    Menu.cancel()
+    for _ = 1, 100 do eq(select(2, frame(0, "rows")), "", "not after a wait") end
+end)
+
 test("L1 of the L1 + R3 that closes an open fight leaves its tab as it was; a tab chosen with it stays", function()
     game()
     local at = PLACES.fight

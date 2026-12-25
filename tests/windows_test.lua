@@ -191,6 +191,29 @@ test("from the journal to the settings nothing goes black: the same is wanted", 
     eq(asked(), "+", "the same pause")
 end)
 
+test("the page's parts are asked for from the first dark frame on, and never while the screen is closed", function()
+    world()
+    local asked_in = {}
+    Gfx.page_ready = function()
+        asked_in[V.phase or "?"] = true
+        asked_in.n = (asked_in.n or 0) + 1
+        return true
+    end
+    frame(20)
+    eq(asked_in.n, nil, "closed: not")
+    V.want = "screen"
+    frame()
+    eq(V.phase, "dark", "going dark"); eq(asked_in.n, 1, "asked at once")
+    frame(); eq(asked_in.n, 2, "and in each frame of it")
+    until_phase("open")
+    local n = asked_in.n
+    V.want = nil
+    until_phase("light")
+    until_phase(nil)
+    frame(20)
+    eq(asked_in.n, n, "not as it goes, and not after it")
+end)
+
 test("closed it asks nothing of the game", function()
     world()
     frame(30)

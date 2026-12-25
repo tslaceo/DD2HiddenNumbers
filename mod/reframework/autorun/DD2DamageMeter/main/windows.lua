@@ -109,13 +109,9 @@ local function over()
     W.phase, W.k, W.speech, W.hidden, W.left = nil, 0, nil, nil, nil
 end
 
-local function no_page()
-    if Gfx.page ~= nil then Gfx.page(nil) end
-end
-
 local function clear()
     Gfx.cover(0)
-    no_page()
+    Gfx.page(nil)
 end
 
 -- What was taken goes back first, and what may raise comes last.
@@ -168,7 +164,7 @@ function Windows.wait_for()
         if W.there ~= true then return "pause" end
         if W.hidden ~= nil and (W.hidden or 0) < Hold.FADE then return "hud" end
     end
-    if W.waited < Windows.WAIT and Gfx.page_ready ~= nil and not Gfx.page_ready() then return "page" end
+    if W.waited < Windows.WAIT and not Gfx.page_ready() then return "page" end
     return nil
 end
 
@@ -235,7 +231,9 @@ function Windows.step(t, want)
                 go_on(want, passed)
             end
             if W.phase ~= nil then Gfx.cover(black()) else clear() end
-            if NO_PAGE[W.phase] then no_page() end
+            if NO_PAGE[W.phase] then Gfx.page(nil) end
+            -- asked from here on the page's parts begin to come beside the fade; never while the screen is closed
+            if W.phase == "dark" then Gfx.page_ready() end
         end
     end
     W.stepped = true
