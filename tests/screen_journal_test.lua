@@ -619,6 +619,36 @@ test("fight: every line of the party's table is there while it has room, and hig
     near(high, 28 * 0.902, 0.01, "closer in a crowd")
 end)
 
+test("fight: the multipliers of an enemy that have no room are counted", function()
+    for _, lang in ipairs({ "ru", "en" }) do
+        local m = model({ tab = "enemies", lang = lang })
+        i18n.set(lang)
+        local all = {}
+        for i, jt in ipairs({ "Slash", "Blow", "Shoot", "Magic", "Fire", "Ice", "Thunder", "Light", "Dark", "Status" }) do
+            all[i] = { label = Journal.type_label(jt), mult = "×0." .. 70 + i }
+        end
+        for n = 0, #all do
+            m.body.card.mults = table.move(all, 1, n, 1, {})
+            local shot = draw({ "fight" }, m, at(3, 1, "enemies"))
+            local seen, ends = 0, 0
+            for i = 1, n do
+                local c = find(shot, all[i].mult)
+                if c then
+                    seen, ends = seen + 1, c.x1
+                    eq(seen, i, "from the first one on")
+                    eq(find(shot, all[i].label) ~= nil, true, "with its name")
+                end
+            end
+            local more = find(shot, i18n.t("jmore_kinds", n - seen))
+            local what = lang .. " " .. n .. ": " .. seen
+            if n <= 5 then eq(seen, n, what) end
+            eq(more ~= nil, seen < n, what .. ": how many are not there")
+            if more then eq(more.x > ends + 10 and more.x1 <= 1824.5, true, what .. ": after them, in its room") end
+            if n == #all then eq(seen >= 5 and seen < n, true, what) end
+        end
+    end
+end)
+
 test("fight: the number of a highlight is clear of the crest before it, however long", function()
     for _, value in ipairs({ "9 999", "110 799", "1 107 991", "11 107 991" }) do
         local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })

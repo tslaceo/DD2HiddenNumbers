@@ -330,11 +330,16 @@ end
 
 local TONES = { bad = C.bad, good = C.good }
 
+-- How much of each type it takes; those that have no room are counted, as above.
 local function mults_line(p, mults, x, y)
     local z = places(p)
     for i, m in ipairs(mults) do
         local from = i > 1 and x + 20 or x
-        if from + p:width(m.label, TEXT_PX) + 7 + p:width(m.mult, TEXT_PX) > z.R then return end
+        local more = i < #mults and 20 + p:width(i18n.t("jmore_kinds", #mults - i), TEXT_PX) or 0
+        if from + p:width(m.label, TEXT_PX) + 7 + p:width(m.mult, TEXT_PX) + more > z.R then
+            p:text(from, y, i18n.t("jmore_kinds", #mults - i + 1), TEXT_PX, C.sand)
+            return
+        end
         x = p:text(from, y, m.label, TEXT_PX, C.sand)
         x = p:text(x + 7, y, m.mult, TEXT_PX, TONES[m.tone] or C.white)
     end
