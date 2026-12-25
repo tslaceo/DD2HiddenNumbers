@@ -1,184 +1,333 @@
--- The mod's two windows, the journal and the settings, as they come and go, a part of the entry file
--- (DD2DamageMeter.lua). Which of them is open is told by S.journal.open and S.settings_window.open; what is drawn
--- follows that with a short fade, the one that goes first, then the one that comes. While one is there to be seen the
--- game is held: its HUD hidden and, once that has faded out, paused in the mod's name (game/hold.lua).
+-- The mod's one screen, the journal and the settings, as it comes and goes, a part of the entry file
+-- (DD2DamageMeter.lua): the world goes black, the screen comes up from the black, and back the same way. Meanwhile the
+-- game is held: its HUD hidden and, once that has faded out, paused in the mod's name (game/hold.lua). What is on the
+-- screen is not known here, only when it is there and how black it is.
 --
--- When the game is held. A pause or a hidden HUD that outlives its window is the worst this mod could do, so nothing
--- has to go right for them to be given back: in each frame they stay only if a window was drawn in that very frame,
--- without an error, where it can be seen, with the player character there and nobody else pausing. In any other frame
--- they are given back:
---   at once    the window's drawing or its models raised, the game's look was lost under it, or the player character
---              is gone (a load, the title): that window goes on without a pause until it is closed; the window cannot
---              be seen for a while; somebody else pauses (a menu of the game); a script reset; no frame came for IDLE
---              ticks of the game (Windows.tick)
---   gently     the window closed: once every button of the gamepad is up, so that the press that closed it does nothing
---              in the game, or LONGEST s after it went. While the pause is still to come the game goes on anyway: there
---              the HUD is back at once as the window closes, and no pause comes
--- And a pause or a HUD that comes and goes would be no better: a hold given back to somebody else before its pause
--- came or within SOON frames after, twice running, is not taken again until the window is closed.
+-- The phases, and how long each takes (seconds, whatever the frames):
+--   "dark"   the world to black, DARK. The HUD goes with it: it lies over the mod's black, and takes Hold.FADE
+--   "wait"   all is black. The pause is asked for, and all is waited for that has to end or to come first
+--            (Windows.wait_for). The page can be built here, unseen
+--   "come"   the screen up from the black, COME
+--   "open"   the screen
+--   "go"     the screen to black, GO
+--   "light"  the world up from the black, LIGHT. The game is given back as it begins, so nothing of the screen is ever
+--            seen over a game that goes on; but only once every key and button that could have closed it is up
+--            (PadKeys.up), so that the press does nothing in the game, or LONGEST s after. It lasts until then
+--   "move"   the world up from the black with the pause kept and the HUD shown again, as far as the game shows it under
+--            a pause: for the meter to be moved. It lasts until something else is wanted
+-- A change of mind turns round where it is: the black goes on from what it was. From the journal to the settings
+-- nothing of all this happens: it is one screen.
 --
---   Windows.init(env)            at each load, before anything else here. env = { S, settings, guard, log_line } of the
---                                entry file, and held(on), told when the game is held, from the hiding of its HUD on,
---                                and when no longer. What is kept is in S.window = { shown = the window drawn | nil,
---                                k = how much of it, 0..1, ... } and S.hold (Hold.new)
---   Windows.open() -> "journal" | "settings" | nil    the one that is open; its own keys wait until it is drawn, the
---                                gamepad's buttons that close it or lead from the journal to the settings do not
---   Windows.step(t) -> the same  once a frame: the one to draw now (also one that is going). t: seconds, also in a
---                                pause. None while somebody else pauses the game
---   Windows.draw(where, frame, t)    its frame, at its strength, an error caught: where: its name in debug.log
---   Windows.refuse()             the open window's keys raised, or Windows.hold: not held until every window was closed
---   Windows.hold(t)              at the end of each frame, whatever became of the drawing
---   Windows.tick()               from the game's own update, which goes on when no frame comes
+-- When the game is held. A pause or a hidden HUD that outlives the screen is the worst this mod could do, and the
+-- screen over a game that goes on is the next: it covers everything. So nothing has to go right for the game to be
+-- given back. In each frame the screen stays only if it was drawn in that very frame without an error, where it can be
+-- seen, with the pause there by the game's own word, the player character there and nobody else pausing. Else it is
+-- closed in that frame: all is given back, the black is gone, and it does not come again until it was not wanted for a
+-- frame (Windows.lost tells the entry file, which has to close what it keeps of it). The same when no frame came for
+-- IDLE ticks of the game (Windows.tick), and at a script reset (Windows.let_go).
+-- Without the player character (the title) there is nothing to hold: the screen comes without a pause, and goes the
+-- moment he is there.
+--
+--   Windows.init(env)            at each load, before anything else here. env = { S, guard, log_line } of the entry
+--                                file, and held(on), told when the game is held, from the hiding of its HUD on, and
+--                                when no longer. What is kept is in S.window and S.hold (Hold.new). Read of S: paused
+--                                (somebody else pauses the game), pause_ours (Hold.look), world (the player character
+--                                is there), pad.used
+--   Windows.step(t, want) -> phase, k    once a frame, before anything is drawn. t: seconds, also in a pause. want:
+--                                "screen", "move", or nil for the world. phase: nil while all is over; k: how far it
+--                                is, 0..1. Tells Gfx.cover how black it is, and takes the page away (Gfx.page) where
+--                                the world is seen; the page itself is told by who draws it, from "wait" on
+--   Windows.phase() -> phase, k  the same again, for the rest of the frame
+--   Windows.draw(where, frame, ...)    what is drawn in a phase, an error caught; where: its name in debug.log. Every
+--                                frame of "come", "open", "go" and "move" needs one, or the screen is closed. A frame
+--                                that raises or returns false is an error: it is closed too
+--   Windows.wait_for() -> what | nil   what the black waits for: "speech", somebody's spoken line, which the pause
+--                                would leave on top of the screen, and "page", its parts from the game, both together
+--                                at most WAIT s; "pause", and "hud", its fade
+--   Windows.lost() -> why | nil  once after the screen was closed from here while it was wanted
+--   Windows.close(why)           it is closed at once: an error of the entry file's own
+--   Windows.hold(t)              at the end of each frame, whatever became of the rest
+--   Windows.tick()               from the game's own update, which goes on when no frame comes. What was asked of
+--                                Sounds.play is played here
 --   Windows.let_go()             a script reset
---   Windows.SECONDS              how long a window takes to come or to go (0: at once)
 local Hold = require("DD2DamageMeter/game/hold")
-local Hook = require("DD2DamageMeter/game/hook")
+local Mouse = require("DD2DamageMeter/game/mouse")
+local Sounds = require("DD2DamageMeter/game/sounds")
 local PadKeys = require("DD2DamageMeter/main/pad_keys")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 
-local Windows = { SECONDS = 10 / 60 }        -- as long as the game's own menus take
+local Windows = { DARK = 10 / 60, COME = 16 / 60, GO = 10 / 60, LIGHT = 40 / 60, WAIT = 2 }
 
 local LONGEST = 3
-local IDLE, SOON = 30, 30
+local LATE = 0.5              -- seconds in the black after which a pause that cannot be asked for yet is given up
+local IDLE = 30
 
-local S, settings, guard, log_line, held     -- the entry file's, set by Windows.init
+local LENGTH = { dark = Windows.DARK, come = Windows.COME, go = Windows.GO, light = Windows.LIGHT,
+    move = Windows.LIGHT }
+local RISES = { dark = true, go = true }                                   -- the black grows, in the others it goes
+local PAUSED = { come = true, open = true, go = true, move = true }        -- never over a game that goes on
+local CURSOR = { come = true, open = true }
+local NO_PAGE = { dark = true, move = true, light = true }
 
-function Windows.open()
-    if S.journal.open then return "journal" end
-    if S.settings_window.open then return "settings" end
+-- The entry file's, set by Windows.init.
+local S, guard, log_line, held
+
+-- S.window = { phase, k = as Windows.step gave them, at = when, want = what was wanted then, world = whether the player
+-- character was there as it was opened, there = the game's word on the pause (Hold.there), waited = seconds in "wait",
+-- late = since when the pause cannot be asked for, speech = whether a line is waited for, hidden = seconds the HUD was
+-- hidden again after "move" (false: not yet), left = when "light" began, stepped, drawn = what this frame has done,
+-- why = what Windows.lost gives, refused = not wanted again since, held = what held(on) was told, ticks }
+
+local function black()
+    local W = S.window
+    if W.phase == nil or W.phase == "open" then return 0 end
+    if W.phase == "wait" then return 1 end
+    return RISES[W.phase] and W.k or 1 - W.k
+end
+
+-- Another phase, as black as it is now.
+local function enter(phase)
+    local W, a = S.window, black()
+    W.phase, W.k = phase, RISES[phase] and a or 1 - a
+    if phase == "wait" then W.k, W.waited, W.late, W.speech = 0, 0, nil, nil end
+    if phase == "light" then W.left = nil end
+end
+
+local function told_held()
+    local W, on = S.window, Hold.on(S.hold)
+    if (W.held == true) ~= on then
+        W.held = on
+        held(on)
+    end
+end
+
+-- All over: no black and no page is left on the screen, whoever drew it last.
+local function over()
+    local W = S.window
+    W.phase, W.k, W.speech, W.hidden, W.left = nil, 0, nil, nil, nil
+end
+
+local function no_page()
+    if Gfx.page ~= nil then Gfx.page(nil) end
+end
+
+local function clear()
+    Gfx.cover(0)
+    no_page()
+end
+
+-- What was taken goes back first, and what may raise comes last.
+local function close(why)
+    local W, wanted = S.window, S.window.want ~= nil
+    over()
+    if Hold.on(S.hold) then Hold.give_back(S.hold) end
+    Mouse.show(false)
+    if wanted then W.why, W.refused = why, true end
+    pcall(clear)
+    if why ~= nil then log_line("the screen is closed: " .. why) end
+    told_held()
+end
+
+function Windows.close(why)
+    if S.window.phase ~= nil then close(why) end
+end
+
+function Windows.lost()
+    local W = S.window
+    local why = W.why
+    W.why = nil
+    return why
+end
+
+function Windows.phase()
+    local W = S.window
+    if W.phase == nil then return nil end
+    return W.phase, W.k
+end
+
+-- Why the screen cannot be there now, or cannot come; nil: it can.
+local function trouble()
+    local W = S.window
+    if S.paused then return "somebody else pauses the game" end
+    if not (Gfx.native() and Gfx.seen()) then return "the game does not draw the mod now" end
+    if W.phase == nil then return nil end
+    if (S.world == true) ~= W.world then
+        return W.world and "the player character is gone" or "the player character is there, without a pause"
+    end
+    if W.there == false or W.world and PAUSED[W.phase] and not S.hold.paused then return "the pause is gone" end
     return nil
 end
 
-function Windows.step(t)
+function Windows.wait_for()
+    local W = S.window
+    if W.phase ~= "wait" then return nil end
+    if W.world then
+        if W.speech then return "speech" end
+        if W.there ~= true then return "pause" end
+        if W.hidden ~= nil and (W.hidden or 0) < Hold.FADE then return "hud" end
+    end
+    if W.waited < Windows.WAIT and Gfx.page_ready ~= nil and not Gfx.page_ready() then return "page" end
+    return nil
+end
+
+-- One frame on, `passed` seconds after the last.
+local function go_on(want, passed)
+    local W = S.window
+    local length = LENGTH[W.phase]
+    if length ~= nil then W.k = math.min(1, W.k + passed / length) end
+    local done = W.k > 1 - 1e-6
+    if done then W.k = 1 end
+    if W.hidden ~= nil then W.hidden = W.hidden and W.hidden + passed or 0 end
+    local phase = W.phase
+    if phase == "dark" then
+        if want == nil then enter("light") elseif done then enter("wait") end
+    elseif phase == "come" or phase == "open" then
+        if want ~= "screen" then enter("go") elseif done then enter("open") end
+    elseif phase == "go" then
+        if want == "screen" then enter("come") elseif done then enter(want == "move" and "move" or "light") end
+    elseif phase == "move" then
+        if want == "screen" then
+            enter("dark")
+            W.hidden = false
+        elseif want == nil then
+            enter("light")
+        end
+    elseif phase == "light" then
+        if want ~= nil then
+            enter("dark")
+        elseif done and not Hold.on(S.hold) then
+            over()
+        end
+    end
+    if W.phase ~= "wait" then return end
+    if phase == "wait" then W.waited = W.waited + passed end
+    W.k = math.min(1, W.waited / Windows.WAIT)
+    -- a line that has begun is let end before the pause; once that is there, nothing ends any more
+    W.speech = W.world and not S.hold.paused and W.waited < Windows.WAIT and Hold.speech()
+    if phase ~= "wait" then return end       -- it lasts a frame at least, for the page to be asked for
+    if want == nil then
+        enter("light")
+    elseif Windows.wait_for() == nil then
+        W.hidden = nil
+        enter(want == "move" and "move" or "come")
+    end
+end
+
+function Windows.step(t, want)
     local W = S.window
     local passed = W.at ~= nil and math.max(0, t - W.at) or 0
-    W.at = t
-    if S.paused then
-        W.shown, W.k = nil, 0
-        return nil
+    W.at, W.drawn = t, nil
+    if want == nil then W.refused = nil elseif W.refused then want = nil end
+    W.want = want
+    if W.phase ~= nil or want ~= nil then
+        W.there = Hold.there(S.hold, S.pause_ours == true)
+        local why = trouble()
+        if why ~= nil then
+            close(why)
+        else
+            if W.phase == nil then
+                W.world = S.world == true
+                enter("dark")
+            else
+                go_on(want, passed)
+            end
+            if W.phase ~= nil then Gfx.cover(black()) else clear() end
+            if NO_PAGE[W.phase] then no_page() end
+        end
     end
-    local wanted = Windows.open()
-    local by = Windows.SECONDS > 0 and passed / Windows.SECONDS or 1
-    if W.shown ~= nil and W.shown ~= wanted then
-        W.k = W.k - by
-        if W.k > 0 then return W.shown end
-        W.shown, W.k = nil, 0
-    end
-    if wanted == nil then return nil end
-    W.shown, W.k = wanted, math.min(1, W.k + by)
-    return wanted
+    W.stepped = true
+    return Windows.phase()
 end
 
-function Windows.draw(where, frame, t)
-    local W, errors = S.window, Hook.info().errors
-    Gfx.fade(W.k)
-    guard(where, frame, t)
-    Gfx.fade(1)
-    -- after an error W.drawn is not told: Windows.hold gives everything back
-    if Hook.info().errors == errors and (W.shown ~= "settings" or S.settings_window.model ~= nil) then
-        W.drawn = Gfx.seen()
-    end
+local result                  -- what the frame drawn in Windows.draw gave
+
+local function run(frame, ...)
+    result = frame(...)
 end
 
-function Windows.refuse()
-    S.window.refused = true
-end
-
-local function give_back()
-    S.window.left = nil
-    Hold.give_back(S.hold)
-    held(false)
-end
-
-local function refuse(why)
-    S.window.refused = true
-    log_line("window: the game goes on: " .. why)
-end
-
--- A hold that somebody else ended, or seems to have: `frames` after its pause came, nil when none had.
-local function cut_short(frames)
+function Windows.draw(where, frame, ...)
     local W = S.window
-    W.short = (frames == nil or frames <= SOON) and (W.short or 0) + 1 or 0
-    if W.short >= 2 then refuse("somebody else pauses it whenever the mod does") end
+    result = nil
+    local ok = guard(where, run, frame, ...)
+    W.drawn = ok and result ~= false and W.drawn ~= false
 end
 
+-- The HUD hidden as the world goes black, the pause once all is black and nobody speaks.
 local function take(t)
     local W, h = S.window, S.hold
-    local was = Hold.on(h)
-    local taken, why = Hold.take(h, t)
-    W.frames = 0                         -- counted from the pause on
-    if taken then
-        if not was then held(true) end
-        return
+    if h.paused then return Hold.hud(h, false) end
+    local taken, why = Hold.take(h, t, W.phase == "dark" or W.speech == true)
+    if taken then return end
+    if why == nil and W.phase == "wait" then
+        W.late = W.late or t
+        if t < W.late or t - W.late >= LATE then why = "the pause cannot be asked for" end
     end
-    -- the HUD was hidden and the pause did not come after it: Hold.take gave the HUD back
-    if was then held(false) end
-    if why ~= nil then
-        refuse(why)
-    elseif was then
-        cut_short()
-    end
+    if why ~= nil then close(why) end
 end
 
--- Somebody else pauses the game.
-local function give_way()
-    local frames = S.hold.paused and S.window.frames or nil
-    give_back()
-    cut_short(frames)
+local function let_go_gently(t)
+    local W, h = S.window, S.hold
+    W.left = W.left or t
+    if h.paused and not PadKeys.up() then
+        if t >= W.left and t - W.left < LONGEST then return end
+        log_line("the screen: a key or a button did not come up, the game goes on")
+    end
+    Hold.give_back(h)
 end
 
 local function hold(t)
     local W, h = S.window, S.hold
-    local drawn = W.drawn
-    W.drawn = nil
-    W.frames = (W.frames or 0) + 1       -- since the pause was taken
+    local stepped, drawn = W.stepped, W.drawn
+    W.stepped, W.drawn = nil, nil
     Hold.tend(h, S.pause_ours == true)
-    -- one that did not come to be drawn, or not without an error, or was open without the player there (a save loaded
-    -- under it may not start in a pause): no pause again until every window was closed
-    if W.shown == nil and Windows.open() == nil then
-        W.refused, W.short = false, 0
-    elseif S.world ~= true or W.shown ~= nil and drawn == nil then
-        W.refused = true
+    if W.phase == nil then
+        if Hold.on(h) then Hold.give_back(h) end
+    elseif not stepped then
+        close("an error before it was drawn")
+    elseif drawn == false or PAUSED[W.phase] and not drawn then
+        close("an error in its drawing")
+    elseif W.phase == "light" then
+        if Hold.on(h) then let_go_gently(t) end
+    elseif W.world and W.phase == "move" then
+        Hold.hud(h, true)
+    elseif W.world and not PAUSED[W.phase] then
+        take(t)
     end
-    local native = Gfx.native()
-    if W.native and not native and settings.values.renderer ~= "imgui" then W.refused = true end
-    W.native = native
-    -- one that is going keeps its pause, but none is still to come for it
-    local wanted = h.paused or Windows.open() ~= nil
-    if W.shown ~= nil and drawn and wanted and not W.refused and not S.paused then
-        W.left = nil
-        if not h.paused then take(t) end
-    elseif Hold.on(h) then
-        if S.paused then return give_way() end
-        if not h.paused or W.shown ~= nil or S.world ~= true then return give_back() end
-        W.left = W.left or t
-        if PadKeys.up() then return give_back() end
-        if t < W.left or t - W.left >= LONGEST then
-            log_line("window: a button of the gamepad did not come up, the game goes on")
-            give_back()
-        end
-    end
+    Mouse.show(CURSOR[W.phase] == true and not (S.pad ~= nil and S.pad.used))
+    told_held()
 end
 
 -- The ticks start anew last: a frame that raises here is none.
 function Windows.hold(t)
-    hold(t)
+    local ok, err = pcall(hold, t)
+    if not ok then
+        close("an error as the game was held")
+        error(err, 0)
+    end
     S.window.ticks = 0
 end
 
 function Windows.tick()
     local W, h = S.window, S.hold
     W.ticks = (W.ticks or 0) + 1
-    if W.ticks <= IDLE then return end
-    if Hold.on(h) then give_back() else Hold.tend(h, false) end
+    if W.ticks > IDLE then
+        if W.phase ~= nil or Hold.on(h) then
+            close("no frame came any more")
+        else
+            Hold.tend(h, false)
+            Mouse.show(false)
+        end
+    end
+    Sounds.flush()
 end
 
 function Windows.let_go()
-    if Hold.on(S.hold) then give_back() else Hold.give_back(S.hold) end
+    Hold.give_back(S.hold)
+    close(nil)
 end
 
 function Windows.init(env)
-    S, settings, guard, log_line, held = env.S, env.settings, env.guard, env.log_line, env.held
+    S, guard, log_line, held = env.S, env.guard, env.log_line, env.held
     if type(S.window) ~= "table" then S.window = { k = 0 } end
     if type(S.hold) ~= "table" then S.hold = Hold.new() end
 end
