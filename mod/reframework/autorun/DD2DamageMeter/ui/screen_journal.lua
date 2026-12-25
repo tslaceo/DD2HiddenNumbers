@@ -225,8 +225,8 @@ local function enemies(p, m, y)
     for i = 1, math.min(n, shown + 1) do
         local r = i > shown and m.rest[i] or m.rows[i]
         local big = r.badge ~= nil and p:badge(r.badge, (ENEMY_X - BADGE) / 2 - 3.5, y - BADGE / 2 + 0.5, BADGE)
-        local left = put_right(p, HALF, y, r.status_short, ROW_PX, C.white)
-        left = put_right(p, math.min(HP_X, left - GAP), y, r.hp_short, ROW_PX, C.sand)
+        local left = put_right(p, HALF, y, r.status, ROW_PX, C.white)
+        left = put_right(p, math.min(HP_X, left - GAP), y, r.hp, ROW_PX, C.sand)
         local room = math.min(left, HP_X - 60) - GAP - ENEMY_X
         local px = p:px_in(r.times and r.name .. " " .. r.times or r.name, ENEMY_PX, LEAST_ENEMY_PX, room)
         p:counted(ENEMY_X, y - TEXT_MIDDLE * px, r.name, r.times, px, big and C.white or C.name, room)

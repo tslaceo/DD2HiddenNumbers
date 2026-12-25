@@ -62,7 +62,7 @@ test("summary: the enemies as the Enemies tab has them, how many are killed, the
     eq(m.killed, "убито 2 из 3", "killed")
     local rows = Journal.enemies(F.snap, ctx, 1).rows
     eq(field(m.rows, "id"), field(rows, "id"), "the same rows"); eq(field(m.rows, "status"), "4:12 | 1 из 2", "status")
-    eq(m.rest[2].name, "Ещё 2", "the lizards"); eq(m.rest[2].hp, "7 600 HP", "health")
+    eq(m.rest[2].name, "Ещё 2", "the lizards"); eq(m.rest[2].hp, "7 600", "health")
     eq(m.rest[2].status, "1 из 2", "killed")
 end)
 

@@ -12,9 +12,9 @@
 -- its lines has its facts apart, for the window to put in columns: enemies = View.enemies_row of each, armor = { label,
 -- value = "≈ 1 032", share = "88%" }.
 -- The live window's header = { title, time, key, hp_text }: key is the actor key of the enemy it is about (nil without
--- one), hp_text that enemy's View.header_hp. That is the biggest enemy alive, or the biggest once none is: of several as
--- big the one the header was about before, as it would jump from one to another with the hits. What there was before is
--- told by `shown`, the fight's model that View.live gave the last time.
+-- one), hp_text that enemy's View.header_hp. That is the biggest enemy alive, or the biggest once none is: of several
+-- as big the one the header was about before, as it would jump from one to another with the hits. What there was before
+-- is told by `shown`, the fight's model that View.live gave the last time.
 --   View.header_hp(e, i18n) -> "31 200 / 80 000" | nil   a snapshot's (or the fight's) enemy entry { max_hp, hp,
 --     killed }: its HP left (0 once killed, its full HP while not known) / its full HP; nil without a full HP
 --     (main/bars_frame.lua puts the HP its HP numbers read into the header between two builds of the live window)
@@ -24,14 +24,13 @@
 --     "self:lifesteal", "self:regen": Fight's taken_from and heal source keys), nil for any other key
 --   View.health(entry) -> left, full   an enemy entry's { max_hp, hp, killed }: the health it has left (0 once killed,
 --     all of it while not known) and its full health (0 unknown)
---   View.enemies_row(some, ctx) -> { name, times = "×23"|nil, hp, hp_short, status, status_short, killed }   a line
---     about some of the fight's enemies: some = { n = how many, killed = how many of them, lo, hi = their smallest and
---     largest full HP (0 unknown), first = an enemy entry when they are of one kind, nil for enemies of any, left = the
---     health a single living one has left (nil: not told) }
---       name: the kind's, or "Ещё 4";  hp: "8 000 HP", "до 22 400 HP" of different ones, "" unknown;  hp_short: the
---       same without the unit;  status: when it was killed ("3:48", without a time the word), "жив, 21 982 HP", or
---       "жив" without `left`; of several "20 из 23", "живы" while none of a kind is killed;  status_short: the same
---       without the unit;  killed: whether all of them were
+--   View.enemies_row(some, ctx) -> { name, times = "×23"|nil, hp, status, killed }   a line about some of the fight's
+--     enemies: some = { n = how many, killed = how many of them, lo, hi = their smallest and largest full HP (0
+--     unknown), first = an enemy entry when they are of one kind, nil for enemies of any, left = the health a single
+--     living one has left (nil: not told) }
+--       name: the kind's, or "Ещё 4";  hp: "8 000", "до 22 400" of different ones, "" unknown;  status: when it was
+--       killed ("3:48", without a time the word), "жив, 21 982", or "жив" without `left`; of several "20 из 23",
+--       "живы" while none of a kind is killed;  killed: whether all of them were
 --   View.times(n, i18n) -> "×23" | nil   nil for one
 --   View.shades(snap) -> table<tostring(actor key), integer>   which member of its vocation each party member is
 --   View.enemies(snap) -> { { key, actor, max_hp, hp, killed, killed_at, taken, last_hit } }   the fight's enemies in
@@ -344,7 +343,7 @@ function View.health(e)
     return finite(e.hp) and e.hp or full, full
 end
 
--- What became of the enemies of a line; the second answer, where there is one, is the same without the unit.
+-- What became of the enemies of a line.
 local function status_of(some, i18n)
     local e = some.first
     if e == nil then return i18n.t("jof", some.killed, some.n) end
@@ -352,23 +351,19 @@ local function status_of(some, i18n)
         return some.killed > 0 and i18n.t("jof", some.killed, some.n) or i18n.t("jalive_all")
     end
     if some.killed == 0 then
-        if some.left == nil then return i18n.t("jalive") end
-        local short = i18n.t("jalive_left", i18n.num(some.left))
-        return short .. " HP", short
+        return some.left and i18n.t("jalive_left", i18n.num(some.left)) or i18n.t("jalive")
     end
     return finite(e.killed_at) and i18n.time(e.killed_at) or i18n.t("killed")
 end
 
 function View.enemies_row(some, ctx)
-    local i18n, short = ctx.i18n, ""
-    if some.hi > 0 then short = i18n.num(some.hi) end
-    if some.lo < some.hi then short = i18n.t("jupto", short) end
-    local status, status_short = status_of(some, i18n)
+    local i18n = ctx.i18n
+    local hp = some.hi > 0 and i18n.num(some.hi) or ""
+    if some.lo < some.hi then hp = i18n.t("jupto", hp) end
     return {
         name = some.first and actor_name(some.first.actor, ctx) or i18n.t("jmore", some.n),
         times = some.first and View.times(some.n, i18n) or nil,
-        hp = short ~= "" and short .. " HP" or "", hp_short = short,
-        status = status, status_short = status_short or status, killed = some.killed == some.n,
+        hp = hp, status = status_of(some, i18n), killed = some.killed == some.n,
     }
 end
 

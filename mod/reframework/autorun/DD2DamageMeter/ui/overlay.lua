@@ -19,7 +19,7 @@
 -- fight, the rate's with room for four digits from the start; one whose numbers have been narrower for SHRINK_AFTER s
 -- becomes as wide as they were in that time. The rate and the percent are shown anew at most every SLOW_EVERY s, the
 -- total and the bar at once. The summary's enemies and the armor are lines of a name and two facts (fact_line). Where a
--- line has no room for all of it, first the HP of all of the block's enemies lose their unit, then the name is cut.
+-- line has no room for all of it the name is cut.
 --
 -- The window stands at window_x, window_y. When the size of the game's picture (Gfx.display) gets known or changes and
 -- part of the window would be out of it there, it is put where all of it is seen (as far as it fits); the settings keep
@@ -473,12 +473,6 @@ local function last_column(c, rows, field)
     return w > 0 and w + COLUMN_GAP * c.scale or 0
 end
 
--- The room of a line's name that starts `lead` from the left, before the fact `first`, whose column ends `last` before
--- the right end.
-local function name_room(c, lead, first, last)
-    return c.w - last - number_width(c, first or "", NUMBERS_K) - c.pad - lead
-end
-
 -- A line without a bar: a name `lead` from the left with how many there are of it ("×23" | nil), which stays when the
 -- name is cut, and two facts, each with its right end in its column. ink = the colours of the three. Returns where the
 -- line begins and its middle's height.
@@ -487,9 +481,9 @@ local function fact_line(c, lead, name, times, first, second, last, ink)
     imgui.item_size({ p.x, p.y }, { p.x + c.w, p.y + c.line_h })
     local ty, right = p.y + (c.line_h - c.px) / 2, p.x + c.w
     times = times and " " .. times or ""
-    local room = name_room(c, lead, first, last) - text_width(c, times)
-    put(c, p.x + lead, ty, ink[1], fit(c, name, room) .. times)
-    put(c, right - last - number_width(c, first or "", NUMBERS_K), ty, ink[2], first, true, NUMBERS_K)
+    local first_x = c.w - last - number_width(c, first or "", NUMBERS_K)
+    put(c, p.x + lead, ty, ink[1], fit(c, name, first_x - c.pad - lead - text_width(c, times)) .. times)
+    put(c, p.x + first_x, ty, ink[2], first, true, NUMBERS_K)
     put(c, right - number_width(c, second or "", NUMBERS_K), ty, ink[3], second, true, NUMBERS_K)
     c.bottom = p.y + c.line_h
     return p.x, p.y + c.line_h / 2
@@ -513,27 +507,12 @@ local function diamond(c, cx, cy, r, hollow)
     c.dl:add_quad(TOP, RIGHT, BOTTOM, LEFT, C.enemy_label, math.max(1, round(c.px / 16)))
 end
 
--- The summary's enemies: a diamond, the name, the full HP, dim, and what became of them. When a name has no room beside
--- its HP, the HP of all lose their unit, so that their digits stay in line; when that is not enough, the HP a living
--- one has left lose it too.
-local ENEMY_FACTS = { { "hp", "status" }, { "hp_short", "status" }, { "hp_short", "status_short" } }
-
+-- The summary's enemies: a diamond, the name, the full HP, dim, and what became of them.
 local function enemy_lines(c, rows)
-    local last, hp, status
-    local lead = ENEMY_INDENT * c.scale
-    for _, facts in ipairs(ENEMY_FACTS) do
-        hp, status = facts[1], facts[2]
-        last = last_column(c, rows, status)
-        local whole = true
-        for _, e in ipairs(rows) do
-            local name = e.times and e.name .. " " .. e.times or e.name
-            whole = whole and text_width(c, name) <= name_room(c, lead, e[hp], last)
-        end
-        if whole then break end
-    end
+    local lead, last = ENEMY_INDENT * c.scale, last_column(c, rows, "status")
     local ink, r = { c.ink.text, c.ink.dim, c.ink.value }, DIAMOND * c.scale
     for _, e in ipairs(rows) do
-        local x, middle = fact_line(c, lead, e.name, e.times, e[hp], e[status], last, ink)
+        local x, middle = fact_line(c, lead, e.name, e.times, e.hp, e.status, last, ink)
         diamond(c, x + r, middle, r, e.killed == true)
     end
 end

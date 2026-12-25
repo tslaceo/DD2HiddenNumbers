@@ -35,8 +35,9 @@
 --   Journal.row(group, ctx) -> Row = View.enemies_row of the group and { id, badge }   badge = the number of its
 --     medallion, nil without a picture
 --   Journal.rest(groups, ctx) -> { Row }   rest[i] is the row that stands for groups[i] and all after it: "Ещё 4",
---     "до 22 400 HP" (the plain HP when all have the same), "3 из 4"
---   Journal.enemies(snap|nil, ctx, sel) -> { rows = { Row }, sel, card|nil }
+--     "до 22 400" (the plain number when all have the same), "3 из 4"
+--   Journal.enemies(snap|nil, ctx, sel) -> { rows = { Row and under }, sel, card|nil }
+--     under = the row's full health in words, for a line of its own: "до 22 400 здоровья", "" when it is not known;
 --     sel = sel clamped to 1..#rows (1 when there are none); card = the card of rows[sel]
 --     Card = { name, times, badge, status = "убит на 3:48, добил Alex" | "убито 20 из 23" | "жив, 21 982 из 22 400 HP",
 --              signs | nil = { place = { kind, times } | nil, weak = { jt }, weak_weapon, resist = { jt },
@@ -203,7 +204,8 @@ function Journal.groups(snap)
         local id = string.format("%s:%.0f", kind, e.max_hp)
         local g = by_id[id]
         if not g then
-            g = { id = id, kind = kind, chara_id = whole(e.actor.chara_id), members = {}, max_hp = e.max_hp, killed = 0 }
+            g = { id = id, kind = kind, chara_id = whole(e.actor.chara_id), members = {}, max_hp = e.max_hp,
+                  killed = 0 }
             by_id[id] = g
             groups[#groups + 1] = g
         end
@@ -636,7 +638,11 @@ end
 
 function Journal.enemies(snap, ctx, sel)
     local groups, rows = snap and Journal.groups(snap) or {}, {}
-    for i, g in ipairs(groups) do rows[i] = Journal.row(g, ctx) end
+    for i, g in ipairs(groups) do
+        local row = Journal.row(g, ctx)
+        row.under = row.hp ~= "" and ctx.i18n.t("jfull_hp", row.hp) or ""
+        rows[i] = row
+    end
     local i = type(sel) == "number" and math.tointeger(sel) or 1
     i = math.max(1, math.min(i, #rows))
     return { rows = rows, sel = i, card = rows[i] and card_of(snap, groups[i], rows[i], ctx) or nil }

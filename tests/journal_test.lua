@@ -258,9 +258,13 @@ test("list: the largest health first; one kind of one full HP is one row, of two
     local m = Journal.enemies(snap, plain_ctx("ru"), 1)
     eq(field(m.rows, "name"), "ch2300 | ch2100 | ch2100 | ch2400 | ch2500", "names")
     eq(field(m.rows, "times"), "nil | ×2 | ×3 | nil | nil", "how many")
-    eq(field(m.rows, "hp"), "80 000 HP | 15 000 HP | 11 000 HP | 9 000 HP | ", "full HP, none when it is not known")
+    eq(field(m.rows, "hp"), "80 000 | 15 000 | 11 000 | 9 000 | ", "full HP, none when it is not known")
+    eq(field(m.rows, "under"), "80 000 здоровья | 15 000 здоровья | 11 000 здоровья | 9 000 здоровья | ",
+        "the line under the name says of what")
     eq(field(m.rows, "status"), "0:06 | 2 из 2 | 2 из 3 | жив | жив", "the time of the kill, how many, alive")
-    eq(Journal.enemies(snap, plain_ctx("en"), 1).rows[3].status, "2 of 3", "English")
+    m = Journal.enemies(snap, plain_ctx("en"), 1)
+    eq(m.rows[3].status, "2 of 3", "English")
+    eq(field(m.rows, "under"), "80 000 HP | 15 000 HP | 11 000 HP | 9 000 HP | ", "English")
 end)
 
 test("list: on equal full HP the one the party hit last comes first", function()
@@ -310,9 +314,9 @@ test("list: what does not fit as one row: how many enemies, the largest health, 
     blow("d", "ch2500", 300, 0)
     local groups = Journal.groups(f:snapshot(5))
     local r = Journal.rest(groups, F.ctx("ru"))[2]
-    eq(r.name, "Ещё 3", "enemies, not rows"); eq(r.hp, "до 9 000 HP", "the largest"); eq(r.status, "2 из 3", "killed")
+    eq(r.name, "Ещё 3", "enemies, not rows"); eq(r.hp, "до 9 000", "the largest"); eq(r.status, "2 из 3", "killed")
     r = Journal.rest(groups, F.ctx("en"))[3]
-    eq(r.name, "1 more", "one"); eq(r.hp, "300 HP", "all of one health"); eq(r.status, "1 of 1", "killed")
+    eq(r.name, "1 more", "one"); eq(r.hp, "300", "all of one health"); eq(r.status, "1 of 1", "killed")
 end)
 
 test("the selection is clamped to the list", function()

@@ -69,7 +69,7 @@ local function meter_cases()
     }
     local summary = {
         title = t("victory"), time = "5:18",
-        enemies = { { name = "Chimera", hp = "80 000 HP", hp_short = "80 000", status = "3:48", killed = true } },
+        enemies = { { name = "Chimera", hp = "80 000", status = "3:48", killed = true } },
         damage = { title = t("dealt"), total = "103 428", rows = rows("pawn", PARTY, "44 463") },
         heal = { title = t("healed"), total = "8 243", rows = rows("pawn", { "Guts" }, "7 012") },
         armor = { { label = t("absorbed_enemies"), value = "≈ 68 640", share = "88%" } },

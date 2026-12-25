@@ -63,8 +63,8 @@ local function summary_model()
     return {
         title = "Victory", time = "5:18",
         enemies = {
-            { name = "Chimera", hp = "80 000 HP", hp_short = "80 000", status = "3:48", killed = true },
-            { name = "Goblin", times = "×3", hp = "3 700 HP", hp_short = "3 700", status = "2 of 3", killed = false },
+            { name = "Chimera", hp = "80 000", status = "3:48", killed = true },
+            { name = "Goblin", times = "×3", hp = "3 700", status = "2 of 3", killed = false },
         },
         damage = {
             title = "Dealt", total = "103 428",
@@ -616,7 +616,7 @@ test("summary draws the summary blocks", function()
     eq(ui.balanced(), true, "balanced")
     local list = texts()
     local dealt, healed = "Dealt", "Healed"
-    for _, t in ipairs({ "Victory", "5:18", "Chimera", "80 000 HP", "3:48", "Goblin ×3", "3 700 HP", "2 of 3",
+    for _, t in ipairs({ "Victory", "5:18", "Chimera", "80 000", "3:48", "Goblin ×3", "3 700", "2 of 3",
         dealt, "Guts", "44 463", "43%", "Allies", "Guard", "908", healed, "7 012", "85%",
         "Party", "≈ 68 640", "88%" }) do
         eq(index_of(list, t) ~= nil, true, "summary shows " .. t)
@@ -1960,7 +1960,7 @@ test("the summary: diamonds without an edge, hollow once killed; the armor lines
     local full, hollow = rec.calls_of("add_quad_filled"), rec.calls_of("add_quad")
     eq(#full, 1, "the living one's"); eq(#hollow, 1, "the killed one's")
     local killed = rec.find_text("Chimera")
-    eq(rec.find_text("80 000 HP").color, DIMMER, "the HP dimmer")
+    eq(rec.find_text("80 000").color, DIMMER, "the HP dimmer")
     eq(rec.find_text("3:48").color, WARM, "its end light")
     eq(hollow[1].points[2].x < killed.x, true, "before the name")
     near(hollow[1].points[2].y, middle_of(killed), 1, "level with it")
@@ -2182,14 +2182,14 @@ test("the summary at the usual width: nothing cut, nothing over another, no dots
             -- what the lines say, whole
             for _, e in ipairs(m.enemies) do
                 at(list, e.times and e.name .. " " .. e.times or e.name)
-                at(list, e.hp, e.hp_short); at(list, e.status)
+                at(list, e.hp); at(list, e.status)
             end
             at(list, i18n.t("jfight_of", 28, 32)); at(list, "125:48")
         end
     end)
 end)
 
-test("a living enemy's HP in the summary: beside the longest names its unit goes, no name is cut", function()
+test("the summary's enemies: the numbers of their HP alone, whole beside the longest names, which are not cut", function()
     in_each_language(function(lines, lang)
         for _, name in ipairs(LONGEST[lang]) do
             for _, hp in ipairs({ { 3700, 900 }, { 75000, 21982 }, { 288000, 273575 }, { 1200000, 1100200 } }) do
@@ -2199,15 +2199,8 @@ test("a living enemy's HP in the summary: beside the longest names its unit goes
                 local list = lines({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
                 none_over_another(list)
                 at(list, name)
-                local full = at(list, one.hp, one.hp_short)
-                local left = at(list, one.status, one.status_short)
-                eq(left.text == one.status or full.text == one.hp_short, true, "the full HP's goes first: " .. name)
+                at(list, i18n.num(hp[1])); at(list, i18n.t("jalive_left", i18n.num(hp[2])))
             end
-            -- a short name has room for all of it
-            local m = summary_model()
-            m.enemies = { foes("Griffin", 1, 0, 288000, 288000, nil, 273575) }
-            local list = lines({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
-            at(list, "288 000 HP"); at(list, i18n.t("jalive_left", "273 575") .. " HP")
         end
     end)
 end)
@@ -2244,7 +2237,7 @@ test("the summary's lines stand in columns: the HP, what became of them, the num
     in_each_language(function(lines, lang, k)
         local m = full_summary(lang)
         local list = lines({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
-        local function hp_of(e) return at(list, e.hp, e.hp_short).x1 end
+        local function hp_of(e) return at(list, e.hp).x1 end
         local hp, status = hp_of(m.enemies[1]), at(list, m.enemies[1].status).x1
         for _, e in ipairs(m.enemies) do
             near(hp_of(e), hp, 1e-6, "the HP: " .. e.hp)
@@ -2274,7 +2267,7 @@ test("the summary's title: the time right after it, which fight it is at the rig
     end)
 end)
 
-test("no room for a name: the HP of every line lose their unit, then the name is cut, its count stays", function()
+test("no room for a name: it is cut, its count and the HP stay", function()
     in_each_language(function(lines, lang)
         local function pair_of(name)
             local m = summary_model()
@@ -2282,26 +2275,23 @@ test("no room for a name: the HP of every line lose their unit, then the name is
             return lines({ mode = "summary", summary = m, history_index = 1, history_count = 1 })
         end
         local upto = i18n.t("jupto", "224 000")
-        -- letter by letter: whole with the unit, whole without it, cut
-        local seen, last = {}, 0
+        -- letter by letter: whole, then cut
+        local seen, was_cut = {}, false
         for n = 8, 40 do
             local name = ("Harpy of the Ancient Battlegrounds of Bakbattahl"):sub(1, n)
             local list = pair_of(name)
-            local unit = pcall(at, list, upto .. " HP")
+            none_over_another(list)
             local whole = pcall(at, list, name .. " ×23")
-            local stage = unit and 1 or whole and 2 or 3
-            eq(stage >= last, true, "in this order: " .. name)
-            if unit then eq(whole, true, "a cut name beside a HP with its unit: " .. name) else at(list, upto) end
-            at(list, unit and "80 000 HP" or "80 000") -- the other line goes with it
-            at(list, "3:48"); at(list, i18n.t("jof", 20, 23)) -- and what became of them is always whole
-            if stage == 3 then
+            eq(whole and was_cut, false, "in this order: " .. name)
+            at(list, upto); at(list, "80 000"); at(list, "3:48"); at(list, i18n.t("jof", 20, 23)) -- always whole
+            if not whole then
                 local kept
                 for _, t in ipairs(list) do if t.text:sub(1, 6) == name:sub(1, 6) then kept = t.text end end
                 eq(kept:sub(-#" ×23"), " ×23", "the count stays: " .. kept)
             end
-            seen[stage], last = true, stage
+            seen[whole], was_cut = true, not whole
         end
-        eq(seen[1] and seen[2] and seen[3], true, "each of the three was seen")
+        eq(seen[true] and seen[false], true, "both were seen")
     end)
 end)
 

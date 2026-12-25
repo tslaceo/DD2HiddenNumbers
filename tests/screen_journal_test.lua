@@ -647,7 +647,7 @@ test("summary: a long name of an enemy is written smaller before it is cut", fun
     local rows = m.summary.rows
     local function names(...)
         for i, one in ipairs({ ... }) do
-            rows[i].name, rows[i].times, rows[i].hp_short, rows[i].status_short = one[1], one[2], "9 000", "0:48"
+            rows[i].name, rows[i].times, rows[i].hp, rows[i].status = one[1], one[2], "9 000", "0:48"
         end
         return draw({ "summary" }, m, at(2, 1))
     end
@@ -789,12 +789,28 @@ test("fight: the enemies: the chosen row is lit, each is one for the mouse, the 
     eq(#of(shot, "glow"), 0)
 end)
 
+test("the enemies' health: a number alone in both summaries, with its unit under a name in the tab's list", function()
+    for lang, unit in pairs({ en = " HP", ru = " здоровья" }) do
+        for _, page in ipairs({ { "summary", at(2, 1) }, { "fight", at(3, 1, "summary") },
+            { "fight", at(3, 1, "enemies", 1) } }) do
+            local m = model({ lang = lang, tab = page[2].tab or "summary", snap = F.crowd(4), ctx = F.crowd_ctx })
+            local shot = draw({ page[1] }, m, page[2])
+            local what = lang .. " " .. page[1] .. " " .. tostring(page[2].tab)
+            local first = m.summary.rows[1]
+            eq(first.hp:find("^%d[%d ]*$") ~= nil, true, "a number: " .. first.hp)
+            local in_list = page[2].tab == "enemies"
+            eq(find(shot, first.hp) ~= nil, not in_list, what .. ": alone")
+            eq(find(shot, first.hp .. unit) ~= nil, in_list, what .. ": with the unit")
+        end
+    end
+end)
+
 test("fight: a long list of enemies stands, with a place kept, until the choice would leave it", function()
     local kept = {}
     local function first_at(sel, with)
         local m = model({ tab = "enemies", sel = 1 })
         m.body.rows, m.body.sel = {}, sel
-        for i = 1, 24 do m.body.rows[i] = { name = "Огр " .. i, hp = "1", status = "1" } end
+        for i = 1, 24 do m.body.rows[i] = { name = "Огр " .. i, under = "1", status = "1" } end
         local shot = draw({ "fight" }, m, at(3, 1, "enemies", sel), { kept = with })
         local first
         for _, h in ipairs(shot.hits) do first = first or h[1]:match("^sel:(%d+)$") end
@@ -951,7 +967,7 @@ local function fight_rows(m)
     tell({ m }, "dealt per_sec taken healed killed")
     tell(m.people, "name dealt share per_sec taken healed")
     m.rows[2] = {}
-    tell(m.rows, "name hp hp_short status status_short")
+    tell(m.rows, "name hp status")
     tell(m.top, "label name who value")
 end
 
@@ -969,7 +985,7 @@ test("each number in its place: the summary beside the list", function()
         beside_it(shot, "member", one.name, one.share)
     end
     for _, r in ipairs(s.rows) do
-        eq(beside_it(shot, "enemy", r.name, r.hp_short) < beside_it(shot, "enemy", r.name, r.status_short), true, r.name)
+        eq(beside_it(shot, "enemy", r.name, r.hp) < beside_it(shot, "enemy", r.name, r.status), true, r.name)
     end
     beside_it(shot, "enemies", i18n.t("jtab_enemies"), s.killed)
     eq(#s.top > 1, true)
@@ -1065,14 +1081,14 @@ test("each number in its place: the tab of the enemies", function()
     local m = model({ snap = F.chart, tab = "enemies" })
     local tell, body = telling(), m.body
     local c = body.card
-    tell(body.rows, "name hp status")
+    tell(body.rows, "name under status")
     tell({ c }, "name status")
     tell(c.people, "name hits value share avg max")
     for _, one in ipairs(c.people) do tell(one.skills, "name hits value share avg max") end
     c.others = tell({ {}, {} }, "name value share")
     c.attacks = { total = "777", rows = tell({ {}, {} }, "name value") }
     local shot = draw({ "fight" }, m, at(3, 1, "enemies"))
-    listed(shot, body.rows, "hp", "status")
+    listed(shot, body.rows, "under", "status")
     beside_it(shot, "card", c.name, c.status)
     local skills = 0
     for _, one in ipairs(c.people) do

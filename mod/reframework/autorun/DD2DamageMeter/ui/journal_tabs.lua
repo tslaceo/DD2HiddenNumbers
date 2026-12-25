@@ -262,7 +262,7 @@ local ROOMY = 31               -- a line of the table where all of them have roo
 local function list_rows(rows)
     local out = {}
     for i, r in ipairs(rows) do
-        out[i] = { name = r.name, times = r.times, under = r.hp, note = r.status }
+        out[i] = { name = r.name, times = r.times, under = r.under, note = r.status }
     end
     return out
 end
