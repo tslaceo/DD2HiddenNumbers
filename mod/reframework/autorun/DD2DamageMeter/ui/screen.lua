@@ -55,6 +55,7 @@ local Pen = require("DD2DamageMeter/ui/journal_pen")
 local Skin = require("DD2DamageMeter/native/skin")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local ScreenSettings = require("DD2DamageMeter/ui/screen_settings")
+local ScreenJournal = require("DD2DamageMeter/ui/screen_journal")
 local ScreenDialog = require("DD2DamageMeter/ui/screen_dialog")
 local i18n = require("DD2DamageMeter/i18n")
 
@@ -306,7 +307,6 @@ end
 
 -- Its own part draws in the same units with a pen; what it lights is told in pixels, with the light's reach.
 local function draw_journal(b, state, s)
-    local ScreenJournal = require("DD2DamageMeter/ui/screen_journal")
     local at, m = state.at, state.journal or {}
     local function light_of(what)
         return function(x0, y0, x1, y1)
