@@ -103,8 +103,8 @@ local REOPEN_WITHIN = 60  -- within so many seconds
 local REOPEN_LATER = 20   -- the next one waits this long
 local LONGEST_TICK = 0.25 -- a tick longer than this (a load) counts as this
 local PAGE_PATIENCE = 1.5 -- seconds the full screen waits for its donors (host:page_coming)
-local PAGE_FIRST = 0.25   -- seconds the first object of such a donor gets to be ready, the next ones twice as long
-                          -- each, up to READY_WITHIN
+local PAGE_FIRST = 0.25   -- seconds an object of such a donor gets to be ready while the full screen waits, the later
+                          -- ones twice as long each, up to READY_WITHIN
 local PAGE_ROOM = 100     -- elements there has to be room for when the full screen's looks are to be made anew
 local NEXT_TICK = 0.001   -- a wait that is over by the next tick
 local LEARN_A_TICK = 60   -- glyphs measured a tick
@@ -770,13 +770,16 @@ local function box_in_use(self, path)
     return false
 end
 
--- Destroys a screen's object. Another one is not made in the tick that did.
+-- Destroys a screen's object. Another one is not made in the tick that did. What the full screen waits for is asked for
+-- in short steps as long as it waits, then in longer and longer ones.
 local function drop_box(self, path)
     local box, wait = self.boxes[path], self.box_waits[path]
     if box.go ~= nil then remove(self, box.go.it) end
     self.boxes[path] = nil
     self.box_at[path] = self.age + (wait and NEXT_TICK or RETRY_EVERY)
-    if wait then self.box_waits[path] = math.min(READY_WITHIN, 2 * wait) end
+    if wait and self.age - self.page_from > PAGE_PATIENCE then
+        self.box_waits[path] = math.min(READY_WITHIN, 2 * wait)
+    end
 end
 
 -- Has a donor waited for again, with another object if none needs the one there is.

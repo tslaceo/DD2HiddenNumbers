@@ -1820,6 +1820,23 @@ test("a screen of theirs the game had not loaded yet comes with another object, 
     eq(#E.live(NAME), SCREENS + 3, "the first one is destroyed")
 end)
 
+test("a file of theirs that comes within the second the full screen waits: its looks are there soon after", function()
+    for _, after in ipairs({ 0.2, 0.5, 0.9, 1.1 }) do
+        world()
+        ready()
+        E.unloaded[SYSTEM] = true
+        local from = now
+        while now - from < after do lend() end
+        E.unloaded = {}
+        while not host:has("Copy", "ground") do
+            lend()
+            eq(now - from < 3, true, after .. ": it comes")
+        end
+        eq(now - from - after < 0.4, true, after .. ": within " .. now - from - after)
+        eq(#E.live(NAME), SCREENS + 3, after .. ": one object each")
+    end
+end)
+
 test("a screen of theirs the game does not have is waited for a moment, the next time not at all", function()
     world()
     ready()
@@ -1830,7 +1847,8 @@ test("a screen of theirs the game does not have is waited for a moment, the next
     eq(host:page_coming(), false, "no longer")
     eq(host:has("Copy", "plate"), false, "not there"); eq(host:has("Copy", "ground"), true, "the others are")
     local objects = #E.objects
-    lend(40, 0.25)
+    eq(objects - SCREENS - 3 <= 7, true, "objects made for it meanwhile: " .. objects - SCREENS - 3)
+    lend(56, 0.25)
     table.sort(host.lost)
     eq(table.concat(host.lost, ","), "plate,plate_skin,slider", "lost")
     eq(#E.objects - objects <= 4, true, "a few objects for it: " .. #E.objects - objects)
