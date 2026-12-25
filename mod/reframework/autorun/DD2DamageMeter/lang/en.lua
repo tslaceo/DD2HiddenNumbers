@@ -192,7 +192,7 @@ return {
     setting_help_section_allies = "Toggle the display of those who fight by your side but are not in your party, such "
         .. "as guards.",
     setting_help_section_other = "Toggle the display of damage enemies take from falls, and of damage or healing that "
-        .. "cannot be credited to anyone.",
+        .. "cannot be credited to anyone. (Displayed only from 1% of the party's damage or healing.)",
     setting_help_hit_numbers = "Select how the damage of each hit is displayed. Colored: a number in the attacker's "
         .. "color, as in the meter. Underlined: a white number with a line of that color under it.",
     setting_help_damage_numbers_size = "Adjust the size of damage numbers.",

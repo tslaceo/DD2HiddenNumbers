@@ -69,8 +69,9 @@ return {
           ru = "Те, кто дерётся рядом, но не состоит в вашем отряде, например стражники." },
         { row = "section_other",
           en = "Toggle the display of damage enemies take from falls, and of damage or healing that cannot be credited "
-            .. "to anyone.",
-          ru = "Урон врагов от падений, а ещё урон и лечение, про которые неизвестно, чьи они." },
+            .. "to anyone. (Displayed only from 1% of the party's damage or healing.)",
+          ru = "Урон врагов от падений, а ещё урон и лечение, про которые неизвестно, чьи они. Видно, когда "
+            .. "набралось хотя бы 1% от урона или лечения отряда." },
         { row = "hit_numbers",
           en = "Select how the damage of each hit is displayed. Colored: a number in the attacker's color, as in the "
             .. "meter. Underlined: a white number with a line of that color under it.",
