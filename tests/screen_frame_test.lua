@@ -556,6 +556,33 @@ test("a model that cannot be built is not tried again each frame; the others and
     all_well(W, "closed", { errors = true })
 end)
 
+test("a model that raised once is built at the next press", function()
+    for _, m in ipairs({ { "settings_view", "build", F8, "settings", "Overall Size" },
+            { "journal", "list", F7, "journal", "Goblin 2" }, { "journal_tabs", "summary", F7, "journal", "Party" } }) do
+        local what = m[1] .. "." .. m[2]
+        local W = Run.world()
+        frames(3)
+        Run.fight(3)
+        local M, tries = mod(m[1]), 0
+        local build = M[m[2]]
+        M[m[2]] = function(...)
+            tries = tries + 1
+            if tries == 1 then error("once") end
+            return build(...)
+        end
+        press(m[3])
+        frames(60)
+        eq(Run.has(m[5]), false, what .. ": not there")
+        eq(log():find("once", 1, true) ~= nil, true, what .. ": told")
+        if Run.phase() ~= nil then press(ESC) end
+        until_phase("closed")
+        press(m[3])
+        until_phase("open")
+        eq(W.S.screen.at.root, m[4], what); eq(Run.has(m[5]), true, what .. ": all of it is there")
+        eq(tries, 2, what .. ": built once more")
+    end
+end)
+
 test("an error of the example or of a page of the journal leaves out that alone, and is told once", function()
     local W = Run.open("settings")
     local Example = mod("ui/example")

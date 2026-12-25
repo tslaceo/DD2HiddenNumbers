@@ -70,10 +70,10 @@ local S, settings, ctx, guard, env
 -- is closed, held = its keys' last state, empty as it opens, seen = { [setting] = { vk, down } }, the same of the keys
 -- that open it, hits = what the last frame's drawing gave the mouse, over = { id, x, y }: what the mouse was over and
 -- where it was while REFramework's menu is open, waits = the setting that waits for its key, by_pad = whether that was
--- asked for with the gamepad, shows = the two settings of when the meter shows itself, as they were when it opened, motion (Screen.draw),
--- asked = a button wants the settings, ended = the end of the fight that was kept as it opened, told = the errors told
--- since it opened, rev = counts what changed, models = { settings, journal = Screen.draw's, keys = { [name] = what
--- each was built from }, rows = { of = the page and the tab, n } } }
+-- asked for with the gamepad, shows = the two settings of when the meter shows itself, as they were when it opened,
+-- motion (Screen.draw), asked = a button wants the settings, ended = the end of the fight that was kept as it opened,
+-- told = the errors told since it opened, rev = counts what changed, models = { settings, journal = Screen.draw's, keys
+-- = { [name] = what each was built from }, rows = { of = the page and the tab, n } } }
 local X
 
 -- Opening and closing ------------------------------------------------------------------------------------
@@ -103,6 +103,7 @@ local function open(root)
     if X.want == nil then
         X.shows = { in_fight = settings.values.meter_in_fight, after = settings.values.summary_after_fight }
         X.ended, X.told = nil, {}
+        X.models = { journal = {}, keys = {} }  -- also one that raised is tried again
         S.numbers:clear()
         keep_ended()
         Sounds.play("open")
@@ -194,9 +195,9 @@ local function under(x, y)
     return nil
 end
 
--- Whether the mouse has moved while REFramework's menu is open: a list goes along with the keys' choice, and what is then
--- under a mouse that stands still must not take the choice back. Where imgui does not say where the mouse is: whether
--- it is over something else.
+-- Whether the mouse has moved while REFramework's menu is open: a list goes along with the keys' choice, and what is
+-- then under a mouse that stands still must not take the choice back. Where imgui does not say where the mouse is:
+-- whether it is over something else.
 local function moved_in_menu(over)
     local was, x, y = X.over, Mouse.in_menu()
     X.over = { id = over, x = x, y = y }
