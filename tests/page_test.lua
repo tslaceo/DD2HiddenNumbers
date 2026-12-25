@@ -24,7 +24,7 @@ local function new_host(w, h)
     end
     function host:set(el, name, a, b)
         assert(a == a and b == b, "not a number for " .. name)
-        assert(not el.gone, "an element of a look that was given back is written")
+        assert(not el.gone, "an element of a look that is gone is written")
         el.p[name] = { a, b }
         self.log[#self.log + 1] = { el, name, a, b }
     end
@@ -423,7 +423,7 @@ test("the veins flare up when the page comes to be seen, each time", function()
     eq(host.woken, 2, "the next time")
 end)
 
-test("looks that were given back are made anew on the panels that are there", function()
+test("looks whose object the game destroyed are made anew on the panels that are there", function()
     world()
     local function lines(window) window:screen_line("row", 100, 200, 50); window:glow(1, 2, 300, 40, 0.25) end
     frame(spec(), nil, lines)
@@ -574,7 +574,7 @@ test("outside the full screen a big frame is completed by the next ones, as ever
     eq(#words() > 40 and #words() < 270, true, "a part of it is there: " .. #words())
 end)
 
-test("on the real host: opened by the first page, given back half a minute after it, used again", function()
+test("on the real host: opened by the first page and used by every other, with minutes between", function()
     local R = require("stubs/reframework")
     local Host = require("DD2DamageMeter/native/host")
     R.new()
@@ -629,9 +629,9 @@ test("on the real host: opened by the first page, given back half a minute after
             if not el.dead and el.copied_from and el.copied_from.plain_name == "mat_UnderLine" then return el.props end
         end
     end
-    local elements
+    local elements, copies
     for round = 1, 3 do
-        show(told, draw, 20)
+        show(told, draw, round == 1 and 20 or 2)
         eq(canvas:page_ready(), true, "ready within a third of a second")
         eq(#E.live(Skin.OBJECT_NAME), screens + 3, "three more objects")
         local names = shown()
@@ -643,10 +643,12 @@ test("on the real host: opened by the first page, given back half a minute after
         eq(row().Position.x, 300, round .. ": in its place"); eq(row().Size.w, 1200, round .. ": as long as asked")
         show(told, draw, 10)
         eq(writes, 0, round .. ": nothing is written for nothing")
-        elements = elements or host.elements
+        elements, copies = elements or host.elements, copies or E.copies
         eq(host.elements, elements, round .. ": the elements serve again")
+        eq(E.copies, copies, round .. ": as they were dressed")
+        show(nil, nil, 1)
         show(nil, nil, 130, 0.25)
-        eq(#E.live(Skin.OBJECT_NAME), screens, round .. ": given back")
+        eq(writes, 0, round .. ": nothing is written while it is closed")
         eq(next(shown()), nil, round .. ": nothing of it is seen")
         eq(host.state, "ready", round .. ": " .. tostring(host.error))
     end

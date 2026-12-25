@@ -20,8 +20,9 @@
 --                    face in the font's slot, another display size) and when it gets ready
 --   host.generation  grows when the elements made so far are gone: whoever keeps them forgets them
 --   host.w, host.h   the display's size in px (nil before host:display)
---   host.page_epoch  grows when the looks of the mod's full screen were given back: the elements made with them are
---                    hidden by the host and to be forgotten, and host:add gives them again, dressed anew
+--   host.page_epoch  grows when the game destroyed an object the looks of the mod's full screen were taken from: the
+--                    elements made with them are hidden by the host and to be forgotten; host:add makes others once
+--                    there is another object
 --   host:check() -> nil | reason     whether the game and REFramework have what this stands on; asked once (that an
 --                        object can be kept for good shows only on the first one made, in the first tick)
 --   host:start()         off or failed -> opening, or failed at once by check
@@ -68,10 +69,13 @@
 --                                "MaskMode" and "Scale" and a material's numbers ("Float0" .. "Float2"): not written
 --                                any more
 --   The looks of the mod's full screen (Skin.DONORS, page):
---   host:lend_page()             they are wanted, now: told each time the screen is shown. Their screens are opened by
---                                the first call, its picture sheets loaded, and the screens given back PAGE_KEPT s
---                                after the last one. The game may not have a file yet when it is first asked for, so
---                                the first objects are replaced soon (PAGE_FIRST)
+--   host:lend_page()             they are wanted, now: told in each tick the full screen is shown. Their screens are
+--                                opened by the first call, its picture sheets loaded, and both kept as long as the
+--                                mod's screen is: each object has thousands of the game's elements, and what is left of
+--                                one that is destroyed is not known to be little. What is lost of them is looked for
+--                                again each time the full screen comes, and while it is there. The game may not have a
+--                                file yet when it is first asked for, so the first objects are replaced soon
+--                                (PAGE_FIRST)
 --   host:page_coming() -> boolean   whether one of them, or of its picture sheets, is still to be waited for: for
 --                                PAGE_PATIENCE s at most, and not for one that was lost before. What comes later joins
 --   host:veins() -> f0, f1, f2, share | nil   how the veins are on the donor's screen right now, where the game moves
@@ -98,10 +102,10 @@ local REOPEN_SOON = 3     -- behind (they are kept for good), so after this many
 local REOPEN_WITHIN = 60  -- within so many seconds
 local REOPEN_LATER = 20   -- the next one waits this long
 local LONGEST_TICK = 0.25 -- a tick longer than this (a load) counts as this
-local PAGE_KEPT = 30      -- seconds the full screen's donors are kept after it was last shown
-local PAGE_PATIENCE = 1.5 -- seconds it waits for them (host:page_coming)
+local PAGE_PATIENCE = 1.5 -- seconds the full screen waits for its donors (host:page_coming)
 local PAGE_FIRST = 0.25   -- seconds the first object of such a donor gets to be ready, the next ones twice as long
                           -- each, up to READY_WITHIN
+local PAGE_ROOM = 100     -- elements there has to be room for when the full screen's looks are to be made anew
 local NEXT_TICK = 0.001   -- a wait that is over by the next tick
 local LEARN_A_TICK = 60   -- glyphs measured a tick
 local MAX_ELEMENTS = 1500
@@ -170,8 +174,8 @@ function Host.new(o)
         adv = {}, fresh = {}, ems = {}, n_ems = 0, wanted = {}, queue = {},
         stretches = {}, rasters = {}, rasters_at = 0, face_at = 0, measure_at = 0,
         sheets = {}, sheet_at = {}, held = {}, donors = {}, boxes = {}, box_at = {}, box_waits = {}, used = 0,
-        reopened = {}, cannot = {}, page_looks = {}, spare = {}, page_open = false, page_epoch = 0, page_at = 0,
-        page_from = 0, page_until = 0,
+        reopened = {}, cannot = {}, page_looks = {}, page_open = false, page_on = false, page_told = false,
+        page_epoch = 0, page_from = 0, page_until = 0,
         age = 0, give_up = OPEN_LIMIT, later_at = 0, tries = 0, sweep_at = 0, open_at = 0,
     }, Host)
 end
@@ -930,16 +934,6 @@ local function copy_look(self, el, from)
     SET.Visible(self, el, true)
 end
 
--- An element whose look was given back, on that parent: it can be dressed anew. Elements are never destroyed, and there
--- are not many: a screen opened again and again would use them up.
-local function take_spare(self, art, parent)
-    local list = self.spare[art]
-    for i, el in ipairs(list or {}) do
-        if el.on == parent then return table.remove(list, i) end
-    end
-    return nil
-end
-
 function Host:add(kind, art, parent)
     if not self:has(kind, art) then return nil end
     -- what the element is to show, taken anew each time and before anything is on the screen
@@ -949,11 +943,9 @@ function Host:add(kind, art, parent)
         if from == nil then return wait_again(self, kind, art) end
     end
     if kind == "Copy" then
-        local made, el = true, take_spare(self, art, parent)
-        if el == nil then made, el = pcall(make, self, Skin.DONORS[art].kind, parent) end
+        local made, el = pcall(make, self, Skin.DONORS[art].kind, parent)
         if not made then return refuse(self, art, el) end
-        -- a new table: whoever kept what was written to a spare one has nothing kept of this one
-        el = { obj = el.obj, m = el.m, look = art, on = parent }
+        el.look = art
         box_of(self, art).lent = true              -- its object holds what the element shows from now on
         if Skin.DONORS[art].page then self.page_looks[#self.page_looks + 1] = el end
         local ok, err = pcall(copy_look, self, el, from)
@@ -976,31 +968,58 @@ function Host:add(kind, art, parent)
     return el
 end
 
+-- Waits anew for what is lost; in self.lost it stays till it is found. A donor gets another object, unless its own is
+-- to be `kept` and is ready by now; one whose look is on the mod's elements keeps it always (they show what it holds).
+-- One whose look the game refused is not waited for, nor is a look or a sheet of the full screen's while that is not
+-- shown. `page`: only for what is the full screen's. True when there is something to wait for.
+local function wait_for_lost(self, kept, page)
+    local any = false
+    local function wanted(of_page)
+        if of_page then return self.page_on end
+        return not page
+    end
+    for name, donor in pairs(self.donors) do
+        if donor.state == "lost" and not donor.refused and wanted(Skin.DONORS[name].page) then
+            any = true
+            local box = box_of(self, name)
+            if box ~= nil and (box.lent or (kept and box.gui ~= nil and valid(self, box.go.it)
+                    and Safe.try(is_ready, self, box))) then
+                donor.state, donor.at = "waiting", self.age + RETRY_EVERY
+            else
+                renew(self, name)
+            end
+        end
+    end
+    for name, there in pairs(self.sheets) do
+        if not there and wanted(Skin.PAGE_SHEETS[name]) then self.sheets[name], any = nil, true end
+    end
+    return any
+end
+
 -- The full screen's looks --------------------------------------------------------------------------
 
 function Host:lend_page()
-    self.page_at = self.age
-    if self.page_open or self.state ~= "ready" then return end
-    self.page_open, self.page_from, self.page_until = true, self.age, self.age + OPEN_LIMIT
-    for name, spec in pairs(Skin.DONORS) do
-        local before = self.donors[name]
-        if spec.page and not (before and before.refused) then
-            self.donors[name], self.box_waits[spec.path] = { state = "waiting", at = self.age }, PAGE_FIRST
+    if self.state ~= "ready" then return end
+    local shown = self.page_on
+    self.page_on, self.page_told = true, true
+    if shown and self.page_open then return end
+    self.page_from = self.age
+    if not self.page_open then
+        self.page_open, self.page_until = true, self.age + OPEN_LIMIT
+        for name, spec in pairs(Skin.DONORS) do
+            if spec.page and self.donors[name] == nil then
+                self.donors[name], self.box_waits[spec.path] = { state = "waiting", at = self.age }, PAGE_FIRST
+            end
         end
     end
-    for name in pairs(Skin.PAGE_SHEETS) do self.sheets[name], self.sheet_at[name] = self.sheets[name] or nil, nil end
+    if self.tries > 0 and wait_for_lost(self, true, true) then self.tries = self.tries - 1 end
 end
 
--- Destroys the objects those looks were taken from. What shows them is hidden and kept to be dressed anew.
-local function give_back(self)
+-- The game destroyed an object those looks were taken from: what shows them is hidden for good and all three go. When
+-- the full screen is shown again, all is made as the first time.
+local function drop_page(self)
     self.page_open, self.page_epoch = false, self.page_epoch + 1
-    for _, el in ipairs(self.page_looks) do
-        pcall(SET.Visible, self, el, false)
-        if not el.refused then
-            local list = self.spare[el.look] or {}
-            self.spare[el.look], list[#list + 1] = list, el
-        end
-    end
+    for _, el in ipairs(self.page_looks) do pcall(SET.Visible, self, el, false) end
     self.page_looks = {}
     for name, spec in pairs(Skin.DONORS) do
         if spec.page then
@@ -1009,6 +1028,13 @@ local function give_back(self)
             if donor ~= nil and donor.state ~= "lost" then self.donors[name] = nil end
         end
     end
+end
+
+-- Whether the full screen is shown is told anew in each tick. While it is not, none of the game's elements is kept.
+local function note_page(self)
+    self.page_on, self.page_told = self.page_told, false
+    local veins = self.donors.veins
+    if veins ~= nil and not self.page_on then veins.live, veins.mute = nil, nil end
 end
 
 function Host:page_coming()
@@ -1023,8 +1049,8 @@ function Host:page_coming()
     return false
 end
 
--- The veins on the donor's screen and the two panels above them; kept until the donor goes or the game changes its
--- scene. Whether the donor's object is still there was looked at in this tick (gone, page_gone).
+-- The veins on the donor's screen and the two panels above them; kept until the full screen or the donor goes or the
+-- game changes its scene. Whether the donor's object is still there was looked at in this tick (gone, page_gone).
 local function veins_of(self)
     local donor = self.donors.veins
     if donor == nil or donor.state ~= "done" or donor.mute then return nil end
@@ -1082,7 +1108,7 @@ end
 local function forget(self)
     self.go, self.gui, self.view, self.ruler, self.shown, self.seen = nil, nil, nil, nil, false, nil
     self.donors, self.boxes, self.box_at, self.box_waits = {}, {}, {}, {}
-    self.page_open, self.page_looks, self.spare = false, {}, {}
+    self.page_open, self.page_on, self.page_looks = false, false, {}
     self.used, self.elements, self.limit = 0, 0, nil
     self.generation = self.generation + 1
 end
@@ -1160,26 +1186,6 @@ function Host:fail(err)
     self.state, self.error, self.broken = "failed", tostring(err), true
 end
 
--- Waits anew for what is lost; in self.lost it stays till it is found. A donor gets another object, unless its own is
--- to be `kept` and is ready by now; one whose look is on the mod's elements keeps it always (they show what it holds).
--- One whose look the game refused is not waited for, nor is a look of the full screen's while that is not open.
-local function wait_for_lost(self, kept)
-    for name, donor in pairs(self.donors) do
-        if donor.state == "lost" and not donor.refused and (self.page_open or not Skin.DONORS[name].page) then
-            local box = box_of(self, name)
-            if box ~= nil and (box.lent or (kept and box.gui ~= nil and valid(self, box.go.it)
-                    and Safe.try(is_ready, self, box))) then
-                donor.state, donor.at = "waiting", self.age + RETRY_EVERY
-            else
-                renew(self, name)
-            end
-        end
-    end
-    for name, there in pairs(self.sheets) do
-        if not there then self.sheets[name] = nil end
-    end
-end
-
 -- What was lost before a scene change may be there now (a screen of the world is not at the title), and the font may
 -- have another face.
 local function look_again(self)
@@ -1191,8 +1197,8 @@ end
 -- What is lost may still come without a scene change: a try at each now and then, over before the next one.
 local function try_lost(self)
     if #self.lost == 0 or self.tries == 0 or self.age <= self.give_up or self.age < self.later_at then return end
-    self.later_at, self.tries = self.age + LATER_EVERY, self.tries - 1
-    wait_for_lost(self, true)
+    self.later_at = self.age + LATER_EVERY
+    if wait_for_lost(self, true) then self.tries = self.tries - 1 end
 end
 
 function Host:scene_changed()
@@ -1334,13 +1340,18 @@ local function tick_time(self, now)
 end
 
 function Host:step()
+    note_page(self)
     if self.broken then
         destroy(self)
         return                                      -- what it destroyed may still be listed in this tick
     end
     if self.state ~= "opening" and self.state ~= "ready" then return self:sweep() end
     if gone(self) then return reopen(self) end
-    if page_gone(self) then give_back(self) end     -- before anything is asked of it, also in a load
+    if page_gone(self) then                         -- before anything is asked of it, also in a load
+        -- what showed its looks stays on the screen, hidden: there has to be room for as much again
+        if self:room() < PAGE_ROOM then return reopen(self) end
+        drop_page(self)
+    end
     if current_scene() == nil then
         self.last = nil                             -- no scene (a start, a load): this time does not count
         return
@@ -1349,7 +1360,6 @@ function Host:step()
     local dt = tick_time(self, now)
     if self.state == "ready" then
         self.age = self.age + dt
-        if self.page_open and self.age - self.page_at > PAGE_KEPT then give_back(self) end
         fit_display(self)
         if self.look_again then look_again(self) end
         try_lost(self)

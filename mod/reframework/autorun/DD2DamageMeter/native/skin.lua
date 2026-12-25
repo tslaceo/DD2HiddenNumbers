@@ -164,8 +164,8 @@ end
 -- Elements whose look only the game's own screens have: the screen, the element's type and name (`parent`: how its
 -- parent's name starts). The look is copied into an element of the mod's. A wrong path is not told as one: REFramework
 -- makes a resource of a file that does not exist too, and the screen of it is never ready. page: a look of the mod's
--- full screen (native/page.lua); its screens are opened when that is first asked for and given back later
--- (native/host.lua), so none of them lends another look.
+-- full screen (native/page.lua); its screens are opened when that is first shown (native/host.lua), so none of them
+-- lends another look.
 local SYSTEM = "Gui/ui06/ui0608/ui060804.gui"
 local DIALOG = "Gui/ui01/ui0135/ui013501/ui010101.gui"
 Skin.DONORS = {

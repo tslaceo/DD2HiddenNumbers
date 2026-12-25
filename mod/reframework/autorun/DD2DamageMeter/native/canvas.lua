@@ -1231,7 +1231,7 @@ function Canvas:forget()
     self.whole = false
 end
 
--- The looks of the page's are given back, and their elements hidden: the next ones are made anew.
+-- What the looks of the page's were taken from is gone, and their elements are hidden: the next ones are made anew.
 function Canvas:drop_looks()
     for _, layer in ipairs(LAYERS) do
         for name, pool in pairs(self.pools[layer]) do

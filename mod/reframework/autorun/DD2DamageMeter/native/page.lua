@@ -10,7 +10,8 @@
 --                               or given up (host:page_coming). A part the game does not have is left out, but for the
 --                               leather, which leaves a plain dark ground
 --   page:cover(host, a)         0..1
---   page:drop_looks()           the looks were given back (host.page_epoch): their elements are to be made anew
+--   page:drop_looks()           what the looks were taken from is gone (host.page_epoch): their elements are to be
+--                               made anew
 --
 -- Its elements lie under the canvas' lists, but for the cover: Page.UNDER and Page.OVER are the priorities it takes.
 local Skin = require("DD2DamageMeter/native/skin")
