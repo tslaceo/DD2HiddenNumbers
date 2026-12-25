@@ -94,8 +94,9 @@ function Names:skill(ref, lang)
     return i18n.t("skill") .. " (" .. tostring(key) .. ")"
 end
 
--- The name an enemy was met with, nil when it had none (game/actors.lua: its base id or its game object's name then).
-local function met_as(actor, base_id)
+-- The name a character was met with, nil when it had none (game/actors.lua: its base id or its game object's name
+-- then).
+function Names.met_as(actor, base_id)
     local name = actor and actor.name
     if type(name) ~= "string" or name == "" or name:sub(1, #base_id) == base_id then return nil end
     return name
@@ -107,7 +108,7 @@ end
 function Names:enemy(base_id, lang, actor)
     if not self.lookup.enemy then return base_id end
     return from_game(self.lookup.enemy, base_id, lang or i18n.lang(), actor and actor.chara_id)
-        or met_as(actor, base_id) or i18n.t("unnamed_enemy")
+        or Names.met_as(actor, base_id) or i18n.t("unnamed_enemy")
 end
 
 -- The game's name of the character with this CharaID, nil when it has none.

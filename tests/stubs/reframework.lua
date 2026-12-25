@@ -22,7 +22,10 @@
 --   R.singleton(name, obj)                    sdk.get_managed_singleton(name)
 --   R.native(name, obj)                       sdk.get_native_singleton(name) (sdk.call_native_func(obj, td, name)
 --                                             calls td's static method `name`)
---   R.character{ go = "ch220003_00_15", hp =, max_hp =, chara_id = }   app.Character with a GameObject
+--   R.character{ go = "ch220003_00_15", hp =, max_hp =, chara_id =, real_name = }   app.Character with a GameObject;
+--                                             c.real_name is what the player's own record tells (R.records), nil: none
+--   R.records(name)                           an app.ContextHolder with a player's record in it that has this Name,
+--                                             beside a record of another kind and an empty place, as in the game
 --   R.calls                                   every game call made, in order: { owner, sig, this, args }
 --   R.hooks, R.fire(hook, args, ret), R.advance(n), R.files, R.json_files, R.logs
 --   R.enter(hook, args) / R.leave(ret)        one hooked call in two halves, so that other calls can run inside
@@ -223,6 +226,20 @@ function R.singleton(name, obj) W.singletons[name] = obj end
 
 function R.native(name, obj) W.natives[name] = obj end
 
+function R.records(name)
+    local function entry(type_name, record)
+        return R.object("System.Collections.Generic.Dictionary.Entry", { value = type_name and R.object(
+            "app.ContextHolder.ContextInfo`1<" .. type_name .. ">", { ["<CurrentContext>k__BackingField"] = record }) })
+    end
+    return R.object("app.ContextHolder", { Contexts = R.object("System.Collections.Generic.Dictionary`2", {
+        _entries = R.array({
+            entry("app.JobContext", R.object("app.JobContext", { Name = "no name of his" })), entry(nil),
+            entry("app.PlayerPersonalDataContext", R.object("app.PlayerPersonalDataContext",
+                { Name = name, NickName = "a nickname" })),
+        }),
+    }) })
+end
+
 function R.character(o)
     o = o or {}
     local go = R.object("via.GameObject", {}, { get_Name = function() return o.go end })
@@ -232,8 +249,9 @@ function R.character(o)
         get_Hp = function() return c.hp end,
         get_OriginalMaxHp = function() return c.max_hp end,
         get_CharaID = function() return c.chara_id end,
+        get_Context = function() return c.real_name and R.records(c.real_name) or nil end,
     })
-    c.hp, c.max_hp, c.chara_id = o.hp, o.max_hp, o.chara_id
+    c.hp, c.max_hp, c.chara_id, c.real_name = o.hp, o.max_hp, o.chara_id, o.real_name
     c.go = go
     return c
 end

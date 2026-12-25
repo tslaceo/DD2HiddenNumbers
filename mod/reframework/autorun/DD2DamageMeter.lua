@@ -62,8 +62,9 @@
 -- between the party and an enemy that is not a DoT tick and whose victim still had HP; such ticks and blows
 -- on a corpse do not start a fight either (game/hits.lua). The last History.KEPT kept ones are there with their detail;
 -- with the setting `journal` on each one also goes into the sum of the session (session.lua), which has all of them
--- since the game was started and is never saved. Everything read from the game is reset when the player
--- character is gone at a scene change, or when a party read finds another player character (a loaded save).
+-- since the game was started, those of each character played apart, and is never saved. Everything read from the game
+-- is reset when the player character is gone at a scene change, or when a party read finds another player character (a
+-- loaded save).
 -- The meter's models are built with the switches in the settings (live_*, show_allies, summary_*): a block that is off
 -- is not built, and a change of a switch has them built anew.
 -- Each new fight shows the meter, unless the setting `meter_in_fight` is off: then the fight starts with it hidden (the
@@ -111,8 +112,8 @@
 -- holds the keys back, and never over a menu of the game: the campfire's choice of meat and the guild's screens, which
 -- do not pause the game, are looked for at such a press alone. The keys of the screen are its own while it is there,
 -- also one that is the toggle key too. Closed, it costs one key read a frame for each of its two keys. Its models are
--- built when something of them changed. Before the newest fight in the journal stands the whole session (S.session),
--- which can be started over.
+-- built when something of them changed. Before the newest fight in the journal stands the whole session (S.session) of
+-- the character in the world now, which can be started over; the fights in the list are of all characters.
 -- What the row of signs under the boss bar says of a kind of enemy is kept with the fight for the journal
 -- (fight_signs.lua): with the setting `journal` on, a kind's table is read when an enemy of it is hit, until its usual
 -- one is known (EnemyTable.learn: a few reads a kind at most, and a look at its state now and then while it is in

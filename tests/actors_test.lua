@@ -416,6 +416,85 @@ test("a pawn's constant name is kept beside the one the HUD shows now", function
     eq(actors.of(W.player).pawn_name, nil, "nor has the player")
 end)
 
+-- How many times the player's records were asked for since the last look.
+local asked_before = 0
+local function asked()
+    local n = #R.calls_of("get_Context")
+    local new = n - asked_before
+    asked_before = n
+    return new
+end
+
+test("the player's real name is kept beside the one the game shows now, read once", function()
+    world()
+    asked_before = 0
+    W.player.real_name = "Merigold"
+    actors.refresh()
+    local p = actors.of(W.player)
+    eq(p.name, "Guts", "the shown one"); eq(p.real_name, "Merigold", "the real one"); eq(asked(), 1, "asked for once")
+    W.names[W.player] = "Kaede"
+    for _ = 1, 30 do actors.refresh() end
+    eq(p.name, "Kaede", "shown now"); eq(p.real_name, "Merigold", "the same"); eq(asked(), 0, "not again")
+    eq(actors.of(W.pawns[1]).real_name, nil, "none of a pawn"); eq(asked(), 0, "nor is he asked for one")
+    actors.of(char("ch220003_00_15", { name = "Живодёр", hostile = true }))
+    eq(asked(), 0, "nor an enemy")
+end)
+
+test("a real name that cannot be read is asked for again at the next party reads, not for ever", function()
+    world()
+    asked_before = 0
+    actors.refresh()
+    local p = actors.of(W.player)
+    eq(p.real_name, nil, "not there yet"); eq(p.name, "Guts", "the shown one is")
+    for _ = 1, 3 do actors.refresh() end
+    W.player.real_name = "Guts"
+    actors.refresh()
+    eq(p.real_name, "Guts", "there now"); eq(asked(), 5, "once a party read")
+    world()
+    asked_before = 0
+    for _ = 1, 50 do actors.refresh() end
+    eq(asked(), 10, "ten times at most")
+    W.player.real_name = "Guts"
+    actors.refresh()
+    eq(actors.of(W.player).real_name, nil, "left alone")
+    -- until he comes into the world again
+    local player = W.player
+    W.player = nil
+    actors.listed()
+    W.player = player
+    actors.refresh()
+    eq(actors.of(W.player).real_name, "Guts", "asked for anew")
+end)
+
+test("whoever is in the world after nobody was there is asked for his real name, at the same address too", function()
+    for _, look in ipairs({ "listed", "refresh" }) do
+        world()
+        W.player.real_name = "Guts"
+        actors.refresh()
+        eq(actors.of(W.player).real_name, "Guts", "the first")
+        local player = W.player
+        W.player = nil
+        actors[look]()                        -- a frame, or a party read, without him
+        W.player = player
+        player.real_name = "Merigold"
+        actors.refresh()
+        eq(actors.of(player).real_name, "Merigold", look .. ": the second")
+        W.player = nil
+        actors[look]()
+        W.player = player
+        player.real_name = nil
+        actors.refresh()
+        eq(actors.of(player).real_name, nil, look .. ": a third whose name cannot be read is not the second")
+    end
+    world()
+    W.player.real_name = "Guts"
+    actors.refresh()
+    actors.reset()
+    W.player.real_name = "Merigold"
+    actors.refresh()
+    eq(actors.of(W.player).real_name, "Merigold", "a new world")
+end)
+
 test("reset drops the cache", function()
     world()
     actors.refresh()

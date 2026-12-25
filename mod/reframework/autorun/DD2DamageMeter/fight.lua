@@ -38,8 +38,9 @@
 --          target); a skill heal has the heal area's attack `name`, or the skill's HumanCustomSkillID name `id`
 --          (game/heals.lua: Argent Tonic), kept by the ledger as "skill_id:<id>"
 --   Actor { key, name, kind = "player" | "pawn" | "ally" | "enemy" | "other", base_id, max_hp, order, chara_id,
---          pawn_name }   pawn_name: a pawn's constant name, for the game can show another one from time to time
---          (game/names_game.lua); nil when unread
+--          pawn_name, real_name }   pawn_name: a pawn's constant name, for the game can show another one from time to
+--          time; real_name: the player's, for the game shows his nickname in another language than the one he was made
+--          in (game/names_game.lua); nil when unread
 --   Hit.point, Hit.weak_damage, Hit.target_bonus: the hit point, IsWeakDamage and what the enemy's defence step added
 --          to the DamageRate, read only for the damage numbers (game/hits.lua); the fight does not use them; nor
 --          Hit.target_rate, Hit.damage_type, Hit.flag, read only for the debug collector (game/collector.lua)
