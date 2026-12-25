@@ -1580,7 +1580,8 @@ test("a screen that could not be asked whether it is there is found by its name 
     local old = screen()
     E.unsure = true
     tick()
-    eq(old.dead, nil, "not touched while it cannot tell"); eq(host.state, "opening", "but opened anew")
+    eq(old.dead, nil, "not destroyed while it cannot tell"); eq(host.state, "opening", "but opened anew")
+    eq(old.drawn, false, "nor seen from that tick on: nothing writes to it any more")
     E.unsure = nil
     local stray = E.other(NAME)     -- and any other of that name: every opening looks
     ready()

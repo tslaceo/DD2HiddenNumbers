@@ -671,13 +671,14 @@ local function set_drawn(object, go, on) object.set_DrawSelf:call(go, on) end
 local function destroy_object(object, go) object.destroy:call(nil, go) end
 
 -- Hides and destroys an object of the mod's own that the game has not destroyed; false when that could not be told or
--- done.
+-- done. Where it could not be told it is hidden all the same: it is found and destroyed only about a second later
+-- (Host:sweep, the next opening), and what is on it would stand still over the game until then.
 local function remove(self, go)
     local object = self.m["via.GameObject"]
     local ok, there = pcall(ask_valid, object.get_Valid, go)
-    if not ok then return false end
-    if there == false then return true end
+    if ok and there == false then return true end
     pcall(set_drawn, object, go, false)
+    if not ok then return false end
     return (pcall(destroy_object, object, go))
 end
 
