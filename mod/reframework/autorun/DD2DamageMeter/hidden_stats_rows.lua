@@ -190,7 +190,7 @@ A.Job09_04 = { affinity_gain("{1}", { "v1", "mult" }) }
 A.Job10_00 = { R("Расход на навык оружия", "Weapon Skill Stamina Cost", "{1}", { "v1", "mult" }) }
 A.Job10_01 = { weight_class("-{1}", { "v1", "num" }) }
 -- one row: its description is the longest, the block at the guild has no room for a second
-A.Job10_03 = { R("Шанс дополнительного золота / мяса", "Chance of Extra Gold / Meat", "{1} / {2}",
+A.Job10_03 = { R("Шанс золота / мяса", "Chance of Extra Gold / Meat", "{1} / {2}",
     { "additional.cash", "pct" }, { "additional.meat", "pct" }) }
 A.Job10_04 = { R("Расход на рывок и прыжок", "Dash and Jump Stamina Cost", "{1}", { "v1", "mult" }) }
 -- one row too: in some of the game's languages its description is four lines long
@@ -247,6 +247,8 @@ bane(10227, "Барбатос, Сатанакия, низшие демоны", "
 local T = Rows.types
 
 local function casting() return R("Скорость чтения заклинаний", "Casting Speed", "{1}", { "v1", "signed_pct" }) end
+-- for a row whose name has no room for these words in Russian
+local ALONE = only("ru", follows(S("Если в отряде нет пешек")))
 
 -- `row` with the share of the health it holds at or below, or from, the {2} of its name.
 local function at_health(row, path)
@@ -303,16 +305,16 @@ T[36] = { R("Здоровье днём", "Health by Day", LOSS, { "v1", "dec" })
     R("Здоровье ночью", "Health at Night", GAIN, { "v2", "dec" }) }
 T[37] = { R("Шанс появления кроликов", "Chance of Rabbits", "{1}", { "v1", "pct" }) }
 -- one effect of the two rings together
-T[38] = { R("Воскрешение основной пешки", "Main Pawn's Revival", { ru = "сразу", en = "instant" }),
-    R("Воскрешение наёмной пешки", "Support Pawn's Revival", { ru = "вдвое быстрее", en = "twice as fast" }) }
+T[38] = { R("Основная пешка воскресает", "Main Pawn's Revival", { ru = "сразу", en = "instant" }),
+    R("Наёмная пешка воскресает", "Support Pawn's Revival", { ru = "вдвое быстрее", en = "twice as fast" }) }
 T[59] = T[38]
 T[40] = { only("en", R(nil, "Health without Hits", LOSS, { "always.per_sec", "num" })),
     only("en", R(nil, "Each Hit Stops It for", SECONDS, { "always.cool", "dec" })),
     only("ru", S("В бою теряете {1} здоровья в секунду, каждое попадание по врагу останавливает потерю на {2} с", nil,
         { "always.per_sec", "num" }, { "always.cool", "dec" })) }
 T[41] = { R("Возврат выносливости за навык", "Weapon Skill Stamina Recovered", "{1}", { "v1", "pct" }) }
-T[42] = { R("Восстановление выносливости без пешек", "Stamina Recovery without Pawns", "{1}", { "v1", "signed_pct" }) }
-T[43] = { R("Скорость чтения заклинаний без пешек", "Casting without Pawns", "{1}", { "v1", "signed_pct" }) }
+T[42] = { R("Восстановление выносливости", "Stamina Recovery without Pawns", "{1}", { "v1", "signed_pct" }), ALONE }
+T[43] = { R("Скорость чтения заклинаний", "Casting without Pawns", "{1}", { "v1", "signed_pct" }), ALONE }
 T[44] = { no_pawn(share("Сила без пешек", "Strength without Pawns", "strength", "v1")) }
 T[45] = { no_pawn(share("Магия без пешек", "Magick without Pawns", "magic", "v1")) }
 T[46] = { R("Расход на рывок без пешек", "Dash Stamina Cost without Pawns", "-{1}", { "v1", "pct" }) }
@@ -411,7 +413,7 @@ F.full = with(S("Полностью восстанавливает макс. з�
 -- What rotten food takes; beside a number of stamina it says of what.
 local function poison(ru, en) return with(R("Отравление", "Blighted", { ru = ru, en = en }), { poison = "poison" }) end
 F.poison = poison("-{1} в секунду[, до {2}]", "-{1} per second[, up to {2}]")
-F.poison_health = poison("-{1} здоровья в секунду[, до {2}]", "-{1} Health per second[, up to {2}]")
+F.poison_health = poison("-{1} здоровья/с[, до {2}]", "-{1} Health per second[, up to {2}]")
 
 -- what the mushroom does: poison, or in the other cases what one of the extracts does
 F.extract = R("Эффект случайного экстракта", "Random Extract Effect", "{1}", { "poison_chance", "rest" })
