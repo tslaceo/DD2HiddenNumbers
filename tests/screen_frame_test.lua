@@ -10,7 +10,7 @@ local json_decode = require("json_decode")
 local Run = require("running_mod")
 local ui, R, B = Run.ui, Run.R, Run.B
 local HELD, FREE = Run.HELD, Run.FREE
-local frame, frames, press, until_phase = Run.frame, Run.frames, Run.press, Run.until_phase
+local frame, frames, press, until_phase, leave = Run.frame, Run.frames, Run.press, Run.until_phase, Run.leave
 
 local LEFT, UP, RIGHT, DOWN, PGUP, PGDN = 0x25, 0x26, 0x27, 0x28, 0x21, 0x22
 local F, ENTER, BACK, DEL, KEY_R, ESC, F6, F7, F8 = 0x46, 0x0D, 0x08, 0x2E, 0x52, 0x1B, 0x75, 0x76, 0x77
@@ -39,7 +39,7 @@ local function into(phase, o, root)
     end
     W = Run.open(root or "settings", o)
     if phase == "go" or phase == "light" then
-        press(ESC)
+        leave()
         until_phase(phase)
     elseif phase == "move" then
         W.S.screen.at.settings = { page = "meter", inside = true, rows = { meter = "move_meter" } }
@@ -62,7 +62,7 @@ local function all_well(W, what, o)
     press(o.key or F8)
     until_phase("open")
     eq(Run.held(), HELD, what .. ": it opens again")
-    press(ESC)
+    leave()
     until_phase("closed")
 end
 
@@ -121,9 +121,58 @@ test("the other half's key changes to it at once, without the black, and its own
     all_well(W, "closed")
 end)
 
+test("Esc goes one step back, as in the game, and out of the first column it closes", function()
+    local W = Run.open("settings")
+    press(DOWN) press(F) press(DOWN)
+    eq(Run.at(), "settings 3 meter summary_autohide")
+    sounds(W)
+    press(ESC)
+    eq(Run.at(), "settings 2 meter", "from the rows to the sections"); eq(W.S.screen.want, "screen")
+    press(ESC)
+    eq(Run.at(), "settings 1", "from them to the first column"); eq(Run.phase(), "open"); eq(Run.held(), HELD)
+    eq(sounds(W), "Cancel Cancel")
+    press(F)
+    eq(Run.at(), "settings 2 meter", "where it was")
+    press(ESC) press(ESC)
+    eq(W.S.screen.want, nil, "closed"); eq(sounds(W), "Decide Cancel MenuClose")
+    all_well(W, "out of the settings")
+    W = Run.open("journal", { fights = 2 })
+    press(DOWN) press(F)
+    eq(Run.at(), "journal 3 fight 2 enemies 1")
+    press(ESC)
+    eq(Run.at(), "journal 2 fight 2", "from an opened fight to the list")
+    press(ESC)
+    eq(Run.at(), "journal 1"); eq(W.S.screen.want, "screen")
+    press(ESC)
+    eq(W.S.screen.want, nil, "closed")
+    all_well(W, "out of the journal")
+end)
+
+test("Esc held is one step back; held as it closes the screen it is not the game's until it is up", function()
+    local W = Run.open("settings")
+    press(F)
+    frames(20)
+    ui.keys_down[ESC] = true
+    frames(120)
+    eq(Run.at(), "settings 2 general", "one step in two seconds"); eq(Run.held(), HELD)
+    ui.keys_down[ESC] = nil
+    frame()
+    press(ESC)
+    eq(Run.at(), "settings 1")
+    ui.keys_down[ESC] = true
+    frame()
+    eq(W.S.screen.want, nil, "it closes")
+    frames(120)
+    eq(W.cover, 0, "the world is seen"); eq(W.G.ours(), 1, "and stands")
+    ui.keys_down[ESC] = nil
+    frames(2)
+    eq(Run.held(), FREE, "up: the game goes on")
+    all_well(W, "after it")
+end)
+
 test("whatever closes it, the game goes on after it, with its pause and its HUD given back once", function()
     local ways = {
-        { "Esc", function() press(ESC) end },
+        { "Esc, out of the first column", function() press(ESC) press(ESC) end },
         { "Esc over a question", function() press(DEL) eq(Run.at(), "settings 2 general, reset? no") press(ESC) end },
         { "its key", function() press(F8) end },
         { "its key over a question", function() press(DEL) press(F8) end },
@@ -132,8 +181,7 @@ test("whatever closes it, the game goes on after it, with its pause and its HUD 
         { "the right button, out of it", function() Run.right() Run.right() end },
         { "the circle, out of it", function() Run.pad(B.circle) Run.pad(B.circle) end },
         { "L1 + R3", Run.chord },
-        { "Esc in the first column", function() press(BACK) press(ESC) end },
-        { "Esc in a section", function() press(F) press(ESC) end },
+        { "Esc, out of a section", function() press(F) press(ESC) press(ESC) press(ESC) end },
     }
     for _, engine in ipairs({ false, true }) do
         for _, way in ipairs(ways) do
@@ -354,7 +402,7 @@ test("a battle that ends while the world goes black is in the journal as it come
     W.mode = 0
     until_phase("open")
     eq(W.S.history:count(), 1, "ended meanwhile, and there"); eq(Run.has("Goblin"), true, "in the list")
-    press(ESC)
+    leave()
     until_phase("closed")
     eq(Run.errors(), "0 nil")
 end)
@@ -363,7 +411,7 @@ test("nothing of how it moved the last time is there when it comes again, nor of
     local W = Run.open("settings")
     local motion = W.S.screen.motion
     motion.of_before = true
-    press(ESC)
+    leave()
     until_phase("closed")
     W.S.screen.hits = { { "of before", 0, 0, 1920, 1080 } }
     local Screen = mod("ui/screen")
@@ -409,7 +457,7 @@ test("until it is seen only what opens and closes it is heard", function()
         W.page_ready = true
         until_phase("open")
         eq(Run.at(), "settings 2 general", phase)
-        press(ESC)
+        leave()
         until_phase("closed")
         for _, vk in ipairs({ ESC, F8 }) do
             W = into(phase)
@@ -450,7 +498,7 @@ test("two keys in one frame: one thing is done; both that open it: the settings"
     ui.keys_down[F8], ui.keys_down[F7] = nil, nil
     frames(3)
     eq(Run.at(), "settings 2 general", "to the journal and back"); eq(Run.phase(), "open")
-    press(ESC)
+    leave()
     all_well(W, "after both")
 end)
 
@@ -465,14 +513,14 @@ test("a key that opens it and is one of its own opens it, and is its own there",
         eq(W.S.screen.want, "screen", vk .. ": it does not close it")
         eq(Run.at(), (vk == F or vk == ENTER) and "settings 3 general scale" or vk == DEL
             and "settings 2 general, reset? no" or "settings 2 general", "it is its own")
-        press(ESC)
+        leave()
         all_well(W, "closed by Esc", { key = vk })
     end
     -- the same for the meter's key, which does nothing at all while the screen is there
     local W = Run.open("settings", { settings = { toggle_key = DOWN } })
     press(DOWN)
     eq(Run.at(), "settings 2 meter"); eq(W.S.hidden, false)
-    press(ESC)
+    leave()
     until_phase("closed")
     press(DOWN)
     eq(W.S.hidden, true, "in the world it hides the meter")
@@ -580,7 +628,7 @@ test("the mod's file loaded again in the same Lua state, in any phase: the scree
             until_phase("closed")
         else
             until_phase("open")
-            eq(Run.held(), HELD, phase); press(ESC)
+            eq(Run.held(), HELD, phase); leave()
         end
         until_phase("closed")
         eq(W.S.history:count(), 1, phase .. ": the fights")
@@ -624,6 +672,7 @@ test("an error in the keys closes it, and the player is never left in a game tha
         frame()
         eq(Run.at(), "journal 1", b[1] .. ": what the choice was on is forgotten, the error may be there")
         all_well(W, b[1], { errors = true })
+        press(F8)
         eq(Run.at(), "settings 2 general", b[1])
     end
 end)
@@ -674,7 +723,7 @@ test("a model that cannot be built is not tried again each frame; the others and
     press(RIGHT)
     frames(3)
     eq(Run.has("Normal attacks"), true, "another tab is whole")
-    press(BACK) press(ESC)
+    press(BACK) leave()
     all_well(W, "closed", { errors = true })
 end)
 
@@ -696,7 +745,7 @@ test("a model that raised once is built at the next press", function()
         frames(60)
         eq(Run.has(m[5]), false, what .. ": not there")
         eq(log():find("once", 1, true) ~= nil, true, what .. ": told")
-        if Run.phase() ~= nil then press(ESC) end
+        if Run.phase() ~= nil then leave() end
         until_phase("closed")
         press(m[3])
         until_phase("open")
@@ -724,7 +773,7 @@ test("a damaged fight of the file: the list is there with a line for it, and the
     press(DOWN) press(F)
     frames(20)
     eq(Run.at(), "journal 3 fight 3 enemies 1"); eq(W.S.screen.models.journal.body.rows[1].name, "Goblin 2")
-    press(ESC)
+    leave()
     until_phase("closed")
 end)
 
@@ -762,7 +811,7 @@ test("an error of the example or of a page of the journal leaves out that alone,
     Page.list = function() error("no list") end
     frames(30)
     eq(Run.phase(), "open", "the journal's list"); eq(Run.errors():match("^2 journal: .*no list$") ~= nil, true)
-    press(ESC)
+    leave()
     all_well(W, "closed", { errors = true })
 end)
 

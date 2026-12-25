@@ -6,9 +6,10 @@
 -- It opens at the press of the journal's key or the gamepad's (with the journal on) on the newest fight, at that of the
 -- settings' key where they were left. Never over a menu of the game, the two that do not pause it included, nor under
 -- the game's own fade, as in a load, nor without the player character, nor once the game has refused to show it three
--- times (Gfx.page_refused): such a press does nothing. The same key closes it, the other one changes to its half, Esc
--- closes it from anywhere. A key or a button held on from before does nothing in it, and until it is seen none but
--- these does.
+-- times (Gfx.page_refused): such a press does nothing. The same key closes it from anywhere, the other one changes to its
+-- half. Esc goes one step back, as in the game's menus, and out of the first column closes it; before it is seen, over a
+-- question and while the meter is moved it closes it at once. A key or a button held on from before does nothing in it,
+-- and until it is seen none but these does.
 --
 -- Whatever goes wrong here, the player is not left in a game that stands: what raises in the keys closes the screen, and
 -- so does a frame that cannot be drawn. What main/windows.lua closed (a menu, a load, the pause gone) is closed here in
@@ -53,7 +54,7 @@ local Screen = require("DD2DamageMeter/ui/screen")
 local ScreenFrame = {}
 
 local ESC = 0x1B
--- What the keys are for on the screen; Esc is for the whole of it.
+-- What the keys are for on the screen; Esc is "back" there, and closes it where there is no such step (closes).
 local ACTIONS = { [0x46] = "enter", [0x0D] = "enter", [0x08] = "back", [0x25] = "left", [0x26] = "up",
     [0x27] = "right", [0x28] = "down", [0x21] = "newer", [0x22] = "older", [0x52] = "reset", [0x2E] = "reset_all" }
 local KEYS = { [ESC] = true }
@@ -322,6 +323,11 @@ local function key_wait(clicked)
     return true
 end
 
+-- Whether Esc closes the screen where it is now, whatever the place in it.
+local function closes(phase)
+    return X.want == "move" or not SEEN[phase] or X.at.dialog ~= nil
+end
+
 local function input()
     pad()
     openers()
@@ -329,8 +335,11 @@ local function input()
     local pressed, a = PadKeys.pressed(KEYS, X.held), {}
     local clicked = mouse(a)
     if key_wait(clicked) then return end
-    if pressed[ESC] then return close() end
     local phase = Windows.phase()
+    if pressed[ESC] then
+        if closes(phase) then return close() end
+        a.back = true
+    end
     if X.want == "move" then
         if phase ~= "move" then return end
         local how = MoveMeter.keys(pressed, X.held, a.back)
