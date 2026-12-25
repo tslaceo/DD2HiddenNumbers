@@ -289,8 +289,8 @@ local function until_tried(dt, most)
     return nil
 end
 
-test("a write that raises: all is destroyed, and the screen is opened anew after 1, 2, 5 and then every 10 seconds",
-    function()
+test("a write that raises: all is destroyed, and the screen is opened anew after 1, 2 and 5 seconds, then no more "
+    .. "until a save is loaded", function()
     world()
     ready()
     local broken = broken_texts()
@@ -300,24 +300,56 @@ test("a write that raises: all is destroyed, and the screen is opened anew after
     eq(state, "waiting", "waiting"); eq(tostring(err):find("no message", 1, true) ~= nil, true, tostring(err))
     eq(#E.live(), 0, "nothing left")
     frame(function() eq(Gfx.native(), false, "nothing draws") end)
-    for i, wait in ipairs({ 1, 2, 5, 10, 10, 10 }) do
-        local took = until_tried(0.05, 20)
-        near(took, wait, 0.2, "try " .. i .. ": seconds after the failure")
-        eq(Gfx.state(), "waiting", "until it is ready it is waited for")
-        for _ = 1, 200 do
-            if #E.live() == 0 then break end
-            frame(draw_a_new_text)
+    local function tries(what)
+        for i, wait in ipairs({ 1, 2, 5 }) do
+            local took = until_tried(0.05, 20)
+            near(took, wait, 0.2, what .. ", try " .. i .. ": seconds after the failure")
+            eq(Gfx.state(), "waiting", "until it is ready it is waited for")
+            for _ = 1, 200 do
+                if #E.live() == 0 then break end
+                frame(draw_a_new_text)
+            end
+            eq(#E.live(), 0, "failed again")
         end
-        eq(#E.live(), 0, "failed again")
+        eq(until_tried(0.05, 60), nil, what .. ": no more after those"); eq(Gfx.state(), "waiting", "which is said")
     end
+    tries("at first")
+    Gfx.scene_changed()
+    eq(until_tried(0.05, 20), nil, "a door is no loaded save")
+    Gfx.loaded()
+    near(until_tried(0.05, 20), 0.05, 0.06, "a save was loaded: at once")
+    for _ = 1, 200 do
+        if #E.live() == 0 then break end
+        frame(draw_a_new_text)
+    end
+    tries("again")
     imgui_drew_nothing("meanwhile")
     broken(false)
+    Gfx.loaded()
     for _ = 1, 300 do
         if Gfx.state() == "ready" then break end
         frame(nil, 0.05)
     end
-    eq(Gfx.state(), "ready", "it is had again by itself"); eq(select(2, Gfx.state()), nil, "no error any more")
+    eq(Gfx.state(), "ready", "it is had again"); eq(select(2, Gfx.state()), nil, "no error any more")
     eq(texts_seen(), "Guts", "shown")
+end)
+
+test("a screen that is not ready in time is tried again and again: every 10 seconds in the end", function()
+    world()
+    E.ready[SCREEN] = false
+    for i, wait in ipairs({ 1, 2, 5, 10, 10 }) do
+        for _ = 1, 700 do
+            if #E.live() > 0 then break end
+            frame()
+        end
+        for _ = 1, 700 do
+            if #E.live() == 0 then break end
+            frame()
+        end
+        near(until_tried(0.05, 20), wait, 0.2, "try " .. i)
+    end
+    E.ready[SCREEN] = nil
+    ready()
 end)
 
 test("a screen that failed soon after it was ready waits longer; one that was ready for a minute is tried soon again",

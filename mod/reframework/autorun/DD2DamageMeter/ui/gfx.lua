@@ -54,8 +54,9 @@
 --   Gfx.tick()                  right before LateUpdateBehavior, the only place the game's GUI is written but for
 --                   Gfx.follow: goes on opening the screen, shows the last frame handed over; hides everything when
 --                   none came for IDLE_TICKS ticks. A screen that failed (it was not ready in time, or a write to it
---                   raised) is destroyed and opened anew, RETRY s after its first, second, ... failure running. Never
---                   raises
+--                   raised) is destroyed and opened anew, RETRY s after its first, second, ... failure running; after
+--                   those one that was not ready in time every LATER s, any other not until Gfx.loaded: each opening
+--                   leaves elements in the game's memory. Never raises
 --   Gfx.follow(place) -> err    right after LateUpdateBehavior, in which the game moves what is on its screen by the
 --                   world: the numbers that tick showed with a `tie` (list:number) go to where place(tie) -> x, y says,
 --                   the others and the ones it gives nothing for stay. Without such a number on the screen it does
@@ -64,10 +65,13 @@
 --   Gfx.scene_changed()         the game changed its scene type: a screen that was not ready in time is tried again at
 --                               once, one that is ready looks again for what it did not find and at the widths of the
 --                               font (the world has another face than the title)
+--   Gfx.loaded()                a save was loaded: a screen that failed is tried again at once, and as often as one
+--                               that never did
 --   Gfx.on_reset()              a script reset: hides what the game shows of the mod
 --   Gfx.status() -> { state = "opening" | "ready" | "waiting", error, elements, lost = { name }, reasons, limit }
 --                   "waiting": the game's screen cannot be had now, error says why: it failed, and is "waiting" until
---                   one of the next tries has it ready, or no tick has come for SILENT s while it opens. elements: how
+--                   one of the next tries has it ready (for good when there are none), or no tick has come for SILENT
+--                   s while it opens. elements: how
 --                   many the game holds for the mod, never fewer until its screen is opened anew; lost: the pictures
 --                   and looks of the game that were not found or refused, reasons[name]: why; limit: nil, or the most
 --                   elements there can be once a frame needed more
@@ -88,7 +92,8 @@ local Picture = require("DD2DamageMeter/game/picture")
 local Safe = require("DD2DamageMeter/game/safe")
 
 local IDLE_TICKS = 30
-local RETRY = { 1, 2, 5, 10 }   -- seconds from a failure to the next try, the last one from then on
+local RETRY = { 1, 2, 5 }       -- seconds from a failure to the next try, by how many there were running
+local LATER = 10                -- the same after those, for a screen that was not ready in time
 local HELD = 60                 -- seconds a screen has to be ready for its next failure to be a first one again
 local SILENT = 10               -- seconds without a tick of the game's after which an opening screen is not to be had
 local BASE_W, BASE_H = 1920, 1080 -- the display the sizes in px are given for
@@ -363,7 +368,7 @@ local function look_after(now)
         try_at = nil                      -- opening: it was tried again, here or by the host at a scene change
     elseif try_at == nil then
         failures, trouble = failures + 1, host.error
-        try_at = now + RETRY[math.min(failures, #RETRY)]
+        try_at = now + (RETRY[failures] or host.timed_out and LATER or math.huge)
     elseif now >= try_at then
         try_at = nil
         host:start()
@@ -413,6 +418,11 @@ end
 function Gfx.scene_changed()
     follows = true
     host:scene_changed()
+end
+
+function Gfx.loaded()
+    failures = 0
+    if try_at ~= nil then try_at = 0 end
 end
 
 function Gfx.on_reset()
