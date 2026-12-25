@@ -149,7 +149,7 @@ test("whatever closes it, the game goes on after it, with its pause and its HUD 
     end
 end)
 
-test("the pad opens the journal, never at the title or with the journal off; there its keys do as they did", function()
+test("the pad opens the journal, never with the journal off", function()
     local W = Run.world()
     frames(3)
     Run.chord()
@@ -165,37 +165,42 @@ test("the pad opens the journal, never at the title or with the journal off; the
     W.S.settings:set("pad_open", "off")
     Run.chord()
     eq(Run.phase(), nil, "the gamepad opens nothing")
-    -- at the title
-    W = Run.world({ title = true })
-    frames(3)
-    Run.chord()
-    eq(Run.phase(), nil, "at the title")
-    for _, vk in ipairs({ F7, F8 }) do
-        press(vk)
-        until_phase("open")
-        eq(Run.held(), FREE, "without a pause: there is nothing to pause")
-        press(vk)
-        until_phase("closed")
-    end
-    eq(Run.errors(), "0 nil")
 end)
 
-test("a load that begins under it closes it, and one that ends does: never a screen over a world that starts", function()
+-- REFramework's button for the settings pressed.
+local function button(W)
+    ui.drawing_ui, ui.header_open = true, true
+    ui.press("dd2dm_open_settings")
+    for _, fn in ipairs(W.draw_ui) do fn() end
+    ui.drawing_ui = false
+    frame()
+end
+
+test("without the player character nothing opens it: the title's menu would take the same keys behind it", function()
     local W = Run.world({ title = true })
     frames(3)
-    local player = Run.char("ch000000_00", { name = "Guts", id = 2891076981, hp = 2400 })
-    for _, phase in ipairs({ "dark", "wait", "come", "open", "go" }) do
-        W.player, W.page_ready = nil, phase ~= "wait"
-        frames(2)
-        press(F8)
-        until_phase(phase == "go" and "open" or phase)
-        if phase == "go" then press(ESC) end
-        W.player = player
-        frame()
-        eq(Run.phase(), nil, phase .. ": he is there, without a pause"); eq(Run.held(), FREE)
+    local function nothing(what)
+        for i, open in ipairs({ function() press(F7) end, function() press(F8) end, Run.chord,
+                function() button(W) end }) do
+            open()
+            for _ = 1, 5 do
+                eq(Run.phase(), nil, what .. ", " .. i); eq(W.S.screen.want, nil, what .. ", " .. i)
+                frame()
+            end
+        end
+        eq(sounds(W), "", what .. ": and nothing sounds"); eq(Run.held(), FREE, what)
     end
-    W.page_ready = true
+    nothing("at the title")
+    W.player = Run.char("ch000000_00", { name = "Guts", id = 2891076981, hp = 2400 })
+    frames(3)
+    eq(Run.phase(), nil, "a press from before does nothing once he is there")
     all_well(W, "in the world")
+    local player = W.player
+    W.player, W.sounds = nil, {}
+    frame()
+    nothing("in a load")
+    W.player = player
+    eq(Run.errors(), "0 nil")
 end)
 
 test("nothing opens over a menu of the game, the campfire's and the guild's included, nor under its fade", function()

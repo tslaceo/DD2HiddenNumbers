@@ -12,7 +12,7 @@
 --   W.t, W.mode                 the clock, the game's battle mode;  W.player, W.pawn, W.goblin  characters (char)
 --   W.rec                       what this frame drew (stubs/native.lua);  W.page, W.cover  what Gfx.page and Gfx.cover
 --                               were told last;  W.sounds  the game's sounds played, in order: "MenuOpen", ...
---   Run.frame(dt), .frames(n)   dt: 1/60 s. In every frame: no page without the game held (but at the title), nothing
+--   Run.frame(dt), .frames(n)   dt: 1/60 s. In every frame: no page without the game held, nothing
 --                               held and nothing left on the screen once the mod's is closed
 --   Run.phase() -> phase        Run.until_phase(phase)   on until it is there, at most 5 s ("closed": none)
 --   Run.press(vk), .pad(bits), .chord(), .click(id), .point(id), .right(), .wheel(by)    what the player does, for a
@@ -161,7 +161,7 @@ local function watch()
     if W.careless then return end
     if W.page ~= nil then
         if not (PAGE[phase] or phase == "wait") then error("a page in " .. tostring(phase), 0) end
-        if W.player ~= nil and PAGE[phase] and G.ours() ~= 1 then error("a page over a game that goes on", 0) end
+        if PAGE[phase] and G.ours() ~= 1 then error("a page over a game that goes on", 0) end
     end
     if phase == nil then
         if Run.held() ~= Run.FREE then error("closed, but the game is held: " .. Run.held(), 0) end

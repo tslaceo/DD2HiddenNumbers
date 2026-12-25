@@ -26,8 +26,7 @@
 -- closed in that frame: all is given back, the black is gone, and it does not come again until it was not wanted for a
 -- frame (Windows.lost tells the entry file, which has to close what it keeps of it). The same when no frame came for
 -- IDLE ticks of the game (Windows.tick), and at a script reset (Windows.let_go).
--- Without the player character (the title) there is nothing to hold: the screen comes without a pause, and goes the
--- moment he is there.
+-- Without the player character (the title, a load) there is nothing to hold, and the screen does not come.
 --
 --   Windows.init(env)            at each load, before anything else here. env = { S, guard, log_line } of the entry
 --                                file, and held(on), told when the game is held, from the hiding of its HUD on, and
@@ -74,11 +73,11 @@ local NO_PAGE = { dark = true, move = true, light = true }
 -- The entry file's, set by Windows.init.
 local S, guard, log_line, held
 
--- S.window = { phase, k = as Windows.step gave them, at = when, want = what was wanted then, world = whether the player
--- character was there as it was opened, there = the game's word on the pause (Hold.there), waited = seconds in "wait",
--- late = since when the pause cannot be asked for, speech = whether a line is waited for, hidden = seconds the HUD was
--- hidden again after "move" (false: not yet), left = when "light" began, stepped, drawn = what this frame has done,
--- why = what Windows.lost gives, refused = not wanted again since, held = what held(on) was told, ticks }
+-- S.window = { phase, k = as Windows.step gave them, at = when, want = what was wanted then, there = the game's word on
+-- the pause (Hold.there), waited = seconds in "wait", late = since when the pause cannot be asked for, speech = whether a
+-- line is waited for, hidden = seconds the HUD was hidden again after "move" (false: not yet), left = when "light"
+-- began, stepped, drawn = what this frame has done, why = what Windows.lost gives, refused = not wanted again since,
+-- held = what held(on) was told, ticks }
 
 local function black()
     local W = S.window
@@ -147,23 +146,19 @@ end
 local function trouble()
     local W = S.window
     if S.paused then return "somebody else pauses the game" end
+    if S.world ~= true then return "the player character is gone" end
     if not (Gfx.native() and Gfx.seen()) then return "the game does not draw the mod now" end
     if W.phase == nil then return nil end
-    if (S.world == true) ~= W.world then
-        return W.world and "the player character is gone" or "the player character is there, without a pause"
-    end
-    if W.there == false or W.world and PAUSED[W.phase] and not S.hold.paused then return "the pause is gone" end
+    if W.there == false or PAUSED[W.phase] and not S.hold.paused then return "the pause is gone" end
     return nil
 end
 
 function Windows.wait_for()
     local W = S.window
     if W.phase ~= "wait" then return nil end
-    if W.world then
-        if W.speech then return "speech" end
-        if W.there ~= true then return "pause" end
-        if W.hidden ~= nil and (W.hidden or 0) < Hold.FADE then return "hud" end
-    end
+    if W.speech then return "speech" end
+    if W.there ~= true then return "pause" end
+    if W.hidden ~= nil and (W.hidden or 0) < Hold.FADE then return "hud" end
     if W.waited < Windows.WAIT and not Gfx.page_ready() then return "page" end
     return nil
 end
@@ -202,7 +197,7 @@ local function go_on(want, passed)
     W.k = math.min(1, W.waited / Windows.WAIT)
     -- a line still there is let end before the pause; once that is there, nothing ends any more. In a fight every
     -- moment in the black costs more than a line on the screen
-    W.speech = W.world and S.fighting ~= true and not S.hold.paused and W.waited < Windows.WAIT and Hold.speech()
+    W.speech = S.fighting ~= true and not S.hold.paused and W.waited < Windows.WAIT and Hold.speech()
     if phase ~= "wait" then return end       -- it lasts a frame at least, for the page to be asked for
     if want == nil then
         enter("light")
@@ -224,12 +219,7 @@ function Windows.step(t, want)
         if why ~= nil then
             close(why)
         else
-            if W.phase == nil then
-                W.world = S.world == true
-                enter("dark")
-            else
-                go_on(want, passed)
-            end
+            if W.phase == nil then enter("dark") else go_on(want, passed) end
             if W.phase ~= nil then Gfx.cover(black()) else clear() end
             if NO_PAGE[W.phase] then Gfx.page(nil) end
             -- asked from here on the page's parts begin to come beside the fade; never while the screen is closed
@@ -293,9 +283,9 @@ local function hold(t)
         close("an error in its drawing")
     elseif W.phase == "light" then
         if Hold.on(h) then let_go_gently(t) end
-    elseif W.world and W.phase == "move" then
+    elseif W.phase == "move" then
         Hold.hud(h, true)
-    elseif W.world and not PAUSED[W.phase] then
+    elseif not PAUSED[W.phase] then
         take(t)
     end
     Mouse.show(CURSOR[W.phase] == true and not (S.pad ~= nil and S.pad.used))

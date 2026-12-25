@@ -823,36 +823,23 @@ end)
 
 -- The title -----------------------------------------------------------------------------------------
 
-test("at the title it opens without a pause and leaves everything alone", function()
+test("without the player character it does not come, and nothing of the game is asked for", function()
     world({ title = true })
     frame(5)
-    V.want = "screen"
-    until_phase("wait")          -- a frame at least in the black, for the page to be asked for
-    until_phase("open")
-    seconds(1)
-    eq(#G.asked, 0, "no pause"); eq(#G.set, 0, "no hiding"); eq(#V.held, 0, "not held")
-    eq(P.cursor, true, "the cursor")
-    V.want = "move"
-    until_phase("move")
-    V.want = "screen"
-    until_phase("open")
-    V.want = nil
-    until_phase(nil)
-    eq(#G.asked + #G.set, 0, "nothing at all"); eq(#V.lost, 0, "nothing lost")
-end)
-
-test("at the title, the player character there: closed at once, in each phase", function()
-    for _, phase in ipairs(PHASES) do
-        if phase ~= "wait" then
-            into(phase, { title = true })
-            local wanted = V.want ~= nil
-            S.world = true
-            frame()
-            eq(Windows.phase(), nil, phase .. ": closed")
-            frame()
-            eq(#V.lost, wanted and 1 or 0, phase .. ": told"); eq(#G.asked, 0, "no pause")
-        end
+    for _, want in ipairs({ "screen", "move" }) do
+        V.want = want
+        frame()
+        eq(V.phase, nil, want .. ": not at the title"); eq(V.cover, 0, "nothing goes black")
+        frame()
+        eq(#V.lost, 1, want .. ": the entry file is told"); eq(V.lost[1], "the player character is gone", "why")
+        V.want, V.lost = nil, {}
+        frame()
     end
+    eq(#G.asked + #G.set + #G.told, 0, "no pause, no hiding"); eq(#V.held, 0, "never held")
+    -- he comes: the next press opens it, held
+    S.world, V.want = true, "screen"
+    until_phase("open")
+    eq(held(), HELD, "held")
 end)
 
 -- What the black waits for --------------------------------------------------------------------------
