@@ -39,8 +39,8 @@ absorbed is a recalculation.
   weak-point hit has a small white diamond. "Damage Number Size" sets their size.
 - History. The last 100 fights can be paged with the arrows in the summary's header and in the journal. If you want,
   they are kept in a file and are still there after a restart of the game.
-- The whole session. A page of the journal adds up every fight since you started the game: who did how much a second,
-  against bosses and against the rest.
+- The whole session. A page of the journal adds up every fight of your character since you started the game: who did how
+  much a second, against bosses and against the rest.
 
 How a fight is counted:
 
@@ -259,8 +259,9 @@ Most large enemies have a picture, taken from the game's pawn badges; the others
 goes along with your choice; any other that does not fit ends in a line such as "5 more", with the rest added up. When
 an enemy's page has room for only one skill of a party member, it shows the strongest one, without such a line.
 
-"Whole Session", the first line of the list, adds up every fight since you started
-the game, also those the journal no longer keeps, and starts anew when you leave the game. Its Summary has the
+"Whole Session", the first line of the list, adds up every fight of the character you play since you started the game,
+also those the journal no longer keeps, and starts anew when you leave the game. If you load a save of another
+character, that one has a session of its own; the list below it has the fights of both. Its Summary has the
 number of fights, how many of them were with a boss (an enemy the game shows its boss health bar for), and the time you
 fought. For the party and for each member it shows the time in a fight, the damage per second in all of them, in those
 with bosses and in those without, the share and the total damage. The damage per second is all the damage over all the

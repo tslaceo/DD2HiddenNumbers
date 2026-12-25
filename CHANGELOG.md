@@ -54,8 +54,8 @@
   kept fights it is ("Fight 1 of 28").
 - In the journal Up and Down choose, Left and Right turn the tabs, PgUp and PgDn go to a newer or an older fight. Home
   and End do nothing there any more.
-- The first line of the journal's list is the whole session. It counts every fight
-  since you started the game and shows for the party and each member the time in a fight, the damage per second, also
+- The first line of the journal's list is the whole session, for each character you play one of its own. It counts every
+  fight since you started the game and shows for the party and each member the time in a fight, the damage per second, also
   apart for the fights with bosses and the others, the share and the total damage; below are the bosses and the
   highlights. Skills and Defense add up the session too. It starts over when you leave the game, or when you press R
   (Square on a gamepad) on it and say yes. To compare two setups with it, fight similar enemies with both: the damage
