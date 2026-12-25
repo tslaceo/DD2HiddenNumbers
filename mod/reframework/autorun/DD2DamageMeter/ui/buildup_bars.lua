@@ -9,7 +9,7 @@
 -- the enemy plate's. On the background draw list (under every window). Everything stays between the boss bar's two
 -- ends, so it never covers the boss's HP numbers right of the bar nor the enemy plate left of it: a text too long is
 -- cut (the hits go first, then the resistance, then the numbers are cut with "…"; the word gets what the numbers leave,
--- WORD_GAP px away, and goes when no letter of it fits). No game access; the texts from i18n.
+-- WORD_GAP px away, no more than at 100 %, and goes when no letter of it fits). No game access; the texts from i18n.
 --
 -- An active row is Buildup.read's row of a status in effect: active = true and a remain (s) above 0, with its
 -- duration (s, may be nil) and at (the read's t); any other row is a building one.
@@ -185,8 +185,8 @@ local function fit_word(word, room, px)
     return word
 end
 
--- The rows from x0 to x1, the first one's text at y; every px is × scale.
-local function rows_at(list, x0, x1, y, scale, t)
+-- The rows from x0 to x1, the first one's text at y; every px is × scale; gap: what WORD_GAP is in px.
+local function rows_at(list, x0, x1, y, scale, gap, t)
     local bg, HUD, px = imgui.get_background_draw_list(), SceneText.HUD, SceneText.hud_px(FONT_SIZE * scale)
     local w, h, small = math.max(0, x1 - x0), BAR_PX * scale, px * NUMBERS
     -- how high the bar's dark base is, a little more than h, and no less than the bar can be
@@ -195,7 +195,7 @@ local function rows_at(list, x0, x1, y, scale, t)
         -- measured at their own size: small letters are a little wider for it than large ones
         local numbers = fit_numbers(r, w, small, t)
         local nw = SceneText.number_size(numbers, small)
-        local word = fit_word(BuildupBars.label(r), w - nw - WORD_GAP * scale, px)
+        local word = fit_word(BuildupBars.label(r), w - nw - gap, px)
         if word then SceneText.draw(bg, x0, y, word, HUD.text, px) end
         bg:number(x1 - nw, y + SceneText.on_line(px, small), HUD.dim, numbers, small, "scene")
         y = y + px + TEXT_GAP * scale
@@ -213,11 +213,12 @@ local function draw_rows(bar, rows, settings, t)
     end
     local dw, dh = Gfx.display()
     if #list == 0 or not dw then return end
-    local scale = Gfx.factor() * settings.values.enemy_plate_size
+    local usual = Gfx.factor()
+    local scale = usual * settings.values.enemy_plate_size
     local left, middle = EnemyBars.boss_left(bar, dw, dh)
     local right = EnemyBars.boss_anchor(bar, dw, dh)
     rows_at(list, math.ceil(left), math.floor(right), round(middle + MARKS_BELOW * dh / GUI_H + TOP_GAP * scale),
-        scale, t)
+        scale, WORD_GAP * math.min(scale, usual), t)
 end
 
 function BuildupBars.draw(bar, rows, settings, t)

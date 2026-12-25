@@ -273,6 +273,20 @@ test("the numbers end at the bar's right end, whatever the widths of their lette
     end)
 end)
 
+test("between the word and the numbers are 12 px, less at a smaller size: a larger one has no letter cut for them",
+    function()
+    local row = { id = 3, name = "Faint", value = 313, max = 1400 }
+    for _, size in ipairs({ 0.5, 1, 1.5, 2 }) do
+        local s = fresh({ enemy_plate_size = size })
+        draw(FULL_HD, { row }, s)
+        local taken = text_width(rec.calls[1]) + text_width(rec.calls[2]) + 12 * math.min(1, size)
+        draw({ x = 564, y = 109.5, width = math.ceil(taken) + 1 }, { row }, s)
+        eq(said(WHITE), "Обморок", "the word is whole at " .. size)
+        draw({ x = 564, y = 109.5, width = math.floor(taken) - 2 }, { row }, s)
+        eq(said(WHITE):find("…$") ~= nil, true, "and with less room it is not: " .. said(WHITE))
+    end
+end)
+
 test("draw never raises, whatever it is given", function()
     local s = fresh({ enemy_plate_size = 3 })
     local gauge = rec.back.gauge

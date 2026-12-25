@@ -1,4 +1,5 @@
--- Which size of the settings each thing the mod draws goes by: its own alone, and all the px of it.
+-- Which size of the settings each thing the mod draws goes by: its own and no other one, in all its px; and that
+-- none has smaller letters at a larger size.
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
 local T = require("testlib")
@@ -118,6 +119,46 @@ test("a size is worth as much as the display's: 150 % at 1920 x 1080 is as 100 %
             for i, px in ipairs(large) do near(px, on_larger[i], 1e-9, thing[1] .. " " .. i) end
         end
     end
+end)
+
+-- The bosses' names, short and long, as the game has them.
+local NAMES = { ru = { "Огр", "Низший дракон", "Высший скелет-военачальник" },
+    en = { "Ogre", "Lesser Dragon", "Skeleton Overlord" } }
+local DISPLAYS = { { 1280, 720 }, { 1280, 800 }, { 1920, 800 }, { 1280, 1024 }, { 1920, 1080 }, { 2560, 1440 },
+    { 3440, 1440 }, { 3840, 2160 } }
+
+test("nothing has smaller letters at a larger size, whatever room it has: 50 to 200 %", function()
+    local things = {}
+    for _, thing in ipairs(THINGS) do
+        if thing[2] then things[#things + 1] = thing end
+    end
+    for lang, names in pairs(NAMES) do
+        for _, name in ipairs(names) do
+            for _, bar in ipairs({ BOSS, false }) do
+                things[#things + 1] = { "the enemy table, " .. name .. (bar and ", beside a boss's bar" or ""),
+                    "enemy_plate_size", function(s)
+                        i18n.set(lang)
+                        local plate = ExampleFight.plate(i18n)
+                        plate.boss.name = name
+                        return EnemyPlate.draw(plate, s, bar or nil, 0)
+                    end }
+            end
+        end
+    end
+    for _, thing in ipairs(things) do
+        for _, d in ipairs(DISPLAYS) do
+            local last, first = 0, nil
+            for percent = 50, 200, 5 do
+                local _, letters = shown(thing, { [thing[2]] = percent / 100 }, d[1], d[2])
+                local px = math.max(table.unpack(letters))
+                eq(px >= last, true, string.format("%s at %d %% on %dx%d: %.2f px after %.2f", thing[1], percent, d[1],
+                    d[2], px, last))
+                last, first = px, first or px
+            end
+            eq(last > first, true, thing[1] .. " grows")
+        end
+    end
+    i18n.set("en")
 end)
 
 T.finish()
