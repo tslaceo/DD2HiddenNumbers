@@ -119,6 +119,8 @@ its own in the settings.
 - While the game is paused in a menu (the pause menu, the map...), everything the mod draws is hidden until it closes,
   and F7 and F8 open nothing until then. Nor do they, or L1 + R3, while you choose the meat at a campfire or while the
   game loads.
+- While you talk to an innkeeper, a merchant or somebody else for whom the game takes the camera and hides its HUD, what
+  the mod draws over the scene is hidden too. The time after which the summary hides itself stands still meanwhile.
 - The journal and the settings are one full screen, made like the game's own System screen. While it is open the mod
   pauses the game and hides its HUD, so you can read in the middle of a fight; close the screen and the game goes on.
   The screen is never open over a game that runs: if the pause cannot be had, or something takes it away, it closes.
@@ -417,7 +419,7 @@ Damage Meter (more in "The look of the meter" below):
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
 | Show Meter | `meter_in_fight`, `summary_after_fight` | `true`, `true` | When the window comes up by itself. During and After Fights: in a fight and, with the summary, after it. During Fights: it hides as the fight ends, and F6 shows the summary. After Fights: only the summary. By Key Only: never (the end of a fight leaves it as F6 left it). F6 shows and hides it at any time; the next fight goes by this setting again. If you hid it with F6 during a fight, no summary comes up after that one. The data are collected either way |
-| Hide Summary After | `summary_autohide` | `0` (Never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu or the mod's screen is open |
+| Hide Summary After | `summary_autohide` | `0` (Never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu or the mod's screen is open, and while you talk to somebody |
 | Background Opacity | `halo`, `opacity` | `false`, `0.78` | A soft dark patch behind the text that fades out at its edges, for bright scenes: off, or how dark it is (10 to 100%, which is nearly black) |
 | Meter Size | `meter_size` | `1.0` | Size of the meter and of the summary after a fight |
 | Bar Thickness | `bar_size` | `1.0` | How thick the meter's bars are ("Meter Size" makes them thicker too). The game's bar has a least thickness, so low values may look the same |

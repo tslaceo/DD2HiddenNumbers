@@ -103,6 +103,8 @@
   backdrop behind the text is on after the update; "Background Opacity" under "Damage Meter" switches it off.
 - The summary's "Armor" is called "Absorbed", with two lines: "Enemies", what their armor took off your hits, and
   "Party", what yours took off theirs. In a character's details they are "Absorbed by Enemies" and "Absorbed by Armor".
+- While you talk to an innkeeper, a merchant or somebody else for whom the game takes the camera and hides its HUD, the
+  meter and the numbers over the scene are hidden too, and come back after it.
 - In the game's own menus F7 and F8 no longer open anything. Nor do they while the game loads, or while you choose the
   meat at a campfire.
 - If a part of the mod keeps failing, for example after a game update, only that part is switched off, until you load a
