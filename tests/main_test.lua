@@ -9606,6 +9606,31 @@ test("three failed frames of any part switch it off, by its name, and nothing el
     end
 end)
 
+test("the mod's screen failing again and again switches off no part, nor itself: the next press tries again", function()
+    world()
+    local M = load()
+    fight(strike)
+    frame()
+    local Screen, off = mod("ui/screen"), mod("main/draw_failed").off
+    local draw = Screen.draw
+    Screen.draw = function() return {}, "boom" end
+    for i = 1, 5 do
+        press(i % 2 == 0 and F7 or F8)
+        eq(M.state.screen.want, "screen", "try " .. i)
+        settle()
+        eq(M.state.screen.want, nil, "try " .. i .. ": closed")
+        until_given_back()
+        eq(M.info().errors, i, "an error each time"); eq(M.info().last_error:find("boom", 1, true) ~= nil, true)
+    end
+    for _, part in ipairs(PARTS) do eq(off(part[1]), false, part[1] .. ": on") end
+    frame()
+    eq(ui.find("begin_window", "DD2DamageMeter overlay") ~= nil, true, "the meter is drawn")
+    Screen.draw = draw
+    open_screen("settings")
+    close_screen()
+    eq(M.info().errors, 5, "and now it comes")
+end)
+
 -- A boss under its bar with a weak head, fire good against it, arrows and ice wasted on it, the settings those of a
 -- new install but for `over`.
 local function boss_with_signs(over)

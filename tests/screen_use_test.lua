@@ -469,12 +469,15 @@ test("after a reset the fights are there at the next start too; a journal that i
     Run.reset()
     R.json_files[HISTORY_FILE] = json_decode(text)
     W = Run.reload("new")
+    -- the file has the enemy's kind, its name is the game's
+    mod("game/names_game").remember_enemy("ch220001_00", "Goblin")
     frames(5)
     eq(W.v.window_x, 40, "the settings of the reset")
     W.S.settings:set("journal", true)
     frame()
     open("journal")
-    eq(Run.at(), "journal 2 fight 1"); eq(Run.has("Casca"), true, "with who fought"); eq(Run.errors(), "0 nil")
+    eq(Run.at(), "journal 2 fight 1")
+    eq(Run.has("Goblin"), true, "with its enemy"); eq(Run.has("Casca"), true, "and the party"); eq(Run.errors(), "0 nil")
 end)
 
 -- A key that is waited for ---------------------------------------------------------------------------

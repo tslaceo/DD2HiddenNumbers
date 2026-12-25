@@ -127,7 +127,8 @@ test("a larger display: a press and the speed are larger alike, a smaller one: n
         near(W.S.move.x - x, d[3], 1e-9, d[1] .. ": a press")
         x = W.S.move.x
         hold({ RIGHT }, 60)
-        near((W.S.move.x - x) / d[4], 162, 5, d[1] .. ": held for a second")
+        -- the first step, and from 60 a second to 1300 within 1.2 s, for all but the first quarter of this second
+        near((W.S.move.x - x) / d[4], 1 + 60 * 0.75 + 1240 * 0.75 ^ 3 / (3 * 1.2 ^ 2), 6, d[1] .. ": held for a second")
     end
 end)
 
