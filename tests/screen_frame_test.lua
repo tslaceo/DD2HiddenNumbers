@@ -148,6 +148,28 @@ test("Esc goes one step back, as in the game, and out of the first column it clo
     all_well(W, "out of the journal")
 end)
 
+test("Esc over a question answers what back does: no, and the screen stays where it was", function()
+    local W = Run.open("settings", { fights = 1, settings = { damage_numbers_size = 1.3 } })
+    press(DEL)
+    eq(Run.at(), "settings 2 general, reset? no")
+    press(UP)
+    eq(Run.at(), "settings 2 general, reset? yes")
+    sounds(W)
+    ui.keys_down[ESC] = true
+    frames(60)
+    eq(Run.at(), "settings 2 general", "the question alone, however long it is held")
+    ui.keys_down[ESC] = nil
+    frame()
+    eq(W.S.screen.want, "screen"); eq(Run.phase(), "open"); eq(Run.held(), HELD); eq(sounds(W), "Cancel")
+    eq(W.v.damage_numbers_size, 1.3, "nothing is reset")
+    press(F7) press(UP) press(KEY_R)
+    eq(Run.at(), "journal 2 fight 0, start_over? no")
+    press(ESC)
+    eq(Run.at(), "journal 2 fight 0"); eq(W.S.session:total().session.fights, 1, "nor started over")
+    press(ESC) press(ESC)
+    all_well(W, "after the questions")
+end)
+
 test("Esc held is one step back; held as it closes the screen it is not the game's until it is up", function()
     local W = Run.open("settings")
     press(F)
@@ -173,7 +195,7 @@ end)
 test("whatever closes it, the game goes on after it, with its pause and its HUD given back once", function()
     local ways = {
         { "Esc, out of the first column", function() press(ESC) press(ESC) end },
-        { "Esc over a question", function() press(DEL) eq(Run.at(), "settings 2 general, reset? no") press(ESC) end },
+        { "Esc, out of a question", function() press(DEL) press(ESC) press(ESC) press(ESC) end },
         { "its key", function() press(F8) end },
         { "its key over a question", function() press(DEL) press(F8) end },
         { "the journal's key, twice", function() press(F7) press(F7) end },
