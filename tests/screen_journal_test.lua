@@ -178,7 +178,7 @@ test("list: the game's lines, 13 of them, and one down the left side", function(
     near(side[1].y1 - side[1].y0, 832, 0.01)
 end)
 
-test("list: the light is around the chosen row, whose texts are brighter; none with the choice left of it", function()
+test("list: the light is around the chosen row, whose texts are brighter; with the choice left of it these alone", function()
     local shot = draw({ "list" }, { list = lines(3) }, at(2, 2))
     local glow = of(shot, "glow")
     eq(#glow, 1)
@@ -191,7 +191,8 @@ test("list: the light is around the chosen row, whose texts are brighter; none w
     eq(find(shot, "Победа, 2:00").color >> 24 > find(shot, "Победа, 1:00").color >> 24, true, "its second line too")
     shot = draw({ "list" }, { list = lines(3) }, at(1, 2))
     eq(#of(shot, "glow"), 0, "the choice is in the first column")
-    eq(find(shot, "Огр 2").color, 0x59F3FBFF)
+    eq(find(shot, "Огр 2").color, 0x99F3FBFF, "whose summary is beside the list"); eq(find(shot, "Огр 1").color, 0x59F3FBFF)
+    eq(find(shot, "Победа, 2:00").color >> 24 > find(shot, "Победа, 1:00").color >> 24, true, "the second line too")
 end)
 
 test("list: the light is the caller's when he gives one: asked in pixels, nothing drawn here", function()

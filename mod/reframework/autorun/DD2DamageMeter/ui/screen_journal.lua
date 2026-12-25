@@ -121,9 +121,9 @@ function ScreenJournal.list(p, m, at, o)
     local top = Pen.top(o.kept, (at.fight or 1) - first + 1, n, SHOWN)
     for i = top, math.min(n, top + SHOWN - 1) do
         local fight, y = first + i - 1, TOP + (i - top) * ROW
-        local on = fight == at.fight and at.depth ~= 1
+        local on = fight == at.fight       -- in the first column's time too: its summary is there
         if k == 0 then
-            if on then p:strip(x, y, x + ROW_W, y + ROW) end
+            if on and at.depth ~= 1 then p:strip(x, y, x + ROW_W, y + ROW) end
             p:button("fight:" .. fight, x, y, x + ROW_W, y + ROW)
         end
         fight_row(p, list[fight], x, y, edge, on, k)
