@@ -9,6 +9,7 @@
 --   HistoryJson.load_history(), HistoryJson.write_history()   below
 local History = require("DD2DamageMeter/history")
 local HistoryFile = require("DD2DamageMeter/history_file")
+local Unreadable = require("DD2DamageMeter/main/unreadable")
 
 local HistoryJson = {}
 
@@ -19,47 +20,21 @@ local S, log_line, HISTORY_FILE, UNREADABLE_FILE
 -- A line about history.json in debug.log (only with `debug` on) and in REFramework's log, which a player can read.
 local function tell_history(text)
     log_line(text)
-    if log then pcall(log.warn, "[DD2DamageMeter] " .. text) end
-end
-
--- `path` opened in the binary mode, else in the text mode; nil when neither opens. The mod's other files are opened
--- only in "w" and "a", so a sandbox that raised on or refused a binary mode must not keep the copy from being made.
-local function open_binary_or_text(path, binary, text)
-    for _, mode in ipairs({ binary, text }) do
-        local ok, f = pcall(io.open, path, mode)
-        if ok and f ~= nil then return f end
-    end
-    return nil
+    Unreadable.tell(text)
 end
 
 -- A history.json that is there and not empty but gives no history (cut off by a game that stopped in the middle of a
--- write, or of another format) would be written over by the next kept fight and its fights lost for good, so its
--- bytes are first copied as they are to history.unreadable.json, in place of an older copy. Binary modes, so that no
--- line end is changed; when one is refused, the text mode ("r", "w"), and then the copy is not sure to be byte for
--- byte: on Windows a text read turns "\r\n" into "\n" and may stop at a 0x1A byte, a text write turns "\n" into "\r\n".
--- The mod's own files have neither (the encoder escapes every control byte), so they come through whole. Only
--- io.open: os.rename and os.remove are not counted on in REFramework's sandbox. A file that does not open for reading
--- counts as none, the usual case (no copy, nothing said). When it opens but cannot be read, or the copy cannot be
--- made, history.json is not written again in this Lua state (S.history_locked, write_history), so it is not lost
--- either; the line says how the player gets a new one.
+-- write, or of another format) would be written over by the next kept fight and its fights lost for good, so it is first
+-- copied to history.unreadable.json (main/unreadable.lua). The mod's own files have no line end and no 0x1A byte (the
+-- encoder escapes every control byte), so they come through whole in any mode. When it cannot be copied, history.json is
+-- not written again in this Lua state (S.history_locked, write_history), so it is not lost either; the line says how the
+-- player gets a new one.
 local function keep_unreadable()
-    local f = open_binary_or_text(HISTORY_FILE, "rb", "r")
-    if f == nil then return end
-    local read, bytes = pcall(f.read, f, "a")
-    pcall(f.close, f)
-    if read and bytes == "" then return end
-    local copied = read and type(bytes) == "string" and pcall(function()
-        local out = open_binary_or_text(UNREADABLE_FILE, "wb", "w")
-        if out == nil then error("cannot open " .. UNREADABLE_FILE) end
-        local written = out:write(bytes)
-        -- a full disk may show only when the last bytes go out, at the close
-        local closed = out:close()
-        if written == nil or not closed then error("cannot write " .. UNREADABLE_FILE) end
-    end)
-    if copied then
+    local bytes, lost = Unreadable.keep(HISTORY_FILE, UNREADABLE_FILE)
+    if bytes then
         tell_history(string.format("history.json could not be read (%d bytes): kept as history.unreadable.json, "
-            .. "a new history.json is started", #bytes))
-    else
+            .. "a new history.json is started", bytes))
+    elseif lost then
         S.history_locked = true
         tell_history("history.json could not be read nor copied to history.unreadable.json: it is left as it is "
             .. "and not written in this game session (move or delete history.json to start a new one)")
