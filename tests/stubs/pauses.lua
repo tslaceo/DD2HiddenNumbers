@@ -1,15 +1,20 @@
 -- The part of the game that the mod's windows hold and are driven by, laid over tests/stubs/reframework.lua: its pause
 -- manager, the HUD's hide bits, the gamepad and the signs of its buttons.
 --
---   R.new(); local G = require("stubs/pauses").install(R)
+--   R.new(); local G = require("stubs/pauses").install(R[, opts])    opts.talk = false: a game without the switch that
+--                          hides the spoken lines
 --
 --   G.ours() -> integer    how often the game holds a pause in the mod's name now
 --   G.hidden() -> string   the hide bits set now ("1 2", "")
 --   G.pass(dt)             the game goes on for dt seconds: what a hide bit takes away fades out in FADE s, and comes
 --                          back in as long. A game held by a pause stands, and that fade with it
 --   G.hud() -> number      how much of the HUD the player sees now, 0..1
+--   G.line = true          somebody speaks;  G.talk  whether the game's switch hides that;  G.drawn  whether the line
+--                          is on the screen: it follows both as the game goes on, at once and without a fade
 --   G.menu(on)             a menu of the game pauses it (the same kind under another name), or no longer
---   G.asked, G.set         what was asked for, in order: "+" / "-" a pause taken / given back; "+1", "-2" the bits
+--   G.asked, G.set, G.told   what was asked for, in order: "+" / "-" a pause taken / given back; "+1", "-2" the bits;
+--                          "+" / "-" the lines hidden / shown
+--   G.sticks = true        the line is drawn whatever the switch says
 --   G.renew()              the game makes its managers anew: nothing is held on them
 --   G.gone(name)           a manager is not there ("app.PauseManager", "app.GuiManager"); G.back(name): it is again
 --   G.raising[sig] = true  a call of that method raises (now); "after": it does what it does, then raises
@@ -26,13 +31,16 @@ M.REQUEST = "requestPause(System.Boolean, app.PauseManager.PauseType, System.Str
 M.OURS = "isPaused(app.PauseManager.PauseType, System.String)"
 M.IS_HIDDEN = "isHideHudBit(app.GuiDefine.HideHudBits)"
 M.HIDE = "setHideHudBit(app.GuiDefine.HideHudBits, System.Boolean)"
+M.IS_TALK_HIDDEN = "get_IsHideTalkHud"
+M.HIDE_TALK = "set_IsHideTalkHud(System.Boolean)"
 
 local PAUSES, SCREENS = "app.PauseManager", "app.GuiManager"
 local NAME, KIND, GAME = "HiddenNumbers", 5, "PauseMenu"
 local FADE = 0.24
 
-function M.install(R)
-    local G = { asked = {}, set = {}, raising = {}, lag = 0, stray = 0, buttons = 0, suffix = "_PS", decide = "R_D",
+function M.install(R, opts)
+    local G = { asked = {}, set = {}, told = {}, talk = false, line = false, drawn = false,
+        raising = {}, lag = 0, stray = 0, buttons = 0, suffix = "_PS", decide = "R_D",
         cancel = "R_R", counts = {}, seen = {}, bits = {}, managers = {}, level = { 1, 1 } }
 
     local function record(owner, count)
@@ -86,6 +94,13 @@ function M.install(R)
         G.set[#G.set + 1] = (on and "+" or "-") .. bit
         G.bits[bit] = on or nil
     end)
+    if not (opts and opts.talk == false) then
+        method(SCREENS, M.IS_TALK_HIDDEN, function() return G.talk end)
+        method(SCREENS, M.HIDE_TALK, function(_, on)
+            G.told[#G.told + 1] = on and "+" or "-"
+            G.talk = on
+        end)
+    end
     method(SCREENS, "getBtnIconTag(via.hid.GamePadButton)", function(_, bit)
         return "<ICON " .. (bit == 131072 and G.decide or bit == 262144 and G.cancel or "?") .. ">"
     end)
@@ -108,7 +123,7 @@ function M.install(R)
         R.singleton(name, nil)
     end
     function G.renew()
-        G.counts, G.seen, G.bits, G.wait = {}, {}, {}, nil
+        G.counts, G.seen, G.bits, G.wait, G.talk = {}, {}, {}, nil, false
         for _, name in ipairs({ PAUSES, SCREENS }) do
             G.managers[name] = R.object(name, { PauseInfoList = R.list({}) })
             G.back(name)
@@ -127,6 +142,7 @@ function M.install(R)
     end
     function G.pass(dt)
         for _, n in pairs(G.counts) do if n > 0 then return end end
+        G.drawn = G.line and (G.sticks or not G.talk)
         for bit, level in ipairs(G.level) do
             G.level[bit] = math.max(0, math.min(1, level + (G.bits[bit] and -dt or dt) / FADE))
         end
