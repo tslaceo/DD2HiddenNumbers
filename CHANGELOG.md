@@ -49,8 +49,8 @@
   - Most large enemies have a picture, taken from the game's pawn badges, in the list of fights too; the others have
     none.
 - The summary after a fight has everything in columns, and its lines are no longer cut short: an enemy's name, its full
-  health and what became of it: the time it was killed at, the health a single living one had left ("alive, 21 982"), or
-  for several of a kind how many were killed ("20 of 23"). The largest enemies come first. The header says which of the
+  health and what became of it: "killed", the health a single living one had left ("alive, 21 982"), or for several with
+  one name how many were killed ("20 of 23"). The largest enemies come first. The header says which of the
   kept fights it is ("Fight 1 of 28").
 - In the journal Up and Down choose, Left and Right turn the tabs, PgUp and PgDn go to a newer or an older fight. Home
   and End do nothing there any more.

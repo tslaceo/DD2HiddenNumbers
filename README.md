@@ -19,11 +19,11 @@ absorbed is a recalculation.
   everyone who hit an enemy: damage, per second, share), Damage Taken (the same for each party member who was hurt; who
   did it is in the journal, under Defense) and Healing (total, per second, a bar for everyone who healed). The header
   shows the biggest enemy that is still alive with its health ("31 200 / 80 000") and the fight timer.
-- After a fight the window turns into a summary: the enemies with their full health and what became of them (when in
-  the fight a single one was killed or how much health it had left, how many of a kind were killed, or that they are
-  alive); how much each character dealt and healed, with healing by items counted for whoever used the item; and under
-  "Absorbed" what the enemies' armor took off your hits and your party's off theirs: the health it saved ("≈ 1 032")
-  and its share of the damage. The summary stays until you hide it, or until it hides itself (see Settings).
+- After a fight the window turns into a summary: the enemies with their full health and what became of them (killed, or
+  alive and with how much health, and of several with one name how many were killed); how much each character dealt and
+  healed, with healing by items counted for whoever used the item; and under "Absorbed" what the enemies' armor took off
+  your hits and your party's off theirs: the health it saved ("≈ 1 032") and its share of the damage. The summary stays
+  until you hide it, or until it hides itself (see Settings).
 - Character details. With REFramework's menu open, click a character in the window: a table of its skills, standard
   attacks (one row) and debilitation damage (burning, poison, shock, frost) with hits, total, max, share and
   perfect-timing hits, then the full damage with overkill, what the enemies absorbed of it, what the character's own
@@ -232,11 +232,11 @@ The tabs:
 
 1. Summary - for each party member the damage dealt, its share, the damage per second, the damage taken and the
    healing done, with a bar against the best of you, and the party's totals above. Below on the left the enemies, the
-   largest first: their health and when each was killed. Below on the right the highlights: the strongest hit, the
-   skill with the most damage, the most damage one of you took from one kind of enemy (or from yourself: Blood Pact
-   counts too), and how much the party's and the enemies' armor absorbed.
-2. Enemies - on the left the fight's enemies, one row each; enemies of one kind and health share a row ("Goblin ×5"). On
-   the right the chosen one:
+   largest first: their health and whether they were killed. Below on the right the highlights: the strongest hit,
+   the skill with the most damage, the most damage one of you took from enemies of one name (or from yourself: Blood
+   Pact counts too), and how much the party's and the enemies' armor absorbed.
+2. Enemies - on the left the fight's enemies, one row each; enemies with the same name, health and weaknesses share a row
+   ("Goblin ×5"). On the right the chosen one:
    - when it was killed and by whom, or how much health it had left;
    - the same signs as under a boss's health bar in a fight: where to hit it, what works best on it in green and worst
      in red. Fights saved by an earlier version of the mod do not have them;
