@@ -1,0 +1,529 @@
+package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
+
+-- The live example beside the settings (ui/example.lua): which one each row has, that nothing of it is outside of its
+-- box, that rows are whole or not there, that the block in question is seen, its size, and an error of its own.
+local T = require("testlib")
+local test, eq, near = T.test, T.eq, T.near
+local ui = require("stubs/ui")
+ui.install()
+local S = require("screen_fixture")
+local Bounds = require("window_bounds")
+local Example = require("DD2DamageMeter/ui/example")
+local ExampleFight = require("DD2DamageMeter/example_fight")
+local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local Skin = require("DD2DamageMeter/native/skin")
+local Overlay = require("DD2DamageMeter/ui/overlay")
+local SettingsView = require("DD2DamageMeter/settings_view")
+local i18n = require("DD2DamageMeter/i18n")
+
+local DISPLAYS = { { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 }, { 1280, 800 } }
+
+-- What a call covers, in pixels: Bounds.box, for a number as for a text, for the backing with the soft edge around it,
+-- for a line across with the height it has when it is asked for none. u: pixels of a unit of the display's height.
+local function box_of(c, u)
+    if c.fn == "number" then
+        local middle, size = c.y + c.px * 0.485, c.px * 1.2
+        return c.x, middle - 0.47 * size, c.x + Gfx.number_width(c.text, c.px, c.style), middle + 0.55 * size
+    end
+    if c.fn == "rule" or c.fn == "vine" then
+        local h = c.h or Skin[c.fn:upper()].h * u
+        return c.x0, c.y - h / 2, c.x1, c.y + h / 2
+    end
+    local x0, y0, x1, y1 = Bounds.box(c)
+    if c.fn == "back" then
+        local out = math.min(Skin.BACK.border * u, (x1 - x0) / 3, (y1 - y0) / 3) / 2
+        return x0 - out, y0 - out, x1 + out, y1 + out
+    end
+    return x0, y0, x1, y1
+end
+
+-- One example in the box the screen gives it. o = { lang, display, set, sizes, focus, edge (in units) }
+-- -> { calls = { { fn, text, x0, y0, x1, y1, raw } } in pixels, box, err, u (pixels of a unit of the display's height),
+--      text(s) -> call | nil, of(fn) -> { call }, rec }
+local function draw(kind, o)
+    o = o or {}
+    local d = o.display or { 1920, 1080 }
+    ui.reset()
+    ui.display = { x = d[1], y = d[2] }
+    i18n.set(o.lang or "ru")
+    local settings = S.settings(o.set)
+    for k, v in pairs(o.sizes or {}) do settings.values[k] = v end
+    local k = math.min(d[1] / 1920, d[2] / 1080)
+    local x, y = (d[1] - 1920 * k) / 2, (d[2] - 1080 * k) / 2
+    local box = { x0 = x + 1196 * k, y0 = y + 304 * k, x1 = x + 1824 * k, y1 = y + 658 * k,
+        edge = o.edge and x + o.edge * k }
+    local rec = S.record()
+    local ok, err = pcall(Example.draw, kind, settings, box, o.focus)
+    i18n.set("en")
+    if not ok or err and not o.broken then
+        rec.remove()
+        error("Example.draw: " .. tostring(err), 2)
+    end
+    local shot = { calls = {}, box = box, err = err, u = d[2] / 1080, rec = rec }
+    for _, c in ipairs(rec.calls) do
+        if Bounds.seen(c) and not (c.fn == "dial" and c.alpha == 0) then -- such a one is only asked for
+            local x0, y0, x1, y1 = box_of(c, shot.u)
+            shot.calls[#shot.calls + 1] = { fn = c.fn, text = c.text, color = c.color, raw = c, x0 = x0, y0 = y0,
+                x1 = x1, y1 = y1 }
+        end
+    end
+    rec.remove()
+    function shot.text(s)
+        for _, c in ipairs(shot.calls) do
+            if c.text == s then return c end
+        end
+    end
+    function shot.of(fn)
+        local out = {}
+        for _, c in ipairs(shot.calls) do
+            if c.fn == fn then out[#out + 1] = c end
+        end
+        return out
+    end
+    return shot
+end
+
+local function words(shot)
+    local out = {}
+    for _, c in ipairs(shot.calls) do out[#out + 1] = c.text end
+    return table.concat(out, "|")
+end
+
+local function settings_with(set) return S.settings(set) end
+
+-- Which one ------------------------------------------------------------------------------------------
+
+test("every row of every section has the example the design names, or none", function()
+    local want = {
+        scale = "meter", language = false, renderer = false, fight_journal = false, debug = false, reset = false,
+        when_shown = "meter", summary_autohide = "summary", backdrop = "meter", bar_size = "meter",
+        move_meter = "meter", bar_px = false, shadow = false, outline = false,
+        hit_numbers = "hits", damage_numbers_size = "hits", boss_hp_numbers = "boss_bar",
+        enemy_hp_numbers = "enemy_bar", player_numbers = "own_bars", enemy_hp_size = "all_bars",
+        enemy_info = "signs", signs_weak = "signs", signs_resist = "signs", signs_status = "signs",
+        enemy_plate = "plate", buildup_bars = "buildup", enemy_plate_size = "signs",
+        hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",
+        hidden_camp = "camp", meal_time = "meal", hidden_stats_size = false,
+        toggle_key = false, journal_key = false, settings_key = false, pad_open = false,
+    }
+    local settings = settings_with()
+    for _, page in ipairs(SettingsView.GROUPS) do
+        for _, key in ipairs(page.keys) do
+            if page.table then
+                local kind, focus = Example.of(settings, key, 1)
+                eq(kind, "meter", key .. " in a fight"); eq(focus, key)
+                kind, focus = Example.of(settings, key, 2)
+                eq(kind, "summary", key .. " after it"); eq(focus, key)
+            else
+                eq(want[key] ~= nil, true, key .. ": the test knows it")
+                eq(Example.of(settings, key, 1) or false, want[key], key)
+            end
+        end
+    end
+    for _, kind in pairs(want) do eq(kind == false or Example.KINDS[kind], true, tostring(kind)) end
+end)
+
+test("the example of what a value changes goes by the value", function()
+    for info, kind in pairs({ signs = "signs", full = "plate", off = "boss" }) do
+        eq(Example.of(settings_with({ enemy_info = info }), "enemy_info"), kind)
+        eq(Example.of(settings_with({ enemy_info = info }), "enemy_plate_size"), kind)
+    end
+    for _, w in ipairs({ { true, true, "meter" }, { true, false, "meter" }, { false, true, "summary" },
+            { false, false, "meter" } }) do
+        eq(Example.of(settings_with({ meter_in_fight = w[1], summary_after_fight = w[2] }), "when_shown"), w[3])
+    end
+end)
+
+-- Where it is ------------------------------------------------------------------------------------------
+
+-- Every example as it can be, fn(shot, what).
+local function all_of_them(fn)
+    local sets = {
+        meter = { {}, { set = { halo = true, opacity = 1 } }, { set = { halo = true, opacity = 0.5 },
+            focus = "section_heal" }, { focus = "section_taken" } },
+        summary = { {}, { focus = "section_armor" }, { focus = "section_allies", set = { halo = true, opacity = 1 } } },
+        hits = { {}, { set = { damage_numbers_color = false } } },
+        signs = { {}, { focus = "signs_weak" }, { focus = "signs_resist" } },
+        meal = { {}, { set = { meal_time = "number" } }, { set = { meal_time = "picture" } } },
+    }
+    local sizes = { 0.3, 0.5, 1, 1.25, 1.5, 2, 3 }
+    for kind in pairs(Example.KINDS) do
+        for _, o in ipairs(sets[kind] or { {} }) do
+            for _, d in ipairs(DISPLAYS) do
+                for _, size in ipairs(sizes) do
+                    for _, lang in ipairs({ "ru", "en" }) do
+                        local all = { display = d, lang = lang, set = o.set, focus = o.focus, sizes = { scale = size,
+                            damage_numbers_size = size, enemy_hp_size = size, enemy_plate_size = size,
+                            bar_size = size } }
+                        fn(draw(kind, all), table.concat({ kind, o.focus or "", d[1] .. "x" .. d[2], size, lang }, " "),
+                            kind, size)
+                    end
+                end
+            end
+        end
+    end
+end
+
+test("nothing of any example is outside of its box, at any size, on any display, in both languages", function()
+    all_of_them(function(shot, what)
+        local b = shot.box
+        for _, c in ipairs(shot.calls) do
+            local of = what .. ": " .. (c.text or c.fn)
+            -- a pixel is what rounding takes
+            eq(c.x0 >= b.x0 - 1 and c.x1 <= b.x1 + 1, true, of .. " across " .. c.x0 - b.x0 .. " " .. b.x1 - c.x1)
+            eq(c.y0 >= b.y0 - 1 and c.y1 <= b.y1 + 1, true, of .. " down " .. c.y0 - b.y0 .. " " .. b.y1 - c.y1)
+        end
+    end)
+end)
+
+test("every example has something to see at every size", function()
+    all_of_them(function(shot, what, kind, size)
+        local texts = 0
+        for _, c in ipairs(shot.calls) do texts = texts + (c.text and 1 or 0) end
+        -- the picture alone, and the bar alone, have none
+        if kind ~= "boss" and kind ~= "buildup" and kind ~= "meal" and size <= 2 then
+            eq(texts > 0, true, what .. ": texts")
+        end
+        eq(#shot.calls > 0, true, what)
+    end)
+end)
+
+test("while the box comes in nothing is past the edge either", function()
+    for kind in pairs(Example.KINDS) do
+        for _, edge in ipairs({ 1300, 1500, 1700 }) do
+            for _, set in ipairs({ {}, { halo = true, opacity = 1 } }) do
+                for _, c in ipairs(draw(kind, { edge = edge, set = set }).calls) do
+                    eq(c.x1 <= edge + 1, true, kind .. " " .. edge .. ": " .. (c.text or c.fn))
+                end
+            end
+        end
+    end
+end)
+
+test("the edge does not make it smaller", function()
+    local whole, cut = draw("meter"), draw("meter", { edge = 1400 })
+    near(cut.text("Пример").raw.px, whole.text("Пример").raw.px, 1e-9)
+    near(cut.text("Пример").x0, whole.text("Пример").x0, 1e-9)
+    eq(#cut.calls < #whole.calls, true)
+end)
+
+-- Rows -------------------------------------------------------------------------------------------------
+
+test("a row of the meter is there whole, its crest and its bar with it, or not at all", function()
+    local names = { "Восставший", "Союзник", "Падения и среда" }
+    for _, size in ipairs({ 0.5, 1, 1.25, 1.5, 2 }) do
+        for _, kind in ipairs({ "meter", "summary" }) do
+            for _, focus in ipairs({ "section_damage", "section_allies", "section_heal", "section_taken",
+                    "section_armor" }) do
+                local shot, what = draw(kind, { focus = focus, sizes = { scale = size } }), kind .. " " .. focus .. size
+                local bars = shot.of("gauge")
+                for _, name in ipairs(names) do
+                    local c = shot.text(name)
+                    if c then
+                        local bar, beside = false, 0
+                        for _, g in ipairs(bars) do
+                            bar = bar or g.y0 > c.y0 and g.y0 < c.y1 + 12 * size * shot.u
+                        end
+                        for _, t in ipairs(shot.calls) do
+                            local level = t.text and math.abs(t.y0 - c.y0) < 2 * shot.u
+                            if level and t.x0 > c.x1 then beside = beside + 1 end
+                        end
+                        eq(bar, true, what .. ": the bar of " .. name)
+                        eq(beside > 0, true, what .. ": the numbers of " .. name)
+                    end
+                end
+                -- a crest or a bar without its name: as many bars as rows with a name over them
+                for _, g in ipairs(bars) do
+                    local name = false
+                    for _, t in ipairs(shot.calls) do
+                        name = name or t.text and t.y0 < g.y0 and t.y1 > g.y0 - 12 * size * shot.u
+                    end
+                    eq(name, true, what .. ": a bar without a name")
+                end
+            end
+        end
+    end
+end)
+
+test("the block of the chosen row is seen, from its title on", function()
+    local titles = {
+        meter = { section_damage = "Урон по врагам", section_taken = "Урон по группе", section_heal = "Лечение",
+            section_allies = "Союзник", section_other = "Падения и среда" },
+        summary = { section_enemies = "Враги", section_damage = "Нанесено", section_heal = "Вылечено",
+            section_armor = "Поглощено", section_allies = "Союзники", section_other = "Падения и среда" },
+    }
+    for kind, blocks in pairs(titles) do
+        for focus, title in pairs(blocks) do
+            for _, size in ipairs({ 0.5, 1, 1.25, 1.5, 2 }) do
+                for _, d in ipairs({ { 1920, 1080 }, { 3440, 1440 }, { 1280, 800 } }) do
+                    local shot = draw(kind, { focus = focus, display = d, sizes = { scale = size } })
+                    eq(shot.text(title) ~= nil, true, table.concat({ kind, focus, size, d[1] }, " ") .. ": "
+                        .. words(shot))
+                end
+            end
+        end
+    end
+end)
+
+test("the whole block is seen where it fits", function()
+    local shot = draw("summary", { focus = "section_armor" })
+    eq(shot.text("Поглощено") ~= nil and shot.text("Группа") ~= nil, true, words(shot))
+    shot = draw("meter", { focus = "section_heal", sizes = { scale = 1.25 } })
+    local title = shot.text("Лечение")
+    local under = 0
+    for _, c in ipairs(shot.calls) do
+        if c.text and c.y0 > title.y1 - 2 then under = under + 1 end
+    end
+    eq(under >= 2, true, "the one healed under it: " .. words(shot))
+end)
+
+test("a meter goes up no farther than it has to: one that fits, or the top block, begins at its header", function()
+    eq(draw("meter", { focus = "section_heal", sizes = { scale = 0.5 } }).text("Пример") ~= nil, true, "all of it fits")
+    eq(draw("meter", { focus = "section_damage" }).text("Пример") ~= nil, true, "the first block")
+    eq(draw("meter").text("Пример") ~= nil, true, "none asked for")
+    eq(draw("meter", { focus = "section_heal", sizes = { scale = 1.5 } }).text("Пример"), nil, "the last one")
+end)
+
+test("a block that is switched off is gone, and the example stays where it was", function()
+    local shot = draw("meter", { focus = "section_heal", set = { live_heal = false } })
+    eq(shot.text("Лечение"), nil); eq(shot.text("Урон по группе") ~= nil, true, words(shot))
+    shot = draw("summary", { focus = "section_armor", set = { summary_armor = false } })
+    eq(shot.text("Поглощено"), nil); eq(shot.text("Вылечено") ~= nil, true, words(shot))
+    for _, s in ipairs({ "live_damage", "live_taken", "live_heal", "show_allies", "live_other" }) do
+        eq(#draw("meter", { focus = "section_heal", set = { [s] = false } }).calls > 0, true, s)
+    end
+end)
+
+test("with every block switched off there is no error", function()
+    draw("meter", { focus = "section_heal", set = { live_damage = false, live_taken = false, live_heal = false,
+        show_allies = false, live_other = false } })
+    draw("summary", { focus = "section_heal", set = { summary_damage = false, summary_heal = false,
+        summary_armor = false, summary_allies = false, summary_other = false, summary_enemies = false } })
+end)
+
+-- As in a fight ----------------------------------------------------------------------------------------
+
+test("the meter is as large as in a fight, and looks the same", function()
+    for _, size in ipairs({ 1, 1.25 }) do
+        for _, d in ipairs(DISPLAYS) do
+            ui.reset()
+            ui.display = { x = d[1], y = d[2] }
+            i18n.set("ru")
+            local settings = S.settings()
+            settings.values.scale = size
+            local rec = S.record()
+            local m = ExampleFight.model({}, nil, { i18n = i18n })
+            Overlay.draw({ mode = "live", live = m, fight = "real", at = { x = 0, y = 0 } }, settings)
+            rec.remove()
+            local real = {}
+            for _, c in ipairs(rec.calls) do
+                if c.text then
+                    real[c.text] = real[c.text] or c
+                    real[table.concat({ c.text, math.floor(c.px * 100 + 0.5), c.color, tostring(c.style) }, "|")] = c
+                end
+            end
+            local shot = draw("meter", { display = d, sizes = { scale = size } })
+            local first = shot.text("Пример").raw
+            local dx, dy = first.x - real["Пример"].x, first.y - real["Пример"].y
+            for _, c in ipairs(shot.calls) do
+                if c.text then
+                    local as = table.concat({ c.text, math.floor(c.raw.px * 100 + 0.5), c.raw.color,
+                        tostring(c.raw.style) }, "|")
+                    eq(real[as] ~= nil, true, "the same in a fight: " .. as)
+                end
+            end
+            for _, s in ipairs({ "Урон по врагам", "Восставший" }) do
+                near(shot.text(s).raw.x - real[s].x, dx, 1e-6, s); near(shot.text(s).raw.y - real[s].y, dy, 1e-6, s)
+            end
+            eq(dx % 1 == 0 and dy % 1 == 0 or math.abs(dx - math.floor(dx + 0.5)) < 1e-6, true, "moved by whole pixels")
+        end
+    end
+end)
+
+test("a meter wider than the box is made as large as fits, and no smaller", function()
+    local shot = draw("meter", { sizes = { scale = 3 } })
+    local right, left = 0, math.huge
+    for _, c in ipairs(shot.calls) do
+        if c.text or c.fn == "gauge" then right, left = math.max(right, c.x1), math.min(left, c.x0) end
+    end
+    local wide = shot.box.x1 - shot.box.x0
+    eq(right - left <= wide and right - left > 0.85 * wide, true, (right - left) / wide)
+    eq(shot.text("Пример").raw.px > draw("meter", { sizes = { scale = 1.25 } }).text("Пример").raw.px, true)
+end)
+
+test("the example follows the value at once", function()
+    local small, large = draw("hits", { sizes = { damage_numbers_size = 0.5 } }), draw("hits")
+    near(small.of("text")[1] and small.of("text")[1].raw.px or small.of("number")[1].raw.px,
+        (large.of("text")[1] or large.of("number")[1]).raw.px / 2, 0.01)
+    eq(#draw("hits", { set = { damage_numbers = false } }).calls, 0, "no damage numbers, none in the example")
+    local halo = draw("meter", { set = { halo = true, opacity = 1 } })
+    eq(#halo.calls > #draw("meter", { set = { halo = false } }).calls, true, "the backdrop")
+    local on, off = draw("boss_bar"), draw("boss_bar", { set = { boss_hp_numbers = false } })
+    eq(#on.calls > 1, true); eq(#on.of("gauge"), 1); eq(#off.of("gauge"), 1, "the game's bar is there without them")
+    eq(#draw("augment", { set = { hidden_augments = false } }).calls, 0, "a thing without hidden numbers")
+end)
+
+test("the three sorts of health numbers together, each by its bar", function()
+    local shot = draw("all_bars")
+    eq(#shot.of("gauge"), 4, "a boss's, an enemy's, the player's two")
+    local texts = words(shot)
+    eq(texts:find("12 340 / 18 000 · 69%", 1, true) ~= nil, true, texts); eq(texts:find("1 260") ~= nil, true, texts)
+    eq(texts:find("1 240 / 1 500", 1, true) ~= nil, true, texts); eq(texts:find("1 290") ~= nil, true, texts)
+end)
+
+test("the rows of the signs show the signs they are about, also at 150 %", function()
+    for _, lang in ipairs({ "ru", "en" }) do
+        for _, size in ipairs({ 0.5, 1, 1.25, 1.5 }) do
+            for _, d in ipairs(DISPLAYS) do
+                for _, key in ipairs({ "signs_weak", "signs_resist" }) do
+                    local _, focus = Example.of(S.settings(), key)
+                    local colors, n = {}, 0
+                    for _, c in ipairs(draw("signs", { lang = lang, focus = focus, display = d,
+                            sizes = { enemy_plate_size = size } }).of("icon")) do
+                        if not colors[c.color] then colors[c.color], n = true, n + 1 end
+                    end
+                    eq(n, 2, table.concat({ key, lang, size, d[1] }, " ") .. ": a green one and a red one")
+                end
+            end
+        end
+    end
+    local words_of = words(draw("signs", { focus = "signs_weak" }))
+    eq(words_of:find("Дробящий") ~= nil and words_of:find("Режущий") ~= nil, true, "the weapons: " .. words_of)
+end)
+
+test("the enemies' table stands with its frame inside of the box, its letters as large as they are asked", function()
+    for _, size in ipairs({ 1, 1.25, 1.5 }) do
+        for _, d in ipairs(DISPLAYS) do
+            local shot, what = draw("plate", { display = d, sizes = { enemy_plate_size = size } }), size .. " " .. d[1]
+            local name, head, u = shot.text("Враг"), shot.text("Огонь"), shot.u
+            eq(name.x0 - shot.box.x0 > 12 * u, true, what .. ": room at the left, " .. (name.x0 - shot.box.x0) / u)
+            eq(head.y0 - shot.box.y0 > 12 * u, true, what .. ": and over it, " .. (head.y0 - shot.box.y0) / u)
+            -- as large as in a fight, where it fits itself into the room left of the boss's bar; on a wide display that
+            -- is more than the box has
+            i18n.set("ru")
+            local settings = S.settings()
+            settings.values.enemy_plate_size = size
+            local rec = S.record()
+            EnemyPlate.draw(ExampleFight.plate(i18n), settings, { x = (d[1] / 2 - 396 * u) * 1920 / d[1],
+                y = 109.5, width = 776 }, 0)
+            local real = rec.find_text("Враг").px
+            rec.remove()
+            i18n.set("en")
+            if d[1] / d[2] < 2 or size <= 1.25 then near(name.raw.px, real, 1e-6, what .. ": its letters") end
+            eq(name.raw.px <= real, true, what .. ": no larger")
+        end
+    end
+end)
+
+test("the language can be changed while it is there", function()
+    for _, w in ipairs({ { "ru", "Восставший" }, { "en", "Arisen" }, { "ru", "Восставший" } }) do
+        for _, kind in ipairs({ "meter", "summary" }) do
+            eq(draw(kind, { lang = w[1] }).text(w[2]) ~= nil, true, kind .. " " .. w[1])
+        end
+    end
+end)
+
+test("the backing of the enemies' table is whole, or cut with its soft edge, at the box's edge", function()
+    local shot = draw("plate")
+    eq(shot.text("Враг") ~= nil, true, words(shot))
+    local top = math.huge
+    for _, c in ipairs(shot.calls) do
+        if c.fn == "back" or c.fn:find("^add_rect_filled") then top = math.min(top, c.y0) end
+    end
+    eq(top < shot.text("Огонь").y0, true, "over the headings")
+    -- cut: at a place that is inside of it whole, as dark as the game's picture
+    local halo = draw("meter", { set = { halo = true, opacity = 1 }, sizes = { scale = 1.5 } })
+    eq(#halo.of("back"), 0, "too high to be whole")
+    local cx, cy, dark = halo.box.x0 + 200, halo.box.y0 + 200, 0
+    for _, c in ipairs(halo.calls) do
+        if c.fn:find("^add_rect_filled") and c.x0 <= cx and c.x1 > cx and c.y0 <= cy and c.y1 > cy then
+            dark = math.max(dark, (c.raw.color or c.raw.ul) >> 24)
+        end
+    end
+    eq(dark > 0x80, true, "dark in the middle: " .. dark)
+end)
+
+test("one backing's pieces do not lie over each other", function()
+    local shot = draw("meter", { set = { halo = true, opacity = 1 }, sizes = { scale = 1.5 } })
+    local pieces = {}
+    for _, c in ipairs(shot.calls) do
+        if c.fn:find("^add_rect_filled") and (c.raw.color or c.raw.ul) & 0xFFFFFF == 0x11110F then
+            pieces[#pieces + 1] = c
+        end
+    end
+    eq(#pieces > 1, true)
+    for i, a in ipairs(pieces) do
+        for j = i + 1, #pieces do
+            local b = pieces[j]
+            local over = math.min(a.x1, b.x1) > math.max(a.x0, b.x0) and math.min(a.y1, b.y1) > math.max(a.y0, b.y0)
+            eq(over, false, i .. " and " .. j)
+        end
+    end
+end)
+
+test("only the rows for the leather of the game's menus have no hole", function()
+    local n = 0
+    for kind in pairs(Example.KINDS) do n = n + (Example.on_leather(kind) and 1 or 0) end
+    eq(n, 5)
+    for _, kind in ipairs({ "augment", "ring", "gear", "food", "camp" }) do eq(Example.on_leather(kind), true, kind) end
+end)
+
+-- An error of its own ----------------------------------------------------------------------------------
+
+test("an example that fails is not there, and says why; the screen stays", function()
+    local own = Overlay.draw
+    Overlay.draw = function(...)
+        own(...)
+        error("no meter")
+    end
+    local ok, got = pcall(function()
+        local shot = draw("meter", { broken = true })
+        eq(shot.err:find("no meter", 1, true) ~= nil, true); eq(#shot.calls, 0, "nothing of it")
+        shot = S.open({ page = "meter", row = "bar_size" }).frame()
+        eq(shot.err, nil); eq(shot.example_err:find("no meter", 1, true) ~= nil, true)
+        eq(shot.text("Толщина полос") ~= nil, true, "the rows are there"); eq(shot.by_id.more ~= nil, true)
+        eq(#shot.of("glow"), 1)
+    end)
+    Overlay.draw = own
+    if not ok then error(got, 0) end
+    Overlay.draw = function() return nil, "told, not raised" end
+    ok, got = pcall(function() return draw("meter", { broken = true }) end)
+    Overlay.draw = own
+    if not ok then error(got, 0) end
+    eq(got.err:find("told, not raised", 1, true) ~= nil, true)
+end)
+
+test("the lists are given back, also after an error: what draws next draws on the game's", function()
+    local own = Overlay.draw
+    for _, fails in ipairs({ false, true }) do
+        if fails then Overlay.draw = function() error("no meter") end end
+        draw("meter", { broken = true })
+        Overlay.draw = own
+        for _, name in ipairs({ "get_window_draw_list", "get_background_draw_list", "begin_window", "is_mouse_down",
+                "get_window_pos", "set_next_window_pos" }) do
+            eq(rawget(Gfx.imgui, name), nil, name)
+        end
+        eq(rawget(Gfx.draw, "world_to_screen"), nil)
+        local rec = S.record()
+        eq(Gfx.imgui.get_window_draw_list(), rec.window); eq(Gfx.imgui.get_background_draw_list(), rec.back)
+        rec.remove()
+    end
+end)
+
+test("the example does not touch the meter of the game", function()
+    ui.reset()
+    ui.display = { x = 1920, y = 1080 }
+    local settings = S.settings()
+    local rec = S.record()
+    local before = {}
+    for k, v in pairs(settings.values) do before[k] = v end
+    for kind in pairs(Example.KINDS) do
+        eq(Example.draw(kind, settings, { x0 = 1196, y0 = 304, x1 = 1824, y1 = 658 }), nil, kind)
+    end
+    rec.remove()
+    for k, v in pairs(settings.values) do eq(v, before[k], k) end
+    for _, c in ipairs(rec.calls) do eq(c.layer, "window", c.fn .. ": over the page, not under it") end
+end)
+
+T.finish()
