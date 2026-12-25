@@ -119,6 +119,10 @@ local function clear()
     Gfx.page(nil)
 end
 
+-- What this frame has drawn is the screen's or, as the meter is moved, what goes with that: with no page and no black
+-- under it, it would be over the world.
+local DRAWN = { wait = true, come = true, open = true, go = true, move = true }
+
 local function failed(text)
     if told[text] then return log_line(text) end
     told[text] = true
@@ -127,12 +131,13 @@ end
 
 -- What was taken goes back first, and what may raise comes last. everyday: `why` is no failure.
 local function close(why, everyday)
-    local W, wanted = S.window, S.window.want ~= nil
+    local W, wanted, drawn = S.window, S.window.want ~= nil, DRAWN[S.window.phase]
     over()
     if Hold.on(S.hold) then Hold.give_back(S.hold) end
     Mouse.show(false)
     if wanted then W.why, W.refused = why, true end
     pcall(clear)
+    if drawn then pcall(Gfx.empty) end
     if why ~= nil then (everyday and log_line or failed)("the screen is closed: " .. why) end
     told_held()
 end

@@ -45,6 +45,7 @@ local function world(o)
     Gfx.cover = function(a) V.cover = a end
     Gfx.page = function(spec) V.page = spec end
     Gfx.page_ready = function() return V.ready end
+    Gfx.empty = function() V.emptied = (V.emptied or 0) + 1 end
     Gfx.native, Gfx.seen = function() return V.native end, function() return V.seen end
     Gfx.state = function() return V.native and "ready" or "waiting", V.why end
     Sounds.reset()
@@ -489,6 +490,21 @@ test("whatever ends it, in each phase: all is given back in that very frame, and
             end
         end
     end
+end)
+
+test("closed at once, what the frame has drawn of the screen goes with it; what is drawn in the world stays", function()
+    for _, phase in ipairs(PHASES) do
+        into(phase)
+        V.emptied = nil
+        Hold.tend = function() error("boom") end
+        frame()
+        eq(Windows.phase(), nil, phase .. ": closed")
+        eq(V.emptied, phase ~= "dark" and phase ~= "light" and 1 or nil, phase)
+    end
+    into("open")
+    V.emptied, V.want = nil, nil
+    until_phase(nil)
+    eq(V.emptied, nil, "nothing is dropped on the way there and back")
 end)
 
 test("a script reset, in each phase: all is given back though no frame comes after it", function()

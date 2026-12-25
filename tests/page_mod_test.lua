@@ -252,4 +252,35 @@ test("a write refused from the page on, the meter's too: nothing stays held, the
     Run.until_phase("open")
 end)
 
+-- An error in its drawing --------------------------------------------------------------------------
+
+test("an error in the drawing of the screen: not one frame of it over the world, and the meter is back in the next",
+    function()
+    for _, phase in ipairs({ "wait", "come", "open", "go" }) do
+        for _, how in ipairs({ "raises", "says so" }) do
+            local W = refusing("nothing")
+            local Screen = require("DD2DamageMeter/ui/screen")
+            local draw = Screen.draw
+            Run.press(F8)
+            if phase == "go" then
+                Run.until_phase("open")
+                Run.frames(5)
+                Run.press(F8)
+            end
+            Run.until_phase(phase)
+            Screen.draw = function(...)
+                local hits = draw(...)
+                if how == "raises" then error("boom") end
+                return hits, "boom"
+            end
+            Run.frame()
+            eq(Run.phase(), nil, phase .. ", " .. how .. ": closed"); eq(texts(W), 0, phase .. ": nothing of it is seen")
+            eq(W.page, nil, phase .. ": no page"); eq(W.cover, 0, phase .. ": no black")
+            Run.frame()
+            eq(texts(W) > 0, true, phase .. ": the meter"); eq(Run.held(), Run.FREE, phase .. ": the game goes on")
+            Screen.draw = draw
+        end
+    end
+end)
+
 T.finish()

@@ -44,6 +44,7 @@
 --                   display's height already (what goes with the game's own bars) does not take it
 --   Gfx.fade(k)               everything drawn on the lists from now on, until the next Gfx.fade or the end of the
 --                   frame, is `k` (0..1) of itself: a window that comes or goes
+--   Gfx.empty()               what this frame has drawn on the lists so far is dropped
 --   Gfx.page(spec), Gfx.page_ready() -> boolean, Gfx.cover(a)   the page of the mod's full screen, whether its parts
 --                   are there, and the black over everything: the canvas's, for this frame (native/canvas.lua)
 --   Gfx.page_soon()           the page may be wanted later: its files are asked for (Host:page_soon). Each frame
@@ -86,9 +87,10 @@
 --                   of itself, only after Gfx.loaded
 --
 -- For the tests:
---   Gfx.fake(t)     until Gfx.fake(nil): native() is true, the lists are t.window and t.back, the page, its readiness
---                   and the cover go to t.page, t.page_ready and t.cover, a text's width is t.width(s, px, style), or
---                   half the font size a character; the host is left alone. Each call grows the epoch
+--   Gfx.fake(t)     until Gfx.fake(nil): native() is true, the lists are t.window and t.back, the page, its readiness,
+--                   the cover and the dropping go to t.page, t.page_ready, t.cover and t.empty, a text's width is
+--                   t.width(s, px, style), or half the font size a character; the host is left alone. Each call grows
+--                   the epoch
 local Gfx = {}
 
 local Host = require("DD2DamageMeter/native/host")
@@ -264,6 +266,14 @@ function Gfx.fade(k)
     k = math.max(0, math.min(1, k))
     if fake == nil then return canvas:fade(k) end
     if fake.fade then fake.fade(k) end
+end
+
+function Gfx.empty()
+    if fake ~= nil then
+        if fake.empty then fake.empty() end
+    elseif in_frame then
+        canvas:begin(host.h)
+    end
 end
 
 function Gfx.page(spec)
