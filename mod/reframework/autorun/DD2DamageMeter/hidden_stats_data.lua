@@ -100,14 +100,14 @@ end
 
 local AUGMENTS = {
     -- Боец (Fighter)
-    Job01_00 = E(L(P, "{1} к постоянной угрозе", "{1} constant threat", { "v1", "mult" })),
+    Job01_00 = E(L(P, "{1} к постоянному вниманию врагов", "{1} constant enemy attention", { "v1", "mult" })),
     Job01_01 = E(of_base(L(P, "[{1} и ]{2} от базовой защиты", "[{1} and ]{2} of the base defense",
         { "v1", "signed" }, { "v2", "signed_pct" }))),
     Job01_02 = E(L(P, "{1} кг к пределу веса", "{1} kg max carry weight", { "v1", "signed" })),
     Job01_03 = E(L(P, "{1} с к удержанию поднятого врага", "{1} s holding a lifted enemy", { "v1", "signed" }),
         L(P, "{1} с к удержанию прижатого врага", "{1} s holding a pinned enemy", { "v2", "signed" })),
-    Job01_04 = E(L(P, "-{1} с на подъём после падения", "-{1} s getting up after a fall", { "v1", "dec" }),
-        L(P, "-{1} с на ползание", "-{1} s crawling", { "v2", "dec" })),
+    Job01_04 = E(L(P, "-{1} с на подъём после падения", "-{1} s recovery time when downed", { "v1", "dec" }),
+        L(P, "-{1} с на ползание", "-{1} s recovery time when crawling", { "v2", "dec" })),
     -- Лучник (Archer)
     Job02_00 = E(L(P, "{1} урона по врагам не в боевой стойке", "{1} damage to enemies not in a combat stance",
         { "v1", "add" })),
@@ -115,25 +115,25 @@ local AUGMENTS = {
     -- the light: range or area, the note's 照らす範囲 says either; all three readings say ×2
     Job02_02 = E(L(P, "{1} к расходу масла", "{1} lantern oil use", { "v1", "mult" }),
         L(P, "свет фонаря ×{1}", "lantern light ×{1}", { "v2", "dec" })),
-    Job02_03 = E(L(P, "{1} урона по слабым местам", "{1} damage to weak spots", { "v1", "add" })),
+    Job02_03 = E(L(P, "{1} урона по слабым местам", "{1} damage to weak points", { "v1", "add" })),
     Job02_04 = E(L(P, "{1} к скорости лазания по скалам", "{1} climbing speed on cliffs", { "v1", "mult" }),
         L(P, "{1} к скорости лазания по врагам", "{1} climbing speed on enemies", { "v2", "mult" })),
     -- Маг (Mage)
-    Job03_00 = E(of_base(L(P, "[{1} и ]{2} от базовой маг. защиты", "[{1} and ]{2} of the base magick defense",
+    Job03_00 = E(of_base(L(P, "[{1} и ]{2} от базовой магической защиты", "[{1} and ]{2} of the base magick defense",
         { "v1", "signed" }, { "v2", "signed_pct" }))),
     Job03_01 = E(L(P, "{1} к лечению предметами и магией", "{1} healing from items and magick", { "v1", "signed_pct" })),
-    Job03_02 = E(L(P, "{1} к длительности недугов на тебе", "{1} duration of debilitations on you", { "v1", "mult" })),
+    Job03_02 = E(L(P, "{1} к длительности недугов на вас", "{1} duration of debilitations on you", { "v1", "mult" })),
     Job03_03 = E(L(P, "{1} к длительности чар и воодушевления", "{1} duration of enchantments and boons",
         { "v1", "mult" })),
     -- added to the same multiplier as Кольцо проворства's
     Job03_04 = E(L(P, "{1} к скорости восстановления выносливости", "{1} stamina recovery speed", { "v1", "add" })),
     -- Вор (Thief)
-    Job04_00 = E(L(P, "{1} к постоянной угрозе", "{1} constant threat", { "v1", "mult" })),
+    Job04_00 = E(L(P, "{1} к постоянному вниманию врагов", "{1} constant enemy attention", { "v1", "mult" })),
     Job04_01 = E(L(P, "{1} здоровья за убийство", "{1} health per kill", { "v1", "signed_pct" })),
-    Job04_02 = E(L(P, "{1} к расходу выносливости в захвате врага", "{1} stamina use while grabbed by an enemy",
+    Job04_02 = E(L(P, "{1} к расходу выносливости в захвате врага", "{1} stamina cost while grabbed by an enemy",
         { "v1", "mult" })),
-    Job04_03 = E(L(P, "{1} к расходу выносливости, пока висишь на враге или прижимаешь его",
-        "{1} stamina use while clinging to or pinning an enemy", { "v1", "mult" })),
+    Job04_03 = E(L(P, "{1} к расходу выносливости, если висеть на враге или прижимать его",
+        "{1} stamina cost while clinging to or pinning an enemy", { "v1", "mult" })),
     Job04_04 = E(L(P, "{1} к силе", "{1} strength", { "v1", "signed" })),
     -- Воин (Warrior)
     Job05_00 = E(L(P, "{1} к макс. здоровью", "{1} max health", { "v1", "signed" })),
@@ -142,20 +142,20 @@ local AUGMENTS = {
     Job05_02 = E(L(P, "{1} к пробиванию блока врага", "{1} guard-breaking power", { "v1", "signed_pct" })),
     Job05_03 = E(L(P, "{1} к силе сбивания с ног", "{1} knockdown power", { "v1", "signed_pct" })),
     Job05_04 = E(L(P, "{1} к потере макс. здоровья от урона (серая часть шкалы)",
-        "{1} loss gauge buildup (the max health lost to damage, the grey part of the bar)", { "v1", "mult" })),
+        "{1} loss gauge buildup (the max health lost to damage, the grey part of the gauge)", { "v1", "mult" })),
     -- Чародей (Sorcerer)
-    Job06_00 = E(L(P, "{1} к накоплению недугов у врагов от твоих атак",
+    Job06_00 = E(L(P, "{1} к накоплению недугов у врагов от ваших атак",
         "{1} debilitation buildup on enemies from your attacks", { "v1", "signed_pct" })),
     -- by who carries the item; v2 is for the game's separate list of Medusa's heads
     Job06_01 = E(L(P, "ноша портится со скоростью {1} от обычной", "carried items spoil at {1} of the normal speed",
         { "v1", "pct" }),
         L(P, "голова медузы — {1} от обычной", "a Medusa head spoils at {1}", { "v2", "pct" })),
-    Job06_02 = E(L(P, "{1} к сопротивлению сбиванию", "{1} knockdown resistance", { "v1", "signed_pct" })),
+    Job06_02 = E(L(P, "{1} к устойчивости к сбиванию", "{1} knockdown resistance", { "v1", "signed_pct" })),
     Job06_03 = E(L(P, "{1} урона стихией, к которой враг уязвим", "{1} damage with the element the enemy is weak to",
         { "v1", "signed_pct" })),
     Job06_04 = E(L(P, "{1} к магии", "{1} magick", { "v1", "signed" })),
     -- Мистический копейщик (Mystic Spearhand)
-    Job07_00 = E(L(P, "{1} к скорости, пока что-то несёшь или поднял", "{1} speed while carrying or lifting",
+    Job07_00 = E(L(P, "{1} к скорости при переноске и подъёме", "{1} speed while carrying or lifting",
         { "v1", "mult" })),
     Job07_01 = E(L(P, "{1} золота из мешочков", "{1} gold from pouches", { "v1", "mult" })),
     Job07_02 = E(
@@ -164,32 +164,33 @@ local AUGMENTS = {
         of_base(L(P, "[{1} и ]{2} от базовой магии ночью", "[{1} and ]{2} of the base magick at night",
             { "v1", "signed" }, { "v2", "signed_pct" }))),
     Job07_03 = E(L(P, "{1} кристаллов Разлома", "{1} Rift Crystals", { "v1", "mult" })),
-    Job07_04 = E(L(P, "{1} к расходу выносливости на рывок", "{1} stamina use when dashing", { "v1", "mult" })),
+    Job07_04 = E(L(P, "{1} к расходу выносливости на рывок", "{1} stamina cost when dashing", { "v1", "mult" })),
     -- Маг-лучник (Magick Archer)
-    Job08_00 = E(L(P, "{1} к физ. и маг. защите пешек", "{1} defense and magick defense for pawns", { "v1", "signed" })),
+    Job08_00 = E(L(P, "{1} к физической и магической защите пешек", "{1} defense and magick defense for pawns",
+        { "v1", "signed" })),
     Job08_01 = E(L(P, "{1} выносливости за убийство", "{1} stamina per kill", { "v1", "signed_pct" })),
     -- the whole part of v1 (1.2) moves from the weight of "nothing" to that of the loot, and the weights of a small
     -- enemy's loot add up to 100: one percentage point, not the +20 % both other mods show
     Job08_02 = E(L(P, "{1} к шансу добычи с мелких врагов", "{1} of loot chance from smaller enemies",
         { "v1", "points" })),
     Job08_03 = E(L(P, "{1} к силе и магии пешек", "{1} strength and magick for pawns", { "v1", "signed" })),
-    Job08_04 = E(L(P, "-{1} с на подъём павшей пешки", "-{1} s to revive a fallen pawn", { "v1", "dec" })),
+    Job08_04 = E(L(P, "-{1} с на воскрешение павшей пешки", "-{1} s to revive a fallen pawn", { "v1", "dec" })),
     -- Иллюзионист (Trickster)
     -- its v1 (1.5) is not used: the code asks only whether the augment is on. The distances are those of the hint's
     -- own data, the same for every find (read in the running game)
     Job09_00 = E(L(P, "сигнал о ближайшем редком предмете с 60 м, чаще с 30, 15 и 4 м",
-        "signals the nearest treasure from 60 m, faster from 30, 15 and 4 m")),
+        "signals the nearest rare item from 60 m, faster from 30, 15 and 4 m")),
     Job09_01 = E(L(P, "{1} шанс получить +1 изделие при сочетании", "{1} chance of +1 item when combining",
         { "v1", "pct" })),
     Job09_02 = E(L(P, "{1} к шансу нападения в лагере и на повозке", "{1} chance of an ambush at camp or on an oxcart",
         { "v1", "mult" })),
-    Job09_03 = E(L(P, "{1} к зрению врагов, пока ты не в боевой стойке",
+    Job09_03 = E(L(P, "{1} к зрению врагов, пока вы не в боевой стойке",
         "{1} enemy sight while you are not in a combat stance", { "v1", "mult" })),
     Job09_04 = E(L(P, "{1} к росту симпатии", "{1} affinity gain", { "v1", "mult" })),
     -- Ратник (Warfarer)
-    Job10_00 = E(L(P, "{1} к расходу выносливости на навыки оружия", "{1} stamina use of weapon skills",
+    Job10_00 = E(L(P, "{1} к расходу выносливости на навыки оружия", "{1} stamina cost of weapon skills",
         { "v1", "mult" })),
-    Job10_01 = E(L(P, "ступень веса при движении: -{1}", "weight class when moving: -{1}", { "v1", "num" })),
+    Job10_01 = E(L(P, "ступень веса при движении: -{1}", "Weight Carried status when moving: -{1}", { "v1", "num" })),
     Job10_02 = SILENT,
     -- Везение: no row in the ability table; its numbers are AbilityParam.AdditionalItemParam's, read live on
     -- 2026-11-07 (CashProbability 50, MeatProbability 20, LotteryCashInfos' sums 100 to 10 000), in the order of the
@@ -203,13 +204,13 @@ local AUGMENTS = {
             "{1} chance of meat from certain monsters and animals", { "additional.meat", "pct" }))),
     -- the jump is the one out of a dash
     Job10_04 = E(L(P, "рядом с гончей: {1} выносливости на рывок, а вне боя и на прыжок с рывка",
-        "with a hound nearby: {1} stamina for dashing, and for jumps out of a dash when not in battle",
+        "with a hound nearby: {1} stamina cost of dashing, and of jumps out of a dash when not in battle",
         { "v1", "mult" })),
     -- Щедрость: pawns get v2 of the effect, a share of it, not a bonus on it
     Job10_05 = E(L(P, "пешки в {1} м получают {2} эффекта лечащего предмета",
         "pawns within {1} m get {2} of a restorative's effect", { "v1", "dec" }, { "v2", "share" })),
     Job10_06 = E(L(P, "{1} к расходу выносливости на навыки Dark Arisen (третья форма навыка оружия, от вещи)",
-        "{1} stamina use of Dark Arisen skills, the third form that some appraised gear gives a weapon skill",
+        "{1} stamina cost of Dark Arisen skills, the third form that some appraised gear gives a weapon skill",
         { "v1", "mult" })),
 }
 
@@ -217,10 +218,10 @@ local AUGMENTS = {
 -- The ring's armour fields, named by the game: plain (checked: Кольцо очищения's poison resist +5 % -> +105 %).
 
 local FIELDS = {
-    PhysicalDefence = { "{1} к физ. защите", "{1} defense", "signed" },
-    MagicDefence = { "{1} к маг. защите", "{1} magick defense", "signed" },
-    SlashDefenceRate = { "-{1} получаемого рубящего урона", "-{1} slash damage taken", "pct" },
-    StrikeDefenceRate = { "-{1} получаемого дробящего урона", "-{1} blunt damage taken", "pct" },
+    PhysicalDefence = { "{1} к физической защите", "{1} defense", "signed" },
+    MagicDefence = { "{1} к магической защите", "{1} magick defense", "signed" },
+    SlashDefenceRate = { "-{1} получаемого режущего урона", "-{1} slash damage taken", "pct" },
+    StrikeDefenceRate = { "-{1} получаемого дробящего урона", "-{1} strike damage taken", "pct" },
     FireDefence = { "-{1} урона от огня", "-{1} fire damage taken", "pct" },
     IceDefence = { "-{1} урона от льда", "-{1} ice damage taken", "pct" },
     ThunderDefence = { "-{1} урона от молнии", "-{1} lightning damage taken", "pct" },
@@ -232,8 +233,8 @@ local FIELDS = {
     StoneResist = { "{1} устойчивости к окаменению", "{1} petrification resistance", "signed_pct" },
     FireResist = { "{1} устойчивости к воспламенению", "{1} caught fire resistance", "signed_pct" },
     IceResist = { "{1} устойчивости к ледяным оковам", "{1} ice-bound resistance", "signed_pct" },
-    FaintResist = { "{1} устойчивости к обмороку", "{1} unconscious resistance", "signed_pct" },
-    ColdResist = { "{1} устойчивости к переохлаждению (потере выносливости)",
+    FaintResist = { "{1} устойчивости к обмороку", "{1} unconsciousness resistance", "signed_pct" },
+    ColdResist = { "{1} защиты от холода (потери выносливости)",
         "{1} chilled resistance (stamina loss)", "signed_pct" },
 }
 
@@ -277,17 +278,17 @@ local TYPES = {
     [6] = E(L(P, "{1} к магии", "{1} magick", { "v1", "signed" })),
     [7] = E(L(P, "{1} опыта за врагов", "{1} experience from enemies", { "v1", "signed_pct" })),
     [8] = E(L(P, "{1} дисциплины за врагов", "{1} discipline from enemies", { "v1", "signed_pct" })),
-    [9] = E(L(P, "{1} здоровья за убийство врага", "{1} health per enemy defeated", { "v1", "signed" })),
+    [9] = E(L(P, "{1} здоровья за убийство врага", "{1} health per kill", { "v1", "signed" })),
     -- a % of the speed: +15 % speed is 13 % less time
     [10] = E(L(P, "{1} к скорости чтения заклинаний", "{1} spell casting speed", { "v1", "signed_pct" })),
     [11] = E(L(P, "{1} к скорости чтения заклинаний", "{1} spell casting speed", { "v1", "signed_pct" }),
         L(P, "-{1} макс. здоровья", "-{1} max health", { "v2", "pct" })),
-    [12] = E(L(P, "{1} к сопротивлению сбиванию и оглушению", "{1} knockdown and stagger resistance",
+    [12] = E(L(P, "{1} к устойчивости к сбиванию и оглушению", "{1} knockdown and stagger resistance",
         { "v1", "signed" })),
-    [13] = E(L(P, "-{1} выносливости на блок щитом", "-{1} stamina for shield blocks", { "v1", "pct" })),
+    [13] = E(L(P, "-{1} выносливости на блок щитом", "-{1} stamina cost of shield blocks", { "v1", "pct" })),
     -- multiplies the whole attack: the stat, the weapon and what is added to them
     [14] = E(L(P, "{1} ко всей атаке, физической и магической, на {2} с после парирования",
-        "{1} to all your attack, physical and magick, for {2} s after a parry", { "v1", "signed_pct" },
+        "{1} to all your attack, physical and magick, for {2} s after a deflect", { "v1", "signed_pct" },
         { "v2", "dec" })),
     -- Кольцо атлетичности: a % of the base strength as both other mods read it, by the steps of its curve over
     -- the carried weight, the number the party screen shows (read live on 2026-11-07: up to 10 → 20, up to 20 → 10,
@@ -301,7 +302,7 @@ local TYPES = {
         fallback(L(P, "до {1} от базовой силы при лёгкой поклаже", "up to {1} of the base strength with a light load",
             { "curve.top", "signed_pct" }))),
     -- Кольцо благодати: of the max health without its grey part, both the threshold and the heal
-    [16] = E(L(P, "при здоровье не выше {1}: лечит {2} макс. здоровья в секунду",
+    [16] = E(L(P, "при здоровье не выше {1}: восстанавливает {2} макс. здоровья в секунду",
         "at {1} health or less: heals {2} of max health per second", { "v1", "pct" }, { "v2", "pct" })),
     -- Кольцо вознаграждения: v1 the health threshold, v2 a % of the base strength, as both other mods read it (BBID
     -- cites the game's getJewelryPhysicalAttackStatusFactor, like 18's); the
@@ -314,8 +315,8 @@ local TYPES = {
         { "v1", "signed_pct" }))),
     -- Кольцо немилости: v1 is the period; the threat (8, less with the distance) and the 20 m are the row of the
     -- game's threat table that the code names here (read in the running game)
-    [20] = E(L(P, "в бою враги в 20 м получают до +8 угрозы каждые {1} с",
-        "in battle, enemies within 20 m gain up to +8 threat every {1} s", { "v1", "dec" })),
+    [20] = E(L(P, "в бою до +8 внимания от врагов в радиусе 20 м каждые {1} с",
+        "in battle, up to +8 attention from enemies within 20 m every {1} s", { "v1", "dec" })),
     -- Кольцо проворства: checked in the game on 2026-11-07: with the ring the stamina refilled ≈ 12 % faster in
     -- both phases (after exhaustion 45.7 → 51.0 a second, then 88.6 → 100.0), so v1 adds to a multiplier; CED's
     -- "10 per second" is wrong
@@ -333,16 +334,17 @@ local TYPES = {
         fallback(L(P, "до {1} к силе выстрела из лука вблизи цели", "up to {1} bow attack strength close to the target",
             { "curve.top", "signed_pct" }))),
     -- Кольцо отваги: any hit, near or far; the front is the half circle before the wearer
-    [24] = E(L(P, "-{1} урона от ударов спереди", "-{1} damage from hits from the front", { "v1", "pct" }),
-        L(P, "{1} урона от ударов сзади", "{1} damage from hits from behind", { "v2", "signed_pct" })),
-    [25] = E(L(P, "{1} урона при атаке в спину", "{1} damage when attacking from behind", { "v1", "signed_pct" })),
+    [24] = E(L(P, "-{1} получаемого урона спереди", "-{1} damage taken from the front", { "v1", "pct" }),
+        L(P, "{1} получаемого урона сзади", "{1} damage taken from behind", { "v2", "signed_pct" })),
+    [25] = E(L(P, "{1} урона при атаке в спину", "{1} damage dealt when attacking from behind",
+        { "v1", "signed_pct" })),
     -- multiplies the pawn's whole defense, physical and magick, with its armor
-    [26] = E(L(P, "{1} ко всей защите пешки на {2} с после того, как ты её поднял",
-        "{1} to all of a pawn's defense for {2} s after you help it up", { "v1", "signed_pct" }, { "v2", "dec" })),
+    [26] = E(L(P, "{1} ко всей защите пешки на {2} с после того, как вы её воскресили",
+        "{1} to all of a pawn's defense for {2} s after you revive it", { "v1", "signed_pct" }, { "v2", "dec" })),
     [27] = E(L(P, "{1} к лечению от предметов", "{1} healing from items", { "v1", "signed_pct" })),
     [28] = SILENT,
     -- Кольцо насмешки: the 1 is in the code, for blows and projectiles
-    [29] = E(L(P, "любой твой удар наносит ровно 1 урона", "every hit you land deals exactly 1 damage")),
+    [29] = E(L(P, "любой ваш удар наносит ровно 1 урона", "every hit you land deals exactly 1 damage")),
     [30] = E(L(P, "{1} к росту симпатии, пока кольцо надето", "{1} affinity gain while worn", { "v1", "signed_pct" })),
     -- Кольцо метательности: v3 is for a body thrown at others
     [31] = E(L(P, "{1} урона брошенными предметами", "{1} damage with thrown objects", { "v1", "signed_pct" }),
@@ -354,8 +356,8 @@ local TYPES = {
         { "v1", "pct" }, { "v2", "dec" }),
         L(P, "перезарядка {1} с после этого", "cooldown {1} s after that", { "v3", "dec" })),
     -- Кольцо воздаяния (Retaliation): v2 in frames, v3 the speed left to the attacker
-    [33] = E(L(P, "{1} шанс при дробящем ударе по тебе: враг замедлен на {2}, {3} с",
-        "{1} chance when a blunt hit lands on you: the attacker is {2} slower for {3} s", { "v1", "pct" },
+    [33] = E(L(P, "{1} шанс при дробящем ударе по вам: враг замедлен на {2}, {3} с",
+        "{1} chance when you are hit with a strike attack: the attacker is {2} slower for {3} s", { "v1", "pct" },
         { "v3", "rest" }, { "v2", "frames" })),
     -- of the maximums without what other rings and augments add
     [34] = E(L(P, "-{1} базовой макс. выносливости", "-{1} base max stamina", { "v1", "pct" }),
@@ -364,7 +366,7 @@ local TYPES = {
     -- drain is checked in the game on 2026-11-07: from the battle's start the wearer lost 120 health a second
     -- (the hired pawn Alex, 11 s steady); the heal from enemy hits was not settled by it and stays as both other mods
     -- read it
-    [35] = E(L(P, "в бою -{1} здоровья в секунду, а удары врагов лечат",
+    [35] = E(L(P, "в бою -{1} здоровья в секунду, а удары врагов исцеляют",
         "-{1} health per second in battle; enemy hits heal you", { "v1", "dec" })),
     -- Кольцо лунатика: per second, as both other mods read it
     [36] = E(L(P, "днём -{1} здоровья в секунду, ночью +{2} в секунду",
@@ -373,12 +375,12 @@ local TYPES = {
         "{1} chance of rabbits when you gather outdoors, out of battle", { "v1", "pct" })),
     -- Кольцо хозяина and Кольцо наёмника (59): one effect of the two together, its numbers in the code: no time for the
     -- main pawn, half of it for a hired one
-    [38] = E(L(P, "с кольцом наёмника на пешке: своя пешка встаёт сразу, наёмная — вдвое быстрее",
-        "with the Ring of Myrmidon on the pawn: your pawn is up at once, a hired one twice as fast")),
+    [38] = E(L(P, "с кольцом наёмника на пешке: основная пешка воскресает сразу, наёмная — вдвое быстрее",
+        "with the Ring of Myrmidon on the pawn: your main pawn is revived at once, a support pawn twice as fast")),
     [39] = SILENT,
     -- Кольцо храбрости: what stops the drain is a hit that lands on an enemy; the shorter stop holds while the
     -- Thief's Formless Feint is in effect. What it gives for the drain has no number
-    [40] = E(L(P, "в бою -{1} здоровья в секунду, пока не попадаешь по врагам",
+    [40] = E(L(P, "в бою -{1} здоровья в секунду, пока нет попаданий по врагам",
         "-{1} health per second in battle while you land no hits", { "always.per_sec", "num" }),
         L(P, "попадание останавливает потерю на {1} с[, во время Ложного манёвра — на {2} с]",
             "a hit stops the drain for {1} s[, {2} s during Formless Feint]",
@@ -400,7 +402,8 @@ local TYPES = {
         { "v1", "signed_pct" }))),
     [45] = E(of_base(L(P, "без пешек: {1} от базовой магии", "without pawns: {1} of the base magick",
         { "v1", "signed_pct" }))),
-    [46] = E(L(P, "-{1} выносливости на рывок без пешек", "-{1} stamina for dashing without pawns", { "v1", "pct" })),
+    [46] = E(L(P, "-{1} выносливости на рывок без пешек", "-{1} stamina cost of dashing without pawns",
+        { "v1", "pct" })),
     -- multiplies the whole defense, armor included: no base to count it from
     [47] = E(L(P, "без пешек: {1} ко всей защите, физической и магической",
         "without pawns: {1} to all your defense, physical and magick", { "v1", "signed_pct" })),
@@ -408,8 +411,8 @@ local TYPES = {
         L(P, "-{1} опыта", "-{1} experience", { "v2", "pct" })),
     -- the rate raises the lottery weight of the rarest loot, the count adds rolls to an enemy that has any; what a
     -- wicked ring turns into is said by `wicked` below
-    [49] = E(L(P, "самая редкая добыча падает чаще: шанс 5% станет {1}",
-            "the rarest loot drops more often: a 5% chance becomes {1}", { "drop.rate_up", "rare" }),
+    [49] = E(L(P, "редкие материалы падают чаще: шанс 5% станет {1}",
+            "rare materials drop more often: a 5% chance becomes {1}", { "drop.rate_up", "rare" }),
         L(P, "ещё попыток добычи с врага, оставившего хоть что-то: {1}",
             "extra loot rolls per enemy that leaves any: {1}", { "drop.count_up", "num" })),
     [50] = E(of_base(L(P, "голыми руками: {1} от базовой силы", "bare-handed: {1} of the base strength",
@@ -422,25 +425,27 @@ local TYPES = {
         L(P, "бросок по ветру: до {1} скорости и силы", "throwing with the wind: up to {1} speed and power",
             { "v2", "signed_pct" })),
     -- Кольцо возвращения (Contingency): the 1 health is in the code; a fall or the weather still kills
-    [55] = E(L(P, "смертельный удар врага: остаётся 1 здоровья, {1} с по тебе не попадают, кольцо ломается",
+    [55] = E(L(P, "смертельный удар врага: остаётся 1 здоровья, {1} с по вам не попадают, кольцо ломается",
         "an enemy's fatal blow: 1 health is left, nothing hits you for {1} s, the ring breaks", { "v1", "dec" })),
     -- Кольцо лёгкости: the step is in the code
-    [56] = E(L(P, "ступень веса -1, даже при перегрузе", "weight class -1, even when overburdened")),
+    [56] = E(L(P, "ступень веса -1, даже при перегрузе", "Weight Carried status -1, even when overburdened")),
     -- the base chance times the vocation's factor; the base alone when no vocation is known (a Warfarer's whose weapon
     -- in hand cannot be read)
-    [57] = E(L(P, "{1} шанс забрать реликвию каждым обычным ударом, один раз с врага",
-        "{1} chance per normal hit to take a relic, once per enemy",
+    [57] = E(L(P, "{1} шанс забрать реликвию каждой обычной атакой, один раз с врага",
+        "{1} chance per standard attack hit to take spoils, once per enemy",
         { "pickpocket.base", "pct", "pickpocket.factor" }),
-        fallback(L(P, "базовый шанс {1} забрать реликвию обычным ударом, у призваний он разный",
-            "base chance {1} per normal hit to take a relic, different by vocation", { "pickpocket.base", "pct" }))),
+        fallback(L(P, "базовый шанс {1} забрать реликвию обычной атакой, у призваний он разный",
+            "base chance {1} per standard attack hit to take spoils, different by vocation",
+            { "pickpocket.base", "pct" }))),
     -- the power is the attack's own (the number its damage is made from); the cap counts over one run of melee
     -- attacks, and for each arrow or spell alone
     [58] = E(L(P,
-        "выносливость за обычный удар: сила приёма × {1}, не больше {2} за серию ударов, стрелу или заклинание",
-        "stamina per normal hit: the move's power × {1}, at most {2} per melee combo, arrow or spell",
+        "выносливость за попадание обычной атакой: сила приёма × {1}, не больше {2} за серию ударов, стрелу или "
+            .. "заклинание",
+        "stamina per standard attack hit: the move's power × {1}, at most {2} per melee combo, arrow or spell",
         { "rejuv.factor", "dec" }, { "rejuv.cap", "dec" })),
-    [59] = E(L(P, "с кольцом хозяина на тебе: своя пешка встаёт сразу, наёмная — вдвое быстрее",
-        "with the Ring of Master on you: your pawn is up at once, a hired one twice as fast")),
+    [59] = E(L(P, "с кольцом хозяина на вас: основная пешка воскресает сразу, наёмная — вдвое быстрее",
+        "with the Ring of Master on you: your main pawn is revived at once, a support pawn twice as fast")),
 }
 for special, entry in pairs(TYPES) do
     if not entry.silent then entry.rows = Rows.types[special] end
@@ -598,11 +603,11 @@ GEAR[1513] = SILENT
 weapon(1804, L(P, "{1} опыта за врагов, которых победил сам владелец",
         "{1} experience from enemies the wielder defeats", { "v1", "signed_pct" }),
     L(P, "расход выносливости {1}, кроме бега, лазания, ноши и натянутого лука",
-        "stamina use {1}, except for running, climbing, carrying and a drawn bow", { "v2", "times" }))
+        "stamina cost {1}, except for running, climbing, carrying and a drawn bow", { "v2", "times" }))
 -- Голубь войны
-weapon(1906, L(P, "{1} здоровья в секунду, пока стоишь на месте", "{1} health per second while you stand still",
+weapon(1906, L(P, "{1} здоровья в секунду, если стоять на месте", "{1} health per second while you stand still",
         { "v1", "signed" }),
-    L(P, "{1} урона по тебе", "{1} damage to you", { "v2", "add" }))
+    L(P, "{1} получаемого урона", "{1} damage taken", { "v2", "add" }))
 -- Причудливый сон
 weapon(2103, L(P, "удар даёт {2} золота с шансом {1}, {4} с шансом {3}, {6} с шансом {5}",
         "a hit gives {2} gold with a {1} chance, {4} with {3}, {6} with {5}", { "gold.1.chance", "pct" },
@@ -682,7 +687,7 @@ local BLIGHT = L(P, "отравляет: -{1} полного макс. здор�
     "poisons: -{1} of the full max health every {2} s[, up to {3}]", { "poison.rate", "share" },
     { "poison.every", "frames" }, { "poison.longest", "frames_length" })
 local POISON, POISON_HEALTH = part(F.poison, BLIGHT), part(F.poison_health, BLIGHT)
-local RESIST = part(F.resist, L(P, "{1} стойкости ко всем недугам на {2}",
+local RESIST = part(F.resist, L(P, "{1} устойчивости ко всем недугам на {2}",
     "{1} resistance to all debilitations for {2}", { "boost.resist", "signed_pct" }, { "boost.seconds", "length" }))
 local ATTACK_RU, ATTACK_EN = "{1} ко всей атаке, физической и магической, на {2}",
     "{1} to all your attack, physical and magick, for {2}"
@@ -696,7 +701,7 @@ local BOTH_THEN_TIRED = part(F.both_then_tired, ATTACK_LINE, DEFENCE_LINE,
         { "after.recovery", "signed_pct" }, { "after.seconds", "length" }))
 local RECOVERY = does(F.recovery, "{1} к скорости восстановления выносливости на {2}",
     "{1} stamina recovery speed for {2}")
-local COLD = part(F.cold, L(P, "{1} к стойкости к переохлаждению на {2}", "{1} chilled resistance for {2}",
+local COLD = part(F.cold, L(P, "{1} к защите от холода на {2}", "{1} chilled resistance for {2}",
     { "cold.resist", "signed" }, { "cold.seconds", "length" }),
     follows(L(P, "действует на весь отряд", "works on the whole party")))
 local NO_SPEND = does(F.no_spend, "ничто не тратит выносливость {1}", "nothing costs stamina for {1}")
@@ -704,7 +709,8 @@ local NO_SPEND = does(F.no_spend, "ничто не тратит вынослив
 local EXTRACT, POISON_CHANCE = part(F.extract), does(F.poison_chance,
     "с шансом {1} отравляет, иначе действует как один из экстрактов: стабильности, свирепости или отваги",
     "a {1} chance of poison, else it works as one of the extracts: Stability, Savagery or Stoutness")
-local MEAL = does(F.meal, "ужин из него: {1} ко всей атаке и защите", "as a camp meal: {1} to all attack and defense")
+local MEAL = does(F.meal, "походная еда из него: {1} ко всей атаке и защите",
+    "as a camp meal: {1} to all attack and defense")
 
 -- The items `ids` with the same parts; a part may be a function of the item's id.
 local function food(ids, ...)

@@ -903,7 +903,8 @@ test("the lines read from the game's code and tables", function()
             "+30% bow attack strength within 5 m of the target, +20% within 10 m" },
         { 3548, { curve = { top = 30 } }, "до +30% к силе выстрела из лука вблизи цели",
             "up to +30% bow attack strength close to the target" },
-        { 10231, { pickpocket = { base = 1.5 } }, "базовый шанс 1,5% забрать реликвию обычным ударом, у призваний он разный",
+        { 10231, { pickpocket = { base = 1.5 } },
+            "базовый шанс 1,5% забрать реликвию обычной атакой, у призваний он разный",
             nil },
         { "Job10_03", { additional = { cash = 35, meat = 12.5, cash_min = 50, cash_max = 2500 } },
             "35% шанс получить дополнительное золото из сундуков и тому подобного: от 50 до 2 500"
@@ -923,23 +924,23 @@ test("the lines read from the game's code and tables", function()
             "+5 percentage points of loot chance from smaller enemies" },
         -- its own 1.5 is not shown: the code does not use it
         { "Job09_00", { v1 = 1.5 }, "сигнал о ближайшем редком предмете с 60 м, чаще с 30, 15 и 4 м",
-            "signals the nearest treasure from 60 m, faster from 30, 15 and 4 m" },
+            "signals the nearest rare item from 60 m, faster from 30, 15 and 4 m" },
         { "Job10_04", { v1 = 0.4 }, "рядом с гончей: -60% выносливости на рывок, а вне боя и на прыжок с рывка",
-            "with a hound nearby: -60% stamina for dashing, and for jumps out of a dash when not in battle" },
+            "with a hound nearby: -60% stamina cost of dashing, and of jumps out of a dash when not in battle" },
         { 3533, { v1 = 15 }, "+15% к скорости чтения заклинаний", "+15% spell casting speed" },
         { 3534, { v1 = 25, v2 = 20 }, "+25% к скорости чтения заклинаний | plain:-20% макс. здоровья",
             "+25% spell casting speed | plain:-20% max health" },
         { 3537, { v1 = 15, v2 = 10 }, "+15% ко всей атаке, физической и магической, на 10 с после парирования",
-            "+15% to all your attack, physical and magick, for 10 s after a parry" },
-        { 3539, { v1 = 25, v2 = 3 }, "при здоровье не выше 25%: лечит 3% макс. здоровья в секунду",
+            "+15% to all your attack, physical and magick, for 10 s after a deflect" },
+        { 3539, { v1 = 25, v2 = 3 }, "при здоровье не выше 25%: восстанавливает 3% макс. здоровья в секунду",
             "at 25% health or less: heals 3% of max health per second" },
-        { 3543, { v1 = 1 }, "в бою враги в 20 м получают до +8 угрозы каждые 1 с",
-            "in battle, enemies within 20 m gain up to +8 threat every 1 s" },
-        { 3549, { v1 = 25, v2 = 25 }, "-25% урона от ударов спереди | plain:+25% урона от ударов сзади",
-            "-25% damage from hits from the front | plain:+25% damage from hits from behind" },
-        { 3551, { v1 = 50, v2 = 20 }, "+50% ко всей защите пешки на 20 с после того, как ты её поднял",
-            "+50% to all of a pawn's defense for 20 s after you help it up" },
-        { 3554, {}, "любой твой удар наносит ровно 1 урона", "every hit you land deals exactly 1 damage" },
+        { 3543, { v1 = 1 }, "в бою до +8 внимания от врагов в радиусе 20 м каждые 1 с",
+            "in battle, up to +8 attention from enemies within 20 m every 1 s" },
+        { 3549, { v1 = 25, v2 = 25 }, "-25% получаемого урона спереди | plain:+25% получаемого урона сзади",
+            "-25% damage taken from the front | plain:+25% damage taken from behind" },
+        { 3551, { v1 = 50, v2 = 20 }, "+50% ко всей защите пешки на 20 с после того, как вы её воскресили",
+            "+50% to all of a pawn's defense for 20 s after you revive it" },
+        { 3554, {}, "любой ваш удар наносит ровно 1 урона", "every hit you land deals exactly 1 damage" },
         { 10204, { v1 = 30, v2 = 5, v3 = 180 },
             "при здоровье не выше 30%: удар врага не наносит урона, потом 5 с неуязвимости"
                 .. " | plain:перезарядка 180 с после этого",
@@ -947,21 +948,21 @@ test("the lines read from the game's code and tables", function()
                 .. " | plain:cooldown 180 s after that" },
         -- 240 frames, 65 % of the speed left
         { 10207, { v1 = 10, v2 = 240, v3 = 65 },
-            "10% шанс при дробящем ударе по тебе: враг замедлен на 35%, 4 с",
-            "10% chance when a blunt hit lands on you: the attacker is 35% slower for 4 s" },
+            "10% шанс при дробящем ударе по вам: враг замедлен на 35%, 4 с",
+            "10% chance when you are hit with a strike attack: the attacker is 35% slower for 4 s" },
         { 10208, { v1 = 50, v2 = 100 }, "-50% базовой макс. выносливости | plain:+100% базового макс. здоровья",
             "-50% base max stamina | plain:+100% base max health" },
         { 10211, { v1 = 20 }, "20% шанс на кроликов при сборе вне боя под открытым небом",
             "20% chance of rabbits when you gather outdoors, out of battle" },
-        { 10212, {}, "с кольцом наёмника на пешке: своя пешка встаёт сразу, наёмная — вдвое быстрее",
-            "with the Ring of Myrmidon on the pawn: your pawn is up at once, a hired one twice as fast" },
-        { 10240, {}, "с кольцом хозяина на тебе: своя пешка встаёт сразу, наёмная — вдвое быстрее",
-            "with the Ring of Master on you: your pawn is up at once, a hired one twice as fast" },
-        { 10214, audacity(0.3), "в бою -120 здоровья в секунду, пока не попадаешь по врагам | plain:попадание "
+        { 10212, {}, "с кольцом наёмника на пешке: основная пешка воскресает сразу, наёмная — вдвое быстрее",
+            "with the Ring of Myrmidon on the pawn: your main pawn is revived at once, a support pawn twice as fast" },
+        { 10240, {}, "с кольцом хозяина на вас: основная пешка воскресает сразу, наёмная — вдвое быстрее",
+            "with the Ring of Master on you: your main pawn is revived at once, a support pawn twice as fast" },
+        { 10214, audacity(0.3), "в бою -120 здоровья в секунду, пока нет попаданий по врагам | plain:попадание "
                 .. "останавливает потерю на 1 с, во время Ложного манёвра — на 0,3 с | " .. FREE.ru,
             "-120 health per second in battle while you land no hits | plain:a hit stops the drain for 1 s, "
                 .. "0.3 s during Formless Feint | " .. FREE.en },
-        { 10214, audacity(nil), "в бою -120 здоровья в секунду, пока не попадаешь по врагам | plain:попадание "
+        { 10214, audacity(nil), "в бою -120 здоровья в секунду, пока нет попаданий по врагам | plain:попадание "
                 .. "останавливает потерю на 1 с | " .. FREE.ru,
             "-120 health per second in battle while you land no hits | plain:a hit stops the drain for 1 s | "
                 .. FREE.en },
@@ -971,36 +972,37 @@ test("the lines read from the game's code and tables", function()
             "without pawns: +20% spell casting speed" },
         -- a 5 % chance beside 95 of other loot: 5.4 of 100.4, then 10 of 105; nothing is said of what a ring does not
         -- give (Кольцо бескорыстия has only the rate)
-        { 10223, drop(8, 0, nil), "самая редкая добыча падает чаще: шанс 5% станет 5,4%",
-            "the rarest loot drops more often: a 5% chance becomes 5.4%" },
+        { 10223, drop(8, 0, nil), "редкие материалы падают чаще: шанс 5% станет 5,4%",
+            "rare materials drop more often: a 5% chance becomes 5.4%" },
         -- a wicked ring turns into the next one, the last into none
-        { 10234, drop(12, 0, 3), "самая редкая добыча падает чаще: шанс 5% станет 5,6%"
+        { 10234, drop(12, 0, 3), "редкие материалы падают чаще: шанс 5% станет 5,6%"
                 .. " | plain:чтобы превратилось в кольцо нечестивой выгоды: 3 победы над Сатанакией с этим кольцом",
-            "the rarest loot drops more often: a 5% chance becomes 5.6%"
+            "rare materials drop more often: a 5% chance becomes 5.6%"
                 .. " | plain:becomes the Ring of Wicked Fare after 3 wins over Satanachia with it on" },
-        { 10237, drop(35, 0, 50), "самая редкая добыча падает чаще: шанс 5% станет 6,6%"
+        { 10237, drop(35, 0, 50), "редкие материалы падают чаще: шанс 5% станет 6,6%"
                 .. " | plain:чтобы превратилось в кольцо нечестивой жадности: 50 побед над Сатанакией с этим кольцом",
-            "the rarest loot drops more often: a 5% chance becomes 6.6%"
+            "rare materials drop more often: a 5% chance becomes 6.6%"
                 .. " | plain:becomes the Ring of Wicked Glut after 50 wins over Satanachia with it on" },
-        { 10238, drop(50, 0, nil), "самая редкая добыча падает чаще: шанс 5% станет 7,3%",
-            "the rarest loot drops more often: a 5% chance becomes 7.3%" },
-        { 10239, drop(100, 5, nil), "самая редкая добыча падает чаще: шанс 5% станет 9,5%"
+        { 10238, drop(50, 0, nil), "редкие материалы падают чаще: шанс 5% станет 7,3%",
+            "rare materials drop more often: a 5% chance becomes 7.3%" },
+        { 10239, drop(100, 5, nil), "редкие материалы падают чаще: шанс 5% станет 9,5%"
                 .. " | plain:ещё попыток добычи с врага, оставившего хоть что-то: 5",
-            "the rarest loot drops more often: a 5% chance becomes 9.5%"
+            "rare materials drop more often: a 5% chance becomes 9.5%"
                 .. " | plain:extra loot rolls per enemy that leaves any: 5" },
         { 10228, { v1 = 7, v2 = 5 }, "прыжок по ветру: до +7% скорости | plain:бросок по ветру: до +5% скорости и силы",
             "jumping with the wind: up to +7% speed | plain:throwing with the wind: up to +5% speed and power" },
-        { 10229, { v1 = 5 }, "смертельный удар врага: остаётся 1 здоровья, 5 с по тебе не попадают, кольцо ломается",
+        { 10229, { v1 = 5 }, "смертельный удар врага: остаётся 1 здоровья, 5 с по вам не попадают, кольцо ломается",
             "an enemy's fatal blow: 1 health is left, nothing hits you for 5 s, the ring breaks" },
-        { 10230, {}, "ступень веса -1, даже при перегрузе", "weight class -1, even when overburdened" },
+        { 10230, {}, "ступень веса -1, даже при перегрузе", "Weight Carried status -1, even when overburdened" },
         -- the base chance times the vocation's factor: Thief ×0.4, Archer ×0.9
-        { 10231, pickpocket(0.4), "0,6% шанс забрать реликвию каждым обычным ударом, один раз с врага",
-            "0.6% chance per normal hit to take a relic, once per enemy" },
-        { 10231, pickpocket(0.9), "1,35% шанс забрать реликвию каждым обычным ударом, один раз с врага",
-            "1.35% chance per normal hit to take a relic, once per enemy" },
+        { 10231, pickpocket(0.4), "0,6% шанс забрать реликвию каждой обычной атакой, один раз с врага",
+            "0.6% chance per standard attack hit to take spoils, once per enemy" },
+        { 10231, pickpocket(0.9), "1,35% шанс забрать реликвию каждой обычной атакой, один раз с врага",
+            "1.35% chance per standard attack hit to take spoils, once per enemy" },
         { 10232, { rejuv = { factor = 20, cap = 150 } },
-            "выносливость за обычный удар: сила приёма × 20, не больше 150 за серию ударов, стрелу или заклинание",
-            "stamina per normal hit: the move's power × 20, at most 150 per melee combo, arrow or spell" },
+            "выносливость за попадание обычной атакой: сила приёма × 20, не больше 150 за серию ударов, стрелу или "
+                .. "заклинание",
+            "stamina per standard attack hit: the move's power × 20, at most 150 per melee combo, arrow or spell" },
         -- the enemies in the words of the row
         { 10227, { efficacy = { rate = 20 } }, "+20% урона по врагам: Барбатос, Сатанакия, низшие демоны",
             "+20% damage to: Barbatos, Satanachia, Lesser Demons" },
@@ -1026,9 +1028,9 @@ test("the lines read from the game's code and tables", function()
         { 1804, { v1 = 300, v2 = 400 }, "+300% опыта за врагов, которых победил сам владелец"
                 .. " | plain:расход выносливости ×5, кроме бега, лазания, ноши и натянутого лука",
             "+300% experience from enemies the wielder defeats"
-                .. " | plain:stamina use ×5, except for running, climbing, carrying and a drawn bow" },
-        { 1906, { v1 = 150, v2 = 1.5 }, "+150 здоровья в секунду, пока стоишь на месте | plain:+150% урона по тебе",
-            "+150 health per second while you stand still | plain:+150% damage to you" },
+                .. " | plain:stamina cost ×5, except for running, climbing, carrying and a drawn bow" },
+        { 1906, { v1 = 150, v2 = 1.5 }, "+150 здоровья в секунду, если стоять на месте | plain:+150% получаемого урона",
+            "+150 health per second while you stand still | plain:+150% damage taken" },
         { 2103, Fixture.of(2103).raw(), "удар даёт 100 золота с шансом 15%, 1 000 с шансом 2%, 50 000 с шансом 0,1%"
                 .. " | plain:после 3 000 золота с одного врага: по 10 за раз",
             "a hit gives 100 gold with a 15% chance, 1 000 with 2%, 50 000 with 0.1%"
