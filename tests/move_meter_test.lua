@@ -333,6 +333,25 @@ test("with a summary to show the example stands in for it, by the switches of th
     eq(Run.errors(), "0 nil")
 end)
 
+test("in a talk it is moved as ever, and is not seen again before the talk is over", function()
+    moving({ fights = 1, ready = function() W.talk.on = true end })
+    eq(stands(), "40 20", "there to be moved")
+    press(RIGHT)
+    frame()
+    eq(stands(), "41 20", "moved")
+    press(F)
+    until_phase("open")
+    Run.leave()
+    for _ = 1, 300 do
+        frame()
+        eq(stands(), nil, "back in the talk: none")
+    end
+    eq(Run.phase(), nil, "the screen is gone")
+    W.talk.on = false
+    frame()
+    eq(stands(), "41 20", "the summary, at its new place"); eq(Run.errors(), "0 nil")
+end)
+
 test("left where it was the meter keeps a place that this display has no room for", function()
     for _, out in ipairs({ ENTER, BACK }) do
         moving({ settings = { window_x = 3000, window_y = 1300 } })

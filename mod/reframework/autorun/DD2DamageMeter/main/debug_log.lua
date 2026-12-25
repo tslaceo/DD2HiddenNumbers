@@ -2,9 +2,9 @@
 -- and when): their writing, whether the debug collector collects, its meets and the hidden-stats evidence's
 -- snapshots that the entry file times, their cost line, and the debug.log lines about the game objects kept that the
 -- game destroyed (note_gone, note_bars_gone), an address the game gave to another character (tell_reuse), whether the
--- game's screen the mod is drawn on is there (note_renderer) and a game that does not say where in its window its
--- picture is (note_picture). The functions work on the entry file's state S and settings, and what they keep is kept in
--- S, as when they were in that file.
+-- game's screen the mod is drawn on is there (note_renderer), a game that does not say where in its window its
+-- picture is (note_picture) and one that does not say whether the player is in a talk (note_talk). The functions work
+-- on the entry file's state S and settings, and what they keep is kept in S, as when they were in that file.
 --
 --   DebugLog.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
 --     guard (the entry file's: guard(where, fn, ...)), data (its data folder, relative to reframework/data),
@@ -19,7 +19,8 @@
 --     (EnemyTable.learn's note): "enemy table: 2270 read in 1.000ms, state Normal"
 --   DebugLog.collector_meet(character, actor, t), DebugLog.stat_sample(t), DebugLog.log_collect_cost(),
 --   DebugLog.note_gone(), DebugLog.note_bars_gone(), DebugLog.tell_reuse(old, new, old_go, new_go),
---   DebugLog.note_renderer(), DebugLog.note_picture(), DebugLog.log_elements(), DebugLog.tell_afresh()   below
+--   DebugLog.note_renderer(), DebugLog.note_picture(), DebugLog.note_talk(why), DebugLog.log_elements(),
+--   DebugLog.tell_afresh()   below
 local Hook = require("DD2DamageMeter/game/hook")
 local gauges = require("DD2DamageMeter/game/gauges")
 local Collector = require("DD2DamageMeter/game/collector")
@@ -302,11 +303,22 @@ local function note_picture()
     log_line("picture: " .. why .. "; " .. taken)
 end
 
+-- The game does not say whether the player is in a talk; why: Talk.look's, nil when it does. One line, "talk:
+-- app.TalkEventManager is not there; taken for none, the meter and the numbers stay on the screen in talks": each
+-- reason once, and again after tell_afresh.
+local function note_talk(why)
+    if why == nil or not settings.values.debug then return end
+    local told = S.talk_told or {}
+    if told[why] then return end
+    told[why], S.talk_told = true, told
+    log_line("talk: " .. why .. "; taken for none, the meter and the numbers stay on the screen in talks")
+end
+
 -- `debug` was switched on: the errors caught while it was off are not in debug.log, but they counted as told. What
 -- still fails is told from now on as if for the first time, and so is how it stands with the game's screen.
 local function tell_afresh()
     Hook.count_afresh()
-    S.renderer_state, S.picture_told = nil, nil
+    S.renderer_state, S.picture_told, S.talk_told = nil, nil, nil
 end
 
 function DebugLog.init(env)
@@ -330,5 +342,6 @@ DebugLog.collector_meet, DebugLog.stat_sample, DebugLog.log_collect_cost = colle
 DebugLog.note_gone, DebugLog.note_bars_gone, DebugLog.tell_reuse = note_gone, note_bars_gone, tell_reuse
 DebugLog.note_renderer, DebugLog.tell_afresh = note_renderer, tell_afresh
 DebugLog.log_elements, DebugLog.table_read, DebugLog.note_picture = log_elements, table_read, note_picture
+DebugLog.note_talk = note_talk
 
 return DebugLog

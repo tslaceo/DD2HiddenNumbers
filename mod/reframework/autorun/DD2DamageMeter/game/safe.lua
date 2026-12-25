@@ -26,6 +26,7 @@ local function m_addr(obj) return obj:get_address() end
 local function m_elements(arr) return arr:get_elements() end
 local function m_static(method, ...) return method:call(nil, ...) end
 local function t_method(td, sig) return td:get_method(sig) end
+local function t_field(td, name) return td:get_field(name) end
 local function s_singleton(name) return sdk.get_managed_singleton(name) end
 local function s_type(name) return sdk.find_type_definition(name) end
 local function s_native(name, method)
@@ -134,6 +135,31 @@ function Safe.static(type_name, sig, ...)
     return Safe.try(m_static, method, ...)
 end
 
+-- A field in its holder: f:get(obj) gives its value there and raises what that raises, f.it is REFramework's own.
+local Member = {}
+Member.__index = Member
+function Member:get(obj) return self.it:get_data(obj) end
+
+local members = {}   -- type name -> field name -> Member, false when the game has none
+
+-- The field `name` of the type, for one that is read in every frame (Safe.field looks it up by its name at each read):
+-- asked of REFramework once, found or not. nil when the type or the field is missing. It can be kept anywhere.
+function Safe.member(type_name, name)
+    local of_type = members[type_name]
+    local known = of_type and of_type[name]
+    if known == nil then
+        local td = Safe.type(type_name)
+        local field = td and Safe.try(t_field, td, name)
+        known = field ~= nil and setmetatable(Safe.hold(field), Member) or false
+        if of_type == nil then
+            of_type = {}
+            members[type_name] = of_type
+        end
+        of_type[name] = known
+    end
+    return known or nil
+end
+
 -- type name -> its get_Valid, false when the game has none; looked up the first time one of the type is asked.
 local valids = {}
 local function m_valid(method, obj) return method:call(obj) end
@@ -167,9 +193,9 @@ function Safe.game_object(component)
     return Safe.call(component, "get_GameObject")
 end
 
--- Forgets the types and the methods (tests).
+-- Forgets the types, the methods and the fields (tests).
 function Safe.reset()
-    types, methods, valids = {}, {}, {}
+    types, methods, members, valids = {}, {}, {}, {}
 end
 
 local function c_len(c) return #c end

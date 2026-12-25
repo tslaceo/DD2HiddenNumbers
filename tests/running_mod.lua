@@ -9,6 +9,7 @@
 --   W.G, W.P, W.E               the game's pause, HUD and gamepad (stubs/pauses.lua), its mouse (stubs/mouse.lua), its
 --                               GUI (o.engine)
 --   W.M, W.S, W.v               DD2DM, its state, the values of the settings
+--   W.talk                      whether the player is in a talk: W.talk.on (stubs/talks.lua)
 --   W.t, W.mode                 the clock, the game's battle mode;  W.player, W.pawn, W.goblin  characters (char)
 --   W.rec                       what this frame drew (stubs/native.lua);  W.page, W.cover  what Gfx.page and Gfx.cover
 --                               were told last;  W.sounds  the game's sounds played, in order: "MenuOpen", ...
@@ -35,6 +36,7 @@ local R = require("stubs/reframework")
 local ui = require("stubs/ui")
 local Pauses = require("stubs/pauses")
 local MouseStub = require("stubs/mouse")
+local Talks = require("stubs/talks")
 local Bounds = require("window_bounds")
 
 local Run = { R = R, ui = ui }
@@ -81,6 +83,7 @@ end
 
 local function game()
     W.G, W.P = Pauses.install(R), MouseStub.install(R)
+    W.talk = Talks.install(R)
     R.method("app.GUIBase", "getName(app.Character)", function(c) return W.names[c] end, STATIC)
     R.method(HC, "damageProc(" .. DI .. ")", function() return true end)
     R.method(HC, UPDATE, function() end)
