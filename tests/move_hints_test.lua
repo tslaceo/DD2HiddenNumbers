@@ -35,7 +35,7 @@ local function line(o)
         y = (h - 1080 * k) / 2 }
     for _, c in ipairs(rec.calls) do
         if c.fn == "back" then
-            eq(out.box, nil, "one backing")
+            eq(out.box, nil, "one backing"); eq(c.color, nil, "the game's, not the meter's darker one")
             out.box = { c.x0, c.y0, c.x1, c.y1 }
         elseif c.layer == "back" then
             if c.fn == "add_rect" then out.frames[#out.frames + 1] = c else out.insides[#out.insides + 1] = c end

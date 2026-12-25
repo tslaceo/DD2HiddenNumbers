@@ -110,8 +110,8 @@ end
 test("no page of the settings waits for an element", function()
     start()
     for _, lang in ipairs({ "ru", "en" }) do
-        for _, set in ipairs({ {},
-                { enemy_info = "full", meter_size = 1.5, enemy_plate_size = 1.5, backdrop = 0.8 } }) do
+        for _, set in ipairs({ {}, { halo = true, opacity = 1, meter_size = 0.5 },
+                { enemy_info = "full", meter_size = 1.5, enemy_plate_size = 1.5, halo = true, opacity = 0.8 } }) do
             local settings = S.settings(set)
             for _, page in ipairs(SettingsView.GROUPS) do
                 for i, key in ipairs(page.keys) do

@@ -976,6 +976,9 @@ test("the soft backing: nine pieces that meet, reaching half their border outsid
     -- moving it writes the panel alone
     frame(function(_, back) back:back(110, 200, 1010, 800, 0.5) end)
     eq(#host.log, 1, "one setter")
+    frame(function(_, back) back:back(110, 200, 1010, 800, 0.5, 0xD4030201) end)
+    eq(seen("Panel")[1], p, "the same one"); near(p.p.Fade[1], 0.5, 0.01, "as faint")
+    for i, el in ipairs(n) do eq(el.p.Color[1], 0xD4030201, "a colour of its own: " .. i) end
     -- a small one: the border is a third of its side
     frame(function(_, back) back:back(100, 100, 160, 130, 1) end)
     at(n[1], 0, 0, 10, 10, "small")
