@@ -78,6 +78,19 @@ test("the title and the first column stand where the game has them", function()
         "the other one when it is chosen")
 end)
 
+test("the title alone is on the lower list, under its ornament and its lines, on every page", function()
+    for _, o in ipairs({ { depth = 1 }, { depth = 2, root = "journal", journal = { header = nil } },
+            { depth = 3, page = "numbers" }, { depth = 3, page = "keys" }, { depth = 2, dialog = { id = "reset" } } }) do
+        o.hints, o.still = HINTS, true
+        local shot, under = S.open(o).frame(), {}
+        for _, c in ipairs(shot.calls) do
+            if c.layer == "back" then under[#under + 1] = c.text or c.fn end
+        end
+        eq(table.concat(under, ", "), "Hidden Numbers", (o.page or o.root or "") .. " " .. o.depth)
+        eq(#shot.calls > 10, true, "all the rest over them")
+    end
+end)
+
 test("every display has the same layout", function()
     local pages = { { page = "keys", row = "journal_key", depth = 3 }, { page = "meter", row = "backdrop", depth = 2 },
         { page = "sections", row = "section_heal", col = 2, depth = 3, dialog = { id = "reset" } } }

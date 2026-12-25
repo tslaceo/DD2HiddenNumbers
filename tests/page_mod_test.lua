@@ -64,6 +64,73 @@ test("a file of the page's asked for in the world that was not loaded yet: its o
     eq(#W.M.info().renderer.lost, 0, "nothing is lost"); eq(page_objects(W) > 3, true, "with other objects")
 end)
 
+-- What is seen on the mod's own screen, from the undermost up, the page's parts by their names.
+local ORNAMENT = Skin.PAGE.ornament[1]
+local function laid(W)
+    local out = {}
+    for _, go in ipairs(W.E.live(Skin.OBJECT_NAME)) do
+        if go.gui.path == Skin.SCREEN and go.drawn and go.gui.view ~= nil then
+            for _, o in ipairs(go.gui.view.children) do
+                if o.props.Visible ~= false then
+                    local it = { o = o, order = o.props.Priority, what = o.props.Message or o.class }
+                    for _, part in ipairs(o.children or {}) do
+                        local look = part.copied_from and part.copied_from.plain_name
+                        if look == "mat_bg" then it.what = "ground" end
+                        if look == "mat_line_00" then it.what = "header" end
+                        if part.class == "Texture" and part.props.UVPatternNo == ORNAMENT.pattern then
+                            it.ornament = part
+                        end
+                    end
+                    out[#out + 1] = it
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.order < b.order end)
+    return out
+end
+
+test("the title lies over the leather, its ornament and lines over it, and all else over those, from the first frame "
+    .. "to the last", function()
+    for _, d in ipairs({ { 1280, 800 }, { 2560, 1440 }, { 3440, 1440 } }) do
+        local W = ready({ display = d, settings = { journal = true } })
+        local k, elements = math.min(d[1] / 1920, d[2] / 1080), {}
+        Run.fight(2)
+        local function look(what)
+            local at = {}
+            for i, it in ipairs(laid(W)) do at[it.what] = at[it.what] or { i = i, it = it } end
+            local title, header = at["Hidden Numbers"], at.header
+            eq((title ~= nil) == (header ~= nil), true, what .. ": both or none")
+            if title == nil then return false end
+            eq(at.ground.i < title.i, true, what .. ": the leather is under it")
+            eq(header.i, title.i + 1, what .. ": the ornament is right over it")
+            eq(header.i, 4, what .. ": with the leather and the hints' band there is nothing else under that")
+            local ornament = header.it.ornament.props.Position
+            local right = title.it.o.props.Position.x - ornament.x
+            eq(math.abs(right - (93 - ORNAMENT.x) * k) < 1, true, what .. ": in its place by it: " .. right)
+            return true
+        end
+        for round = 1, 4 do
+            for _, key in ipairs({ F7, F8 }) do
+                local seen, frames = 0, 0
+                Run.press(key)
+                while Run.phase() ~= nil do
+                    if look(d[1] .. "x" .. d[2] .. ", " .. tostring(Run.phase())) then seen = seen + 1 end
+                    frames = frames + 1
+                    if frames == 90 then Run.press(key) end
+                    Run.frame()
+                    eq(frames < 400, true, "it closes")
+                end
+                eq(seen > 60, true, "it was seen: " .. seen)
+                eq(look("closed"), false, "and is gone")
+            end
+            elements[round] = W.M.info().renderer.elements
+        end
+        eq(elements[4], elements[2], "no more elements each time")
+        eq(Run.errors(), "0 nil", "no error")
+    end
+end)
+
 -- What the game refuses ------------------------------------------------------------------------------
 
 local function lost(W)

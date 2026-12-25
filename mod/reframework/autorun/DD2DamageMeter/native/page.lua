@@ -1,4 +1,4 @@
--- The page: what the mod's full screen holds still under everything it draws, made of the looks and pictures of the
+-- The page: what the mod's full screen holds still under what it draws, made of the looks and pictures of the
 -- game's System screen (Skin.PAGE): the leather with its veins, sheets with a torn left edge, the ornament and the
 -- lines of the header, the dark band behind the hints. And the cover, black over all of the mod's. It is built once and
 -- then only moved and faded: each number is written when it differs from the last one. The canvas (native/canvas.lua)
@@ -13,14 +13,16 @@
 --   page:drop_looks()           what the looks were taken from is gone (host.page_epoch): their elements are to be
 --                               made anew
 --
--- Its elements lie under the canvas' lists, but for the cover: Page.UNDER and Page.OVER are the priorities it takes.
+-- Its elements lie under the canvas' lists (below the priority Page.UNDER), but for two: the header is between them, at
+-- Page.BETWEEN, for the game has the lines, and the ornament over those, over the letters of its title; the cover is at
+-- Page.OVER.
 local Skin = require("DD2DamageMeter/native/skin")
 local Write = require("DD2DamageMeter/native/write")
 
-local Page = { UNDER = 8, OVER = 8191 }
+local Page = { UNDER = 8, BETWEEN = 4096, OVER = 8191 }
 Page.__index = Page
 
-local GROUND, HEAD, FOOT = 1, 2, 3     -- the panels' order
+local GROUND, FOOT = 1, 2              -- the panels' order, the header's aside
 local HOLE, PLAIN, LEATHER, VEINS, SHEETS = 0, 1, 2, 3, 4  -- on the ground's panel; the sheets from there on
 local CUT, WHOLE, MASK = 0, 1, 2       -- MaskType: cut by the panel's mask, not cut, the mask
 local INSIDE_OUT = 2                   -- MaskMode: what is under the mask is not seen
@@ -96,7 +98,7 @@ function Page:prepare(host)
         self.plain = rect(host, self.ground, PLAIN, Skin.PAGE.ground.plain)
         self.pulse = piece(host, "Panel", "pulse", self.ground, VEINS)      -- the veins': its strength is theirs
     end
-    if self.head == nil then self.head = panel(host, HEAD) end
+    if self.head == nil then self.head = panel(host, Page.BETWEEN) end
     if self.foot == nil then
         local F = Skin.PAGE.foot
         local clear = F.color & 0xFFFFFF
@@ -111,14 +113,14 @@ function Page:prepare(host)
     if there(self.pulse) then part(host, self.looks, "veins", "Copy", "veins", self.pulse, 0) end
     sheet(self, host, 1)
     for i, o in ipairs(Skin.PAGE.ornament) do
-        local el = part(host, self.ornament, i, "Texture", "header", self.head, i)
+        local el = part(host, self.ornament, i, "Texture", "header", self.head, #Skin.PAGE.lines + i)
         if el ~= nil then
             Write.pattern(host, el, 0, o.pattern)
             paint(host, el, Skin.PAGE.ornament.color)
         end
     end
     for i, l in ipairs(Skin.PAGE.lines) do
-        local el = part(host, self.lines, i, "Copy", l.art, self.head, #Skin.PAGE.ornament + i)
+        local el = part(host, self.lines, i, "Copy", l.art, self.head, i)
         if el ~= nil then paint(host, el, Skin.PAGE.lines.color) end
     end
     return not host:page_coming()

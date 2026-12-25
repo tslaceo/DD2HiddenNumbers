@@ -196,11 +196,12 @@ function Drawn.has(s)
     return W.rec.find_text(s) ~= nil or ui.has_text(s)
 end
 
--- The texts under every window, over the scene.
+-- The texts under every window, over the scene: all of that list but the title of the mod's full screen, which is on
+-- its leather.
 function Drawn.scene()
     local list = {}
     for _, c in ipairs(W.rec.calls) do
-        if c.layer == "back" and c.text ~= nil then list[#list + 1] = c end
+        if c.layer == "back" and c.text ~= nil and c.text ~= "Hidden Numbers" then list[#list + 1] = c end
     end
     return list
 end

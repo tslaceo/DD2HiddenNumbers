@@ -88,8 +88,9 @@
 --                                               breathes between 0.125 and 0.25 in the game: the caller does that)
 --     plate(x0, y0, x1, y1, alpha)              the leather of a dialog, its sides melting away
 --
--- Under both lists lies the page of that screen (native/page.lua), over them the cover. Both are told anew for each
--- frame: one that is told nothing (since the last canvas:publish) is without.
+-- Under both lists lies the page of that screen (native/page.lua), over them the cover; the header of the page, its
+-- ornament and lines, is between the two: over what canvas.back has, the title. Both are told anew for each frame: one
+-- that is told nothing (since the last canvas:publish) is without.
 --   canvas:page(spec)      nil: no page; or { k = pixels a unit, x, y = the corner of the field of 1920 x 1080 units,
 --                          w, h = the picture's size, sheets = { { x = its torn left edge, alpha } }, head = 0..1, the
 --                          ornament and the lines of the header, foot = 0..1, the dark band behind the hints,
@@ -118,9 +119,9 @@ local DISPLAY_H = 1080         -- the height the skin's sizes are for, and the d
 local LAYERS = { "back", "window" }
 -- The priorities. The game orders the elements of our screen by them modulo 8192: one above 8191 would lie under what
 -- was drawn before it (a text under the window it is in). So both lists are below that, all of the background list's
--- under the window's; below them is the page, above them the cover.
-local FIRST = { back = Page.UNDER, window = 4096 }
-local LAST = { back = 4095, window = Page.OVER - 1 }
+-- under the window's; below them is the page, one priority of its own between them, above them the cover.
+local FIRST = { back = Page.UNDER, window = Page.BETWEEN }
+local LAST = { back = Page.BETWEEN - 1, window = Page.OVER - 1 }
 local ORDER_GAP = 2            -- between two neighbours, so that one more in between seldom moves the rest
 -- The most elements a list shows: so many have priorities of their own at that gap. More than the host makes in all.
 local MOST = (LAST.back - FIRST.back) // ORDER_GAP

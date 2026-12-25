@@ -36,7 +36,8 @@
 --                 drawn there. Raises what goes wrong
 --
 -- The page itself (leather, sheets, ornament, the hole for the example) is told to Gfx.page each frame; who closes the
--- screen tells it nil.
+-- screen tells it nil. Its ornament and the lines beside it lie over the background list and under the window's: on the
+-- first is the title alone, all else is on the second.
 --
 -- The brush `b` the parts are handed; every place in units, `middle` the middle of the box the game would give a text:
 --   b.k, b.x, b.y, b.dl     pixels a unit, the field's corner, the list;  b.hits
@@ -240,6 +241,12 @@ local function page(b, s, hole)
     })
 end
 
+-- As in the game the strokes of the ornament and the lines go over its letters: it is on the list under them.
+local function draw_title(b)
+    local kit = Kit.new({ dl = imgui.get_background_draw_list(), x = b.x, y = b.y, scale = b.k })
+    setmetatable({ kit = kit }, { __index = b }):text(TITLE_X, TITLE_Y, TITLE, TITLE_SIZE, SAND)
+end
+
 local function root_y(i) return TOP + (i - 1) * STEP end
 
 local function draw_root(b, state, s)
@@ -358,7 +365,7 @@ local function fill(state, hits)
     elseif plan then
         b:light(plan.what, table.unpack(plan.lit))
     end
-    b:text(TITLE_X, TITLE_Y, TITLE, TITLE_SIZE, SAND)
+    draw_title(b)
     draw_root(b, state, s)
     local example_err, page_err
     if settings then

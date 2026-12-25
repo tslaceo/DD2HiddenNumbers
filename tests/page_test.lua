@@ -131,6 +131,11 @@ test("the page is the game's System screen, unit for unit", function()
     eq(#ornament, 2, "the ornament")
     at(ornament[1], 75, -2, 432, 149, "across"); at(ornament[2], 50, 143, 80, 360, "down")
     eq(ornament[1].p.Pattern[2], 7, "its picture"); eq(ornament[2].p.Color[1], 0x80FFFFFF, "its strength")
+    for i = 0, 5 do
+        for _, stroke in ipairs(ornament) do
+            eq(copy("head" .. i).p.Priority[1] < stroke.p.Priority[1], true, "over the lines, as in the game")
+        end
+    end
     local band = seen("Rect")
     eq(#band, 3, "the band behind the hints comes, is there and goes")
     at(band[1], 0, 967, 1920, 19, "comes"); at(band[2], 0, 986, 1920, 37, "there")
@@ -292,7 +297,7 @@ test("what is told between two frames counts for the next one", function()
     eq(copy("ground"), nil, "and for no other")
 end)
 
-test("the page lies under both lists and the cover over them", function()
+test("the page lies under both lists, but its header between them, and the cover over all", function()
     world()
     for _, n in ipairs({ 1, 40, 3000 }) do
         host.room = function() return 5000 end
@@ -306,19 +311,29 @@ test("the page lies under both lists and the cover over them", function()
             host.full = function() end
         end
         local top, low, high = nil, math.huge, 0
+        local header, back_high, window_low = seen("Texture", "header")[1].parent, 0, math.huge
+        eq(copy("head0").parent, header, "the lines are with the ornament")
         for _, el in ipairs(host.made) do
             if el.parent == nil and el.p.Visible[1] then
                 local order = el.p.Priority[1]
                 if el.kind == "Panel" then
-                    eq(order < 8, true, "the page: " .. order)
+                    eq(el == header or order < 8, true, "the page: " .. order)
                 elseif el.p.Color[1] == 0x80000000 then
                     top = order
                 else
                     low, high = math.min(low, order), math.max(high, order)
+                    if el.p.Position[2] == 1 then
+                        back_high = math.max(back_high, order)
+                    else
+                        window_low = math.min(window_low, order)
+                    end
                 end
             end
         end
         eq(low > 8, true, n .. ": the lists are over the page: " .. low)
+        local between = header.p.Priority[1]
+        eq(back_high < between and between < window_low, true, n .. ": the header is over " .. back_high
+            .. " and under " .. window_low .. ": " .. between)
         eq(top, 8191, "the cover is as high as the game tells apart"); eq(high < top, true, n .. ": over all: " .. high)
     end
 end)
