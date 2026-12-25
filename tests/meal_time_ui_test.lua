@@ -3,15 +3,17 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
-local Native = require("stubs/native")
 local Bounds = require("window_bounds")
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local Skin = require("DD2DamageMeter/native/skin")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local rec = require("stubs/native").install()
+rec.width = Bounds.width -- its texts about as wide as in the game's font
+Gfx.fake(rec)
 
-local BEIGE = 0xFFB2DBEA
 local BAR_TOP = 1010
 local VITALS = { hp = 3030.84, hp_max = 3030.84, hp_full = 3100, sp = 1202, sp_max = 1300, sp_full = 1300 }
 local DISPLAYS = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 },
@@ -19,7 +21,7 @@ local DISPLAYS = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 },
 
 -- The HUD on a dw x dh display: its places across are squeezed by the display's width, its sizes are not. The bars, as
 -- long as the player's health and stamina are large, and the row of signs have their middle in the display's.
-local LONG, SHORT = 780, 150 -- on the short one large HP numbers reach past a single sign, in both looks
+local LONG, SHORT = 780, 150 -- on the short one large HP numbers reach past a single sign
 local function squeeze(dw, dh) return (1920 / 1080) / (dw / dh) end
 local function hud(dw, dh, width)
     local x = 960 - width / 2 * squeeze(dw, dh)
@@ -43,30 +45,20 @@ local function meal(left, whole, picture)
     return { left = left, gone = 1 - left / whole, picture = picture == nil and 38 or picture or nil }
 end
 
-local rec -- the native lists' calls while the game draws
-
 -- How wide a text is drawn.
-local function width(text)
-    return rec and rec.width(text.text, text.px) or utf8.len(text.text) * ui.char_w * text.px / 14
-end
+local function width(text) return rec.width(text.text, text.px) end
 
--- One frame: o = { look = "native" | "imgui", d = { w, h }, n = signs, bar = how long the HP bar is, values (settings),
--- numbers (the player's are drawn too), alpha, no_dials, lang }. Gives the dial, the meal's text, the HP numbers' text
+-- One frame: o = { d = { w, h }, n = signs, bar = how long the HP bar is, values (settings), numbers (the player's are
+-- drawn too), alpha, no_dials, lang }. Gives the dial, the meal's text, the HP numbers' text
 -- (each nil without one).
 local function draw(m, o)
     o = o or {}
-    if rec then rec.remove() end
-    rec = nil
     ui.reset()
+    rec.clear()
+    rec.dials = not o.no_dials
     i18n.set(o.lang or "ru")
     local d = o.d or { 1920, 1080 }
     ui.display = { x = d[1], y = d[2] }
-    PlayerNumbers.reset(); MealTimeUI.reset()
-    if o.look ~= "imgui" then
-        rec = Native.install()
-        rec.width = Bounds.width
-        if o.no_dials then rec.dials = false end
-    end
     local saved = o.values or {}
     local s = Settings.load({ read = function() return saved end, write = function() end })
     s.values.scale_by_display = true
@@ -79,15 +71,14 @@ local function draw(m, o)
         eq(PlayerNumbers.draw(bars, VITALS, s, last), nil, "the HP numbers")
         box = PlayerNumbers.box()
     end
-    local before = rec and #rec.calls or #ui.calls_of("add_text")
+    local before = #rec.calls
     local err = MealTimeUI.draw(m, first, bars, box, s)
     if err then error("draw failed: " .. err, 2) end
-    eq(ui.balanced(), true, "stacks balanced")
     local dial, text, extra = nil, nil, 0
-    for i, c in ipairs(rec and rec.calls or ui.calls_of("add_text")) do
+    for i, c in ipairs(rec.calls) do
         if i > before then
             if c.fn == "dial" and c.drawn then dial = c end
-            if c.text and (rec or c.col & 0xFFFFFF == BEIGE & 0xFFFFFF) then text, extra = c, extra + 1 end
+            if c.text then text, extra = c, extra + 1 end
         end
     end
     eq(extra <= 1, true, "one text at most")
@@ -135,10 +126,8 @@ test("the four choices: a picture, a number, both, nothing; the last minute has 
     eq(dial ~= nil and text.text == "18 мин", true, "both by default")
 end)
 
-test("where the game's picture cannot be had the number stands for it: no sheet, none for this meat, the old look",
-    function()
-    for what, o in pairs({ ["no sheet"] = { no_dials = true }, ["the old look"] = { look = "imgui" },
-        ["no picture of the meat"] = { none = true } }) do
+test("where the game's picture cannot be had the number stands for it: no sheet, none for this meat", function()
+    for what, o in pairs({ ["no sheet"] = { no_dials = true }, ["no picture of the meat"] = { none = true } }) do
         for _, choice in ipairs({ "picture", "number", "both" }) do
             o.values = show(choice)
             local dial, text = draw(meal(1080, 1440, not o.none and 38), o)
@@ -178,17 +167,14 @@ end)
 
 test("a number alone ends where the picture would, however long it is; nothing but the picture is beside the signs",
     function()
-    for _, look in ipairs({ "native", "imgui" }) do
-        for _, d in ipairs(DISPLAYS) do
-            local unit = d[2] / 1080
-            for _, n in ipairs({ 1, 5, 12, 20 }) do
-                for _, left in ipairs({ 1080, 540, 42 }) do
-                    local what = string.format("%s %dx%d, %d signs, %d s", look, d[1], d[2], n, left)
-                    local _, text = draw(meal(left), { look = look, d = d, n = n, values = show("number"),
-                        numbers = true })
-                    near(text.x + width(text), d[1] / 2 - ((n - 1) / 2 * 24 + 24 - RIM) * unit, 0.51, what)
-                    near(text.y + 0.485 * text.px, 996 * unit, 1, what .. ": on the signs' line")
-                end
+    for _, d in ipairs(DISPLAYS) do
+        local unit = d[2] / 1080
+        for _, n in ipairs({ 1, 5, 12, 20 }) do
+            for _, left in ipairs({ 1080, 540, 42 }) do
+                local what = string.format("%dx%d, %d signs, %d s", d[1], d[2], n, left)
+                local _, text = draw(meal(left), { d = d, n = n, values = show("number"), numbers = true })
+                near(text.x + width(text), d[1] / 2 - ((n - 1) / 2 * 24 + 24 - RIM) * unit, 0.51, what)
+                near(text.y + 0.485 * text.px, 996 * unit, 1, what .. ": on the signs' line")
             end
         end
     end
@@ -200,21 +186,13 @@ test("a number alone ends where the picture would, however long it is; nothing b
 end)
 
 test("the number looks as the HP numbers do: their size, their style, their colour, their fade", function()
-    for _, look in ipairs({ "native", "imgui" }) do
-        for _, v in ipairs({ {}, { scale = 1.5, enemy_hp_size = 1.4 } }) do
-            local _, text, _, before = draw(meal(1080), { look = look, values = show("number", v), numbers = true,
-                alpha = 0.5 })
-            local hp = rec and rec.calls[1] or ui.calls_of("add_text")[1]
-            eq(before > 0, true, "the HP numbers first")
-            eq(text.px, hp.px, look .. ": the size")
-            if rec then
-                eq(text.fn, hp.fn, "the same call"); eq(text.style, hp.style, "style")
-                eq(text.color, hp.color, "colour")
-                eq(text.alpha, 0.3, "as dense, faded with the HUD"); eq(hp.alpha, text.alpha, "alike")
-            else
-                eq(text.col, 0x80B2DBEA, "the colour, faded with the HUD")
-            end
-        end
+    for _, v in ipairs({ {}, { scale = 1.5, enemy_hp_size = 1.4 } }) do
+        local _, text, _, before = draw(meal(1080), { values = show("number", v), numbers = true, alpha = 0.5 })
+        local hp = rec.calls[1]
+        eq(before > 0, true, "the HP numbers first")
+        eq(text.px, hp.px, "the size"); eq(text.fn, hp.fn, "the same call"); eq(text.style, hp.style, "style")
+        eq(text.color, hp.color, "colour")
+        eq(text.alpha, 0.3, "as dense, faded with the HUD"); eq(hp.alpha, text.alpha, "alike")
     end
     local dial = draw(meal(1080), { alpha = 0.5 })
     eq(dial.alpha, 0.5, "the picture too")
@@ -254,35 +232,32 @@ end
 
 test("never over the bar, the signs or the HP numbers: up to 20 signs, a long bar and a short, every display and size",
     function()
-    local n, lifted = 0, { native = 0, imgui = 0 }
-    for _, look in ipairs({ "native", "imgui" }) do
-        for _, d in ipairs(DISPLAYS) do
-            for _, row in ipairs({ { 1, LONG }, { 5, LONG }, { 12, LONG }, { 20, LONG }, { 1, SHORT }, { 5, SHORT },
-                { 12, SHORT }, { 20, SHORT } }) do
-                for _, choice in ipairs({ "picture", "number", "both" }) do
-                    for _, left in ipairs({ 1080, 42 }) do
-                        for _, size in ipairs({ { 0.5, 0.5 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 2, 3 } }) do
-                            local dial, text, box = draw(meal(left), { look = look, d = d, n = row[1], bar = row[2],
-                                numbers = true, values = show(choice, { scale = size[1], enemy_hp_size = size[2] }) })
-                            local where = string.format("%s %dx%d, %d signs, a bar of %d, %s, %d s, %g x %g", look,
-                                d[1], d[2], row[1], row[2], choice, left, size[1], size[2])
-                            eq(dial ~= nil or text ~= nil, true, where .. ": it is there")
-                            eq(clashes(dial, text, box, d), "", where)
-                            local ends = text and text.x + width(text)
-                            if dial then _, _, ends = Bounds.box(dial) end
-                            eq(ends < signs_from(row[1], d), true, where .. ": clear of the signs")
-                            n = n + 1
-                            local up = ends > box.x0
-                            if up then lifted[look] = lifted[look] + 1 end
-                            eq(up and look == "native" and row[2] == LONG, false, where .. ": on the signs' line")
-                        end
+    local n, lifted = 0, 0
+    for _, d in ipairs(DISPLAYS) do
+        for _, row in ipairs({ { 1, LONG }, { 5, LONG }, { 12, LONG }, { 20, LONG }, { 1, SHORT }, { 5, SHORT },
+            { 12, SHORT }, { 20, SHORT } }) do
+            for _, choice in ipairs({ "picture", "number", "both" }) do
+                for _, left in ipairs({ 1080, 42 }) do
+                    for _, size in ipairs({ { 0.5, 0.5 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 2, 3 } }) do
+                        local dial, text, box = draw(meal(left), { d = d, n = row[1], bar = row[2],
+                            numbers = true, values = show(choice, { scale = size[1], enemy_hp_size = size[2] }) })
+                        local where = string.format("%dx%d, %d signs, a bar of %d, %s, %d s, %g x %g",
+                            d[1], d[2], row[1], row[2], choice, left, size[1], size[2])
+                        eq(dial ~= nil or text ~= nil, true, where .. ": it is there")
+                        eq(clashes(dial, text, box, d), "", where)
+                        local ends = text and text.x + width(text)
+                        if dial then _, _, ends = Bounds.box(dial) end
+                        eq(ends < signs_from(row[1], d), true, where .. ": clear of the signs")
+                        n = n + 1
+                        local up = ends > box.x0
+                        if up then lifted = lifted + 1 end
+                        eq(up and row[2] == LONG, false, where .. ": on the signs' line")
                     end
                 end
             end
         end
     end
-    eq(n, 2 * 7 * 8 * 3 * 2 * 5, "all of them")
-    eq(lifted.native > 0 and lifted.imgui > 0, true, "in both looks some go up for it")
+    eq(n, 7 * 8 * 3 * 2 * 5, "all of them"); eq(lifted > 0, true, "some go up for it")
 end)
 
 test("where the HP numbers reach as far to the left, picture and number go right above them", function()
@@ -294,18 +269,11 @@ test("where the HP numbers reach as far to the left, picture and number go right
     -- without them there is nothing to give way to
     dial = draw(meal(1080), { n = 1, bar = SHORT, values = show("both", large) })
     near(dial.cy, 996, 1e-9, "no HP numbers: on the line")
-    -- the old look
-    _, text, box = draw(meal(1080), { look = "imgui", n = 5, numbers = true, values = show("number", large) })
-    eq(box.x0 < text.x + width(text), true, "large ones reach it"); eq(text.y + text.px < box.y0, true, "it is above")
 end)
 
 test("a number too large for the signs' line goes up from the bar, the picture stays", function()
-    for _, look in ipairs({ "native", "imgui" }) do
-        local dial, text = draw(meal(1080), { look = look, n = 5,
-            values = show("both", { scale = 2, enemy_hp_size = 3 }) })
-        near(text.y + text.px, BAR_TOP - 3 * 2, 0.51, look .. ": the number's gap to the bar is the HP numbers'")
-        if dial then near(dial.cy, 996, 1e-9, "the picture") end
-    end
+    local dial, text = draw(meal(1080), { n = 5, values = show("both", { scale = 2, enemy_hp_size = 3 }) })
+    near(text.y + text.px, BAR_TOP - 3 * 2, 0.51, "over the bar"); near(dial.cy, 996, 1e-9, "the picture")
 end)
 
 test("nothing without a meal, without the signs' place, or at an alpha of 0; and no error whatever is given", function()
@@ -322,19 +290,6 @@ test("nothing without a meal, without the signs' place, or at an alpha of 0; and
     local s = Settings.load({ read = function() return {} end, write = function() end })
     eq(type(MealTimeUI.draw({ gone = 0.5, picture = 38 }, { x = 960, y = 996 }, { alpha = 1 }, nil, s)), "string",
         "what it cannot draw is told")
-    eq(ui.balanced(), true, "stacks balanced")
-end)
-
-test("a call imgui lacks is told and not tried again", function()
-    draw(meal(1080), { look = "imgui", values = show("number") })
-    eq(#MealTimeUI.missing(), 0, "none missing")
-    local real = imgui.get_background_draw_list
-    imgui.get_background_draw_list = nil
-    MealTimeUI.reset()
-    local s = Settings.load({ read = function() return { renderer = "imgui" } end, write = function() end })
-    eq(MealTimeUI.draw(meal(1080), { x = 960, y = 996 }, { alpha = 1 }, nil, s), nil, "no error")
-    eq(MealTimeUI.missing()[1], "get_background_draw_list", "told")
-    imgui.get_background_draw_list = real
 end)
 
 T.finish()
