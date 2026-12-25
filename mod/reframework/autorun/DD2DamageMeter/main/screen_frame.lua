@@ -96,8 +96,8 @@ local function keep_ended()
     guard("fight that ended", env.keep_ended)
 end
 
--- Without the player character (the title) nothing is paused, and no key is ever taken from the game: its own menu would
--- take the same ones behind the screen.
+-- Without the player character (the title) nothing is paused, and no key is ever taken from the game: its own menu
+-- would take the same ones behind the screen.
 local function can_open()
     if S.world ~= true or S.paused or Gfx.page_refused() ~= nil then return false end
     return not (Fade.up() or HiddenScreens.menu_up())

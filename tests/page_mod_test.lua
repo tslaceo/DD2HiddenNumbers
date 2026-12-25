@@ -206,7 +206,8 @@ test("a write the page cannot do without, refused whenever it is up: three tries
         Run.frames(60)
         Run.press(F8)
         Run.until_phase("open")
-        eq(#W.M.info().renderer.lost, 0, setter .. ": after a load it is there, whole"); eq(menu(W), "", "nothing to say")
+        eq(#W.M.info().renderer.lost, 0, setter .. ": after a load it is there, whole")
+        eq(menu(W), "", setter .. ": nothing to say")
         Run.press(F8)
         Run.until_phase("closed")
     end
@@ -274,7 +275,8 @@ test("an error in the drawing of the screen: not one frame of it over the world,
                 return hits, "boom"
             end
             Run.frame()
-            eq(Run.phase(), nil, phase .. ", " .. how .. ": closed"); eq(texts(W), 0, phase .. ": nothing of it is seen")
+            eq(Run.phase(), nil, phase .. ", " .. how .. ": closed")
+            eq(texts(W), 0, phase .. ", " .. how .. ": nothing of it is seen")
             eq(W.page, nil, phase .. ": no page"); eq(W.cover, 0, phase .. ": no black")
             Run.frame()
             eq(texts(W) > 0, true, phase .. ": the meter"); eq(Run.held(), Run.FREE, phase .. ": the game goes on")
