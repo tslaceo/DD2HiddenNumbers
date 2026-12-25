@@ -35,7 +35,7 @@ local function line(o)
         y = (h - 1080 * k) / 2 }
     for _, c in ipairs(rec.calls) do
         if c.fn == "back" then
-            eq(out.box, nil, "one backing")
+            eq(out.box, nil, "one backing"); eq(c.color, nil, "the game's, not the meter's darker one")
             out.box = { c.x0, c.y0, c.x1, c.y1 }
         elseif c.layer == "back" then
             if c.fn == "add_rect" then out.frames[#out.frames + 1] = c else out.insides[#out.insides + 1] = c end
@@ -92,15 +92,24 @@ test("where the meter stands the line does not: it is at the top then, and back 
     eq(line({ meter = { 0, 0, 1920, 1080 } }).box[2], free[2], "one that is everywhere neither")
 end)
 
-test("dim frames at the map and the bars, as the game has them: none unless they are asked for", function()
+test("dim frames at the map, the bars and the buttons' hints, as the game has them: only when asked for", function()
     eq(#line({}).frames, 0); eq(#line({ frames = 0 }).frames, 0)
     for _, d in ipairs(DISPLAYS) do
         local l = line({ display = d, frames = 1 })
-        eq(#l.frames, 2); eq(#l.insides, 2)
-        local map, bars = l.frames[1], l.frames[2]
+        eq(#l.frames, 3); eq(#l.insides, 3)
+        local map, bars, hints = l.frames[1], l.frames[2], l.frames[3]
         near(map.x0, l.x + 100 * l.k, 0.01); near(map.y1, l.y + 930 * l.k, 0.01)
         near((bars.x0 + bars.x1) / 2, d[1] / 2, 0.01, "the bars are in the middle"); eq(bars.y1 < d[2], true)
         eq(l.box[4] <= bars.y0, true, "the line is over them")
+        eq(hints.x0 >= bars.x1 + 3, true, "apart from the bars'")
+        eq(hints.x1 < l.x + 1920 * l.k, true, "in the picture")
+        -- the names in the game: the ones left of their buttons end at 1542, those right of them begin at 1611, with
+        -- 240 for the longest, their rows are 28 high about 872 to 994; as far as it goes beside the bars' frame
+        for _, p in ipairs({ { 1361, 858 }, { 1611 + 240, 858 }, { 1361, 1010 }, { 1611 + 240, 1010 } }) do
+            local x, y = l.x + p[1] * l.k, l.y + p[2] * l.k
+            eq(x >= hints.x0 and x <= hints.x1 + 0.01 and y >= hints.y0 and y <= hints.y1, true,
+                d[1] .. ": the hints are in theirs")
+        end
     end
     local half = line({ frames = 0.5 }).frames[1].color >> 24
     near(half, (line({ frames = 1 }).frames[1].color >> 24) / 2, 1, "as faint as they are asked for")

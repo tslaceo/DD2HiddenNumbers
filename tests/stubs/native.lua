@@ -119,9 +119,9 @@ local CALLS = {
         r.tag, r.x, r.y, r.px = str(tag, "tag"), num(cx, "cx"), num(cy, "cy"), num(px, "px")
         r.alpha = maybe(alpha, "alpha")
     end,
-    back = function(r, _, x0, y0, x1, y1, alpha)
+    back = function(r, _, x0, y0, x1, y1, alpha, color)
         box(r, x0, y0, x1, y1)
-        r.alpha = maybe(alpha, "alpha")
+        r.alpha, r.color = maybe(alpha, "alpha"), color and int(color, "color")
     end,
     leather = function(r, _, x0, y0, x1, y1, alpha)
         box(r, x0, y0, x1, y1)

@@ -634,6 +634,7 @@ function()
         draw(plate, s, nil, 1)
         local back = rec.calls[1]
         eq(back.fn, "back", "the backing first"); eq(#rec.calls_of("back"), 1, "one")
+        eq(back.color, nil, "the game's, not the meter's darker one"); eq(back.alpha, nil, "all of it")
         for _, c in ipairs(rec.calls) do eq(c.layer, "back", "under every window") end
         local want = {}
         for _, r in ipairs(EnemyPlate.rows(plate)) do

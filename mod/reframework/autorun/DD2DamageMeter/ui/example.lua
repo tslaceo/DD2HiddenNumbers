@@ -187,8 +187,9 @@ for _, name in ipairs({ "leather", "select", "strip" }) do
 end
 -- The soft backing: its edge, `soft` wide, is half inside and half outside of what is asked (c.asked), and it covers
 -- both. The game's picture of it cannot be cut: what the box leaves of it is put together of plain pieces, each edge
--- getting darker as the picture's does; where two edges meet, in STRIPS.
-local STRIPS = 4
+-- getting darker as the picture's does; where two edges meet, in STRIPS, and one of a colour of its own, the meter's
+-- much darker one, in FINER, or the steps between them would be seen.
+local STRIPS, FINER = 4, 8
 local CORNER, OPPOSITE = { 0, 0 }, { 0, 0 }
 
 local function shaded(color, k) return color & 0xFFFFFF | floor((color >> 24) * max(0, min(1, k)) + 0.5) << 24 end
@@ -206,7 +207,7 @@ local function edges(a, b, soft, lo, hi)
     return out
 end
 
-local function cut_back(dl, x0, y0, x1, y1, soft, color, box)
+local function cut_back(dl, x0, y0, x1, y1, soft, color, strips, box)
     local function plain(ax0, ay0, ax1, ay1, from, to, down)
         CORNER[1], CORNER[2], OPPOSITE[1], OPPOSITE[2] = ax0, ay0, ax1, ay1
         from, to = shaded(color, from), shaded(color, to)
@@ -222,9 +223,9 @@ local function cut_back(dl, x0, y0, x1, y1, soft, color, box)
                 plain(w[1], h[1], w[2], h[2], w[3], w[4])
             else
                 local at = h[1]
-                for i = 1, STRIPS do
-                    local to = floor(h[1] + (h[2] - h[1]) * i / STRIPS + 0.5)
-                    local k = h[3] + (h[4] - h[3]) * (i - 0.5) / STRIPS
+                for i = 1, strips do
+                    local to = floor(h[1] + (h[2] - h[1]) * i / strips + 0.5)
+                    local k = h[3] + (h[4] - h[3]) * (i - 0.5) / strips
                     if to > at then plain(w[1], at, w[2], to, w[3] * k, w[4] * k) end
                     at = to
                 end
@@ -243,10 +244,10 @@ CALLS.back = {
     put = function(dl, c, dx, dy, x0, y0, x1, y1)
         local a = c.asked
         if x0 <= c.x0 + dx and x1 >= c.x1 + dx and y0 <= c.y0 + dy and y1 >= c.y1 + dy then
-            return dl:back(a[1] + dx, a[2] + dy, a[3] + dx, a[4] + dy, c[5])
+            return dl:back(a[1] + dx, a[2] + dy, a[3] + dx, a[4] + dy, c[5], c[6])
         end
-        cut_back(dl, c.x0 + dx, c.y0 + dy, c.x1 + dx, c.y1 + dy, c.soft, shaded(Skin.BACK.color, c[5] or 1),
-            { x0, y0, x1, y1 })
+        cut_back(dl, c.x0 + dx, c.y0 + dy, c.x1 + dx, c.y1 + dy, c.soft,
+            shaded(c[6] or Skin.BACK.color, c[5] or 1), c[6] and FINER or STRIPS, { x0, y0, x1, y1 })
     end,
 }
 

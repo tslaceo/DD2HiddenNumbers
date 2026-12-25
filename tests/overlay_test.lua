@@ -960,7 +960,12 @@ test("the backdrop, when on, is the game's soft one behind all of the texts, as 
             { mode = "live", live = live_model(), details = wide } }) do
             show(state, s)
             local back = rec.calls_of("back")
-            eq(#back, 1, "one"); eq(back[1].layer, "back", "under the window"); eq(back[1].alpha, opacity, "as dark")
+            eq(#back > 0, true, "there")
+            for _, b in ipairs(back) do
+                eq(b.layer, "back", "under the window"); eq(b.alpha, opacity, "as dark")
+                eq(b.x0 == back[1].x0 and b.y0 == back[1].y0 and b.x1 == back[1].x1 and b.y1 == back[1].y1, true,
+                    "one over the other")
+            end
             for _, c in ipairs(rec.calls) do
                 if c.text then
                     eq(c.x > back[1].x0 and right_of(c) < back[1].x1 and c.y > back[1].y0
@@ -972,6 +977,26 @@ test("the backdrop, when on, is the game's soft one behind all of the texts, as 
     s:set("halo", false)
     show({ mode = "live", live = live_model() }, s)
     eq(#rec.calls_of("back"), 0, "off again")
+end)
+
+-- What is left of a ground of middle brightness behind the middle of it, where the game's picture lets nothing through.
+-- The game mixes colours in linear light.
+test("the backdrop is nearly black at 100 %, and at any other mark its share of that", function()
+    local function linear(v) return ((v / 255 + 0.055) / 1.055) ^ 2.4 end
+    local function seen(l) return (1.055 * l ^ (1 / 2.4) - 0.055) * 255 end
+    local s = fresh()
+    s:set("halo", true)
+    for tenth = 1, 10 do
+        s:set("opacity", tenth / 10)
+        show({ mode = "live", live = live_model() }, s)
+        local light = linear(128)
+        for _, b in ipairs(rec.calls_of("back")) do
+            eq(b.color & 0xFFFFFF, 0x11110F, "the colour of every backing")
+            local a = (b.color >> 24) / 255 * b.alpha
+            light = light * (1 - a) + linear(0x11) * a
+        end
+        near((128 - seen(light)) / (128 - 0x11), 0.9 * tenth / 10, 0.012, tenth .. "0 %")
+    end
 end)
 
 -- What the live window draws at 100 % on a display of 1920 x 1080 with its place at 40, 300 (its content starts 8 px

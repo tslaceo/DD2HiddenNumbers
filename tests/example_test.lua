@@ -745,32 +745,64 @@ test("the backing of the enemies' table is whole, or cut with its soft edge, at 
         if c.fn == "back" or c.fn:find("^add_rect_filled") then top = math.min(top, c.y0) end
     end
     eq(top < shot.text("Огонь").y0, true, "over the headings")
-    -- cut: at a place that is inside of it whole, as dark as the game's picture
-    local halo = draw("meter", { set = { halo = true, opacity = 1 }, sizes = { meter_size = 1.5 } })
-    eq(#halo.of("back"), 0, "too high to be whole")
-    local cx, cy, dark = halo.box.x0 + 200, halo.box.y0 + 200, 0
-    for _, c in ipairs(halo.calls) do
-        if c.fn:find("^add_rect_filled") and c.x0 <= cx and c.x1 > cx and c.y0 <= cy and c.y1 > cy then
-            dark = math.max(dark, (c.raw.color or c.raw.ul) >> 24)
-        end
-    end
-    eq(dark > 0x80, true, "dark in the middle: " .. dark)
 end)
 
-test("one backing's pieces do not lie over each other", function()
-    local shot = draw("meter", { set = { halo = true, opacity = 1 }, sizes = { meter_size = 1.5 } })
-    local pieces = {}
+-- The plain pieces of a cut backing, layer by layer: { { piece... }... }.
+local function cut_layers(shot)
+    local pieces, layers = {}, {}
     for _, c in ipairs(shot.calls) do
         if c.fn:find("^add_rect_filled") and (c.raw.color or c.raw.ul) & 0xFFFFFF == 0x11110F then
             pieces[#pieces + 1] = c
         end
     end
-    eq(#pieces > 1, true)
-    for i, a in ipairs(pieces) do
-        for j = i + 1, #pieces do
-            local b = pieces[j]
-            local over = math.min(a.x1, b.x1) > math.max(a.x0, b.x0) and math.min(a.y1, b.y1) > math.max(a.y0, b.y0)
-            eq(over, false, i .. " and " .. j)
+    local n = #pieces // Skin.BACKDROP.layers
+    for i, c in ipairs(pieces) do
+        local layer = (i - 1) // n + 1
+        layers[layer] = layers[layer] or {}
+        table.insert(layers[layer], c)
+    end
+    return layers
+end
+
+test("the meter's backdrop, cut at the box's edge, is as dark as in a fight", function()
+    for _, opacity in ipairs({ 1, 0.5 }) do
+        local shot = draw("meter", { set = { halo = true, opacity = opacity }, sizes = { meter_size = 1.5 } })
+        eq(#shot.of("back"), 0, "too high to be whole")
+        local cx, cy, over = shot.box.x0 + 200, shot.box.y0 + 200, 0
+        for _, layer in ipairs(cut_layers(shot)) do
+            for _, c in ipairs(layer) do
+                if c.x0 <= cx and c.x1 > cx and c.y0 <= cy and c.y1 > cy then
+                    over = over + 1
+                    near(c.raw.color >> 24, (Skin.BACKDROP.color >> 24) * opacity, 0.5, "as dark in the middle")
+                end
+            end
+        end
+        eq(over, Skin.BACKDROP.layers, "as many")
+    end
+end)
+
+test("the pieces of a cut backdrop do not lie over each other, and its corners darken by small steps", function()
+    for _, display in ipairs(DISPLAYS) do
+        for _, size in ipairs({ 0.5, 1, 2 }) do
+            local what = display[1] .. "x" .. display[2] .. " at " .. size .. ": "
+            local layers = cut_layers(draw("meter", { set = { halo = true, opacity = 1 }, display = display,
+                sizes = { meter_size = size } }))
+            eq(#layers, Skin.BACKDROP.layers, what .. "layers of as many pieces")
+            for _, pieces in ipairs(layers) do
+                eq(#pieces > 1, true)
+                for i, a in ipairs(pieces) do
+                    for j = i + 1, #pieces do
+                        local b = pieces[j]
+                        local across = math.min(a.x1, b.x1) - math.max(a.x0, b.x0)
+                        eq(across > 0 and math.min(a.y1, b.y1) > math.max(a.y0, b.y0), false,
+                            what .. i .. " over " .. j)
+                        if across > 0 and b.y0 == a.y1 and a.raw.ur ~= nil and b.raw.ur ~= nil then
+                            local step = math.abs((a.raw.br >> 24) - (b.raw.ur >> 24)) / 255
+                            eq(step < 0.13, true, what .. "a step of " .. step)
+                        end
+                    end
+                end
+            end
         end
     end
 end)

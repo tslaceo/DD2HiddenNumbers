@@ -60,8 +60,9 @@
 local i18n = require("DD2DamageMeter/i18n")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
-local GAUGE = require("DD2DamageMeter/native/skin").GAUGE
+local Skin = require("DD2DamageMeter/native/skin")
 local imgui = Gfx.imgui
+local GAUGE, BACKDROP = Skin.GAUGE, Skin.BACKDROP
 
 local Overlay = {}
 
@@ -731,9 +732,10 @@ end
 -- where the text began.
 local function backdrop(c, v, origin)
     if not v.halo then return end
-    local out = HALO * c.scale
-    imgui.get_background_draw_list():back(origin.x - out, origin.y - out, origin.x + c.w + out, c.bottom + out,
-        v.opacity)
+    local out, dl = HALO * c.scale, imgui.get_background_draw_list()
+    for _ = 1, BACKDROP.layers do
+        dl:back(origin.x - out, origin.y - out, origin.x + c.w + out, c.bottom + out, v.opacity, BACKDROP.color)
+    end
 end
 
 -- What the state asks for: "details", "live", "summary" or nil (nothing to draw).

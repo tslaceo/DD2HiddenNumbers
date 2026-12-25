@@ -50,7 +50,8 @@
 --     key(tag, cx, cy, px, alpha)               the game's sign of a key (tag "F7", "PAGE_U": game/key_signs.lua) or
 --                                               of a gamepad's button (a whole tag, one of Skin.PAD: "R_D"), its
 --                                               middle at cx, cy, as large as words of the size px
---     back(x0, y0, x1, y1, alpha)               the soft dark backing, its soft edge reaching a little outside
+--     back(x0, y0, x1, y1, alpha, color)        the soft dark backing, its soft edge reaching a little outside; color:
+--                                               nil: Skin.BACK's
 --     leather(x0, y0, x1, y1, alpha)            the menus' leather over a soft dark edge
 --     rule(x0, x1, y, h, alpha)                 the ornamental line, y: its middle
 --     line(x0, x1, y, alpha)                    a thin bronze line, y: its top
@@ -353,9 +354,9 @@ end
 
 local WHITE = 0xFFFFFFFF
 
-function List:back(x0, y0, x1, y1, alpha)
+function List:back(x0, y0, x1, y1, alpha, color)
     local b = min(at_1080(self, Skin.BACK.border), (x1 - x0) / 3, (y1 - y0) / 3)
-    nine(self, "soft", x0 - b / 2, y0 - b / 2, x1 + b / 2, y1 + b / 2, b, Skin.BACK.color, alpha)
+    nine(self, "soft", x0 - b / 2, y0 - b / 2, x1 + b / 2, y1 + b / 2, b, color or Skin.BACK.color, alpha)
 end
 
 function List:leather(x0, y0, x1, y1, alpha)

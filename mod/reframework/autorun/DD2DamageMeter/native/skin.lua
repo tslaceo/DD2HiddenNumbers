@@ -103,6 +103,11 @@ Skin.NINE = {
 }
 
 Skin.BACK = { color = 0xA611110F, border = 67.5 }                  -- the soft dark backing; border at 1080
+-- The meter's backdrop: so many of these, one over the other, in this colour × the setting. The game mixes colours in
+-- linear light, where two layers look about as dark as the alpha of one of them says: at 100 % a ground of middle
+-- brightness is nine tenths of the way to the colour, at any other mark its share of that, and the edge fades evenly. A
+-- single one as dark would have a hard rim.
+Skin.BACKDROP = { color = 0xD411110F, layers = 2 }
 Skin.LEATHER = { edge = 37.5, border = 60, color = 0xE60A0806 }    -- its soft dark edge: how far out, at 1080
 Skin.SELECT = { border = 18 }                                      -- at 1080
 Skin.STRIP = { color = 0xFF6A726E, alpha = 0.5 }  -- the same as the game has it under a chosen row: dim grey
@@ -253,8 +258,8 @@ Skin.PAGE = {
     -- the title and the hints) or of the settings (a table beside its rows' values and the example), also on the way
     -- from one column to the next
     stock = { text_menu = 300, cells_menu = 12, text_scene = 30, cells_scene = 30, rect = 30, row = 27, slider = 36,
-        job = 22, gauge = 20, across = 18, badge = 16, status = 8, items_line = 8, corner = 4, turned = 4, top = 3,
-        upright = 2, arrows = 2, down = 2, track = 3, frieze = 3, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1,
+        job = 22, gauge = 20, across = 68, badge = 16, status = 8, items_line = 8, corner = 4, turned = 4, top = 3,
+        upright = 2, arrows = 2, down = 4, track = 3, frieze = 3, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1,
         grey = 1, wedge = 1 },
     -- the still behind the examples, darker than the game has it, so that they are read on it: h: its rows of points,
     -- seen: those above the black ones at its lower edge, up to the middle of the last, or some of the black would show
