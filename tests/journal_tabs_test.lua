@@ -80,7 +80,7 @@ test("summary: the highlights, each with whose it is", function()
         .. "Поглощено врагами", "labels")
     eq(field(top, "value"), "7 000 | 10 000 | 300 | 90% | 50%", "values")
     eq(top[1].name, "Мороз", "the skill of the hit"); eq(top[1].kind, "player", "whose")
-    eq(top[1].job, 2, "his vocation")
+    eq(top[1].job, 2, "his vocation"); eq(field(top, "who"), "Guts | Torinald | Guts | nil | nil", "by name")
     eq(top[2].name, "Обычные атаки", "the skill"); eq(top[2].kind, "pawn", "whose"); eq(top[2].shade, 1, "shade")
     eq(top[3].name, "Ящер ×2", "the kind that hit the most"); eq(top[3].kind, "player", "whom")
     eq(top[4].name, "≈ 900", "about how much"); eq(top[5].name, "≈ 7 000", "the enemies'")
@@ -97,6 +97,17 @@ test("summary: a highlight without a value is left out; no fight, an empty one",
     eq(#JournalTabs.summary(f:snapshot(10, true), F.ctx("ru")).top, 0, "nothing at all")
     local m = JournalTabs.summary(nil, F.ctx("ru"))
     eq(#m.people + #m.rows + #m.top, 0, "no fight"); eq(m.dealt, "0", "nothing dealt")
+end)
+
+test("tabs: a fight has all of them, the whole session no enemies", function()
+    local fight, session = {}, {}
+    for _, id in ipairs(Journal.TABS) do
+        if JournalTabs.has(id, false) then fight[#fight + 1] = id end
+        if JournalTabs.has(id, true) then session[#session + 1] = id end
+    end
+    eq(table.concat(fight, " "), "summary enemies skills defense", "a fight's")
+    eq(table.concat(session, " "), "summary skills defense", "the session's")
+    eq(JournalTabs.has("record", false), false, "one there is not")
 end)
 
 -- The whole session -------------------------------------------------------------------------------------------------

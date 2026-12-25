@@ -5,16 +5,18 @@
 -- a grab), but for a member's own sums; totals and shares still count it. A party member in a row has { key, name,
 -- kind, job, order, shade }.
 --
+--   JournalTabs.has(id, session) -> boolean   whether the page of the whole session (true) or of a fight has this tab
+--     (one of Journal.TABS): the session has none of the enemies
 --   JournalTabs.summary(snap|nil, ctx) -> { dealt, per_sec, taken, healed, people, killed, rows, rest, top }
 --     dealt, per_sec, taken, healed: the party's totals
 --     people = { a member + { job_label|nil, dealt, share, per_sec, taken, healed|nil, fill } }: by the damage dealt,
 --              the most first (ties in party order); share of the party's damage, fill against the best; healed is
 --              nil for one who healed nothing
 --     killed = "убито 31 из 36";  rows = Journal.row of each of Journal.groups;  rest = Journal.rest
---     top    = { { label, name, value, kind, job, shade } }: the strongest hit and the skill with the most damage
---              (name = the skill), the most one member took from one source (name = the source), each with whose it
---              is; then what the party's and the enemies' armor absorbed (name = "≈ 189 266", value = "95%",
---              nobody's). A line without a value is not there.
+--     top    = { { label, name, value, who, kind, job, shade } }: the strongest hit and the skill with the most
+--              damage (name = the skill), the most one member took from one source (name = the source), each with whose
+--              it is (who = his name); then what the party's and the enemies' armor absorbed (name = "≈ 189 266",
+--              value = "95%", nobody's). A line without a value is not there.
 --   JournalTabs.skills(snap|nil, ctx, sel) -> { choices, sel, rows, rest }
 --     choices = { { name, value } the whole party (jparty_all), then a member + { value, share } }: by the damage dealt
 --     sel     = sel clamped to 1..#choices (1 when it is not a whole number)
@@ -256,6 +258,14 @@ local function cut_of(before, after, i18n)
     return i18n.pct((before - after) / before)
 end
 
+function JournalTabs.has(id, session)
+    if session and id == "enemies" then return false end
+    for _, tab in ipairs(Journal.TABS) do
+        if tab == id then return true end
+    end
+    return false
+end
+
 -- The Summary -------------------------------------------------------------------------------------------------------
 
 local function job_label(m, i18n)
@@ -282,8 +292,8 @@ local function best_of(snap, members, ctx)
         if best == nil or shows_zero(best.value) then return end
         local name = best.name or ctx.names:skill(best.ref)
         if best.times then name = name .. " " .. best.times end
-        top[#top + 1] = { label = i18n.t(label), name = name, value = i18n.num(best.value), kind = best.m.kind,
-                          job = best.m.job, shade = best.m.shade }
+        top[#top + 1] = { label = i18n.t(label), name = name, value = i18n.num(best.value), who = best.m.name,
+                          kind = best.m.kind, job = best.m.job, shade = best.m.shade }
     end
     add("jtop_hit", hit)
     add("jtop_skill", skill)
