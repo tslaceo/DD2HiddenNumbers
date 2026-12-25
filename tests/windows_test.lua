@@ -9,6 +9,8 @@ local Pauses = require("stubs/pauses")
 local MouseStub = require("stubs/mouse")
 local Keepers = require("stubs/keepers")
 local Gfx = require("DD2DamageMeter/ui/gfx")
+local Fade = require("DD2DamageMeter/game/fade")
+local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local Hold = require("DD2DamageMeter/game/hold")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
 local Mouse = require("DD2DamageMeter/game/mouse")
@@ -716,6 +718,42 @@ test("a pause an earlier load of the scripts left is taken back, and the screen 
     V.want = "screen"
     until_phase("open")
     eq(held():sub(1, 7), "1 pause", "its own")
+end)
+
+test("a menu or a fade that began since the press and pauses nothing: no pause in the middle of it", function()
+    local menu_up, fade_up = HiddenScreens.menu_up, Fade.up
+    for what, set in pairs({ ["a campfire"] = function(fn) HiddenScreens.menu_up = fn end,
+            ["a fade"] = function(fn) Fade.up = fn end }) do
+        for _, at in ipairs({ 1, 5, 14 }) do
+            world()
+            local asks = 0
+            local function answer(up)
+                set(function()
+                    asks = asks + 1
+                    return up
+                end)
+            end
+            answer(false)
+            frame(20)
+            eq(asks, 0, what .. ": closed nobody asks")
+            V.want = "screen"
+            frame(at)
+            answer(true)
+            seconds(1)
+            eq(V.phase, nil, what .. ", " .. at .. " frames after the press: closed")
+            eq(asked(), "", what .. ": without a pause"); eq(held(), FREE, what .. ": the HUD is back")
+            eq(#V.lost, 1, what .. ": told"); eq(#V.told, 0, what .. ": no failure")
+            answer(false)
+            asks = 0
+            V.want = nil
+            frame()
+            V.want = "screen"
+            until_phase("open")
+            seconds(1)
+            eq(asks, 1, what .. ": asked once, right before the pause: the scene is looked through for it")
+        end
+    end
+    HiddenScreens.menu_up, Fade.up = menu_up, fade_up
 end)
 
 -- The scripts loaded anew ---------------------------------------------------------------------------

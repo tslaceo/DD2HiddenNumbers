@@ -6,8 +6,8 @@
 -- The phases, and how long each takes (seconds, whatever the frames):
 --   "dark"   the world to black, DARK. The HUD goes with it: it lies over the mod's black, and takes Hold.FADE
 --   "wait"   all is black. The pause is asked for, and all is waited for that has to end or to come first
---            (Windows.wait_for), for as short as can be: the game goes on until it is paused. The page can be built
---            here, unseen
+--            (Windows.wait_for), for as short as can be: the game goes on until it is paused. A fade or a menu of the
+--            game's that began in this time closes the screen. The page can be built here, unseen
 --   "come"   the screen up from the black, COME
 --   "open"   the screen
 --   "go"     the screen to black, GO
@@ -53,6 +53,8 @@
 --   Windows.tick()               from the game's own update, which goes on when no frame comes. What was asked of
 --                                Sounds.play is played here
 --   Windows.let_go()             a script reset
+local Fade = require("DD2DamageMeter/game/fade")
+local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local Hold = require("DD2DamageMeter/game/hold")
 local Mouse = require("DD2DamageMeter/game/mouse")
 local Sounds = require("DD2DamageMeter/game/sounds")
@@ -159,7 +161,7 @@ local function trouble()
     if S.world ~= true then return "the player character is gone", true end
     if not (Gfx.native() and Gfx.seen()) then
         local state, err = Gfx.state()
-        return "the game does not draw the mod now: " .. tostring(err or state)
+        return "the game does not draw the mod now: " .. tostring(err or "its via.gui screen is " .. state)
     end
     if W.phase == nil then return nil end
     if W.there == false or PAUSED[W.phase] and not S.hold.paused then
@@ -266,7 +268,12 @@ end
 local function take(t)
     local W, h = S.window, S.hold
     if h.paused then return Hold.hud(h, false) end
-    local taken, why, now = Hold.take(h, t, W.phase == "dark" or W.speech == true)
+    local later = W.phase == "dark" or W.speech == true
+    -- what pauses nothing itself may have begun since the press: it is not to be stopped in the middle
+    if not later and Hold.due(h, t) and (Fade.up() or HiddenScreens.menu_up()) then
+        return close("a fade or a menu of the game's is there", true)
+    end
+    local taken, why, now = Hold.take(h, t, later)
     if taken then return end
     if why == nil and W.phase == "wait" then
         W.late = W.late or t

@@ -252,6 +252,24 @@ test("somebody else's pause, or a hide bit somebody else set, is not touched", f
     eq(G.hidden(), "2", "the other one stays"); eq(set(), "+1 -1", "never touched")
 end)
 
+test("whether the next ask is the one for the pause is known before it is made", function()
+    for _, nothing in ipairs({ false, true }) do
+        game()
+        if nothing then G.bits[1], G.bits[2], G.talk = true, true, true end
+        local before = asked()
+        for i = 1, 100 do
+            local due, later = Hold.due(h, clock), i < 10
+            Hold.take(h, clock, later)
+            if not later then eq(h.paused, due, i .. ": asked for when it was said to be") end
+            if h.paused then break end
+            frame(1)
+        end
+        eq(before, "", "not before"); eq(asked(), "+", "asked for"); eq(Hold.due(h, clock), false, "and never twice")
+        Hold.give_back(h)
+        frame(30)
+    end
+end)
+
 test("a game without the pause is not asked again and again: it says why", function()
     game()
     R.undeclare("app.PauseManager")

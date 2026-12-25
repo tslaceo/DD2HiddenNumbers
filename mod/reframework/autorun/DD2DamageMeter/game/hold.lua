@@ -20,6 +20,7 @@
 --                               mod's is still there. Also after the waiting: then the HUD was given back
 --                   -> false, why  this game does not do it: do not ask again. Both are for the log, with the game's
 --                               own name of what was missing
+--   Hold.due(h, t) -> boolean   whether Hold.take(h, t) would ask for the pause now, if the game lets it
 --   Hold.on(h) -> boolean       whether the game is held now, from the hiding of the HUD on
 --   Hold.hud(h, on) -> boolean  while the pause is held: the HUD's bits that were set here are taken off (on) or set
 --                               again, the pause staying as it is, and the spoken lines hidden. Call it every frame:
@@ -217,7 +218,12 @@ local function not_taken(h, why, now)
 end
 
 local function fading(h, t)
-    return next(h.bits) ~= nil and t >= h.since and t - h.since < Hold.FADE
+    if next(h.bits) == nil then return false end
+    return h.since == false or t >= h.since and t - h.since < Hold.FADE
+end
+
+function Hold.due(h, t)
+    return not h.paused and (h.since == nil or not fading(h, t))
 end
 
 function Hold.take(h, t, later)

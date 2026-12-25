@@ -237,18 +237,19 @@ test("nothing opens over a menu of the game, the campfire's and the guild's incl
     all_well(W, "all gone")
 end)
 
-test("the scene is looked through for those menus at a press that would open it alone", function()
+test("the scene is looked through for those menus at a press that would open it and before the pause, no more", function()
     local W = Run.world()
     local asks, HiddenScreens = 0, mod("game/hidden_screens")
     HiddenScreens.menu_up = function() asks = asks + 1 return false end
     frames(60)
     eq(asks, 0, "closed it costs a key read")
     press(F8)
-    eq(asks, 1)
+    eq(asks, 1, "at the press")
     until_phase("open")
+    eq(asks, 2, "and once more, in the black")
     press(F7) press(F7)
     until_phase("closed")
-    eq(asks, 1, "not to change to the journal, nor to close")
+    eq(asks, 2, "not to change to the journal, nor to close")
     eq(W.S.screen.want, nil)
 end)
 
