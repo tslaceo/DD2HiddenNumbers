@@ -19,15 +19,14 @@
 --       fields = { [Name] = number }: app.ItemArmorParam's non-zero numeric fields (the type's own, read from the
 --         type), without the leading "_" and without the _Special* ones (PhysicalDefence, PoisonResist, ...);
 --     and from app.ItemManager's other tables, each nil when the ring has none or it cannot be read:
---       efficacy = { rate, kinds = { name... }, unnamed }: the ArmorSpecialEfficacyParam row whose ItemIDList has
---         the ring: AttackRate, and its CharaIDList's names by the static app.GUIBase.getName(CharacterID), in the
---         list's order, each name once; a kind with no name (nil, "", "<REF ...>") counts in `unnamed`;
+--       efficacy = { rate }: AttackRate of the ArmorSpecialEfficacyParam row whose ItemIDList has the ring (against
+--         whom is told by hidden_stats_rows.lua: most kinds of its CharaIDList have no name in the game);
 --       from <JewelryAdditionalData>k__BackingField:
 --       always = { per_sec, cool, cool_dodge } (Special 40): AlwaysDamageButStaminaSavingParam DamagePerSec,
 --         SecDamageCoolTime, SecDamageCoolTimeOnAbsoluteAvoidance (the cool time while the Thief's Formless Feint,
 --         Job04AbsoluteAvoidance, is in effect);
 --       drop = { rate_up, count_up, wins } (Special 49): the DropUpParam.Settings row whose ItemID is the ring:
---         DropRateUp, DropCountUp; wins: how many wins over Satanakia with the ring on turn it into the next one, the
+--         DropRateUp, DropCountUp; wins: how many wins over Satanachia with the ring on turn it into the next one, the
 --         DefeatCount of the row of the next id (the rings that turn into one another have ids in a row, 10234..10239);
 --         nil when there is no such row (the last one, Кольцо бескорыстия) or it cannot be read;
 --       pickpocket = { base, factor } (Special 57): PickPocketParam BaseProbability, and the MultipleFactor of
@@ -66,6 +65,9 @@
 --     Of armour: special, v1 as a ring's, and
 --       aura = { rate }: ReduceRate of the get_ArmorAdditionalData()._ArmorCharaSpecialDefenceParameters row whose
 --         ItemIDList has it, nil when the row is not for all the enemies of the Lost Rites (IsAllRDLCharaID).
+--   HiddenStatsGame.won() -> number | nil
+--     the wins there are already on the way to the next wicked ring: app.ItemManager <ItemDropUpJewelry>k__BackingField
+--     DefeatCount, one count for all of those rings, read at each call.
 --   HiddenStatsGame.item(id) -> app.ItemCommonParam | false | nil
 --     the item `id` of the same table, read anew and not to be kept: false when the table has no such id, nil when it
 --     cannot be read now (game/hidden_food.lua reads food with it).
@@ -88,7 +90,7 @@ local GET_PARAM = "getParam(app.HumanAbilityID)"
 local ARMOR_TYPE = "app.ItemArmorParam"
 local JEWELRY = 6                -- app.ItemEquipCategory Jewelry
 local JEWELRY_DATA = "<JewelryAdditionalData>k__BackingField"
-local GET_NAME = "getName(app.CharacterID)"
+local WINS = "<ItemDropUpJewelry>k__BackingField"
 local EVALUATE = "evaluate(System.Single)"
 local FORTUITY = "Job10_03"      -- Везение: no row; its numbers are AbilityParam.AdditionalItemParam's
 local CURVE_STEP = 0.5           -- the scan's step over a curve's x
@@ -120,12 +122,6 @@ local function finite(v)
 end
 
 local function number(obj, name) return finite(Safe.field(obj, name)) end
-
--- A name the game gives: not empty, not its "<REF ...>" placeholder for a missing message.
-local function text_of(value)
-    if type(value) == "string" and value ~= "" and not value:find("^<REF") then return value end
-    return nil
-end
 
 local function a_elements(arr) return arr:get_elements() end
 
@@ -220,6 +216,9 @@ local function armor_fields(armor)
     return fields
 end
 
+-- { [name] = v }, nil without v.
+local function part(name, v) return v and { [name] = v } or nil end
+
 -- An enum value of 32 bits as the unsigned number it is (a _WeaponId is a hash, and may be read as signed).
 local function id32(v)
     local n = Safe.enum(v)
@@ -234,24 +233,6 @@ local function row_of(obj, name, list, id)
         end
     end
     return nil
-end
-
-local function efficacy(im, id)
-    local row = row_of(im, "ArmorSpecialEfficacyParam", "ItemIDList", id)
-    local rate = number(row, "AttackRate")
-    if rate == nil then return nil end
-    local kinds, seen, unnamed = {}, {}, 0
-    for _, kind in ipairs(elements(row, "CharaIDList")) do
-        local chara = Safe.enum(kind)
-        local name = chara and text_of(Safe.static("app.GUIBase", GET_NAME, chara))
-        if name == nil then
-            unnamed = unnamed + 1
-        elseif not seen[name] then
-            seen[name] = true
-            kinds[#kinds + 1] = name
-        end
-    end
-    return { rate = rate, kinds = kinds, unnamed = unnamed }
 end
 
 local function always(jewelry)
@@ -414,7 +395,7 @@ local function read_ring(id, job)
     local jewelry = Safe.field(im, JEWELRY_DATA)
     return {
         special = special, v1 = v1, v2 = v2, v3 = v3, fields = fields,
-        efficacy = efficacy(im, id),
+        efficacy = part("rate", number(row_of(im, "ArmorSpecialEfficacyParam", "ItemIDList", id), "AttackRate")),
         always = special == ALWAYS and always(jewelry) or nil,
         drop = special == DROP and drop(jewelry, id) or nil,
         pickpocket = special == PICKPOCKET and pickpocket(jewelry, job) or nil,
@@ -434,6 +415,10 @@ function HiddenStatsGame.ring(id, job)
         found = ok and raw or nil
     end
     return found or nil
+end
+
+function HiddenStatsGame.won()
+    return number(Safe.field(Safe.singleton("app.ItemManager"), WINS), "DefeatCount")
 end
 
 -- weapons and armour -------------------------------------------------------------------------------------------------
@@ -489,9 +474,6 @@ local function gold_of(im)
     end
     return found
 end
-
--- { [name] = v }, nil without v.
-local function part(name, v) return v and { [name] = v } or nil end
 
 local function read_weapon(im, id, weapon)
     local key = id32(Safe.field(weapon, "_WeaponId"))

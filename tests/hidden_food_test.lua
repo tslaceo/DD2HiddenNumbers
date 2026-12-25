@@ -8,7 +8,8 @@ local Data = require("DD2DamageMeter/hidden_stats_data")
 local Fixture = require("hidden_fixture")
 local Tables = require("food_tables")
 
-local w -- the current fake world: items (id -> its fields), buffs, params (the type and the fields of each object made)
+local w -- the current fake world: items (id -> its fields), buffs, params (the type and the fields of each object made),
+        -- lots (the clocks of the food there is)
 
 -- A List as the game gives it: get_Count, get_Item. `array`: a T[], whose get_Item gives nil.
 local function list(name, items, array)
@@ -43,7 +44,10 @@ local function world(o)
         ContainsKey = function(_, id) return w.items[id] ~= nil end,
         get_Item = function(_, id) return w.items[id] end,
     })
-    R.singleton("app.ItemManager", R.object("app.ItemManager", {}, { get_ItemDataDict = function() return w.dict end }))
+    w.lots = {}
+    R.singleton("app.ItemManager", R.object("app.ItemManager",
+        { DecayStorageList = list("app.ItemManager.DecayData", w.lots, o.arrays) },
+        { get_ItemDataDict = function() return w.dict end }))
 
     local fields = {}
     for name, v in pairs(Tables.BUFFS) do
@@ -60,13 +64,14 @@ local function world(o)
     end
     w.params = R.object("app.HumanSpecialBuffParameter", fields)
     w.slip = R.object("app.StatusConditionActionParamSlipDamage", copy(Tables.POISON))
+    w.recover = R.object("app.StatusConditionActionParamTimeRecover", { ActiveTimerMaxFrame = 54000.0 })
     local function status(id, actions)
         return R.object("app.StatusConditionParam", { _StatusConditionId = id,
             _ActionParamList = list("app.StatusConditionActionParam", actions, o.arrays) })
     end
     local statuses = {
         status(2, { R.object("app.StatusConditionActionParamSlipDamage", { DamageRate = 0.5, IntervalFrame = 1.0 }) }),
-        status(1, { R.object("app.StatusConditionActionParamTimeRecover", { ActiveTimerMaxFrame = 54000.0 }), w.slip }),
+        status(1, { w.recover, w.slip }),
     }
     local ctrl = R.object("app.StatusConditionCtrl", { StatusConditionData = R.object("app.StatusConditionUserData",
         { _StatusConditionParamList = list("app.StatusConditionParam", statuses, o.arrays) }) })
@@ -180,7 +185,7 @@ end)
 
 test("the poison is the entry of that status, its slip damage and no other part", function()
     world()
-    eq(text(HiddenFood.food(3).poison), "{every=180 rate=0.0149999997}", "of the second entry")
+    eq(text(HiddenFood.food(3).poison), "{every=180 longest=54000 rate=0.0149999997}", "of the second entry")
     -- another item's is the same table: read once
     local asked = #R.calls_of("get_ManualPlayer")
     HiddenFood.food(6)
@@ -191,6 +196,88 @@ test("the poison is the entry of that status, its slip damage and no other part"
     world()
     w.slip.fields.IntervalFrame = 0
     eq(HiddenFood.food(3).poison, nil, "no time between two hits")
+    -- how long it goes on is a part of its own: without it the rest is there
+    world()
+    w.recover.fields.ActiveTimerMaxFrame = 0
+    eq(text(HiddenFood.food(3).poison), "{every=180 rate=0.0149999997}", "no end told")
+end)
+
+-- The clocks of food: lots of an item in someone's bag, each with what is left in hundredths of a game's minute.
+local ME, PAWN, CHEST = 2891076981, 2283028347, 65535
+local HOUR = 6000
+local function lot(id, num, who, limit)
+    w.lots[#w.lots + 1] = R.object("app.ItemManager.DecayData", { Id = id, Num = num, CharaId = who, Limit = limit })
+    return w.lots[#w.lots]
+end
+
+test("food's clock: what is left of that item in that bag, the hour begun counted whole", function()
+    for _, arrays in ipairs({ false, true }) do
+        world({ arrays = arrays })
+        lot(2, 1, ME, 3 * HOUR)
+        lot(1, 2, PAWN, 10 * HOUR)
+        lot(1, 3, ME, 38.3 * HOUR // 1)
+        eq(text(HiddenFood.clock(1, ME, 0)), "{hours=39}", "his apples")
+        eq(text(HiddenFood.clock(1, PAWN, 0)), "{hours=10}", "hers")
+        eq(text(HiddenFood.clock(2, ME, 0)), "{hours=3}", "another thing")
+        eq(HiddenFood.clock(3, ME, 0), nil, "one without a clock")
+        eq(HiddenFood.clock(1, 5, 0), nil, "nobody's of the two")
+    end
+    world()
+    lot(1, 1, ME - 0x100000000, 72 * HOUR)
+    eq(text(HiddenFood.clock(1, ME, 0)), "{hours=72}", "a fresh one; an id read as signed")
+end)
+
+test("food's clock: of a stack that does not turn as one, how many turn first", function()
+    world()
+    lot(1, 1, ME, 5 * HOUR - 100)
+    lot(1, 1, ME, 5 * HOUR)
+    lot(1, 3, ME, 5 * HOUR + 600)
+    eq(text(HiddenFood.clock(1, ME, 0)), "{count=2 hours=5 of=5}", "two within the same hour, of five")
+    -- the order of the list does not matter
+    world()
+    lot(1, 4, ME, 60 * HOUR)
+    lot(1, 1, ME, 5 * HOUR)
+    eq(text(HiddenFood.clock(1, ME, 0)), "{count=1 hours=5 of=5}", "the nearest")
+    world()
+    lot(1, 1, ME, 5 * HOUR)
+    lot(1, 1, ME, 5 * HOUR - 600)
+    eq(text(HiddenFood.clock(1, ME, 0)), "{hours=5}", "all of them in the same hour: no count")
+end)
+
+test("food's clock: in the storage chest it stands, and says so also when it cannot be read", function()
+    world()
+    lot(1, 2, CHEST, 20 * HOUR)
+    lot(1, 1, ME, 5 * HOUR)
+    eq(text(HiddenFood.clock(1, CHEST, 0)), "{hours=20 stored=true}", "the chest's own")
+    eq(text(HiddenFood.clock(4, CHEST, 0)), "{stored=true}", "no clock found")
+    eq(HiddenFood.clock(1, nil, 0), nil, "nobody knows where")
+end)
+
+test("food's clock: a lot that cannot be read is passed over, a list that cannot gives none", function()
+    world()
+    lot(1, 1, ME, 0 / 0)
+    lot(1, nil, ME, 2 * HOUR)
+    w.lots[#w.lots + 1] = false
+    lot(1, 1, ME, 30 * HOUR)
+    eq(text(HiddenFood.clock(1, ME, 0)), "{hours=30}", "the one that can")
+    R.singleton("app.ItemManager", nil)
+    eq(HiddenFood.clock(1, ME, 10), nil, "no list")
+end)
+
+test("food's clock is read when another thing is asked for and twice a second, not every frame", function()
+    world()
+    local apple = lot(1, 1, ME, 30 * HOUR)
+    eq(HiddenFood.clock(1, ME, 0).hours, 30, "read")
+    local asked = #R.calls_of("get_Count")
+    apple.fields.Limit = 29 * HOUR
+    for i = 1, 4 do eq(HiddenFood.clock(1, ME, i / 10).hours, 30, "kept") end
+    eq(#R.calls_of("get_Count"), asked, "nothing asked")
+    eq(HiddenFood.clock(1, ME, 0.5).hours, 29, "read again")
+    lot(2, 1, ME, 7 * HOUR)
+    eq(HiddenFood.clock(2, ME, 0.51).hours, 7, "another thing at once")
+    apple.fields.Limit = 3 * HOUR
+    HiddenFood.reset()
+    eq(HiddenFood.clock(1, ME, 0.52).hours, 3, "a new world")
 end)
 
 test("an item is read once a session; what could not be read is tried again; reset forgets", function()
@@ -255,7 +342,10 @@ end)
 test("it only reads: no method that makes or changes a thing of the game is called", function()
     world()
     for _, item in ipairs(Fixture.LIST) do
-        if item.kind == "food" then HiddenFood.food(item.id) end
+        if item.kind == "food" then
+            HiddenFood.food(item.id)
+            HiddenFood.clock(item.id, ME, 0)
+        end
     end
     local READS = { get_ItemDataDict = true, ContainsKey = true, get_Item = true, get_Count = true,
         get_ManualPlayer = true }

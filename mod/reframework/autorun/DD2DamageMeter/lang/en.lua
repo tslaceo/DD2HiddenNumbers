@@ -354,17 +354,25 @@ return {
 
     -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua; the names of its other rows are
     -- in hidden_stats_rows.lua): the line of a thing whose number was not found in the game; a share of a stat as what
-    -- it comes to now (%s: "+159"); the change of the damage taken by the player or the pawn; what a fixed amount is of
-    -- all of the attack now; how long the health lasts (%s: "26")
+    -- it comes to now (%s: "+159"), and with the most it adds up to; the change of the damage taken by the player or
+    -- the pawn; what a fixed amount is of all of the attack now, in a row of its own and beside it ("+30", "+3.8%")
     hs_none = "no number found in the game",
     hs_now = "now %s",
+    hs_most = "%s (max %s)",
     hs_to_you = "to you",
     hs_to_pawn = "to the pawn",
     hs_damage_phys = "Physical damage %s",
     hs_damage_magic = "Magick damage %s",
     hs_attack = "To attack now",
-    hs_lasts = "Lasts now",
-    hs_lasts_value = "%s s",
+    hs_of_attack = "%s (%s attack)",
+    -- food that turns into another thing ("Ripened Apple", "2 days 5 h"): all of a stack, some of it (its first part to
+    -- turn)
+    hs_becomes = "Becomes %s in %s",
+    hs_becomes_some_one = "{count} of {of} becomes {name} in {left}",
+    hs_becomes_some_few = "{count} of {of} become {name} in {left}",
+    hs_becomes_some_many = "{count} of {of} become {name} in {left}",
+    hs_becomes_some_other = "{count} of {of} become {name} in {left}",
+    hs_hours = "%s h",
     -- how long a boost lasts (hidden_stats_model.lua's length); one day after "after"
     hs_minutes = "%s min",
     hs_minutes_seconds = "%s min %s s",
@@ -372,9 +380,9 @@ return {
     hs_one_day = "1 day",
     -- a camp meal's numbers in the game's own rows (camp_model.lua): less stamina spent, less max health lost
     camp_use = "use %s",
-    camp_loss = "loss %s",
+    camp_loss = "loss gauge %s",
     camp_length = "Duration",
-    -- counts in the whole sentences of the same numbers (RINGS.md); the days also in a row's name
+    -- counts in the whole sentences of the same numbers (RINGS.md); the days also in the row of food that turns
     count_points_one = "%s percentage point",
     count_points_few = "%s percentage points",
     count_points_many = "%s percentage points",

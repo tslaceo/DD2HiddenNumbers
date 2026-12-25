@@ -1,10 +1,10 @@
 # Rings, augments, weapons, armor and food
 
-Every ring and augment Hidden Numbers knows (90 rings, 52 augments), the 68 weapons and pieces of armor whose card in the game leaves a number out, the 115 kinds of food, potions, extracts and forgeries that do something in numbers, the camp meals, and what each of them gives. In the game the mod shows only short rows, a name and a number ("Max health +200"), because the game's description above them already says what the thing does; here it is in whole sentences. The names are the game's, in English and Russian. The numbers are the game's own, at game version 4.2.0.0. The mod reads almost all of them from the game's tables while you play; a few are written into it instead, because the game keeps them in its code or in a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of the Ring of Levity, the 9 debilitations of the Ring of Alleviation, how much faster a pawn is up with the Rings of Master and Myrmidon, the name of the enemies a weapon is made against, and which meal a meat makes. Where something adds a share of a base stat, the row in the game says what that comes to for the character on the screen ("now +159"); here the line points to the number in brackets on the status screen instead. A ring whose numbers depend on the vocation shows them for each vocation; a Warfarer counts as the vocation of the weapon in hand.
+Every ring and augment Hidden Numbers knows (90 rings, 52 augments), the 68 weapons and pieces of armor whose card in the game leaves a number out, the 115 kinds of food, potions, extracts and forgeries that do something in numbers, the camp meals, and what each of them gives. In the game the mod shows only short rows, a name and a number ("Max Health +200"), because the game's description above them already says what the thing does; here it is in whole sentences. The names are the game's, in English and Russian. The numbers are the game's own, at game version 4.2.0.0. The mod reads almost all of them from the game's tables while you play; a few are written into it instead, because the game keeps them in its code or in a place the mod does not read: Detection's distances, Enlightenment's one extra item, the threat and the distance of the Ring of Disfavor, the 1 damage of the Ring of Derision, the 1 health of the Ring of Contingency, the one weight class of the Ring of Levity, the 9 debilitations of the Ring of Alleviation, the enemies the Rings of Exorcism, Dragonsbane and Demonsbane work on, how much faster a pawn is up with the Rings of Master and Myrmidon, the name of the enemies a weapon is made against, which meal a meat makes, what a piece of food turns into, and that a counterfeit is one. Where something adds a share of a base stat, the row in the game says what that comes to for the character on the screen ("now +159" at the guild, "+84" on a ring's card); here the line points to the number in brackets on the status screen instead. A ring whose numbers depend on the vocation shows them for each vocation; a Warfarer counts as the vocation of the weapon in hand.
 
-What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain and the Ring of Enervation's return. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's threat, Detection's distances and the numbers of the weapons, the armor and the food were read in the running game. An Aged Beast-Steak was cooked: the game then had its +15% attack and defense, -15% stamina use and +30 cold resistance, and its time ran by the clock.
+What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain, the Ring of Enervation's return and, by the clock, the poison of rotten food. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's threat, Detection's distances and the numbers of the weapons, the armor and the food were read in the running game. An Aged Beast-Steak was cooked: the game then had its +15% attack and defense, -15% stamina use and +30 chilled resistance, and its time ran by the clock.
 
-A line with ≈ says what the thing does for certain, but its number is not settled yet. Only the poison of rotten food has it at the moment: the game counts the time between two of its hits in frames, and how many frames it counts in a second has not been timed. If the game does something else than a line here says, [tell me](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats).
+If the game does something else than a line here says, [tell me](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats).
 
 ## What the lines leave out
 
@@ -18,7 +18,7 @@ A line with ≈ says what the thing does for certain, but its number is not sett
 - Mettle, Apotropaism and the Rings of Resiliency, Conservation and Assurance: in the game a second row says how much less damage you take with the bonus. That cut depends on your whole defense, with the base in it counted by half, and not on the enemy: the more you already have, the less the same bonus cuts.
 - Rings of Articulacy, Recitation and Soliloquy: a spell cast 15, 25 or 20% faster takes 13, 20 or 17% less time.
 - Ring of Serenity: it works from the moment your stamina runs out until you have your breath back, not on every refill.
-- Ring of Virtue and the Wicked rings: the bonus goes to the weight of the rarest loot in an enemy's table, so it is not added to the chance: 5% becomes 5.4% with the Ring of Virtue and 9.5% with the Ring of Wicked Gore. One such ring works for the whole party. A Wicked ring turns into the next one by wins over Satanakia while it is worn, counted anew for each; the stronger Satanakia counts as 3 wins.
+- Ring of Virtue and the Wicked rings: the bonus goes to the weight of the rarest loot in an enemy's table, so it is not added to the chance: 5% becomes 5.4% with the Ring of Virtue and 9.5% with the Ring of Wicked Gore. One such ring works for the whole party. A Wicked ring turns into the next one by wins over Satanachia while it is worn, counted anew for each; the stronger Satanachia counts as 3 wins. The row in the game says how many are left.
 - Ring of Rejuvenescence: the limit is for one run of melee attacks together, but for each arrow or spell alone. While you climb an enemy or pin it down, the game multiplies the stamina once more, by another number of the vocation's.
 - Ring of Audacity: the drain starts again when your hits stop landing, not when you stop swinging.
 - Ring of Derision: it goes for arrows and spells too.
@@ -31,12 +31,12 @@ A line with ≈ says what the thing does for certain, but its number is not sett
 - Medusan Spellbow: the experience adds up with the Ring of Ambition's +50%. Discipline is not raised.
 - Militant Dove, and the weapons against one kind of enemy: +150% damage is two and a half times as much.
 - Weapons against one kind of enemy: a ring's bonus against the same enemies is added to the weapon's, +200% against dragons with the Ring of Dragonsbane. For Bardiche Daggers and Metered Catharsis the humanoids are people: bandits, townsfolk, travelers.
-- Stun: the number is the weapon's own, and each move multiplies it by a factor of its own.
-- Armor against the Lost Rites: it counts for every enemy there, and the pieces add up: body, legs and head together -20%. The Russian game calls the place by two names, the number is the same.
+- Unconscious buildup: the number is the weapon's own, and each move multiplies it by a factor of its own.
+- Armor against the Lost Rites: it counts for every enemy there, and the pieces add up: body, legs and head together -20%. The Russian game calls the place by two names, the mod by one of them.
 - Triumpher's Guerdon, Lex Talionis and Circumventor's Burthen: they raise knockdown resistance by 200, 170 and 90 too. The card has that in its own number already.
 - Food heals points, not a share of your health; only the Regeneration Elixir gives a share. The numbers are the thing's own: healing bonuses, such as Beatitude's +10%, are not in them.
-- Food that turns: a day is 48 minutes of play, and time slept through counts too. The days are a fresh piece's; one you have carried for a while has less left. Stasis makes it last longer.
-- Poison of rotten food (≈): it takes 1.5% every 180 frames, which is every 3 seconds if the game counts 60 of them in a second. The row in the game says what that comes to in a second for the character on the screen, 0.5% of the full max health. It goes on for up to 54,000 frames, 15 minutes at the same rate, unless it is cured.
+- Food that turns: a day is 48 minutes of play, and time slept through counts too. The days here are a fresh piece's. The row in the game says how long the very piece under the cursor has left, in days and hours of the game, and how many of a stack turn first when they were not picked up together. In the storage chest food does not age. Stasis makes it last longer.
+- Poison of rotten food: it takes 1.5% every 180 frames, which is every 3 seconds. The row in the game says what that comes to in a second for the character on the screen, 0.5% of the full max health. It goes on for up to 54,000 frames, 15 minutes, unless it is cured.
 - Extracts, Fruit Wine and Newt Liqueur: one of them works at a time, the next one takes the place of the one before. A camp meal adds to them. Perpetuation makes them last 20% longer.
 - Medicine that only cures, such as the Detoxifying Decoction, has no row: its card says all of it.
 
@@ -163,7 +163,7 @@ A line with ≈ says what the thing does for certain, but its number is not sett
 | Ring of Indifference | Кольцо безразличия | -15% blunt damage taken |
 | Ring of Cooling | Кольцо хлада | -25% fire damage taken |
 | Ring of Tepidity | Кольцо тепла | -25% ice damage taken |
-| Ring of Purification | Кольцо очищения | +100% poison resistance |
+| Ring of Purification | Кольцо очищения | +100% blighted resistance |
 | Ring of Awareness | Кольцо настороженности | +40% sleep resistance |
 | Ring of Insomnolence | Кольцо бессонницы | +100% sleep resistance |
 | Ring of Desiccation | Кольцо иссушения | +100% drenched resistance |
@@ -171,8 +171,8 @@ A line with ≈ says what the thing does for certain, but its number is not sett
 | Ring of Loquacity | Кольцо болтливости | +100% silence resistance |
 | Ring of Pliancy | Кольцо податливости | +40% petrification resistance |
 | Ring of Motility | Кольцо подвижности | +100% petrification resistance |
-| Ring of Quenching | Кольцо закалки | +100% burning resistance |
-| Ring of Thawing | Кольцо оттепели | +100% frozen resistance |
+| Ring of Quenching | Кольцо закалки | +100% caught fire resistance |
+| Ring of Thawing | Кольцо оттепели | +100% ice-bound resistance |
 | Ring of Ambition | Кольцо устремлённости | +50% experience from enemies |
 | Ring of Endeavor | Кольцо стараний | +50% discipline from enemies |
 | Ring of Regeneration | Кольцо восстановления | +50 health per enemy defeated |
@@ -198,12 +198,12 @@ A line with ≈ says what the thing does for certain, but its number is not sett
 | Eternal Bond | Вечные узы | +10% affinity gain while worn |
 | Ring of Assurance | Кольцо спокойствия | +10 defense<br>+10 magick defense |
 | Ring of Insulation | Кольцо громостойкости | -30% lightning damage taken |
-| Ring of Exorcism | Кольцо экзорцизма | +60% damage to: Lich, Wight, Death and 5 more |
-| Ring of Dragonsbane | Кольцо драконьей погибели | +50% damage to: Lesser Dragon, Nex, Sacred Arbor Purgener, Volcanic Island Purgener, Vermund Purgener, Island Encampment Purgener and 3 more |
+| Ring of Exorcism | Кольцо экзорцизма | +60% damage to: Undead, Skeletons, Ghouls, Phantoms, Phantasms, Specters, Wisps, Dullahans, Liches, Wights, Death |
+| Ring of Dragonsbane | Кольцо драконьей погибели | +50% damage to: Drakes, Lesser Dragons, Dragons, Fimbl, Nex, all Purgeners |
 | Ring of Projection | Кольцо метательности | +50% damage with thrown objects<br>+100% damage with thrown explosives<br>+50% damage with thrown creatures |
 | Ring of Imperception | Кольцо невидимости | at 30% health or less: an enemy's hit deals no damage, then enemies can't hurt you for 5 s<br>cooldown 180 s after that |
 | Ring of Alleviation | Кольцо освобождения | +40% resistance to all 9 debilitations |
-| Frostbright Ring | Морозное кольцо | +100% frozen resistance<br>+100% cold resistance (stamina loss) |
+| Frostbright Ring | Морозное кольцо | +100% ice-bound resistance<br>+100% chilled resistance (stamina loss) |
 | Ring of Retaliation | Кольцо воздаяния | 10% chance when a blunt hit lands on you: the attacker is 35% slower for 4 s |
 | Ring of Inversion | Кольцо преобразования | -50% base max stamina<br>+100% base max health |
 | Ring of Reversal | Кольцо отмены | -120 health per second in battle; enemy hits heal you |
@@ -224,19 +224,19 @@ A line with ≈ says what the thing does for certain, but its number is not sett
 | Ring of Brawling | Кольцо раздора | bare-handed: +50% of the base strength (the number in brackets on the status screen) |
 | Ring of Toppling | Кольцо опрокидывания | bare-handed: +100% knockdown power |
 | Ring of Evasion | Кольцо уклонения | no number (the mod shows nothing) |
-| Ring of Demonsbane | Кольцо погибели демонов | +20% damage to: Barbatos and 1 more |
+| Ring of Demonsbane | Кольцо погибели демонов | +20% damage to: Barbatos, Satanachia, Lesser Demons |
 | Ring of Gliding | Кольцо воздушного планирования | jumping with the wind: up to +7% speed<br>throwing with the wind: up to +5% speed and power |
 | Ring of Contingency | Кольцо возвращения | an enemy's fatal blow: 1 health is left, nothing hits you for 5 s, the ring breaks |
 | Ring of Levity | Кольцо лёгкости | weight class -1, even when overburdened |
 | Ring of Plunderage | Кольцо ограбления | Fighter, Mage, Sorcerer: 1.5% chance per normal hit to take a relic, once per enemy<br>Archer: 1.35% chance per normal hit to take a relic, once per enemy<br>Thief: 0.6% chance per normal hit to take a relic, once per enemy<br>Warrior: 2.7% chance per normal hit to take a relic, once per enemy<br>Mystic Spearhand: 1.2% chance per normal hit to take a relic, once per enemy<br>Magick Archer: 1.05% chance per normal hit to take a relic, once per enemy<br>Trickster: 3% chance per normal hit to take a relic, once per enemy<br>Warfarer: as the vocation of the weapon in hand |
 | Ring of Rejuvenescence | Кольцо омоложения | Fighter: stamina per normal hit: the move's power × 20, at most 150 per melee combo, arrow or spell<br>Archer, Warrior: stamina per normal hit: the move's power × 10, at most 150 per melee combo, arrow or spell<br>Mage, Sorcerer: stamina per normal hit: the move's power × 50, at most 150 per melee combo, arrow or spell<br>Thief: stamina per normal hit: the move's power × 15, at most 100 per melee combo, arrow or spell<br>Mystic Spearhand: stamina per normal hit: the move's power × 15, at most 150 per melee combo, arrow or spell<br>Magick Archer: stamina per normal hit: the move's power × 20, at most 100 per melee combo, arrow or spell<br>Trickster: stamina per normal hit: the move's power × 2 000, at most 150 per melee combo, arrow or spell<br>Warfarer: as the vocation of the weapon in hand |
-| Ring of Clarity | Кольцо ясности сознания | +100% fainting resistance |
-| Ring of Wicked Appetite | Кольцо нечестивой жажды | the rarest loot drops more often: a 5% chance becomes 5.6%<br>becomes the Ring of Wicked Fare after 3 wins over Satanakia with it on |
-| Ring of Wicked Fare | Кольцо нечестивой выгоды | the rarest loot drops more often: a 5% chance becomes 5.6%<br>extra loot tries per enemy that leaves any: 1<br>becomes the Ring of Wicked Feed after 6 wins over Satanakia with it on |
-| Ring of Wicked Feed | Кольцо нечестивой ненасытности | the rarest loot drops more often: a 5% chance becomes 6.2%<br>extra loot tries per enemy that leaves any: 2<br>becomes the Ring of Wicked Feast after 15 wins over Satanakia with it on |
-| Ring of Wicked Feast | Кольцо нечестивого пира | the rarest loot drops more often: a 5% chance becomes 6.6%<br>extra loot tries per enemy that leaves any: 3<br>becomes the Ring of Wicked Glut after 50 wins over Satanakia with it on |
-| Ring of Wicked Glut | Кольцо нечестивой жадности | the rarest loot drops more often: a 5% chance becomes 7.3%<br>extra loot tries per enemy that leaves any: 4<br>becomes the Ring of Wicked Gore after 100 wins over Satanakia with it on |
-| Ring of Wicked Gore | Кольцо нечестивой крови | the rarest loot drops more often: a 5% chance becomes 9.5%<br>extra loot tries per enemy that leaves any: 5 |
+| Ring of Clarity | Кольцо ясности сознания | +100% unconscious resistance |
+| Ring of Wicked Appetite | Кольцо нечестивой жажды | the rarest loot drops more often: a 5% chance becomes 5.6%<br>becomes the Ring of Wicked Fare after 3 wins over Satanachia with it on |
+| Ring of Wicked Fare | Кольцо нечестивой выгоды | the rarest loot drops more often: a 5% chance becomes 5.6%<br>extra loot rolls per enemy that leaves any: 1<br>becomes the Ring of Wicked Feed after 6 wins over Satanachia with it on |
+| Ring of Wicked Feed | Кольцо нечестивой ненасытности | the rarest loot drops more often: a 5% chance becomes 6.2%<br>extra loot rolls per enemy that leaves any: 2<br>becomes the Ring of Wicked Feast after 15 wins over Satanachia with it on |
+| Ring of Wicked Feast | Кольцо нечестивого пира | the rarest loot drops more often: a 5% chance becomes 6.6%<br>extra loot rolls per enemy that leaves any: 3<br>becomes the Ring of Wicked Glut after 50 wins over Satanachia with it on |
+| Ring of Wicked Glut | Кольцо нечестивой жадности | the rarest loot drops more often: a 5% chance becomes 7.3%<br>extra loot rolls per enemy that leaves any: 4<br>becomes the Ring of Wicked Gore after 100 wins over Satanachia with it on |
+| Ring of Wicked Gore | Кольцо нечестивой крови | the rarest loot drops more often: a 5% chance becomes 9.5%<br>extra loot rolls per enemy that leaves any: 5 |
 | Ring of Myrmidon | Кольцо наёмника | with the Ring of Master on you: your pawn is up at once, a hired one twice as fast |
 
 ## Weapons and armor
@@ -262,11 +262,11 @@ Only the pieces whose card in the game leaves a number out; what the card shows 
 
 | English name | Russian name | What it gives |
 |---|---|---|
-| Bane of Bones | Костолом | +150% damage to skeletons<br>a hit adds 100 × the move's factor to the enemy's stun buildup |
-| Labyrinthus | Лабиринт | +150% damage to minotaurs<br>a hit adds 100 × the move's factor to the enemy's stun buildup |
+| Bane of Bones | Костолом | +150% damage to skeletons<br>a hit adds 100 × the move's factor to the enemy's unconscious buildup |
+| Labyrinthus | Лабиринт | +150% damage to minotaurs<br>a hit adds 100 × the move's factor to the enemy's unconscious buildup |
 | Ogresbane | Погибель огров | +150% damage to ogres |
-| Eyecrusher | Глазодавилка | +150% damage to cyclopes<br>a hit adds 200 × the move's factor to the enemy's stun buildup |
-| Dragon's Flight | Полёт дракона | +150% damage to dragons<br>a hit adds 150 × the move's factor to the enemy's stun buildup |
+| Eyecrusher | Глазодавилка | +150% damage to cyclopes<br>a hit adds 200 × the move's factor to the enemy's unconscious buildup |
+| Dragon's Flight | Полёт дракона | +150% damage to dragons<br>a hit adds 150 × the move's factor to the enemy's unconscious buildup |
 | Peltflayers | Свежеватели | +150% damage to wolves |
 | Bardiche Daggers | Кинжалы-бердыши | +150% damage to humanoids |
 | Goblin Bane | Погибель гоблинов | +150% damage to goblins |
@@ -278,18 +278,18 @@ Only the pieces whose card in the game leaves a number out; what the card shows 
 | Fool's Prize | Трофей глупца | +150% damage to goblins |
 | Tail Trimmer | Хвосторез | +150% damage to saurians |
 
-### Maces and hammers that stun
+### Maces and hammers that knock out
 
-Bane of Bones, Labyrinthus, Eyecrusher and Dragon's Flight above stun too.
+Bane of Bones, Labyrinthus, Eyecrusher and Dragon's Flight above do too.
 
 | English name | Russian name | What it gives |
 |---|---|---|
-| Molten Fury | Кипящая ярость | a hit adds 100 × the move's factor to the enemy's stun buildup |
-| The Exalted | Величие | a hit adds 100 × the move's factor to the enemy's stun buildup |
-| Threaded Cudgel | Дубина с резьбой | a hit adds 100 × the move's factor to the enemy's stun buildup |
-| Steel Urchin | Стальной ёж | a hit adds 150 × the move's factor to the enemy's stun buildup |
-| Cinderspine | Пепельный хребет | a hit adds 150 × the move's factor to the enemy's stun buildup |
-| Black Matter | Чёрная материя | a hit adds 150 × the move's factor to the enemy's stun buildup |
+| Molten Fury | Кипящая ярость | a hit adds 100 × the move's factor to the enemy's unconscious buildup |
+| The Exalted | Величие | a hit adds 100 × the move's factor to the enemy's unconscious buildup |
+| Threaded Cudgel | Дубина с резьбой | a hit adds 100 × the move's factor to the enemy's unconscious buildup |
+| Steel Urchin | Стальной ёж | a hit adds 150 × the move's factor to the enemy's unconscious buildup |
+| Cinderspine | Пепельный хребет | a hit adds 150 × the move's factor to the enemy's unconscious buildup |
+| Black Matter | Чёрная материя | a hit adds 150 × the move's factor to the enemy's unconscious buildup |
 
 ### Armor
 
@@ -341,56 +341,56 @@ Bane of Bones, Labyrinthus, Eyecrusher and Dragon's Flight above stun too.
 |---|---|---|
 | Apple | Яблоко | +80 health<br>after 3 days it gives +200 health |
 | Ripened Apple | Спелое яблоко | +200 health<br>after 2 days it gives +40 health and poison |
-| Rotten Apple | Гнилое яблоко | +40 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Apple | Гнилое яблоко | +40 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Grapes | Виноград | +80 health<br>after 3 days it gives +200 health |
 | Ripened Grapes | Спелый виноград | +200 health<br>after 2 days it gives +40 health and poison |
-| Rotten Grapes | Гнилой виноград | +40 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Grapes | Гнилой виноград | +40 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Quince | Айва | +80 health<br>after 3 days it gives +200 health |
 | Ripened Quince | Спелая айва | +200 health<br>after 2 days it gives +40 health and poison |
-| Rotten Quince | Гнилая айва | +40 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Quince | Гнилая айва | +40 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Fig | Инжир | +90 health<br>after 3 days it gives +210 health |
 | Ripened Fig | Спелый инжир | +210 health<br>after 2 days it gives +45 health and poison |
-| Rotten Fig | Гнилой инжир | +45 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Fig | Гнилой инжир | +45 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Raspberry | Малина | +70 health<br>after 3 days it gives +160 health |
 | Ripened Raspberry | Спелая малина | +160 health<br>after 2 days it gives +35 health and poison |
-| Rotten Raspberry | Гнилая малина | +35 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Raspberry | Гнилая малина | +35 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Cranberry | Клюква | +70 health<br>after 3 days it gives +160 health |
 | Ripened Cranberry | Спелая клюква | +160 health<br>after 2 days it gives +35 health and poison |
-| Rotten Cranberry | Гнилая клюква | +35 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Cranberry | Гнилая клюква | +35 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Blueberry | Голубика | +70 health<br>after 3 days it gives +160 health |
 | Ripened Blueberry | Спелая голубика | +160 health<br>after 2 days it gives +35 health and poison |
-| Rotten Blueberry | Гнилая голубика | +35 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Blueberry | Гнилая голубика | +35 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Strawberry | Земляника | +70 health<br>after 3 days it gives +160 health |
 | Ripened Strawberry | Спелая земляника | +160 health<br>after 2 days it gives +35 health and poison |
-| Rotten Strawberry | Гнилая земляника | +35 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Strawberry | Гнилая земляника | +35 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Scrag of Beast | Ошеек животного | +110 health<br>after 2 days it gives +230 health<br>as a camp meal: +5% to all attack and defense |
 | Aged Scrag of Beast | Выдержанный ошеек животного | +230 health<br>after 1 day it gives +55 health and poison<br>as a camp meal: +10% to all attack and defense |
-| Rotten Scrag of Beast | Гнилой ошеек дикого животного | +55 health<br>≈ poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
+| Rotten Scrag of Beast | Гнилой ошеек дикого животного | +55 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min<br>as a camp meal: +2% to all attack and defense |
 | Beast-Steak | Вырезка зверя | +160 health<br>after 2 days it gives +300 health<br>as a camp meal: +10% to all attack and defense |
 | Aged Beast-Steak | Выдержанная вырезка зверя | +300 health<br>after 1 day it gives +55 health and poison<br>as a camp meal: +15% to all attack and defense |
-| Rotten Beast-Steak | Гнилая вырезка зверя | +55 health<br>≈ poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
+| Rotten Beast-Steak | Гнилая вырезка зверя | +55 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min<br>as a camp meal: +2% to all attack and defense |
 | Shorefish | Окунь | +110 health<br>after 2 days it gives +210 health |
 | Aged Shorefish | Выдержанный окунь | +210 health<br>after 1 day it gives +55 health and poison |
-| Rotten Shorefish | Гнилой окунь | +55 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Shorefish | Гнилой окунь | +55 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Tideswimmer | Приливник | +120 health<br>after 2 days it gives +230 health |
 | Aged Tideswimmer | Выдержанный приливник | +230 health<br>after 1 day it gives +55 health and poison |
-| Rotten Tideswimmer | Гнилой приливник | +55 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Tideswimmer | Гнилой приливник | +55 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Norgan Salmon | Норганский лосось | +200 health<br>after 3 days it gives +400 health |
 | Aged Norgan Salmon | Выдержанный норганский лосось | +400 health<br>after 2 days it gives +50 health and poison |
-| Rotten Norgan Salmon | Тухлый норганский лосось | +50 health<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Norgan Salmon | Тухлый норганский лосось | +50 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Alpine Hare Meat | Мясо зайца-беляка | +50 health<br>after 3 days it gives +100 health<br>as a camp meal: +5% to all attack and defense |
 | Aged Alpine Hare Meat | Выдержанное мясо зайца-беляка | +100 health<br>after 2 days it gives +25 health and poison<br>as a camp meal: +10% to all attack and defense |
-| Rotten Alpine Hare Meat | Тухлое мясо зайца-беляка | +25 health<br>≈ poisons: -1.5% of the full max health every 3 s<br>as a camp meal: +2% to all attack and defense |
+| Rotten Alpine Hare Meat | Тухлое мясо зайца-беляка | +25 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min<br>as a camp meal: +2% to all attack and defense |
 | Harspud | Картофель | +150 stamina<br>after 3 days it gives +300 stamina |
 | Ripened Harspud | Спелый картофель | +300 stamina<br>after 2 days it gives +70 stamina and poison |
-| Rotten Harspud | Гнилой картофель | +70 stamina<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Harspud | Гнилой картофель | +70 stamina<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Princess Harspud | Королевский картофель | +200 stamina<br>after 3 days it gives +350 stamina |
 | Ripened Princess Harspud | Спелый королевский картофель | +350 stamina<br>after 2 days it gives +70 stamina and poison |
-| Rotten Princess Harspud | Гнилой королевский картофель | +70 stamina<br>≈ poisons: -1.5% of the full max health every 3 s |
+| Rotten Princess Harspud | Гнилой королевский картофель | +70 stamina<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
 | Boreal Tuber | Северный клубень | +100 stamina<br>after 3 days it gives +300 stamina |
 | Ripened Boreal Tuber | Спелый северный клубень | +300 stamina<br>after 2 days it gives +70 stamina and poison |
-| Rotten Boreal Tuber | Гнилой северный клубень | +70 stamina<br>≈ poisons: -1.5% of the full max health every 3 s |
-| Rotten Soft-Boiled Egg | Тухлое яйцо всмятку | +10 health<br>≈ poisons: -1.5% of the full max health every 3 s<br>-10% stamina recovery speed for 5 min |
+| Rotten Boreal Tuber | Гнилой северный клубень | +70 stamina<br>poisons: -1.5% of the full max health every 3 s, up to 15 min |
+| Rotten Soft-Boiled Egg | Тухлое яйцо всмятку | +10 health<br>poisons: -1.5% of the full max health every 3 s, up to 15 min<br>-10% stamina recovery speed for 5 min |
 
 ### Dried food and roborants
 
@@ -438,16 +438,16 @@ Bane of Bones, Labyrinthus, Eyecrusher and Dragon's Flight above stun too.
 | Newt Liqueur | Тритоновая настойка | +35% to all your attack, physical and magick, for 1 min<br>+35% to all your defense, armor included, for 1 min<br>then -30% stamina recovery speed for 5 min |
 | Liquid Vim | Жидкость прыти | nothing costs stamina for 1 min |
 | Coldstool | Северная поганка | a 25% chance of poison, else it works as one of the extracts: Stability, Savagery or Stoutness |
-| Heatstone | Жар-камень | +100 cold resistance for 3 min<br>works on the whole party |
+| Heatstone | Жар-камень | +100 chilled resistance for 3 min<br>works on the whole party |
 
 ### Forgeries
 
-Counterfeits of other things; the card in the game says so. The real things have no row.
+Counterfeits of other things; the card in the game says so, and the mod's first row that they work all the same. The real things have no row.
 
 | English name | Russian name | What it gives |
 |---|---|---|
 | Partcrystal | Кристалл разлада | health in full<br>stamina in full<br>the max health lost, in full<br>the max stamina lost, in full |
-| Norgan Partcrystal | Норганский кристалл разлада | +100 cold resistance for 3 min<br>works on the whole party |
+| Norgan Partcrystal | Норганский кристалл разлада | +100 chilled resistance for 3 min<br>works on the whole party |
 | Seeder's Token | Жетон собирателя | +80 health |
 | Golden Stove Beetle | Жук-золотарь | +80 health |
 | Soldier's Cord | Солдатский кодекс | +150 stamina |
@@ -474,11 +474,11 @@ Counterfeits of other things; the card in the game says so. The real things have
 
 ## Camp meals
 
-Only meat can be cooked at a campfire, these twelve kinds. Where you choose it, the game shows pluses, and the mod puts the numbers at the right end of the same rows: "+15%" for attack and for defense, "use -15%" for stamina and "loss -15%" for the last one, which means that a hit takes less of your max health. The fifth row says how long the meal lasts.
+Only meat can be cooked at a campfire, these twelve kinds. Where you choose it, the game shows pluses, and the mod puts the numbers at the right end of the same rows: "+15%" for attack and for defense, "use -15%" for stamina and "loss gauge -15%" for the last one, which means that a hit takes less of your max health. The fifth row says how long the meal lasts.
 
 - In brackets: with an Orienteer among your pawns. The mod then shows these numbers; the game's pluses stay as they are.
 - Attack is all of it, physical and magick; defense is all of it, armor included.
-- Every meal also gives +30 cold resistance, which the game does not show.
+- Every meal also gives +30 chilled resistance, which the game does not show.
 - A meal lasts 24 minutes, with Perpetuation 28 minutes 48 seconds, and does not run out while you are in camp. It works on you and your pawns, and a new one takes the place of the one before.
 - By the game's code, rotten meat does not poison you when it is cooked.
 

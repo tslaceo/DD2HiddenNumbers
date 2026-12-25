@@ -957,9 +957,14 @@ test("food, a potion or an extract: where a ring's section is, in anyone's bag a
     local s = item_screen("ui060301_00", { item = 3, owner = CASCA_ID })
     local h = HS.current(0)
     eq(h.who, "pawn", "her bag"); eq(h.chara_id, CASCA_ID, "hers")
+    eq(h.owner, CASCA_ID, "it lies in hers")
     s.o.owner, s.o.selected = 65535, PAWN2_ID
     h = HS.current(1)
     eq(h.kind, "food", "in the chest"); eq(h.chara_id, PAWN2_ID, "the one selected at the left")
+    eq(h.owner, 65535, "but it lies in the chest")
+    s.o.item = 3502
+    eq(HS.current(1.5).owner, nil, "only food has a clock to be told by it")
+    s.o.item = 3
     s.o.selected = nil
     h = HS.current(2)
     eq(h.kind, "food", "nobody's"); eq(h.chara_id, nil, "nobody's id"); eq(h.who, nil, "unknown")

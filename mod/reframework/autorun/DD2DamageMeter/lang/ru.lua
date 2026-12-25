@@ -338,17 +338,25 @@ return {
 
     -- the hidden-stats panel on the augments and item screens (hidden_stats_model.lua; the names of its other rows are
     -- in hidden_stats_rows.lua): the line of a thing whose number was not found in the game; a share of a stat as what
-    -- it comes to now (%s: "+159"); the change of the damage taken by the player or the pawn; what a fixed amount is of
-    -- all of the attack now; how long the health lasts (%s: "26")
+    -- it comes to now (%s: "+159"), and with the most it adds up to; the change of the damage taken by the player or
+    -- the pawn; what a fixed amount is of all of the attack now, in a row of its own and beside it ("+30", "+3,8%")
     hs_none = "числа в игре не нашлось",
     hs_now = "сейчас %s",
+    hs_most = "%s (макс. %s)",
     hs_to_you = "по тебе",
     hs_to_pawn = "по пешке",
     hs_damage_phys = "Физ. урон %s",
     hs_damage_magic = "Маг. урон %s",
     hs_attack = "К атаке сейчас",
-    hs_lasts = "Хватит сейчас",
-    hs_lasts_value = "на %s с",
+    hs_of_attack = "%s (%s к атаке)",
+    -- food that turns into another thing ("спелым яблоком", "2 дня 5 ч"): all of a stack, some of it (its first part to
+    -- turn)
+    hs_becomes = "Станет %s через %s",
+    hs_becomes_some_one = "Станет {name} через {left} ({count} из {of})",
+    hs_becomes_some_few = "Станет {name} через {left} ({count} из {of})",
+    hs_becomes_some_many = "Станет {name} через {left} ({count} из {of})",
+    hs_becomes_some_other = "Станет {name} через {left} ({count} из {of})",
+    hs_hours = "%s ч",
     -- how long a boost lasts (hidden_stats_model.lua's length); one day after "after"
     hs_minutes = "%s мин",
     hs_minutes_seconds = "%s мин %s с",
@@ -358,7 +366,7 @@ return {
     camp_use = "расход %s",
     camp_loss = "потеря %s",
     camp_length = "Длительность",
-    -- counts in the whole sentences of the same numbers (RINGS.md); the days also in a row's name
+    -- counts in the whole sentences of the same numbers (RINGS.md); the days also in the row of food that turns
     count_points_one = "%s процентный пункт",
     count_points_few = "%s процентных пункта",
     count_points_many = "%s процентных пунктов",

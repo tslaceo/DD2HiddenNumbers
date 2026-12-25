@@ -28,14 +28,8 @@ local REJUV_JOBS = { { 1, 20, 150 }, { 2, 10, 150 }, { 3, 50, 150 }, { 4, 15, 10
 -- DropUpParam.Settings: ItemID, DefeatCount, DropRateUp, DropCountUp
 local DROP_SETTINGS = { { 10223, 0, 8, 0 }, { 10234, 1, 12, 0 }, { 10235, 3, 12, 1 }, { 10236, 6, 25, 2 },
                         { 10237, 15, 35, 3 }, { 10238, 50, 50, 4 }, { 10239, 100, 100, 5 } }
--- ArmorSpecialEfficacyParam: AttackRate, the ring, its kinds (a name, or false for a kind GUIBase.getName has no
--- name for: nil, "" or a "<REF ...>" placeholder)
-local EFFICACY = {
-    { 60, 10201, { "Лич", "Вурдалак", "Смерть", false, false, false, false, false } },
-    { 50, 10202, { "Низший дракон", "Каратель", "Разоритель Священного сада", "Разоритель Агамена",
-                   "Губитель Вермунда", "Губитель островного лагеря", false, false, false } },
-    { 20, 10227, { "Барбатос", false } },
-}
+-- ArmorSpecialEfficacyParam: AttackRate, the ring
+local EFFICACY = { { 60, 10201 }, { 50, 10202 }, { 20, 10227 } }
 
 -- Везение's AbilityParam.AdditionalItemParam.LotteryCashInfos, read live on 2026-11-07: Num, Weight
 local LOTTERY = { { 100, 5 }, { 1000, 30 }, { 3000, 40 }, { 5000, 20 }, { 10000, 5 } }
@@ -236,24 +230,14 @@ local function world()
         get_Item = function(_, id) return items[id] end,
     })
 
-    local names = {}  -- CharacterID -> what GUIBase.getName gives
-    w.names = names
     local efficacy = {}
     for r, row in ipairs(EFFICACY) do
-        local kinds = {}
-        for k, name in ipairs(row[3]) do
-            local chara = 1000 * r + k
-            -- a kind with no name: nil, "" or the game's placeholder, in turn
-            names[chara] = name or ({ false, "", "<REF ch999_name>" })[k % 3 + 1] or nil
-            kinds[k] = boxed("app.CharacterID", chara)
-        end
         efficacy[r] = obj("app.ArmorSpecialEfficacyParameter", {
             AttackRate = row[1],
             ItemIDList = array("app.ItemIDEnum[]", { boxed("app.ItemIDEnum", row[2]) }),
-            CharaIDList = array("app.CharacterID[]", kinds),
+            CharaIDList = array("app.CharacterID[]", { boxed("app.CharacterID", 183327035) }),
         })
     end
-    R.method("app.GUIBase", "getName(app.CharacterID)", function(id) return names[id] or nil end, { static = true })
 
     local settings, pick, rejuv = {}, {}, {}
     for i, s in ipairs(DROP_SETTINGS) do
@@ -322,10 +306,12 @@ local function world()
     w.glow = obj("app.DowsingParameter", { _Range = 20.0, _Interval = 2.0 })
     local armor_data = obj("app.ArmorAdditionalData", {
         _ArmorCharaSpecialDefenceParameters = array("app.ArmorSpecialDefenceParameter[]", auras) })
+    w.controller = obj("app.ItemDropUpJewelryController", { DefeatCount = 43 })
     w.im = obj("app.ItemManager", {
         ArmorSpecialEfficacyParam = array("app.ArmorSpecialEfficacyParameter[]", efficacy),
         WeaponSpecialEfficacyParam = array("app.WeaponSpecialEfficacyParameter[]", against),
         ["<JewelryAdditionalData>k__BackingField"] = jewelry,
+        ["<ItemDropUpJewelry>k__BackingField"] = w.controller,
     }, {
         get_ItemDataDict = function() return w.dict end,
         get_WeaponAdditionalDataDict = function() return w.additional end,
@@ -468,27 +454,11 @@ test("a Special-0 ring's armour numbers, without the leading _ (3509)", function
     eq(keys(raw.fields), "PhysicalDefence", "only the non-zero ones; no static member")
 end)
 
-test("a bane ring: the attack rate and the kinds it works on, by the game's names (10202, 10227)", function()
+test("a bane ring: the attack rate of its row (10202, 10227)", function()
     world()
-    local e = HiddenStatsGame.ring(10202).efficacy
-    eq(e.rate, 50, "AttackRate")
-    eq(has(e.kinds, "Низший дракон"), true, "a named kind")
-    eq(#e.kinds, 6, "six named kinds")
-    eq(e.unnamed, 3, "three of the nine have no name")
-    eq(e.kinds[1], "Низший дракон", "in the game's order")
-    local d = HiddenStatsGame.ring(10227).efficacy
-    eq(d.rate, 20, "Кольцо погибели демонов")
-    eq(table.concat(d.kinds, ","), "Барбатос", "its named kind")
-    eq(d.unnamed, 1, "and one with no name")
-end)
-
-test("a bane ring's kind names: two kinds of one name are one name", function()
-    world()
-    w.names[2007] = "Каратель"  -- one of 10202's three unnamed kinds gets an earlier kind's name
-    local e = HiddenStatsGame.ring(10202).efficacy
-    eq(#e.kinds, 6, "still six names")
-    eq(e.kinds[2], "Каратель", "at its first place")
-    eq(e.unnamed, 2, "two without a name now")
+    eq(keys(HiddenStatsGame.ring(10202).efficacy), "rate", "nothing else of it")
+    eq(HiddenStatsGame.ring(10202).efficacy.rate, 50, "AttackRate")
+    eq(HiddenStatsGame.ring(10227).efficacy.rate, 20, "Погибель демонов")
 end)
 
 test("the drop numbers of Бескорыстие and a wicked ring (10223, 10235)", function()
@@ -525,6 +495,17 @@ test("a wicked ring's wins are the next ring's DefeatCount; none for the last on
     w.drop.items[4] = false
     d = HiddenStatsGame.ring(10235).drop
     eq(d.wins, nil, "no such row"); eq(d.rate_up, 12, "the rate still")
+end)
+
+test("the wins there are with a wicked ring: the game's own count, read each time", function()
+    world()
+    eq(HiddenStatsGame.won(), 43, "DefeatCount")
+    w.controller.fields.DefeatCount = 0
+    eq(HiddenStatsGame.won(), 0, "none yet, now")
+    w.controller.fields.DefeatCount = nil
+    eq(HiddenStatsGame.won(), nil, "unread")
+    R.singleton("app.ItemManager", nil)
+    eq(HiddenStatsGame.won(), nil, "no manager")
 end)
 
 test("Ограбление: the base chance and the factor of the given vocation (10231)", function()

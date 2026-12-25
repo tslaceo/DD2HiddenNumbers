@@ -39,6 +39,8 @@
 --       chara_id: the shown character's app.CharacterID as a non-negative integer (the item screen: the bag's
 --         owner, else the character selected), nil when it cannot be read; on the item screen also when neither
 --         is a party member's: never the player's unless one of the two says so;
+--       owner: of food, whose bag it lies in, its Storage's _CharaId as such an integer: 65535 in the storage chest;
+--         nil when it cannot be read;
 --       who = "player" when chara_id is the player's (app.CharacterManager:get_ManualPlayer()'s get_CharaID(), else
 --         its <CharaID>k__BackingField), "pawn" when it is another's; nil when either id cannot be read (on the item
 --         screen also when chara_id is nil);
@@ -735,6 +737,7 @@ local function item_hover(s, t, parts)
     local who = who_of(chara_id)
     local key = s.screen .. "|" .. id .. "|" .. tostring(chara_id)
     return { kind = kind, id = id, screen = s.screen, who = who, chara_id = chara_id,
+             owner = kind == "food" and chara(Safe.field(storage, "_CharaId")) or nil,
              anchor = item_anchor(s, t, key, kind == "gear") }
 end
 

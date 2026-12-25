@@ -68,7 +68,8 @@ test("each number beside the game's word, the length in the fifth row, whatever 
         .. "4: [Восстановление +++++] | потеря -15%\n5: Длительность | 24 мин", "29")
     I18n.set("en")
     eq(told(usually(AGED, "en")), "1: [Strength +++++] | +15%\n2: [Defense +++++] | +15%\n"
-        .. "3: [Stamina +++++] | use -15%\n4: [Recovery +++++] | loss -15%\n5: Duration | 24 min", "29 in English")
+        .. "3: [Stamina +++++] | use -15%\n4: [Recovery +++++] | loss gauge -15%\n5: Duration | 24 min",
+        "29 in English")
     I18n.set("ru")
 end)
 
@@ -232,11 +233,11 @@ test("beside a long word of another language the number stands alone, beside one
         end
     end
     -- the least room: 12 units
-    local width = Bounds.width("loss -15%", 24 / FONT_K)
+    local width = Bounds.width("loss gauge -15%", 24 / FONT_K)
     local free = 492 - 26 - width - 12
     local dots = math.floor(free / Bounds.width("i", 24 / FONT_K))
-    for more, want in pairs({ [0] = "loss -15%", [1] = "-15%" }) do
-        local rows = { { at = 4, value = "loss -15%", bare = "-15%", game = string.rep("i", dots + more) } }
+    for more, want in pairs({ [0] = "loss gauge -15%", [1] = "-15%" }) do
+        local rows = { { at = 4, value = "loss gauge -15%", bare = "-15%", game = string.rep("i", dots + more) } }
         eq(drawn("native", { 1920, 1080 }, rows, WINDOW)[1].text, want, "a letter more: " .. more)
     end
     dots = math.floor((492 - 26 - Bounds.width("+15%", 24 / FONT_K) - 12) / Bounds.width("i", 24 / FONT_K))

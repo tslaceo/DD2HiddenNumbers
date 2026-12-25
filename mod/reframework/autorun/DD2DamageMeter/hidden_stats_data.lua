@@ -10,7 +10,7 @@
 --   HiddenStatsData.augment(name) -> Entry | nil   name "Job01_00".."Job10_06" (app.HumanAbilityID), the 52 augments
 --   HiddenStatsData.ring(id) -> Entry | nil        the 90 rings (EquipCategory 6) by item id
 --   HiddenStatsData.gear(id) -> Entry | nil        the 68 weapons and pieces of armour whose card in the game is
---                                      silent about a number, by item id; at most two rows each
+--                                      silent about a number, by item id; at most three rows each
 --   HiddenStatsData.food(id) -> Entry | nil        the 115 things to eat, drink or use up that have a number, by item
 --                                      id; at most four rows each. None for a cure alone: its description says it all
 --   Entry = { silent = true }          no panel: the effect has no number (Внимательность, Кольцо возвращения 10213,
@@ -24,18 +24,18 @@
 --       when both Clear Effect Descriptions 2.04 (Filipe Ramos) and Better Better Item Description (xyzkljl1) read
 --       its number as we do: the same meaning, unit and scale (each number compared with both on 2026-11-07);
 --       "approx" (≈) when the meaning is clear but nothing of that confirms it; "guess" (?) when what the number means
---       is not clear. Every line but the poison's of rotten food is plain now (Rows.food.poison says why).
+--       is not clear. Every line is plain now.
 --     ru / en: the text without its mark, "{n}" for nums[n]; a "[...]" part is left out when a number it shows is
 --       0 or missing (hidden_stats_model.lua)
 --     nums: empty for a line whose text says all (its number is in the game's code): it is always written
 --     src: a dotted path into the game's record: an augment's v1 / v2, Везение's additional.cash / meat / cash_min /
---       cash_max; a ring's v1 / v2 / v3, fields.<Name>, efficacy.rate / kinds / unnamed, drop.rate_up / count_up /
+--       cash_max; a ring's v1 / v2 / v3, fields.<Name>, efficacy.rate, drop.rate_up / count_up /
 --       wins, always.per_sec / cool / cool_dodge, pickpocket.base / factor, rejuv.factor / cap, curve.top,
 --       curve.steps.<n>.y / to (the n-th step's value and the x where it ends, n 1..4); a weapon's v1 / v2,
 --       efficacy.rate, stun, health.add / to / from, gold.<n>.chance / gold (n 1..3), gold.limit / rest, glow.range;
 --       a piece of armour's v1, aura.rate; food's: game/hidden_food.lua's FoodRaw
 --     as: num | signed | dec | pct | signed_pct | mult | add | times | share | points | whole | wins | rest | frames |
---       rare | list | length | days, or { ru, en } (hidden_stats_model.lua says how each is shown)
+--       rare | length | frames_length | days, or { ru, en } (hidden_stats_model.lua says how each is shown)
 --     by: the path of a second number the first is multiplied by before it is shown, or nil
 --     fallback: written only when no line before it was (a curve's top when its steps cannot be read)
 --     follows: written only when a line before it was (a text without numbers that belongs to that line)
@@ -222,17 +222,17 @@ local FIELDS = {
     FireDefence = { "-{1} урона от огня", "-{1} fire damage taken", "pct" },
     IceDefence = { "-{1} урона от льда", "-{1} ice damage taken", "pct" },
     ThunderDefence = { "-{1} урона от молнии", "-{1} lightning damage taken", "pct" },
-    PoisonResist = { "{1} устойчивости к отравлению", "{1} poison resistance", "signed_pct" },
+    PoisonResist = { "{1} устойчивости к отравлению", "{1} blighted resistance", "signed_pct" },
     SleepResist = { "{1} устойчивости ко сну", "{1} sleep resistance", "signed_pct" },
     WaterResist = { "{1} устойчивости к намоканию", "{1} drenched resistance", "signed_pct" },
     OilResist = { "{1} устойчивости к осмолению", "{1} tarred resistance", "signed_pct" },
     SilentResist = { "{1} устойчивости к немоте", "{1} silence resistance", "signed_pct" },
     StoneResist = { "{1} устойчивости к окаменению", "{1} petrification resistance", "signed_pct" },
-    FireResist = { "{1} устойчивости к воспламенению", "{1} burning resistance", "signed_pct" },
-    IceResist = { "{1} устойчивости к ледяным оковам", "{1} frozen resistance", "signed_pct" },
-    FaintResist = { "{1} устойчивости к обмороку", "{1} fainting resistance", "signed_pct" },
-    ColdResist = { "{1} устойчивости к холоду (потере выносливости)", "{1} cold resistance (stamina loss)",
-        "signed_pct" },
+    FireResist = { "{1} устойчивости к воспламенению", "{1} caught fire resistance", "signed_pct" },
+    IceResist = { "{1} устойчивости к ледяным оковам", "{1} ice-bound resistance", "signed_pct" },
+    FaintResist = { "{1} устойчивости к обмороку", "{1} unconscious resistance", "signed_pct" },
+    ColdResist = { "{1} устойчивости к переохлаждению (потере выносливости)",
+        "{1} chilled resistance (stamina loss)", "signed_pct" },
 }
 
 -- One plain line per named field, and the fields' rows one after the other.
@@ -247,10 +247,14 @@ local function fields(...)
 end
 
 -- Экзорцизм, Драконья погибель (Special 0, no fields) and Погибель демонов (53): ArmorSpecialEfficacyParam's
--- AttackRate against its kinds, named by the game; the code adds it to the hit's damage, not to the attack.
-local BANE = E(L(P, "{1} урона по врагам:[ {2}][ и ещё {3}]", "{1} damage to:[ {2}][ and {3} more]",
-    { "efficacy.rate", "signed_pct" }, { "efficacy.kinds", "list" }, { "efficacy.unnamed", "num" }))
-BANE.rows = Rows.bane
+-- AttackRate against its kinds; the code adds it to the hit's damage, not to the attack. The kinds are named here, by
+-- their families: the game has no name of its own for most of the kinds in its list, only for their variants.
+local function bane(id)
+    local rows = Rows.bane[id]
+    local names = rows[2].text
+    return { rows = rows, lines = { L(P, "{1} урона по врагам: " .. names.ru, "{1} damage to: " .. names.en,
+        { "efficacy.rate", "signed_pct" }) } }
+end
 
 -- rings: by Special type -------------------------------------------------------------------------------------------
 -- The rings by their Special type, all plain: types 1-6 (Кольцо признания gave +200 max HP in game); the lines both
@@ -400,17 +404,17 @@ local TYPES = {
         "without pawns: {1} to all your defense, physical and magick", { "v1", "signed_pct" })),
     [48] = E(L(P, "{1} золота с врагов", "{1} gold from enemies", { "v1", "signed_pct" }),
         L(P, "-{1} опыта", "-{1} experience", { "v2", "pct" })),
-    -- the rate raises the lottery weight of the rarest loot, the count adds tries to an enemy that has any; what a
+    -- the rate raises the lottery weight of the rarest loot, the count adds rolls to an enemy that has any; what a
     -- wicked ring turns into is said by `wicked` below
     [49] = E(L(P, "самая редкая добыча падает чаще: шанс 5% станет {1}",
             "the rarest loot drops more often: a 5% chance becomes {1}", { "drop.rate_up", "rare" }),
         L(P, "ещё попыток добычи с врага, оставившего хоть что-то: {1}",
-            "extra loot tries per enemy that leaves any: {1}", { "drop.count_up", "num" })),
+            "extra loot rolls per enemy that leaves any: {1}", { "drop.count_up", "num" })),
     [50] = E(of_base(L(P, "голыми руками: {1} от базовой силы", "bare-handed: {1} of the base strength",
         { "v1", "signed_pct" }))),
     [51] = E(L(P, "голыми руками: {1} к силе сбивания", "bare-handed: {1} knockdown power", { "v1", "signed_pct" })),
     [52] = SILENT,
-    [53] = BANE,
+    [53] = bane(10227),
     -- Кольцо воздушного планирования: a share of the speed, whole with a strong wind right behind
     [54] = E(L(P, "прыжок по ветру: до {1} скорости", "jumping with the wind: up to {1} speed", { "v1", "signed_pct" }),
         L(P, "бросок по ветру: до {1} скорости и силы", "throwing with the wind: up to {1} speed and power",
@@ -443,10 +447,10 @@ end
 -- A wicked ring with one after it: type 49's lines, then the ring it turns into and after how many wins, counted while
 -- it is worn.
 local function wicked(ru, en)
-    local loot, tries = table.unpack(TYPES[49].lines)
-    return { rows = TYPES[49].rows, lines = { loot, tries,
+    local loot, rolls = table.unpack(TYPES[49].lines)
+    return { rows = TYPES[49].rows, lines = { loot, rolls,
         L(P, "чтобы превратилось в кольцо " .. ru .. ": {1} над Сатанакией с этим кольцом",
-            "becomes the " .. en .. " after {1} over Satanakia with it on", { "drop.wins", "wins" }) } }
+            "becomes the " .. en .. " after {1} over Satanachia with it on", { "drop.wins", "wins" }) } }
 end
 
 -- rings: by id -----------------------------------------------------------------------------------------------------
@@ -471,8 +475,8 @@ local RINGS = {
     [3528] = fields("IceResist"),                        -- Кольцо оттепели
     [8600] = fields("PhysicalDefence", "MagicDefence"),  -- Кольцо спокойствия
     [10200] = fields("ThunderDefence"),                  -- Кольцо громостойкости
-    [10201] = BANE,                                      -- Кольцо экзорцизма
-    [10202] = BANE,                                      -- Кольцо драконьей погибели
+    [10201] = bane(10201),                               -- Кольцо экзорцизма
+    [10202] = bane(10202),                               -- Кольцо драконьей погибели
     -- Кольцо освобождения: its nine resists are equal (40 each), one line by the first
     [10205] = E(L(P, "{1} устойчивости ко всем 9 недугам", "{1} resistance to all 9 debilitations",
         { "fields.PoisonResist", "signed_pct" })),
@@ -609,31 +613,26 @@ weapon(2210, L(P, "блок окаменяющего удара: {1} к нако
     "blocking a petrifying hit: {1} petrification buildup on the attacker", { "v1", "signed" }))
 
 local STUN = { rows = { Rows.stun }, lines = { L(P,
-    "удар добавляет {1} × коэффициент приёма к накоплению оглушения у врага",
-    "a hit adds {1} × the move's factor to the enemy's stun buildup", { "stun", "num" }) } }
+    "удар добавляет {1} × коэффициент приёма к накоплению обморока у врага",
+    "a hit adds {1} × the move's factor to the enemy's unconscious buildup", { "stun", "num" }) } }
 
 -- The maces and hammers with a stun: these with nothing else, the others below.
 for _, id in ipairs({ 1101, 1102, 1103, 1300, 1302, 1304 }) do gear(id, STUN) end
 local STUNS = { [1100] = true, [1104] = true, [1301] = true, [1303] = true }
 
--- Against a kind of enemies: added to the hit's damage as BANE's is.
+-- Against a kind of enemies: added to the hit's damage as a bane ring's is.
 for id, row in pairs(Rows.against) do
-    local line = L(P, "{1} урона " .. row.ru:gsub("^Урон ", ""), "{1} " .. row.en:gsub("^Damage", "damage"),
+    local line = L(P, "{1} урона " .. row.ru:gsub("^Урон ", ""), "{1} " .. row.en:lower(),
         { "efficacy.rate", "signed_pct" })
     gear(id, { lines = { line }, rows = { row } }, STUNS[id] and STUN or nil)
 end
 
--- Armour: the aura's cut goes for the enemies of the Lost Rites only and adds up over the pieces worn; the Russian game
--- calls that place two ways, a piece's row as its description does.
-local function aura(words, ru)
-    return { rows = { Rows.aura[words] }, lines = { L(P, "-{1} получаемого урона от врагов " .. ru,
-        "-{1} damage taken from the enemies of the Lost Rites", { "aura.rate", "pct" }) } }
-end
-local RITES, TRIALS = aura("rites", "забытых обрядов"), aura("trials", "Земель испытаний")
+-- Armour: the aura's cut goes for the enemies of the Lost Rites only and adds up over the pieces worn.
+local RITES = { rows = { Rows.aura }, lines = { L(P, "-{1} получаемого урона от врагов забытых обрядов",
+    "-{1} damage taken from the enemies of the Lost Rites", { "aura.rate", "pct" }) } }
 for first, last in pairs({ [10300] = 10311, [10313] = 10313, [10400] = 10408, [10500] = 10511 }) do
     for id = first, last do gear(id, RITES) end
 end
-for _, id in ipairs({ 10302, 10307, 10308, 10400, 10407, 10408, 10501 }) do gear(id, TRIALS) end
 -- with a bonus as a ring's
 gear(10410, TYPES[1], RITES)                             -- Латы Владыки Безумного
 gear(10507, TYPES[2], RITES)                             -- Наголенники Владыки Безумного
@@ -642,16 +641,20 @@ gear(10512, TYPES[3])                                    -- Наголенник
 
 -- food, potions and extracts: by id ----------------------------------------------------------------------------------
 -- What each field does is read from the game's code, the numbers from its tables in the running game. They are the
--- item's own: what an augment or a ring adds to them is in that one's rows. All plain but the poison.
+-- item's own: what an augment or a ring adds to them is in that one's rows. All plain; the poison's three seconds
+-- between two hits are checked by the clock.
 
 local FOOD = {}
 
+-- Things an item does: a row, or none, for one or more sentences.
+local function part(row, ...) return { rows = { row }, lines = { ... } } end
+
 -- One thing an item does: its row and its sentence, the row's numbers in both.
-local function does(row, ru, en)
-    return { rows = { row }, lines = { { mark = P, ru = ru, en = en, nums = row.nums } } }
-end
+local function does(row, ru, en) return part(row, { mark = P, ru = ru, en = en, nums = row.nums }) end
 
 local F = Rows.food
+-- the game's card says that it is one
+local FAKE = part(F.fake)
 local HEALTH = does(F.health, "{1} здоровья", "{1} health")
 local STAMINA = does(F.stamina, "{1} выносливости", "{1} stamina")
 -- it gives as much as it restores of the maximum lost: the first is said by HEALTH or STAMINA before it
@@ -660,68 +663,89 @@ local MAX_STAMINA = does(F.max_stamina, "{1} к потерянной макс. �
 local HEALTH_SHARE = does(F.health_share, "{1} макс. здоровья каждому в отряде", "{1} of the max health for everyone")
 local MAX_HEALTH_SHARE = does(F.max_health_share, "столько же потерянного макс. здоровья: {1}",
     "as much of the max health lost: {1}")
-local HEALTH_FULL = does(F.health_full, "здоровье {1}", "health {1}")
-local STAMINA_FULL = does(F.stamina_full, "выносливость {1}", "stamina {1}")
-local MAX_HEALTH_FULL = does(F.max_health_full, "потерянное макс. здоровье {1}", "the max health lost, {1}")
-local MAX_STAMINA_FULL = does(F.max_stamina_full, "потерянная макс. выносливость {1}", "the max stamina lost, {1}")
-local LATER_HEALTH = does(F.later, "через {1} даёт {2} здоровья[ {3}]", "after {1} it gives {2} health[ {3}]")
-local LATER_STAMINA = does(F.later, "через {1} даёт {2} выносливости[ {3}]", "after {1} it gives {2} stamina[ {3}]")
-local POISON = { rows = { F.poison }, lines = { L(F.poison.mark or P,
-    "отравляет: -{1} полного макс. здоровья каждые {2} с", "poisons: -{1} of the full max health every {2} s",
-    { "poison.rate", "share" }, { "poison.every", "frames" }) } }
-local RESIST = does(F.resist, "{1} стойкости ко всем недугам на {2}", "{1} resistance to all debilitations for {2}")
-local ATTACK = does(F.attack, "{1} ко всей атаке, физической и магической, на {2}",
-    "{1} to all your attack, physical and magick, for {2}")
-local DEFENCE = does(F.defence, "{1} ко всей защите, вместе с бронёй, на {2}",
-    "{1} to all your defense, armor included, for {2}")
+local IN_FULL = { ru = "полностью", en = "in full" }
+local FULL = part(F.full, L(P, "здоровье {1}", "health {1}", { "full.health", IN_FULL }),
+    L(P, "выносливость {1}", "stamina {1}", { "full.stamina", IN_FULL }),
+    L(P, "потерянное макс. здоровье {1}", "the max health lost, {1}", { "full.max_health", IN_FULL }),
+    L(P, "потерянная макс. выносливость {1}", "the max stamina lost, {1}", { "full.max_stamina", IN_FULL }))
+-- what turns into another thing: the row of each says into which one and when, the sentence what that one gives
+local function later(what_ru, what_en)
+    local line = L(P, "через {1} даёт {2} " .. what_ru .. "[ {3}]", "after {1} it gives {2} " .. what_en .. "[ {3}]",
+        { "later.days", "days" }, { "later.heal", "signed" },
+        { "later.poison", { ru = "и яд", en = "and poison" } })
+    return function(id) return { rows = { Rows.becomes[id], Rows.stored }, lines = { line } } end
+end
+local LATER_HEALTH, LATER_STAMINA = later("здоровья", "health"), later("выносливости", "stamina")
+local BLIGHT = L(P, "отравляет: -{1} полного макс. здоровья каждые {2} с[, до {3}]",
+    "poisons: -{1} of the full max health every {2} s[, up to {3}]", { "poison.rate", "share" },
+    { "poison.every", "frames" }, { "poison.longest", "frames_length" })
+local POISON, POISON_HEALTH = part(F.poison, BLIGHT), part(F.poison_health, BLIGHT)
+local RESIST = part(F.resist, L(P, "{1} стойкости ко всем недугам на {2}",
+    "{1} resistance to all debilitations for {2}", { "boost.resist", "signed_pct" }, { "boost.seconds", "length" }))
+local ATTACK_RU, ATTACK_EN = "{1} ко всей атаке, физической и магической, на {2}",
+    "{1} to all your attack, physical and magick, for {2}"
+local DEFENCE_RU, DEFENCE_EN = "{1} ко всей защите, вместе с бронёй, на {2}",
+    "{1} to all your defense, armor included, for {2}"
+local ATTACK, DEFENCE = does(F.attack, ATTACK_RU, ATTACK_EN), does(F.defence, DEFENCE_RU, DEFENCE_EN)
+local ATTACK_LINE, DEFENCE_LINE = ATTACK.lines[1], DEFENCE.lines[1]
+local BOTH = part(F.both, ATTACK_LINE, DEFENCE_LINE)
+local BOTH_THEN_TIRED = part(F.both_then_tired, ATTACK_LINE, DEFENCE_LINE,
+    L(P, "потом {1} к скорости восстановления выносливости на {2}", "then {1} stamina recovery speed for {2}",
+        { "after.recovery", "signed_pct" }, { "after.seconds", "length" }))
 local RECOVERY = does(F.recovery, "{1} к скорости восстановления выносливости на {2}",
     "{1} stamina recovery speed for {2}")
-local RECOVERY_AFTER = does(F.recovery_after, "потом {1} к скорости восстановления выносливости на {2}",
-    "then {1} stamina recovery speed for {2}")
-local COLD = does(F.cold, "{1} к стойкости к холоду на {2}", "{1} cold resistance for {2}")
-local PARTY = { rows = { F.party }, lines = { follows(L(P, "действует на весь отряд", "works on the whole party")) } }
+local COLD = part(F.cold, L(P, "{1} к стойкости к переохлаждению на {2}", "{1} chilled resistance for {2}",
+    { "cold.resist", "signed" }, { "cold.seconds", "length" }),
+    follows(L(P, "действует на весь отряд", "works on the whole party")))
 local NO_SPEND = does(F.no_spend, "ничто не тратит выносливость {1}", "nothing costs stamina for {1}")
 -- the other three times in four it is one of the extracts 72, 73, 74, each as likely
-local POISON_CHANCE = does(F.poison_chance,
+local EXTRACT, POISON_CHANCE = part(F.extract), does(F.poison_chance,
     "с шансом {1} отравляет, иначе действует как один из экстрактов: стабильности, свирепости или отваги",
     "a {1} chance of poison, else it works as one of the extracts: Stability, Savagery or Stoutness")
 local MEAL = does(F.meal, "ужин из него: {1} ко всей атаке и защите", "as a camp meal: {1} to all attack and defense")
 
--- The items `ids` with the same parts.
+-- The items `ids` with the same parts; a part may be a function of the item's id.
 local function food(ids, ...)
-    local entry = joined(...)
-    for _, id in ipairs(ids) do FOOD[id] = entry end
+    for _, id in ipairs(ids) do
+        local parts = {}
+        for i, one in ipairs({ ... }) do parts[i] = type(one) == "function" and one(id) or one end
+        FOOD[id] = joined(table.unpack(parts))
+    end
 end
 
--- dried food, roborants, herbs, draughts, a token and a beetle; harspuds and the forged grimoires
-food({ 37, 38, 39, 42, 43, 45, 46, 47, 115, 184, 469, 474, 500, 501, 712, 804 }, HEALTH)
-food({ 55, 56, 57, 116, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467 }, STAMINA)
+-- dried food, roborants, herbs and draughts
+food({ 37, 38, 39, 42, 43, 45, 46, 47, 115, 184, 500, 501, 712, 804 }, HEALTH)
+food({ 55, 56, 57, 116 }, STAMINA)
 food({ 67, 502, 503, 504 }, HEALTH, STAMINA)
 -- what spoils: fruit, fish and meat, fresh and ripened, then rotten
 food({ 1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 19, 20, 22, 23, 31, 32, 34, 35, 800, 966 }, HEALTH, LATER_HEALTH)
 food({ 49, 50, 52, 53, 801, 970 }, STAMINA, LATER_STAMINA)
 food({ 3, 6, 9, 12, 15, 18, 21, 24, 33, 36, 967 }, HEALTH, POISON)
-food({ 51, 54, 971 }, STAMINA, POISON)
+food({ 51, 54, 971 }, STAMINA, POISON_HEALTH)
 food({ 25, 26, 28, 29, 729, 730 }, HEALTH, LATER_HEALTH, MEAL)
 food({ 27, 30, 731 }, HEALTH, POISON, MEAL)
 food({ 41, 114, 631 }, HEALTH, MEAL)
 food({ 302 }, HEALTH, POISON, RECOVERY)                                  -- Тухлое яйцо всмятку
--- what gives back a lost maximum: tomes, the cure-all, drenches, the elixirs, the forgery of one
-food({ 477, 478, 479, 480, 481, 482, 666, 667, 668, 974 }, HEALTH, MAX_HEALTH)
+-- what gives back a lost maximum: the cure-all, drenches, the elixirs
+food({ 974 }, HEALTH, MAX_HEALTH)
 food({ 708, 709 }, STAMINA, MAX_STAMINA)
 food({ 973 }, HEALTH_SHARE, MAX_HEALTH_SHARE)                            -- Восстанавливающий эликсир
--- Всеисцеляющий эликсир: what its card says already has no row
-food({ 70 }, { lines = joined(HEALTH_FULL, STAMINA_FULL).lines, rows = {} }, MAX_HEALTH_FULL, MAX_STAMINA_FULL)
-food({ 453 }, HEALTH_FULL, STAMINA_FULL, MAX_HEALTH_FULL, MAX_STAMINA_FULL)
+food({ 70 }, FULL)                                                       -- Всеисцеляющий эликсир
 -- for a time
 food({ 72 }, RESIST)
 food({ 73 }, ATTACK)
 food({ 74 }, DEFENCE)
-food({ 350 }, ATTACK, DEFENCE)                                           -- Фруктовое вино
-food({ 361 }, ATTACK, DEFENCE, RECOVERY_AFTER)                           -- Тритоновая настойка
-food({ 636, 806 }, COLD, PARTY)
+food({ 350 }, BOTH)                                                      -- Фруктовое вино
+food({ 361 }, BOTH_THEN_TIRED)                                           -- Тритоновая настойка
+food({ 806 }, COLD)
 food({ 623 }, NO_SPEND)
-food({ 803 }, POISON_CHANCE)
+food({ 803 }, EXTRACT, POISON_CHANCE)
+-- the counterfeits: a token and a beetle, grimoires, tomes, crystals
+food({ 469, 474 }, FAKE, HEALTH)
+food({ 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467 }, FAKE, STAMINA)
+food({ 477, 478, 479, 480, 481, 482, 666, 667, 668 }, FAKE, HEALTH, MAX_HEALTH)
+food({ 453 }, FAKE, FULL)
+food({ 636 }, FAKE, COLD)
 
 for name, entry in pairs(AUGMENTS) do
     if not entry.silent then entry.rows = Rows.augments[name] end

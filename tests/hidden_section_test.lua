@@ -14,6 +14,8 @@ local Fixture = require("hidden_fixture")
 local GOLD = 0x66B6D6EC
 -- a row's name and its number, as the elements of the game's own rows have them
 local NAME, NUMBER, GUILD_GREY = 0x66F3FBFF, 0x59FFFFFF, 0x59F3FBFF
+-- of the game's descriptions, for a line of words
+local GOLD = 0x66B6D6EC
 local FONT_K = 1.2
 local DISPLAYS = { { 1280, 720 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 },
     { 5120, 1440 } }
@@ -301,22 +303,35 @@ local function description_lines(id)
     return tonumber(LINES[job]:sub(n + 1, n + 1)) or error("not known: " .. id)
 end
 
--- Names that are clearer whole than short: a little smaller than the game's rows, so that they stand apart from the
--- value; by name, or by name and value, the size they stay above (the letters of a line of words are 20).
-local LONG = { ["Вся атака после парирования"] = 22, ["Здоровье без попаданий"] = 22,
-    ["Strength with a load up to 10 kg"] = 22, ["Strength with a load up to 20 kg"] = 22,
-    ["Сила при здоровье до 25%"] = 22, ["Strength at health up to 25%"] = 22,
-    ["Магия при здоровье от 90%"] = 22, ["Здоровье, пока стоишь"] = 22,
-    ["Урон по пешке в забытых обрядах"] = 22, ["Урон по пешке в Землях испытаний"] = 22,
-    ["Урон по тебе в Землях испытаний: -10%"] = 22, ["Damage to the pawn in Lost Rites"] = 22,
-    ["Возврат макс. выносливости: полностью"] = 22, ["Стойкость ко всем недугам: +75%, 5 мин"] = 22,
-    ["Восстановление выносливости: -10%, 5 мин"] = 21, ["Stamina recovery afterwards"] = 21,
-    -- of one item only, the newt liqueur
-    ["Восстановление выносливости потом"] = 18 }
+-- Rows that say it whole rather than shortly: a little smaller than the game's rows, so that the name stands apart from
+-- the value; by name, or by name and value, the size they stay above (the letters of a line of words are 20).
+local LONG = { ["Устойчивость к режущему урону"] = 23, ["Устойчивость к дробящему урону"] = 23,
+    ["Устойчивость к воспламенению"] = 23, ["Устойчивость к ледяным оковам"] = 23,
+    ["Устойчивость к переохлаждению"] = 22, ["Удары врагов лечат тебя"] = 22,
+    ["Расход выносливости на блок щитом"] = 21, ["Восстановление выносливости без пешек"] = 19,
+    ["Defense of a Revived Pawn"] = 23, ["Выносливость за серию ударов"] = 23,
+    ["Побед до усиления: осталось 100 из 100"] = 23,
+    ["Получаемый урон в забытых обрядах"] = 21, ["Chance of Gold per Hit"] = 23,
+    ["Отравление: -15,5 здоровья в секунду, до 15 мин"] = 19, ["Отравление: -14,5 здоровья в секунду, до 15 мин"] = 19,
+    ["Blighted: -15.5 Health per second, up to 15 min"] = 19.9,
+    ["Blighted: -14.5 Health per second, up to 15 min"] = 19.9,
+    ["Blighted: -15.5 per second, up to 15 min"] = 23, ["Blighted: -14.5 per second, up to 15 min"] = 23,
+    ["Устойчивость отряда к холоду"] = 20, ["Party Chilled Resistance"] = 23,
+    ["Восстановление выносливости: -10%, 5 мин"] = 21, ["Восстановление макс. выносливости"] = 21,
+    ["Strength and Magick Attack"] = 22, ["Camp Meal: Attack and Defense: +10%"] = 23,
+    ["Camp Meal: Attack and Defense: +15%"] = 23,
+    -- three rows under a weapon's card are close together, all of them in a text's letters
+    ["Пассивное лечение: 150 в секунду"] = 19.9, ["Получаемый урон: +150%"] = 19.9,
+    ["Passive Healing: 150 per second"] = 19.9, ["Damage Taken: +150%"] = 19.9 }
 
 -- Every augment, ring, weapon, armour, food and potion as it is shown, on every display, in both languages, for a
--- character at the end of the game, a pawn and one nobody knows: fn(item, panel's picture, what)
-local SHOWN = { player = Fixture.PLAYER, pawn = Fixture.PAWN, unknown = Fixture.UNKNOWN }
+-- character at the end of the game, a pawn and one nobody knows; the player's food has the longest words a clock can
+-- give it, the pawn's ring a win of those it takes: fn(item, panel's picture, what)
+local SHOWN = { player = {}, pawn = { won = 1 }, unknown = Fixture.UNKNOWN }
+for k, v in pairs(Fixture.PLAYER) do SHOWN.player[k] = v end
+for k, v in pairs(Fixture.PAWN) do SHOWN.pawn[k] = v end
+SHOWN.player.clock = { hours = 71, count = 12, of = 99, stored = true }
+SHOWN.player.won = 0
 local function each(fn)
     for _, d in ipairs(DISPLAYS) do
         natively(d, function(rec)
@@ -324,7 +339,7 @@ local function each(fn)
                 I18n.set(lang)
                 for _, item in ipairs(Fixture.LIST) do
                     for who, shown in pairs(SHOWN) do
-                        local panel = Model.panel(Fixture.entry(item), item.raw(lang), shown)
+                        local panel = Model.panel(Fixture.entry(item), item.raw(), shown)
                         if panel then
                             local anchor = ({ augment = GUILD, ring = ITEMS, food = ITEMS, gear = GEAR })[item.kind]
                             fn(item, draw(rec, d, panel.rows, anchor), panel, table.concat({ item.name, lang, who,
@@ -363,7 +378,7 @@ test("everything there is, in both languages, on every display: no name near its
                 i = i + 2
             else
                 eq(guild, false, what .. ": no list of enemies at the guild")
-                while p.texts[i + 1] and p.texts[i + 1].size < 23 do i = i + 1 end
+                while p.texts[i + 1] and p.texts[i + 1].color == GOLD do i = i + 1 end
             end
         end
         eq(i, #p.texts, what .. ": all looked at")

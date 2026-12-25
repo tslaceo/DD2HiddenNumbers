@@ -4,7 +4,6 @@ local T = require("testlib")
 local test, eq = T.test, T.eq
 local I18n = require("DD2DamageMeter/i18n")
 local Data = require("DD2DamageMeter/hidden_stats_data")
-local Rows = require("DD2DamageMeter/hidden_stats_rows")
 local Model = require("DD2DamageMeter/hidden_stats_model")
 local Fixture = require("hidden_fixture")
 local Tables = require("food_tables")
@@ -68,7 +67,7 @@ end
 local function rows_of(id, shown, lang)
     I18n.set(lang or "ru")
     local item = Fixture.of(id)
-    local text = Fixture.text(Model.panel(Fixture.entry(item), item.raw(I18n.lang()), shown))
+    local text = Fixture.text(Model.panel(Fixture.entry(item), item.raw(), shown))
     I18n.set("ru")
     return text
 end
@@ -102,7 +101,7 @@ test("every augment and ring has an entry", function()
     for _, id in ipairs(RINGS) do eq(type(Data.ring(id)), "table", "ring " .. id) end
 end)
 
-test("the weapons and armour with an entry are exactly the 68, with at most two rows each", function()
+test("the weapons and armour with an entry are exactly the 68, with at most three rows each", function()
     eq(#GEAR, 68, "68 pieces")
     local mine = {}
     for _, id in ipairs(GEAR) do
@@ -116,7 +115,7 @@ test("the weapons and armour with an entry are exactly the 68, with at most two 
         eq(entry ~= nil, mine[id] == true, "an entry for " .. id)
         if entry then
             found = found + 1
-            eq(#(entry.rows or {}) <= 2, true, id .. ": at most two rows")
+            eq(#(entry.rows or {}) <= 3, true, id .. ": at most three rows")
             eq(Data.ring(id), nil, id .. " is no ring")
         end
     end
@@ -140,16 +139,20 @@ test("the food and potions with an entry are exactly the 115, each with rows and
     end
     -- what only cures says so in its description
     for _, id in ipairs({ 59, 60, 61, 62, 64, 65, 66, 68, 69, 713 }) do eq(Data.food(id), nil, "a cure: " .. id) end
-    -- every row of theirs is shown and says something, for one whose numbers are known
+    -- every row of theirs is shown and says something, for one whose numbers are known; what the storage chest does
+    -- only in it
+    local in_chest = like(PLAYER, nil, { clock = { stored = true } })
     for _, lang in ipairs({ "ru", "en" }) do
         I18n.set(lang)
         for _, id in ipairs(FOOD) do
             local item = Fixture.of(id)
-            local rows = Model.panel(Data.food(id), item.raw(lang), PLAYER).rows
+            local rows = Model.panel(Data.food(id), item.raw(), in_chest).rows
             eq(#rows, #Data.food(id).rows, item.name .. " " .. lang .. ": all of its rows")
             for _, r in ipairs(rows) do
-                eq(r.name:find("%S") ~= nil and r.value:find("%S") ~= nil, true, item.name .. ": no empty " .. r.name)
-                eq((r.name .. r.value):find("[%[%]{}]"), nil, item.name .. ": every place filled: " .. r.value)
+                local text = r.text or r.name .. ": " .. r.value
+                eq((r.text or r.name):find("%S") and (r.text or r.value):find("%S") and true, true,
+                    item.name .. ": not empty: " .. text)
+                eq(text:find("[%[%]{}]"), nil, item.name .. ": every place filled: " .. text)
             end
         end
     end
@@ -187,21 +190,11 @@ test("silent entries: no rows, no sentences, no panel", function()
     eq(Model.sentences(nil, { v1 = 1 }), nil, "no entry, no sentences")
 end)
 
--- The mark of the poison's row and sentence, in one place (hidden_stats_rows.lua); without it both are plain.
-local POISON_MARK = Rows.food.poison.mark or "plain"
-local ABOUT = POISON_MARK == "approx" and "≈ " or ""
-
 -- The game's code, a developers' note, a field name, a check in game or both other mods settle every line, so none
--- has ≈ or ?; but the poison's of rotten food, while its frames are not timed.
-test("every line is settled: plain, the poison's as its row is marked", function()
+-- has ≈ or ?.
+test("every line is settled", function()
     local function scan(label, e)
-        for i, l in ipairs(e.lines or {}) do
-            local poison = l.nums[1] and l.nums[1].src == "poison.rate"
-            eq(l.mark, poison and POISON_MARK or "plain", label .. " line " .. i)
-        end
-        for i, r in ipairs(e.rows or {}) do
-            eq(r.mark or "plain", r.poison and POISON_MARK or "plain", label .. " row " .. i)
-        end
+        for i, l in ipairs(e.lines or {}) do eq(l.mark, "plain", label .. " line " .. i) end
     end
     for _, name in ipairs(AUGMENTS) do scan(name, Data.augment(name)) end
     for _, id in ipairs(RINGS) do scan(tostring(id), Data.ring(id)) end
@@ -215,7 +208,7 @@ test("the data is well formed", function()
     local MARKS = { plain = true, approx = true, guess = true }
     local CONV = { num = true, signed = true, dec = true, pct = true, signed_pct = true, mult = true, add = true,
                    share = true, points = true, whole = true, wins = true, rest = true, frames = true, rare = true,
-                   times = true, list = true, length = true, days = true }
+                   times = true, length = true, frames_length = true, days = true }
     -- a known one, or words in both languages
     local function conversion(as)
         if type(as) == "table" then return type(as.ru) == "string" and type(as.en) == "string" end
@@ -223,10 +216,10 @@ test("the data is well formed", function()
     end
     local BASES = { phys_defence = true, magic_defence = true, strength = true, magic = true }
     local RING_SRC = {
-        v1 = true, v2 = true, v3 = true, ["efficacy.rate"] = true, ["efficacy.kinds"] = true,
-        ["efficacy.unnamed"] = true, ["drop.rate_up"] = true, ["drop.count_up"] = true, ["drop.wins"] = true,
-        ["always.per_sec"] = true, ["always.cool"] = true, ["always.cool_dodge"] = true, ["pickpocket.base"] = true,
-        ["pickpocket.factor"] = true, ["rejuv.factor"] = true, ["rejuv.cap"] = true, ["curve.top"] = true,
+        v1 = true, v2 = true, v3 = true, ["efficacy.rate"] = true, ["drop.rate_up"] = true,
+        ["drop.count_up"] = true, ["drop.wins"] = true, ["always.per_sec"] = true, ["always.cool"] = true,
+        ["always.cool_dodge"] = true, ["pickpocket.base"] = true, ["pickpocket.factor"] = true, ["rejuv.factor"] = true,
+        ["rejuv.cap"] = true, ["curve.top"] = true,
     }
     -- a curve's steps, up to the four game/hidden_stats.lua reads
     for n = 1, 4 do
@@ -243,7 +236,8 @@ test("the data is well formed", function()
         health = true, stamina = true, max_health = true, max_stamina = true, ["full.health"] = true,
         ["full.stamina"] = true, ["full.max_health"] = true, ["full.max_stamina"] = true, party = true,
         ["later.days"] = true, ["later.heal"] = true, ["later.poison"] = true, ["poison.rate"] = true,
-        ["poison.every"] = true, ["boost.attack"] = true, ["boost.defence"] = true, ["boost.resist"] = true,
+        ["poison.every"] = true, ["poison.longest"] = true, ["boost.attack"] = true, ["boost.defence"] = true,
+        ["boost.resist"] = true,
         ["boost.recovery"] = true, ["boost.seconds"] = true, ["after.recovery"] = true, ["after.seconds"] = true,
         ["cold.resist"] = true, ["cold.seconds"] = true, no_spend = true, poison_chance = true, meal = true,
     }
@@ -272,7 +266,7 @@ test("the data is well formed", function()
             eq(l.en:find("[\208\209]"), nil, where .. " en has no Cyrillic")
             for _, text in ipairs({ l.ru, l.en }) do
                 eq(text:find("^≈") or text:find("^%?"), nil, where .. " carries no mark")
-                eq(text:find("≤", 1, true), nil, where .. " no ≤ (not checked in the game's font)")
+                eq(text:find("≤", 1, true), nil, where .. " a sentence says it in words")
             end
             eq(type(l.nums), "table", where .. " nums")
             local ru_set, _, ru_seg = places(l.ru)
@@ -301,46 +295,68 @@ test("the data is well formed", function()
         eq(type(e.rows) == "table" and #e.rows > 0, true, label .. " has a row")
         for i, r in ipairs(e.rows) do
             local where = label .. " row " .. i
-            local live = r.taken or r.attack or r.lasts
             local function source(path)
                 if path ~= nil then eq(known(path), true, where .. " source " .. path) end
             end
-            for _, path in ipairs({ r.pct or false, r.add or false, r.lasts or false }) do source(path or nil) end
+            for _, path in ipairs({ r.pct or false, r.add or false, r.most or false, r.days or false,
+                r.wins or false }) do source(path or nil) end
             if r.stat ~= nil then
                 eq(BASES[r.stat], true, where .. " stat")
                 eq(type(r.pct), "string", where .. " its percent")
             end
-            if r.no_pawn ~= nil then eq(r.stat ~= nil, true, where .. " no_pawn with a stat") end
-            if r.known ~= nil then eq(r.stat ~= nil and r.known, true, where .. " known with a stat") end
-            if live then
-                eq(r.ru or r.en or r.value or r.text, nil, where .. " a live row has the words of the language files")
-            elseif r.poison then
-                source(r.poison .. ".rate")
-                source(r.poison .. ".every")
-                for _, lang in ipairs({ "ru", "en" }) do
-                    eq(places(r[lang] .. r.value[lang])[1], true, where .. " " .. lang .. " shows what it takes")
+            for _, key in ipairs({ "no_pawn", "known", "now", "most" }) do
+                if r[key] ~= nil then eq(r.stat ~= nil, true, where .. " " .. key .. " with a stat") end
+            end
+            if r.of_attack ~= nil then eq(type(r.add), "string", where .. " of_attack with an amount") end
+            for _, path in ipairs(r.equal or {}) do source(path) end
+            -- the texts of a language, one after another; nil when it has none
+            local function said_in(lang)
+                local out = {}
+                for _, t in ipairs({ r[lang] or false, r.text or false, r.value or false, r.becomes or false }) do
+                    local text = type(t) == "table" and t[lang] or type(t) == "string" and t or nil
+                    if text and not (text == r.value and r[lang] == nil) then out[#out + 1] = text end
                 end
+                return out[1] and table.concat(out, " ")
+            end
+            local langs = r.lang and { r.lang } or { "ru", "en" }
+            if r.lang then
+                local other = r.lang == "ru" and "en" or "ru"
+                eq(r[other] or r.text and r.text[other], nil, where .. " no words in its other language")
+            end
+            if r.attack then
+                eq(said_in("ru") or said_in("en"), nil, where .. " has the words of the language files")
+            elseif r.taken then
+                eq(said_in("ru") == nil, said_in("en") == nil, where .. " a name in both languages or in none")
             else
+                for _, lang in ipairs(langs) do
+                    local text = said_in(lang)
+                    eq(type(text), "string", where .. " " .. lang)
+                    if lang == "en" then eq(text:find("[\208\209]"), nil, where .. " en has no Cyrillic") end
+                    local set = places(text)
+                    if r.poison then
+                        eq(set[1] and set[2], true, where .. " " .. lang .. " shows what it takes and how long")
+                    elseif r.wins then
+                        eq(set[1] and set[2], true, where .. " " .. lang .. " shows the wins and those left")
+                    elseif r.becomes then
+                        eq(next(set), nil, where .. " " .. lang .. " is a name")
+                    else
+                        for n in pairs(set) do eq(r.nums[n] ~= nil, true, where .. " " .. lang .. " {" .. n .. "}") end
+                    end
+                end
+            end
+            if r.poison then
+                for _, key in ipairs({ ".rate", ".every", ".longest" }) do source(r.poison .. key) end
+            elseif not (r.taken or r.attack or r.becomes) then
                 eq(type(r.nums), "table", where .. " nums")
-                for _, num in ipairs(r.nums) do
+                local ru, en = said_in("ru"), said_in("en")
+                for n, num in ipairs(r.nums) do
                     eq(conversion(num.as), true, where .. " conversion " .. tostring(num.as))
                     source(num.src)
                     source(num.by)
-                end
-                -- every number is shown, in the same places in both languages
-                local function shows(lang)
-                    local value = r.text or r.value
-                    local set = places((r[lang] or "") .. (type(value) == "table" and value[lang] or value))
-                    for n = 1, #r.nums do eq(set[n], true, where .. " " .. lang .. " shows {" .. n .. "}") end
-                    for n in pairs(set) do eq(r.nums[n] ~= nil, true, where .. " " .. lang .. " {" .. n .. "}") end
-                end
-                shows("ru")
-                shows("en")
-                if r.text == nil then
-                    eq(r.en:find("[\208\209]"), nil, where .. " en has no Cyrillic")
-                    -- damage taken is told from damage dealt: by whom it is done to, or by the word
-                    local en = r.en:find("{whom}", 1, true) or r.en:find("taken", 1, true)
-                    eq(en ~= nil, (r.ru:find("{whom}", 1, true) ~= nil), where .. " whom")
+                    -- a number is shown in both languages or in neither: then the text says all of it
+                    if not r.lang then
+                        eq(places(ru)[n], places(en)[n], where .. " {" .. n .. "} in both languages")
+                    end
                 end
             end
             if r.fallback or r.follows then eq(i > 1, true, where .. " after a row") end
@@ -382,12 +398,13 @@ test("a share of a stat is what it comes to now, for the one on the screen; the 
     eq(rows_of("Job01_01", like(PLAYER, nil, { total = NONE }), "en"), "Defense: now +159", "en")
     eq(rows_of("Job07_02", PLAYER), "Сила днём: сейчас +21 | Магия ночью: сейчас +19", "Полярность")
     eq(rows_of("Job07_02", PLAYER, "en"), "Strength by day: now +21 | Magick at night: now +19", "en Полярность")
-    eq(rows_of(3540, PLAYER), "Порог здоровья: 25% | Сила: сейчас +420", "Кольцо вознаграждения")
-    eq(rows_of(3541, PAWN), "Сила при 100% здоровья: сейчас +380", "Кольцо превосходства, a pawn")
-    eq(rows_of(10224, PLAYER), "Сила голыми руками: сейчас +210", "Кольцо раздора")
+    -- a ring's without the word: its name says what it is of
+    eq(rows_of(3540, PLAYER), "Сила при здоровье ≤ 25%: +420", "Кольцо вознаграждения")
+    eq(rows_of(3541, PAWN), "Сила при полном здоровье: +380", "Кольцо превосходства, a pawn")
+    eq(rows_of(10224, PLAYER), "Сила голыми руками: +210", "Кольцо раздора")
     -- without pawns: a pawn on the screen means a party with pawns
-    eq(rows_of(10218, PLAYER), "Сила без пешек: сейчас +84", "Кольцо нападения")
-    eq(rows_of(10219, PLAYER), "Магия без пешек: сейчас +78", "Кольцо колдовства")
+    eq(rows_of(10218, PLAYER), "Сила без пешек: +84", "Кольцо нападения")
+    eq(rows_of(10219, PLAYER), "Магия без пешек: +78", "Кольцо колдовства")
     eq(rows_of(10218, PAWN), "Сила без пешек: +20%", "a pawn: the share")
     eq(rows_of(10219, PAWN), "Магия без пешек: +20%", "a pawn: the share, magick")
     -- never another stat's number, and nobody's when whose it is is not known
@@ -407,13 +424,13 @@ end)
 
 test("a weapon's share of a stat: what it comes to now, and never the bare percent", function()
     -- 5, 100 and 300 % of 420 (380); 50 % of 389 (300); 3,4 % of 420 is 14,28
-    eq(rows_of(1010, PLAYER), "Сила за удар: сейчас +21 | За серию не больше: сейчас +420", "Драконья догма")
-    eq(rows_of(1010, PAWN, "en"), "Strength per hit: now +19 | Per combo at most: now +380", "en, a pawn")
-    eq(rows_of(2010, PLAYER), "Сила за удар: сейчас +14 | За серию не больше: сейчас +420", "Змееклык")
-    eq(rows_of(1207, PLAYER), "Сила при здоровье до 25%: сейчас +1 260", "Укус дракона")
-    eq(rows_of(1207, PAWN, "en"), "Strength at health up to 25%: now +1 140", "en, a pawn")
-    eq(rows_of(1610, PLAYER), "Магия при здоровье от 90%: сейчас +195", "Пленённая ярость")
-    eq(rows_of(1610, PAWN, "en"), "Magick at health from 90%: now +150", "en, a pawn")
+    eq(rows_of(1010, PLAYER), "Сила за удар: +21 (макс. +420)", "Драконья догма")
+    eq(rows_of(1010, PAWN, "en"), "Strength per Hit: +19 (max +380)", "en, a pawn")
+    eq(rows_of(2010, PLAYER), "Сила за удар: +14 (макс. +420)", "Змееклык")
+    eq(rows_of(1207, PLAYER), "Сила при здоровье ≤ 25%: +1 260", "Укус дракона")
+    eq(rows_of(1207, PAWN, "en"), "Strength when Health ≤ 25%: +1 140", "en, a pawn")
+    eq(rows_of(1610, PLAYER), "Магия при здоровье ≥ 90%: +195", "Пленённая ярость")
+    eq(rows_of(1610, PAWN, "en"), "Magick when Health ≥ 90%: +150", "en, a pawn")
     for _, id in ipairs({ 1010, 2010, 1207, 1610 }) do
         eq(rows_of(id, like(PLAYER, nil, { base = NONE })), "nil", id .. ": no base")
         eq(rows_of(id, like(PLAYER, "base", { who = NONE })), "nil", id .. ": whose is unknown")
@@ -425,38 +442,35 @@ end)
 test("a weapon's rows go by the numbers the game has now, and none is made up", function()
     I18n.set("ru")
     local function shown(id, raw) return Fixture.text(Model.panel(Data.gear(id), raw, PLAYER)) end
-    eq(shown(1207, { health = { add = 200, to = 30.5 } }), "Сила при здоровье до 30,5%: сейчас +840", "another curve")
-    eq(shown(1610, { health = { add = 100, from = 80 } }), "Магия при здоровье от 80%: сейчас +389", "another curve")
+    eq(shown(1207, { health = { add = 200, to = 30.5 } }), "Сила при здоровье ≤ 30,5%: +840", "another curve")
+    eq(shown(1610, { health = { add = 100, from = 80 } }), "Магия при здоровье ≥ 80%: +389", "another curve")
     -- a threshold on the other side is another rule than the row's words tell
     eq(shown(1207, { health = { add = 300, from = 25 } }), "nil", "from in place of to")
     eq(shown(1610, { health = { add = 50, to = 90 } }), "nil", "to in place of from")
     eq(shown(1207, { v1 = 1, v2 = 1 }), "nil", "a curve of another shape")
-    eq(shown(1804, { v1 = 100, v2 = 50 }), "Опыт с врагов: +100% | Расход выносливости: ×1,5", "×1,5")
-    eq(shown(1804, { v1 = 300 }), "Опыт с врагов: +300%", "its second number unread")
+    eq(shown(1804, { v1 = 100, v2 = 50 }), "Опыт: +100% | Расход выносливости: ×1,5", "×1,5")
+    eq(shown(1804, { v1 = 300 }), "Опыт: +300%", "its second number unread")
     eq(shown(2103, { v1 = 50, v2 = 50 }), "nil", "the gold unread")
     eq(shown(1413, { v1 = 1, v2 = 1 }), "nil", "the glow unread")
-    eq(shown(1100, { stun = 100 }), "Оглушение: 100", "the rate unread: the stun alone")
+    eq(shown(1100, { stun = 100 }), "Накопление обморока: +100", "the rate unread: the stun alone")
     eq(shown(1100, { efficacy = { rate = 60 } }), "Урон по скелетам: +60%", "the stun unread")
     eq(shown(10410, { special = 1, v1 = 200 }), "Макс. здоровье: +200", "the aura unread: the bonus alone")
     eq(shown(10300, { special = 0, v1 = 0 }), "nil", "the aura unread")
     eq(shown(10400, { special = 12, v1 = 200 }), "nil", "what the card counts itself is not said again")
-    eq(rows_of(1906, PAWN), "Здоровье, пока стоишь: +150 в секунду | Урон по пешке: +150%", "whom")
-    eq(rows_of(1906, PAWN, "en"), "Health while still: +150 per second | Damage to the pawn: +150%", "en")
+    eq(shown(1906, { v2 = 1.5 }), "Получаемый урон: +150%", "without the healing not the words over it")
+    -- the most a combo adds, unread: the hit alone
+    eq(shown(1010, { v1 = 5 }), "Сила за удар: +21", "its v2 unread")
 end)
 
-test("who is hit: you, or the pawn on the screen", function()
-    eq(rows_of(3512, PLAYER), "Рубящий урон по тебе: -15%", "slash")
-    eq(rows_of(3512, PAWN), "Рубящий урон по пешке: -15%", "slash, a pawn")
-    eq(rows_of(3513, PAWN, "en"), "Blunt damage to the pawn: -15%", "blunt, a pawn")
-    eq(rows_of(3549, PAWN), "Урон по пешке спереди: -25% | Урон по пешке сзади: +25%", "front and behind")
-    eq(rows_of(3549, PAWN, "en"),
-        "Damage taken from the front: -25% | Damage taken from behind: +25%", "en")
-    -- the aura of a piece of armour: what its wearer takes, not what they deal
-    eq(rows_of(10401, PLAYER), "Урон по тебе в забытых обрядах: -10%", "the Lost Rites")
-    eq(rows_of(10401, PAWN), "Урон по пешке в забытых обрядах: -10%", "a pawn")
-    eq(rows_of(10400, PAWN), "Урон по пешке в Землях испытаний: -10%", "by its other name")
-    eq(rows_of(10400, PLAYER, "en"), "Damage to you in Lost Rites: -10%", "en")
-    eq(rows_of(10401, PAWN, "en"), "Damage to the pawn in Lost Rites: -10%", "en, a pawn")
+test("who is hit: an augment says whom, you or the pawn on the screen; the rest says it is damage taken", function()
+    eq(rows_of("Job01_01", PLAYER):match("| (.-):"), "Физ. урон по тебе", "an augment")
+    eq(rows_of("Job01_01", PAWN):match("| (.-):"), "Физ. урон по пешке", "a pawn's")
+    for _, who in ipairs({ PLAYER, PAWN }) do
+        eq(rows_of(3512, who), "Устойчивость к режущему урону: +15%", "slash")
+        eq(rows_of(3549, who), "Получаемый урон спереди: -25% | Получаемый урон сзади: +25%", "front and behind")
+        eq(rows_of(10401, who), "Получаемый урон в забытых обрядах: -10%", "the Lost Rites")
+        eq(rows_of(10400, who, "en"), "Damage Taken in the Lost Rites: -10%", "the same words of each piece")
+    end
 end)
 
 test("damage_left: half of the base and all of the rest, against 100, as two hits in the game measured it", function()
@@ -486,12 +500,13 @@ test("a defence bonus: what it adds, then the change of the damage taken, by the
     eq(rows_of("Job01_01", PAWN), "Физ. защита: сейчас +158 | Физ. урон по пешке: -13%", "a pawn")
     eq(rows_of("Job03_00", PAWN, "en"), "Magick defense: now +156 | Magick damage to the pawn: -14%", "en, a pawn")
     -- the rings add their field
-    eq(rows_of(3509, off), "Физ. защита: +50 | Физ. урон по тебе: -3%", "Кольцо стойкости")
-    eq(rows_of(3511, on), "Маг. защита: +50 | Маг. урон по тебе: -4%", "Кольцо сохранения")
-    eq(rows_of(8600, on), "Физ. защита: +10 | Физ. урон по тебе: -0,6% | Маг. защита: +10 | Маг. урон по тебе: -0,7%",
+    eq(rows_of(3509, off), "Защита: +50 | Получаемый физ. урон: -3%", "Кольцо стойкости")
+    eq(rows_of(3511, on), "Маг. защита: +50 | Получаемый маг. урон: -4%", "Кольцо сохранения")
+    eq(rows_of(8600, on),
+        "Защита: +10 | Получаемый физ. урон: -0,6% | Маг. защита: +10 | Получаемый маг. урон: -0,7%",
         "Кольцо спокойствия: each under its own")
     eq(rows_of(8600, like(PLAYER, "total", { magic = NONE })),
-        "Физ. защита: +10 | Физ. урон по тебе: -0,6% | Маг. защита: +10", "one total unread: its row only")
+        "Защита: +10 | Получаемый физ. урон: -0,6% | Маг. защита: +10", "one total unread: its row only")
     -- the other defences have none
     eq(rows_of("Job08_00", on), "Защита пешек: +30", "the pawns' defence")
     eq(rows_of(10221, on), "Вся защита без пешек: +20%", "without pawns")
@@ -504,17 +519,17 @@ test("the damage taken goes by the base in the total and by the game's multiplie
         return (rows_of(3509, like(PLAYER, "total", total)):match("| (.*)"))
     end
     -- the same 400 → 450: 310 / 360 with 380 of it base, 450 / 500 with 100, 500 / 550 with none
-    eq(taken({}), "Физ. урон по тебе: -14%", "380 of it base")
-    eq(taken({ phys_base = 100 }), "Физ. урон по тебе: -10%", "100 of it base")
-    eq(taken({ phys_base = 0 }), "Физ. урон по тебе: -9%", "none of it base")
-    eq(taken({ phys_factor = 1.5 }), "Физ. урон по тебе: -15%", "the multiplier")
-    eq(taken({ magic_base = 0, magic_factor = 3 }), "Физ. урон по тебе: -14%", "not by the magick ones")
+    eq(taken({}), "Получаемый физ. урон: -14%", "380 of it base")
+    eq(taken({ phys_base = 100 }), "Получаемый физ. урон: -10%", "100 of it base")
+    eq(taken({ phys_base = 0 }), "Получаемый физ. урон: -9%", "none of it base")
+    eq(taken({ phys_factor = 1.5 }), "Получаемый физ. урон: -15%", "the multiplier")
+    eq(taken({ magic_base = 0, magic_factor = 3 }), "Получаемый физ. урон: -14%", "not by the magick ones")
     -- below 1 % with a decimal, from 1 whole; a change that rounds to 0 is no row
-    eq(taken({ phys = 1645 }), "Физ. урон по тебе: -3%", "whole")
+    eq(taken({ phys = 1645 }), "Получаемый физ. урон: -3%", "whole")
     eq(rows_of(8600, like(PLAYER, "total", { phys = 2000, magic = NONE, equipped = false })),
-        "Физ. защита: +10 | Физ. урон по тебе: -0,5% | Маг. защита: +10", "0,52 %")
+        "Защита: +10 | Получаемый физ. урон: -0,5% | Маг. защита: +10", "0,52 %")
     eq(rows_of(8600, like(PLAYER, "total", { phys = 1121, magic = NONE, equipped = false })),
-        "Физ. защита: +10 | Физ. урон по тебе: -1% | Маг. защита: +10", "0,96 %: 1, not 1,0")
+        "Защита: +10 | Получаемый физ. урон: -1% | Маг. защита: +10", "0,96 %: 1, not 1,0")
     eq(taken({ phys = 200000 }), nil, "0,02 %: nothing to say")
 end)
 
@@ -527,18 +542,19 @@ test("the damage taken is left out when anything it needs is unknown: never gues
         eq(rows_of("Job01_01", like(PLAYER, "total", changes)), only, label)
     end
     eq(rows_of("Job01_01", like(PLAYER, nil, { base = NONE })), "Физ. защита: +45 и +30%", "no base: no bonus")
-    eq(rows_of(3509, like(PLAYER, nil, { who = NONE })), "Физ. защита: +50", "whose damage unknown")
+    eq(rows_of(3509, like(PLAYER, nil, { who = NONE })), "Защита: +50", "whose damage unknown")
 end)
 
 test("a fixed amount of strength or magick: its share of all of the attack now", function()
     -- 1681 with the 30 in it or without: 1,8 %; to one decimal below 10, whole from there
     eq(rows_of("Job04_04", PLAYER), "Сила: +30 | К атаке сейчас: +1,8%", "Пылкость")
     eq(rows_of("Job06_04", PLAYER, "en"), "Magick: +30 | To attack now: +1.8%", "Проницательность")
-    eq(rows_of(3508, PAWN, "en"), "Strength: +30 | To attack now: +2%", "Кольцо агрессии on a pawn: 30 of 1470")
+    -- a ring's in brackets, in one row
+    eq(rows_of(3508, PAWN, "en"), "Strength: +30 (+2% attack)", "Кольцо агрессии on a pawn: 30 of 1470")
     eq(rows_of(3510, like(PLAYER, "total", { magic_attack = 330, equipped = true })),
-        "Магия: +30 | К атаке сейчас: +10%", "30 of 300")
+        "Магия: +30 (+10% к атаке)", "30 of 300")
     eq(rows_of(3510, like(PLAYER, "total", { magic_attack = 200, equipped = false })),
-        "Магия: +30 | К атаке сейчас: +15%", "30 of 200")
+        "Магия: +30 (+15% к атаке)", "30 of 200")
     -- not from the other attack, and nothing when it is unknown
     for label, changes in pairs({ ["unread"] = { attack = NONE }, ["equipped unknown"] = { equipped = NONE },
         ["a NaN"] = { attack = 0 / 0 }, ["nothing without it"] = { attack = 30, equipped = true } }) do
@@ -547,28 +563,17 @@ test("a fixed amount of strength or magick: its share of all of the attack now",
     eq(rows_of("Job08_03", PLAYER), "Сила и магия пешек: +30", "the pawns' own: not the player's attack")
 end)
 
-test("Кольцо отмены: how long the health lasts now", function()
-    eq(rows_of(10209, PLAYER), "Здоровье в бою: -120 в секунду | Хватит сейчас: на 26 с", "3100 / 120")
-    eq(rows_of(10209, PAWN, "en"), "Health in battle: -120 per second | Lasts now: 24 s", "2900 / 120")
-    eq(rows_of(10209, like(PLAYER, nil, { health = NONE })), "Здоровье в бою: -120 в секунду", "unread")
-    eq(rows_of(10209, like(PLAYER, nil, { health = 0 })), "Здоровье в бою: -120 в секунду", "0")
-end)
-
-test("poison: what it takes a second of the full max health of the one on the screen", function()
-    local POISON, POISON_EN = "Отравление: " .. ABOUT, "Poison: " .. ABOUT
-    -- 1.5 % every 180 frames, 60 a second: 0.5 % a second
-    eq(rows_of(3, PLAYER), "Здоровье: +40 | " .. POISON .. "-15,5 в секунду", "of 3100")
-    eq(rows_of(3, PAWN, "en"), "Health: +40 | " .. POISON_EN .. "-14.5 a second", "of 2900")
-    eq(rows_of(3, { health = 1791.5 }), "Здоровье: +40 | " .. POISON .. "-9 в секунду", "8,96: one decimal at most")
-    eq(rows_of(3, { health = 4321 }, "en"), "Health: +40 | " .. POISON_EN .. "-21.6 a second", "21.605")
-    eq(rows_of(30, PLAYER), "Здоровье: +55 | " .. POISON .. "-15,5 в секунду | Ужин: атака и защита: +2%", "meat")
-    eq(rows_of(302, PLAYER),
-        "Здоровье: +10 | " .. POISON .. "-15,5 в секунду | Восстановление выносливости: -10%, 5 мин", "the egg")
-    eq(rows_of(51, PLAYER, "en"), "Stamina: +70 | " .. POISON_EN .. "-15.5 a second", "a harspud")
-    -- a mark stands before the number, of any row
-    local e = { rows = { { ru = "А", en = "A", value = "{1}", nums = { { src = "v1", as = "num" } }, mark = "approx" },
-        { ru = "Б", en = "B", value = "{1}", nums = { { src = "v2", as = "num" } }, mark = "guess" } } }
-    eq(Fixture.text(Model.panel(e, { v1 = 1, v2 = 2 })), "А: ≈ 1 | Б: ? 2", "marked")
+test("poison: what it takes a second of the full max health of the one on the screen, and how long at most", function()
+    -- 1.5 % every 180 frames, 60 a second: 0.5 % a second; 54000 frames
+    eq(rows_of(3, PLAYER), "Здоровье: +40 | Отравление: -15,5 в секунду, до 15 мин", "of 3100")
+    eq(rows_of(3, PAWN, "en"), "Health: +40 | Blighted: -14.5 per second, up to 15 min", "of 2900")
+    eq(rows_of(3, { health = 1791.5 }), "Здоровье: +40 | Отравление: -9 в секунду, до 15 мин",
+        "8,96: one decimal at most")
+    eq(rows_of(3, { health = 4321 }, "en"), "Health: +40 | Blighted: -21.6 per second, up to 15 min", "21.605")
+    eq(rows_of(302, PLAYER), "Здоровье: +10 | Отравление: -15,5 в секунду, до 15 мин"
+        .. " | Восстановление выносливости: -10%, 5 мин", "the egg")
+    -- beside a number of stamina it says of what
+    eq(rows_of(51, PLAYER, "en"), "Stamina: +70 | Blighted: -15.5 Health per second, up to 15 min", "a harspud")
     -- never guessed
     eq(rows_of(3, UNKNOWN), "Здоровье: +40", "nobody known")
     eq(rows_of(3, { health = 0 }), "Здоровье: +40", "no health")
@@ -579,7 +584,9 @@ test("poison: what it takes a second of the full max health of the one on the sc
     eq(with(nil), "Здоровье: +40", "its numbers unread"); eq(with({ rate = 0.015 }), "Здоровье: +40", "half of them")
     eq(with({ rate = 0.015, every = 0 }), "Здоровье: +40", "no time between"); eq(with({ rate = 0, every = 180 }),
         "Здоровье: +40", "it takes nothing")
-    eq(with({ rate = 0.03, every = 60 }), "Здоровье: +40 | " .. POISON .. "-93 в секунду", "by the game's numbers")
+    eq(with({ rate = 0.03, every = 60 }), "Здоровье: +40 | Отравление: -93 в секунду", "its length unread")
+    eq(with({ rate = 0.03, every = 60, longest = 5400 }), "Здоровье: +40 | Отравление: -93 в секунду, до 1 мин 30 с",
+        "by the game's numbers")
 end)
 
 test("lengths of time and days, each in its form", function()
@@ -587,37 +594,81 @@ test("lengths of time and days, each in its form", function()
     eq(Model.length(300), "5 мин", "whole minutes"); eq(Model.length(1440), "24 мин", "more")
     eq(Model.length(1728), "28 мин 48 с", "and seconds"); eq(Model.length(45), "45 с", "less than one")
     eq(Model.length(59.7), "1 мин", "rounded")
-    local function later(days, poison)
-        local raw = { health = 1, later = { days = days, heal = 40, poison = poison } }
-        return Fixture.text(Model.panel(Data.food(1), raw, PLAYER))
+    -- hours of the game: the last one begun is a whole one
+    for hours, says in pairs({ [53] = "2 дня 5 ч", [72] = "3 дня", [71.98] = "3 дня", [24] = "1 день",
+        [25] = "1 день 1 ч", [13.2] = "14 ч", [1] = "1 ч", [0.02] = "1 ч", [0] = "1 ч", [120] = "5 дней", [527] = "21 день 23 ч" }) do
+        eq(Model.days(hours), says, hours .. " hours")
     end
-    eq(later(1), "Здоровье: +1 | Спустя день: +40", "one"); eq(later(2), "Здоровье: +1 | Спустя 2 дня: +40", "few")
-    eq(later(5, 1), "Здоровье: +1 | Спустя 5 дней: +40 и яд", "many")
-    eq(later(21), "Здоровье: +1 | Спустя 21 день: +40", "one again")
     I18n.set("en")
     eq(Model.length(300), "5 min", "en"); eq(Model.length(1728), "28 min 48 s", "en")
     eq(Model.length(45), "45 s", "en")
-    eq(later(1, 1), "Health: +1 | After 1 day: +40 and poison", "en")
-    eq(later(3), "Health: +1 | After 3 days: +40", "en")
+    eq(Model.days(53), "2 days 5 h", "en"); eq(Model.days(24), "1 day", "en"); eq(Model.days(5), "5 h", "en")
     I18n.set("ru")
+end)
+
+test("food that turns: into what, and when that very piece does", function()
+    local function at(clock, lang) return (rows_of(1, { clock = clock }, lang):match("| (.*)")) end
+    eq(at({ hours = 53 }), "Станет спелым яблоком через 2 дня 5 ч", "its own time")
+    eq(at({ hours = 53 }, "en"), "Becomes Ripened Apple in 2 days 5 h", "en")
+    eq(at({ hours = 1 }, "en"), "Becomes Ripened Apple in 1 h", "nearly there")
+    -- a stack that does not turn as one
+    eq(at({ hours = 5, count = 1, of = 5 }, "en"), "1 of 5 becomes Ripened Apple in 5 h", "one of them")
+    eq(at({ hours = 5, count = 2, of = 5 }, "en"), "2 of 5 become Ripened Apple in 5 h", "two")
+    eq(at({ hours = 29, count = 12, of = 99 }, "en"), "12 of 99 become Ripened Apple in 1 day 5 h", "many")
+    for count in pairs({ [1] = true, [2] = true, [5] = true, [21] = true }) do
+        eq(at({ hours = 5, count = count, of = 30 }), "Станет спелым яблоком через 5 ч (" .. count .. " из 30)", "ru")
+    end
+    -- in the storage chest its clock stands
+    eq(at({ hours = 53, stored = true }), "Станет спелым яблоком через 2 дня 5 ч | В хранилище не портится", "stored")
+    eq(at({ hours = 53, stored = true }, "en"),
+        "Becomes Ripened Apple in 2 days 5 h | Does Not Age in Storage", "en")
+    -- the clock unread: all the time a fresh one has; that unread too: no row
+    eq(at(nil), "Станет спелым яблоком через 3 дня", "a fresh one")
+    eq(at({ stored = true }), "Станет спелым яблоком через 3 дня | В хранилище не портится", "in the chest")
+    eq(at({ hours = 0 / 0 }), "Станет спелым яблоком через 3 дня", "no number")
+    I18n.set("ru")
+    local function of(raw, clock) return Fixture.text(Model.panel(Data.food(1), raw, { clock = clock })) end
+    eq(of({ health = 80 }), "Здоровье: +80", "neither")
+    eq(of({ health = 80 }, { hours = 7 }), "Здоровье: +80 | Станет спелым яблоком через 7 ч", "the clock alone")
+    eq(of({ health = 80, later = { days = 1 } }), "Здоровье: +80 | Станет спелым яблоком через 1 день", "one day")
+    -- every one that turns has its name in both languages, and only those
+    for _, id in ipairs(FOOD) do
+        local row
+        for _, r in ipairs(Data.food(id).rows) do row = row or r.becomes end
+        eq(row ~= nil, Fixture.of(id).raw().later ~= nil, Fixture.of(id).name .. ": turns")
+    end
+end)
+
+test("the wins with a wicked ring: how many are left of how many", function()
+    local function at(won, lang, id) return (rows_of(id or 10238, { won = won }, lang):match("^.*| (.*)$")) end
+    eq(at(43), "Побед до усиления: осталось 57 из 100", "43 there")
+    eq(at(43, "en"), "Wins to Upgrade: 57 of 100 left", "en")
+    eq(at(0), "Побед до усиления: осталось 100 из 100", "none yet")
+    eq(at(99, "en"), "Wins to Upgrade: 1 of 100 left", "the last")
+    eq(at(250, "en"), "Wins to Upgrade: 1 of 100 left", "more than it takes: the next one turns it")
+    eq(at(nil, "en"), "Wins to Upgrade: 100", "the count unread")
+    eq(at(2, "en", 10234), "Wins to Upgrade: 1 of 3 left", "the first ring")
+    eq(rows_of(10239, { won = 5 }, "en"), "Rarest Loot: 5% → 9.5% | Extra Loot Rolls: +5", "the last turns no more")
 end)
 
 test("needs: what of the character a panel takes, so that nothing else is read", function()
     local function needs(entry)
-        local base, total, health = Model.needs(entry)
+        local base, total, health, clock, won = Model.needs(entry)
         return (base and "base " or "") .. (total and "total " or "") .. (health and "health" or "")
+            .. (clock and "clock" or "") .. (won and "won" or "")
     end
     eq(needs(Data.augment("Job01_01")), "base total ", "Стойкость")
     eq(needs(Data.ring(3509)), "total ", "Кольцо стойкости")
     eq(needs(Data.ring(3508)), "total ", "Кольцо агрессии")
     eq(needs(Data.ring(10218)), "base ", "Кольцо нападения")
-    eq(needs(Data.ring(10209)), "health", "Кольцо отмены")
+    eq(needs(Data.ring(10209)), "", "Кольцо отмены")
+    eq(needs(Data.ring(10238)), "won", "a wicked ring"); eq(needs(Data.ring(10239)), "won", "the last of them")
     eq(needs(Data.ring(3502)), "", "Кольцо признания")
     eq(needs(Data.ring(10213)), "", "a silent one")
     eq(needs(Data.gear(1010)), "base ", "Драконья догма")
     eq(needs(Data.gear(1100)), "", "Костолом")
     eq(needs(Data.food(3)), "health", "Гнилое яблоко, for its poison")
-    eq(needs(Data.food(2)), "", "Спелое яблоко")
+    eq(needs(Data.food(2)), "clock", "Спелое яблоко, for its time")
     eq(needs(nil), "", "none")
 end)
 
@@ -625,14 +676,12 @@ test("rows whose numbers are missing or 0 are left out", function()
     I18n.set("ru")
     local function shown(id, raw) return Fixture.text(Model.panel(Data.ring(id) or Data.augment(id), raw)) end
     eq(shown(3507, ring_raw({ v1 = 100, v2 = 0, v3 = 5 })),
-        "Макс. здоровье: +100 | Предел веса: +5 кг", "Кольцо победы without stamina")
+        "Макс. здоровье: +100 | Макс. переносимый вес: +5 кг", "Кольцо победы without stamina")
     eq(shown("Job05_00", nil), "nil", "nothing read: no panel")
     eq(shown("Job05_00", { v1 = 0 / 0 }), "nil", "NaN is no number")
     eq(shown(10201, ring_raw()), "nil", "a bane ring whose table could not be read")
-    -- its enemies unread: the damage stays; none without a name: no «и ещё 0»
-    eq(shown(10201, ring_raw({ efficacy = { rate = 60, kinds = {}, unnamed = 5 } })), "Урон: +60%", "no names")
-    eq(shown(10227, ring_raw({ efficacy = { rate = 20, kinds = { "Барбатос" }, unnamed = 0 } })),
-        "Урон: +20% | Барбатос", "no unnamed ones")
+    eq(shown(10227, ring_raw({ efficacy = { rate = 25 } })), "Урон: +25% | Барбатос, Сатанакия, низшие демоны",
+        "the rate by the game, its enemies by the mod")
     -- a row without numbers is always there, one that belongs to another only with it
     eq(shown(3554, nil), "Урон любого удара: 1", "Кольцо насмешки")
     eq(shown(3543, ring_raw()), "nil", "Кольцо немилости: the distance not alone")
@@ -644,16 +693,21 @@ test("rows whose numbers are missing or 0 are left out", function()
     eq(shown("Job10_05", { v1 = 10 }), "nil", "its share unread")
     -- a curve's top when its steps cannot be read, never beside them
     eq(shown(3538, ring_raw({ curve = { top = 20 } })), "Сила с лёгким грузом: до +20%", "Кольцо атлетичности")
-    eq(shown(3548, ring_raw({ curve = { top = 30, steps = {} } })), "Выстрел вблизи: до +30%", "Кольцо близости")
+    eq(shown(3548, ring_raw({ curve = { top = 30, steps = {} } })), "Сила лука вблизи: до +30%", "Кольцо близости")
     -- the vocation unknown: the chance it is a share of
     eq(shown(10231, ring_raw({ pickpocket = { base = 1.5 } })), "Базовый шанс реликвии: 1,5%", "Кольцо ограбления")
     eq(shown(10231, ring_raw({ pickpocket = { base = 1.5, factor = 0.9 } })), "Шанс реликвии за удар: 1,35%", "Archer")
     -- food: a table that could not be read leaves its row out, never half of it
     local function food(id, raw) return Fixture.text(Model.panel(Data.food(id), raw)) end
-    eq(food(361, { boost = { attack = 35, seconds = 60 } }), "Вся атака: +35%, 1 мин", "no defence, nothing after")
-    eq(food(361, { boost = { attack = 35, defence = 35 } }), "nil", "its length unread")
+    eq(food(361, { boost = { attack = 35, seconds = 60 }, after = { recovery = -30, seconds = 300 } }), "nil",
+        "no defence")
+    eq(food(361, { boost = { attack = 35, defence = 35, seconds = 60 } }), "nil", "nothing after")
+    -- one number for the attack and the defence only while the two are one
+    eq(food(350, { boost = { attack = 15, defence = 15, seconds = 180 } }), "Вся атака и защита: +15%, 3 мин", "equal")
+    eq(food(350, { boost = { attack = 15, defence = 20, seconds = 180 } }), "nil", "unlike")
+    eq(food(350, { boost = { attack = 15, defence = 15 } }), "nil", "its length unread")
     eq(food(25, { health = 110 }), "Здоровье: +110", "what it turns into and its meal unread")
-    eq(food(70, { full = { max_health = 1 } }), "Возврат макс. здоровья: полностью", "one of the two")
+    eq(food(70, { full = { max_health = 1 } }), "nil", "it says both: not with one of them")
     eq(food(1, nil), "nil", "nothing read")
     -- Везение unread: said so, in one line of words
     local none = Model.panel(Data.augment("Job10_03"), {})
@@ -681,13 +735,14 @@ test("RINGS.md says of every augment, ring, weapon, armour, food and potion what
     eq(count, #Fixture.LIST, "a row each")
     for _, item in ipairs(Fixture.LIST) do
         local lines, entry = {}, Fixture.entry(item)
-        for i, l in ipairs(Model.sentences(entry, item.raw("en")) or {}) do lines[i] = l.text end
+        for i, l in ipairs(Model.sentences(entry, item.raw()) or {}) do lines[i] = l.text end
         local text = entry.silent and "no number (the mod shows nothing)" or table.concat(lines, "<br>")
         local says = by_name[item.name]
         eq(type(says), "string", "in RINGS.md: " .. item.name)
-        if entry == Data.ring(10231) or entry == Data.ring(10232) then
-            -- a line for each vocation, the Fighter's is the fixture's
-            eq(says:match("^Fighter[%a, ]*: (.-)<br>"), text, item.name)
+        -- of these two a line for each vocation, one of them the fixture's
+        local job = entry == Data.ring(10231) and "Mystic Spearhand" or entry == Data.ring(10232) and "Fighter"
+        if job then
+            eq(says:match(job .. ": (.-)<br>"), text, item.name)
         else
             eq(says, text, item.name)
         end
@@ -763,9 +818,7 @@ test("conversions", function()
     I18n.set("en")
     eq(conv("pct", 1.5), "1.5%", "en decimal mark")
     eq(conv("signed", 0.3), "+0.3", "en signed")
-    local list = { lines = { { mark = "plain", ru = "{1}", en = "{1}", nums = { { src = "kinds", as = "list" } } } } }
-    eq(Model.sentences(list, { kinds = { "A", "B", "C" } })[1].text, "A, B, C", "list")
-    eq(Model.sentences(list, { kinds = {} }), nil, "an empty list is a 0")
+    eq(conv("frames_length", 54000), "15 min", "frames as a length of time")
     I18n.set("ru")
     eq(I18n.dec(1.5), "1,5", "dec ru")
     eq(I18n.dec(62.7), "62,7", "62.7")
@@ -916,17 +969,17 @@ test("the lines read from the game's code and tables", function()
         { 10234, drop(12, 0, 3), "самая редкая добыча падает чаще: шанс 5% станет 5,6%"
                 .. " | plain:чтобы превратилось в кольцо нечестивой выгоды: 3 победы над Сатанакией с этим кольцом",
             "the rarest loot drops more often: a 5% chance becomes 5.6%"
-                .. " | plain:becomes the Ring of Wicked Fare after 3 wins over Satanakia with it on" },
+                .. " | plain:becomes the Ring of Wicked Fare after 3 wins over Satanachia with it on" },
         { 10237, drop(35, 0, 50), "самая редкая добыча падает чаще: шанс 5% станет 6,6%"
                 .. " | plain:чтобы превратилось в кольцо нечестивой жадности: 50 побед над Сатанакией с этим кольцом",
             "the rarest loot drops more often: a 5% chance becomes 6.6%"
-                .. " | plain:becomes the Ring of Wicked Glut after 50 wins over Satanakia with it on" },
+                .. " | plain:becomes the Ring of Wicked Glut after 50 wins over Satanachia with it on" },
         { 10238, drop(50, 0, nil), "самая редкая добыча падает чаще: шанс 5% станет 7,3%",
             "the rarest loot drops more often: a 5% chance becomes 7.3%" },
         { 10239, drop(100, 5, nil), "самая редкая добыча падает чаще: шанс 5% станет 9,5%"
                 .. " | plain:ещё попыток добычи с врага, оставившего хоть что-то: 5",
             "the rarest loot drops more often: a 5% chance becomes 9.5%"
-                .. " | plain:extra loot tries per enemy that leaves any: 5" },
+                .. " | plain:extra loot rolls per enemy that leaves any: 5" },
         { 10228, { v1 = 7, v2 = 5 }, "прыжок по ветру: до +7% скорости | plain:бросок по ветру: до +5% скорости и силы",
             "jumping with the wind: up to +7% speed | plain:throwing with the wind: up to +5% speed and power" },
         { 10229, { v1 = 5 }, "смертельный удар врага: остаётся 1 здоровья, 5 с по тебе не попадают, кольцо ломается",
@@ -940,6 +993,16 @@ test("the lines read from the game's code and tables", function()
         { 10232, { rejuv = { factor = 20, cap = 150 } },
             "выносливость за обычный удар: сила приёма × 20, не больше 150 за серию ударов, стрелу или заклинание",
             "stamina per normal hit: the move's power × 20, at most 150 per melee combo, arrow or spell" },
+        -- the enemies in the words of the row
+        { 10227, { efficacy = { rate = 20 } }, "+20% урона по врагам: Барбатос, Сатанакия, низшие демоны",
+            "+20% damage to: Barbatos, Satanachia, Lesser Demons" },
+        { 3518, { fields = { PoisonResist = 100 } }, "+100% устойчивости к отравлению", "+100% blighted resistance" },
+        -- food
+        { 3, { health = 40, poison = { rate = 0.015, every = 180, longest = 54000 } },
+            "+40 здоровья | plain:отравляет: -1,5% полного макс. здоровья каждые 3 с, до 15 мин",
+            "+40 health | plain:poisons: -1.5% of the full max health every 3 s, up to 15 min" },
+        { 3, { poison = { rate = 0.015, every = 180 } }, "отравляет: -1,5% полного макс. здоровья каждые 3 с",
+            "poisons: -1.5% of the full max health every 3 s" },
         -- weapons and armour
         { 1010, { v1 = 5, v2 = 100 },
             "каждый удар по живому врагу: +5% от базовой силы (число в скобках на экране статуса)"
@@ -967,16 +1030,18 @@ test("the lines read from the game's code and tables", function()
         { 1413, { glow = { range = 20 } }, "светятся в 20 м от сокровища, чем ближе, тем чаще",
             "glow within 20 m of treasure, faster the closer it is" },
         { 1301, { efficacy = { rate = 150 }, stun = 200 }, "+150% урона по циклопам"
-                .. " | plain:удар добавляет 200 × коэффициент приёма к накоплению оглушения у врага",
-            "+150% damage to cyclopes | plain:a hit adds 200 × the move's factor to the enemy's stun buildup" },
+                .. " | plain:удар добавляет 200 × коэффициент приёма к накоплению обморока у врага",
+            "+150% damage to cyclopes"
+                .. " | plain:a hit adds 200 × the move's factor to the enemy's unconscious buildup" },
         { 10410, { v1 = 200, aura = { rate = 10 } },
             "+200 к макс. здоровью | plain:-10% получаемого урона от врагов забытых обрядов",
             "+200 max health | plain:-10% damage taken from the enemies of the Lost Rites" },
-        { 10400, { aura = { rate = 10 } }, "-10% получаемого урона от врагов Земель испытаний",
+        { 10400, { aura = { rate = 10 } }, "-10% получаемого урона от врагов забытых обрядов",
             "-10% damage taken from the enemies of the Lost Rites" },
     }
     for _, c in ipairs(cases) do
         local entry = type(c[1]) == "string" and Data.augment(c[1]) or Data.ring(c[1]) or Data.gear(c[1])
+            or Data.food(c[1])
         for i, lang in ipairs({ "ru", "en" }) do
             I18n.set(lang)
             if c[2 + i] then eq(said(entry, ring_raw(c[2])), "plain:" .. c[2 + i], c[1] .. " " .. lang) end

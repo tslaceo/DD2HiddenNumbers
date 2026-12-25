@@ -224,7 +224,7 @@ local function scene_cases()
         { "campfire", function()
             return nil, HiddenStatsUI.draw_camp({ { at = 1, value = "+15%", game = "Strength +++++" },
                 { at = 3, value = "use -15%", bare = "-15%", game = "Stamina +++++" },
-                { at = 4, value = "loss -15%", bare = "-15%", name = "Recovery" },
+                { at = 4, value = "loss gauge -15%", bare = "-15%", name = "Recovery" },
                 { at = 5, name = "Duration", value = "28 min 48 s" } }, { x = 1000.2, y = 570 })
         end, by_height = true },
         -- sized by the display's height alone, as the game's own bar above them

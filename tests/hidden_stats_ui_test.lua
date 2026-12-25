@@ -270,7 +270,7 @@ test("everything there is, both languages, small to large: nothing leaves the pa
         for _, lang in ipairs({ "ru", "en" }) do
             i18n.set(lang)
             for _, item in ipairs(Fixture.LIST) do
-                local p = Model.panel(Fixture.entry(item), item.raw(lang), Fixture.PAWN)
+                local p = Model.panel(Fixture.entry(item), item.raw(), Fixture.PAWN)
                 if p then
                     local what = table.concat({ item.name, lang, case[1], case[2] }, " ")
                     local anchor = ({ augment = GUILD, ring = RING, food = RING, gear = GEAR })[item.kind]

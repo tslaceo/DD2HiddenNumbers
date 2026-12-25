@@ -64,6 +64,7 @@ end
 local BASE_KEYS = { "who", "phys_defence", "magic_defence", "strength", "magic" }
 local TOTAL_KEYS = { "phys", "magic", "phys_base", "magic_base", "phys_factor", "magic_factor", "attack", "magic_attack",
     "equipped" }
+local CLOCK_KEYS = { "hours", "count", "of", "stored" }
 
 -- Whether two tables (or nils) hold the same values at `keys`.
 local function same_values(a, b, keys)
@@ -94,21 +95,23 @@ local function hidden_total(hover)
     }
 end
 
--- HiddenStatsModel.panel's `shown`: whose augments or items the screen shows, and of that character's numbers those
--- the entry's rows take (HiddenStatsModel.needs); nothing else is read.
-local function shown_of(hover, entry)
-    local base, total, health = HiddenStatsModel.needs(entry)
+-- HiddenStatsModel.panel's `shown`: whose augments or items the screen shows, and of that character's numbers and of
+-- the hovered thing's own those the entry's rows take (HiddenStatsModel.needs); nothing else is read.
+local function shown_of(hover, entry, t)
+    local base, total, health, clock, won = HiddenStatsModel.needs(entry)
     return {
         who = hover.who,
         base = base and hover.who ~= nil and HiddenScreens.base(hover.chara_id) or nil,
         total = total and hidden_total(hover) or nil,
         health = health and HiddenScreens.max_health(hover.chara_id) or nil,
+        clock = clock and HiddenFood.clock(hover.id, hover.owner, t) or nil,
+        won = won and HiddenStatsGame.won() or nil,
     }
 end
 
 local function same_shown(a, b)
-    return a.who == b.who and a.health == b.health and same_values(a.base, b.base, BASE_KEYS)
-        and same_values(a.total, b.total, TOTAL_KEYS)
+    return a.who == b.who and a.health == b.health and a.won == b.won and same_values(a.base, b.base, BASE_KEYS)
+        and same_values(a.total, b.total, TOTAL_KEYS) and same_values(a.clock, b.clock, CLOCK_KEYS)
 end
 
 -- With `debug` on, the first time in a game session a screen's panel is placed by an anchor with a part that fell back
@@ -148,13 +151,13 @@ end
 
 -- The hidden-stats panel this frame, paused or not: what is hovered on the guild's augments screen, the item screen or
 -- the equipment screen (HiddenScreens.current, for the parts that are on), its meaning (HiddenStatsData), the game's
--- numbers for it
--- (HiddenStatsGame; a ring's by the vocation of the character the screen shows, a Warfarer's by the weapon in hand
--- (HiddenScreens.ring_job), by none on the item screen while whose it is is unknown; a weapon's, an armour's and
--- food's (HiddenFood) are the same for all) and what the entry's rows take of that character's numbers (shown_of; a
--- base is not read while whose it is is unknown). The Panel is built again only when one of them (the character's by
--- their values) or the language changed, and drawn every frame by the game's description (Hover.anchor), not while the
--- card there has no place for it (no anchor).
+-- numbers for it (HiddenStatsGame; a ring's by the vocation of the character the screen shows, a Warfarer's by the
+-- weapon in hand (HiddenScreens.ring_job), by none on the item screen while whose it is is unknown; a weapon's, an
+-- armour's and food's (HiddenFood) are the same for all) and what the entry's rows take of that character's numbers and
+-- of the very thing's: the time that food has left, the wins with a ring (shown_of; a base is not read while whose it
+-- is is unknown). The Panel is built again only when one of them (what shown_of gives by its values) or the language
+-- changed, and drawn every frame by the game's description (Hover.anchor), not while the card there has no place for
+-- it (no anchor).
 -- Gives whether something was hovered and whether the panel was built.
 local function hidden_stats_frame(t)
     local hover = HiddenScreens.current(t, parts)
@@ -192,7 +195,7 @@ local function hidden_stats_frame(t)
         entry = HiddenStatsData.food(id)
         if entry then raw = HiddenFood.food(id) end
     end
-    local shown, lang = shown_of(hover, entry), i18n.lang()
+    local shown, lang = shown_of(hover, entry, t), i18n.lang()
     local V, built = S.hidden_view, false
     if V.kind ~= kind or V.id ~= id or V.lang ~= lang or V.raw ~= raw or not same_shown(V.shown, shown) then
         -- noted first: a build that raises is not tried again on every frame

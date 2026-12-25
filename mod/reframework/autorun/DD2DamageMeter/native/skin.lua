@@ -31,7 +31,7 @@ Skin.UNKNOWN_EM = 0.5
 -- The glyphs measured at the start: ranges of code points, and single ones. Any other is measured the first time a
 -- text has it.
 Skin.GLYPH_RANGES = { { 32, 126 }, { 0x400, 0x45F } }
-Skin.GLYPHS = "õäöüšžÕÄÖÜŠŽ·×≈→◆‹›…–—?°²“”„«»"
+Skin.GLYPHS = "õäöüšžÕÄÖÜŠŽ·×≈≤≥→◆‹›…–—?°²“”„«»"
 
 -- Text styles. "scene" is every text straight over the scene, with the shade of the game's pawns' speech, to the
 -- number: a soft one and no rim; "menu" is a text on the menus' leather, without a shade. `size`: the font size the

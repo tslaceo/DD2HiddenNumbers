@@ -13,10 +13,11 @@
 --       party: 1 when _UseAttr says it works on the whole party;
 --       later = { days, heal, poison }: _Decay, the days until it turns into the next thing (_DecayedItemId, else the
 --         next id); heal: the health or stamina of that one; poison: 1 when that one poisons;
---       poison = { rate, every } (_AddStatus says it poisons): the share of the full max health one hit of the poison
---         takes and the frames between two, from the player's own table of statuses, the same for everyone:
+--       poison = { rate, every, longest } (_AddStatus says it poisons): the share of the full max health one hit of the
+--         poison takes, the frames between two and the frames it goes on at most (nil when it is not told), from the
+--         player's own table of statuses, the same for everyone:
 --         <StatusConditionCtrl>k__BackingField.StatusConditionData._StatusConditionParamList, the entry of Poison, the
---         DamageRate and IntervalFrame of its SlipDamage;
+--         DamageRate and IntervalFrame of its SlipDamage, the ActiveTimerMaxFrame of its TimeRecover;
 --     from app.CharacterManager <HumanParam>k__BackingField.SpecialBuffParam:
 --       boost = { attack, defence, resist, recovery, seconds }: the ItemParams or DrinkingParams row whose ID is the
 --         item: AttackFactor, DefenceFactor, StatusConditionResistFactor, StaminaRecoverFactor in % (nil for 0), Sec
@@ -25,6 +26,13 @@
 --       cold = { resist, seconds } (636, 806): HeatedStoneParam ColdResistFactor, Sec;
 --       no_spend (623): StaminaInfinityParam Sec;     poison_chance (803): MushroomParam PoisonProbability, in %;
 --       meal: HiddenFood.meal(id)'s usual attack, when the usual defence is the same;
+--   HiddenFood.clock(id, owner, t) -> { hours, count, of, stored } | nil   (t: seconds)
+--     when the food `id` that lies with `owner` (a CharacterID as a non-negative integer, 65535 the storage chest)
+--     turns into the next thing: app.ItemManager DecayStorageList has a lot (Id, Num, CharaId, Limit) for each time of
+--     each stack, Limit what is left in hundredths of a game's minute at the usual speed. hours: of the lot nearest to
+--     its end, the hour begun counted whole; count, of: how many turn within that hour, of how many, nil when it is all
+--     of them; stored = true in the chest, where the clocks stand. nil when no clock is found, but { stored } in the
+--     chest. Read anew when another food or owner is asked for, else every CLOCK_EVERY: only its numbers are kept.
 --   HiddenFood.meal(id) -> { usual = Meal, orienteer = Meal, seconds } | nil
 --     what the meat `id` gives as a camp meal: usual from CampParams, orienteer (with a pawn of that specialization in
 --     the party) from SpecialCampParams, the row whose Type is the meat's; Meal = { attack, defence, stamina,
@@ -49,6 +57,7 @@ local FULL_BITS = { health = 1 | 2, max_health = 2, stamina = 4, max_stamina = 3
 local PARTY_BIT, POISON_BIT = 8, 1
 local POISON = 1                 -- app.StatusConditionDef.StatusConditionEnum Poison
 local SLIP_DAMAGE = "app.StatusConditionActionParamSlipDamage"
+local TIME_RECOVER = "app.StatusConditionActionParamTimeRecover"
 -- what the game's code tells by the item's id
 local HEATED_STONES, LIQUID_VIM, COLDSTOOL = { [636] = true, [806] = true }, 623, 803
 -- A meat's kind of meal (app.HumanSpecialBuffDefine.Camp), as the game's code has it (app.CampDefine.tryGetBuff).
@@ -60,12 +69,17 @@ local LONGER = "Job03_03"        -- the augment of longer enchantments and boons
 local MEAL_FIELDS = { attack = "AttackFactor", defence = "DefenceFactor", stamina = "StaminaFactor",
     max_health = "MaxHpDamageFactor", cold = "ColdResistFactor" }
 local MAX_ROWS = 64              -- a table's rows looked at
+local MAX_LOTS = 1000            -- clocks of food looked at
+local CHEST = 65535              -- the CharaId of what lies in the storage chest
+local HOUR = 6000                -- an hour of the game in a clock's units
+local CLOCK_EVERY = 0.5          -- seconds between two reads of the same food's clock
 
 local foods, meals = {}, {}      -- id -> FoodRaw, id -> { usual, orienteer, seconds }
-local poison = nil               -- { rate, every } once read
+local poison = nil               -- { rate, every, longest } once read
+local clock = {}                 -- the clock read last: { id, owner, at, found }
 
 function HiddenFood.reset()
-    foods, meals, poison = {}, {}, nil
+    foods, meals, poison, clock = {}, {}, nil, {}
 end
 
 local function finite(v)
@@ -102,13 +116,16 @@ local function read_poison()
     local player = Safe.call(Safe.singleton("app.CharacterManager"), "get_ManualPlayer")
     local data = Safe.field(Safe.field(player, "<StatusConditionCtrl>k__BackingField"), "StatusConditionData")
     local row = row_by(data, "_StatusConditionParamList", "_StatusConditionId", POISON)
+    local rate, every, longest
     for _, action in ipairs(Safe.list(Safe.field(row, "_ActionParamList"), MAX_ROWS)) do
-        if action and Safe.try(t_name, action) == SLIP_DAMAGE then
-            local rate, every = some(action, "DamageRate"), some(action, "IntervalFrame")
-            return rate and every and { rate = rate, every = every } or nil
+        local name = action and Safe.try(t_name, action)
+        if name == SLIP_DAMAGE then
+            rate, every = some(action, "DamageRate"), some(action, "IntervalFrame")
+        elseif name == TIME_RECOVER then
+            longest = some(action, "ActiveTimerMaxFrame")
         end
     end
-    return nil
+    return rate and every and { rate = rate, every = every, longest = longest } or nil
 end
 
 local function poison_of()
@@ -204,6 +221,40 @@ local function once(kept, read, id)
 end
 
 function HiddenFood.food(id) return once(foods, read_food, id) end
+
+-- A CharacterID as a non-negative integer (the game's pass 2^31 and may be read as signed).
+local function chara(v)
+    local id = Safe.enum(v)
+    return id and id & 0xFFFFFFFF
+end
+
+local function read_clock(id, owner)
+    local hours, count, of = nil, 0, 0
+    for _, lot in ipairs(Safe.list(Safe.field(Safe.singleton("app.ItemManager"), "DecayStorageList"), MAX_LOTS)) do
+        if lot and Safe.enum(Safe.field(lot, "Id")) == id and chara(Safe.field(lot, "CharaId")) == owner then
+            local num, limit = number(lot, "Num"), number(lot, "Limit")
+            if num and limit then
+                local left = math.ceil(limit / HOUR)
+                if hours == nil or left < hours then hours, count = left, 0 end
+                if left == hours then count = count + num end
+                of = of + num
+            end
+        end
+    end
+    local stored = owner == CHEST or nil
+    if hours == nil then return stored and { stored = stored } end
+    if count == of then count, of = nil, nil end
+    return { hours = hours, count = count, of = of, stored = stored }
+end
+
+function HiddenFood.clock(id, owner, t)
+    if owner == nil then return nil end
+    local due = clock.at == nil or t < clock.at or t - clock.at >= CLOCK_EVERY
+    if due or clock.id ~= id or clock.owner ~= owner then
+        clock = { id = id, owner = owner, at = t, found = read_clock(id, owner) }
+    end
+    return clock.found
+end
 
 function HiddenFood.meal(id)
     if MEALS[id] == nil then return nil end

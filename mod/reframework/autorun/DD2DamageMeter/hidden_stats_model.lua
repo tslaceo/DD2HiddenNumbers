@@ -6,8 +6,8 @@
 --   HiddenStatsModel.panel(entry, raw, shown) -> Panel | nil
 --     entry: HiddenStatsData.augment / .ring / .gear / .food's Entry; raw: the game's AugmentRaw / RingRaw / GearRaw /
 --       FoodRaw (nil when not read);
---     shown: { who, base, total, health } | nil, the character whose augments or things the screen shows, each part
---       nil when unknown:
+--     shown: { who, base, total, health, clock, won } | nil, the character whose augments or things the screen shows
+--       and what is the hovered thing's own, each part nil when unknown:
 --       who: "player" | "pawn"
 --       base: { who, phys_defence, magic_defence, strength, magic }, the numbers in brackets on the status screen
 --       total: { phys, magic, phys_base, magic_base, phys_factor, magic_factor, attack, magic_attack, equipped }: the
@@ -15,12 +15,15 @@
 --         each defence and the game's multiplier of each in its damage step (HiddenScreens.totals); equipped: whether
 --         the hovered augment or item is on that one (true / false, else unknown)
 --       health: the character's max health
+--       clock: HiddenFood.clock's of the hovered food: { hours, count, of, stored }, the hours of the game until the
+--         first of it turns; count of `of`: how many turn then, nil when all do; stored: it is in the storage chest
+--       won: the wins there are already with the hovered ring (HiddenStatsGame.won)
 --   Panel = { rows = { { name, value } | { text } } }   in the order of the entry's rows; a { text } is a line of
 --       words.
 --     nil for a silent entry, no entry, or when no row is left. An or_none entry gives the one hs_none line when none
 --     of its rows can be written (Везение unread).
---   HiddenStatsModel.needs(entry) -> base, total, health   whether a row of it takes shown.base, shown.total,
---     shown.health: the caller reads only those
+--   HiddenStatsModel.needs(entry) -> base, total, health, clock, won   whether a row of it takes that part of `shown`:
+--     the caller reads only those
 --   HiddenStatsModel.sentences(entry, raw) -> { { text, mark } } | nil   the entry's lines in whole sentences, text
 --     with its mark's prefix: none for plain, "≈ " for approx, "? " for guess; nil as for panel. The mod does not show
 --     them: RINGS.md does, for the numbers of the game's version it names.
@@ -28,12 +31,14 @@
 --     step leaves: 100 / (100 + D), D = (total - base / 2) * factor, never below 0. The total is the status
 --     screen's; the game counts only half of the base in it, and all of the rest.
 --   HiddenStatsModel.length(seconds) -> string   a length of time as `length` below shows it
+--   HiddenStatsModel.days(hours) -> string   hours of the game as days and hours, the last one begun counted whole, so
+--     that it is never 0 and a day just begun is a day: 53 -> "2 days 5 h", 72 -> "3 days", 13.2 -> "14 h"
 --   Texts are the current I18n.lang()'s, else English.
 --
 -- How a number is shown. nums[n] of a line or a row is the value at the dotted path src (a part that is a whole number
--- is an index: "curve.steps.2.to"), multiplied by the value at the path `by` when it has one, and converted by its `as`:
+-- is an index: "curve.steps.2.to"), multiplied by the value at the path `by` when it has one, converted by its `as`:
 --   num: whole, grouped ("1 234")       signed: "+0,3" / "-5", up to 2 decimals    dec: I18n.dec ("1,5")
---   pct: a percent number, 30 -> "30%"  signed_pct: 30 -> "+30%"                    list: names joined by ", "
+--   pct: a percent number, 30 -> "30%"  signed_pct: 30 -> "+30%"
 --   mult: a multiplier, 0.85 -> "-15%", 1.1 -> "+10%"                               add: 0.1 -> "+10%"
 --   times: what so many percent more makes of it, 400 -> "×5"
 --   share: a share of a whole, unsigned, 0.3 -> "30%"
@@ -41,11 +46,11 @@
 --   points: the same in percentage points, 1.2 -> "+1 percentage point" (count_points_*)
 --   wins: a count of wins in its plural form, 3 -> "3 wins" (count_wins_*)
 --   rest: what a percent leaves of 100, 65 -> "35%"     frames: the game's frames (FPS) as seconds, 240 -> "4"
---   length: seconds as minutes, 300 -> "5 min", 1728 -> "28 min 48 s", 45 -> "45 s"
+--   length: seconds as minutes, 300 -> "5 min", 1728 -> "28 min 48 s", 45 -> "45 s"; frames_length: frames so
 --   days: a count of days after "after", 3 -> "3 days" (count_days_*; Russian says one without its number)
 --   { ru, en }: these words, whatever the number is
 --   rare: what a 5 % chance in a weighted lottery becomes when its weight is raised by the value in %, 100 -> "9,5%"
--- A value is missing when it is not a finite number (for list: no names); it is 0 when it is 0 (an empty list).
+-- A value is missing when it is not a finite number.
 --   - A line or a row whose values are all missing or 0 is dropped: the game gave no number for it. One without places
 --     says all in its text and is always written, also when raw could not be read.
 --   - A "[...]" part of the text is kept only when every value it shows is there and not 0 («и ещё 0» is never
@@ -53,29 +58,36 @@
 --   - A fallback one is written only when none before it in its entry was (a curve's top, when its steps cannot be
 --     read). A follows one, the other way round, only when one before it was: what it says belongs to that one.
 -- The rows that hang on the character shown:
---   - stat: add + base[stat] × pct / 100 through I18n.num as «сейчас +159» (hs_now); without that base number or a
---     known who, the row's own value, the share itself. The same for a no_pawn row (it holds only without pawns) on a
---     pawn: a pawn on the screen means a party with pawns. A `known` row is left out then: it has no bare share.
+--   - stat: add + base[stat] × pct / 100 through I18n.num, «+159», with now as «сейчас +159» (hs_now), with most as
+--     «+18 (макс. +356)» (hs_most); without that base number or a known who, the row's own value, the share itself. The
+--     same for a no_pawn row (it holds only without pawns) on a pawn: a pawn on the screen means a party with pawns. A
+--     `known` row is left out then: it has no bare share.
 --   - taken: what the bonus does to the damage taken, (damage_left after / damage_left before − 1) × 100 with its sign,
 --     whole, or to one decimal below 1 in size («-0,5%»). The bonus is the stat row's number, or `add`'s value;
 --     equipped: before = total − bonus, after = total; not: before = total, after = total + bonus. The same for every
 --     enemy and every hit the defence counts against: the enemy is not in the step, and the resistances are multiplied
 --     in apart from it. What the game adds only at the hit is not in it: ring 10221's +0.2 to the multiplier (without
 --     pawns; −10,2 % becomes −10,3 % at a defence of 1645) and the defence an armour ability gives by the light.
---   - attack: what `add` is of the attack without it, «+1,8%», to one decimal below 10.
---   - lasts: shown.health / the loss a second, in whole seconds (hs_lasts_value).
---   - poison: shown.health × the rate / the seconds between two of its hits, to one decimal.
---   The last four are left out when anything they need is unknown, or when they round to 0: never guessed.
---   A row's mark stands before its number as a line's before its text: "≈ -15.5 a second".
+--   - attack, of_attack: what `add` is of the attack without it, «+1,8%», to one decimal below 10; of_attack's in
+--     brackets after the number, «+30 (+1,8% к атаке)» (hs_of_attack).
+--   - poison: shown.health × the rate / the seconds between two of its hits, to one decimal; how long at most.
+--   taken, attack, of_attack's brackets and poison are left out when anything they need is unknown, or when they round
+--   to 0: never guessed.
+-- The rows that hang on the very thing under the cursor:
+--   - becomes: "Becomes Ripened Apple in 2 days 5 h" by shown.clock, "2 of 5 become ..." of a stack that does not turn
+--     as one; without a clock, all the days a fresh one has.
+--   - stored: there only of a thing in the storage chest, where its clock stands still.
+--   - wins: how many of the ring's wins are left after shown.won, at least one: the ring turns with the last.
 local I18n = require("DD2DamageMeter/i18n")
 
 local HiddenStatsModel = {}
 
-local PREFIX = { plain = "", approx = "≈ ", guess = "? " }
+local PREFIX = { plain = "", approx = "≈ ", guess = "? " } -- of the sentences
 
--- The game's frames in a second of what it counts in frames. Not timed by the clock yet: when it turns out otherwise,
--- this is the one place to change.
+-- The game's frames in a second of what it counts in frames: the poison of rotten food comes every 180 of them, by the
+-- clock every 3 seconds.
 local FPS = 60
+local DAY = 24                   -- hours
 
 local function finite(v)
     if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return nil end
@@ -127,6 +139,7 @@ local CONV = {
     wins = function(x) return I18n.tn("count_wins", x) end,
     rest = function(x) return I18n.dec(100 - x) .. "%" end,
     frames = function(x) return I18n.dec(x / FPS) end,
+    frames_length = function(x) return HiddenStatsModel.length(x / FPS) end,
     length = function(x) return HiddenStatsModel.length(x) end,
     days = function(x) return x == 1 and I18n.t("hs_one_day") or I18n.tn("count_days", x) end,
     rare = function(x)
@@ -144,15 +157,6 @@ end
 -- The num's shown text, or nil when its value is missing; and whether the value is 0.
 local function value_of(num, raw)
     local v = get(raw, num.src)
-    if num.as == "list" then
-        if type(v) ~= "table" then return nil, false end
-        local names = {}
-        for _, name in ipairs(v) do
-            if type(name) == "string" then names[#names + 1] = name end
-        end
-        if #names == 0 then return nil, true end
-        return table.concat(names, ", "), false
-    end
     v = finite(v)
     if type(num.as) == "table" then return v and in_language(num.as), v == 0 end
     local conv, by = CONV[num.as], 1
@@ -274,7 +278,8 @@ local function taken_row(row, raw, shown)
     if not (base and factor) then return nil end
     local left = HiddenStatsModel.damage_left
     local change = percent((left(after, base, factor) / left(before, base, factor) - 1) * 100, 1)
-    return change and { name = I18n.t("hs_damage_" .. row.taken, whom(shown.who)), value = change }
+    local name = in_language(row) or I18n.t("hs_damage_" .. row.taken, whom(shown.who))
+    return change and { name = name, value = change }
 end
 
 local function attack_row(row, raw, shown)
@@ -283,11 +288,11 @@ local function attack_row(row, raw, shown)
     return share and { name = I18n.t("hs_attack"), value = share }
 end
 
-local function lasts_row(row, raw, shown)
-    local health, loss = finite(shown.health), finite(get(raw, row.lasts))
-    if not (health and loss) or loss <= 0 then return nil end
-    local seconds = math.floor(health / loss + 0.5)
-    return seconds > 0 and { name = I18n.t("hs_lasts"), value = I18n.t("hs_lasts_value", I18n.num(seconds)) } or nil
+-- "+30 (+3,8% к атаке)": `value` with what the row's fixed amount is of the attack.
+local function with_attack(value, row, raw, shown)
+    local before, after = before_after(row, raw, shown, row.of_attack)
+    local part = before and percent((after / before - 1) * 100, 10)
+    return part and I18n.t("hs_of_attack", value, part) or value
 end
 
 local function poison_row(row, raw, shown)
@@ -296,7 +301,53 @@ local function poison_row(row, raw, shown)
     if not (health and rate and every) or every <= 0 then return nil end
     local loss = math.floor(health * rate * FPS / every * 10 + 0.5) / 10
     if loss <= 0 then return nil end
-    return { name = in_language(row), value = fill(in_language(row.value), { I18n.dec(loss) }, {}) }
+    local longest, never = value_of({ src = row.poison .. ".longest", as = "frames_length" }, raw)
+    local value = fill(in_language(row.value), { I18n.dec(loss), longest }, { false, never })
+    return { name = in_language(row), value = value }
+end
+
+function HiddenStatsModel.days(hours)
+    local whole = math.max(math.ceil(hours), 1)
+    local days, rest = whole // DAY, whole % DAY
+    local texts = {}
+    if days > 0 then texts[1] = I18n.tn("count_days", days) end
+    if rest > 0 then texts[#texts + 1] = I18n.t("hs_hours", I18n.num(rest)) end
+    return table.concat(texts, " ")
+end
+
+local function becomes_row(row, raw, shown)
+    local clock, days = shown.clock or {}, finite(get(raw, row.days))
+    local hours = finite(clock.hours) or days and days * DAY
+    if hours == nil then return nil end
+    local name, left = in_language(row.becomes), HiddenStatsModel.days(hours)
+    if clock.count == nil or clock.of == nil then return { text = I18n.t("hs_becomes", name, left) } end
+    -- the order of these four is each language's own: named, not counted
+    local text = I18n.t("hs_becomes_some_" .. I18n.plural(clock.count))
+    local parts = { name = name, left = left, count = I18n.num(clock.count), of = I18n.num(clock.of) }
+    return { text = (text:gsub("{(%a+)}", parts)) }
+end
+
+local function wins_row(row, raw, shown)
+    local wins, won = finite(get(raw, row.wins)), finite(shown.won)
+    if wins == nil then return nil end
+    local value = I18n.num(wins)
+    if won ~= nil then
+        value = fill(in_language(row.value), { value, I18n.num(math.max(wins - won, 1)) }, {})
+    end
+    return { name = in_language(row), value = value }
+end
+
+-- What a row's share of a stat of the character shown comes to; nil while it is not known, or when it holds only
+-- without pawns and one is shown.
+local function comes_to(row, raw, shown)
+    if row.no_pawn and shown.who == "pawn" then return nil end
+    local n = bonus_of(row, raw, shown.base)
+    if n == nil then return nil end
+    local text = signed(I18n.num(n))
+    if row.now then return I18n.t("hs_now", text) end
+    if row.most == nil then return text end
+    local most = bonus_of({ stat = row.stat, pct = row.most }, raw, shown.base)
+    return most and I18n.t("hs_most", text, signed(I18n.num(most))) or text
 end
 
 local function plain_row(row, raw, shown)
@@ -306,39 +357,36 @@ local function plain_row(row, raw, shown)
         local text = fill(in_language(row.text), texts, zero)
         return text and { text = text }
     end
-    local name, value = fill(in_language(row), texts, zero), nil
-    if row.stat and not (row.no_pawn and shown.who == "pawn") then
-        local n = bonus_of(row, raw, shown.base)
-        value = n and I18n.t("hs_now", signed(I18n.num(n)))
-        if value == nil and row.known then return nil end
-    end
+    local name, value = fill(in_language(row), texts, zero), row.stat and comes_to(row, raw, shown)
+    if not value and row.known then return nil end
     value = value or fill(in_language(row.value), texts, zero)
     if not (name and value) then return nil end
-    return { name = name:gsub("{whom}", function() return whom(shown.who) end), value = value }
-end
-
-local function unmarked(row, raw, shown)
-    if row.taken then return taken_row(row, raw, shown) end
-    if row.attack then return attack_row(row, raw, shown) end
-    if row.lasts then return lasts_row(row, raw, shown) end
-    if row.poison then return poison_row(row, raw, shown) end
-    return plain_row(row, raw, shown)
+    if row.of_attack then value = with_attack(value, row, raw, shown) end
+    return { name = name, value = value }
 end
 
 local function write(row, raw, shown)
-    local out = unmarked(row, raw, shown)
-    if out and out.value and row.mark then out.value = PREFIX[row.mark] .. out.value end
-    return out
+    if row.lang ~= nil and row.lang ~= I18n.lang() then return nil end
+    if row.equal and get(raw, row.equal[1]) ~= get(raw, row.equal[2]) then return nil end
+    if row.stored and not (shown.clock and shown.clock.stored) then return nil end
+    if row.taken then return taken_row(row, raw, shown) end
+    if row.attack then return attack_row(row, raw, shown) end
+    if row.poison then return poison_row(row, raw, shown) end
+    if row.becomes then return becomes_row(row, raw, shown) end
+    if row.wins then return wins_row(row, raw, shown) end
+    return plain_row(row, raw, shown)
 end
 
 function HiddenStatsModel.needs(entry)
-    local base, total, health = false, false, false
+    local base, total, health, clock, won = false, false, false, false, false
     for _, row in ipairs(type(entry) == "table" and entry.rows or {}) do
         base = base or row.stat ~= nil
-        total = total or row.taken ~= nil or row.attack ~= nil
-        health = health or row.lasts ~= nil or row.poison ~= nil
+        total = total or row.taken ~= nil or row.attack ~= nil or row.of_attack ~= nil
+        health = health or row.poison ~= nil
+        clock = clock or row.becomes ~= nil or row.stored ~= nil
+        won = won or row.wins ~= nil
     end
-    return base, total, health
+    return base, total, health, clock, won
 end
 
 function HiddenStatsModel.panel(entry, raw, shown)
