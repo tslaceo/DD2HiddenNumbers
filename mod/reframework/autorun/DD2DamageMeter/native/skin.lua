@@ -59,7 +59,8 @@ function Skin.shade(style, px)
     return px / (Skin.STYLES[style].size or px)
 end
 
--- Picture sheets (UVSequence): name -> path.
+-- Picture sheets (UVSequence): name -> path. PAGE_SHEETS: the ones only the mod's full screen has pictures of, loaded
+-- when that is first asked for.
 Skin.SHEETS = {
     job = "Gui/ui01/Common/job/UVS_job_01.uvs",
     line = "Gui/ui01/Common/line/Decoration/UVS_line_04.uvs",
@@ -70,6 +71,18 @@ Skin.SHEETS = {
     badge = "Gui/ui01/Common/pawnbadge/UVS_paenbadge.uvs",
     item = "Gui/ui01/Common/item/c00/UVS_ui01c00.uvs",
     disc = "Gui/ui01/Common/statuseffect/UVS_statuseffect_03.uvs", -- what the signs over the player's health lie on
+    -- of the System screen: the ornament of its header, the slider, the arrows beside a value
+    header = "Gui/ui01/ui0137/ui013701/TEX_ui010801.uvs",
+    slider = "Gui/ui06/ui0608/ui060804_00.uvs",
+    arrows = "Gui/ui01/ui0131/ui013104/UVS_ui013104_02.uvs",
+}
+Skin.PAGE_SHEETS = { header = true, slider = true, arrows = true }
+
+-- The single pictures of list:picture: name -> { sheet, pattern, plain = how much of its width a plain strip has that
+-- stands in for it }. The arrow looks to the left.
+Skin.PICTURES = {
+    knob = { sheet = "slider", pattern = 0, plain = 0.4 }, tick = { sheet = "slider", pattern = 1, plain = 0.5 },
+    arrow = { sheet = "arrows", pattern = 1 },
 }
 
 -- The nine patterns of a frame that stretches: top left, top, top right, left, middle, right, bottom left, bottom,
@@ -151,7 +164,11 @@ end
 
 -- Elements whose look only the game's own screens have: the screen, the element's type and name (`parent`: how its
 -- parent's name starts). The look is copied into an element of the mod's. A wrong path is not told as one: REFramework
--- makes a resource of a file that does not exist too, and the screen of it is never ready.
+-- makes a resource of a file that does not exist too, and the screen of it is never ready. page: a look of the mod's
+-- full screen (native/page.lua); its screens are opened when that is first asked for and given back later
+-- (native/host.lua), so none of them lends another look.
+local SYSTEM = "Gui/ui06/ui0608/ui060804.gui"
+local DIALOG = "Gui/ui01/ui0135/ui013501/ui010101.gui"
 Skin.DONORS = {
     leather = { path = "Gui/ui03/ui0301/ui030102.gui", kind = "Texture", name = "tex_", parent = "PNL_Bg" },
     base = { path = "Gui/ui02/ui0205/ui020501.gui", kind = "Scale9Grid", name = "s9g_Base" },
@@ -159,7 +176,26 @@ Skin.DONORS = {
     -- the lines between the rows of the item screens' description and of the guild's table of augments
     items_line = { path = "Gui/ui06/ui0603/ui060301_00.gui", kind = "Material", name = "mat_Line00" },
     guild_line = { path = "Gui/ui04/ui0401/ui040101_00.gui", kind = "Material", name = "mat_Line000" },
+    -- the full screen's leather, the veins in it and a sheet with a torn left edge
+    ground = { page = true, path = SYSTEM, kind = "Texture", name = "tex_", parent = "PNL_Bg_01" },
+    veins = { page = true, path = SYSTEM, kind = "Material", name = "mat_fireline", parent = "mat" },
+    sheet = { page = true, path = SYSTEM, kind = "Material", name = "mat_bg", parent = "PNL_Bg_00" },
+    -- the lines under a row, over the first row, along a slider and down a list
+    row = { page = true, path = SYSTEM, kind = "Material", name = "mat_UnderLine", parent = "PNL_BorderLine" },
+    top = { page = true, path = SYSTEM, kind = "Material", name = "mat_Line00", parent = "FSL_OptionList" },
+    track = { page = true, path = SYSTEM, kind = "TextureSet", name = "texset_line", parent = "PNL_BG" },
+    upright = { page = true, path = SYSTEM, kind = "Material", name = "mat_Line00_v" },
+    -- the light under the chosen row; the soft shape a dialog's leather is cut by, and that leather
+    cursor = { page = true, path = "Gui/ui01/ui0131/ui013103/ui01310301.gui", kind = "Scale9Grid",
+        name = "s9g_cursor", parent = "PNL_02" },
+    plate = { page = true, path = DIALOG, kind = "Scale9Grid", name = "s9g_DialogBg", parent = "PNL_BgControl" },
+    plate_skin = { page = true, path = DIALOG, kind = "Texture", name = "tex_", parent = "PNL_Bg_04" },
 }
+-- the six lines of the header: head0 .. head5
+for i = 0, 5 do
+    Skin.DONORS["head" .. i] = { page = true, path = SYSTEM, kind = "Material", name = "mat_line_0" .. i,
+        parent = "PNL_Header" }
+end
 
 -- Such a line, at 1080: h: how high the game's is; seen: how much of the length it is drawn at is to be seen, by its
 -- screen: the rest fades out at its end, a share of the length and not a piece of one size. strip: how thick a plain one
@@ -180,5 +216,39 @@ Skin.GAUGE = {
     light = { pattern = 28, w = 18, h = 4, bright = 1.4, alpha = 0x4D },
     mark = { pattern = 30, w = 2, color = 0xCCFFFFFF },                      -- one at each end, as high as the base
 }
+
+-- The mod's full screen, in the units of the game's System screen: a field of W x H in the middle of the picture. The
+-- places are the ones the game has them at.
+Skin.PAGE = {
+    W = 1920, H = 1080,
+    -- the leather and the veins, as large as this about the field's middle, larger where the picture is; plain: the
+    -- colour of a plain ground where there is no leather
+    ground = { w = 2560, h = 1080, plain = 0xFF111216 },
+    -- the veins' strength against the donor's: at the same one a copy comes out brighter than the game's own
+    -- (measured); still: the donor's strength while it does not tell it
+    veins = { share = 0.7, still = 0.225 },
+    sheet = { w = 476, color = 0x33FFFFFF },
+    ornament = { color = 0x80FFFFFF,
+        { pattern = 7, x = 75, y = -2, w = 432, h = 149 }, { pattern = 8, x = 50, y = 143, w = 80, h = 360 } },
+    -- y: a line's top. wide: it keeps its distance from the picture's edges where the picture is wider than the field
+    lines = { color = 0x33FFFFFF, h = 3,
+        { art = "head0", x = 88, y = 28, w = 789, wide = true },
+        { art = "head1", x = 88, y = 67, w = 1193, wide = true },
+        { art = "head2", x = 88, y = 102, w = 1560, wide = true },
+        { art = "head3", x = 88, y = 131, w = 342 },
+        { art = "head4", x = 94, y = 131, w = 133 }, { art = "head5", x = 196, y = 131, w = 135 } },
+    -- the dark band behind the hints, across the picture: it comes from y0 to y1 and goes from y2 to y3
+    foot = { color = 0xB80A0B0B, y0 = 967, y1 = 986, y2 = 1023, y3 = 1039 },
+}
+
+-- What the lists draw with the page's looks, in the same units; their lines are as high as SEAM's and as plain where
+-- the game's are not to be had. The line along a slider: from, seen: where in the game's picture it begins and how long
+-- it is; plain: how high a plain one is.
+Skin.TRACK = { from = 4, seen = 276, color = 0x26F3FBFF, plain = 1 }
+-- The light under the chosen row: its share at its brightest in the game, where STRIP is as bright as it goes.
+Skin.CURSOR = { full = 0x40 / 255 }
+-- A dialog's plate: the colour of the shape that cuts the leather (its alpha is what is let through), how large the
+-- leather is and where from the plate's corner.
+Skin.PLATE = { mask = 0xF5141412, side = 2048, x = -209, y = -310 }
 
 return Skin

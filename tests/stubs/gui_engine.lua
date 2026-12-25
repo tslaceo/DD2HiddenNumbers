@@ -37,9 +37,10 @@
 --                        an n that is no whole number it is nothing
 --   E.stretch[raster] = k   texts are k times as wide with their glyphs made at that RasterSize (default 1). As the
 --                        size, it shows only once the element has measured another text
---   E.screens[path] = { { class, name, parent = name } }   the elements a screen holds. A path that is not here is a
---                        file the game does not have: REFramework makes a resource of it all the same, and the screen
---                        is never ready
+--   E.screens[path] = { { class, name, parent = name, over = name } }   the elements a screen holds, with the panel
+--                        each is on and the one that is on. A path that is not here is a file the game does not have:
+--                        REFramework makes a resource of it all the same, and the screen is never ready
+--   E.refuses[setter] = true   that setter raises (now), as "set_Scale"
 --   E.resources          { [path] = times loaded }
 --   E.refs               { [path] = references a script took on it }
 --   E.holders            every resource holder made: { path, dead }; the game raises on a dead one
@@ -58,8 +59,10 @@ local SINGLE, WHOLE, ORDER, BOOL, STRING, SIZE, COLOR, VEC3, FLOAT2, FLOAT4, OBJ
 -- class -> its parent type and its properties with their argument types.
 local CLASSES = {
     ["via.gui.PlayObject"] = { props = { Visible = BOOL, Priority = ORDER } },
-    ["via.gui.TransformObject"] = { parent = "via.gui.PlayObject", props = { Position = VEC3, Rotation = VEC3 } },
-    ["via.gui.Control"] = { parent = "via.gui.TransformObject", props = { ColorScale = FLOAT4, Saturation = SINGLE } },
+    ["via.gui.TransformObject"] = { parent = "via.gui.PlayObject", props = { Position = VEC3, Rotation = VEC3,
+        Scale = VEC3, MaskMode = WHOLE } },
+    ["via.gui.Control"] = { parent = "via.gui.TransformObject", props = { ColorScale = FLOAT4, Saturation = SINGLE,
+        PlayState = STRING } },
     ["via.gui.Panel"] = { parent = "via.gui.Control", props = {} },
     ["via.gui.View"] = { parent = "via.gui.Control", props = { ScreenSize = SIZE, GUIBuffer = BOOL } },
     ["via.gui.MaskableElement"] = { parent = "via.gui.PlayObject", props = { MaskType = WHOLE } },
@@ -74,7 +77,10 @@ local CLASSES = {
     ["via.gui.Scale9Grid"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
         Size = SIZE, ControlPoint = WHOLE, Color = COLOR } },
     ["via.gui.Material"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
-        Size = SIZE, ControlPoint = WHOLE, Color = COLOR } },
+        Size = SIZE, ControlPoint = WHOLE, Color = COLOR, VariableFloat0 = SINGLE, VariableFloat1 = SINGLE,
+        VariableFloat2 = SINGLE } },
+    ["via.gui.TextureSet"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
+        ControlPoint = WHOLE, Color = COLOR } },
     ["via.gui.Text"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
         RegionSize = SIZE, ControlPoint = WHOLE, Message = STRING, FontSlot = WHOLE, FontSize = SIZE, Color = COLOR,
         RasterSize = SIZE,
@@ -83,7 +89,8 @@ local CLASSES = {
         ShadowDistance = SINGLE, ShadowColor = COLOR } },
 }
 local CREATED = { ["via.gui.Circle"] = true, ["via.gui.Panel"] = true, ["via.gui.Rect"] = true,
-    ["via.gui.Texture"] = true, ["via.gui.Scale9Grid"] = true, ["via.gui.Material"] = true, ["via.gui.Text"] = true }
+    ["via.gui.Texture"] = true, ["via.gui.Scale9Grid"] = true, ["via.gui.Material"] = true, ["via.gui.Text"] = true,
+    ["via.gui.TextureSet"] = true }
 
 local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
@@ -141,7 +148,7 @@ local TAKE = {
 function M.install(R)
     local E = { writable = false, objects = {}, writes = 0, elements = {}, ready = {}, missing = {}, widths = {},
         stretch = {}, resources = {}, strings = {}, refused = 0, copies = 0, raising = {}, hollow = {}, refs = {},
-        holders = {}, no_holder = {}, bad_holder = {}, unloaded = {} }
+        holders = {}, no_holder = {}, bad_holder = {}, unloaded = {}, refuses = {} }
     E.screens = {
         ["Gui/ui01/Common/Dummy.gui"] = {},
         ["Gui/ui03/ui0301/ui030102.gui"] = { { "Texture", "tex_", parent = "PNL_Other" },
@@ -150,6 +157,21 @@ function M.install(R)
         ["Gui/ui02/ui0226/ui022601.gui"] = { { "Scale9Grid", "s9g_Line" } },
         ["Gui/ui06/ui0603/ui060301_00.gui"] = { { "Material", "mat_Line0" }, { "Material", "mat_Line00" } },
         ["Gui/ui04/ui0401/ui040101_00.gui"] = { { "Material", "mat_Line02" }, { "Material", "mat_Line000" } },
+        ["Gui/ui06/ui0608/ui060804.gui"] = {
+            { "Texture", "tex_", parent = "PNL_Icon" }, { "Texture", "tex_", parent = "PNL_Bg_01" },
+            { "Material", "mat_fireline", parent = "mat", over = "PNL_Bg_01" },
+            { "Material", "mat_bg", parent = "PNL_Bg_00" }, { "Material", "mat_UnderLine", parent = "PNL_BorderLine" },
+            { "Material", "mat_Line00", parent = "FSL_OptionList" },
+            { "Material", "mat_Line00_v", parent = "PNL_Line0" },
+            { "TextureSet", "texset_line", parent = "PNL_BG" },
+            { "Material", "mat_line_00", parent = "PNL_Header" }, { "Material", "mat_line_01", parent = "PNL_Header" },
+            { "Material", "mat_line_02", parent = "PNL_Header" }, { "Material", "mat_line_03", parent = "PNL_Header" },
+            { "Material", "mat_line_04", parent = "PNL_Header" }, { "Material", "mat_line_05", parent = "PNL_Header" },
+        },
+        ["Gui/ui01/ui0131/ui013103/ui01310301.gui"] = { { "Scale9Grid", "s9g_cursor", parent = "PNL_00" },
+            { "Scale9Grid", "s9g_cursor", parent = "PNL_02" } },
+        ["Gui/ui01/ui0135/ui013501/ui010101.gui"] = { { "Scale9Grid", "s9g_DialogBg", parent = "PNL_BgControl" },
+            { "Texture", "tex_", parent = "PNL_Bg_04" } },
     }
     E.scene = R.object("via.Scene")
 
@@ -197,9 +219,18 @@ function M.install(R)
             R.method(class, "set_" .. prop .. "(" .. kind .. ")", function(o, v)
                 alive(o)
                 write()
+                if E.refuses["set_" .. prop] then error("set_" .. prop .. " raised") end
                 o.props[prop] = TAKE[kind](v)
             end)
         end
+    end
+    R.method("via.gui.Control", "get_ColorScale()", function(o)
+        return alive(o).props.ColorScale or { x = 1.0, y = 1.0, z = 1.0, w = 1.0 }
+    end)
+    for i = 0, 2 do
+        R.method("via.gui.Material", "get_VariableFloat" .. i .. "()", function(o)
+            return alive(o).props["VariableFloat" .. i] or 0.0
+        end)
     end
     R.type("app.GUIBase")
     R.method("app.GUIBase", "setItemIconUV(via.gui.Texture, System.UInt32)", function(texture, number)
@@ -285,7 +316,7 @@ function M.install(R)
             for _, c in ipairs(o.children) do kill(c) end
         end
         if gui.view then kill(gui.view) end
-        for _, o in ipairs(gui.held or {}) do o.dead = true end
+        for _, o in ipairs(gui.held or {}) do o.dead, o.parent.dead, o.parent.parent.dead = true, true, true end
     end
     R.method("via.GameObject", "destroy(via.GameObject)", function(go)
         write()
@@ -334,7 +365,10 @@ function M.install(R)
             gui.view, gui.held = element("via.gui.View", "Root"), {}
             for _, e in ipairs(E.screens[gui.path]) do
                 local o = element("via.gui." .. e[1], e[2])
+                -- it has a place and a size of its own, which copyProperties brings along
+                o.props.Position, o.props.Size = { x = 7, y = 9, z = 0 }, { w = 11, h = 13 }
                 o.parent = element("via.gui.Panel", e.parent or "PNL_Main")
+                o.parent.parent = element("via.gui.Panel", e.over or "PNL_Main")
                 gui.held[#gui.held + 1] = o
             end
         end

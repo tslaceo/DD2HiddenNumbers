@@ -12,6 +12,10 @@ local NAME = Skin.OBJECT_NAME
 local LEATHER, BASE, GLOW = Skin.DONORS.leather.path, Skin.DONORS.base.path, Skin.DONORS.glow.path
 local ITEMS, GUILD = Skin.DONORS.items_line.path, Skin.DONORS.guild_line.path
 local SCREENS = 6                  -- the mod's screen and the five that lend a look
+-- What is opened and loaded at once; the full screen's looks and sheets only when they are asked for.
+local DONORS, SHEETS = {}, {}
+for art, donor in pairs(Skin.DONORS) do DONORS[art] = not donor.page and donor or nil end
+for art, path in pairs(Skin.SHEETS) do SHEETS[art] = not Skin.PAGE_SHEETS[art] and path or nil end
 local TICK = 0.016
 
 local E, host, now
@@ -577,7 +581,7 @@ local function copies_that_break()
 end
 
 test("a donor's look that the game refuses is lost for good: hidden, told, not tried again on this screen", function()
-    for art, donor in pairs(Skin.DONORS) do
+    for art, donor in pairs(DONORS) do
         world()
         local broken = copies_that_break()
         ready()
@@ -587,7 +591,7 @@ test("a donor's look that the game refuses is lost for good: hidden, told, not t
         eq(host.state, "ready", art .. ": ready"); eq(host:has("Copy", art), false, art .. ": not there")
         eq(table.concat(host.lost, ","), art, art .. ": told")
         eq(tostring(host.reasons[art]):find("no copy", 1, true) ~= nil, true, "why: " .. tostring(host.reasons[art]))
-        for other in pairs(Skin.DONORS) do
+        for other in pairs(DONORS) do
             if other ~= art then
                 eq(E.late(host.add, host, "Copy", other) ~= nil, true, art .. ": the others are there: " .. other)
             end
@@ -677,7 +681,7 @@ test("a donor whose file the game does not have: its screen is never ready, and 
         eq(table.concat(host.lost, ","), "items_line", after .. ": lost")
         eq(host.reasons.items_line, "its screen is not ready", after .. ": why")
         eq(E.late(host.add, host, "Copy", "items_line"), nil, after .. ": none made")
-        for art in pairs(Skin.DONORS) do
+        for art in pairs(DONORS) do
             eq(host:has("Copy", art), art ~= "items_line", after .. ": the others are there: " .. art)
         end
         local tries, objects = E.resources[ITEMS], #E.objects
@@ -952,7 +956,7 @@ end)
 test("donors and picture sheets that are not there yet come later", function()
     world()
     E.missing[LEATHER], E.hollow[BASE] = true, true
-    for _, path in pairs(Skin.SHEETS) do E.missing[path] = true end
+    for _, path in pairs(SHEETS) do E.missing[path] = true end
     ready()
     eq(host:has("Copy", "leather") or host:has("Copy", "base") or host:has("Texture", "hud"), false, "not yet")
     tick(100)
@@ -960,8 +964,8 @@ test("donors and picture sheets that are not there yet come later", function()
     eq(tries > 1 and tries < 30, true, "asked again now and then, not on every tick: " .. tries)
     E.missing, E.hollow[BASE] = {}, nil
     tick(60)
-    for art in pairs(Skin.DONORS) do eq(host:has("Copy", art), true, art) end
-    for art in pairs(Skin.SHEETS) do eq(host:has("Texture", art), true, art) end
+    for art in pairs(DONORS) do eq(host:has("Copy", art), true, art) end
+    for art in pairs(SHEETS) do eq(host:has("Texture", art), true, art) end
     eq(#host.lost, 0, "nothing lost")
     for _, go in ipairs(E.live(NAME)) do
         if go ~= screen() then eq(go.drawn, false, "a donor's screen stays hidden") end
@@ -974,7 +978,7 @@ end)
 test("picture sheets that are not there hold the opening up for no more than a second, at any frame rate", function()
     for _, fps in ipairs({ 60, 22, 10 }) do
         world()
-        for _, path in pairs(Skin.SHEETS) do E.missing[path] = true end
+        for _, path in pairs(SHEETS) do E.missing[path] = true end
         host:start()
         for _ = 1, 2 * fps do
             tick(1, 1 / fps)
@@ -983,7 +987,7 @@ test("picture sheets that are not there hold the opening up for no more than a s
         eq(host.state, "ready", fps .. " fps, after " .. host.age .. " s")
         eq(host.age < 1.5, true, fps .. " fps: " .. host.age .. " s")
         -- each has its turn, also when there are more of them than ticks between two tries
-        for name, path in pairs(Skin.SHEETS) do
+        for name, path in pairs(SHEETS) do
             eq((E.resources[path] or 0) > 0, true, fps .. " fps: " .. name .. " was never asked for")
         end
     end
@@ -995,7 +999,7 @@ test("picture sheets that are not there hold the opening up for no more than a s
         if host.state ~= "opening" then break end
     end
     eq(host.state, "ready", "4 fps")
-    for name in pairs(Skin.SHEETS) do eq(host:has("Texture", name), true, "4 fps: " .. name) end
+    for name in pairs(SHEETS) do eq(host:has("Texture", name), true, "4 fps: " .. name) end
 end)
 
 test("what was lost is tried again by the next opening", function()
@@ -1056,7 +1060,7 @@ test("what was lost is tried again without a scene change too, every five second
     objects = #E.objects
     tick(60 * 6)
     eq(table.concat(host.lost, ","), "", "found by the next try")
-    for art in pairs(Skin.DONORS) do eq(host:has("Copy", art), true, art) end
+    for art in pairs(DONORS) do eq(host:has("Copy", art), true, art) end
     eq(host:has("Texture", "job"), true, "the crests")
     eq(host.generation, generation, "the same screen"); eq(#E.live(NAME), SCREENS, "one object each")
     eq(#E.objects <= objects + 3, true, "no more than one try's")
@@ -1316,7 +1320,7 @@ test("a picture needs no holder kept from before: each one takes its sheet anew,
         eq(pic.obj.props.UVSequence.path, Skin.SHEETS.status, "its sheet, picture " .. i)
         for _, holder in ipairs(E.holders) do holder.dead = true end
     end
-    for art, path in pairs(Skin.SHEETS) do
+    for art, path in pairs(SHEETS) do
         eq(E.refs[path], 1, art .. ": one reference, not one a picture")
         eq(host.sheets[art], true, art .. ": only known to be there")
     end
@@ -1355,10 +1359,10 @@ end)
 test("a holder that does not hold the file just found is never handed over, nor one that cannot tell", function()
     for _, bad in ipairs({ "other", "mute" }) do
         world()
-        for _, path in pairs(Skin.SHEETS) do E.bad_holder[path] = bad end
+        for _, path in pairs(SHEETS) do E.bad_holder[path] = bad end
         E.bad_holder[LEATHER] = bad
         ready()                   -- the engine fake raises when it is given one
-        for art in pairs(Skin.SHEETS) do
+        for art in pairs(SHEETS) do
             eq(host:has("Texture", art), false, bad .. ": not there: " .. art)
             eq(E.late(host.add, host, "Texture", art), nil, bad .. ": no picture without its sheet")
         end
@@ -1716,6 +1720,253 @@ test("every property is written with the kind of number the game takes", functio
     E.late(host.set, host, pic, "Pattern", 1, 3)
     eq(pic.obj.props.UVSequence.path, Skin.SHEETS.status, "its sheet"); eq(pic.obj.props.UVSequenceNo, 1, "sequence")
     eq(pic.obj.props.UVPatternNo, 3, "pattern"); eq(pic.obj.parent, panel.obj, "on the panel")
+end)
+
+-- The full screen's looks ---------------------------------------------------------------------------
+
+local SYSTEM, CURSOR, DIALOG = Skin.DONORS.ground.path, Skin.DONORS.cursor.path, Skin.DONORS.plate.path
+local PAGE = {}
+for art, donor in pairs(Skin.DONORS) do PAGE[art] = donor.page and donor or nil end
+
+-- `n` ticks with the full screen shown.
+local function lend(n, dt)
+    for _ = 1, n or 1 do
+        tick(1, dt)
+        E.late(host.lend_page, host)
+    end
+end
+
+test("the full screen's looks are opened when it is first asked for, one object for those of one screen", function()
+    for art, donor in pairs(PAGE) do
+        for other, its in pairs(DONORS) do
+            eq(donor.path ~= its.path, true, art .. " and " .. other .. " are not given back together")
+        end
+    end
+    world()
+    ready()
+    tick(700)
+    eq(object_of(SYSTEM), nil, "no object at the start"); eq(E.resources[SYSTEM], nil, "nor its file")
+    for name in pairs(Skin.PAGE_SHEETS) do eq(E.resources[Skin.SHEETS[name]], nil, name .. ": nor its sheets") end
+    eq(#host.lost, 0, "and nothing is told as lost"); eq(host:page_coming(), false, "nothing is waited for")
+    lend()
+    eq(host:page_coming(), true, "waited for")
+    lend(10)
+    eq(host:page_coming(), false, "all there")
+    for art in pairs(PAGE) do eq(host:has("Copy", art), true, art) end
+    for name in pairs(Skin.PAGE_SHEETS) do eq(host:has("Texture", name), true, name) end
+    eq(#E.live(NAME), SCREENS + 3, "three more objects")
+    eq(object_of(SYSTEM).drawn, false, "hidden")
+    local el = E.late(host.add, host, "Copy", "ground")
+    eq(el.obj.copied_from.parent.plain_name, "PNL_Bg_01", "the one on the right panel")
+    eq(E.late(host.add, host, "Copy", "cursor").obj.copied_from.parent.plain_name, "PNL_02", "of two with one name")
+end)
+
+test("they are given back half a minute after the full screen, and its elements serve again", function()
+    world()
+    ready()
+    lend(10)
+    local panel = E.late(host.add, host, "Panel")
+    local ground, row = E.late(host.add, host, "Copy", "ground", panel), E.late(host.add, host, "Copy", "row")
+    local generation, epoch, made = host.generation, host.page_epoch, host.elements
+    lend(200, 0.25)
+    eq(host.page_epoch, epoch, "kept as long as it is shown")
+    tick(119, 0.25)
+    eq(object_of(SYSTEM) ~= nil and host:has("Copy", "row"), true, "and a while after that")
+    tick(2, 0.25)
+    eq(#E.live(NAME), SCREENS, "given back"); eq(host:has("Copy", "row"), false, "no look of it")
+    eq(host.page_epoch, epoch + 1, "told"); eq(host.generation, generation, "the screen stays")
+    eq(ground.obj.props.Visible, false, "what showed one is hidden"); eq(row.obj.props.Visible, false, "each")
+    eq(host.state, "ready", "ready")
+    for _ = 1, 5 do
+        lend(10)
+        eq(host:page_coming(), false, "there again")
+        eq(E.late(host.add, host, "Copy", "ground", panel).obj, ground.obj, "the same element, dressed anew")
+        eq(ground.obj.copied_from, object_of(SYSTEM).gui.held[2], "with the look of the new object")
+        eq(ground.obj.props.Visible, true, "seen")
+        eq(E.late(host.add, host, "Copy", "row").obj, row.obj, "each on its own panel")
+        tick(130, 0.25)
+    end
+    eq(host.elements, made, "none was made for it"); eq(#E.live(NAME), SCREENS, "nor is an object left")
+end)
+
+test("a screen of theirs the game had not loaded yet comes with another object, soon", function()
+    world()
+    ready()
+    E.unloaded[SYSTEM] = true
+    lend(5)
+    E.unloaded = {}
+    eq(host:page_coming(), true, "waited for")
+    lend(20)
+    eq(host:has("Copy", "ground"), true, "there within half a second"); eq(host:page_coming(), false, "all of them")
+    eq(#E.live(NAME), SCREENS + 3, "the first one is destroyed")
+end)
+
+test("a screen of theirs the game does not have is waited for a moment, the next time not at all", function()
+    world()
+    ready()
+    E.screens[DIALOG], E.missing[Skin.SHEETS.slider] = nil, true
+    lend(60)
+    eq(host:page_coming(), true, "waited for")
+    lend(60)
+    eq(host:page_coming(), false, "no longer")
+    eq(host:has("Copy", "plate"), false, "not there"); eq(host:has("Copy", "ground"), true, "the others are")
+    local objects = #E.objects
+    lend(40, 0.25)
+    table.sort(host.lost)
+    eq(table.concat(host.lost, ","), "plate,plate_skin,slider", "lost")
+    eq(#E.objects - objects <= 4, true, "a few objects for it: " .. #E.objects - objects)
+    tick(130, 0.25)
+    objects = #E.objects
+    tick(400, 0.25)
+    eq(#E.objects, objects, "none while the full screen is not there")
+    lend(8)
+    eq(host:page_coming(), false, "not waited for again")
+    E.screens[DIALOG], E.missing = { { "Scale9Grid", "s9g_DialogBg", parent = "PNL_BgControl" } }, {}
+    lend(200)
+    eq(host:has("Copy", "plate"), true, "though it joins when it comes")
+    eq(host:has("Texture", "slider"), true, "each")
+end)
+
+test("one of theirs that is lost is not asked for while the full screen is not there", function()
+    world()
+    ready()
+    E.raising[CURSOR] = true
+    lend(10)
+    eq(table.concat(host.lost, ","), "cursor", "lost at once")
+    tick(130, 0.25)
+    local asked = E.resources[CURSOR]
+    tick(400, 0.25)
+    host:scene_changed()
+    tick(10)
+    eq(E.resources[CURSOR], asked, "neither now and then nor after a scene change")
+    E.raising = {}
+    lend(10)
+    eq(host:has("Copy", "cursor"), true, "but when it is there again"); eq(#host.lost, 0, "found")
+end)
+
+test("an object of theirs destroyed by the game takes nothing else with it", function()
+    world()
+    ready()
+    lend(10)
+    local el = E.late(host.add, host, "Copy", "ground")
+    local generation, epoch = host.generation, host.page_epoch
+    E.kill(object_of(SYSTEM))
+    tick()
+    eq(host.page_epoch, epoch + 1, "their elements are to be forgotten"); eq(el.obj.props.Visible, false, "hidden")
+    eq(host.generation, generation, "the screen stays"); eq(host.state, "ready", "ready")
+    lend(10)
+    eq(host:has("Copy", "ground"), true, "there again"); eq(#E.live(NAME), SCREENS + 3, "one object each")
+end)
+
+test("an object of theirs destroyed in a load, when there is no scene, is not asked for the veins", function()
+    world()
+    ready()
+    lend(10)
+    eq(host:veins() ~= nil, true, "they are read")
+    local asked, get_valid = 0, sdk.find_type_definition("via.GameObject"):get_method("get_Valid")
+    local fn = get_valid.fn
+    get_valid.fn = function(go)
+        asked = asked + 1
+        return fn(go)
+    end
+    tick()
+    eq(asked, SCREENS + 3, "each object is asked once a tick whether it is there")
+    local epoch = host.page_epoch
+    E.scene = nil
+    E.kill(object_of(SYSTEM))
+    tick()
+    eq(E.late(host.veins, host), nil, "none"); eq(host.donors.veins, nil, "nothing of it is kept")
+    eq(host.page_epoch, epoch + 1, "their elements are to be forgotten"); eq(host.state, "ready", "ready")
+end)
+
+test("the screen destroyed with the full screen open: all anew, and theirs when they are asked for", function()
+    world()
+    ready()
+    lend(10)
+    E.kill(screen())
+    tick(70)
+    ready()
+    eq(#E.live(NAME), SCREENS, "without theirs")
+    lend(10)
+    eq(host:has("Copy", "ground"), true, "there"); eq(#E.live(NAME), SCREENS + 3, "with theirs")
+end)
+
+test("a look of theirs that the game refuses is lost alone, for good", function()
+    world()
+    local broken = copies_that_break()
+    ready()
+    lend(10)
+    broken[CURSOR] = true
+    eq(E.late(host.add, host, "Copy", "cursor"), nil, "none")
+    eq(table.concat(host.lost, ","), "cursor", "told"); eq(host.state, "ready", "ready")
+    eq(E.late(host.add, host, "Copy", "row") ~= nil, true, "the others are there")
+    tick(130, 0.25)
+    broken[CURSOR] = nil
+    lend(20)
+    eq(host:has("Copy", "cursor"), false, "nor the next time"); eq(host:page_coming(), false, "not waited for")
+    eq(host:has("Copy", "row"), true, "the others are")
+end)
+
+test("the veins are read from the hidden screen, where the game moves them", function()
+    world()
+    ready()
+    eq(host:veins(), nil, "none before it is there")
+    lend(10)
+    local held
+    for _, o in ipairs(object_of(SYSTEM).gui.held) do
+        if o.plain_name == "mat_fireline" then held = o end
+    end
+    local p, near_panel, far_panel = held.props, held.parent, held.parent.parent
+    p.VariableFloat0, p.VariableFloat1, p.VariableFloat2 = 0.25, 0.5, 0.75
+    near_panel.props.ColorScale, far_panel.props.ColorScale = { w = 0.5 }, { w = 0.9 }
+    local a, b, c, share = E.late(host.veins, host)
+    eq(a, 0.25, "0"); eq(b, 0.5, "1"); eq(c, 0.75, "2"); near(share, 0.45, 1e-9, "both panels")
+    E.late(host.wake_veins, host)
+    eq(near_panel.props.PlayState, "FADE_IN", "they flare up"); eq(far_panel.props.PlayState, "FADE_IN", "both")
+    host:scene_changed()
+    eq(host.donors.veins.live, nil, "nothing of it is held over a scene change")
+    lend()
+    p.VariableFloat0 = 0.125
+    eq((E.late(host.veins, host)), 0.125, "after a scene change")
+    tick(130, 0.25)
+    eq(host:veins(), nil, "none when it is given back")
+    E.late(host.wake_veins, host)
+    lend(10)
+    eq((E.late(host.veins, host)), 0.0, "another object")
+    held.parent = nil
+    R.method("via.gui.Control", "get_ColorScale()", function() error("no colour") end)
+    eq(E.late(host.veins, host), nil, "one that cannot be read"); eq(host.state, "ready", "is no failure")
+end)
+
+test("a panel's stretch and hole and a material's numbers: written, and refused without harm", function()
+    world()
+    ready()
+    lend(10)
+    local panel = E.late(host.add, host, "Panel")
+    local veins = E.late(host.add, host, "Copy", "veins", panel)
+    eq(host:has("Scale"), true, "can be stretched"); eq(host:has("MaskMode"), true, "can have a hole")
+    E.late(host.set, host, panel, "Scale", 1.5, 2)
+    E.late(host.set, host, panel, "MaskMode", 2)
+    E.late(host.set, host, veins, "Float1", 1)
+    eq(panel.obj.props.Scale.x, 1.5, "across"); eq(panel.obj.props.Scale.y, 2, "down")
+    eq(panel.obj.props.MaskMode, 2, "a hole"); eq(veins.obj.props.VariableFloat1, 1.0, "a number")
+    E.refuses = { set_Scale = true, set_MaskMode = true, set_VariableFloat0 = true }
+    for _ = 1, 2 do
+        E.late(host.set, host, panel, "Scale", 1, 1)
+        E.late(host.set, host, panel, "MaskMode", 0)
+        E.late(host.set, host, veins, "Float0", 1)
+    end
+    eq(host:has("Scale"), false, "no stretch"); eq(host:has("MaskMode"), false, "no hole")
+    eq(host:has("Copy", "veins"), true, "the veins stay"); eq(host.state, "ready", "ready")
+    eq(#host.lost, 0, "nothing is lost")
+    world()
+    eq(host:has("Scale"), false, "not before it is asked what there is")
+    local methods = sdk.find_type_definition("via.gui.TransformObject").methods
+    for i = #methods, 1, -1 do
+        if methods[i].name == "set_Scale" then table.remove(methods, i) end
+    end
+    ready()
+    eq(host:has("Scale"), false, "nor where the game has none"); eq(host:has("MaskMode"), true, "that has a hole")
 end)
 
 T.finish()
