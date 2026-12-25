@@ -18,7 +18,8 @@
 --       clock: HiddenFood.clock's of the hovered food: { hours, count, of, stored }, the hours of the game until the
 --         first of it turns with whoever carries it, nil when its clock was not found; count of `of`: how many turn
 --         then, nil when all do; stored: it is in the storage chest. nil for food that lies with nobody known
---       won: the wins there are already with the hovered ring (HiddenStatsGame.won)
+--       won: the wins counted so far (HiddenStatsGame.won): the game has one count for all the rings that turn, and
+--         whichever is worn goes on with it, so it holds for the hovered one, worn or not
 --   Panel = { rows = { { name, value } | { text } } }   in the order of the entry's rows; a { text } is a line of
 --       words.
 --     nil for a silent entry, no entry, or when no row is left. An or_none entry gives the one hs_none line when none
