@@ -20,7 +20,7 @@ absorbed is a recalculation.
   did it is in the journal, under Defense) and Healing (total, per second, a bar for everyone who healed). The header
   shows the biggest enemy that is still alive with its health ("31 200 / 80 000") and the fight timer.
 - After a fight the window turns into a summary: the enemies with their full health and what became of them (killed, or
-  alive and with how much health, and of several with one name how many were killed); how much each character dealt and
+  alive and with how much health, and of several alike how many were killed); how much each character dealt and
   healed, with healing by items counted for whoever used the item; and under "Absorbed" what the enemies' armor took off
   your hits and your party's off theirs: the health it saved ("≈ 1 032") and its share of the damage. The summary stays
   until you hide it, or until it hides itself (see Settings).
