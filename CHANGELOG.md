@@ -63,7 +63,8 @@
 - Sizes and the dark backdrop are on a slider like the game's, with the number beside it. A press is 10 %, sizes go from
   50 to 150 %. In `settings.json` you can still write more, up to 200 % for the overall size and 300 % for the others.
 - The settings are put together by what you see on the screen, and their names say what they change, in the game's own
-  words where it has them. Everything you have set is kept. Where to find what has a new name:
+  words where it has them. Everything you have set is kept but the thickness of the bars. Where to find what has a new
+  name:
   - General: "Overall Size" was "Size", "Debug Log" was "Debug", and "Fight Journal" (Off, Until You Quit, Saved to
     Disk) is "Keep a journal" and "Save between sessions" in one.
   - Damage Meter: "Show Meter" was "Meter opens in a fight", "Bar Thickness" was "Bars", "Dark Backdrop" is "Halo" and
@@ -96,7 +97,7 @@
   from an earlier version.
 - New settings under "Enemy Weaknesses": "Hints" (Short, Full, Off) and a switch for each part of the row ("Weak Spot
   and Weaknesses", "Resistances", "Debilitation"). "Hint Size" sets the row and the enemy plate.
-- Debilitations are called what the game calls them, everywhere: Caught Fire, Torched, Tarred, Blighted, Unconscious,
+- Debilitations are called what the game calls them: Caught Fire, Torched, Tarred, Blighted, Unconscious,
   Ice-Bound and so on. The status buildup and the enemy plate had words of the mod's own for them.
 - "Bar Thickness" under "Damage Meter" is a percent now (100 % to start with) instead of pixels. "Shadow" and "Outline"
   are gone: the game's own text does not use them.
