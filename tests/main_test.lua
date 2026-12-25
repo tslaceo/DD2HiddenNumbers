@@ -37,7 +37,7 @@ local SIG = {
 local HOOKED = {
     HC .. "." .. SIG.damageProc, PDC .. "." .. SIG.defence, EDC .. "." .. SIG.defence, HC .. "." .. SIG.region,
     HC .. "." .. SIG.updateDamage, HC .. "." .. SIG.subGuardHp, CDC .. "." .. SIG.status, HC .. "." .. SIG.recoverHp,
-    IM .. "." .. SIG.useItem, IM .. "." .. SIG.convert, GM .. ".OnChangeSceneType",
+    IM .. "." .. SIG.useItem, IM .. "." .. SIG.convert, GM .. ".OnChangeSceneType", GM .. ".IsMousePointerDispGui",
 }
 local BATTLE_MODE = BM .. ".get_BattleMode"
 -- The game methods the mod calls without hooking them, as DD2DM.info().missing names them.
@@ -102,6 +102,7 @@ local function declare_game()
     R.method(IM, SIG.useItem, function() return true end)
     R.method(IM, SIG.convert, function(amount) return math.floor(amount) end, STATIC)
     R.method(GM, SIG.scene, function() end)
+    R.method(GM, "IsMousePointerDispGui()", function() return false end)
     R.method(BM, "get_BattleMode", function() return W.mode end)
     R.method(BM, "get_IsBattleEnding", function() return W.ending end)
     R.method(BM, "get_IsInBigEnemyOrBossEnemyCombat", function() return false end)
@@ -541,7 +542,7 @@ test("a full fake fight: mode 2, two hits, one heal, mode 0 → one history entr
     local M = load()
     eq(#M.info().missing, 0, "nothing missing")
     eq(M.info().hooks, #HOOKED, "every method hooked")
-    eq(M.info().hooks, 11, "v1's ten and the region step")
+    eq(M.info().hooks, 12, "v1's ten, the region step and the pointer")
     frame()
     frame()
     eq(M.info().fighting, false, "no fight in mode 0")
@@ -3773,7 +3774,7 @@ test("a fight kept inside a hit is written to history.json on the next frame, on
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("info reports 1.0.2, 11 hooks and the screen", function()
+test("info reports 1.0.2, 12 hooks and the screen", function()
     world()
     local M = load()
     local info = M.info()
@@ -3785,8 +3786,8 @@ test("info reports 1.0.2, 11 hooks and the screen", function()
         if line:find("[DD2DamageMeter] Hidden Numbers 1.0.2 loaded (load ", 1, true) then named = named + 1 end
     end
     eq(named, 1, "REFramework's log names the mod and its version, once")
-    eq(info.hooks, 11, "hooks")
-    eq(#HOOKED, 11, "the hooked methods")
+    eq(info.hooks, 12, "hooks")
+    eq(#HOOKED, 12, "the hooked methods")
     eq(info.screen, nil, "the screen is closed"); eq(type(info.renderer.state), "string", "how the drawing stands")
     frame()
     open_screen("journal")

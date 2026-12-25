@@ -1,7 +1,7 @@
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
--- game/mouse.lua: where the mouse is on the mod's screen, its presses and its wheel, and the game's cursor, shown for
--- the screen and as it was after it.
+-- game/mouse.lua: where the mouse is on the mod's screen, its presses and its wheel, and the game's own pointer, there
+-- for the screen and the game's own matter again after it; in a game that is not asked for it, the ordinary cursor.
 local T = require("testlib")
 local test, eq = T.test, T.eq
 local R = require("stubs/reframework")
@@ -12,10 +12,15 @@ local Mouse = require("DD2DamageMeter/game/mouse")
 local corner = Gfx.corner
 local P
 
+-- o.window: the size of the game's window.
 local function game(o)
     Mouse.show(false)
     R.new()
+    DD2DM_HOOKS = nil
     P = MouseStub.install(R, o)
+    P.installed, P.missing = Mouse.install()
+    local window = o and o.window or { 1920, 1080 }
+    imgui.get_display_size = function() return { x = window[1], y = window[2] } end
     Gfx.corner = function() end
     R.state.drawing_ui = true
     Mouse.read()                       -- forgets what an earlier test read
@@ -129,8 +134,142 @@ test("the right button down: the game's word, else imgui's", function()
     eq(Mouse.right_down(), false, "nobody tells")
 end)
 
+-- The game's own pointer ----------------------------------------------------------------------------
+
+-- A frame: the game's part of it, the screen's.
+local function frames(n, on, pad)
+    for _ = 1, n do
+        P.pass()
+        Mouse.show(on, pad)
+        P.after()
+    end
+end
+
+test("the game's pointer is there while the screen is, with no other cursor, whatever its own screens say", function()
+    game()
+    eq(P.installed, 1, "one hook"); eq(#P.missing, 0, "nothing missing"); eq(#R.hooks, 1, "one sdk.hook call")
+    eq(P.ask(), false, "not before the screen")
+    for _, pad in ipairs({ false, true }) do       -- a gamepad in use: the game hides the pointer by itself
+        for i = 1, 200 do
+            Mouse.show(true, pad)
+            eq(P.ask(), true, "frame " .. i)
+        end
+    end
+    frames(3, true)
+    eq(P.pointer, true, "shown")
+    P.x, P.y = 300, 200
+    frames(100, true)
+    eq(P.x .. " " .. P.y, "300 200", "and the mouse stays where it was moved")
+    P.pad = true
+    frames(2, true, true)
+    eq(P.pointer, false, "the gamepad's turn"); eq(P.x .. " " .. P.y, "962 542", "the game puts the mouse back")
+    eq(#P.set, 0, "the ordinary cursor is never asked for"); eq(P.cursor, false, "nor there")
+end)
+
+test("the game's own answer goes back untouched at all other times, and at once when the screen goes", function()
+    game()
+    local function own(what)
+        for _, menu in ipairs({ true, false }) do
+            P.menu = menu
+            local own_value = R.fire(R.hook_of("app.GuiManager", "IsMousePointerDispGui"), nil, P)
+            eq(rawequal(own_value, P), true, what .. ": the very value the game had")
+            eq(P.ask(), menu, what)
+        end
+    end
+    own("before the screen")
+    Mouse.show(true)
+    Mouse.show(false)
+    own("the screen gone")
+    for _ = 1, 100 do Mouse.show(true) end
+    Mouse.show(false)
+    own("nothing is saved up")
+    eq(#P.set, 0, "no other cursor")
+end)
+
+test("without the mod's frames the game's own answer is back by itself", function()
+    game()
+    for _ = 1, 100 do Mouse.show(true) end
+    local yes = 0
+    for _ = 1, 100 do
+        if P.ask() then yes = yes + 1 end
+    end
+    eq(yes >= 2 and yes <= 10, true, "a few times more, not " .. yes)
+    eq(P.ask(), false, "then its own")
+    Mouse.show(true)
+    eq(P.ask(), true, "the frames are back")
+    Mouse.show(false)
+end)
+
+test("the mod loaded again asks for no second hook, and nothing is left of what it had asked for", function()
+    game()
+    Mouse.show(true)
+    eq(Mouse.install(), 1, "counted"); eq(#R.hooks, 1, "one sdk.hook call"); eq(P.ask(), false, "nothing left")
+    Mouse.show(true)
+    eq(P.ask(), true, "it goes on")
+    Mouse.show(false)
+end)
+
+test("a game that is not asked for its pointer, or a refused hook: the ordinary cursor, and it is told", function()
+    for _, way in ipairs({ "no method", "refused" }) do
+        game({ pointer = way == "refused" })
+        if way == "refused" then
+            DD2DM_HOOKS = nil
+            sdk.hook = function() error("refused") end
+            P.installed, P.missing = Mouse.install()
+        end
+        eq(P.installed, 0, way); eq(table.concat(P.missing, " "), "app.GuiManager.IsMousePointerDispGui", way)
+        Mouse.show(true)
+        eq(P.cursor, true, way .. ": the ordinary one")
+        Mouse.show(true, true)
+        eq(P.cursor, false, way .. ": not with a gamepad in use")
+        Mouse.show(false)
+        eq(table.concat(P.set, " "), "+ -", way)
+    end
+end)
+
+test("the mouse put back to the middle by the game has not been moved by the player", function()
+    for _, size in ipairs({ { 1920, 1080 }, { 3440, 1440 }, { 1366, 767 }, { 2560, 1600 } }) do
+        game({ window = size })
+        local what = size[1] .. " x " .. size[2]
+        frames(3, true)
+        P.x, P.y = 300, 200
+        Mouse.read()
+        frames(3, true)
+        P.pad = true
+        frames(1, true)
+        local m
+        for i = 1, 4 do
+            P.pass()
+            m = Mouse.read()
+            eq(m.moved, false, what .. ": frame " .. i .. " of the gamepad's")
+            Mouse.show(true)
+            P.after()
+        end
+        eq(m.x ~= 300, true, what .. ": it was put back")
+        P.x = P.x + 5
+        P.pass()
+        eq(Mouse.read().moved, true, what .. ": moved from there")
+        Mouse.show(false)
+    end
+    -- with black beside the picture it is the window's middle all the same, and the picture's place of it is given
+    game({ window = { 3440, 1440 } })
+    Gfx.corner = function() return 440, 0 end
+    P.x, P.y = 600, 300
+    Mouse.read()
+    P.x, P.y = 1722, 722
+    local m = Mouse.read()
+    eq(m.moved, false, "the middle"); eq(m.x .. " " .. m.y, "1282 722", "in the picture")
+    P.x = 1700
+    eq(Mouse.read().moved, true, "beside it")
+    imgui.get_display_size = nil
+    P.x = 1722
+    eq(Mouse.read().moved, true, "the window's size is not told")
+end)
+
+-- The ordinary cursor, in a game without the question ---------------------------------------------------
+
 test("the cursor is shown and taken back, asked for only when it is not as it should be", function()
-    for _, o in ipairs({ {}, { instance = true } }) do
+    for _, o in ipairs({ { pointer = false }, { pointer = false, instance = true } }) do
         game(o)
         for _ = 1, 10 do Mouse.show(true) end
         eq(P.cursor, true, "shown")
@@ -143,14 +282,14 @@ test("the cursor is shown and taken back, asked for only when it is not as it sh
 end)
 
 test("a cursor that was there, or of which the game says nothing, is left alone", function()
-    game()
+    game({ pointer = false })
     P.cursor = true
     Mouse.show(true)
     Mouse.show(false)
     eq(P.cursor, true, "it stays"); eq(#P.set, 0, "nothing asked for")
     for _, way in ipairs({ function() P.raising = true end, function() R.undeclare("via.hid.Mouse") end,
         function() R.method("via.hid.Mouse", "get_ShowCursor", function() end, { static = true }) end }) do
-        game()
+        game({ pointer = false })
         way()
         Mouse.show(true)
         Mouse.show(false)
@@ -159,24 +298,26 @@ test("a cursor that was there, or of which the game says nothing, is left alone"
 end)
 
 test("what was done with the mouse while the cursor was not the screen's is no press and no move of its", function()
-    game()
-    Mouse.show(true)
-    Mouse.read()
-    Mouse.show(false)
-    P.x, P.y, P.buttons = 700, 400, 3
-    Mouse.show(true)
-    local m = Mouse.read()
-    eq(m.left or m.right or m.moved, false, "the first read after it")
-    P.buttons = 0
-    Mouse.read()
-    P.buttons = 1
-    eq(Mouse.read().left, true, "the next press is one")
-    P.buttons = 0
-    Mouse.show(false)
+    for _, pointer in ipairs({ true, false }) do
+        game({ pointer = pointer })
+        Mouse.show(true)
+        Mouse.read()
+        Mouse.show(false)
+        P.x, P.y, P.buttons = 700, 400, 3
+        Mouse.show(true)
+        local m = Mouse.read()
+        eq(m.left or m.right or m.moved, false, "the first read after it")
+        P.buttons = 0
+        Mouse.read()
+        P.buttons = 1
+        eq(Mouse.read().left, true, "the next press is one")
+        P.buttons = 0
+        Mouse.show(false)
+    end
 end)
 
 test("one the game did not take back is told again", function()
-    game()
+    game({ pointer = false })
     Mouse.show(true)
     P.raising = true
     Mouse.show(false)

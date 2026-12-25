@@ -189,7 +189,7 @@ test("it opens over several ticks: hidden, over every menu, its units the displa
     eq(go.drawn, false, "hidden while it opens")
     ready()
     eq(go.gui.RenderOutputID, 5, "output")
-    eq(go.gui.Segment, 60, "segment")
+    eq(go.gui.Segment, 59, "over the game's menus, under its pointer, which is in 60")
     eq(go.gui.view.props.ScreenSize.w, 3440, "width"); eq(go.gui.view.props.ScreenSize.h, 1440, "height")
     eq(go.drawn, false, "still hidden: nothing was shown yet")
     E.late(host.show, host, true)

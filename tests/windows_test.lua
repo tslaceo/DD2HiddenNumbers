@@ -31,13 +31,15 @@ local FIND = "findComponents(System.Type)"
 local G, P, V, S, dt       -- the game, its mouse, what is seen and said, the entry file's state, a frame's length
 
 -- A game with the player in it, and the parts of the entry file the screen needs. o.title: without him; o.fps;
--- o.talk = false: a game that cannot hide the spoken lines.
+-- o.talk = false: a game that cannot hide the spoken lines; o.pointer = false: one that is not asked for its pointer.
 local function world(o)
     o = o or {}
     R.new()
-    G, P = Pauses.install(R, { talk = o.talk }), MouseStub.install(R)
+    DD2DM_HOOKS = nil
+    G, P = Pauses.install(R, { talk = o.talk }), MouseStub.install(R, { pointer = o.pointer })
+    imgui.get_display_size = function() return { x = 1920, y = 1080 } end
     V = { t = 100, cover = 0, errors = {}, log = {}, told = {}, held = {}, lost = {}, ready = true, seen = true,
-        native = true }
+        native = true, old_way = o.pointer == false }
     S = { world = not o.title, paused = false }
     dt = 1 / (o.fps or 60)
     Hold.speech = function() return G.drawn end
@@ -51,6 +53,7 @@ local function world(o)
     Sounds.reset()
     Mouse.show(false)
     P.set = {}
+    Mouse.install()
     local function guard(where, fn, ...)
         local ok, err = pcall(fn, ...)
         if not ok then V.errors[#V.errors + 1] = where .. ": " .. tostring(err) end
@@ -71,6 +74,12 @@ local function held()
 end
 local function asked() return table.concat(G.asked, " ") end
 
+-- Whether the mod has the game show a cursor now: its own pointer, or the ordinary one where it is not asked for that.
+local function pointer()
+    if not V.old_way then eq(#P.set, 0, "the ordinary cursor is never asked for") end
+    return (P.ask()) or P.cursor
+end
+
 -- One frame as the entry file runs it. V.want is what it wants; V.skip: something raised before the screen's step;
 -- V.owing: the game may have kept what it was given back.
 -- Every frame of every test: no page over a game that goes on, no black jumps but when all is closed at once, and
@@ -79,6 +88,7 @@ local function frame(n)
     for _ = 1, n or 1 do
         V.t = V.t + dt
         G.pass(dt)
+        P.pass()
         S.paused, S.pause_ours = Hold.look(S.hold)
         local before, was = V.cover, V.phase
         local why = Windows.lost()
@@ -114,9 +124,10 @@ local function frame(n)
         V.guard("windows", Windows.hold, V.t)
         if Windows.phase() == nil then
             if not V.owing then eq(held(), FREE, "closed: nothing is held") end
-            eq(P.cursor, V.cursor == true, "closed: the cursor as it was")
+            eq(pointer(), V.cursor == true, "closed: the cursor as it was")
             eq(V.cover, 0, "closed: no black"); eq(V.page, nil, "closed: no page")
         end
+        P.after()
         if not V.no_ticks then V.guard("tick", Windows.tick) end
     end
 end
@@ -172,13 +183,13 @@ test("the whole way there and back, each part as long as it should be at any fra
         eq(black > Hold.FADE and black < Hold.FADE + 4 * dt + 1e-6, true, fps .. ": in the black after " .. black)
         eq(held(), HELD, "held as it comes"); eq(V.k, 0, "from the black")
         lasts("open", Windows.COME, "the screen from the black")
-        eq(V.k, 1, "whole"); eq(V.cover, 0, "no black over it"); eq(P.cursor, true, "with the cursor")
+        eq(V.k, 1, "whole"); eq(V.cover, 0, "no black over it"); eq(pointer(), true, "with the cursor")
         seconds(3)
         eq(V.phase, "open", "it stays"); eq(asked(), "+", "one pause")
         eq(table.concat(G.set, " "), "+1 +2", "one hiding")
         V.want = nil
         frame()
-        eq(V.phase, "go", "at once"); eq(P.cursor, false, "the cursor goes")
+        eq(V.phase, "go", "at once"); eq(pointer(), false, "the cursor goes")
         lasts("light", Windows.GO, "the screen to black")
         eq(held(), FREE, "given back as the world comes")
         lasts(nil, Windows.LIGHT, "the world from the black")
@@ -337,7 +348,7 @@ test("to move the meter the HUD is shown and the page is gone, without a frame u
     end
     V.want = "move"
     to("move")
-    eq(G.hidden(), "", "the HUD's bits are off"); eq(V.cover, 1, "from the black"); eq(P.cursor, false, "no cursor")
+    eq(G.hidden(), "", "the HUD's bits are off"); eq(V.cover, 1, "from the black"); eq(pointer(), false, "no cursor")
     seconds(2)
     eq(V.phase, "move", "it stays"); eq(V.cover, 0, "the world is seen"); eq(V.page, nil, "no page")
     eq(held(), "1 pause, bits , HUD 0, no lines", "paused, and nobody's words over the world")
@@ -498,7 +509,7 @@ test("whatever ends it, in each phase: all is given back in that very frame, and
                 c[2]()
                 frame()
                 eq(held(), FREE, name .. ": given back"); eq(Windows.phase(), nil, name .. ": closed")
-                eq(P.cursor, false, name .. ": the cursor"); eq(V.cover, 0, name .. ": no black")
+                eq(pointer(), false, name .. ": the cursor"); eq(V.cover, 0, name .. ": no black")
                 eq(V.page, nil, name .. ": no page"); eq(#V.errors, c.errors or 0, name .. ": errors")
                 c[3]()
                 local n = #G.asked
@@ -537,14 +548,14 @@ test("a script reset, in each phase: all is given back though no frame comes aft
     for _, phase in ipairs(PHASES) do
         into(phase)
         Windows.let_go()
-        eq(held(), FREE, phase .. ": given back"); eq(P.cursor, false, phase .. ": the cursor")
+        eq(held(), FREE, phase .. ": given back"); eq(pointer(), false, phase .. ": the cursor")
         eq(V.cover, 0, phase .. ": no black"); eq(V.page, nil, phase .. ": no page"); eq(#V.log, 0, "no word on it")
     end
     -- the black cannot be taken away: the game is given back before it is tried
     into("open")
     Gfx.cover = function() error("boom") end
     Windows.let_go()
-    eq(held(), FREE, "given back first"); eq(P.cursor, false, "the cursor")
+    eq(held(), FREE, "given back first"); eq(pointer(), false, "the cursor")
 end)
 
 test("no frame comes any more, in each phase: the game's own update gives all back", function()
@@ -555,14 +566,14 @@ test("no frame comes any more, in each phase: the game's own update gives all ba
         eq(Windows.phase(), phase, phase .. ": a short hitch")
         for _ = 1, 10 do Windows.tick() end
         eq(held(), FREE, phase .. ": given back"); eq(Windows.phase(), nil, phase .. ": closed")
-        eq(P.cursor, false, phase .. ": the cursor"); eq(V.cover, 0, phase .. ": no black")
+        eq(pointer(), false, phase .. ": the cursor"); eq(V.cover, 0, phase .. ": no black")
         for _ = 1, 100 do Windows.tick() end
         eq(G.below, nil, phase .. ": once")
         frame(5)
         eq(#V.lost, wanted and 1 or 0, phase .. ": told when the frames are back"); eq(V.phase, nil, "closed")
     end
-    -- what the game did not take back is tried again there, the cursor too
-    into("open")
+    -- what the game did not take back is tried again there, the ordinary cursor too
+    into("open", { pointer = false })
     G.raising[Pauses.REQUEST], P.raising = true, true
     for _ = 1, 60 do Windows.tick() end
     eq(G.ours(), 1, "not taken back"); eq(P.cursor, true, "nor the cursor")
@@ -1107,8 +1118,45 @@ end)
 
 -- The rest ------------------------------------------------------------------------------------------
 
-test("the cursor is the pad's to hide, and one that was there stays", function()
+test("the game's pointer: its own answer in every phase but those in which the screen takes the mouse", function()
+    -- in each phase, with a gamepad in use as without
+    for phase, yes in pairs({ dark = false, wait = false, come = true, open = true, go = false, light = false,
+        move = false }) do
+        into(phase)
+        for _, used in ipairs({ false, true }) do
+            S.pad.used = used
+            V.t = V.t - dt                -- the same moment again: no phase goes on
+            frame()
+            eq(V.phase, phase, phase .. ": it stays"); eq(pointer(), yes, phase .. ", gamepad " .. tostring(used))
+        end
+    end
+    -- an answer of the game's own is not touched
+    into("move")
+    P.menu = true
+    eq(pointer(), true, "a menu of its own")
+    -- closed by an error or a load the game has its mouse again in its next frame, not some frames later (that every
+    -- end takes the answer back at once: "whatever ends it, in each phase")
     into("open")
+    eq(P.pointer, true, "the pointer is there")
+    P.x, P.y = 300, 200
+    S.world = false
+    frame()
+    P.pass() P.after()
+    eq(P.pointer, false, "gone")
+    P.pass() P.after()
+    eq(P.x .. " " .. P.y, "962 542", "the mouse is the game's")
+    -- the frames stop, and with them all that could take it back: some calls later the game's answer is its own
+    into("open")
+    local n = 0
+    while P.ask() and n < 100 do n = n + 1 end
+    eq(n > 0 and n <= 10, true, "for some frames of the game's more: " .. n)
+    eq(Windows.phase(), "open", "before the screen is closed for it")
+    frame()
+    eq(pointer(), true, "the frames are back")
+end)
+
+test("the ordinary cursor is the pad's to hide, and one that was there stays", function()
+    into("open", { pointer = false })
     S.pad.used = true
     frame()
     eq(P.cursor, false, "the pad is in use")
@@ -1118,7 +1166,7 @@ test("the cursor is the pad's to hide, and one that was there stays", function()
     P.cursor = false
     frame()
     eq(P.cursor, true, "hidden by the game: shown again")
-    world()
+    world({ pointer = false })
     P.cursor, V.cursor = true, true
     V.want = "screen"
     until_phase("open")

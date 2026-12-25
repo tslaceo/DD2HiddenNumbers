@@ -1,8 +1,8 @@
 -- DD2DamageMeter: a damage meter for Dragon's Dogma 2 (REFramework). This file wires the parts together:
 --   at load    settings (reframework/data/DD2DamageMeter/settings.json), language, the hooks (game/hits.lua,
---              game/heals.lua, the scene change) and the self-check: game methods that cannot be found (hooked, or
---              only called: the battle mode, the party, a hit's HP, victim and element, names, an enemy's data) are
---              listed in DD2DM.info().missing and in a one-line notice, and everything else keeps working;
+--              game/heals.lua, game/mouse.lua, the scene change) and the self-check: game methods that cannot be found
+--              (hooked, or only called: the battle mode, the party, a hit's HP, victim and element, names, an enemy's
+--              data) are listed in DD2DM.info().missing and in a one-line notice, and everything else keeps working;
 --   each frame battle mode -> fight clock -> Fight -> history, the party's HP poll, who holds the game paused, the
 --              mod's screen (its keys, the gamepad, the mouse), the toggle key; then what is drawn: the numbers by the
 --              game's bars, the hidden-stats panel and the meter, or the screen in their place, or the meter while it
@@ -271,6 +271,7 @@ local battle = require("DD2DamageMeter/game/battle")
 local names_game = require("DD2DamageMeter/game/names_game")
 local hits = require("DD2DamageMeter/game/hits")
 local heals = require("DD2DamageMeter/game/heals")
+local Mouse = require("DD2DamageMeter/game/mouse")
 local gauges = require("DD2DamageMeter/game/gauges")
 local Hold = require("DD2DamageMeter/game/hold")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
@@ -888,6 +889,7 @@ local function install()
     else
         missing[#missing + 1] = SCENE_TYPE .. "." .. SCENE_METHOD
     end
+    add(Mouse.install())
     -- not hooked, polled every frame: without it no fight starts with the battle music
     if not method_found(BATTLE_TYPE, BATTLE_METHOD) then missing[#missing + 1] = BATTLE_TYPE .. "." .. BATTLE_METHOD end
     for _, m in ipairs(CALLED) do
@@ -1469,7 +1471,7 @@ if log then
     if #S.missing > 0 then
         pcall(log.warn, "[DD2DamageMeter] game methods not found: " .. table.concat(S.missing, ", "))
     end
-    -- "[DD2DamageMeter] Hidden Numbers 1.0.2 loaded (load 1), hooks: 11, missing: 0": the README tells a player who
+    -- "[DD2DamageMeter] Hidden Numbers 1.0.2 loaded (load 1), hooks: 12, missing: 0": the README tells a player who
     -- reports a bug to look for "Hidden Numbers" in REFramework's log; the tag is the files' name, as in the line above
     pcall(log.info, string.format("[DD2DamageMeter] %s %s loaded (load %d), hooks: %d, missing: %d", Menu.TITLE,
         VERSION, S.loads, S.hooks_n, #S.missing))

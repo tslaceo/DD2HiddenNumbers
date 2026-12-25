@@ -71,7 +71,7 @@ local LENGTH = { dark = Windows.DARK, come = Windows.COME, go = Windows.GO, ligh
     move = Windows.LIGHT }
 local RISES = { dark = true, go = true }                                   -- the black grows, in the others it goes
 local PAUSED = { come = true, open = true, go = true, move = true }        -- never over a game that goes on
-local CURSOR = { come = true, open = true }
+local CURSOR = { come = true, open = true }                                -- the mouse is the screen's
 local NO_PAGE = { dark = true, move = true, light = true }
 
 -- The entry file's, set by Windows.init.
@@ -317,7 +317,7 @@ local function hold(t)
     elseif not PAUSED[W.phase] then
         take(t)
     end
-    Mouse.show(CURSOR[W.phase] == true and not (S.pad ~= nil and S.pad.used))
+    Mouse.show(CURSOR[W.phase] == true, S.pad ~= nil and S.pad.used)
     told_held()
 end
 

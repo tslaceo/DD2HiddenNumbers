@@ -27,7 +27,8 @@
 --   R.hooks, R.fire(hook, args, ret), R.advance(n), R.files, R.json_files, R.logs
 --   R.enter(hook, args) / R.leave(ret)        one hooked call in two halves, so that other calls can run inside
 --                                             it (R.fire = enter + leave); R.leave ends the innermost entered call
---   R.obj_slot(o), R.null_slot(), R.int_slot(i), R.f32_slot(x)   raw argument slots
+--   R.obj_slot(o), R.null_slot(), R.int_slot(i), R.f32_slot(x)   raw argument slots; sdk.to_ptr(v) gives one of
+--                                             a boolean or an integer
 --   R.is_wrapper(v)                           whether v stands for something REFramework gives by a wrapper of its
 --                                             own: a managed object, a type, a method, a field (stubs/keepers.lua)
 --   R.state.drawing_ui, R.state.keys_down[vk]   what reframework:is_drawing_ui() / is_key_down(vk) answer
@@ -350,6 +351,7 @@ local function install()
             if type(p) ~= "table" or p.i == nil then W.bad[#W.bad + 1] = "to_int64 on a non-integer slot"; return 0 end
             return p.i
         end,
+        to_ptr = function(v) return { i = v == true and 1 or v or 0 } end,
     }
 
     re = {

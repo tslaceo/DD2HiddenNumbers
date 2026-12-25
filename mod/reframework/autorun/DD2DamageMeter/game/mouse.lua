@@ -1,19 +1,33 @@
 -- The mouse on the mod's screen, as the game has it: where it is, its two buttons and its wheel, and whether the game
--- shows its cursor. Every game access under Safe, nothing of the game's kept.
+-- shows its pointer. Every game access under Safe, nothing of the game's kept.
 --
+-- The golden pointer of the game's menus is a screen of its own (app.ui013109). Each frame it asks once whether any
+-- of the game's screens wants it (app.GuiManager.IsMousePointerDispGui, asked by nobody else). After a no it is hidden
+-- and the mouse is put back to the middle of the window, for the camera; after a yes it is shown, the mouse is free,
+-- and the game sees by itself to the player's option for the locked cursor and to hiding it while a gamepad is in use
+-- (the mouse is put back to the middle then too). The game does not count the mod's screen among its own, so the mod
+-- answers yes for it (game/hook.lua). A yes that outlived the screen would take the camera from the player: each
+-- Mouse.show(true) is good for the next CALLS times the game asks and no more, so that without the mod's frames the
+-- answer is the game's own again by itself.
+--
+--   Mouse.install() -> n, missing   at each load: the hook for that, as Hook.install_all tells it. In a game that has
+--                              no such question Mouse.show shows the ordinary cursor instead
 --   Mouse.read() -> m | nil    once a frame while the screen is open. m = { x, y: in the pixels of the game's picture
 --                              (ui/gfx.lua), moved: since the last read, left, right: went down since it, wheel: 1 a
---                              turn away from the player, -1 towards him, else 0 }. nil when the game does not tell
---                              it, and while REFramework's menu is open: the mouse is that menu's then, and what of
---                              the mod's it may click are the unseen windows of imgui. The first read after a nil or
---                              after the cursor was taken back knows no press and no move
+--                              turn away from the player, -1 towards him, else 0 }. To be put back to the middle by
+--                              the game is no move. nil when the game does not tell it, and while REFramework's menu is
+--                              open: the mouse is that menu's then, and what of the mod's it may click are the unseen
+--                              windows of imgui. The first read after a nil or after Mouse.show(false) knows no press
+--                              and no move
 --   Mouse.in_menu() -> x, y | nil   where imgui has it, to tell while REFramework's menu is open whether it moves: in
 --                              the pixels of the game's window
 --   Mouse.right_down() -> boolean   whether the right button is down now, by the game or else by imgui; false when
 --                              neither tells it
---   Mouse.show(on)             the game's cursor shown for the screen, or as it was before. Call it every frame: it is
---                              set again when the game hid it, and one the game did not take back is told again. A
---                              cursor that was there already, or of which the game does not say, is left alone
+--   Mouse.show(on, pad)        whether the screen has the game's pointer. Call it every frame; off counts at once.
+--                              pad: whether a gamepad is in use, which only the ordinary cursor has to be told. That
+--                              one is set again when the game hid it, and one the game did not take back is told again;
+--                              one that was there already, or of which the game does not say, is left alone
+local Hook = require("DD2DamageMeter/game/hook")
 local Safe = require("DD2DamageMeter/game/safe")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 
@@ -24,9 +38,15 @@ local DEVICES = { "get_MergedDevice", "get_Device" }     -- the first of them th
 local AT_CURSOR, AT_DEVICE = "get_ViewCursorPosition", "get_Position"
 local SHOWN, SHOW = "get_ShowCursor", "set_ShowCursor(System.Boolean)"
 local LEFT, RIGHT = 1, 2                                 -- via.hid.MouseButton
+-- How many times the game is told yes after one Mouse.show(true). It asks once in each of its frames: enough for a few
+-- of them to go by without one of the mod's, and over in a moment.
+local CALLS = 5
+local PAST_MIDDLE = 2                                    -- px: where the game puts the mouse back to, past the middle
 
 local last = nil             -- { x, y, buttons } of the last read; nil: none to compare with
-local ours = false           -- the cursor is shown because the mod asked for it
+local ours = false           -- the pointer or the cursor is shown because the mod asked for it
+local asked = false          -- the game asks the mod too whether its pointer is wanted
+local calls = 0              -- how many more times it is told yes
 
 local function device()
     for _, name in ipairs(DEVICES) do
@@ -66,6 +86,19 @@ local function place(from)
     return x, y
 end
 
+-- Whether the mouse is where the game puts it back to (app.ui013109.resetCursorPoint): beside the middle of the window,
+-- whatever part of that the picture is.
+local function in_middle(x, y)
+    local size = imgui.get_display_size()
+    return math.abs(x - size.x / 2 - PAST_MIDDLE) <= 1 and math.abs(y - size.y / 2 - PAST_MIDDLE) <= 1
+end
+
+-- Whether the player has moved the mouse from `was`. Where the window's size is not told, every other place is a move.
+local function moved(was, x, y)
+    if was == nil or math.abs(x - was.x) < 1 and math.abs(y - was.y) < 1 then return false end
+    return Safe.try(in_middle, x, y) ~= true
+end
+
 local function turned(from)
     local by = Safe.call(from, "get_WheelDelta")
     if type(by) ~= "number" or by ~= by or by == 0 then return 0 end
@@ -90,7 +123,7 @@ function Mouse.read()
     local function pressed(bit) return was ~= nil and buttons & bit ~= 0 and was.buttons & bit == 0 end
     local left, top = Gfx.corner()
     return { x = x - (left or 0), y = y - (top or 0), left = pressed(LEFT), right = pressed(RIGHT),
-        wheel = turned(from), moved = was ~= nil and (math.abs(x - was.x) >= 1 or math.abs(y - was.y) >= 1) }
+        wheel = turned(from), moved = moved(was, x, y) }
 end
 
 function Mouse.in_menu()
@@ -116,8 +149,25 @@ local function ask(sig, ...)
     return pcall(method.call, method, on, ...)
 end
 
-function Mouse.show(on)
-    if on then
+local function wanted()
+    if calls <= 0 then return false end
+    calls = calls - 1
+    return true
+end
+
+function Mouse.install()
+    calls = 0
+    local n, missing = Hook.install_all({ { "app.GuiManager", "IsMousePointerDispGui", yes = wanted } })
+    asked = n == 1
+    return n, missing
+end
+
+function Mouse.show(on, pad)
+    if asked then
+        calls = on and CALLS or 0
+        if ours and not on then last = nil end
+        ours = on == true
+    elseif on and not pad then
         local told, shown = ask(SHOWN)
         if not told or shown ~= false then return end
         ours = true                    -- noted before it is asked for

@@ -166,8 +166,9 @@ local function watch()
     if phase == nil then
         if Run.held() ~= Run.FREE then error("closed, but the game is held: " .. Run.held(), 0) end
         if W.cover ~= 0 then error("closed, but it is black: " .. tostring(W.cover), 0) end
-        if W.P.cursor then error("closed, but the cursor is there", 0) end
+        if W.P.ask() then error("closed, but the game's pointer is asked for", 0) end
     end
+    if #W.P.set > 0 then error("the ordinary cursor is asked for", 0) end
 end
 
 local function late()
@@ -187,6 +188,8 @@ function Run.frame(dt)
     dt = dt or DT
     W.t = W.t + dt
     W.G.pass(dt)
+    if W.G.buttons ~= 0 then W.P.pad = true elseif next(ui.keys_down) then W.P.pad = false end
+    W.P.pass()
     for i = #W.entries, 1, -1 do
         local e = W.entries[i]
         if e.name == "BeginRendering" and e.fn() == re.CallbackNextAction.STOP then table.remove(W.entries, i) end
@@ -198,6 +201,7 @@ function Run.frame(dt)
     end
     late()
     watch()
+    W.P.after()
 end
 
 function Run.frames(n)

@@ -712,7 +712,7 @@ end)
 
 test("the mouse: over a row it chooses, a press confirms, the wheel scrolls, the right button is back", function()
     local W = Run.open("settings")
-    eq(W.P.cursor, true, "the cursor")
+    eq(W.P.pointer, true, "the game's pointer")
     Run.point("page:numbers")
     eq(Run.at(), "settings 2 numbers", "hovered")
     Run.click("page:sections")
@@ -742,7 +742,7 @@ test("the mouse: over a row it chooses, a press confirms, the wheel scrolls, the
     eq(Run.at(), "journal 1", "another column")
     Run.right()
     until_phase("closed")
-    eq(W.P.cursor, false, "the cursor goes with it"); eq(Run.errors(), "0 nil")
+    eq(W.P.pointer, false, "the pointer goes with it"); eq(Run.errors(), "0 nil")
 end)
 
 test("the mouse in the journal: a fight, its tabs, a row in it; a question by its answers", function()
@@ -791,6 +791,45 @@ local function under(W)
     end
     return id
 end
+
+test("to the gamepad and back to the mouse: the game puts the mouse in the middle, and that chooses nothing", function()
+    for _, size in ipairs({ { 1920, 1080 }, { 3440, 1440 }, { 1280, 720 } }) do
+        local W = Run.open("settings", { display = size })
+        Run.point("page:sections")
+        frames(3)
+        eq(Run.at(), "settings 2 sections", "by the mouse"); eq(W.P.pointer, true, "the game's pointer is there")
+        Run.pad(B.down)
+        local at, pads = Run.at(), signs(W)
+        eq(at ~= "settings 2 sections", true, "one further down: " .. at)
+        frames(10)
+        eq(W.P.pointer, false, "the game has hidden it"); eq(W.P.x, size[1] // 2 + 2, "and put the mouse in the middle")
+        eq(Run.at(), at, "the gamepad's choice stays"); eq(signs(W), pads, "and its signs")
+        Run.pad(B.down)
+        at = Run.at()
+        frames(10)
+        eq(Run.at(), at, "and the next one")
+        W.P.x = W.P.x + 5
+        frame()
+        eq(signs(W) ~= pads, true, "the mouse moved: the keyboard's signs"); eq(W.P.pointer, true, "the pointer again")
+        eq(Run.errors(), "0 nil")
+    end
+end)
+
+test("opened with the mouse at rest in the middle it chooses nothing, by the gamepad as by a key", function()
+    for _, by in ipairs({ "pad", "key" }) do
+        local W = world()
+        Run.fight(8)
+        frames(5)                                  -- the game holds the mouse in the middle, as it does in the world
+        if by == "pad" then Run.chord() else press(F7) end
+        until_phase("open")
+        local at = Run.at()
+        eq(at, "journal 2 fight 1", by .. ": on the newest fight")
+        frames(30)
+        eq(Run.at(), at, by .. ": and it stays there"); eq(W.P.pointer, by == "key", by .. ": the pointer")
+        eq(W.S.pad.used, by == "pad", by .. ": what was used")
+        eq(Run.errors(), "0 nil")
+    end
+end)
 
 -- The rows of a list that are seen, from the top: their ids.
 local function rows_seen(W, kind)

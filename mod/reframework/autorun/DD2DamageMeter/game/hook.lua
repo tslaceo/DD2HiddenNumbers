@@ -8,6 +8,12 @@
 -- storage). Handlers run under pcall. The pre-hook returns nothing, so the game's method always runs; the post-hook
 -- returns the retval it got, untouched (ScriptRunner.cpp writes the post-hook's result back as the return value).
 -- Handlers never write into `args` (ScriptRunner.cpp copies the table back into the call) and never keep it.
+--
+-- One kind of hook changes what the game gets, on a method that returns a System.Boolean: a hook installed with yes().
+-- The game's method runs as ever; when yes() gives true, the game gets a true in the place of its answer, and its own
+-- one untouched when it gives anything else or raises. Such a hook has no pre and no post, and the closures of all the
+-- others know nothing of it. (ScriptRunner.cpp reads the result as a pointer, and a Lua true is none: it would be a
+-- no. sdk.to_ptr(1) is one, and the game looks at its lowest byte.)
 local Safe = require("DD2DamageMeter/game/safe")
 
 local Hook = {}
@@ -19,7 +25,7 @@ local function state()
         rawset(_G, "DD2DM_HOOKS", S)
     end
     S.hooked = S.hooked or {}     -- "Type.sig" -> true once hooked, false when sdk.hook refused it
-    S.handlers = S.handlers or {} -- "Type.sig" -> { pre = fn|nil, post = fn|nil }
+    S.handlers = S.handlers or {} -- "Type.sig" -> { pre = fn|nil, post = fn|nil, yes = fn|nil }
     S.errors = S.errors or 0
     S.errors_at = S.errors_at or {} -- where -> count, since the last Hook.count_afresh
     return S
@@ -78,17 +84,48 @@ local function run_post(key, retval)
     if not ok then Hook.fail(key, err) end
 end
 
+-- What the game is to get in the place of its answer, nil for that itself.
+local function run_yes(key)
+    local S = rawget(_G, "DD2DM_HOOKS")
+    local h = type(S) == "table" and S.handlers and S.handlers[key]
+    local fn = h and h.yes
+    if fn == nil or fn() ~= true then return nil end
+    return sdk.to_ptr(1)
+end
+
+local function closures(key)
+    return function(args) pcall(run_pre, key, args) end,
+        function(retval)
+            pcall(run_post, key, retval)
+            return retval
+        end
+end
+
+-- No pre-hook at all: REFramework makes no table of the arguments then.
+local function yes_closures(key)
+    return nil, function(retval)
+        local ok, answer = pcall(run_yes, key)
+        if not ok then
+            pcall(Hook.fail, key, answer)
+        elseif answer ~= nil then
+            return answer
+        end
+        return retval
+    end
+end
+
 local function m_declaring(m) return m:get_declaring_type() end
 local function t_name(td) return td:get_full_name() end
 
 -- Points `type_name`'s method `sig` (exact, ", " between parameter types) at pre/post, hooking it first if this Lua
 -- state has not yet. False when the type or the method is missing, when only a parent type has it (hooking the
--- parent's method would catch its other subtypes too) or when sdk.hook refused it.
-function Hook.install(type_name, sig, pre, post)
+-- parent's method would catch its other subtypes too) or when sdk.hook refused it. With `yes` in their place it is a
+-- hook that may answer for the game (above); a method is hooked the one way or the other for good.
+function Hook.install(type_name, sig, pre, post, yes)
     local S = state()
     local key = type_name .. "." .. sig
     -- registered before sdk.hook, so a call that arrives at once finds its handler
-    S.handlers[key] = { pre = pre, post = post }
+    S.handlers[key] = { pre = pre, post = post, yes = yes }
     if S.hooked[key] ~= nil then return S.hooked[key] end
     local method = Safe.method(type_name, sig)
     if method == nil then return false end
@@ -98,12 +135,7 @@ function Hook.install(type_name, sig, pre, post)
         Hook.fail("hook refused " .. key, "declared by " .. tostring(declared_by))
         return false
     end
-    local ok, err = pcall(sdk.hook, method.it,
-        function(args) pcall(run_pre, key, args) end,
-        function(retval)
-            pcall(run_post, key, retval)
-            return retval
-        end)
+    local ok, err = pcall(sdk.hook, method.it, (yes and yes_closures or closures)(key))
     if not ok then
         S.hooked[key] = false
         Hook.fail("hook " .. key, err)
@@ -113,11 +145,11 @@ function Hook.install(type_name, sig, pre, post)
     return true
 end
 
--- Installs { { type, sig, pre = fn, post = fn }, ... }: how many are hooked, and "Type.sig" of the others.
+-- Installs { { type, sig, pre = fn, post = fn | yes = fn }, ... }: how many are hooked, and "Type.sig" of the others.
 function Hook.install_all(list)
     local n, missing = 0, {}
     for _, h in ipairs(list) do
-        if Hook.install(h[1], h[2], h.pre, h.post) then
+        if Hook.install(h[1], h[2], h.pre, h.post, h.yes) then
             n = n + 1
         else
             missing[#missing + 1] = h[1] .. "." .. h[2]

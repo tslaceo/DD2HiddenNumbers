@@ -409,6 +409,41 @@ test("a handler failing on every call is reported a few times only", function()
     Hook.on_error(nil)
 end)
 
+test("a hook may answer yes in the game's place only where it was installed for that, and only with a true", function()
+    R.new()
+    DD2DM_HOOKS = nil
+    local Hook = require("DD2DamageMeter/game/hook")
+    R.method("app.Asked", "isIt()", function() return false end)
+    R.method("app.Asked", "isThat()", function() return false end)
+    local answer
+    local n, missing = Hook.install_all({
+        { "app.Asked", "isIt", yes = function()
+            if answer == "error" then error("boom") end
+            return answer
+        end },
+        { "app.Asked", "isThat", pre = function() return true end, post = function() return true end },
+        { "app.Asked", "isNothing", yes = function() return true end },
+    })
+    eq(n, 2, "two hooked"); eq(table.concat(missing, " "), "app.Asked.isNothing", "the one there is not")
+    local it, that, own = R.hook_of("app.Asked", "isIt"), R.hook_of("app.Asked", "isThat"), R.int_slot(0)
+    eq(rawequal(R.fire(that, nil, own), own), true, "a handler that gives a true all the same: the game's value")
+    -- the script's result is read as a pointer, and a Lua true is none: it has to be made one
+    for _, v in ipairs({ false, 1, "yes", "error" }) do
+        answer = v
+        eq(rawequal(R.fire(it, nil, own), own), true, tostring(v) .. ": the game's value")
+    end
+    answer = nil
+    eq(rawequal(R.fire(it, nil, own), own), true, "nothing: the game's value")
+    eq(Hook.info().errors, 1, "the error is counted"); eq(Hook.info().last_error:find("app.Asked.isIt: ", 1, true), 1)
+    answer = true
+    eq(R.fire(it, nil, own).i, 1, "a yes, as a pointer")
+    -- installed again it is the new one's word, and none without one
+    Hook.install("app.Asked", "isIt", nil, nil, function() return false end)
+    eq(rawequal(R.fire(it, nil, own), own), true, "the new one says no"); eq(#R.hooks, 2, "no hook twice")
+    DD2DM_HOOKS.handlers = nil
+    eq(rawequal(R.fire(it, nil, own), own), true, "no handlers at all")
+end)
+
 test("hook count within budget", function()
     world()
     local n, missing = hits.install(new_sink())
