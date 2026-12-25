@@ -1515,7 +1515,7 @@ test("a failure before, in or after the window start never raises", function()
     ui.drawing_ui = true
     ui.press("damage:ch000000_00")
     local m = live_model()
-    m.taken.rows = 5 -- fails after the damage block
+    m.taken.title = {} -- no text: fails after the damage block
     local actions
     actions, err = safe_draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, clicking)
     eq(type(err), "string", "failure after the damage block")
@@ -1744,6 +1744,106 @@ test("a block's title has its total and its rate in the columns of its rows", fu
         local sum = summary_model()
         show({ mode = "summary", summary = sum, history_index = 1, history_count = 1 }, s)
         near(edge(sum.damage.total), edge(sum.damage.rows[1].value), 1e-6, "the summary's total")
+    end)
+end)
+
+test("the blocks of the live window have one set of columns, whatever each has numbers for and how long they are",
+    function()
+    timed(function(s)
+        -- a healing block without rows, so without a percent, under the damage
+        local m = rows_model({ "3 163", "121/s", "96%" }, { "132", "5/s", "4%" })
+        m.damage.total, m.damage.per_sec = "3 295", "126/s"
+        m.heal = { title = "Healing", total = "0", per_sec = "0/s", rows = {} }
+        show({ mode = "live", live = m }, s)
+        near(edge("0"), edge("3 295"), 1e-6, "its total under the total")
+        near(edge("0/s"), edge("126/s"), 1e-6, "its rate under the rate")
+        local row = item_at(rec.find_text("Name 1").y)
+        near(edge("96%"), row.x + row.w, 1e-6, "the percent to the row's end")
+        local y = rec.find_text("0/s").y
+        for _, c in ipairs(rec.calls_of("number")) do
+            eq(c.y ~= y or c.x <= rec.find_text("0/s").x, true, "its place in the healing is empty: " .. c.text)
+        end
+        -- totals and rates of other lengths in each block, the longest in another one for each column
+        m = live_model()
+        m.damage.total, m.damage.per_sec = "130 642", "410/s"
+        m.taken.total, m.taken.per_sec, m.taken.rows[2].share = "6 844", "21/s", "100%"
+        m.heal.total, m.heal.per_sec, m.heal.rows[1].per_sec = "8 243", "112 026/s", "2/s"
+        show({ mode = "live", fight = 2, live = m }, s)
+        for _, t in ipairs({ "52 898", "908", "6 844", "3 817", "8 243", "7 012" }) do
+            near(edge(t), edge("130 642"), 1e-6, "a total: " .. t)
+        end
+        for _, t in ipairs({ "166/s", "3/s", "21/s", "12/s", "112 026/s", "2/s" }) do
+            near(edge(t), edge("410/s"), 1e-6, "a rate: " .. t)
+        end
+        for _, t in ipairs({ "7%", "56%", "100%", "85%" }) do near(edge(t), edge("40%"), 1e-6, "a percent: " .. t) end
+        near(rec.find_text("112 026/s").x - edge("130 642"), 15, 1e-6, "as near as the widest lets them")
+        near(rec.find_text("100%").x - edge("410/s"), 15, 1e-6, "the percent too")
+        -- a block that is switched off has no part in them
+        s.values.live_heal = false
+        show({ mode = "live", fight = 3, live = m }, s)
+        eq(rec.find_text("112 026/s"), nil, "off")
+        near(edge("410/s") - edge("130 642") - 15, game_width("/s", rec.find_text("410/s").px)
+            + game_width(" ", rec.find_text("410/s").px) + 4 * 0.6 * rec.find_text("410/s").px, 1, "four digits' room")
+    end)
+end)
+
+test("a block that comes or goes for a moment moves no column of the others, but a wider number widens it at once",
+    function()
+    timed(function(s, clock)
+        local function play(heal)
+            clock.t = clock.t + 1
+            local m = rows_model({ "52 898", "166/s", "40%" }, { "908", "3/s" })
+            m.heal = heal
+            show({ mode = "live", fight = 1, live = m }, s)
+            return rec.find_text("52 898").x, rec.find_text("166/s").x
+        end
+        local function healing(total, share)
+            return { title = "Healing", total = total, per_sec = "1/s",
+                rows = share and { { key = "h", name = "Healer", kind = "pawn", job = MAGE, value = total,
+                    per_sec = "1/s", share = share, fill = 1 } } or {} }
+        end
+        local x, rx = play()
+        for i, heal in ipairs({ healing("0"), false, healing("55"), healing("55", "99%"), false, healing("0") }) do
+            local x1, rx1 = play(heal or nil)
+            eq(x1, x, "the total, " .. i); eq(rx1, rx, "the rate, " .. i)
+        end
+        local x2, rx2 = play(healing("55", "100%"))
+        eq(x2 < x and rx2 < rx, true, "a longer percent: room for it at once, in the damage too")
+        near(x - x2, rx - rx2, 1e-6, "all of them by as much")
+        for i = 1, 9 do eq(play(), x2, "gone, the room stays: second " .. i) end
+        eq(play(), x, "for ten seconds, then it is as it was, in one step")
+        for i = 1, 12 do eq(play(healing("0")), x, "nor again: second " .. i) end
+    end)
+end)
+
+test("the summary's tables have one set of columns: the damage, the allies, the healing, the armor", function()
+    timed(function(s)
+        local function summary(change)
+            local m = summary_model()
+            m.damage.total, m.heal.total = "103 428", "8 243"
+            m.armor[2] = { label = "Enemies", value = "≈ 7", share = "5%" }
+            if change then change(m) end
+            show({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
+        end
+        local function in_columns(what, totals, shares)
+            for _, t in ipairs(totals) do near(edge(t), edge(totals[1]), 1e-6, what .. ", a total: " .. t) end
+            for _, t in ipairs(shares) do near(edge(t), edge(shares[1]), 1e-6, what .. ", a percent: " .. t) end
+            local widest = math.huge
+            for _, t in ipairs(shares) do widest = math.min(widest, rec.find_text(t).x) end
+            near(widest - edge(totals[1]), 15, 1e-6, what .. ": as near as the widest percent lets them")
+        end
+        summary()
+        in_columns("all", { "103 428", "44 463", "908", "8 243", "7 012", "≈ 68 640", "≈ 7" },
+            { "43%", "21%", "85%", "88%", "5%" })
+        summary(function(m) m.heal.rows[1].share, m.heal.total = "100%", "1 256 073" end)
+        in_columns("the healing's the longest", { "103 428", "44 463", "908", "1 256 073", "7 012", "≈ 68 640" },
+            { "43%", "100%", "88%", "5%" })
+        summary(function(m) m.damage = nil end)
+        in_columns("no damage", { "908", "8 243", "7 012", "≈ 68 640" }, { "85%", "88%" })
+        summary(function(m) m.damage, m.heal = nil, nil end)
+        in_columns("the allies and the armor", { "908", "≈ 68 640", "≈ 7" }, { "88%", "5%" })
+        summary(function(m) m.allies, m.heal, m.armor = nil, nil, nil end)
+        in_columns("the damage alone", { "103 428", "44 463" }, { "43%", "21%" })
     end)
 end)
 

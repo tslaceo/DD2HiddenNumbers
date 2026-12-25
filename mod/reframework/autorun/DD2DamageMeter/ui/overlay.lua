@@ -15,12 +15,13 @@
 -- (live_damage, live_taken, live_heal, summary_enemies, summary_damage, summary_heal, summary_armor); the rows of the
 -- allies and of Other follow show_allies / live_other in the live window and summary_allies / summary_other in the
 -- summary.
--- Every number has a column of its own. Those that change do not move: their digits have cells of one width, and a
--- block's total, rate and percent, the title's too, stand in three columns, each as wide as its widest number in this
--- fight, the rate's with room for four digits from the start; one whose numbers have been narrower for SHRINK_AFTER s
--- becomes as wide as they were in that time. The rate and the percent are shown anew at most every SLOW_EVERY s, the
--- total and the bar at once. The summary's enemies and the armor are lines of a name and two facts (fact_line). Where a
--- line has no room for all of it the name is cut.
+-- Every number has a column of its own. Those that change do not move: their digits have cells of one width, and the
+-- totals, the rates and the percents, the titles' too, stand in three columns that all the blocks of the view share, a
+-- block without such a number leaving its place empty. Each is as wide as its widest number in this fight, the rates'
+-- with room for four digits from the start; one whose numbers have been narrower for SHRINK_AFTER s becomes as wide as
+-- they were in that time. The rate and the percent are shown anew at most every SLOW_EVERY s, the total and the bar at
+-- once. The summary's enemies and the armor are lines of a name and two facts (fact_line), the armor's in the columns
+-- of the totals and the percents. Where a line has no room for all of it the name is cut.
 --
 -- The window stands at window_x, window_y. When the size of the game's picture (Gfx.display) gets known or changes and
 -- part of the window would be out of it there, it is put where all of it is seen (as far as it fits); the settings keep
@@ -287,14 +288,14 @@ local function fit(c, text, max_w)
     return cut(lo)
 end
 
--- Columns: a block's total, rate and percent.
+-- Columns: the totals, the rates and the percents.
 
 -- Before a frame of the live view or a summary, whose numbers are those `of` a fight or a model: another one's widths
 -- are forgotten, and of the live view the rates and percents shown, SLOW_EVERY s after they were taken.
 local function keep_view(c, of)
     local now = Gfx.clock()
     if kept.of ~= of or kept.px ~= c.px then
-        kept = { of = of, px = c.px, widths = {}, slow = {}, taken_at = now }
+        kept = { of = of, px = c.px, slow = {}, taken_at = now }
     elseif now - kept.taken_at >= SLOW_EVERY or now < kept.taken_at then
         kept.slow, kept.taken_at = {}, now
     end
@@ -320,7 +321,7 @@ local function cells_of(c, id, row)
     return CELLS
 end
 
-local WIDEST = {} -- the widest number of each of the three columns: filled anew for each block
+local WIDEST = {} -- the widest number of each of the three columns: filled anew for each view
 local RATE = 2
 
 -- The width of a rate of four digits, the least a column of rates has: a rate gains and loses digits all the time, and
@@ -336,22 +337,23 @@ local function widen(c, id, row, k)
     for i, text in ipairs(cells_of(c, id, row)) do WIDEST[i] = math.max(WIDEST[i], number_width(c, text, k)) end
 end
 
--- The widths of the columns of the rows of the block `id` and of its title's `total` and `per_sec`, 0 for one that
--- nobody has a number for; `more`: the rows of another block that stand in the same columns. A column grows with its
+-- The widths of the three columns that `blocks`, all of the view that are on the screen, have in common, 0 for one that
+-- nobody has a number for; a block = { id, rows, total, per_sec (its title's two, nil: none) }. A column grows with its
 -- numbers at once. When they have all been narrower for SHRINK_AFTER s (cols.at: since when) it shrinks in one step, to
 -- the widest they were in that time (cols.since): an opening blow's huge rate does not take the names' room for a whole
--- fight.
-local function columns(c, id, rows, total, per_sec, more)
-    local cols, now = kept.widths[id], Gfx.clock()
+-- fight, and a block that comes or goes for a moment moves nothing.
+local function columns(c, blocks)
+    local cols, now = kept.cols, Gfx.clock()
     if not cols then
         cols = { 0, 0, 0, at = { now, now, now }, since = { 0, 0, 0 } }
-        kept.widths[id] = cols
+        kept.cols = cols
     end
     WIDEST[1], WIDEST[2], WIDEST[3] = 0, 0, 0
-    HEAD.value, HEAD.per_sec = total, per_sec
-    widen(c, id, HEAD, 1)
-    for _, row in ipairs(rows) do widen(c, id, row, NUMBERS_K) end
-    for _, row in ipairs(more or {}) do widen(c, id, row, NUMBERS_K) end
+    for _, b in ipairs(blocks) do
+        HEAD.value, HEAD.per_sec = b.total, b.per_sec
+        widen(c, b.id, HEAD, 1)
+        for _, row in ipairs(b.rows) do widen(c, b.id, row, NUMBERS_K) end
+    end
     if WIDEST[RATE] > 0 then WIDEST[RATE] = math.max(WIDEST[RATE], rate_width(c)) end
     local at, since = cols.at, cols.since
     for i, w in ipairs(WIDEST) do
@@ -433,7 +435,7 @@ local function actor_bars(c, block, rows, cols)
 end
 
 -- The title over a block (`block`: a key of TITLES), in the block's colour, its total and its rate in the columns
--- `cols` of the block's rows (nil for a title without numbers).
+-- `cols` (nil for a title without numbers).
 local function section(c, block, title, total, per_sec, cols)
     local p = imgui.get_cursor_screen_pos()
     local above = (c.first_block and FIRST or ABOVE) * c.scale
@@ -460,13 +462,10 @@ local function plain_line(c, text)
     c.bottom = p.y + h
 end
 
--- A block of characters: the title with its total and rate, the rows. Returns its columns, which have room for the
--- numbers of the rows `more` too.
-local function actor_block(c, block, title, rows, total, per_sec, more)
-    local cols = columns(c, block, rows, total, per_sec, more)
-    section(c, block, title, total, per_sec, cols)
-    actor_bars(c, block, rows, cols)
-    return cols
+-- A block of characters, `b` as `columns` takes it, with its `title`: that with its total and rate, the rows.
+local function actor_block(c, b, cols)
+    section(c, b.id, b.title, b.total, b.per_sec, cols)
+    actor_bars(c, b.id, b.rows, cols)
 end
 
 -- How far from a line's right end the column before the last one ends: past the widest `field` of the rows, which is
@@ -493,9 +492,10 @@ local function fact_line(c, lead, name, times, first, second, last, ink)
     return p.x, p.y + c.line_h / 2
 end
 
--- The armor's lines, or the ones under a character's skills: the label in `color`, the number, the share.
-local function number_lines(c, rows, color)
-    local last, ink = last_column(c, rows, "share"), { color, c.ink.value, c.ink.value }
+-- The armor's lines, or the ones under a character's skills: the label in `color`, the number, the share. `last`: how
+-- far from the right end the numbers end.
+local function number_lines(c, rows, color, last)
+    local ink = { color, c.ink.value, c.ink.value }
     for _, row in ipairs(rows) do fact_line(c, 0, row.label, nil, row.value, row.share, last, ink) end
 end
 
@@ -615,21 +615,27 @@ local function history_controls(state)
     }
 end
 
+-- A block of the model `m` as `columns` and `actor_block` take it, with these of its rows.
+local function block_of(id, m, rows)
+    return { id = id, title = m.title, rows = rows, total = m.total, per_sec = m.per_sec }
+end
+
 -- A block is drawn when the model has it and its setting is on (the model leaves out a block that was off when it
 -- was built; the setting also takes effect before the next build). `v` = the settings' values.
 local function live_view(c, m, v)
     header(c, { title = m.header.title, sub = m.header.hp_text, time = m.header.time, ctls = { HIDE } })
+    local blocks = {}
     if m.damage and on(v.live_damage) then
-        actor_block(c, "damage", m.damage.title, shown_rows(m.damage.rows, v.show_allies, v.live_other),
-            m.damage.total, m.damage.per_sec)
+        blocks[1] = block_of("damage", m.damage, shown_rows(m.damage.rows, v.show_allies, v.live_other))
     end
     if m.taken and on(v.live_taken) then
-        actor_block(c, "taken", m.taken.title, m.taken.rows, m.taken.total, m.taken.per_sec)
+        blocks[#blocks + 1] = block_of("taken", m.taken, m.taken.rows)
     end
     if m.heal and on(v.live_heal) then
-        actor_block(c, "heal", m.heal.title, shown_rows(m.heal.rows, true, v.live_other), m.heal.total,
-            m.heal.per_sec)
+        blocks[#blocks + 1] = block_of("heal", m.heal, shown_rows(m.heal.rows, true, v.live_other))
     end
+    local cols = columns(c, blocks)
+    for _, b in ipairs(blocks) do actor_block(c, b, cols) end
 end
 
 local function summary_view(c, m, v, state)
@@ -640,30 +646,32 @@ local function summary_view(c, m, v, state)
         section(c, "enemies", i18n.t("enemies"))
         enemy_lines(c, m.enemies)
     end
+    local damage = m.damage and on(v.summary_damage) and #m.damage.rows > 0
+        and block_of("damage", m.damage, m.damage.rows)
     -- the grey rows: the allies, then Other, each unless its switch is off. Without a visible ally the block has no
     -- "Allies" heading; Other then goes under the damage heading, which it gets itself when the party's block is not
-    -- drawn. Their numbers stand in the columns of the party's.
+    -- drawn.
     local grey = m.allies and shown_rows(m.allies.rows, v.summary_allies, v.summary_other) or {}
-    local damage = m.damage and on(v.summary_damage) and #m.damage.rows > 0
-    local cols
-    if damage then
-        cols = actor_block(c, "damage", m.damage.title, m.damage.rows, m.damage.total, nil, grey)
-    end
+    local healed = m.heal and on(v.summary_heal) and shown_rows(m.heal.rows, true, v.summary_other) or {}
+    local heal = #healed > 0 and block_of("heal", m.heal, healed)
+    local armor = on(v.summary_armor) and m.armor or {}
+    local blocks = { { id = "allies", rows = grey }, { id = "armor", rows = armor } }
+    blocks[#blocks + 1] = damage or nil
+    blocks[#blocks + 1] = heal or nil
+    local cols = columns(c, blocks)
+    if damage then actor_block(c, damage, cols) end
     if #grey > 0 then
         if grey[1].kind == "ally" then
             section(c, "other", m.allies.title)
         elseif not damage then
             section(c, "damage", m.damage and m.damage.title or i18n.t("dealt"))
         end
-        actor_bars(c, "allies", grey, cols or columns(c, "allies", grey))
+        actor_bars(c, "allies", grey, cols)
     end
-    local heal = m.heal and on(v.summary_heal) and shown_rows(m.heal.rows, true, v.summary_other) or {}
-    if #heal > 0 then
-        actor_block(c, "heal", m.heal.title, heal, m.heal.total)
-    end
-    if m.armor and on(v.summary_armor) and #m.armor > 0 then
+    if heal then actor_block(c, heal, cols) end
+    if #armor > 0 then
         section(c, "other", i18n.t("armor"))
-        number_lines(c, m.armor, c.ink.dim)
+        number_lines(c, armor, c.ink.dim, columns_width(c, cols) - cols[1])
     end
 end
 
@@ -724,7 +732,7 @@ local function details_view(c, d)
         table_row(c, cols, row.label, cells)
     end
     if #d.extra > 0 then plain_line(c, "") end -- a gap before the extra lines
-    number_lines(c, d.extra, c.ink.text)
+    number_lines(c, d.extra, c.ink.text, last_column(c, d.extra, "share"))
 end
 
 -- With `halo`, behind the text, on the background list. Drawn last, when the size of the text is known. `origin` is
