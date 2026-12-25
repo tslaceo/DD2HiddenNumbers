@@ -13,6 +13,7 @@
 --
 -- How a number is written (a Number's `as`):
 --   amount: what is taken, "130"; a share of the maximum "80%"      per_second: the same of a frame's, by the second
+--   percent: a share of the maximum, 0.09 -> "9", the % is in the text; an amount that is none is missing
 --   whole_per_second: the same, whole      dec: up to 2 decimals (I18n.dec)      num: whole (I18n.num)
 --   tenth: up to 1 decimal      share: 0.24 -> "24", the % is in the text      frames: frames as seconds, 600 -> "10"
 --   factor: a factor in percent as the change it makes, 30 -> "-70%"; missing at 100, which changes nothing
@@ -60,6 +61,7 @@ end
 local CONV = {
     amount = amount,
     per_second = function(x, share) return amount(x * FPS, share) end,
+    percent = function(x, share) return share and I18n.dec(x * 100) or nil end,
     whole_per_second = function(x) return I18n.num(x * FPS) end,
     dec = function(x) return I18n.dec(x) end,
     num = function(x) return I18n.num(x) end,
@@ -96,13 +98,17 @@ local function written(raw, number)
     return CONV[number.as](x, share)
 end
 
--- `text` with the line's numbers in their places, nil when one is missing.
+-- `text` with the line's numbers in their places, nil when one is missing; the other end of a range, "[...]", only when
+-- it is another one.
 local function filled(text, nums, raw)
     local shown = {}
     for i, number in ipairs(nums) do
         shown[i] = written(raw, number)
         if shown[i] == nil then return nil end
     end
+    text = text:gsub("%[(.-{(%d)}.-)%]", function(part, i)
+        return shown[tonumber(i)] ~= shown[tonumber(i) - 1] and part or ""
+    end)
     return (text:gsub("{(%d)}", function(i) return shown[tonumber(i)] end))
 end
 

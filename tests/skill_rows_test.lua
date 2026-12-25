@@ -85,7 +85,7 @@ test("a skill the mod has nothing to say of has no card", function()
     eq(SkillRows.card("skill", 40, 1, {}), nil, "Ensnare")
     eq(SkillRows.card("skill", 60, 1, {}), nil, "Ladder Launch")
     eq(SkillRows.card("skill", 59, 2, {}), nil, "Inspirit")
-    eq(SkillRows.card("skill", 59, 1, numbers("skill", 59, 1)).cost, "Stamina 125", "Revivify")
+    eq(SkillRows.card("skill", 59, 1, numbers("skill", 59, 1)).cost, "125 Stamina", "Revivify")
     eq(SkillRows.has("skill", 40), false)
     eq(SkillRows.has("skill", 59), true)
     eq(SkillRows.has("skill", 0), false)
@@ -100,8 +100,8 @@ test("a skill the mod has nothing to say of has no card", function()
 end)
 
 test("a form that is not known is the first one", function()
-    eq(SkillRows.card("skill", 5, nil, numbers("skill", 5, 1)).cost, "Stamina 140")
-    eq(SkillRows.card("skill", 5, 0, numbers("skill", 5, 1)).cost, "Stamina 140")
+    eq(SkillRows.card("skill", 5, nil, numbers("skill", 5, 1)).cost, "140 Stamina")
+    eq(SkillRows.card("skill", 5, 0, numbers("skill", 5, 1)).cost, "140 Stamina")
 end)
 
 test("without a number its line is left out, never half of it", function()
@@ -111,7 +111,7 @@ test("without a number its line is left out, never half of it", function()
         "All Pawns' Damage Taken | -67%\nAll Pawns' Health | -10 per second")
     raw["Job09Parameter._RageFregranceParam._Elements.0._Param._SlipDamageInterval"] = nil
     eq(said(SkillRows.card("skill", 97, 1, raw)), "All Pawns' Damage Taken | -67%")
-    eq(SkillRows.card("skill", 97, 1, raw).cost, "No Stamina", "words alone need no number")
+    eq(SkillRows.card("skill", 97, 1, raw).cost, "No Stamina Cost", "words alone need no number")
 end)
 
 test("without its second part a price is left out whole", function()
@@ -127,13 +127,43 @@ test("a form that takes a part of the first one's stamina is counted from it, no
     local RATE = "Job05Parameter.HeavyRunningThrustParam.StaminaConsumeRate"
     local raw = numbers("skill", 50, 2)
     raw[RATE] = 0.5
-    eq(SkillRows.card("skill", 50, 2, raw).cost, "Stamina 50, then 30 per second", "another part in a new version")
-    eq(SkillRows.card("skill", 50, 3, raw).cost, "Stamina 50, then 30 per second", "the third form too")
-    eq(SkillRows.card("skill", 50, 1, raw).cost, "Stamina 100, then 60 per second", "the first one takes it whole")
+    eq(SkillRows.card("skill", 50, 2, raw).cost, "50 Stamina, then 30 per second", "another part in a new version")
+    eq(SkillRows.card("skill", 50, 3, raw).cost, "50 Stamina, then 30 per second", "the third form too")
+    eq(SkillRows.card("skill", 50, 1, raw).cost, "100 Stamina, then 60 per second", "the first one takes it whole")
     for _, bad in ipairs({ 0 / 0, 1 / 0, "0.65", { share = 0.65 }, false }) do
         raw[RATE] = bad or nil
         eq(SkillRows.card("skill", 50, 2, raw), nil, "without it: " .. tostring(bad))
     end
+end)
+
+test("the two ends of a range are one number when they are the same", function()
+    for _, case in ipairs({
+        { 4, 3, { [1009] = 140, [1024] = 40, [1028] = 40 }, "140 выносливости, потом 40", "140 Stamina, then 40" },
+        { 4, 3, { [1009] = 140, [1024] = 40, [1028] = 45.5 }, "140 выносливости, потом 40–45,5",
+            "140 Stamina, then 40 to 45.5" },
+        { 79, 1, { [7212] = { share = 0.09 }, [7213] = { share = 0.09 } }, "9% выносливости за удар",
+            "9% Stamina per swing" },
+        { 84, 1, { [8505] = 100, [8008] = 100 }, "100 выносливости", "100 Stamina per stake" },
+        { 84, 1, { [8505] = 100, [8008] = 100.001 }, "100 выносливости", "100 Stamina per stake" },
+        -- no range: the two lashes are two numbers
+        { 112, 1, { [6009] = 200, [6010] = 50, [6011] = 50 }, "200 выносливости, потом 50 и 50",
+            "200 Stamina, then 50 and 50" },
+    }) do
+        local id, form, raw = case[1], case[2], case[3]
+        I18n.set("ru")
+        eq(SkillRows.card("skill", id, form, raw).cost, case[4], id .. " ru")
+        I18n.set("en")
+        eq(SkillRows.card("skill", id, form, raw).cost, case[5], id .. " en")
+    end
+    eq(SkillRows.card("skill", 84, 1, { [8505] = 100 }), nil, "an end that is missing: no price, not one of its halves")
+end)
+
+test("a price in shares is there only for shares", function()
+    local LEAST = "-Stamina.6000.MinValue"
+    eq(SkillRows.card("skill", 68, 1, { [6000] = { share = 0.8 }, [LEAST] = 650 }).cost, "80% Stamina, at least 650")
+    eq(SkillRows.card("skill", 68, 1, { [6000] = { share = 0.8 } }), nil, "without the least amount")
+    eq(SkillRows.card("skill", 68, 1, { [6000] = 700, [LEAST] = 700 }), nil, "an amount now")
+    eq(SkillRows.card("skill", 79, 1, { [7212] = 90, [7213] = 120 }), nil, "so is a swing's")
 end)
 
 test("nothing read: a card of words alone, or none", function()
@@ -150,11 +180,11 @@ test("a line about the lines around it is there only with one of them", function
         "Press again while shouting:\nKnockdown Power and Guard Breaking | +35%, 15 s")
     raw["Job05Parameter.WarCryParam.BuffParams.1._Time"] = nil
     eq(said(SkillRows.card("skill", 56, 2, raw)), "")
-    eq(SkillRows.card("skill", 56, 2, raw).cost, "Stamina 40")
+    eq(SkillRows.card("skill", 56, 2, raw).cost, "40 Stamina")
     raw = numbers("skill", 49, 1)
     raw["Job04Parameter._SnatchParam._Elements.0._Param._HightRerityTableAddPer"] = nil
     eq(said(SkillRows.card("skill", 49, 1, raw)),
-        "Rare Item Chance per Steal, Large Foes | +8%\nGoes back to 0% after a rare item")
+        "Rare Item Chance per Steal, Larger Targets | +8%\nGoes back to 0% after a rare item")
     raw["Job04Parameter._SnatchParam._Elements.0._Param._HightRerityTableAddPer_LargeEM"] = nil
     eq(said(SkillRows.card("skill", 49, 1, raw)), "")
 end)
@@ -167,15 +197,15 @@ end)
 
 test("other numbers of a new version are written as they are", function()
     I18n.set("ru")
-    eq(SkillRows.card("skill", 1, 1, { [1000] = 1250.5 }).cost, "Выносливость 1 250,5")
-    eq(SkillRows.card("skill", 1, 1, { [1000] = { share = 0.125 } }).cost, "Выносливость 12,5%", "a share now")
-    eq(SkillRows.card("skill", 68, 1, { [6000] = 700 }).cost, "Выносливость 700", "no share any more")
+    eq(SkillRows.card("skill", 1, 1, { [1000] = 1250.5 }).cost, "1 250,5 выносливости")
+    eq(SkillRows.card("skill", 1, 1, { [1000] = { share = 0.125 } }).cost, "12,5% выносливости", "a share now")
+    eq(SkillRows.card("skill", 61, 1, { [5220] = 700 }).cost, "700 выносливости", "no share any more")
     I18n.set("en")
     local raw = numbers("skill", 103, 1)
     raw["Job01Parameter.AscertainParam.BuffParams.0._DefenceMultipleFactor"] = 125
-    eq(said(SkillRows.card("skill", 103, 1, raw)), "Damage Taken | +25%\nStamina Use per Deflect | 60")
+    eq(said(SkillRows.card("skill", 103, 1, raw)), "Damage Taken | +25%\nStamina Cost per Deflect | 60")
     raw["Job01Parameter.AscertainParam.BuffParams.0._DefenceMultipleFactor"] = 100
-    eq(said(SkillRows.card("skill", 103, 1, raw)), "Stamina Use per Deflect | 60", "no change is no row")
+    eq(said(SkillRows.card("skill", 103, 1, raw)), "Stamina Cost per Deflect | 60", "no change is no row")
 end)
 
 test("the numbers as the game keeps them, a Single's rounding with them, are shown as they are meant", function()

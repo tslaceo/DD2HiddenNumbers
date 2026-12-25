@@ -108,7 +108,7 @@ end)
 
 test("the price ends where the values do, on the line of the name", function()
     each_display(function(what)
-        local p = draw({ cost = "Выносливость 300", rows = {} }, place(2))
+        local p = draw({ cost = "300 выносливости", rows = {} }, place(2))
         eq(#p.texts, 1, what .. "alone"); eq(#p.lines, 0, what .. "no rows, no lines")
         near(p.texts[1].x1, RIGHT, 1e-6, what .. "at the right")
         near(p.texts[1].middle, NAME_Y, 1e-6, what .. "on the name's line")
@@ -118,7 +118,7 @@ end)
 
 test("the price keeps 20 from the name: smaller for a long one, none where there is no room", function()
     each_display(function(what)
-        local cost = "Выносливость 300 + 45/с"
+        local cost = "300 выносливости + 45/с"
         local short = draw({ cost = cost }, place(2)).texts[1]
         for _, w in ipairs({ 300, 470 }) do
             local t = draw({ cost = cost }, place(2, w)).texts[1]
@@ -150,7 +150,7 @@ end)
 
 test("what could not be read of the place is where it was measured", function()
     each_display(function(what)
-        local card = { cost = "Выносливость 300", rows = rows(4) }
+        local card = { cost = "300 выносливости", rows = rows(4) }
         local full = draw(card, place(3, 470))
         for part, at in pairs({
             everything = { name = {} }, ["the name too"] = {}, ["the line"] = place(3, 470),

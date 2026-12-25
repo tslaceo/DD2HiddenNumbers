@@ -1,8 +1,9 @@
 -- The game's own numbers the cards of the skills are made of, as its files have them (version 4.2.0.0): the stamina table
 -- whole, and of the vocations' parameters what the cards need. skill_numbers_test.lua makes a game of them.
 --
---   Tables.stamina = { { { ID, Type, Value, Rate }, ... }, ... }   one list a vocation; Type 0: Value is taken, 1: Rate, a
---     share of the maximum. Two numbers stand there twice, as in the game (4013, 5210)
+--   Tables.stamina = { { { ID, Type, Value, Rate, MinValue }, ... }, ... }   one list a vocation; Type 0: Value is
+--     taken, 1: Rate, a share of the maximum, at least MinValue (left out: 0). Two numbers stand there twice, as in the
+--     game (4013, 5210)
 --   Tables.jobs = { Job01Parameter = { ... }, ... }   app.JobParameter's own objects by their fields' names: a plain
 --     table an object, array(...) and list(...) an array and a List of the game, curve(...) a via.AnimationCurve by the
 --     points it goes through
@@ -36,15 +37,15 @@ Tables.stamina = {
     { { 5001, 0, -3, 1 }, { 5002, 0, -50, 1 }, { 5000, 0, 10, 1 }, { 5000, 0, 10, 1 }, { 5100, 0, -150, 1 },
         { 5110, 0, -100, 1 }, { 5120, 0, -160, 1 }, { 5130, 0, -160, 1 }, { 5140, 0, -120, 1 }, { 5150, 0, -60, 1 },
         { 5160, 0, -60, 1 }, { 5161, 0, -30, 1 }, { 5170, 0, -40, 1 }, { 5180, 0, -360, 1 }, { 5190, 0, -360, 1 },
-        { 5200, 0, -125, 1 }, { 5210, 0, -50, 1 }, { 5210, 0, -100, 1 }, { 5220, 1, -150, -1 }, { 5111, 0, -1, 1 },
-        { 5112, 0, -1, 1 }, { 5113, 0, -15, 1 }, { 5131, 0, -160, 1 }, { 5164, 0, -50, 1 }, { 5165, 0, -125, 1 },
-        { 5142, 0, -100, 1 }, { 5221, 1, -800, -1 }, { 5222, 1, -800, -1 }, { 5300, 0, -100, -1 },
-        { 5301, 0, -0.1, -1 }, { 5302, 0, -0.1, -1 }, { 5400, 0, -150, 1 } },
-    { { 6000, 1, 500, -0.8 }, { 6001, 0, -10, -0.8 }, { 6002, 0, -300, -0.8 }, { 6003, 0, -300, -0.8 },
+        { 5200, 0, -125, 1 }, { 5210, 0, -50, 1 }, { 5210, 0, -100, 1 }, { 5220, 1, -150, -1, -800 },
+        { 5111, 0, -1, 1 }, { 5112, 0, -1, 1 }, { 5113, 0, -15, 1 }, { 5131, 0, -160, 1 }, { 5164, 0, -50, 1 },
+        { 5165, 0, -125, 1 }, { 5142, 0, -100, 1 }, { 5221, 1, -800, -1, -800 }, { 5222, 1, -800, -1, -800 },
+        { 5300, 0, -100, -1, -800 }, { 5301, 0, -0.1, -1, -800 }, { 5302, 0, -0.1, -1, -800 }, { 5400, 0, -150, 1 } },
+    { { 6000, 1, 500, -0.8, -700 }, { 6001, 0, -10, -0.8 }, { 6002, 0, -300, -0.8 }, { 6003, 0, -300, -0.8 },
         { 6004, 0, -250, -0.8 }, { 6005, 0, -300, -0.8 }, { 6006, 0, -400, -0.8 }, { 6007, 0, -450, -0.8 },
-        { 6008, 1, -500, -0.8 }, { 6009, 0, -200, -0.8 }, { 6010, 0, -100, -0.8 }, { 6011, 0, -50, -0.8 },
-        { 6012, 0, -200, -0.8 }, { 6013, 0, -0.6, -0.8 }, { 6014, 0, -150, -0.8 }, { 6015, 0, -70, -0.8 },
-        { 6016, 0, -30, -0.8 } },
+        { 6008, 1, -500, -0.8, -700 }, { 6009, 0, -200, -0.8, -700 }, { 6010, 0, -100, -0.8, -700 },
+        { 6011, 0, -50, -0.8, -700 }, { 6012, 0, -200, -0.8, -700 }, { 6013, 0, -0.6, -0.8, -700 },
+        { 6014, 0, -150, -0.8, -700 }, { 6015, 0, -70, -0.8, -700 }, { 6016, 0, -30, -0.8, -700 } },
     { { 7200, 0, -5, 1 }, { 7201, 0, -10, 1 }, { 7202, 0, -130, 1 }, { 7203, 0, -180, 1 }, { 7204, 0, -250, 1 },
         { 7205, 0, -80, 1 }, { 7206, 0, -300, -0.35 }, { 7207, 0, -110, 1 }, { 7208, 1, -125, -0.25 },
         { 7209, 1, -125, -0.15 }, { 7210, 0, -125, -0.33 }, { 7211, 0, -190, -0.33 }, { 7212, 1, -150, -0.09 },
@@ -84,7 +85,9 @@ Tables.jobs = {
     Job02Parameter = {
         FullBlastParam = { Damage = curve({ 0, 0 }, { 300, 2 }, { 1000, 5 }, { 1650, 7 }, { 10000, 15 }) },
     },
-    Job03Parameter = { AnodyneParam = { HealActionRate = 0.135, SecRecovery = 4 } },
+    Job03Parameter = { AnodyneParam = { HealActionRate = 0.135, SecRecovery = 4 },
+        SpellStockParam = { FactorStaminaPenalty = 1.75, FactorStaminaPenaltyLv2 = 1.5,
+            FactorStaminaPenaltyLvEx = 1 } },
     Job04Parameter = {
         _PickpocketParam = { _Rate = 0.5 },
         _SnatchParam = {
@@ -105,6 +108,7 @@ Tables.jobs = {
         GungnirParam = { ConsumeStaminaOnFrame = 3,
             AttackRate = curve({ 0, 0 }, { 250, 3 }, { 1000, 4.5 }, { 10000, 10 }) },
         TwoSecondsParam = { HpDamageRate = 0.24 },
+        BladeShootParam = { ConsumeStamina = 30, ConsumeStaminaLv2 = 20, ConsumeStaminaLvEx = 20 },
     },
     Job08Parameter = {
         SleepArrowParam = { ChargeArrowParam = { SecPrepare = 5.275, SecPrepareLv2 = 3.75 },

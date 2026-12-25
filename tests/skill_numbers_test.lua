@@ -65,7 +65,8 @@ local function game(o)
         local items = {}
         for k, e in ipairs(entries) do
             items[k] = R.object("app.HumanStaminaParameterAdditional",
-                { ID = e[1], Type = e[2], Value = single(e[3] * times), Rate = single(e[4] * times) })
+                { ID = e[1], Type = e[2], Value = single(e[3] * times), Rate = single(e[4] * times),
+                    MinValue = single((e[5] or 0) * times) })
         end
         lists[i] = R.object("app.HumanStaminaParameterAdditionalData",
             { Parameters = R.array(items, "app.HumanStaminaParameterAdditional[]") })
@@ -206,6 +207,41 @@ test("every number is read from the game, not only the ones of a build", functio
     eq(read > 400, true, "numbers: " .. read)
 end)
 
+test("the least a share takes is read from its entry; the build's stands in for none", function()
+    for _, case in ipairs({ { -650.0, "650" }, { 0.0, "700" }, { 700.0, "700" }, { 0 / 0, "700" },
+        { false, "700" } }) do
+        local G = fresh()
+        for _, e in ipairs(G.lists[6].fields.Parameters.items) do e.fields.MinValue = case[1] end
+        for _, id in ipairs({ 68, 69 }) do
+            eq(SkillRows.card("skill", id, 1, SkillNumbers.read("skill", id, 1)).cost,
+                "80% Stamina, at least " .. case[2], id .. " " .. tostring(case[1]))
+        end
+    end
+end)
+
+test("the numbers of a new version are in every kind of price", function()
+    fresh({ times = 2 })
+    for _, case in ipairs({ { 4, 3, "280 Stamina, then 180 to 80", "280 выносливости, потом 180–80" },
+        { 16, 2, "60 Stamina per second, 160 per shot", "60 выносливости/с, выстрел 160" },
+        { 21, 3, "48 Stamina per volley", "48 выносливости за залп" },
+        { 27, 1, "Stamina Cost ×3.5", "Расход выносливости ×3,5" },
+        { 38, 1, "200 Stamina, +100 per extra dash", "200 выносливости, потом по 100" },
+        { 50, 2, "260 Stamina, then 156 per second", "260 выносливости, потом 156/с" },
+        { 75, 2, "40 Stamina per blade", "40 выносливости за клинок" },
+        { 79, 1, "18% Stamina per swing, last 24%", "18–24% выносливости за удар" },
+        { 84, 1, "200 Stamina per stake, last 400", "200–400 выносливости" },
+        { 102, 1, "240 Stamina, then 160", "240 выносливости, потом 160" },
+        { 112, 2, "300 Stamina, then 140 and 60", "300 выносливости, потом 140 и 60" } }) do
+        local id, form = case[1], case[2]
+        for i, lang in ipairs({ "en", "ru" }) do
+            I18n.set(lang)
+            local card = SkillRows.card("skill", id, form, SkillNumbers.read("skill", id, form))
+            eq(card.cost, case[2 + i], id .. " " .. lang)
+        end
+    end
+    I18n.set("en")
+end)
+
 test("the first of two entries with one number is the one taken", function()
     local G = fresh()
     local items = G.lists[1].fields.Parameters.items
@@ -219,7 +255,7 @@ test("a number that cannot be is not taken: the build's stands in", function()
     for _, bad in ipairs({ 0.0, 5.0, -1 / 0, 0 / 0, "-130", false }) do
         local G = fresh()
         for _, e in ipairs(G.lists[1].fields.Parameters.items) do e.fields.Value = bad end
-        eq(SkillRows.card("skill", 1, 1, SkillNumbers.read("skill", 1, 1)).cost, "Stamina 130", tostring(bad))
+        eq(SkillRows.card("skill", 1, 1, SkillNumbers.read("skill", 1, 1)).cost, "130 Stamina", tostring(bad))
     end
     for _, bad in ipairs({ 0.0, -30.0, 1 / 0, 0 / 0, "30", false }) do
         local G = fresh()
@@ -227,11 +263,11 @@ test("a number that cannot be is not taken: the build's stands in", function()
             buff.fields._DefenceMultipleFactor = bad
         end
         eq(said(SkillRows.card("skill", 103, 1, SkillNumbers.read("skill", 103, 1))),
-            "Damage Taken | -70%\nStamina Use per Deflect | 60", tostring(bad))
+            "Damage Taken | -70%\nStamina Cost per Deflect | 60", tostring(bad))
     end
     local G = fresh()
     G.jobs.Job01Parameter.fields.AscertainParam.fields.ConsumeStamina = 0.5
-    eq(SkillRows.card("skill", 103, 1, SkillNumbers.read("skill", 103, 1)).cost, "Stamina 30 per second",
+    eq(SkillRows.card("skill", 103, 1, SkillNumbers.read("skill", 103, 1)).cost, "30 Stamina per second",
         "one the game keeps below zero")
     G = fresh()
     G.params[1].fields._ShellAdditionalParameter = nil
@@ -242,10 +278,10 @@ end)
 test("nothing raises, whatever the game answers", function()
     local G = fresh()
     G.human.poison, G.player.poison = true, true
-    eq(SkillRows.card("skill", 1, 1, SkillNumbers.read("skill", 1, 1)).cost, "Stamina 130")
+    eq(SkillRows.card("skill", 1, 1, SkillNumbers.read("skill", 1, 1)).cost, "130 Stamina")
     fresh()
     sdk.get_managed_singleton = function() error("gone") end
-    eq(SkillRows.card("skill", 1, 1, SkillNumbers.read("skill", 1, 1)).cost, "Stamina 130")
+    eq(SkillRows.card("skill", 1, 1, SkillNumbers.read("skill", 1, 1)).cost, "130 Stamina")
     eq(#SkillRows.card("skill", 64, 1, SkillNumbers.read("skill", 64, 1)).rows, 1)
     local worn = HiddenScreens.worn
     HiddenScreens.worn = function() error("no") end
@@ -353,7 +389,7 @@ test("a healer who cannot be read has no such row, never another's", function()
     eq(SkillNumbers.read("action", 302, 1, HEALER).heal ~= nil, true)
     local raw = SkillNumbers.read("action", 302, 1, 5)
     eq(raw.heal, nil, "at once, though the other one was read just now")
-    eq(said(SkillRows.card("action", 302, 1, raw)), "After Leaving the Circle | lasts 4 s")
+    eq(said(SkillRows.card("action", 302, 1, raw)), "After Leaving the Sigil | lasts 4 s")
     eq(SkillNumbers.read("action", 302, 1, nil).heal, nil)
     eq(SkillNumbers.read("action", 302, 1, HEALER).heal ~= nil, true, "and at once when it is known who")
     heal({ magick = 0 / 0 })

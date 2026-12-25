@@ -16,8 +16,8 @@
 --
 -- Where they are: app.CharacterManager's <HumanParam>k__BackingField (app.HumanParameter) has
 --   StaminaParam.ConsumeParameters, a list a vocation, each with Parameters: ID, Type (0: Value is taken, 1: Rate, a
---     share of the maximum; both below zero), Value, Rate. Two IDs stand there twice (4013, 5210): the game looks for the
---     first one;
+--     share of the maximum; both below zero), Value, Rate, MinValue (the least a share takes, below zero; 0 without
+--     one). Two IDs stand there twice (4013, 5210): the game looks for the first one;
 --   JobParam: Job01Parameter .. Job10Parameter, the rest of a key's way from there (skill_rows_data.lua);
 --   ActionParam.HealAmountParam: what a healing magick heals by.
 -- A magick's projectile: the player's <ShellRequest>k__BackingField.<DataListProp>k__BackingField._ShellParamDataArray,
@@ -36,9 +36,10 @@ local EVALUATE = "evaluate(System.Single)"
 local MAGICKS = 560147732        -- _ResourceIDHash of the magicks' projectiles
 local MAX_ITEMS = 1024           -- entries of one of the game's lists looked at
 local VALUE, RATE = 0, 1         -- the Type of an entry of the stamina table
+local LEAST = "-Stamina.%d.MinValue"    -- the key of a share's least amount
 
 local numbers = {}   -- key -> the number read
-local stamina = nil  -- the entries of the stamina table read: ID -> number | { share }
+local stamina = nil  -- the entries of the stamina table read: ID -> number | { share }, LEAST of an ID -> number
 local cards = {}     -- "kind:id:form" -> { raw, at, tries, done, own, who }
 
 function SkillNumbers.reset()
@@ -75,7 +76,11 @@ local function read_stamina()
     for _, list in ipairs(Safe.list(Safe.field(Safe.field(human_param(), "StaminaParam"), "ConsumeParameters"))) do
         for _, entry in ipairs(list and Safe.list(Safe.field(list, "Parameters"), MAX_ITEMS) or {}) do
             local id = entry and Safe.enum(Safe.field(entry, "ID"))
-            if id and found[id] == nil then found[id] = taken(entry) or false end
+            if id and found[id] == nil then
+                local takes = taken(entry)
+                found[id] = takes or false
+                if type(takes) == "table" then found[LEAST:format(id)] = below_zero(Safe.field(entry, "MinValue")) end
+            end
         end
     end
     return next(found) ~= nil and found or nil
@@ -187,7 +192,7 @@ end
 
 local function live(key, met)
     if numbers[key] == nil then
-        if type(key) == "number" then
+        if type(key) == "number" or key:find("^%-Stamina%.") then
             if stamina == nil and not met.stamina then
                 met.stamina = true
                 stamina = read_stamina()
