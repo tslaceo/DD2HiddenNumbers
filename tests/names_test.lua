@@ -241,6 +241,32 @@ test("enemy name: game lookup, else «Unnamed enemy»; no lookup at all: the bas
     eq(Names.new():enemy("ch220003_00", "en"), "ch220003_00", "no lookup at all")
 end)
 
+test("enemy name: one the game has none for keeps the name it was met with, if that was one", function()
+    i18n.set("en")
+    local asked
+    local names = Names.new({ enemy = function(_, _, chara_id)
+        asked = chara_id
+        return nil
+    end })
+    local function name(met, base) return names:enemy(base or "ch272002_00", nil, { name = met, chara_id = 27 }) end
+    eq(name("Тролль"), "Тролль", "as it was met")
+    eq(asked, 27, "asked for by its CharaID too")
+    eq(name("ch272002_00"), "Unnamed enemy", "a base id is no name")
+    eq(name("ch272002_00_4"), "Unnamed enemy", "nor is a game object's")
+    eq(name("?", "?"), "Unnamed enemy", "nor an unknown one"); eq(name(nil), "Unnamed enemy", "nor none")
+    eq(Names.new({ enemy = function() return "Troll" end }):enemy("ch272002_00", nil, { name = "Тролль" }), "Troll",
+        "the game's comes first")
+end)
+
+test("a character's name: the game's by his CharaID, nil without one", function()
+    i18n.set("ru")
+    local names = Names.new({ character = function(id) return ({ [300] = "Стражник", [301] = "" })[id] end })
+    eq(names:character(300), "Стражник", "the game's")
+    eq(names:character(301), nil, "an empty text"); eq(names:character(302), nil, "nobody")
+    eq(Names.new():character(300), nil, "no lookup")
+    i18n.set("en")
+end)
+
 test("item name: game lookup, else item and number", function()
     i18n.set("en")
     local names = Names.new({ item = function(item_id, lang)

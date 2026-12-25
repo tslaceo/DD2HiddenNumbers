@@ -304,7 +304,7 @@ local DATA = "DD2DamageMeter/"   -- relative to reframework/data
 local SETTINGS_FILE = DATA .. "settings.json"
 local LIVE_EVERY = 0.1           -- seconds between two builds of the live window (each build looks names up)
 local REFRESH_EVERY = 1          -- seconds between two reads of the party (the game flips pawn names)
-local LANGUAGE_EVERY = 2         -- seconds between two asks for the game's language while the setting is "auto"
+local LANGUAGE_EVERY = 2         -- seconds between two looks at the game's language
 local FLUSH_EVERY = 5            -- seconds between two settings saves while the menu or the screen is open
 local RETURN_WINDOW = 30         -- seconds after a kept fight ended in which a returning enemy continues it; for a
                                  -- fight the battle mode never confirmed, after its end was decided (S.last_kept)
@@ -900,19 +900,20 @@ end
 
 -- Language ------------------------------------------------------------------------------------------
 
--- "auto": the game's language when it is one the mod has (en, ru), else the last such answer, else English.
-local function wanted_language()
-    local lang = settings.values.language
-    if lang ~= "auto" then return lang end
-    local game = names_game.language()
+-- "auto": the game's language (`game`) when it is one the mod has (en, ru), else the last such answer, else English.
+local function wanted_language(game)
     if game then S.game_lang = game end
-    return S.game_lang or "en"
+    local lang = settings.values.language
+    return lang ~= "auto" and lang or S.game_lang or "en"
 end
 
+-- The mod's words in the language wanted now, and the game's names in the game's: when either has changed, all that is
+-- built of them is built anew.
 local function apply_language()
     S.language_at = S.now
-    local lang = wanted_language()
-    if lang ~= i18n.lang() then
+    local renamed, game = names_game.follow()
+    local lang = wanted_language(game)
+    if renamed or lang ~= i18n.lang() then
         i18n.set(lang)
         S.models_dirty = true
         ScreenFrame.changed()
@@ -1094,7 +1095,7 @@ BarsFrame.init({ S = S, settings = settings, log_line = log_line, player_charact
 
 -- Its kinds, model and drawing, the player's hits it takes and the kinds in sight it gives the debug collector
 -- (main/plate_frame.lua).
-PlateFrame.init({ S = S, settings = settings, log_line = log_line, collecting = collecting,
+PlateFrame.init({ S = S, settings = settings, ctx = ctx, log_line = log_line, collecting = collecting,
     collector_meet = DebugLog.collector_meet, player_character = player_character })
 
 -- Damage numbers ------------------------------------------------------------------------------------
@@ -1357,9 +1358,7 @@ function M.on_frame()
     guard("world", world_frame, t)
     guard("frame", game_frame, t)
     guard("pause", pause_frame, t)
-    if settings.values.language == "auto" and S.now - (S.language_at or -math.huge) >= LANGUAGE_EVERY then
-        guard("language", apply_language)
-    end
+    if S.now - (S.language_at or -math.huge) >= LANGUAGE_EVERY then guard("language", apply_language) end
     guard("renderer", Gfx.begin_frame)
     guard("display", follow_display)
     guard("window", window_frame, t)

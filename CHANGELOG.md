@@ -99,6 +99,7 @@
   and Weaknesses", "Resistances", "Debilitation"). "Hint Size" sets the row and the enemy plate.
 - Debilitations are called what the game calls them: Caught Fire, Torched, Tarred, Blighted, Unconscious,
   Ice-Bound and so on. The status buildup and the enemy plate had words of the mod's own for them.
+- When you change the game's language, the names of enemies change with it, in the fights already kept too.
 - "Bar Thickness" under "Damage Meter" is a percent now (100 % to start with) instead of pixels. "Shadow" and "Outline"
   are gone: the game's own text does not use them.
 - The size of everything the mod draws now goes with the screen, so that 100 % looks the same at 720p, 1080p, 1440p

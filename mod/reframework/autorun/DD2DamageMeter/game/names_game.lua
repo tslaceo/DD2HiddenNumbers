@@ -3,7 +3,8 @@
 -- game answers in its own language; a UI language other than the game's (whatever the game's is) is asked where it
 -- can (items by message name, skills through the message of the game's skill table), otherwise the game-language
 -- text is returned, which is more useful than a raw id. A game message by its name (a status condition's page title,
--- the healing spot's name) is asked in the language wanted, else in the game's own.
+-- the healing spot's name) is asked in the language wanted, else in the game's own. What was found is kept, and what was
+-- not is not asked for again, until the game's language is another one (NamesGame.follow) or the world is (reset).
 local Safe = require("DD2DamageMeter/game/safe")
 
 local NamesGame = {}
@@ -21,8 +22,9 @@ local MAX_ATTACKS = 512  -- remembered attack-name lookups
 local MIN_PREFIX = 5     -- characters the shorter side of a match by the start needs (ブリザード)
 
 local enum_maps = {}  -- enum type -> { by_name, by_value }, read once; false when it could not be read
+local spoken = nil    -- the game's language (via.Language) at the last look that could read it; kept through a reset
 local learned = {}    -- enemy base_id -> name, from live characters and earlier lookups
-local memo = {}       -- "kind|key|lang" -> text found for skills and items
+local memo = {}       -- "kind|key|lang" -> text found for skills, items and messages, "character|id" -> a name
 local failed = {}     -- "kind|key[|lang]" -> true: the game had nothing, do not ask again
 local jobs = {}       -- job -> { values, names } in value order; by_ja and msg once the skill table was read
 local attacks, n_attacks = {}, 0  -- "job|attack" -> { name, rule }, or false
@@ -89,6 +91,18 @@ function NamesGame.language()
     return LANG_CODE[Safe.static("via.gui.GUISystem", "get_MessageLanguage")]
 end
 
+-- A look at the game's language, one call, for every second or two: whether it is another one than at the last look, and
+-- which, as NamesGame.language gives it. What was found in the one before is forgotten then, and what was not: each is
+-- asked for once more. A language that cannot be read is no other one.
+function NamesGame.follow()
+    local now = Safe.enum(Safe.static("via.gui.GUISystem", "get_MessageLanguage"))
+    if now == nil then return false, nil end
+    local changed = spoken ~= nil and now ~= spoken
+    spoken = now
+    if changed then learned, memo, failed = {}, {}, {} end
+    return changed, LANG_CODE[now]
+end
+
 -- The name a pawn's creator gave it (app.PawnDataContext._Name), always the same one, while the HUD goes back and forth
 -- between it and the _Nickname for a hired pawn; nil when it cannot be read, and for anybody but a pawn.
 function NamesGame.pawn_name(character)
@@ -114,7 +128,15 @@ function NamesGame.remember_enemy(base_id, name)
     if type(base_id) == "string" and base_id ~= "?" and text_of(name) then learned[base_id] = name end
 end
 
-local function enemy_name(base_id)
+-- The game's name of whoever has this app.CharacterID, the same as it gives for the character himself unless he has a
+-- name of his own (the Arisen, a pawn).
+local function name_by_id(chara_id)
+    if type(chara_id) ~= "number" then return nil end
+    return text_of(Safe.static("app.GUIBase", "getName(app.CharacterID)", chara_id))
+end
+
+-- By the base id, else by the CharaID the enemy had.
+local function enemy_name(base_id, chara_id)
     if type(base_id) ~= "string" then return nil end
     if learned[base_id] then return learned[base_id] end
     local key = "enemy|" .. base_id
@@ -122,8 +144,18 @@ local function enemy_name(base_id)
     local map = enum_map("app.CharacterID")
     -- the game object name carries a spawn index, the CharacterID name ends in _00
     local value = map and (map.by_name[base_id] or map.by_name[base_id .. "_00"])
-    local name = value ~= nil and text_of(Safe.static("app.GUIBase", "getName(app.CharacterID)", value)) or nil
+    local name = name_by_id(value or chara_id)
     if name then learned[base_id] = name else failed[key] = true end
+    return name
+end
+
+local function person_name(chara_id)
+    if type(chara_id) ~= "number" then return nil end
+    local key = "character|" .. chara_id
+    if memo[key] then return memo[key] end
+    if failed[key] then return nil end
+    local name = name_by_id(chara_id)
+    if name then memo[key] = name else failed[key] = true end
     return name
 end
 
@@ -414,13 +446,14 @@ end
 
 local LOOKUP = {
     skill = function(ref, lang) return Safe.try(skill_name, ref, lang) end,
-    enemy = function(base_id, lang) return Safe.try(enemy_name, base_id) end,
+    enemy = function(base_id, lang, chara_id) return Safe.try(enemy_name, base_id, chara_id) end,
+    character = function(chara_id) return Safe.try(person_name, chara_id) end,
     item = function(item_id, lang) return Safe.try(item_name, item_id, lang) end,
     message = function(name, lang) return Safe.try(NamesGame.message, name, lang) end,
 }
 
--- { skill = fn(ref, lang), enemy = fn(base_id, lang), item = fn(item_id, lang), message = fn(name, lang) } for
--- Names.new.
+-- { skill = fn(ref, lang), enemy = fn(base_id, lang, chara_id|nil), character = fn(chara_id), item = fn(item_id, lang),
+-- message = fn(name, lang) } for Names.new.
 function NamesGame.lookup()
     return LOOKUP
 end

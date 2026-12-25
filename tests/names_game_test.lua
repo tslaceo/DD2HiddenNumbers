@@ -231,6 +231,93 @@ test("enemy: a found name is kept", function()
     eq(#R.calls, calls, "no second game call")
 end)
 
+-- Another language of the game ----------------------------------------------------------------------------------------
+
+test("follow: the game's language and whether it is another one than at the last look", function()
+    local W = world()
+    names_game.follow()
+    local function look(what, changed, code)
+        local c, l = names_game.follow()
+        eq(c, changed, what .. ": changed"); eq(l, code, what .. ": the language")
+    end
+    look("as it was", false, "ru")
+    W.language = 1
+    look("English", true, "en")
+    look("still English", false, "en")
+    W.language = 0
+    look("one the mod has no words in", true, nil)
+    W.language = nil
+    look("not to be read", false, nil)
+    W.language = 0
+    look("the same one after that", false, nil)
+    W.language = 6
+    names_game.reset()
+    look("another one since a new world", true, "ru")
+    local before = #R.calls
+    names_game.follow()
+    eq(#R.calls - before, 1, "a look is one call")
+end)
+
+test("follow: an enemy is asked for once more in the game's new language, found or not", function()
+    local W = world()
+    names_game.follow()
+    local lookup = names_game.lookup()
+    names_game.remember_enemy("ch220003_00", "Живодёр")
+    eq(lookup.enemy("ch254000_00", "ru"), "Химера", "asked for")
+    eq(lookup.enemy("ch220000_00", "ru"), nil, "without a name")
+    W.language = 1
+    W.enemies = { [2774043831] = "Cutthroat Goblin", [3550884773] = "Chimera", [1500] = "Goblin" }
+    names_game.follow()
+    for _ = 1, 2 do
+        eq(lookup.enemy("ch220003_00", "ru"), "Cutthroat Goblin", "one learned from a live character")
+        eq(lookup.enemy("ch254000_00", "ru"), "Chimera", "one asked for")
+        eq(lookup.enemy("ch220000_00", "ru"), "Goblin", "one that had none")
+    end
+    eq(#R.calls_of("getName(app.CharacterID)"), 2 + 3, "each once")
+    names_game.follow()
+    lookup.enemy("ch254000_00", "ru")
+    eq(#R.calls_of("getName(app.CharacterID)"), 5, "none anew while the language stays")
+end)
+
+test("follow: a skill's name standing in for a missing one goes with the language it was in", function()
+    local W = world()
+    names_game.follow()
+    local lookup = names_game.lookup()
+    W.messages["job05_skill_08/1"], W.messages["job05_skill_08_lv2/1"] = nil, nil
+    eq(lookup.skill({ id = "Job05_IndomitableLash" }, "en"), "Неукротимая злоба", "no English text: the game's own")
+    eq(lookup.skill({ id = "Job05_HorizontalSlash" }, "ru"), nil, "none at all")
+    W.language = 0
+    W.skill_names["5/58/2"], W.skill_names["5/51/2"] = "魔人斬り２", "地平斬り２"
+    names_game.follow()
+    eq(lookup.skill({ id = "Job05_IndomitableLash" }, "en"), "魔人斬り２", "the game's own now")
+    eq(lookup.skill({ id = "Job05_HorizontalSlash" }, "ru"), "Разрушительный выпад", "asked for again")
+end)
+
+test("character: whoever has the id, by the game's name in its language now, asked for once", function()
+    local W = world()
+    names_game.follow()
+    local lookup = names_game.lookup()
+    W.enemies[77] = "Стражник"
+    eq(lookup.character(77), "Стражник", "a guard")
+    eq(lookup.character(77), "Стражник", "again")
+    eq(lookup.character(78), nil, "nobody")
+    eq(lookup.character(78), nil, "nobody again")
+    eq(lookup.character(nil), nil, "no id"); eq(lookup.character("77"), nil, "no number")
+    eq(#R.calls_of("getName(app.CharacterID)"), 2, "each once")
+    W.language, W.enemies[77] = 1, "Guard"
+    names_game.follow()
+    eq(lookup.character(77), "Guard", "in the new language")
+end)
+
+test("enemy: one the base id does not name is named by the id it had", function()
+    local W = world()
+    W.enemies[4711] = "Тролль"
+    local lookup = names_game.lookup()
+    eq(lookup.enemy("ch999999_00", "ru", 4711), "Тролль", "by the CharaID")
+    eq(lookup.enemy("ch220003_00", "ru", 4711), "Живодёр", "the base id first")
+    eq(lookup.enemy("ch999998_00", "ru", 4712), nil, "nobody")
+end)
+
 test("item: game language through GUIBase, other languages through the message text", function()
     world()
     local lookup = names_game.lookup()

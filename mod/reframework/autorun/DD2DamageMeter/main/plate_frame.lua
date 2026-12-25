@@ -7,9 +7,9 @@
 -- in that file.
 --
 --   PlateFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
---     log_line, collecting, collector_meet (the entry file's: main/debug_log.lua's), player_character (the entry
---     file's: the player's character now, or nil) }. Makes the model anew, starts what the plate shows and its cost
---     afresh, and forgets the kinds in sight.
+--     ctx (the views': the names), log_line, collecting, collector_meet (the entry file's: main/debug_log.lua's),
+--     player_character (the entry file's: the player's character now, or nil) }. Makes the model anew, starts what the
+--     plate shows and its cost afresh, and forgets the kinds in sight.
 --   PlateFrame.view() -> { plate, buildup, model, status, signs, crowd }   what the settings ask for of the enemies
 --     (view below); one table, filled anew by each call
 --   PlateFrame.boss_row() -> Row | nil   the boss's row of the model's last build (boss_row below)
@@ -23,6 +23,7 @@ local Safe = require("DD2DamageMeter/game/safe")
 local Weapon = require("DD2DamageMeter/game/weapon")
 local Ledger = require("DD2DamageMeter/ledger")
 local PlateModel = require("DD2DamageMeter/plate_model")
+local View = require("DD2DamageMeter/view")
 local EnemyPlate = require("DD2DamageMeter/ui/enemy_plate")
 local draw_failed = require("DD2DamageMeter/main/draw_failed")
 
@@ -34,9 +35,9 @@ local PLATE_LINGER = 3           -- seconds the enemy plate stays after the last
 local PLATE_DATA_EVERY = 1       -- seconds between two of the plate's tries at a kind's enemy data from a character:
                                  -- a failed one spends one of the 3 game/enemies.lua gives a CharaID, the hits' too
 
--- The entry file's, set by PlateFrame.init: its state, its settings, its debug.log line, its debug collector's
--- switch and meet, and its read of the player's character.
-local S, settings, log_line, collecting, collector_meet, player_character
+-- The entry file's, set by PlateFrame.init: its state, its settings, the ctx of the views, its debug.log line, its
+-- debug collector's switch and meet, and its read of the player's character.
+local S, settings, ctx, log_line, collecting, collector_meet, player_character
 
 -- What the settings ask for of the enemies in a fight. With `enemy_info` "full" plate and buildup, the enemy plate and
 -- the buildup bars, each by its own switch; with "signs" signs, the row under the boss bar, when one of its three is
@@ -92,12 +93,13 @@ local in_sight = nil
 -- The kinds near the player, in the plate's order (see forget_plate): the boss bar's boss, the characters under the
 -- hostile bars and the open fight's living enemies, each enemy once (by its Actor's key, or the key of the enemy the
 -- fight counts it as, Fight:kept_as: two linked bodies are one enemy, alive or killed), one entry per CharaID:
--- { chara_id, name (its first enemy's), count, actor, character (one in sight, nil when none is) }. Only enemies
--- (Actor kind "enemy": no party member, NPC or critter, game/actors.lua) with a CharaID are listed, none the fight has
--- as killed. Also the boss's CharaID when it is listed. While no boss bar is read and the last one was read at most
--- EnemyPlate.HOLD s ago (V.boss_at), its boss's Actor as of the last build that read it is listed first, with no
--- character (its last table, nothing of a game object that may be gone), and is still the boss: the plate's content
--- holds with its place (ui/enemy_plate.lua) when the bar blinks off. Without `crowd` the boss alone is listed.
+-- { chara_id, name (its first enemy's, as the meter names it), count, actor, character (one in sight, nil when none
+-- is) }. Only enemies (Actor kind "enemy": no party member, NPC or critter, game/actors.lua) with a CharaID are listed,
+-- none the fight has as killed. Also the boss's CharaID when it is listed. While no boss bar is read and the last one
+-- was read at most EnemyPlate.HOLD s ago (V.boss_at), its boss's Actor as of the last build that read it is listed
+-- first, with no character (its last table, nothing of a game object that may be gone), and is still the boss: the
+-- plate's content holds with its place (ui/enemy_plate.lua) when the bar blinks off. Without `crowd` the boss alone is
+-- listed.
 local function plate_kinds(t, bars, boss, crowd)
     local V, fight = S.plate_view, S.fight
     local list, by_id, counted = {}, {}, {}
@@ -113,7 +115,7 @@ local function plate_kinds(t, bars, boss, crowd)
         local id = actor.chara_id
         local kind = by_id[id]
         if kind == nil then
-            kind = { chara_id = id, name = actor.name, count = 0, actor = actor }
+            kind = { chara_id = id, name = View.actor_name(actor, ctx), count = 0, actor = actor }
             by_id[id], list[#list + 1] = kind, kind
             if V.order[id] == nil then
                 V.seen = V.seen + 1
@@ -243,7 +245,7 @@ local function measured_plate_frame(t, bars, boss)
 end
 
 function PlateFrame.init(env)
-    S, settings, log_line = env.S, env.settings, env.log_line
+    S, settings, ctx, log_line = env.S, env.settings, env.ctx, env.log_line
     collecting, collector_meet, player_character = env.collecting, env.collector_meet, env.player_character
     -- The enemy plate's model: the player's recent hits, made anew by each load (they last 10 s).
     S.plate = PlateModel.new()

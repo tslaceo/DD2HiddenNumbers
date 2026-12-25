@@ -6283,6 +6283,131 @@ test("the plate lists kinds from the hostile bars and the fight's living enemies
     eq(M.info().errors, 0, "no error caught")
 end)
 
+-- The game speaks `language` (6 Russian, 1 English) until W.language is another one: its names of characters go by it.
+function Drawn.game_speaks(language)
+    W.language = language
+    local names = { [11] = { [6] = "Гоблин", [1] = "Goblin" }, [12] = { [6] = "Дракон", [1] = "Dragon" },
+        [13] = { [6] = "Стражник", [1] = "Guard" } }
+    local function by_id(id) return names[id] and names[id][W.language] or nil end
+    R.enum("app.CharacterID", { ch220003_00 = 11, ch258000_00 = 12, ch300659_00 = 13 })
+    R.method("via.gui.GUISystem", "get_MessageLanguage", function() return W.language end, STATIC)
+    R.method("app.GUIBase", "getName(app.CharacterID)", by_id, STATIC)
+    R.method("app.GUIBase", "getName(app.Character)", function(c) return by_id(c.chara_id) or W.names[c] end, STATIC)
+end
+
+test("the game in another language: its names are in it within two seconds, in the fights kept too", function()
+    -- the mod's own words go along, or stay in the language chosen for them
+    for _, setting in ipairs({ "auto", "ru" }) do
+        world({ settings = { enemy_info = "full", language = setting } })
+        Drawn.game_speaks(6)
+        bars_scene()
+        local M = load()
+        frame()
+        local dragon, guard = foe("ch258000_00_01", nil, 12, { hp = 9000, max_hp = 9000 }), char("ch300659_00_02",
+            { chara_id = 13 })
+        gauge(dragon)
+        local first = foe("ch258000_00_02", nil, 12)
+        fight(function()
+            hit(W.casca, first, 100, 2900)
+            hit(guard, first, 2900, 0)
+        end)
+        local function journal()
+            open_screen("journal")
+            local j = M.state.screen.models.journal
+            local told = j.list[1].name .. ", " .. j.header.names[1]
+            close_screen()
+            return told
+        end
+        eq(journal(), "Дракон, Дракон", setting .. ": the journal")
+        W.mode = 2
+        frame()
+        hit(W.casca, dragon, 100, 8700)
+        hit(guard, dragon, 100, 8600)
+        frame(0.2)
+        local function live()
+            local m = M.state.live_model
+            for _, row in ipairs(m.damage.rows) do
+                if row.kind == "ally" then return m.header.title .. ", " .. row.name end
+            end
+        end
+        eq(live(), "Дракон, Стражник", setting .. ": the meter")
+        eq(plate_text(), "Дракон нет данных", setting .. ": the plate")
+        W.language = 1
+        frame(2)
+        frame(0.2)
+        eq(mod("i18n").lang(), setting == "auto" and "en" or "ru", setting .. ": the mod's words")
+        eq(live(), "Dragon, Guard", setting .. ": the meter then")
+        eq(plate_text(), setting == "auto" and "Dragon no data" or "Dragon нет данных", setting .. ": the plate then")
+        end_battle()
+        eq(M.state.summary_model.enemies[1].name, "Dragon", setting .. ": the summary")
+        eq(journal(), "Dragon, Dragon", setting .. ": the journal then")
+        eq(M.state.screen.models.journal.list[2].name, "Dragon", setting .. ": the fight from before")
+        eq(M.info().errors, 0, "no error caught")
+    end
+end)
+
+test("the summary on the screen has the game's names anew in its new language, whatever the mod's own", function()
+    world({ settings = { language = "en", summary_autohide = 0 } })
+    Drawn.game_speaks(6)
+    local M = load()
+    frame()
+    local dragon = foe("ch258000_00_01", nil, 12, { hp = 9000, max_hp = 9000 })
+    fight(function() hit(W.casca, dragon, 100, 8900) end)
+    eq(M.state.summary_model.enemies[1].name, "Дракон", "in the game's Russian")
+    W.language = 1
+    frame(2)
+    frame()
+    eq(M.state.summary_model.enemies[1].name, "Dragon", "in its English")
+end)
+
+test("the fights of history.json have the names of the game's language now, whatever they were kept in", function()
+    world({ settings = { history_file = true, language = "ru" } })
+    Drawn.game_speaks(6)
+    local M = load()
+    frame()
+    local dragon = foe("ch258000_00_01", nil, 12, { hp = 9000, max_hp = 9000 })
+    fight(function()
+        hit(W.casca, dragon, 100, 8900)
+        hit(char("ch300659_00_02", { chara_id = 13 }), dragon, 100, 8800)
+    end)
+    local kept = json_decode(R.files[HISTORY_FILE])
+    eq(M.state.history:count(), 1, "kept")
+    world({ settings = { history_file = true, language = "ru" } })
+    Drawn.game_speaks(1)
+    R.json_files[HISTORY_FILE] = kept
+    M = load()
+    frame()
+    open_screen("journal")
+    local j = M.state.screen.models.journal
+    eq(j.list[1].name, "Dragon", "the enemy")
+    eq(j.summary ~= nil, true, "its summary")
+    local snap = M.state.history:get(1)
+    for _, a in pairs(snap.actors) do
+        if a.actor.kind == "ally" then
+            eq(a.actor.name, "Стражник", "as it was kept")
+            eq(mod("view").actor_name(a.actor, { names = mod("names").new(mod("game/names_game").lookup()),
+                i18n = mod("i18n") }), "Guard", "as it is told")
+        end
+    end
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the game's language is looked at once in two seconds; while it stays, no name is asked for again", function()
+    for _, setting in ipairs({ "auto", "ru" }) do
+        world({ settings = { language = setting } })
+        Drawn.game_speaks(6)
+        load()
+        frame()
+        local dragon = foe("ch258000_00_01", nil, 12, { hp = 9000, max_hp = 9000 })
+        fight(function() hit(W.casca, dragon, 100, 8900) end)
+        frame(2)
+        local looks, names = #R.calls_of("get_MessageLanguage"), #R.calls_of("getName(app.CharacterID)")
+        for _ = 1, 100 do frame(0.1) end
+        near(#R.calls_of("get_MessageLanguage") - looks, 5, 1, setting .. ": in ten seconds")
+        eq(#R.calls_of("getName(app.CharacterID)"), names, setting .. ": no name")
+    end
+end)
+
 test("the plate counts a returning enemy's new object as the enemy it continues, once", function()
     world({ settings = { enemy_info = "full" } })
     bars_scene()

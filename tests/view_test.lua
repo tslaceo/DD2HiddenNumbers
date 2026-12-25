@@ -1430,6 +1430,28 @@ test("skill_groups merges charge levels and sums the extra counters", function()
     end
 end)
 
+test("actor_name: an ally by the game's name of now, the Arisen and the pawns by their own", function()
+    local c = ctx("en")
+    local asked = {}
+    c.names = Names.new({ character = function(id)
+        asked[#asked + 1] = id
+        return id == 659 and "Guard" or nil
+    end })
+    local function name(kind, met, base_id, chara_id)
+        return View.actor_name({ key = "a1", kind = kind, name = met, base_id = base_id, chara_id = chara_id }, c)
+    end
+    eq(name("ally", "Стражник", "ch300659_00", 659), "Guard", "an ally")
+    eq(name("other", "Стражник", "ch300659_00", 659), "Guard", "and somebody who only stands there")
+    eq(name("ally", "Фульвио", "ch300700_00", 700), "Фульвио", "one the game does not name now, as he was met")
+    eq(name("ally", "Стражник", "ch300659_00", nil), "Стражник", "without an id")
+    eq(#asked, 3, "the game was asked for these")
+    eq(name("player", "Guts", "ch000000_00", 1), "Guts", "the Arisen")
+    eq(name("pawn", "Casca", "ch100000_00", 2), "Casca", "a pawn")
+    eq(name("other", "Yves", "ch111002_00", 3), "Yves", "a pawn who left")
+    eq(name("ally", "Olivia", "ch111003_00", 4), "Olivia", "somebody else's pawn")
+    eq(#asked, 3, "and for nobody else")
+end)
+
 test("actor_name: Other, enemies by their kind, everyone else by name", function()
     local c = ctx("ru")
     eq(View.actor_name(OTHER, c), i18n.t("other"), "Other")

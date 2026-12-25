@@ -76,13 +76,18 @@ end
 -- The fight's pseudo-actors (fight.lua) by key: unattributed damage and healing, the enemies' own damage.
 local PSEUDO = { other = "other", env = "env" }
 
+-- The Arisen and the pawns, in the party or not, by their base id: their names are no texts of the game.
+local NAMED_BY_PLAYERS = "^ch[01]"
+
 -- Enemies are named by the game's text for their kind, the pseudo-actors by their texts ("Other", "Falls and
--- environment"), everyone else keeps the name the actor was given.
+-- environment"), townsfolk and guards by the game's name for them, all in its language of now; the Arisen, the pawns and
+-- whoever the game does not name now keep the name the actor was given.
 local function actor_name(actor, ctx)
     local pseudo = PSEUDO[actor.key]
     if pseudo then return ctx.i18n.t(pseudo) end
-    if actor.kind == "enemy" then return ctx.names:enemy(actor.base_id or actor.key) end
-    return actor.name or actor.key
+    if actor.kind == "enemy" then return ctx.names:enemy(actor.base_id or actor.key, nil, actor) end
+    local own = PARTY[actor.kind] or actor.chara_id == nil or tostring(actor.base_id):find(NAMED_BY_PLAYERS)
+    return not own and ctx.names:character(actor.chara_id) or actor.name or actor.key
 end
 View.actor_name = actor_name
 

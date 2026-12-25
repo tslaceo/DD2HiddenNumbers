@@ -353,7 +353,7 @@ test("what does not go by the world's time goes on: the party, the game's langua
     local stood, reads = W.S.t, #R.calls_of("getName(app.Character)")
     frames(180)
     eq(#R.calls_of("getName(app.Character)") - reads >= 3, true, "the party is read every second")
-    mod("game/names_game").language = function() return "ru" end
+    R.method("via.gui.GUISystem", "get_MessageLanguage", function() return 6 end, { static = true })
     frames(150)
     eq(W.M.info().language, "ru", "the game's language is followed"); eq(Run.has("Настройки"), true, "at once")
     press(F) press(DOWN) press(DOWN) press(DOWN) press(UP)

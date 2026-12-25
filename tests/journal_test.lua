@@ -172,6 +172,11 @@ test("fights: a line is built once a kept fight, and anew for another language o
         eq(Journal.list(h, nil, early)[1].name, "Безымянный враг", "without a name")
         told = "Огр"
         eq(Journal.list(h, nil, early)[1].name, "Огр", "it has one now")
+        -- the game in another language, the mod in the same
+        built, told = 0, "Ogre"
+        eq(entry(Journal.list(h, nil, early)[1]), "Ogre / - / Победа / 4:15", "the name the game has for it now")
+        Journal.list(h, nil, early)
+        eq(built, 1, "built once for it")
     end)
     Journal.groups = groups
     if not ok then error(err, 0) end
