@@ -229,7 +229,7 @@ test("set validates, flush writes once", function()
     eq(#store.writes, 1, "one write")
     near(store.data.opacity, 1, 1e-12, "the clamped value is written")
     eq(store.data.show_allies, false, "show_allies off written")
-    eq(count_keys(store.data), #KEYS, "the whole table is written")
+    eq(count_keys(store.data), #KEYS - 2, "the whole table is written, but the place the display is to give")
     eq(store.data.language, "ru", "other values travel along")
 
     -- the table handed to the store is a snapshot, not the live values
@@ -284,7 +284,7 @@ test("unknown key dropped", function()
     eq(s:flush(), true, "saved")
     eq(store.data.foo, nil, "foo gone from the written table")
     eq(store.data.extra, nil, "extra gone from the written table")
-    eq(count_keys(store.data), #KEYS, "written table has the known settings only")
+    eq(count_keys(store.data), #KEYS - 2, "written table has the known settings only, the default place not yet")
 end)
 
 test("a failing store does not break settings", function()
@@ -1204,6 +1204,40 @@ test("the meter's place: the default one is of the display too, a saved or a cho
     s:set("window_y", 310)
     s:follow_display(factor(3840, 2160))
     eq(s.values.window_x, 40, "one chosen before the display is known"); eq(s.values.window_y, 310, "stays")
+end)
+
+test("saved before the display is known: a place no player has put the meter at is not in the file", function()
+    -- the place in the file after a start of the game that was left at its title, with something else changed there and
+    -- the one the meter gets in the world of the next start, at 4K
+    local function left(saved, change)
+        local store = memory_store(saved)
+        for start = 1, 2 do
+            local s = Settings.load(store)
+            s:set("debug", start == 1)
+            if change then change(s) end
+            s:flush()
+        end
+        local s = Settings.load(store)
+        s:follow_display(factor(3840, 2160))
+        return string.format("%s %s, then %d %d", store.data.window_x, store.data.window_y, s.values.window_x,
+            s.values.window_y)
+    end
+    eq(left(nil), "nil nil, then 80 40", "a new install")
+    eq(left({ opacity = 0.5 }), "nil nil, then 80 40", "a file without one")
+    eq(left({ window_x = 900 }), "900 20, then 900 20", "a saved one")
+    eq(left({ window_x = 40, window_y = 20 }), "40 20, then 40 20", "also where the default is")
+    eq(left(nil, function(s) s:set("window_y", 310) end), "40 310, then 40 310", "a chosen one")
+    eq(left({ window_x = 900 }, function(s) s:reset(nil) end), "nil nil, then 80 40", "after a reset")
+    -- of an older file: where the default was then
+    eq(left({ window_x = 40, window_y = 300, scale = 1 }), "nil nil, then 80 40", "of 1.0.2")
+    eq(left({ window_x = 41, window_y = 300, scale = 1 }), "41 300, then 41 300", "of 1.0.2, moved")
+    -- once the display is known it is in the file, wherever that is
+    local store = memory_store(nil)
+    local s = Settings.load(store)
+    s:follow_display(factor(1920, 1080))
+    s:set("debug", true)
+    s:flush()
+    eq(store.data.window_x, 40, "x"); eq(store.data.window_y, 20, "y")
 end)
 
 test("the meter's old default place gives way to the new one, any other stays", function()

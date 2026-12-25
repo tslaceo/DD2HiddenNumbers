@@ -354,14 +354,16 @@ function Settings:set(key, value)
     return true
 end
 
--- Writes the whole table through the store once if anything changed since the last write, with
--- the old size over the others while it is not in them yet (follow_display).
+-- Writes the whole table through the store once if anything changed since the last write. What
+-- waits for the display (follow_display) waits in the file too: the old size over the others is
+-- still there, a place that no player has put the meter at is not.
 -- true when it wrote; false when there was nothing to write or the store failed (the settings
 -- stay dirty then, so the next flush tries again).
 function Settings:flush()
     if not self.dirty then return false end
     local saved = copy(self.values)
     for key, value in pairs(self.unscaled or {}) do saved[key] = value end
+    if not self.followed and never_moved(self, 1) then saved.window_x, saved.window_y = nil, nil end
     if not pcall(self.store.write, saved) then return false end
     self.dirty = false
     return true
