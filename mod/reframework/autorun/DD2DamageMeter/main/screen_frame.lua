@@ -68,9 +68,9 @@ local SEEN = { come = true, open = true }
 local S, settings, ctx, guard, env
 -- S.screen = { want = nil | "screen" | "move" (Windows.step), at = where the choice is (screen_view.lua), kept while it
 -- is closed, held = its keys' last state, empty as it opens, seen = { [setting] = { vk, down } }, the same of the keys
--- that open it, hits = what the last frame's drawing gave the mouse, over = what the mouse was over while
--- REFramework's menu is open, waits = the setting that waits for its key, by_pad = whether that was asked for with the
--- gamepad, shows = the two settings of when the meter shows itself, as they were when it opened, motion (Screen.draw),
+-- that open it, hits = what the last frame's drawing gave the mouse, over = { id, x, y }: what the mouse was over and
+-- where it was while REFramework's menu is open, waits = the setting that waits for its key, by_pad = whether that was
+-- asked for with the gamepad, shows = the two settings of when the meter shows itself, as they were when it opened, motion (Screen.draw),
 -- asked = a button wants the settings, ended = the end of the fight that was kept as it opened, told = the errors told
 -- since it opened, rev = counts what changed, models = { settings, journal = Screen.draw's, keys = { [name] = what
 -- each was built from }, rows = { of = the page and the tab, n } } }
@@ -111,6 +111,7 @@ local function open(root)
         Sounds.play("enter")
     end
     X.want, X.held, X.over = "screen", {}, nil
+    X.motion.fights = nil                     -- the journal's list begins at the newest one again
     ScreenView.open(X.at, root)
 end
 
@@ -193,6 +194,16 @@ local function under(x, y)
     return nil
 end
 
+-- Whether the mouse has moved while REFramework's menu is open: a list goes along with the keys' choice, and what is then
+-- under a mouse that stands still must not take the choice back. Where imgui does not say where the mouse is: whether
+-- it is over something else.
+local function moved_in_menu(over)
+    local was, x, y = X.over, Mouse.in_menu()
+    X.over = { id = over, x = x, y = y }
+    if x == nil then return was == nil or was.id ~= over end
+    return was ~= nil and (was.x ~= x or was.y ~= y)
+end
+
 -- What the mouse does, into `a` (ScreenView.act's). -> whether a button of it was pressed
 local function mouse(a)
     if reframework:is_drawing_ui() == true then
@@ -201,8 +212,7 @@ local function mouse(a)
         local clicked, over, err = Clicks.read(X.hits)
         if err ~= nil then Hook.fail("clicks", err) end
         a.click = clicked
-        if over ~= X.over then a.hover = over end
-        X.over = over
+        if moved_in_menu(over) then a.hover = over end
         return clicked ~= nil
     end
     X.over = nil

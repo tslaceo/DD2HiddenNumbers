@@ -18,7 +18,8 @@
 --                 action is asked for by the key it has: Screen.KEYS[action]
 --     key_sign    the same for the keys that are values of the settings (nil: sign)
 --     waiting     the key of the row that waits for a new key, pad: whether it was asked for with the gamepad
---     motion      a table kept by the caller as long as the screen is open; a new one: nothing is on its way
+--     motion      a table kept by the caller as long as the screen is open; a new one: nothing is on its way. Its
+--                 `fights` is where the journal's list was: nil as the journal is opened anew
 --     t           seconds, also under a pause
 --     journal     the journal's model (ui/screen_journal.lua)
 --     pictured }  the settings, for the sliders and the example
@@ -297,6 +298,12 @@ end
 -- The pen, all it draws so many units to the right.
 local function moved(pen, dx) return setmetatable({ dx = pen.dx + dx * pen.u }, { __index = pen }) end
 
+-- Where the list called `name` was, by what it is a list of (Pen.top); of something else than a frame ago: a new one.
+local function kept(m, name, of)
+    if m[name] == nil or m[name].of ~= of then m[name] = { of = of } end
+    return m[name]
+end
+
 -- Its own part draws in the same units with a pen; what it lights is told in pixels, with the light's reach.
 local function draw_journal(b, state, s)
     local ScreenJournal = require("DD2DamageMeter/ui/screen_journal")
@@ -319,7 +326,8 @@ local function draw_journal(b, state, s)
         end
         for _, hit in ipairs(hits or {}) do b.hits[#b.hits + 1] = hit end
     end
-    put(ScreenJournal.list, b.pen, m, at, { light = light_of("fight:" .. tostring(at.fight)), slide = s })
+    put(ScreenJournal.list, b.pen, m, at, { light = light_of("fight:" .. tostring(at.fight)), slide = s,
+        kept = kept(b.motion, "fights") })
     -- the summary beside the list goes, the opened fight comes, each with the sheet it is on
     if s < 0.5 then
         Gfx.fade(1 - 2 * s)
@@ -327,7 +335,8 @@ local function draw_journal(b, state, s)
     elseif s > 0.5 then
         Gfx.fade(2 * s - 1)
         local what = "sel:" .. tostring(at.tab) .. ":" .. tostring(at.sel)
-        put(ScreenJournal.fight, moved(b.pen, FAR * (1 - s)), m, at, { light = light_of(what) })
+        put(ScreenJournal.fight, moved(b.pen, FAR * (1 - s)), m, at, { light = light_of(what),
+            kept = kept(b.motion, "rows", tostring(at.fight) .. " " .. tostring(at.tab)) })
     end
     Gfx.fade(1)
     return err

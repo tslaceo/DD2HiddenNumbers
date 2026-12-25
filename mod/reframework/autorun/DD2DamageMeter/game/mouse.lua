@@ -7,6 +7,8 @@
 --                              it, and while REFramework's menu is open: the mouse is that menu's then, and what of
 --                              the mod's it may click are the unseen windows of imgui. The first read after a nil or
 --                              after the cursor was taken back knows no press and no move
+--   Mouse.in_menu() -> x, y | nil   where imgui has it, to tell while REFramework's menu is open whether it moves: in
+--                              the pixels of the game's window
 --   Mouse.right_down() -> boolean   whether the right button is down now, by the game or else by imgui; false when
 --                              neither tells it
 --   Mouse.show(on)             the game's cursor shown for the screen, or as it was before. Call it every frame: it is
@@ -89,6 +91,10 @@ function Mouse.read()
     local left, top = Gfx.corner()
     return { x = x - (left or 0), y = y - (top or 0), left = pressed(LEFT), right = pressed(RIGHT),
         wheel = turned(from), moved = was ~= nil and (math.abs(x - was.x) >= 1 or math.abs(y - was.y) >= 1) }
+end
+
+function Mouse.in_menu()
+    return pixels(Safe.try(at_imgui))
 end
 
 function Mouse.right_down()

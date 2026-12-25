@@ -13,10 +13,11 @@
 --                                under the rows and the titles, their light under what is chosen. o = { x, y (where its
 --                                corner is, in this pen's units), k (how many of those a unit of its own is, default 1),
 --                                w (its width in its own units: its pages reach from 0 to that), list_w (its list's),
---                                hits, light }. hits: the table each of its buttons is added to for the mouse, as { id,
---                                x0, y0, x1, y1 } in pixels of the picture. light(x0, y0, x1, y1): draws the light under
---                                what is chosen, in pixels too (nil: it stands still, as bright as the game's gets).
---                                All of the below but the texts and the signs is for such a pen alone
+--                                hits, light, kept }. hits: the table each of its buttons is added to for the mouse, as
+--                                { id, x0, y0, x1, y1 } in pixels of the picture. light(x0, y0, x1, y1): draws the light
+--                                under what is chosen, in pixels too (nil: it stands still, as bright as the game's
+--                                gets). kept: where its list was, as Pen.top has it. All of the below but the texts and
+--                                the signs is for such a pen alone
 --   p.x0, p.x1, p.list_w         its pages' sides and its list's width
 --   Pen.font(size) -> px         the font size to ask for to have the one the game's menus say
 --   p:width(s, px) -> units;  p:fit(s, w, px) -> s, cut with "…" to be at most w wide
@@ -48,8 +49,13 @@
 --   p:strip(x0, y0, x1, y1)      the light under what is chosen; it reaches a little past the row given, as the game's
 --   p:list(rows, sel, y)         the list at the left, from y down: rows = { { name, times|nil, under, note|nil,
 --                                who|nil } }, a line under each, the light under the chosen one, the ids "sel:<index>".
---                                With more than Pen.LIST_ROWS rows it goes along with the choice, which is in the
---                                middle but at the ends, and has a scroll bar
+--                                With more than Pen.LIST_ROWS rows it goes along with the choice (Pen.top) and has a
+--                                scroll bar
+--   Pen.top(kept, on, n, shown) -> top    the first row to be seen of a list of n, `shown` of them at a time, `on` the
+--                                chosen one. kept: a table that the caller keeps as long as it is the same list; the
+--                                list stands where it was then and goes along only as far as the choice would leave it,
+--                                so that a row the mouse is on stays under it. A new one, or nil: the choice is in the
+--                                middle but at the ends
 --   Pen.share_lines(needs, lines) -> { n }    `lines` lines shared among those who need needs[i] of them, one each in
 --                                turn, the first first
 --   Pen.TEXT_MIDDLE              a text's middle from its top, in font sizes
@@ -132,7 +138,7 @@ function Pen:on_screen(o)
     local u = self.u
     return setmetatable({ k = self.k, u = u * (o.k or 1), asked = self.asked, dx = self.dx + o.x * u,
         dy = self.dy + o.y * u, x0 = 0, x1 = o.w, list_w = o.list_w, inks = INK, hits = o.hits or {}, light = o.light,
-        game_u = self.game_u or u }, Pen)
+        kept = o.kept, game_u = self.game_u or u }, Pen)
 end
 
 -- A place in pixels of the picture.
@@ -358,9 +364,17 @@ end
 
 -- The list ------------------------------------------------------------------------------------------
 
+function Pen.top(kept, on, n, shown)
+    local top = kept and kept.top or on - shown // 2
+    top = math.max(on - shown + 1, math.min(on, top))
+    top = math.max(1, math.min(n - shown + 1, top))
+    if kept then kept.top = top end
+    return top
+end
+
 function Pen:list(rows, sel, y)
     local z, n, shown = LIST, #rows, Pen.LIST_ROWS
-    local top = math.max(1, math.min(sel - shown // 2, n - shown + 1))
+    local top = Pen.top(self.kept, sel, n, shown)
     local x0, x1, name_x = self.x0, self.x0 + self.list_w, self.x0 + z.x
     for _, r in ipairs(rows) do
         if r.who then name_x = x0 + z.crest_room break end

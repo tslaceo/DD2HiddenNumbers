@@ -13,7 +13,8 @@
 --        empty. `list` serves every function, summary only ScreenJournal.summary, body only ScreenJournal.fight
 --   o    optional: { light = function(x0, y0, x1, y1) that draws the light under what is chosen, in pixels of the
 --        picture (nil: it neither moves nor breathes), slide = 0..1, how far the list is on its way from the second
---        column to the strip at the left (nil: there where `at` says) }
+--        column to the strip at the left (nil: there where `at` says), kept = where the list was, that of the fights or
+--        the one in the tab, as Pen.top has it }
 --
 --   ScreenJournal.list(p, m, at, o) -> hits     the list; switched off: where to switch it on, in its place
 --   ScreenJournal.summary(p, m)                 the summary beside it; without any fight: that there is none
@@ -116,8 +117,7 @@ function ScreenJournal.list(p, m, at, o)
     p:upright(x, SIDE_Y0, SIDE_Y1)
     local first = list[0] and 0 or 1
     local n = #list - first + 1
-    -- along with the choice, which is in the middle but at the ends
-    local top = math.max(1, math.min((at.fight or 1) - first + 1 - SHOWN // 2, n - SHOWN + 1))
+    local top = Pen.top(o.kept, (at.fight or 1) - first + 1, n, SHOWN)
     for i = top, math.min(n, top + SHOWN - 1) do
         local fight, y = first + i - 1, TOP + (i - top) * ROW
         local on = fight == at.fight and at.depth ~= 1
@@ -383,15 +383,15 @@ local function fight_line(p, h)
 end
 
 function ScreenJournal.fight(p, m, at, o)
-    local hits, light = {}, o and o.light
-    local session = at.fight == 0
+    o = o or {}
+    local hits, session = {}, at.fight == 0
     local whole = p:on_screen({ x = 0, y = 0, w = 1920, hits = hits })
     tab_row(whole, at.tab, session)
     fight_line(whole, m.header or {})
     local page = Tabs[session and at.tab == "summary" and "session" or at.tab]
     if m.body and JournalTabs.has(at.tab, session) then
         page(p:on_screen({ x = X0, y = PAGE_Y - Tabs.TOP * PAGE_K, k = PAGE_K, w = (X1 - X0) / PAGE_K, list_w = LIST_W,
-            hits = hits, light = light }), m.body)
+            hits = hits, light = o.light, kept = o.kept }), m.body)
     end
     return hits
 end

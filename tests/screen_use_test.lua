@@ -748,6 +748,181 @@ test("a mouse that stands still chooses nothing, wherever the rows go under it",
     eq(Run.at(), row); eq(W.P.x > 0, true)
 end)
 
+-- The id of what the last frame drew under the mouse.
+local function under(W)
+    local id
+    for _, h in ipairs(W.S.screen.hits) do
+        if W.P.x >= h[2] and W.P.x < h[4] and W.P.y >= h[3] and W.P.y < h[5] then id = h[1] end
+    end
+    return id
+end
+
+-- The rows of a list that are seen, from the top: their ids.
+local function rows_seen(W, kind)
+    local ids = {}
+    for _, h in ipairs(W.S.screen.hits) do
+        if h[1]:find("^" .. kind .. ":") then ids[#ids + 1] = h[1] end
+    end
+    return ids
+end
+
+-- A fight with so many kinds of enemy, opened on them.
+local function crowd(n)
+    local W = world()
+    Run.battle(true)
+    for i = 1, n do
+        local one = Run.char("ch22" .. 1000 + i .. "_00_" .. i, { name = "Kind " .. i, id = 221000 + i, hostile = true,
+            hp = 1000 * i })
+        Run.blow(50, { victim = one })
+        frame()
+    end
+    Run.battle(false)
+    frame(3.1)
+    open("journal")
+    press(F)
+    frames(20)
+    return W
+end
+
+-- The two lists that are longer than their column, each with { a world with it, what is chosen, its rows, how many }.
+local LONG = {
+    { "fight", function() return Run.open("journal", { fights = 40 }) end, function(at) return at.fight end, 12, 40 },
+    { "sel", function() return crowd(24) end, function(at) return at.sel end, 10, 24 },
+}
+
+test("a long list stands still under the mouse: the row it is on is chosen and stays so while it moves there", function()
+    for _, list in ipairs(LONG) do
+        local kind, make, chosen, shown, last = table.unpack(list)
+        local W = make()
+        local at = W.S.screen.at
+        for _, to in ipairs({ chosen(at), last // 2, last }) do     -- at its top, somewhere in it, at its end
+            while chosen(at) < to do press(DOWN) end
+            local ids = rows_seen(W, kind)
+            eq(#ids, shown, kind .. ": as many as have room")
+            for i = shown, 1, -1 do
+                Run.point(ids[i])
+                for _ = 1, 6 do
+                    W.P.x, W.P.y = W.P.x + 2, W.P.y + 1
+                    frame()
+                    eq(kind .. ":" .. chosen(at), ids[i], "row " .. i .. " from " .. to)
+                    eq(under(W), ids[i], "it is still under the mouse")
+                end
+                eq(table.concat(rows_seen(W, kind), " "), table.concat(ids, " "), "the list has not moved")
+            end
+        end
+        eq(Run.errors(), "0 nil")
+    end
+    local W = LONG[1][2]()
+    Run.click("fight:9")
+    eq(Run.at():match("fight %d+"), "fight 9", "a press opens the one it was on")
+end)
+
+test("the wheel goes through all of a long list, the list along; the mouse chooses when it moves again", function()
+    for _, list in ipairs(LONG) do
+        local kind, make, chosen, _, last = table.unpack(list)
+        local W = make()
+        local at = W.S.screen.at
+        Run.point(rows_seen(W, kind)[4])
+        local from = chosen(at)
+        for i = from + 1, last do
+            Run.wheel(-1)
+            frames(3)
+            eq(chosen(at), i, kind .. ": one further down, and it stays")
+        end
+        eq(rows_seen(W, kind)[1] ~= kind .. ":" .. from - 3, true, "the list has gone along")
+        local there = under(W)
+        W.P.x = W.P.x + 1
+        frame()
+        eq(kind .. ":" .. chosen(at), there, "what is under the mouse now")
+        for i = chosen(at) - 1, 1, -1 do
+            Run.wheel(1)
+            frames(2)
+            eq(chosen(at), i, kind .. ": and up again")
+        end
+        eq(Run.errors(), "0 nil")
+    end
+end)
+
+test("the list of the fights begins anew when the journal is opened; its choice is in sight wherever it goes", function()
+    local W = Run.open("journal", { fights = 40 })
+    local at = W.S.screen.at
+    local function in_sight(what)
+        frames(30)
+        eq(#rows_seen(W, "fight"), 12, what)
+        local seen = false
+        for _, id in ipairs(rows_seen(W, "fight")) do seen = seen or id == "fight:" .. at.fight end
+        eq(seen, true, what .. ": fight " .. at.fight .. " is seen")
+    end
+    press(F)
+    for _ = 1, 25 do press(PGDN) end
+    eq(at.fight, 26, "from fight to fight inside one")
+    press(BACK)
+    in_sight("back from it")
+    press(F)
+    for _ = 1, 20 do press(PGUP) end
+    press(BACK)
+    in_sight("the other way")
+    for _ = 1, 30 do press(DOWN) end
+    in_sight("by the arrows")
+    -- the other half and back: on the newest, with what is over it
+    press(F8) press(F7)
+    frames(30)
+    eq(rows_seen(W, "fight")[1], "fight:0", "from its top"); eq(at.fight, 1)
+    -- closed, and opened again before the world is back
+    for _ = 1, 30 do press(DOWN) end
+    press(F7)
+    eq(Run.phase(), "go")
+    press(F7)
+    until_phase("open")
+    eq(rows_seen(W, "fight")[1], "fight:0", "from its top too"); eq(at.fight, 1)
+    -- a look at the settings from the first column: it is where it was
+    for _ = 1, 30 do press(DOWN) end
+    local ids = table.concat(rows_seen(W, "fight"), " ")
+    press(BACK) press(DOWN)
+    eq(Run.at(), "settings 1")
+    press(UP) press(F)
+    frames(30)
+    eq(table.concat(rows_seen(W, "fight"), " "), ids); eq(at.fight, 31)
+    eq(Run.errors(), "0 nil")
+end)
+
+test("with REFramework's menu open a mouse that stands still chooses nothing either", function()
+    for _, told in ipairs({ true, false }) do     -- whether that menu tells where the mouse is
+        local W = Run.open("journal", { fights = 40 })
+        local at = W.S.screen.at
+        ui.drawing_ui = true
+        local function step(n)
+            for _ = 1, n do
+                local id = under(W)
+                ui.hovered = id and { ["##dd2dm_at_" .. id] = true } or {}
+                W.P.at_imgui = told and { x = W.P.x, y = W.P.y } or nil
+                frame()
+            end
+        end
+        W.P.x, W.P.y = 10, 10
+        step(2)
+        local hit = W.S.screen.hits
+        for _, h in ipairs(hit) do
+            if h[1] == "fight:9" then W.P.x, W.P.y = h[2] // 1 + 100, h[3] // 1 + 20 end
+        end
+        step(30)
+        eq(at.fight, 9, "the row it was moved onto, and no other")
+        if told then
+            for i = 10, 20 do
+                press(DOWN)
+                step(3)
+                eq(at.fight, i, "the keys' choice stays, also when the list goes along")
+            end
+            W.P.x = W.P.x + 1
+            local id = under(W)
+            step(1)
+            eq("fight:" .. at.fight, id, "moved again: what is under it")
+        end
+        ui.drawing_ui, ui.hovered = false, {}
+        eq(Run.errors(), "0 nil")
+    end
+end)
+
 test("with REFramework's menu open its mouse chooses and confirms; closing that menu closes nothing", function()
     local W = Run.open("settings")
     ui.drawing_ui = true

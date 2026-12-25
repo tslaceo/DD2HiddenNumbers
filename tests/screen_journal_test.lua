@@ -250,6 +250,26 @@ test("list: a hundred fights go along with the choice, which is in the middle bu
     end
 end)
 
+test("list: with a place kept it goes along only as far as the choice would leave it", function()
+    local list, kept = lines(100), {}
+    local function first_at(fight, m)
+        local shot = draw({ "list" }, { list = m or list }, at(2, fight), { kept = kept })
+        near(of(shot, "glow")[1].y0, hit(shot, "fight:" .. fight)[3] - 4, 0.01, "the light is on it")
+        return tonumber(shot.hits[1][1]:match("%d+"))
+    end
+    for fight = 1, 100 do eq(first_at(fight), math.max(0, fight - 11), "down to " .. fight) end
+    for fight = 100, 0, -1 do eq(first_at(fight), math.min(89, fight), "up to " .. fight) end
+    eq(first_at(50), 39, "from elsewhere: at the nearer end")
+    eq(first_at(45), 39, "it stands")
+    eq(first_at(3), 3)
+    -- a new fight at the top: every one is a row further down
+    first_at(14)
+    table.insert(list, 1, { name = "Гуль", outcome = "Победа", time = "0:39" })
+    eq(first_at(15), 4, "the choice was in the last row")
+    eq(first_at(3, lines(5)), 0, "a list that is short now")
+    eq(first_at(5, lines(5)), 0)
+end)
+
 test("list: a fight that is no longer there is not chosen, and nothing breaks", function()
     for _, n in ipairs({ 1, 5, 100 }) do
         local shot = draw({ "list", "summary" }, { list = lines(n) }, at(2, n + 1))
@@ -519,6 +539,23 @@ test("fight: the enemies: the chosen row is lit, each is one for the mouse, the 
     shot = draw({ "fight" }, m, at(3, 1, "enemies", 1), { light = function(...) asked[#asked + 1] = { ... } end })
     eq(#asked, 1, "the caller's light")
     eq(#of(shot, "glow"), 0)
+end)
+
+test("fight: a long list of enemies stands, with a place kept, until the choice would leave it", function()
+    local kept = {}
+    local function first_at(sel, with)
+        local m = model({ tab = "enemies", sel = 1 })
+        m.body.rows, m.body.sel = {}, sel
+        for i = 1, 24 do m.body.rows[i] = { name = "Огр " .. i, hp = "1", status = "1" } end
+        local shot = draw({ "fight" }, m, at(3, 1, "enemies", sel), { kept = with })
+        local first
+        for _, h in ipairs(shot.hits) do first = first or h[1]:match("^sel:(%d+)$") end
+        near(of(shot, "glow")[1].y0, hit(shot, "sel:" .. sel)[3] - 4, 3, "the light is on it")
+        return tonumber(first)
+    end
+    for sel = 1, 24 do eq(first_at(sel, kept), math.max(1, sel - 9), "down to " .. sel) end
+    for sel = 24, 1, -1 do eq(first_at(sel, kept), math.min(15, sel), "up to " .. sel) end
+    eq(first_at(12), 7, "without one the choice is in the middle")
 end)
 
 test("fight: every line of the party's table is there while it has room, and higher than in a crowd", function()

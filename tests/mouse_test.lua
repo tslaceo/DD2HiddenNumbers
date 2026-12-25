@@ -64,6 +64,19 @@ test("nothing while REFramework's menu is open, and no press or move out of what
     eq(m.left, false, "no press"); eq(m.moved, false, "no move")
 end)
 
+test("where imgui has it, for the time REFramework's menu is open; nil when it does not say", function()
+    game()
+    R.state.drawing_ui = true
+    eq(Mouse.in_menu(), nil)
+    P.at_imgui = { x = 640, y = 360 }
+    local x, y = Mouse.in_menu()
+    eq(x, 640); eq(y, 360)
+    P.at_imgui = { x = 0.5, y = 0.5 }
+    eq(Mouse.in_menu(), nil, "in other units")
+    imgui.get_mouse = nil
+    eq(Mouse.in_menu(), nil, "a REFramework without that call")
+end)
+
 test("the place: the cursor's in the window, else the device's, else imgui's; whole pixels, or it is none", function()
     game()
     P.at_device, P.at_imgui = { x = 5, y = 6 }, { x = 7, y = 8 }
