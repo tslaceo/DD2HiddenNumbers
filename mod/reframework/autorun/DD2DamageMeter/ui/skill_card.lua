@@ -6,9 +6,10 @@
 --
 --   SkillCard.draw(card, place) -> err
 --     card: SkillRows.card's { cost, rows = { { name, value } | { text } } }; a price or a row without words is
---       skipped. A name stands at the left and its value at the right, a text by itself, each in one line: one too long
---       is drawn smaller, so that APART units stay between a name and its value. So does the price before it comes
---       nearer than that to the skill's name; where there is no room for it at all it is left out.
+--       skipped. A name stands at the left and its value at the right, a text by itself, each in one line: where a name
+--       and its value have no room with a space between them, or a text has none, their letters are narrower
+--       (SceneText.fitted). So are those of the price before it comes nearer than APART units to the skill's name;
+--       where there is no room for it at all it is left out.
 --     place: GuildSkills.current's Place (game/guild_skills.lua), in GUI space (1920 x 1080). A part of it that is nil
 --       is where it was measured, on the canvas of 1920 x 1080 that the game centres on the display: of the hint three
 --       lines, the most there is room for.
@@ -28,7 +29,7 @@ local SkillCard = {}
 local GUI_W, GUI_H = 1920, 1080
 local ROW, SIZE = 28, 20               -- a row's height, and the font size of a row and of the price: the hint's
 local HINT_LINE = 30                   -- a line of the hint
-local APART = 20                       -- the least between a name and what stands at the right of it
+local APART = 20                       -- the least between the skill's name and the price
 local LINE, COLOR = "guild_line", 0x59F3FBFF -- the guild's lines (Skin.DONORS), and its rows that are not chosen
 -- The card as it was measured, in the canvas: the left end of its texts and the length of its line; the hint's top and
 -- its lines; what comes next; the middle of the skill's name and the width the game keeps it in.
@@ -59,10 +60,8 @@ local function draw(card, place)
         if x == nil then return (dw - GUI_W * u) / 2 + measured * u end
         return (EnemyBars.to_screen(x, 0, dw, dh))
     end
-    local function width(s, size) return (SceneText.size(s, size, "menu")) end
-    local function text(x, y, s, size) SceneText.draw(dl, x, y, s, COLOR, size, nil, "menu") end
-    -- the size of a text `long` px wide at px, to fit into `room`
-    local function fitting(long, room) return long > room and px * room / long or px end
+    local function width(s, size, narrow) return (SceneText.size(s, size, "menu", nil, narrow)) end
+    local function text(x, y, s, size, narrow) SceneText.draw(dl, x, y, s, COLOR, size, nil, "menu", nil, narrow) end
 
     local name, line = place.name or {}, place.line or {}
     local left, x0 = across(place.x, CARD.x), across(line.x, CARD.x)
@@ -71,9 +70,9 @@ local function draw(card, place)
     if words(card.cost) then
         local from = across(name.x, CARD.name_x) + ((name.w or CARD.name_w) / 2 + APART) * u
         if from < right then
-            local size = fitting(width(card.cost, px), right - from)
+            local size, narrow = SceneText.fitted(px, width(card.cost, px), right - from)
             local foot = ((name.y or CARD.name_y) + SkillCard.NAME_FOOT) * u
-            text(right - width(card.cost, size), foot - SceneText.FOOT * size, card.cost, size)
+            text(right - width(card.cost, size, narrow), foot - SceneText.FOOT * size, card.cost, size, narrow)
         end
     end
 
@@ -88,13 +87,14 @@ local function draw(card, place)
     for i = 1, n do
         local r, middle = rows[i], (top + (i - 0.5) * ROW) * u
         if words(r.text) then
-            local size = fitting(width(r.text, px), right - left)
-            text(left, middle - SceneText.MIDDLE * size, r.text, size)
+            local size, narrow = SceneText.fitted(px, width(r.text, px), right - left)
+            text(left, middle - SceneText.MIDDLE * size, r.text, size, narrow)
         else
-            local size = fitting(width(r.name, px) + width(r.value, px), right - left - APART * u)
+            local long = width(r.name, px) + width(r.value, px)
+            local size, narrow = SceneText.fitted(px, long, right - left - width(" ", px))
             local y = middle - SceneText.MIDDLE * size
-            text(left, y, r.name, size)
-            text(right - width(r.value, size), y, r.value, size)
+            text(left, y, r.name, size, narrow)
+            text(right - width(r.value, size, narrow), y, r.value, size, narrow)
         end
     end
 end
