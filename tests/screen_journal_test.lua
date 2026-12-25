@@ -575,6 +575,17 @@ test("the blocks under the members come up to the last one, on every page of a s
     end
 end)
 
+-- The strips behind the titles of the blocks under the members, the left one first; the second: those above them.
+local function strips_of(shot)
+    local blocks, above = {}, {}
+    for _, c in ipairs(of(shot, "frieze")) do
+        local list = c.y0 > 300 and blocks or above
+        list[#list + 1] = c
+    end
+    table.sort(blocks, function(a, b) return a.x0 < b.x0 end)
+    return blocks, above
+end
+
 -- The titles of the blocks under the members: { the left one's, the right one's }.
 local function block_titles(shot, session)
     local out = {}
@@ -594,10 +605,9 @@ test("the title of a block lies on the game's patterned strip, on every page of 
                 model({ session = F.crowd_session(4, 3), ctx = F.crowd_ctx }) }) do
                 local where = table.concat({ page[1], i, d[1], d[2] }, " ")
                 local shot = draw({ page[1] }, m, at(page[2], i == 1 and 1 or 0), { display = d })
-                local strips, titles = of(shot, "frieze"), block_titles(shot, i == 2)
+                local strips, titles = strips_of(shot), block_titles(shot, i == 2)
                 eq(#strips, 2, where .. ": one a block")
                 eq(#of(shot, "screen_line"), 0, where .. ": and no plain line")
-                table.sort(strips, function(a, b) return a.x0 < b.x0 end)
                 for n, strip in ipairs(strips) do
                     local title, what = titles[n], where .. ": block " .. n
                     near((strip.y0 + strip.y1) / 2, title.middle, 0.6, what .. ": the title is in its middle")
@@ -622,11 +632,11 @@ test("the strip is drawn before the words on it; without it a thin line is under
         local shot, strips = draw({ page[1] }, m, at(page[2], 1)), 0
         local title = block_titles(shot)[1]
         for _, c in ipairs(shot.calls) do
-            if c.fn == "frieze" then strips = strips + 1 end
+            if c.fn == "frieze" and c.y0 > 300 then strips = strips + 1 end
             if c == title then eq(strips, 1, page[1] .. ": the strip first") end
             if c.text == m.summary.killed then eq(strips, 1, page[1] .. ": before how many were killed too") end
         end
-        local strip = of(shot, "frieze")[1]
+        local strip = strips_of(shot)[1]
         shot = draw({ page[1] }, m, at(page[2], 1), { friezes = false })
         local under = {}
         for _, c in ipairs(of(shot, "screen_line")) do
@@ -640,6 +650,38 @@ test("the strip is drawn before the words on it; without it a thin line is under
         near(block_titles(shot)[1].middle, title.middle, 0.01, page[1] .. ": the title is where it was")
         eq(under[1].x1 < strip.x1, true, "no wider than the block")
     end
+end)
+
+test("summary: how the fight ended lies on a strip as high as a title's and as wide as both blocks; so does a session's",
+    function()
+    for _, d in ipairs(DISPLAYS) do
+        for i, m in ipairs({ model({ snap = F.crowd(4), ctx = F.crowd_ctx }),
+            model({ session = F.crowd_session(4, 3), ctx = F.crowd_ctx }) }) do
+            local where = table.concat({ i, d[1], d[2] }, " ")
+            local shot = draw({ "summary" }, m, at(2, i == 1 and 1 or 0), { display = d })
+            local blocks, above = strips_of(shot)
+            eq(#above, 1, where .. ": one")
+            local strip, outcome = above[1], find(shot, m.header.outcome)
+            near((strip.y0 + strip.y1) / 2, outcome.middle, 0.6, where .. ": the words are in its middle")
+            near(strip.y1 - strip.y0, blocks[1].y1 - blocks[1].y0, 0.6, where .. ": as high as a title's")
+            near(strip.x0, blocks[1].x0, 0.6, where .. ": from where the left block's begins")
+            near(strip.x1, blocks[2].x1, 0.6, where .. ": to where the right one's ends")
+            for _, c in ipairs(texts(shot)) do
+                eq(c.middle < strip.y1 or c.y > strip.y1, true, where .. ": «" .. c.text .. "» is under it")
+            end
+            for _, c in ipairs(shot.calls) do
+                if c.fn == "frieze" then break end
+                eq(c.text, nil, where .. ": no word is under it")
+            end
+        end
+    end
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local shot, plain = draw({ "summary" }, m, at(2, 1), { friezes = false }), {}
+    for _, c in ipairs(of(shot, "screen_line")) do
+        if c.y < 300 then plain[#plain + 1] = c end
+    end
+    eq(#plain, 1, "without the strip a line"); near(plain[1].x0, 911, 0.01); near(plain[1].x1, 1822.5, 0.01)
+    near(plain[1].y - find(shot, m.header.outcome).middle, 21, 0.01, "under the words")
 end)
 
 test("summary: a long name of an enemy is written smaller before it is cut", function()

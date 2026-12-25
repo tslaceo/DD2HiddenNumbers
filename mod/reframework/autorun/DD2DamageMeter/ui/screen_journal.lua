@@ -180,7 +180,9 @@ local function heading(p, x, s, w)
     put_right(p, x, LABELS_Y, s, p:px_in(s, LABEL_PX, font(12), w), C.sand)
 end
 
+-- On a strip as high as a block's title has, over both blocks.
 local function head_line(p, h)
+    if h.outcome then p:frieze(0, WIDE, HEAD_Y, TITLE_PX, HEAD_Y + RULE_Y) end
     local x = put(p, 0, HEAD_Y, h.outcome or "", HEAD_PX, C.white, WIDE)
     if h.time then x = put(p, x + 13.5, HEAD_Y, h.time, HEAD_PX, C.sand) end
     if not h.names then return end
