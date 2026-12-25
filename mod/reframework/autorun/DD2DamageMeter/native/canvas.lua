@@ -73,12 +73,12 @@
 --     icon(name, x, y, size, color, alpha) -> boolean    the sign of a damage type or a status; false: there is none.
 --                                               An element's has a second colour of its own in its corner
 --                                               (Skin.CORNER), where the game can do that
---     dial(item, cx, cy, size, gone, bottom, alpha) -> boolean    the picture of an item (its number: the item's
---                                               _IconNo) in a square of `size` with its middle at cx, cy, grey
---                                               clockwise from twelve o'clock as far as `gone` (whole degrees, 0..360),
---                                               the rest in its own colours; under it a soft dark spot (Skin.SPOT) that
---                                               does not reach below `bottom` (nil: as far as it goes). false: the game
---                                               cannot do that (now), and nothing is drawn
+--     dial(item, cx, cy, size, gone, alpha) -> boolean    the picture of an item (its number: the item's _IconNo) in a
+--                                               square of `size` with its middle at cx, cy, grey clockwise from twelve
+--                                               o'clock as far as `gone` (whole degrees, 0..360), the rest in its own
+--                                               colours, both lighter than on their sheet; under it a soft dark disc as
+--                                               large as the square with a thin light rim in it (Skin.DIAL). false: the
+--                                               game cannot do that (now), and nothing is drawn
 local Skin = require("DD2DamageMeter/native/skin")
 
 local Canvas = {}
@@ -426,16 +426,18 @@ function List:icon(name, x, y, size, color, alpha)
     return true
 end
 
-function List:dial(item, cx, cy, size, gone, bottom, alpha)
+function List:dial(item, cx, cy, size, gone, alpha)
     if self.canvas.no_dials then return false end
     if math.type(item) ~= "integer" or item < 0 then error("no item's picture: " .. tostring(item), 2) end
-    local S, color = Skin.SPOT, faded(WHITE, alpha)
-    local r = size * S.reach
-    local low = min(cy + r, bottom or math.huge)
-    nine(self, "soft", cx - r, cy - r, cx + r, low, r, S.color, alpha)
+    local D, color = Skin.DIAL, faded(WHITE, alpha)
     gone = max(0, min(360, round(gone)))
-    if color >> 24 == 0 or not (size > 0) then return true end
     local x, y, side = round(cx - size / 2), round(cy - size / 2), max(1, round(size))
+    if color >> 24 == 0 or not (size > 0) then return true end
+    picture(self, "disc", 0, D.disc.pattern, x, y, side, side, faded(D.disc.color, alpha))
+    -- the rim, a pixel thick at least
+    local across = side * D.rim.size
+    local rim = add_box(self, "ring", x + side / 2, y + side / 2, across, across, faded(D.rim.color, alpha))
+    rim.inner = max(0, 1 - 2 * max(1, side * D.rim.line) / across)
     if gone > 0 then add_box(self, "grey", x, y, side, side, color).item = item end
     if gone < 360 then
         local c = add_box(self, "wedge", x, y, side, side, color)
@@ -769,32 +771,58 @@ function CORNER.write(host, p, c)
     paint(host, p.copy, c.color)
 end
 
+-- A ring by its middle. A circle can be made while an item's picture can.
+local RING = { parts = 1, kind = "Wedge", art = "item" }
+
+function RING.make(host)
+    local el = host:add("Circle")
+    if el == nil then return nil end
+    host:set(el, "ControlPoint", 5)
+    host:set(el, "MaskType", 1)
+    return el
+end
+
+function RING.write(host, el, c)
+    if el.inner ~= c.inner then
+        el.inner = c.inner
+        host:set(el, "Ring", c.inner)
+    end
+    write_box(host, el, c)
+end
+
 -- The picture of an item on a panel: the panel is all grey for the time gone, and over it is one in the picture's own
 -- colours that a part of a circle cuts. The mask reaches past the picture's corners.
 local MASK_SIZE = 1.5
 
--- Shows the item's picture on the panel, if it can be made now; `cut`: by the panel's mask.
-local function item_picture(host, p, c, cut)
-    local el = p.picture
+-- Shows the item's picture as the panel's part `name`, if it can be made now; `cut`: by the panel's mask.
+local function item_part(host, p, name, c, color, cut)
+    local el = p[name]
     if el == nil then
         if not host:has("Wedge", "item") or host:room() < 1 then return end
         el = host:add("Texture", "item", p)
         if el == nil then return end
-        p.picture = el
+        p[name] = el
     end
     if el.item ~= c.item then
         el.item = c.item
         host:set(el, "ItemIcon", c.item)
     end
     if el.order == nil then              -- after the game has put its picture
-        order(host, el, 40)
+        order(host, el, name == "light" and 41 or 40)
+        if name == "light" then host:set(el, "Blend", 1) end
         if cut then host:set(el, "MaskType", 0) end
     end
     box(host, el, 0, 0, c.w, c.h)
-    paint(host, el, c.color)
+    paint(host, el, color)
 end
 
-local GREY = { parts = 2, kind = "Wedge", art = "item" }
+-- The picture, and over it the copy that adds the share `light` of its light to it.
+local function item_picture(host, p, c, light, cut)
+    item_part(host, p, "picture", c, c.color, cut)
+    if p.picture then item_part(host, p, "light", c, faded(c.color, light), cut) end
+end
+
+local GREY = { parts = 3, kind = "Wedge", art = "item" }
 
 function GREY.make(host)
     local p = host:add("Panel")
@@ -804,10 +832,10 @@ end
 
 function GREY.write(host, p, c)
     place(host, p, c.x, c.y)
-    item_picture(host, p, c)
+    item_picture(host, p, c, Skin.DIAL.grey_light)
 end
 
-local WEDGE = { parts = 3, kind = "Wedge", art = "item" }
+local WEDGE = { parts = 4, kind = "Wedge", art = "item" }
 
 function WEDGE.make(host)
     return host:add("Panel")
@@ -830,7 +858,7 @@ function WEDGE.write(host, p, c)
         p.gone = c.gone
         host:set(p.mask, "Arc", c.gone, 360)
     end
-    item_picture(host, p, c, true)
+    item_picture(host, p, c, Skin.DIAL.light, true)
 end
 
 local function write_turned(host, el, c)
@@ -869,14 +897,14 @@ local KINDS = {
         write = write_turned,
     },
     job = picture_kind("job"), line = picture_kind("line"), status = picture_kind("status"),
-    badge = picture_kind("badge"),
+    badge = picture_kind("badge"), disc = picture_kind("disc"),
     soft = nine_kind("soft"), select = nine_kind("select"),
     leather = {
         parts = 1, kind = "Copy", art = "leather",
         make = function(host) return host:add("Copy", "leather") end,
         write = write_box,
     },
-    gauge = GAUGE, corner = CORNER, grey = GREY, wedge = WEDGE,
+    gauge = GAUGE, corner = CORNER, ring = RING, grey = GREY, wedge = WEDGE,
 }
 for art in pairs(SEAMS) do KINDS[art] = seam_kind(art) end
 for style, kind in pairs(TEXT_KIND) do KINDS[kind] = text_kind(style) end

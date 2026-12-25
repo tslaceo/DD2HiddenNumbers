@@ -69,6 +69,7 @@ Skin.SHEETS = {
     status = "Gui/ui01/Common/statuseffect/UVS_statuseffect_01.uvs",
     badge = "Gui/ui01/Common/pawnbadge/UVS_paenbadge.uvs",
     item = "Gui/ui01/Common/item/c00/UVS_ui01c00.uvs",
+    disc = "Gui/ui01/Common/statuseffect/UVS_statuseffect_03.uvs", -- what the signs over the player's health lie on
 }
 
 -- The nine patterns of a frame that stretches: top left, top, top right, left, middle, right, bottom left, bottom,
@@ -85,9 +86,15 @@ Skin.STRIP = { color = 0xFF6A726E, alpha = 0.5 }  -- the same as the game has it
 Skin.CORNERS = { size = 172.5, out = 4.5, top_left = 4, bottom_right = 5 } -- the vines: size, how far out, at 1080
 Skin.RULE = { pattern = 12, h = 11.25 }                            -- the ornamental line; height at 1080
 Skin.VINE = { pattern = 15, h = 15 }                               -- a vine that thins out to the right, the same way
--- The soft dark spot under an item's picture, of the colour of the shade under a text over the scene; reach: how far it
--- goes from the middle of the picture, a share of the picture's square (what is drawn fills 0.55 to 0.64 of it).
-Skin.SPOT = { color = 0xA8000000, reach = 0.4 }
+-- An item's picture whose time runs out (Canvas's `dial`). Under it the soft dark disc that the game has under its own
+-- signs, as large as the picture's square, and a thin light rim; size, line: how wide the rim is and how thick, shares
+-- of that square (what is drawn of the picture fills 0.55 to 0.64 of it). The pictures are dark at this size: a copy of
+-- each adds so much of its light to it, and less to the grey one.
+Skin.DIAL = {
+    disc = { pattern = 0, color = 0x99121212 },
+    rim = { size = 19.5 / 28, line = 0.825 / 28, color = 0xFF80A0B0 },
+    light = 0.7, grey_light = 0.275,
+}
 Skin.LINE = { color = 0xFF2C3A4A, h = 1.5 }                        -- the thin bronze line; height at 1080
 Skin.HOLLOW = 0xE611110F                                           -- the inside of a diamond drawn as an outline
 

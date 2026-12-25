@@ -111,6 +111,23 @@ test("an item's picture: put by the game itself, grey by its panel, cut by a par
     eq(p.ArcStart, 270.0, "from twelve o'clock"); eq(p.ArcAngle.x, 90.0, "from here")
     eq(p.ArcAngle.y, 360.0, "to here")
     eq(p.InnerRatio, 0.0, "no hole"); eq(p.Subdiv, 100, "round"); eq(circle.obj.parent, panel.obj, "on the panel")
+    E.late(host.set, host, circle, "Ring", 0.9)
+    eq(p.ArcAngle.x .. " " .. p.ArcAngle.y, "0.0 360.0", "a ring: all around")
+    near(p.InnerRatio, 0.9, 1e-6, "with a hole"); eq(p.Subdiv, 100, "as round")
+    E.late(host.set, host, pic, "Blend", 1)
+    eq(pic.obj.props.BlendType, 1, "a picture whose light is added to what is under it")
+end)
+
+test("a game that cannot add a picture's light goes without", function()
+    world()
+    local list = sdk.find_type_definition("via.gui.Rect").methods
+    for i = #list, 1, -1 do
+        if list[i].name == "set_BlendType" then table.remove(list, i) end
+    end
+    ready()
+    local _, pic = wedge(38)
+    E.late(host.set, host, pic, "Blend", 1)
+    eq(host.state, "ready", "no error"); eq(host:has("Wedge", "item"), true, "the pictures stay")
 end)
 
 test("without a part of what an item's picture needs there is none, and nothing else is lost", function()

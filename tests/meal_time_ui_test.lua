@@ -32,6 +32,7 @@ local function signs(n, dw, dh)
     return { x = 960 - reach, y = 996 }, { x = 960 + reach, y = 996 }
 end
 local SIGN = 17.6 -- how large a sign is, in the HUD's units
+local RIM, DISC = 9.75, 14 -- how far the timer's rim and the dark disc under it go from its middle, in the same units
 -- The left edge of the first of `n` signs on the display d, in px.
 local function signs_from(n, d)
     return d[1] / 2 - ((n - 1) / 2 * 24 + SIGN / 2) * d[2] / 1080
@@ -155,6 +156,7 @@ end)
 
 test("the first of the row of signs: a step left of the leftmost, on their line, as large as they, on every display",
     function()
+    near(Skin.DIAL.rim.size * 28 / 2, RIM, 1e-9, "the rim")
     for _, d in ipairs(DISPLAYS) do
         local unit = d[2] / 1080
         for _, n in ipairs({ 1, 5, 12, 20 }) do
@@ -164,11 +166,10 @@ test("the first of the row of signs: a step left of the leftmost, on their line,
             near(dial.cy, 996 * unit, 0.01, what .. ": on their line")
             near(dial.size, 28 * unit, 1e-6, what .. ": size")
             local x0, y0, x1, y1 = Bounds.box(dial)
-            near(y1 - y0, SIGN * unit, unit, what .. ": as high as a sign")
+            near(y1 - y0, 2 * RIM * unit, 1e-6, what .. ": its rim a little higher than a sign")
             eq(x1 < signs_from(n, d) - 4 * unit, true, what .. ": clear of the sign")
-            eq(dial.bottom, nil, what .. ": nothing to end above")
-            eq(dial.cy + Skin.SPOT.reach * dial.size < BAR_TOP * unit, true, what .. ": its dark spot clear of the bar")
-            near(text.x + width(text), dial.cx - (8.5 + 5) * unit, 0.51, what .. ": its number ends left of it")
+            eq(dial.cy + dial.size / 2 <= BAR_TOP * unit + 1e-6, true, what .. ": its disc clear of the bar")
+            near(text.x + width(text), dial.cx - (RIM + 3) * unit, 0.51, what .. ": its number ends left of it")
             eq(text.x + width(text) < x0, true, what .. ": clear of it")
             near(text.y + 0.485 * text.px, 996 * unit, 1, what .. ": on the same line")
         end
@@ -185,7 +186,7 @@ test("a number alone ends where the picture would, however long it is; nothing b
                     local what = string.format("%s %dx%d, %d signs, %d s", look, d[1], d[2], n, left)
                     local _, text = draw(meal(left), { look = look, d = d, n = n, values = show("number"),
                         numbers = true })
-                    near(text.x + width(text), d[1] / 2 - ((n - 1) / 2 * 24 + 24 - 8.5) * unit, 0.51, what)
+                    near(text.x + width(text), d[1] / 2 - ((n - 1) / 2 * 24 + 24 - RIM) * unit, 0.51, what)
                     near(text.y + 0.485 * text.px, 996 * unit, 1, what .. ": on the signs' line")
                 end
             end
@@ -241,9 +242,11 @@ local function clashes(dial, text, box, d)
     if dial then
         local x0, y0, x1, y1 = Bounds.box(dial)
         check("the picture", x0, y0, x1, y1)
-        local low = math.min(dial.cy + Skin.SPOT.reach * dial.size, dial.bottom or math.huge)
-        if low > bar + 0.5 then list[#list + 1] = "the dark spot over the bar" end
-        if box and x1 > box.x0 and low > box.y0 then list[#list + 1] = "the dark spot over the HP numbers" end
+        local half = dial.size / 2
+        if dial.cy + half > bar + 0.5 then list[#list + 1] = "the disc over the bar" end
+        if box and dial.cx + half > box.x0 and dial.cy + half > box.y0 then
+            list[#list + 1] = "the disc over the HP numbers"
+        end
     end
     if text then check("the number", text.x, text.y, text.x + width(text), text.y + text.px) end
     return table.concat(list, ", ")
@@ -285,13 +288,12 @@ end)
 test("where the HP numbers reach as far to the left, picture and number go right above them", function()
     local large = { scale = 2, enemy_hp_size = 3 }
     local dial, text, box = draw(meal(1080), { n = 1, bar = SHORT, numbers = true, values = show("both", large) })
-    near(dial.bottom, box.y0 - 4, 1e-9, "the dark spot ends over them")
-    near(dial.cy, box.y0 - 4 - 8.5, 1e-9, "the picture too")
-    near(text.y + text.px, box.y0 - 4, 1, "a number so large goes a little higher than the picture's line")
-    eq(text.y + 0.485 * text.px <= dial.cy + 0.5, true, "never lower than it")
+    near(dial.cy, box.y0 - 4 - DISC, 1e-9, "the disc ends over them")
+    eq(text.y + text.px <= box.y0 - 4 + 0.51, true, "the number too")
+    near(text.y + 0.485 * text.px, dial.cy, 1, "on the picture's line")
     -- without them there is nothing to give way to
     dial = draw(meal(1080), { n = 1, bar = SHORT, values = show("both", large) })
-    near(dial.cy, 996, 1e-9, "no HP numbers: on the line"); eq(dial.bottom, nil, "nothing to end above")
+    near(dial.cy, 996, 1e-9, "no HP numbers: on the line")
     -- the old look
     _, text, box = draw(meal(1080), { look = "imgui", n = 5, numbers = true, values = show("number", large) })
     eq(box.x0 < text.x + width(text), true, "large ones reach it"); eq(text.y + text.px < box.y0, true, "it is above")
@@ -316,7 +318,7 @@ test("nothing without a meal, without the signs' place, or at an alpha of 0; and
     nothing("an alpha of 0", meal(1080), { alpha = 0 })
     -- an HP bar that could not be read leaves only the line of the signs
     local dial = draw(meal(1080), { bars = { alpha = 1 } })
-    near(dial.cy, 996, 1e-9, "no HP bar: on the line"); eq(dial.bottom, nil, "nothing to end above")
+    near(dial.cy, 996, 1e-9, "no HP bar: on the line")
     local s = Settings.load({ read = function() return {} end, write = function() end })
     eq(type(MealTimeUI.draw({ gone = 0.5, picture = 38 }, { x = 960, y = 996 }, { alpha = 1 }, nil, s)), "string",
         "what it cannot draw is told")

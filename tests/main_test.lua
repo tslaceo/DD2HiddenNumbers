@@ -7645,7 +7645,7 @@ test("the time of the player's meal: by his HUD's signs, gone in every case his 
     local BOTH_AND = BOTH .. "|12 min"
     eq(player_numbers(), BOTH_AND, "half of 24 minutes left; imgui has the number for the picture")
     local time = number_call("12 min")
-    near(time.x + utf8.len(time.text) * ui.char_w * 15 / 14, 910 - 24 + 8.5, 0.51, "it ends left of the first sign")
+    near(time.x + utf8.len(time.text) * ui.char_w * 15 / 14, 910 - 24 + 9.75, 0.51, "it ends left of the first sign")
     local function gone(what)
         frame(0.5)
         eq(player_numbers(), "", what .. ": none")
@@ -11338,8 +11338,9 @@ test("the meal drawn by the game: the meat's own picture, greying; with a number
     until_ready(E, M)
     game_frame(E, 0.2); game_frame(E)
     local function dials()
-        local arcs = {}
+        local arcs, rims = {}, 0
         for _, panel in ipairs(gui_screen(E).gui.view.children) do
+            if panel.class == "Circle" and panel.props.Visible ~= false then rims = rims + 1 end
             for _, el in ipairs(panel.props.Visible ~= false and panel.children or {}) do
                 if el.class == "Circle" then arcs[#arcs + 1] = el.props.ArcAngle.x end
                 if el.item then
@@ -11349,6 +11350,7 @@ test("the meal drawn by the game: the meat's own picture, greying; with a number
                 end
             end
         end
+        eq(rims, 1, "a rim about it")
         return table.concat(arcs, " ")
     end
     eq(dials(), "180.0", "half of it grey"); eq(game_shows(E, "12 min"), true, "and the number")

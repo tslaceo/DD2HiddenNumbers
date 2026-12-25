@@ -18,6 +18,7 @@ local function new_host()
         assert(self:has(kind, art), "made without its art")
         if self.fails and self.fails(kind, art) then
             self.lacks[art or kind] = true    -- as the host: not there any more, till it is found again
+            if kind == "Circle" or art == "item" then self.lacks.Wedge = true end
             return nil
         end
         local el = { kind = kind, art = art, parent = parent, p = { Visible = { true } }, n = #self.made + 1 }
@@ -1252,23 +1253,32 @@ test("a sign whose corner cannot be made has one colour, and the row goes on", f
     end
 end)
 
--- What a dial has on its panels: its picture and, on the one in colours, the mask.
+-- What a dial has on its panels: its picture, a copy that adds its light and, on the one in colours, the mask.
 local function dial_parts(panel)
-    local pic, mask
+    local pic, mask, light
     for _, p in ipairs(parts(panel)) do
-        if p.kind == "Circle" then mask = p else pic = p end
+        if p.kind == "Circle" then mask = p elseif p.p.Blend then light = p else pic = p end
     end
-    return pic, mask
+    return pic, mask, light
+end
+-- What lies under them on the screen itself: the dark disc and the rim.
+local function dial_ground()
+    local disc, rim
+    for _, el in ipairs(seen("Texture")) do
+        if el.art == "disc" and not el.parent then disc = el end
+    end
+    for _, el in ipairs(seen("Circle")) do
+        if not el.parent then rim = el end
+    end
+    return disc, rim
 end
 
 test("an item's picture that greys: a grey one, over it one in its colours that a part of a circle cuts", function()
     world()
     frame(function(dl) eq(dl:dial(1009, 700, 500, 64, 90), true, "drawn") end)
     local panels = seen("Panel")
-    eq(#panels, 3, "the dark spot, the grey one, the coloured one")
-    local spot, grey, bright = panels[1], panels[2], panels[3]
-    eq(#parts(spot), 9, "the spot lies under both")
-    for _, piece in ipairs(parts(spot)) do eq(piece.p.Color[1], 0xA8000000, "as dark as the shade of a text") end
+    eq(#panels, 2, "the grey one, the coloured one")
+    local grey, bright = panels[1], panels[2]
     at(grey, 668, 468); at(bright, 668, 468)
     local under = dial_parts(grey)
     eq(grey.p.Saturation[1], 0, "grey"); eq(bright.p.Saturation, nil, "in its colours")
@@ -1282,17 +1292,64 @@ test("an item's picture that greys: a grey one, over it one in its colours that 
     eq(mask.p.Arc[1], 90, "the coloured part begins where the time is"); eq(mask.p.Arc[2], 360, "and ends at twelve")
 end)
 
+test("under an item's picture the disc of the game's own signs and a thin light rim", function()
+    world()
+    frame(function(dl) dl:dial(1009, 700, 500, 56, 90) end)
+    local disc, rim = dial_ground()
+    local grey, bright = table.unpack(seen("Panel"))
+    eq(Skin.SHEETS.disc, "Gui/ui01/Common/statuseffect/UVS_statuseffect_03.uvs", "the sheet of the game's")
+    eq(disc.p.Pattern[1] .. ":" .. disc.p.Pattern[2], "0:0", "its picture"); eq(disc.p.Color[1], 0x99121212, "dark")
+    at(disc, 672, 472, 56, 56, "as large as the picture's square")
+    eq(rim.p.ControlPoint[1], 5, "by its middle"); at(rim, 700, 500, 39, 39, "the rim, inside of the disc")
+    eq(rim.p.Color[1], 0xFF80A0B0, "light"); near(rim.p.Ring[1], 1 - 1.65 / 19.5, 1e-9, "thin")
+    eq(rim.p.MaskType[1], 1, "it cuts nothing")
+    eq(disc.p.Priority[1] < rim.p.Priority[1] and rim.p.Priority[1] < grey.p.Priority[1]
+        and grey.p.Priority[1] < bright.p.Priority[1], true, "the disc, the rim, then the picture")
+    -- on a small display still a pixel of it
+    frame(function(dl) dl:dial(1009, 700, 500, 18, 90) end)
+    disc, rim = dial_ground()
+    near(rim.p.Ring[1], 1 - 1 / (18 * 19.5 / 56), 1e-9, "a pixel thick")
+    -- without the disc's sheet the rest is there
+    world()
+    host.lacks.disc = true
+    frame(function(dl) eq(dl:dial(1009, 700, 500, 56, 90), true, "drawn") end)
+    disc, rim = dial_ground()
+    eq(disc, nil, "no disc"); eq(rim ~= nil, true, "the rim"); eq(#seen("Panel"), 2, "the picture")
+end)
+
+test("an item's picture is lighter than its sheet has it: a copy over it adds its light, less on the grey one",
+    function()
+    world()
+    frame(function(dl) dl:dial(38, 700, 500, 64, 90) end)
+    local grey, bright = table.unpack(seen("Panel"))
+    for what, x in pairs({ grey = { grey, 0x46FFFFFF }, coloured = { bright, 0xB3FFFFFF } }) do
+        local pic, _, light = dial_parts(x[1])
+        eq(light.p.Blend[1], 1, what .. ": added"); eq(light.p.ItemIcon[1], 38, what .. ": the same picture")
+        at(light, 0, 0, 64, 64, what .. ": at its place"); eq(light.p.Color[1], x[2], what .. ": so much of it")
+        eq(pic.p.Color[1], 0xFFFFFFFF, what .. ": under it the picture itself")
+        eq(light.p.Priority[1] > pic.p.Priority[1] and light.p.Priority[1] < 50, true, what .. ": over it, cut as it")
+    end
+    local _, _, light = dial_parts(bright)
+    eq(light.p.MaskType[1], 0, "the coloured one's is cut by the mask too")
+    eq(select(3, dial_parts(grey)).p.MaskType, nil, "the grey one's is whole")
+    -- no room for it: the picture alone
+    world()
+    host.limit = 4
+    frame(function(dl) dl:dial(38, 700, 500, 64, 360) end)
+    eq(#host.made <= 4, true, "no more than there is room for")
+end)
+
 test("a dial writes only what differs; nothing gone is not grey, all gone is only grey", function()
     world()
     local item, gone = 38, 0
     local function draw(dl) dl:dial(item, 700, 500, 64, gone) end
     frame(draw)
-    eq(#seen("Panel"), 2, "the spot and the picture in its colours")
+    eq(#seen("Panel"), 1, "the picture in its colours")
     frame(draw)
     eq(#host.log, 0, "nothing is written again")
     gone = 1
     frame(draw)
-    eq(#seen("Panel"), 3, "a degree: the grey one too")
+    eq(#seen("Panel"), 2, "a degree: the grey one too")
     frame(draw)
     eq(#host.log, 0, "nothing is written again")
     gone = 2
@@ -1300,64 +1357,45 @@ test("a dial writes only what differs; nothing gone is not grey, all gone is onl
     eq(#host.log, 1, "one write"); eq(host.log[1][2], "Arc", "the mask's")
     item = 36
     frame(draw)
-    eq(#host.log, 2, "another meat: two writes")
+    eq(#host.log, 4, "another meat: one write a picture")
     for _, w in ipairs(host.log) do eq(w[2], "ItemIcon", "the picture"); eq(w[3], 36, "its number") end
     gone = 360
     frame(draw)
-    eq(#seen("Panel"), 2, "the spot and the grey one")
-    frame(function(dl) dl:dial(item, 700, 500, 64, 90, nil, 0.5) end)
-    local spot, grey, bright = table.unpack(seen("Panel"))
-    near(spot.p.Fade[1], 128 / 255, 1e-9, "faded: the spot")
+    eq(#seen("Panel"), 1, "the grey one")
+    frame(function(dl) dl:dial(item, 700, 500, 64, 90, 0.5) end)
+    local grey, bright = table.unpack(seen("Panel"))
+    local disc, rim = dial_ground()
+    eq(disc.p.Color[1], 0x4D121212, "faded: the disc"); eq(rim.p.Color[1], 0x8080A0B0, "the rim")
     eq(dial_parts(grey).p.Color[1], 0x80FFFFFF, "the grey one"); eq(dial_parts(bright).p.Color[1], 0x80FFFFFF, "both")
+    eq(select(3, dial_parts(bright)).p.Color[1], 0x5AFFFFFF, "and the light on it")
     frame(function() end)
     eq(#seen(), 0, "gone")
 end)
 
-test("the dark spot of a dial ends where it is told to", function()
-    world()
-    local function bottom_of(bottom)
-        frame(function(dl) dl:dial(38, 700, 500, 100, 90, bottom) end)
-        local low, high = 0, math.huge
-        local spot = seen("Panel")[1]
-        for _, piece in ipairs(parts(spot)) do
-            low = math.max(low, spot.p.Position[2] + piece.p.Position[2] + piece.p.Size[2])
-            high = math.min(high, spot.p.Position[2] + piece.p.Position[2])
-        end
-        eq(high, 460, "its top")
-        return low
-    end
-    eq(bottom_of(nil), 540, "as far down as up"); eq(bottom_of(528), 528, "to the line")
-    eq(bottom_of(900), 540, "no more")
-end)
-
-test("a dial as small as the game's signs: whole pixels, one middle for all of it, the dark spot as large as it goes",
+test("a dial as small as the game's signs: whole pixels and one middle for all of it",
     function()
     for _, h in ipairs({ 720, 1080, 1440, 2160 }) do
         world(h)
         local size, cx, cy = 28 * h / 1080, 640.3 * h / 1080, 996 * h / 1080
-        local side, reach = math.floor(size + 0.5), Skin.SPOT.reach * size
+        local side = math.floor(size + 0.5)
         frame(function(dl) eq(dl:dial(38, cx, cy, size, 137), true, "drawn") end)
-        local spot, grey, bright = table.unpack(seen("Panel"))
-        local pic, mask = dial_parts(bright)
+        local grey, bright = table.unpack(seen("Panel"))
+        local pic, mask, light = dial_parts(bright)
+        local disc, rim = dial_ground()
         at(dial_parts(grey), 0, 0, side, side, h .. ": the grey one"); at(pic, 0, 0, side, side, h .. ": the other")
+        at(light, 0, 0, side, side, h .. ": its light")
         for i, middle in ipairs({ cx, cy }) do
             eq(math.type(bright.p.Position[i]), "integer", h .. ": on whole pixels")
             eq(grey.p.Position[i], bright.p.Position[i], h .. ": one over the other")
             near(bright.p.Position[i] + side / 2, middle, 0.75, h .. ": its middle")
+            eq(disc.p.Position[i], bright.p.Position[i], h .. ": the disc under it")
+            eq(disc.p.Size[i], side, h .. ": as large")
+            eq(rim.p.Position[i], bright.p.Position[i] + side / 2, h .. ": the rim about the same middle")
+            near(rim.p.Size[i], 19.5 / 28 * side, 1e-9, h .. ": all of it on the disc")
             eq(mask.p.Position[i], side / 2, h .. ": what greys turns about it")
             eq(mask.p.Size[i] >= side * math.sqrt(2), true, h .. ": and reaches the corners")
         end
         eq(mask.p.Arc[1], 137, h .. ": degree by degree")
-        local x0, x1, y0, y1 = math.huge, 0, math.huge, 0
-        for _, piece in ipairs(parts(spot)) do
-            local x, y, w, down = piece.p.Position[1], piece.p.Position[2], piece.p.Size[1], piece.p.Size[2]
-            eq(w > 0 and down > 0, true, h .. ": each piece of the spot is there")
-            x0, x1, y0, y1 = math.min(x0, x), math.max(x1, x + w), math.min(y0, y), math.max(y1, y + down)
-        end
-        near(spot.p.Position[1] + x0, cx - reach, 0.51, h .. ": the spot's left")
-        near(spot.p.Position[1] + x1, cx + reach, 0.51, h .. ": right")
-        near(spot.p.Position[2] + y0, cy - reach, 0.51, h .. ": top")
-        near(spot.p.Position[2] + y1, cy + reach, 0.51, h .. ": bottom")
     end
 end)
 
@@ -1372,16 +1410,17 @@ test("a dial that the game cannot draw is refused and nothing is drawn; one refu
     host.lacks.Wedge = true
     frame(draw); frame(draw)
     eq(answer, false, "refused"); eq(#seen("Panel"), 0, "nothing"); eq(#seen("Text"), 1, "what is after")
+    eq(#seen("Texture") + #seen("Circle"), 0, "nor what is under it")
     host.lacks = {}
     frame(draw); frame(draw)
-    eq(answer, true, "there again"); eq(#seen("Panel"), 3, "all of it")
+    eq(answer, true, "there again"); eq(#seen("Panel"), 2, "all of it")
     -- the sheet or the circle goes just when it is wanted
     for _, gone in ipairs({ "Texture", "Circle" }) do
         world()
         host.fails = function(kind, art) return kind == gone and (art == "item" or art == nil) end
         frame(draw)
         eq(#seen("Text"), 1, gone .. ": what is after")
-        local coloured = seen("Panel")[3]
+        local coloured = seen("Panel")[2]
         eq(coloured == nil or #parts(coloured) < 2, true, gone .. ": no whole picture in its colours over the grey one")
     end
     world()
@@ -1621,7 +1660,7 @@ test("a frame drawn faint: every piece has its share of what it was, what comes 
         dl:select(1, 2, 30, 40, 1); dl:strip(1, 2, 30, 40, 1)
         dl:text(1, 2, STRONG, "a", 20, "scene"); dl:number(1, 2, STRONG, "12", 20, "scene")
         dl:key("F7", 40, 10, 20, 1); dl:crest(3, 5, 5, 40, 1); dl:gauge(100, 50, 400, 11, 0.5, STRONG, 1)
-        dl:dial(38, 400, 400, 64, 90, nil, 0.8)
+        dl:dial(38, 400, 400, 64, 90, 0.8)
         dl:add_rect_filled({ 1, 2 }, { 30, 40 }, STRONG); dl:add_rect({ 1, 2 }, { 30, 40 }, STRONG, 0, 0, 1)
         dl:add_rect_filled_multi_color({ 1, 2 }, { 30, 40 }, STRONG, 0, 0, STRONG)
         dl:add_line({ 1, 2 }, { 30, 40 }, STRONG, 2)

@@ -127,7 +127,7 @@ local WISHES = {
     ["via.gui.Circle"] = { "set_Position", "set_Size", "set_Color", "set_Priority", "set_Visible", "set_ControlPoint",
         "set_MaskType", "set_ArcStart", "set_ArcAngle", "set_InnerRatio", "set_Subdiv", "get_Name" },
     ["via.gui.Rect"] = { "set_MaskType" },
-    ["via.gui.Texture"] = { "set_MaskType" },
+    ["via.gui.Texture"] = { "set_MaskType", "set_BlendType" },
     ["via.gui.Scale9Grid"] = { "set_MaskType" },
     ["via.gui.Material"] = { "set_MaskType" },
     ["via.gui.Text"] = { "set_FontSlot", "set_RasterSize", "set_ShadowEnable", "set_ShadowBlurSize",
@@ -236,6 +236,17 @@ local function write(el, setter, value)
     if method ~= nil then method:call(el.obj, value) end
 end
 
+-- The part of a circle that is there: from one angle to the other, in degrees clockwise from twelve o'clock; inner: how
+-- much of it is a hole, a share of its radius.
+local function arc(self, el, from, to, inner)
+    local v = self.float2_v
+    v.x, v.y = from + 0.0, to + 0.0
+    write(el, "set_ArcStart", ARC_FROM)
+    write(el, "set_ArcAngle", v)
+    write(el, "set_InnerRatio", inner + 0.0)
+    write(el, "set_Subdiv", ARC_SIDES)
+end
+
 -- name -> function(host, element, a, b).
 local SET = {
     Position = function(_, el, x, y) write(el, "set_Position", Vector3f.new(x, y, 0)) end,
@@ -253,15 +264,9 @@ local SET = {
     end,
     -- a panel's, with all that is on it: 0 is grey, 1 the pictures' own colours
     Saturation = function(_, el, k) write(el, "set_Saturation", k + 0.0) end,
-    -- the part of a circle that is there: from one angle to the other, in degrees clockwise from twelve o'clock
-    Arc = function(self, el, from, to)
-        local v = self.float2_v
-        v.x, v.y = from + 0.0, to + 0.0
-        write(el, "set_ArcStart", ARC_FROM)
-        write(el, "set_ArcAngle", v)
-        write(el, "set_InnerRatio", 0.0)
-        write(el, "set_Subdiv", ARC_SIDES)
-    end,
+    Arc = function(self, el, from, to) arc(self, el, from, to, 0) end,
+    Ring = function(self, el, inner) arc(self, el, 0, 360, inner) end,
+    Blend = function(_, el, n) write(el, "set_BlendType", n) end,             -- 1: its light is added to what is there
     -- the picture of an item by its number (an item's _IconNo), put by the game itself: it knows where on which sheet
     ItemIcon = function(self, el, number) self.m["app.GUIBase"].setItemIconUV:call(nil, el.obj, number) end,
     -- a rect's colours at its ends, left to right (a, b) or top to bottom

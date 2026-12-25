@@ -164,9 +164,9 @@ local CALLS = {
         r.job, r.x, r.y, r.size = job, num(x, "x"), num(y, "y"), num(size, "size")
         r.alpha = maybe(alpha, "alpha")
     end,
-    dial = function(r, rec, item, cx, cy, size, gone, bottom, alpha)
+    dial = function(r, rec, item, cx, cy, size, gone, alpha)
         r.item, r.cx, r.cy, r.size = int(item, "item"), num(cx, "cx"), num(cy, "cy"), num(size, "size")
-        r.gone, r.bottom, r.alpha = int(gone, "gone"), maybe(bottom, "bottom"), maybe(alpha, "alpha")
+        r.gone, r.alpha = int(gone, "gone"), maybe(alpha, "alpha")
         r.drawn = rec.dials ~= false
         return r.drawn
     end,

@@ -2,12 +2,12 @@
 -- HP bar (gauges.signs), as the first of their row: the picture of the meat that was eaten, the game's own, which turns
 -- grey clockwise from twelve o'clock as its time runs out (native/canvas.lua's `dial`), a number, or both, by the
 -- setting `meal_time`. The number is in the look of the player's own HP numbers (ui/player_numbers.lua) and as large as
--- they are; the picture is as large as the signs beside it. On the background draw list (under every window). No game
--- access.
+-- they are; the picture is as large as the signs beside it and, as they are, on a dark disc, with a thin rim that tells
+-- it from them. On the background draw list (under every window). No game access.
 --
 -- The picture's middle is a STEP of the row to the left of the first sign's and on its line. Its number is left of it,
--- so that nothing is between the picture and the signs; a number alone ends where the picture would. On that line the
--- picture is clear of the HP bar; a number so large that it is not goes up. Where the HP numbers, which end at the
+-- so that nothing is between the picture and the signs; a number alone ends where the rim would. On that line the
+-- disc is clear of the HP bar; a number so large that it is not goes up. Where the HP numbers, which end at the
 -- bar's right end, reach as far to the left as this (large ones, a short bar), picture and number go up above them.
 --
 --   MealTimeUI.text(left) -> text   the seconds left as minutes, rounded up, «18 мин»; in the last minute «0:42»
@@ -26,6 +26,7 @@ local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
+local Skin = require("DD2DamageMeter/native/skin")
 local imgui = Gfx.imgui
 
 local MealTimeUI = {}
@@ -33,9 +34,9 @@ local MealTimeUI = {}
 -- In units of the HUD, the display's height / GUI_H px each.
 local GUI_H = 1080
 local STEP = 24            -- of the row: from the middle of a sign to the next one's, and from the first one's to this
-local SQUARE = 28          -- the picture's square; what is drawn in it is about SEEN wide and high, as a sign is
-local SEEN = 17
-local NUMBER_GAP = 5       -- between the picture and its number
+local SQUARE = 28          -- the picture's square and the dark disc under it, as large as the game's under a sign
+local RIM = SQUARE * Skin.DIAL.rim.size -- how wide the rim about the picture is
+local NUMBER_GAP = 3       -- between the rim and the number
 local CLEAR = 4            -- between this and the HP numbers, at least: imgui's texts have an outline and a shadow
 local LAST_MINUTE = 60
 
@@ -77,22 +78,21 @@ local function surface()
     return bg, dw, dh
 end
 
--- Where all goes: at = { cx, cy: the picture's middle; bottom: what it and its dark ground stay above, nil: they are
--- clear of all below; x, y: the number's top left, nil without one }, in px. o = { cx, sy: the signs' line; unit; bar:
--- the HP bar's top; numbers; gap: between a number and the bar; clear: between this and the HP numbers; w, h: the
--- number's size, nil without one; pictured }.
+-- Where all goes: at = { cx, cy: the picture's middle; x, y: the number's top left, nil without one }, in px.
+-- o = { cx, sy: the signs' line; unit; bar: the HP bar's top; numbers; gap: between a number and the bar; clear:
+-- between this and the HP numbers; w, h: the number's size, nil without one; pictured }.
 local function place(o)
-    local half = SEEN / 2 * o.unit
-    local right = o.cx + half -- all of it ends here, whether there is a picture or not
+    local half, disc = RIM / 2 * o.unit, SQUARE / 2 * o.unit
+    local right = o.cx + half -- the rim ends here, or a number alone
     local at = { cx = o.cx, cy = o.sy }
-    local n = o.numbers
-    if n ~= nil and right + o.clear > n.x0 then
-        at.bottom = n.y0 - o.clear
-        if o.pictured then at.cy = math.min(o.sy, at.bottom - half) end
+    local n, bottom = o.numbers, math.huge
+    if n ~= nil and math.max(right + o.clear, o.pictured and o.cx + disc or 0) > n.x0 then
+        bottom = n.y0 - o.clear
+        if o.pictured then at.cy = math.min(o.sy, bottom - disc) end
     end
     if o.w then
         at.x = (o.pictured and o.cx - half - NUMBER_GAP * o.unit or right) - o.w
-        at.y = math.min(at.cy - SceneText.MIDDLE * o.h, math.min(at.bottom or math.huge, o.bar - o.gap) - o.h)
+        at.y = math.min(at.cy - SceneText.MIDDLE * o.h, math.min(bottom, o.bar - o.gap) - o.h)
     end
     return at
 end
@@ -121,8 +121,7 @@ local function draw(started, meal, sign, bars, numbers, settings)
     end
     if not o.pictured or show == "both" or math.ceil(meal.left) < LAST_MINUTE then measure() end
     local at = place(o)
-    if o.pictured and not bg:dial(meal.picture, at.cx, at.cy, SQUARE * unit, math.floor(360 * meal.gone), at.bottom,
-            alpha) then
+    if o.pictured and not bg:dial(meal.picture, at.cx, at.cy, SQUARE * unit, math.floor(360 * meal.gone), alpha) then
         o.pictured = false
         if not o.w then measure() end
         at = place(o)
