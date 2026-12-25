@@ -8098,6 +8098,7 @@ test("a skill chosen at the guild: its price and its rows, in the frame it is ch
     for _, w in ipairs({
         { skill_hover(64), "ru 300 / skill64: f1" }, { skill_hover(64, 2), "ru 450 / skill64: f2", "the other form" },
         { skill_hover(64, 1, CASCA_ID), "ru 200 / skill64: f1", "the pawn's" },
+        { skill_hover(64), "ru 300 / skill64: f1", "the same of the other character" },
         { skill_hover(5), "ru 90 / skill5: f1", "the next in the list" },
         { skill_hover(6), "", "one without numbers: not the last one's" },
         { skill_hover(20, 1, nil, "core"), "ru 7 / core20: f1", "a core skill" },
@@ -8156,6 +8157,12 @@ test("a card that cannot be built or drawn takes nothing else with it", function
     W.hover.place.x = "left"
     for _ = 1, 4 do frame(0.01) end
     eq(mod("main/draw_failed").off("skills"), true, "one that cannot be drawn is switched off, by its own name")
+    local errors = M.info().errors
+    for _ = 1, 4 do frame(0.01) end
+    eq(M.info().errors, errors, "and is not tried any more")
+    W.hover = skill_hover(5)
+    frame()
+    eq(hidden_text(), "", "nor one that could be")
     W.rings[3502] = RING_3502
     W.hover = ring_hover(3502)
     frame()
