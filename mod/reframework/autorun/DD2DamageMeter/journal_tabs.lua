@@ -331,7 +331,7 @@ function JournalTabs.summary(snap, ctx)
             healed = not shows_zero(healed) and i18n.num(healed) or nil, fill = fill_of(v, best),
         })
     end
-    local groups, rows, killed, count = snap and Journal.groups(snap) or {}, {}, 0, 0
+    local groups, rows, killed, count = snap and Journal.groups(snap, ctx) or {}, {}, 0, 0
     for i, g in ipairs(groups) do
         rows[i] = Journal.row(g, ctx)
         killed, count = killed + g.killed, count + #g.members

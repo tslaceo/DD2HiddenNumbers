@@ -33,10 +33,14 @@
 --       "живы" while none of a kind is killed;  killed: whether all of them were
 --   View.times(n, i18n) -> "×23" | nil   nil for one
 --   View.shades(snap) -> table<tostring(actor key), integer>   which member of its vocation each party member is
+--   View.look(entry, ctx) -> text   what a line shows of an enemy (an entry of View.enemies) by itself, its name and
+--     its full health: those with the same are one line, for nobody could tell them apart
+--   View.alike(entries, look) -> { { entry } }   the entries with the same look(entry) together, in the place of the
+--     first of them
 --   View.enemies(snap) -> { { key, actor, max_hp, hp, killed, killed_at, taken, last_hit } }   the fight's enemies in
---     the order every list of them keeps, a kind or a row of several where its first one stands: by full HP, the
---     largest first and an unknown one (0) last, then the one the party's side hit last, then the one that took the
---     most damage. last_hit = 0 for never (or not kept)
+--     the order every list of them keeps, a row of several where its first one stands: by full HP, the largest first
+--     and an unknown one (0) last, then the one the party's side hit last, then the one that took the most damage.
+--     last_hit = 0 for never (or not kept)
 --   View.skill_groups(skills, ctx) -> { { key, ref, hits, value, max, perfect, before, after, types } }
 --     skill entries (raw key -> { ref, hits, total, max[, before, after, types] }) merged into skills, best first
 local Fight = require("DD2DamageMeter/fight")
@@ -381,34 +385,36 @@ local function row_of(list, ctx, any)
     return View.enemies_row(some, ctx)
 end
 
--- Enemies split into kinds (Fight.kind_key: the CharaID, else the base_id): the entries of each, a kind where its
--- first entry stands.
-local function kinds_of(entries)
-    local by_id, kinds = {}, {}
-    for _, e in ipairs(entries) do
-        local id = Fight.kind_key(e.actor)
-        local kind = by_id[id]
-        if not kind then
-            kind = {}
-            by_id[id] = kind
-            kinds[#kinds + 1] = kind
-        end
-        kind[#kind + 1] = e
-    end
-    return kinds
+function View.look(e, ctx)
+    return actor_name(e.actor, ctx) .. "\0" .. ctx.i18n.num(e.max_hp)
 end
 
-local MAX_KINDS = 4 -- kinds of enemy that get a row of their own
+function View.alike(entries, look)
+    local by_look, groups = {}, {}
+    for _, e in ipairs(entries) do
+        local how = look(e)
+        local group = by_look[how]
+        if not group then
+            group = {}
+            by_look[how] = group
+            groups[#groups + 1] = group
+        end
+        group[#group + 1] = e
+    end
+    return groups
+end
 
--- A row for each kind in the order of View.enemies, as in the journal's summary; then everything left over counted in
--- one row; a lone leftover enemy is named instead.
+local MAX_ROWS = 4 -- of enemies that look the same, before the row of the others
+
+-- A row for those that look the same, in the order of View.enemies, as in the journal's summary; then everything left
+-- over counted in one row; a lone leftover enemy is named instead.
 local function enemy_rows(snap, ctx)
     local rows, rest = {}, {}
-    for i, kind in ipairs(kinds_of(View.enemies(snap))) do
-        if i <= MAX_KINDS then
-            rows[i] = row_of(kind, ctx)
+    for i, group in ipairs(View.alike(View.enemies(snap), function(e) return View.look(e, ctx) end)) do
+        if i <= MAX_ROWS then
+            rows[i] = row_of(group, ctx)
         else
-            for _, e in ipairs(kind) do rest[#rest + 1] = e end
+            for _, e in ipairs(group) do rest[#rest + 1] = e end
         end
     end
     if #rest > 0 then rows[#rows + 1] = row_of(rest, ctx, #rest > 1) end

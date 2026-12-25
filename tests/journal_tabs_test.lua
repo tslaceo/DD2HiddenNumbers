@@ -66,6 +66,16 @@ test("summary: the enemies as the Enemies tab has them, how many are killed, the
     eq(m.rest[2].status, "1 из 2", "killed")
 end)
 
+test("summary: enemies that look the same are one row whatever their cards say, all of them counted", function()
+    local snap = F.skeletons()
+    snap.detail.signs = { c2261 = { weak = { "Fire" } } }
+    local m = JournalTabs.summary(snap, F.skeletons_ctx(F.SKELETONS))
+    local rows = {}
+    for i, r in ipairs(m.rows) do rows[i] = table.concat({ r.name, r.times or "-", r.hp, r.status }, " ") end
+    eq(table.concat(rows, " | "), "Огр - 40 000 0:01 | Скелет ×3 15 000 3 из 3 | Скелет ×2 11 000 1 из 2")
+    eq(m.killed, "убито 5 из 6"); eq(m.rest[2].name, "Ещё 5", "the row for all but the ogre")
+end)
+
 test("summary: the highlights, each with whose it is", function()
     local f = Fight.new(0)
     F.hit(f, 1, F.TORI, F.OGRE, 75000, 70000, { skill = F.NORMAL })
