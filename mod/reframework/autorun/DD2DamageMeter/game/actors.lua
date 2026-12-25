@@ -26,6 +26,7 @@ local MAX_PAWNS = 3
 local CRITTER_HP = 100
 -- What the base_id of people begins with (townsfolk, guards): some have 10 HP and fight all the same.
 local PEOPLE = "ch3"
+local NAME_READS = 10     -- party reads at most in which the player's real name is asked for while it cannot be read
 
 local cache = {}          -- address -> { actor, go, numbered }; `go`: the game object name seen when it was made;
                           -- numbered: the actor's key has a number after the address
@@ -43,6 +44,8 @@ local reused = nil        -- Actors.on_reuse's watcher, nil when none
 local refreshed = false
 local pawns_read = false  -- the last refresh could read the pawn list (else the roster says nothing about pawns)
 local numbered = 0        -- keys made with a number, since the mod was loaded: the last one's
+local named = nil         -- the player's Actor once his real name was read, nil before, and again when he has gone
+local name_reads = NAME_READS  -- how many more times it may be asked for
 
 -- Forgets every cached actor and the roster (a new area, a loaded save).
 function Actors.reset()
@@ -51,6 +54,7 @@ function Actors.reset()
     members = {}
     homes = setmetatable({}, { __mode = "k" })
     refreshed, pawns_read = false, false
+    named, name_reads = nil, NAME_READS
 end
 
 -- The joins of a member's new object to his actor as they happen, for the debug collector (game/collector.lua):
@@ -109,10 +113,18 @@ local function job_of(character)
     return job
 end
 
+-- The player character the game has now. When there is none, whoever comes next is asked for his real name anew: after
+-- a load he can be another one, at the same address too.
+local function player_now()
+    local player = Safe.call(Safe.singleton("app.CharacterManager"), "get_ManualPlayer")
+    if player == nil then named, name_reads = nil, NAME_READS end
+    return player
+end
+
 -- Hostile when the character says so about the player or the player's battle
 -- relationship to it is Hostile (1). nil when the game could not tell.
 local function hostile_to_player(character)
-    local player = Safe.call(Safe.singleton("app.CharacterManager"), "get_ManualPlayer")
+    local player = player_now()
     if player == nil then return nil end
     local hostile = Safe.call(character, "isHostile(app.Character)", player)
     if hostile == true then return true end
@@ -128,8 +140,16 @@ local function critter(actor)
     return type(hp) == "number" and hp > 0 and hp < CRITTER_HP and actor.base_id:sub(1, #PEOPLE) ~= PEOPLE
 end
 
-local function remember(actor, real_name)
-    if real_name then names_game.remember_enemy(actor.base_id, actor.name) end
+local function remember(actor, displayed)
+    if displayed then names_game.remember_enemy(actor.base_id, actor.name) end
+end
+
+-- The player's real name, once each time he comes into the world. One that cannot be read leaves him without: the one
+-- known of this Actor may have been another character's.
+local function read_real_name(actor, character)
+    if named == actor or name_reads == 0 then return end
+    actor.real_name = names_game.real_name(character)
+    if actor.real_name then named = actor else name_reads = name_reads - 1 end
 end
 
 -- Party members who left go with everybody else outside the roster; a roster member's old addresses stay (a
@@ -180,6 +200,7 @@ local function build(character, addr, go, kind, order, id)
         pawn_name = kind == "pawn" and names_game.pawn_name(character) or nil,
         chara_id = id or chara_id_of(character),
     }
+    if kind == "player" then read_real_name(actor, character) end
     if kind == "enemy" and critter(actor) then actor.kind = "other" end
     if actor.kind == "enemy" then remember(actor, real) end
     if is_party(kind) then members[actor], homes[actor] = true, addr end
@@ -251,9 +272,10 @@ end
 
 -- Everything about a roster member is re-read: its role, the name the HUD shows now (a support pawn flips between
 -- _Name and _Nickname) and a pawn's constant one (pawn_name), its maximum HP, its vocation. A failed name or vocation
--- read keeps the one already known. An address that is no party member's yet (none cached, or one of somebody else's:
--- met before the party had it) is the member's of its CharaID when he has an actor, else as before. `index`: the place
--- in the roster; a member listed before it keeps the order of his first place, which party() and address() answer for.
+-- read keeps the one already known. Not so the player's constant name (read_real_name). An address that is no party
+-- member's yet (none cached, or one of somebody else's: met before the party had it) is the member's of its CharaID
+-- when he has an actor, else as before. `index`: the place in the roster; a member listed before it keeps the order of
+-- his first place, which party() and address() answer for.
 local function sync_member(character, addr, go, kind, order, index)
     local entry, id = entry_for(addr, go), nil
     if not (entry and members[entry.actor]) then
@@ -268,6 +290,7 @@ local function sync_member(character, addr, go, kind, order, index)
     local name, real = names_game.character_name(character)
     if real then actor.name = name end
     if kind == "pawn" then actor.pawn_name = names_game.pawn_name(character) or actor.pawn_name end
+    if kind == "player" then read_real_name(actor, character) end
     actor.max_hp = max_hp_of(character) or actor.max_hp
     actor.job = job_of(character) or actor.job
     actor.chara_id = id or chara_id_of(character) or actor.chara_id
@@ -290,7 +313,7 @@ function Actors.refresh()
         roster_list[entry.index] = entry
         party_actors[entry.index] = sync_member(character, addr, Safe.go_name(character), kind, order, entry.index)
     end
-    local player = Safe.call(Safe.singleton("app.CharacterManager"), "get_ManualPlayer")
+    local player = player_now()
     if player == nil then
         pawns_read, party_before = false, {}
         return
@@ -393,7 +416,7 @@ end
 -- without a player character (the pawn list not read then).
 local function listed_now()
     local now = {}
-    local player = Safe.call(Safe.singleton("app.CharacterManager"), "get_ManualPlayer")
+    local player = player_now()
     local addr = Safe.address(player)
     if addr == nil then return now end
     now[addr] = player
