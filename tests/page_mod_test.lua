@@ -1,0 +1,288 @@
+package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
+
+-- The page of the mod's full screen in the whole running mod, with the game's GUI faked: what it asks of the game
+-- before it is there, and what becomes of the screen, the meter and the held game when the game refuses a write of the
+-- page's.
+local T = require("testlib")
+local test, eq = T.test, T.eq
+local Run = require("running_mod")
+local Skin = require("DD2DamageMeter/native/skin")
+
+local F7, F8 = 0x76, 0x77
+local PATHS = {}
+for _, donor in pairs(Skin.DONORS) do
+    if donor.page then PATHS[donor.path] = true end
+end
+
+local function ready(o)
+    o = o or {}
+    o.engine = true
+    local W = Run.world(o)
+    for _ = 1, 300 do
+        if W.M.info().renderer.state == "ready" then return W end
+        Run.frame()
+    end
+    error("the drawer is not ready")
+end
+
+local function asked(W)
+    local n = 0
+    for path in pairs(PATHS) do n = n + (W.E.resources[path] or 0) end
+    return n
+end
+
+local function page_objects(W)
+    local n = 0
+    for _, go in ipairs(W.E.objects) do
+        if go.gui ~= nil and PATHS[go.gui.path] then n = n + 1 end
+    end
+    return n
+end
+
+test("the page's files are asked for in the world, before the screen is opened, and never at the title", function()
+    local W = ready({ title = true })
+    Run.frames(300)
+    eq(asked(W), 0, "at the title")
+    W = ready()
+    Run.frames(300)
+    eq(asked(W), 3, "in the world"); eq(page_objects(W), 0, "and no object is made")
+    Run.press(F8)
+    Run.until_phase("wait")
+    eq(page_objects(W), 3, "the first ones, made before the game is held, are the ones it needs")
+    Run.until_phase("open")
+    eq(page_objects(W), 3, "no other is made")
+    eq(Run.errors(), "0 nil", "no error")
+end)
+
+test("a file of the page's asked for in the world that was not loaded yet: its object is replaced as ever", function()
+    local W = ready({ before = function(w) for path in pairs(PATHS) do w.E.unloaded[path] = true end end })
+    Run.frames(60)
+    Run.press(F8)
+    Run.frames(3)
+    W.E.unloaded = {}
+    Run.until_phase("open")
+    eq(#W.M.info().renderer.lost, 0, "nothing is lost"); eq(page_objects(W) > 3, true, "with other objects")
+end)
+
+-- What the game refuses ------------------------------------------------------------------------------
+
+local function lost(W)
+    local names = {}
+    for _, name in ipairs(W.M.info().renderer.lost) do names[#names + 1] = name end
+    table.sort(names)
+    return table.concat(names, " ")
+end
+
+-- A piece that can be missed: what the player has then is the screen without it.
+for _, case in ipairs({
+    { "set_ColorTop", "band" }, { "set_Scale", "Scale" },
+    { "set_MaskMode", "MaskMode" }, { "set_VariableFloat0", "Float0" }, { "set_VariableFloat2", "Float2" },
+    { "BTN BackCancel", "<BTN BackCancel>" }, { "copyProperties", nil },
+}) do
+    local what, names = case[1], case[2]
+    test("the game never does " .. what .. ": the screen is there without what needs it, the meter is not touched",
+        function()
+        local W = ready({ settings = { journal = true } })
+        Run.fight(2)
+        local call, method
+        if what:find("^set_") then
+            W.E.refuses[what] = true
+        else
+            method = sdk.find_type_definition(what == "copyProperties" and "via.gui.TransformObject" or "via.gui.Text")
+                :get_method(what == "copyProperties" and what or "set_Message")
+            call = method.call
+            rawset(method, "call", function(self, this, s, ...)
+                if type(s) ~= "string" or s:find(what, 1, true) then error("refused") end
+                return call(self, this, s, ...)
+            end)
+        end
+        for i = 1, 5 do
+            for _, key in ipairs({ F7, F8 }) do
+                Run.press(key)
+                Run.until_phase("open")
+                Run.frames(30)
+                eq(Run.phase(), "open", i .. ": it stays")
+                Run.pad(Run.B.down)
+                Run.frames(5)
+                Run.press(key)
+                Run.until_phase("closed")
+            end
+        end
+        if names ~= nil then eq(lost(W), names, "told, and nothing else is lost") end
+        eq(W.M.info().renderer.state, "ready", "the drawer has never failed"); eq(Run.errors(), "0 nil", "no error")
+        if method ~= nil then rawset(method, "call", nil) end
+    end)
+end
+
+-- What it cannot do without -------------------------------------------------------------------------
+
+-- The texts the player sees.
+local function texts(W)
+    local n = 0
+    for _, go in ipairs(W.E.live(Skin.OBJECT_NAME)) do
+        if go.gui.path == Skin.SCREEN and go.drawn and go.gui.view ~= nil then
+            for _, o in ipairs(go.gui.view.children) do
+                if o.class == "Text" and o.props.Visible ~= false then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+
+-- A world with the meter to be seen; the game refuses `setter` only while the mod's screen is there, black included.
+local function refusing(setter)
+    local W = ready({ json = { debug = false, scale_by_display = true, language = "en" } })
+    Run.battle(true)
+    Run.blow(100)
+    Run.frames(30)
+    eq(texts(W) > 0, true, "the meter is there")
+    W.refusing = true
+    W.E.refuses = setmetatable({}, { __index = function(_, name)
+        return W.refusing and name == setter and (W.page ~= nil or W.cover > 0)
+    end })
+    W.logs = #Run.R.logs
+    return W
+end
+
+local function closed_by_itself(W, what)
+    local from = W.t
+    while W.S.screen.want ~= nil or Run.phase() ~= nil do
+        Run.frame()
+        eq(W.t - from < 3, true, what .. ": it closes by itself")
+    end
+    eq(Run.held(), Run.FREE, what .. ": the game goes on")
+    from = W.t
+    while texts(W) == 0 do
+        Run.frame()
+        eq(W.t - from < 1, true, what .. ": the meter is back within a second")
+    end
+end
+
+-- What REFramework's menu says of something of the mod that cannot be seen.
+local function menu(W)
+    Run.ui.clear_calls()
+    Run.ui.header_open = false
+    for _, fn in ipairs(W.draw_ui) do fn() end
+    local out = {}
+    for _, s in ipairs(Run.ui.texts()) do
+        if s:find("Hidden Numbers: ", 1, true) == 1 then out[#out + 1] = s end
+    end
+    return table.concat(out, " | ")
+end
+
+local function line(key) return "Hidden Numbers: " .. require("DD2DamageMeter/i18n").t(key) end
+
+test("a write the page cannot do without, refused whenever it is up: three tries, then it does not open; the meter "
+    .. "goes on, and a loaded save gives it its tries again", function()
+    for _, setter in ipairs({ "set_Position", "set_Size", "set_Priority", "set_Color" }) do
+        local W = refusing(setter)
+        for i = 1, 3 do
+            Run.press(F8)
+            closed_by_itself(W, setter .. ", " .. i)
+            Run.frames(30)
+        end
+        local lines = {}
+        for i = W.logs + 1, #Run.R.logs do lines[#lines + 1] = tostring(Run.R.logs[i]) end
+        local said = table.concat(lines, "\n")
+        eq(select(2, said:gsub("until a save is loaded", "")), 1, setter .. ": said once: " .. said)
+        eq(said:find(setter, 1, true) ~= nil, true, setter .. ": with the game's name of it")
+        eq(menu(W), line("menu_part_off"), setter .. ": REFramework's menu says so")
+        W.sounds = {}
+        local objects, n = #W.E.objects, #Run.R.logs
+        for _ = 1, 5 do
+            for _, open in ipairs({ function() Run.press(F7) end, function() Run.press(F8) end, Run.chord }) do
+                open()
+                Run.frames(20)
+                eq(Run.phase(), nil, setter .. ": it does not open")
+            end
+        end
+        eq(#W.sounds, 0, setter .. ": without a sound"); eq(#Run.R.logs, n, setter .. ": and without a word more")
+        eq(#W.E.objects, objects, setter .. ": nothing is made for it"); eq(texts(W) > 0, true, "the meter is there")
+        W.refusing = false
+        Run.press(F8)
+        Run.frames(5)
+        eq(Run.phase(), nil, setter .. ": nor when the game would do it again")
+        Run.loading(function() Run.frames(10) end)
+        Run.frames(60)
+        Run.press(F8)
+        Run.until_phase("open")
+        eq(#W.M.info().renderer.lost, 0, setter .. ": after a load it is there, whole")
+        eq(menu(W), "", setter .. ": nothing to say")
+        Run.press(F8)
+        Run.until_phase("closed")
+    end
+end)
+
+test("a write refused once: the screen closes, the meter is back at once, and the next press opens it whole", function()
+    for _, setter in ipairs({ "set_Position", "set_Color", "set_Visible", "set_FontSize" }) do
+        local W = refusing(setter)
+        Run.press(F8)
+        for _ = 1, 60 do
+            if W.M.info().renderer.state ~= "ready" then break end
+            Run.frame()
+        end
+        W.refusing = false
+        closed_by_itself(W, setter)
+        Run.press(F8)
+        Run.until_phase("open")
+        eq(#W.M.info().renderer.lost, 0, setter .. ": whole"); eq(Run.held(), Run.HELD, setter .. ": held")
+        Run.press(F8)
+        Run.until_phase("closed")
+    end
+end)
+
+test("a write refused from the page on, the meter's too: nothing stays held, the meter has all its tries, and a "
+    .. "loaded save brings back both", function()
+    local W = refusing("set_Position")
+    W.E.refuses = setmetatable({}, { __index = function(_, name) return W.broken and name == "set_Position" end })
+    Run.press(F8)
+    Run.until_phase("open")
+    W.broken = true
+    Run.press(0x28)
+    Run.frames(10)
+    eq(Run.phase(), nil, "closed"); eq(Run.held(), Run.FREE, "the game goes on")
+    Run.frames(60)
+    eq(menu(W), line("menu_drawer_waiting"), "REFramework's menu: it is tried again")
+    Run.frames(60 * 15)
+    eq(W.M.info().renderer.state, "waiting", "given up"); eq(menu(W), line("menu_part_off"), "and so it says then")
+    W.broken = false
+    Run.loading(function() Run.frames(10) end)
+    Run.frames(60)
+    eq(texts(W) > 0, true, "the meter is there again after a load"); eq(menu(W), "", "nothing to say")
+    Run.press(F8)
+    Run.until_phase("open")
+end)
+
+-- An error in its drawing --------------------------------------------------------------------------
+
+test("an error in the drawing of the screen: not one frame of it over the world, and the meter is back in the next",
+    function()
+    for _, phase in ipairs({ "wait", "come", "open", "go" }) do
+        for _, how in ipairs({ "raises", "says so" }) do
+            local W = refusing("nothing")
+            local Screen = require("DD2DamageMeter/ui/screen")
+            local draw = Screen.draw
+            Run.press(F8)
+            if phase == "go" then
+                Run.until_phase("open")
+                Run.frames(5)
+                Run.press(F8)
+            end
+            Run.until_phase(phase)
+            Screen.draw = function(...)
+                local hits = draw(...)
+                if how == "raises" then error("boom") end
+                return hits, "boom"
+            end
+            Run.frame()
+            eq(Run.phase(), nil, phase .. ", " .. how .. ": closed")
+            eq(texts(W), 0, phase .. ", " .. how .. ": nothing of it is seen")
+            eq(W.page, nil, phase .. ": no page"); eq(W.cover, 0, phase .. ": no black")
+            Run.frame()
+            eq(texts(W) > 0, true, phase .. ": the meter"); eq(Run.held(), Run.FREE, phase .. ": the game goes on")
+            Screen.draw = draw
+        end
+    end
+end)
+
+T.finish()

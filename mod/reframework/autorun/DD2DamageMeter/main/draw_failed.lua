@@ -1,13 +1,15 @@
 -- What the entry file and its parts (main/) do with the error a ui module's draw gave, so that a part that cannot be
 -- drawn takes nothing else with it. It is counted and told like any other (Hook.fail). The third failed frame running
 -- of a part switches that part off, until draw_failed.reset(); that is told in REFramework's log, and its menu says so
--- (ui/menu.lua). A frame the part has nothing to draw in counts for neither. An error that no part caught and one of
+-- (ui/menu.lua). A frame the part has nothing to draw in counts as one that was drawn: a part that fails only when it
+-- has something to draw, with an empty frame at least every third, stays on. An error that no part caught and one of
 -- reading the game or of building a model go to Hook.fail alone: the first is no one part's, and the second, from one
 -- dying object, would cost the player the part.
 --
 --   draw_failed(where, err)          a frame of the part raised; where: its name in debug.log and DD2DM.info(), such as
 --                                    "enemy bars", one name for each part
---   draw_failed.fine(where)          a frame of it was drawn: its failures are counted from the start again
+--   draw_failed.fine(where)          a frame of it was drawn, or was empty: its failures are counted from the start
+--                                    again
 --   draw_failed.note(where, err)     the one or the other: err as the part's draw gave it, nil when all went well
 --   draw_failed.off(where) -> boolean    whether it is switched off: it is not to be drawn then
 --   draw_failed.any() -> boolean     whether one is

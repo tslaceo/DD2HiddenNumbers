@@ -9914,7 +9914,7 @@ test("a game GUI that takes no writes: nothing is seen, but fights are counted a
     eq(lines_with(R.files[LOG_FILE], "renderer: waiting"), 1, "one line"); eq(M.info().errors, 0, "no error of a part")
     ui.drawing_ui = true
     draw_ui()
-    eq(ui.has_text("Hidden Numbers: " .. mod("i18n").t("menu_drawer_waiting")), true, "REFramework's menu says so")
+    eq(ui.has_text("Hidden Numbers: " .. mod("i18n").t("menu_part_off")), true, "REFramework's menu says so: given up")
 end)
 
 test("a screen not ready in time is tried again after a scene change", function()

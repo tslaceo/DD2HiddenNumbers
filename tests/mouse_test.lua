@@ -158,6 +158,23 @@ test("a cursor that was there, or of which the game says nothing, is left alone"
     end
 end)
 
+test("what was done with the mouse while the cursor was not the screen's is no press and no move of its", function()
+    game()
+    Mouse.show(true)
+    Mouse.read()
+    Mouse.show(false)
+    P.x, P.y, P.buttons = 700, 400, 3
+    Mouse.show(true)
+    local m = Mouse.read()
+    eq(m.left or m.right or m.moved, false, "the first read after it")
+    P.buttons = 0
+    Mouse.read()
+    P.buttons = 1
+    eq(Mouse.read().left, true, "the next press is one")
+    P.buttons = 0
+    Mouse.show(false)
+end)
+
 test("one the game did not take back is told again", function()
     game()
     Mouse.show(true)

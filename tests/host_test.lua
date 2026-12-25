@@ -626,6 +626,102 @@ test("a write the game refuses to an element with a donor's look loses that look
     eq(pcall(E.late, host.set, host, rect, "Priority", 9000), false, "a rect's raises as ever")
 end)
 
+test("a write refused to a piece of the full screen's that can be missed leaves out that piece alone", function()
+    for _, case in ipairs({ { "Rect", "hole", "MaskType", 2, "set_MaskType" },
+            { "Rect", "band", "Down", 1, "set_ColorTop" }, { "Rect", "across", "Across", 1, "set_ColorLeft" },
+            { "Rect", "down", "Down", 1, "set_ColorTop" }, { "Panel", "pulse", "Fade", 0.5, "set_ColorScale" },
+            { "Texture", "slider", "ControlPoint", 5, "set_ControlPoint" },
+            { "Texture", "header", "Pattern", 0, "set_UVPatternNo" } }) do
+        local kind, art, name, value, setter = table.unpack(case)
+        world()
+        ready()
+        E.late(host.lend_page, host)
+        tick(10)
+        local el, other = E.late(host.add, host, kind, art), E.late(host.add, host, kind, art)
+        E.refuses = { [setter] = true }
+        E.late(host.set, host, el, name, value, value)
+        E.refuses = {}
+        eq(host.state, "ready", art .. ": no failure"); eq(host:has(kind, art), false, art .. ": no more of them")
+        eq(el.refused, true, art .. ": it says so"); eq(el.obj.props.Visible, false, art .. ": hidden")
+        E.late(host.set, host, el, "Visible", true)
+        eq(el.obj.props.Visible, false, art .. ": and takes nothing more")
+        E.late(host.set, host, other, "Priority", 7)
+        eq(other.obj.props.Priority, 7, art .. ": another one is well")
+        eq(E.late(host.add, host, kind, art), nil, art .. ": none is made")
+        eq(table.concat(host.lost, ","), art, art .. ": told")
+        eq(host.reasons[art]:find(setter, 1, true) ~= nil, true, art .. ": with the game's name: " .. host.reasons[art])
+        if kind ~= "Texture" then
+            eq(E.late(host.add, host, kind) ~= nil, true, "a " .. kind .. " that is no such piece is made as ever")
+        end
+        tick(1600, 0.25)
+        host:scene_changed()
+        tick(60, 0.25)
+        eq(host:has(kind, art), false, art .. ": nor later")
+        for _, go in ipairs(E.live(NAME)) do E.kill(go) end
+        tick(70)
+        ready()
+        E.late(host.lend_page, host)
+        tick(10)
+        eq(host:has(kind, art), true, art .. ": a new screen, a new try"); eq(#host.lost, 0, art .. ": nothing is lost")
+    end
+end)
+
+test("the same for one that cannot be made; a plain one, or a picture of the world's, is an error as ever", function()
+    world()
+    ready()
+    local create, broken = sdk.create_instance, false
+    sdk.create_instance = function(...)
+        if broken then return nil end
+        return create(...)
+    end
+    broken = true
+    eq(E.late(host.add, host, "Rect", "hole"), nil, "none"); eq(host:has("Rect", "hole"), false, "no more")
+    eq(pcall(E.late, host.add, host, "Rect"), false, "a plain one raises")
+    broken = false
+    E.refuses = { set_UVPatternNo = true }
+    local crest = E.late(host.add, host, "Texture", "job")
+    eq(pcall(E.late, host.set, host, crest, "Pattern", 0, 1), false, "and so does the meter's picture")
+    E.refuses = {}
+    sdk.create_instance = create
+end)
+
+test("a key's sign that the game refuses: an empty text, told, and no error; another text's raises", function()
+    world()
+    ready()
+    local text = E.late(host.add, host, "Text")
+    E.late(host.set, host, text, "Message", "before")
+    local set = sdk.find_type_definition("via.gui.Text"):get_method("set_Message")
+    local call = set.call
+    rawset(set, "call", function(self, this, s)
+        if s:find("BTN", 1, true) then error("no such tag") end
+        return call(self, this, s)
+    end)
+    E.late(host.set, host, text, "Message", "<BTN BackCancel>", true)
+    eq(text.obj.props.Message, "", "nothing is left of what it said before"); eq(host.state, "ready", "ready")
+    eq(table.concat(host.lost, ","), "<BTN BackCancel>", "told")
+    eq(host.reasons["<BTN BackCancel>"]:find("no such tag", 1, true) ~= nil, true, "why")
+    E.late(host.set, host, text, "Message", "<ICON KEY_F>", true)
+    eq(text.obj.props.Message, "<ICON KEY_F>", "the next one is there")
+    eq(pcall(E.late, host.set, host, text, "Message", "BTN"), false, "a text that is no sign raises")
+    rawset(set, "call", nil)
+end)
+
+test("a failure names what the game was asked for", function()
+    world()
+    ready()
+    local rect = E.late(host.add, host, "Rect")
+    E.refuses = { set_Priority = true }
+    local ok, err = pcall(E.late, host.set, host, rect, "Priority", 1)
+    eq(ok, false, "raised")
+    E.refuses = {}
+    host:fail(err)
+    eq(host.error:find("^set_Priority: "), 1, host.error)
+    world()
+    ready()
+    host:fail("something else")
+    eq(host.error, "something else", "only its own")
+end)
+
 test("a missing donor or picture sheet loses only what is drawn with it", function()
     world()
     E.missing[LEATHER], E.missing[Skin.SHEETS.job] = true, true
@@ -1580,7 +1676,8 @@ test("a screen that could not be asked whether it is there is found by its name 
     local old = screen()
     E.unsure = true
     tick()
-    eq(old.dead, nil, "not touched while it cannot tell"); eq(host.state, "opening", "but opened anew")
+    eq(old.dead, nil, "not destroyed while it cannot tell"); eq(host.state, "opening", "but opened anew")
+    eq(old.drawn, false, "nor seen from that tick on: nothing writes to it any more")
     E.unsure = nil
     local stray = E.other(NAME)     -- and any other of that name: every opening looks
     ready()
@@ -1733,7 +1830,7 @@ end
 test("the full screen's looks are opened when it is first asked for, one object for those of one screen", function()
     for art, donor in pairs(PAGE) do
         for other, its in pairs(DONORS) do
-            eq(donor.path ~= its.path, true, art .. " and " .. other .. " are not given back together")
+            eq(donor.path ~= its.path, true, art .. " and " .. other .. " do not go together")
         end
     end
     world()
@@ -1755,32 +1852,120 @@ test("the full screen's looks are opened when it is first asked for, one object 
     eq(E.late(host.add, host, "Copy", "cursor").obj.copied_from.parent.plain_name, "PNL_02", "of two with one name")
 end)
 
-test("they are given back half a minute after the full screen, and its elements serve again", function()
+-- How often a method was called since `from` calls were made.
+local function called(name, from)
+    local n = 0
+    for i = from + 1, #R.calls do
+        if tostring(R.calls[i].sig):find("^" .. name) then n = n + 1 end
+    end
+    return n
+end
+
+test("their files can be asked for before that: one a tick, once each, and nothing else is there of it", function()
+    world()
+    local function soon(n)
+        for _ = 1, n do
+            E.late(host.page_soon, host)
+            tick()
+        end
+    end
+    local function asked()
+        local n = 0
+        for _, path in ipairs({ SYSTEM, CURSOR, DIALOG }) do n = n + (E.resources[path] or 0) end
+        return n
+    end
+    soon(5)
+    eq(asked(), 0, "not by one that is not there")
+    ready()
+    tick(200)
+    eq(asked(), 0, "nor while nobody says so")
+    local scene, objects, elements = E.scene, #E.objects, host.elements
+    E.scene = nil
+    soon(5)
+    eq(asked(), 0, "nor in a load")
+    E.scene = scene
+    host.sheets.job = nil
+    local job = E.resources[SHEETS.job]
+    soon(1)
+    eq(E.resources[SHEETS.job], job + 1, "a picture's sheet comes first"); eq(asked(), 0, "and alone")
+    for n = 1, 3 do
+        soon(1)
+        eq(asked(), n, "one a tick")
+    end
+    soon(300)
+    eq(asked(), 3, "once each")
+    for _, path in ipairs({ SYSTEM, CURSOR, DIALOG }) do eq(E.refs[path], 1, "each stays loaded") end
+    eq(#E.objects, objects, "no object"); eq(host.elements, elements, "no element")
+    eq(#host.lost, 0, "nothing is lost"); eq(host:page_coming(), false, "nothing is waited for")
+    lend(5)
+    eq(host:page_coming(), false, "and it is there at once"); eq(#E.objects, objects + 3, "with one object each")
+end)
+
+test("a file of theirs asked for early that is not there yet or raises: all as without that", function()
+    for _, how in ipairs({ "unloaded", "missing", "raising", "no_holder", "no" }) do
+        world()
+        ready()
+        if E[how] then E[how][SYSTEM] = true end
+        if how ~= "no" then
+            for _ = 1, 10 do
+                E.late(host.page_soon, host)
+                tick()
+            end
+        end
+        eq(host.state, "ready", how .. ": no failure"); eq(#host.lost, 0, how .. ": nothing is told")
+        lend(30)
+        eq(host:has("Copy", "ground"), how == "no", how .. ": not there yet")
+        eq(host:has("Copy", "plate"), true, how .. ": the others are")
+        if how == "unloaded" or how == "missing" then
+            E[how] = {}
+            lend(100)
+            eq(host:has("Copy", "ground"), true, how .. ": there with another object")
+        end
+        eq(#E.live(NAME), SCREENS + ((how == "raising" or how == "no_holder") and 2 or 3), how .. ": one each")
+    end
+end)
+
+test("they stay as long as the screen does: opened again and again nothing is made, copied or waited for", function()
     world()
     ready()
     lend(10)
     local panel = E.late(host.add, host, "Panel")
     local ground, row = E.late(host.add, host, "Copy", "ground", panel), E.late(host.add, host, "Copy", "row")
-    local generation, epoch, made = host.generation, host.page_epoch, host.elements
-    lend(200, 0.25)
-    eq(host.page_epoch, epoch, "kept as long as it is shown")
-    tick(119, 0.25)
-    eq(object_of(SYSTEM) ~= nil and host:has("Copy", "row"), true, "and a while after that")
-    tick(2, 0.25)
-    eq(#E.live(NAME), SCREENS, "given back"); eq(host:has("Copy", "row"), false, "no look of it")
-    eq(host.page_epoch, epoch + 1, "told"); eq(host.generation, generation, "the screen stays")
-    eq(ground.obj.props.Visible, false, "what showed one is hidden"); eq(row.obj.props.Visible, false, "each")
-    eq(host.state, "ready", "ready")
-    for _ = 1, 5 do
-        lend(10)
-        eq(host:page_coming(), false, "there again")
-        eq(E.late(host.add, host, "Copy", "ground", panel).obj, ground.obj, "the same element, dressed anew")
-        eq(ground.obj.copied_from, object_of(SYSTEM).gui.held[2], "with the look of the new object")
-        eq(ground.obj.props.Visible, true, "seen")
-        eq(E.late(host.add, host, "Copy", "row").obj, row.obj, "each on its own panel")
-        tick(130, 0.25)
+    local objects, copies, epoch, elements = #E.objects, E.copies, host.page_epoch, host.elements
+    for i = 1, 30 do
+        tick(140, 0.25)
+        eq(object_of(SYSTEM) ~= nil and host:has("Copy", "row"), true, "kept, closed for the " .. i .. "th time")
+        lend()
+        eq(host:page_coming(), false, "nothing to wait for")
+        lend(5)
     end
-    eq(host.elements, made, "none was made for it"); eq(#E.live(NAME), SCREENS, "nor is an object left")
+    eq(#E.objects, objects, "no object more"); eq(#E.live(NAME), SCREENS + 3, "the same three")
+    eq(E.copies, copies, "no look is copied a second time"); eq(host.elements, elements, "no element more")
+    eq(host.page_epoch, epoch, "none is to be forgotten")
+    eq(ground.obj.props.Visible, true, "nor touched"); eq(row.obj.props.Visible, true, "each")
+end)
+
+test("while the full screen is closed its objects are asked whether they are there, and nothing else", function()
+    world()
+    ready()
+    tick(700)                        -- in its first seconds it looks whether the font stays the same
+    local function calls_of_a_tick()
+        local from = #R.calls
+        tick(300)
+        return (#R.calls - from) / 300, called("get_Valid", from) / 300
+    end
+    local before, valid_before = calls_of_a_tick()
+    lend(10)
+    E.late(host.veins, host)
+    tick(700)
+    local writes, from = E.writes, #R.calls
+    local after, valid_after = calls_of_a_tick()
+    eq(valid_after - valid_before, 3, "one question an object"); near(after - before, 3, 0.05, "and no other call")
+    for _, name in ipairs({ "findObjects", "get_Variable", "get_ColorScale", "get_Ready", "create" }) do
+        eq(called(name, from), 0, name)
+    end
+    eq(E.writes - writes < 10, true, "nothing is written but for the font's look: " .. E.writes - writes)
+    eq(host.donors.veins.live, nil, "none of their elements is kept meanwhile")
 end)
 
 test("a screen of theirs the game had not loaded yet comes with another object, soon", function()
@@ -1795,6 +1980,23 @@ test("a screen of theirs the game had not loaded yet comes with another object, 
     eq(#E.live(NAME), SCREENS + 3, "the first one is destroyed")
 end)
 
+test("a file of theirs that comes within the second the full screen waits: its looks are there soon after", function()
+    for _, after in ipairs({ 0.2, 0.5, 0.9, 1.1 }) do
+        world()
+        ready()
+        E.unloaded[SYSTEM] = true
+        local from = now
+        while now - from < after do lend() end
+        E.unloaded = {}
+        while not host:has("Copy", "ground") do
+            lend()
+            eq(now - from < 3, true, after .. ": it comes")
+        end
+        eq(now - from - after < 0.4, true, after .. ": within " .. now - from - after)
+        eq(#E.live(NAME), SCREENS + 3, after .. ": one object each")
+    end
+end)
+
 test("a screen of theirs the game does not have is waited for a moment, the next time not at all", function()
     world()
     ready()
@@ -1805,7 +2007,8 @@ test("a screen of theirs the game does not have is waited for a moment, the next
     eq(host:page_coming(), false, "no longer")
     eq(host:has("Copy", "plate"), false, "not there"); eq(host:has("Copy", "ground"), true, "the others are")
     local objects = #E.objects
-    lend(40, 0.25)
+    eq(objects - SCREENS - 3 <= 7, true, "objects made for it meanwhile: " .. objects - SCREENS - 3)
+    lend(56, 0.25)
     table.sort(host.lost)
     eq(table.concat(host.lost, ","), "plate,plate_skin,slider", "lost")
     eq(#E.objects - objects <= 4, true, "a few objects for it: " .. #E.objects - objects)
@@ -1813,8 +2016,13 @@ test("a screen of theirs the game does not have is waited for a moment, the next
     objects = #E.objects
     tick(400, 0.25)
     eq(#E.objects, objects, "none while the full screen is not there")
+    for _ = 1, 10 do
+        lend(8)
+        eq(host:page_coming(), false, "not waited for again")
+        tick(60, 0.25)
+    end
+    eq(#E.objects - objects, 10, "one more each time it is opened")
     lend(8)
-    eq(host:page_coming(), false, "not waited for again")
     E.screens[DIALOG], E.missing = { { "Scale9Grid", "s9g_DialogBg", parent = "PNL_BgControl" } }, {}
     lend(200)
     eq(host:has("Copy", "plate"), true, "though it joins when it comes")
@@ -1824,9 +2032,16 @@ end)
 test("one of theirs that is lost is not asked for while the full screen is not there", function()
     world()
     ready()
-    E.raising[CURSOR] = true
+    E.raising[CURSOR], E.raising[SHEETS.job] = true, true
+    host.sheets.job = nil
     lend(10)
-    eq(table.concat(host.lost, ","), "cursor", "lost at once")
+    table.sort(host.lost)
+    eq(table.concat(host.lost, ","), "cursor,job", "lost at once")
+    local job = E.resources[SHEETS.job]
+    tick()
+    lend(2)
+    eq(E.resources[SHEETS.job], job, "what is not the full screen's is not looked for by it")
+    E.raising[SHEETS.job] = nil
     tick(130, 0.25)
     local asked = E.resources[CURSOR]
     tick(400, 0.25)
@@ -1836,6 +2051,33 @@ test("one of theirs that is lost is not asked for while the full screen is not t
     E.raising = {}
     lend(10)
     eq(host:has("Copy", "cursor"), true, "but when it is there again"); eq(#host.lost, 0, "found")
+end)
+
+test("one of theirs that stays lost is looked for sixty times, however often the full screen is opened", function()
+    world()
+    ready()
+    E.ready[DIALOG] = false
+    lend(10)
+    tick(60 * 60, 0.25)
+    eq(host.reasons.plate ~= nil, true, "lost")
+    local objects = #E.objects
+    local function open_often()
+        for _ = 1, 70 do
+            lend(2)
+            tick(20, 0.25)
+        end
+    end
+    open_often()
+    eq(#E.objects - objects, 60, "tries, one object each; none is spent while it is closed")
+    objects = #E.objects
+    E.kill(object_of(CURSOR))
+    open_often()
+    eq(#E.objects - objects, 2, "no more of it when another one is destroyed: that and the third are made anew")
+    host:scene_changed()
+    tick()
+    objects = #E.objects
+    open_often()
+    eq(#E.objects - objects, 60, "and as many after a scene change")
 end)
 
 test("an object of theirs destroyed by the game takes nothing else with it", function()
@@ -1850,6 +2092,52 @@ test("an object of theirs destroyed by the game takes nothing else with it", fun
     eq(host.generation, generation, "the screen stays"); eq(host.state, "ready", "ready")
     lend(10)
     eq(host:has("Copy", "ground"), true, "there again"); eq(#E.live(NAME), SCREENS + 3, "one object each")
+    local copies = E.copies
+    local anew = E.late(host.add, host, "Copy", "ground")
+    eq(anew.obj ~= el.obj, true, "another element"); eq(E.copies, copies + 1, "each is dressed once")
+    eq(anew.obj.copied_from, object_of(SYSTEM).gui.held[2], "with the look of the new object")
+    eq(el.obj.props.Visible, false, "the old one stays hidden")
+end)
+
+test("an object of theirs destroyed while the full screen is closed: noticed at once, there again when it is opened",
+    function()
+    world()
+    ready()
+    lend(10)
+    local el = E.late(host.add, host, "Copy", "row")
+    tick(200, 0.25)
+    local epoch, objects = host.page_epoch, #E.objects
+    E.kill(object_of(CURSOR))
+    tick()
+    eq(host.page_epoch, epoch + 1, "their elements are to be forgotten"); eq(el.obj.props.Visible, false, "hidden")
+    eq(#E.live(NAME), SCREENS, "none of the three is of use")
+    tick(200, 0.25)
+    eq(#E.objects, objects, "nothing is made for a closed one"); eq(#host.lost, 0, "nothing is told as lost")
+    lend()
+    eq(host:page_coming(), true, "waited for as the first time")
+    lend(10)
+    eq(host:page_coming(), false, "all there"); eq(#E.live(NAME), SCREENS + 3, "one object each")
+    for art in pairs(PAGE) do eq(host:has("Copy", art), true, art) end
+end)
+
+test("objects of theirs destroyed again and again: the screen is opened anew before its room runs out", function()
+    world()
+    ready()
+    local generation, times = host.generation, 0
+    while host.generation == generation do
+        times = times + 1
+        eq(times < 100, true, "it is")
+        lend(10)
+        for _ = 1, 40 do E.late(host.add, host, "Copy", "row") end
+        eq(host.limit, nil, "never full")
+        E.kill(object_of(SYSTEM))
+        tick()
+    end
+    eq(times > 20, true, "not for one: " .. times)
+    tick(70)
+    ready()
+    lend(10)
+    eq(host:has("Copy", "row"), true, "there"); eq(host:room() > 1400, true, "with all its room")
 end)
 
 test("an object of theirs destroyed in a load, when there is no scene, is not asked for the veins", function()
@@ -1923,13 +2211,25 @@ test("the veins are read from the hidden screen, where the game moves them", fun
     p.VariableFloat0 = 0.125
     eq((E.late(host.veins, host)), 0.125, "after a scene change")
     tick(130, 0.25)
-    eq(host:veins(), nil, "none when it is given back")
+    lend()
+    p.VariableFloat0 = 0.25
+    eq((E.late(host.veins, host)), 0.25, "and the next time the screen is opened")
+    local scale = sdk.find_type_definition("via.gui.Control"):get_method("get_ColorScale")
+    local fn = scale.fn
+    scale.fn = function() error("no colour") end
+    eq(E.late(host.veins, host), nil, "one that cannot be read"); eq(host.state, "ready", "is no failure")
+    scale.fn = fn
+    lend()
+    eq(E.late(host.veins, host), nil, "nor is it asked again on every tick")
+    tick()
+    lend()
+    eq((E.late(host.veins, host)), 0.25, "but when it is opened again")
+    E.kill(object_of(SYSTEM))
+    tick()
+    eq(host:veins(), nil, "none when its object is gone")
     E.late(host.wake_veins, host)
     lend(10)
     eq((E.late(host.veins, host)), 0.0, "another object")
-    held.parent = nil
-    R.method("via.gui.Control", "get_ColorScale()", function() error("no colour") end)
-    eq(E.late(host.veins, host), nil, "one that cannot be read"); eq(host.state, "ready", "is no failure")
 end)
 
 test("a panel's stretch and hole and a material's numbers: written, and refused without harm", function()
@@ -1944,15 +2244,24 @@ test("a panel's stretch and hole and a material's numbers: written, and refused 
     E.late(host.set, host, veins, "Float1", 1)
     eq(panel.obj.props.Scale.x, 1.5, "across"); eq(panel.obj.props.Scale.y, 2, "down")
     eq(panel.obj.props.MaskMode, 2, "a hole"); eq(veins.obj.props.VariableFloat1, 1.0, "a number")
-    E.refuses = { set_Scale = true, set_MaskMode = true, set_VariableFloat0 = true }
+    local refused = { set_Scale = 0, set_MaskMode = 0, set_VariableFloat0 = 0 }
+    E.refuses = setmetatable({}, { __index = function(_, name)
+        if refused[name] == nil then return nil end
+        refused[name] = refused[name] + 1
+        return true
+    end })
     for _ = 1, 2 do
         E.late(host.set, host, panel, "Scale", 1, 1)
         E.late(host.set, host, panel, "MaskMode", 0)
         E.late(host.set, host, veins, "Float0", 1)
     end
+    for name, n in pairs(refused) do eq(n, 1, name .. " is asked for once") end
     eq(host:has("Scale"), false, "no stretch"); eq(host:has("MaskMode"), false, "no hole")
     eq(host:has("Copy", "veins"), true, "the veins stay"); eq(host.state, "ready", "ready")
-    eq(#host.lost, 0, "nothing is lost")
+    table.sort(host.lost)
+    eq(table.concat(host.lost, " "), "Float0 MaskMode Scale", "told, once each")
+    eq(tostring(host.reasons.Scale):find("set_Scale", 1, true) ~= nil, true, "with the game's name: "
+        .. tostring(host.reasons.Scale))
     world()
     eq(host:has("Scale"), false, "not before it is asked what there is")
     local methods = sdk.find_type_definition("via.gui.TransformObject").methods

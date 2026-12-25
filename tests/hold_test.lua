@@ -252,6 +252,24 @@ test("somebody else's pause, or a hide bit somebody else set, is not touched", f
     eq(G.hidden(), "2", "the other one stays"); eq(set(), "+1 -1", "never touched")
 end)
 
+test("whether the next ask is the one for the pause is known before it is made", function()
+    for _, nothing in ipairs({ false, true }) do
+        game()
+        if nothing then G.bits[1], G.bits[2], G.talk = true, true, true end
+        local before = asked()
+        for i = 1, 100 do
+            local due, later = Hold.due(h, clock), i < 10
+            Hold.take(h, clock, later)
+            if not later then eq(h.paused, due, i .. ": asked for when it was said to be") end
+            if h.paused then break end
+            frame(1)
+        end
+        eq(before, "", "not before"); eq(asked(), "+", "asked for"); eq(Hold.due(h, clock), false, "and never twice")
+        Hold.give_back(h)
+        frame(30)
+    end
+end)
+
 test("a game without the pause is not asked again and again: it says why", function()
     game()
     R.undeclare("app.PauseManager")
@@ -261,8 +279,18 @@ test("a game without the pause is not asked again and again: it says why", funct
     -- no manager yet: later perhaps
     game()
     G.gone("app.PauseManager")
-    taken, why = Hold.take(h, clock)
+    local now
+    taken, why, now = Hold.take(h, clock)
     eq(taken, false, "not now"); eq(why, nil, "ask again"); eq(set(), "", "the HUD stays")
+    eq(now, "app.PauseManager is not there", "and why not now")
+    -- one of the two methods is missing, as after a patch: it is named
+    game()
+    local methods = sdk.find_type_definition("app.PauseManager").methods
+    for i = #methods, 1, -1 do
+        if methods[i].name == "requestPause" then table.remove(methods, i) end
+    end
+    why = select(2, Hold.take(h, clock))
+    eq(tostring(why):find("the game has no app.PauseManager.requestPause(", 1, true), 1, tostring(why))
 end)
 
 test("a pause that raises as it is asked for is given back if it is there after all", function()
@@ -276,6 +304,30 @@ test("a pause that raises as it is asked for is given back if it is there after 
         frame(30)
         eq(G.ours(), 0, "none left"); eq(asked(), left, "given back only when there was one")
         eq(G.below, nil, "never below none"); eq(set(), "+1 +2 -1 -2", "once")
+    end
+end)
+
+test("while the last pause is not given back no other is asked for: the game never counts two", function()
+    for lag = 2, 8 do
+        game()
+        G.lag, G.late = lag, true
+        eq(take(), true, "taken")
+        G.raising[Pauses.REQUEST] = true
+        Hold.give_back(h)                    -- the game shows nothing of the pause yet, and does not take it back
+        G.raising = {}
+        for _ = 1, 60 do
+            local taken, why, now = Hold.take(h, clock)
+            eq(G.ours() <= 1, true, "lag " .. lag .. ": never two")
+            if h.owed then
+                eq(taken, false, "not taken meanwhile"); eq(why, nil, "but later")
+                eq(now, "the game has not taken back the mod's last one", "why not now")
+            end
+            frame()
+        end
+        eq(h.paused, true, "lag " .. lag .. ": then it is"); eq(G.ours(), 1, "once")
+        Hold.give_back(h)
+        frame(60)
+        eq(G.ours(), 0, "none left"); eq(G.below, nil, "none given back too often")
     end
 end)
 

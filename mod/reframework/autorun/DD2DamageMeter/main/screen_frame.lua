@@ -3,11 +3,12 @@
 -- built when something of them changed, and its frame. How it comes and goes, and the hold on the game, is
 -- main/windows.lua's; where the choice is and goes, screen_view.lua's; its look, ui/screen.lua's.
 --
--- It opens at the press of the journal's key or the gamepad's (with the journal on and the player character there) on
--- the newest fight, at that of the settings' key where they were left. Never over a menu of the game, the two that do
--- not pause it included, nor under the game's own fade, as in a load: such a press does nothing. The same key closes
--- it, the other one changes to its half, Esc closes it from anywhere. A key or a button held on from before does
--- nothing in it, and until it is seen none but these does.
+-- It opens at the press of the journal's key or the gamepad's (with the journal on) on the newest fight, at that of the
+-- settings' key where they were left. Never over a menu of the game, the two that do not pause it included, nor under
+-- the game's own fade, as in a load, nor without the player character, nor once the game has refused to show it three
+-- times (Gfx.page_refused): such a press does nothing. The same key closes it, the other one changes to its half, Esc
+-- closes it from anywhere. A key or a button held on from before does nothing in it, and until it is seen none but
+-- these does.
 --
 -- Whatever goes wrong here, the player is not left in a game that stands: what raises in the keys closes the screen, and
 -- so does a frame that cannot be drawn. What main/windows.lua closed (a menu, a load, the pause gone) is closed here in
@@ -95,8 +96,11 @@ local function keep_ended()
     guard("fight that ended", env.keep_ended)
 end
 
+-- Without the player character (the title) nothing is paused, and no key is ever taken from the game: its own menu
+-- would take the same ones behind the screen.
 local function can_open()
-    return not (S.paused or Fade.up() or S.world == true and HiddenScreens.menu_up())
+    if S.world ~= true or S.paused or Gfx.page_refused() ~= nil then return false end
+    return not (Fade.up() or HiddenScreens.menu_up())
 end
 
 local function open(root)
@@ -352,6 +356,8 @@ function ScreenFrame.step()
     local was = Windows.phase()
     local phase = Windows.step(S.now, X.want)
     lost()
+    -- a press in the frame after it closed itself: it does not come before it was not wanted for a frame
+    if phase == nil and X.want ~= nil then close(true) end
     if phase ~= was then
         if phase == "wait" then X.motion, X.hits = {}, {} end
         if phase == "come" and was == "wait" then keep_ended() end

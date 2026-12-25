@@ -9,6 +9,8 @@ local Pauses = require("stubs/pauses")
 local MouseStub = require("stubs/mouse")
 local Keepers = require("stubs/keepers")
 local Gfx = require("DD2DamageMeter/ui/gfx")
+local Fade = require("DD2DamageMeter/game/fade")
+local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local Hold = require("DD2DamageMeter/game/hold")
 local KeySigns = require("DD2DamageMeter/game/key_signs")
 local Mouse = require("DD2DamageMeter/game/mouse")
@@ -34,7 +36,8 @@ local function world(o)
     o = o or {}
     R.new()
     G, P = Pauses.install(R, { talk = o.talk }), MouseStub.install(R)
-    V = { t = 100, cover = 0, errors = {}, log = {}, held = {}, lost = {}, ready = true, seen = true, native = true }
+    V = { t = 100, cover = 0, errors = {}, log = {}, told = {}, held = {}, lost = {}, ready = true, seen = true,
+        native = true }
     S = { world = not o.title, paused = false }
     dt = 1 / (o.fps or 60)
     Hold.speech = function() return G.drawn end
@@ -42,7 +45,9 @@ local function world(o)
     Gfx.cover = function(a) V.cover = a end
     Gfx.page = function(spec) V.page = spec end
     Gfx.page_ready = function() return V.ready end
+    Gfx.empty = function() V.emptied = (V.emptied or 0) + 1 end
     Gfx.native, Gfx.seen = function() return V.native end, function() return V.seen end
+    Gfx.state = function() return V.native and "ready" or "waiting", V.why end
     Sounds.reset()
     Mouse.show(false)
     P.set = {}
@@ -54,6 +59,7 @@ local function world(o)
     V.guard = guard
     PadKeys.init({ S = S, settings = { values = { journal_key = F7, settings_key = F8, pad_open = "l1_r3" } } })
     Windows.init({ S = S, guard = guard, log_line = function(text) V.log[#V.log + 1] = text end,
+        tell = function(text) V.told[#V.told + 1] = text end,
         held = function(on) V.held[#V.held + 1] = on and "+" or "-" end })
 end
 
@@ -413,8 +419,34 @@ test("a key that does not come up holds the game no longer than three seconds", 
         until_phase("light")
         local from = V.t
         until_phase(nil)
-        near(V.t - from, 3, 2.5 * dt, fps .. ": three seconds"); eq(held(), FREE, "given back"); eq(#V.log, 1, "told")
+        near(V.t - from, 3, 2.5 * dt, fps .. ": three seconds"); eq(held(), FREE, "given back"); eq(#V.told, 1, "told")
     end
+end)
+
+test("a clock that goes back meanwhile makes it no longer: the game goes on at once", function()
+    into("open")
+    R.state.keys_down[F] = true
+    V.want = nil
+    until_phase("light")
+    seconds(1)
+    eq(G.ours(), 1, "the key is waited for")
+    V.t = V.t - 50
+    frame()
+    eq(held(), FREE, "given back"); eq(#V.told, 1, "told")
+end)
+
+test("the same for a pause that cannot be asked for: closed at once", function()
+    world()
+    frame(12)
+    V.want = "screen"
+    until_phase("wait")
+    G.gone("app.PauseManager")
+    until_phase("wait")
+    seconds(0.2)
+    eq(V.phase, "wait", "it may come yet")
+    V.t = V.t - 50
+    frame(2)
+    eq(Windows.phase(), nil, "closed"); eq(#V.lost, 1, "told"); eq(held(), FREE, "nothing is held")
 end)
 
 test("opened again while the key is still down: the same pause goes on", function()
@@ -486,6 +518,21 @@ test("whatever ends it, in each phase: all is given back in that very frame, and
     end
 end)
 
+test("closed at once, what the frame has drawn of the screen goes with it; what is drawn in the world stays", function()
+    for _, phase in ipairs(PHASES) do
+        into(phase)
+        V.emptied = nil
+        Hold.tend = function() error("boom") end
+        frame()
+        eq(Windows.phase(), nil, phase .. ": closed")
+        eq(V.emptied, phase ~= "dark" and phase ~= "light" and 1 or nil, phase)
+    end
+    into("open")
+    V.emptied, V.want = nil, nil
+    until_phase(nil)
+    eq(V.emptied, nil, "nothing is dropped on the way there and back")
+end)
+
 test("a script reset, in each phase: all is given back though no frame comes after it", function()
     for _, phase in ipairs(PHASES) do
         into(phase)
@@ -514,14 +561,14 @@ test("no frame comes any more, in each phase: the game's own update gives all ba
         frame(5)
         eq(#V.lost, wanted and 1 or 0, phase .. ": told when the frames are back"); eq(V.phase, nil, "closed")
     end
-    -- what the game did not take back is tried again there
+    -- what the game did not take back is tried again there, the cursor too
     into("open")
-    G.raising[Pauses.REQUEST] = true
+    G.raising[Pauses.REQUEST], P.raising = true, true
     for _ = 1, 60 do Windows.tick() end
-    eq(G.ours(), 1, "not taken back")
-    G.raising = {}
+    eq(G.ours(), 1, "not taken back"); eq(P.cursor, true, "nor the cursor")
+    G.raising, P.raising = {}, false
     for _ = 1, 30 do Windows.tick() end
-    eq(G.ours(), 0, "then")
+    eq(G.ours(), 0, "then"); eq(P.cursor, false, "and that")
 end)
 
 test("the way out of the game raising, the pause goes all the same", function()
@@ -581,8 +628,63 @@ test("a pause the game refuses, or does not have, or says nothing of: closed at 
         if c[1] == "no manager" then G.back("app.PauseManager") end
         seconds(1)
         eq(held(), FREE, c[1] .. ": nothing is left")
-        eq(#V.lost, 1, c[1] .. ": once"); eq(#V.log, 1, c[1] .. ": told in the log"); eq(#V.errors, 0, "no error")
+        eq(#V.lost, 1, c[1] .. ": once"); eq(#V.told, 1, c[1] .. ": told in the log"); eq(#V.errors, 0, "no error")
         eq(G.below, nil, c[1] .. ": none too many")
+    end
+end)
+
+-- Each: what is wrong as it is opened, or once it is there, and what the log has to name of it.
+local FAILURES = {
+    { "the pause has another name", function() R.undeclare("app.PauseManager") end, "app.PauseManager.requestPause" },
+    { "it raises", function() G.raising[Pauses.REQUEST] = true end, "app.PauseManager.requestPause: " },
+    { "whose a pause is cannot be told", function() G.raising[Pauses.OURS] = true end, "app.PauseManager.isPaused" },
+    { "no manager", function() G.gone("app.PauseManager") end, "app.PauseManager is not there" },
+    { "whether it is paused cannot be told", function() G.raising.isPausedAny = true end,
+        "app.PauseManager.isPausedAny" },
+    { "it says yes and does nothing", function() R.method("app.PauseManager", Pauses.REQUEST, function() end) end,
+        "app.PauseManager.isPaused" },
+    { "the drawer is not to be had", function() V.native, V.why = false, "set_Message: boom" end, "set_Message: boom" },
+    { "the pause taken away", function() G.counts[NAME] = nil end, "app.PauseManager.isPaused", open = true },
+    { "an error in its drawing", function() V.draw = function() error("boom") end end, "its drawing", open = true },
+    { "an error before it was drawn", function() V.skip = true end, "before it was drawn", open = true },
+    { "an error as the game was held", function() Hold.tend = function() error("boom") end end, "held", open = true },
+}
+
+test("what is a failure is told whatever the settings, once each, with the game's name of what was missing", function()
+    for _, c in ipairs(FAILURES) do
+        local what, name = c[1], c[3]
+        world()
+        frame(12)
+        for press = 1, 3 do
+            V.want, V.owing = "screen", true
+            if c.open then until_phase("open") end
+            c[2]()
+            local n = #V.lost
+            local from = V.t
+            repeat frame() until #V.lost > n or V.t - from > 5
+            eq(#V.lost, n + 1, what .. ", " .. press .. ": closed")
+            G.raising, V.native, V.draw, V.skip, Hold.tend = {}, true, nil, nil, tend
+            if what == "no manager" then G.back("app.PauseManager") end
+            seconds(1)
+        end
+        eq(#V.told, 1, what .. ": one line, not one a press")
+        eq(V.told[1]:find(name, 1, true) ~= nil, true, what .. ": " .. V.told[1])
+        eq(#V.log >= 2, true, what .. ": the others for who asks for them (debug.log)")
+    end
+end)
+
+test("everyday reasons are no failures: only debug.log has them", function()
+    for _, c in ipairs({ { "a menu", function() G.menu(true) end, function() G.menu(false) end },
+            { "the player gone", function() S.world = false end, function() S.world = true end } }) do
+        world()
+        frame(12)
+        V.want = "screen"
+        until_phase("open")
+        c[2]()
+        frame(3)
+        eq(#V.lost, 1, c[1] .. ": closed"); eq(#V.told, 0, c[1] .. ": not told")
+        eq(#V.log, 1, c[1] .. ": in debug.log")
+        c[3]()
     end
 end)
 
@@ -660,6 +762,42 @@ test("a pause an earlier load of the scripts left is taken back, and the screen 
     eq(held():sub(1, 7), "1 pause", "its own")
 end)
 
+test("a menu or a fade that began since the press and pauses nothing: no pause in the middle of it", function()
+    local menu_up, fade_up = HiddenScreens.menu_up, Fade.up
+    for what, set in pairs({ ["a campfire"] = function(fn) HiddenScreens.menu_up = fn end,
+            ["a fade"] = function(fn) Fade.up = fn end }) do
+        for _, at in ipairs({ 1, 5, 14 }) do
+            world()
+            local asks = 0
+            local function answer(up)
+                set(function()
+                    asks = asks + 1
+                    return up
+                end)
+            end
+            answer(false)
+            frame(20)
+            eq(asks, 0, what .. ": closed nobody asks")
+            V.want = "screen"
+            frame(at)
+            answer(true)
+            seconds(1)
+            eq(V.phase, nil, what .. ", " .. at .. " frames after the press: closed")
+            eq(asked(), "", what .. ": without a pause"); eq(held(), FREE, what .. ": the HUD is back")
+            eq(#V.lost, 1, what .. ": told"); eq(#V.told, 0, what .. ": no failure")
+            answer(false)
+            asks = 0
+            V.want = nil
+            frame()
+            V.want = "screen"
+            until_phase("open")
+            seconds(1)
+            eq(asks, 1, what .. ": asked once, right before the pause: the scene is looked through for it")
+        end
+    end
+    HiddenScreens.menu_up, Fade.up = menu_up, fade_up
+end)
+
 -- The scripts loaded anew ---------------------------------------------------------------------------
 
 -- main/windows.lua again, by an entry file that keeps its state (S) or has none.
@@ -669,6 +807,7 @@ local function load_again(state)
     Windows = require("DD2DamageMeter/main/windows")
     PadKeys.init({ S = S, settings = { values = { journal_key = F7, settings_key = F8, pad_open = "l1_r3" } } })
     Windows.init({ S = S, guard = V.guard, log_line = function(text) V.log[#V.log + 1] = text end,
+        tell = function(text) V.told[#V.told + 1] = text end,
         held = function(on) V.held[#V.held + 1] = on and "+" or "-" end })
 end
 
@@ -823,36 +962,23 @@ end)
 
 -- The title -----------------------------------------------------------------------------------------
 
-test("at the title it opens without a pause and leaves everything alone", function()
+test("without the player character it does not come, and nothing of the game is asked for", function()
     world({ title = true })
     frame(5)
-    V.want = "screen"
-    until_phase("wait")          -- a frame at least in the black, for the page to be asked for
-    until_phase("open")
-    seconds(1)
-    eq(#G.asked, 0, "no pause"); eq(#G.set, 0, "no hiding"); eq(#V.held, 0, "not held")
-    eq(P.cursor, true, "the cursor")
-    V.want = "move"
-    until_phase("move")
-    V.want = "screen"
-    until_phase("open")
-    V.want = nil
-    until_phase(nil)
-    eq(#G.asked + #G.set, 0, "nothing at all"); eq(#V.lost, 0, "nothing lost")
-end)
-
-test("at the title, the player character there: closed at once, in each phase", function()
-    for _, phase in ipairs(PHASES) do
-        if phase ~= "wait" then
-            into(phase, { title = true })
-            local wanted = V.want ~= nil
-            S.world = true
-            frame()
-            eq(Windows.phase(), nil, phase .. ": closed")
-            frame()
-            eq(#V.lost, wanted and 1 or 0, phase .. ": told"); eq(#G.asked, 0, "no pause")
-        end
+    for _, want in ipairs({ "screen", "move" }) do
+        V.want = want
+        frame()
+        eq(V.phase, nil, want .. ": not at the title"); eq(V.cover, 0, "nothing goes black")
+        frame()
+        eq(#V.lost, 1, want .. ": the entry file is told"); eq(V.lost[1], "the player character is gone", "why")
+        V.want, V.lost = nil, {}
+        frame()
     end
+    eq(#G.asked + #G.set + #G.told, 0, "no pause, no hiding"); eq(#V.held, 0, "never held")
+    -- he comes: the next press opens it, held
+    S.world, V.want = true, "screen"
+    until_phase("open")
+    eq(held(), HELD, "held")
 end)
 
 -- What the black waits for --------------------------------------------------------------------------

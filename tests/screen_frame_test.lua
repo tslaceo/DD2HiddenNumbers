@@ -149,7 +149,7 @@ test("whatever closes it, the game goes on after it, with its pause and its HUD 
     end
 end)
 
-test("the pad opens the journal, never at the title or with the journal off; there its keys do as they did", function()
+test("the pad opens the journal, never with the journal off", function()
     local W = Run.world()
     frames(3)
     Run.chord()
@@ -165,37 +165,77 @@ test("the pad opens the journal, never at the title or with the journal off; the
     W.S.settings:set("pad_open", "off")
     Run.chord()
     eq(Run.phase(), nil, "the gamepad opens nothing")
-    -- at the title
-    W = Run.world({ title = true })
-    frames(3)
-    Run.chord()
-    eq(Run.phase(), nil, "at the title")
-    for _, vk in ipairs({ F7, F8 }) do
-        press(vk)
-        until_phase("open")
-        eq(Run.held(), FREE, "without a pause: there is nothing to pause")
-        press(vk)
-        until_phase("closed")
-    end
-    eq(Run.errors(), "0 nil")
 end)
 
-test("a load that begins under it closes it, and one that ends does: never a screen over a world that starts", function()
+test("a press in the very frame after the screen closed itself leaves nothing wanted, and the next one opens it",
+    function()
+    for what, breaks in pairs({
+        ["the pause gone"] = function(W) W.G.renew() end,
+        ["an error in its drawing"] = function()
+            local Screen = mod("ui/screen")
+            local draw = Screen.draw
+            Screen.draw = function()
+                Screen.draw = draw
+                error("boom")
+            end
+        end,
+    }) do
+        -- the third: the gamepad's second button, the first one is down already
+        for _, open in ipairs({ function() press(F8) end, function() press(F7) end,
+                function() Run.pad(Run.B.l1 | Run.B.r3) end }) do
+            local W = Run.open("settings")
+            W.G.buttons = Run.B.l1
+            frame()
+            breaks(W)
+            frame()
+            eq(Run.phase(), nil, what .. ": closed")
+            open()
+            frames(3)
+            eq(Run.phase(), nil, what .. ": it does not come yet")
+            eq(W.S.screen.want, nil, what .. ": nor is it wanted")
+            W.G.buttons = 0
+            local hidden = W.S.hidden
+            press(0x75)
+            eq(W.S.hidden, not hidden, what .. ": the meter's key works")
+            all_well(W, what, { errors = true })
+        end
+    end
+end)
+
+-- REFramework's button for the settings pressed.
+local function button(W)
+    ui.drawing_ui, ui.header_open = true, true
+    ui.press("dd2dm_open_settings")
+    for _, fn in ipairs(W.draw_ui) do fn() end
+    ui.drawing_ui = false
+    frame()
+end
+
+test("without the player character nothing opens it: the title's menu would take the same keys behind it", function()
     local W = Run.world({ title = true })
     frames(3)
-    local player = Run.char("ch000000_00", { name = "Guts", id = 2891076981, hp = 2400 })
-    for _, phase in ipairs({ "dark", "wait", "come", "open", "go" }) do
-        W.player, W.page_ready = nil, phase ~= "wait"
-        frames(2)
-        press(F8)
-        until_phase(phase == "go" and "open" or phase)
-        if phase == "go" then press(ESC) end
-        W.player = player
-        frame()
-        eq(Run.phase(), nil, phase .. ": he is there, without a pause"); eq(Run.held(), FREE)
+    local function nothing(what)
+        for i, open in ipairs({ function() press(F7) end, function() press(F8) end, Run.chord,
+                function() button(W) end }) do
+            open()
+            for _ = 1, 5 do
+                eq(Run.phase(), nil, what .. ", " .. i); eq(W.S.screen.want, nil, what .. ", " .. i)
+                frame()
+            end
+        end
+        eq(sounds(W), "", what .. ": and nothing sounds"); eq(Run.held(), FREE, what)
     end
-    W.page_ready = true
+    nothing("at the title")
+    W.player = Run.char("ch000000_00", { name = "Guts", id = 2891076981, hp = 2400 })
+    frames(3)
+    eq(Run.phase(), nil, "a press from before does nothing once he is there")
     all_well(W, "in the world")
+    local player = W.player
+    W.player, W.sounds = nil, {}
+    frame()
+    nothing("in a load")
+    W.player = player
+    eq(Run.errors(), "0 nil")
 end)
 
 test("nothing opens over a menu of the game, the campfire's and the guild's included, nor under its fade", function()
@@ -232,18 +272,20 @@ test("nothing opens over a menu of the game, the campfire's and the guild's incl
     all_well(W, "all gone")
 end)
 
-test("the scene is looked through for those menus at a press that would open it alone", function()
+test("the scene is looked through for those menus at a press that would open it and before the pause, no more",
+    function()
     local W = Run.world()
     local asks, HiddenScreens = 0, mod("game/hidden_screens")
     HiddenScreens.menu_up = function() asks = asks + 1 return false end
     frames(60)
     eq(asks, 0, "closed it costs a key read")
     press(F8)
-    eq(asks, 1)
+    eq(asks, 1, "at the press")
     until_phase("open")
+    eq(asks, 2, "and once more, in the black")
     press(F7) press(F7)
     until_phase("closed")
-    eq(asks, 1, "not to change to the journal, nor to close")
+    eq(asks, 2, "not to change to the journal, nor to close")
     eq(W.S.screen.want, nil)
 end)
 
@@ -273,6 +315,67 @@ test("REFramework's button opens the settings, also out of the journal; not over
     eq(W.S.screen.at.root, "journal")
     button()
     eq(Run.at(), "settings 2 general"); eq(Run.errors(), "0 nil")
+end)
+
+test("pressed in the very frame a menu of the game opens: the screen goes for the menu, without a word of its own",
+    function()
+    for what, press_it in pairs({
+        ["its own key"] = function() ui.keys_down[F8] = true end,
+        ["the other half's"] = function() ui.keys_down[F7] = true end,
+        ["REFramework's button"] = function(W) W.S.screen.asked = true end,
+    }) do
+        local W = Run.open(what == "REFramework's button" and "journal" or "settings")
+        sounds(W)
+        W.careless = true
+        W.G.menu(true)
+        press_it(W)
+        frame()
+        ui.keys_down[F7], ui.keys_down[F8] = nil, nil
+        frames(3)
+        eq(Run.phase(), nil, what .. ": closed"); eq(W.S.screen.want, nil, what .. ": not wanted")
+        eq(sounds(W), "", what .. ": without a sound"); eq(W.G.ours(), 0, what .. ": the pause is the menu's alone")
+        W.G.menu(false)
+        frames(2)
+        W.careless = false
+        eq(Run.phase(), nil, what .. ": and it does not come after it")
+        all_well(W, what)
+    end
+end)
+
+test("a battle that ends while the world goes black is in the journal as it comes", function()
+    local W = Run.world()
+    frames(3)
+    Run.battle(true)
+    Run.blow(100)
+    frame(1)
+    Run.blow(100)
+    press(F7)
+    eq(Run.phase(), "dark", "going"); eq(W.S.history:count(), 0, "it goes on")
+    W.mode = 0
+    until_phase("open")
+    eq(W.S.history:count(), 1, "ended meanwhile, and there"); eq(Run.has("Goblin"), true, "in the list")
+    press(ESC)
+    until_phase("closed")
+    eq(Run.errors(), "0 nil")
+end)
+
+test("nothing of how it moved the last time is there when it comes again, nor of what the mouse could hit", function()
+    local W = Run.open("settings")
+    local motion = W.S.screen.motion
+    motion.of_before = true
+    press(ESC)
+    until_phase("closed")
+    W.S.screen.hits = { { "of before", 0, 0, 1920, 1080 } }
+    local Screen = mod("ui/screen")
+    local draw, first = Screen.draw, nil
+    Screen.draw = function(o)
+        first = first or { o.motion.of_before, #W.S.screen.hits }
+        return draw(o)
+    end
+    press(F8)
+    until_phase("open")
+    Screen.draw = draw
+    eq(first[1], nil, "no motion"); eq(first[2], 0, "no hit")
 end)
 
 -- Keys at the wrong moment --------------------------------------------------------------------------

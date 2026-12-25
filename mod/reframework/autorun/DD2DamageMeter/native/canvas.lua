@@ -97,6 +97,7 @@
 --                          are taken at once. The leather, the long lines of the header and the band reach the
 --                          picture's edges, whatever its shape
 --   canvas:cover(a)        black over everything drawn here, 0..1
+--   canvas:has_page() -> boolean      whether what is shown next has anything of the full screen (below)
 --   canvas:page_ready() -> boolean    whether all of the page and of what is drawn with it is there, or not to be had;
 --                          while the cover is black also a stock of elements for its fullest page (Skin.PAGE.stock).
 --                          Asked while no page is told, it has all that made ready, unseen: not to be asked for nothing
@@ -200,7 +201,7 @@ local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
     local c = add(list, kind)
     c.x, c.y, c.color, c.s, c.size = tx, ty, color, message, size
     c.w, c.h = ceil((width + 2 * px) / REGION_STEP) * REGION_STEP, ceil(1.6 * size)
-    c.raster, c.shade = Skin.raster(style, resting, canvas.h), Skin.shade(style, resting)
+    c.raster, c.shade, c.sign = Skin.raster(style, resting, canvas.h), Skin.shade(style, resting), nil
     return c
 end
 
@@ -228,7 +229,7 @@ function List:key(tag, cx, cy, px, alpha)
     local c = add(self, CELLS_KIND.menu)
     c.x, c.y, c.color, c.s, c.size = round(cx - S.x * size), round(cy - S.y * size), color, message, size
     c.w, c.h = ceil(6 * size), ceil(1.6 * size)
-    c.raster, c.shade = Skin.raster("menu", size, self.canvas.h), Skin.shade("menu", size)
+    c.raster, c.shade, c.sign = Skin.raster("menu", size, self.canvas.h), Skin.shade("menu", size), true
 end
 
 function List:add_text(p, color, s)
@@ -578,7 +579,7 @@ local function text_kind(style, tags)
             end
             if el.s ~= c.s then
                 el.s = c.s
-                host:set(el, "Message", c.s)
+                host:set(el, "Message", c.s, c.sign)
             end
             place(host, el, c.x, c.y)
             paint(host, el, c.color)
@@ -594,10 +595,11 @@ local function picture_kind(name)
     }
 end
 
-local function gradient_kind(setter)
+-- One of a colour that changes along it is only a soft edge: it can be missed.
+local function gradient_kind(setter, name)
     return {
-        parts = 1,
-        make = function(host) return host:add("Rect") end,
+        parts = 1, kind = "Rect", art = name,
+        make = function(host) return host:add("Rect", name) end,
         write = function(host, el, c)
             box(host, el, c.x, c.y, c.w, c.h)
             if el.from ~= c.from or el.to ~= c.to then
@@ -1004,8 +1006,8 @@ end
 
 local KINDS = {
     rect = { parts = 1, make = function(host) return host:add("Rect") end, write = write_box },
-    across = gradient_kind("Across"),
-    down = gradient_kind("Down"),
+    across = gradient_kind("Across", "across"),
+    down = gradient_kind("Down", "down"),
     turned = {
         parts = 1,
         make = function(host)
@@ -1189,6 +1191,13 @@ function Canvas:page_ready()
     return self.ready == true
 end
 
+-- Whether what is to be shown next has anything of the full screen: its page, told or asked for, the cover, or a piece
+-- with its looks. What fails then is the full screen's.
+function Canvas:has_page()
+    local told = self.told
+    return self.asked == true or self.framed == true and (told.page or told.cover > 0 or told.lends) == true
+end
+
 -- Pixels a unit of the full screen.
 function Canvas:unit_px()
     return self.unit or self.h / DISPLAY_H
@@ -1231,7 +1240,7 @@ function Canvas:forget()
     self.whole = false
 end
 
--- The looks of the page's are given back, and their elements hidden: the next ones are made anew.
+-- What the looks of the page's were taken from is gone, and their elements are hidden: the next ones are made anew.
 function Canvas:drop_looks()
     for _, layer in ipairs(LAYERS) do
         for name, pool in pairs(self.pools[layer]) do

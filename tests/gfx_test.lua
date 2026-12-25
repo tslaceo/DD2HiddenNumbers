@@ -373,6 +373,94 @@ test("a screen that failed soon after it was ready waits longer; one that was re
     near(until_tried(0.05, 20), 1, 0.2, "a minute later")
 end)
 
+-- What the mod's full screen has of a frame, by what the frame tells: each belongs to it alone.
+local PAGE_FRAMES = {
+    { "a page", function() Gfx.page({ k = 1, x = 0, y = 0, w = 3440, h = 1440 }) end },
+    { "the black", function() Gfx.cover(0.5) end },
+    { "a page asked for", function() Gfx.page_ready() end },
+    { "a piece of its looks", function()
+        Gfx.page({ k = 1, x = 0, y = 0, w = 3440, h = 1440 })
+        Gfx.page(nil)
+        imgui.get_window_draw_list():glow(10, 10, 200, 60, 1)
+    end },
+}
+
+test("a failure while the full screen is up counts for that alone: the meter is back at once, and after three the "
+    .. "full screen is refused until a save is loaded", function()
+    for _, c in ipairs(PAGE_FRAMES) do
+        local what, tell = c[1], c[2]
+        world()
+        ready()
+        local broken = broken_texts()
+        for i = 1, 3 do
+            eq(Gfx.page_refused(), nil, what .. ", " .. i .. ": not yet"); eq(Gfx.given_up(), false, what)
+            broken(true)
+            frame(function()
+                tell()
+                draw_a_new_text()
+            end)
+            eq(Gfx.state(), "waiting", what .. ": failed"); eq(#E.live(), 0, what .. ": nothing left of it")
+            broken(false)
+            local from = now
+            ready()
+            eq(now - from < 0.5, true, what .. ", " .. i .. ": the meter is back after " .. now - from)
+            frame()
+            eq(texts_seen(), "Guts", what .. ": as it was")
+        end
+        local why = Gfx.page_refused()
+        eq(tostring(why):find("set_Message: ", 1, true) ~= nil, true, what .. ": refused: " .. tostring(why))
+        local live = #E.live()
+        frames(60, Gfx.page_ready)
+        eq(Gfx.page_ready(), false, what .. ": never ready"); eq(Gfx.given_up(), true, what .. ": which is said")
+        eq(#E.live(), live, what .. ": nor is anything made for it")
+        frame()
+        frames(200, nil, 0.5)
+        Gfx.scene_changed()
+        frames(200)
+        eq(Gfx.page_refused(), why, what .. ": for as long as it takes"); eq(Gfx.state(), "ready", "the meter is there")
+        -- none of the three was the meter's
+        broken(true)
+        frame(draw_a_new_text)
+        broken(false)
+        near(until_tried(0.05, 20), 1, 0.2, what .. ": the meter's first failure is its first")
+        ready()
+        Gfx.loaded()
+        eq(Gfx.page_refused(), nil, what .. ": a save was loaded"); eq(Gfx.given_up(), false, what .. ": all is well")
+    end
+end)
+
+test("the meter's failures leave the full screen its three tries, and that all are used up is said", function()
+    world()
+    ready()
+    local broken = broken_texts()
+    broken(true)
+    frame(draw_a_new_text)
+    for _, wait in ipairs({ 1, 2, 5 }) do
+        eq(Gfx.given_up(), false, "it is tried again")
+        near(until_tried(0.05, 20), wait, 0.2, "after " .. wait)
+        for _ = 1, 200 do
+            if #E.live() == 0 then break end
+            frame(draw_a_new_text)
+        end
+    end
+    frame()
+    eq(Gfx.given_up(), true, "no more"); eq(Gfx.page_refused(), nil, "the full screen has not failed")
+    broken(false)
+    Gfx.loaded()
+    eq(Gfx.given_up(), false, "a save was loaded")
+    ready()
+    -- one that is not ready in time is tried on and on
+    world()
+    E.ready[SCREEN] = false
+    for _ = 1, 700 do
+        frame(nil, 0.1)
+        eq(Gfx.given_up(), false, "never given up")
+    end
+    Gfx.fake({})
+    eq(Gfx.given_up(), false, "with the tests' fake there is nothing to give up"); eq(Gfx.page_refused(), nil)
+    Gfx.fake(nil)
+end)
+
 -- The elements of the screen itself that are seen, by class.
 local function count_seen(class)
     local n = 0
@@ -768,6 +856,36 @@ test("nothing drawn outside of a frame shows", function()
     Gfx.end_frame()
     E.late(Gfx.tick)
     eq(texts_seen(), "Guts", "an end without a beginning hands nothing over")
+end)
+
+test("what a frame has drawn so far can be dropped: only that frame's, and only in it", function()
+    world()
+    ready()
+    frame()
+    eq(texts_seen(), "Guts", "drawn")
+    frame(function()
+        draw_some()
+        imgui.get_background_draw_list():add_rect_filled({ 0, 0 }, { 5, 5 }, WHITE)
+        Gfx.empty()
+    end)
+    eq(texts_seen(), "", "dropped"); eq(count_seen("Rect"), 0, "on both lists")
+    frame(function()
+        draw_some()
+        Gfx.empty()
+        imgui.get_window_draw_list():text(1, 2, WHITE, "after", 20, "scene")
+    end)
+    eq(texts_seen(), "after", "what comes after it stays")
+    Gfx.empty()
+    E.late(Gfx.tick)
+    eq(texts_seen(), "after", "outside of a frame it does nothing")
+    local n = 0
+    Gfx.fake({ empty = function() n = n + 1 end })
+    Gfx.begin_frame()
+    Gfx.empty()
+    eq(n, 1, "handed on to the fake")
+    Gfx.fake({})
+    Gfx.empty()
+    Gfx.fake(nil)
 end)
 
 test("the fake for the ui files' tests", function()
