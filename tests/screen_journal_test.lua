@@ -12,6 +12,7 @@ local i18n = require("DD2DamageMeter/i18n")
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local Kit = require("DD2DamageMeter/ui/kit")
+local Overlay = require("DD2DamageMeter/ui/overlay")
 local Pen = require("DD2DamageMeter/ui/journal_pen")
 local ScreenJournal = require("DD2DamageMeter/ui/screen_journal")
 local F = require("journal_fixture")
@@ -929,6 +930,38 @@ test("each number in its place: the tab of the defense", function()
         eq(#bars, 2, "two bars under " .. one.name)
         near(bars[1].share, 0.1 * i, 0.001, "lost"); near(bars[2].share, 0.1 * i + 0.05, 0.001, "healed")
     end
+end)
+
+test("the enemies' titles and the damage taken have the light purple of the meter's enemies, on every page", function()
+    local LIGHT = Overlay.COLORS.enemy_label
+    -- one of the texts `s` has it: the name of a tab can be the same word
+    local function purple(shot, s, what)
+        local got = {}
+        for _, c in ipairs(texts(shot)) do
+            if c.text == s then
+                if c.color == LIGHT then return end
+                got[#got + 1] = string.format("0x%08X", c.color)
+            end
+        end
+        error(what .. ": " .. s .. ": " .. table.concat(got, " "), 2)
+    end
+    local m = model({ snap = F.chart })
+    telling()({ m.summary }, "taken")
+    purple(draw({ "summary" }, m, at(2, 1)), i18n.t("jtab_enemies"), "beside the list")
+    purple(draw({ "summary" }, m, at(2, 1)), m.summary.taken, "beside the list, taken")
+    m = model({ snap = F.chart })
+    telling()({ m.body }, "taken")
+    purple(draw({ "fight" }, m, at(3, 1)), i18n.t("jtab_enemies"), "opened")
+    purple(draw({ "fight" }, m, at(3, 1)), m.body.taken, "opened, taken")
+    m = model({ session = F.crowd_session(4, 3), ctx = F.crowd_ctx })
+    purple(draw({ "summary" }, m, at(2, 0)), i18n.t("jbosses"), "the session beside the list")
+    purple(draw({ "fight" }, m, at(3, 0)), i18n.t("jbosses"), "the session opened")
+    m = model({ snap = F.chart, tab = "enemies" })
+    m.body.card.attacks = { total = "777", rows = {} }
+    purple(draw({ "fight" }, m, at(3, 1, "enemies")), i18n.t("jattacks"), "what an enemy dealt")
+    m = model({ tab = "defense" })
+    telling()({ m.body }, "taken")
+    purple(draw({ "fight" }, m, at(3, 1, "defense")), m.body.taken, "the defense, taken")
 end)
 
 -- Everything -------------------------------------------------------------------------------------------

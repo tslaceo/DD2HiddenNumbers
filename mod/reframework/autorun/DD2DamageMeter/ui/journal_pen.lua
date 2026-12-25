@@ -62,6 +62,7 @@
 --   Pen.COLORS                   the colours of the pages
 local Skin = require("DD2DamageMeter/native/skin")
 local Kit = require("DD2DamageMeter/ui/kit")
+local Overlay = require("DD2DamageMeter/ui/overlay")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 
 local Pen = {}
@@ -76,7 +77,8 @@ end
 -- As the game's menus have them (ImU32, 0xAABBGGRR).
 local C = {
     white = 0xFFF3FBFF, sand = 0xFFA0BED2, quiet = 0xFF8DA6B8, dim = 0xFF7E93A3,
-    gold = 0xFF6EB4DC, lilac = 0xFFDCAAC8, green = 0xFF9AC8AA, bad = 0xFF7C86E8, good = 0xFF8ADB9F,
+    gold = 0xFF6EB4DC, green = 0xFF9AC8AA, bad = 0xFF7C86E8, good = 0xFF8ADB9F,
+    lilac = Overlay.COLORS.enemy_label,   -- the enemies' and what the party took: the meter's own for them
     heal = 0xFF78C88C, rest = 0xFF8A8F96,
     name = 0xFF969C9F,                    -- in a list, not chosen
     line = 0xFF33465A,
@@ -89,8 +91,7 @@ Pen.COLORS = C
 local INK = {
     [C.white] = 0x99F3FBFF, [C.name] = 0x59F3FBFF, [C.sand] = 0x65B6D6EC, [C.quiet] = 0x65B6D6EC,
     [C.dim] = 0x40B6D6EC, [C.tab_on] = 0x99F3FBFF, [C.tab] = 0x1CF3FBFF, [C.tab_off] = 0x0AF3FBFF,
-    [C.gold] = 0xFF5CB2DE, [C.lilac] = 0xFFD6A0BA, [C.green] = 0xFF8CC8A8,
-    [C.good] = 0xFF6EC878, [C.bad] = 0xFF5462DE,
+    [C.gold] = 0xFF5CB2DE, [C.green] = 0xFF8CC8A8, [C.good] = 0xFF6EC878, [C.bad] = 0xFF5462DE,
 }
 
 local CUT = "…"

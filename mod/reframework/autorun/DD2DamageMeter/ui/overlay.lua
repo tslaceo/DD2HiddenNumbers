@@ -145,7 +145,7 @@ Overlay.COLORS = {
     ally = abgr(0x8C8170, 255),
     other = abgr(0x7A7570, 255),   -- damage and healing nobody can be blamed for
     enemy = abgr(0x8F367F, 255),   -- the damage to the party: the pinkish purple of the game's enemy health bars
-    enemy_label = abgr(0xE6B4DC, 255), -- the same, light: the titles of the enemies' blocks, the enemies' diamonds
+    enemy_label = abgr(0xE6B4DC, 255), -- the same, light: the enemies' titles (the journal's too) and diamonds
 }
 local C = Overlay.COLORS
 
