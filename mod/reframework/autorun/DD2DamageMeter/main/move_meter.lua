@@ -1,62 +1,71 @@
 -- The meter being moved by the player, a part of the entry file (DD2DamageMeter.lua): begun from its row of the
--- settings window, which gives way meanwhile (it stays open: the game is held as for it, main/windows.lua). The meter
--- is seen alone, the open fight's live window or an example (example_fight.lua), with a line of what the keys do
--- (ui/move_hints.lua).
+-- settings, for which the mod's screen gives way to the paused world (main/windows.lua, its phase "move"). The meter is
+-- seen with the open fight's numbers or an example's (example_fight.lua), a line of what the keys do and, where the
+-- game does not show its HUD under the pause, frames in the places of its map and bars (ui/move_hints.lua).
 -- The arrows or the gamepad's cross move it: a press by STEP, held on for AFTER s ever faster, two of them across; the
 -- mouse, while the REFramework menu is open, takes it anywhere. All of it stays in the room there is (Gfx.room). Its
 -- place is S.move's until the player confirms: only then do the settings `window_x`, `window_y` take it, so whatever
--- else ends the moving is a cancel, and the meter is where it stood: back or the settings key; the player character
--- dead or gone (a load, the title) or there again; a menu of the game; the REFramework menu opened or closed; the
--- settings window closed; an error of the drawing; a load of the scripts.
+-- else ends the moving is a cancel, and the meter is where it stood. It is over then, but what is seen of it stays until
+-- the world is black (MoveMeter.forget).
 --
---   MoveMeter.init(env)          at each load, before anything else here. env = { S, settings, guard, ctx,
---                                player_character } of the entry file, live_show() -> the switches of the live window's
---                                blocks, and sign(vk) -> tag | nil, letters, the signs of the hints. What is kept is
---                                in S.move, nil while nothing is moved, and S.move_fade
---   MoveMeter.on() -> boolean    whether it is being moved: the settings window's keys are its own then
---   MoveMeter.start(), MoveMeter.cancel() -> whether there was something to cancel
---   MoveMeter.keys(pressed)      once a frame while it is on: the presses (PadKeys.pressed) and what is held down
+--   MoveMeter.init(env)          at each load, before anything else here. env = { S, settings, guard, ctx } of the
+--                                entry file, live_show() -> the switches of the live window's blocks, and sign(vk) ->
+--                                tag | nil, letters, the signs of the hints. What is kept is in S.move
+--   MoveMeter.on() -> boolean    whether it is being moved
+--   MoveMeter.start()
+--   MoveMeter.cancel()           ends it, the meter back at its old place
+--   MoveMeter.forget()           the world is not seen any more: nothing of it is kept
+--   MoveMeter.keys(pressed, held, back) -> "enter" | "back" | nil    once a frame while it is on: the presses
+--                                (PadKeys.pressed) and what is held down; back: the mouse says "back". What it gives:
+--                                it is over, the place taken or given up
 --   MoveMeter.show(state)        before the meter is drawn: gives the overlay's state the place and the example
---   MoveMeter.take(actions) -> boolean   what the mouse did with the meter; true: nobody else's while it is on
---   MoveMeter.frame() -> boolean once a frame in the settings window's place, after the meter: draws the line of the
---                                keys. true: the window is not to be drawn. The one fades out before the other comes
+--   MoveMeter.take(actions) -> boolean   what the mouse did with the meter; true: nobody else's while there is a move
+--   MoveMeter.hints() -> err     after the meter: the line of the keys and the frames
 local ExampleFight = require("DD2DamageMeter/example_fight")
 local actors = require("DD2DamageMeter/game/actors")
-local draw_failed = require("DD2DamageMeter/main/draw_failed")
+local gauges = require("DD2DamageMeter/game/gauges")
+local Hold = require("DD2DamageMeter/game/hold")
 local PadKeys = require("DD2DamageMeter/main/pad_keys")
-local Windows = require("DD2DamageMeter/main/windows")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local MoveHints = require("DD2DamageMeter/ui/move_hints")
 local Overlay = require("DD2DamageMeter/ui/overlay")
 
 local MoveMeter = {}
 
-local ENTER, BACK = 0x0D, 0x08
+local F, ENTER, BACK = 0x46, 0x0D, 0x08
 -- Pixels on a display of 1920 x 1080, as many times more or less on another (a step is a whole one at least); seconds.
 local STEP = 1
 local AFTER, SLOW, FAST, GROWS = 0.25, 60, 1300, 1.2 -- held on: from SLOW a second to FAST within GROWS s
 local LONGEST_FRAME = 0.1
+-- The game's HUD fades in within a quarter of a second, if it does under a pause: so long is it waited for, and one
+-- less lit than LIT is none. The frames come and go in COMES s.
+local HUD_COMES, LIT, COMES = 0.5, 0.5, 0.25
 
 local S, settings, guard, env                -- the entry file's, set by MoveMeter.init
 
-function MoveMeter.on()
-    return S.move ~= nil
-end
+-- S.move = { x, y = its place, at = the same in whole pixels, for the overlay, home = where it stood, clock = when its
+-- keys were read last, moved, ended, dx, dy, since = the arrows held and since when, done = confirmed while the mouse
+-- held it, shown = it was drawn, example, lang, seen = when its hints were drawn first, frames = how much of the frames
+-- is there, drawn_at }
 
-local function dead()
-    local hp = actors.health(env.player_character())
-    return hp ~= nil and hp <= 0
+function MoveMeter.on()
+    return S.move ~= nil and not S.move.ended
 end
 
 function MoveMeter.start()
     local x, y = Overlay.place(settings)
-    S.move = { x = x, y = y, at = { x = x, y = y }, clock = S.now, world = S.world == true, dead = dead() }
+    S.move = { x = x, y = y, at = { x = x, y = y }, home = { x = x, y = y }, clock = S.now, frames = 0 }
 end
 
 function MoveMeter.cancel()
-    local was = S.move ~= nil
+    local M = S.move
+    if M == nil or M.ended then return end
+    M.x, M.y, M.ended = M.home.x, M.home.y, true
+    M.at.x, M.at.y = M.home.x, M.home.y
+end
+
+function MoveMeter.forget()
     S.move = nil
-    return was
 end
 
 -- All of it in the room, by its size as it was drawn last (it was not yet in the frame it was begun in). One larger
@@ -74,7 +83,7 @@ local function confirm(M)
         settings:set("window_x", M.at.x)
         settings:set("window_y", M.at.y)
     end
-    S.move = nil
+    M.ended = true
 end
 
 local function move_by(M, dx, dy)
@@ -87,8 +96,8 @@ local function step(M, dx, dy)
 end
 
 -- The arrows held now. One that comes down moves it a step at once; turned about, they start slowly again.
-local function held_on(M, passed)
-    local dx, dy = PadKeys.ways(S.settings_window.keys)
+local function held_on(M, held, passed)
+    local dx, dy = PadKeys.ways(held)
     local was_x, was_y = M.dx or 0, M.dy or 0
     M.dx, M.dy = dx, dy
     if dx == 0 and dy == 0 then
@@ -97,27 +106,32 @@ local function held_on(M, passed)
     end
     if M.since == nil or dx * was_x < 0 or dy * was_y < 0 then M.since = S.now end
     step(M, dx ~= was_x and dx or 0, dy ~= was_y and dy or 0)
-    local held = S.now - M.since - AFTER
-    if held > 0 then
-        local way = (SLOW + (FAST - SLOW) * math.min(1, held / GROWS) ^ 2) * passed * Gfx.factor()
+    local long = S.now - M.since - AFTER
+    if long > 0 then
+        local way = (SLOW + (FAST - SLOW) * math.min(1, long / GROWS) ^ 2) * passed * Gfx.factor()
         move_by(M, dx * way, dy * way)
     end
 end
 
-function MoveMeter.keys(pressed)
+function MoveMeter.keys(pressed, held, back)
     local M = S.move
-    if pressed[BACK] or (S.world == true) ~= M.world or not M.dead and dead() then return MoveMeter.cancel() end
+    if back or pressed[BACK] then
+        MoveMeter.cancel()
+        return "back"
+    end
     -- not while the mouse holds it; a confirm in the frame it is let go waits for the place, told as that one is drawn
     local down, dragged = Overlay.mouse()
-    if pressed[ENTER] and not down then M.done = true end
+    if (pressed[F] or pressed[ENTER]) and not down then M.done = true end
     if M.done then
-        if not dragged then confirm(M) end
-        return
+        if dragged then return nil end
+        confirm(M)
+        return "enter"
     end
     local passed = math.max(0, math.min(LONGEST_FRAME, S.now - M.clock))
     M.clock = S.now
-    held_on(M, passed)
+    held_on(M, held, passed)
     keep_inside(M)
+    return nil
 end
 
 function MoveMeter.show(state)
@@ -140,43 +154,41 @@ end
 function MoveMeter.take(a)
     local M = S.move
     if M == nil then return false end
-    if type(a.moved) == "table" then M.x, M.y, M.moved = a.moved.x, a.moved.y, true end
+    if type(a.moved) == "table" and not M.ended then M.x, M.y, M.moved = a.moved.x, a.moved.y, true end
     return true
 end
 
-local function draw_hints()
-    local M, meter = S.move, nil
-    local left, right, down = Overlay.extent()
-    if M ~= nil and left ~= nil then meter = { M.at.x - left, M.at.y, M.at.x + right, M.at.y + down } end
-    local a, err = MoveHints.draw({ sign = env.sign, meter = meter }, settings)
-    if err then
-        draw_failed("moving the meter", err)
-        MoveMeter.cancel()
-    elseif M ~= nil then
-        if a.cancel then return MoveMeter.cancel() end
-        if a.done then return confirm(M) end
-        if a.dx ~= 0 or a.dy ~= 0 then step(M, a.dx, a.dy) end
-    end
+-- By the bars the game draws of him, and by its own number for the whole HUD where it has one.
+local function hud_there()
+    local hud = S.world == true and gauges.player(S.t) or nil
+    return hud ~= nil and hud.alpha >= LIT and (Hold.hud_alpha() or 1) >= LIT
 end
 
--- S.move_fade = { hints = whether the line is what is drawn, k = how much of it or of the window, at = when }.
-function MoveMeter.frame()
-    local F, wanted = S.move_fade, S.move ~= nil
-    local by = Windows.SECONDS > 0 and math.max(0, S.now - F.at) / Windows.SECONDS or 1
-    F.at = S.now
-    if F.hints ~= wanted then
-        F.k = F.k - by
-        if F.k <= 0 then F.hints, F.k = wanted, 0 end
+-- How much of the frames there is now.
+local function frames_now(M)
+    local passed = math.max(0, S.now - (M.drawn_at or S.now))
+    M.drawn_at, M.seen = S.now, M.seen or S.now
+    local there = true
+    guard("player bars", function() there = hud_there() end)
+    if there then
+        M.frames = math.max(0, M.frames - passed / COMES)
+    elseif S.now - M.seen >= HUD_COMES then
+        M.frames = math.min(1, M.frames + passed / COMES)
     end
-    if F.hints == wanted then F.k = math.min(1, F.k + by) end
-    if F.k < 1 then Gfx.fade(S.window.k * F.k) end
-    if F.hints then draw_hints() end
-    return F.hints
+    return M.frames
+end
+
+function MoveMeter.hints()
+    local M, meter = S.move, nil
+    if M == nil then return nil end
+    local left, right, down = Overlay.extent()
+    if left ~= nil then meter = { M.at.x - left, M.at.y, M.at.x + right, M.at.y + down } end
+    return MoveHints.draw({ sign = env.sign, meter = meter, frames = frames_now(M) })
 end
 
 function MoveMeter.init(e)
     env, S, settings, guard = e, e.S, e.settings, e.guard
-    S.move, S.move_fade = nil, { hints = false, k = 1, at = S.now }
+    S.move = nil
 end
 
 return MoveMeter

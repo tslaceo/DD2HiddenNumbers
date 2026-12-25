@@ -4,6 +4,7 @@ local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
 local ui = require("stubs/ui")
+local Pauses = require("stubs/pauses")
 local json_decode = require("json_decode")
 
 local ENTRY = "mod/reframework/autorun/DD2DamageMeter.lua"
@@ -105,6 +106,7 @@ local function declare_game()
     R.method(BM, "get_IsBattleEnding", function() return W.ending end)
     R.method(BM, "get_IsInBigEnemyOrBossEnemyCombat", function() return false end)
     R.singleton(BM, R.object(BM))
+    W.G = Pauses.install(R)                    -- the game's pause and HUD, which the mod's screen holds
     W.gui = R.object(GM)
     W.im = R.object(IM)
     W.player = char("ch000000_00", { name = "Guts", chara_id = 2891076981, hp = 1913.991, max_hp = 2400 })
@@ -154,12 +156,12 @@ local function world(opts)
     return W
 end
 
--- The windows come and go at once here; how they fade, and what holds the game meanwhile: windows_test.lua.
+-- The mod's own screen (F7, F8) is opened here only for what the rest of the mod makes of it: how it comes and goes, its
+-- keys and what they do are screen_frame_test.lua's.
 -- What the mod draws goes on the game's lists: W.rec has them (stubs/native.lua), but in a world with the game's own
 -- GUI (gui_world), where it is looked for on the game's screen.
 local function load()
     local M = dofile(ENTRY)
-    mod("main/windows").SECONDS = 0
     if W.engine == nil then W.rec = require("stubs/native").install() end
     return M
 end
@@ -169,6 +171,7 @@ end
 -- windows and buttons of imgui it made.
 local function frame(dt)
     W.t = W.t + (dt or 0.02)
+    if W.G then W.G.pass(dt or 0.02) end
     for i = #W.entries, 1, -1 do
         local e = W.entries[i]
         if e.name == "BeginRendering" and e.fn() == re.CallbackNextAction.STOP then table.remove(W.entries, i) end
@@ -231,19 +234,16 @@ end
 local F7, F9, F10 = 0x76, 0x78, 0x79
 local PGUP, PGDN, HOME, END, UP, DOWN, LEFT, RIGHT = 0x21, 0x22, 0x24, 0x23, 0x26, 0x28, 0x25, 0x27
 local ENTER, ESC, BACK, KEY_R = 0x0D, 0x1B, 0x08, 0x52
-local JOURNAL_WINDOW, OVERLAY_WINDOW, SETTINGS_WINDOW = "DD2DamageMeter journal", "DD2DamageMeter overlay",
-    "DD2DamageMeter settings"
+local KEY_F = 0x46
 
-local function journal_shown()
-    return ui.find("begin_window", JOURNAL_WINDOW) ~= nil
+-- The mod's screen: "journal" or "settings" while it is there to be seen, nil in the world.
+local function screen_shown()
+    local S = DD2DM.state
+    return S.window.phase == "open" and S.screen.at.root or nil
 end
 
 local function overlay_shown()
-    return ui.find("begin_window", OVERLAY_WINDOW) ~= nil
-end
-
-local function settings_shown()
-    return ui.find("begin_window", SETTINGS_WINDOW) ~= nil
+    return ui.find("begin_window", "DD2DamageMeter overlay") ~= nil
 end
 
 -- `vk` held for one frame, then released for one; ui.calls hold the second frame.
@@ -254,17 +254,54 @@ local function press(vk)
     frame()
 end
 
--- The settings window's choice on the row of `key` (a row of the model, a cell's switch or one of the settings that the
--- row is of), among its page's rows and at its place; the window is opened with F8 first when it is closed. -> the row
-local function window_row(key)
-    local SW = DD2DM.state.settings_window
-    if not SW.open then press(F8) end
+-- On until the screen is all there, or all gone: at most a second of the world's time each way.
+local function settle()
+    local S = DD2DM.state
+    for _ = 1, 20 do
+        if S.window.phase == "open" or S.window.phase == nil and S.screen.want == nil then return end
+        frame(0.25)
+    end
+    error("the screen neither opens nor goes: " .. tostring(S.window.phase), 2)
+end
+
+-- The screen opened on "journal" or "settings", if it is not there already.
+local function open_screen(root)
+    if DD2DM.state.screen.want == nil or DD2DM.state.screen.at.root ~= root then
+        press(root == "journal" and F7 or F8)
+    end
+    settle()
+    if screen_shown() ~= root then
+        error("no " .. root .. ": " .. tostring(DD2DM.state.window.closed or DD2DM.info().last_error), 2)
+    end
+end
+
+local function close_screen()
+    if DD2DM.state.screen.want ~= nil then press(ESC) end
+    settle()
+    frame()
+end
+
+-- On until the game is no longer held for the screen.
+local function until_given_back()
+    for _ = 1, 100 do
+        if W.G.ours() == 0 then return end
+        frame()
+    end
+    error("the game is not given back", 2)
+end
+
+-- The settings open with the choice on the row of `key` (a row of the model, a cell's switch or one of the settings that
+-- the row is of). -> the row
+local function settings_row(key)
+    open_screen("settings")
+    local at = DD2DM.state.screen.at
     for _, row in ipairs(mod("settings_view").ROWS) do
         for col, cell in ipairs({ row.key, table.unpack(row.cells or row.sets) }) do
             if cell == key then
-                SW.page, SW.inside, SW.motion = mod("settings_view").GROUPS[row.group].id, true, {}
-                SW.rows[SW.page] = row.key
-                if row.cells and col > 1 then SW.col = col - 1 end
+                at.depth = 3
+                at.settings.page, at.settings.inside = mod("settings_view").GROUPS[row.group].id, true
+                at.settings.rows[at.settings.page] = row.key
+                if row.cells and col > 1 then at.settings.col = col - 1 end
                 return row
             end
         end
@@ -272,39 +309,30 @@ local function window_row(key)
     error("no row " .. key, 2)
 end
 
--- A click on the button `id` of a row of the settings window ("dd2dm_srow:<key>", "dd2dm_snext:<key>"...), the choice
--- being on it, with the REFramework menu open; the window is left open. The click is one frame, and the meter drawn
--- after it shows what it changed.
-local function window_click(id)
-    ui.drawing_ui = true
-    window_row(id:match(":(.+)$"))
-    ui.press(id)
-    frame()
+-- A key pressed on that row, and the screen closed again.
+local function on_row(key, vk)
+    settings_row(key)
+    press(vk)
+    close_screen()
 end
 
--- A setting made `value` in the settings window, when it differs: a click on its switch; on a choice clicks on the
--- arrows until it is `value` and, where its row is of two settings, the other one as it was.
-local function window_set(key, value)
+-- A setting made `value` on the screen, which is closed again: a confirm on its switch; on a choice the arrows until it
+-- is `value` and, where its row is of two settings, the other one as it was.
+local function screen_set(key, value)
     local v = DD2DM.state.settings.values
-    if v[key] == value then
-        if not DD2DM.state.settings_window.open then
-            ui.drawing_ui = true
-            press(F8)
-        end
-        return
-    end
-    local row = window_row(key)
-    if row.kind == "switch" or row.cells then return window_click("dd2dm_srow:" .. key) end
+    if v[key] == value then return end
+    local row = settings_row(key)
+    if row.kind == "switch" or row.cells then return on_row(key, KEY_F) end
     local other = row.sets[2] and (row.sets[1] == key and row.sets[2] or row.sets[1]) or "language" -- one it leaves
     local as_it_was = v[other]
     -- one step back where that does it, else on round
-    local at = { page = DD2DM.state.settings_window.page, inside = true, rows = DD2DM.state.settings_window.rows }
+    local at = { page = DD2DM.state.screen.at.settings.page, inside = true, rows = DD2DM.state.screen.at.settings.rows }
     local back = {}
     for _, x in ipairs(mod("settings_view").act(DD2DM.state.settings, at, { step = -1 }).set) do back[x[1]] = x[2] end
-    local way = back[key] == value and (back[other] == nil or back[other] == as_it_was) and "prev" or "next"
+    local way = back[key] == value and (back[other] == nil or back[other] == as_it_was) and LEFT or RIGHT
     for _ = 1, 4 do
-        window_click("dd2dm_s" .. way .. ":" .. row.key)
-        if v[key] == value and v[other] == as_it_was then return end
+        press(way)
+        if v[key] == value and v[other] == as_it_was then return close_screen() end
     end
     error("no way to " .. key .. " " .. tostring(value) .. " beside " .. other .. " " .. tostring(as_it_was), 2)
 end
@@ -514,7 +542,7 @@ test("a full fake fight: mode 2, two hits, one heal, mode 0 → one history entr
     eq(#M.info().missing, 0, "nothing missing")
     eq(M.info().hooks, #HOOKED, "every method hooked")
     eq(M.info().hooks, 11, "v1's ten and the region step")
-    frame() -- the first one has imgui know the settings window
+    frame()
     frame()
     eq(M.info().fighting, false, "no fight in mode 0")
     eq(shown(), false, "nothing to show before the first fight")
@@ -1387,7 +1415,7 @@ test("toggle key hides and shows on the press edge", function()
     eq(shown(), true, "a new fight shows the live window")
     eq(M.info().fighting, true, "fighting")
 
-    -- the key comes from the settings (F8 is the settings window's)
+    -- the key comes from the settings (F8 is the settings')
     eq(M.state.settings:set("toggle_key", F9), true, "F9 set")
     ui.keys_down[F6] = true
     frame()
@@ -1461,24 +1489,24 @@ test("a missing method shows a one-line notice in the window, the rest keeps wor
     eq(Drawn.has(notice), true, "and under the summary")
     near(party_dealt(M.state.history:get(1)), 405.134, 1e-6, "hits are still counted")
 
-    -- in Russian too, uncut (auto -> en -> ru in the settings window)
-    window_click("dd2dm_snext:language")
-    window_click("dd2dm_snext:language")
+    -- in Russian too, uncut (auto -> en -> ru in the settings)
+    on_row("language", RIGHT)
+    on_row("language", RIGHT)
     eq(mod("i18n").lang(), "ru", "in Russian")
     frame()
     eq(Drawn.has(mod("i18n").t("missing_methods", 1)), true, "the Russian notice fits the window")
 end)
 
-test("the language follows the game; the settings window changes it at once and the save waits", function()
+test("the language follows the game; the settings change it at once and the save waits", function()
     world()
     R.method("via.gui.GUISystem", "get_MessageLanguage", function() return 6 end, STATIC)
     load()
     local i18n = mod("i18n")
     eq(i18n.lang(), "ru", "auto: the game's Russian")
 
-    -- the settings window with its keys, the REFramework menu closed: the language is on its first page
+    -- the settings with their keys, the REFramework menu closed: the language is on the first page
     frame()
-    press(F8)
+    open_screen("settings")
     press(ENTER)
     press(DOWN)
     press(RIGHT) -- auto -> en
@@ -1486,19 +1514,19 @@ test("the language follows the game; the settings window changes it at once and 
     frame(1)
     eq(R.json_files[SETTINGS_FILE], nil, "not saved within 5 s")
     frame(4.1)
-    eq(R.json_files[SETTINGS_FILE].language, "en", "saved after 5 s with the window open")
+    eq(R.json_files[SETTINGS_FILE].language, "en", "saved after 5 s with the screen open")
     press(RIGHT) -- en -> ru
     eq(i18n.lang(), "ru", "Russian at once")
     frame()
     eq(R.json_files[SETTINGS_FILE].language, "en", "the next save waits again")
     press(F8)
-    eq(R.json_files[SETTINGS_FILE].language, "ru", "saved when the window closes")
+    frame()
+    eq(R.json_files[SETTINGS_FILE].language, "ru", "saved as the screen closes")
 
     -- with the REFramework menu open too: saved once both are closed
     ui.drawing_ui = true
-    window_click("dd2dm_sprev:language") -- ru -> en
-    eq(i18n.lang(), "en", "English by the mouse")
-    press(F8)
+    on_row("language", LEFT) -- ru -> en
+    eq(i18n.lang(), "en", "English")
     eq(R.json_files[SETTINGS_FILE].language, "ru", "the menu is still open: the save waits")
     ui.drawing_ui = false
     frame()
@@ -1650,23 +1678,20 @@ test("the window is built with the settings' switches", function()
     eq(M.state.summary_model.enemies, nil, "and the summary was built with them")
 end)
 
-test("a switch change rebuilds the windows at once", function()
+test("a switch change rebuilds the meter's models", function()
     world()
     local M = load()
     local i18n = mod("i18n")
     frame()
     fight(strike)
     eq(M.state.summary_model.heal ~= nil, true, "the summary has a healing block")
-    window_row("summary_heal")
-    ui.keys_down[ENTER] = true
-    frame()
-    ui.keys_down[ENTER] = nil
-    eq(M.state.summary_model.heal, nil, "the summary is rebuilt without the block, in the frame of the key")
+    on_row("summary_heal", ENTER)
+    eq(M.state.summary_model.heal, nil, "the summary is rebuilt without the block")
     eq(Drawn.has(i18n.t("healed")), false, "and drawn without it")
     frame()
-    window_set("summary_heal", true)
+    screen_set("summary_heal", true)
     frame()
-    eq(M.state.summary_model.heal ~= nil, true, "and with it again, a frame after a click")
+    eq(M.state.summary_model.heal ~= nil, true, "and with it again")
 
     -- every switch rebuilds the models, and a look setting does not
     local keys = { "live_damage", "live_taken", "live_heal", "show_allies", "live_other", "summary_enemies",
@@ -1674,13 +1699,13 @@ test("a switch change rebuilds the windows at once", function()
     for _, key in ipairs(keys) do
         frame()
         local before = M.state.summary_model
-        window_set(key, not M.state.settings.values[key])
+        screen_set(key, not M.state.settings.values[key])
         frame()
         eq(M.state.summary_model ~= before, true, key .. " rebuilds the summary")
     end
     frame()
     local before = M.state.summary_model
-    window_click("dd2dm_snext:bar_size")
+    on_row("bar_size", RIGHT)
     frame()
     eq(M.state.settings.values.bar_size, 1.1, "the bars are thicker")
     eq(M.state.summary_model, before, "the look of the window needs no rebuild")
@@ -1694,9 +1719,9 @@ test("a switch change rebuilds the windows at once", function()
     strike()
     frame(1)
     eq(M.state.live_model.taken ~= nil, true, "the damage to the party is there")
-    window_set("live_taken", false)
+    screen_set("live_taken", false)
     frame()
-    eq(M.state.live_model.taken, nil, "gone in the frame after the click")
+    eq(M.state.live_model.taken, nil, "gone")
 end)
 
 test("the live window is rebuilt at most 10 times a second", function()
@@ -1804,63 +1829,6 @@ test("each step of the game frame is guarded on its own", function()
     eq(M.info().fighting, false, "the idle timeout ends it")
     eq(M.info().history, 1, "and it is kept")
     battle.poll, heals.poll = poll, heals_poll
-end)
-
-test("the toggle key does nothing while the settings window waits for a new key, nor when it is the new key", function()
-    world()
-    local M = load()
-    local Menu = mod("ui/menu")
-    frame()
-    fight(strike)
-    eq(shown(), true, "summary")
-    -- the settings window with its keys: the last page's first row, Enter waits for a key
-    press(F8)
-    for _ = 1, 7 do press(DOWN) end
-    press(ENTER)
-    press(ENTER)
-    eq(Menu.waiting_for(), "toggle_key", "the window waits for the toggle key")
-    ui.keys_down[F6] = true
-    frame()
-    eq(M.state.hidden, false, "F6 while the window waits: no toggle")
-    eq(M.state.settings.values.toggle_key, F6, "F6 is its own key: taken again, the wait is over")
-    ui.keys_down[F6] = nil
-    frame()
-    press(ENTER)
-    eq(Menu.capturing(), true, "waiting again")
-    ui.keys_down[F9] = true
-    frame()
-    eq(M.state.settings.values.toggle_key, F9, "the window took F9")
-    eq(Menu.capturing(), false, "the wait is over")
-    eq(M.state.hidden, false, "F9 pressed for the wait: no toggle")
-    frame()
-    eq(M.state.hidden, false, "F9 still held right after it was chosen: no toggle")
-    ui.keys_down[F9] = nil
-    frame()
-    press(F9)
-    eq(M.state.hidden, true, "the next F9 press toggles")
-    eq(overlay_shown(), true, "the meter stays while the settings window is open")
-    press(F8)
-    eq(overlay_shown(), false, "and hides when it closes")
-    press(F9)
-    eq(shown(), true, "F9 shows it again")
-
-    -- a wait of the REFramework menu's button left behind by closing the menu does not keep the keys dead
-    ui.drawing_ui = true
-    frame()
-    ui.press("dd2dm_settings_key")
-    draw_ui()
-    eq(Menu.waiting_for(), "settings_key", "the menu waits")
-    ui.keys_down[F9] = true
-    frame()
-    eq(M.state.hidden, false, "the menu open and waiting: F9 does not toggle")
-    ui.keys_down[F9] = nil
-    ui.drawing_ui = false
-    frame()
-    press(F9)
-    eq(M.state.hidden, true, "the menu is closed: F9 toggles")
-    press(F8)
-    eq(settings_shown(), true, "and F8 opens the settings window")
-    eq(M.info().errors, 0, "no error caught")
 end)
 
 test("a short break of the game's battle does not split the fight; the debug log notes it", function()
@@ -2732,7 +2700,7 @@ test("two kept fights in a row: only the newest can be continued", function()
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("a continued fight that ends again is kept once, in place of the old entry; the journal shows it newest",
+test("a continued fight that ends again is kept once, in place of the old entry",
     function()
     world({ settings = { history_file = true } })
     local M = load()
@@ -2747,9 +2715,6 @@ test("a continued fight that ends again is kept once, in place of the old entry;
     local goblin = M.state.history:get(1)
     demon_fight()
     eq(M.info().history, 2, "the goblin's fight and A")
-    press(F7)
-    local J = M.state.journal
-    eq(J.index, 1, "the journal on A")
     frame_at(115.5)
     hit(W.player, demon(22612), 1000, 21612)
     W.mode = 2
@@ -2760,9 +2725,6 @@ test("a continued fight that ends again is kept once, in place of the old entry;
     eq(M.info().fighting, false, "it ended")
     eq(M.info().history, 2, "kept once: still two fights")
     eq(M.state.history:get(2), goblin, "the goblin's fight still second")
-    eq(J.index, 1, "the journal on the newest")
-    eq(J.model.header.fight, i18n.t("jfight_of", 1, 2), "of two")
-    eq(J.model.header.time, i18n.time(120 - 50 - 15.5), "with the continued fight's time")
     frame()
     local back = json_decode(R.files[HISTORY_FILE])
     eq(#back, 2, "two fights in history.json")
@@ -2841,7 +2803,7 @@ test("errors caught before Debug is switched on use up none of its lines in debu
     eq(R.files[LOG_FILE], nil, "Debug off: no debug.log")
     -- Debug on: what goes on failing is told as if it were the first time, the counts of info() go on
     local ref_log = #R.logs
-    window_set("debug", true)
+    screen_set("debug", true)
     eq(M.info().errors, caught, "info() counts on, not afresh")
     eq(M.info().last_error, last, "and keeps the last one")
     for _ = 1, 25 do
@@ -2851,11 +2813,11 @@ test("errors caught before Debug is switched on use up none of its lines in debu
     eq(lines_with(R.files[LOG_FILE], "the game changed"), 10, "the first 10 errors since Debug came on, no more")
     eq(M.info().errors, caught + 25, "all counted")
     -- off and on again: afresh once more; off, nothing
-    window_set("debug", false)
+    screen_set("debug", false)
     local log = R.files[LOG_FILE]
     for _ = 1, 25 do strike() end
     eq(R.files[LOG_FILE], log, "off: nothing written")
-    window_set("debug", true)
+    screen_set("debug", true)
     strike()
     eq(lines_with(R.files[LOG_FILE], "the game changed"), 11, "on again: told again")
     eq(#R.logs, ref_log + 2, "REFramework's log: the first error of each time Debug came on")
@@ -2990,7 +2952,7 @@ test("history_file off: nothing read or written", function()
     eq(#seen.opens, 0, "never opened")
     eq(#seen.peeks, 0, "nor its bytes read")
     eq(R.files[HISTORY_FILE], "an earlier session's file", "the file is left alone")
-    window_set("history_file", false)
+    screen_set("history_file", false)
     eq(#seen.opens, 0, "and switching it off writes nothing")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -3136,7 +3098,7 @@ test("a history.json cut off in the middle is kept as history.unreadable.json", 
     eq(R.files[UNREADABLE_FILE], nil, "off: not read, not kept")
     ui.drawing_ui = true
     frame()
-    window_set("history_file", true)
+    screen_set("history_file", true)
     eq(R.files[UNREADABLE_FILE], cut, "switched on: kept before the write")
     eq(#json_decode(R.files[HISTORY_FILE]), 1, "and history.json holds this session's fight")
     eq(M.info().errors, 0, "no error caught")
@@ -3273,8 +3235,8 @@ test("an unreadable history.json that cannot be copied is not written over in th
     eq(R.files[HISTORY_FILE], cut, "it stays as it was")
     ui.drawing_ui = true
     frame()
-    window_set("history_file", false)
-    window_set("history_file", true)
+    screen_set("history_file", false)
+    screen_set("history_file", true)
     eq(#seen.opens, 0, "nor when the setting is switched off and on")
     ui.drawing_ui = false
     load()
@@ -3362,7 +3324,7 @@ test("switching history_file on writes at once", function()
     eq(R.files[HISTORY_FILE], nil, "off: nothing written")
     ui.drawing_ui = true
     frame()
-    window_set("history_file", true)
+    screen_set("history_file", true)
     eq(#seen.opens, 1, "written within the frame of the click")
     eq(seen.opens[1], "w", "as a whole")
     local back = json_decode(R.files[HISTORY_FILE])
@@ -3372,7 +3334,7 @@ test("switching history_file on writes at once", function()
     frame()
     eq(#seen.opens, 1, "once, not on every frame")
 
-    window_set("history_file", false)
+    screen_set("history_file", false)
     eq(#seen.opens, 1, "switching it off writes nothing")
     ui.drawing_ui = false
     frame()
@@ -3386,7 +3348,7 @@ test("switching history_file on writes at once", function()
     frame()
     ui.drawing_ui = true
     frame()
-    window_set("history_file", true)
+    screen_set("history_file", true)
     eq(R.files[HISTORY_FILE], "[]", "an empty history")
 end)
 
@@ -3408,7 +3370,7 @@ test("switching history_file on keeps the fights the file already has", function
     eq(M.info().history, 0, "nothing loaded")
     ui.drawing_ui = true
     frame()
-    window_set("history_file", true)
+    screen_set("history_file", true)
     eq(seen.reads, 1, "read when the setting is switched on")
     local back = json_decode(R.files[HISTORY_FILE])
     eq(#back, 3, "the 3 fights of the earlier session are still in the file")
@@ -3417,8 +3379,8 @@ test("switching history_file on keeps the fights the file already has", function
     eq(M.info().history, 3, "and in the history")
 
     -- off and on again in the same Lua state: the file is not read again, so nothing is in it twice
-    window_set("history_file", false)
-    window_set("history_file", true)
+    screen_set("history_file", false)
+    screen_set("history_file", true)
     eq(seen.reads, 1, "read once per Lua state")
     eq(#json_decode(R.files[HISTORY_FILE]), 3, "nothing twice")
     eq(M.info().history, 3, "nor in the history")
@@ -3433,7 +3395,7 @@ test("switching history_file on keeps the fights the file already has", function
     local this_one = M.state.history:get(1)
     ui.drawing_ui = true
     frame()
-    window_set("history_file", true)
+    screen_set("history_file", true)
     back = json_decode(R.files[HISTORY_FILE])
     eq(#back, 4, "1 fight of this session and the 3 of the file")
     near(back[1].t0, this_one.t0, 1e-6, "this session's fight first")
@@ -3452,7 +3414,7 @@ test("switching history_file on keeps the fights the file already has", function
     fight(strike)
     ui.drawing_ui = true
     frame()
-    window_set("history_file", true)
+    screen_set("history_file", true)
     eq(M.info().history, 5, "5 in all")
     eq(M.state.history:get(3).duration, 1, "after this session's 2, the file's newest")
     eq(M.state.history:get(5).duration, 3, "and the file's third")
@@ -3662,571 +3624,50 @@ local function watch_keys()
     return asked
 end
 
-test("F7 opens and closes the journal", function()
-    world()
-    local M = load()
-    local i18n = mod("i18n")
-    frame()
-    fight(strike)
-    eq(M.info().journal, false, "closed at the start")
-    eq(journal_shown(), false, "not drawn")
-    ui.keys_down[F7] = true
-    frame()
-    eq(M.info().journal, true, "pressed: open")
-    eq(journal_shown(), true, "drawn")
-    frame()
-    eq(M.info().journal, true, "held: still open")
-    ui.keys_down[F7] = nil
-    frame()
-    eq(journal_shown(), true, "released: still open")
-    eq(M.state.journal.index, 1, "on the newest fight")
-    eq(Drawn.has(i18n.t("jclose")), true, "the hint"); eq(Drawn.has("F7"), true, "names the key")
-    press(F7)
-    eq(M.info().journal, false, "pressed again: closed")
-    eq(journal_shown(), false, "not drawn")
-
-    -- opening takes the fight the summary shows; a click on the hint closes it too
-    fight(strike)
-    ui.drawing_ui = true
-    ui.press("history_next")
-    frame()
-    eq(M.state.history_index, 2, "the summary shows the older fight")
-    press(F7)
-    eq(M.state.journal.index, 2, "the journal opens on it")
-    ui.press("jclose")
-    frame()
-    eq(M.info().journal, false, "the hint closes it")
-    ui.drawing_ui = false
-    frame()
-
-    -- the key comes from the settings
-    M.state.settings:set("journal_key", F9)
-    press(F7)
-    eq(M.info().journal, false, "F7 is no longer the key")
-    press(F9)
-    eq(M.info().journal, true, "F9 is")
-    eq(Drawn.has("F9"), true, "and the hint says so")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("journal keys act only while it is open", function()
-    world({ settings = { language = "ru" } })
-    local M = load()
-    local i18n = mod("i18n")
-    frame()
-    fight(strike)
-    fight(strike)
-    press(RIGHT)
-    eq(M.state.journal.tab, "enemies", "Right with the journal closed: nothing")
-    eq(M.info().journal, false, "still closed")
-    press(F7)
-    local J = M.state.journal
-    eq(i18n.t("jtab_" .. J.tab), "Враги", "it opens on «Враги»")
-    press(RIGHT)
-    eq(i18n.t("jtab_" .. J.tab), "Навыки", "Right: «Навыки»")
-    frame()
-    eq(type(J.model.body.choices), "table", "the Skills model is built")
-    press(RIGHT)
-    press(RIGHT)
-    eq(i18n.t("jtab_" .. J.tab), "Защита", "it stops at the last tab")
-    press(LEFT)
-    eq(J.tab, "skills", "Left: back")
-    for _ = 1, 4 do press(LEFT) end
-    eq(i18n.t("jtab_" .. J.tab), "Сводка", "and stops at the first")
-    -- the fights; Home and End are nothing any more
-    press(END)
-    press(PGUP)
-    eq(J.index, 1, "PgUp on the newest: before it"); eq(J.session, true, "is the page of the session")
-    press(PGUP)
-    eq(J.session, true, "which is the first: stays")
-    press(PGDN)
-    eq(J.index, 1, "PgDn: the newest"); eq(J.session, false, "is a fight again")
-    press(PGDN)
-    eq(J.index, 2, "PgDn: the older one")
-    press(PGDN)
-    eq(J.index, 2, "on the oldest: stays")
-    press(HOME)
-    eq(J.index, 2, "Home: nothing")
-    press(PGUP)
-    eq(J.index, 1, "PgUp: the newer one")
-    press(F7)
-    press(RIGHT)
-    press(PGDN)
-    eq(J.tab, "summary", "closed again: nothing")
-    eq(J.index, 1, "nor PgDn")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the page of the whole session: before the newest fight, without the enemies, and back on them", function()
-    world({ settings = { language = "ru" } })
-    local M = load()
-    frame()
-    fight(strike)
-    fight(strike)
-    press(F7)
-    local J = M.state.journal
-    press(PGUP)
-    frame()
-    eq(J.tab, "summary", "from the enemies to the summary"); eq(J.model.header.fight, "Вся сессия", "it says so")
-    eq(J.model.header.outcome, "2 боя", "its fights"); eq(type(J.model.body.bosses), "table", "its own summary")
-    eq(Drawn.has("Начать заново"), true, "the hint")
-    press(PGDN)
-    eq(J.tab, "enemies", "back on the enemies of the fight")
-    frame()
-    eq(J.model.header.fight, "Бой 1 из 2", "the newest")
-    -- the steps between the tabs go over the enemies; the tab chosen there is the fight's too
-    press(PGUP)
-    press(RIGHT)
-    eq(J.tab, "skills", "Right of the summary: the skills")
-    press(LEFT)
-    eq(J.tab, "summary", "Left of them: the summary")
-    press(LEFT)
-    eq(J.tab, "summary", "the first one: stays")
-    press(PGDN)
-    eq(J.tab, "summary", "another tab was chosen meanwhile")
-    -- the rows of the skills are the sum's
-    press(PGUP)
-    press(RIGHT)
-    frame()
-    eq(#J.model.body.choices > 1, true, "somebody to choose")
-    press(DOWN)
-    eq(J.sel.skills, 2, "the choice moves")
-    -- a fight that ends meanwhile is in the sum at once, the page stays
-    fight(strike)
-    eq(J.session, true, "the page stays"); eq(J.sel.skills, 2, "and its choice")
-    eq(J.model.header.outcome, "3 боя", "one more")
-    -- the settings lead back to it, the journal's own key to the last fight
-    press(F8)
-    eq(settings_shown(), true, "the settings")
-    press(BACK)
-    press(BACK)
-    eq(journal_shown(), true, "back in the journal"); eq(J.session, true, "on the page"); eq(J.tab, "skills", "its tab")
-    press(F7)
-    press(F7)
-    eq(J.session, false, "opened anew: a fight"); eq(J.index, 1, "the last one")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("start over: only on the page of the session, at the second press within 3 s; the fights stay", function()
-    world({ settings = { language = "ru" } })
-    local M = load()
-    frame()
-    fight(strike)
-    fight(strike)
-    press(F7)
-    local J, session = M.state.journal, M.state.session
-    press(KEY_R)
-    press(KEY_R)
-    eq(session:total().session.fights, 2, "on a fight: nothing")
-    press(PGUP)
-    press(KEY_R)
-    frame()
-    eq(session:total().session.fights, 2, "asked first"); eq(Drawn.has("Точно? Ещё раз"), true, "so")
-    frame(3)
-    eq(Drawn.has("Начать заново"), true, "3 s later it has forgotten")
-    press(KEY_R)
-    eq(session:total().session.fights, 2, "asked anew")
-    -- anything else is a no
-    press(RIGHT)
-    press(KEY_R)
-    eq(session:total().session.fights, 2, "after another tab")
-    press(F7)
-    press(F7)
-    press(PGUP)
-    press(KEY_R)
-    eq(session:total().session.fights, 2, "after the journal was closed")
-    press(F8)
-    press(BACK)
-    press(BACK)
-    eq(J.session, true, "from the settings back on the page")
-    press(KEY_R)
-    eq(session:total().session.fights, 2, "after a look at the settings")
-    frame(3)
-    -- a fight that ends between the two presses
-    W.mode = 2
-    frame()
-    strike()
-    W.mode = 0
-    frame()
-    frame(2)
-    press(KEY_R)
-    eq(J.sure ~= nil, true, "asked")
-    frame(1.2)
-    eq(session:total().session.fights, 3, "one more meanwhile")
-    press(KEY_R)
-    eq(session:total() ~= nil, true, "after another fight")
-    press(KEY_R)
-    frame()
-    eq(session:total(), nil, "the second press: empty"); eq(M.info().history, 3, "the fights stay")
-    eq(Drawn.has("В этой сессии боёв пока нет"), true, "the page says so")
-    eq(Drawn.has("Начать заново"), false, "nothing more to start over")
-    press(PGDN)
-    frame()
-    eq(J.model.header.fight, "Бой 1 из 3", "a fight beside it as ever")
-    fight(strike)
-    eq(session:total().session.fights, 1, "the next one is the first")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the time to be sure runs on while the game stands for the journal", function()
-    world({ settings = { language = "ru" } })
-    local M = load()
-    frame()
-    fight(strike)
-    M.state.hold.paused = true -- it stood before already
-    frame(20)
-    M.state.hold.paused = false
-    press(F7)
-    press(PGUP)
-    press(KEY_R)
-    local t = M.state.t
-    frame(1)
-    eq(Drawn.has("Точно? Ещё раз"), true, "1 s later still asked")
-    M.state.hold.paused = true
-    frame(3)
-    M.state.hold.paused = false
-    eq(M.state.t - t < 3, true, "the world's time stood")
-    eq(Drawn.has("Точно? Ещё раз"), false, "forgotten by the clock's")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("R as the overlay's key: it starts the session over on its page and is the overlay's everywhere else", function()
-    world({ settings = { toggle_key = KEY_R } })
-    local M = load()
-    frame()
-    fight(strike)
-    press(F7)
-    local hidden = M.state.hidden
-    press(KEY_R)
-    eq(M.state.hidden, not hidden, "on a fight's page: the overlay's")
-    press(PGUP)
-    press(KEY_R)
-    eq(M.state.hidden, not hidden, "on the session's: not"); eq(M.state.journal.sure ~= nil, true, "asked")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a tab of an older version that is no more is the first one, its model built anew", function()
-    world()
-    local M = load()
-    frame()
-    fight(strike)
-    M.state.journal = { open = true, tab = "chart", index = 1, sel = { chart = 2 }, page = { chart = 3 }, dirty = false,
-        keys = {}, pages = 4, model = { header = { line = "old", numbers = {} }, body = { bars = {} } } }
-    M = load()
-    frame()
-    local J = M.state.journal
-    eq(J.tab, "summary", "the first tab"); eq(type(J.model.body.people), "table", "its model")
-    eq(Drawn.has(mod("i18n").t("jtop")), true, "drawn")
-    press(RIGHT)
-    eq(J.tab, "enemies", "the next one")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a journal key that is also the toggle key acts only for the journal", function()
-    world()
-    local M = load()
-    frame()
-    fight(strike)
-    M.state.settings:set("toggle_key", RIGHT)
-    press(F7)
-    press(RIGHT)
-    eq(M.state.journal.tab, "skills", "the journal takes Right")
-    eq(M.state.hidden, false, "the window does not hide")
-    press(F7)
-    eq(overlay_shown(), true, "closed: the summary is back")
-    press(RIGHT)
-    eq(overlay_shown(), false, "Right is the toggle key again")
-    eq(M.state.journal.tab, "skills", "and leaves the journal alone")
-end)
-
-test("the journal setting off ignores F7", function()
-    world({ settings = { journal = false } })
-    local asked = watch_keys()
-    local M = load()
-    frame()
-    fight(strike)
-    press(F7)
-    eq(M.info().journal, false, "F7: still closed")
-    eq(journal_shown(), false, "nothing drawn")
-    eq(asked[F7], nil, "F7 is never asked")
-    for vk in pairs(mod("ui/journal").KEYS) do eq(asked[vk], nil, "nor the journal's key " .. vk) end
-
-    -- on again, F7 opens it; switched off while open, it closes
-    M.state.settings:set("journal", true)
-    frame()
-    press(F7)
-    eq(M.info().journal, true, "on: F7 opens it")
-    M.state.settings:set("journal", false)
-    frame()
-    eq(M.info().journal, false, "switched off: closed")
-    eq(journal_shown(), false, "not drawn")
-    eq(overlay_shown(), true, "the summary is back")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a key capture does not reach the journal", function()
-    world()
-    local M = load()
-    local Menu = mod("ui/menu")
-    frame()
-    fight(strike)
-    -- the settings window waits for the journal key (its row clicked with the menu open)
-    window_click("dd2dm_srow:journal_key")
-    eq(Menu.waiting_for(), "journal_key", "the window waits for a key")
-    ui.keys_down[F9] = true
-    frame()
-    eq(M.info().journal, false, "F9 while the window waits: still closed")
-    eq(M.state.settings.values.journal_key, F9, "the window took F9")
-    eq(Menu.capturing(), false, "the wait is over")
-    frame()
-    eq(M.info().journal, false, "F9 still held right after it was chosen: still closed")
-    ui.keys_down[F9] = nil
-    frame()
-    press(F9)
-    eq(M.info().journal, true, "the next F9 press opens it")
-    eq(settings_shown(), false, "and closes the settings window")
-
-    -- open: a wait of the REFramework menu's button keeps the journal's own keys from it too
-    ui.press("dd2dm_settings_key")
-    draw_ui()
-    eq(Menu.waiting_for(), "settings_key", "the menu waits")
-    ui.keys_down[RIGHT] = true
-    frame()
-    eq(M.state.journal.tab, "enemies", "Right while the menu waits: no tab change")
-    ui.keys_down[RIGHT] = nil
-    frame()
-    ui.keys_down[F10] = true
-    draw_ui()
-    eq(M.state.settings.values.settings_key, F10, "the menu took F10")
-    frame()
-    eq(settings_shown(), false, "F10 still held right after it was chosen: no settings window")
-    eq(M.info().journal, true, "the journal stays")
-    ui.keys_down[F10] = nil
-    frame()
-    press(RIGHT)
-    eq(M.state.journal.tab, "skills", "the next Right press is the journal's")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the journal draws nothing while closed", function()
-    world()
-    local asked = watch_keys()
-    local M = load()
-    local Journal = mod("journal")
-    local header, built = Journal.header, 0
-    Journal.header = function(...)
-        built = built + 1
-        return header(...)
-    end
-    frame()
+-- Battle music and a blow in it: a fight is open, and will be kept.
+local function fight_open()
     W.mode = 2
     frame()
     strike()
     frame(0.2)
-    eq(journal_shown(), false, "no journal window during a fight")
-    end_battle()
-    eq(journal_shown(), false, "nor with the summary")
-    ui.drawing_ui = true
-    frame()
-    eq(journal_shown(), false, "nor with the REFramework menu open")
-    ui.drawing_ui = false
-    frame()
-    eq(built, 0, "no journal model built")
-    for vk in pairs(mod("ui/journal").KEYS) do eq(asked[vk], nil, "the journal's key " .. vk .. " is not asked") end
-    eq(asked[F7], asked[F6], "the journal key is asked once a frame, as the toggle key")
+end
 
-    -- open, its models are built once and again only after a change
-    press(F7)
-    for _ = 1, 5 do frame() end
-    eq(built, 1, "built once while nothing changes")
-    press(RIGHT)
-    eq(built, 2, "a tab change builds it again")
-    press(F7)
-    for _ = 1, 5 do frame() end
-    eq(built, 2, "closed: built no more")
-    Journal.header = header
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the overlay is hidden while the journal is open", function()
+test("the meter is not there while the screen is, hidden or shown before; the summary's time counts from its end",
+    function()
     world({ settings = { summary_autohide = 5 } })
     local M = load()
     frame()
     fight(strike)
-    eq(overlay_shown(), true, "the summary")
-    press(F7)
-    eq(journal_shown(), true, "the journal")
-    eq(overlay_shown(), false, "the summary is hidden")
-    -- a fight starts while it is open: the live window stays hidden too
-    W.mode = 2
-    frame()
-    strike()
-    frame(0.2)
-    eq(M.info().fighting, true, "fighting")
-    eq(overlay_shown(), false, "the live window is hidden")
-    press(F7)
-    eq(journal_shown(), false, "closed")
-    eq(overlay_shown(), true, "the live window is back")
-
-    -- the summary does not hide itself behind the journal
-    end_battle()
-    eq(overlay_shown(), true, "the summary")
-    press(F7)
-    frame(10)
-    press(F7)
-    eq(overlay_shown(), true, "after 10 s in the journal the summary is back")
-    frame(4.8)
-    eq(overlay_shown(), true, "its auto-hide counts from the journal's closing")
-    frame(0.3)
-    eq(overlay_shown(), false, "and hides it 5 s after")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a kept fight while the journal is open", function()
-    world()
-    keep_only(4)
-    local M = load()
-    local i18n = mod("i18n")
-    frame()
-    fight(strike)
-    fight(strike)
-    press(F7)
-    local J = M.state.journal
-    eq(J.index, 1, "open on the newest")
-    fight(strike)
-    eq(M.info().history, 3, "a third fight is kept")
-    eq(J.index, 1, "index 1 stays on the newest: the new fight")
-    eq(J.model.header.fight, i18n.t("jfight_of", 1, 3), "the header is rebuilt")
-    press(PGDN)
-    eq(J.index, 2, "PgDn: the older fight")
-    local seen = M.state.history:get(2)
-    fight(strike)
-    eq(J.index, 3, "index 2 becomes 3")
-    eq(M.state.history:get(J.index), seen, "the same fight")
-    eq(J.model.header.fight, i18n.t("jfight_of", 3, 4), "rebuilt again")
-    press(PGDN)
-    eq(J.index, 4, "the oldest")
-    fight(strike)
-    eq(M.info().history, 4, "the history is full")
-    eq(J.index, 4, "the viewed fight is gone: the oldest one left")
-    eq(M.info().journal, true, "the journal stays open through the fights")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a language switch rebuilds the journal", function()
-    world({ settings = { language = "ru" } })
-    local M = load()
-    local i18n = mod("i18n")
-    frame()
-    fight(strike)
-    press(F7)
-    eq(Drawn.has("Враги"), true, "the tab title in Russian")
-    eq(Drawn.has("Навыки"), true, "and the other tabs")
-    eq(Drawn.has("Закрыть"), true, "the hint in Russian")
-    local J = M.state.journal
-    eq(J.model.header.outcome, "Бой окончен", "the fight's line in Russian")
-    local status = J.model.body.card.status
-    eq(status:find("убит", 1, true) ~= nil or status:find("жив", 1, true) ~= nil, true,
-        "the card in Russian: " .. J.model.body.card.status)
-    -- the settings window (it closes the journal): the language ru -> auto -> en, then the journal again
-    press(F8)
-    eq(M.info().journal, false, "the settings window closed the journal")
-    window_row("language")
-    press(RIGHT)
-    press(RIGHT)
-    eq(i18n.lang(), "en", "English")
-    press(F7)
-    eq(settings_shown(), false, "the journal closed the settings window")
-    eq(Drawn.has("Enemies"), true, "the tab title in English")
-    eq(Drawn.has("Skills"), true, "and the other tabs")
-    eq(Drawn.has("Враги"), false, "no Russian title left")
-    eq(Drawn.has("Close"), true, "the hint in English")
-    local english = J.model.header.outcome
-    eq(english, i18n.t("fight_over"), "the fight's line rebuilt"); eq(english ~= "Бой окончен", true, "in English")
-    eq(M.info().errors, 0, "no error caught")
-
-    -- "auto": the game switches its language while the journal is open, with the menu closed
-    world()
-    local lang = 6
-    R.method("via.gui.GUISystem", "get_MessageLanguage", function() return lang end, STATIC)
-    M = load()
-    i18n = mod("i18n")
-    eq(i18n.lang(), "ru", "auto: the game's Russian")
-    frame()
-    fight(strike)
-    press(F7)
-    J = M.state.journal
-    lang = 1
-    frame(3)
-    eq(i18n.lang(), "en", "the game switched to English")
-    frame()
-    eq(J.model.header.outcome, english, "the fight's line rebuilt")
-    eq(Drawn.has("Close"), true, "the hint in English")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("journal actions: the fights stop at both ends, the choice does not build up, the mouse does the same", function()
-    world()
-    local M = load()
-    frame()
-    fight(strike)
-    fight(strike)
-    press(F7)
-    local J = M.state.journal
-    -- Skills: the choices are the whole party and its members
-    press(RIGHT)
-    frame()
-    local n = #J.model.body.choices
-    eq(n >= 2, true, "the whole party and its members")
-    press(DOWN)
-    eq(J.sel.skills, 2, "Down: the next choice")
-    for _ = 1, n + 2 do press(DOWN) end
-    eq(J.sel.skills, n, "Down past the last: the last")
-    press(UP)
-    eq(J.sel.skills, n - 1, "one Up goes back one")
-    press(DOWN)
-    press(PGDN)
-    eq(J.index, 2, "the older fight"); eq(J.sel.skills or 1, 1, "another fight: from the first row")
-    -- the mouse: rows, tabs and the signs of the keys
-    ui.drawing_ui = true
-    local function click(id)
-        ui.press(id)
-        frame()
-        frame()
+    for _, root in ipairs({ "journal", "settings" }) do
+        eq(overlay_shown(), true, "the summary")
+        open_screen(root)
+        eq(screen_shown(), root); eq(overlay_shown(), false, "no meter behind the screen")
+        frame(10)
+        close_screen()
+        eq(overlay_shown(), true, "after 10 s in it the summary is back")
+        frame(3.5)
+        eq(overlay_shown(), true, "its auto-hide counts from the closing")
+        frame(1.5)
+        eq(overlay_shown(), false, "and hides it 5 s after")
+        press(F6)
     end
-    click("jrow:2")
-    eq(J.sel.skills, 2, "a click picks a row")
-    click("jsel_prev")
-    eq(J.sel.skills, 1, "the sign of Up")
-    click("jsel_next")
-    eq(J.sel.skills, 2, "the sign of Down")
-    click("jhist_prev")
-    eq(J.index, 1, "the sign of PgUp: the newer fight")
-    click("jhist_next")
-    eq(J.index, 2, "the sign of PgDn: the older one")
-    click("jtab:defense")
-    eq(J.tab, "defense", "a click picks a tab")
-    click("jtab_next")
-    eq(J.tab, "defense", "the sign of Right on the last one")
-    click("jtab_prev")
-    eq(J.tab, "skills", "the sign of Left")
-    click("jclose")
-    eq(M.info().journal, false, "the hint closes it")
-    ui.drawing_ui = false
+    -- the toggle key does nothing where the meter is not seen; what was hidden stays so
+    open_screen("settings")
+    press(F6)
+    eq(M.state.hidden, false, "on the screen")
+    close_screen()
+    press(F6)
+    open_screen("settings")
+    close_screen()
+    eq(overlay_shown(), false, "hidden before, hidden after")
+    -- a fight goes on after it as it was
+    fight_open()
+    open_screen("journal")
+    eq(M.info().fighting, true); eq(overlay_shown(), false, "no live window either")
+    close_screen()
+    eq(overlay_shown(), true, "it is back"); eq(M.info().fighting, true, "the same fight")
     eq(M.info().errors, 0, "no error caught")
 end)
-
--- Journal.header, counted: one call per build of the journal's models. Gives the counter and a function that puts
--- the original back.
-local function count_builds()
-    local Journal = mod("journal")
-    local header, seen = Journal.header, { n = 0 }
-    Journal.header = function(...)
-        seen.n = seen.n + 1
-        return header(...)
-    end
-    return seen, function() Journal.header = header end
-end
 
 test("a scale saved in pixels is turned into one of the display once, in the world, and saved at once", function()
     local function start(saved, w, h, player)
@@ -4245,25 +3686,25 @@ test("a scale saved in pixels is turned into one of the display once, in the wor
     ui.display = { x = 3440, y = 1440 }
     W.player = me
     frame()
-    near(v.scale, 1.05, 1e-12, "in the world: the same size on this display")
+    near(v.scale, 1.1, 1e-12, "in the world: the same size on this display")
     local file = R.json_files[SETTINGS_FILE]
-    near(file.scale, 1.05, 1e-12, "saved in that frame"); eq(file.scale_by_display, true, "with the mark")
+    near(file.scale, 1.1, 1e-12, "saved in that frame"); eq(file.scale_by_display, true, "with the mark")
     eq(file.window_x, 2900, "the window where it was"); eq(file.window_y, 850, "in pixels")
     eq(M.info().errors, 0, "no error caught")
     -- another resolution in the same session, then a second start on a third one
     ui.display = { x = 1920, y = 1080 }
     frame()
-    near(v.scale, 1.05, 1e-12, "not turned again")
+    near(v.scale, 1.1, 1e-12, "not turned again")
     M, v = start(file, 3840, 2160)
-    near(v.scale, 1.05, 1e-12, "nor at the next start"); eq(v.window_x, 2900, "nor the place")
+    near(v.scale, 1.1, 1e-12, "nor at the next start"); eq(v.window_x, 2900, "nor the place")
     eq(M.info().errors, 0, "no error caught")
 
     -- no file on 1920 x 1080: nothing to turn, nothing written; on a larger display the window's place is
     start(nil, 1920, 1080)
     eq(R.json_files[SETTINGS_FILE], nil, "no file made")
     M, v = start(nil, 3840, 2160)
-    near(v.scale, 1, 1e-12, "100 %"); eq(v.window_x, 80, "x"); eq(v.window_y, 600, "y")
-    eq(R.json_files[SETTINGS_FILE].window_y, 600, "saved")
+    near(v.scale, 1, 1e-12, "100 %"); eq(v.window_x, 80, "x"); eq(v.window_y, 40, "y")
+    eq(R.json_files[SETTINGS_FILE].window_y, 40, "saved")
     -- a file with a broken value, and a display that cannot be asked
     M, v = start({ scale = "big", window_x = {} }, 3440, 1440)
     near(v.scale, 1, 1e-12, "the default for what cannot be read")
@@ -4271,7 +3712,7 @@ test("a scale saved in pixels is turned into one of the display once, in the wor
     near(v.scale, 1.43, 1e-12, "no size yet: it waits")
     ui.display = { x = 3440, y = 1440 }
     frame()
-    near(v.scale, 1.05, 1e-12, "turned when there is one")
+    near(v.scale, 1.1, 1e-12, "turned when there is one")
     eq(M.info().errors, 0, "no error caught")
     -- a game minimized while it loads: the size known from the title is not the display's now
     M, v, me = start({ scale = 1.43 }, 1280, 720, false)
@@ -4282,48 +3723,10 @@ test("a scale saved in pixels is turned into one of the display once, in the wor
     eq(v.scale_by_display, false, "nothing is turned by it"); near(v.scale, 1.43, 1e-12, "as saved")
     ui.display = { x = 3440, y = 1440 }
     frame()
-    near(v.scale, 1.05, 1e-12, "turned when the display's is there")
+    near(v.scale, 1.1, 1e-12, "turned when the display's is there")
     -- a new install on a small display
     M, v = start(nil, 1280, 720)
     near(v.scale, 1.5, 1e-12, "as large as at 1920 x 1080"); eq(R.json_files[SETTINGS_FILE].scale, 1.5, "saved")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a key that changes nothing builds no model", function()
-    world()
-    local M = load()
-    local built, restore = count_builds()
-    frame()
-    fight(strike) -- one enemy: one row
-    press(F7)
-    local J = M.state.journal
-    eq(J.tab, "enemies", "the Enemies tab"); eq(#J.model.body.rows, 1, "one row")
-    local before = built.n
-    press(DOWN)
-    eq(J.sel.enemies, 1, "Down on the last row: the same row")
-    press(UP)
-    press(PGDN)
-    press(KEY_R)
-    eq(built.n, before, "nor Up on the first one, an older fight where there is one, or R of the session")
-
-    -- the Skills choices: Down on the last one
-    press(RIGHT)
-    local n = #J.model.body.choices
-    for _ = 1, n do press(DOWN) end
-    eq(J.sel.skills, n, "the last choice")
-    before = built.n
-    press(DOWN)
-    eq(J.sel.skills, n, "Down: still the last")
-    eq(built.n, before, "no model built")
-    press(UP)
-    eq(J.sel.skills, n - 1, "Up moves")
-    eq(built.n, before + 1, "and builds")
-    press(RIGHT)
-    before = built.n
-    press(RIGHT)
-    press(DOWN)
-    eq(J.tab, "defense", "the last tab, without a choice"); eq(built.n, before, "nothing to build")
-    restore()
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -4332,73 +3735,6 @@ local function two_strikes()
     strike()
     hit(W.player, W.goblin, 10, W.goblin.hp - 10)
 end
-
-test("the journal opened on another fight starts its selections afresh", function()
-    world()
-    local M = load()
-    frame()
-    fight(strike)
-    fight(two_strikes)
-    press(F7)
-    local J = M.state.journal
-    press(RIGHT)
-    press(DOWN)
-    eq(J.sel.skills, 2, "Skills: a member chosen")
-    press(F7)
-    ui.drawing_ui = true
-    ui.press("history_next")
-    frame()
-    ui.drawing_ui = false
-    eq(M.state.history_index, 2, "the summary shows the older fight")
-    press(F7)
-    eq(J.index, 2, "the journal opens on it")
-    eq(J.sel.skills or 1, 1, "no member chosen")
-    -- opened again on the fight it showed: the selection stays
-    press(DOWN)
-    eq(J.sel.skills, 2, "a member chosen")
-    press(F7)
-    press(F7)
-    eq(J.index, 2, "the same fight")
-    eq(J.sel.skills, 2, "the member still chosen")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a kept fight that changes the fight the journal shows starts its selections afresh", function()
-    world()
-    keep_only(4)
-    local M = load()
-    frame()
-    fight(strike)
-    press(F7)
-    local J = M.state.journal
-    press(RIGHT)
-    press(DOWN)
-    eq(J.sel.skills, 2, "Skills: a member chosen")
-    fight(strike)
-    eq(J.index, 1, "index 1: the new fight")
-    eq(J.sel.skills or 1, 1, "no member chosen")
-
-    -- the fight shown moves one further down: the same fight, its choice kept
-    press(PGDN)
-    press(DOWN)
-    eq(J.sel.skills, 2, "the older fight's member")
-    local shown = M.state.history:get(J.index)
-    fight(strike)
-    eq(J.index, 3, "one further down")
-    eq(M.state.history:get(J.index), shown, "the same fight")
-    eq(J.sel.skills, 2, "still chosen")
-
-    -- the fight shown falls out of a full history: the oldest left is another fight
-    fight(strike)
-    eq(M.info().history, 4, "the history is full")
-    eq(J.index, 4, "the same fight, now the oldest")
-    eq(J.sel.skills, 2, "still chosen")
-    fight(strike)
-    eq(M.info().history, 4, "still 4")
-    eq(J.index, 4, "the oldest left")
-    eq(J.sel.skills or 1, 1, "another fight: from the first row")
-    eq(M.info().errors, 0, "no error caught")
-end)
 
 test("a fight kept inside a hit is written to history.json on the next frame, once", function()
     local function kept_inside_a_hit()
@@ -4437,7 +3773,7 @@ test("a fight kept inside a hit is written to history.json on the next frame, on
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("info reports 1.0.2, 11 hooks and the journal", function()
+test("info reports 1.0.2, 11 hooks and the screen", function()
     world()
     local M = load()
     local info = M.info()
@@ -4451,15 +3787,10 @@ test("info reports 1.0.2, 11 hooks and the journal", function()
     eq(named, 1, "REFramework's log names the mod and its version, once")
     eq(info.hooks, 11, "hooks")
     eq(#HOOKED, 11, "the hooked methods")
-    eq(info.journal, false, "the journal is closed")
+    eq(info.screen, nil, "the screen is closed"); eq(type(info.renderer.state), "string", "how the drawing stands")
     frame()
-    press(F7)
-    eq(M.info().journal, true, "open")
-    local get = imgui.get_display_size
-    imgui.get_display_size = nil
-    frame()
-    imgui.get_display_size = get
-    eq(journal_shown(), true, "a display whose size cannot be asked: it still draws")
+    open_screen("journal")
+    eq(M.info().screen, "open")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -4550,23 +3881,21 @@ test("enemy HP numbers over the hostile bars the game draws, with the meter's HP
     frame()
     eq(numbers(), "3 043 / 3 700 · 82%|900 / 900 · 100%|1 000 / 2 000 · 50%", "every bar drawn and hostile")
     hidden.drawn, guard.hostile = false, false
-    -- a format from the settings window, which lies over them
-    window_click("dd2dm_sprev:enemy_hp_numbers")
+    -- another format from the settings
+    on_row("enemy_hp_numbers", LEFT)
     eq(M.state.settings.values.enemy_hp_numbers, "current_percent", "all <- current_percent")
     frame()
     eq(numbers(), "3 043 · 82%", "the new format")
-    -- their size from the settings window, 10 % a step
+    -- their size from the settings, 10 % a step
     local function size() return Drawn.scene_text("3 043 · 82%").px end
     local px = size()
-    window_click("dd2dm_snext:enemy_hp_size")
+    on_row("enemy_hp_size", RIGHT)
     eq(M.state.settings.values.enemy_hp_size, 1.1, "100 % -> 110 %")
     frame()
     near(size(), px * 1.1, 1e-9, "× 1.1")
-    window_click("dd2dm_snext:scale")
+    on_row("scale", RIGHT)
     frame()
     near(size(), px * M.state.settings.values.scale * 1.1, 1e-9, "and × the meter's scale")
-    press(F8)
-    ui.drawing_ui = false
     end_battle()
     eq(numbers(), "3 043 · 82%", "with the summary too")
     eq(M.info().errors, 0, "no error caught")
@@ -4585,32 +3914,27 @@ test("enemy HP numbers off, or the journal open: the game's bars are neither rea
     for _ = 1, 5 do frame() end
     eq(bar_reads(), 0, "off: nothing read")
     eq(numbers(), "", "nor drawn")
-    -- on from the settings window: read and drawn at once
-    window_click("dd2dm_snext:enemy_hp_numbers")
+    -- on from the settings: read and drawn at once
+    on_row("enemy_hp_numbers", RIGHT)
     eq(M.state.settings.values.enemy_hp_numbers, "current", "off -> current")
-    press(F8)
-    ui.drawing_ui = false
     frame()
     eq(numbers(), "3 043", "the current HP")
     eq(bar_reads() > 0, true, "read")
     M.state.settings:set("journal", true)
     frame()
     -- the journal open: nothing read, nothing drawn; closed: back
-    press(F7)
-    eq(M.info().journal, true, "the journal is open")
+    open_screen("journal")
     local reads = bar_reads()
     for _ = 1, 5 do frame(0.5) end
     eq(bar_reads(), reads, "the journal open: nothing read")
     eq(numbers(), "", "nor drawn")
-    press(F7)
+    close_screen()
     eq(numbers(), "3 043", "closed: back")
     -- switched off: the bars found are forgotten, nothing more is read
     eq(mod("game/gauges").count(), 1, "one bar kept")
-    window_click("dd2dm_sprev:enemy_hp_numbers")
+    on_row("enemy_hp_numbers", LEFT)
     eq(M.state.settings.values.enemy_hp_numbers, "off", "current -> off")
     eq(mod("game/gauges").count(), 0, "forgotten")
-    press(F8)
-    ui.drawing_ui = false
     reads = bar_reads()
     for _ = 1, 5 do frame(0.5) end
     eq(bar_reads(), reads, "off again: nothing read")
@@ -4698,20 +4022,20 @@ test("boss HP numbers right of the boss bar the game draws, with the meter's HP,
         end
     end
     eq(asked, 0, "nothing but its app.Character component and its name asked of the GameObject")
-    -- the format from the settings window
-    window_click("dd2dm_sprev:boss_hp_numbers")
+    -- the format from the settings
+    on_row("boss_hp_numbers", LEFT)
     eq(M.state.settings.values.boss_hp_numbers, "current_percent", "all <- current_percent")
     eq(M.state.settings.values.enemy_hp_numbers, "all", "the numbers over enemies keep theirs")
     frame()
     eq(numbers(), "3 053 / 3 700 · 83%|35 500 · 39%", "the new format")
     -- the size of both from «Размер цифр»: × 1.1
     local px = Drawn.scene_text("35 500 · 39%").px
-    window_click("dd2dm_snext:enemy_hp_size")
+    on_row("enemy_hp_size", RIGHT)
     frame()
     near(Drawn.scene_text("35 500 · 39%").px, px * 1.1, 1e-9, "× 1.1")
     -- the numbers over enemies off: the boss's stay
     M.state.settings:set("enemy_hp_size", 1)
-    for _ = 1, 5 do window_click("dd2dm_sprev:enemy_hp_numbers") end
+    for _ = 1, 5 do on_row("enemy_hp_numbers", LEFT) end
     eq(M.state.settings.values.enemy_hp_numbers, "off", "the numbers over enemies off")
     frame()
     eq(numbers(), "35 500 · 39%", "the boss's alone")
@@ -4719,8 +4043,6 @@ test("boss HP numbers right of the boss bar the game draws, with the meter's HP,
     b.x = 600
     frame()
     eq(Drawn.scene_text("35 500 · 39%").x, 600 + 776 + after, "after the moved bar")
-    press(F8)
-    ui.drawing_ui = false
     end_battle()
     eq(numbers(), "35 500 · 39%", "with the summary too")
     eq(M.info().errors, 0, "no error caught")
@@ -5059,10 +4381,8 @@ test("the meter's enemy line and the numbers over heads: the enemy the line is a
     eq(numbers(), "1 500 / 3 700 · 41%", "the goblin's numbers")
     eq(Drawn.has("8 000 / 9 000"), true, "the line still the ogre's")
     -- the numbers over heads off: nothing read, the line goes by the hits as before
-    for _ = 1, 5 do window_click("dd2dm_sprev:enemy_hp_numbers") end
+    for _ = 1, 5 do on_row("enemy_hp_numbers", LEFT) end
     eq(M.state.settings.values.enemy_hp_numbers, "off", "off")
-    press(F8)
-    ui.drawing_ui = false
     local before = calls_on_char(W.goblin)
     W.goblin.hp = 1000
     frame(0.2)
@@ -5112,11 +4432,9 @@ test("boss HP numbers off, or the journal open: the boss bar is neither read nor
     for _ = 1, 5 do frame(0.5) end
     eq(bar_reads(), 0, "both off: nothing read")
     eq(numbers(), "", "nor drawn")
-    -- on from the settings window: read and drawn at once; the numbers over enemies stay off
-    window_click("dd2dm_snext:boss_hp_numbers")
+    -- on from the settings: read and drawn at once; the numbers over enemies stay off
+    on_row("boss_hp_numbers", RIGHT)
     eq(M.state.settings.values.boss_hp_numbers, "current", "off -> current")
-    press(F8)
-    ui.drawing_ui = false
     frame()
     eq(numbers(), "40 000", "the boss's current HP alone")
     eq(bar_reads() > 0, true, "read")
@@ -5130,20 +4448,17 @@ test("boss HP numbers off, or the journal open: the boss bar is neither read nor
     M.state.settings:set("journal", true)
     frame()
     -- the journal open: nothing read, nothing drawn; closed: back
-    press(F7)
-    eq(M.info().journal, true, "the journal is open")
+    open_screen("journal")
     local reads = bar_reads()
     for _ = 1, 5 do frame(0.5) end
     eq(bar_reads(), reads, "the journal open: nothing read")
     eq(numbers(), "", "nor drawn")
-    press(F7)
+    close_screen()
     eq(numbers(), "40 000", "closed: back")
     -- switched off: forgotten, nothing more is read
-    window_click("dd2dm_sprev:boss_hp_numbers")
+    on_row("boss_hp_numbers", LEFT)
     eq(M.state.settings.values.boss_hp_numbers, "off", "current -> off")
     eq(mod("game/gauges").count(), 0, "the bars found forgotten")
-    press(F8)
-    ui.drawing_ui = false
     reads = bar_reads()
     for _ = 1, 5 do frame(0.5) end
     eq(bar_reads(), reads, "off again: nothing read")
@@ -5171,9 +4486,7 @@ test("boss HP numbers off, the overhead ones on: the looks take nothing of the b
     end
     eq(touched, 0, "of the boss bar only its GameObject's name, as of every GUI")
     -- on: taken at once
-    window_click("dd2dm_snext:boss_hp_numbers")
-    press(F8)
-    ui.drawing_ui = false
+    on_row("boss_hp_numbers", RIGHT)
     frame()
     eq(numbers(), "3 053 / 3 700 · 83%|40 000", "on: its numbers at once")
     eq(M.info().errors, 0, "no error caught")
@@ -5322,8 +4635,7 @@ test("damage numbers: each counted hit on an enemy at its point, in the meter's 
     eq(texts_in(fighter), "100", "the player's hit")
     eq(texts_in(first), "10", "the first Warrior's in its shade")
     eq(texts_in(second), "20", "the second Warrior's in the other shade")
-    -- over the enemy numbers, under the settings window
-    window_click("dd2dm_srow:damage_numbers_size")
+    -- over the enemy numbers
     hit(W.casca, W.goblin, 15, W.goblin.hp - 15, at(800, 500))
     frame()
     local enemy_at = Drawn.order(function(c) return c.layer == "back" and c.text == numbers() end)
@@ -5333,8 +4645,6 @@ test("damage numbers: each counted hit on an enemy at its point, in the meter's 
     eq(texts_in(first), "25", "merged with the first")
     local dealt = M.state.fight:snapshot(W.t).actors[mod("game/actors").of(W.casca).key].dealt
     eq(dealt, 25, "the meter counts the same")
-    press(F8)
-    ui.drawing_ui = false
     -- a hit on the party, a hit the fight holds, a hit with no HP: no number
     local ogre = char("ch221004_60_24", { hostile = true, hp = 9000, max_hp = 9000 })
     frame(1.6)
@@ -5364,34 +4674,29 @@ test("damage numbers off, or the journal open: the hit point is not read and not
     eq(reads.n, 0, "off: nothing read")
     eq(#R.calls_of("get_Transform"), 0, "nor the victim's position")
     eq(texts_in(first), "", "nothing drawn")
-    -- on from the settings window: read and drawn
-    window_set("damage_numbers", true)
+    -- on from the settings: read and drawn
+    screen_set("damage_numbers", true)
     eq(M.state.settings.values.damage_numbers, true, "on")
-    press(F8)
-    ui.drawing_ui = false
     strike_at(800, 500)
     frame()
     eq(reads.n, 4, "on: the Position, IsWeakDamage and the DamageRate around the enemy's defence step")
     eq(texts_in(first), "10", "drawn")
     -- the journal open: the numbers live are forgotten, nothing is read or drawn
-    press(F7)
-    eq(M.info().journal, true, "the journal is open")
+    open_screen("journal")
     eq(#M.state.numbers.items, 0, "forgotten")
     reads.n = 0
     strike_at(800, 500)
     frame()
     eq(reads.n, 0, "the journal open: nothing read")
     eq(texts_in(first), "", "nor drawn")
-    press(F7)
+    close_screen()
     strike_at(800, 500)
     frame()
     eq(texts_in(first), "10", "closed: a new hit is drawn")
     -- off again: forgotten, nothing read or drawn
-    window_set("damage_numbers", false)
+    screen_set("damage_numbers", false)
     eq(M.state.settings.values.damage_numbers, false, "off")
     eq(#M.state.numbers.items, 0, "forgotten")
-    press(F8)
-    ui.drawing_ui = false
     reads.n = 0
     strike_at(800, 500)
     for _ = 1, 3 do frame() end
@@ -5400,7 +4705,7 @@ test("damage numbers off, or the journal open: the hit point is not read and not
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("damage numbers: the style and the size from the settings window; a crit and a weak point", function()
+test("damage numbers: the style and the size from the settings; a crit and a weak point", function()
     numbers_world()
     local M = load()
     local first = Drawn.ink("pawn", 5, 1)
@@ -5417,11 +4722,9 @@ test("damage numbers: the style and the size from the settings window; a crit an
     near(Drawn.scene_text("380").px / Drawn.scene_text("220").px, 1.4 * 1.35, 0.1, "and popping")
     eq(#W.rec.calls_of("add_quad_filled", "back"), 1, "its diamond, and none by the other")
     -- underlined
-    window_click("dd2dm_snext:hit_numbers")
+    on_row("hit_numbers", RIGHT)
     eq(M.state.settings.values.damage_numbers_style, "plates", "rise -> plates")
     eq(#M.state.numbers.items, 0, "a new style starts afresh")
-    press(F8)
-    ui.drawing_ui = false
     hit(W.casca, W.goblin, 50, W.goblin.hp - 50, at(800, 500))
     frame()
     local line
@@ -5432,10 +4735,8 @@ test("damage numbers: the style and the size from the settings window; a crit an
     near((line.x0 + line.x1) / 2, 800, 1, "under the hit point's number")
     -- the size: × 1.1 a step
     eq(Drawn.scene_text("50").px, 18, "18 px")
-    window_click("dd2dm_snext:damage_numbers_size")
+    on_row("damage_numbers_size", RIGHT)
     eq(M.state.settings.values.damage_numbers_size, 1.1, "100 % -> 110 %")
-    press(F8)
-    ui.drawing_ui = false
     hit(W.rook, W.goblin, 60, W.goblin.hp - 60, at(1000, 500))
     frame()
     near(Drawn.scene_text("60").px, 18 * 1.1, 1e-9, "18 px × 1.1")
@@ -5492,249 +4793,12 @@ test("damage numbers: an enemy's slam within 3 s of a friend's hit on it is in t
     eq(M.info().errors, 0, "no error caught")
 end)
 
--- The settings window ----------------------------------------------------------------------------------
+-- When the meter shows itself ----------------------------------------------------------------------------------
 
 -- Where the choice of the settings window is: "pages: <page>", "rows: <page> <row>", with the column on a row of the
 -- table.
-local function choice()
-    local view, SW = mod("settings_view"), DD2DM.state.settings_window
-    local page, row, col = view.place(DD2DM.state.settings, SW)
-    if not SW.inside then return "pages: " .. view.GROUPS[page].id end
-    return "rows: " .. view.GROUPS[page].id .. " " .. row .. (col and " " .. col or "")
-end
-
-test("F8 opens and closes the settings window, also with the journal off", function()
-    world({ settings = { journal = false } })
-    local M = load()
-    frame()
-    frame()
-    eq(settings_shown(), false, "closed at the start")
-    ui.keys_down[F8] = true
-    frame()
-    eq(settings_shown(), true, "pressed: open")
-    frame()
-    eq(settings_shown(), true, "held: still open")
-    ui.keys_down[F8] = nil
-    frame()
-    eq(settings_shown(), true, "released: still open")
-    eq(Drawn.has(mod("i18n").t("settings_title")), true, "its title")
-    press(F8)
-    eq(settings_shown(), false, "pressed again: closed")
-    eq(M.state.settings_window.open, false, "closed")
-
-    -- the button in REFramework's menu opens it; the hint in the window closes it
-    ui.drawing_ui = true
-    frame()
-    ui.press("dd2dm_open_settings")
-    draw_ui()
-    frame()
-    eq(settings_shown(), true, "the menu's button opens it")
-    ui.press("dd2dm_open_settings")
-    draw_ui()
-    frame()
-    eq(settings_shown(), true, "and leaves it open")
-    ui.press("dd2dm_sclose")
-    frame()
-    frame()
-    eq(settings_shown(), false, "a click on Close closes it")
-    ui.drawing_ui = false
-    frame()
-
-    -- the key comes from the settings
-    M.state.settings:set("settings_key", F10)
-    press(F8)
-    eq(settings_shown(), false, "F8 is no longer the key")
-    press(F10)
-    eq(settings_shown(), true, "F10 is")
-    eq(Drawn.has("F10") and not Drawn.has("F8"), true, "and the hint says so")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
--- imgui's order of its windows, the one in front last, by its rules: a new one goes before all others when it has
--- NoBringToFrontOnFocus, else after them; a click brings forward only one without that flag. REFramework's menu is
--- there first. -> the list, stop()
-local function window_order()
-    local list, seen, begin = { "menu" }, {}, imgui.begin_window
-    imgui.begin_window = function(name, open, flags)
-        if not seen[name] then
-            seen[name] = true
-            table.insert(list, (flags & 8192) ~= 0 and 1 or #list + 1, name)
-        end
-        eq(flags & 8192, 8192, name .. " stays where it is when it is clicked")
-        return begin(name, open, flags)
-    end
-    return list, function() imgui.begin_window = begin end
-end
-
-test("for the mouse the settings window lies over the meter, and REFramework's menu over both", function()
-    for _, first in ipairs({ "the meter", "the settings" }) do
-        world()
-        local order, stop = window_order()
-        local M = load()
-        frame()
-        if first == "the settings" then press(F8) press(F8) end
-        fight(strike)
-        ui.drawing_ui = true
-        press(F8)
-        eq(settings_shown() and overlay_shown(), true, "both are there")
-        press(F8)
-        stop()
-        local at = {}
-        for i, name in ipairs(order) do at[name] = i end
-        eq(at[OVERLAY_WINDOW] < at[SETTINGS_WINDOW] and at[SETTINGS_WINDOW] < at.menu, true,
-            first .. " first: " .. table.concat(order, " < "))
-        eq(M.info().errors, 0, "no error caught")
-    end
-    -- introduced once: a closed window is not begun again
-    frame()
-    eq(settings_shown(), false, "closed: not begun")
-end)
-
-test("the settings window is drawn after the meter, on which it lies in the game's look", function()
-    world()
-    load()
-    frame()
-    fight(strike)
-    local order = {}
-    for _, part in ipairs({ "overlay", "settings_window" }) do
-        local UI = mod("ui/" .. part)
-        local draw = UI.draw
-        UI.draw = function(...)
-            order[#order + 1] = part
-            return draw(...)
-        end
-    end
-    ui.keys_down[F8] = true
-    frame()
-    eq(table.concat(order, " "), "overlay settings_window", "the order of the drawing")
-end)
-
-test("the settings window opens at its pages at once, wherever it was when it closed", function()
-    world()
-    local M = load()
-    local SW = M.state.settings_window
-    frame()
-    press(F8)
-    for _ = 1, 3 do press(DOWN) end
-    press(ENTER)
-    press(DOWN)
-    for _ = 1, 20 do frame() end
-    eq(SW.motion.p, 1, "among the rows")
-    local x = SW.motion.strip.x0
-    press(F8)
-    ui.keys_down[F8] = true
-    frame()
-    eq(SW.motion.p, 0, "opened again: the pages, no way to go")
-    eq(SW.motion.strip.x0 .. " " .. SW.motion.strip.y0, "64 " .. 104 + 3 * 48, "the strip under the page it was left on")
-    eq(x, 64, "(the rows' strip begins there too)")
-end)
-
-test("a load builds the settings window's model anew: the older one may be of another shape", function()
-    world()
-    load()
-    frame()
-    press(F8)
-    local old = DD2DM.state.settings_window
-    eq(old.model ~= nil, true, "open, with a model")
-    old.model = { title = "old", groups = {} }
-    old.dirty = false
-    for name in pairs(package.loaded) do
-        if name:find("^DD2DamageMeter/") then package.loaded[name] = nil end
-    end
-    local M = load()
-    local SW = M.state.settings_window
-    eq(SW, old, "the same state"); eq(SW.model, nil, "without the older load's model")
-    frame()
-    eq(SW.open and settings_shown(), true, "it is still open"); eq(#SW.model.pages, 7, "with its own model")
-    eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
-end)
-
-test("the settings window and the journal never open together", function()
-    world()
-    local M = load()
-    frame()
-    fight(strike)
-    press(F7)
-    eq(journal_shown(), true, "the journal")
-    press(F8)
-    eq(settings_shown(), true, "F8: the settings window")
-    eq(journal_shown(), false, "the journal closed")
-    eq(M.info().journal, false, "closed")
-    press(F7)
-    eq(journal_shown(), true, "F7: the journal")
-    eq(settings_shown(), false, "the settings window closed")
-    eq(M.state.settings_window.open, false, "closed")
-    -- the menu's button too
-    ui.drawing_ui = true
-    frame()
-    ui.press("dd2dm_open_settings")
-    draw_ui()
-    frame()
-    eq(settings_shown(), true, "the menu's button opens it")
-    eq(M.info().journal, false, "and closes the journal")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the meter is shown while the settings window is open; the hidden state comes back after", function()
-    world({ settings = { summary_autohide = 5 } })
-    local M = load()
-    frame()
-    -- no fight: the meter shows nothing, the window or not
-    press(F8)
-    eq(settings_shown(), true, "the settings window")
-    eq(overlay_shown(), false, "no fight: no meter")
-    press(F8)
-    fight(strike)
-    eq(overlay_shown(), true, "the summary")
-    press(F6)
-    eq(overlay_shown(), false, "hidden by the toggle key")
-    press(F8)
-    eq(overlay_shown(), true, "the settings window shows it")
-    eq(M.state.hidden, true, "the hidden state is kept")
-    frame(10)
-    eq(overlay_shown(), true, "and stays")
-    press(F8)
-    eq(overlay_shown(), false, "closed: hidden again")
-
-    -- shown, it does not hide itself while the window is open; its auto-hide counts from the closing
-    press(F6)
-    eq(overlay_shown(), true, "shown again")
-    press(F8)
-    frame(10)
-    eq(overlay_shown(), true, "10 s with the window open: still there")
-    press(F8)
-    eq(overlay_shown(), true, "closed: the summary")
-    frame(4.8)
-    eq(overlay_shown(), true, "its auto-hide counts from the closing")
-    frame(0.3)
-    eq(overlay_shown(), false, "and hides it 5 s after")
-    eq(M.state.hidden, true, "hidden")
-
-    -- a fight: the live window, hidden or not
-    press(F8)
-    W.mode = 2
-    frame()
-    strike()
-    frame(0.2)
-    eq(M.state.mode, "live", "fighting")
-    press(F6)
-    eq(M.state.hidden, true, "hidden by the key")
-    eq(overlay_shown(), true, "the live window still shows")
-    eq(M.state.live_model ~= nil, true, "and is built")
-    press(F8)
-    eq(overlay_shown(), false, "closed: hidden again")
-    eq(M.info().errors, 0, "no error caught")
-end)
 
 -- Meter opens in a fight (meter_in_fight) off: a fight does not show the meter; F6 shows it until the next fight.
-
--- Battle music and a blow in it: a fight is open, and will be kept.
-local function fight_open()
-    W.mode = 2
-    frame()
-    strike()
-    frame(0.2)
-end
 
 test("Meter opens in a fight off: each fight starts hidden, F6 shows it until the next one", function()
     world({ settings = { meter_in_fight = false } }) -- of a version without the summary's switch: that is off too
@@ -5765,11 +4829,9 @@ test("Meter opens in a fight off: each fight starts hidden, F6 shows it until th
     eq(M.info().history, 2, "kept")
     eq(overlay_shown(), true, "its summary stays as F6 left it")
     -- the journal as before
-    press(F7)
-    eq(M.info().journal, true, "the journal opens")
-    eq(journal_shown(), true, "and is drawn")
-    press(F7)
-    eq(M.info().journal, false, "and closes")
+    open_screen("journal")
+    close_screen()
+    eq(overlay_shown(), true, "as it was after it")
     fight_open()
     eq(overlay_shown(), false, "the fight after it starts hidden again")
     eq(M.info().errors, 0, "no error caught")
@@ -5831,13 +4893,10 @@ test("the meter not in fights any more: hidden as the settings close; in them ag
     W.mode = 2
     frame()
     eq(overlay_shown(), true, "on: a fight shows the live window")
-    -- switched off in the settings window: shown while it is open, hidden once it closes
-    window_set("meter_in_fight", false)
+    -- switched off in the settings: hidden as they close
+    screen_set("meter_in_fight", false)
     eq(M.state.settings.values.meter_in_fight, false, "switched off")
     eq(M.state.settings.values.summary_after_fight, true, "the summary stays")
-    eq(overlay_shown(), true, "the settings window still shows it")
-    ui.drawing_ui = false
-    press(F8)
     eq(overlay_shown(), false, "closed: hidden")
     -- the fight had no blow: not kept, and the summary it opened over does not come back by itself
     end_battle()
@@ -5845,10 +4904,8 @@ test("the meter not in fights any more: hidden as the settings close; in them ag
     eq(M.state.mode, "summary", "the summary's mode again")
     eq(overlay_shown(), false, "still hidden")
     -- switched on again: nothing changes until F6 or the next fight
-    window_set("meter_in_fight", true)
+    screen_set("meter_in_fight", true)
     eq(M.state.settings.values.meter_in_fight, true, "switched on")
-    ui.drawing_ui = false
-    press(F8)
     eq(overlay_shown(), false, "still hidden")
     frame(10)
     eq(overlay_shown(), false, "and stays so")
@@ -5857,44 +4914,39 @@ test("the meter not in fights any more: hidden as the settings close; in them ag
     end_battle()
     eq(overlay_shown(), true, "on: its summary")
     -- switched off with the summary shown: that stays, only fights do not show the meter any more
-    window_set("meter_in_fight", false)
-    ui.drawing_ui = false
-    press(F8)
+    screen_set("meter_in_fight", false)
     eq(overlay_shown(), true, "switched off: the summary stays")
     -- hidden by F6 before the settings are open it stays hidden
     press(F6)
-    window_set("meter_in_fight", true)
-    window_set("meter_in_fight", false)
-    ui.drawing_ui = false
-    press(F8)
+    screen_set("meter_in_fight", true)
+    screen_set("meter_in_fight", false)
     eq(overlay_shown(), false, "hidden by F6")
     -- with no summaries wanted either it goes
-    window_set("meter_in_fight", true)
-    ui.drawing_ui = false
-    press(F8)
+    screen_set("meter_in_fight", true)
     press(F6)
-    window_set("meter_in_fight", false)
-    window_set("summary_after_fight", false)
-    ui.drawing_ui = false
-    press(F8)
-    eq(overlay_shown(), false, "by its key alone: hidden")
+    settings_row("when_shown")
+    local v = M.state.settings.values
+    for _ = 1, 3 do
+        if v.meter_in_fight or v.summary_after_fight then press(RIGHT) end
+    end
+    eq(v.meter_in_fight or v.summary_after_fight, false, "by its key alone")
+    close_screen()
+    eq(overlay_shown(), false, "hidden")
     press(F6)
     eq(overlay_shown(), true, "F6 shows it")
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("Meter opens in a fight off: the settings window shows the meter while open; a reload keeps it as it was",
+test("Meter opens in a fight off: a look at the settings and a reload keep it as it was",
     function()
     world({ settings = { meter_in_fight = false } })
     local M = load()
     frame()
     fight_open()
     eq(overlay_shown(), false, "hidden")
-    press(F8)
-    eq(overlay_shown(), true, "the settings window shows the live window")
-    eq(M.state.live_model ~= nil, true, "built")
-    press(F8)
-    eq(overlay_shown(), false, "closed: hidden again")
+    open_screen("settings")
+    close_screen()
+    eq(overlay_shown(), false, "nor do the settings")
     -- a reload of the script in the fight: still hidden, the fight goes on
     M = load()
     frame()
@@ -5913,10 +4965,9 @@ test("Meter opens in a fight off: the settings window shows the meter while open
     eq(overlay_shown(), true, "its summary, as F6 left it")
     press(F6)
     eq(overlay_shown(), false, "hidden")
-    press(F8)
-    eq(overlay_shown(), true, "the settings window shows the summary")
-    press(F8)
-    eq(overlay_shown(), false, "closed: hidden again")
+    open_screen("settings")
+    close_screen()
+    eq(overlay_shown(), false, "still after a look at the settings")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -5975,18 +5026,14 @@ test("Summary after a fight switched off with a meter that does not open in figh
     frame()
     fight(strike)
     eq(overlay_shown(), true, "its summary")
-    window_set("summary_after_fight", false)
+    screen_set("summary_after_fight", false)
     eq(M.state.settings.values.summary_after_fight, false, "switched off")
-    ui.drawing_ui = false
-    press(F8)
     eq(overlay_shown(), true, "the summary stays")
     -- during battle music: the summary before it is back after it
     M.state.settings:set("summary_after_fight", true)
     W.mode = 2
     frame()
-    window_set("summary_after_fight", false)
-    ui.drawing_ui = false
-    press(F8)
+    screen_set("summary_after_fight", false)
     end_battle()
     eq(M.info().history, 1, "no blow: not kept"); eq(overlay_shown(), true, "the summary from before")
     eq(M.info().errors, 0, "no error caught")
@@ -6036,12 +5083,10 @@ test("Summary after a fight, the meter in fights: hidden by F6 it stays hidden; 
     press(F6)
     end_battle()
     eq(overlay_shown(), false, "F6 hid the meter: no summary")
-    -- the meter switched off during a fight, in the settings window: its summary comes all the same
+    -- the meter switched off during a fight, in the settings: its summary comes all the same
     fight_open()
     eq(overlay_shown(), true, "the next fight shows it")
-    window_set("meter_in_fight", false)
-    ui.drawing_ui = false
-    press(F8)
+    screen_set("meter_in_fight", false)
     eq(overlay_shown(), false, "hidden by the setting")
     end_battle()
     eq(overlay_shown(), true, "its summary")
@@ -6049,9 +5094,7 @@ test("Summary after a fight, the meter in fights: hidden by F6 it stays hidden; 
     M.state.settings:set("meter_in_fight", true)
     fight_open()
     press(F6)
-    window_set("meter_in_fight", false)
-    ui.drawing_ui = false
-    press(F8)
+    screen_set("meter_in_fight", false)
     end_battle()
     eq(M.info().history, 3, "kept"); eq(overlay_shown(), false, "hidden")
     eq(M.info().errors, 0, "no error caught")
@@ -6077,18 +5120,14 @@ test("Summary after a fight off: the meter goes with the fight; F6 shows the sum
     fight_open()
     eq(overlay_shown(), true, "a fight shows the live window")
     -- switched on during it: its end shows the summary, and the 5 s count again
-    window_set("summary_after_fight", true)
+    screen_set("summary_after_fight", true)
     eq(M.state.settings.values.summary_after_fight, true, "switched on")
-    ui.drawing_ui = false
-    press(F8)
     end_battle()
     eq(overlay_shown(), true, "the summary"); frame(5.1)
     eq(overlay_shown(), false, "5 s later gone")
     press(F6)
     -- switched off with the summary shown: hidden
-    window_set("summary_after_fight", false)
-    ui.drawing_ui = false
-    press(F8)
+    screen_set("summary_after_fight", false)
     eq(overlay_shown(), false, "switched off: hidden")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -6101,9 +5140,7 @@ test("Summary after a fight switched off during battle music: the summary before
     eq(overlay_shown(), true, "a summary")
     W.mode = 2
     frame()
-    window_set("summary_after_fight", false)
-    ui.drawing_ui = false
-    press(F8)
+    screen_set("summary_after_fight", false)
     eq(overlay_shown(), true, "the live window stays: the fight goes on")
     end_battle()
     eq(M.info().history, 1, "no blow: not kept")
@@ -6129,18 +5166,15 @@ test("when the meter shows itself, from every choice to every other: what is on 
                         end_battle()
                         eq(overlay_shown(), was[2], what .. "after it")
                     end
-                    window_row("when_shown")
-                    ui.drawing_ui = true
+                    settings_row("when_shown")
                     local v = M.state.settings.values
                     -- on to it, the long way round when it is the same
                     for n = 1, 4 do
-                        window_click("dd2dm_snext:when_shown")
-                        eq(overlay_shown(), true, what .. "the meter is there while the settings are open")
+                        press(RIGHT)
                         if v.meter_in_fight == now[1] and v.summary_after_fight == now[2] then break end
                         eq(n < 4, true, what .. "a choice of the row")
                     end
-                    ui.drawing_ui = false
-                    press(F8)
+                    close_screen()
                     if during == "a fight" then
                         eq(overlay_shown(), was[1] and now[1], what .. "the live window")
                         end_battle()
@@ -6191,554 +5225,14 @@ test("Meter opens in a fight: settings kept from an older version's load, withou
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("with no fight of this session the settings window shows the last fight of history.json", function()
-    world({ settings = { history_file = true } })
-    R.json_files[HISTORY_FILE] = saved_fights(2)
-    local M = load()
-    frame()
-    eq(M.info().history, 2, "two fights from the file")
-    eq(M.state.mode, "idle", "no summary yet")
-    eq(overlay_shown(), false, "nothing shown")
-    press(F8)
-    eq(overlay_shown(), true, "the settings window shows the last fight's summary")
-    eq(M.state.summary_model ~= nil, true, "built for it")
-    press(F8)
-    eq(overlay_shown(), false, "closed: nothing again")
-    eq(M.state.mode, "idle", "the mode it had")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a toggle key that is one of the settings window's keys acts only for the window", function()
-    world()
-    local M = load()
-    frame()
-    fight(strike)
-    M.state.settings:set("toggle_key", DOWN)
-    press(F8)
-    press(DOWN)
-    eq(choice(), "pages: meter", "the window takes Down")
-    eq(M.state.hidden, false, "the meter does not hide")
-    press(F8)
-    press(DOWN)
-    eq(M.state.hidden, true, "closed: Down is the toggle key again")
-    eq(choice(), "pages: meter", "and leaves the window alone")
-    -- the key that closes the window is still the window's in that frame
-    press(DOWN)
-    M.state.settings:set("toggle_key", BACK)
-    press(F8)
-    press(BACK)
-    eq(settings_shown(), false, "back closes the window"); eq(M.state.hidden, false, "and hides no meter")
-    press(BACK)
-    eq(M.state.hidden, true, "the next press does")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the settings window's keys: the pages, the rows of one, back; only while it is open", function()
-    world({ settings = { renderer = "imgui" } }) -- the outline is a setting of that look alone
-    local M = load()
-    local v = M.state.settings.values
-    frame()
-    press(DOWN)
-    eq(choice(), "pages: general", "Down with the window closed: nothing")
-    press(F8)
-    press(LEFT)
-    eq(choice(), "pages: general", "it opens among the pages, on the first")
-    press(ENTER)
-    eq(choice(), "rows: general scale", "Enter goes in"); eq(v.scale, 1, "and changes nothing")
-    press(RIGHT)
-    eq(v.scale, 1.05, "Right: scale + 0.05")
-    press(LEFT)
-    press(LEFT)
-    eq(v.scale, 0.95, "Left twice")
-    press(ENTER)
-    eq(v.scale, 0.95, "Enter: nothing on a number")
-    press(UP)
-    eq(choice(), "rows: general scale", "Up on the first row stays")
-    press(PGDN)
-    press(PGUP)
-    eq(choice(), "rows: general scale", "PgUp and PgDn turn no page")
-    press(BACK)
-    eq(choice(), "pages: general", "back to the pages")
-    press(DOWN)
-    press(RIGHT)
-    eq(choice(), "rows: meter when_shown", "Right goes in too")
-    eq(v.meter_in_fight and v.summary_after_fight, true, "and changes nothing")
-    for _ = 1, 9 do press(DOWN) end
-    eq(choice(), "rows: meter outline", "the outline switch, the last one")
-    press(ENTER)
-    eq(v.outline, false, "Enter: off")
-    press(RIGHT)
-    eq(v.outline, true, "Right flips it too")
-    for _ = 1, 9 do press(UP) end
-    -- one row for two settings: both at once
-    press(LEFT)
-    eq(tostring(v.meter_in_fight) .. " " .. tostring(v.summary_after_fight), "false false", "by the key only")
-    press(RIGHT)
-    eq(v.meter_in_fight and v.summary_after_fight, true, "and back")
-    press(DOWN)
-    press(DOWN)
-    eq(choice(), "rows: meter backdrop", "the backdrop")
-    press(ENTER)
-    eq(v.halo, true, "Enter: there"); eq(v.opacity, 0.78, "as dark as it was")
-    press(RIGHT)
-    eq(v.opacity, 0.83, "Right: darker")
-    -- closed: the keys are the game's again; opened again, on the page and the row it had
-    press(F8)
-    press(DOWN)
-    press(RIGHT)
-    press(F8)
-    eq(choice(), "pages: meter", "opened again among the pages")
-    press(ENTER)
-    eq(choice(), "rows: meter backdrop", "and in the page on its row")
-    press(BACK)
-    press(BACK)
-    eq(settings_shown(), false, "back from the pages closes it"); eq(M.info().journal, false, "and opens nothing")
-    eq(R.json_files[SETTINGS_FILE].halo, true, "the changes are saved")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the settings window's table: Left/Right between columns, past a «—»; Enter flips the cell", function()
-    world()
-    local M = load()
-    local v = M.state.settings.values
-    frame()
-    press(F8)
-    press(DOWN)
-    press(DOWN)
-    press(ENTER)
-    eq(choice(), "rows: sections section_enemies 2", "its first row, the summary's switch")
-    press(LEFT)
-    eq(choice(), "rows: sections section_enemies 2", "Left: no such section in a fight")
-    press(ENTER)
-    eq(v.summary_enemies, false, "Enter flips the summary's enemies")
-    press(DOWN)
-    press(RIGHT)
-    press(LEFT)
-    eq(choice(), "rows: sections section_damage 1", "Left: the fight's switch")
-    eq(v.live_damage and v.summary_damage, true, "the arrows flip nothing")
-    press(ENTER)
-    eq(v.live_damage, false, "Enter flips the fight's damage"); eq(v.summary_damage, true, "not the summary's")
-    press(RIGHT)
-    press(DOWN)
-    eq(choice(), "rows: sections section_taken 1", "the damage taken is only the fight's")
-    press(DOWN)
-    eq(choice(), "rows: sections section_heal 2", "the healing: the column that was chosen")
-    press(ENTER)
-    eq(v.summary_heal, false, "the summary's healing"); eq(v.live_heal, true, "not the fight's")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the settings window by the mouse: a page, a row, an arrow, a cell, back, close", function()
-    world()
-    local M = load()
-    local v = M.state.settings.values
-    frame()
-    press(F8)
-    ui.drawing_ui = true
-    frame()
-    -- a click, and time for the columns to be there
-    local function click(id)
-        ui.press("dd2dm_s" .. id)
-        frame()
-        eq(#ui.pressed, 0, id .. " was there")
-        frame(0.3)
-        frame()
-    end
-    click("page:numbers")
-    eq(choice(), "pages: numbers", "a page")
-    click("row:enemy_hp_size")
-    eq(choice(), "rows: numbers enemy_hp_size", "a row beside the pages: into them, on it")
-    click("next:enemy_hp_size")
-    eq(v.enemy_hp_size, 1.1, "an arrow")
-    click("row:player_numbers")
-    eq(choice(), "rows: numbers player_numbers", "a choice is only chosen")
-    click("next:player_numbers")
-    eq(v.player_numbers, "off", "its arrow")
-    click("back")
-    click("page:hidden_stats")
-    click("page:hidden_stats")
-    click("row:hidden_rings")
-    eq(v.hidden_rings, false, "a switch flips where it is clicked")
-    click("back")
-    click("page:numbers")
-    click("page:numbers")
-    click("back")
-    eq(choice(), "pages: numbers", "the hint")
-    click("page:sections")
-    click("page:sections")
-    eq(choice(), "rows: sections section_enemies 2", "the chosen page once more: into it")
-    click("row:live_heal")
-    eq(v.live_heal, false, "a cell of the table"); eq(choice(), "rows: sections section_heal 1", "and it is chosen")
-    click("back")
-    click("close")
-    eq(settings_shown(), false, "the hint of the pages closes the window")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("opened from the journal, the settings window's back leads there again, on what was shown", function()
-    world()
-    local M = load()
-    local J = M.state.journal
-    frame()
-    for _ = 1, 3 do fight(strike) end
-    press(F7)
-    press(PGDN)
-    press(RIGHT)
-    press(DOWN)
-    local tab, row = J.tab, J.sel[J.tab]
-    eq(J.index, 2, "the second fight"); eq(row, 2, "a row of " .. tab)
-    press(F8)
-    eq(settings_shown() and not journal_shown(), true, "the settings in its place")
-    press(ENTER)
-    press(BACK)
-    eq(settings_shown(), true, "back from the rows: the pages")
-    press(BACK)
-    eq(journal_shown() and not settings_shown(), true, "back from the pages: the journal")
-    eq(J.index .. " " .. J.tab .. " " .. J.sel[J.tab], "2 " .. tab .. " " .. row, "as it was left")
-    press(F8)
-    press(F8)
-    eq(settings_shown() or journal_shown(), false, "the settings key closes it, wherever it came from")
-    press(F8)
-    press(BACK)
-    eq(settings_shown() or journal_shown(), false, "opened by itself: back closes it")
-    -- by the button in REFramework's menu, with the journal open: from the journal as well
-    press(F7)
-    ui.drawing_ui = true
-    ui.press("dd2dm_open_settings")
-    draw_ui()
-    ui.drawing_ui = false
-    frame()
-    eq(settings_shown() and not journal_shown(), true, "the menu's button")
-    press(BACK)
-    eq(journal_shown(), true, "leads back too")
-    press(F7)
-    ui.drawing_ui = true
-    ui.press("dd2dm_open_settings")
-    draw_ui()
-    ui.drawing_ui = false
-    frame()
-    press(BACK)
-    eq(settings_shown() or journal_shown(), false, "pressed without the journal: closed")
-    -- the journal switched off in it is not opened again
-    press(F7)
-    press(F8)
-    window_set("journal", false)
-    press(BACK)
-    press(BACK)
-    eq(settings_shown() or journal_shown(), false, "no journal to go back to")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a change from the settings window has the side effects of one from the menu", function()
-    world()
-    local M = load()
-    local i18n = mod("i18n")
-    frame()
-    for _ = 1, 3 do fight(strike) end
-    eq(M.info().history, 3, "three fights")
-    -- the language: at once, and the journal is rebuilt
-    local J = M.state.journal
-    J.dirty = false
-    window_click("dd2dm_snext:language") -- auto -> en
-    window_click("dd2dm_snext:language") -- en -> ru
-    eq(i18n.lang(), "ru", "Russian at once")
-    eq(J.dirty, true, "the journal will be built again")
-    frame()
-    eq(Drawn.has("Настройки"), true, "the window itself in Russian, from the next frame")
-    -- history_file: written at once
-    local seen = watch_history_file()
-    window_set("history_file", true)
-    eq(#seen.opens, 1, "history.json written in the frame of the click")
-    eq(#json_decode(R.files[HISTORY_FILE]), 3, "with the three fights")
-    eq(R.json_files[SETTINGS_FILE].history_file, true, "and the settings saved first")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the settings window's key wait: the next new key; Esc gives up; another key's code is refused", function()
-    world()
-    local M = load()
-    local Menu = mod("ui/menu")
-    local v = M.state.settings.values
-    frame()
-    press(F8)
-    for _ = 1, 6 do press(DOWN) end -- the keys' page, the toggle key first
-    press(ENTER)
-    -- Enter waits; the Enter still held is not taken
-    ui.keys_down[ENTER] = true
-    frame()
-    eq(Menu.waiting_for(), "toggle_key", "waiting for the toggle key")
-    frame()
-    eq(Drawn.has(mod("i18n").t("press_a_key")), true, "the row says so")
-    eq(v.toggle_key, F6, "the held Enter is not taken")
-    ui.keys_down[ENTER] = nil
-    frame()
-    -- F8 and F7 are the other keys' codes: refused, the wait goes on, F8 does not close the window
-    press(F8)
-    eq(settings_shown(), true, "F8 while the window waits: still open")
-    eq(Menu.capturing(), true, "still waiting")
-    eq(v.toggle_key, F6, "F8 not taken")
-    press(F7)
-    eq(M.info().journal, false, "F7 does not open the journal")
-    eq(v.toggle_key, F6, "F7 not taken")
-    eq(Menu.capturing(), true, "still waiting")
-    -- the window's own keys do nothing while it waits; Down is free, so it is taken
-    press(DOWN)
-    eq(choice(), "rows: keys toggle_key", "Down while waiting: no move")
-    eq(v.toggle_key, DOWN, "Down taken as the toggle key")
-    -- Esc gives up
-    press(ENTER)
-    eq(Menu.capturing(), true, "waiting again")
-    press(ESC)
-    eq(Menu.capturing(), false, "Esc: the wait is over")
-    eq(v.toggle_key, DOWN, "unchanged")
-    -- a free key is taken
-    press(ENTER)
-    eq(Menu.capturing(), true, "waiting")
-    press(0x41)
-    eq(v.toggle_key, 0x41, "A taken")
-    eq(Menu.capturing(), false, "the wait is over")
-    eq(Drawn.has("A"), true, "the row shows it")
-    press(DOWN)
-    eq(choice(), "rows: keys journal_key", "the keys move the choice again")
-    -- the settings key itself, from its row
-    press(DOWN)
-    press(ENTER)
-    press(F10)
-    eq(v.settings_key, F10, "the settings window's own key")
-    eq(settings_shown(), true, "still open: F10 was the key that was chosen")
-    press(F10)
-    eq(settings_shown(), false, "F10 closes it now")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a click in the settings window ends a key wait", function()
-    world()
-    local M = load()
-    local Menu = mod("ui/menu")
-    frame()
-    window_click("dd2dm_srow:journal_key")
-    eq(Menu.waiting_for(), "journal_key", "the window waits")
-    -- a click on anything else ends the wait, one on the row or its hint does only that
-    ui.press("dd2dm_sback")
-    frame()
-    eq(Menu.capturing(), false, "Cancel"); eq(choice(), "rows: keys journal_key", "on the same row")
-    window_click("dd2dm_srow:journal_key")
-    window_click("dd2dm_srow:journal_key")
-    eq(Menu.capturing(), false, "the row again")
-    window_click("dd2dm_srow:journal_key")
-    ui.press("dd2dm_srow:settings_key")
-    frame()
-    eq(Menu.waiting_for(), "settings_key", "another row: it waits instead")
-    window_click("dd2dm_srow:scale")
-    eq(Menu.capturing(), false, "another page's row: no wait")
-    -- a wait of the menu's button is seen in the window and ends there as its own
-    window_row("settings_key")
-    ui.press("dd2dm_settings_key")
-    draw_ui()
-    eq(Menu.waiting_for(), "settings_key", "the menu waits")
-    frame()
-    eq(Drawn.has(mod("i18n").t("press_a_key")), true, "the row says so")
-    ui.press("dd2dm_sback")
-    frame()
-    eq(Menu.capturing(), false, "Cancel"); eq(settings_shown(), true, "the window stays")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("window closed: one more key read a frame; open: its model only when something changed", function()
-    world()
-    local asked = watch_keys()
-    local M = load()
-    local SettingsView = mod("settings_view")
-    local build, built = SettingsView.build, 0
-    SettingsView.build = function(...)
-        built = built + 1
-        return build(...)
-    end
-    frame()
-    fight(strike)
-    for vk in pairs(asked) do asked[vk] = nil end
-    for _ = 1, 10 do frame() end
-    local total = 0
-    for _, n in pairs(asked) do total = total + n end
-    eq(asked[F8], 10, "the settings key once a frame")
-    eq(asked[F6], 10, "as the toggle key"); eq(asked[F7], 10, "and the journal key")
-    eq(total, 30, "nothing else")
-    eq(built, 0, "no model built")
-    eq(settings_shown(), false, "nothing drawn")
-    -- the journal off: two
-    M.state.settings:set("journal", false)
-    frame()
-    for vk in pairs(asked) do asked[vk] = nil end
-    for _ = 1, 10 do frame() end
-    total = 0
-    for _, n in pairs(asked) do total = total + n end
-    eq(total, 20, "the toggle and the settings key")
-
-    -- open: built once, again after a change, not for a move of the selection
-    press(F8)
-    for _ = 1, 5 do frame() end
-    eq(built, 1, "built once while nothing changes")
-    for vk in pairs(mod("ui/settings_window").KEYS) do eq(asked[vk] ~= nil, true, "its key " .. vk .. " is read") end
-    press(DOWN)
-    press(ENTER)
-    press(DOWN)
-    eq(built, 1, "a move of the choice, into a page or in it, builds nothing")
-    press(RIGHT) -- summary_autohide 0 -> 1
-    eq(M.state.settings.values.summary_autohide, 1, "a change")
-    eq(built, 2, "builds it again")
-    press(LEFT)
-    press(LEFT) -- at 0: no step, nothing changed
-    eq(built, 3, "only a change builds")
-    press(F8)
-    for _ = 1, 5 do frame() end
-    eq(built, 3, "closed: built no more")
-    SettingsView.build = build
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a settings window that fails to draw is reported and the meter still draws", function()
-    world()
-    local M = load()
-    frame()
-    fight(strike)
-    local UI = mod("ui/settings_window")
-    local draw = UI.draw
-    UI.draw = function() return {}, "drawing exploded" end
-    press(F8)
-    eq(overlay_shown(), true, "the meter still draws")
-    eq(M.info().errors > 0, true, "the error is caught and counted")
-    UI.draw = draw
-    frame()
-    eq(settings_shown(), true, "and the window draws again")
-end)
-
-test("a key wait ends when REFramework's menu opens or closes", function()
-    world()
-    local M = load()
-    local Menu = mod("ui/menu")
-    local i18n = mod("i18n")
-    local v = M.state.settings.values
-    local INSERT = 0x2D
-    frame()
-    -- the menu's button waits, the menu closes without a key: the wait is gone, not a prompt in the window
-    ui.drawing_ui = true
-    frame()
-    ui.press("dd2dm_settings_key")
-    draw_ui()
-    eq(Menu.waiting_for(), "settings_key", "the menu waits")
-    ui.drawing_ui = false
-    frame()
-    eq(Menu.capturing(), false, "closed: the wait is over")
-    press(F8)
-    eq(settings_shown(), true, "F8 opens the window")
-    eq(Drawn.has(i18n.t("press_a_key")), false, "no key prompt in it")
-    press(F10)
-    eq(v.settings_key, F8, "F10 does not become the settings key")
-    window_row("settings_key")
-    press(ENTER)
-    local key, by = Menu.waiting_for()
-    eq(key, "settings_key", "Enter starts a fresh wait"); eq(by, "window", "the window's")
-    press(ESC)
-
-    -- a wait started by a click: the Insert that closes the menu does not become the key
-    window_click("dd2dm_srow:toggle_key")
-    eq(Menu.waiting_for(), "toggle_key", "a click waits")
-    ui.keys_down[INSERT] = true
-    ui.drawing_ui = false
-    frame()
-    eq(Menu.capturing(), false, "the menu closed: the wait is over")
-    eq(v.toggle_key, F6, "Insert is not the toggle key")
-    ui.keys_down[INSERT] = nil
-    frame()
-    eq(settings_shown(), true, "the window stays open")
-
-    -- a wait started by Enter with the menu closed goes on until a key; opening the menu ends it
-    eq(choice(), "rows: keys toggle_key", "the toggle key's row, from the click")
-    press(ENTER)
-    for _ = 1, 5 do frame() end
-    eq(Menu.waiting_for(), "toggle_key", "still waiting after five frames")
-    ui.keys_down[INSERT] = true
-    ui.drawing_ui = true
-    frame()
-    eq(Menu.capturing(), false, "the menu opened: the wait is over")
-    eq(v.toggle_key, F6, "Insert is not the toggle key")
-    ui.keys_down[INSERT] = nil
-    frame()
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the journal key and the settings key act only for the window that has them", function()
-    world()
-    local M = load()
-    frame()
-    fight(strike)
-    -- the journal key is Down, one of the settings window's keys
-    M.state.settings:set("journal_key", DOWN)
-    press(F8)
-    press(DOWN)
-    eq(choice(), "pages: meter", "the window takes Down")
-    eq(M.info().journal, false, "the journal does not open")
-    eq(settings_shown(), true, "the window stays")
-    press(F8)
-    press(DOWN)
-    eq(M.info().journal, true, "the window closed: Down opens the journal")
-    -- the settings key is PgDn, one of the journal's keys
-    fight(strike)
-    M.state.settings:set("settings_key", PGDN)
-    press(PGDN)
-    eq(M.state.journal.index, 2, "the journal takes PgDn: the older fight")
-    eq(M.state.settings_window.open, false, "the settings window does not open")
-    eq(M.info().journal, true, "the journal stays")
-    press(DOWN)
-    eq(M.info().journal, false, "closed")
-    press(PGDN)
-    eq(M.state.settings_window.open, true, "the journal closed: PgDn opens the settings window")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("the settings window draws also while the display's size cannot be asked", function()
-    world()
-    local M = load()
-    frame()
-    press(F8)
-    local get = imgui.get_display_size
-    imgui.get_display_size = nil
-    frame()
-    imgui.get_display_size = get
-    eq(settings_shown(), true, "it still draws")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a settings window that cannot begin leaves its place and size to no other window", function()
-    world()
-    local M = load()
-    frame()
-    fight(strike)
-    local begin = imgui.begin_window
-    press(F8)
-    ui.next_pos, ui.next_size = nil, nil
-    imgui.begin_window = function(name, ...)
-        if name == SETTINGS_WINDOW then error("no window") end
-        return begin(name, ...)
-    end
-    frame()
-    imgui.begin_window = begin
-    eq(ui.next_size, nil, "the next window gets no size of the settings window's")
-    eq(ui.next_pos, nil, "nor its place")
-    eq(M.info().errors > 0, true, "the failure is caught")
-    eq(ui.balanced(), true, "balanced")
-end)
-
 -- The game's pause ---------------------------------------------------------------------------------------
 
 -- app.PauseManager as read in game: isPausedAny() is true while a menu of the game is open (W.paused). Gives
 -- the manager.
 local function pause_manager()
     W.paused = false
-    R.method("app.PauseManager", "isPausedAny", function() return W.paused end)
-    local manager = R.object("app.PauseManager")
-    R.singleton("app.PauseManager", manager)
-    return manager
+    W.G.answer = function() return W.paused end
+    return W.G.managers["app.PauseManager"]
 end
 
 -- The game calls made on any of `objects` from now on: a function that counts them.
@@ -6802,103 +5296,6 @@ test("paused in a menu: no meter, no enemy or boss numbers, no damage numbers; a
     hit(W.casca, W.goblin, 10, W.goblin.hp - 10, at(800, 500))
     frame()
     eq(texts_in(first), "10", "a new damage number")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("in the game's menus F7 and F8 open nothing", function()
-    world()
-    pause_manager()
-    local M = load()
-    frame()
-    fight(strike)
-    W.paused = true
-    frame()
-    eq(overlay_shown(), false, "paused: no summary")
-    press(F7)
-    eq(M.info().journal, false, "F7: no journal"); eq(journal_shown(), false, "nothing drawn")
-    press(F8)
-    eq(M.state.settings_window.open, false, "F8: no settings window"); eq(settings_shown(), false, "nothing drawn")
-    -- a key pressed in the menu and still held after it is no press
-    ui.keys_down[F7] = true
-    frame()
-    W.paused = false
-    frame()
-    eq(M.info().journal, false, "held over the menu's end: nothing")
-    ui.keys_down[F7] = nil
-    frame()
-    eq(overlay_shown(), true, "the pause over: the summary")
-    press(F7)
-    eq(journal_shown(), true, "the next press opens it")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a journal open as a menu of the game comes up waits unseen, takes no keys, and is back after it", function()
-    world()
-    pause_manager()
-    local M = load()
-    frame()
-    fight(strike)
-    fight(strike)
-    press(F7)
-    press(RIGHT)
-    press(DOWN)
-    local J = M.state.journal
-    eq(J.tab, "skills", "on Skills"); eq(J.sel.skills, 2, "with a member chosen")
-    W.paused = true
-    frame()
-    eq(journal_shown(), false, "not drawn"); eq(overlay_shown(), false, "nor the meter in its place")
-    for _, vk in ipairs({ LEFT, RIGHT, UP, DOWN, PGUP, PGDN }) do press(vk) end
-    press(F7)
-    eq(J.tab, "skills", "its keys do nothing"); eq(J.index, 1, "the same fight"); eq(J.sel.skills, 2, "the same row")
-    -- the menu closes with a key of the journal held
-    ui.keys_down[RIGHT] = true
-    frame()
-    W.paused = false
-    frame()
-    eq(journal_shown(), true, "back"); eq(J.tab, "skills", "the key held is no press")
-    ui.keys_down[RIGHT] = nil
-    frame()
-    press(RIGHT)
-    eq(J.tab, "defense", "the next one is")
-    press(F7)
-    eq(journal_shown(), false, "F7 closes it"); eq(overlay_shown(), true, "the summary")
-    eq(M.info().errors, 0, "no error caught")
-end)
-
-test("a settings window open as a menu of the game comes up waits unseen and is back after it", function()
-    world()
-    pause_manager()
-    local M = load()
-    local Menu = mod("ui/menu")
-    frame()
-    fight(strike)
-    window_click("dd2dm_srow:toggle_key")
-    eq(Menu.waiting_for(), "toggle_key", "it waits for a key")
-    W.paused = true
-    frame()
-    eq(settings_shown(), false, "not drawn"); eq(overlay_shown(), false, "nor the meter beside it")
-    eq(Menu.capturing(), false, "the wait for a key is over")
-    press(F9)
-    press(DOWN)
-    press(F8)
-    eq(M.state.settings.values.toggle_key, F6, "no key taken"); eq(choice(), "rows: keys toggle_key", "no row moved")
-    W.paused = false
-    frame()
-    eq(settings_shown() and overlay_shown(), true, "both back")
-    press(DOWN)
-    eq(choice(), "rows: keys journal_key", "Down: the next row")
-    press(F8)
-    eq(settings_shown(), false, "F8 closes it")
-    -- the button of REFramework's menu, pressed in a menu of the game: the window comes after it
-    W.paused = true
-    frame()
-    ui.press("dd2dm_open_settings")
-    draw_ui()
-    frame()
-    eq(settings_shown(), false, "not over the menu")
-    W.paused = false
-    frame()
-    eq(settings_shown(), true, "after it")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -7016,13 +5413,12 @@ test("the pause costs one game call a frame, the journal open or not", function(
     W.paused = false
     frame()
     -- the journal open: read as well (a pause stops the debug collector, the journal open or not)
-    press(F7)
-    eq(M.info().journal, true, "the journal is open")
+    open_screen("journal")
     at_start, looked = reads(), lookups
     for _ = 1, 5 do frame() end
     eq(reads() - at_start, 5, "the journal open: one isPausedAny a frame")
     eq(lookups - looked, 5, "the journal open: looked up each frame")
-    press(F7)
+    close_screen()
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -7195,21 +5591,16 @@ test("nothing is read for the buildup bars while paused, with the journal open, 
     W.paused = false
     frame()
     eq(buildup_text(), "Unconscious 313 / 1 400", "the pause over: back")
-    press(F7)
-    eq(M.info().journal, true, "the journal is open")
+    open_screen("journal")
     none("the journal open")
-    press(F7)
+    close_screen()
     eq(buildup_text(), "Unconscious 313 / 1 400", "closed: back")
     -- switched off: the bars found forgotten, the boss bar read no more
-    window_set("buildup_bars", false)
+    screen_set("buildup_bars", false)
     eq(M.state.settings.values.buildup_bars, false, "off")
     eq(mod("game/gauges").count(), 0, "the bars found forgotten")
-    press(F8)
-    ui.drawing_ui = false
     none("off")
-    window_set("buildup_bars", true)
-    press(F8)
-    ui.drawing_ui = false
+    screen_set("buildup_bars", true)
     eq(buildup_text(), "Unconscious 313 / 1 400", "on again: read and drawn")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -7316,14 +5707,12 @@ test("the player's numbers: HP above its HUD bar, stamina below its bar, from th
     -- only the player's numbers: no pawn's
     eq(#R.calls_of("get_Hit") > 0, true, "read")
     for _, c in ipairs(R.calls_of("get_Hit")) do eq(c.this, W.player, "asked of the player alone") end
-    -- their size: the enemy numbers', from the settings window
+    -- their size: the enemy numbers', from the settings
     local px = Drawn.player()[1].px
-    window_click("dd2dm_snext:enemy_hp_size")
+    on_row("enemy_hp_size", RIGHT)
     eq(M.state.settings.values.enemy_hp_size, 1.1, "100 % -> 110 %")
     frame()
     near(Drawn.scene_text("3 100 / 3 100").px, px * 1.1, 1e-9, "× 1.1")
-    press(F8)
-    ui.drawing_ui = false
     -- the game hides its HUD: none, and the numbers are not read
     h.drawn = false
     local on_numbers = calls_on(h.numbers)
@@ -7359,10 +5748,9 @@ test("nothing is read for the player's numbers while paused, with the journal op
     W.paused = false
     frame()
     eq(player_numbers(), "3 031 / 3 031 (3 100)|1 202 / 1 300", "the pause over: back")
-    press(F7)
-    eq(M.info().journal, true, "the journal is open")
+    open_screen("journal")
     none("the journal open")
-    press(F7)
+    close_screen()
     eq(player_numbers(), "3 031 / 3 031 (3 100)|1 202 / 1 300", "closed: back")
     -- switched off: the bars found forgotten, nothing read
     local gauges = mod("game/gauges")
@@ -7371,20 +5759,14 @@ test("nothing is read for the player's numbers while paused, with the journal op
         resets = resets + 1
         return reset()
     end
-    window_set("player_numbers", "off")
+    screen_set("player_numbers", "off")
     gauges.reset = reset
     eq(M.state.settings.values.player_numbers, "off", "off")
     eq(resets, 1, "the bars found forgotten")
-    press(F8)
-    ui.drawing_ui = false
     none("off")
-    window_set("player_numbers", "current_max")
-    press(F8)
-    ui.drawing_ui = false
+    screen_set("player_numbers", "current_max")
     eq(player_numbers(), "3 031 / 3 031|1 202 / 1 300", "on again, without the full max: read and drawn")
-    window_set("player_numbers", "current_max_full")
-    press(F8)
-    ui.drawing_ui = false
+    screen_set("player_numbers", "current_max_full")
     eq(player_numbers(), "3 031 / 3 031 (3 100)|1 202 / 1 300", "and with it")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -7521,16 +5903,12 @@ test("the screen fade is read only while the player's numbers are on and the HUD
     W.paused = true
     costs("paused", 0, 0)
     W.paused = false
-    press(F7)
-    costs("the journal open", 0, 0)
-    press(F7)
-    window_set("player_numbers", "off")
-    press(F8)
-    ui.drawing_ui = false
+    open_screen("journal")
+    costs("the journal open", 0, 10)        -- looked up to see that the HUD is still hidden, not for the fade
+    close_screen()
+    screen_set("player_numbers", "off")
     costs("the setting off", 0, 0)
-    window_set("player_numbers", "current_max_full")
-    press(F8)
-    ui.drawing_ui = false
+    screen_set("player_numbers", "current_max_full")
     costs("on again", 20, 10)
     eq(player_numbers(), BOTH, "shown")
 end)
@@ -7624,9 +6002,7 @@ test("the meal's time has a switch of its own: with it off nothing is read for i
     for _ = 1, 10 do frame(0.5) end
     eq(W.meal_reads, 0, "off: the meal is not read"); eq(bar_reads(), 0, "nor the HUD")
     eq(on_hud(), 0, "nor its lines")
-    window_set("meal_time", "number")
-    press(F8)
-    ui.drawing_ui = false
+    screen_set("meal_time", "number")
     eq(M.state.settings.values.meal_time, "number", "on")
     frame()
     eq(player_numbers(), "12 min", "the time alone: no numbers of his")
@@ -7647,11 +6023,9 @@ test("the meal's time has a switch of its own: with it off nothing is read for i
         resets = resets + 1
         return reset()
     end
-    window_set("meal_time", "off")
+    screen_set("meal_time", "off")
     eq(M.state.settings.values.meal_time, "off", "off again")
     eq(resets, 1, "what was found is forgotten")
-    press(F8)
-    ui.drawing_ui = false
     reads = W.meal_reads
     for _ = 1, 5 do frame(0.5) end
     eq(W.meal_reads, reads, "not read"); eq(player_numbers(), "", "not drawn")
@@ -7678,14 +6052,6 @@ test("the journal's boss bar and the meal's HUD: each read once a frame, neither
         eq(reads.boss .. " " .. reads.player, boss .. " " .. player, what .. ": the boss bar's reads, the HUD's")
         eq(player_numbers(), text, what .. ": the timer")
     end
-    local function change(key, value)       -- in the settings window, which stays closed before and after
-        ui.drawing_ui = true
-        press(F8)
-        window_set(key, value)
-        eq(M.state.settings.values[key], value, key)
-        press(F8)
-        ui.drawing_ui = false
-    end
     player_hud()
     eat()
     signs_at()
@@ -7696,14 +6062,14 @@ test("the journal's boss bar and the meal's HUD: each read once a frame, neither
     frame()
     hit(W.player, ogre, 100, 39900)
     costs("a fight", 1, 1, "12 min")
-    change("meal_time", "off")
+    screen_set("meal_time", "off")
     costs("the timer off", 1, 0, "")
     bar.drawn = true
     frame(0.5)
     eq(M.state.fight:enemy(mod("game/actors").of(ogre).key).boss, true, "the boss is noted all the same")
-    change("meal_time", "number"); change("journal", false)
+    screen_set("meal_time", "number"); screen_set("journal", false)
     costs("the journal off", 0, 1, "12 min")
-    change("journal", true)
+    screen_set("journal", true)
     costs("both on again", 1, 1, "12 min")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -7860,18 +6226,14 @@ test("a player's hit on an enemy feeds the plate model, only while enemy_plate i
     dot_tick(W.goblin, 5, W.goblin.hp - 5)
     eq(M.state.fight:snapshot(W.t).actors[player_key].dealt, dealt + 5, "the tick is the player's")
     eq(#fed, 1, "but feeds no plate")
-    -- off from the settings window: the hits are forgotten, none is fed
-    window_set("enemy_plate", false)
+    -- off from the settings: the hits are forgotten, none is fed
+    screen_set("enemy_plate", false)
     eq(M.state.settings.values.enemy_plate, false, "off")
     eq(#M.state.plate.hits, 0, "the hits forgotten")
-    press(F8)
-    ui.drawing_ui = false
     hit(W.player, ogre, 100, ogre.hp - 100, nil, { SlashDamage = 100 })
     eq(#fed, 1, "off: not fed")
     -- on again: fed again
-    window_set("enemy_plate", true)
-    press(F8)
-    ui.drawing_ui = false
+    screen_set("enemy_plate", true)
     hit(W.player, ogre, 100, ogre.hp - 100, nil, { SlashDamage = 100 })
     eq(#fed, 2, "on: fed")
     eq(M.info().errors, 0, "no error caught")
@@ -8216,22 +6578,17 @@ test("nothing is read for the plate while paused, with the journal open, or with
     frame()
     eq(plate_text(), "Griffin no data / Goblin no data", "the pause over: back")
     -- the journal open
-    press(F7)
-    eq(M.info().journal, true, "the journal is open")
+    open_screen("journal")
     none("the journal open")
-    press(F7)
+    close_screen()
     eq(plate_text(), "Griffin no data / Goblin no data", "closed: back")
     -- switched off, and the journal too (it wants to know a fight with a boss): the bars found are forgotten
     M.state.settings:set("journal", false)
-    window_set("enemy_plate", false)
+    screen_set("enemy_plate", false)
     eq(mod("game/gauges").count(), 0, "the bars found forgotten")
-    press(F8)
-    ui.drawing_ui = false
     none("off")
     -- on again: read and drawn at once
-    window_set("enemy_plate", true)
-    press(F8)
-    ui.drawing_ui = false
+    screen_set("enemy_plate", true)
     eq(plate_text(), "Griffin no data / Goblin no data", "on again: drawn")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -8328,7 +6685,7 @@ test("the plate lies over the HP numbers, under the damage numbers and the windo
     -- the goblin's name on the plate: the first text there without a table
     local function size() return Drawn.scene_text("Goblin").px end
     local px = size()
-    window_click("dd2dm_snext:enemy_plate_size")
+    on_row("enemy_plate_size", RIGHT)
     eq(M.state.settings.values.enemy_plate_size, 1.1, "100 % -> 110 %")
     hit(W.casca, goblin, 10, goblin.hp - 10, at(800, 500))
     frame()
@@ -8831,9 +7188,9 @@ test("signs: none while paused, with the journal open or without the player, and
     W.paused = false
     frame()
     eq(buildup_text(), ROW, "the pause over: back")
-    press(F7)
+    open_screen("journal")
     none("the journal open")
-    press(F7)
+    close_screen()
     eq(buildup_text(), ROW, "closed: back")
     local player = W.player
     W.player = nil
@@ -8846,14 +7203,13 @@ test("signs: none while paused, with the journal open or without the player, and
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("the view switched in the settings window: each shows its own at once, what is not shown is forgotten", function()
+test("the view switched in the settings: each shows its own at once, what is not shown is forgotten", function()
     local M, w = signs_scene({ player_numbers = false, enemy_hp_numbers = "off", boss_hp_numbers = "off",
         journal = false })
     frame()
     local function to(view)
-        window_click("dd2dm_snext:enemy_info")
+        on_row("enemy_info", RIGHT)
         eq(M.state.settings.values.enemy_info, view, "the view")
-        press(F8)
         ui.drawing_ui = false
         frame(0.2)
     end
@@ -8872,10 +7228,10 @@ test("the view switched in the settings window: each shows its own at once, what
     to("signs")
     eq(buildup_text(), ROW, "the row"); eq(on_plate(), "", "no plate")
     -- a sign switched off and on in the window
-    window_set("signs_resist", false)
+    screen_set("signs_resist", false)
     frame(0.2)
     eq(buildup_text(), "Head ×2 Fire Unconscious", "no resistance at once")
-    window_set("signs_resist", true)
+    screen_set("signs_resist", true)
     frame(0.2)
     eq(buildup_text(), ROW, "and back")
     eq(M.info().errors, 0, "no error caught")
@@ -9125,17 +7481,23 @@ test("Debug as the first setting ever changed: the data folder is made before an
     local M = load()
     frame()
     eq(folder, false, "nothing written with the defaults")
-    window_set("debug", true)
+    settings_row("debug")
+    press(KEY_F)
     eq(folder, true, "the settings saved at once")
-    eq(R.json_files[SETTINGS_FILE].debug, true, "with Debug on")
-    -- the settings window still open, its own save not due yet: the player's weapon is looked at
+    eq(R.json_files[SETTINGS_FILE].debug, true, "with Debug on, the screen still open")
+    -- the game goes on: the player's weapon is looked at
+    close_screen()
     frame(1)
     eq(T.str(lost), "", "no record or line lost for want of the folder")
     eq(#collected("weapon"), 1, "the weapon's record")
     eq(lines_with(R.files[LOG_FILE], "collect.jsonl: 0 bytes at start"), 1, "and its debug.log line")
-    -- another change alone still waits for the window to close
-    window_set("journal", false)
-    eq(R.json_files[SETTINGS_FILE].journal, true, "not saved yet")
+    -- another change alone waits for the screen to close
+    settings_row("summary_heal")
+    press(KEY_F)
+    eq(M.state.settings.values.summary_heal, false, "off")
+    eq(R.json_files[SETTINGS_FILE].summary_heal, true, "not saved yet")
+    close_screen()
+    eq(R.json_files[SETTINGS_FILE].summary_heal, false, "saved as it closes")
     eq(M.info().errors, 0, "no error caught")
 end)
 
@@ -9535,14 +7897,14 @@ test("with every part off, HiddenScreens.current is never called; one on, it is,
     for _ = 1, 5 do frame() end
     eq(W.hs.current, 0, "never called")
     eq(hidden_text(), "", "no panel")
-    -- switched on in the settings window
-    window_set("hidden_rings", true)
+    -- switched on in the settings
+    screen_set("hidden_rings", true)
     eq(M.state.settings.values.hidden_rings, true, "on")
     frame()
     eq(W.hs.current > 0, true, "called"); eq(W.hs.parts, "ring", "for the rings alone")
-    eq(hidden_text(), "Макс. здоровье: +200", "the panel, by the settings window")
+    eq(hidden_text(), "Макс. здоровье: +200", "the panel, by the settings")
     local forgotten = W.hs.forgotten
-    window_set("hidden_rings", false)
+    screen_set("hidden_rings", false)
     eq(M.state.settings.values.hidden_rings, false, "off")
     eq(M.state.hidden_view.panel, nil, "the panel kept is forgotten")
     eq(W.hs.forgotten > forgotten, true, "and the screens found")
@@ -9560,10 +7922,10 @@ test("each part of the hidden stats is switched by itself", function()
     frame()
     eq(W.hs.parts, "augment camp food gear ring", "all of them on")
     for key, kind in pairs(PARTS) do
-        window_set(key, false)
+        screen_set(key, false)
         frame()
         eq(W.hs.parts, (("augment camp food gear ring "):gsub(kind .. " ", ""):gsub(" $", "")), key .. " off")
-        window_set(key, true)
+        screen_set(key, true)
         frame()
         eq(W.hs.parts, "augment camp food gear ring", key .. " on again")
     end
@@ -9579,13 +7941,12 @@ test("with the journal open: no panel and no screen read; closed: the panel is b
     frame()
     eq(hidden_text(), "Макс. здоровье: +200", "the panel")
     local calls = W.hs.current
-    press(F7)
-    eq(journal_shown(), true, "F7 opens the journal")
+    open_screen("journal")
+    calls = W.hs.current
     for _ = 1, 3 do frame() end
     eq(W.hs.current, calls, "the screens not read while it is open")
     eq(hidden_text(), "", "no panel")
-    press(F7)
-    eq(journal_shown(), false, "F7 closes it")
+    close_screen()
     eq(hidden_text(), "Макс. здоровье: +200", "the panel back")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -9636,12 +7997,12 @@ test("the language set from ru to en between frames: the next frame's text is en
     mod("i18n").set("en")
     frame()
     eq(hidden_text(), "Max Health: +200", "en at once")
-    -- through the settings window as well: ru -> en (the language already en), then en -> ru
-    window_click("dd2dm_sprev:language")
+    -- through the settings as well: ru -> en (the language already en), then en -> ru
+    on_row("language", LEFT)
     eq(M.state.settings.values.language, "en", "the setting en")
     frame()
     eq(hidden_text(), "Max Health: +200", "en still")
-    window_click("dd2dm_snext:language")
+    on_row("language", RIGHT)
     eq(mod("i18n").lang(), "ru", "the window's step: en -> ru")
     frame()
     eq(hidden_text(), "Макс. здоровье: +200", "ru again")
@@ -10506,8 +8867,7 @@ test("hidden-stats evidence: a ring changed on the paused equipment screen is on
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("the journal open in a pause: no weapon look and no evidence snapshot in it, the snapshot 1 s after its end; "
-    .. "the journal back", function()
+test("the mod's own pause: no weapon look and no evidence snapshot in it, the snapshot 1 s after its end", function()
     world({ settings = { debug = true } })
     pause_manager()
     local M = load()
@@ -10515,47 +8875,34 @@ test("the journal open in a pause: no weapon look and no evidence snapshot in it
     armed("wp01_000_00")
     frame()
     fight(strike)
-    eq(overlay_shown(), true, "the summary")
     eq(#collected("weapon"), 1, "the sword seen")
-    -- the journal open, then the pause menu, a bow taken meanwhile
-    press(F7)
-    eq(journal_shown(), true, "the journal")
-    W.paused = true
-    frame()
+    -- the journal; a bow taken meanwhile, as far as the reads would tell
+    open_screen("journal")
     local snaps = W.snaps
-    eq(M.state.paused, true, "the pause read with the journal open")
     armed("wp02_000_00")
     for _ = 1, 5 do frame(1) end
-    eq(W.snaps, snaps, "no snapshot in the pause")
-    eq(#collected("weapon"), 1, "no weapon look in the pause")
-    eq(journal_shown(), false, "no journal over the menu")
-    eq(overlay_shown(), false, "no meter either")
-    eq(M.state.hidden, false, "its hidden state untouched")
-    -- the pause ends with the journal open (quitting to the title ends it as the world starts going): none in the
-    -- second after it, one then
-    W.paused = false
-    frame()
-    eq(M.state.paused, false, "the pause's end read with the journal open")
-    eq(W.snaps, snaps, "none at the first frame after the pause")
-    eq(#collected("weapon"), 2, "the bow seen")
+    eq(W.snaps, snaps, "no snapshot"); eq(#collected("weapon"), 1, "no weapon look")
+    press(ESC)
+    until_given_back()
+    eq(W.snaps, snaps, "none as the game goes on")
     frame(0.5)
-    eq(W.snaps, snaps, "none 0.5 s after it")
+    eq(W.snaps, snaps, "none 0.5 s after it"); eq(#collected("weapon"), 2, "the bow seen")
     frame(0.6)
     eq(W.snaps, snaps + 1, "one 1 s after it")
-    eq(journal_shown(), true, "the journal is back")
-    -- the pause menu again: none in it either
-    frame(2)
+    -- a menu of the game over the screen: the screen goes, the pause is the menu's
+    open_screen("journal")
     W.paused = true
     frame()
+    eq(screen_shown(), nil, "no journal over the menu"); eq(overlay_shown(), false, "no meter either")
+    eq(M.state.paused, true, "the menu's pause"); eq(M.state.hidden, false, "the meter's hidden state untouched")
     snaps = W.snaps
     for _ = 1, 5 do frame(1) end
-    eq(W.snaps, snaps, "paused with the journal open: none")
+    eq(W.snaps, snaps, "no snapshot in it"); eq(#collected("weapon"), 2, "no weapon look")
     W.paused = false
     frame()
-    eq(journal_shown(), true, "the pause over: the journal")
-    frame(0.5)
-    eq(W.snaps, snaps, "none 0.5 s after the pause's end")
-    frame(0.6)
+    eq(screen_shown(), nil, "it does not come back"); eq(overlay_shown(), true, "the meter does")
+    eq(W.snaps, snaps, "none at the first frame after the menu")
+    frame(1.1)
     eq(W.snaps, snaps + 1, "one 1 s after it")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -10595,13 +8942,13 @@ test("hidden-stats evidence: Debug off and on again starts afresh: what changed 
     W.snap = stat_snap({ 10223, 10227 }, 3100)
     frame()
     eq(W.snaps, 1, "a snapshot")
-    window_set("debug", false)
-    eq(M.state.settings.values.debug, false, "Debug off in the settings window")
+    screen_set("debug", false)
+    eq(M.state.settings.values.debug, false, "Debug off in the settings")
     -- while it is off: a ring changed and the numbers with it (and a meal, a level up...)
     W.snap = stat_snap({ 3502, 10227 }, 3300)
     for _ = 1, 5 do frame(1) end
     eq(W.snaps, 1, "none while it is off")
-    window_set("debug", true)
+    screen_set("debug", true)
     eq(M.state.settings.values.debug, true, "on again")
     frame(2)
     eq(W.snaps >= 2, true, "looked again")
@@ -10916,7 +9263,7 @@ test("the pause manager is never kept: a scene change's new manager is read, the
     frame()
     eq(M.state.paused, true, "the new manager's pause is read")
     eq(on_old(), 0, "the old manager not asked")
-    eq(on_fresh(), 1, "the new one asked once")
+    eq(on_fresh(), 2, "the new one asked: whether anybody holds the game, and whether it is the mod")
     W.paused = false
     frame()
     -- the player gone (a load): still looked up in each frame it is read, never kept into the next
@@ -11064,6 +9411,14 @@ local function until_ready(E, M)
     error("not ready: " .. T.str(M.info().renderer))
 end
 
+local function until_phase(E, phase)
+    for _ = 1, 200 do
+        if DD2DM.state.window.phase == phase then return end
+        game_frame(E)
+    end
+    error("not " .. tostring(phase) .. ": " .. tostring(DD2DM.state.window.phase), 2)
+end
+
 local function gui_screen(E)
     for _, go in ipairs(E.live(GUI_NAME)) do
         if go.gui and go.gui.path == GUI_SCREEN then return go end
@@ -11103,7 +9458,7 @@ test("the game draws the mod, from its first frame on", function()
     eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
 end)
 
-test("with debug on, how many elements the game holds for the mod is told after a fight and after a window", function()
+test("with debug on, how many elements the game holds for the mod is told after a fight and after the screen", function()
     local E = gui_world({ settings = { debug = true } })
     local M = load()
     until_ready(E, M)
@@ -11118,9 +9473,11 @@ test("with debug on, how many elements the game holds for the mod is told after 
     eq(#told(), 1, "not a line a frame")
     for i, key in ipairs({ F7, F8 }) do
         press(key)
+        until_phase(E, "open")
         for _ = 1, 20 do game_frame(E) end
-        eq(#told(), i, "none while a window is open")
+        eq(#told(), i, "none while the screen is open")
         press(key)
+        until_phase(E, nil)
         for _ = 1, 3 do game_frame(E) end
         eq(#told(), i + 1, "one when it closed")
         eq(told()[i + 1], M.info().renderer.elements, "as many as there are")

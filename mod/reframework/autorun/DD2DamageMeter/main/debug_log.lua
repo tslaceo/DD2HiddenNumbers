@@ -247,8 +247,8 @@ end
 
 -- "renderer: 212 elements": how many elements the game holds for the mod while it draws it (native/host.lua sets the
 -- most). They are kept until its screen is opened anew, so each such line has the largest count since then: the one
--- after a fight's line (written by the entry file) what the fight took, the one after the journal or the settings
--- window has closed (note_renderer) what that window took. Only with `debug` on.
+-- after a fight's line (written by the entry file) what the fight took, the one after the mod's screen has closed
+-- (note_renderer) what that took. Only with `debug` on.
 local function log_elements()
     if settings.values.debug and Gfx.state() == "ready" then
         log_line(string.format("renderer: %d elements", Gfx.status().elements))
@@ -261,9 +261,9 @@ end
 -- "; no room for more than 1500 elements": a frame needed more, what it drew last is missing), "renderer: waiting
 -- (<why>)": nothing of the mod is seen, it is tried again. That it waits, and that this is over, is told whatever
 -- `debug` says, at most RENDERER_TOLD_MAX times a game session. A few values compared a frame. Also log_elements, each
--- time the journal or the settings window has closed.
+-- time the mod's screen has closed.
 local function note_renderer()
-    local open = S.journal.open or S.settings_window.open
+    local open = S.window.phase ~= nil
     if S.renderer_window and not open then log_elements() end
     S.renderer_window = open
     local state, err, lost, limit = Gfx.state()

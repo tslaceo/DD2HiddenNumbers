@@ -12,8 +12,8 @@
 --                 3 (inside), settings = SettingsView.place's, fight, tab, sel, dialog = nil | { id = "reset" |
 --                 "start_over", yes } }
 --     model       SettingsView.build's
---     hints       { { word, action[, action] } }, as they are read from the left, one word for one key or for two; none
---                 while a dialog is up
+--     hints       { { word, action... } }, as they are read from the left, one word for one key or for pairs of them;
+--                 none while a dialog is up
 --     sign        sign(vk) -> tag | nil, name: the sign of the key, or of the gamepad's button that does the same. An
 --                 action is asked for by the key it has: Screen.KEYS[action]
 --     key_sign    the same for the keys that are values of the settings (nil: sign)
@@ -262,14 +262,19 @@ local function light_root(b, state)
     end
 end
 
--- The keys of a hint; two ways of the gamepad's cross are one: the game has a sign of them together.
+-- The keys of a hint, from the left; two ways of the gamepad's cross are one: the game has a sign of them together.
 local function keys_of(b, hint)
-    local one, two = Screen.KEYS[hint[2]], Screen.KEYS[hint[3]]
-    if one and two then
-        local both = Skin.PAD_PAIR[b.pen.asked(one)]
-        if both and both[b.pen.asked(two)] then return { { one, two } } end
+    local keys = {}
+    for i = 2, #hint, 2 do
+        local one, two = Screen.KEYS[hint[i]], Screen.KEYS[hint[i + 1]]
+        local both = two and Skin.PAD_PAIR[b.pen.asked(one)]
+        if both and both[b.pen.asked(two)] then
+            keys[#keys + 1] = { one, two }
+        else
+            keys[#keys + 1], keys[#keys + 2] = one, two
+        end
     end
-    return { one or two, one and two }
+    return keys
 end
 
 -- The hints with their right end at x -> where they start. Unseen they are only measured.

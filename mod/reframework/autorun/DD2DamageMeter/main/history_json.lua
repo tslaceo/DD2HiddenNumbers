@@ -83,7 +83,7 @@ local function load_history()
     end
     for i = S.history:count(), 1, -1 do merged:push(S.history:get(i)) end
     S.history = merged
-    S.models_dirty, S.journal.dirty = true, true
+    S.models_dirty = true
 end
 
 -- The whole history, newest first, as far as MAX_BYTES holds. Each fight was made into text once, when it was kept.

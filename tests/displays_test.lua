@@ -1,8 +1,8 @@
 package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 
--- The same picture on every display: what the meter, the journal, the settings window, the line of the keys while the
--- meter is moved and the numbers and signs by the game's bars draw on each is held against what they draw on
--- 1920 x 1080, in both languages, at the default size and at the largest.
+-- The same picture on every display: what the meter, the sections of the settings, the line of the keys while the meter
+-- is moved and the numbers and signs by the game's bars draw on each is held against what they draw on 1920 x 1080, in
+-- both languages, at the default size and at the largest. The journal's crowds are in screen_journal_test.lua.
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
@@ -10,12 +10,10 @@ local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local SettingsView = require("DD2DamageMeter/settings_view")
 local View = require("DD2DamageMeter/view")
-local Journal = require("DD2DamageMeter/journal")
-local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Overlay = require("DD2DamageMeter/ui/overlay")
-local JournalUI = require("DD2DamageMeter/ui/journal")
-local SettingsUI = require("DD2DamageMeter/ui/settings_window")
+local Screen = require("DD2DamageMeter/ui/screen")
+local ScreenView = require("DD2DamageMeter/screen_view")
 local MoveHints = require("DD2DamageMeter/ui/move_hints")
 local ExampleFight = require("DD2DamageMeter/example_fight")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
@@ -30,7 +28,7 @@ local F = require("journal_fixture")
 local rec = require("stubs/native").install() -- the game's lists
 
 -- What keeps something from one frame to the next.
-local MODULES = { Overlay, JournalUI, SettingsUI, MoveHints, EnemyPlate }
+local MODULES = { Overlay, EnemyPlate }
 
 -- { width, height, what the sizes are drawn times }
 local FULL_HD = { 1920, 1080, 1 }
@@ -95,34 +93,20 @@ local function meter_cases()
     }
 end
 
--- The settings window: each page beside its rows, then its rows with a row in the middle chosen; and on the way between
--- the two, frame after frame.
-local function settings_window(s, picture)
-    local clock, now = Gfx.clock, 0
-    Gfx.clock = function() return now end
-    local ok, err = pcall(function()
-        for _, g in ipairs(SettingsView.GROUPS) do
-            local motion = {}
-            local at = { page = g.id, rows = { [g.id] = g.keys[#g.keys // 2 + 1] } }
-            local function frame()
-                local page, row, col = SettingsView.place(s, at)
-                picture.clear()
-                local _, e = SettingsUI.draw({ model = SettingsView.build(s, i18n), page = page, row = row, col = col,
-                    inside = at.inside, motion = motion, sure = "reset",
-                    sign = function(vk) return vk == 0x77 and "F8" or nil, "k" .. vk end }, s)
-                if e then error(e) end
-                picture.take()
-            end
-            frame()
-            at.inside = true
-            for _ = 1, 4 do
-                frame()
-                now = now + 3 / 60
-            end
-        end
-    end)
-    Gfx.clock = clock
-    if not ok then error(err) end
+-- The mod's screen with the sections of the settings: their list, then each of them, with a row in its middle chosen.
+local function sections(s, picture)
+    local function show(depth, group)
+        local at = { root = "settings", depth = depth, fight = 1, tab = "summary", sel = 1, settings = { page = group.id,
+            inside = depth == 3, rows = { [group.id] = group.keys[#group.keys // 2 + 1] } } }
+        picture.clear()
+        local _, e = Screen.draw({ at = at, model = SettingsView.build(s, i18n), motion = {}, t = 100, journal = {},
+            hints = ScreenView.hints({ i18n = i18n, settings = s }, at), pictured = s,
+            sign = function(vk) return nil, "k" .. vk end }, s)
+        if e then error(e) end
+        picture.take()
+    end
+    show(2, SettingsView.GROUPS[1])
+    for _, g in ipairs(SettingsView.GROUPS) do show(3, g) end
 end
 
 -- The meter moved by hand, with its example and the line of the keys: in each corner of the display and in the middle
@@ -156,8 +140,8 @@ local function moving(s, picture)
             for n = 1, 2 do -- the line knows how wide it is once it was drawn
                 picture.clear()
                 meter_at(x, y)
-                local _, e = MoveHints.draw({ sign = function(vk) return signs[vk], "key " .. vk end,
-                    meter = { x - left, y, x + right, y + down } }, s)
+                local e = MoveHints.draw({ sign = function(vk) return signs[vk], "key " .. vk end,
+                    meter = { x - left, y, x + right, y + down }, frames = 1 })
                 if e then error(e) end
                 local free = corner[1] ~= 0.5 or math.max(y, ui.display.y - y - down) >= LINE * ui.display.y
                 if n == 2 and free then picture.take() end
@@ -166,24 +150,9 @@ local function moving(s, picture)
     end
 end
 
-local function window_cases(lang)
-    local list = {}
-    local ctx = F.ctx(lang)
-    for _, tab in ipairs(Journal.TABS) do
-        local build = tab == "enemies" and Journal.enemies or JournalTabs[tab]
-        local state = { tab = tab, header = Journal.header(F.snap, ctx, 2, 32), body = build(F.snap, ctx, 1),
-            sign = function(vk) return vk == 0x76 and "F7" or nil, string.format("%02X", vk) end }
-        list[#list + 1] = { "journal " .. tab, function(s) return JournalUI.draw(state, s) end }
-    end
-    local total = F.crowd_session(9, 6)
-    local names = F.crowd_ctx(lang)
-    local whole = { tab = "summary", header = JournalTabs.session_header(total, names),
-        body = JournalTabs.session(total, names), session = { sure = false },
-        sign = function(vk) return vk == 0x76 and "F7" or nil, string.format("%02X", vk) end }
-    list[#list + 1] = { "journal session", function(s) return JournalUI.draw(whole, s) end }
-    list[#list + 1] = { "settings window", pages = settings_window }
-    list[#list + 1] = { "moving the meter", pages = moving }
-    return list
+local function screen_cases()
+    return { { "sections", pages = sections, roomy = true }, -- an example has more room on a higher display
+        { "moving the meter", pages = moving } }
 end
 
 -- The game's bars as it gives them on a 16:9 display.
@@ -260,7 +229,8 @@ local function picture(d)
                 texts[#texts + 1] = { text = c.text, px = c.px, x0 = c.x, y0 = c.y, x1 = c.x + w, y1 = c.y + c.px }
                 reach(c.x, c.y, c.x + w, c.y + c.px)
             elseif c.fn ~= "back" and c.fn ~= "rule" then -- their soft ends may leave it
-                reach(Bounds.box(c))
+                local x0, y0, x1, y1 = Bounds.box(c)
+                if x0 and y1 then reach(x0, y0, x1, y1) end -- not a light, nor a line of the screen
             end
         end
         p.pages[#p.pages + 1] = texts
@@ -307,7 +277,7 @@ local function draw_all(fn)
     for _, lang in ipairs({ "en", "ru" }) do
         i18n.set(lang)
         local cases = meter_cases()
-        table.move(window_cases(lang), 1, 20, #cases + 1, cases)
+        table.move(screen_cases(), 1, 20, #cases + 1, cases)
         table.move(scene_cases(), 1, 20, #cases + 1, cases)
         for _, scale in ipairs({ 1, 2 }) do
             for _, case in ipairs(cases) do
@@ -323,8 +293,9 @@ end
 
 local function each(fn)
     if drawn == nil then
-        drawn = {}
-        draw_all(function(...) drawn[#drawn + 1] = table.pack(...) end)
+        local all = {}
+        draw_all(function(...) all[#all + 1] = table.pack(...) end)
+        drawn = all
     end
     for _, r in ipairs(drawn) do fn(table.unpack(r, 1, r.n)) end
 end
@@ -349,7 +320,7 @@ test("a text is as high on every display, against the display's height or, where
                 local same = sizes[t.text] == nil
                 for _, px in ipairs(sizes[t.text] or {}) do
                     same = same or math.abs(t.px / f - px) < 1e-6
-                        or case.roomy and d[2] / d[1] > 1080 / 1920 and t.px / f > px
+                        or case.roomy and d[2] / d[1] > 1080 / 1920 and t.px / f > px * 0.99 -- whole pixels
                 end
                 n = n + 1
                 if not same then wrong[#wrong + 1] = string.format("%s: «%s» %.2f px", where, t.text, t.px) end
@@ -487,7 +458,7 @@ end)
 test("the sizes follow a display that changes while the game runs, at the next frame", function()
     i18n.set("en")
     local cases = meter_cases()
-    table.move(window_cases("en"), 1, 20, #cases + 1, cases)
+    table.move(screen_cases(), 1, 20, #cases + 1, cases)
     table.move(scene_cases(), 1, 20, #cases + 1, cases)
     for _, case in ipairs(cases) do
         if not case.pages then

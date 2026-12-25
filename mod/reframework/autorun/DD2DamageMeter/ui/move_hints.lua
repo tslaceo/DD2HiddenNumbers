@@ -1,95 +1,83 @@
--- What the keys do while the player moves the meter (main/move_meter.lua): one line of hints as the ones at the bottom
--- of the settings window and as large, over the scene on a soft dark backdrop. It stands in the middle of the bottom
--- of the screen; while the meter is there, at another place of the bottom or the top where it is not. Drawn with the
--- journal's pen in both looks; no game logic and no texts of its own.
+-- What is drawn over the paused world with the meter while the player moves it (main/move_meter.lua): one line that
+-- says what the keys do, as the hints of the mod's screen and as large, on a soft dark backing; and where the game does
+-- not show its HUD under the pause, dim frames where its map and the player's bars are, for the meter to be put clear
+-- of them. No game logic; the words come from i18n.
 --
--- MoveHints.draw(state, settings) -> actions, err
---   state   = { sign = function(vk) -> tag | nil, name (what the signs of the keys are now), meter = nil or { x0, y0,
---             x1, y1 }, where the meter is on the screen }
---   actions = { done, cancel = boolean, dx, dy = -1|0|1 }    what was clicked: the mouse works while the REFramework
---             menu is open, and every sign does what its key does
---   err     = nil, or the message of an error caught while drawing. draw never raises
--- Button ids: "##dd2dm_mleft", "##dd2dm_mright", "##dd2dm_mup", "##dd2dm_mdown", "##dd2dm_mdone", "##dd2dm_mcancel".
--- MoveHints.reset() forgets the imgui calls found missing and how wide the line was.
+--   MoveHints.draw(state) -> err    never raises: nil, or the message of an error caught
+--     state = { sign = function(vk) -> tag | nil, name (what the signs of the keys are now), meter = nil or { x0, y0,
+--               x1, y1 }, where the meter is, in pixels of the picture, frames = 0..1, how much of the two frames is
+--               to be seen (nil: none) }
+-- The line stands over the bars, in the middle; while the meter is there, in the first free one of its other places. The game's HUD is in the
+-- middle 16:9 of the picture and so are the frames.
 local i18n = require("DD2DamageMeter/i18n")
-local Kit = require("DD2DamageMeter/ui/kit")
-local Pen = require("DD2DamageMeter/ui/journal_pen")
-local SettingsUI = require("DD2DamageMeter/ui/settings_window")
+local Gfx = require("DD2DamageMeter/ui/gfx")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
+local Screen = require("DD2DamageMeter/ui/screen")
+
+local imgui = Gfx.imgui
 
 local MoveHints = {}
 
-local NAME = "DD2DamageMeter move"             -- the window's for imgui
-local H, SIDE = 52, 26                         -- the line's height, and the room left and right of its words, in units
-local FIRST_W = 600                            -- how wide it is taken to be before it was ever drawn
-local EDGE = 36 / 1440                         -- from the edge of the screen, of its height
-local APART = 12                               -- units, at least, from the meter
+local W, H = 1920, 1080                      -- the units all below is in, those of the game's HUD
+local HIGH, SIDE = 38, 26                    -- the line's backing, and the room left and right of its words
 local DARK = 0.8
-
-local ENTER, BACK, LEFT, UP, RIGHT, DOWN = 0x0D, 0x08, 0x25, 0x26, 0x27, 0x28
-local ID = "##dd2dm_m"
-local CLICKS = {
-    [ID .. "left"] = { "dx", -1 }, [ID .. "right"] = { "dx", 1 }, [ID .. "up"] = { "dy", -1 },
-    [ID .. "down"] = { "dy", 1 }, [ID .. "done"] = { "done", true }, [ID .. "cancel"] = { "cancel", true },
-}
-
-local missing, width                           -- the line's width in units, as it was drawn last
-
-function MoveHints.reset()
-    missing, width = {}, FIRST_W
-end
-MoveHints.reset()
+local APART = 12                             -- from the meter, at least
+local EDGE = 36                              -- from the picture's sides
+local LOW, HIGHER = 916, 150                 -- where its middle goes: over the bars and their numbers; under the place
+                                             -- of a boss's bar
+local TOP, BOTTOM = 34, 1046                 -- and, beside a meter as high as the picture, at its very edges
+-- The map, and the player's two bars at their longest, as the game has them.
+local FRAMES = { { 100, 695, 375, 930 }, { 570, 1000, 1350, 1036 } }
+local FRAME, INSIDE, THICK = 0x66F3FBFF, 0x40000000, 1.5
 
 local function hints()
-    return {
-        { i18n.t("hint_cancel"), { ID .. "cancel", BACK } },
-        { i18n.t("hint_done"), { ID .. "done", ENTER } },
-        { i18n.t("hint_move"), { ID .. "left", LEFT }, { ID .. "right", RIGHT }, { ID .. "up", UP },
-            { ID .. "down", DOWN } },
-    }
+    return { { i18n.t("hint_move"), "left", "right", "up", "down" }, { i18n.t("hint_done"), "enter" },
+        { i18n.t("hint_cancel"), "back" } }
 end
 
--- Where a line of w x h goes: the first of the six places that the meter leaves free, else the first.
-local function place(w, h, u, meter)
-    local dw, dh = Kit.display_size(missing)
-    if dw == nil then dw, dh = 1920, 1080 end
-    local edge = EDGE * dh
-    local xs, first = { (dw - w) / 2, dw - w - edge, edge }, nil
-    for _, y in ipairs({ dh - h - edge, edge }) do
-        for _, x in ipairs(xs) do
-            first = first or { x, y }
-            local far = APART * u
-            if meter == nil or x + w + far <= meter[1] or x - far >= meter[3] or y + h + far <= meter[2]
-                    or y - far >= meter[4] then
-                return Kit.round(x), Kit.round(y)
-            end
-        end
+local function clear_of(meter, x0, y0, x1, y1, far)
+    return meter == nil or x1 + far <= meter[1] or x0 - far >= meter[3] or y1 + far <= meter[2] or y0 - far >= meter[4]
+end
+
+-- The first of the places that the meter leaves free, else the first one -> the line's right end and its middle.
+local function place(meter, w, k, pw, ph)
+    local side, half = SIDE * k, HIGH * k / 2
+    local top = (ph - H * k) / 2
+    local middle, first = (pw + w) / 2, nil
+    for _, p in ipairs({ { middle, LOW }, { middle, HIGHER }, { pw - (EDGE + SIDE) * k, HIGHER },
+        { (EDGE + SIDE) * k + w, HIGHER }, { middle, TOP }, { middle, BOTTOM } }) do
+        local right, y = p[1], top + p[2] * k
+        first = first or { right, y }
+        if clear_of(meter, right - w - side, y - half, right + side, y + half, APART * k) then return right, y end
     end
-    return Kit.round(first[1]), Kit.round(first[2])
+    return first[1], first[2]
 end
 
-function MoveHints.draw(state, settings)
-    local actions = { done = false, cancel = false, dx = 0, dy = 0 }
-    local u
-    local err = Kit.panel({
-        name = NAME, missing = missing, actions = actions, soft = DARK,
-        place = function()
-            local _, scale
-            _, _, _, _, u, scale = SettingsUI.place(settings, missing)
-            local w, h = Kit.round(width * u), Kit.round(H * u)
-            local x, y = place(w, h, u, state.meter)
-            return x, y, w, h, scale
-        end,
-        fill = function(k)
-            local p, list = Pen.new(k, u, state.sign, missing), hints()
-            local wide = p:hints_width(list)
-            -- in the middle of the place also in the one frame that another device's signs make it wider or narrower
-            local id = p:hints((width + wide) / 2, H / 2 - Pen.HINT_MIDDLE, list)
-            width = wide + 2 * SIDE
-            local what = CLICKS[id]
-            if what then actions[what[1]] = what[2] end
-        end,
-    })
-    return actions, err
+local function draw_frames(share)
+    local w, h = Gfx.display()
+    if w == nil or share <= 0 then return end
+    local k = math.min(w / W, h / H)
+    local x, y, list = (w - W * k) / 2, (h - H * k) / 2, imgui.get_background_draw_list()
+    for _, f in ipairs(FRAMES) do
+        local from, to = { x + f[1] * k, y + f[2] * k }, { x + f[3] * k, y + f[4] * k }
+        list:add_rect_filled(from, to, SceneText.faded(INSIDE, share))
+        list:add_rect(from, to, SceneText.faded(FRAME, share), 0, 0, math.max(1, THICK * k))
+    end
+end
+
+local function draw(state)
+    draw_frames(state.frames or 0)
+    Screen.hint_line(hints(), state.sign, function(w, k, pw, ph)
+        local right, middle = place(state.meter, w, k, pw, ph)
+        local side, half = SIDE * k, HIGH * k / 2
+        imgui.get_background_draw_list():back(right - w - side, middle - half, right + side, middle + half, DARK)
+        return right, middle
+    end)
+end
+
+function MoveHints.draw(state)
+    local ok, err = pcall(draw, state)
+    return (not ok) and tostring(err) or nil
 end
 
 return MoveHints

@@ -12,6 +12,8 @@
 --   G.line = true          somebody speaks;  G.talk  whether the game's switch hides that;  G.drawn  whether the line
 --                          is on the screen: it follows both as the game goes on, at once and without a fade
 --   G.menu(on)             a menu of the game pauses it (the same kind under another name), or no longer
+--   G.answer = fn          asked at each read of isPausedAny: whether a menu of the game is up (G.menu); an answer that
+--                          is not a boolean is what isPausedAny gives then
 --   G.asked, G.set, G.told   what was asked for, in order: "+" / "-" a pause taken / given back; "+1", "-2" the bits;
 --                          "+" / "-" the lines hidden / shown
 --   G.sticks = true        the line is drawn whatever the switch says
@@ -68,6 +70,11 @@ function M.install(R, opts)
     local function method(type_name, sig, fn) R.method(type_name, sig, call(sig, fn)) end
 
     method(PAUSES, "isPausedAny", function()
+        if G.answer then
+            local up = G.answer()
+            if type(up) ~= "boolean" then return up end
+            G.menu(up)
+        end
         settle()
         local list = {}
         for owner, n in pairs(G.seen) do

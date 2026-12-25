@@ -1,0 +1,578 @@
+package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
+
+-- The mod's screen in the running mod (main/screen_frame.lua with main/windows.lua, main/pad_keys.lua and the entry
+-- file): what opens it, what every key, button and click does, that the game is given back on every way out and
+-- whatever fails, and that no fight and no setting is lost. The meter moved from it: move_meter_test.lua; the phases by
+-- themselves: windows_test.lua.
+local T = require("testlib")
+local test, eq, near = T.test, T.eq, T.near
+local json_decode = require("json_decode")
+local Run = require("running_mod")
+local ui, R, B = Run.ui, Run.R, Run.B
+local HELD, FREE = Run.HELD, Run.FREE
+local frame, frames, press, until_phase = Run.frame, Run.frames, Run.press, Run.until_phase
+
+local LEFT, UP, RIGHT, DOWN, PGUP, PGDN = 0x25, 0x26, 0x27, 0x28, 0x21, 0x22
+local F, ENTER, BACK, DEL, KEY_R, ESC, F6, F7, F8 = 0x46, 0x0D, 0x08, 0x2E, 0x52, 0x1B, 0x75, 0x76, 0x77
+local SETTINGS_FILE, HISTORY_FILE = "DD2DamageMeter/settings.json", "DD2DamageMeter/history.json"
+local PHASES = { "dark", "wait", "come", "open", "go", "light", "move" }
+
+local function mod(name) return require("DD2DamageMeter/" .. name) end
+local function sounds(W)
+    local s = table.concat(W.sounds, " ")
+    W.sounds = {}
+    return s
+end
+local function log() return R.files["DD2DamageMeter/debug.log"] or "" end
+
+-- The screen in that phase, on "settings" unless told; o as Run.world's, and fights.
+local function into(phase, o, root)
+    local W
+    if phase == "dark" or phase == "wait" or phase == "come" then
+        W = Run.world(o)
+        frames(3)
+        if o and o.fights then Run.fight(o.fights) end
+        press(root == "journal" and F7 or F8)
+        if phase == "wait" then W.page_ready = false end
+        until_phase(phase)
+        return W
+    end
+    W = Run.open(root or "settings", o)
+    if phase == "go" or phase == "light" then
+        press(ESC)
+        until_phase(phase)
+    elseif phase == "move" then
+        W.S.screen.at.settings = { page = "meter", inside = true, rows = { meter = "move_meter" } }
+        W.S.screen.at.root, W.S.screen.at.depth = "settings", 3
+        press(F)
+        until_phase("move")
+        frames(3)
+    end
+    return W
+end
+
+-- Closed, the game as it was, and the next press opens the screen as ever.
+local function all_well(W, what, o)
+    o = o or {}
+    until_phase("closed")
+    frames(2)
+    eq(Run.held(), FREE, what .. ": the game goes on"); eq(W.S.screen.want, nil, what .. ": nothing is wanted")
+    eq(W.S.move, nil, what .. ": no meter is moved")
+    if not o.errors then eq(Run.errors(), "0 nil", what .. ": no error") end
+    press(o.key or F8)
+    until_phase("open")
+    eq(Run.held(), HELD, what .. ": it opens again")
+    press(ESC)
+    until_phase("closed")
+end
+
+-- What opens and closes it --------------------------------------------------------------------------
+
+test("F7 opens the journal on the newest fight, F8 the settings where they were left; out of the black, held", function()
+    local W = Run.world()
+    frames(3)
+    Run.fight(3)
+    sounds(W)
+    press(F7)
+    eq(Run.phase(), "dark"); eq(Run.held(), "0 pause, bits 1 2, no lines", "the HUD goes with the light")
+    until_phase("open")
+    eq(Run.at(), "journal 2 fight 1"); eq(Run.held(), HELD); eq(sounds(W), "MenuOpen")
+    press(DOWN) press(DOWN)
+    eq(Run.at(), "journal 2 fight 3")
+    press(F7)
+    eq(sounds(W), "Cursor Cursor MenuClose")
+    until_phase("closed")
+    eq(Run.held(), FREE)
+    press(F7)
+    until_phase("open")
+    eq(Run.at(), "journal 2 fight 1", "always the newest one")
+    press(F7)
+    until_phase("closed")
+    press(F8)
+    until_phase("open")
+    eq(Run.at(), "settings 2 general")
+    press(DOWN) press(F) press(DOWN)
+    eq(Run.at(), "settings 3 meter summary_autohide")
+    press(F8)
+    until_phase("closed")
+    press(F8)
+    until_phase("open")
+    eq(Run.at(), "settings 3 meter summary_autohide", "where the player left them")
+    press(F7)
+    press(BACK) press(F8)
+    eq(Run.at(), "settings 3 meter summary_autohide", "also after a look into the journal")
+    eq(Run.errors(), "0 nil")
+end)
+
+test("the other half's key changes to it at once, without the black, and its own closes it", function()
+    local W = Run.open("journal", { fights = 1 })
+    sounds(W)
+    for _, to in ipairs({ { F8, "settings" }, { F7, "journal" }, { F8, "settings" } }) do
+        ui.keys_down[to[1]] = true
+        frame()
+        ui.keys_down[to[1]] = nil
+        eq(W.S.screen.at.root, to[2]); eq(Run.phase(), "open", "it stays as it is"); eq(W.cover, 0, "no black")
+        frame()
+        eq(Run.held(), HELD)
+    end
+    eq(sounds(W), "Decide Decide Decide")
+    press(F8)
+    eq(sounds(W), "MenuClose")
+    all_well(W, "closed")
+end)
+
+test("whatever closes it, the game goes on after it, with its pause and its HUD given back once", function()
+    local ways = {
+        { "Esc", function() press(ESC) end },
+        { "Esc over a question", function() press(DEL) eq(Run.at(), "settings 2 general, reset? no") press(ESC) end },
+        { "its key", function() press(F8) end },
+        { "its key over a question", function() press(DEL) press(F8) end },
+        { "the journal's key, twice", function() press(F7) press(F7) end },
+        { "back, out of the first column", function() press(BACK) press(BACK) end },
+        { "the right button, out of it", function() Run.right() Run.right() end },
+        { "the circle, out of it", function() Run.pad(B.circle) Run.pad(B.circle) end },
+        { "L1 + R3", Run.chord },
+        { "Esc in the first column", function() press(BACK) press(ESC) end },
+        { "Esc in a section", function() press(F) press(ESC) end },
+    }
+    for _, engine in ipairs({ false, true }) do
+        for _, way in ipairs(ways) do
+            local W = Run.open("settings", { engine = engine })
+            local what = way[1] .. (engine and ", drawn by the game" or "")
+            sounds(W)
+            way[2]()
+            eq(W.S.screen.want, nil, what .. ": closed"); eq(sounds(W):match("%w+$"), "MenuClose", what)
+            until_phase("closed")
+            eq(Run.held(), FREE, what); eq(table.concat(W.G.asked, " "), "+ -", what .. ": once")
+            eq(table.concat(W.G.set, " "), "+1 +2 -1 -2", what .. ": the HUD too"); eq(Run.errors(), "0 nil", what)
+        end
+    end
+end)
+
+test("the pad opens the journal, never at the title or with the journal off; there its keys do as they did", function()
+    local W = Run.world()
+    frames(3)
+    Run.chord()
+    until_phase("open")
+    eq(Run.at(), "journal 1", "no fight: there is nothing to go into"); eq(W.S.pad.used, true, "its signs")
+    Run.chord()
+    until_phase("closed")
+    W.S.settings:set("journal", false)
+    Run.chord() press(F7)
+    frames(3)
+    eq(Run.phase(), nil, "the journal is off")
+    W.S.settings:set("journal", true)
+    W.S.settings:set("pad_open", "off")
+    Run.chord()
+    eq(Run.phase(), nil, "the gamepad opens nothing")
+    -- at the title
+    W = Run.world({ title = true })
+    frames(3)
+    Run.chord()
+    eq(Run.phase(), nil, "at the title")
+    for _, vk in ipairs({ F7, F8 }) do
+        press(vk)
+        until_phase("open")
+        eq(Run.held(), FREE, "without a pause: there is nothing to pause")
+        press(vk)
+        until_phase("closed")
+    end
+    eq(Run.errors(), "0 nil")
+end)
+
+test("a load that begins under it closes it, and one that ends does: never a screen over a world that starts", function()
+    local W = Run.world({ title = true })
+    frames(3)
+    local player = Run.char("ch000000_00", { name = "Guts", id = 2891076981, hp = 2400 })
+    for _, phase in ipairs({ "dark", "wait", "come", "open", "go" }) do
+        W.player, W.page_ready = nil, phase ~= "wait"
+        frames(2)
+        press(F8)
+        until_phase(phase == "go" and "open" or phase)
+        if phase == "go" then press(ESC) end
+        W.player = player
+        frame()
+        eq(Run.phase(), nil, phase .. ": he is there, without a pause"); eq(Run.held(), FREE)
+    end
+    W.page_ready = true
+    all_well(W, "in the world")
+end)
+
+test("nothing opens over a menu of the game, the campfire's and the guild's included, nor under its fade", function()
+    local W = Run.world()
+    frames(3)
+    local HiddenScreens, Fade = mod("game/hidden_screens"), mod("game/fade")
+    local menu_up, up = HiddenScreens.menu_up, Fade.up
+    local function nothing(what)
+        for _, open in ipairs({ function() press(F7) end, function() press(F8) end, Run.chord }) do
+            open()
+            for _ = 1, 5 do
+                eq(Run.phase(), nil, what); eq(Run.held(), FREE, what)
+                frame()
+            end
+        end
+    end
+    W.G.menu(true)
+    frame()
+    W.careless = true                          -- the menu's own pause is there
+    for _, open in ipairs({ function() press(F7) end, function() press(F8) end, Run.chord }) do
+        open()
+        eq(Run.phase(), nil, "a menu"); eq(W.G.ours(), 0)
+    end
+    W.G.menu(false)
+    W.careless = false
+    frames(2)
+    HiddenScreens.menu_up = function() return true end
+    nothing("the campfire")
+    HiddenScreens.menu_up = menu_up
+    Fade.up = function() return true end
+    nothing("the game's fade")
+    Fade.up = up
+    eq(sounds(W), "", "and nothing sounds")
+    all_well(W, "all gone")
+end)
+
+test("the scene is looked through for those menus at a press that would open it alone", function()
+    local W = Run.world()
+    local asks, HiddenScreens = 0, mod("game/hidden_screens")
+    HiddenScreens.menu_up = function() asks = asks + 1 return false end
+    frames(60)
+    eq(asks, 0, "closed it costs a key read")
+    press(F8)
+    eq(asks, 1)
+    until_phase("open")
+    press(F7) press(F7)
+    until_phase("closed")
+    eq(asks, 1, "not to change to the journal, nor to close")
+    eq(W.S.screen.want, nil)
+end)
+
+test("REFramework's button opens the settings, also out of the journal; not over a menu of the game", function()
+    local W = Run.world()
+    frames(3)
+    local function button()
+        ui.drawing_ui, ui.header_open = true, true
+        ui.press("dd2dm_open_settings")
+        for _, fn in ipairs(W.draw_ui) do fn() end
+        frame()
+    end
+    W.G.menu(true) W.careless = true
+    frame()
+    button()
+    eq(Run.phase(), nil, "a menu of the game's")
+    W.G.menu(false)
+    frames(2)
+    W.careless = false
+    eq(Run.phase(), nil, "and not after it")
+    button()
+    until_phase("open")
+    eq(Run.at(), "settings 2 general")
+    button()
+    eq(Run.phase(), "open", "it is there already"); eq(W.S.screen.want, "screen")
+    press(F7)
+    eq(W.S.screen.at.root, "journal")
+    button()
+    eq(Run.at(), "settings 2 general"); eq(Run.errors(), "0 nil")
+end)
+
+-- Keys at the wrong moment --------------------------------------------------------------------------
+
+test("a key held as it opens does nothing in it until it was let go", function()
+    for _, vk in ipairs({ F, ENTER, BACK, DOWN, ESC, DEL, KEY_R }) do
+        local W = Run.world()
+        frames(3)
+        ui.keys_down[vk] = true
+        frames(2)
+        press(F8)
+        until_phase("open")
+        frames(60)
+        eq(Run.at(), "settings 2 general", "key " .. vk .. " held on"); eq(W.S.screen.want, "screen")
+        ui.keys_down[vk] = nil
+        frame()
+        ui.keys_down[vk] = true
+        frame()
+        ui.keys_down[vk] = nil
+        if vk ~= KEY_R then                    -- nothing to reset among the sections
+            eq(Run.at() ~= "settings 2 general" or W.S.screen.want == nil, true, "pressed anew it does")
+        end
+    end
+end)
+
+test("until it is seen only what opens and closes it is heard", function()
+    for _, phase in ipairs({ "dark", "wait" }) do
+        local W = into(phase)
+        for _, vk in ipairs({ F, DOWN, BACK, DEL }) do press(vk) end
+        Run.right() Run.wheel(-1)
+        W.page_ready = true
+        until_phase("open")
+        eq(Run.at(), "settings 2 general", phase)
+        press(ESC)
+        until_phase("closed")
+        for _, vk in ipairs({ ESC, F8 }) do
+            W = into(phase)
+            press(vk)
+            until_phase("closed")
+            eq(#W.G.asked == 0 or table.concat(W.G.asked, " ") == "+ -", true, phase .. ": given back")
+            all_well(W, phase .. ", closed by " .. vk)
+        end
+        -- the other half's
+        W = into(phase)
+        press(F7)
+        W.page_ready = true
+        until_phase("open")
+        eq(W.S.screen.at.root, "journal", phase); eq(Run.errors(), "0 nil")
+    end
+end)
+
+test("two keys in one frame: one thing is done; both that open it: the settings", function()
+    local W = Run.world()
+    frames(3)
+    ui.keys_down[F7], ui.keys_down[F8] = true, true
+    frame()
+    ui.keys_down[F7], ui.keys_down[F8] = nil, nil
+    until_phase("open")
+    eq(W.S.screen.at.root, "settings"); eq(Run.held(), HELD)
+    ui.keys_down[F], ui.keys_down[DOWN] = true, true
+    frame()
+    ui.keys_down[F], ui.keys_down[DOWN] = nil, nil
+    frame()
+    eq(Run.at(), "settings 3 general scale", "the confirm, of what was chosen")
+    ui.keys_down[BACK], ui.keys_down[F] = true, true
+    frame()
+    ui.keys_down[BACK], ui.keys_down[F] = nil, nil
+    frame()
+    eq(Run.at(), "settings 2 general", "back before all")
+    ui.keys_down[F8], ui.keys_down[F7] = true, true
+    frame()
+    ui.keys_down[F8], ui.keys_down[F7] = nil, nil
+    frames(3)
+    eq(Run.at(), "settings 2 general", "to the journal and back"); eq(Run.phase(), "open")
+    press(ESC)
+    all_well(W, "after both")
+end)
+
+test("a key that opens it and is one of its own opens it, and is its own there", function()
+    for _, vk in ipairs({ F, KEY_R, ENTER, DEL }) do
+        local W = Run.world({ settings = { settings_key = vk } })
+        frames(3)
+        press(vk)
+        until_phase("open")
+        eq(Run.at(), "settings 2 general", "opened by " .. vk)
+        press(vk)
+        eq(W.S.screen.want, "screen", vk .. ": it does not close it")
+        eq(Run.at(), (vk == F or vk == ENTER) and "settings 3 general scale" or vk == DEL
+            and "settings 2 general, reset? no" or "settings 2 general", "it is its own")
+        press(ESC)
+        all_well(W, "closed by Esc", { key = vk })
+    end
+    -- the same for the meter's key, which does nothing at all while the screen is there
+    local W = Run.open("settings", { settings = { toggle_key = DOWN } })
+    press(DOWN)
+    eq(Run.at(), "settings 2 meter"); eq(W.S.hidden, false)
+    press(ESC)
+    until_phase("closed")
+    press(DOWN)
+    eq(W.S.hidden, true, "in the world it hides the meter")
+end)
+
+-- What ends it without the player ---------------------------------------------------------------------
+
+test("a pause taken away, a menu, the player gone, a load: closed in that frame, in whatever phase", function()
+    local ends = {
+        { "a menu of the game", function(W) W.G.menu(true) W.careless = true end,
+            function(W) W.G.menu(false) frames(2) W.careless = false end },
+        { "the player gone", function(W) W.was, W.player = W.player, nil end, function(W) W.player = W.was end },
+        { "a load", function(W) W.was, W.player = W.player, nil Run.scene() end,
+            function(W) W.player = W.was Run.scene() end },
+        { "the pause gone", function(W) W.G.renew() end, function() end, held = true },
+        { "the drawer lost", function() mod("ui/gfx").seen = function() return false end end, function(W)
+            mod("ui/gfx").seen = function() return true end
+        end },
+    }
+    for _, e in ipairs(ends) do
+        for _, phase in ipairs(PHASES) do
+            if not (e.held and (phase == "dark" or phase == "wait" or phase == "light")) then
+                local W = into(phase)
+                local what = e[1] .. " in " .. phase
+                e[2](W)
+                frame()
+                eq(Run.phase(), nil, what .. ": gone in the frame"); eq(W.S.screen.want, nil, what)
+                eq(W.G.ours(), 0, what .. ": no pause"); eq(W.G.hidden(), "", what .. ": the HUD")
+                eq(W.cover, 0, what .. ": no black"); eq(W.page, nil, what .. ": no page")
+                e[3](W)
+                all_well(W, what)
+            end
+        end
+    end
+end)
+
+test("a question up, a key waited for, a tab open: the same", function()
+    for what, there in pairs({
+        ["a question"] = function() press(DEL) eq(Run.at(), "settings 2 general, reset? no") end,
+        ["a key waited for"] = function(W)
+            W.S.screen.at.settings = { page = "keys", rows = { keys = "journal_key" } }
+            press(F) press(F)
+            eq(W.S.screen.waits, "journal_key")
+        end,
+    }) do
+        local W = Run.open("settings")
+        there(W)
+        W.G.menu(true) W.careless = true
+        frame()
+        eq(Run.phase(), nil, what); eq(W.S.screen.waits, nil); eq(mod("ui/menu").capturing(), false, what)
+        W.G.menu(false)
+        frames(2)
+        W.careless = false
+        press(F8)
+        until_phase("open")
+        eq(W.S.screen.at.dialog, nil, what .. ": nothing of it is there the next time")
+        eq(W.v.journal_key, F7)
+    end
+end)
+
+test("a game that refuses the pause: closed, the HUD back, and the next press tries again", function()
+    for _, how in ipairs({ true, "after" }) do
+        local W = Run.world()
+        frames(3)
+        W.G.raising[require("stubs/pauses").REQUEST] = how
+        W.careless = how == "after"
+        press(F8)
+        frames(120)
+        eq(Run.phase(), nil, "given up"); eq(W.G.hidden(), "", "the HUD is back"); eq(W.S.screen.want, nil)
+        W.G.raising = {}
+        frames(60)
+        eq(W.G.ours(), 0, "no pause is left")
+        W.careless = false
+        local errors = { errors = true }
+        all_well(W, "the pause can be had again", errors)
+    end
+end)
+
+test("the scripts reset in any phase: the game is given back, the settings and the fights are saved", function()
+    for _, phase in ipairs(PHASES) do
+        local W = into(phase, { fights = 1, settings = { history_file = true } })
+        W.S.settings:set("damage_numbers_size", 1.3)
+        W.S.history_write_due = true
+        R.files[HISTORY_FILE] = nil
+        Run.reset()
+        eq(Run.held(), FREE, phase .. ": in that very moment")
+        eq(R.json_files[SETTINGS_FILE].damage_numbers_size, 1.3, phase .. ": the settings")
+        eq(R.files[HISTORY_FILE] ~= nil and #R.files[HISTORY_FILE] > 100, true, phase .. ": the fights")
+        W.player = W.player
+        Run.reload("new")
+        ui.keys_down = {}
+        frames(5)
+        eq(Run.phase(), nil, phase .. ": the next load has no screen"); eq(W.v.damage_numbers_size, 1.3)
+        all_well(W, phase .. ", after the reset")
+    end
+end)
+
+test("no frame comes any more: the game's own update gives it back, and a frame later nothing is there", function()
+    for _, phase in ipairs(PHASES) do
+        local W = into(phase)
+        W.no_frames, W.careless = true, true
+        frames(40)
+        eq(Run.held(), FREE, phase); eq(W.cover, 0, phase .. ": no black"); eq(W.page, nil, phase)
+        W.no_frames, W.careless = false, false
+        all_well(W, phase)
+    end
+end)
+
+-- What raises -------------------------------------------------------------------------------------------
+
+test("an error in the keys closes it, and the player is never left in a game that stands", function()
+    local broken = {
+        { "the gamepad", "main/pad_keys", "read" }, { "the mouse", "game/mouse", "read" },
+        { "the choice", "screen_view", "act" }, { "the presses", "main/pad_keys", "pressed" },
+        { "the settings", "settings_view", "act", function() press(DOWN) end },
+    }
+    for _, b in ipairs(broken) do
+        local W = Run.open("settings")
+        local M = mod(b[2])
+        local fn = M[b[3]]
+        M[b[3]] = function() error("boom") end
+        if b[4] then b[4]() else frame() end
+        eq(Run.phase(), nil, b[1] .. ": gone"); eq(Run.held(), FREE, b[1]); eq(W.S.screen.want, nil, b[1])
+        eq(Run.errors():find("boom", 1, true) ~= nil, true, b[1] .. ": told")
+        eq(log():find("the screen is closed: an error in its keys", 1, true) ~= nil, true, b[1])
+        frames(5)
+        eq(Run.phase(), nil, b[1] .. ": and stays so")
+        M[b[3]] = fn
+        frame()
+        all_well(W, b[1], { errors = true })
+    end
+end)
+
+test("an error in its drawing closes it, in every phase it is drawn in", function()
+    for _, phase in ipairs({ "wait", "come", "open", "go" }) do
+        local W = into(phase)
+        local Dialog = mod("ui/screen_dialog")
+        local draw = Dialog.draw
+        Dialog.draw = function() error("boom") end
+        frame()
+        eq(Run.phase(), nil, phase); eq(Run.held(), FREE, phase)
+        eq(Run.errors():find("boom", 1, true) ~= nil, true, phase .. ": told")
+        Dialog.draw = draw
+        W.page_ready = true
+        all_well(W, phase, { errors = true })
+    end
+end)
+
+test("a model that cannot be built is not tried again each frame; the others and the way back are there", function()
+    local W = Run.open("journal", { fights = 2 })
+    local Journal, JournalTabs = mod("journal"), mod("journal_tabs")
+    local tries = 0
+    JournalTabs.summary = function() tries = tries + 1 error("no summary") end
+    press(DOWN)
+    frames(30)
+    eq(tries, 1, "tried once for this fight"); eq(Run.phase(), "open", "the screen stays")
+    eq(Run.has("Goblin 1"), true, "the list is there")
+    Journal.enemies = function() error("no enemies") end
+    press(F)
+    frames(20)
+    eq(Run.at(), "journal 3 fight 2 enemies 1"); eq(Run.phase(), "open"); eq(Run.has("Skills"), true, "its tabs")
+    press(RIGHT)
+    frames(3)
+    eq(Run.has("Normal attacks"), true, "another tab is whole")
+    press(BACK) press(ESC)
+    all_well(W, "closed", { errors = true })
+end)
+
+test("an error of the example or of a page of the journal leaves out that alone, and is told once", function()
+    local W = Run.open("settings")
+    local Example = mod("ui/example")
+    local draw = Example.draw
+    Example.draw = function() return "no example" end
+    press(F)
+    frames(30)
+    eq(Run.phase(), "open"); eq(Run.errors(), "1 example: no example", "once")
+    eq(Run.has("Overall Size"), true)
+    Example.draw = draw
+    press(F7)
+    local Page = mod("ui/screen_journal")
+    Page.list = function() error("no list") end
+    frames(30)
+    eq(Run.phase(), "open", "the journal's list"); eq(Run.errors():match("^2 journal: .*no list$") ~= nil, true)
+    press(ESC)
+    all_well(W, "closed", { errors = true })
+end)
+
+test("an error of the entry file's own before the screen is drawn: closed at the end of that frame", function()
+    for _, phase in ipairs(PHASES) do
+        local W = into(phase)
+        local Clock = getmetatable(W.S.clock).__index
+        local fighting = Clock.fighting
+        Clock.fighting = function() error("boom") end
+        W.careless = true
+        frame()
+        W.careless = false
+        eq(Run.held(), FREE, phase)
+        Clock.fighting = fighting
+        frame()
+        eq(Run.phase(), nil, phase); eq(W.cover, 0, phase); eq(W.page, nil, phase)
+        W.page_ready = true
+        all_well(W, phase, { errors = true })
+    end
+end)
+
+T.finish()

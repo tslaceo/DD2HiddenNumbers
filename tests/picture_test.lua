@@ -8,12 +8,13 @@ local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local R = require("stubs/reframework")
 local ui = require("stubs/ui")
+local Pauses = require("stubs/pauses")
 
 local open = io.open -- taken before the stub puts its in-memory io in its place
 local ENTRY = "mod/reframework/autorun/DD2DamageMeter.lua"
 local SETTINGS_FILE, LOG_FILE = "DD2DamageMeter/settings.json", "DD2DamageMeter/debug.log"
-local JOURNAL, SETTINGS, OVERLAY = "DD2DamageMeter journal", "DD2DamageMeter settings", "DD2DamageMeter overlay"
-local F7, F8, ENTER, LEFT, UP = 0x76, 0x77, 0x0D, 0x25, 0x26
+local OVERLAY = "DD2DamageMeter overlay"
+local F7, F8, ENTER, ESC, LEFT, UP = 0x76, 0x77, 0x0D, 0x1B, 0x25, 0x26
 local HC, DI = "app.HitController", "app.HitController.DamageInfo"
 local UPDATE = "updateDamage(" .. DI .. ", System.UInt32, System.Single, System.Boolean)"
 local STATIC = { static = true }
@@ -55,7 +56,6 @@ local function load_mod()
     re.on_application_entry = function(name, fn) W.after[#W.after + 1] = { name = name, fn = fn } end
     DD2DM = { clock = function() return W.t end }
     local M = dofile(ENTRY)
-    mod("main/windows").SECONDS = 0
     local gauges = mod("game/gauges")
     gauges.shown = function()
         local list = {}
@@ -78,7 +78,7 @@ local function world(d, o)
     new_state()
     R.new({ io = true })
     ui.install()
-    W = { t = 100, names = {}, mode = 0 }
+    W = { t = 100, names = {}, mode = 0, G = Pauses.install(R) } -- the game's pause and HUD
     local saved = { debug = true, scale = 1, scale_by_display = true, window_x = 40, window_y = 300,
         enemy_info = "off" }
     for k, v in pairs(o or {}) do saved[k] = v end
@@ -122,6 +122,7 @@ local function frame(moves)
         if e.name == "BeginRendering" and e.fn() == re.CallbackNextAction.STOP then table.remove(W.entries, i) end
     end
     ui.clear_calls()
+    W.G.pass(1 / 60)
     R.advance(1)
     late(W.entries)
     if moves then moves() end
@@ -135,6 +136,26 @@ local function press(vk)
     frame()
     ui.keys_down[vk] = nil
     frame()
+end
+
+-- On until the mod's screen is in that phase; nil: gone.
+local function until_phase(phase)
+    for _ = 1, 400 do
+        if DD2DM.state.window.phase == phase then return end
+        frame()
+    end
+    error("the screen is " .. tostring(DD2DM.state.window.phase) .. ", not " .. tostring(phase), 2)
+end
+
+-- The settings with the meter's place chosen, and that confirmed: the meter is being moved.
+local function move_the_meter(M)
+    if M.state.screen.want == nil or M.state.screen.at.root ~= "settings" then press(F8) end
+    until_phase("open")
+    local at = M.state.screen.at
+    at.depth, at.settings.page, at.settings.inside, at.settings.rows.meter = 3, "meter", true, "move_meter"
+    press(ENTER)
+    until_phase("move")
+    frames(70) -- all of the world is there, and the HUD as far as it comes
 end
 
 local function settle(M)
@@ -279,20 +300,23 @@ local SCENES = {
         W.mode = 0
         frames(400)
         press(F7)
-        frames(3)
+        until_phase("open")
+        frames(40)
+    end },
+    { "a fight in it", function()
+        press(ENTER)
+        frames(40)
     end },
     { "the settings, the mouse on", function()
-        press(F7)
         ui.drawing_ui = true
         press(F8)
-        frames(3)
+        frames(40)
     end },
-    { "the meter being moved", function(M)
-        local SW = M.state.settings_window
-        SW.page, SW.inside, SW.rows = "meter", true, { meter = "move_meter" }
+    { "a page of them", function()
         press(ENTER)
-        frames(3)
+        frames(40)
     end },
+    { "the meter being moved", move_the_meter },
 }
 
 -- fn(scene's name) in each scene, one after the other in one game.
@@ -458,11 +482,7 @@ test("the meter moved by the keys and the mouse stays where it may be, also when
     local M = world(SIDES)
     settle(M)
     ui.drawing_ui = true
-    press(F8)
-    local SW = M.state.settings_window
-    SW.page, SW.inside, SW.rows = "meter", true, { meter = "move_meter" }
-    press(ENTER)
-    frames(3)
+    move_the_meter(M)
     eq(stands(SIDES), "40 300", "where it was")
     ui.keys_down[LEFT], ui.keys_down[UP] = true, true
     frames(200)
@@ -479,32 +499,38 @@ test("the meter moved by the keys and the mouse stays where it may be, also when
     frames(3)
     eq(stands(ABOVE), "900 250", "another picture")
     press(ENTER)
-    frames(3)
+    until_phase("open")
+    press(ESC)
+    until_phase(nil)
     eq(M.state.move, nil, "done"); eq(kept(M), "900 250", "kept")
     sound(M, "all of it")
 end)
 
-test("a click finds what is seen there: a tab of the journal, a page and a switch of the settings", function()
+test("a click finds what is seen there: a tab of the journal, a section of the settings", function()
     for _, d in ipairs(BARRED) do
         local where = string.format("%dx%d", d[1], d[2])
         local M = world(d)
         summary(M)
         W.mode = 0
         frames(400)
-        ui.drawing_ui = true
         press(F7)
+        until_phase("open")
+        press(ENTER)
+        frames(40)
+        local at = M.state.screen.at
+        eq(at.depth, 3, where .. ": in the fight")
+        ui.drawing_ui = true
         frame()
         local x, y, h = find("Skills")
         click(x + 3, y + h / 2)
         frame()
-        eq(M.state.journal.tab, "skills", where .. ": the tab")
-        press(F7)
+        eq(at.tab, "skills", where .. ": the tab")
         press(F8)
-        frame()
+        frames(40)
         x, y, h = find("Hidden Stats")
         click(x + 3, y + h / 2)
-        frame()
-        eq(M.state.settings_window.page, "hidden_stats", where .. ": the page")
+        frames(2)
+        eq(at.settings.page, "hidden_stats", where .. ": the section")
         sound(M, where)
     end
 end)

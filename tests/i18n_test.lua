@@ -452,6 +452,8 @@ local function families()
     return {
         dialog_ = { "reset", "start_over", "yes", "no" },
         dot_ = { "burn", "poison", "shock", "frost" },
+        -- what screen_view.lua puts under a place of the screen
+        hint_ = { "confirm", "back", "select", "details", "reset_all", "reset_selected", "start_over" },
         element_ = { "Fire", "Ice", "Thunder", "Light", "Dark" },
         type_ = { "Slash", "Blow", "Shoot", "Magic" },
         hpfmt_ = { "off", "current", "current_max", "percent", "current_percent", "all" },

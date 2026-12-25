@@ -20,7 +20,7 @@ local function world()
     draw_failed = require("DD2DamageMeter/main/draw_failed")
     Gfx = require("DD2DamageMeter/ui/gfx")
     values = { debug = false }
-    S = { journal = {}, settings_window = {}, hold = {}, signs = {} }
+    S = { window = {}, hold = {}, signs = {} }
     DebugLog.init({ S = S, settings = { values = values }, guard = pcall, data = "", stat_after_pause = 1 })
 end
 
