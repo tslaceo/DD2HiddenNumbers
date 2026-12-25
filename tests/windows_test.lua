@@ -68,12 +68,14 @@ local function world(o)
         held = function(on) V.held[#V.held + 1] = on and "+" or "-" end })
 end
 
--- V.silenced: somebody else hides the spoken lines. The passers-by's balloon is told where it does not go with the rest.
+-- V.silenced: somebody else hides the spoken lines. The passers-by's balloon and the prompt to talk are told where they
+-- do not go with the rest.
 local function held()
-    local balloon = G.balloon.on
-    if G.ours() == 0 and G.hidden() == "" and G.talk == (V.silenced == true) and balloon then return FREE end
-    return string.format("%d pause, bits %s, HUD %.2g, %s%s", G.ours(), G.hidden(), G.hud(),
-        G.talk and "no lines" or "lines", balloon and ", a balloon" or G.ours() == 0 and ", no balloon" or "")
+    local balloon, prompt = G.balloon.on, G.prompt.on
+    if G.ours() == 0 and G.hidden() == "" and G.talk == (V.silenced == true) and balloon and prompt then return FREE end
+    return string.format("%d pause, bits %s, HUD %.2g, %s%s%s", G.ours(), G.hidden(), G.hud(),
+        G.talk and "no lines" or "lines", balloon and ", a balloon" or G.ours() == 0 and ", no balloon" or "",
+        balloon ~= prompt and (prompt and ", a prompt" or ", no prompt") or "")
 end
 local function asked() return table.concat(G.asked, " ") end
 
