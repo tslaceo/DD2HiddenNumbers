@@ -264,6 +264,9 @@ Skin.PAGE = {
 -- the game's are not to be had. The line along a slider: from, seen: where in the game's picture it begins and how long
 -- it is; plain: how high a plain one is.
 Skin.TRACK = { from = 4, seen = 276, color = 0x26F3FBFF, plain = 1 }
+-- The second column's lines in the game, w long, one over each place of a row and one under the last. x: where each
+-- begins, from the column's left side; y0, y1: the line down that side.
+Skin.COLUMN = { w = 364, x = { -6, -8, -7, -6, -8, -10, -6, -8, -4, -8, -8, -8, -8 }, y0 = 158, y1 = 990 }
 -- The light under the chosen row: its share at its brightest in the game, where STRIP is as bright as it goes.
 Skin.CURSOR = { full = 0x40 / 255 }
 -- A dialog's plate: the colour of the shape that cuts the leather (its alpha is what is let through), how large the

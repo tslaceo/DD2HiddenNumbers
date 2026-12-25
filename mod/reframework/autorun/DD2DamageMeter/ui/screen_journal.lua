@@ -26,6 +26,7 @@
 local i18n = require("DD2DamageMeter/i18n")
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
+local Skin = require("DD2DamageMeter/native/skin")
 local Pen = require("DD2DamageMeter/ui/journal_pen")
 local Tabs = require("DD2DamageMeter/ui/journal_tabs")
 local Wrap = require("DD2DamageMeter/ui/wrap")
@@ -57,10 +58,6 @@ local TOP, ROW, SHOWN, ROW_W = 166, 64, 12, 346
 local COLUMN_X, COLUMN_EDGE = 504, 864      -- the second column, and the edge of the sheet that lies over it
 local STRIP_X, STRIP_EDGE = 112, 184        -- the same of an opened fight
 local TEXT_X, TEXT_W = 6, 332
--- The lines between the rows: the game's are not quite one under another.
-local LINE_X, LINE_W = -8, 364
-local LINE_AT = { 2, 0, 1, 2, 0, -2, 2, 0, 4, 0, 0, 0, 0 }
-local SIDE_Y0, SIDE_Y1 = 158, 990           -- the line down the column's left side
 local SCROLL_X, SCROLL_OUT = 351, 6
 local NAME_PX, NAME_Y, UNDER_PX, UNDER_Y = font(25), 23.5, font(17), 48
 local SOFT = 52                             -- how far before the sheet's edge a text begins to melt
@@ -111,11 +108,11 @@ function ScreenJournal.list(p, m, at, o)
     end
     local k = math.max(0, math.min(1, o.slide or (at.depth == 3 and 1 or 0)))
     local x, edge = between(COLUMN_X, STRIP_X, k), between(COLUMN_EDGE, STRIP_EDGE, k)
-    for i, out in ipairs(LINE_AT) do
-        local from = x + LINE_X + out
-        p:rule(from, math.min(from + LINE_W, edge), TOP + (i - 1) * ROW)
+    local lines = Skin.COLUMN
+    for i, out in ipairs(lines.x) do
+        p:rule(x + out, math.min(x + out + lines.w, edge), TOP + (i - 1) * ROW)
     end
-    p:upright(x, SIDE_Y0, SIDE_Y1)
+    p:upright(x, lines.y0, lines.y1)
     local first = list[0] and 0 or 1
     local n = #list - first + 1
     local top = Pen.top(o.kept, (at.fight or 1) - first + 1, n, SHOWN)
