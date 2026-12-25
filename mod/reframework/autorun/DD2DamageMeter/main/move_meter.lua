@@ -148,7 +148,8 @@ function MoveMeter.show(state)
         if M.example == nil then return MoveMeter.cancel() end
         state.mode, state.live, state.fight = "live", M.example, "example"
     end
-    state.details, state.at, M.shown = nil, M.at, true
+    -- over, it is the settings' again, and a mouse that still holds it does not take it along
+    state.details, state.at, M.shown = nil, not M.ended and M.at or nil, true
 end
 
 function MoveMeter.take(a)

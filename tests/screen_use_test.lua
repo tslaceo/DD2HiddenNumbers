@@ -635,7 +635,7 @@ end)
 
 -- The mouse -----------------------------------------------------------------------------------------
 
-test("the mouse: its cursor is there, over a row it chooses, a press confirms, the wheel scrolls, right is back", function()
+test("the mouse: over a row it chooses, a press confirms, the wheel scrolls, the right button is back", function()
     local W = Run.open("settings")
     eq(W.P.cursor, true, "the cursor")
     Run.point("page:numbers")
@@ -645,7 +645,8 @@ test("the mouse: its cursor is there, over a row it chooses, a press confirms, t
     frames(30)
     Run.click("cell:section_heal:2")
     local after = W.v.summary_heal
-    eq(Run.at(), "settings 3 sections section_heal 2"); eq(after, not mod("settings").DEFAULTS.summary_heal, "switched")
+    eq(Run.at(), "settings 3 sections section_heal 2")
+    eq(after, not mod("settings").DEFAULTS.summary_heal, "switched")
     Run.wheel(-1)
     eq(Run.at():match("section_%a+"), "section_armor", "the wheel to the player: down")
     Run.wheel(1)
@@ -774,8 +775,8 @@ end)
 
 test("a settings file of any kind: the screen opens, every page is there, and what the file says stays", function()
     local FILES = {
-        ["between two marks and past them"] = { scale = 1.05, scale_by_display = true, enemy_plate_size = 3, damage_numbers_size = 0.2,
-            backdrop = 0.33, summary_autohide = 7 },
+        ["between two marks and past them"] = { scale = 1.05, scale_by_display = true, enemy_plate_size = 3,
+            damage_numbers_size = 0.2, backdrop = 0.33, summary_autohide = 7 },
         ["no numbers"] = { scale = "abc", enemy_plate_size = 0 / 0, backdrop = {}, window_x = 1 / 0, journal_key = "x",
             enemy_info = 5, journal = "yes", language = 3 },
         ["of 1.0.2"] = { overlay_scale = 1.2, bar_px = 6, outline = true, toggle_key = F6, journal_key = F7,

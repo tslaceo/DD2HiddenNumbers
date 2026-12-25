@@ -445,6 +445,7 @@ function ScreenFrame.init(e)
     X.at = type(X.at) == "table" and X.at or ScreenView.new()
     X.seen, X.told, X.motion = X.seen or {}, X.told or {}, {}
     X.held, X.hits, X.rev = {}, {}, 0
+    if X.want == "move" then X.want = "screen" end    -- the moving ended with the load before (MoveMeter.init)
     X.models = { journal = {}, keys = {} }
     X.ctx = { settings = settings, i18n = ctx.i18n, tabs = has_tab, rows = rows_of }
 end

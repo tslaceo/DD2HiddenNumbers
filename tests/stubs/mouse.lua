@@ -41,7 +41,11 @@ function M.install(R, opts)
     R.method(TYPE, "set_ShowCursor(System.Boolean)",
         call(opts.instance and function(_, on) show(on) end or show), static)
     imgui.get_mouse = function() return P.at_imgui end
-    imgui.is_mouse_down = function(button) return button == 1 and P.imgui_right == true end
+    imgui.is_mouse_down = function(button)
+        local ui = package.loaded["stubs/ui"]
+        if button == 0 then return ui ~= nil and ui.mouse_down == true end
+        return button == 1 and P.imgui_right == true
+    end
     return P
 end
 

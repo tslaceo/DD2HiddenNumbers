@@ -467,6 +467,24 @@ test("the scripts reset in any phase: the game is given back, the settings and t
     end
 end)
 
+test("the mod's file loaded again in the same Lua state, in any phase: the screen goes on, with one pause", function()
+    for _, phase in ipairs(PHASES) do
+        local W = into(phase, { fights = 1 })
+        W = Run.reload()
+        frames(2)
+        W.page_ready = true
+        if phase == "go" or phase == "light" then
+            until_phase("closed")
+        else
+            until_phase("open")
+            eq(Run.held(), HELD, phase); press(ESC)
+        end
+        until_phase("closed")
+        eq(W.S.history:count(), 1, phase .. ": the fights")
+        all_well(W, phase .. ", loaded again")
+    end
+end)
+
 test("no frame comes any more: the game's own update gives it back, and a frame later nothing is there", function()
     for _, phase in ipairs(PHASES) do
         local W = into(phase)
