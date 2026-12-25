@@ -257,8 +257,8 @@ return {
     settings_in_window = "Settings: the %s key",
     open_settings = "Open Settings",
     menu_settings_key = "Settings key",
-    menu_part_off = "Part of the mod kept failing and is off until you load a save; the log says why.",
-    menu_drawer_waiting = "The mod can't draw on the screen yet and keeps trying; your fights are still counted.",
+    menu_part_off = "Part of the mod is off after errors. Reload your save.",
+    menu_drawer_waiting = "The mod broke and is trying to start again.",
 
     -- self-check at load: how many game methods the mod needs and could not find; one short line in the window
     missing_methods = "Game update? Methods not found: %d",

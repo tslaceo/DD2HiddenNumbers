@@ -84,6 +84,9 @@ local SETTINGS_TEXTS = {
     settings_in_window = { "Настройки: клавиша %s", "Settings: the %s key" },
     open_settings = { "Открыть настройки", "Open Settings" },
     menu_settings_key = { "Клавиша настроек", "Settings key" },
+    menu_part_off = { "Часть мода выключилась из-за ошибок. Загрузи сохранение.",
+        "Part of the mod is off after errors. Reload your save." },
+    menu_drawer_waiting = { "Мод сломался и пробует включиться снова.", "The mod broke and is trying to start again." },
     press_a_key = { "Нажми клавишу (Esc: отмена)", "Press a Key (Esc to Cancel)" },
     -- the pages and their rows
     sgroup_general = { "Общее", "General" },
