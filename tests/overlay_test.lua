@@ -1040,6 +1040,44 @@ test("the size comes from the settings", function()
     near(bar_of("Guts").w, 2 * bar.w, 1e-6, "bars are twice as wide")
 end)
 
+test("a large meter is no higher than a low display, but never smaller than at 100 %", function()
+    local s = fresh()
+    s.values.window_y = 20
+    local views = { { mode = "live", live = live_model() }, { mode = "summary", summary = summary_model() } }
+    local function drawn(state, display, size, frames)
+        ui.display = display
+        s.values.meter_size = size
+        for _ = 1, frames do show(state, s) end
+        return rec.calls_of("text")[1].px, select(3, Overlay.extent())
+    end
+    local low, high = { x = 1280, y = 720 }, { x = 1920, y = 1080 }
+    for _, state in ipairs(views) do
+        local mode = state.mode
+        local function model(rows)
+            local m = mode == "live" and live_model() or summary_model()
+            for i = 1, rows do
+                m.damage.rows[i] = { key = "a" .. i, name = "Casca", kind = "pawn", value = "9", fill = 1 }
+            end
+            return { mode = mode, [mode] = m }
+        end
+        local usual = drawn(model(4), high, 1, 2)
+        eq(drawn(model(4), low, 1, 2), usual, mode .. ": as many pixels as on 1920 x 1080")
+        local asked, asked_down = drawn(model(4), high, 1.5, 2)
+        eq(asked_down > 720, true, mode .. ": it would be higher than the display: " .. asked_down)
+        local px, now = drawn(model(4), low, 1.5, 6)
+        eq(px > usual and px < asked, true, mode .. ": larger than at 100 %, but not that large")
+        eq(now <= 680 and now > 660, true, mode .. ": all the display has room for: " .. now)
+        for _ = 1, 5 do eq(drawn(model(4), low, 1.5, 1), px, mode .. ": and it stays as large") end
+        eq(drawn(model(12), low, 1.5, 6), usual, mode .. ": higher than the display at 100 % too: not smaller")
+        eq(drawn(model(1), low, 1.2, 6), usual * 1.2, mode .. ": a low one is as large as it is asked")
+        -- the example beside the settings is as large as it is asked, and leaves the window's height alone
+        local example = model(12)
+        example.any_height = true
+        eq(drawn(example, low, 1.5, 3), asked, mode .. ": any height")
+        eq(drawn(model(1), low, 1.2, 1), usual * 1.2, mode .. ": the window is as it was")
+    end
+end)
+
 test("the window position comes from the settings and is not forced every frame", function()
     local s = fresh()
     local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
@@ -1947,7 +1985,7 @@ test("the bar follows its own size, the meter's and the display's; the row and i
         near((shown(1, 1)), d[3], 1e-6, "on " .. d[1] .. "x" .. d[2])
     end
     ui.display = { x = 1280, y = 720 }
-    near((shown(1, 1)), GAUGE.MIN_U * GAUGE.base.h, 1e-9, "as thin as it can be on 1280x720")
+    near((shown(1, 1)), 9.375, 1e-6, "on a smaller display as on 1920x1080")
 end)
 
 test("the buttons are the rows drawn; under the mouse the menus' selection light, as large as the button",

@@ -3726,8 +3726,8 @@ test("the one size of an older file, in pixels, goes into the others once, in th
     near(v.meter_size, 1.1, 1e-12, "turned when there is one")
     eq(M.info().errors, 0, "no error caught")
     -- a game minimized while it loads: the size known from the title is not the display's now
-    M, v, me = start({ scale = 1.43 }, 1280, 720, false)
-    eq(mod("ui/gfx").factor(), 2 / 3, "known at the title")
+    M, v, me = start({ scale = 1.43 }, 3840, 2160, false)
+    eq((mod("ui/gfx").factor()), 2, "known at the title")
     ui.display = { x = 0, y = 0 }
     W.player = me
     frame(); frame()
@@ -3735,10 +3735,35 @@ test("the one size of an older file, in pixels, goes into the others once, in th
     ui.display = { x = 3440, y = 1440 }
     frame()
     near(v.meter_size, 1.1, 1e-12, "turned when the display's is there")
-    -- a new install on a small display
+    -- a small display: as many pixels as on 1920 x 1080
+    M, v = start({ scale = 1.25 }, 1280, 720)
+    near(v.meter_size, 1.3, 1e-12, "that size, to the nearest step")
     M, v = start(nil, 1280, 720)
-    near(v.meter_size, 1.5, 1e-12, "as large as at 1920 x 1080")
-    eq(R.json_files[SETTINGS_FILE].meter_size, 1.5, "saved")
+    near(v.meter_size, 1, 1e-12, "100 % for a new install"); eq(v.window_x, 40, "at the default place")
+    eq(R.json_files[SETTINGS_FILE], nil, "nothing to save")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a new install whose settings are changed at the title gets the meter's place in the world as ever", function()
+    world()
+    local resets = {}
+    re.on_script_reset = function(fn) resets[#resets + 1] = fn end
+    ui.display = { x = 3840, y = 2160 }
+    W.player = nil
+    local M = load()
+    frame()
+    M.state.settings:set("settings_key", 0x79)
+    for _, fn in ipairs(resets) do fn() end -- what was changed is saved
+    local file = R.json_files[SETTINGS_FILE]
+    eq(file.settings_key, 0x79, "saved"); eq(file.window_x, nil, "but no place"); eq(file.window_y, nil, "at all")
+    world({ settings = file })
+    ui.display = { x = 3840, y = 2160 }
+    M = load()
+    frame()
+    local v = M.state.settings.values
+    eq(v.settings_key, 0x79, "as it was set")
+    eq(v.window_x .. " " .. v.window_y, "80 40", "in proportion to the display")
+    eq(R.json_files[SETTINGS_FILE].window_x, 80, "and saved")
     eq(M.info().errors, 0, "no error caught")
 end)
 

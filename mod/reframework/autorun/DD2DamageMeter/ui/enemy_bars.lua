@@ -2,10 +2,11 @@
 -- over a head, for each bar its HP as the setting `enemy_hp_numbers` asks, above the bar, the text's right edge at the
 -- bar's right edge and its bottom TEXT_GAP px above the bar's top; at the boss bar at the top of the screen, the boss's
 -- HP as `boss_hp_numbers` asks, right of the bar, the text's left edge BOSS_GAP px after the bar's right end and its
--- middle on the bar's. Both FONT_SIZE px high, all these px × the setting `enemy_hp_size` × Gfx.factor(), on the
--- background draw list (under every window), in one fixed look, whatever the meter's settings: the warm white and the
--- shade of the pawns' speech, the digits in cells of one width, so that one that changes does not move the others
--- (ui/scene_text.lua). No game access and no texts of its own: the numbers come from i18n.
+-- middle on the bar's. Both FONT_SIZE px high, all these px × the setting `enemy_hp_size` × Gfx.factor(), but
+-- BOSS_GAP no more than at 100 %: there is little room right of that bar. On the background draw list (under every
+-- window), in one fixed look, whatever the meter's settings: the warm white and the shade of the pawns' speech, the
+-- digits in cells of one width, so that one that changes does not move the others (ui/scene_text.lua). No game access
+-- and no texts of its own: the numbers come from i18n.
 --
 --   EnemyBars.text(format, hp, full) -> text | nil   the numbers of one bar: "current" «12 340», "current_max"
 --     «12 340 / 18 000», "percent" «69%», "current_percent" «12 340 · 69%», "all" «12 340 / 18 000 · 69%»;
@@ -147,11 +148,12 @@ local function draw_boss(bar, settings)
     local text = EnemyBars.text(v.boss_hp_numbers, bar.hp, bar.full)
     local dw, dh = Gfx.display()
     if text == nil or not dw then return end
-    local scale = Gfx.factor() * v.enemy_hp_size
+    local usual = Gfx.factor()
+    local scale = usual * v.enemy_hp_size
     local px = SceneText.hud_px(FONT_SIZE * scale)
     local right, middle = EnemyBars.boss_anchor(bar, dw, dh)
     local bg = imgui.get_background_draw_list()
-    SceneText.number(bg, round(right + BOSS_GAP * scale), round(middle - px / 2), text, px)
+    SceneText.number(bg, round(right + BOSS_GAP * math.min(scale, usual)), round(middle - px / 2), text, px)
 end
 
 -- fn(...) under pcall: nil or the message of its error.

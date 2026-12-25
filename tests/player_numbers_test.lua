@@ -231,17 +231,19 @@ end
 test("at 100 % the size of the game's control hints and of the numbers over enemies, and their opacity",
     function()
     for _, d in ipairs(DISPLAYS) do
-        local what, f = d[1] .. "x" .. d[2], math.min(d[1] / 1920, d[2] / 1080)
+        local what, f = d[1] .. "x" .. d[2], math.max(1, math.min(d[1] / 1920, d[2] / 1080))
+        local most = 1.2 * 32 / 1.4 * d[2] / 1080 -- under the subtitles
         for _, size in ipairs({ 0.5, 1, 1.5 }) do
             local hp, sp, s = frame(d, { enemy_hp_size = size })
-            near(hp.px * 1.2, 18 * size * f, 1e-9, what .. ": the HP at " .. size)
+            near(hp.px * 1.2, math.min(most, 18 * size * f), 1e-9, what .. ": the HP at " .. size)
             near(sp.px, hp.px, 1e-9, what .. ": the stamina as large")
             eq(PlayerNumbers.font_px(s), hp.px, "font_px")
             eq(PlayerNumbers.box().px, hp.px, "and in the box")
             eq(hp.alpha, 0.6, "60 % opaque"); eq(sp.alpha, 0.6, "both")
             eq(EnemyBars.draw({ { x = 960, y = 540, hp = 5, full = 10 } }, s), nil, "no error")
-            near(rec.calls[3].px, hp.px, 1e-9, what .. ": as over an enemy at " .. size)
+            near(rec.calls[3].px * 1.2, 18 * size * f, 1e-9, what .. ": over an enemy at " .. size)
         end
+        eq(18 * f < most, true, what .. ": as large as over an enemy at 100 %")
     end
 end)
 
@@ -260,7 +262,8 @@ test("clear of the bars, of the subtitles over them and of the display's edge, a
             eq(sp.y + BOTTOM * sp.px < d[2], true, what .. ": and inside the display")
             sizes[size] = hp.px
         end
-        eq(sizes[2] > sizes[1.5] and sizes[1.5] > sizes[1], true, "the setting still makes them larger")
+        eq(sizes[1.5] > sizes[1], true, "the setting still makes them larger")
+        eq(sizes[2] > sizes[1.5], d[2] >= 1080, "but there is less room on a low display")
         eq(sizes[3], sizes[2], "until there is no more room")
     end
     -- at 100 % the HP stands on the line of the game's signs over the bar (y 996)

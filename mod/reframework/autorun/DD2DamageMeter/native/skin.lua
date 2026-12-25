@@ -257,7 +257,7 @@ Skin.PAGE = {
     -- many as the fullest one has: of the journal (a fight of eight members with twenty enemies, the list beside it,
     -- the title and the hints) or of the settings (a table beside its rows' values and the example), also on the way
     -- from one column to the next
-    stock = { text_menu = 300, cells_menu = 12, text_scene = 30, cells_scene = 28, rect = 30, row = 26, slider = 36,
+    stock = { text_menu = 300, cells_menu = 12, text_scene = 30, cells_scene = 30, rect = 30, row = 27, slider = 36,
         job = 22, gauge = 20, across = 68, badge = 16, status = 8, items_line = 8, corner = 4, turned = 4, top = 3,
         upright = 2, arrows = 2, down = 4, track = 3, frieze = 3, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1,
         grey = 1, wedge = 1 },

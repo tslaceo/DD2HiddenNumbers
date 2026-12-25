@@ -604,13 +604,6 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
     eq(sets(s, "journal_key"), "journal_key 118", "first that one")
     eq(sets(s, "toggle_key"), "toggle_key 117", "then it")
     eq(sets(s, "no_such_row"), "", "no row")
-    -- a display smaller than the sizes are given for: a new install has larger letters there
-    s = make_settings({ meter_size = 1 })
-    s:follow_display(2 / 3)
-    for _, key in ipairs({ "meter_size", "damage_numbers_size", "enemy_hp_size" }) do
-        eq(sets(s, key), key .. " 1.5", "at 720")
-    end
-    eq(sets(s, "enemy_plate_size"), "", "but the hints: the row of signs is large enough")
 end)
 
 -- Where the choice is and what was asked for after the actions, one after another, from `at`.

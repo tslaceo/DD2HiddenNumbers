@@ -259,22 +259,24 @@ function()
     end
 end)
 
-test("right of the boss bar: the text begins 13 px × the size after its right end, its middle on the bar's", function()
+test("right of the boss bar: the text begins 13 px after its right end, less only at a smaller size, its middle on the "
+    .. "bar's", function()
     for _, case in ipairs({ { 3440, 1440, WIDE, 1 }, { 1920, 1080, FULL_HD, 1 }, { 3440, 1440, WIDE, 1.18 },
-                            { 1920, 1080, FULL_HD, 2 } }) do
+                            { 1920, 1080, FULL_HD, 2 }, { 1920, 1080, FULL_HD, 0.6 } }) do
         local w, h, place, size = case[1], case[2], case[3], case[4]
         local what = w .. " × " .. h .. " at size " .. size
         local s = fresh()
         s:set("enemy_hp_size", size)
         ui.display = { x = w, y = h }
-        size = size * h / 1080 -- the sizes follow the display
+        local gap = 13 * math.min(1, size) * h / 1080 -- the sizes follow the display
+        size = size * h / 1080
         draw_boss(boss(place), s)
         eq(#rec.calls, 1, "one text at " .. what)
         local c = rec.calls[1]
         eq(c.text, "40 000 / 90 000 · 44%", "all by default at " .. what)
         look(c, 18 * size, "at " .. what)
         local right, middle = EnemyBars.boss_anchor(place, w, h)
-        near(c.x, right + 13 * size, 0.5, "the left edge 13 px × the size after the bar at " .. what)
+        near(c.x, right + gap, 0.5, "the left edge that far after the bar at " .. what)
         near(c.y + c.px / 2, middle, 0.5, "the middle on the bar's at " .. what)
     end
     local s = fresh()

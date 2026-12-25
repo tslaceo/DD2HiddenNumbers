@@ -17,7 +17,7 @@
   gamepad and the mouse do there what they do in the game's menus, and the bottom of the screen shows which of them do
   something, with the game's own signs. It makes the game's own menu sounds. Esc goes one step back, as in the game's
   menus, and closes the screen from the first column.
-- The meter is a quarter larger than before at the same "Overall Size", so that its small letters are as large as
+- The meter is a quarter larger than before at the same size in the settings, so that its small letters are as large as
   those of the game's HUD. In a new install, and if you never moved it, it stands higher, at the top left.
 - The numbers of the meter stay in place while they change: totals, damage per second and percent stand in columns, and
   the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are orange for
@@ -75,11 +75,14 @@
   real size: the meter, the damage numbers, a boss's bar with its signs, the rows of a ring. It changes as you change
   the setting. Behind it is a scene of a fight from the game's own options.
 - Sizes and the meter's background are on a slider like the game's, with the number beside it. A press is 10%, sizes go
-  from 50 to 150%. In `settings.json` you can still write more, up to 200% for the overall size and 300% for the others.
+  from 50 to 150%. In `settings.json` you can still write more, up to 200% for the meter and 300% for the others.
+- Each size changes one thing now, and stands next to it: "Meter Size" is new, "Damage Number Size" and "Health Number
+  Size" are as before, and "Hint Size" sets the hints about enemies, the debilitation buildup too. The one size of
+  everything, which was multiplied with the others, is gone. What you had set for it is moved into the first three.
 - The settings are put together by what you see on the screen, and their names say what they change, in the game's own
   words where it has them. Everything you have set is kept but the thickness of the bars. Where to find what has a new
   name:
-  - General: "Overall Size" was "Size", "Debug Log" was "Debug", and "Fight Journal" (Off, Until You Quit, Saved to
+  - General: "Debug Log" was "Debug", and "Fight Journal" (Off, Until You Quit, Saved to
     Disk) is "Keep a journal" and "Save between sessions" in one.
   - Damage Meter: "Show Meter" was "Meter opens in a fight", "Bar Thickness" was "Bars", "Background Opacity" is "Halo"
     and "Background" in one, and "Move Meter" stands for "Position X" and "Position Y".
@@ -110,23 +113,20 @@
   shown by default: set "Hints" under "Enemy Weaknesses" to "Full" to get them back. This also applies if you update
   from an earlier version. If you had both of them off, "Hints" is set to "Off" after the update.
 - New settings under "Enemy Weaknesses": "Hints" (Short, Full, Off) and a switch for each part of the row ("Weak
-  Point/Weaknesses", "Resistances", "Debilitation"). "Hint Size" sets the row and the enemy plate.
+  Point/Weaknesses", "Resistances", "Debilitation"). "Hint Size" sets the size of what it shows.
 - Debilitations are called what the game calls them: Caught Fire, Torched, Tarred, Blighted, Unconscious,
   Ice-Bound and so on. The status buildup and the enemy plate had words of the mod's own for them.
 - When you change the game's language, the names of enemies change with it, in the fights already kept too.
 - "Bar Thickness" under "Damage Meter" is a percent now (100% to start with) instead of pixels. "Shadow" and "Outline"
   are gone: the game's own text does not use them.
-- The size of everything the mod draws now goes with the screen, so that 100% looks the same at 720p, 1080p, 1440p
-  and 4K; until now the text was small at 1440p and tiny at 4K. The size you have set is converted once, the next time
-  you load into the world: only the number in the settings changes (for example, 145% at 1440p becomes 110%),
-  rounded to 10%. The exceptions are sizes outside of what the setting now holds, 50 to 200%: a very large one on a
-  screen smaller than 1080p (at 720p more than 130%) becomes 200% and is smaller than it was, a small one at 4K
-  (less than 100%) or 1440p (less than 65%) becomes 50% and is larger.
+- The size of everything the mod draws now goes with the screen, so that 100% looks the same at 1080p, 1440p and 4K;
+  until now the text was small at 1440p and tiny at 4K. On a screen smaller than 1080p it stays as large as it was. The
+  size you have set is converted once, the next time you load into the world: only the numbers in the settings change
+  (for example, 145% at 1440p becomes 110%), rounded to 10%. A small size at 4K (less than 100%) or 1440p (less than
+  65%) becomes 50%, the smallest there is, and is larger than it was.
 - Black bars around the game's picture no longer put the mod out of place, for example at 2560x1440 in borderless mode
   on an ultrawide screen: the numbers are at their health bars, everything has its right shape, and the meter stays in
   the picture. The place you gave the meter now counts from the picture's edge, not from the screen's.
-- A new install on a screen smaller than 1080p starts with a larger "Overall Size" (150% at 720p), so that the text is
-  as large there as at 1080p.
 - If the place you gave the meter is off the screen, for example after a switch to a smaller resolution, the meter is
   now shown at the edge. The place is kept: back on the larger screen the meter is where it was.
 - Saved fights take much less room in `history.json`: it holds the last 100 now, fewer only if many of them had dozens

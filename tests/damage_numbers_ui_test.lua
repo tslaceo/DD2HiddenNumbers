@@ -56,9 +56,9 @@ local function draw(list, s, t)
     if err then error("draw failed: " .. err, 2) end
 end
 
-test("the size: 18 px × damage_numbers_size × the display's", function()
+test("the size: 18 px × damage_numbers_size × the display's, on a small one as many as on 1920 × 1080", function()
     for _, case in ipairs({ { 1, 1920, 1080, 18 }, { 3, 1920, 1080, 54 }, { 1, 3840, 2160, 36 },
-            { 1.5, 1280, 720, 18 } }) do
+            { 1, 1280, 720, 18 }, { 1.5, 1280, 800, 27 } }) do
         local s = fresh()
         ui.display = { x = case[2], y = case[3] }
         s:set("damage_numbers_size", case[1])

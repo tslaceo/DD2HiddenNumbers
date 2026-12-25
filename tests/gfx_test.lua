@@ -798,10 +798,11 @@ test("another display size grows the epoch", function()
     eq(screen().gui.view.props.ScreenSize.h, 1080, "the screen follows")
 end)
 
-local DISPLAYS = { { 1280, 720, 2 / 3 }, { 1280, 800, 2 / 3 }, { 1600, 900, 5 / 6 }, { 1920, 1080, 1 },
-    { 1920, 1200, 1 }, { 2560, 1440, 4 / 3 }, { 3440, 1440, 4 / 3 }, { 3840, 2160, 2 }, { 5120, 1440, 4 / 3 } }
+local DISPLAYS = { { 1024, 768, 1 }, { 1280, 720, 1 }, { 1280, 800, 1 }, { 1280, 1024, 1 }, { 1920, 800, 1 },
+    { 1600, 900, 1 }, { 1920, 1080, 1 }, { 1920, 1200, 1 }, { 2560, 1440, 4 / 3 }, { 3440, 1440, 4 / 3 },
+    { 3840, 2160, 2 }, { 5120, 1440, 4 / 3 } }
 
-test("the sizes follow the display, by its width or its height, whichever leaves less room", function()
+test("the sizes follow the display, by its width or its height, whichever leaves less room, but not under 1", function()
     world()
     frame()
     for _, d in ipairs(DISPLAYS) do

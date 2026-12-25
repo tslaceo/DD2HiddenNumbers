@@ -12,6 +12,7 @@ local Canvas = require("DD2DamageMeter/native/canvas")
 local Journal = require("DD2DamageMeter/journal")
 local JournalTabs = require("DD2DamageMeter/journal_tabs")
 local SettingsView = require("DD2DamageMeter/settings_view")
+local STOCK = require("DD2DamageMeter/native/skin").PAGE.stock
 local F = require("journal_fixture")
 
 local W, H = 2560, 1440
@@ -51,6 +52,18 @@ end
 -- Every call of a frame goes to the canvas as well; the frame is shown when the drawing is over.
 local FEW = 10                 -- a panel's missing parts, or a word or two
 local held, frames, now
+local most, most_in = {}, {}   -- by kind: the most elements a frame of any page had, and which one it was
+
+local function count_elements()
+    local need = {}
+    for _, layer in ipairs({ "window", "back" }) do
+        for kind, pool in pairs(canvas.pools[layer]) do need[kind] = (need[kind] or 0) + pool.need end
+    end
+    for kind, n in pairs(need) do
+        if n > (most[kind] or 0) then most[kind], most_in[kind] = n, now end
+    end
+end
+
 local install = Native.install
 Native.install = function()
     local rec = install()
@@ -75,6 +88,7 @@ Native.install = function()
         local before = host.made
         local whole = canvas:apply(host)
         if not whole or host.made - before > FEW then held[#held + 1] = now .. ": " .. host.made - before end
+        count_elements()
     end
     return rec
 end
@@ -123,6 +137,18 @@ test("no page of the settings waits for an element", function()
             end
         end
     end
+    -- from the first section straight on to the meter's table, whose example at 50 % has the most rows
+    now = "general to meter"
+    local show = S.open({ lang = "ru", set = { meter_size = 0.5 }, page = "general", display = { W, H }, hints = HINTS,
+        depth = 3 })
+    show.frame()
+    show.wait(1)
+    show.frame()
+    show.frame({ page = "meter" })
+    for _ = 1, 6 do
+        show.wait(0.03)
+        show.frame()
+    end
     enough()
 end)
 
@@ -155,6 +181,13 @@ test("nor does one of the journal, however large the fight; the strips of its ti
     end
     enough()
     eq(strips > 0, true, "strips"); eq(host.pictures.frieze, strips, "no strip made as a page came")
+end)
+
+test("the stock has as many elements of each kind as the fullest of these pages, not just nearly", function()
+    for kind, n in pairs(STOCK) do
+        eq((most[kind] or 0) <= n, true, string.format("%s: %d in the stock, %s on the page %s", kind, n, most[kind],
+            most_in[kind]))
+    end
 end)
 
 T.finish()
