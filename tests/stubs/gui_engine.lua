@@ -17,7 +17,9 @@
 --   E.kill(go)           the game destroys it, with its GUI and elements
 --   E.other(name, path)  a GameObject with a GUI that somebody else made
 --   E.writes             how many setters and other writes ran
---   E.elements           every element made: { class, props = { Position = { x, y, z }, ... }, parent, children }
+--   E.elements           every element made: { class, props = { Position = { x, y, z }, ... }, parent, children,
+--                        copied_from = the element it has its look of, brought = { [property] = true }: what came with
+--                        that look and was not written since }
 --   E.ready[path] = n    that screen is ready only after n asks of get_Ready (default 0); false: never
 --   E.unloaded[path] = true   the game has not loaded that screen's file (now). There is a resource of it all the
 --                        same, but a GUI it is given to is not ready for good, also once the file is loaded; one it is
@@ -40,6 +42,8 @@
 --   E.screens[path] = { { class, name, parent = name, over = name } }   the elements a screen holds, with the panel
 --                        each is on and the one that is on. A path that is not here is a file the game does not have:
 --                        REFramework makes a resource of it all the same, and the screen is never ready
+--   E.at_first           what those elements have at first, as on a screen just opened that is still coming: another
+--                        place and size than the mod's, turned, hidden and with no strength in their colour
 --   E.refuses[setter] = true   that setter raises (now), as "set_Scale"
 --   E.resources          { [path] = times loaded }
 --   E.refs               { [path] = references a script took on it }
@@ -149,6 +153,8 @@ function M.install(R)
     local E = { writable = false, objects = {}, writes = 0, elements = {}, ready = {}, missing = {}, widths = {},
         stretch = {}, resources = {}, strings = {}, refused = 0, copies = 0, raising = {}, hollow = {}, refs = {},
         holders = {}, no_holder = {}, bad_holder = {}, unloaded = {}, refuses = {} }
+    E.at_first = { Position = { x = 7, y = 9, z = 0 }, Size = { w = 11, h = 13 }, Rotation = { x = 0, y = 0, z = 30 },
+        ControlPoint = 8, Visible = false, Color = 0x00FFFFFF }
     E.screens = {
         ["Gui/ui01/Common/Dummy.gui"] = {},
         ["Gui/ui03/ui0301/ui030102.gui"] = { { "Texture", "tex_", parent = "PNL_Other" },
@@ -221,6 +227,7 @@ function M.install(R)
                 write()
                 if E.refuses["set_" .. prop] then error("set_" .. prop .. " raised") end
                 o.props[prop] = TAKE[kind](v)
+                if o.brought then o.brought[prop] = nil end
             end)
         end
     end
@@ -246,7 +253,8 @@ function M.install(R)
         write()
         assert(dst.plain_name == nil, "the game's own element written")
         E.copies = E.copies + 1
-        for k, v in pairs(src.props) do dst.props[k] = v end
+        dst.brought = dst.brought or {}
+        for k, v in pairs(src.props) do dst.props[k], dst.brought[k] = v, true end
         dst.copied_from = src.copied_from or src
     end)
     R.method("via.gui.TransformObject", "addChildByScript(via.gui.PlayObject)", function(parent, child)
@@ -365,8 +373,8 @@ function M.install(R)
             gui.view, gui.held = element("via.gui.View", "Root"), {}
             for _, e in ipairs(E.screens[gui.path]) do
                 local o = element("via.gui." .. e[1], e[2])
-                -- it has a place and a size of its own, which copyProperties brings along
-                o.props.Position, o.props.Size = { x = 7, y = 9, z = 0 }, { w = 11, h = 13 }
+                for prop, v in pairs(E.at_first) do o.props[prop] = v end     -- copyProperties brings them along
+                if e[1] == "TextureSet" then o.props.Size = nil end           -- it has none
                 o.parent = element("via.gui.Panel", e.parent or "PNL_Main")
                 o.parent.parent = element("via.gui.Panel", e.over or "PNL_Main")
                 gui.held[#gui.held + 1] = o

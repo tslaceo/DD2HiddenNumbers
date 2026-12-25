@@ -558,6 +558,7 @@ test("the donors lend their looks: from the right element, copied into the mod's
         eq(el.obj.props.ControlPoint, 0, "from its corner")
         eq(el.obj.props.Rotation.z, 0, "straight")
         eq(el.obj.props.Visible, true, "seen")
+        eq(el.obj.props.Color, 0xFFFFFFFF, art .. ": its picture's own colours, however faint the donor is just now")
     end
 end)
 
@@ -1850,6 +1851,9 @@ test("the full screen's looks are opened when it is first asked for, one object 
     local el = E.late(host.add, host, "Copy", "ground")
     eq(el.obj.copied_from.parent.plain_name, "PNL_Bg_01", "the one on the right panel")
     eq(E.late(host.add, host, "Copy", "cursor").obj.copied_from.parent.plain_name, "PNL_02", "of two with one name")
+    for art in pairs(PAGE) do
+        eq(E.late(host.add, host, "Copy", art).obj.props.Color, 0xFFFFFFFF, art .. ": not as faint as the donor is")
+    end
 end)
 
 -- How often a method was called since `from` calls were made.

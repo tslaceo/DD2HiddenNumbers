@@ -58,10 +58,11 @@
 --                                be stretched, neither any more once the game refused it
 --   host:add(kind, art, parent) -> element | nil   a new element, seen, on `parent` (nil: on the screen): kind "Text",
 --                                "Rect", "Panel", "Circle" (only with "Wedge"), "Texture" (art: a key of
---                                Skin.SHEETS) or "Copy" (art: a key of Skin.DONORS). nil when that art is not there, or
---                                not any more: it is waited for again. A "Rect" or a "Panel" with an art, any name, is
---                                one of a kind that can be missed. An error in making such a one, a "Copy", a picture
---                                of Skin.PAGE_SHEETS or a "Circle" is no error of the host's: nil, and that art is lost
+--                                Skin.SHEETS) or "Copy" (art: a key of Skin.DONORS; in its picture's own colours, its
+--                                place and size still the donor's). nil when that art is not there, or not any more: it
+--                                is waited for again. A "Rect" or a "Panel" with an art, any name, is one of a kind
+--                                that can be missed. An error in making such a one, a "Copy", a picture of
+--                                Skin.PAGE_SHEETS or a "Circle" is no error of the host's: nil, and that art is lost
 --                                (host:has) until the screen is opened anew
 --   host:set(element, name, a, b)    writes one property (SET below); writes each time: the caller keeps what it wrote.
 --                                An error in it goes to the caller, but for an element that can be missed (as in
@@ -977,11 +978,14 @@ local function wait_again(self, kind, art)
     end
 end
 
--- Gives an element the look of `from`, an element on a donor's screen.
+-- Gives an element the look of `from`, an element on a donor's screen. All that the game moves there comes along as it
+-- is at that moment: a leather taken just after its screen was opened had a colour of no strength, and stayed unseen.
+-- So the colour is never the donor's: white, which leaves the picture as it is, until another is written.
 local function copy_look(self, el, from)
     asked = "copyProperties"
     el.m.copyProperties:call(from, el.obj)     -- from the receiver into the argument
     asked = nil
+    SET.Color(self, el, 0xFFFFFFFF)
     SET.ControlPoint(self, el, 0)
     SET.Rotation(self, el, 0)
     SET.Visible(self, el, true)

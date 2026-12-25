@@ -643,7 +643,9 @@ test("outside the full screen a big frame is completed by the next ones, as ever
     eq(#words() > 40 and #words() < 270, true, "a part of it is there: " .. #words())
 end)
 
-test("on the real host: opened by the first page and used by every other, with minutes between", function()
+-- The real host on the engine's fake, open and with nothing on it yet: the engine, and show(page, draw, n, dt), which
+-- has `n` frames of that and gives how much the canvas wrote in them; watch() is called after each.
+local function real_world(watch)
     local R = require("stubs/reframework")
     local Host = require("DD2DamageMeter/native/host")
     R.new()
@@ -653,9 +655,8 @@ test("on the real host: opened by the first page and used by every other, with m
     host:display(3440, 1440)
     host:start()
     canvas = new_canvas()
-    local writes                           -- of the canvas, since the last show began
     local function show(page, draw, n, dt)
-        writes = 0
+        local writes = 0
         for _ = 1, n or 1 do
             now = now + (dt or 0.016)
             canvas:begin(1440)
@@ -666,22 +667,133 @@ test("on the real host: opened by the first page and used by every other, with m
             local before = E.writes
             if host.state == "ready" then E.late(canvas.apply, canvas, host) end
             writes = writes + E.writes - before
+            if watch then watch() end
         end
+        return writes
     end
     show(nil, nil, 200)
     eq(host.state, "ready", "ready: " .. tostring(host.error))
-    local screens = #E.live(Skin.OBJECT_NAME)
-    local told = spec({ hole = { 1596, 405, 2432, 877 } }, 3440, 1440)
-    local function draw(window)
-        window:screen_line("row", 300, 1500, 400)
-        window:screen_line("top", 300, 1500, 300)
-        window:screen_line("track", 1086, 1454, 350)
-        window:upright(150, 210, 1300)
-        window:glow(666, 216, 1162, 312, 0.25)
-        window:plate(600, 400, 2800, 1000)
-        window:picture("knob", 1200, 350, 27, 40, WHITE)
-        window:picture("arrow", 1600, 350, 48, 48, WHITE, 1, 180)
+    return E, show
+end
+
+-- Every piece that has a look of the full screen's.
+local function draw_page_looks(window)
+    window:screen_line("row", 300, 1500, 400)
+    window:screen_line("top", 300, 1500, 300)
+    window:screen_line("track", 1086, 1454, 350)
+    window:upright(150, 210, 1300)
+    window:glow(666, 216, 1162, 312, 0.25)
+    window:plate(600, 400, 2800, 1000)
+    window:picture("knob", 1200, 350, 27, 40, WHITE)
+    window:picture("arrow", 1600, 350, 48, 48, WHITE, 1, 180)
+end
+
+-- Whether an element of the engine's is seen: it and all that it is on.
+local function drawn(obj)
+    while obj ~= nil do
+        if obj.dead or obj.props.Visible == false or obj.props.ColorScale and obj.props.ColorScale.w == 0 then
+            return false
+        end
+        obj = obj.parent
     end
+    return true
+end
+
+-- Keeps every element the host makes with a donor's look: { { art, obj } }.
+local function note_copies()
+    local list, add = {}, host.add
+    function host:add(kind, art, parent)
+        local el = add(self, kind, art, parent)
+        if kind == "Copy" and el ~= nil then list[#list + 1] = { art = art, obj = el.obj } end
+        return el
+    end
+    return list
+end
+
+test("the leather and the veins are at full colour from the first frame they are seen in, however faint the game's are",
+    function()
+    local told = spec({}, 3440, 1440)
+    for _, faint in ipairs({ 0x00FFFFFF, 0x80FFFFFF, WHITE }) do
+        local copies, seen_once
+        local function watch()
+            for _, c in ipairs(copies or {}) do
+                if (c.art == "ground" or c.art == "veins") and drawn(c.obj) then
+                    seen_once[c.art] = true
+                    eq(string.format("%s %08X", c.art, c.obj.props.Color), c.art .. " FFFFFFFF",
+                        string.format("taken from one of the colour %08X", faint))
+                end
+            end
+        end
+        local E, show = real_world(watch)
+        E.at_first.Color = faint
+        copies, seen_once = note_copies(), {}
+        show(told, nil, 20)
+        eq(seen_once.ground and seen_once.veins, true, "both are seen")
+        for _, c in ipairs(copies) do
+            if c.art == "veins" then
+                near(c.obj.parent.props.ColorScale.w, P.veins.share, 1e-6, "their strength is their panel's")
+            end
+        end
+        -- the game's screen has come: nothing changes, nor is anything written
+        for _, o in ipairs(E.elements) do
+            if o.plain_name == "tex_" or o.plain_name == "mat_fireline" then o.props.Color = WHITE end
+        end
+        eq(show(told, nil, 5), 0, "nothing more to write")
+        -- another object of the game's, as faint as the first was
+        for _, go in ipairs(E.live(Skin.OBJECT_NAME)) do
+            if go.gui.path == Skin.DONORS.ground.path then E.kill(go) end
+        end
+        seen_once = {}
+        show(told, nil, 20)
+        eq(seen_once.ground and seen_once.veins, true, "made anew and seen")
+    end
+end)
+
+-- What a state of the game's screen can move and the mod has a number of its own for. A line of a slider is not turned
+-- by the host.
+local MOVED = { "Color", "Position", "Size", "Rotation", "ControlPoint", "Visible" }
+local LEFT = { track = { Rotation = true } }
+
+test("no element is ever seen with a colour, a place or a turn that came with the look of the game's", function()
+    local copies, seen_arts, brought = nil, {}, {}
+    local function watch()
+        for _, c in ipairs(copies or {}) do
+            if drawn(c.obj) then
+                seen_arts[c.art] = true
+                for _, prop in ipairs(MOVED) do
+                    local what = c.art .. " " .. prop
+                    if c.obj.brought[prop] and not brought[what] and not (LEFT[c.art] and LEFT[c.art][prop]) then
+                        brought[#brought + 1], brought[what] = what, true
+                    end
+                end
+            end
+        end
+    end
+    local _, show = real_world(watch)
+    copies = note_copies()
+    local function draw(window)
+        window:leather(100, 100, 900, 600)
+        window:seam("items_line", 100, 200, 700, 200)
+        window:seam("guild_line", 100, 200, 100, 260)
+        for i, share in ipairs({ 0.5, 0, 1 }) do window:gauge(200, 200 + 20 * i, 300, 6, share, WHITE, 1) end
+        draw_page_looks(window)
+    end
+    local function told(more) return spec(more, 3440, 1440) end
+    show(nil, draw, 3)
+    show(told(), draw, 20)
+    local sheets = { { x = 300, alpha = 1 }, { x = 700, alpha = 0.5 } }
+    show(told({ hole = { 1596, 405, 2432, 877 }, sheets = sheets }), draw, 3)
+    show(nil, nil, 2)
+    show(told({ alpha = 0.5 }), draw, 3)
+    for art in pairs(Skin.DONORS) do eq(seen_arts[art], true, art .. " was seen") end
+    eq(table.concat(brought, ", "), "", "as it was on the game's screen")
+end)
+
+test("on the real host: opened by the first page and used by every other, with minutes between", function()
+    local E, show = real_world()
+    local writes                           -- of the canvas, in the last show
+    local screens = #E.live(Skin.OBJECT_NAME)
+    local told, draw = spec({ hole = { 1596, 405, 2432, 877 } }, 3440, 1440), draw_page_looks
     local function shown()
         local out = {}
         for _, el in ipairs(E.elements) do
@@ -710,13 +822,13 @@ test("on the real host: opened by the first page and used by every other, with m
         end
         eq(names.tex_, 2, round .. ": both leathers")
         eq(row().Position.x, 300, round .. ": in its place"); eq(row().Size.w, 1200, round .. ": as long as asked")
-        show(told, draw, 10)
+        writes = show(told, draw, 10)
         eq(writes, 0, round .. ": nothing is written for nothing")
         elements, copies = elements or host.elements, copies or E.copies
         eq(host.elements, elements, round .. ": the elements serve again")
         eq(E.copies, copies, round .. ": as they were dressed")
         show(nil, nil, 1)
-        show(nil, nil, 130, 0.25)
+        writes = show(nil, nil, 130, 0.25)
         eq(writes, 0, round .. ": nothing is written while it is closed")
         eq(next(shown()), nil, round .. ": nothing of it is seen")
         eq(host.state, "ready", round .. ": " .. tostring(host.error))
