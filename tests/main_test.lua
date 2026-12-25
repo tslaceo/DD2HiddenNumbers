@@ -8559,23 +8559,101 @@ test("the meter opened by F6 is open again after a talk; F6 pressed in a talk is
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("a summary's time runs on in a talk; a fight that begins and ends in one shows its summary after it", function()
+test("the time a summary has left stands still in a talk, that of the fight and of the world goes on", function()
+    world({ settings = { summary_autohide = 5 } })
+    pause_manager()
+    local M = load()
+    local function talk(inside)
+        W.talk.on = true
+        frame(0)
+        for _ = 1, 4 do
+            frame(5)
+            eq(overlay_shown(), false, "not in the talk")
+        end
+        if inside then inside() end
+        W.talk.on = false
+        frame()
+    end
+    -- the summary shown, from now on, for so many seconds and no longer
+    local function lasts(seconds, what)
+        eq(overlay_shown(), true, what .. ": there")
+        frame(seconds - 0.1)
+        eq(overlay_shown(), true, what .. ": to its last moment")
+        frame(0.2)
+        eq(overlay_shown() or not M.state.hidden, false, what .. ": and gone")
+    end
+    fight(strike)
+    frame(1)
+    talk()
+    lasts(4, "one talk")
+    fight(strike)
+    frame(1)
+    talk()
+    frame(1.5)
+    talk()
+    talk()
+    lasts(2.5, "several of them")
+    -- the talk begins with the fight's last blow, or in the seconds before its end is known
+    W.mode = 2
+    frame()
+    strike()
+    local before = M.state.fight:snapshot(W.t).duration
+    talk(function()
+        near(M.state.fight:snapshot(W.t).duration, before + 20, 1e-6, "the fight's own time goes on")
+        end_battle()
+        eq(M.state.mode, "summary", "the fight is over")
+        frame(30)
+    end)
+    eq(M.state.stood, 0, "the world has not stood")
+    lasts(5, "ended in the talk")
+    -- F6 in the talk; a menu in it, after which it counts anew as ever
+    talk(function() press(F6) frame(30) end)
+    lasts(5, "opened in the talk")
+    press(F6)
+    frame(1)
+    talk(function()
+        W.paused = true
+        frame()
+        frame(30)
+        W.paused = false
+        frame()
+        frame(30)
+    end)
+    lasts(5, "a menu in the talk")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a summary that never goes by itself, or goes at once, does so with a talk too", function()
+    world({ settings = { summary_autohide = 0 } })
+    load()
+    fight(strike)
+    W.talk.on = true
+    frame(500)
+    W.talk.on = false
+    frame()
+    eq(overlay_shown(), true, "never")
+    world({ settings = { summary_autohide = 5, summary_after_fight = false } })
+    local M = load()
+    W.mode = 2
+    frame()
+    strike()
+    W.talk.on = true
+    end_battle()
+    W.talk.on = false
+    frame()
+    eq(M.state.mode .. " " .. tostring(overlay_shown()), "summary false", "at once")
+    press(F6)
+    W.talk.on = true
+    frame(20)
+    W.talk.on = false
+    frame(20)
+    eq(overlay_shown(), true, "opened by F6 then it stays")
+end)
+
+test("a fight that begins and ends in a talk takes the place of the summary before it", function()
     world({ settings = { summary_autohide = 5 } })
     local M = load()
     fight(strike)
-    eq(overlay_shown(), true, "the summary")
-    W.talk.on = true
-    frame(3)
-    eq(overlay_shown(), false, "not in the talk")
-    W.talk.on = false
-    frame()
-    eq(overlay_shown(), true, "2 s of its time are left")
-    W.talk.on = true
-    frame(2)
-    W.talk.on = false
-    frame()
-    eq(overlay_shown() or not M.state.hidden, false, "they ran out meanwhile")
-    -- a whole fight behind somebody's back
     W.talk.on = true
     W.mode = 2
     frame()
@@ -8589,8 +8667,10 @@ test("a summary's time runs on in a talk; a fight that begins and ends in one sh
     W.talk.on = false
     frame()
     eq(overlay_shown(), true, "its summary")
-    frame(5)
-    eq(overlay_shown(), false, "for as long as ever")
+    frame(4.9)
+    eq(overlay_shown(), true, "for as long as ever")
+    frame(0.2)
+    eq(overlay_shown(), false, "and no longer")
     eq(M.info().errors, 0, "no error caught")
 end)
 

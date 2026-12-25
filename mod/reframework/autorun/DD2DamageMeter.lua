@@ -206,12 +206,13 @@
 -- it hides its whole HUD, and nothing of the mod is drawn over the scene either (in_talk): neither the meter, live, the
 -- summary or opened by the toggle key, nor the enemy HP numbers, the player's numbers with his meal's time, the hints
 -- and the damage numbers; the game's bars are not read for them. Unlike a cutscene and a menu a talk is no pause: the
--- pause tells nothing of it, and the world goes on: the fight is counted, the summary's auto-hide runs on, and the
--- toggle key does what it does, seen when the talk is over. The hidden-stats panel and the rows on the game's own
--- screens (a talk leads to the shop, the storage and the guild) and the mod's screen, the moving of the meter with it,
--- know nothing of it. It is read after the pause, at most once a frame, and only while the meter is open or the
--- settings want some of the rest; a game that does not say it is taken for one without talks, with one debug.log line
--- (note_talk in main/debug_log.lua).
+-- pause tells nothing of it, and the world goes on: the fight and its time are counted, and the toggle key does what it
+-- does, seen when the talk is over. Only the summary's auto-hide stands still while the talk hides it (S.talk_at,
+-- talk_passed), so that one somebody talked over is there afterwards for the time it had left. The hidden-stats panel
+-- and the rows on the game's own screens (a talk leads to the shop, the storage and the guild) and the mod's screen,
+-- the moving of the meter with it, know nothing of the talk. It is read after the pause, at most once a frame, and only
+-- while the meter is open or the settings want some of the rest; a game that does not say it is taken for one without
+-- talks, with one debug.log line (note_talk in main/debug_log.lua).
 -- No game object kept from one frame to a later one is used once a scene change may have destroyed it (a game
 -- method called on such an object can fault inside the game and leave it hung). The objects kept are the
 -- hidden-stats panel's screens with their elements and the game's bars (the overhead ones, the boss bar, the player's
@@ -1247,6 +1248,15 @@ local function toggle_key(t, waiting)
     S.key_vk, S.key_down = vk, down
 end
 
+-- The time a summary has left stands still from one frame to the next when a talk hid it in the first (S.talk_at, that
+-- frame's time); one that came since, or was opened, has all of its own.
+local function talk_passed(t)
+    if S.talk_at ~= nil and S.summary_at ~= nil then
+        S.summary_at = math.min(t, S.summary_at + math.max(0, t - S.talk_at))
+    end
+    S.talk_at = nil
+end
+
 -- A summary that was seen long enough goes.
 local function hide_summary(t)
     local after = Settings.hides_after_fight(settings.values) and 0 or settings.values.summary_autohide
@@ -1270,6 +1280,7 @@ local function window_frame(t)
         guard("collector", DebugLog.stat_sample, t)
     end
     toggle_key(t, waiting)
+    talk_passed(t)
     if not open and phase == nil and not paused and not on_hold then hide_summary(t) end
 
     if phase == "move" then
@@ -1278,6 +1289,7 @@ local function window_frame(t)
         -- what is over the scene goes in a menu and in a talk, what is on the game's own screens stays
         local parts = world and not paused and not on_hold
         local talk = world and not paused and in_talk(parts)
+        if talk then S.talk_at = t end
         if parts and not talk then world_parts(t) end
         hidden_stats_frame(world)
         meter_frame(t, talk)
