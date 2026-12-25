@@ -164,7 +164,8 @@ test("without its picture the band is a plain one, as dark and as soft; the pict
     local band = seen("Rect", "band")
     eq(#band, 2, "it comes and goes softly"); eq(#seen("Rect"), 3, "and is there between")
     local middle = seen("Rect")[2]
-    at(band[1], 0, 967, 1920, 19, "comes"); at(middle, 0, 986, 1920, 37, "there"); at(band[2], 0, 1023, 1920, 16, "goes")
+    at(band[1], 0, 967, 1920, 19, "comes"); at(middle, 0, 986, 1920, 37, "there")
+    at(band[2], 0, 1023, 1920, 16, "goes")
     eq(middle.p.Color[1], 0xA6000000, "black, as much of it as in the game")
     eq(band[1].p.Down[1], 0, "from nothing"); eq(band[1].p.Down[2], middle.p.Color[1], "to its colour")
     eq(band[2].p.Down[1], middle.p.Color[1], "from it"); eq(band[2].p.Down[2], 0, "and to nothing")
@@ -487,7 +488,8 @@ test("a piece that is refused, as it is made or later, leaves its place, and the
             eq(copy("sheet") ~= nil, true, what .. ": the sheet")
             eq(copy("ground").p.MaskType[1], art == "hole" and 1 or 0, what .. ": whole without the hole")
             eq(copy("veins") ~= nil, art ~= "pulse", what .. ": the veins")
-            eq(#seen("Texture", "foot"), (art == "foot" or art == "band") and 0 or 2, what .. ": the band behind the hints")
+            local plain = art == "foot" or art == "band"
+            eq(#seen("Texture", "foot"), plain and 0 or 2, what .. ": the band behind the hints")
             eq(#seen("Rect", "band"), art == "foot" and 2 or 0, what .. ": the soft edges of a plain one")
             eq(#seen("Texture", "header") > 0, art ~= "header", what .. ": the ornament")
         end

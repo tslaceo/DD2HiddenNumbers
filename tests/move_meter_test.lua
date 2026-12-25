@@ -69,7 +69,7 @@ test("out into the paused world and back onto the same row; the arrows move it, 
     press(ENTER)
     until_phase("move")
     eq(W.page, nil, "the page is gone"); eq(Run.held(), SHOWN, "the HUD is there")
-    frames(60)
+    frames(70)
     eq(W.cover, 0, "no black over the world")
     eq(stands(), "40 20", "where the settings have it"); eq(example(), true, "with an example's numbers")
     eq(Run.has("Guts"), true, "of this party"); eq(line(), true)

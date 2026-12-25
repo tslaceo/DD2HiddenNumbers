@@ -372,8 +372,8 @@ test("the summary's time to hide counts from the closing, and stands while it is
     seconds(20)
     close()
     local closed = W.S.t
-    seconds(4.3)
-    eq(W.S.hidden, false, "4.3 s after it")
+    seconds(3.7)                             -- the world has been coming up from the black for a second
+    eq(W.S.hidden, false, "less than 5 s after it: " .. W.S.t - closed)
     seconds(1)
     eq(W.S.hidden, true, "5 s after it: " .. W.S.t - closed)
 end)

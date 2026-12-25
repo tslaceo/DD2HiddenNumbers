@@ -24,7 +24,7 @@ Page.__index = Page
 
 local GROUND, FOOT = 1, 2              -- the panels' order, the header's aside
 local HOLE, PLAIN, LEATHER, VEINS, SHEETS = 0, 1, 2, 3, 4  -- on the ground's panel; the sheets from there on
-local PLAIN_FOOT = 3                   -- on the foot's panel: the plain band's three, the picture's halves from there on
+local PLAIN_FOOT = 3                   -- on the foot's panel the plain band's three, then the picture's halves
 local CUT, WHOLE, MASK = 0, 1, 2       -- MaskType: cut by the panel's mask, not cut, the mask
 local INSIDE_OUT = 2                   -- MaskMode: what is under the mask is not seen
 local BLACK, WHITE = 0xFF000000, 0xFFFFFFFF
