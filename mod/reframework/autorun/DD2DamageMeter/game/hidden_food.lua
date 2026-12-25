@@ -26,13 +26,19 @@
 --       cold = { resist, seconds } (636, 806): HeatedStoneParam ColdResistFactor, Sec;
 --       no_spend (623): StaminaInfinityParam Sec;     poison_chance (803): MushroomParam PoisonProbability, in %;
 --       meal: HiddenFood.meal(id)'s usual attack, when the usual defence is the same;
---   HiddenFood.clock(id, owner, t) -> { hours, count, of, stored } | nil   (t: seconds)
+--   HiddenFood.clock(id, owner, t, worn) -> { hours, count, of, stored } | nil   (t: seconds)
 --     when the food `id` that lies with `owner` (a CharacterID as a non-negative integer, 65535 the storage chest)
 --     turns into the next thing: app.ItemManager DecayStorageList has a lot (Id, Num, CharaId, Limit) for each time of
---     each stack, Limit what is left in hundredths of a game's minute at the usual speed. hours: of the lot nearest to
---     its end, the hour begun counted whole; count, of: how many turn within that hour, of how many, nil when it is all
---     of them; stored = true in the chest, where the clocks stand. nil when no clock is found, but { stored } in the
---     chest. Read anew when another food or owner is asked for, else every CLOCK_EVERY: only its numbers are kept.
+--     each stack, Limit what is left in hundredths of a game's minute at the usual speed.
+--     worn(owner) -> { [augment name] = true } | nil: what that one has on (HiddenScreens.worn). With Job06_01 (Stasis)
+--     the clocks of what he carries go at its Value, in % of the usual speed, and what is left lasts as much longer;
+--     while the augments or that number cannot be read it is the time at the usual speed. In the cold the clocks stand:
+--     that is not in it.
+--     hours: of the lot nearest to its end, the hour begun counted whole; count, of: how many turn within that hour, of
+--     how many, nil when it is all of them; stored = true in the chest, where the clocks stand, whoever has the
+--     augment: the hours are those at the usual speed once it is taken out. nil when no clock is found, but { stored }
+--     in the chest. Read anew when another food or owner is asked for, else every CLOCK_EVERY: only its numbers are
+--     kept.
 --   HiddenFood.meal(id) -> { usual = Meal, orienteer = Meal, seconds } | nil
 --     what the meat `id` gives as a camp meal: usual from CampParams, orienteer (with a pawn of that specialization in
 --     the party) from SpecialCampParams, the row whose Type is the meat's; Meal = { attack, defence, stamina,
@@ -66,12 +72,13 @@ local MEALS = { [27] = 0, [30] = 1, [41] = 2, [25] = 3, [28] = 4, [26] = 5, [29]
 local MEATS = {}                 -- the same the other way round
 for id, kind in pairs(MEALS) do MEATS[kind] = id end
 local LONGER = "Job03_03"        -- the augment of longer enchantments and boons, a camp meal's too
+local FRESHER = "Job06_01"       -- the augment with which what one carries spoils slower
 local MEAL_FIELDS = { attack = "AttackFactor", defence = "DefenceFactor", stamina = "StaminaFactor",
     max_health = "MaxHpDamageFactor", cold = "ColdResistFactor" }
 local MAX_ROWS = 64              -- a table's rows looked at
 local MAX_LOTS = 1000            -- clocks of food looked at
 local CHEST = 65535              -- the CharaId of what lies in the storage chest
-local HOUR = 6000                -- an hour of the game in a clock's units
+local HOUR = 6000                -- an hour of the game in a clock's units, at the usual speed
 local CLOCK_EVERY = 0.5          -- seconds between two reads of the same food's clock
 
 local foods, meals = {}, {}      -- id -> FoodRaw, id -> { usual, orienteer, seconds }
@@ -228,13 +235,22 @@ local function chara(v)
     return id and id & 0xFFFFFFFF
 end
 
-local function read_clock(id, owner)
-    local hours, count, of = nil, 0, 0
+-- How much of a clock's Limit goes in an hour of the game with `owner`.
+local function hour_with(owner, worn)
+    local on = owner ~= CHEST and worn(owner)
+    local raw = on and on[FRESHER] and HiddenStatsGame.augment(FRESHER)
+    local percent = raw and raw.v1
+    return percent and percent > 0 and HOUR * percent / 100 or HOUR
+end
+
+local function read_clock(id, owner, worn)
+    local hours, count, of, hour = nil, 0, 0, nil
     for _, lot in ipairs(Safe.list(Safe.field(Safe.singleton("app.ItemManager"), "DecayStorageList"), MAX_LOTS)) do
         if lot and Safe.enum(Safe.field(lot, "Id")) == id and chara(Safe.field(lot, "CharaId")) == owner then
             local num, limit = number(lot, "Num"), number(lot, "Limit")
             if num and limit then
-                local left = math.ceil(limit / HOUR)
+                hour = hour or hour_with(owner, worn)
+                local left = math.ceil(limit / hour)
                 if hours == nil or left < hours then hours, count = left, 0 end
                 if left == hours then count = count + num end
                 of = of + num
@@ -247,11 +263,11 @@ local function read_clock(id, owner)
     return { hours = hours, count = count, of = of, stored = stored }
 end
 
-function HiddenFood.clock(id, owner, t)
+function HiddenFood.clock(id, owner, t, worn)
     if owner == nil then return nil end
     local due = clock.at == nil or t < clock.at or t - clock.at >= CLOCK_EVERY
     if due or clock.id ~= id or clock.owner ~= owner then
-        clock = { id = id, owner = owner, at = t, found = read_clock(id, owner) }
+        clock = { id = id, owner = owner, at = t, found = read_clock(id, owner, worn) }
     end
     return clock.found
 end

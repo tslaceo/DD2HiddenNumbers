@@ -2201,6 +2201,7 @@ test("equipped(chara_id): the player's augments for his vocation, by his Human, 
     eq(keys(HS.equipped(PLAYER_ID).augments), "Job03_00 Job05_02", "the Warrior's")
     -- every slot empty: known, none on
     eq(keys(HS.player_augments()), "Job03_00 Job05_02", "player_augments: the same, of him")
+    eq(keys(HS.worn(PLAYER_ID)), "Job03_00 Job05_02", "worn: the same, by whose")
     G.player_slots[5] = slots_of()
     eq(keys(HS.equipped(PLAYER_ID).augments), "", "none"); eq(keys(HS.player_augments()), "", "none")
 end)
@@ -2213,19 +2214,20 @@ test("equipped(chara_id): a pawn's by her calculator's Human, never the player's
     G.asked = {}
     local e = HS.equipped(CASCA_ID)
     eq(keys(e.augments), "Job01_01 Job05_00", "her augments, the Warrior's")
+    eq(keys(HS.worn(CASCA_ID)), "Job01_01 Job05_00", "worn: the same")
     eq(G.asked[1], "5/0", "asked for her vocation, not the player's 4")
     eq(keys(e.items), "2001 3509 3511", "her gear")
     eq(keys(HS.equipped(CASCA_ID - 0x100000000).items), "2001 3509 3511", "a signed id")
     -- her calculator without a Human: her augments unknown, not the player's
     G.calcs[2][2] = calculator({ def = 375.0, mdef = 440.0, atk = 410.0, matk = 440.0, equips = { 2001 } })
     e = HS.equipped(CASCA_ID)
-    eq(e.augments, nil, "unknown")
+    eq(e.augments, nil, "unknown"); eq(HS.worn(CASCA_ID), nil, "worn: unknown too")
     eq(keys(e.items), "2001", "her gear still")
     -- no calculator at all: nothing known
     e = HS.equipped(123456)
     eq(e.augments, nil, "no augments")
     eq(e.items, nil, "no items")
-    eq(HS.equipped(nil), nil, "no id")
+    eq(HS.equipped(nil), nil, "no id"); eq(HS.worn(nil), nil, "worn: nobody")
     eq(HS.equipped("2283028347"), nil, "not a number")
 end)
 

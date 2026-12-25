@@ -128,7 +128,8 @@
 --       cannot be read or the read is not whole: an entry cannot be had or gives no id, or the array is longer than
 --       MAX_EQUIPS;
 --     nil when chara_id is not a number.
---   HiddenScreens.player_augments() -> { [name] = true } | nil   that part `augments` of the player
+--   HiddenScreens.worn(chara_id) -> { [name] = true } | nil   that part `augments` alone
+--   HiddenScreens.player_augments() -> { [name] = true } | nil   the player's
 --   HiddenScreens.augments(context, job) -> { name... } | nil, whole, all_read   the app.HumanAbilityID names
 --     ("Job05_00"; an id without a name, its number as text) of an app.AbilityContext's getAbility(job, slot) for
 --     slots No0..No6 (app.AbilityContext.AbilitySlot's seven; in the game each answers a number, 0 for an empty one),
@@ -742,10 +743,12 @@ local function item_hover(s, t, parts)
              anchor = item_anchor(s, t, key, kind == "gear") }
 end
 
-function HiddenScreens.player_augments()
-    local on = HiddenScreens.equipped(player_id())
+function HiddenScreens.worn(chara_id)
+    local on = HiddenScreens.equipped(chara_id)
     return on and on.augments
 end
+
+function HiddenScreens.player_augments() return HiddenScreens.worn(player_id()) end
 
 local function current(t, parts)
     local s = drawn_screen()

@@ -16,7 +16,8 @@
 --         the hovered augment or item is on that one (true / false, else unknown)
 --       health: the character's max health
 --       clock: HiddenFood.clock's of the hovered food: { hours, count, of, stored }, the hours of the game until the
---         first of it turns; count of `of`: how many turn then, nil when all do; stored: it is in the storage chest
+--         first of it turns with whoever carries it; count of `of`: how many turn then, nil when all do; stored: it is
+--         in the storage chest
 --       won: the wins there are already with the hovered ring (HiddenStatsGame.won)
 --   Panel = { rows = { { name, value } | { text } } }   in the order of the entry's rows; a { text } is a line of
 --       words.

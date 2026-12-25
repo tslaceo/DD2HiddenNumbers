@@ -104,7 +104,7 @@ local function shown_of(hover, entry, t)
         base = base and hover.who ~= nil and HiddenScreens.base(hover.chara_id) or nil,
         total = total and hidden_total(hover) or nil,
         health = health and HiddenScreens.max_health(hover.chara_id) or nil,
-        clock = clock and HiddenFood.clock(hover.id, hover.owner, t) or nil,
+        clock = clock and HiddenFood.clock(hover.id, hover.owner, t, HiddenScreens.worn) or nil,
         won = won and HiddenStatsGame.won() or nil,
     }
 end

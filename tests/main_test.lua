@@ -7749,7 +7749,8 @@ end
 -- W.totals[chara_id] (read anew each call, as the game's; the bases 380 and 373.8 and the multipliers 1 unless it says
 -- else) and equipped(chara_id)
 -- W.equipped[chara_id] (each chara_id asked in W.hs.totals / W.hs.equipped); max_health(chara_id) W.health[chara_id];
--- HiddenFood.clock(id, owner) a copy of W.clocks[id .. " " .. owner] (each such pair asked in W.hs.clocks);
+-- HiddenFood.clock(id, owner) a copy of W.clocks[id .. " " .. owner] (each such pair asked in W.hs.clocks), its hours
+-- half as many again when worn(owner) has Job06_01;
 -- HiddenStatsGame.won() W.won (its calls counted in W.hs.won).
 local function hidden_screens()
     local HS, HG = mod("game/hidden_screens"), mod("game/hidden_stats")
@@ -7803,13 +7804,15 @@ local function hidden_screens()
     end
     local HF = mod("game/hidden_food")
     HF.food = function(id) return W.food[id] end
-    HF.clock = function(id, owner, t)
+    HF.clock = function(id, owner, t, worn)
         eq(type(t), "number", "the time")
         local key = id .. " " .. tostring(owner)
         W.hs.clocks[#W.hs.clocks + 1] = key
         if W.clocks[key] == nil then return nil end
         local out = {}
         for k, v in pairs(W.clocks[key]) do out[k] = v end
+        local on = worn(owner)
+        if on and on.Job06_01 then out.hours = out.hours * 1.5 end
         return out
     end
 end
@@ -8220,6 +8223,14 @@ test("food that turns: when the very thing under the cursor does, built again on
     W.hover = food_hover(1, "items", "pawn", CASCA_ID)
     frame()
     eq(hidden_lines()[2], "2 of 5 become Ripened Apple in 5 h", "hers")
+    -- it keeps by the augments of the one whose bag it lies in
+    W.equipped[PLAYER_ID] = { augments = { Job06_01 = true } }
+    frame()
+    eq(hidden_lines()[2], "2 of 5 become Ripened Apple in 5 h", "not by his")
+    W.equipped[CASCA_ID], W.equipped[PLAYER_ID] = { augments = { Job06_01 = true } }, nil
+    frame()
+    eq(hidden_lines()[2], "2 of 5 become Ripened Apple in 8 h", "she has it on")
+    W.equipped[CASCA_ID] = nil
     -- the storage chest's, with him chosen at its left
     W.hover = food_hover(1)
     W.hover.owner = 65535

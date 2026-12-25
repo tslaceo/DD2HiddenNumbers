@@ -4,6 +4,7 @@ local T = require("testlib")
 local test, eq = T.test, T.eq
 local R = require("stubs/reframework")
 local HiddenFood = require("DD2DamageMeter/game/hidden_food")
+local Stats = require("DD2DamageMeter/game/hidden_stats")
 local Data = require("DD2DamageMeter/hidden_stats_data")
 local Fixture = require("hidden_fixture")
 local Tables = require("food_tables")
@@ -209,6 +210,10 @@ local function lot(id, num, who, limit)
     w.lots[#w.lots + 1] = R.object("app.ItemManager.DecayData", { Id = id, Num = num, CharaId = who, Limit = limit })
     return w.lots[#w.lots]
 end
+local worn = {}                  -- owner -> the augments that one has on; nobody of them: not known
+local function clock(id, owner, t)
+    return HiddenFood.clock(id, owner, t, function(whose) return worn[whose] end)
+end
 
 test("food's clock: what is left of that item in that bag, the hour begun counted whole", function()
     for _, arrays in ipairs({ false, true }) do
@@ -216,15 +221,15 @@ test("food's clock: what is left of that item in that bag, the hour begun counte
         lot(2, 1, ME, 3 * HOUR)
         lot(1, 2, PAWN, 10 * HOUR)
         lot(1, 3, ME, 38.3 * HOUR // 1)
-        eq(text(HiddenFood.clock(1, ME, 0)), "{hours=39}", "his apples")
-        eq(text(HiddenFood.clock(1, PAWN, 0)), "{hours=10}", "hers")
-        eq(text(HiddenFood.clock(2, ME, 0)), "{hours=3}", "another thing")
-        eq(HiddenFood.clock(3, ME, 0), nil, "one without a clock")
-        eq(HiddenFood.clock(1, 5, 0), nil, "nobody's of the two")
+        eq(text(clock(1, ME, 0)), "{hours=39}", "his apples")
+        eq(text(clock(1, PAWN, 0)), "{hours=10}", "hers")
+        eq(text(clock(2, ME, 0)), "{hours=3}", "another thing")
+        eq(clock(3, ME, 0), nil, "one without a clock")
+        eq(clock(1, 5, 0), nil, "nobody's of the two")
     end
     world()
     lot(1, 1, ME - 0x100000000, 72 * HOUR)
-    eq(text(HiddenFood.clock(1, ME, 0)), "{hours=72}", "a fresh one; an id read as signed")
+    eq(text(clock(1, ME, 0)), "{hours=72}", "a fresh one; an id read as signed")
 end)
 
 test("food's clock: of a stack that does not turn as one, how many turn first", function()
@@ -232,25 +237,25 @@ test("food's clock: of a stack that does not turn as one, how many turn first", 
     lot(1, 1, ME, 5 * HOUR - 100)
     lot(1, 1, ME, 5 * HOUR)
     lot(1, 3, ME, 5 * HOUR + 600)
-    eq(text(HiddenFood.clock(1, ME, 0)), "{count=2 hours=5 of=5}", "two within the same hour, of five")
+    eq(text(clock(1, ME, 0)), "{count=2 hours=5 of=5}", "two within the same hour, of five")
     -- the order of the list does not matter
     world()
     lot(1, 4, ME, 60 * HOUR)
     lot(1, 1, ME, 5 * HOUR)
-    eq(text(HiddenFood.clock(1, ME, 0)), "{count=1 hours=5 of=5}", "the nearest")
+    eq(text(clock(1, ME, 0)), "{count=1 hours=5 of=5}", "the nearest")
     world()
     lot(1, 1, ME, 5 * HOUR)
     lot(1, 1, ME, 5 * HOUR - 600)
-    eq(text(HiddenFood.clock(1, ME, 0)), "{hours=5}", "all of them in the same hour: no count")
+    eq(text(clock(1, ME, 0)), "{hours=5}", "all of them in the same hour: no count")
 end)
 
 test("food's clock: in the storage chest it stands, and says so also when it cannot be read", function()
     world()
     lot(1, 2, CHEST, 20 * HOUR)
     lot(1, 1, ME, 5 * HOUR)
-    eq(text(HiddenFood.clock(1, CHEST, 0)), "{hours=20 stored=true}", "the chest's own")
-    eq(text(HiddenFood.clock(4, CHEST, 0)), "{stored=true}", "no clock found")
-    eq(HiddenFood.clock(1, nil, 0), nil, "nobody knows where")
+    eq(text(clock(1, CHEST, 0)), "{hours=20 stored=true}", "the chest's own")
+    eq(text(clock(4, CHEST, 0)), "{stored=true}", "no clock found")
+    eq(clock(1, nil, 0), nil, "nobody knows where")
 end)
 
 test("food's clock: a lot that cannot be read is passed over, a list that cannot gives none", function()
@@ -259,25 +264,94 @@ test("food's clock: a lot that cannot be read is passed over, a list that cannot
     lot(1, nil, ME, 2 * HOUR)
     w.lots[#w.lots + 1] = false
     lot(1, 1, ME, 30 * HOUR)
-    eq(text(HiddenFood.clock(1, ME, 0)), "{hours=30}", "the one that can")
+    eq(text(clock(1, ME, 0)), "{hours=30}", "the one that can")
     R.singleton("app.ItemManager", nil)
-    eq(HiddenFood.clock(1, ME, 10), nil, "no list")
+    eq(clock(1, ME, 10), nil, "no list")
 end)
 
 test("food's clock is read when another thing is asked for and twice a second, not every frame", function()
     world()
     local apple = lot(1, 1, ME, 30 * HOUR)
-    eq(HiddenFood.clock(1, ME, 0).hours, 30, "read")
+    eq(clock(1, ME, 0).hours, 30, "read")
     local asked = #R.calls_of("get_Count")
     apple.fields.Limit = 29 * HOUR
-    for i = 1, 4 do eq(HiddenFood.clock(1, ME, i / 10).hours, 30, "kept") end
+    for i = 1, 4 do eq(clock(1, ME, i / 10).hours, 30, "kept") end
     eq(#R.calls_of("get_Count"), asked, "nothing asked")
-    eq(HiddenFood.clock(1, ME, 0.5).hours, 29, "read again")
+    eq(clock(1, ME, 0.5).hours, 29, "read again")
     lot(2, 1, ME, 7 * HOUR)
-    eq(HiddenFood.clock(2, ME, 0.51).hours, 7, "another thing at once")
+    eq(clock(2, ME, 0.51).hours, 7, "another thing at once")
     apple.fields.Limit = 3 * HOUR
     HiddenFood.reset()
-    eq(HiddenFood.clock(1, ME, 0.52).hours, 3, "a new world")
+    eq(clock(1, ME, 0.52).hours, 3, "a new world")
+end)
+
+test("food's clock: with Stasis on whoever carries it the food keeps longer, the hour begun counted whole", function()
+    world()
+    local augment, raw, asked = Stats.augment, { v1 = 75, v2 = 90 }, 0
+    Stats.augment = function(name)
+        asked = asked + 1
+        return name == "Job06_01" and raw or nil
+    end
+    worn = { [ME] = { Job06_01 = true, Job03_03 = true }, [PAWN] = { Job03_03 = true } }
+    lot(1, 1, ME, 53 * HOUR)
+    lot(1, 1, PAWN, 53 * HOUR)
+    eq(text(clock(1, PAWN, 0)), "{hours=53}", "hers: she has other augments on"); eq(asked, 0, "nothing asked for that")
+    eq(text(clock(1, ME, 0)), "{hours=71}", "his: 70.67 at three quarters of the speed")
+    lot(2, 1, ME, 72 * HOUR)
+    lot(4, 1, ME, 72 * HOUR + 1)
+    eq(text(clock(2, ME, 0)), "{hours=96}", "whole hours stay whole"); eq(text(clock(4, ME, 0)), "{hours=97}", "begun")
+    raw = { v1 = 70, v2 = 90 }
+    lot(5, 1, ME, 70 * HOUR)
+    eq(text(clock(5, ME, 0)), "{hours=100}", "the game's number, whatever it is")
+    -- by the augment that is on now
+    worn = { [PAWN] = { Job06_01 = true } }
+    eq(text(clock(1, ME, 1)), "{hours=53}", "taken off"); eq(text(clock(1, PAWN, 1)), "{hours=76}", "she has it")
+    Stats.augment, worn = augment, {}
+end)
+
+test("food's clock: which of a stack turn first with Stasis, by the hours they have then", function()
+    world()
+    local augment = Stats.augment
+    Stats.augment = function() return { v1 = 75, v2 = 90 } end
+    worn = { [ME] = { Job06_01 = true } }
+    lot(1, 2, ME, 4 * HOUR + 600)
+    lot(1, 1, ME, 5 * HOUR)
+    lot(1, 4, ME, 60 * HOUR)
+    eq(text(clock(1, ME, 0)), "{count=2 hours=6 of=7}", "5.47 and 6.67 hours are two of them now")
+    Stats.augment, worn = augment, {}
+end)
+
+test("food's clock: at the usual speed while Stasis or its number is not known, and in the storage chest", function()
+    world()
+    local augment, raw = Stats.augment, nil
+    Stats.augment = function() return raw end
+    lot(1, 1, ME, 53 * HOUR)
+    lot(1, 1, CHEST, 53 * HOUR)
+    eq(text(clock(1, ME, 0)), "{hours=53}", "what is on is not known")
+    worn = { [ME] = { Job06_01 = true }, [CHEST] = { Job06_01 = true } }
+    eq(text(clock(1, ME, 1)), "{hours=53}", "its number unread")
+    raw = { v1 = 0, v2 = 0 }
+    eq(text(clock(1, ME, 2)), "{hours=53}", "no number to divide by")
+    raw = { v1 = 75, v2 = 90 }
+    eq(text(clock(1, CHEST, 3)), "{hours=53 stored=true}", "nobody carries what lies in the chest")
+    Stats.augment, worn = augment, {}
+end)
+
+test("what is worn is asked when a clock is read, not every frame, and not without one", function()
+    world()
+    local asked = 0
+    local function read(id, t)
+        return HiddenFood.clock(id, ME, t, function(whose)
+            eq(whose, ME, "of whoever carries it")
+            asked = asked + 1
+            return {}
+        end)
+    end
+    eq(read(1, 0), nil, "no clock"); eq(asked, 0, "not asked")
+    lot(1, 1, ME, 5 * HOUR)
+    lot(1, 1, ME, 6 * HOUR)
+    for i = 0, 4 do read(1, 1 + i / 10) end
+    eq(asked, 1, "once for both, and kept"); read(1, 1.5); eq(asked, 2, "again with the clock")
 end)
 
 test("an item is read once a session; what could not be read is tried again; reset forgets", function()
@@ -312,7 +386,6 @@ test("the meat of a kind of meal, and what the augment of longer boons makes of 
     eq(found, #kinds, "each meat is the meat of one kind")
     eq(HiddenFood.meat(6), 29, "one of them"); eq(HiddenFood.meat(12), nil, "no such kind")
     eq(HiddenFood.meat(nil), nil, "none")
-    local Stats = require("DD2DamageMeter/game/hidden_stats")
     local augment, asked = Stats.augment, 0
     local raw = { v1 = 1.2 }
     Stats.augment = function(name)
@@ -344,7 +417,7 @@ test("it only reads: no method that makes or changes a thing of the game is call
     for _, item in ipairs(Fixture.LIST) do
         if item.kind == "food" then
             HiddenFood.food(item.id)
-            HiddenFood.clock(item.id, ME, 0)
+            clock(item.id, ME, 0)
         end
     end
     local READS = { get_ItemDataDict = true, ContainsKey = true, get_Item = true, get_Count = true,
