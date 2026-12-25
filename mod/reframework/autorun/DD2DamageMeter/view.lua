@@ -366,49 +366,35 @@ local function row_of(list, ctx, any)
     return View.enemies_row(some, ctx)
 end
 
--- Enemies split into kinds (Fight.kind_key: the CharaID, else the base_id): { id, list, max_hp } each, in no
--- particular order.
+-- Enemies split into kinds (Fight.kind_key: the CharaID, else the base_id): the entries of each, a kind where its
+-- first entry stands.
 local function kinds_of(entries)
     local by_id, kinds = {}, {}
     for _, e in ipairs(entries) do
         local id = Fight.kind_key(e.actor)
         local kind = by_id[id]
         if not kind then
-            kind = { id = id, list = {}, max_hp = 0 }
+            kind = {}
             by_id[id] = kind
             kinds[#kinds + 1] = kind
         end
-        kind.list[#kind.list + 1] = e
-        kind.max_hp = math.max(kind.max_hp, e.max_hp)
+        kind[#kind + 1] = e
     end
     return kinds
 end
 
-local MAX_GROUP_ROWS = 3 -- kinds besides the main one that get a row of their own
+local MAX_KINDS = 4 -- kinds of enemy that get a row of their own
 
--- The main enemy (with all of its kind), then the other kinds as group rows (most numerous
--- first, then the biggest HP), then everything left over counted in one row; a lone leftover
--- enemy is named instead.
+-- A row for each kind, the main enemy's first and the others after it in the order of enemy_entries, which is that of
+-- the journal's summary (Journal.groups); then everything left over counted in one row; a lone leftover enemy is named
+-- instead.
 local function enemy_rows(snap, ctx)
-    local list = enemy_entries(snap)
-    if #list == 0 then return {} end
-    local main_id = Fight.kind_key(list[1].actor)
-    local main, others = nil, {}
-    for _, kind in ipairs(kinds_of(list)) do
-        if kind.id == main_id then main = kind else others[#others + 1] = kind end
-    end
-    table.sort(others, function(a, b)
-        if #a.list ~= #b.list then return #a.list > #b.list end
-        if a.max_hp ~= b.max_hp then return a.max_hp > b.max_hp end
-        return a.id < b.id
-    end)
-    local rows = { row_of(main.list, ctx) }
-    local rest = {}
-    for i, kind in ipairs(others) do
-        if i <= MAX_GROUP_ROWS then
-            rows[#rows + 1] = row_of(kind.list, ctx)
+    local rows, rest = {}, {}
+    for i, kind in ipairs(kinds_of(enemy_entries(snap))) do
+        if i <= MAX_KINDS then
+            rows[i] = row_of(kind, ctx)
         else
-            for _, e in ipairs(kind.list) do rest[#rest + 1] = e end
+            for _, e in ipairs(kind) do rest[#rest + 1] = e end
         end
     end
     if #rest > 0 then rows[#rows + 1] = row_of(rest, ctx, #rest > 1) end

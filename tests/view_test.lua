@@ -781,15 +781,15 @@ test("summary merges same enemies and counts the rest", function()
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx())
     eq(#s.enemies, 5, "the main enemy, three kinds, one row for the rest")
     eq(told(s.enemies[1]), "Химера | 80 000 HP | alive, 31 200 HP", "the main enemy: its full HP, what it had left")
-    eq(told(s.enemies[2]), "Гоблин ×3 | 3 700 HP | 2 of 3", "the most numerous kind (ties: the bigger HP) comes first")
-    eq(told(s.enemies[3]), "Волк ×3 | 3 000 HP | 3 of 3", "second kind of three, all killed")
-    eq(told(s.enemies[4]), "Огр ×2 | 9 000 HP | alive", "then two of a kind, the bigger HP first; none killed")
+    eq(told(s.enemies[2]), "Огр ×2 | 9 000 HP | alive", "then the biggest, not the most numerous; none killed")
+    eq(told(s.enemies[3]), "Гоблин ×3 | 3 700 HP | 2 of 3", "the next by their full HP")
+    eq(told(s.enemies[4]), "Волк ×3 | 3 000 HP | 3 of 3", "all killed")
     eq(told(s.enemies[5]), "4 more | up to 1 200 HP | 1 of 4", "the remaining kinds: the count, the largest full HP")
     eq(s.enemies[5].times, nil, "how many is said once")
     s = View.summary(snapshot(list, { enemies = enemies }), ctx("ru"))
     eq(told(s.enemies[1]), "Химера | 80 000 HP | жив, 31 200 HP", "Russian")
-    eq(told(s.enemies[2]), "Гоблин ×3 | 3 700 HP | 2 из 3", "Russian group")
-    eq(told(s.enemies[4]), "Огр ×2 | 9 000 HP | живы", "none killed")
+    eq(told(s.enemies[2]), "Огр ×2 | 9 000 HP | живы", "none killed")
+    eq(told(s.enemies[3]), "Гоблин ×3 | 3 700 HP | 2 из 3", "Russian group")
     eq(told(s.enemies[5]), "Ещё 4 | до 1 200 HP | 1 из 4", "Russian rest")
 end)
 
@@ -801,15 +801,15 @@ test("summary enemy rows say whether they were killed: a group or the rest only 
         for _, e in ipairs(s.enemies) do out[#out + 1] = tostring(e.killed) end
         return table.concat(out, ",")
     end
-    -- the chimera alive, goblins 2 of 3, wolves 3 of 3, ogres none, the rest 1 of 4
-    eq(killed(), "false,false,true,false,false", "alive, partly, all, none, partly")
+    -- the chimera alive, ogres none, goblins 2 of 3, wolves 3 of 3, the rest 1 of 4
+    eq(killed(), "false,false,false,true,false", "alive, none, partly, all, partly")
     -- a killed main enemy; a lone leftover named and killed; the rest all killed
     enemies[CHIMERA.key] = foe(CHIMERA, { hp = 0, killed = true })
     for key, e in pairs(enemies) do
         if key:find("^ch2[45]") then enemies[key] = foe(e.actor, { hp = 0, killed = true }) end
     end
     s = View.summary(snapshot(list, { enemies = enemies }), ctx())
-    eq(killed(), "true,false,true,false,true", "the main enemy and the rest killed")
+    eq(killed(), "true,false,false,true,true", "the main enemy and the rest killed")
     local lone = { stats(CHIMERA) }
     local lone_enemies = { [CHIMERA.key] = foe(CHIMERA) }
     add_mobs(lone, lone_enemies, "ch220003_00", 3, 3700, 3)
@@ -817,7 +817,7 @@ test("summary enemy rows say whether they were killed: a group or the rest only 
     add_mobs(lone, lone_enemies, "ch230001_00", 2, 9000, 0)
     add_mobs(lone, lone_enemies, "ch240001_00", 1, 1200, 1)
     s = View.summary(snapshot(lone, { enemies = lone_enemies }), ctx())
-    eq(killed(), "false,true,false,false,true", "the lone leftover harpy, killed")
+    eq(killed(), "false,false,true,false,true", "the lone leftover harpy, killed")
 end)
 
 test("summary: at most three group rows, the other kinds go to the rest row", function()
@@ -829,9 +829,9 @@ test("summary: at most three group rows, the other kinds go to the rest row", fu
     add_mobs(list, enemies, "ch250001_00", 1, 800, 0)
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx())
     eq(#s.enemies, 5, "main, three groups, rest")
-    eq(told(s.enemies[2]), "Огр ×2 | 9 000 HP | alive", "count 2, bigger HP")
-    eq(told(s.enemies[3]), "Волк ×2 | 3 000 HP | alive", "count 2, smaller HP")
-    eq(told(s.enemies[4]), "Гоблин | 3 700 HP | alive, 3 700 HP", "count 1, biggest HP: one enemy has no count")
+    eq(told(s.enemies[2]), "Огр ×2 | 9 000 HP | alive", "the biggest")
+    eq(told(s.enemies[3]), "Гоблин | 3 700 HP | alive, 3 700 HP", "one enemy has no count, and its place all the same")
+    eq(told(s.enemies[4]), "Волк ×2 | 3 000 HP | alive", "more of them, but smaller")
     eq(told(s.enemies[5]), "2 more | up to 1 200 HP | 0 of 2", "the two kinds that did not make it, none killed")
 end)
 
@@ -844,7 +844,25 @@ test("summary: a lone leftover enemy is named", function()
     local s = View.summary(snapshot(list, { enemies = enemies }), ctx("ru"))
     eq(#s.enemies, 5, "main and four kinds, no rest row")
     eq(told(s.enemies[5]), "Гарпия | 1 200 HP | убит", "the leftover harpy is shown by name; when it died is not known")
-    eq(told(s.enemies[2]), "Гоблин ×3 | 3 700 HP | 3 из 3", "all goblins killed")
+    eq(told(s.enemies[3]), "Гоблин ×3 | 3 700 HP | 3 из 3", "all goblins killed")
+end)
+
+test("summary: a second boss stands under the first, and the kinds in the journal's order", function()
+    local ogre, wolf2 = mob("ch230001_00", 1, 75000), mob("ch221001_00", 9, 9000)
+    local list, enemies = { stats(CHIMERA), stats(ogre), stats(wolf2) }, { [CHIMERA.key] = foe(CHIMERA),
+        [ogre.key] = foe(ogre, { last_hit = 1 }), [wolf2.key] = foe(wolf2, { last_hit = 7 }) }
+    add_mobs(list, enemies, "ch220003_00", 23, 3700, 23)
+    add_mobs(list, enemies, "ch240001_00", 1, 9000, 0) -- as big as the wolf
+    enemies["ch240001_00_1"].last_hit = 8               -- the one hit last goes first
+    local snap = snapshot(list, { enemies = enemies })
+    local s = View.summary(snap, ctx())
+    eq(names_of(s.enemies), "Химера,Огр,Гарпия,Волк,23 more", "by their full HP, then the one hit last")
+    local names = {}
+    for i, g in ipairs(Journal.groups(snap)) do names[i] = Journal.row(g, ctx()).name end
+    eq(table.concat(names, ","), "Химера,Огр,Гарпия,Волк,Гоблин", "as in the journal's summary")
+    -- a kind of several sizes stands where its biggest does
+    enemies["ch220003_00_5"].max_hp = 20000
+    eq(names_of(View.summary(snap, ctx()).enemies), "Химера,Огр,Гоблин,Гарпия,Волк", "by its biggest")
 end)
 
 test("summary: equal HP in the rest row shows one number", function()
