@@ -162,8 +162,8 @@ local BLOCK_Y, FIRST_ROW, RULE_Y, TITLE_PX, NOTE_PX = 57, 46.5, 21, font(23), fo
 local HALF, MID, BOTTOM = 431, 476, 940
 local ENEMY_H, ENEMY_X, BADGE, HP_X, ENEMY_PX, ROW_PX = 37.5, 46.5, 37, 326, font(21.5), font(20)
 local LEAST_ENEMY_PX = font(18)
-local BEST_H, BEST_UP, BEST_DOWN, BEST_PX, BEST_VALUE_PX = 46.5, 7.5, 13.5, font(15), font(21.5)
-local FAINT = 0x3EB6D6EC                    -- what stands small under a line
+local BEST_H, BEST_UP, BEST_DOWN, BEST_PX, BEST_VALUE_PX = 46.5, 7.5, 14.5, font(18), font(21.5)
+local LEAST_BEST_PX = font(15)
 
 local function block_title(p, x0, x1, y, s, color, note)
     local right = note and put_right(p, x1, y, note, NOTE_PX, C.sand) - GAP or x1
@@ -237,7 +237,10 @@ local function highlights(p, top, y)
     for _, t in ipairs(top) do
         local room = put_number(p, WIDE, y, t.value, BEST_VALUE_PX, C.white, 180) - GAP - MID
         put(p, MID, t.who and y - BEST_UP or y, t.label, ROW_PX, C.name, room)
-        if t.who then put(p, MID, y + BEST_DOWN, t.name .. ", " .. t.who, BEST_PX, FAINT, room) end
+        if t.who then
+            local under = t.name .. ", " .. t.who
+            put(p, MID, y + BEST_DOWN, under, p:px_in(under, BEST_PX, LEAST_BEST_PX, room), HELP, room)
+        end
         y = y + BEST_H
     end
 end

@@ -494,6 +494,34 @@ test("summary: a highlight says what and whose under it; the armour's lines have
     eq(under > 0 and without > 0, true, "both kinds are there")
 end)
 
+test("summary: what a highlight was with, and whose, is nearly as large as its label, and smaller before it is cut",
+    function()
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local top = m.summary.top
+    top[1].name, top[1].who = "Огонь", "Guts"
+    top[2].name, top[2].who = "Великое землетрясение", "Alexandrina-Marie"
+    top[3].name, top[3].who = LONG .. " " .. LONG, "Alexandrina-Marie"
+    local shot = draw({ "summary" }, m, at(2, 1))
+    local function line(t)
+        for _, c in ipairs(texts(shot)) do
+            if c.text:sub(1, 10) == t.name:sub(1, 10) and c.x > 1380 then return c end
+        end
+    end
+    local label, value = find(shot, top[1].label), find(shot, top[1].value)
+    local short, long, cut = line(top[1]), line(top[2]), line(top[3])
+    near(short.px, 18 / 1.2, 0.01, "18 of the game's units"); eq(short.color, 0x66B6D6EC, "in the help texts' colour")
+    eq(short.px < label.px, true, "still under its label")
+    eq(long.text, top[2].name .. ", " .. top[2].who, "whole")
+    eq(long.px < short.px and long.px >= 15 / 1.2 - 0.01, true, "smaller: " .. long.px)
+    near(cut.px, 15 / 1.2, 0.01, "no smaller than that"); eq(cut.text:sub(-3), "…", "it is cut")
+    for i, c in ipairs({ short, long, cut }) do
+        eq(c.x1 < find(shot, top[i].value).x, true, "clear of the number: " .. i)
+    end
+    -- the rows are where they are, whatever stands in them
+    near(value.middle - label.middle, 7.5, 0.01, "a label with something under it")
+    near(find(shot, top[2].value).middle - value.middle, 46.5, 0.01, "a row")
+end)
+
 test("summary: a long name of an enemy is written smaller before it is cut", function()
     local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
     local rows = m.summary.rows
@@ -828,7 +856,7 @@ test("each number in its place: the summary beside the list", function()
     for _, t in ipairs(s.top) do
         beside_it(shot, "highlight", t.label, t.value)
         near(find(shot, t.name .. ", " .. t.who).x, find(shot, t.label).x, 0.01, "under its label")
-        near(find(shot, t.name .. ", " .. t.who).middle, find(shot, t.label).middle + 21, 1, "right under it")
+        near(find(shot, t.name .. ", " .. t.who).middle, find(shot, t.label).middle + 22, 0.5, "right under it")
     end
 end)
 
