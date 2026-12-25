@@ -7692,7 +7692,7 @@ test("with debug on, a kind hit but never in sight shows on the plate as with de
     eq(on_text, off_text, "the same plate: " .. off_text)
 end)
 
-test("what the signs say of an enemy is kept with its fight while the journal is on", function()
+test("the table of an enemy's weaknesses is kept with its fight while the journal is on", function()
     local function kept(journal)
         world({ settings = { journal = journal, enemy_info = "off", history_file = true } })
         local M = load()
@@ -7712,16 +7712,17 @@ test("what the signs say of an enemy is kept with its fight while the journal is
         return M.state.history:get(1), reads
     end
     local snap, reads = kept(true)
-    local place = snap.detail.signs.c1101.place
-    eq(place.kind, "head", "where to hit it"); near(place.times, 1.9, 1e-6, "×1.9, as under the boss bar")
-    eq(reads, 1, "read once, with nothing of it shown in the fight")
+    local head, body = table.unpack(snap.detail.weaknesses.c1101)
+    eq(head.place, "head", "its weak point"); eq(head.weak, true, "flagged")
+    eq(body.place, "body", "its body"); eq(head.mult[1] > body.mult[1], true, "takes less")
+    eq(reads <= 2, true, "each state read once, with nothing of it shown in the fight: " .. reads)
     local file = json_decode(R.files[HISTORY_FILE])
-    eq(file[1].detail.signs.c1101.place.kind, "head", "and written to history.json")
+    eq(file[1].detail.weaknesses.c1101[1].place, "head", "and written to history.json")
     snap, reads = kept(false)
-    eq(snap.detail.signs, nil, "the journal off: nothing kept"); eq(reads, 0, "nothing read")
+    eq(snap.detail.weaknesses, nil, "the journal off: nothing kept"); eq(reads, 0, "nothing read")
 end)
 
-test("the signs kept are the usual state's, also of an enemy down at its first hits; debug tells the read's time",
+test("the table kept has the usual state's rows also of an enemy down in all of the fight; debug tells the reads' time",
     function()
     for _, debug in ipairs({ true, false }) do
         world({ settings = { enemy_info = "off", debug = debug } })
@@ -7733,19 +7734,18 @@ test("the signs kept are the usual state's, also of an enemy down at its first h
         frame()
         W.mode = 2
         frame()
-        for i = 1, 8 do
-            if i == 7 then tbl.prio = "Normal" end
+        for _ = 1, 8 do
             hit(W.casca, goblin, 10, goblin.hp - 10)
             frame(1.1)
         end
         end_battle()
         frame()
-        local signs = M.state.history:get(1).detail.signs
-        eq(signs and signs.c1101.place.kind, "head", "the weak part it has when it stands")
+        local rows = M.state.history:get(1).detail.weaknesses.c1101
+        eq(rows[1].place, "head", "the weak part it has when it stands"); eq(rows[1].state, nil, "as usual")
         local log = R.files[LOG_FILE] or ""
-        eq(lines_with(log, "enemy table: "), debug and 1 or 0, "one line for the kind, with debug on alone")
+        eq(lines_with(log, "enemy table: "), debug and #tbl.states or 0, "a line for each state, with debug on alone")
         if debug then
-            eq(log:match("enemy table: 1101 read in %d+%.%d%d%dms, state (%a+)"), "Down", "its first read")
+            eq(log:match("enemy table: 1101 read in %d+%.%d%d%dms, state (%a+)"), "Normal", "the usual one first")
         end
         eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
     end

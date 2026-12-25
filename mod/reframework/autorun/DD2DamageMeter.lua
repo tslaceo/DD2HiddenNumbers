@@ -113,10 +113,9 @@
 -- also one that is the toggle key too. Closed, it costs one key read a frame for each of its two keys. Its models are
 -- built when something of them changed. Before the newest fight in the journal stands the whole session (S.session),
 -- which can be started over.
--- What the row of signs under the boss bar says of a kind of enemy is kept with the fight for the journal
--- (fight_signs.lua): with the setting `journal` on, a kind's table is read when an enemy of it is hit, until its usual
--- one is known (EnemyTable.learn: a few reads a kind at most, and a look at its state now and then while it is in
--- another one than usual; nothing of a kind the plate's model has read in its usual state by then).
+-- How much of each damage type the places of an enemy take is kept with the fight for the journal (weakness_rows.lua):
+-- with the setting `journal` on, a kind's tables are read when an enemy of it is hit, one of its states a hit, until all
+-- of them are known (EnemyTable.learn). A fight kept without them shows those of the newest one that has the kind.
 -- A change of a setting, on the screen or in REFramework's menu, goes through settings:set, then apply_changes (the
 -- language, history.json, the models). The settings are saved when the screen and REFramework's menu are both closed
 -- again, every 5 s while one of them is open, at once when `debug` or `history_file` is switched on (saving them makes
@@ -265,7 +264,7 @@ local i18n = require("DD2DamageMeter/i18n")
 local Names = require("DD2DamageMeter/names")
 local View = require("DD2DamageMeter/view")
 local Settings = require("DD2DamageMeter/settings")
-local FightSigns = require("DD2DamageMeter/fight_signs")
+local WeaknessRows = require("DD2DamageMeter/weakness_rows")
 local Safe = require("DD2DamageMeter/game/safe")
 local Hook = require("DD2DamageMeter/game/hook")
 local actors = require("DD2DamageMeter/game/actors")
@@ -388,7 +387,8 @@ S.numbers = DamageNumbers.new()
 Gfx.clock, KeySigns.clock = now, now
 
 local ctx = { names = Names.new(names_game.lookup()), i18n = i18n,
-    badge = function(chara_id) return Badges.number(chara_id, S.frame) end }
+    badge = function(chara_id) return Badges.number(chara_id, S.frame) end,
+    history = function() return S.history end }
 
 -- Debug log -----------------------------------------------------------------------------------------
 
@@ -608,7 +608,7 @@ end
 -- inside a hook (a party hit on a new enemy in the end grace), and the file is up to 4 MB written at once.
 local function keep_fight(snap, continued)
     -- while the enemies' tables are still there (a new world forgets them once its fight is finished)
-    guard("fight signs", FightSigns.keep, snap, EnemyTable.usual, continued)
+    guard("weaknesses", WeaknessRows.keep, snap, EnemyTable.usual, continued)
     if continued ~= nil and S.history:get(1) == continued then
         S.history:replace_newest(snap)
     else

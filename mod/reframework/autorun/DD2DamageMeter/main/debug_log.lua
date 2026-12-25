@@ -15,7 +15,7 @@
 --     something missing by
 --   DebugLog.write_collect(text)   a record of the debug collector appended to collect.jsonl (Collector.output)
 --   DebugLog.collecting() -> boolean   whether the debug collector works now
---   DebugLog.table_read(chara_id, ms, tbl)   the first read of an enemy kind's table for the journal
+--   DebugLog.table_read(chara_id, ms, tbl)   a read of one state of an enemy kind's table for the journal
 --     (EnemyTable.learn's note): "enemy table: 2270 read in 1.000ms, state Normal"
 --   DebugLog.collector_meet(character, actor, t), DebugLog.stat_sample(t), DebugLog.log_collect_cost(),
 --   DebugLog.note_gone(), DebugLog.note_bars_gone(), DebugLog.tell_reuse(old, new, old_go, new_go),

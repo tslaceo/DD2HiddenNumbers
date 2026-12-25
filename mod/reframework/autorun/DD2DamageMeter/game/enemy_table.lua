@@ -1,6 +1,7 @@
--- An enemy kind's part table in use, for the enemy plate and the signs at the boss: the multiplier per damage type of
--- its main body and of its head and weak-spot parts, in the state the enemy is in now. The
--- kind is the CharaID (Actor.chara_id), never the game object's name. Read-only, every game access under Safe.
+-- An enemy kind's part tables: the multiplier per damage type of its main body and of its head and weak-spot parts, in
+-- the state the enemy is in now for the enemy plate and the signs at the boss, and in every state it has for the
+-- journal. The kind is the CharaID (Actor.chara_id), never the game object's name. Read-only, every game access under
+-- Safe.
 --
 --   EnemyTable.read(character, chara_id, t) -> Table | nil
 --     Table = { chara_id: integer, state: string | nil, body: { [jt] = number },
@@ -31,14 +32,19 @@
 --     its own values (a kind may have several that differ: the Cyclops's head and its three others).
 --     A read counts when at least one part gives a number. Plain numbers and strings only.
 --   EnemyTable.cached(chara_id) -> Table | nil   the last good Table of the kind, reading nothing
---   EnemyTable.usual(chara_id) -> Table | nil    the same of the state "Normal"; of another state while none was read
---     in that one
---   EnemyTable.learn(character, chara_id, t, note)   reads the kind for `usual` alone (neither `cached` nor when `read`
---     reads next changes), at most once in READ_EVERY s, and not once a Table of the state "Normal" is known: for what
---     a fight says of its enemies later (fight_signs.lua). It gives a kind up after LEARN reads that gave nothing.
---     While there is a Table of another state, only the state is looked at (three calls), and the parts are read once
---     it is "Normal"; it gives the kind up after LOOKS such looks. note(chara_id, ms, Table|nil), optional: called
---     once a kind, after its first read, with the time that took by os.clock.
+--   EnemyTable.learn(character, chara_id, t, note)   reads the kind's Tables of all its states for `usual`, from the
+--     lists the states have of their own parts (each such part is the one in use while the enemy is in that state), so
+--     that it does not matter which one it is in: "Normal" first, then the others in the game's order, one state a
+--     call and one call a time `t`: a hit pays for a state's parts, never for all of them (the Cyclops has 34). Then
+--     nothing is read of the kind any more. After a read that gave nothing the next is made READ_EVERY s later, and
+--     after LEARN such reads the kind is given up. Neither `cached` nor when `read` reads next changes. note(chara_id,
+--     ms, Table|nil), optional: called after each read, with the time it took by os.clock.
+--   EnemyTable.usual(chara_id) -> Table | nil   what `learn` has read so far: the Table of the state "Normal" (of the
+--     first one the kind lists, without that one), nil before; with two fields more:
+--     all: every part of the state that gives a number, { no, type, attr, weak, mult, part = "head" | "body" | "other"
+--       | nil, shot_up = whether its _Attr has the bit ShootOnRankUp }
+--     others: the Tables of the kind's other states read so far, each with `all`. A state may list some of the parts
+--       only (the Wight's Down has two of four): the others are as in the usual one then
 --   EnemyTable.peek(character, chara_id) -> Table | nil
 --     the Table read now from the character, as above, for the debug collector (game/collector.lua): kept nowhere,
 --     neither the kind's last Table nor its read time change, so that what the plate shows does not hang on it; nil
@@ -53,8 +59,7 @@ local Safe = require("DD2DamageMeter/game/safe")
 local EnemyTable = {}
 
 local READ_EVERY = 1     -- s between two reads of one kind
-local LEARN = 3          -- reads made only to know a kind's usual table, that gave nothing
-local LOOKS = 120        -- looks at the state of a kind whose usual table is not known yet: two minutes of hits
+local LEARN = 3          -- reads for the journal that gave nothing, after which a kind is given up
 local MAX_STATES = 16    -- states looked through (the Griffin has 5)
 local MAX_REGIONS = 64   -- region numbers asked (the Griffin has 16 parts, the Chimera about 30)
 
@@ -65,18 +70,18 @@ local PHYS = { [0] = "Slash", "Blow", "Shoot" }                         -- AttrP
 local MAGIC = { [0] = "Magic", "Fire", "Ice", "Thunder", "Light" }      -- ElementType 0..4; Dark has no column
 local HEAD, BODY, OTHER = 0, 1, 2   -- app.IntermediateRegionParam.RegionTypeEnum
 local WEAK_REGION = 256   -- IntermediateRegionParam.AttributeFlags.WeakRegion_SE_Effect_Ability
+local SHOT_UP = 4         -- .ShootOnRankUp
 local KINDS = { "weak", "head" }
 local USUAL = "Normal"    -- the state an enemy is in while nothing is done to it
 local PART = { [HEAD] = "head", [BODY] = "body", [OTHER] = "other" }
 
 local tables = {}    -- chara_id -> the last good Table
-local usual = {}     -- chara_id -> the last good Table of the state "Normal", else the last good one
 local read_at = {}   -- chara_id -> t of the last read, good or not
-local learned = {}   -- chara_id -> what EnemyTable.learn did: { failed = reads without a Table, looks, at = the last t,
-                     --   noted }
+local learned = {}   -- chara_id -> what EnemyTable.learn did: { usual = Table, read = { [state] = true }, failed =
+                     --   reads that gave nothing, at = the last t, after = how long after it the next is made, done }
 
 function EnemyTable.reset()
-    tables, usual, read_at, learned = {}, {}, {}, {}
+    tables, read_at, learned = {}, {}, {}
 end
 
 local function finite(x)
@@ -95,13 +100,22 @@ local function region_no(param)
     return no
 end
 
+-- The states of the table in use, and the parts one of them lists.
+local function states_of(rsc)
+    local data = Safe.call(rsc, "get_RegionStatusDataProp")
+    return Safe.list(Safe.call(data, "get_IntermediateRegionStatusParams"), MAX_STATES)
+end
+
+local function params_of(state)
+    return Safe.list(Safe.call(state, "get_IntermediateRegionParams"), MAX_REGIONS)
+end
+
 -- The region numbers the state named `state` lists in the table in use, each once; nil when no state has that name.
 local function region_numbers(rsc, state)
-    local data = Safe.call(rsc, "get_RegionStatusDataProp")
-    for _, s in ipairs(Safe.list(Safe.call(data, "get_IntermediateRegionStatusParams"), MAX_STATES)) do
+    for _, s in ipairs(states_of(rsc)) do
         if s and Safe.call(s, "get_StatusId") == state then
             local out, seen = {}, {}
-            for _, param in ipairs(Safe.list(Safe.call(s, "get_IntermediateRegionParams"), MAX_REGIONS)) do
+            for _, param in ipairs(params_of(s)) do
                 local no = param and region_no(param) or nil
                 if no ~= nil and not seen[no] then
                     seen[no] = true
@@ -155,10 +169,9 @@ function EnemyTable.part(param, no)
     return described(param, no, mults(param))
 end
 
--- The part numbered `no` in the state in use: { no, type, attr, weak, mult }; nil when there is none or it gives no
--- number (then nothing more of it is read).
-local function read_part(rsc, no)
-    local param = Safe.call(rsc, ACTIVE, no)
+-- The same of a part to make a Table of; nil when there is none or it gives no number (then nothing more of it is
+-- read).
+local function read_part(param, no)
     if param == nil then return nil end
     local mult = mults(param)
     if next(mult) == nil then return nil end
@@ -194,36 +207,20 @@ local function merge(by_kind, kind, mult)
     end
 end
 
--- The character's region control and the state it is in; nil when either is missing.
-local function state_of(character)
-    local rsc = Safe.call(Safe.call(character, "get_DamageCalculator"), "get_RegionStatusCtrl")
-    if rsc == nil then return nil end
-    local state = Safe.call(rsc, "get_PrioStatusId")
-    if type(state) ~= "string" or state == "" then return nil end
-    return rsc, state
-end
-
-local function read(character, id)
-    local rsc, state = state_of(character)
-    if rsc == nil then return nil end
-    local numbers = region_numbers(rsc, state)
-    if numbers == nil then return nil end
-    local body, rank, by_kind, weak, found = nil, nil, {}, {}, false
-    for _, no in ipairs(numbers) do
-        local p = read_part(rsc, no)
-        if p ~= nil then
-            found = true
-            local r = body_rank(p)
-            if r ~= nil and (body == nil or r < rank or (r == rank and p.no < body.no)) then body, rank = p, r end
-            if p.weak then
-                merge(by_kind, "weak", p.mult)
-                weak[#weak + 1] = { no = p.no, part = PART[p.type], mult = p.mult }
-            elseif p.type == HEAD then
-                merge(by_kind, "head", p.mult)
-            end
+-- The Table of a state with these parts; nil without any.
+local function table_of(id, state, list)
+    if #list == 0 then return nil end
+    local body, rank, by_kind, weak = nil, nil, {}, {}
+    for _, p in ipairs(list) do
+        local r = body_rank(p)
+        if r ~= nil and (body == nil or r < rank or (r == rank and p.no < body.no)) then body, rank = p, r end
+        if p.weak then
+            merge(by_kind, "weak", p.mult)
+            weak[#weak + 1] = { no = p.no, part = PART[p.type], mult = p.mult }
+        elseif p.type == HEAD then
+            merge(by_kind, "head", p.mult)
         end
     end
-    if not found then return nil end
     local parts = {}
     for _, kind in ipairs(KINDS) do
         if by_kind[kind] then parts[#parts + 1] = { kind = kind, mult = by_kind[kind] } end
@@ -231,13 +228,19 @@ local function read(character, id)
     return { chara_id = id, state = state, body = body and body.mult or {}, parts = parts, weak = weak }
 end
 
-local function known(chara_id)
-    local tbl = usual[chara_id]
-    return tbl ~= nil and tbl.state == USUAL
+local function control_of(character)
+    return Safe.call(Safe.call(character, "get_DamageCalculator"), "get_RegionStatusCtrl")
 end
 
-local function note_usual(chara_id, found)
-    if found.state == USUAL or not known(chara_id) then usual[chara_id] = found end
+local function read(character, id)
+    local rsc = control_of(character)
+    local state = Safe.call(rsc, "get_PrioStatusId")
+    if type(state) ~= "string" or state == "" then return nil end
+    local list = {}
+    for _, no in ipairs(region_numbers(rsc, state) or {}) do
+        list[#list + 1] = read_part(Safe.call(rsc, ACTIVE, no), no)
+    end
+    return table_of(id, state, list)
 end
 
 function EnemyTable.read(character, chara_id, t)
@@ -250,35 +253,73 @@ function EnemyTable.read(character, chara_id, t)
     local found = Safe.try(read, character, chara_id)
     if found == nil then return kept end
     tables[chara_id] = found
-    note_usual(chara_id, found)
     return found
 end
 
-local function in_usual_state(character)
-    local _, state = state_of(character)
-    return state == USUAL
+-- The next state to read for `l`: the usual one, else the first one not read yet, its name, and whether there are more
+-- after it; nil when there is none.
+local function next_state(rsc, l)
+    local state, name, n = nil, nil, 0
+    for _, s in ipairs(states_of(rsc)) do
+        local id = s and Safe.call(s, "get_StatusId")
+        if type(id) == "string" and id ~= "" and not l.read[id] then
+            n = n + 1
+            if n == 1 or id == USUAL then state, name = s, id end
+        end
+    end
+    return state, name, n > 1
+end
+
+-- The parts a state lists, and those it does not as the usual one has them (`all`, nil for that one itself).
+local function listed_parts(state, all)
+    local list, there = {}, {}
+    for _, param in ipairs(params_of(state)) do
+        local p = read_part(param)
+        if p ~= nil and p.no ~= nil then
+            p.part, p.shot_up = PART[p.type], p.attr ~= nil and (p.attr & SHOT_UP) ~= 0
+            list[#list + 1], there[p.no] = p, true
+        end
+    end
+    for _, p in ipairs(#list > 0 and all or {}) do
+        if not there[p.no] then list[#list + 1] = p end
+    end
+    return list
+end
+
+-- One more state of the kind into `l`; what was read of it, nil for nothing.
+local function learn_one(character, id, l)
+    local state, name, more = next_state(control_of(character), l)
+    if state == nil then return nil end
+    local list = listed_parts(state, l.usual and l.usual.all)
+    local found = table_of(id, name, list)
+    if found == nil and l.usual == nil then return nil end -- the usual one is tried again
+    l.read[name], l.done = true, not more
+    if found == nil then return nil end
+    found.all = list
+    if l.usual == nil then
+        found.others, l.usual = {}, found
+    else
+        l.usual.others[#l.usual.others + 1] = found
+    end
+    return found
 end
 
 function EnemyTable.learn(character, chara_id, t, note)
-    if character == nil or math.type(chara_id) ~= "integer" or finite(t) == nil or known(chara_id) then return end
+    if character == nil or math.type(chara_id) ~= "integer" or finite(t) == nil then return end
     local l = learned[chara_id]
     if l == nil then
-        l = { failed = 0, looks = 0, at = -math.huge, noted = false }
+        l = { read = {}, failed = 0 }
         learned[chara_id] = l
     end
-    if l.failed >= LEARN or l.looks >= LOOKS or t >= l.at and t - l.at < READ_EVERY then return end
-    l.at = t
-    if usual[chara_id] ~= nil then
-        l.looks = l.looks + 1
-        if not Safe.try(in_usual_state, character) then return end
-    end
+    if l.done or l.at ~= nil and t >= l.at and (t == l.at or t - l.at < l.after) then return end
     local c0 = note and os.clock()
-    local found = Safe.try(read, character, chara_id)
-    if found ~= nil then note_usual(chara_id, found) else l.failed = l.failed + 1 end
-    if note and not l.noted then
-        l.noted = true
-        note(chara_id, (os.clock() - c0) * 1000, found)
+    local found = Safe.try(learn_one, character, chara_id, l)
+    l.at, l.after = t, found and 0 or READ_EVERY
+    if found == nil then
+        l.failed = l.failed + 1
+        l.done = l.done or l.failed >= LEARN
     end
+    if note then note(chara_id, (os.clock() - c0) * 1000, found) end
 end
 
 function EnemyTable.peek(character, chara_id)
@@ -292,8 +333,8 @@ function EnemyTable.cached(chara_id)
 end
 
 function EnemyTable.usual(chara_id)
-    if math.type(chara_id) ~= "integer" then return nil end
-    return usual[chara_id]
+    local l = learned[chara_id]
+    return l and l.usual or nil
 end
 
 return EnemyTable

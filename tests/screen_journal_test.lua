@@ -954,6 +954,119 @@ test("fight: every line of the party's table is there while it has room, and hig
     near(high, 28 * 0.902, 0.01, "closer in a crowd")
 end)
 
+-- The card's table as it is drawn: { [heading] = its call }, and by the rows' labels their cells, left to right.
+local function takes_drawn(shot, takes)
+    local heads, rows = {}, {}
+    for _, head in ipairs(takes.heads) do heads[head] = find(shot, head) end
+    for i, r in ipairs(takes.rows) do
+        rows[i] = { label = find(shot, r.label), cells = {} }
+        for _, c in ipairs(texts(shot)) do
+            if c.text:find("^×") and c.x > heads[takes.heads[1]].x - 40
+                and math.abs(c.middle - rows[i].label.middle) < 1 then
+                table.insert(rows[i].cells, c)
+            end
+        end
+        table.sort(rows[i].cells, function(a, b) return a.x < b.x end)
+    end
+    return heads, rows
+end
+
+test("fight: the table of an enemy's weaknesses: a column under each heading, the same ones on every card", function()
+    local GOOD, BAD, WHITE, DIM = 0xFF6EC878, 0xFF5462DE, 0x99F3FBFF, 0x40B6D6EC -- as the page has them
+    for _, lang in ipairs({ "ru", "en" }) do
+        local columns
+        for sel = 1, 2 do
+            local m = model({ tab = "enemies", sel = sel, snap = F.with_tables(F.crowd(4)), ctx = F.crowd_ctx,
+                lang = lang })
+            local takes = m.body.card.takes
+            local shot = draw({ "fight" }, m, at(3, 1, "enemies", sel))
+            local where = lang .. " " .. sel .. ": "
+            eq(#of(shot, "badge"), sel == 1 and 1 or 0, where .. "with a medallion and without")
+            local heads, rows = takes_drawn(shot, takes)
+            local ends = {}
+            for i, head in ipairs(takes.heads) do ends[i] = heads[head].x1 end
+            near(ends[8], 1822.5, 0.6, where .. "the last one at the page's side")
+            for i, x in ipairs(columns or ends) do near(ends[i], x, 0.6, where .. "column " .. i) end
+            columns = ends
+            local from
+            for i, r in ipairs(rows) do
+                eq(#r.cells, 8, where .. "row " .. i)
+                eq(r.label.text, takes.rows[i].label, where .. "its label whole")
+                for n, c in ipairs(r.cells) do
+                    eq(c.text, takes.rows[i].cells[n].text)
+                    near(c.x1, ends[n], 0.6, where .. c.text .. " under its type")
+                end
+                eq(r.label.x1 < r.cells[1].x - 10, true, where .. "clear of the label")
+                if not takes.rows[i].weak then
+                    from = from or r.label.x
+                    near(r.label.x, from, 0.6, where .. "in a line")
+                end
+            end
+            for i = 2, #rows do
+                near(rows[i].label.middle - rows[i - 1].label.middle, 27 * 0.902, 0.6, where .. "evenly")
+            end
+            local first, body, hard = rows[1].cells, rows[2].cells, rows[3].cells
+            eq(first[1].color, GOOD, "more than as it is"); eq(first[3].color, BAD, "less")
+            eq(body[1].color, WHITE, "as it is")
+            eq(hard[3].color, DIM, "nothing")
+            -- the best of a row: a line under it in its colour
+            local lines_seen = 0
+            for _, c in ipairs(of(shot, "add_rect_filled")) do
+                for _, r in ipairs(rows) do
+                    for n, cell in ipairs(r.cells) do
+                        if math.abs(c.x0 - cell.x) < 1 and c.y0 > cell.middle and c.y0 < cell.middle + 20 then
+                            lines_seen = lines_seen + 1
+                            near(c.x1, cell.x1, 1, "as wide as the number"); eq(c.color, cell.color, "its colour")
+                            eq(cell.text:find("10") ~= nil or cell.text:find("6") ~= nil or n == 6, true, "the most")
+                        end
+                    end
+                end
+            end
+            eq(lines_seen, 2 + 0 + 1 + 2 + 1, where .. "ties too, none in a row of one number")
+        end
+    end
+end)
+
+test("fight: under a table the card's bar and people are lower and end where they did, a short one moves nothing",
+    function()
+    -- where the bar is, the headings under it, the last line; how many lines of skills, how many of them "N more"
+    local function drawn(rows, immune)
+        local m = model({ tab = "enemies", snap = F.with_tables(F.crowd(4)), ctx = F.crowd_ctx })
+        local c = m.body.card
+        c.takes.rows = table.move(c.takes.rows, 1, rows, 1, {})
+        if rows == 0 then c.takes = nil end
+        if not immune then c.immune = nil end
+        c.others = { c.others[1] }
+        local shot = draw({ "fight" }, m, at(3, 1, "enemies"))
+        local o = { bar = math.huge, heads = find(shot, i18n.t("jcol_hits")).y, low = 0, lines = 0, more = 0 }
+        for _, g in ipairs(of(shot, "gauge")) do o.bar = math.min(o.bar, g.y) end
+        local attacks = find(shot, i18n.t("jattacks")).y
+        for _, t in ipairs(texts(shot)) do
+            if t.x > 660 and t.y > o.heads + 10 and t.y < attacks - 1 then
+                o.low = math.max(o.low, t.middle)
+                if t.text:find("^Ещё") then o.more = o.more + 1 end
+                for _, p in ipairs(c.people) do
+                    for _, s in ipairs(p.skills) do
+                        if s.name == t.text then
+                            o.lines = o.lines + 1
+                            break
+                        end
+                    end
+                end
+            end
+        end
+        for _, p in ipairs(c.people) do eq(find(shot, p.name) ~= nil, true, "everybody is there") end
+        return o
+    end
+    local none, one, five = drawn(0, true), drawn(1, true), drawn(5, true)
+    near(one.bar, none.bar, 0.01, "one row: the bar stays")
+    eq(five.bar > none.bar + 60 and five.bar < none.bar + 90, true, "five rows: lower by " .. five.bar - none.bar)
+    near(five.heads - five.bar, none.heads - none.bar, 0.01, "the people with it")
+    eq(math.abs(five.low - none.low) < 28, true, "they end where they did: " .. none.low .. ", " .. five.low)
+    eq(five.lines < none.lines and five.more > 0, true, "fewer lines, and how many are not there")
+    eq(drawn(5, false).bar < five.bar - 20, true, "without «No Effect» less low")
+end)
+
 test("fight: the multipliers of an enemy that have no room are counted", function()
     for _, lang in ipairs({ "ru", "en" }) do
         local m = model({ tab = "enemies", lang = lang })
@@ -1419,6 +1532,9 @@ test("texts of two sizes in a line stand on one lower line, on every page", func
             look_at("summary", of_tab("summary"), at(2, 1), where)
             for _, tab in ipairs(Journal.TABS) do look_at("fight", of_tab(tab, 2), at(3, 1, tab, 2), where .. tab) end
             look_at("fight", of_tab("enemies", 1), at(3, 1, "enemies", 1), where .. "enemies, one with a weak place")
+            local tables = model({ snap = F.with_tables(F.crowd(people)), ctx = F.crowd_ctx, lang = lang,
+                tab = "enemies" })
+            look_at("fight", tables, at(3, 1, "enemies", 1), where .. "enemies, one with a table")
         end
         for _, size in ipairs({ { 4, 5 }, { 16, 14 } }) do
             local total = F.crowd_session(size[1], size[2])
@@ -1598,14 +1714,19 @@ test("a crowd with long names on every display, in both languages: nothing over 
         look_at("list", { list = list }, at(3, 50), { 100, 157, 184, 991 }, lang .. " the strip")
         for _, people in ipairs({ 1, 4, 5, 7, 8 }) do
             local snap, where = F.crowd(people), lang .. ", " .. people .. " people"
-            local function of_tab(tab, sel)
-                return model({ snap = snap, ctx = F.crowd_ctx, lang = lang, tab = tab, sel = sel, list = list })
+            local function of_tab(tab, sel, with)
+                return model({ snap = with or snap, ctx = F.crowd_ctx, lang = lang, tab = tab, sel = sel, list = list })
             end
             look_at("summary", of_tab("summary"), at(2, 1), SUMMARY, where)
             for _, tab in ipairs(Journal.TABS) do
                 for _, sel in ipairs(tab == "enemies" and { 1, 2, 9, 20 } or tab == "skills" and { 1, 3 } or { 1 }) do
                     look_at("fight", of_tab(tab, sel), at(3, 1, tab, sel), WHOLE, where .. " " .. tab .. " " .. sel)
                 end
+            end
+            local tables = F.with_tables(F.crowd(people))
+            for _, sel in ipairs({ 1, 2, 9 }) do
+                look_at("fight", of_tab("enemies", sel, tables), at(3, 1, "enemies", sel), WHOLE,
+                    where .. " table " .. sel)
             end
         end
         for _, size in ipairs({ { 4, 14 }, { 7, 5 }, { 16, 0 } }) do
@@ -1639,6 +1760,10 @@ test("only names are cut, with «…»; a number, a word of the table or a label
                             list = long_list(lang) })
                         draw({ "list", "summary", "fight" }, m, at(2, 1, tab, sel))
                     end
+                end
+                for sel = 1, 2 do
+                    draw({ "fight" }, model({ snap = F.with_tables(F.crowd(people)), ctx = F.crowd_ctx, lang = lang,
+                        tab = "enemies", sel = sel }), at(3, 1, "enemies", sel))
                 end
                 for _, tab in ipairs({ "summary", "skills", "defense" }) do
                     local m = model({ session = F.crowd_session(people * 2, 5), ctx = F.crowd_ctx, lang = lang,

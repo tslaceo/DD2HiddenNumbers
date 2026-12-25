@@ -453,6 +453,14 @@ return {
     jfull_hp = "%s HP", -- under an enemy's name in the list of the Enemies tab: its full HP, a number or jupto
     jupto = "up to %s", -- the full HP of the largest of several enemies
     jimmune = "No Effect", -- before the statuses that cannot work on it
+    jplace_body = "Body", -- the rows of the table of its weaknesses, beside signs_place_*: what takes a hit
+    jplace_hard = "Toughest Part", -- the part of it that takes the least
+    jplace_in = "%s, %s", -- the place, the state the enemy is in: "Head, enraged"
+    jstate_Angry = "enraged", -- app.RegionStatusCtrl's states
+    jstate_Injured = "injured",
+    jstate_HeartExposure = "heart exposed",
+    jstate_Rampage = "rampaging",
+    jstate_Serious = "2nd phase", -- of the last boss of the expansion
     jother_enemies = "Other Enemies", -- the damage enemies did to it
     jattacks = "Dealt by It", -- the damage it did, before its amount
     no_data = "No Data",

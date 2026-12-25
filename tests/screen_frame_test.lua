@@ -699,6 +699,22 @@ test("an error in the keys closes it, and the player is never left in a game tha
     end
 end)
 
+test("the table of an enemy's weaknesses that only the newest fight has is on the card of an older one too", function()
+    local W = Run.open("journal", { fights = 2 })
+    local history = W.S.history
+    local kinds = {}
+    for i = 1, 2 do
+        history:get(i).detail.weaknesses = nil
+        for _, e in pairs(history:get(i).enemies) do kinds[i] = mod("fight").kind_key(e.actor) end
+    end
+    history:get(1).detail.weaknesses = { [kinds[2]] = { { place = "hard", mult = { 0.5, 1, 1, 1, 1, 1, 1, 1 } } } }
+    press(DOWN) press(F)
+    frames(20)
+    eq(Run.at(), "journal 3 fight 2 enemies 1")
+    eq(Run.has("Toughest Part"), true, "its row"); eq(Run.has("×0.5"), true, "its number")
+    eq(Run.errors(), "0 nil")
+end)
+
 test("a choice past the last row, before its rows are counted, is on the last one, and its page is built once", function()
     local W = Run.open("journal", { fights = 1 })
     press(F)

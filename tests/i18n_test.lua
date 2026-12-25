@@ -434,6 +434,8 @@ local function families()
     for _, row in ipairs(SettingsView.ROWS) do rows[#rows + 1] = row.key end
     for _, g in ipairs(SettingsView.GROUPS) do groups[#groups + 1] = g.id end
     for _, s in ipairs(Journal.STATUSES) do statuses[#statuses + 1] = s.name end
+    local states = {}
+    for id in pairs(require("DD2DamageMeter/weakness_rows").STATES) do states[#states + 1] = id end
     return {
         dialog_ = { "reset", "start_over", "yes", "no" },
         dot_ = { "burn", "poison", "shock", "frost" },
@@ -445,6 +447,8 @@ local function families()
         myfmt_ = { "off", "current_max", "current_max_full" },
         hs_becomes_some_ = { "one", "few", "many", "other" },
         job_ = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" },
+        jplace_ = { "body", "hard" },
+        jstate_ = states,
         jtab_ = Journal.TABS,
         plate_col_ = require("DD2DamageMeter/ui/enemy_plate").COLUMNS,
         -- a state or a status without a text is shown by the game's id: those known

@@ -59,6 +59,20 @@ end
 
 -- the place ------------------------------------------------------------------------------------------------------
 
+test("what the weak place is called, however little a blow does more there", function()
+    local function called(state, ...)
+        return tostring(SignsModel.weak_place({ body = values(), weak = { ... }, state = state }))
+    end
+    eq(called("Normal", weak("head", { Slash = 1.1, Blow = 1.1 })), "head", "under what the row under the bar tells")
+    eq(called("Normal", weak("other", { Slash = 2, Blow = 2 }), weak("head", { Slash = 1.5, Blow = 1.5 })), "spot",
+        "the one a melee hit does the most to")
+    eq(called("Normal", weak("other", { Slash = 2, Blow = 2 }), weak("head", { Slash = 2, Blow = 3 })), "head", "a tie")
+    eq(called("HeartExposure", weak("other")), "heart"); eq(called("HeartExposure", weak("head")), "head")
+    eq(called("Normal", weak("other", { Slash = "x" })), "spot", "one it cannot be told of")
+    eq(called("Normal"), "nil", "no weak part")
+end)
+
+
 -- The place alone.
 local function placed(r)
     local signs = SignsModel.build(r, nil, 0, ON)
