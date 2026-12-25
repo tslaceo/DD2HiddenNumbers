@@ -1,7 +1,7 @@
 -- What is drawn over the paused world with the meter while the player moves it (main/move_meter.lua): one line that
 -- says what the keys do, as the hints of the mod's screen and as large, on a soft dark backing; and where the game does
--- not show its HUD under the pause, dim frames where its map, the player's bars and its hints of what the buttons do
--- are, for the meter to be put clear of them. No game logic; the words come from i18n.
+-- not show its HUD under the pause, dim frames where its map, the player's bars, its hints of what the buttons do and
+-- its lines of what he picked up are, for the meter to be put clear of them. No game logic; the words come from i18n.
 --
 --   MoveHints.draw(state) -> err    never raises: nil, or the message of an error caught
 --     state = { sign = function(vk) -> tag | nil, name (what the signs of the keys are now), meter = nil or { x0, y0,
@@ -26,10 +26,12 @@ local EDGE = 36                              -- from the picture's sides
 local LOW, HIGHER = 916, 150                 -- where its middle goes: over the bars and their numbers; under the place
                                              -- of a boss's bar
 local TOP, BOTTOM = 34, 1046                 -- and, beside a meter as high as the picture, at its very edges
--- The map, the player's two bars at their longest, and what the buttons do, as the game has them. The last has names of
--- skills on both sides of the buttons: at the right there is room for the longest one, a Russian one; at the left the
--- frame begins beside the bars' one, which the longest names go past.
-local FRAMES = { { 100, 695, 375, 930 }, { 570, 1000, 1350, 1036 }, { 1355, 845, 1851, 1015 } }
+-- The map, the player's two bars at their longest, what the buttons do, and what he picked up, as the game has them. The
+-- buttons have names of skills on both sides: at the right there is room for the longest one, a Russian one; at the
+-- left the frame begins beside the bars' one, which the longest names go past. What he picked up is three lines, each
+-- with its picture at the right end.
+local FRAMES = { { 100, 695, 375, 930 }, { 570, 1000, 1350, 1036 }, { 1355, 845, 1851, 1015 },
+    { 1455, 525, 1810, 670 } }
 local FRAME, INSIDE, THICK = 0x66F3FBFF, 0x40000000, 1.5
 
 local function hints()

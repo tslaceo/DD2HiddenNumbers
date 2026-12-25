@@ -1,7 +1,8 @@
 -- The meter being moved by the player, a part of the entry file (DD2DamageMeter.lua): begun from its row of the
 -- settings, for which the mod's screen gives way to the paused world (main/windows.lua, its phase "move"). The meter is
 -- seen with the open fight's numbers or an example's (example_fight.lua), a line of what the keys do and, where the
--- game does not show its HUD under the pause, frames in the places of its map, bars and hints (ui/move_hints.lua).
+-- game does not show its HUD under the pause, frames in the places of its map, bars, hints and lines of what was
+-- picked up (ui/move_hints.lua).
 -- The arrows or the gamepad's cross move it: a press by STEP, held on for AFTER s ever faster, two of them across; the
 -- mouse, while the REFramework menu is open, takes it anywhere. All of it stays in the picture (Overlay.inside). Its
 -- place is S.move's until the player confirms: only then do the settings `window_x`, `window_y` take it, so whatever

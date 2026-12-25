@@ -92,12 +92,13 @@ test("where the meter stands the line does not: it is at the top then, and back 
     eq(line({ meter = { 0, 0, 1920, 1080 } }).box[2], free[2], "one that is everywhere neither")
 end)
 
-test("dim frames at the map, the bars and the buttons' hints, as the game has them: only when asked for", function()
+test("dim frames at the map, the bars, the buttons' hints and what was picked up, as the game has them: only when "
+    .. "asked for", function()
     eq(#line({}).frames, 0); eq(#line({ frames = 0 }).frames, 0)
     for _, d in ipairs(DISPLAYS) do
         local l = line({ display = d, frames = 1 })
-        eq(#l.frames, 3); eq(#l.insides, 3)
-        local map, bars, hints = l.frames[1], l.frames[2], l.frames[3]
+        eq(#l.frames, 4); eq(#l.insides, 4)
+        local map, bars, hints, loot = l.frames[1], l.frames[2], l.frames[3], l.frames[4]
         near(map.x0, l.x + 100 * l.k, 0.01); near(map.y1, l.y + 930 * l.k, 0.01)
         near((bars.x0 + bars.x1) / 2, d[1] / 2, 0.01, "the bars are in the middle"); eq(bars.y1 < d[2], true)
         eq(l.box[4] <= bars.y0, true, "the line is over them")
@@ -110,6 +111,14 @@ test("dim frames at the map, the bars and the buttons' hints, as the game has th
             eq(x >= hints.x0 and x <= hints.x1 + 0.01 and y >= hints.y0 and y <= hints.y1, true,
                 d[1] .. ": the hints are in theirs")
         end
+        -- what was picked up is three lines, their middles at 549, 598 and 646 and 28 high, the longest from 1475 on,
+        -- their pictures up to 1800
+        for _, p in ipairs({ { 1475, 549 - 14 }, { 1800, 549 - 14 }, { 1475, 646 + 14 }, { 1800, 646 + 14 } }) do
+            local x, y = l.x + p[1] * l.k, l.y + p[2] * l.k
+            eq(x >= loot.x0 and x <= loot.x1 and y >= loot.y0 and y <= loot.y1, true,
+                d[1] .. ": what was picked up is in its frame")
+        end
+        eq(loot.y1 < hints.y0, true, "over the hints"); eq(loot.color, map.color, "the same look")
     end
     local half = line({ frames = 0.5 }).frames[1].color >> 24
     near(half, (line({ frames = 1 }).frames[1].color >> 24) / 2, 1, "as faint as they are asked for")

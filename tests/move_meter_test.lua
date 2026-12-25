@@ -535,10 +535,10 @@ test("where the game does not show its HUD under the pause its places are framed
     -- they go: the frames come
     gauges.player = function() return { alpha = 0 } end
     frames(30)
-    eq(rects(), 3, "without it all")
+    eq(rects(), 4, "without it all")
     gauges.player = function() return nil end
     frames(5)
-    eq(rects(), 3, "nor when nothing is known of it")
+    eq(rects(), 4, "nor when nothing is known of it")
     gauges.player = function() error("no bars") end
     frames(5)
     eq(Run.phase(), "move", "an error of that ends nothing")
