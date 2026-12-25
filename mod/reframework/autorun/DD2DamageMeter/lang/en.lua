@@ -407,7 +407,7 @@ return {
     jtab_defense = "Defense",
     jfight_of = "Fight %d of %d", -- this fight's place in the history (1 = newest), fights kept
     jno_fights = "No fights yet",
-    jmore_kinds = "%d more", -- kinds of enemy not named in the fight's line
+    jmore_kinds = "%d more", -- names that the line does not have
 
     -- the journal: the page of the whole session, in the row of the fights before the newest
     jsession = "Whole Session", -- where a fight has jfight_of
@@ -444,11 +444,11 @@ return {
     jparty_all = "Whole Party", -- the choice that shows every party member's skills
 
     -- the journal: the enemies
-    jof = "%d of %d", -- killed, all of that kind
+    jof = "%d of %d", -- killed, all of the row
     jkilled_count = "killed %d of %d",
     jalive = "alive",
     jalive_left = "alive, %s", -- in the summary after a fight: the HP it has left
-    jalive_all = "alive", -- several of a kind, none killed
+    jalive_all = "alive", -- several in one row, none killed
     jalive_hp = "alive, %s of %s HP",
     jkilled_at = "killed at %s", -- fight time, e.g. "4:12"
     jkilled_by = "killed by %s", -- who dealt the killing blow, the time not known
