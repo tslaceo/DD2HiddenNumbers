@@ -37,7 +37,7 @@
 --   EnemyTable.usual(chara_id) -> Table | nil   what `learn` has read so far: the Table of the state "Normal" (of the
 --     first one the kind lists, without that one), nil before; with two fields more:
 --     all: every part of the state that gives a number, { no, type, attr, weak, mult, part = "head" | "body" | "other"
---       | nil, shot_up = whether its _Attr has the bit ShootOnRankUp }
+--       | nil }
 --     others: the Tables of the kind's other states read so far, each with `all`. A state may list some of the parts
 --       only (the Wight's Down has two of four): the others are as in the usual one then
 --   EnemyTable.peek(character, chara_id) -> Table | nil
@@ -65,7 +65,6 @@ local PHYS = { [0] = "Slash", "Blow", "Shoot" }                         -- AttrP
 local MAGIC = { [0] = "Magic", "Fire", "Ice", "Thunder", "Light" }      -- ElementType 0..4; Dark has no column
 local HEAD, BODY, OTHER = 0, 1, 2   -- app.IntermediateRegionParam.RegionTypeEnum
 local WEAK_REGION = 256   -- IntermediateRegionParam.AttributeFlags.WeakRegion_SE_Effect_Ability
-local SHOT_UP = 4         -- .ShootOnRankUp
 local USUAL = "Normal"    -- the state an enemy is in while nothing is done to it
 local PART = { [HEAD] = "head", [BODY] = "body", [OTHER] = "other" }
 
@@ -250,7 +249,7 @@ local function listed_parts(state, all)
     for _, param in ipairs(params_of(state)) do
         local p = read_part(param)
         if p ~= nil and p.no ~= nil then
-            p.part, p.shot_up = PART[p.type], p.attr ~= nil and (p.attr & SHOT_UP) ~= 0
+            p.part = PART[p.type]
             list[#list + 1], there[p.no] = p, true
         end
     end

@@ -22,8 +22,7 @@
 --     worse of the two at most `worst` and the other no better than usual. At most `most` of each, the furthest from
 --     the usual first, equal ones in the order of the list; none while a value of the list is not known.
 --   weak_weapon, resist_weapon: the same of Slash, Blow and Shoot (WEAPONS), one of each at most, and only what stands
---     out far: the weapon in the hand cannot be changed in a fight, an element can. For what works best a head's Shoot
---     counts as ARROW_ON_HEAD: the game applies that to arrows there, whatever its table says.
+--     out far: the weapon in the hand cannot be changed in a fight, an element can.
 --   All of it is empty for a boss whose table is not known: nothing is invented.
 --   Status = { id, name, share, active = true | nil, remain, read }   the status in effect, of several the one with the
 --     least time left: remain = the seconds left at t, share = remain / its duration (1 without one); with none in
@@ -45,7 +44,6 @@ local PLACE_FROM = 1.2
 local WHOLE = 10
 local ELEMENTS = { "Fire", "Ice", "Thunder", "Light", best = 1.2, worst = 0.75, most = 2 }
 local WEAPONS = { "Slash", "Blow", "Shoot", best = 1.4, worst = 0.5, most = 1 }
-local ARROW_ON_HEAD = 1
 local NEAR = 0.01    -- the game keeps its values as floats: so far off a limit still counts as on it
 local FROM = 0.3     -- a status that builds is worth a look from this share of its threshold on
 local STATE = 1      -- s: a status that lasts less is no state of the boss
@@ -138,27 +136,22 @@ local function insert(out, far_of, jt, far, most)
 end
 
 -- The types of `types` that work best and those that work worst, by the values of the body and those of the place's
--- part (nil without a place); `real`: the part's values as what works best is judged by.
-local function stand_out(types, body, part, real)
+-- part (nil without a place).
+local function stand_out(types, body, part)
     local best, worst, far = {}, {}, {}
-    local on_body, on_part, on_real = median(body, types), part and median(part, types), real and median(real, types)
-    if on_body == nil or part and (on_part == nil or on_real == nil) then return best, worst end
+    local on_body, on_part = median(body, types), part and median(part, types)
+    if on_body == nil or part and on_part == nil then return best, worst end
     for _, jt in ipairs(types) do
         local a = body[jt] / on_body
-        local b, c = part and part[jt] / on_part or a, real and real[jt] / on_real or a
-        if math.min(a, b) <= types.worst + NEAR and math.max(a, b) <= 1 + NEAR then
-            insert(worst, far, jt, -math.min(a, b), types.most)
-        elseif math.max(a, c) >= types.best - NEAR and math.min(a, c) >= 1 - NEAR then
-            insert(best, far, jt, math.max(a, c), types.most)
+        local b = part and part[jt] / on_part or a
+        local least, most = math.min(a, b), math.max(a, b)
+        if least <= types.worst + NEAR and most <= 1 + NEAR then
+            insert(worst, far, jt, -least, types.most)
+        elseif most >= types.best - NEAR and least >= 1 - NEAR then
+            insert(best, far, jt, most, types.most)
         end
     end
     return best, worst
-end
-
--- The weapon types' values of the place's part as the game applies them.
-local function weapons_on(part)
-    if part.part ~= "head" then return part.mult end
-    return { Slash = part.mult.Slash, Blow = part.mult.Blow, Shoot = ARROW_ON_HEAD }
 end
 
 -- The status ---------------------------------------------------------------------------------------------------------
@@ -208,8 +201,8 @@ function SignsModel.build(tbl, buildup, t, settings)
     if type(tbl) == "table" and (v.signs_weak ~= false or v.signs_resist ~= false) then
         local body, part, times = list(tbl.body), best_part(tbl, PLACE_FROM)
         local mult = part and part.mult
-        local elements, poor_elements = stand_out(ELEMENTS, body, mult, mult)
-        local weapons, poor_weapons = stand_out(WEAPONS, body, mult, part and weapons_on(part))
+        local elements, poor_elements = stand_out(ELEMENTS, body, mult)
+        local weapons, poor_weapons = stand_out(WEAPONS, body, mult)
         if v.signs_weak ~= false then
             signs.place = part and place_of(tbl, part, times)
             signs.weak, signs.weak_weapon = elements, weapons[1]

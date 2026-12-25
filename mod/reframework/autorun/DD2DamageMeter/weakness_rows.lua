@@ -19,8 +19,6 @@
 --     there is none). The rows are MOST at most: the weak points of all the states come before their bodies, for where
 --     to hit it then is asked first; what is there stands by the states, in the game's order. A state's toughest part
 --     is left out: it tells nothing that the usual one does not.
---   An arrow in a part that the game flags ShootOnRankUp does no more than on the body, or ×1 where that is more: the
---     table has ×1.2 to ×1.5 for such heads, and the game gave ×1 for each of the twelve that were measured.
 --   WeaknessRows.keep(snap, table_of, earlier)   snap = a full Snapshot (fight.lua);  table_of(chara_id) -> Table |
 --     nil (EnemyTable.usual);  earlier = the snapshot of the same fight kept before it went on, or nil. Puts into
 --     snap.detail.weaknesses, by kind key (Fight.kind_key), the rows of each kind whose table is known, or those the
@@ -37,7 +35,6 @@ local SignsModel = require("DD2DamageMeter/signs_model")
 local WeaknessRows = {}
 
 local COLUMNS = { "Slash", "Blow", "Shoot", "Fire", "Ice", "Thunder", "Light", "Magic" }
-local SHOOT = 3
 local STATES = { Angry = true, Injured = true, HeartExposure = true, Rampage = true, Serious = true }
 local PLACES = { head = true, heart = true, spot = true, body = true, hard = true }
 local MOST = 5
@@ -56,18 +53,11 @@ local function numbers(mult)
     return out
 end
 
--- The same of a part, an arrow as the game counts it.
-local function of_part(p, body)
-    local n = numbers(p.mult)
-    if n and p.shot_up then n[SHOOT] = math.min(n[SHOOT], math.max(1, body[SHOOT])) end
-    return n
-end
-
 -- The largest value of each type among the parts that `is` says yes to; nil without one.
-local function best_of(tbl, body, is)
+local function best_of(tbl, is)
     local out
     for _, p in ipairs(tbl.all) do
-        local n = is(p) and of_part(p, body)
+        local n = is(p) and numbers(p.mult)
         if n then
             for i = 1, #COLUMNS do n[i] = math.max(n[i], out and out[i] or n[i]) end
             out = n
@@ -96,8 +86,8 @@ end
 
 -- Where to hit it in this state.
 local function target_row(tbl, body, state)
-    local weak = best_of(tbl, body, is_weak)
-    local mult = weak or best_of(tbl, body, is_head)
+    local weak = best_of(tbl, is_weak)
+    local mult = weak or best_of(tbl, is_head)
     if mult == nil or same(mult, body) then return nil end
     return { place = weak and SignsModel.weak_place(tbl) or "head", weak = weak and true or nil, state = state,
         mult = mult }
@@ -119,7 +109,7 @@ end
 local function hard_row(tbl, body)
     local best, least
     for _, p in ipairs(tbl.all) do
-        local n = not p.weak and of_part(p, body)
+        local n = not p.weak and numbers(p.mult)
         local s = n and sum(n) or 0
         if s > 0 and tougher(n, body) and (best == nil or s < least) then best, least = n, s end
     end

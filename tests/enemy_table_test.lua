@@ -670,15 +670,14 @@ test("learn: each part with what it is; those a state does not list are as in th
     local function parts_text(t)
         local out = {}
         for _, p in ipairs(t.all) do
-            out[#out + 1] = string.format("%d %s%s%s %g", p.no, p.part, p.weak and " weak" or "",
-                p.shot_up and " shot" or "", p.mult.Shoot)
+            out[#out + 1] = string.format("%d %s%s %g", p.no, p.part, p.weak and " weak" or "", p.mult.Shoot)
         end
         return table.concat(out, ", ")
     end
     local t = EnemyTable.usual(2270)
-    eq(parts_text(t), "0 body 1, 1 head shot 1.2, 2 other weak 2", "all that give a number")
+    eq(parts_text(t), "0 body 1, 1 head 1.2, 2 other weak 2", "all that give a number")
     eq(#t.weak, 1, "the usual Table besides"); eq(t.body.Slash, 1, "its body"); eq(t.chara_id, 2270, "its kind")
-    eq(parts_text(t.others[1]), "2 other 0.5, 0 body 1, 1 head shot 1.2", "down: its own, then the usual ones")
+    eq(parts_text(t.others[1]), "2 other 0.5, 0 body 1, 1 head 1.2", "down: its own, then the usual ones")
     eq(t.others[1].body.Slash, 1, "so its body is known"); eq(#t.others[1].weak, 0, "and it has no weak part")
 end)
 

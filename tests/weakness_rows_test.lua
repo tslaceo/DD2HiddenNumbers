@@ -10,12 +10,11 @@ local json_decode = require("json_decode")
 
 local COLUMNS = WeaknessRows.COLUMNS
 
--- A part: "head", "body" or "other", a "*" after it for the weak flag, a "^" for ShootOnRankUp; its eight values.
+-- A part: "head", "body" or "other", a "*" after it for the weak flag; its eight values.
 local function part(what, ...)
     local mult = {}
     for i, v in ipairs({ ... }) do mult[COLUMNS[i]] = v end
-    return { part = what:match("^%a+"), weak = what:find("*", 1, true) ~= nil,
-        shot_up = what:find("^", 1, true) ~= nil, mult = mult }
+    return { part = what:match("^%a+"), weak = what:find("*", 1, true) ~= nil, mult = mult }
 end
 
 -- The Table of a state as EnemyTable.learn makes it, the first part its body.
@@ -86,6 +85,8 @@ test("without a weak part the head, when it takes something else than the body",
         "head: 0.75 0.75 1 1.2 1.2 1.2 1.2 1.2", "body: 0.75 0.75 0.75 1.2 1.2 1.2 1.2 1.2")
     says(kind({ part("body", 1, 1, 1, 1, 1, 1, 1, 1), part("head", 1, 1, 1, 1, 1, 1, 1, 1) }), "body: 1 1 1 1 1 1 1 1")
     says(kind({ part("body", 1, 1, 1, 1, 1, 1, 1, 1), part("head*", 1, 1, 1, 1, 1, 1, 1, 1) }), "body: 1 1 1 1 1 1 1 1")
+    says(kind({ part("body", 1, 1, 1, 1, 1, 1, 1, 1), part("head", 1, 1, 1.2, 1, 1, 1, 1, 1) }),
+        "head: 1 1 1.2 1 1 1 1 1", "body: 1 1 1 1 1 1 1 1")
     -- a head that is the toughest part of it is there once
     says(kind({ part("body", 1, 1, 1, 1, 1, 1, 1, 1), part("head", 0.5, 1, 1, 1, 1, 1, 1, 1) }),
         "head: 0.5 1 1 1 1 1 1 1", "body: 1 1 1 1 1 1 1 1")
@@ -100,17 +101,6 @@ test("the toughest part: whole, worse than the body in something and better in n
     says(kind({ body, part("other*", 1, 1, 1, 1, 1, 1, 1, 0.1) }), "*spot: 1 1 1 1 1 1 1 0.1", BODY)
     says(kind({ body, part("other", 0, 0, 0, 0, 0, 0, 0, 0), part("other", 0.5, 1, 1, 1, 1, 1, 1, 1),
         part("other", 1, 0.6, 0.6, 1, 1, 1, 1, 1) }), BODY, "hard: 1 0.6 0.6 1 1 1 1 1")
-end)
-
-test("an arrow in a part flagged ShootOnRankUp does what it does to the body, up to ×1", function()
-    says(kind({ part("body", 1, 1, 1, 1, 1, 1, 1, 1), part("head^", 1, 1, 1.2, 1, 1, 1, 1, 1) }),
-        "body: 1 1 1 1 1 1 1 1")
-    says(kind({ part("body", 1, 1, 0.8, 1, 1, 1, 1, 1), part("head*^", 1, 1, 1.2, 1, 1, 1, 1, 1) }),
-        "*head: 1 1 1 1 1 1 1 1", "body: 1 1 0.8 1 1 1 1 1")
-    says(kind({ part("body", 1, 1, 1.2, 1, 1, 1, 1, 1), part("head*^", 2, 2, 1.5, 1, 1, 1, 1, 1) }),
-        "*head: 2 2 1.2 1 1 1 1 1", "body: 1 1 1.2 1 1 1 1 1")
-    says(kind({ part("body", 1, 1, 0.8, 1, 1, 1, 1, 1), part("head*", 1, 1, 1.2, 1, 1, 1, 1, 1) }),
-        "*head: 1 1 1.2 1 1 1 1 1", "body: 1 1 0.8 1 1 1 1 1")
 end)
 
 test("another state: only what is clearly other than usual, only one with a name", function()

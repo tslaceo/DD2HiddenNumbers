@@ -189,17 +189,14 @@ test("weapon types: only one that stands out, by the three's median, at most one
         "head 1.2", "blunt is the worse one on the head: not told")
 end)
 
-test("weapon types: an arrow does ×1.0 on a head whatever its table says: none is green for a head's value", function()
+test("weapon types: arrows as the others, on a head as on any other part", function()
     local arrows = { Slash = 1.25, Blow = 1.25, Shoot = 2 }
-    eq(said(row(nil, { weak("head", arrows) })), "head 1.3", "a head: 2 is not what arrows do there")
-    eq(said(row(nil, { weak("other", arrows) })), "spot 1.3 +Shoot", "another part: they do")
-    -- the body easy to shoot: the head with its real ×1.0 is worse than usual for them
-    eq(said(row({ Shoot = 1.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 3 }) })), "head 2", "nor for the body's")
-    -- the red side goes by the table as before
-    eq(said(row({ Shoot = 0.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 2 }) })), "head 2 -Shoot", "red")
-    eq(said(row(nil, { weak("head", { Slash = 2, Blow = 2, Shoot = 0.5 }) })), "head 2 -Shoot", "by the head's value")
-    -- the other types stay
-    eq(said(row(nil, { weak("head", { Slash = 2, Blow = 3, Shoot = 2 }) })), "head 2 +Blow", "blunt on a head")
+    eq(said(row(nil, { weak("head", arrows) })), "head 1.3 +Shoot", "a head")
+    eq(said(row(nil, { weak("other", arrows) })), "spot 1.3 +Shoot", "another part")
+    eq(said(row({ Shoot = 1.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 3 }) })), "head 2 +Shoot", "on both")
+    eq(said(row({ Shoot = 0.5 }, { weak("head", { Slash = 2, Blow = 2, Shoot = 2 }) })), "head 2 -Shoot",
+        "red for the body's value")
+    eq(said(row(nil, { weak("head", { Slash = 2, Blow = 2, Shoot = 0.5 }) })), "head 2 -Shoot", "for the head's")
 end)
 
 -- the real ones -----------------------------------------------------------------------------------------------------
