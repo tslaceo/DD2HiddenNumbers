@@ -151,6 +151,7 @@ local DEALT, SHARE, PER_SEC, TAKEN = 401, 476, 581, 731
 local BLOCK_Y, FIRST_ROW, RULE_Y, TITLE_PX, NOTE_PX = 57, 46.5, 21, font(23), font(19)
 local HALF, MID, BOTTOM = 431, 476, 940
 local ENEMY_H, ENEMY_X, BADGE, HP_X, ENEMY_PX, ROW_PX = 37.5, 46.5, 37, 326, font(21.5), font(20)
+local LEAST_ENEMY_PX = font(18)
 local BEST_H, BEST_UP, BEST_DOWN, BEST_PX, BEST_VALUE_PX = 46.5, 7.5, 13.5, font(15), font(21.5)
 local FAINT = 0x3EB6D6EC                    -- what stands small under a line
 
@@ -212,8 +213,9 @@ local function enemies(p, m, y)
         local big = r.badge ~= nil and p:badge(r.badge, (ENEMY_X - BADGE) / 2 - 3.5, y - BADGE / 2 + 0.5, BADGE)
         local left = put_right(p, HALF, y, r.status_short, ROW_PX, C.white)
         left = put_right(p, math.min(HP_X, left - GAP), y, r.hp_short, ROW_PX, C.sand)
-        p:counted(ENEMY_X, y - TEXT_MIDDLE * ENEMY_PX, r.name, r.times, ENEMY_PX, big and C.white or C.name,
-            math.min(left, HP_X - 60) - GAP - ENEMY_X)
+        local room = math.min(left, HP_X - 60) - GAP - ENEMY_X
+        local px = p:px_in(r.times and r.name .. " " .. r.times or r.name, ENEMY_PX, LEAST_ENEMY_PX, room)
+        p:counted(ENEMY_X, y - TEXT_MIDDLE * px, r.name, r.times, px, big and C.white or C.name, room)
         y = y + ENEMY_H
     end
 end

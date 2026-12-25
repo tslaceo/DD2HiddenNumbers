@@ -122,6 +122,8 @@ local function lines(n, without_session)
     return list
 end
 
+local LONG, LONG_TOO = "Высший скелет-военачальник", "Dread Behemoth of the Unmoored World"
+
 local function at(depth, fight, tab, sel)
     return { root = "journal", depth = depth, fight = fight, tab = tab or "summary", sel = sel or 1 }
 end
@@ -427,6 +429,30 @@ test("summary: a highlight says what and whose under it; the armour's lines have
     eq(under > 0 and without > 0, true, "both kinds are there")
 end)
 
+test("summary: a long name of an enemy is written smaller before it is cut", function()
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local rows = m.summary.rows
+    local function names(...)
+        for i, one in ipairs({ ... }) do
+            rows[i].name, rows[i].times, rows[i].hp_short, rows[i].status_short = one[1], one[2], "9 000", "0:48"
+        end
+        return draw({ "summary" }, m, at(2, 1))
+    end
+    local shot = names({ "Огр" }, { "Норганский великан" }, { "Блуждающий воин", "×2" }, { LONG })
+    near(find(shot, "Огр").px, 21.5 / 1.2, 0.3, "one that fits")
+    local alone, counted = find(shot, "Норганский великан"), find(shot, "Блуждающий воин")
+    eq(alone ~= nil and counted ~= nil, true, "whole")
+    eq(alone.px < find(shot, "Огр").px and alone.px >= 15 - 0.01, true, "smaller: " .. alone.px)
+    local times = find(shot, "×2")
+    near(times.px, counted.px, 0.01, "how many of them as large as the name")
+    near(times.middle, counted.middle, 0.01); eq(times.x > counted.x1, true, "after it")
+    local cut
+    for _, c in ipairs(texts(shot)) do
+        if c.text:sub(1, 12) == LONG:sub(1, 12) and math.abs(c.x - alone.x) < 0.01 then cut = c end
+    end
+    near(cut.px, 15, 0.01, "one that is too long for that too"); eq(cut.text ~= LONG, true, "is cut")
+end)
+
 test("summary: more than eight members: the last row says how many more", function()
     local m = model({ session = F.crowd_session(16, 5), ctx = F.crowd_ctx })
     local shot = draw({ "summary" }, m, at(2, 0))
@@ -653,8 +679,6 @@ local function problems(shot, room, where, out)
 end
 
 local function first_of(list) return #list .. ": " .. table.concat(list, "\n", 1, math.min(#list, 12)) end
-
-local LONG, LONG_TOO = "Высший скелет-военачальник", "Dread Behemoth of the Unmoored World"
 
 local function long_list(lang)
     local list = lines(100)
