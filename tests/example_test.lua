@@ -526,4 +526,77 @@ test("the example does not touch the meter of the game", function()
     for _, c in ipairs(rec.calls) do eq(c.layer, "window", c.fn .. ": over the page, not under it") end
 end)
 
+test("it is laid out once and drawn as it lies, until something it is made of changes", function()
+    ui.reset()
+    ui.display = { x = 1920, y = 1080 }
+    local settings = S.settings()
+    local own, laid = Overlay.draw, 0
+    Overlay.draw = function(...)
+        laid = laid + 1
+        return own(...)
+    end
+    local box, focus, rec = { x0 = 1196, y0 = 304, x1 = 1824, y1 = 658 }, nil, S.record()
+    -- what a frame draws, in a line, and whether it was laid out for it
+    local function frame()
+        local before = laid
+        rec.clear()
+        local err = Example.draw("meter", settings, box, focus)
+        local out = {}
+        for i, c in ipairs(rec.calls) do
+            out[i] = table.concat({ c.fn, tostring(c.text), tostring(c.x or c.x0), tostring(c.y or c.y0),
+                tostring(c.color) }, " ")
+        end
+        return table.concat(out, "\n"), laid > before, err
+    end
+    local ok, err = pcall(function()
+        local first, made = frame()
+        eq(made, true, "laid out"); eq(#first > 200, true, "drawn")
+        for _ = 1, 3 do
+            local again, anew = frame()
+            eq(anew, false, "not laid out again"); eq(again, first, "and the same")
+        end
+        local function changed(what, change)
+            change()
+            local now, anew = frame()
+            eq(anew, true, what); eq(select(2, frame()), false, what .. ": once")
+            return now
+        end
+        eq(changed("a setting", function() settings.values.bar_size = 1.6 end) ~= first, true, "another picture")
+        changed("the box", function() box = { x0 = 1200, y0 = 304, x1 = 1828, y1 = 658 } end)
+        changed("the block in focus", function() focus = "section_heal" end)
+        changed("the language", function() i18n.set("ru") end)
+        changed("the display", function() ui.display = { x = 2560, y = 1440 } end)
+        changed("the widths of the letters", function() Gfx.fake(rec) end)
+        -- one that fails is tried anew
+        Overlay.draw = function() error("no meter") end
+        settings.values.bar_size = 1
+        eq(select(3, frame()) ~= nil, true, "an error"); eq(select(3, frame()) ~= nil, true, "still")
+        Overlay.draw = own
+        eq(select(3, frame()), nil, "there again")
+    end)
+    Overlay.draw = own
+    i18n.set("en")
+    rec.remove()
+    if not ok then error(err, 0) end
+end)
+
+test("an item's picture that the game does not have yet is asked for again", function()
+    ui.reset()
+    ui.display = { x = 1920, y = 1080 }
+    local settings, rec = S.settings({ meal_time = "picture" }), S.record()
+    local box = { x0 = 1196, y0 = 304, x1 = 1824, y1 = 658 }
+    local function dials()
+        rec.clear()
+        eq(Example.draw("meal", settings, box), nil)
+        local n = 0
+        for _, c in ipairs(rec.calls_of("dial")) do n = n + (c.drawn and c.alpha ~= 0 and 1 or 0) end
+        return n
+    end
+    rec.dials = false
+    eq(dials(), 0, "none"); eq(dials(), 0, "nor the next time")
+    rec.dials = nil
+    eq(dials(), 1, "as soon as it is there"); eq(dials(), 1, "and on")
+    rec.remove()
+end)
+
 T.finish()

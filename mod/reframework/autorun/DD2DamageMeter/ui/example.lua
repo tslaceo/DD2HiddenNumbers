@@ -16,7 +16,8 @@
 -- place that knows how they get their lists), then all of it is moved to its place in the box, and what does not fit is
 -- left out: a row that would cross the upper or the lower edge with all that is in it, bars and backings are cut. A
 -- meter higher than the box is moved up as far as the block in focus asks for. What is wider than the box, as a meter
--- made very large by hand, is drawn as large as fits.
+-- made very large by hand, is drawn as large as fits. What was laid out is kept, and drawn again as it lies, until a
+-- setting, the box, the display, the language or the width of a letter is another.
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
@@ -278,6 +279,9 @@ for name, n in pairs({ add_quad_filled = 4, add_quad = 4, add_line = 2 }) do
     }
 end
 
+-- What the game does not have now it can have the next moment: a drawing with such a call left out is not kept.
+local lacking = false
+
 -- A list that takes the calls down in `calls`; `real`: the one they are drawn on in the end, which alone knows whether
 -- the game has a picture.
 local function record(calls, real)
@@ -290,7 +294,10 @@ local function record(calls, real)
             local answer = call.take(c, ...)
             if name == "dial" then
                 answer = real:dial(c[1], c[2], c[3], c[4], c[5], 0)
-                if not answer then return false end
+                if not answer then
+                    lacking = true
+                    return false
+                end
             end
             calls[#calls + 1] = c
             return answer
@@ -725,13 +732,41 @@ for kind in pairs(EXAMPLES) do Example.KINDS[kind] = true end
 local ON_LEATHER = { augment = true, ring = true, gear = true, food = true, camp = true }
 function Example.on_leather(kind) return ON_LEATHER[kind] == true end
 
+-- The last one laid out: its parts and what they were made of.
+local kept
+
+local function is_kept(kind, focus, w, h, box, values)
+    if kept == nil or kept.kind ~= kind or kept.focus ~= focus or kept.w ~= w or kept.h ~= h
+            or kept.epoch ~= Gfx.epoch() or kept.lang ~= i18n.lang() or kept.x0 ~= box.x0 or kept.y0 ~= box.y0
+            or kept.x1 ~= box.x1 or kept.y1 ~= box.y1 then return false end
+    for k, v in pairs(values) do
+        if kept.values[k] ~= v then return false end
+    end
+    for k in pairs(kept.values) do
+        if values[k] == nil then return false end
+    end
+    return true
+end
+
 local function draw(kind, settings, box, focus)
     local w, h = Gfx.display()
     if w == nil then return end
     local real = Gfx.imgui.get_window_draw_list()
-    local F = { w = w, h = h, u = h / GUI_H, box_w = box.x1 - box.x0, box_h = box.y1 - box.y0 }
-    local parts = {}
-    for i, part in ipairs(EXAMPLES[kind](settings, focus)) do parts[i] = laid(real, part, settings, F, box) or false end
+    local parts
+    if is_kept(kind, focus, w, h, box, settings.values) then
+        parts = kept.parts
+    else
+        local F = { w = w, h = h, u = h / GUI_H, box_w = box.x1 - box.x0, box_h = box.y1 - box.y0 }
+        parts, kept, lacking = {}, nil, false
+        for i, part in ipairs(EXAMPLES[kind](settings, focus)) do
+            parts[i] = laid(real, part, settings, F, box) or false
+        end
+        if not lacking then
+            kept = { parts = parts, kind = kind, focus = focus, w = w, h = h, epoch = Gfx.epoch(), lang = i18n.lang(),
+                x0 = box.x0, y0 = box.y0, x1 = box.x1, y1 = box.y1, values = {} }
+            for k, v in pairs(settings.values) do kept.values[k] = v end
+        end
+    end
     -- only when every part of it is there
     for _, p in ipairs(parts) do
         if p then
