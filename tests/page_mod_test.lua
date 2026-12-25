@@ -114,4 +114,135 @@ for _, case in ipairs({
     end)
 end
 
+-- What it cannot do without -------------------------------------------------------------------------
+
+-- The texts the player sees.
+local function texts(W)
+    local n = 0
+    for _, go in ipairs(W.E.live(Skin.OBJECT_NAME)) do
+        if go.gui.path == Skin.SCREEN and go.drawn and go.gui.view ~= nil then
+            for _, o in ipairs(go.gui.view.children) do
+                if o.class == "Text" and o.props.Visible ~= false then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+
+-- A world with the meter to be seen; the game refuses `setter` only while the mod's screen is there, black included.
+local function refusing(setter)
+    local W = ready({ json = { debug = false, scale_by_display = true, language = "en" } })
+    Run.battle(true)
+    Run.blow(100)
+    Run.frames(30)
+    eq(texts(W) > 0, true, "the meter is there")
+    W.refusing = true
+    W.E.refuses = setmetatable({}, { __index = function(_, name)
+        return W.refusing and name == setter and (W.page ~= nil or W.cover > 0)
+    end })
+    W.logs = #Run.R.logs
+    return W
+end
+
+local function closed_by_itself(W, what)
+    local from = W.t
+    while W.S.screen.want ~= nil or Run.phase() ~= nil do
+        Run.frame()
+        eq(W.t - from < 3, true, what .. ": it closes by itself")
+    end
+    eq(Run.held(), Run.FREE, what .. ": the game goes on")
+    from = W.t
+    while texts(W) == 0 do
+        Run.frame()
+        eq(W.t - from < 1, true, what .. ": the meter is back within a second")
+    end
+end
+
+local function menu(W)
+    Run.ui.clear_calls()
+    Run.ui.header_open = false
+    for _, fn in ipairs(W.draw_ui) do fn() end
+    local out = {}
+    for _, c in ipairs(Run.ui.calls) do
+        if c.fn == "text" then out[#out + 1] = tostring(c[1] or c.s or c.text) end
+    end
+    return table.concat(out, " | ")
+end
+
+test("a write the page cannot do without, refused whenever it is up: three tries, then it does not open; the meter "
+    .. "goes on, and a loaded save gives it its tries again", function()
+    for _, setter in ipairs({ "set_Position", "set_Size", "set_Priority", "set_Color" }) do
+        local W = refusing(setter)
+        for i = 1, 3 do
+            Run.press(F8)
+            closed_by_itself(W, setter .. ", " .. i)
+            Run.frames(30)
+        end
+        local lines = {}
+        for i = W.logs + 1, #Run.R.logs do lines[#lines + 1] = tostring(Run.R.logs[i]) end
+        local said = table.concat(lines, "\n")
+        eq(select(2, said:gsub("until a save is loaded", "")), 1, setter .. ": said once: " .. said)
+        eq(said:find(setter, 1, true) ~= nil, true, setter .. ": with the game's name of it")
+        W.sounds = {}
+        local objects, n = #W.E.objects, #Run.R.logs
+        for _ = 1, 5 do
+            for _, open in ipairs({ function() Run.press(F7) end, function() Run.press(F8) end, Run.chord }) do
+                open()
+                Run.frames(20)
+                eq(Run.phase(), nil, setter .. ": it does not open")
+            end
+        end
+        eq(#W.sounds, 0, setter .. ": without a sound"); eq(#Run.R.logs, n, setter .. ": and without a word more")
+        eq(#W.E.objects, objects, setter .. ": nothing is made for it"); eq(texts(W) > 0, true, "the meter is there")
+        W.refusing = false
+        Run.press(F8)
+        Run.frames(5)
+        eq(Run.phase(), nil, setter .. ": nor when the game would do it again")
+        Run.loading(function() Run.frames(10) end)
+        Run.frames(60)
+        Run.press(F8)
+        Run.until_phase("open")
+        eq(#W.M.info().renderer.lost, 0, setter .. ": after a load it is there, whole")
+        Run.press(F8)
+        Run.until_phase("closed")
+    end
+end)
+
+test("a write refused once: the screen closes, the meter is back at once, and the next press opens it whole", function()
+    for _, setter in ipairs({ "set_Position", "set_Color", "set_Visible", "set_FontSize" }) do
+        local W = refusing(setter)
+        Run.press(F8)
+        for _ = 1, 60 do
+            if W.M.info().renderer.state ~= "ready" then break end
+            Run.frame()
+        end
+        W.refusing = false
+        closed_by_itself(W, setter)
+        Run.press(F8)
+        Run.until_phase("open")
+        eq(#W.M.info().renderer.lost, 0, setter .. ": whole"); eq(Run.held(), Run.HELD, setter .. ": held")
+        Run.press(F8)
+        Run.until_phase("closed")
+    end
+end)
+
+test("a write refused from the page on, the meter's too: nothing stays held, and the meter has all its tries", function()
+    local W = refusing("set_Position")
+    W.E.refuses = setmetatable({}, { __index = function(_, name) return W.broken and name == "set_Position" end })
+    Run.press(F8)
+    Run.until_phase("open")
+    W.broken = true
+    Run.press(0x28)
+    Run.frames(10)
+    eq(Run.phase(), nil, "closed"); eq(Run.held(), Run.FREE, "the game goes on")
+    Run.frames(60 * 15)
+    eq(W.M.info().renderer.state, "waiting", "given up")
+    W.broken = false
+    Run.loading(function() Run.frames(10) end)
+    Run.frames(60)
+    eq(texts(W) > 0, true, "the meter is there again after a load")
+    Run.press(F8)
+    Run.until_phase("open")
+end)
+
 T.finish()

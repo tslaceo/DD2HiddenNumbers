@@ -47,6 +47,8 @@
 --   Gfx.page(spec), Gfx.page_ready() -> boolean, Gfx.cover(a)   the page of the mod's full screen, whether its parts
 --                   are there, and the black over everything: the canvas's, for this frame (native/canvas.lua)
 --   Gfx.page_soon()           the page may be wanted later: its files are asked for (Host:page_soon). Each frame
+--   Gfx.page_refused() -> why | nil   the page is not to be had until Gfx.loaded: the game's screen failed as often as
+--                   #RETRY while it, or its cover, was up (Gfx.tick). Its readiness is false then
 --
 -- For the entry file:
 --   Gfx.begin_frame()           before the frame's drawing. The first one starts the opening of the game's screen
@@ -57,7 +59,10 @@
 --                   none came for IDLE_TICKS ticks. A screen that failed (it was not ready in time, or a write to it
 --                   raised) is destroyed and opened anew, RETRY s after its first, second, ... failure running; after
 --                   those one that was not ready in time every LATER s, any other not until Gfx.loaded: each opening
---                   leaves elements in the game's memory. Never raises
+--                   leaves elements in the game's memory. One that failed with the page or its cover up is opened anew
+--                   at once and does not count among those: such a failure is most likely one of the page's own writes,
+--                   and the meter is not to pay for it. It has as many tries of its own (Gfx.page_refused). Never
+--                   raises
 --   Gfx.follow(place) -> err    right after LateUpdateBehavior, in which the game moves what is on its screen by the
 --                   world: the numbers that tick showed with a `tie` (list:number) go to where place(tie) -> x, y says,
 --                   the others and the ones it gives nothing for stay. Without such a number on the screen it does
@@ -67,7 +72,7 @@
 --                               once, one that is ready looks again for what it did not find and at the widths of the
 --                               font (the world has another face than the title)
 --   Gfx.loaded()                a save was loaded: a screen that failed is tried again at once, and as often as one
---                               that never did
+--                               that never did; the page too
 --   Gfx.on_reset()              a script reset: hides what the game shows of the mod
 --   Gfx.status() -> { state = "opening" | "ready" | "waiting", error, elements, lost = { name }, reasons, limit }
 --                   "waiting": the game's screen cannot be had now, error says why: it failed, and is "waiting" until
@@ -77,6 +82,8 @@
 --                   and looks of the game that were not found or refused, reasons[name]: why; limit: nil, or the most
 --                   elements there can be once a frame needed more
 --   Gfx.state() -> state, error, n, limit   the same without a table, for each frame; n: how many names lost has
+--   Gfx.given_up() -> boolean   whether the tries of the screen, or those of the page, are used up: nothing more comes
+--                   of itself, only after Gfx.loaded
 --
 -- For the tests:
 --   Gfx.fake(t)     until Gfx.fake(nil): native() is true, the lists are t.window and t.back, the page, its readiness
@@ -113,6 +120,8 @@ local fonts, n_fonts = {}, 0
 local follows = true            -- false: Gfx.follow raised since the last scene change
 local trouble = nil             -- why the last opening failed, until the screen is ready
 local failures, try_at = 0, nil -- how many running, and when the screen is opened anew
+-- The same of the page's: how many since the last Gfx.loaded, the last one's error, whether this one was one.
+local page_failures, page_error, page_failed = 0, nil, false
 local ready_at = nil            -- since when it is ready
 local ticked_at = nil           -- when the last tick came, at first when the first frame began
 
@@ -262,8 +271,13 @@ function Gfx.page(spec)
     if fake.page then fake.page(spec) end
 end
 
+function Gfx.page_refused()
+    if fake ~= nil or page_failures < #RETRY then return nil end
+    return page_error
+end
+
 function Gfx.page_ready()
-    if fake == nil then return canvas:page_ready() end
+    if fake == nil then return Gfx.page_refused() == nil and canvas:page_ready() end
     return fake.page_ready == nil or fake.page_ready()
 end
 
@@ -369,6 +383,8 @@ local function look_after(now)
     ready_at = nil
     if host.state ~= "failed" then
         try_at = nil                      -- opening: it was tried again, here or by the host at a scene change
+    elseif try_at == nil and page_failed then
+        try_at, trouble, page_failed = now, host.error, false
     elseif try_at == nil then
         failures, trouble = failures + 1, host.error
         try_at = now + (RETRY[failures] or host.timed_out and LATER or math.huge)
@@ -397,9 +413,11 @@ end
 function Gfx.tick()
     unticked, ticked_at = 0, Gfx.clock()
     if fake ~= nil then return end
+    local of_page = canvas:has_page()
     local ok, err = pcall(tick)
     if ok then return end
     host:fail(err)
+    if of_page then page_failures, page_error, page_failed = page_failures + 1, host.error, true end
     pcall(host.step, host)                -- what was made is destroyed at once
 end
 
@@ -419,8 +437,12 @@ function Gfx.scene_changed()
     host:scene_changed()
 end
 
+function Gfx.given_up()
+    return fake == nil and (try_at == math.huge or Gfx.page_refused() ~= nil)
+end
+
 function Gfx.loaded()
-    failures = 0
+    failures, page_failures, page_error = 0, 0, nil
     if try_at ~= nil then try_at = 0 end
 end
 

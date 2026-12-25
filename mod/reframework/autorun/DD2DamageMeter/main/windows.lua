@@ -159,6 +159,8 @@ local function trouble()
     local W = S.window
     if S.paused then return "somebody else pauses the game", true end
     if S.world ~= true then return "the player character is gone", true end
+    local refused = Gfx.page_refused()
+    if refused ~= nil then return "the game refuses it, it does not open until a save is loaded: " .. refused end
     if not (Gfx.native() and Gfx.seen()) then
         local state, err = Gfx.state()
         return "the game does not draw the mod now: " .. tostring(err or "its via.gui screen is " .. state)
