@@ -84,6 +84,9 @@
 --     screen_line(kind, x0, x1, y, alpha)       a line, y: its middle: "row" under a row of a list, "top" over its
 --                                               first one, "track" along a slider
 --     upright(x, y0, y1, alpha)                 the same down the side of a list, x: its middle
+--     frieze(x0, y0, x1, y1, alpha) -> boolean  the patterned strip behind a heading, a "row" line along its upper and
+--                                               its lower edge. false: the game's picture is not to be had, and nothing
+--                                               is drawn
 --     glow(x0, y0, x1, y1, alpha)               the light under the chosen row; alpha: its strength, all of it (it
 --                                               breathes between 0.125 and 0.25 in the game: the caller does that)
 --     plate(x0, y0, x1, y1, alpha)              the leather of a dialog, its sides melting away
@@ -519,6 +522,21 @@ function List:upright(x, y0, y1, alpha)
     screen_line(self, "upright", x, y0, x, y1, WHITE, Skin.SEAM.color, Skin.SEAM.strip, alpha)
 end
 
+function List:frieze(x0, y0, x1, y1, alpha)
+    local F, k = Skin.FRIEZE, unit_of(self)
+    if self.canvas.lent.frieze == false then return false end
+    local color = faded(F.color, alpha)
+    if color >> 24 == 0 or not (x1 > x0 and y1 > y0) then return true end
+    local x, y = round(x0), round(y0)
+    local w, h = max(1, round(x1) - x), max(1, round(y1) - y)
+    local c = add_box(self, "frieze", x, y, w, h, color)
+    c.seq, c.pat = 0, F.pattern
+    local out = F.line_out * k
+    self:screen_line("row", x - out, x + w + out, y, alpha)
+    self:screen_line("row", x - out, x + w + out, y + h, alpha)
+    return true
+end
+
 function List:glow(x0, y0, x1, y1, alpha)
     unit_of(self)
     if self.canvas.lent.cursor == false then
@@ -926,6 +944,16 @@ local function turned_picture_kind(sheet)
     }
 end
 
+-- One that would be drawn out to its box, and not repeated, is none.
+local FRIEZE = {
+    parts = 1, kind = "Texture", art = "frieze",
+    make = function(host) return host:has("Tiling") and host:add("Texture", "frieze") or nil end,
+    write = function(host, el, c)
+        Write.once(host, el, "Tiling", c.h * Skin.FRIEZE.w / Skin.FRIEZE.h, c.h)
+        write_picture(host, el, c)
+    end,
+}
+
 -- A panel's looks of the page's are in panel.looks: they go (Canvas:drop_looks) and come back, the panel stays.
 local function lent_part(host, panel, art, n, control)
     local el = panel.looks[art]
@@ -1028,7 +1056,7 @@ local KINDS = {
     },
     gauge = GAUGE, corner = CORNER, ring = RING, grey = GREY, wedge = WEDGE,
     slider = turned_picture_kind("slider"), arrows = turned_picture_kind("arrows"),
-    cursor = CURSOR, track = TRACK, plate = PLATE,
+    cursor = CURSOR, track = TRACK, plate = PLATE, frieze = FRIEZE,
 }
 for art in pairs(SEAMS) do KINDS[art] = seam_kind(art) end
 for _, art in ipairs({ "row", "top", "upright" }) do
@@ -1454,6 +1482,7 @@ function Canvas:apply(host)
     if self.told.lends or self.told.page then
         for art, kind in pairs(PAGE_LOOKS) do self.lent[art] = host:has(kind, art) end
         self.lent.track = self.lent.track and host:has("Scale")
+        self.lent.frieze = self.lent.frieze and host:has("Tiling")
     end
     return self.whole
 end

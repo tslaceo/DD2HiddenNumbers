@@ -74,7 +74,7 @@ local CLASSES = {
         ControlPoint = WHOLE, BlendType = WHOLE, ColorType = WHOLE, Color = COLOR, ColorLeft = COLOR,
         ColorRight = COLOR, ColorTop = COLOR, ColorBottom = COLOR } },
     ["via.gui.Texture"] = { parent = "via.gui.Rect", props = { UVSequence = OBJECT, UVSequenceNo = WHOLE,
-        UVPatternNo = WHOLE } },
+        UVPatternNo = WHOLE, TilingSize = SIZE } },
     ["via.gui.Circle"] = { parent = "via.gui.MaskableElement", props = { Position = VEC3, Rotation = VEC3,
         Size = SIZE, ControlPoint = WHOLE, Color = COLOR, ArcStart = SINGLE, ArcAngle = FLOAT2, InnerRatio = SINGLE,
         Subdiv = WHOLE } },

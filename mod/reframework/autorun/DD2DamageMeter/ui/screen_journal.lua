@@ -166,9 +166,9 @@ local BEST_H, BEST_UP, BEST_DOWN, BEST_PX, BEST_VALUE_PX = 46.5, 7.5, 14.5, font
 local LEAST_BEST_PX = font(15)
 
 local function block_title(p, x0, x1, y, s, color, note)
+    p:frieze(x0, x1, y, TITLE_PX, y + RULE_Y)
     local right = note and put_right(p, x1, y, note, NOTE_PX, C.sand) - GAP or x1
     put(p, x0, y, s, TITLE_PX, color, right - x0)
-    p:rule(x0, x1, y + RULE_Y)
 end
 
 -- A heading over its column, smaller before it leaves the room it has.

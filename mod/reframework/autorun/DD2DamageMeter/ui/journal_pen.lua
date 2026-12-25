@@ -10,8 +10,8 @@
 --                                game (game/key_signs.lua) of a key, or of the gamepad's button that does what the key
 --                                does, and its name in letters (nil: a key's number)
 --   p:on_screen(o) -> p          a pen for one part of it, drawn as the game's menus: their dimmer white, their lines
---                                under the rows and the titles, their light under what is chosen. o = { x, y (where its
---                                corner is, in this pen's units), k (how many of those a unit of its own is, default 1),
+--                                under the rows, their light under what is chosen. o = { x, y (where its corner is, in
+--                                this pen's units), k (how many of those a unit of its own is, default 1),
 --                                w (its width in its own units: its pages reach from 0 to that), list_w (its list's),
 --                                hits, light, kept }. hits: the table each of its buttons is added to for the mouse, as
 --                                { id, x0, y0, x1, y1 } in pixels of the picture. light(x0, y0, x1, y1): draws the light
@@ -37,7 +37,10 @@
 --   p:rect(x0, y0, x1, y1, color);  p:diamond(x, y, size), white, its corner at x, y
 --   p:has_icon(name) -> boolean    whether the game has a sign of this damage type;  p:icon(name, x, y, size, color)
 --                                draws it
---   p:title(x0, x1, y, s, color, note)    a section's title over a line, note at the right
+--   p:frieze(x0, x1, y, px, line_y)    the game's patterned strip behind a heading over all of x0 to x1, a little
+--                                longer; px: the size of its words, y: their middle. Drawn before them. Without the
+--                                game's picture a line under them, at line_y
+--   p:title(x0, x1, y, s, color, note)    a section's title on such a strip, note at the right
 --   p:crest(who, x, y, size), p:badge(number, x, y, size, alpha) -> whether there is such a picture; who = { kind,
 --                                job, shade }: nobody of the party has none; alpha: 1 by default
 --   p:share(x, y, w, who, share, h)     the bar of a member's colour, h: thinner or thicker than usual (1)
@@ -98,7 +101,9 @@ local CUT = "…"
 local BAR_H = 8.25                        -- the height a bar is asked with, about whose middle it is drawn
 Pen.BAR_H = BAR_H
 local GAME_BAR = 6.1875                   -- how thick the game's is, in its menus' units
-local RULE_Y = 33                         -- the line under a section's title
+local TITLE_PX, NOTE_PX = 20, 18          -- a section's title and the note at its end,
+local RULE_Y = 33                         -- and the plain line under them
+local FRIEZE_OUT = 6                      -- how far a heading's strip reaches past its words
 local THREAD_W, THREAD_ALPHA = 3, 0xC0
 local SIGN_W = Skin.KEY.w * Skin.FONT_K   -- a key's sign by words of the size 1
 local LETTERS = 0.8                       -- a key's name against the words beside it
@@ -264,10 +269,17 @@ function Pen:scroll(x, y0, y1, from, share)
     self:rect(x - CAP_W * t, bottom - CAP_H * t, x + CAP_W * t, bottom, CAP)
 end
 
+function Pen:frieze(x0, x1, y, px, line_y)
+    local half = px * Skin.FONT_K         -- it is twice as high as the font size, as in the game
+    local px0, py0 = at(self, x0 - FRIEZE_OUT, y - half)
+    local px1, py1 = at(self, x1 + FRIEZE_OUT, y + half)
+    if not self.k.dl:frieze(px0, py0, px1, py1, 1) then self:rule(x0, x1, line_y) end
+end
+
 function Pen:title(x0, x1, y, s, color, note)
-    local right = note and self:right(x1, y + 1, note, 18, C.sand) or x1
-    self:text(x0, y, s, 20, color, right - GAP - x0)
-    self:rule(x0, x1, y + RULE_Y)
+    self:frieze(x0, x1, y + TEXT_MIDDLE * TITLE_PX, TITLE_PX, y + RULE_Y)
+    local right = note and self:right(x1, y + 1, note, NOTE_PX, C.sand) or x1
+    self:text(x0, y, s, TITLE_PX, color, right - GAP - x0)
 end
 
 function Pen:diamond(x, y, size)

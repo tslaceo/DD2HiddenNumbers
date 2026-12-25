@@ -1838,7 +1838,13 @@ test("the full screen's looks are opened when it is first asked for, one object 
     ready()
     tick(700)
     eq(object_of(SYSTEM), nil, "no object at the start"); eq(E.resources[SYSTEM], nil, "nor its file")
-    for name in pairs(Skin.PAGE_SHEETS) do eq(E.resources[Skin.SHEETS[name]], nil, name .. ": nor its sheets") end
+    local loaded = {}                   -- one file can be a sheet of both
+    for _, path in pairs(SHEETS) do loaded[path] = true end
+    for name in pairs(Skin.PAGE_SHEETS) do
+        local path = Skin.SHEETS[name]
+        eq(loaded[path] or E.resources[path] == nil, true, name .. ": nor its sheets")
+        eq(host:has("Texture", name), false, name .. ": not to be had")
+    end
     eq(#host.lost, 0, "and nothing is told as lost"); eq(host:page_coming(), false, "nothing is waited for")
     lend()
     eq(host:page_coming(), true, "waited for")
@@ -1901,7 +1907,9 @@ test("their files can be asked for before that: one a tick, once each, and nothi
     for _, path in ipairs({ SYSTEM, CURSOR, DIALOG }) do eq(E.refs[path], 1, "each stays loaded") end
     eq(#E.objects, objects, "no object"); eq(host.elements, elements, "no element")
     eq(#host.lost, 0, "nothing is lost"); eq(host:page_coming(), false, "nothing is waited for")
-    lend(5)
+    local ticks = 1                     -- and one for each of their sheets
+    for _ in pairs(Skin.PAGE_SHEETS) do ticks = ticks + 1 end
+    lend(ticks)
     eq(host:page_coming(), false, "and it is there at once"); eq(#E.objects, objects + 3, "with one object each")
 end)
 
@@ -2274,6 +2282,32 @@ test("a panel's stretch and hole and a material's numbers: written, and refused 
     end
     ready()
     eq(host:has("Scale"), false, "nor where the game has none"); eq(host:has("MaskMode"), true, "that has a hole")
+end)
+
+test("a picture repeated over its box: only where the game does it, and refused it takes nothing else along", function()
+    world()
+    eq(host:has("Tiling"), false, "not before it is asked what there is")
+    ready()
+    lend(10)
+    eq(host:has("Tiling"), true, "to be had")
+    local strip = E.late(host.add, host, "Texture", "frieze")
+    E.late(host.set, host, strip, "Tiling", 356, 64)
+    local size = strip.obj.props.TilingSize
+    eq(size.w .. " x " .. size.h, "356 x 64", "how large one of them is")
+    E.refuses = { set_TilingSize = true }
+    E.late(host.set, host, strip, "Tiling", 267, 48)
+    E.refuses = {}
+    eq(host.state, "ready", "no failure"); eq(strip.obj.props.Visible, false, "hidden: it would be one, drawn out")
+    eq(host:has("Texture", "frieze"), false, "no more of them"); eq(table.concat(host.lost, ","), "frieze", "told")
+    eq(host:has("Texture", "line"), true, "the other pictures of that file stay")
+    world()
+    local methods = sdk.find_type_definition("via.gui.Texture").methods
+    for i = #methods, 1, -1 do
+        if methods[i].name == "set_TilingSize" then table.remove(methods, i) end
+    end
+    ready()
+    lend(10)
+    eq(host:has("Tiling"), false, "a game that has it not"); eq(host:has("Texture", "slider"), true, "has the others")
 end)
 
 T.finish()

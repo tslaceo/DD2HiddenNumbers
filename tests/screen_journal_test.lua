@@ -39,7 +39,8 @@ local function add_screen_calls(rec)
     add("glow", { "x0", "y0", "x1", "y1", "alpha" })
 end
 
--- One frame of some of the three. what: { "list", "summary", "fight" }; o: display, light, slide.
+-- One frame of some of the three. what: { "list", "summary", "fight" }; o: display, light, slide, friezes (false: the
+-- strips behind the headings are not to be had).
 -- -> { calls (their places in units, a text with its x1 and middle), hits (in units, all of them), u }
 local function draw(what, m, at, o)
     o = o or {}
@@ -47,7 +48,7 @@ local function draw(what, m, at, o)
     local u = math.min(d[1] / 1920, d[2] / 1080)
     local x, y = (d[1] - 1920 * u) / 2, (d[2] - 1080 * u) / 2
     local rec = Native.install()
-    rec.width = Bounds.width
+    rec.width, rec.friezes = Bounds.width, o.friezes
     add_screen_calls(rec)
     local kit = Kit.new({ dl = rec.window, x = x, y = y, w = 1920 * u, h = 1080 * u })
     local pen = Pen.new(kit, u, sign_of)
@@ -545,6 +546,73 @@ test("the blocks under the members come up to the last one, on every page of a s
                 after[i] = far
             end
         end
+    end
+end)
+
+-- The titles of the blocks under the members: { the left one's, the right one's }.
+local function block_titles(shot, session)
+    local out = {}
+    for i, key in ipairs({ session and "jbosses" or "jtab_enemies", "jtop" }) do
+        for _, c in ipairs(texts(shot)) do
+            if c.text == i18n.t(key) and c.middle > 300 then out[i] = c end
+        end
+    end
+    return out
+end
+
+test("the title of a block lies on the game's patterned strip, on every page of a summary and at every display",
+    function()
+    for _, d in ipairs(DISPLAYS) do
+        for _, page in ipairs({ { "summary", 2 }, { "fight", 3 } }) do
+            for i, m in ipairs({ model({ snap = F.crowd(4), ctx = F.crowd_ctx }),
+                model({ session = F.crowd_session(4, 3), ctx = F.crowd_ctx }) }) do
+                local where = table.concat({ page[1], i, d[1], d[2] }, " ")
+                local shot = draw({ page[1] }, m, at(page[2], i == 1 and 1 or 0), { display = d })
+                local strips, titles = of(shot, "frieze"), block_titles(shot, i == 2)
+                eq(#strips, 2, where .. ": one a block")
+                eq(#of(shot, "screen_line"), 0, where .. ": and no plain line")
+                table.sort(strips, function(a, b) return a.x0 < b.x0 end)
+                for n, strip in ipairs(strips) do
+                    local title, what = titles[n], where .. ": block " .. n
+                    near((strip.y0 + strip.y1) / 2, title.middle, 0.6, what .. ": the title is in its middle")
+                    near(strip.y1 - strip.y0, 2 * 1.2 * title.px, 0.1, what .. ": as high as the game's to its words")
+                    near(title.x - strip.x0, 6, 1, what .. ": it begins a little before them")
+                    for _, c in ipairs(texts(shot)) do
+                        if c.middle > strip.y1 and c.x1 > strip.x0 and c.x < strip.x1 then
+                            eq(c.y > strip.y1 and c.x1 < strip.x1, true, what .. ": «" .. c.text .. "» is under it")
+                        end
+                    end
+                end
+                eq(strips[1].x1 < strips[2].x0 - 10, true, where .. ": the two are apart")
+            end
+        end
+    end
+end)
+
+test("the strip is drawn before the words on it; without it a thin line is under the title, as wide as the block",
+    function()
+    for _, page in ipairs({ { "summary", 2 }, { "fight", 3 } }) do
+        local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+        local shot, strips = draw({ page[1] }, m, at(page[2], 1)), 0
+        local title = block_titles(shot)[1]
+        for _, c in ipairs(shot.calls) do
+            if c.fn == "frieze" then strips = strips + 1 end
+            if c == title then eq(strips, 1, page[1] .. ": the strip first") end
+            if c.text == m.summary.killed then eq(strips, 1, page[1] .. ": before how many were killed too") end
+        end
+        local strip = of(shot, "frieze")[1]
+        shot = draw({ page[1] }, m, at(page[2], 1), { friezes = false })
+        local under = {}
+        for _, c in ipairs(of(shot, "screen_line")) do
+            if c.y > 300 then under[#under + 1] = c end
+        end
+        eq(#under, 2, page[1] .. ": a line a block")
+        for i, plain in ipairs(block_titles(shot)) do
+            eq(under[i].kind, "row"); near(under[i].x0, plain.x, 0.01, "from the title's first letter")
+            near(under[i].y - plain.middle, 21, 0.6, "under it")
+        end
+        near(block_titles(shot)[1].middle, title.middle, 0.01, page[1] .. ": the title is where it was")
+        eq(under[1].x1 < strip.x1, true, "no wider than the block")
     end
 end)
 
@@ -1106,15 +1174,23 @@ end
 
 local function name_of(c) return c.text and "«" .. c.text .. "»" or c.fn end
 
+local FRIEZE_OUT = 6           -- a strip behind a heading reaches so far past its block
+
 local function problems(shot, room, where, out)
     local list = {}
+    local function put(c, more, is_line, x0, y0, x1, y1)
+        if x0 == nil then return end
+        list[#list + 1] = { x0, y0, x1, y1, c, is_line }
+        if x0 < room[1] - more or y0 < room[2] - 0.6 or x1 > room[3] + more or y1 > room[4] + 0.6 then
+            out[#out + 1] = string.format("%s: %s is out at %.1f %.1f %.1f %.1f", where, name_of(c), x0, y0, x1, y1)
+        end
+    end
     for _, c in ipairs(shot.calls) do
-        local is_line, x0, y0, x1, y1 = seen(c)
-        if x0 then
-            list[#list + 1] = { x0, y0, x1, y1, c, is_line }
-            if x0 < room[1] - 0.6 or y0 < room[2] - 0.6 or x1 > room[3] + 0.6 or y1 > room[4] + 0.6 then
-                out[#out + 1] = string.format("%s: %s is out at %.1f %.1f %.1f %.1f", where, name_of(c), x0, y0, x1, y1)
-            end
+        if c.fn == "frieze" then
+            -- its edges: what is on it is between them
+            for _, y in ipairs({ c.y0, c.y1 }) do put(c, FRIEZE_OUT + 0.6, true, c.x0, y - 0.5, c.x1, y + 0.5) end
+        else
+            put(c, 0.6, seen(c))
         end
     end
     table.sort(list, function(a, b) return a[2] < b[2] end)

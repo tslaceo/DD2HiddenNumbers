@@ -71,7 +71,8 @@ end
 
 -- A row of the party's table: as high as FULL, down to LEAST with more than four people.
 local PEOPLE_H, FULL, LEAST, MOST_PEOPLE = 288, 72, 50, 8
-local PEOPLE_GAP = 12          -- between the last member and the blocks under him
+local PEOPLE_GAP = 18          -- between the last member and the blocks under him
+local BLOCK_H = 48             -- a block's title and the air under it
 local BIG, SMALL = 70, 35      -- an enemy's row with a medallion and without
 local TOP_H, TOP_CREST = 40, 30
 
@@ -114,7 +115,7 @@ end
 local function fallen(p, m, y)
     local z = places(p)
     p:title(z.L, z.HALF, y, i18n.t("jtab_enemies"), C.lilac, m.killed)
-    y = y + 54
+    y = y + BLOCK_H
     -- as many as fit, the largest first; one row for the others
     local n, shown, h, best = #m.rows, 0, 0, 0
     for i, r in ipairs(m.rows) do
@@ -133,7 +134,7 @@ local function highlights(p, m, y)
     local z = places(p)
     if #m.top == 0 then return end
     p:title(z.MID, z.R, y, i18n.t("jtop"), C.gold)
-    y = y + 54
+    y = y + BLOCK_H
     for _, t in ipairs(m.top) do
         local left = math.min(p:number(z.R, y, t.value, 20, C.white, 240) - 8, z.R - 108)
         local crest = left - TOP_CREST
@@ -172,7 +173,6 @@ end
 -- The whole session ---------------------------------------------------------------------------------
 
 local LEAST_LINES, REST_H = 4, 35 -- how many lines the lower blocks keep
-local BLOCK_H = 54             -- a block's title and the air under it
 local BIG_PX, SMALL_PX = 26, 22
 
 -- How much lower a smaller text goes to stand on the line of a larger one.
