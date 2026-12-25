@@ -182,6 +182,71 @@ test("list: the game's lines, 13 of them, and one down the left side", function(
     near(side[1].y1 - side[1].y0, 832, 0.01)
 end)
 
+-- The medallions that are drawn: a number without a picture is none.
+local function medallions(shot)
+    local out = {}
+    for _, c in ipairs(of(shot, "badge")) do
+        if c.drawn then out[#out + 1] = c end
+    end
+    return out
+end
+
+test("list: a big enemy's medallion at the right end of its row, as bright as the row; a name ends before it", function()
+    local list = lines(4)
+    list[1].name, list[1].badge = LONG .. " " .. LONG, 21
+    list[2].name, list[2].badge = LONG .. " " .. LONG, 28
+    list[3].name = LONG .. " " .. LONG
+    list[4].badge = 0                             -- one the sheet has no picture of
+    for _, depth in ipairs({ 1, 2 }) do
+        local shot = draw({ "list" }, { list = list }, at(depth, 2))
+        local m = medallions(shot)
+        eq(#m, 2, "of the two that have one")
+        for i, c in ipairs(m) do
+            eq(c.number, ({ 21, 28 })[i])
+            near(c.y + c.size / 2, 166 + 64 * i + 32, 0.01, "in the middle of its row's height")
+            near(c.x + c.size / 2, 504 + 315, 0.01, "at its right end")
+            eq(c.x + c.size < 504 + 346, true, "inside the row")
+        end
+        near(m[1].alpha, 0.82, 0.001, "a little dimmer in a row not chosen"); eq(m[2].alpha or 1, 1, "the chosen one's")
+        local names = {}
+        for _, c in ipairs(texts(shot)) do
+            if c.text:sub(1, 20) == LONG:sub(1, 20) then names[#names + 1] = c end
+        end
+        eq(#names, 3)
+        for i, c in ipairs(names) do
+            eq(c.x1 <= (i < 3 and m[i].x or 504 + 338) + 0.01, true, "ends before it: " .. i)
+        end
+        eq(names[3].x1 > m[1].x, true, "a name without one has the whole row")
+        eq(#hit(shot, "fight:1"), 5, "the row is one for the mouse all the same")
+    end
+end)
+
+test("list: a medallion goes left with its row and is gone before the sheet's edge gets to it", function()
+    local list = lines(2)
+    list[1].name, list[1].badge = LONG .. " " .. LONG, 21
+    local was, first
+    for i = 0, 100 do
+        local k = i / 100
+        local shot = draw({ "list" }, { list = list }, at(3, 2), { slide = k })
+        local x, edge = 504 - 392 * k, 864 - 680 * k
+        local c = medallions(shot)[1]
+        if i == 0 then first = c.alpha or 1 end
+        if c then
+            near(c.x + c.size / 2, x + 315, 0.01, "with its row")
+            eq(c.x + c.size <= edge, true, "not over the edge at " .. k)
+            local alpha = c.alpha or 1
+            eq(was == nil or alpha < was, true, "fainter and fainter")
+            if was then eq(was - alpha < 0.2, true, "not at once") end
+            was = alpha
+            for _, t in ipairs(texts(shot)) do
+                if t.middle < 166 + 128 and t.middle > 166 + 64 then eq(t.x1 <= c.x + 0.01, true, "no letter on it") end
+            end
+        end
+        if i == 100 then eq(c, nil, "none in the strip") end
+    end
+    eq(first, 0.82, "from as bright as it was"); eq(was < 0.2, true, "to nearly nothing")
+end)
+
 test("list: the light is around the chosen row, its texts are brighter; only these with the choice left", function()
     local shot = draw({ "list" }, { list = lines(3) }, at(2, 2))
     local glow = of(shot, "glow")
@@ -402,10 +467,7 @@ test("summary: how the fight ended, the sums, the members with crests and bars, 
         near(c.share, m.summary.people[i].fill, 0.001)
     end
     eq(#of(shot, "crest"), 4, "a crest each")
-    local drawn = {}
-    for _, c in ipairs(of(shot, "badge")) do
-        if c.drawn then drawn[#drawn + 1] = c end
-    end
+    local drawn = medallions(shot)
     eq(#drawn, 2, "the bosses among the rows shown")
     for i, c in ipairs(drawn) do
         eq(c.number, ({ 33, 31 })[i])
@@ -1022,6 +1084,7 @@ local function long_list(lang)
     for i = 1, 100 do
         list[i].name = i % 2 == 0 and LONG or LONG_TOO
         list[i].times = i % 3 == 0 and "×23" or nil
+        list[i].badge = i % 5 < 3 and 20 + i % 14 or nil
         list[i].outcome = lang == "ru" and "Бой окончен" or "Fight over"
         list[i].time = "1:59:59"
     end

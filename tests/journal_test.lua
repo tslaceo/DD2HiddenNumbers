@@ -141,6 +141,36 @@ test("fights: a fight without an enemy is told by its outcome", function()
     eq(entry(e), "Бой окончен / - / - / 0:12", "nothing twice")
 end)
 
+test("fights: the medallion of the enemy a line is named after, as its row in the summary has it", function()
+    local s, ctx = Session.new(), F.ctx("ru")
+    s:keep(F.snap)
+    local told, asked = {}, 0
+    ctx.badge = function(id)
+        asked = asked + 1
+        return told[id]
+    end
+    local f = Fight.new(0)
+    F.hit(f, 1, F.GUTS, F.LIZ1, 7600, 0)
+    f:finish(48, "end")
+    local g = Fight.new(0)
+    F.hit(g, 1, nil, F.GUTS, 2000, 1900, {})
+    g:finish(12, "end")
+    local h = history_of(F.snap, f:snapshot(48, true), g:snapshot(12, true))
+    local function badges()
+        local list = Journal.list(h, s, ctx)
+        for i, snap in ipairs({ F.snap, f:snapshot(48, true) }) do
+            eq(list[i].badge, Journal.row(Journal.groups(snap)[1], ctx).badge, "the one beside it: " .. i)
+        end
+        return string.format("%s %s %s %s", list[0].badge, list[1].badge, list[2].badge, list[3].badge)
+    end
+    eq(badges(), "nil nil nil nil", "the game does not tell yet")
+    told[2300] = 21
+    eq(badges(), "nil 21 nil nil", "the ogre's, though the line is kept; none for a lizard, no enemy and the session")
+    ctx.badge = nil
+    eq(badges(), "nil nil nil nil", "nobody to ask")
+    eq(asked > 0, true)
+end)
+
 test("fights: a line is built once a kept fight, and anew for another language or a name not known yet", function()
     local groups, built = Journal.groups, 0
     Journal.groups = function(snap)

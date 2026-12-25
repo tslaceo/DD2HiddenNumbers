@@ -129,7 +129,8 @@ test("nor does one of the journal, however large the fight", function()
     for _, lang in ipairs({ "ru", "en" }) do
         local ctx, list = F.crowd_ctx(lang), {}
         for i = 0, 100 do
-            list[i] = { name = "Высший скелет-военачальник", times = "×23", outcome = "Бой окончен", time = "1:59:59" }
+            list[i] = { name = "Высший скелет-военачальник", times = "×23", outcome = "Бой окончен", time = "1:59:59",
+                badge = 21 }
         end
         for _, people in ipairs({ 1, 5, 8 }) do
             local snap = F.crowd(people)

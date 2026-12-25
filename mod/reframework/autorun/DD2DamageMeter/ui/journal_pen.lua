@@ -38,8 +38,8 @@
 --   p:has_icon(name) -> boolean    whether the game has a sign of this damage type;  p:icon(name, x, y, size, color)
 --                                draws it
 --   p:title(x0, x1, y, s, color, note)    a section's title over a line, note at the right
---   p:crest(who, x, y, size), p:badge(number, x, y, size) -> whether there is such a picture; who = { kind, job,
---                                shade }: nobody of the party has none
+--   p:crest(who, x, y, size), p:badge(number, x, y, size, alpha) -> whether there is such a picture; who = { kind,
+--                                job, shade }: nobody of the party has none; alpha: 1 by default
 --   p:share(x, y, w, who, share, h)     the bar of a member's colour, h: thinner or thicker than usual (1)
 --   p:bar(x, y, w, color, share, h)     the same in a colour. y: its top, Pen.BAR_H x h under which it ends
 --   p:thread(x, y0, y1, who)     a thin upright line of his colour
@@ -294,10 +294,10 @@ function Pen:crest(who, x, y, size)
     return true
 end
 
-function Pen:badge(number, x, y, size)
+function Pen:badge(number, x, y, size, alpha)
     if number == nil then return false end
     x, y = at(self, x, y)
-    return self.k.dl:badge(number, x, y, size * self.u) == true
+    return self.k.dl:badge(number, x, y, size * self.u, alpha) == true
 end
 
 function Pen:bar(x, y, w, color, share, h, bright)

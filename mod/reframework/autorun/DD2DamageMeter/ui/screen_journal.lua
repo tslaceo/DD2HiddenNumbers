@@ -17,7 +17,8 @@
 --        column to the strip at the left (nil: there where `at` says), kept = where the list was, that of the fights or
 --        the one in the tab, as Pen.top has it }
 --
---   ScreenJournal.list(p, m, at, o) -> hits     the list; switched off: where to switch it on, in its place
+--   ScreenJournal.list(p, m, at, o) -> hits     the list, a big enemy's medallion at the right of its fight's row;
+--     switched off: where to switch it on, in its place
 --   ScreenJournal.summary(p, m)                 the summary beside it; without any fight: that there is none
 --   ScreenJournal.fight(p, m, at, o) -> hits    the opened fight: the tabs, its line, the tab's page
 --   hits = { { id, x0, y0, x1, y1 } } for the mouse, in pixels of the picture, the topmost last: "fight:<0..>",
@@ -61,6 +62,8 @@ local TEXT_X, TEXT_W = 6, 332
 local SCROLL_X, SCROLL_OUT = 351, 6
 local NAME_PX, NAME_Y, UNDER_PX, UNDER_Y = font(25), 23.5, font(17), 48
 local SOFT = 52                             -- how far before the sheet's edge a text begins to melt
+-- The medallion of a fight's main enemy: where it begins in the row, how large it is, how bright in one not chosen.
+local MEDAL_X, MEDAL, MEDAL_OFF = 293, 44, 0.82
 local OFF_PX, OFF_STEP = font(24), 36       -- the words in place of the list: the game's help text
 
 -- The colours of a row in the column and in the strip: of the chosen one, of the others.
@@ -83,10 +86,20 @@ local function switched_off(p)
     end
 end
 
+-- The medallion in the row at x, fainter the nearer the sheet's edge comes to it; whether there is one.
+local function medallion(p, number, x, y, edge, on)
+    local left = (edge - x - MEDAL_X - MEDAL) / (COLUMN_EDGE - COLUMN_X - MEDAL_X - MEDAL)
+    return left > 0 and p:badge(number, x + MEDAL_X, y + (ROW - MEDAL) / 2, MEDAL, (on and 1 or MEDAL_OFF) * left)
+end
+
 local function fight_row(p, e, x, y, edge, on, k)
     local name_color = on_the_way(on and NAME_ON or NAME_OFF, k)
     local under_color = on_the_way(on and UNDER_ON or UNDER_OFF, k)
     local under = e.outcome and e.outcome .. ", " .. e.time or e.time
+    local room = TEXT_W
+    if medallion(p, e.badge, x, y, edge, on) then
+        room, edge = MEDAL_X - GAP - TEXT_X, math.min(edge, x + MEDAL_X)
+    end
     x = x + TEXT_X
     if k > 0 then
         local name = e.times and e.name .. " " .. e.times or e.name
@@ -94,8 +107,8 @@ local function fight_row(p, e, x, y, edge, on, k)
         p:melting(x, y + UNDER_Y - TEXT_MIDDLE * UNDER_PX, under, UNDER_PX, under_color, edge, SOFT)
         return
     end
-    p:counted(x, y + NAME_Y - TEXT_MIDDLE * NAME_PX, e.name, e.times, NAME_PX, name_color, TEXT_W)
-    put(p, x, y + UNDER_Y, under, UNDER_PX, under_color, TEXT_W)
+    p:counted(x, y + NAME_Y - TEXT_MIDDLE * NAME_PX, e.name, e.times, NAME_PX, name_color, room)
+    put(p, x, y + UNDER_Y, under, UNDER_PX, under_color, room)
 end
 
 function ScreenJournal.list(p, m, at, o)
