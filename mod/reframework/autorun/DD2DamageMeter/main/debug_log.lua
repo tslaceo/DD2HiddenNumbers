@@ -259,9 +259,10 @@ end
 -- opening", "renderer: ready" (with "; not found: leather (no file), job (no holder)": what the game did not have and
 -- why, only what is drawn with it is missing, and without the "GUIBuffer" the game's menus cover the mod; and with
 -- "; no room for more than 1500 elements": a frame needed more, what it drew last is missing), "renderer: waiting
--- (<why>)": nothing of the mod is seen, it is tried again. That it waits, and that this is over, is told whatever
--- `debug` says, at most RENDERER_TOLD_MAX times a game session. A few values compared a frame. Also log_elements, each
--- time the mod's screen has closed.
+-- (<why>)": nothing of the mod is seen; it is tried again by itself three times, then as a save is loaded and as the
+-- scripts are reset (Gfx.tick; one that was only not ready in time is tried on). That it waits, and that this is over,
+-- is told whatever `debug` says, at most RENDERER_TOLD_MAX times a game session. A few values compared a frame. Also
+-- log_elements, each time the mod's screen has closed.
 local function note_renderer()
     local open = S.window.phase ~= nil
     if S.renderer_window and not open then log_elements() end

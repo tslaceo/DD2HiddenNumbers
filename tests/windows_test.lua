@@ -975,7 +975,7 @@ test("without the player character it does not come, and nothing of the game is 
         frame()
     end
     eq(#G.asked + #G.set + #G.told, 0, "no pause, no hiding"); eq(#V.held, 0, "never held")
-    -- he comes: the next press opens it, held
+    -- the player character is there: the next press opens it, held
     S.world, V.want = true, "screen"
     until_phase("open")
     eq(held(), HELD, "held")

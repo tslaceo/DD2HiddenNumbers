@@ -24,11 +24,12 @@
 -- (on_late_update), the only place its GUI may be written but for one: the game moves the bars over heads in it, so
 -- right after it the numbers over them are put where the bars are then (on_late_updated). While the game's GUI cannot
 -- be had nothing of the mod is seen, the fights are counted all the same, and REFramework's log and its menu say so; it
--- is tried again by itself, at a scene-type change, as a save is loaded and as the scripts are reset. A part whose
--- drawing raises in three frames running is switched off until a save is loaded or the scripts are reset
--- (main/draw_failed.lua); the others go on. A script reset hides what the game shows of the mod, and the next start
--- destroys it. REFramework's own menu (ui/menu.lua) is drawn by its imgui, and so are, unseen, the windows the mouse
--- finds the meter and the screen by while that menu is open.
+-- is tried again by itself three times, then as a save is loaded and as the scripts are reset (Gfx.tick; one that was
+-- only not ready in time is tried on, now and then and at a scene-type change). A part whose drawing raises in three
+-- frames running is switched off until a save is loaded or the scripts are reset (main/draw_failed.lua); the others go
+-- on. A script reset hides what the game shows of the mod, and the next start destroys it. REFramework's own menu
+-- (ui/menu.lua) is drawn by its imgui, and so are, unseen, the windows the mouse finds the meter and the screen by
+-- while that menu is open.
 -- Hits and heals reach only the open fight, which counts the ones that involve the party or an enemy the party fought
 -- (fight.lua); a fight ends 3 s after the game's battle mode drops, and a battle that comes back inside that time, or
 -- a party hit on one of its enemies, keeps it going; a hit on any other enemy starts a new fight (clock.lua). A fight
@@ -208,9 +209,9 @@
 -- back when the screen has gone and every key and button that can have closed it is up; in the same frame when a menu
 -- of the game opened, the pause is not there any more, the player character is gone, the game cannot draw the mod, the
 -- screen failed or the scripts are reset: it is closed then; and by the game's own update when no frame of the mod's
--- comes any more. Without the player character (at the title) it opens with neither. The gamepad (main/pad_keys.lua) is
--- read only while the screen is there or it may open it, never over a menu of the game; the signs beside the hints are
--- the pad's while it was the last thing touched.
+-- comes any more. Without the player character (at the title) it does not open. The gamepad (main/pad_keys.lua) is read
+-- only while the screen is there or it may open it, never over a menu of the game; the signs beside the hints are the
+-- pad's while it was the last thing touched.
 -- There are two times (world_time). S.now is the clock's: the screen, the keys, saving, the language. S.t, the `t`
 -- handed to nearly everything here, is the world's: it stands while the game is paused, by a menu or by the mod, so a
 -- fight's length, its end after quiet and its damage per second, the heals' sources and the summary's auto-hide know

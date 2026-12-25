@@ -31,9 +31,9 @@
 --     turns into the next thing: app.ItemManager DecayStorageList has a lot (Id, Num, CharaId, Limit) for each time of
 --     each stack, Limit what is left in hundredths of a game's minute at the usual speed.
 --     worn(owner) -> { [augment name] = true } | nil: what that one has on (HiddenScreens.worn). With Job06_01 (Stasis)
---     the clocks of what he carries go at its Value, in % of the usual speed, and what is left lasts as much longer;
---     while the augments or that number cannot be read it is the time at the usual speed. In the cold the clocks stand:
---     that is not in it.
+--     the clocks of what that one carries go at its Value, in % of the usual speed, and what is left lasts as much
+--     longer; while the augments or that number cannot be read it is the time at the usual speed. In the cold the
+--     clocks stand: that is not in it.
 --     hours: of the lot nearest to its end, the hour begun counted whole; count, of: how many turn within that hour, of
 --     how many, nil when it is all of them; stored = true in the chest, where the clocks stand, whoever has the
 --     augment: the hours are those at the usual speed once it is taken out. nil when no clock is found, but { stored }
