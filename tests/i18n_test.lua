@@ -75,7 +75,8 @@ local HS_TEXTS = {
     count_wins_many = { "%s побед", "%s wins" },
 }
 
--- The settings' texts but the help of their rows (settings_view_test looks at that), key -> { ru, en }.
+-- The settings' texts, key -> { ru, en }; the help of their rows, the hints and the questions of the mod's screen are in
+-- approved_settings.lua.
 local SETTINGS_TEXTS = {
     settings_title = { "Настройки", "Settings" },
     switch_on = { "Включено", "On" },
@@ -176,23 +177,6 @@ local SETTINGS_TEXTS = {
     myfmt_current_max = { "сколько есть и максимум", "current and maximum" },
     myfmt_current_max_full = { "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна",
         "current and maximum; in brackets, the full maximum when you have a loss gauge" },
-    -- what the keys do
-    hint_confirm = { "Подтвердить", "Confirm" },
-    hint_cancel = { "Отмена", "Cancel" },
-    hint_back = { "Назад", "Back" },
-    -- the same on the mod's screen
-    hint_details = { "Подробнее", "Details" },
-    hint_select = { "Выбрать", "Select" },
-    hint_reset_all = { "Сбросить всё", "Reset All" },
-    hint_reset_selected = { "Сбросить выбранное", "Reset Selected" },
-    hint_start_over = { "Начать заново", "Start Over" },
-    -- its questions
-    dialog_reset = { "Сбросить все настройки? Клавиши и место метра тоже вернутся к начальным. Язык и журнал боёв "
-        .. "останутся как есть.", "Reset all settings? Keys and the meter's place go back to the defaults too. The "
-        .. "language and the fight journal stay as they are." },
-    dialog_start_over = { "Начать сессию заново? «Вся сессия» начнёт считать с нуля. Бои в журнале останутся.",
-        "Start the session over? “Whole Session” will count from zero. The fights in the journal stay." },
-    dialog_yes = { "Да", "Yes" }, dialog_no = { "Нет", "No" },
     journal_empty = { "Боёв пока нет", "No fights yet" },
 }
 
