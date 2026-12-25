@@ -1461,7 +1461,7 @@ function Canvas:apply(host)
     for _, layer in ipairs(LAYERS) do show_layer(self, host, layer) end
     -- last: a line may have been refused just now, and the next frame draws its strip
     for art in pairs(SEAMS) do self.lent[art] = host:has("Copy", art) end
-    if self.told.lends then
+    if self.told.lends or self.told.page then
         for art, kind in pairs(PAGE_LOOKS) do self.lent[art] = host:has(kind, art) end
         self.lent.track = self.lent.track and host:has("Scale")
     end

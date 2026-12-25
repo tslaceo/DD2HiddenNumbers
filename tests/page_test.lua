@@ -530,6 +530,19 @@ test("a page that needs more than there is never comes by halves: the one before
     eq(black().p.Color[1], 0x80000000, "the cover is at once as told")
 end)
 
+test("the first line on a page is the game's own when its look came before it", function()
+    world()
+    local function line(window) window:screen_line("row", 100, 200, 50) end
+    host.lacks.row = true
+    frame(spec(), 1, line)
+    frame(spec(), 1, line)
+    eq(#seen("Copy", "row"), 0, "a plain one, without its look")
+    host.lacks.row = nil
+    frame(spec(), 1)
+    frame(spec(), 0, line)
+    eq(#seen("Copy", "row"), 1, "then the game's, at once")
+end)
+
 test("a page is shown without what cannot be made, whatever that is", function()
     world()
     host.lacks.job, host.lacks.row = true, true
