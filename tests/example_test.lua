@@ -382,6 +382,7 @@ test("a skill at the guild: its name as the game has it, the price at the end of
             local name, cost, label, value = table.unpack(texts)
             near(cost.x1, value.x1, 1e-6, "the price ends where the values do")
             near(name.x0, label.x0, 1e-6, "the name begins where theirs do")
+            near(name.raw.y + 0.9 * name.raw.px, cost.raw.y + 0.9 * cost.raw.px, 1e-6, "on one lower line")
             eq(name.x1 < cost.x0 and label.x1 < value.x0 and label.y0 > name.y0, true, "apart")
             eq(name.raw.px > cost.raw.px, true, "the game's letters there are larger")
             local lines = shot.of("seam")

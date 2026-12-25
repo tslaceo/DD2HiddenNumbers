@@ -40,10 +40,16 @@ local HELP = 0x66B6D6EC                     -- the game's colour of a help text
 
 local GAP = 10                              -- the least between a text and the number after it
 
--- Texts by the middle of their line.
-local function put(p, x, y, s, px, color, w) return p:text(x, y - TEXT_MIDDLE * px, s, px, color, w) end
-local function put_right(p, x, y, s, px, color, w) return p:right(x, y - TEXT_MIDDLE * px, s, px, color, w) end
-local function put_number(p, x, y, s, px, color, w) return p:number(x, y - TEXT_MIDDLE * px, s, px, color, w) end
+-- Texts by the middle of their line. main: the size of the text whose middle that is, for one of another size beside
+-- it: they stand on one lower line.
+local function top_of(y, px, main)
+    main = main or px
+    return y - TEXT_MIDDLE * main + Pen.on_line(main, px)
+end
+
+local function put(p, x, y, s, px, color, w, main) return p:text(x, top_of(y, px, main), s, px, color, w) end
+local function put_right(p, x, y, s, px, color, w, main) return p:right(x, top_of(y, px, main), s, px, color, w) end
+local function put_number(p, x, y, s, px, color, w, main) return p:number(x, top_of(y, px, main), s, px, color, w) end
 
 -- The first of the lines (the fullest first) that is at most w wide, else the last one, which is cut.
 local function fullest(p, lines, px, w)
@@ -166,26 +172,30 @@ local BLOCK_Y, FIRST_ROW, RULE_Y, TITLE_PX, NOTE_PX = 57, 46.5, 21, font(23), fo
 local HALF, MID, BOTTOM = 431, 476, 940
 local ENEMY_H, ENEMY_X, BADGE, HP_X, ENEMY_PX, ROW_PX = 37.5, 46.5, 37, 326, font(21.5), font(20)
 local LEAST_ENEMY_PX = font(18)
-local BEST_H, BEST_UP, BEST_DOWN, BEST_PX, BEST_VALUE_PX = 46.5, 7.5, 14.5, font(18), font(21.5)
-local LEAST_BEST_PX = font(15)
+-- A highlight's row: how high it is, one with a second line down to that when there is no more room; its label and its
+-- second line from the middle of its number.
+local BEST_H, BEST_TWO_H, BEST_UP, BEST_DOWN = 46.5, 59, 7.5, 14.5
+local BEST_PX, BEST_VALUE_PX, LEAST_BEST_PX = font(18), font(21.5), font(15)
 
 local function block_title(p, x0, x1, y, s, color, note)
     p:frieze(x0, x1, y, TITLE_PX, y + RULE_Y)
-    local right = note and put_right(p, x1, y, note, NOTE_PX, C.sand) - GAP or x1
+    local right = note and put_right(p, x1, y, note, NOTE_PX, C.sand, nil, TITLE_PX) - GAP or x1
     put(p, x0, y, s, TITLE_PX, color, right - x0)
 end
 
 -- A heading over its column, smaller before it leaves the room it has.
 local function heading(p, x, s, w)
-    put_right(p, x, LABELS_Y, s, p:px_in(s, LABEL_PX, font(12), w), C.sand)
+    put_right(p, x, LABELS_Y, s, p:px_in(s, LABEL_PX, font(12), w), C.sand, nil, LABEL_PX)
 end
 
+-- On a strip as high as a block's title has, over both blocks.
 local function head_line(p, h)
+    if h.outcome then p:frieze(0, WIDE, HEAD_Y, TITLE_PX, HEAD_Y + RULE_Y) end
     local x = put(p, 0, HEAD_Y, h.outcome or "", HEAD_PX, C.white, WIDE)
     if h.time then x = put(p, x + 13.5, HEAD_Y, h.time, HEAD_PX, C.sand) end
     if not h.names then return end
     local room = WIDE - x - 34
-    put_right(p, WIDE, HEAD_Y + 1.5, fullest(p, h.names, NAMES_PX, room), NAMES_PX, C.sand, room)
+    put_right(p, WIDE, HEAD_Y, fullest(p, h.names, NAMES_PX, room), NAMES_PX, C.sand, room, HEAD_PX)
 end
 
 -- How high the rows of n members are.
@@ -204,7 +214,7 @@ local function person(p, m, y, h, right)
     if m.job_label and room > 40 then
         local px = p:px_in(m.job_label, JOB_PX, LEAST_JOB_PX, room)
         if not (crested and p:width(m.job_label, px) > room) then
-            put(p, x + GAP, y + 1.5, m.job_label, px, C.sand, room)
+            put(p, x + GAP, y, m.job_label, px, C.sand, room, PERSON_PX)
         end
     end
     p:share(PERSON_X, y + 25.5 - 8 * tight - Pen.BAR_H / 2, WIDE - PERSON_X, m, m.fill)
@@ -225,27 +235,39 @@ local function enemies(p, m, y)
     for i = 1, math.min(n, shown + 1) do
         local r = i > shown and m.rest[i] or m.rows[i]
         local big = r.badge ~= nil and p:badge(r.badge, (ENEMY_X - BADGE) / 2 - 3.5, y - BADGE / 2 + 0.5, BADGE)
-        local left = put_right(p, HALF, y, r.status, ROW_PX, C.white)
-        left = put_right(p, math.min(HP_X, left - GAP), y, r.hp, ROW_PX, C.sand)
+        local left = put_right(p, HALF, y, r.status, ROW_PX, C.white, nil, ENEMY_PX)
+        left = put_right(p, math.min(HP_X, left - GAP), y, r.hp, ROW_PX, C.sand, nil, ENEMY_PX)
         local room = math.min(left, HP_X - 60) - GAP - ENEMY_X
         local px = p:px_in(r.times and r.name .. " " .. r.times or r.name, ENEMY_PX, LEAST_ENEMY_PX, room)
-        p:counted(ENEMY_X, y - TEXT_MIDDLE * px, r.name, r.times, px, big and C.white or C.name, room)
+        p:counted(ENEMY_X, top_of(y, px, ENEMY_PX), r.name, r.times, px, big and C.white or C.name, room)
         y = y + ENEMY_H
     end
+end
+
+-- How high the highlights' rows with a second line are, the first one's middle at y.
+local function best_two_h(top, y)
+    local two, room = 0, BOTTOM - y - (top[#top].who and BEST_DOWN or 0)
+    for i = 1, #top - 1 do
+        if top[i].who then two = two + 1 else room = room - BEST_H end
+    end
+    return math.max(BEST_H, math.min(BEST_TWO_H, room / math.max(1, two)))
 end
 
 local function highlights(p, top, y)
     if #top == 0 then return end
     block_title(p, MID, WIDE, y, i18n.t("jtop"), C.gold)
     y = y + FIRST_ROW
+    local two_h = best_two_h(top, y)
     for _, t in ipairs(top) do
         local room = put_number(p, WIDE, y, t.value, BEST_VALUE_PX, C.white, 180) - GAP - MID
-        put(p, MID, t.who and y - BEST_UP or y, t.label, ROW_PX, C.name, room)
         if t.who then
             local under = t.name .. ", " .. t.who
-            put(p, MID, y + BEST_DOWN, under, p:px_in(under, BEST_PX, LEAST_BEST_PX, room), HELP, room)
+            put(p, MID, y - BEST_UP, t.label, ROW_PX, C.name, room)
+            put(p, MID, y + BEST_DOWN, under, p:px_in(under, BEST_PX, LEAST_BEST_PX, room), HELP, room, BEST_PX)
+        else
+            put(p, MID, y, t.label, ROW_PX, C.name, room, BEST_VALUE_PX)
         end
-        y = y + BEST_H
+        y = y + (t.who and two_h or BEST_H)
     end
 end
 
@@ -254,7 +276,7 @@ local function fight_summary(p, m)
     heading(p, PER_SEC, i18n.t("jcol_per_sec"), 160)
     heading(p, TAKEN, i18n.t("jcol_taken"), 135)
     heading(p, WIDE, i18n.t("healed"), 165)
-    put(p, 0, TOTALS_Y, i18n.t("jparty"), PARTY_PX, C.sand)
+    put(p, 0, TOTALS_Y, i18n.t("jparty"), PARTY_PX, C.sand, nil, TOTAL_PX)
     put_number(p, DEALT, TOTALS_Y, m.dealt, TOTAL_PX, C.gold, 260)
     put_number(p, PER_SEC, TOTALS_Y, m.per_sec, TOTAL_PX, C.white, 160)
     put_number(p, TAKEN, TOTALS_Y, m.taken, TOTAL_PX, C.lilac, 135)
@@ -267,11 +289,11 @@ local function fight_summary(p, m)
         if i == rows and n > rows then
             put(p, PERSON_X, y, i18n.t("jmore", n - rows + 1), ROW_PX, C.sand)
         else
-            person(p, one, y, h, put_number(p, DEALT, y, one.dealt, NUMBER_PX, C.white, 160))
-            put_right(p, SHARE, y + 1.5, one.share, SMALL_PX, C.sand)
-            put_number(p, PER_SEC, y, one.per_sec, NUMBER_PX, C.white, 92)
-            put_number(p, TAKEN, y, one.taken, NUMBER_PX, C.white, 135)
-            put_number(p, WIDE, y, one.healed or "—", NUMBER_PX, one.healed and C.white or C.sand, 165)
+            person(p, one, y, h, put_number(p, DEALT, y, one.dealt, NUMBER_PX, C.white, 160, PERSON_PX))
+            put_right(p, SHARE, y, one.share, SMALL_PX, C.sand, nil, PERSON_PX)
+            put_number(p, PER_SEC, y, one.per_sec, NUMBER_PX, C.white, 92, PERSON_PX)
+            put_number(p, TAKEN, y, one.taken, NUMBER_PX, C.white, 135, PERSON_PX)
+            put_number(p, WIDE, y, one.healed or "—", NUMBER_PX, one.healed and C.white or C.sand, 165, PERSON_PX)
         end
     end
     local y = blocks_y(rows, h)
@@ -291,12 +313,12 @@ local function session_summary(p, m)
     heading(p, WITH_BOSS, i18n.t("jcol_boss"), 98)
     heading(p, WITHOUT, i18n.t("jcol_rest"), 129)
     heading(p, WIDE, i18n.t("jcol_total"), 114)
-    put(p, 0, TOTALS_Y, i18n.t("jparty"), PARTY_PX, C.sand)
-    put_number(p, FOUGHT, TOTALS_Y + 2, m.time, PARTY_PX, C.sand, 100)
+    put(p, 0, TOTALS_Y, i18n.t("jparty"), PARTY_PX, C.sand, nil, TOTAL_PX)
+    put_number(p, FOUGHT, TOTALS_Y, m.time, PARTY_PX, C.sand, 100, TOTAL_PX)
     put_number(p, RATE, TOTALS_Y, m.per_sec, TOTAL_PX, C.gold, 96)
-    put_number(p, WITH_BOSS, TOTALS_Y + 1, m.boss or none, SIDE_PX, m.boss and C.white or C.sand, 98)
-    put_number(p, WITHOUT, TOTALS_Y + 1, m.rest or none, SIDE_PX, m.rest and C.white or C.sand, 129)
-    put_number(p, WIDE, TOTALS_Y + 2, m.dealt, PARTY_PX, C.sand, 114)
+    put_number(p, WITH_BOSS, TOTALS_Y, m.boss or none, SIDE_PX, m.boss and C.white or C.sand, 98, TOTAL_PX)
+    put_number(p, WITHOUT, TOTALS_Y, m.rest or none, SIDE_PX, m.rest and C.white or C.sand, 129, TOTAL_PX)
+    put_number(p, WIDE, TOTALS_Y, m.dealt, PARTY_PX, C.sand, 114, TOTAL_PX)
     local n = #m.people
     local rows = math.min(n, MOST_PEOPLE)
     local h = person_h(rows)
@@ -307,12 +329,12 @@ local function session_summary(p, m)
             put(p, PERSON_X, y, rest.name, ROW_PX, C.sand)
             put_number(p, WIDE, y, rest.dealt, ROW_PX, C.sand, 114)
         else
-            person(p, one, y, h, put_number(p, FOUGHT, y + 1, one.time, TIME_PX, C.sand, 90))
-            put_number(p, RATE, y, one.per_sec, NUMBER_PX, C.white, 96)
-            put_right(p, PART, y + 1.5, one.share, SMALL_PX, C.sand)
-            put_number(p, WITH_BOSS, y, one.boss or none, NUMBER_PX, one.boss and C.white or C.sand, 98)
-            put_number(p, WITHOUT, y, one.rest or none, NUMBER_PX, one.rest and C.white or C.sand, 129)
-            put_number(p, WIDE, y + 1, one.dealt, TIME_PX, C.sand, 114)
+            person(p, one, y, h, put_number(p, FOUGHT, y, one.time, TIME_PX, C.sand, 90, PERSON_PX))
+            put_number(p, RATE, y, one.per_sec, NUMBER_PX, C.white, 96, PERSON_PX)
+            put_right(p, PART, y, one.share, SMALL_PX, C.sand, nil, PERSON_PX)
+            put_number(p, WITH_BOSS, y, one.boss or none, NUMBER_PX, one.boss and C.white or C.sand, 98, PERSON_PX)
+            put_number(p, WITHOUT, y, one.rest or none, NUMBER_PX, one.rest and C.white or C.sand, 129, PERSON_PX)
+            put_number(p, WIDE, y, one.dealt, TIME_PX, C.sand, 114, PERSON_PX)
         end
     end
     local y = blocks_y(rows, h)
@@ -320,15 +342,15 @@ local function session_summary(p, m)
     n = #m.bosses
     if n == 0 then return end
     block_title(p, 0, HALF, y, i18n.t("jbosses"), C.lilac, i18n.t("jcol_per_sec"))
-    put_right(p, BOSS_TIME, y, i18n.t("jcol_fought"), NOTE_PX, C.sand)
+    put_right(p, BOSS_TIME, y, i18n.t("jcol_fought"), NOTE_PX, C.sand, nil, TITLE_PX)
     y = y + FIRST_ROW
     local shown = math.floor((BOTTOM - y) / ENEMY_H) + 1
     if n <= shown then shown = n else shown = shown - 1 end
     for i = 1, math.min(n, shown + 1) do
         local b = i > shown and m.bosses_rest[i] or m.bosses[i]
-        local left = put_number(p, BOSS_TIME, y, b.time, ROW_PX, C.sand, 100)
-        put_number(p, HALF, y, b.per_sec, ROW_PX, C.white, 100)
-        p:counted(0, y - TEXT_MIDDLE * ENEMY_PX, b.name, b.times, ENEMY_PX, i > shown and C.name or C.white, left - GAP,
+        local left = put_number(p, BOSS_TIME, y, b.time, ROW_PX, C.sand, 100, ENEMY_PX)
+        put_number(p, HALF, y, b.per_sec, ROW_PX, C.white, 100, ENEMY_PX)
+        p:counted(0, top_of(y, ENEMY_PX), b.name, b.times, ENEMY_PX, i > shown and C.name or C.white, left - GAP,
             C.sand)
         y = y + ENEMY_H
     end
@@ -395,11 +417,12 @@ local function tab_row(p, current, session)
 end
 
 local function fight_line(p, h)
+    if h.outcome then p:frieze(X0, X1, FIGHT_Y, TITLE_PX, FIGHT_Y + RULE_Y) end
     local x = put(p, X0, FIGHT_Y, h.outcome or "", FIGHT_PX, C.white, X1 - X0)
     if h.time then x = put(p, x + 12, FIGHT_Y, h.time, FIGHT_PX, C.sand) end
     if not h.names then return end
     x = x + 32
-    put(p, x, FIGHT_Y + 1.5, fullest(p, h.names, KINDS_PX, X1 - x), KINDS_PX, C.sand, X1 - x)
+    put(p, x, FIGHT_Y, fullest(p, h.names, KINDS_PX, X1 - x), KINDS_PX, C.sand, X1 - x, FIGHT_PX)
 end
 
 function ScreenJournal.fight(p, m, at, o)

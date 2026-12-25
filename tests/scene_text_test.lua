@@ -32,6 +32,14 @@ test("one text in the game's own style, faded by alpha", function()
     end)
 end)
 
+test("a smaller text goes lower to stand on the line of a larger one, 0.9 of a text's size under its top", function()
+    for _, px in ipairs({ 12, 20, 29.5 }) do
+        for _, small in ipairs({ 9, 12, 26 }) do
+            near(SceneText.on_line(px, small) + 0.9 * small, 0.9 * px, 1e-9, small .. " beside " .. px)
+        end
+    end
+end)
+
 test("a number by a bar: each digit in a cell, in the one white", function()
     recorded(function(rec)
         rec.width = function(s, px)

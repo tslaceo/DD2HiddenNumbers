@@ -197,7 +197,7 @@ local function rows_at(list, x0, x1, y, px, scale, t)
         local nw = SceneText.number_size(numbers, small)
         local word = fit_word(BuildupBars.label(r), w - nw - WORD_GAP * scale, px)
         if word then SceneText.draw(bg, x0, y, word, HUD.text, px) end
-        bg:number(x1 - nw, y + SceneText.MIDDLE * (px - small), HUD.dim, numbers, small, "scene")
+        bg:number(x1 - nw, y + SceneText.on_line(px, small), HUD.dim, numbers, small, "scene")
         y = y + px + TEXT_GAP * scale
         bg:gauge(x0, y + (base - h) / 2, w, h, share(r, t), BuildupBars.color_of(r.name or r.id))
         y = y + base + ROW_GAP * scale

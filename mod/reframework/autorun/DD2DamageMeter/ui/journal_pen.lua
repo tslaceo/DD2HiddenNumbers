@@ -24,7 +24,7 @@
 --   p:text(x, y, s, px, color[, w]) -> where it ends    at most w wide (nil: as it is)
 --   p:right(x, y, s, px, color[, w]) -> where it starts    the same with its right end at x
 --   p:number(x, y, s, px, color, w) -> where it starts    a number with its right end at x: never cut, smaller when w
---                                is not room enough
+--                                is not room enough, on the same lower line
 --   p:middle(x, y, s, px, color, w)    a text at most w wide with its middle, both ways, at x, y
 --   p:counted(x, y, name, times, px, color, w[, times_color]) -> where it ends    "name ×4" at most w wide: the name
 --                                gives way, how many stays; times nil: the name alone
@@ -40,7 +40,8 @@
 --   p:frieze(x0, x1, y, px, line_y)    the game's patterned strip behind a heading over all of x0 to x1, a little
 --                                longer; px: the size of its words, y: their middle. Drawn before them. Without the
 --                                game's picture a line under them, at line_y
---   p:title(x0, x1, y, s, color, note)    a section's title on such a strip, note at the right
+--   p:title(x0, x1, y, s, color, note)    a section's title on such a strip, note at the right; Pen.TITLE_PX and
+--                                Pen.NOTE_PX: their sizes
 --   p:crest(who, x, y, size), p:badge(number, x, y, size, alpha) -> whether there is such a picture; who = { kind,
 --                                job, shade }: nobody of the party has none; alpha: 1 by default
 --   p:share(x, y, w, who, share, h)     the bar of a member's colour, h: thinner or thicker than usual (1)
@@ -62,6 +63,8 @@
 --   Pen.share_lines(needs, lines) -> { n }    `lines` lines shared among those who need needs[i] of them, one each in
 --                                turn, the first first
 --   Pen.TEXT_MIDDLE              a text's middle from its top, in font sizes
+--   Pen.on_line(px, small)       SceneText.on_line: how much lower the top of a text of the size `small` is than that
+--                                of the one of px in whose line it stands
 --   Pen.COLORS                   the colours of the pages
 local Skin = require("DD2DamageMeter/native/skin")
 local Kit = require("DD2DamageMeter/ui/kit")
@@ -102,6 +105,7 @@ local BAR_H = 8.25                        -- the height a bar is asked with, abo
 Pen.BAR_H = BAR_H
 local GAME_BAR = 6.1875                   -- how thick the game's is, in its menus' units
 local TITLE_PX, NOTE_PX = 20, 18          -- a section's title and the note at its end,
+Pen.TITLE_PX, Pen.NOTE_PX = TITLE_PX, NOTE_PX
 local RULE_Y = 33                         -- and the plain line under them
 local FRIEZE_OUT = 6                      -- how far a heading's strip reaches past its words
 local THREAD_W, THREAD_ALPHA = 3, 0xC0
@@ -112,10 +116,12 @@ local LEAST_NUMBER = 0.5                  -- how much smaller a number can get
 local GAP = 14
 local TEXT_MIDDLE = 0.485                 -- a text's middle from its top, in font sizes
 Pen.TEXT_MIDDLE = TEXT_MIDDLE
+local on_line = SceneText.on_line
+Pen.on_line = on_line
 
--- The list: a row's height; the names, the line under them and the note at the right by their middles, the line under
--- the row, the sides. A member's crest is before his name, no picture of an enemy (the chosen one's card has it); the
--- names start at the left side where no row has a crest.
+-- The list: a row's height; the names (the note at the right stands on their lower line) and the line under them by
+-- their middles, the line under the row, the sides. A member's crest is before his name, no picture of an enemy (the
+-- chosen one's card has it); the names start at the left side where no row has a crest.
 local ROW, SCROLL_X = 74, 22
 local LIST = { name = 22, under = 17, note = 18.5, name_y = 24, under_y = 52, line = 71.5, x = 6, end_x = 12,
                crest = 46, crest_x = 4, crest_room = 62 }
@@ -191,8 +197,7 @@ function Pen:number(x, y, s, px, color, w)
     local wide = self:width(s, px)
     if wide > w then
         local small = px * math.max(LEAST_NUMBER, w / wide)
-        -- its middle stays where the other numbers of the row have theirs
-        return self:right(x, y + (px - small) * TEXT_MIDDLE, s, small, color)
+        return self:right(x, y + on_line(px, small), s, small, color)
     end
     return self:right(x, y, s, px, color)
 end
@@ -278,7 +283,7 @@ end
 
 function Pen:title(x0, x1, y, s, color, note)
     self:frieze(x0, x1, y + TEXT_MIDDLE * TITLE_PX, TITLE_PX, y + RULE_Y)
-    local right = note and self:right(x1, y + 1, note, NOTE_PX, C.sand) or x1
+    local right = note and self:right(x1, y + on_line(TITLE_PX, NOTE_PX), note, NOTE_PX, C.sand) or x1
     self:text(x0, y, s, TITLE_PX, color, right - GAP - x0)
 end
 
@@ -398,13 +403,12 @@ function Pen:list(rows, sel, y)
         if on then self:strip(x0, ry + 2, x1, ry + z.line - 3) end
         self:button("sel:" .. i, x0, ry, x1, ry + ROW)
         if r.who then self:crest(r.who, x0 + z.crest_x, ry + (z.name_y + z.under_y - z.crest) / 2, z.crest) end
-        local name_room = right
+        local name_y, name_room = ry + z.name_y - TEXT_MIDDLE * z.name, right
         if r.note then
-            local note_y = ry + z.name_y - TEXT_MIDDLE * z.note
+            local note_y = name_y + on_line(z.name, z.note)
             name_room = self:right(right, note_y, r.note, z.note, on and C.white or C.sand) - GAP
         end
-        self:counted(name_x, ry + z.name_y - TEXT_MIDDLE * z.name, r.name, r.times, z.name, on and C.white or C.name,
-            name_room - name_x)
+        self:counted(name_x, name_y, r.name, r.times, z.name, on and C.white or C.name, name_room - name_x)
         self:text(name_x, ry + z.under_y - TEXT_MIDDLE * z.under, r.under, z.under, C.sand, right - name_x)
         self:rule(x0, x1, ry + z.line)
     end

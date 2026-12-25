@@ -78,6 +78,12 @@ test("header: at most three kinds and how many more; a kind of two full HPs is n
     eq(Journal.header(f:snapshot(40), plain_ctx("en"), 1, 1).names[1], "ch1050 ×2, ch1040, ch1030, 2 more", "English")
 end)
 
+test("header: enemies of one name are named once, whatever their kinds and sizes", function()
+    local snap = F.skeletons()
+    eq(Journal.header(snap, F.skeletons_ctx(F.SKELETONS), 1, 1).names[1], "Огр, Скелет ×5", "all of them")
+    eq(Journal.header(snap, plain_ctx("ru"), 1, 1).names[1], "ch2300, ch2261 ×2, ch2265, ещё 1", "each has its own")
+end)
+
 test("header: a victory when the biggest enemy was killed, whatever the game's flag said", function()
     local function outcome(flag, ogre_left)
         local f = Fight.new(0)
@@ -159,7 +165,7 @@ test("fights: the medallion of the enemy a line is named after, as its row in th
     local function badges()
         local list = Journal.list(h, s, ctx)
         for i, snap in ipairs({ F.snap, f:snapshot(48, true) }) do
-            eq(list[i].badge, Journal.row(Journal.groups(snap)[1], ctx).badge, "the one beside it: " .. i)
+            eq(list[i].badge, Journal.row(Journal.groups(snap, ctx)[1], ctx).badge, "the one beside it: " .. i)
         end
         return string.format("%s %s %s %s", list[0].badge, list[1].badge, list[2].badge, list[3].badge)
     end
@@ -171,11 +177,24 @@ test("fights: the medallion of the enemy a line is named after, as its row in th
     eq(asked > 0, true)
 end)
 
+test("fights: all the enemies of one name are counted, anew once another kind gets that name or loses it", function()
+    local snap, told = F.skeletons(), { ch2261 = "Скелет", ch2300 = "Скелет" }
+    local h, ctx = history_of(snap), F.skeletons_ctx(told)
+    local function line() return entry(Journal.list(h, nil, ctx)[1]) end
+    eq(line(), "Скелет / ×3 / Победа / 0:20", "two of the kinds have no name yet")
+    told.ch2265, told.ch2266 = "Скелет", "Скелет"
+    eq(line(), "Скелет / ×6 / Победа / 0:20", "they have one now, the first one's name is as it was")
+    told.ch2300 = "Огр"
+    eq(line(), "Огр / - / Победа / 0:20", "the first is another one")
+    told.ch2300, told.ch2261, told.ch2265, told.ch2266 = "Skeleton", "Skeleton", "Skeleton", "Dark Skeleton"
+    eq(line(), "Skeleton / ×4 / Победа / 0:20", "in another language of the game not all are called the same")
+end)
+
 test("fights: a line is built once a kept fight, and anew for another language or a name not known yet", function()
-    local groups, built = Journal.groups, 0
-    Journal.groups = function(snap)
+    local enemies, built = View.enemies, 0
+    View.enemies = function(snap)
         built = built + 1
-        return groups(snap)
+        return enemies(snap)
     end
     local ok, err = pcall(function()
         local _, one = F.build()
@@ -204,11 +223,11 @@ test("fights: a line is built once a kept fight, and anew for another language o
         eq(Journal.list(h, nil, early)[1].name, "Огр", "it has one now")
         -- the game in another language, the mod in the same
         built, told = 0, "Ogre"
-        eq(entry(Journal.list(h, nil, early)[1]), "Ogre / - / Победа / 4:15", "the name the game has for it now")
+        eq(entry(Journal.list(h, nil, early)[1]), "Ogre / ×3 / Победа / 4:15", "the name the game has for all now")
         Journal.list(h, nil, early)
         eq(built, 1, "built once for it")
     end)
-    Journal.groups = groups
+    View.enemies = enemies
     if not ok then error(err, 0) end
 end)
 
@@ -261,10 +280,65 @@ test("list: the largest health first; one kind of one full HP is one row, of two
     eq(field(m.rows, "hp"), "80 000 | 15 000 | 11 000 | 9 000 | ", "full HP, none when it is not known")
     eq(field(m.rows, "under"), "80 000 здоровья | 15 000 здоровья | 11 000 здоровья | 9 000 здоровья | ",
         "the line under the name says of what")
-    eq(field(m.rows, "status"), "0:06 | 2 из 2 | 2 из 3 | жив | жив", "the time of the kill, how many, alive")
+    eq(field(m.rows, "status"), "убит | 2 из 2 | 2 из 3 | жив | жив", "killed, how many, alive")
+    eq(m.card.status, "убит на 0:06, добил Guts", "when and by whom is on the card")
     m = Journal.enemies(snap, plain_ctx("en"), 1)
     eq(m.rows[3].status, "2 of 3", "English")
     eq(field(m.rows, "under"), "80 000 HP | 15 000 HP | 11 000 HP | 9 000 HP | ", "English")
+end)
+
+test("list: enemies that look the same are one row: one name, one full HP, one medallion or none", function()
+    local snap = F.skeletons()
+    local function rows(ctx) return Journal.enemies(snap, ctx, 1).rows end
+    local r = rows(F.skeletons_ctx(F.SKELETONS))
+    eq(field(r, "name"), "Огр | Скелет | Скелет", "names"); eq(field(r, "times"), "nil | ×3 | ×2", "added")
+    eq(field(r, "hp"), "40 000 | 15 000 | 11 000", "by their health")
+    eq(r[2].status, "3 из 3", "all of them"); eq(r[3].status, "1 из 2", "one lives")
+    r = rows(F.skeletons_ctx(F.SKELETONS, { [2261] = 21, [2265] = 21 }))
+    eq(field(r, "times"), "nil | ×3 | ×2", "one medallion")
+    r = rows(F.skeletons_ctx(F.SKELETONS, { [2265] = 21 }))
+    eq(field(r, "times"), "nil | ×2 | nil | ×2", "one of the kinds has a medallion")
+    eq(field(r, "badge"), "nil | nil | 21 | nil", "which is seen")
+    r = rows(F.skeletons_ctx({ ch2261 = "Скелет", ch2265 = "Гуль" }))
+    eq(field(r, "name"), "Безымянный враг | Скелет | Гуль | Безымянный враг", "called otherwise")
+end)
+
+test("list: those of one look whose cards say another weakness are apart, in the tab alone", function()
+    local ctx = F.skeletons_ctx(F.SKELETONS)
+    local function counts(signs, kinds)
+        local snap = F.skeletons()
+        snap.detail.signs, snap.detail.kinds = signs, kinds
+        local out = {}
+        for i, g in ipairs(Journal.groups(snap, ctx)) do out[i] = #g.members end
+        eq(table.concat(out, " "), "1 3 2", "in the summary they are one row whatever the card says")
+        return field(Journal.enemies(snap, ctx, 1).rows, "times")
+    end
+    local function weak(jt, times)
+        return { place = { kind = "head", times = times or 1.5 }, weak = { jt }, weak_weapon = "Blow",
+            resist = { "Ice" } }
+    end
+    local TOGETHER, APART = "nil | ×3 | ×2", "nil | ×2 | nil | ×2"
+    eq(counts(nil, nil), TOGETHER, "nothing is known of them")
+    eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire") }), TOGETHER, "the same signs")
+    eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire", 1.500001) }), TOGETHER, "the same as it is said")
+    eq(counts({ c2261 = weak("Fire"), c2265 = weak("Light") }), APART, "another element")
+    eq(counts({ c2261 = weak("Fire"), c2265 = weak("Fire", 2) }), APART, "the head takes another multiple")
+    eq(counts({ c2261 = weak("Fire") }), APART, "of one nothing is said")
+    eq(counts(nil, { c2261 = { enabled = 0xFFFFFF }, c2265 = { enabled = 0xFFFFFF - 4 } }), APART, "one cannot sleep")
+    eq(counts(nil, { c2261 = { enabled = 0xFFFFFF, weak = 1 }, c2265 = { enabled = 0xFFFFFF, weak = 2 } }), TOGETHER,
+        "what the card does not say does not count")
+end)
+
+test("card: of several kinds that look the same it is about all of them", function()
+    local ctx, snap = F.skeletons_ctx(F.SKELETONS), F.skeletons()
+    local m = Journal.enemies(snap, ctx, 2)
+    local c = m.card
+    eq(c.name .. " " .. c.times .. ", " .. c.status, "Скелет ×3, убито 3 из 3")
+    -- s2 (Guts) by ×2, s3 (Torinald) by ×3, s5 (Torinald) by ×5: a blow each that took all of it
+    eq(#c.mults, 1); eq(c.mults[1].mult, "×3,33", "the multiplier of all the blows together")
+    eq(line(c.people[1]), "Torinald: 2 30 000 67% - -", "both he killed, of the health of the three")
+    eq(line(c.people[2]), "Guts: 1 15 000 33% - -")
+    near(c.bar[1].share, 2 / 3, 1e-9); near(c.bar[2].share, 1 / 3, 1e-9); eq(#c.bar, 2, "nothing is left of them")
 end)
 
 test("list: on equal full HP the one the party hit last comes first", function()
@@ -312,7 +386,7 @@ test("list: what does not fit as one row: how many enemies, the largest health, 
     local function blow(key, id, hp, left) F.hit(f, 1, F.GUTS, enemy(key, id, hp), hp, left) end
     blow("a", "ch2300", 80000, 0); blow("b", "ch2400", 9000, 0); blow("c", "ch2400", 9000, 100)
     blow("d", "ch2500", 300, 0)
-    local groups = Journal.groups(f:snapshot(5))
+    local groups = Journal.groups(f:snapshot(5), F.ctx("ru"))
     local r = Journal.rest(groups, F.ctx("ru"))[2]
     eq(r.name, "Ещё 3", "enemies, not rows"); eq(r.hp, "до 9 000", "the largest"); eq(r.status, "2 из 3", "killed")
     r = Journal.rest(groups, F.ctx("en"))[3]
@@ -593,7 +667,7 @@ test("who_of: the name, kind, job and shade of an actor key; the party's shades 
     eq(calls, 1, "View.shades once per card")
 end)
 
-test("enemies the game has no name for are «Безымянный враг», each kind its own row", function()
+test("enemies the game has no name for are «Безымянный враг», those of one size in a row", function()
     -- in game: blood worms out of a wall, ch272002_00, a kind the game gives no name
     local f = Fight.new(0)
     local function worm(key, id, hp)
@@ -607,7 +681,7 @@ test("enemies the game has no name for are «Безымянный враг», ea
     local snap = f:snapshot(10, true)
     local m = Journal.enemies(snap, F.ctx("ru"), 2)
     eq(field(m.rows, "name"), "Огр | Безымянный враг | Безымянный враг", "names"); eq(m.card.times, "×2", "two worms")
-    eq(Journal.header(snap, F.ctx("ru"), 1, 1).names[1], "Огр, Безымянный враг ×2, Безымянный враг", "header")
+    eq(Journal.header(snap, F.ctx("ru"), 1, 1).names[1], "Огр, Безымянный враг ×3", "header")
     eq(Journal.enemies(snap, F.ctx("en"), 2).rows[2].name, "Unnamed Enemy", "English")
 end)
 

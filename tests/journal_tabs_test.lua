@@ -61,9 +61,20 @@ test("summary: the enemies as the Enemies tab has them, how many are killed, the
     local m = JournalTabs.summary(F.snap, ctx)
     eq(m.killed, "убито 2 из 3", "killed")
     local rows = Journal.enemies(F.snap, ctx, 1).rows
-    eq(field(m.rows, "id"), field(rows, "id"), "the same rows"); eq(field(m.rows, "status"), "4:12 | 1 из 2", "status")
+    for _, f in ipairs({ "name", "times", "hp", "status" }) do eq(field(m.rows, f), field(rows, f), "both: " .. f) end
+    eq(field(m.rows, "status"), "убит | 1 из 2", "what became of them")
     eq(m.rest[2].name, "Ещё 2", "the lizards"); eq(m.rest[2].hp, "7 600", "health")
     eq(m.rest[2].status, "1 из 2", "killed")
+end)
+
+test("summary: enemies that look the same are one row whatever their cards say, all of them counted", function()
+    local snap = F.skeletons()
+    snap.detail.signs = { c2261 = { weak = { "Fire" } } }
+    local m = JournalTabs.summary(snap, F.skeletons_ctx(F.SKELETONS))
+    local rows = {}
+    for i, r in ipairs(m.rows) do rows[i] = table.concat({ r.name, r.times or "-", r.hp, r.status }, " ") end
+    eq(table.concat(rows, " | "), "Огр - 40 000 убит | Скелет ×3 15 000 3 из 3 | Скелет ×2 11 000 1 из 2")
+    eq(m.killed, "убито 5 из 6"); eq(m.rest[2].name, "Ещё 5", "the row for all but the ogre")
 end)
 
 test("summary: the highlights, each with whose it is", function()
@@ -315,6 +326,19 @@ test("defense: what hit him: enemies by kind, another character, his own damage 
     eq(lines(p.hurts), "Ящер ×2 300 | Огр 250 | Torinald 50 | Blood Pact 30 | Self 10 | Other 5", "English")
     -- without the detail the same: the losses are in the counters
     eq(lines(JournalTabs.defense(f:snapshot(10), F.ctx("en")).people[1].hurts), lines(p.hurts), "no detail")
+end)
+
+test("defense: enemies of one name are one line whatever their kinds, in the highlights and a session too", function()
+    local f = Fight.new(0)
+    for i, id in ipairs({ "ch2261", "ch2265", "ch2266", "ch2300" }) do
+        local foe = { key = "s" .. i, name = id, kind = "enemy", base_id = id, chara_id = 2260 + i, max_hp = 15000 * i }
+        F.hit(f, i, foe, F.GUTS, 2000, 2000 - 100 * i)
+    end
+    local snap, ctx = f:snapshot(10, true), F.skeletons_ctx(F.SKELETONS)
+    eq(lines(JournalTabs.defense(snap, ctx).people[1].hurts), "Скелет ×3 600 | Огр 400", "a fight")
+    eq(JournalTabs.summary(snap, ctx).top[1].name, "Скелет ×3", "not the ogre, whose blow was the largest")
+    local d = JournalTabs.defense(total_of(snap, snap), ctx)
+    eq(lines(d.people[1].hurts), "Скелет ×6 1 200 | Огр ×2 800", "a session")
 end)
 
 test("defense: of a kind only the enemies that took health are counted, on both pages", function()

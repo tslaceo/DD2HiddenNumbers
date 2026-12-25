@@ -752,7 +752,8 @@ function EXAMPLES.skill(settings)
         local skill = model("skill", function() return ExampleFight.skill(i18n.lang()) end)
         local y, px = 100, NAME_SIZE * F.u / FONT_K
         local wide = SceneText.size(skill.name, px, "menu")
-        SceneText.draw(back, 0, y * F.u - SceneText.MIDDLE * px, skill.name, NAME_COLOR, px, nil, "menu")
+        SceneText.draw(back, 0, (y + SkillCard.NAME_FOOT) * F.u - SceneText.FOOT * px, skill.name, NAME_COLOR, px, nil,
+            "menu")
         local at, name = place(F, 0, y + NAME_TO_ROWS), place(F, wide / F.u / 2, y)
         name.w = wide / F.u
         at.lines, at.bottom, at.name, at.line = 0, GUI_H, name, { x = at.x, w = SKILL_W }

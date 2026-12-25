@@ -925,11 +925,11 @@ test("summary: a second boss stands under the first, and the kinds in the journa
     local s = View.summary(snap, ctx())
     eq(names_of(s.enemies), "Химера,Огр,Гарпия,Волк,23 more", "by their full HP, then the one hit last")
     local names = {}
-    for i, g in ipairs(Journal.groups(snap)) do names[i] = Journal.row(g, ctx()).name end
+    for i, g in ipairs(Journal.groups(snap, ctx())) do names[i] = Journal.row(g, ctx()).name end
     eq(table.concat(names, ","), "Химера,Огр,Гарпия,Волк,Гоблин", "as in the journal's summary")
-    -- a kind of several sizes stands where its biggest does
+    -- one of a larger size stands where its own size does
     enemies["ch220003_00_5"].max_hp = 20000
-    eq(names_of(View.summary(snap, ctx()).enemies), "Химера,Огр,Гоблин,Гарпия,Волк", "by its biggest")
+    eq(names_of(View.summary(snap, ctx()).enemies), "Химера,Огр,Гоблин,Гарпия,23 more", "by its size")
 end)
 
 test("summary: equal HP in the rest row shows one number", function()
@@ -946,7 +946,7 @@ test("summary: equal HP in the rest row shows one number", function()
     eq(told(s.enemies[5]), "2 more | 900 | 1 of 2", "English")
 end)
 
-test("summary: the main kind merges too, «up to» the largest when their full HP differ", function()
+test("summary: the main enemies merge too, those of another full HP are apart", function()
     local list, enemies = {}, {}
     add_mobs(list, enemies, "ch220003_00", 3, 3700, 2, 500)
     add_mobs(list, enemies, "ch221001_00", 1, 900, 0)
@@ -956,7 +956,8 @@ test("summary: the main kind merges too, «up to» the largest when their full H
 
     enemies["ch220003_00_2"].max_hp = 3000
     s = View.summary(snapshot(list, { enemies = enemies }), ctx("en"))
-    eq(told(s.enemies[1]), "Гоблин ×3 | up to 3 700 | 2 of 3", "different ones")
+    eq(told(s.enemies[1]), "Гоблин ×2 | 3 700 | 1 of 2", "those of the larger one")
+    eq(told(s.enemies[2]), "Гоблин | 3 000 | killed", "the other")
 
     -- a kind whose full HP the fight never learned: nothing in its place
     list, enemies = {}, {}
@@ -965,18 +966,17 @@ test("summary: the main kind merges too, «up to» the largest when their full H
     eq(told(e), "Гоблин ×2 |  | alive", "no HP")
 end)
 
-test("summary: a single enemy: when it was killed, as the journal tells it, or that it lived", function()
+test("summary: a single enemy: killed, whatever is known of when, or that it lived", function()
     local gob = goblin(1)
     local snap = snapshot({ stats(CHIMERA, { taken = 80000 }) }, {
         enemies = { [CHIMERA.key] = foe(CHIMERA, { hp = 0, killed = true }) },
     })
     local s = View.summary(snap, ctx("ru"))
     eq(#s.enemies, 1, "no row for the rest when there is none")
-    eq(told(s.enemies[1]), "Химера | 80 000 | убит", "a fight kept without the time: the word")
+    eq(told(s.enemies[1]), "Химера | 80 000 | убит", "a fight kept without the time")
     snap.enemies[CHIMERA.key] = foe(CHIMERA, { hp = 0, killed = true, killed_at = 228.7 })
-    eq(told(View.summary(snap, ctx("ru")).enemies[1]), "Химера | 80 000 | 3:48", "when it was killed")
-    snap.enemies[CHIMERA.key].killed_at = 0 / 0
-    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 | killed", "no time")
+    eq(told(View.summary(snap, ctx("ru")).enemies[1]), "Химера | 80 000 | убит", "one with the time")
+    eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 | killed", "English")
     snap.enemies[CHIMERA.key] = foe(CHIMERA, { hp = 1200 })
     eq(told(View.summary(snap, ctx("en")).enemies[1]), "Химера | 80 000 | alive, 1 200", "still alive")
     snap.enemies = { [gob.key] = foe(gob) }
@@ -1016,7 +1016,7 @@ test("the summary's enemies are the journal's rows, the last line its line for t
     local snap = snapshot(list, { enemies = enemies })
     for _, lang in ipairs({ "en", "ru" }) do
         local c = ctx(lang)
-        local mine, groups, theirs = View.summary(snap, c).enemies, Journal.groups(snap), {}
+        local mine, groups, theirs = View.summary(snap, c).enemies, Journal.groups(snap, c), {}
         for _, g in ipairs(groups) do
             local row = Journal.row(g, c)
             theirs[row.name] = told(row)
@@ -1033,7 +1033,7 @@ test("the summary has its kinds in the journal's order also where only the damag
 function()
     local function both(list, enemies)
         local snap, names = snapshot(list, { enemies = enemies }), {}
-        for i, g in ipairs(Journal.groups(snap)) do names[i] = Journal.row(g, ctx()).name end
+        for i, g in ipairs(Journal.groups(snap, ctx())) do names[i] = Journal.row(g, ctx()).name end
         return names_of(View.summary(snap, ctx()).enemies), table.concat(names, ",")
     end
     -- three wolves took more than the ogre together, and none of them as much as it
@@ -1193,61 +1193,33 @@ local function add_foes(list, enemies, count, make, taken)
     end
 end
 
-test("two hobgoblin variants are two rows", function()
+test("the summary's enemies of one name and one full HP are one row, whatever their CharaID and base", function()
     local list, enemies = { stats(GUTS) }, {}
     add_foes(list, enemies, 2, function(n) return hobgoblin(5201, n) end)
     add_foes(list, enemies, 3, function(n) return hobgoblin(5301, n) end, 200)
+    enemies[hobgoblin(5201, 1).key].killed = true
     local snap = snapshot(list, { enemies = enemies })
-
     local s = View.summary(snap, ctx("ru"))
-    eq(#s.enemies, 2, "two variants, two rows")
-    eq(told(s.enemies[1]), "Хобгоблин ×3 | 4 000 | живы", "the variant that took more is the main enemy")
-    eq(s.enemies[2].name .. s.enemies[2].times, "Хобгоблин×2", "the other variant apart")
+    eq(#s.enemies, 1, "a reader could not tell the two variants apart")
+    eq(told(s.enemies[1]), "Хобгоблин ×5 | 4 000 | 1 из 5", "all of them")
     eq(View.live(snap, 100, ctx("ru")).header.title, "Хобгоблин", "the name is still the game's name of the base")
-end)
+    enemies[hobgoblin(5301, 2).key].max_hp = 4000.3
+    eq(#View.summary(snap, ctx("ru")).enemies, 1, "the same number is shown")
+    enemies[hobgoblin(5301, 2).key].max_hp = 5000
+    s = View.summary(snap, ctx("ru"))
+    eq(told(s.enemies[1]), "Хобгоблин | 5 000 | жив, 4 000", "a larger one"); eq(s.enemies[2].times, "×4", "the others")
 
-test("one CharaID merges", function()
-    local list, enemies = { stats(GUTS) }, {}
-    add_foes(list, enemies, 3, function(n)
-        local g = goblin(n)
-        g.chara_id = 7
-        return g
-    end)
-    local snap = snapshot(list, { enemies = enemies })
-    local s = View.summary(snap, ctx("ru"))
-    eq(#s.enemies, 1, "one row"); eq(s.enemies[1].times, "×3", "three goblins of CharaID 7")
-
-    -- a CharaID wins over the base: two bases with one CharaID are one kind
+    -- one CharaID, two names
     local a, b = goblin(1), goblin(2)
     a.chara_id, b.chara_id, b.base_id = 7, 7, "ch221001_00"
-    snap = snapshot({ stats(a, { taken = 100 }), stats(b, { taken = 100 }) }, { enemies = { [a.key] = foe(a), [b.key] = foe(b) } })
-    s = View.summary(snap, ctx("ru"))
-    eq(#s.enemies, 1, "merged by the CharaID, not by the base"); eq(s.enemies[1].times, "×2", "two")
-    eq(s.enemies[1].name, "Гоблин", "named by the first")
-end)
+    s = View.summary(snapshot({ stats(a), stats(b) }, { enemies = { [a.key] = foe(a), [b.key] = foe(b) } }), ctx("ru"))
+    eq(names_of(s.enemies), "Гоблин,Волк", "each by the name it is shown with")
 
-test("no CharaID falls back to base_id", function()
-    local list, enemies = { stats(GUTS) }, {}
-    add_foes(list, enemies, 2, goblin)
-    local snap = snapshot(list, { enemies = enemies })
-    eq(View.summary(snap, ctx("ru")).enemies[1].times, "×2", "two goblins without a CharaID merge by base_id")
-
-    -- one with a CharaID is another kind than those without, whatever the base
-    local g3 = goblin(3)
-    g3.chara_id = 7
-    list[#list + 1] = stats(g3, { taken = 100 })
-    enemies[g3.key] = foe(g3)
-    snap = snapshot(list, { enemies = enemies })
-    local s = View.summary(snap, ctx("ru"))
-    eq(#s.enemies, 2, "the CharaID goblin is apart"); eq(s.enemies[1].times, "×2", "the pair")
-    eq(s.enemies[2].times, nil, "and the lone one")
-
-    -- an enemy with neither a base nor a CharaID is its own kind, by its key
+    -- neither a base nor a CharaID: by the names they were met with
     local odd1 = { key = "odd1", name = "Odd", kind = "enemy", max_hp = 100 }
     local odd2 = { key = "odd2", name = "Odd", kind = "enemy", max_hp = 100 }
-    s = View.summary(snapshot({ stats(odd1, { taken = 1 }), stats(odd2, { taken = 1 }) },
-        { enemies = { odd1 = foe(odd1), odd2 = foe(odd2) } }), ctx("en"))
-    eq(#s.enemies, 2, "each its own row")
+    s = View.summary(snapshot({ stats(odd1) }, { enemies = { odd1 = foe(odd1), odd2 = foe(odd2) } }), ctx("en"))
+    eq(s.enemies[1].name .. " " .. s.enemies[1].times, "Odd ×2", "one row")
 end)
 
 test("details merge charge levels", function()

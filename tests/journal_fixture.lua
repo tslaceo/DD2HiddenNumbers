@@ -5,6 +5,10 @@
 --   Fixture.build_chart() -> fight, snap   the chart's fight: Guts (6 100) and Torinald (9 900) on the ogre with seven
 --                                     skills between them, normal attacks by both (finished at 100); Fixture.chart its
 --                                     snapshot built at load
+--   Fixture.skeletons() -> snap       three kinds that the game calls the same: an ogre and five skeletons of two
+--                                     sizes, all but the last killed. Fixture.skeletons_ctx(told, badges|nil) the ctx
+--                                     (Russian) in which `told` gives the names by the enemy's id, as F.SKELETONS has
+--                                     them, and badges the medallions by the CharaID
 --   Fixture.crowd(people) -> snap     a fight as full as they come: 36 enemies of 14 kinds, `people` (4) party members,
 --                                     an ally, falls, heals of every kind, long names and numbers of seven digits;
 --                                     Fixture.crowd_ctx(lang) the ctx with its names, some kinds with a badge;
@@ -124,6 +128,29 @@ local _, snap = F.build()
 F.snap = snap
 local _, chart = F.build_chart()
 F.chart = chart
+
+-- Several kinds of one name ---------------------------------------------------------------------------
+
+F.SKELETONS = { ch2300 = "Огр", ch2261 = "Скелет", ch2265 = "Скелет", ch2266 = "Скелет" }
+
+function F.skeletons()
+    local f = Fight.new(0)
+    for i, e in ipairs({ { "ch2300", 40000 }, { "ch2261", 15000 }, { "ch2265", 15000 }, { "ch2266", 11000 },
+            { "ch2261", 15000 }, { "ch2266", 11000 } }) do
+        local id, hp = e[1], e[2]
+        F.hit(f, i, i % 2 == 0 and F.GUTS or F.TORI, { key = "s" .. i, name = id, kind = "enemy", base_id = id,
+            chara_id = tonumber(id:sub(3)), max_hp = hp }, hp, i < 6 and 0 or 1000,
+            { region = F.region({ Slash = 100 }, { Slash = 100 * i }, "body") })
+    end
+    f:finish(20, "win")
+    return f:snapshot(20, true)
+end
+
+function F.skeletons_ctx(told, badges)
+    i18n.set("ru")
+    return { names = Names.new({ enemy = function(id) return told[id] end }), i18n = i18n,
+        badge = function(id) return badges and badges[id] or nil end }
+end
 
 -- The crowd -----------------------------------------------------------------------------------------
 

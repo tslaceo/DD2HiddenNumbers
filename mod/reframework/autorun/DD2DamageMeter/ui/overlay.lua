@@ -258,14 +258,14 @@ local function number_width(c, text, k)
     return Gfx.number_width(text, c.px * (k or 1), STYLE)
 end
 
--- `text` at (x, y), at `k` (1 by default) × the rows' size, level with a text of that size there; a number's digits in
--- cells of one width. Nothing for an empty or missing text.
+-- `text` at `k` (1 by default) × the rows' size, on the lower line of a text of that size at (x, y); a number's digits
+-- in cells of one width. Nothing for an empty or missing text.
 local function put(c, x, y, color, text, number, k)
     if not text or text == "" then return end
-    k = k or 1
-    y = y + SceneText.MIDDLE * c.px * (1 - k)
-    if number then return c.dl:number(x, y, color, text, c.px * k, STYLE) end
-    c.dl:text(x, y, color, text, c.px * k, STYLE)
+    local px = c.px * (k or 1)
+    y = y + SceneText.on_line(c.px, px)
+    if number then return c.dl:number(x, y, color, text, px, STYLE) end
+    c.dl:text(x, y, color, text, px, STYLE)
 end
 
 -- `text` cut on a character boundary and ended with ".." so that it is at most `max_w` wide. One drawn at k × the rows'
@@ -549,7 +549,9 @@ local function header(c, o)
     local p = imgui.get_cursor_screen_pos()
     local x0, y0, x1 = p.x, p.y, p.x + c.w
     local hh, gap = c.header_h, HEADER_GAP * c.scale
-    local ty = y0 + (hh - c.px) / 2
+    -- the title is in the middle of the header, the others on its lower line
+    local title_px = TITLE_K * c.px
+    local ty = y0 + (hh - title_px) / 2 + SceneText.on_line(title_px, c.px)
     local right = x1
     for i = #o.ctls, 1, -1 do
         local ctl = o.ctls[i]

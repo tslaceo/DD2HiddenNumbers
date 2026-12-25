@@ -546,7 +546,46 @@ test("summary: what a highlight was with, and whose, is nearly as large as its l
     end
     -- the rows are where they are, whatever stands in them
     near(value.middle - label.middle, 7.5, 0.01, "a label with something under it")
-    near(find(shot, top[2].value).middle - value.middle, 46.5, 0.01, "a row")
+    near(find(shot, top[2].value).middle - value.middle, 59, 0.01, "a row")
+end)
+
+test("summary: the highlights stand apart, all of them above the bottom; with more members closer, none left out",
+    function()
+    -- the heights of the rows of `people` members: of those with a second line and of the others; the lowest text
+    local function rows(people, lang)
+        local m = model({ snap = F.crowd(people), ctx = F.crowd_ctx, lang = lang })
+        local shot, high, low = draw({ "summary" }, m, at(2, 1)), {}, 0
+        eq(#m.summary.top, 5, "the most there can be")
+        for i, t in ipairs(m.summary.top) do
+            local label, value, under = find(shot, t.label), find(shot, t.value), nil
+            eq(label ~= nil and value ~= nil, true, people .. " people: " .. t.label)
+            for _, c in ipairs(texts(shot)) do
+                if t.who and c.x == label.x and math.abs(c.middle - label.middle - 22) < 2 then under = c end
+            end
+            eq(under ~= nil, t.who ~= nil, people .. " people: under " .. t.label)
+            low = math.max(low, (under or label).middle)
+            high[i] = value.middle
+        end
+        for i = 1, 4 do high[i] = high[i + 1] - high[i] end
+        eq(m.summary.top[3].who ~= nil and m.summary.top[4].who == nil, true, "those with a second line come first")
+        near(high[2], high[1], 0.01, "alike"); near(high[3], high[1], 0.01, "alike")
+        return high[1], high[4], low
+    end
+    for _, lang in ipairs({ "ru", "en" }) do
+        for people = 1, 4 do
+            local two, one, low = rows(people, lang)
+            near(two, 59, 0.01, people .. " people: a row of two lines"); near(one, 46.5, 0.01, "one of one line")
+            eq(low <= 940, true, people .. " people: above the bottom: " .. low)
+        end
+        local was = 59
+        for people = 5, 8 do
+            local two, one = rows(people, lang)
+            eq(two <= was + 0.01 and two >= 46.5 - 0.01, true, people .. " people: closer: " .. two)
+            near(one, 46.5, 0.01, "one of one line")
+            was = two
+        end
+        near(was, 46.5, 0.01, "as close as they get")
+    end
 end)
 
 -- Where the lowest bar ends and where the title of the block under them is; h: a row's height.
@@ -575,6 +614,17 @@ test("the blocks under the members come up to the last one, on every page of a s
     end
 end)
 
+-- The strips behind the titles of the blocks under the members, the left one first; the second: those above them.
+local function strips_of(shot)
+    local blocks, above = {}, {}
+    for _, c in ipairs(of(shot, "frieze")) do
+        local list = c.y0 > 300 and blocks or above
+        list[#list + 1] = c
+    end
+    table.sort(blocks, function(a, b) return a.x0 < b.x0 end)
+    return blocks, above
+end
+
 -- The titles of the blocks under the members: { the left one's, the right one's }.
 local function block_titles(shot, session)
     local out = {}
@@ -594,10 +644,9 @@ test("the title of a block lies on the game's patterned strip, on every page of 
                 model({ session = F.crowd_session(4, 3), ctx = F.crowd_ctx }) }) do
                 local where = table.concat({ page[1], i, d[1], d[2] }, " ")
                 local shot = draw({ page[1] }, m, at(page[2], i == 1 and 1 or 0), { display = d })
-                local strips, titles = of(shot, "frieze"), block_titles(shot, i == 2)
+                local strips, titles = strips_of(shot), block_titles(shot, i == 2)
                 eq(#strips, 2, where .. ": one a block")
                 eq(#of(shot, "screen_line"), 0, where .. ": and no plain line")
-                table.sort(strips, function(a, b) return a.x0 < b.x0 end)
                 for n, strip in ipairs(strips) do
                     local title, what = titles[n], where .. ": block " .. n
                     near((strip.y0 + strip.y1) / 2, title.middle, 0.6, what .. ": the title is in its middle")
@@ -622,11 +671,11 @@ test("the strip is drawn before the words on it; without it a thin line is under
         local shot, strips = draw({ page[1] }, m, at(page[2], 1)), 0
         local title = block_titles(shot)[1]
         for _, c in ipairs(shot.calls) do
-            if c.fn == "frieze" then strips = strips + 1 end
+            if c.fn == "frieze" and c.y0 > 300 then strips = strips + 1 end
             if c == title then eq(strips, 1, page[1] .. ": the strip first") end
             if c.text == m.summary.killed then eq(strips, 1, page[1] .. ": before how many were killed too") end
         end
-        local strip = of(shot, "frieze")[1]
+        local strip = strips_of(shot)[1]
         shot = draw({ page[1] }, m, at(page[2], 1), { friezes = false })
         local under = {}
         for _, c in ipairs(of(shot, "screen_line")) do
@@ -640,6 +689,38 @@ test("the strip is drawn before the words on it; without it a thin line is under
         near(block_titles(shot)[1].middle, title.middle, 0.01, page[1] .. ": the title is where it was")
         eq(under[1].x1 < strip.x1, true, "no wider than the block")
     end
+end)
+
+test("summary: how the fight ended lies on a strip as high as a title's and as wide as both blocks; so does a session's",
+    function()
+    for _, d in ipairs(DISPLAYS) do
+        for i, m in ipairs({ model({ snap = F.crowd(4), ctx = F.crowd_ctx }),
+            model({ session = F.crowd_session(4, 3), ctx = F.crowd_ctx }) }) do
+            local where = table.concat({ i, d[1], d[2] }, " ")
+            local shot = draw({ "summary" }, m, at(2, i == 1 and 1 or 0), { display = d })
+            local blocks, above = strips_of(shot)
+            eq(#above, 1, where .. ": one")
+            local strip, outcome = above[1], find(shot, m.header.outcome)
+            near((strip.y0 + strip.y1) / 2, outcome.middle, 0.6, where .. ": the words are in its middle")
+            near(strip.y1 - strip.y0, blocks[1].y1 - blocks[1].y0, 0.6, where .. ": as high as a title's")
+            near(strip.x0, blocks[1].x0, 0.6, where .. ": from where the left block's begins")
+            near(strip.x1, blocks[2].x1, 0.6, where .. ": to where the right one's ends")
+            for _, c in ipairs(texts(shot)) do
+                eq(c.middle < strip.y1 or c.y > strip.y1, true, where .. ": «" .. c.text .. "» is under it")
+            end
+            for _, c in ipairs(shot.calls) do
+                if c.fn == "frieze" then break end
+                eq(c.text, nil, where .. ": no word is under it")
+            end
+        end
+    end
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local shot, plain = draw({ "summary" }, m, at(2, 1), { friezes = false }), {}
+    for _, c in ipairs(of(shot, "screen_line")) do
+        if c.y < 300 then plain[#plain + 1] = c end
+    end
+    eq(#plain, 1, "without the strip a line"); near(plain[1].x0, 911, 0.01); near(plain[1].x1, 1822.5, 0.01)
+    near(plain[1].y - find(shot, m.header.outcome).middle, 21, 0.01, "under the words")
 end)
 
 test("summary: a long name of an enemy is written smaller before it is cut", function()
@@ -750,6 +831,27 @@ test("fight: its line under the tabs: how it ended, how long, whom", function()
     near(outcome.x, 240, 0.01)
     near(outcome.middle, 249, 0.01)
     eq(outcome.x1 < time.x and time.x1 < names.x, true, "one after another")
+end)
+
+test("fight: its line lies on a strip over the whole width, between the tabs and the page, in every tab", function()
+    for _, d in ipairs(DISPLAYS) do
+        for _, tab in ipairs(Journal.TABS) do
+            local where = table.concat({ tab, d[1], d[2] }, " ")
+            local m = model({ tab = tab, snap = F.crowd(4), ctx = F.crowd_ctx })
+            local shot = draw({ "fight" }, m, at(3, 1, tab), { display = d })
+            local _, above = strips_of(shot)
+            eq(#above, 1, where .. ": one")
+            local strip = above[1]
+            near((strip.y0 + strip.y1) / 2, find(shot, m.header.outcome).middle, 0.6, where .. ": about the words")
+            near(strip.x0, 234, 0.6, where); near(strip.x1, 1828.5, 0.6, where)
+            for _, h in ipairs(shot.hits) do
+                eq(h[5] < strip.y0 or h[3] > strip.y1, true, where .. ": clear of " .. h[1])
+            end
+            for _, c in ipairs(texts(shot)) do
+                eq(c.middle < strip.y1 or c.y > strip.y1, true, where .. ": «" .. c.text .. "» is under it")
+            end
+        end
+    end
 end)
 
 test("whom it was with: the fullest of the header's lines that fits, not cut, in the summary and the fight", function()
@@ -1263,6 +1365,106 @@ local function long_list(lang)
     list[0].outcome, list[0].time = lang == "ru" and "1234 боя" or "1234 fights", "99:59:59"
     return list
 end
+
+-- Where a text's lower line is: under the top it is asked with, in font sizes.
+local FOOT = 0.9
+local function foot(c) return c.y + FOOT * c.px end
+
+-- The texts beside each other that do not stand on one lower line. split: { x, y }: right of x and under y there is a
+-- block of its own; skip: texts that stand between two lines.
+local function uneven(shot, where, split, skip, out)
+    local function block(c) return c.y >= split[2] and (c.x >= split[1] and 2 or 1) or 0 end
+    local list, sizes = {}, 0
+    for _, c in ipairs(texts(shot)) do if not skip[c.text] then list[#list + 1] = c end end
+    for i, a in ipairs(list) do
+        for j = i + 1, #list do
+            local b = list[j]
+            if block(a) == block(b) and math.abs(a.middle - b.middle) < 0.6 * math.min(a.px, b.px) then
+                if math.abs(a.px - b.px) > 0.01 then sizes = sizes + 1 end
+                if math.abs(foot(a) - foot(b)) > 0.02 then
+                    out[#out + 1] = string.format("%s: «%s» %.2f, «%s» %.2f", where, a.text, foot(a), b.text, foot(b))
+                end
+            end
+        end
+    end
+    return sizes
+end
+
+test("texts of two sizes in a line stand on one lower line, on every page", function()
+    local out, pairs_seen = {}, 0
+    local function look_at(what, m, place, name)
+        -- the blocks begin at the title of the highlights, the pages of the others have a list at the left
+        local shot = draw({ what }, m, place, { display = { 1920, 1080 } })
+        local title, skip = nil, {}
+        for _, c in ipairs(texts(shot)) do if c.text == i18n.t("jtop") then title = c end end
+        local split = title and { title.x - 1, title.y - 5 } or { what == "fight" and place.tab ~= "defense" and 640
+            or 9999, 285 }
+        for _, t in ipairs(what == "summary" and m.summary.top or {}) do
+            if t.who then skip[t.value] = true end
+        end
+        local n = uneven(shot, what .. ", " .. name, split, skip, out)
+        eq(n > 0, true, name .. ": there are such")
+        pairs_seen = pairs_seen + n
+    end
+    for _, lang in ipairs({ "ru", "en" }) do
+        for _, people in ipairs({ 1, 4, 8 }) do
+            local function of_tab(tab, sel)
+                return model({ snap = F.crowd(people), ctx = F.crowd_ctx, lang = lang, tab = tab, sel = sel })
+            end
+            local where = lang .. ", " .. people .. " people "
+            look_at("summary", of_tab("summary"), at(2, 1), where)
+            for _, tab in ipairs(Journal.TABS) do look_at("fight", of_tab(tab, 2), at(3, 1, tab, 2), where .. tab) end
+        end
+        for _, size in ipairs({ { 4, 5 }, { 16, 14 } }) do
+            local total = F.crowd_session(size[1], size[2])
+            local where = lang .. " session, " .. size[1] .. " people "
+            local function of_tab(tab) return model({ session = total, ctx = F.crowd_ctx, lang = lang, tab = tab }) end
+            look_at("summary", of_tab("summary"), at(2, 0), where)
+            for _, tab in ipairs({ "summary", "skills", "defense" }) do
+                look_at("fight", of_tab(tab), at(3, 0, tab), where .. tab)
+            end
+        end
+    end
+    eq(pairs_seen > 1000, true, "looked at: " .. pairs_seen)
+    eq(#out, 0, first_of(out))
+end)
+
+test("the word for the party's sums stands on the line of the numbers, on every page that has them", function()
+    for _, fight in ipairs({ 1, 0 }) do
+        for _, page in ipairs({ { "summary", "summary" }, { "fight", "summary" }, { "fight", "defense" } }) do
+            local m = model({ tab = page[2], session = fight == 0 and F.crowd_session(4, 5) or nil, ctx = F.crowd_ctx })
+            local shot = draw({ page[1] }, m, at(page[1] == "fight" and 3 or 2, fight, page[2]))
+            local sums, line = page[1] == "summary" and m.summary or m.body, foot(find(shot, i18n.t("jparty")))
+            telling()({ sums }, page[2] == "defense" and "armor taken healed"
+                or fight == 0 and "time per_sec boss rest dealt" or "dealt per_sec taken healed")
+            shot = draw({ page[1] }, m, at(page[1] == "fight" and 3 or 2, fight, page[2]))
+            local seen = 0
+            for _, field in ipairs({ "dealt", "per_sec", "taken", "healed", "armor", "time", "boss", "rest" }) do
+                local number = type(sums[field]) == "string" and find(shot, sums[field])
+                if number then
+                    seen = seen + 1
+                    near(foot(number), line, 0.02, page[1] .. " " .. page[2] .. ", fight " .. fight .. ": " .. field)
+                end
+            end
+            eq(seen >= 3, true, "all of them are looked at")
+        end
+    end
+end)
+
+test("a number or a name that got smaller for its room stands where it would have", function()
+    local m = model({ snap = F.crowd(4), ctx = F.crowd_ctx })
+    local s = m.summary
+    s.people[1].dealt, s.rows[1].name, s.rows[2].name = "123 456 789 012 345", LONG .. " " .. LONG, "Огр"
+    local shot = draw({ "summary" }, m, at(2, 1))
+    local whole, small = find(shot, s.people[1].taken), find(shot, s.people[1].dealt)
+    eq(small.px < whole.px - 1, true, "smaller"); near(foot(small), foot(whole), 0.02, "a number")
+    for _, r in ipairs({ s.rows[1], s.rows[2] }) do
+        for _, c in ipairs(texts(shot)) do
+            if c.text:sub(1, 6) == r.name:sub(1, 6) and c.middle > 600 and c.x < 1100 then small = c end
+        end
+        near(foot(small), foot(find(shot, r.hp)), 0.02, "a name")
+    end
+end)
 
 test("a crowd with long names on every display, in both languages: nothing over another, nothing out", function()
     local out, looked = {}, 0
