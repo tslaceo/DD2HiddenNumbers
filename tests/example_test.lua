@@ -100,7 +100,7 @@ test("every row of every section has the example the design names, or none", fun
         when_shown = "meter", summary_autohide = "summary", backdrop = "meter", bar_size = "meter",
         move_meter = "meter", bar_px = false, shadow = false, outline = false,
         hit_numbers = "hits", damage_numbers_size = "hits", boss_hp_numbers = "boss_bar",
-        enemy_hp_numbers = "enemy_bar", player_numbers = "own_bars", enemy_hp_size = "all_bars",
+        enemy_hp_numbers = "enemy_bar", player_numbers = "player_bars", enemy_hp_size = "all_bars",
         enemy_info = "signs", signs_weak = "signs", signs_resist = "signs", signs_status = "signs",
         enemy_plate = "plate", buildup_bars = "buildup", enemy_plate_size = "signs",
         hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",

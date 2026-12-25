@@ -44,7 +44,7 @@ local NOW = 0                              -- the examples' clock: long before a
 local OF = {
     scale = "meter", backdrop = "meter", bar_size = "meter", move_meter = "meter", summary_autohide = "summary",
     hit_numbers = "hits", damage_numbers_size = "hits", boss_hp_numbers = "boss_bar", enemy_hp_numbers = "enemy_bar",
-    player_numbers = "own_bars", enemy_hp_size = "all_bars",
+    player_numbers = "player_bars", enemy_hp_size = "all_bars",
     signs_status = "signs", enemy_plate = "plate", buildup_bars = "buildup",
     hidden_augments = "augment", hidden_rings = "ring", hidden_gear = "gear", hidden_food = "food",
     hidden_camp = "camp", meal_time = "meal",
@@ -623,7 +623,7 @@ local function own(F, back, x)
     return { hp = hp, sp = sp, alpha = 1 }
 end
 
-local function own_bars(room)
+local function player_bars(room)
     return { room = room, side = "right", high = "middle", draw = function(s, F, back)
         local bars = own(F, back, 0)
         if s.values.player_numbers == "off" then return nil end
@@ -633,8 +633,8 @@ end
 
 function EXAMPLES.boss_bar() return { boss_bar() } end
 function EXAMPLES.enemy_bar() return { enemy_bar() } end
-function EXAMPLES.own_bars() return { own_bars() } end
-function EXAMPLES.all_bars() return { boss_bar({ 0, 0.25 }), enemy_bar({ 0.25, 0.57 }), own_bars({ 0.57, 1 }) } end
+function EXAMPLES.player_bars() return { player_bars() } end
+function EXAMPLES.all_bars() return { boss_bar({ 0, 0.25 }), enemy_bar({ 0.25, 0.57 }), player_bars({ 0.57, 1 }) } end
 
 local function plate() return model("plate", function() return ExampleFight.plate(i18n) end) end
 
