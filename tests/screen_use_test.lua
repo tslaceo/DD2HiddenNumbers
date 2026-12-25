@@ -128,6 +128,40 @@ test("the journal opened right after a battle has that fight, and it is kept onc
     end
 end)
 
+test("a battle that ends while the world goes black for the journal is in it as it opens", function()
+    local W = world()
+    Run.fight(1)
+    W.goblin = Run.char("ch221000_00_16", { name = "Harpy", id = 221000, hostile = true, hp = 100000 })
+    Run.battle(true)
+    Run.blow(777)
+    seconds(1)
+    press(F7)
+    eq(Run.phase(), "dark"); eq(W.S.history:count(), 1, "the battle goes on")
+    Run.battle(false)
+    eq(Run.phase(), "dark", "it ends in the black")
+    until_phase("open")
+    eq(W.S.history:count(), 2); eq(Run.at(), "journal 2 fight 1"); eq(Run.has("777"), true, "its page")
+    close()
+    seconds(4)
+    eq(W.S.history:count(), 2, "kept once"); eq(W.S.session:total().session.fights, 2, "in the session too")
+    eq(Run.errors(), "0 nil")
+end)
+
+test("a fight whose end waits comes into the session when the journal was switched on in the settings meanwhile", function()
+    local W = world({ settings = { journal = false } })
+    battle(W, 0.5)
+    open("settings")
+    eq(W.S.session:total(), nil, "off: not counted")
+    W.S.settings:set("journal", true)
+    close()
+    open("journal")
+    eq(W.S.history:count(), 1); eq(W.S.mode, "live", "its end still waits")
+    eq(W.S.session:total() ~= nil and W.S.session:total().session.fights, 1, "the session has it")
+    close()
+    seconds(4)
+    eq(W.S.session:total().session.fights, 1, "once"); eq(Run.errors(), "0 nil")
+end)
+
 test("a battle that comes back after the journal goes on as the fight in it, exactly as without the journal", function()
     local BACK_AGAIN = {
         { "the battle", function(W) W.mode = 2 end, 1, 1500 },
@@ -271,7 +305,7 @@ end)
 test("the start over of the session: asked first, on No; the fights stay", function()
     local W = Run.open("journal", { fights = 3 })
     press(UP)
-    eq(W.S.session:total().session.fights, 3)
+    eq(W.S.session:total().session.fights, 3); eq(Run.text("Whole Session") ~= nil, true)
     press(KEY_R)
     eq(Run.at(), "journal 2 fight 0, start_over? no")
     press(ENTER)
@@ -283,6 +317,7 @@ test("the start over of the session: asked first, on No; the fights stay", funct
     press(F) press(KEY_R) press(UP) press(F)
     eq(W.S.session:total(), nil, "started over"); eq(W.S.history:count(), 3, "the fights are there")
     eq(Run.at(), "journal 2 fight 1", "the session's row is gone")
+    eq(Run.text("Whole Session"), nil, "from the list too")
     close()
     Run.fight(1)
     eq(W.S.session:total().session.fights, 1, "and it counts anew"); eq(Run.errors(), "0 nil")
@@ -426,8 +461,8 @@ local function is_reset(W)
 end
 
 test("the reset of all: a question that starts on No; then every setting is as new and no fight is lost", function()
-    for _, engine in ipairs({ false, true }) do
-        local W = Run.open("settings", { fights = 2, settings = CHANGED, engine = engine })
+    for _, o in ipairs({ {}, { engine = true }, { display = { 3840, 2160 } } }) do
+        local W = Run.open("settings", { fights = 2, settings = CHANGED, engine = o.engine, display = o.display })
         seconds(3)
         local file = R.files[HISTORY_FILE]
         eq(on_disk(), 2, "the fights are on the disk")

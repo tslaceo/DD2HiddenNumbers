@@ -506,6 +506,8 @@ test("an error in the keys closes it, and the player is never left in a game tha
     }
     for _, b in ipairs(broken) do
         local W = Run.open("settings")
+        press(DOWN)
+        eq(Run.at(), "settings 2 meter")
         local M = mod(b[2])
         local fn = M[b[3]]
         M[b[3]] = function() error("boom") end
@@ -517,8 +519,25 @@ test("an error in the keys closes it, and the player is never left in a game tha
         eq(Run.phase(), nil, b[1] .. ": and stays so")
         M[b[3]] = fn
         frame()
+        eq(Run.at(), "journal 1", b[1] .. ": what the choice was on is forgotten, the error may be there")
         all_well(W, b[1], { errors = true })
+        eq(Run.at(), "settings 2 general", b[1])
     end
+end)
+
+test("a choice past the last row, before its rows are counted, is on the last one, and its page is built once", function()
+    local W = Run.open("journal", { fights = 1 })
+    press(F)
+    frames(20)
+    local at, J = W.S.screen.at, mod("journal")
+    at.tab = "enemies"
+    frames(2)
+    local build, built = J.enemies, 0
+    J.enemies = function(...) built = built + 1 return build(...) end
+    at.sel, W.S.screen.models.rows = 99, nil
+    frames(5)
+    J.enemies = build
+    eq(at.sel, 1); eq(built, 1); eq(Run.errors(), "0 nil")
 end)
 
 test("an error in its drawing closes it, in every phase it is drawn in", function()
