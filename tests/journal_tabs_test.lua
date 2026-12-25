@@ -146,10 +146,10 @@ test("session: the fights, their time and how many with a boss, in the right plu
     eq(header(total_of(table.unpack(list, 1, 3))), "3 боя | 10:00 | с боссами 3, остальных 0 | Вся сессия", "three")
     eq(header(total_of(table.unpack(list, 1, 12))), "12 боёв | 40:00 | с боссами 11, остальных 1 | Вся сессия", "12")
     eq(header(total_of(table.unpack(list))), "21 бой | 1:10:00 | с боссами 11, остальных 10 | Вся сессия", "21")
-    eq(header(total_of(one), "en"), "1 fight | 0:10 | with bosses 0, without 1 | Whole session", "English")
-    eq(header(total_of(one, one), "en"), "2 fights | 0:20 | with bosses 0, without 2 | Whole session", "English, two")
+    eq(header(total_of(one), "en"), "1 fight | 0:10 | with bosses 0, without 1 | Whole Session", "English")
+    eq(header(total_of(one, one), "en"), "2 fights | 0:20 | with bosses 0, without 2 | Whole Session", "English, two")
     eq(header(nil), "В этой сессии боёв пока нет | nil | nil | Вся сессия", "none yet")
-    eq(header(nil, "en"), "No fights in this session yet | nil | nil | Whole session", "English, none")
+    eq(header(nil, "en"), "No fights in this session yet | nil | nil | Whole Session", "English, none")
 end)
 
 test("session: the party's numbers, then each member's by the damage dealt, the bar by the damage a second", function()

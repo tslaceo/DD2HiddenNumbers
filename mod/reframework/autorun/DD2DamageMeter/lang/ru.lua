@@ -62,24 +62,19 @@ return {
     type_NonMagicElement = "Стихийный",
     type_Fixed = "Фиксированный",
 
-    -- the settings window: its title, its pages, the names of their rows
+    -- the settings: their title, their sections, the names of the rows
     settings_title = "Настройки",
     sgroup_general = "Общее",
     setting_scale = "Размер всего мода",
     setting_language = "Язык",
-    setting_renderer = "Вид мода",
     setting_fight_journal = "Журнал боёв",
     setting_debug = "Отладочный лог",
-    setting_reset = "Сбросить настройки",
     sgroup_meter = "Метр урона",
     setting_when_shown = "Показывать метр",
     setting_summary_autohide = "Убирать сводку через",
     setting_backdrop = "Тёмный фон",
     setting_bar_size = "Толщина полос",
-    setting_bar_px = "Толщина полос",
     setting_move_meter = "Передвинуть метр",
-    setting_shadow = "Тень",
-    setting_outline = "Обводка",
     sgroup_sections = "Что в метре",
     scol_live = "В бою",
     scol_summary = "После боя",
@@ -112,19 +107,16 @@ return {
     setting_hidden_food = "Еда и зелья",
     setting_hidden_camp = "Походная еда",
     setting_meal_time = "Таймер еды",
-    setting_hidden_stats_size = "Размер панели",
     sgroup_keys = "Клавиши",
     setting_toggle_key = "Показать или скрыть метр",
     setting_journal_key = "Открыть журнал",
     setting_settings_key = "Открыть настройки",
     setting_pad_open = "Журнал с геймпада",
 
-    -- the settings window: the values as text
+    -- the settings: the values as text
     lang_auto = "Авто",
     lang_en = "English",
     lang_ru = "Русский",
-    renderer_native = "Как в игре",
-    renderer_imgui = "Старый",
     keep_off = "Выключен",
     keep_game = "До выхода из игры",
     keep_disk = "Сохранять на диск",
@@ -146,7 +138,6 @@ return {
     switch_on = "Включено",
     switch_off = "Выключено",
     svalue_pct = "%d %%",
-    svalue_px = "%d px",
     svalue_sec = "%d с",
     svalue_never = "Никогда",
     press_a_key = "Нажми клавишу (Esc: отмена)",
@@ -171,30 +162,23 @@ return {
     myfmt_current_max = "сколько есть и максимум",
     myfmt_current_max_full = "сколько есть и максимум, а в скобках полный максимум, если часть его потеряна",
 
-    -- the settings window: the help of the chosen row
+    -- the settings: the help of the chosen row
     setting_help_scale = "Размер всего, что рисует мод, кроме этого экрана, подсказок под полосой здоровья босса, "
         .. "скрытых чисел и значка таймера еды.",
-    setting_help_scale_old = "Размер всего, что рисует мод, кроме подсказок под полосой здоровья босса.",
     setting_help_language = "Язык мода. Авто: мод старается говорить на языке игры. Если перевода на него нет, будет "
         .. "английский.",
-    setting_help_renderer = "Как в игре: шрифтом, рамками и полосами самой игры. Старый: каким мод был до версии 2.0.",
     setting_help_fight_journal = "Хранит до 100 последних боёв. До выхода из игры: пока не закроешь игру. Сохранять на "
         .. "диск: и после её перезапуска.",
     setting_help_debug = "Проблема с модом? Включи это, попробуй сделать то же самое, что сломало его в прошлый раз, и "
         .. "отправь логи разработчику. Как это сделать, написано на странице мода на Nexus. В остальное время можно "
         .. "держать выключенным.",
-    setting_help_reset = "Вернёт все настройки, клавиши и место метра к начальным. Язык и журнал боёв останутся как "
-        .. "есть.",
     setting_help_when_shown = "Когда метр появляется сам: в бою, после боя со сводкой или никогда. Клавиша %s покажет "
         .. "и скроет его в любой момент.",
     setting_help_summary_autohide = "Сколько сводка остаётся на экране после боя.",
     setting_help_backdrop = "Мягкое тёмное пятно за метром, чтобы он читался на фоне снега и неба. Чем больше, тем "
         .. "темнее.",
     setting_help_bar_size = "Толщина цветных полос в метре.",
-    setting_help_bar_px = "Толщина цветных полос в метре.",
     setting_help_move_meter = "Поставь метр в любое место экрана.",
-    setting_help_shadow = "Тень под текстом и цифрами метра.",
-    setting_help_outline = "Тёмная обводка вокруг цифр метра, чтобы они читались на светлом фоне.",
     setting_help_section_enemies = "Кого из врагов убили, кто остался жив и сколько у кого было здоровья. Только после "
         .. "боя.",
     setting_help_section_damage = "Сколько урона нанёс врагам каждый в группе.",
@@ -206,8 +190,6 @@ return {
     setting_help_section_other = "Урон врагов от падений, а ещё урон и лечение, про которые неизвестно, чьи они.",
     setting_help_hit_numbers = "Урон каждого удара там, куда он попал. Цвет того, кто бьёт, как в метре. Цветные: "
         .. "цветное само число. Подчёркнутые: белое число, под ним цветная черта.",
-    setting_help_hit_numbers_old = "Урон каждого удара там, куда он попал. Цвет того, кто бьёт, как в метре. Цветные: "
-        .. "цветное само число. Подчёркнутые: число на плашке этого цвета.",
     setting_help_damage_numbers_size = "Размер цифр урона на врагах.",
     setting_help_boss_hp_numbers = "Цифры справа от полосы здоровья босса. Сейчас: %s.",
     setting_help_enemy_hp_numbers = "Цифры над головами врагов. Сейчас: %s.",
@@ -233,15 +215,27 @@ return {
     setting_help_hidden_camp = "Показывает, что даёт походная еда и на сколько её хватит.",
     setting_help_meal_time = "Сколько ещё действует походная еда: слева от значков состояния над твоей полосой "
         .. "здоровья. Значок сереет по часовой стрелке.",
-    setting_help_meal_time_old = "Сколько ещё действует походная еда: слева от значков состояния над твоей полосой "
-        .. "здоровья.",
-    setting_help_hidden_stats_size = "Размер панели с числами усилителей, колец, снаряжения и еды.",
     setting_help_toggle_key = "Показывает и скрывает метр. Чтобы сменить клавишу, подтверди и нажми новую.",
     setting_help_journal_key = "Открывает и закрывает журнал боёв, если он не выключен. Чтобы сменить клавишу, "
         .. "подтверди и нажми новую.",
     setting_help_settings_key = "Открывает и закрывает настройки. Чтобы сменить клавишу, подтверди и нажми новую.",
     setting_help_pad_open = "L1 и R3 вместе открывают журнал и закрывают этот экран. На геймпаде Xbox это "
         .. "LB\u{A0}и\u{A0}RS.",
+    -- the mod's screen: what the keys at its bottom do
+    hint_details = "Подробнее",
+    hint_select = "Выбрать",
+    hint_reset_all = "Сбросить всё",
+    hint_reset_selected = "Сбросить выбранное",
+    hint_start_over = "Начать заново",
+    -- its questions before a reset, and their answers
+    dialog_reset = "Сбросить все настройки? Клавиши и место метра тоже вернутся к начальным. Язык и журнал боёв "
+        .. "останутся как есть.",
+    dialog_start_over = "Начать сессию заново? «Вся сессия» начнёт считать с нуля. Бои в журнале останутся.",
+    dialog_yes = "Да",
+    dialog_no = "Нет",
+    -- its journal: without a fight, and when it is switched off
+    journal_empty = "Боёв пока нет",
+    journal_off_where = "Журнал боёв выключен. Включить его можно в настройках: раздел «Общее», строка «Журнал боёв».",
     -- what the keys at the bottom of the settings window do
     hint_confirm = "Подтвердить",
     hint_change = "Изменить",
@@ -255,8 +249,11 @@ return {
     hint_turn_off = "Выключить",
     -- REFramework's menu
     settings_in_window = "Настройки — в окне мода, клавиша %s",
-    open_settings = "Открыть окно настроек",
+    open_settings = "Открыть настройки",
     menu_settings_key = "Клавиша окна настроек",
+    menu_part_off = "Часть мода выключилась из-за повторных ошибок и заработает снова, когда загрузишь сохранение; "
+        .. "причина записана в логе.",
+    menu_drawer_waiting = "Мод пока не может рисовать на экране и пробует снова, а бои всё равно считает.",
 
     missing_methods = "Обновление игры? Нет методов: %d",
 
