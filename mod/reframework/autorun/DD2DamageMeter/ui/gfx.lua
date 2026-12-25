@@ -29,8 +29,8 @@
 --   Gfx.epoch() -> integer    grows when a text width measured before may be wrong (a glyph's or a face's widths
 --                   learned, the screen ready, another display size, black beside the picture or no more): a file that
 --                   keeps one drops it when this differs from the epoch it kept it with
---   Gfx.text_width(s, px, style, rest), Gfx.number_width(s, px, style, rest) -> number   the width of what the lists'
---                   `text` and `number` draw when asked so (a number has its digits in cells of one width);
+--   Gfx.text_width(s, px, style, rest, narrow), Gfx.number_width(s, px, style, rest) -> number   the width of what the
+--                   lists' `text` and `number` draw when asked so (a number has its digits in cells of one width);
 --                   imgui.calc_text_size is for the default style
 --   Gfx.px() -> number        the font size pushed last (the lists draw with it when none is given)
 --   Gfx.display() -> w, h | nil   the size of the picture in px; nil while it cannot be asked or is none (a minimized
@@ -155,9 +155,9 @@ local function fake_width(s, px, style)
     return (utf8.len(s) or #s) * px * 0.5
 end
 
-function Gfx.text_width(s, px, style, rest)
-    if fake == nil then return canvas:text_width(s, px, style, rest) end
-    return fake_width(s, px, style)
+function Gfx.text_width(s, px, style, rest, narrow)
+    if fake == nil then return canvas:text_width(s, px, style, rest, narrow) end
+    return fake_width(s, px, style) * (narrow or 1)
 end
 
 function Gfx.number_width(s, px, style, rest)

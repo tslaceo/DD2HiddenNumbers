@@ -1666,8 +1666,18 @@ test("a text's glyphs are made at a size of their own; a game that has no such s
     ready()
     text = E.late(host.add, host, "Text")
     E.late(host.set, host, text, "Raster", 36)
-    E.late(host.set, host, text, "FontSize", 24)
+    E.late(host.set, host, text, "FontSize", 24, 24)
     eq(text.obj.props.RasterSize, nil, "not written"); eq(text.obj.props.FontSize.w, 24, "the rest is")
+end)
+
+test("a text's letters can be as wide as they like, whatever their height; the ruler's are as wide as high", function()
+    world()
+    ready()
+    local text = E.late(host.add, host, "Text")
+    E.late(host.set, host, text, "FontSize", 21.6, 24)
+    eq(text.obj.props.FontSize.w, 21.6, "across"); eq(text.obj.props.FontSize.h, 24, "down")
+    local ruler = host.ruler.obj.props.FontSize
+    eq(ruler.w, 40, "the ruler, across"); eq(ruler.h, 40, "the ruler, down")
 end)
 
 test("a screen that could not be asked whether it is there is found by its name and destroyed", function()

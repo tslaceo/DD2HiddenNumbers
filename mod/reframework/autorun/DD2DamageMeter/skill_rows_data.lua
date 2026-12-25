@@ -351,12 +351,12 @@ skill[87].rows = { {}, {}, { R("Урон по воскресшим пешкам"
 -- The next three hit harder for what is burnt: the game adds the curve's value to 1
 -- Heavenly Shot
 local FULL_BLAST = "Job02Parameter.FullBlastParam.Damage"
-skill[23].rows = { { R("Урон за 300 / 1 000 / 1 650 выносливости", "Damage for 300 / 1 000 / 1 650 Stamina",
-    "×{1} / ×{2} / ×{3}", { FULL_BLAST .. "(300)", 2, "and_one" }, { FULL_BLAST .. "(1000)", 5, "and_one" },
+skill[23].rows = { { R("Урон за 300/1 000/1 650 выносливости", "Damage for 300/1 000/1 650 Stamina",
+    "×{1}/×{2}/×{3}", { FULL_BLAST .. "(300)", 2, "and_one" }, { FULL_BLAST .. "(1000)", 5, "and_one" },
     { FULL_BLAST .. "(1650)", 7, "and_one" }) } }
 -- Magike Sperepelote, Magike Speregonne, Magike Sperebaliste
 local GUNGNIR = "Job07Parameter.GungnirParam.AttackRate"
-skill[77].rows = { { R("Урон за 250 / 1 000 выносливости", "Damage for 250 / 1 000 Stamina", "×{1} / ×{2}",
+skill[77].rows = { { R("Урон за 250/1 000 выносливости", "Damage for 250/1 000 Stamina", "×{1}/×{2}",
     { GUNGNIR .. "(250)", 3, "and_one" }, { GUNGNIR .. "(1000)", 4.5, "and_one" }) } }
 -- Martyr's Bolt
 skill[91].rows = { { R("Урон за 97,5% здоровья", "Damage for 97.5% of Health", "×{1}",

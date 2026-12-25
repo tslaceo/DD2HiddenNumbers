@@ -225,7 +225,7 @@ local function picture(d)
         local texts = {}
         for _, c in ipairs(rec.calls) do
             if c.text ~= nil and c.px ~= nil then
-                local w = rec.width(c.text, c.px)
+                local w = rec.width(c.text, c.px) * (c.narrow or 1)
                 texts[#texts + 1] = { text = c.text, px = c.px, x0 = c.x, y0 = c.y, x1 = c.x + w, y1 = c.y + c.px }
                 reach(c.x, c.y, c.x + w, c.y + c.px)
             elseif c.fn ~= "back" and c.fn ~= "rule" then -- their soft ends may leave it

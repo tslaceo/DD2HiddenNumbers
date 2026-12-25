@@ -88,11 +88,11 @@ end
 local function square(c, x, y, size) c.x0, c.y0, c.x1, c.y1 = x, y, x + size, y + size end
 
 CALLS.text = {
-    take = function(c, x, y, _, s, px, style, _, rest)
+    take = function(c, x, y, _, s, px, style, _, rest, narrow)
         c.s, c[5] = s, px or Gfx.px()
-        text_box(c, x, y, Gfx.text_width(s, c[5], style, rest), c[5])
+        text_box(c, x, y, Gfx.text_width(s, c[5], style, rest, narrow), c[5])
     end,
-    put = function(dl, c, dx, dy) dl:text(c[1] + dx, c[2] + dy, c[3], c[4], c[5], c[6], c[7], c[8]) end,
+    put = function(dl, c, dx, dy) dl:text(c[1] + dx, c[2] + dy, c[3], c[4], c[5], c[6], c[7], c[8], c[9]) end,
 }
 CALLS.number = {
     take = function(c, x, y, _, s, px, style)

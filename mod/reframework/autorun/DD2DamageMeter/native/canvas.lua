@@ -14,7 +14,7 @@
 --                          that size (Skin.raster); epoch() grows when a width asked before may be wrong; button(tag)
 --                          -> the text of a gamepad button's sign (nil: "<ICON tag>")
 --   canvas.window, canvas.back             the lists; list.native is true
---   canvas:text_width(s, px, style, rest) -> number    the width of a text asked so of list:text
+--   canvas:text_width(s, px, style, rest, narrow) -> number    the width of a text asked so of list:text
 --   canvas:number_width(s, px, style, rest) -> number  the same of list:number (to within half a pixel)
 --   canvas:begin(h)        a frame begins on a display `h` px high: the lists are empty
 --   canvas:fade(k)         everything drawn from now on, on both lists, until the next fade(k) or begin is `k` (0..1)
@@ -38,9 +38,10 @@
 --   or top to bottom), add_quad_filled(a, b, c, d, color) and add_quad(..., thickness) for diamonds (a square on its
 --   corner), add_line(p, q, color, thickness).
 --   Only here:
---     text(x, y, color, s, px, style, alpha, rest)    style "scene" | "menu" (default); px: default the current size;
---                                               rest: the size a text whose size is animated comes to rest at (default
---                                               px)
+--     text(x, y, color, s, px, style, alpha, rest, narrow)    style "scene" | "menu" (default); px: default the current
+--                                               size; rest: the size a text whose size is animated comes to rest at
+--                                               (default px); narrow: how much of their width its letters have, their
+--                                               height stays (0..1, default 1)
 --     number(x, y, color, s, px, style, alpha, tie)   a text whose digits do not move when others change: each is in
 --                                               the middle of a cell as wide as the widest digit. It is one text (one a
 --                                               digit would lay each one's shade over its neighbours): what a digit
@@ -186,7 +187,7 @@ local function text_at(x, y, px)
 end
 
 -- The record of a text; nil when nothing of it would be seen.
-local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
+local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest, narrow)
     style = style or "menu"
     local kind, canvas = kinds[style], list.canvas
     if kind == nil then error("no text style " .. tostring(style), 3) end
@@ -201,10 +202,10 @@ local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
     if kinds == CELLS_KIND then
         message, width = canvas:padded(s, size), canvas:number_width(s, px, style, rest)
     else
-        width = canvas:text_width(s, px, style, rest)
+        width = canvas:text_width(s, px, style, rest, narrow)
     end
     local c = add(list, kind)
-    c.x, c.y, c.color, c.s, c.size = tx, ty, color, message, size
+    c.x, c.y, c.color, c.s, c.size, c.across = tx, ty, color, message, size, size * (narrow or 1)
     c.w, c.h = ceil((width + 2 * px) / REGION_STEP) * REGION_STEP, ceil(1.6 * size)
     c.raster, c.shade, c.sign = Skin.raster(style, resting, canvas.h), Skin.shade(style, resting), nil
     return c
@@ -232,7 +233,8 @@ function List:key(tag, cx, cy, px, alpha)
     if color >> 24 == 0 then return end
     local message = Skin.PAD[tag] and self.canvas.button(tag) or S.message:format(tag)
     local c = add(self, CELLS_KIND.menu)
-    c.x, c.y, c.color, c.s, c.size = round(cx - S.x * size), round(cy - S.y * size), color, message, size
+    c.x, c.y, c.color, c.s = round(cx - S.x * size), round(cy - S.y * size), color, message
+    c.size, c.across = size, size
     c.w, c.h = ceil(6 * size), ceil(1.6 * size)
     c.raster, c.shade, c.sign = Skin.raster("menu", size, self.canvas.h), Skin.shade("menu", size), true
 end
@@ -585,9 +587,9 @@ local function text_kind(style, tags)
                 el.shade = c.shade
                 host:set(el, "Style", style, c.shade)
             end
-            if el.size ~= c.size then
-                el.size = c.size
-                host:set(el, "FontSize", c.size)
+            if el.size ~= c.size or el.across ~= c.across then
+                el.size, el.across = c.size, c.across
+                host:set(el, "FontSize", c.across, c.size)
             end
             if el.raster ~= c.raster then
                 el.raster = c.raster
@@ -1093,8 +1095,8 @@ local function in_px(self, em, px, style, rest)
     return em * px * FONT_K * self.stretch(Skin.raster(style or "menu", (rest or px) * FONT_K, self.h))
 end
 
-function Canvas:text_width(s, px, style, rest)
-    return in_px(self, self.width(s), px, style, rest)
+function Canvas:text_width(s, px, style, rest, narrow)
+    return in_px(self, self.width(s), px, style, rest) * (narrow or 1)
 end
 
 -- What is known of a number `s`, until the widths change: { em = its width in font sizes, [font size] = its text

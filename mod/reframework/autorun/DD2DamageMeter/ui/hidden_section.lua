@@ -9,9 +9,9 @@
 --   HiddenSection.draw(bg, rows, anchor, dw, dh)
 --     bg: the background list; dw, dh: the display's size in px
 --     rows: { { name, value } | { text } } (HiddenStatsModel.panel's, checked by the caller). A name stands at the left
---       and its value at the right, both in the greys of that screen's own rows. A name and its value too long for one
---       line are drawn smaller, so that APART units stay between them. A text is wrapped, smaller and all in the gold
---       of the game's descriptions.
+--       and its value at the right, both in the greys of that screen's own rows, at least a space between them. Where
+--       they have no room for it their letters are narrower, both alike, and as high as in the other rows
+--       (SceneText.fitted). A text is wrapped, smaller and all in the gold of the game's descriptions.
 --     anchor: Hover.anchor (game/hidden_screens.lua): `up` (true: the guild), `section` = { x, y, line } in GUI space,
 --       the left end and the line the section hangs on or, at the guild, the one the header under it begins with; the
 --       measured place when it is missing; line = { x, w }: where that line begins and how long it is drawn (nil: the
@@ -29,7 +29,6 @@ local GUI_H = 1080
 local BIG, SMALL = 24, 20      -- the font sizes of a row and of a text
 local TEXT_LINE, AIR = 27, 11  -- a line of a text, and the room over the first and under the last
 local PAD = 9                  -- between a standing line and the words
-local APART = 20               -- the least between a name and its value
 local LEAST = 40               -- the least height of a row with the letters of a row
 local GOLD = 0x66B6D6EC
 
@@ -62,7 +61,7 @@ function HiddenSection.draw(bg, rows, anchor, dw, dh)
     local x, y = EnemyBars.to_screen(at and at.x or B.x, at and at.y or B.y, dw, dh)
     local big, small = BIG * u / Skin.FONT_K, SMALL * u / Skin.FONT_K
     local left, right = x + (B.left + PAD) * u, x + (B.right - PAD) * u
-    local function width(s, px) return (SceneText.size(s, px, "menu")) end
+    local function width(s, px, narrow) return (SceneText.size(s, px, "menu", nil, narrow)) end
     -- how high each row is, and the lines of the texts
     local texts, n, lines = {}, 0, 0
     for i, r in ipairs(rows) do
@@ -75,6 +74,7 @@ function HiddenSection.draw(bg, rows, anchor, dw, dh)
     local row, air, close = heights(B, plain, n, lines, anchor.bottom and anchor.bottom - y / u)
     if row == nil then return end
     local letters = close and small or big
+    local room = right - left - width(" ", letters)  -- of a name and its value
     local h = (lines * TEXT_LINE + n * 2 * air + plain * row) * u
     local top = up and y - B.gap * u - h or y
     for _, across in ipairs({ B.left, B.right }) do
@@ -88,8 +88,8 @@ function HiddenSection.draw(bg, rows, anchor, dw, dh)
     local function across(line_y) bg:seam(B.line, x0, line_y, x1, line_y) end
     -- the line the section hangs on is the game's own
     if up then across(top) end
-    local function text(at_x, middle, s, color, px)
-        SceneText.draw(bg, at_x, middle - SceneText.MIDDLE * px, s, color, px, nil, "menu")
+    local function text(at_x, middle, s, color, px, narrow)
+        SceneText.draw(bg, at_x, middle - SceneText.MIDDLE * px, s, color, px, nil, "menu", nil, narrow)
     end
     local row_top = top
     for i, r in ipairs(rows) do
@@ -98,11 +98,11 @@ function HiddenSection.draw(bg, rows, anchor, dw, dh)
                 text(left, row_top + (air + (k - 0.5) * TEXT_LINE) * u, s, GOLD, small)
             end
         else
-            local px, long = letters, width(r.name, letters) + width(r.value, letters)
-            if long > right - left - APART * u then px = letters * (right - left - APART * u) / long end
+            local long = width(r.name, letters) + width(r.value, letters)
+            local px, narrow = SceneText.fitted(letters, long, room)
             local middle = row_top + row * u / 2
-            text(left, middle, r.name, B.name, px)
-            text(right - width(r.value, px), middle, r.value, B.value, px)
+            text(left, middle, r.name, B.name, px, narrow)
+            text(right - width(r.value, px, narrow), middle, r.value, B.value, px, narrow)
         end
         row_top = row_top + (texts[i] and #texts[i] * TEXT_LINE + 2 * air or row) * u
         across(row_top)

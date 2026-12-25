@@ -154,7 +154,7 @@ test("a text: its font size, its place for the same digits' middle, room around 
     world()
     frame(function(dl) dl:text(100, 50, 0x80FFFFFF, "12345678", 30, "scene", 0.5) end)
     local t = seen("Text")[1]
-    near(t.p.FontSize[1], 30 * K, 1e-9, "size")
+    near(t.p.FontSize[1], 30 * K, 1e-9, "size across"); near(t.p.FontSize[2], 30 * K, 1e-9, "and down")
     at(t, 100, math.floor(50 + 30 * (0.485 - 0.822 * K) + 0.5))
     eq(t.p.Color[1], 0x40FFFFFF, "its alpha halved")
     eq(t.p.Region[1] >= 8 * 0.5 * 30 * K + 2 * 30, true, "room for it: " .. t.p.Region[1])
@@ -248,6 +248,43 @@ test("a text is as wide as its glyphs come out at the size they are made at: ove
     near(canvas:number_width("1 2", size, "scene"), 36 * 1.02, 1e-9, "a number")
     near(canvas:number_width("1 2", size), 36 * 1.02, 1e-9, "a number on leather")
     near(canvas:number_width("<1", size, "scene"), 24 * 1.02, 1e-9, "one that is drawn as a text")
+end)
+
+test("a text with narrower letters: as high as ever, in its place, its glyphs made as those beside it", function()
+    world()
+    local narrow = 0.9
+    local function draw(dl)
+        dl:text(100, 50, WHITE, "12345678", 30, "menu", nil, nil, narrow)
+        dl:text(100, 90, WHITE, "12345678", 30, "menu")
+    end
+    frame(draw)
+    local t, beside = seen("Text")[1], seen("Text")[2]
+    near(t.p.FontSize[1], 0.9 * 30 * K, 1e-9, "across"); near(t.p.FontSize[2], 30 * K, 1e-9, "down")
+    eq(t.p.Raster[1], beside.p.Raster[1], "the glyphs' size")
+    eq(t.p.Position[1], 100, "x"); eq(beside.p.Position[2] - t.p.Position[2], 40, "on its line")
+    local whole = canvas:text_width("12345678", 30, "menu")
+    near(canvas:text_width("12345678", 30, "menu", nil, 0.9), 0.9 * whole, 1e-9, "its width")
+    frame(draw)
+    eq(#host.log, 0, "not written again")
+    narrow = 0.85
+    frame(draw)
+    eq(#host.log, 1, "one setter"); eq(host.log[1][2], "FontSize", "the font's size")
+    -- its element serves one with letters as wide as ever
+    narrow = nil
+    frame(draw)
+    near(t.p.FontSize[1], 30 * K, 1e-9, "as wide again")
+end)
+
+test("a number and a key's sign have letters as wide as high", function()
+    world()
+    frame(function(dl)
+        dl:number(1, 2, WHITE, "12", 20, "menu")
+        dl:key("F7", 50, 50, 20)
+    end)
+    eq(#seen("Text"), 2, "both")
+    for _, t in ipairs(seen("Text")) do
+        near(t.p.FontSize[1], 20 * K, 1e-9, "across"); near(t.p.FontSize[2], 20 * K, 1e-9, "down")
+    end
 end)
 
 -- The canvas with a face whose signs differ in width.

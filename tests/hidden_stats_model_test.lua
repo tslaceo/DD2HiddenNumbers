@@ -685,6 +685,8 @@ test("rows whose numbers are missing or 0 are left out", function()
     eq(shown(3554, nil), "Урон любого удара: 1", "Кольцо насмешки")
     eq(shown(3543, ring_raw()), "nil", "Кольцо немилости: the distance not alone")
     eq(shown(10214, {}), "nil", "Кольцо храбрости with its table unread")
+    eq(shown(10216, ring_raw()), "nil", "Кольцо безмятежности: when it holds not without what it does")
+    eq(shown(10217, ring_raw({ v1 = 0 })), "nil", "Кольцо монолога: the same")
     -- one enemy in a hundred for each whole point of the game's number, and no row for less than one
     eq(shown("Job08_02", { v1 = 0.9 }), "nil", "less than one enemy in a hundred")
     for v1, says in pairs({ [1.2] = "≈ с 1 врага из 100", [2.5] = "≈ с 2 врагов из 100",

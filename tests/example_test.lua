@@ -751,6 +751,19 @@ test("the rows of a thing's card are whole on every display, names and values, a
     end
 end)
 
+test("a row too long for the card has the narrower letters it has in the game", function()
+    local own, row = ExampleFight.hidden, { name = string.rep("Урон ", 9) .. "Урон", value = "+100" }
+    draw("ring", { lang = "en" })                     -- the rows are asked for anew with another language
+    ExampleFight.hidden = function() return { row } end
+    local ok, shot = pcall(draw, "ring", { lang = "ru" })
+    ExampleFight.hidden = own
+    draw("ring", { lang = "en" })
+    if not ok then error(shot, 0) end
+    local name, value = shot.text(row.name), shot.text(row.value)
+    eq(name.raw.narrow < 1, true, "narrower"); eq(value.raw.narrow, name.raw.narrow, "both alike")
+    eq(name.x1 < value.x0, true, "apart")
+end)
+
 -- An error of its own ----------------------------------------------------------------------------------
 
 test("an example that fails is not there, and says why; the screen stays", function()

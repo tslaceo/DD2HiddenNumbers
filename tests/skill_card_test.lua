@@ -12,6 +12,7 @@ Gfx.fake(rec)
 
 local GREY = 0x59F3FBFF -- the rows of the guild's own
 local FONT_K = 1.2
+local SPACE = Bounds.width(" ", 1) / FONT_K -- how wide one is, x the font size
 local SEEN = 0.957      -- how much of the length it is drawn at a line of the game's is to be seen
 local DISPLAYS = { { 1280, 720 }, { 1280, 800 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 },
     { 5120, 1440 } }
@@ -52,8 +53,8 @@ local function draw(card, at)
         else
             local x0, y0, x1, y1 = Bounds.box(c)
             eq(c.style, "menu", "in the menus' letters"); eq(c.color, GREY, "and the guild's grey")
-            out.texts[#out.texts + 1] = { text = c.text, size = c.px * FONT_K / u, x0 = (x0 - left) / u,
-                x1 = (x1 - left) / u, y0 = y0 / u, y1 = y1 / u, middle = (c.y + c.px * 0.485) / u,
+            out.texts[#out.texts + 1] = { text = c.text, size = c.px * FONT_K / u, narrow = c.narrow,
+                x0 = (x0 - left) / u, x1 = (x1 - left) / u, y0 = y0 / u, y1 = y1 / u, middle = (c.y + c.px * 0.485) / u,
                 foot = (c.y + c.px * 0.9) / u }
         end
     end
@@ -86,7 +87,7 @@ test("the rows stand right under the last line of the hint, 28 high, with a line
             end
             eq(p.lines[n + 1].y <= UNDER, true, what .. "nothing on what comes next")
             for _, t in ipairs(p.texts) do
-                near(t.size, 20, 1e-6, what .. "letters of 20: " .. t.text)
+                near(t.size, 20, 1e-6, what .. "letters of 20: " .. t.text); eq(t.narrow, 1, what .. "wide: " .. t.text)
                 near((t.middle - top) % 28, 14, 1e-6, what .. "in the middle of its row: " .. t.text)
                 eq(t.x0 >= FILM.x1, true, what .. "beside the film: " .. t.text)
             end
@@ -117,7 +118,10 @@ test("the price ends where the values do, on the line of the name", function()
     end)
 end)
 
-test("the price keeps 20 from the name: smaller for a long one, none where there is no room", function()
+-- `n` letters, how wide they are in the font size of a row.
+local function letters(n) return string.rep("о", n), Bounds.width("о", 20 / FONT_K) * n end
+
+test("the price keeps 20 from the name: in narrower letters for a long one, none where there is no room", function()
     each_display(function(what)
         local cost = "300 выносливости + 45/с"
         local short = draw({ cost = cost }, place(2)).texts[1]
@@ -126,27 +130,43 @@ test("the price keeps 20 from the name: smaller for a long one, none where there
             near(t.x1, RIGHT, 1e-6, what .. "still at the right")
             eq(t.x0 >= NAME_X + w / 2 + 20 - 1e-6, true, what .. "20 from a name of " .. w)
         end
-        local long = string.rep("Выносливость ", 3) .. "300"
-        local t = draw({ cost = long }, place(2, 470)).texts[1]
-        eq(t.size < short.size, true, what .. "smaller"); near(t.x0, NAME_X + 235 + 20, 1e-6, what .. "just as much")
-        near(t.foot, short.foot, 1e-6, what .. "on the same line")
+        local room = RIGHT - (NAME_X + 235 + 20)
+        for _, n in ipairs({ 22, 26, 40 }) do
+            local long, wide = letters(n)
+            local t = draw({ cost = long }, place(2, 470)).texts[1]
+            near(t.narrow, math.max(0.8, room / wide), 1e-6, what .. "narrower: " .. n)
+            near(t.size, 20 * math.min(1, room / wide / 0.8), 1e-6, what .. "smaller past the least width: " .. n)
+            near(t.x0, NAME_X + 235 + 20, 1e-6, what .. "just as much")
+            near(t.foot, short.foot, 1e-6, what .. "on the same line")
+        end
         eq(#draw({ cost = cost }, place(2, 1000)).texts, 0, what .. "a name as long as the line")
     end)
 end)
 
-test("one too long for its line is drawn smaller: a name and its value with 20 between them, a text by itself",
+test("one too long for its line has narrower letters: a name and its value, a space between them, a text by itself",
     function()
     each_display(function(what)
-        local long = { name = string.rep("Восстанавливает ", 3), value = "30 с или 9 атак" }
-        local text = { text = string.rep("Не действует на боссов ", 4) }
-        local p = draw({ rows = { long, text } }, place(2))
-        eq(#p.texts, 3, what .. "in one line each")
-        local name, value, words = p.texts[1], p.texts[2], p.texts[3]
-        eq(name.size < 20 and name.size == value.size, true, what .. "alike")
-        near(name.x0, LEFT, 1e-6, what .. "from the left"); near(value.x1, RIGHT, 1e-6, what .. "to the right")
-        near(value.x0 - name.x1, 20, 1e-6, what .. "20 between them")
-        near(words.x0, LEFT, 1e-6, what .. "a text from the left"); near(words.x1, RIGHT, 1e-6, what .. "to the right")
-        near(name.middle, HINT + 60 + 14, 1e-6, what .. "in the middle of its row all the same")
+        local value = "30 с или 9 атак"
+        local line, value_w = RIGHT - LEFT, Bounds.width(value, 20 / FONT_K)
+        for _, long in ipairs({ line - 14, line + 20, line + 90, line + 300 }) do
+            local n = math.floor((long - value_w) / Bounds.width("о", 20 / FONT_K))
+            local name, name_w = letters(n)
+            local k = (line - SPACE * 20) / (name_w + value_w)
+            local text, text_w = letters(math.floor(long / Bounds.width("о", 20 / FONT_K)))
+            local p = draw({ rows = { { name = name, value = value }, { text = text } } }, place(2))
+            eq(#p.texts, 3, what .. "in one line each")
+            local at_left, at_right, words = p.texts[1], p.texts[2], p.texts[3]
+            near(at_left.narrow, math.max(0.8, math.min(1, k)), 1e-6, what .. "narrower: " .. long)
+            near(at_left.size, 20 * math.min(1, k / 0.8), 1e-6, what .. "smaller past the least width: " .. long)
+            eq(at_right.narrow, at_left.narrow, what .. "alike"); eq(at_right.size, at_left.size, what .. "alike")
+            near(at_left.x0, LEFT, 1e-6, what .. "from the left")
+            near(at_right.x1, RIGHT, 1e-6, what .. "to the right")
+            eq(at_right.x0 - at_left.x1 >= SPACE * 20 - 1e-6, true, what .. "a space between them")
+            near(at_left.middle, HINT + 60 + 14, 1e-6, what .. "in the middle of its row all the same")
+            near(words.x0, LEFT, 1e-6, what .. "a text from the left")
+            near(words.narrow, math.max(0.8, math.min(1, line / text_w)), 1e-6, what .. "a text by itself: " .. long)
+            near(words.x1, LEFT + math.min(line, text_w), 1e-6, what .. "no farther than the line")
+        end
     end)
 end)
 

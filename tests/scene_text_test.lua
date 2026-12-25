@@ -20,14 +20,15 @@ end
 test("one text in the game's own style, faded by alpha", function()
     recorded(function(rec)
         SceneText.draw(rec.back, 100, 50, "1 234", 0xFFB2DBEA, 15, 0.5)
-        SceneText.draw(rec.back, 10, 20, "Гоблин", 0xFFFFFFFF, 14, nil, "menu", 12)
+        SceneText.draw(rec.back, 10, 20, "Гоблин", 0xFFFFFFFF, 14, nil, "menu", 12, 0.9)
         eq(#rec.calls, 2, "a call a text")
         local c = rec.calls[1]
         eq(c.fn, "text", "a text"); eq(c.style, "scene", "as all over the scene unless told")
-        eq(c.alpha, 0.5, "its alpha"); eq(c.rest, nil, "no size to come to rest at")
+        eq(c.alpha, 0.5, "its alpha"); eq(c.rest, nil, "no size to come to rest at"); eq(c.narrow, 1, "wide letters")
         eq(c.x, 100, "x"); eq(c.y, 50, "y"); eq(c.px, 15, "px"); eq(c.color, 0xFFB2DBEA, "the colour as given")
         c = rec.calls[2]
         eq(c.style, "menu", "the style asked"); eq(c.alpha, nil, "no alpha: opaque"); eq(c.rest, 12, "its resting size")
+        eq(c.narrow, 0.9, "narrower letters")
     end)
 end)
 
@@ -71,6 +72,8 @@ test("a text is measured in the style it is drawn in, at the size it comes to re
         eq(SceneText.size("Гоблин", 10, "menu"), 20, "on leather")
         eq(SceneText.size("Гоблин", 10), 10, "over the scene again")
         eq(select(2, SceneText.size("Гоблин", 10)), 10, "height")
+        local w, h = SceneText.size("Гоблин", 10, "menu", nil, 0.9)
+        eq(w, 18, "narrower letters"); eq(h, 10, "as high")
         asked = {}
         SceneText.number_size("1", 10)
         eq(asked[1], "scene", "a number too")
@@ -85,6 +88,26 @@ test("a text is measured in the style it is drawn in, at the size it comes to re
     Gfx.text_width = real
     if not ok then error(err, 0) end
     eq(got[1], 14, "its size now"); eq(got[2], "scene", "style"); eq(got[3], 10, "its resting size")
+end)
+
+test("texts too long for their room get narrower letters of the same height, and are smaller only past a limit",
+    function()
+    local function fitted(long, room)
+        local px, narrow = SceneText.fitted(20, long, room)
+        return px, narrow, long * px / 20 * narrow
+    end
+    for _, long in ipairs({ 0, 60, 100 }) do
+        local px, narrow = fitted(long, 100)
+        eq(px, 20, "as high"); eq(narrow, 1, "as wide: " .. long)
+    end
+    for _, long in ipairs({ 101, 110, 125 }) do
+        local px, narrow, w = fitted(long, 100)
+        eq(px, 20, "as high: " .. long); near(narrow, 100 / long, 1e-9, "narrower"); near(w, 100, 1e-9, "all the room")
+    end
+    for _, long in ipairs({ 126, 200, 400 }) do
+        local px, narrow, w = fitted(long, 100)
+        eq(narrow, 0.8, "no narrower: " .. long); eq(px < 20, true, "smaller"); near(w, 100, 1e-9, "all the room")
+    end
 end)
 
 test("the whites over the scene are one: the pawns' speech's", function()
