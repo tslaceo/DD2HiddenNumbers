@@ -1718,6 +1718,32 @@ test("a sign of the pad is what the game makes of its tag, a key's its own", fun
     eq(table.concat(list, " "), "<BTN BackCancel> <ICON KEY_F7> <ICON LT_T_PS>", "the tags")
 end)
 
+test("the host is told which text is a key's sign, also on an element that was another text before", function()
+    world()
+    local function told()
+        local el = seen("Text")[1]
+        return tostring(el.p.Message[1]) .. " " .. tostring(el.p.Message[2])
+    end
+    frame(function(dl) dl:number(10, 10, WHITE, "17", 20) end)
+    eq(told(), "17 nil", "a number")
+    frame(function(dl) dl:key("F7", 10, 10, 20) end)
+    eq(told(), "<ICON KEY_F7> true", "a sign")
+    for _ = 1, 3 do frame(function(dl) dl:number(10, 10, WHITE, "18", 20) end) end
+    eq(told(), "18 nil", "a number again")
+end)
+
+test("a rect whose colour changes along it: left out alone where the game refuses that", function()
+    world()
+    host.lacks.across = true
+    frame(function(dl)
+        dl:add_rect_filled_multi_color({ 0, 0 }, { 100, 10 }, 0xFF0000FF, 0x000000FF, 0x000000FF, 0xFF0000FF)
+        dl:add_rect_filled_multi_color({ 0, 20 }, { 100, 30 }, 0xFF0000FF, 0xFF0000FF, 0x000000FF, 0x000000FF)
+        dl:add_rect_filled({ 0, 40 }, { 100, 50 }, WHITE)
+    end)
+    local r = seen("Rect")
+    eq(#r, 2, "without it"); eq(r[1].art, "down", "the other way is there"); eq(r[2].art, nil, "and a plain one")
+end)
+
 test("a text's width is that of the font size it is drawn at", function()
     world()
     near(canvas:text_width("abcd", 10), 4 * 0.5 * 10 * K, 1e-9, "width")

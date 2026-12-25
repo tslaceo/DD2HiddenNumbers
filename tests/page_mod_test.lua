@@ -8,7 +8,7 @@ local test, eq = T.test, T.eq
 local Run = require("running_mod")
 local Skin = require("DD2DamageMeter/native/skin")
 
-local F8 = 0x77
+local F7, F8 = 0x76, 0x77
 local PATHS = {}
 for _, donor in pairs(Skin.DONORS) do
     if donor.page then PATHS[donor.path] = true end
@@ -63,5 +63,55 @@ test("a file of the page's asked for in the world that was not loaded yet: its o
     Run.until_phase("open")
     eq(#W.M.info().renderer.lost, 0, "nothing is lost"); eq(page_objects(W) > 3, true, "with other objects")
 end)
+
+-- What the game refuses ------------------------------------------------------------------------------
+
+local function lost(W)
+    local names = {}
+    for _, name in ipairs(W.M.info().renderer.lost) do names[#names + 1] = name end
+    table.sort(names)
+    return table.concat(names, " ")
+end
+
+-- A piece that can be missed: what the player has then is the screen without it.
+for _, case in ipairs({
+    { "set_ColorTop", "band" }, { "set_Scale", "Scale" },
+    { "set_MaskMode", "MaskMode" }, { "set_VariableFloat0", "Float0" }, { "set_VariableFloat2", "Float2" },
+    { "BTN BackCancel", "<BTN BackCancel>" }, { "copyProperties", nil },
+}) do
+    local what, names = case[1], case[2]
+    test("the game never does " .. what .. ": the screen is there without what needs it, the meter is not touched",
+        function()
+        local W = ready({ settings = { journal = true } })
+        Run.fight(2)
+        local call, method
+        if what:find("^set_") then
+            W.E.refuses[what] = true
+        else
+            method = sdk.find_type_definition(what == "copyProperties" and "via.gui.TransformObject" or "via.gui.Text")
+                :get_method(what == "copyProperties" and what or "set_Message")
+            call = method.call
+            rawset(method, "call", function(self, this, s, ...)
+                if type(s) ~= "string" or s:find(what, 1, true) then error("refused") end
+                return call(self, this, s, ...)
+            end)
+        end
+        for i = 1, 5 do
+            for _, key in ipairs({ F7, F8 }) do
+                Run.press(key)
+                Run.until_phase("open")
+                Run.frames(30)
+                eq(Run.phase(), "open", i .. ": it stays")
+                Run.pad(Run.B.down)
+                Run.frames(5)
+                Run.press(key)
+                Run.until_phase("closed")
+            end
+        end
+        if names ~= nil then eq(lost(W), names, "told, and nothing else is lost") end
+        eq(W.M.info().renderer.state, "ready", "the drawer has never failed"); eq(Run.errors(), "0 nil", "no error")
+        if method ~= nil then rawset(method, "call", nil) end
+    end)
+end
 
 T.finish()

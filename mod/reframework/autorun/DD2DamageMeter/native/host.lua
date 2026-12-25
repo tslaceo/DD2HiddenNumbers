@@ -59,15 +59,17 @@
 --   host:add(kind, art, parent) -> element | nil   a new element, seen, on `parent` (nil: on the screen): kind "Text",
 --                                "Rect", "Panel", "Circle" (only with "Wedge"), "Texture" (art: a key of
 --                                Skin.SHEETS) or "Copy" (art: a key of Skin.DONORS). nil when that art is not there, or
---                                not any more: it is waited for again. An error in making a "Copy" or a "Circle" is no
---                                error of the host's: nil, and that look is lost (host:has) until the screen is opened
---                                anew
+--                                not any more: it is waited for again. A "Rect" or a "Panel" with an art, any name, is
+--                                one of a kind that can be missed. An error in making such a one, a "Copy", a picture
+--                                of Skin.PAGE_SHEETS or a "Circle" is no error of the host's: nil, and that art is lost
+--                                (host:has) until the screen is opened anew
 --   host:set(element, name, a, b)    writes one property (SET below); writes each time: the caller keeps what it wrote.
---                                An error in it goes to the caller, but for a "Copy": that one is hidden for good
---                                (element.refused) and its look lost, as in host:add; and but for a "Circle" and an
---                                "ItemIcon": no more items' pictures then (host:has); and but for a panel's
---                                "MaskMode" and "Scale" and a material's numbers ("Float0" .. "Float2"): not written
---                                any more
+--                                An error in it goes to the caller, but for an element that can be missed (as in
+--                                host:add): that one is hidden for good (element.refused) and its art lost; and but for
+--                                a "Circle" and an "ItemIcon": no more items' pictures then (host:has); and but for a
+--                                panel's "MaskMode" and "Scale" and a material's numbers ("Float0" .. "Float2"): not
+--                                written any more; and but for a "Message" with b true, a key's sign: the text is empty
+--                                then. All that is told in host.lost, by the art, the property or the sign
 --   The looks of the mod's full screen (Skin.DONORS, page):
 --   host:page_soon()             they may be wanted later: told in each frame it could be opened in. Their files are
 --                                asked for, one a tick and each once, so that the game may have them loaded by then and
@@ -189,8 +191,9 @@ function Host.new(o)
         adv = {}, fresh = {}, ems = {}, n_ems = 0, wanted = {}, queue = {},
         stretches = {}, rasters = {}, rasters_at = 0, face_at = 0, measure_at = 0,
         sheets = {}, sheet_at = {}, held = {}, donors = {}, boxes = {}, box_at = {}, box_waits = {}, used = 0,
-        reopened = {}, cannot = {}, page_looks = {}, page_open = false, page_on = false, page_told = false,
-        page_epoch = 0, page_from = 0, page_until = 0, ahead = page_files(), soon = false, soon_told = false,
+        reopened = {}, cannot = {}, refused = {},
+        page_looks = {}, page_open = false, page_on = false, page_told = false, page_epoch = 0, page_from = 0,
+        page_until = 0, ahead = page_files(), soon = false, soon_told = false,
         age = 0, give_up = OPEN_LIMIT, later_at = 0, tries = 0, sweep_at = 0, open_at = 0,
     }, Host)
 end
@@ -275,9 +278,22 @@ local function color(self, abgr)
     return v
 end
 
+-- The method of the game's that was called last and has not come back: what an error is told with. An error of the
+-- game's own seldom says what was asked of it.
+local asked = nil
+
 local function write(el, setter, value)
     local method = el.m[setter]
-    if method ~= nil then method:call(el.obj, value) end
+    if method == nil then return end
+    asked = setter
+    method:call(el.obj, value)
+    asked = nil
+end
+
+local function told(err)
+    local name = asked
+    asked = nil
+    return name and name .. ": " .. tostring(err) or tostring(err)
 end
 
 -- The part of a circle that is there: from one angle to the other, in degrees clockwise from twelve o'clock; inner: how
@@ -741,7 +757,7 @@ local function open_screen(self)
     return true
 end
 
--- Donors: self.donors[name] = { state = "waiting" | "done" | "lost", at = when it is tried next, refused }. The hidden
+-- Donors: self.donors[name] = { state = "waiting" | "done" | "lost", at = when it is tried next }. The hidden
 -- object a look is taken from is in a box, one for all the looks of one screen: self.boxes[path] = { go, gui, seen,
 -- made, wait = how long it gets to be ready (nil: READY_WITHIN), page = its looks are the full screen's, lent = an
 -- element shows what it holds }.
@@ -869,48 +885,64 @@ local function open_donors(self)
     poll_donors(self)
 end
 
--- The game refused an element with the donor's look `art`: the mod does without that look. A new try would be refused
--- too and leave one more object behind, so there is none on this screen. `el`: the element, when it is on the screen.
+-- The game refused an element that can be missed: the mod does without all of that `art` (self.refused). A new try
+-- would be refused too and leave one more element, or a donor's object, behind, so there is none on this screen. `el`:
+-- the element, when it is on the screen.
 local function refuse(self, art, why, el)
+    why = told(why)
     if el ~= nil then
         el.refused = true
         pcall(SET.Visible, self, el, false)
+        asked = nil
     end
-    local donor = self.donors[art]
-    if donor.refused then return end
-    donor.refused = true
-    lose(self, art, why)
+    if self.refused[art] then return end
+    self.refused[art] = true
+    if self.donors[art] ~= nil then lose(self, art, why) else add_lost(self, art, why) end
 end
 
 -- The game refused to put an item's picture, or the circle that cuts it: no more of them on this screen. `el`: the
 -- element, when there is one.
 local function refuse_items(self, why, el)
     self.no_items = true
+    add_lost(self, "item", told(why))
     if el ~= nil then pcall(SET.Visible, self, el, false) end
-    add_lost(self, "item", why)
+    asked = nil
 end
 
 -- What the game may refuse without harm to anything else: it is not written any more.
 local HARMLESS = { MaskMode = true, Scale = true, Float0 = true, Float1 = true, Float2 = true }
 
+-- A key's sign: a tag of the game's in a text, of which nobody has seen each one there is.
+local function put_sign(self, el, tag)
+    local ok, err = pcall(SET.Message, self, el, tag)
+    if ok then return end
+    add_lost(self, tag, told(err))
+    SET.Message(self, el, "")                  -- not what it said before
+end
+
 function Host:set(el, name, a, b)
     if HARMLESS[name] then
-        if not self.cannot[name] and not pcall(SET[name], self, el, a, b) then self.cannot[name] = true end
+        if self.cannot[name] then return end
+        local ok, err = pcall(SET[name], self, el, a, b)
+        if ok then return end
+        self.cannot[name] = true
+        add_lost(self, name, told(err))
         return
     end
+    if name == "Message" and b then return put_sign(self, el, a) end
     if el.circle or name == "ItemIcon" then
         local ok, err = pcall(SET[name], self, el, a, b)
         if not ok then refuse_items(self, err, el) end
         return
     end
-    if el.look == nil then return SET[name](self, el, a, b) end
+    if el.art == nil then return SET[name](self, el, a, b) end
     if el.refused then return end
     local ok, err = pcall(SET[name], self, el, a, b)
-    if not ok then refuse(self, el.look, err, el) end
+    if not ok then refuse(self, el.art, err, el) end
 end
 
 function Host:has(kind, art)
-    if kind == "Texture" then return self.sheets[art] == true end
+    if kind == "Texture" then return self.sheets[art] == true and not self.refused[art] end
     if kind == "Scale" or kind == "MaskMode" then
         if self.m == nil or self.cannot[kind] or self.m["via.gui.Panel"]["set_" .. kind] == nil then return false end
         return kind == "Scale" or (self.m["via.gui.Rect"].set_MaskType ~= nil
@@ -927,7 +959,7 @@ function Host:has(kind, art)
         local donor = self.donors[art]
         return donor ~= nil and donor.state == "done"
     end
-    return true
+    return art == nil or not self.refused[art]
 end
 
 -- What was there is not any more: it is waited for again, as in an opening.
@@ -947,10 +979,29 @@ end
 
 -- Gives an element the look of `from`, an element on a donor's screen.
 local function copy_look(self, el, from)
+    asked = "copyProperties"
     el.m.copyProperties:call(from, el.obj)     -- from the receiver into the argument
+    asked = nil
     SET.ControlPoint(self, el, 0)
     SET.Rotation(self, el, 0)
     SET.Visible(self, el, true)
+end
+
+-- An element that can be missed; `from`: what it is to show.
+local function add_missable(self, kind, art, parent, from)
+    local made, el = pcall(make, self, kind == "Copy" and Skin.DONORS[art].kind or kind, parent)
+    if not made then return refuse(self, art, el) end
+    el.art = art
+    local ok, err = true, nil
+    if kind == "Copy" then
+        box_of(self, art).lent = true              -- its object holds what the element shows from now on
+        if Skin.DONORS[art].page then self.page_looks[#self.page_looks + 1] = el end
+        ok, err = pcall(copy_look, self, el, from)
+    elseif kind == "Texture" then
+        ok, err = pcall(write, el, "set_UVSequence", from)
+    end
+    if not ok then return refuse(self, art, err, el) end
+    return el
 end
 
 function Host:add(kind, art, parent)
@@ -961,21 +1012,14 @@ function Host:add(kind, art, parent)
         from = Safe.try(kind == "Texture" and sheet_holder or find_look, self, art)
         if from == nil then return wait_again(self, kind, art) end
     end
-    if kind == "Copy" then
-        local made, el = pcall(make, self, Skin.DONORS[art].kind, parent)
-        if not made then return refuse(self, art, el) end
-        el.look = art
-        box_of(self, art).lent = true              -- its object holds what the element shows from now on
-        if Skin.DONORS[art].page then self.page_looks[#self.page_looks + 1] = el end
-        local ok, err = pcall(copy_look, self, el, from)
-        if not ok then return refuse(self, art, err, el) end
-        return el
-    end
     if kind == "Circle" then
         local made, el = pcall(make, self, kind, parent)
         if not made then return refuse_items(self, el) end
         el.circle = true
         return el
+    end
+    if art ~= nil and (kind ~= "Texture" or Skin.PAGE_SHEETS[art]) then
+        return add_missable(self, kind, art, parent, from)
     end
     local el = make(self, kind, parent)
     if kind == "Texture" then
@@ -998,7 +1042,7 @@ local function wait_for_lost(self, kept, page)
         return not page
     end
     for name, donor in pairs(self.donors) do
-        if donor.state == "lost" and not donor.refused and wanted(Skin.DONORS[name].page) then
+        if donor.state == "lost" and not self.refused[name] and wanted(Skin.DONORS[name].page) then
             any = true
             local box = box_of(self, name)
             if box ~= nil and (box.lent or (kept and box.gui ~= nil and valid(self, box.go.it)
@@ -1196,7 +1240,8 @@ local function begin_opening(self, wait)
     self.look_again, self.face_at, self.measure_at = false, 0, 0
     try_often(self)
     self.sweep_at, self.open_at, self.swept = now + math.min(wait, REOPEN_AFTER), now + wait, false
-    self.lost, self.reasons, self.limit, self.sheet_at, self.no_items, self.cannot = {}, {}, nil, {}, nil, {}
+    self.lost, self.reasons, self.limit, self.sheet_at = {}, {}, nil, {}
+    self.no_items, self.cannot, self.refused = nil, {}, {}
     for name, there in pairs(self.sheets) do
         if not there then self.sheets[name] = nil end
     end
@@ -1214,7 +1259,7 @@ end
 
 function Host:fail(err)
     if self.state == "failed" then return end
-    self.state, self.error, self.broken = "failed", tostring(err), true
+    self.state, self.error, self.broken = "failed", told(err), true
 end
 
 -- What was lost before a scene change may be there now (a screen of the world is not at the title), and the font may
@@ -1371,6 +1416,7 @@ local function tick_time(self, now)
 end
 
 function Host:step()
+    asked = nil
     note_page(self)
     if self.broken then
         destroy(self)

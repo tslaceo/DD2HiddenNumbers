@@ -200,7 +200,7 @@ local function add_message(list, kinds, x, y, color, s, px, style, alpha, rest)
     local c = add(list, kind)
     c.x, c.y, c.color, c.s, c.size = tx, ty, color, message, size
     c.w, c.h = ceil((width + 2 * px) / REGION_STEP) * REGION_STEP, ceil(1.6 * size)
-    c.raster, c.shade = Skin.raster(style, resting, canvas.h), Skin.shade(style, resting)
+    c.raster, c.shade, c.sign = Skin.raster(style, resting, canvas.h), Skin.shade(style, resting), nil
     return c
 end
 
@@ -228,7 +228,7 @@ function List:key(tag, cx, cy, px, alpha)
     local c = add(self, CELLS_KIND.menu)
     c.x, c.y, c.color, c.s, c.size = round(cx - S.x * size), round(cy - S.y * size), color, message, size
     c.w, c.h = ceil(6 * size), ceil(1.6 * size)
-    c.raster, c.shade = Skin.raster("menu", size, self.canvas.h), Skin.shade("menu", size)
+    c.raster, c.shade, c.sign = Skin.raster("menu", size, self.canvas.h), Skin.shade("menu", size), true
 end
 
 function List:add_text(p, color, s)
@@ -578,7 +578,7 @@ local function text_kind(style, tags)
             end
             if el.s ~= c.s then
                 el.s = c.s
-                host:set(el, "Message", c.s)
+                host:set(el, "Message", c.s, c.sign)
             end
             place(host, el, c.x, c.y)
             paint(host, el, c.color)
@@ -594,10 +594,11 @@ local function picture_kind(name)
     }
 end
 
-local function gradient_kind(setter)
+-- One of a colour that changes along it is only a soft edge: it can be missed.
+local function gradient_kind(setter, name)
     return {
-        parts = 1,
-        make = function(host) return host:add("Rect") end,
+        parts = 1, kind = "Rect", art = name,
+        make = function(host) return host:add("Rect", name) end,
         write = function(host, el, c)
             box(host, el, c.x, c.y, c.w, c.h)
             if el.from ~= c.from or el.to ~= c.to then
@@ -1004,8 +1005,8 @@ end
 
 local KINDS = {
     rect = { parts = 1, make = function(host) return host:add("Rect") end, write = write_box },
-    across = gradient_kind("Across"),
-    down = gradient_kind("Down"),
+    across = gradient_kind("Across", "across"),
+    down = gradient_kind("Down", "down"),
     turned = {
         parts = 1,
         make = function(host)

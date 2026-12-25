@@ -7,8 +7,8 @@
 --   Page.new() -> page
 --   page:apply(host, spec)      spec: as canvas:page is told, all its fields there; nil: nothing is seen
 --   page:prepare(host) -> ready      makes what is not there yet, unseen where nothing is; ready: each part is there,
---                               or given up (host:page_coming). A part the game does not have is left out, but for the
---                               leather, which leaves a plain dark ground
+--                               or given up (host:page_coming). A part the game does not have or refuses is left out,
+--                               but for the leather, which leaves a plain dark ground
 --   page:cover(host, a)         0..1
 --   page:drop_looks()           what the looks were taken from is gone (host.page_epoch): their elements are to be
 --                               made anew
@@ -48,6 +48,19 @@ local function rect(host, on, order, color)
     return el
 end
 
+-- A rect or a panel that the page can be seen without, `name` its art; nil when the game refused one (host:add).
+local function piece(host, kind, name, on, order)
+    local el = host:has(kind, name) and host:add(kind, name, on) or nil
+    if el ~= nil then Write.order(host, el, order) end
+    return el
+end
+
+-- What is there of a piece or a look: nil when it was refused.
+local function there(el)
+    if el == nil or el.refused then return nil end
+    return el
+end
+
 -- list[key]: the element with a look (or a picture) of the page's on that panel, made when it can be; nil when it
 -- cannot, or was refused.
 local function part(host, list, key, kind, art, on, order)
@@ -57,8 +70,7 @@ local function part(host, list, key, kind, art, on, order)
         list[key] = el
         if el ~= nil then Write.order(host, el, order) end
     end
-    if el == nil or el.refused then return nil end
-    return el
+    return there(el)
 end
 
 function Page:drop_looks()
@@ -75,24 +87,28 @@ function Page:prepare(host)
     if self.ground == nil then
         self.ground = panel(host, GROUND)
         host:set(self.ground, "MaskMode", INSIDE_OUT)
-        self.hole = rect(host, self.ground, HOLE, WHITE)
-        host:set(self.hole, "MaskType", MASK)
-        see(host, self.hole, false)
+        self.hole = piece(host, "Rect", "hole", self.ground, HOLE)
+        if self.hole ~= nil then
+            paint(host, self.hole, WHITE)
+            host:set(self.hole, "MaskType", MASK)
+            see(host, self.hole, false)
+        end
         self.plain = rect(host, self.ground, PLAIN, Skin.PAGE.ground.plain)
-        self.pulse = host:add("Panel", nil, self.ground)      -- the veins': its strength is theirs
-        Write.order(host, self.pulse, VEINS)
+        self.pulse = piece(host, "Panel", "pulse", self.ground, VEINS)      -- the veins': its strength is theirs
     end
     if self.head == nil then self.head = panel(host, HEAD) end
     if self.foot == nil then
         local F = Skin.PAGE.foot
         local clear = F.color & 0xFFFFFF
         self.foot = panel(host, FOOT)
-        self.band = { rect(host, self.foot, 1), rect(host, self.foot, 2, F.color), rect(host, self.foot, 3) }
-        host:set(self.band[1], "Down", clear, F.color)
-        host:set(self.band[3], "Down", F.color, clear)
+        -- its soft edges above and below can be missed
+        self.band = { above = piece(host, "Rect", "band", self.foot, 1), middle = rect(host, self.foot, 2, F.color),
+            below = piece(host, "Rect", "band", self.foot, 3) }
+        if self.band.above ~= nil then host:set(self.band.above, "Down", clear, F.color) end
+        if self.band.below ~= nil then host:set(self.band.below, "Down", F.color, clear) end
     end
     part(host, self.looks, "leather", "Copy", "ground", self.ground, LEATHER)
-    part(host, self.looks, "veins", "Copy", "veins", self.pulse, 0)
+    if there(self.pulse) then part(host, self.looks, "veins", "Copy", "veins", self.pulse, 0) end
     sheet(self, host, 1)
     for i, o in ipairs(Skin.PAGE.ornament) do
         local el = part(host, self.ornament, i, "Texture", "header", self.head, i)
@@ -121,20 +137,21 @@ local function spread(host, el, spec)
 end
 
 local function put_ground(self, host, spec)
-    local leather, veins, hole = self.looks.leather, self.looks.veins, spec.hole
-    if leather ~= nil and leather.refused then leather = nil end
-    if veins ~= nil and veins.refused then veins = nil end
+    local leather, hole = there(self.looks.leather), spec.hole
+    local veins = there(self.pulse) and there(self.looks.veins)
     Write.fade(host, self.ground, Write.share(spec.alpha))
-    local open = hole ~= nil and host:has("MaskMode")
+    local open = hole ~= nil and host:has("MaskMode") and there(self.hole) ~= nil
     if open then
         local x0, y0, x1, y1 = round(hole[1]), round(hole[2]), round(hole[3]), round(hole[4])
         box(host, self.hole, x0, y0, max(0, x1 - x0), max(0, y1 - y0))
     end
-    see(host, self.hole, open)
+    if self.hole ~= nil then see(host, self.hole, open) end
+    open = open and there(self.hole) ~= nil          -- it may have been refused just now
     see(host, self.plain, leather == nil)
     if leather == nil then
         box(host, self.plain, 0, 0, spec.w, spec.h)
-        cut(host, self.plain, open)
+        -- with the mask refused this may be refused as well, and here it would be an error
+        if host:has("Rect", "hole") then cut(host, self.plain, open) end
     else
         spread(host, leather, spec)
         cut(host, leather, open)
@@ -190,9 +207,10 @@ local function put_foot(self, host, spec)
     Write.fade(host, self.foot, alpha)
     -- on whole pixels: two of them would show a line where they meet
     local y0, y1, y2, y3 = round(y + F.y0 * k), round(y + F.y1 * k), round(y + F.y2 * k), round(y + F.y3 * k)
-    box(host, self.band[1], 0, y0, spec.w, y1 - y0)
-    box(host, self.band[2], 0, y1, spec.w, y2 - y1)
-    box(host, self.band[3], 0, y2, spec.w, y3 - y2)
+    local band = self.band
+    if band.above ~= nil then box(host, band.above, 0, y0, spec.w, y1 - y0) end
+    box(host, band.middle, 0, y1, spec.w, y2 - y1)
+    if band.below ~= nil then box(host, band.below, 0, y2, spec.w, y3 - y2) end
     see(host, self.foot, alpha > 0)
 end
 

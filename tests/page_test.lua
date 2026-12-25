@@ -82,7 +82,10 @@ end
 local function seen(kind, art)
     local out = {}
     for _, el in ipairs(host.made) do
-        if el.kind == kind and el.art == art and is_seen(el) then out[#out + 1] = el end
+        -- the rects of the page have names of their own
+        if el.kind == kind and (el.art == art or kind == "Rect" and art == nil) and is_seen(el) then
+            out[#out + 1] = el
+        end
     end
     return out
 end
@@ -384,6 +387,60 @@ test("a look that is refused while it is written leaves its place", function()
     host.lacks.ground = true
     frame(spec())
     eq(#seen("Rect"), 4, "the plain ground"); eq(copy("ground"), nil, "no leather")
+end)
+
+-- What the real host does with a piece the game refused.
+local function refuse(el)
+    el.refused, el.p.Visible = true, { false }
+    host.lacks[el.art] = true
+end
+
+test("a piece that is refused, as it is made or later, leaves its place, and the rest of the page is whole", function()
+    local told = spec({ hole = { 100, 200, 300, 400 } })
+    for _, art in ipairs({ "hole", "pulse", "band", "header" }) do
+        for _, when in ipairs({ "never there", "refused as it is made", "refused later" }) do
+            world()
+            if when == "never there" then host.lacks[art] = true end
+            if when == "refused as it is made" then
+                local add = host.add
+                function host:add(kind, name, parent)
+                    local el = add(self, kind, name, parent)
+                    if name == art then refuse(el) end
+                    return el
+                end
+            end
+            frame(told)
+            if when == "refused later" then
+                for _, el in ipairs(host.made) do
+                    if el.art == art then refuse(el) end
+                end
+            end
+            frame(told)
+            frame(spec({ hole = { 101, 200, 300, 400 } }))
+            local what = art .. ", " .. when
+            for _, el in ipairs(host.made) do
+                eq(el.kind == "Copy" and el.parent == nil, false, what .. ": no look on the screen itself")
+            end
+            eq(copy("ground") ~= nil, true, what .. ": the leather")
+            eq(copy("sheet") ~= nil, true, what .. ": the sheet")
+            eq(copy("ground").p.MaskType[1], art == "hole" and 1 or 0, what .. ": whole without the hole")
+            eq(copy("veins") ~= nil, art ~= "pulse", what .. ": the veins")
+            eq(#seen("Rect", "band"), art == "band" and 0 or 2, what .. ": the band's soft edges")
+            eq(#seen("Texture", "header") > 0, art ~= "header", what .. ": the ornament")
+        end
+    end
+end)
+
+test("the plain ground is not told to be whole where the game does not know masks", function()
+    world()
+    host.lacks.ground, host.lacks.hole = true, true
+    frame(spec({ hole = { 100, 200, 300, 400 } }))
+    frame(spec())
+    local plain
+    for _, el in ipairs(seen("Rect")) do
+        if el.p.Color and el.p.Color[1] == P.ground.plain then plain = el end
+    end
+    eq(plain ~= nil, true, "there"); eq(plain.p.MaskType, nil, "not written")
 end)
 
 test("the page is ready when nothing is to be waited for, and is made ready before it is told", function()
