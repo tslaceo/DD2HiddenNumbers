@@ -110,7 +110,7 @@ test("HP above its bar's right end, stamina below its bar's right end, on every 
             eq(c.x, math.floor(c.x), "a whole pixel"); eq(c.y, math.floor(c.y), "a whole pixel")
             eq(c.fn, "number", "its digits in cells"); eq(c.style, "scene", "style")
             eq(c.layer, "back", "under every window")
-            eq(c.color, 0xFFF3FBFF, "warm white"); eq(c.alpha, 0.6, "as dense as the hints")
+            eq(c.color, 0x99F3FBFF, "warm white, as dense as the hints"); eq(c.alpha, 1, "all of it")
         end
     end
     -- the size read each frame: a longer HP bar (a higher max HP) moves the HP text, not the stamina's
@@ -181,12 +181,12 @@ test("faded in with the HUD, as far as its bars; at 0 nothing at all", function(
     end
     for _, a in ipairs({ 0.5, 0.484949, 1 }) do
         local hp, sp = alphas(a)
-        near(hp, 0.6 * a, 1e-9, "the HP at " .. a); near(sp, 0.6 * a, 1e-9, "the stamina")
-        eq(rec.calls[1].color, 0xFFF3FBFF, "the colour itself stays")
+        near(hp, a, 1e-9, "the HP at " .. a); near(sp, a, 1e-9, "the stamina")
+        eq(rec.calls[1].color, 0x99F3FBFF, "the colour itself stays, 60 % opaque")
     end
     -- an alpha that is not a number between 0 and 1: as without one
-    for _, a in ipairs({ 1.5, "0.5", 0 / 0, {} }) do eq(alphas(a), 0.6, "alpha " .. tostring(a)) end
-    eq(alphas(nil), 0.6, "none")
+    for _, a in ipairs({ 1.5, "0.5", 0 / 0, {} }) do eq(alphas(a), 1, "alpha " .. tostring(a)) end
+    eq(alphas(nil), 1, "none")
     for _, a in ipairs({ 0, -0.3 }) do eq(alphas(a), nil, "alpha " .. a .. ": nothing") end
 end)
 
@@ -239,8 +239,9 @@ test("at 100 % the size of the game's control hints and of the numbers over enem
             near(sp.px, hp.px, 1e-9, what .. ": the stamina as large")
             eq(PlayerNumbers.font_px(s), hp.px, "font_px")
             eq(PlayerNumbers.box().px, hp.px, "and in the box")
-            eq(hp.alpha, 0.6, "60 % opaque"); eq(sp.alpha, 0.6, "both")
+            eq(hp.color, 0x99F3FBFF, "60 % opaque"); eq(sp.color, hp.color, "both")
             eq(EnemyBars.draw({ { x = 960, y = 540, hp = 5, full = 10 } }, s), nil, "no error")
+            eq(rec.calls[3].color, hp.color, "over an enemy too")
             near(rec.calls[3].px * 1.2, 18 * size * f, 1e-9, what .. ": over an enemy at " .. size)
         end
         eq(18 * f < most, true, what .. ": as large as over an enemy at 100 %")

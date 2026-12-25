@@ -25,9 +25,10 @@ test("one text in the game's own style, faded by alpha", function()
         local c = rec.calls[1]
         eq(c.fn, "text", "a text"); eq(c.style, "scene", "as all over the scene unless told")
         eq(c.alpha, 0.5, "its alpha"); eq(c.rest, nil, "no size to come to rest at"); eq(c.narrow, 1, "wide letters")
-        eq(c.x, 100, "x"); eq(c.y, 50, "y"); eq(c.px, 15, "px"); eq(c.color, 0xFFB2DBEA, "the colour as given")
+        eq(c.x, 100, "x"); eq(c.y, 50, "y"); eq(c.px, 15, "px"); eq(c.color, 0x99B2DBEA, "the colour, 60 % opaque")
         c = rec.calls[2]
-        eq(c.style, "menu", "the style asked"); eq(c.alpha, nil, "no alpha: opaque"); eq(c.rest, 12, "its resting size")
+        eq(c.style, "menu", "the style asked"); eq(c.color, 0xFFFFFFFF, "on leather the colour as given")
+        eq(c.alpha, nil, "no alpha: not faded"); eq(c.rest, 12, "its resting size")
         eq(c.narrow, 0.9, "narrower letters")
     end)
 end)
@@ -56,9 +57,36 @@ test("a number by a bar: each digit in a cell, in the one white", function()
         eq(#rec.calls, 2, "one call a number")
         local c = rec.calls[1]
         eq(c.fn, "number", "in cells"); eq(c.style, "scene", "in the one shade")
-        eq(c.color, 0xFFF3FBFF, "in the one white"); eq(c.alpha, 0.5, "faded"); eq(c.tie, bar, "goes with its bar")
-        eq(rec.calls[2].alpha, nil, "no alpha given: opaque"); eq(rec.calls[2].tie, nil, "stays")
+        eq(c.color, 0x99F3FBFF, "in the one white, 60 % opaque"); eq(c.alpha, 0.5, "faded")
+        eq(c.tie, bar, "goes with its bar")
+        eq(rec.calls[2].alpha, nil, "no alpha given: not faded"); eq(rec.calls[2].tie, nil, "stays")
     end)
+end)
+
+test("the one opacity of the texts over the scene: read at each draw, a fainter colour is itself, the menus' too",
+    function()
+    local usual = SceneText.OPACITY
+    eq(usual, 0.6, "that of the game's control hints")
+    for _, case in ipairs({ { 1, 0xFF, 0xB3, 0x99 }, { 0.8, 0xCC, 0xB3, 0x99 }, { 0.6, 0x99, 0x99, 0x99 },
+            { 0.3, 0x4D, 0x4D, 0x4D }, { 0, 0, 0, 0 } }) do
+        SceneText.OPACITY = case[1]
+        local ok, err = pcall(recorded, function(rec)
+            for i, color in ipairs({ 0xFFF3FBFF, 0xB3F0FBFF, 0x99B6D6EC }) do
+                local want = color & 0xFFFFFF | case[i + 1] << 24
+                eq(SceneText.seen(color), want, "seen " .. i .. " at " .. case[1])
+                rec.clear()
+                SceneText.draw(rec.back, 0, 0, "a", color, 15)
+                SceneText.draw(rec.back, 0, 0, "a", color, 15, nil, "menu")
+                eq(rec.calls[1].color, want, "over the scene"); eq(rec.calls[2].color, color, "on leather")
+            end
+            eq(SceneText.seen(0), 0, "nothing stays nothing")
+            rec.clear()
+            SceneText.number(rec.back, 0, 0, "1", 15)
+            eq(rec.calls[1].color >> 24, case[2], "a number")
+        end)
+        SceneText.OPACITY = usual
+        if not ok then error(err, 0) end
+    end
 end)
 
 test("a text is measured in the style it is drawn in, at the size it comes to rest at", function()

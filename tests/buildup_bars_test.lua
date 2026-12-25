@@ -15,7 +15,7 @@ local rec = require("stubs/native").install() -- the game's lists; a letter is h
 local FULL_HD = { x = 564, y = 109.5, width = 776 }
 local WIDE = { x = 665.3, y = 109.5, width = 776 }
 
-local WHITE, DIM = 0xFFF3FBFF, 0xB3F0FBFF -- the words, the numbers
+local WHITE, DIM = 0x99F3FBFF, 0x99F0FBFF -- the words, the numbers: 60 % opaque
 
 -- ImU32 (0xAABBGGRR) of an opaque 0xRRGGBB.
 local function abgr(rgb)
@@ -112,7 +112,7 @@ test("a row is its word, its numbers and the boss's bar in the status's colour, 
     for _, c in ipairs(rec.calls) do eq(c.layer, "back", "on the background list") end
     eq(word.text, "Обморок", "the word"); eq(word.color, WHITE, "warm white"); eq(word.style, "scene", "style")
     near(word.px, 14 / 1.2, 1e-9, "the game's font 14 px high"); eq(word.x, 564, "from the bar's left end")
-    eq(numbers.text, "313 / 1 400 · ≈ 11 ударов", "the numbers"); eq(numbers.color, DIM, "dimmer")
+    eq(numbers.text, "313 / 1 400 · ≈ 11 ударов", "the numbers"); eq(numbers.color, DIM, "in the dimmer white")
     near(numbers.px, word.px * 0.92, 1e-9, "a little smaller"); eq(numbers.style, "scene", "style")
     near(numbers.x + text_width(numbers), 1340, 1e-6, "to the bar's right end")
     near(numbers.y + 0.9 * numbers.px, word.y + 0.9 * word.px, 1e-6, "on the word's lower line")
@@ -121,6 +121,21 @@ test("a row is its word, its numbers and the boss's bar in the status's colour, 
     near(gauge.h, 3.5, 1e-9, "thinner than the meter's")
     eq(word.fn, "text", "a word"); eq(numbers.fn, "number", "digits that stay where they are")
     eq(rec.calls[4].text, "Воспламенение", "the next row"); eq(rec.calls[6].color, abgr(0xF0A050), "its bar")
+end)
+
+test("the words and the numbers as opaque as the one constant says, the numbers never more than by themselves",
+    function()
+    local SceneText = require("DD2DamageMeter/ui/scene_text")
+    local s, usual = fresh(), SceneText.OPACITY
+    for _, case in ipairs({ { 1, 0xFF, 0xB3 }, { 0.8, 0xCC, 0xB3 }, { 0.6, 0x99, 0x99 }, { 0.3, 0x4D, 0x4D } }) do
+        SceneText.OPACITY = case[1]
+        local ok, err = pcall(draw, FULL_HD, { FAINT }, s)
+        SceneText.OPACITY = usual
+        if not ok then error(err, 0) end
+        eq(rec.calls[1].color >> 24, case[2], "the word at " .. case[1])
+        eq(rec.calls[2].color >> 24, case[3], "the numbers at " .. case[1])
+        eq(rec.calls[3].color >> 24, 0xFF, "the bar is whole")
+    end
 end)
 
 test("the bar's share: value / threshold, at most all of it; none without a threshold", function()

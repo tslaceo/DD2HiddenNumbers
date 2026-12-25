@@ -5,9 +5,8 @@
 -- puts them, its width and height × H / 1080 (as the boss bar's, EnemyBars.boss_anchor), so the texts stay put while
 -- the HP and stamina go down. The full max in brackets is there only when the setting `player_numbers` asks for it
 -- ("current_max_full"). In the look of the enemy HP numbers and as large (ui/enemy_bars.lua: its FONT_SIZE px ×
--- `enemy_hp_size` × Gfx.factor()), but only OPACITY opaque, as the game's control hints, which also stand on the screen
--- all the time; on the background draw list (under every window). No game access and no texts of its own: the numbers
--- come from i18n.
+-- `enemy_hp_size` × Gfx.factor()); on the background draw list (under every window). No game access and no texts of its
+-- own: the numbers come from i18n.
 --
 -- The gap to the bar is GAP of the text: the brackets, which reach below the digits, stay clear of the bar, and at 100
 -- % the HP text is on the line of the game's signs over the bar. Two things keep the texts smaller than asked: the
@@ -40,7 +39,6 @@ local imgui = Gfx.imgui
 local PlayerNumbers = {}
 
 local GUI_H = 1080         -- the bars' GUI space's height: a GUI unit of size is dh / GUI_H px
-local OPACITY = 0.6        -- the control hints' colour is 0x99F3FBFF
 local GAP = 0.4            -- between a text and its bar, × the text's px
 local ROOM = 32            -- GUI units over the HP bar for its text and the gap: the subtitles' letters end 34 above it
 local SIGN_END = 17        -- GUI units from the middle of the last sign to where a text may begin: half a sign and 4
@@ -59,7 +57,7 @@ function PlayerNumbers.font_px(settings)
 end
 
 function PlayerNumbers.number(dl, x, y, text, px, alpha)
-    SceneText.number(dl, x, y, text, px, alpha * OPACITY)
+    SceneText.number(dl, x, y, text, px, alpha)
 end
 
 local function finite(x)

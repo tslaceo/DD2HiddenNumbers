@@ -7,7 +7,8 @@
 --   "rise"    the number in the attacker's colour, lifted to read over the scene (ink)
 --   "plates"  a white number over a line of that colour
 -- A crit is CRIT × bigger, with a gold diamond before it, and pops from POP × its size to its size over POP_S s; a DoT
--- tick is DOT × smaller; a weak-point number has a white diamond before it.
+-- tick is DOT × smaller; a weak-point number has a white diamond before it. The number, its diamond and its line are as
+-- opaque as every text over the scene (SceneText.seen), × the fade.
 -- Sizes in px are × `damage_numbers_size` × Gfx.factor(); the colours are the meter's (Kit.actor_color). It keeps
 -- on each number what it worked out for it: its colour, its text, its offset. No game access but the projection, no
 -- texts of its own (the number from i18n).
@@ -170,13 +171,13 @@ local function draw_one(dl, n, x, y, t, unit, by_line)
     x0, y0 = round(x0 + (bw - w) / 2), round(y0 + (bh - px) / 2)
     local ink, white = DamageNumbersUI.ink(n), SceneText.HUD.text
     if r > 0 then
-        local color = SceneText.faded(n.crit and GOLD or white, alpha)
+        local color = SceneText.faded(SceneText.seen(n.crit and GOLD or white), alpha)
         SceneText.diamond(dl, x0 + r, y0 + SceneText.MIDDLE * px, r, color)
     end
     if by_line then
         local out, top = LINE_OUT * px, round(y0 + LINE_TOP * px)
         rect(dl, round(x0 - out), top, round(x0 + w + out), top + math.max(1, round(LINE_H * px)),
-            SceneText.faded(ink, alpha))
+            SceneText.faded(SceneText.seen(ink), alpha))
     end
     SceneText.draw(dl, x0 + round(lead), y0, text, by_line and white or ink, px, alpha, nil, rest)
 end

@@ -17,8 +17,8 @@
 -- left out: a row that would cross the upper or the lower edge with all that is in it, bars and backings are cut. A
 -- meter higher than the box is moved up as far as the block in focus asks for. What is wider than the box, as a meter
 -- made very large by hand or the card of a thing on a display of 4:3, is drawn as large as fits. What was laid out is
--- kept, and drawn again as it lies, until a setting, the box, the display, the language or the width of a letter is
--- another.
+-- kept, and drawn again as it lies, until a setting, the box, the display, the language, the width of a letter or
+-- SceneText.OPACITY is another.
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
@@ -786,7 +786,7 @@ local kept
 local function is_kept(kind, focus, w, h, box, values)
     if kept == nil or kept.kind ~= kind or kept.focus ~= focus or kept.w ~= w or kept.h ~= h
             or kept.epoch ~= Gfx.epoch() or kept.lang ~= i18n.lang() or kept.x0 ~= box.x0 or kept.y0 ~= box.y0
-            or kept.x1 ~= box.x1 or kept.y1 ~= box.y1 then return false end
+            or kept.x1 ~= box.x1 or kept.y1 ~= box.y1 or kept.opacity ~= SceneText.OPACITY then return false end
     for k, v in pairs(values) do
         if kept.values[k] ~= v then return false end
     end
@@ -811,7 +811,8 @@ local function draw(kind, settings, box, focus)
         end
         if not lacking then
             kept = { parts = parts, kind = kind, focus = focus, w = w, h = h, epoch = Gfx.epoch(), lang = i18n.lang(),
-                x0 = box.x0, y0 = box.y0, x1 = box.x1, y1 = box.y1, values = {} }
+                x0 = box.x0, y0 = box.y0, x1 = box.x1, y1 = box.y1, opacity = SceneText.OPACITY,
+                values = {} }
             for k, v in pairs(settings.values) do kept.values[k] = v end
         end
     end
