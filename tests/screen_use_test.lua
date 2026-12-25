@@ -477,7 +477,8 @@ test("after a reset the fights are there at the next start too; a journal that i
     frame()
     open("journal")
     eq(Run.at(), "journal 2 fight 1")
-    eq(Run.has("Goblin"), true, "with its enemy"); eq(Run.has("Casca"), true, "and the party"); eq(Run.errors(), "0 nil")
+    eq(Run.has("Goblin"), true, "with its enemy"); eq(Run.has("Casca"), true, "and the party")
+    eq(Run.errors(), "0 nil")
 end)
 
 -- A key that is waited for ---------------------------------------------------------------------------
@@ -556,7 +557,43 @@ test("asked for with the gamepad a key of the keyboard is waited for, and that i
     Run.pad(B.down)
     eq(W.S.screen.waits, "toggle_key", "no button is a key")
     press(KEY_K)
-    eq(W.v.toggle_key, KEY_K); eq(Run.errors(), "0 nil")
+    eq(W.v.toggle_key, KEY_K); eq(W.S.hidden, false, "that press does not hide the meter"); eq(Run.errors(), "0 nil")
+end)
+
+test("REFramework's menu opened or closed ends the wait, and the key that does it is not taken", function()
+    local INSERT = 0x2D
+    for _, before in ipairs({ false, true }) do
+        local W = Run.open("settings")
+        ui.drawing_ui = before
+        frame()
+        waiting(nil, W)
+        ui.drawing_ui = not before
+        press(INSERT)
+        local what = before and "closed" or "opened"
+        eq(W.S.screen.waits, nil, what); eq(mod("ui/menu").capturing(), false, what)
+        eq(W.v.journal_key, F7, what .. ": the key stays"); eq(Run.phase(), "open", what)
+        eq(Run.at(), "settings 3 keys journal_key", what)
+        ui.drawing_ui = false
+        frame()
+        eq(Run.errors(), "0 nil", what)
+    end
+end)
+
+test("a meter's key that is one of the screen's own is only that there, and the meter's again after it", function()
+    for _, vk in ipairs({ DOWN, F, ENTER, KEY_R, DEL, BACK }) do
+        local W = world({ settings = { toggle_key = vk } })
+        Run.fight(1)
+        eq(W.v.toggle_key, vk); eq(W.S.hidden, false)
+        open("settings")
+        press(vk)
+        eq(W.S.hidden, false, vk .. ": on the screen")
+        press(ESC)
+        until_phase("closed")
+        frames(3)
+        eq(W.S.hidden, false, vk .. ": nor by the closing")
+        press(vk)
+        eq(W.S.hidden, true, vk .. ": in the world"); eq(Run.errors(), "0 nil")
+    end
 end)
 
 -- The gamepad ---------------------------------------------------------------------------------------
