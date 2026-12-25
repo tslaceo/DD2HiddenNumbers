@@ -63,9 +63,6 @@ return {
     type_Blow = "Blunt",
     type_Shoot = "Ranged",
     type_Magic = "Magic",
-    type_Enchant = "Enchantment",
-    type_NonMagicElement = "Elemental",
-    type_Fixed = "Fixed",
 
     -- the settings: their title, their sections, the names of the rows, each saying by itself what it sets
     settings_title = "Settings",
@@ -147,7 +144,6 @@ return {
     svalue_never = "Never",
     press_a_key = "Press a Key (Esc to Cancel)", -- on the key's row while it waits, and on REFramework's button
     press_a_key_pad = "Press a Key on the Keyboard", -- there when the wait was asked for with the gamepad
-    reset_sure = "Sure? Press Again",
 
     -- the HP numbers: each format as it looks (its rows' value; an example: 12 340 HP of 18 000), and what it is, in
     -- words (in the help of its rows); mynum_ and myfmt_: the player's own, of the health as of the stamina
@@ -250,18 +246,13 @@ return {
     journal_empty = "No fights yet",
     journal_off_where = "The fight journal is off. You can turn it on in the settings: section “General”, row “Fight "
         .. "Journal”.",
-    -- what the keys at the bottom of the settings window do (with "Select" and "Close", as in the journal)
+    -- what the keys at the bottom of the mod's screen do
     hint_confirm = "Confirm",
-    hint_change = "Change",
-    hint_column = "Column", -- of the table of the meter's sections
-    hint_assign = "Assign", -- another key
     hint_cancel = "Cancel", -- the wait for one, or the moving of the meter
     hint_back = "Back",
     -- while the meter is being moved: what the arrows do, and a confirm
     hint_move = "Move",
     hint_done = "Done",
-    hint_turn_on = "Turn on", -- the backdrop, as dark as it was
-    hint_turn_off = "Turn off",
     -- REFramework's menu: where the settings are (%s: the settings key's name), the button that opens them, the label
     -- of the settings key's button; what is wrong: a part of the mod is off, the game's drawing is not to be had yet
     settings_in_window = "The settings are in the mod's own window, key %s",
@@ -412,8 +403,6 @@ return {
     jfight_of = "Fight %d of %d", -- this fight's place in the history (1 = newest), fights kept
     jno_fights = "No fights yet",
     jmore_kinds = "%d more", -- kinds of enemy not named in the fight's line
-    jselect = "Select",
-    jclose = "Close",
 
     -- the journal: the page of the whole session, in the row of the fights before the newest
     jsession = "Whole Session", -- where a fight has jfight_of
@@ -429,8 +418,6 @@ return {
     jcol_rest = "Without", -- and in the others
     jcol_total = "Total damage",
     jbosses = "Bosses",
-    jstart_over = "Start over",
-    jsure = "Sure? Press again", -- instead of its name for a moment after the first press
 
     -- the journal: the last row of a list that is longer than its place (%s: the count, I18n.tn picks the form; few
     -- and many are Russian forms)

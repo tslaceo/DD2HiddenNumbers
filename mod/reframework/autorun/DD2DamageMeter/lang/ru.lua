@@ -58,9 +58,6 @@ return {
     type_Blow = "Дробящий",
     type_Shoot = "Стрелковый",
     type_Magic = "Магия",
-    type_Enchant = "Зачарование",
-    type_NonMagicElement = "Стихийный",
-    type_Fixed = "Фиксированный",
 
     -- the settings: their title, their sections, the names of the rows
     settings_title = "Настройки",
@@ -142,7 +139,6 @@ return {
     svalue_never = "Никогда",
     press_a_key = "Нажми клавишу (Esc: отмена)",
     press_a_key_pad = "Нажми клавишу на клавиатуре",
-    reset_sure = "Точно? Нажми ещё раз",
 
     -- the HP numbers: each format as it looks, and in words
     hpnum_current = "12 340",
@@ -236,17 +232,12 @@ return {
     -- its journal: without a fight, and when it is switched off
     journal_empty = "Боёв пока нет",
     journal_off_where = "Журнал боёв выключен. Включить его можно в настройках: раздел «Общее», строка «Журнал боёв».",
-    -- what the keys at the bottom of the settings window do
+    -- what the keys at the bottom of the mod's screen do
     hint_confirm = "Подтвердить",
-    hint_change = "Изменить",
-    hint_column = "Столбец",
-    hint_assign = "Назначить",
     hint_cancel = "Отмена",
     hint_back = "Назад",
     hint_move = "Двигать",
     hint_done = "Готово",
-    hint_turn_on = "Включить",
-    hint_turn_off = "Выключить",
     -- REFramework's menu
     settings_in_window = "Настройки — в окне мода, клавиша %s",
     open_settings = "Открыть настройки",
@@ -396,8 +387,6 @@ return {
     jfight_of = "Бой %d из %d",
     jno_fights = "Боёв пока нет",
     jmore_kinds = "ещё %d",
-    jselect = "Выбрать",
-    jclose = "Закрыть",
 
     jsession = "Вся сессия",
     jno_session = "В этой сессии боёв пока нет",
@@ -412,8 +401,6 @@ return {
     jcol_rest = "С остальными",
     jcol_total = "Всего урона",
     jbosses = "Боссы",
-    jstart_over = "Начать заново",
-    jsure = "Точно? Ещё раз",
 
     -- the journal: the last row of a list that is longer than its place (I18n.tn: one 1, 21, 101; few 2-4, 22-24;
     -- many 0, 5-20, 111; other is for fractions, never shown)

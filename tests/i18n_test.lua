@@ -11,14 +11,13 @@ local KEYS = {
     "damage_to_enemies", "damage_to_party", "healing", "per_sec", "fight_over", "victory", "enemies",
     "dealt", "healed", "armor", "absorbed_enemies", "absorbed_party",
     "allies", "other", "normal_attacks", "skill", "item", "killed", "history", "details_hits",
-    "details_total", "details_max", "type_Slash", "type_Blow", "type_Shoot", "type_Magic", "type_Enchant",
-    "type_NonMagicElement", "type_Fixed",
+    "details_total", "details_max", "type_Slash", "type_Blow", "type_Shoot", "type_Magic",
     "lang_auto", "lang_en", "lang_ru",
     -- the character details
     "details_perfect", "details_full_damage", "details_armor_saved", "details_guard",
     -- DoT rows in the character details
     "dot_burn", "dot_poison", "dot_shock", "dot_frost", "dot",
-    -- the settings window (its pages, rows, values and help: "every text the code asks for") and the menu's line on it
+    -- the settings (their pages, rows, values and help: "every text the code asks for") and the menu's line on them
     "settings_title", "settings_in_window", "open_settings", "menu_settings_key", "menu_part_off",
     "menu_drawer_waiting",
     -- the mod's screen: the questions, the journal without a fight and switched off
@@ -76,7 +75,7 @@ local HS_TEXTS = {
     count_wins_many = { "%s побед", "%s wins" },
 }
 
--- The settings window's texts but the help of its rows (settings_view_test looks at that), key -> { ru, en }.
+-- The settings' texts but the help of their rows (settings_view_test looks at that), key -> { ru, en }.
 local SETTINGS_TEXTS = {
     settings_title = { "Настройки", "Settings" },
     switch_on = { "Включено", "On" },
@@ -86,7 +85,6 @@ local SETTINGS_TEXTS = {
     open_settings = { "Открыть настройки", "Open Settings" },
     menu_settings_key = { "Клавиша окна настроек", "Settings window key" },
     press_a_key = { "Нажми клавишу (Esc: отмена)", "Press a Key (Esc to Cancel)" },
-    reset_sure = { "Точно? Нажми ещё раз", "Sure? Press Again" },
     -- the pages and their rows
     sgroup_general = { "Общее", "General" },
     setting_scale = { "Размер всего мода", "Overall Size" },
@@ -180,13 +178,8 @@ local SETTINGS_TEXTS = {
         "current and maximum; in brackets, the full maximum when you have a loss gauge" },
     -- what the keys do
     hint_confirm = { "Подтвердить", "Confirm" },
-    hint_change = { "Изменить", "Change" },
-    hint_column = { "Столбец", "Column" },
-    hint_assign = { "Назначить", "Assign" },
     hint_cancel = { "Отмена", "Cancel" },
     hint_back = { "Назад", "Back" },
-    hint_turn_on = { "Включить", "Turn on" },
-    hint_turn_off = { "Выключить", "Turn off" },
     -- the same on the mod's screen
     hint_details = { "Подробнее", "Details" },
     hint_select = { "Выбрать", "Select" },
@@ -225,7 +218,7 @@ local JOURNAL_TEXTS = {
     jtab_summary = { "Сводка", "Summary" }, jtab_enemies = { "Враги", "Enemies" }, jtab_skills = { "Навыки", "Skills" },
     jtab_defense = { "Защита", "Defense" },
     jfight_of = { "Бой %d из %d", "Fight %d of %d" }, jno_fights = { "Боёв пока нет", "No fights yet" },
-    jmore_kinds = { "ещё %d", "%d more" }, jselect = { "Выбрать", "Select" }, jclose = { "Закрыть", "Close" },
+    jmore_kinds = { "ещё %d", "%d more" },
     -- the page of the whole session
     jsession = { "Вся сессия", "Whole Session" },
     jno_session = { "В этой сессии боёв пока нет", "No fights in this session yet" },
@@ -235,7 +228,6 @@ local JOURNAL_TEXTS = {
     jcol_fought = { "В бою", "In fight" }, jcol_share = { "Доля", "Share" },
     jcol_boss = { "С боссами", "With bosses" }, jcol_rest = { "С остальными", "Without" },
     jcol_total = { "Всего урона", "Total damage" }, jbosses = { "Боссы", "Bosses" },
-    jstart_over = { "Начать заново", "Start over" }, jsure = { "Точно? Ещё раз", "Sure? Press again" },
     -- rows that did not fit
     jmore = { "Ещё %d", "%d more" },
     jmore_skills_one = { "Ещё %s навык", "%s more skill" }, jmore_skills_few = { "Ещё %s навыка", "%s more skills" },
@@ -510,6 +502,21 @@ test("every text the code asks for is there in both languages", function()
     end
     table.sort(missing)
     eq(table.concat(missing, ", "), "", "no text for")
+    -- and none is left that the code neither asks for nor names
+    for _, text in pairs(sources()) do
+        for key in text:gmatch('"(%l[%w_]*)"') do
+            asked[key] = true
+            for _, ending in ipairs(listed[key] or {}) do asked[key .. ending] = true end
+        end
+    end
+    local left = {}
+    for lang, texts in pairs({ en = en, ru = ru }) do
+        for key in pairs(texts) do
+            if not asked[key] then left[#left + 1] = lang .. "." .. key end
+        end
+    end
+    table.sort(left)
+    eq(table.concat(left, ", "), "", "nobody asks for")
     -- the code was read: a key of a call, of a count, of a family and of a table are among them
     eq(asked.no_data and asked.jmore_skills_few and asked.setting_help_debug and asked.jtop_hit and n > 200, true,
         "keys found: " .. n)

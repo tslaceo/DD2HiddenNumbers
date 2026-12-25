@@ -25,14 +25,12 @@
 --   host:check() -> nil | reason     whether the game and REFramework have what this stands on; asked once (that an
 --                        object can be kept for good shows only on the first one made, in the first tick)
 --   host:start()         off or failed -> opening, or failed at once by check
---   host:usable()        ready, or opening for no longer than PATIENCE s
 --   host:step()          one tick: goes on opening (sweeps, makes the objects, takes the donors' looks, loads the
 --                        pictures, measures glyphs), finds out that the game destroyed the screen, learns glyphs
 --                        asked for, clears up after a failure. What is not there yet (the host opens at the first
 --                        scene, before the title) is asked for again until OPEN_LIMIT, later seldom. A tick without a
 --                        scene (a load) does nothing and does not count
---   host:close()         destroys everything -> off
---   host:fail(err)       -> failed; what was made is destroyed by the next step or close
+--   host:fail(err)       -> failed; what was made is destroyed by the next step
 --   host:scene_changed() the game changed its scene type: a host that was not ready in time opens again, one that is
 --                        ready looks again, often for OPEN_LIMIT s and seldom after that, for what was lost and
 --                        whether the font still has the widths measured (the world's face is another than the
@@ -87,7 +85,6 @@ local Host = {}
 Host.__index = Host
 
 local OPEN_LIMIT = 10     -- seconds with a scene in which it must be ready
-local PATIENCE = 2        -- seconds of opening with a scene in which nothing else draws for it
 local ART_PATIENCE = 1    -- seconds the opening waits for the donors and the pictures; they can still come later, until
                           -- OPEN_LIMIT
 local RETRY_EVERY = 0.25  -- seconds between two tries at a donor or a picture that is not there, and between two looks
@@ -175,7 +172,7 @@ function Host.new(o)
         sheets = {}, sheet_at = {}, held = {}, donors = {}, boxes = {}, box_at = {}, box_waits = {}, used = 0,
         reopened = {}, cannot = {}, page_looks = {}, spare = {}, page_open = false, page_epoch = 0, page_at = 0,
         page_from = 0, page_until = 0,
-        waited = 0, age = 0, give_up = OPEN_LIMIT, later_at = 0, tries = 0, sweep_at = 0, open_at = 0,
+        age = 0, give_up = OPEN_LIMIT, later_at = 0, tries = 0, sweep_at = 0, open_at = 0,
     }, Host)
 end
 
@@ -1133,12 +1130,12 @@ local function try_often(self)
     self.later_at, self.tries = self.give_up + LATER_EVERY, LATER_TRIES
 end
 
--- `wait`: seconds until anything is made. `waited` counts the seconds with a scene since now, `age` the ones since
--- `wait` was over, also when it is ready.
+-- `wait`: seconds until anything is made. `age` counts the seconds with a scene since that was over, also when it is
+-- ready.
 local function begin_opening(self, wait)
     local now = self.clock()
     self.state, self.error, self.phase, self.why = "opening", nil, "objects", nil
-    self.waited, self.age, self.last, self.timed_out = 0, 0, nil, false
+    self.age, self.last, self.timed_out = 0, nil, false
     self.look_again, self.face_at, self.measure_at = false, 0, 0
     try_often(self)
     self.sweep_at, self.open_at, self.swept = now + math.min(wait, REOPEN_AFTER), now + wait, false
@@ -1156,10 +1153,6 @@ function Host:start()
         return
     end
     begin_opening(self, 0)
-end
-
-function Host:usable()
-    return self.state == "ready" or (self.state == "opening" and self.waited <= PATIENCE)
 end
 
 function Host:fail(err)
@@ -1365,7 +1358,6 @@ function Host:step()
         keep_widths(self)
         return
     end
-    self.waited = self.waited + dt
     if now < self.sweep_at then return end
     self:sweep()
     if now < self.open_at then return end
@@ -1383,11 +1375,6 @@ function Host:step()
     end
     if self.gui ~= nil then poll_donors(self) end
     self.why = PHASES[self.phase](self)
-end
-
-function Host:close()
-    if self:check() == nil then destroy(self) end
-    self.state, self.error, self.timed_out = "off", nil, false
 end
 
 return Host

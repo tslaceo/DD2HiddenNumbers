@@ -64,10 +64,7 @@ test("without what it stands on it fails at once, asks once and makes nothing", 
     host:start()
     eq(host.state, "failed", "state")
     eq(host.error, "sdk.create_resource is missing", "why")
-    eq(host:usable(), false, "not usable")
     host:step()
-    host:close()
-    eq(host.state, "off", "closed")
     world()
     R.undeclare("via.gui.Text")
     host:start()
@@ -172,7 +169,8 @@ test("an item's picture or a circle that the game refuses: no more of them on th
     E.no_icons = nil
     tick(1000)
     eq(host:has("Wedge", "item"), false, "not tried again")
-    host:close(); tick(2)
+    for _, go in ipairs(E.live(NAME)) do E.kill(go) end
+    tick(100)
     ready()
     eq(host:has("Wedge", "item"), true, "until it is opened anew")
     E.no_instance = "via.gui.Circle"
@@ -224,9 +222,7 @@ test("the game's menus do not cover it: its view is in the GUI's buffer before a
     tick()
     local second = shown()
     eq(second ~= first, true, "another world, another screen"); eq(second.props.GUIBuffer, true, "on again")
-    host:close()
-    host:start()
-    eq(shown().props.GUIBuffer, true, "switched off and on again"); eq(#host.lost, 0, "nothing was not found")
+    eq(#host.lost, 0, "nothing was not found")
 end)
 
 test("a game whose views have no such buffer, or refuse it, has the mod under its menus, and that is told", function()
@@ -635,7 +631,7 @@ test("a missing donor or picture sheet loses only what is drawn with it", functi
     E.missing[LEATHER], E.missing[Skin.SHEETS.job] = true, true
     E.screens[BASE] = { { "Scale9Grid", "s9g_Other" } }
     ready()
-    eq(host.waited < 2, true, "ready before anything else draws")
+    eq(host.age < 2, true, "ready within two seconds")
     eq(#host.lost, 0, "they may still come")
     tick(650)
     table.sort(host.lost)
@@ -661,7 +657,7 @@ test("a donor that is slow does not hold it up, and its look joins later; one ne
     world()
     E.ready[LEATHER], E.ready[GLOW] = 200, false
     ready()
-    eq(host.waited < 2, true, "ready before anything else draws")
+    eq(host.age < 2, true, "ready within two seconds")
     eq(host:has("Copy", "leather"), false, "not there yet")
     tick(200)
     eq(host:has("Copy", "leather"), true, "there now")
@@ -674,7 +670,7 @@ test("a donor whose file the game does not have: its screen is never ready, and 
     world()
     E.screens[ITEMS] = nil
     ready()
-    eq(host.waited < 2, true, "ready before anything else draws")
+    eq(host.age < 2, true, "ready within two seconds")
     eq(E.resources[ITEMS], 1, "there is a resource of it all the same")
     for _, after in ipairs({ "the opening", "a scene change" }) do
         tick(44, 0.25)            -- the ten seconds of trying often
@@ -703,14 +699,12 @@ test("the ten seconds count only ticks with a scene; a timeout is tried again af
     host:start()
     tick(3000)                    -- 48 s of a start without a scene
     eq(host.state, "opening", "still opening")
-    eq(host:usable(), true, "and nothing else draws")
     eq(#E.objects, 0, "nothing made without a scene")
     E.scene = R.object("via.Scene")
     tick(1)
     tick(100)                     -- 1.6 s
-    eq(host:usable(), true, "within 2 s")
     tick(50)
-    eq(host.state, "opening", "still opening"); eq(host:usable(), false, "but imgui draws meanwhile")
+    eq(host.state, "opening", "still opening")
     tick(1, 60)
     eq(host.state, "opening", "one long tick (a load) is no minute")
     tick(520)
@@ -758,7 +752,7 @@ test("another world took the screen: nothing of it is touched, and it opens agai
     local generation = host.generation
     for _, go in ipairs(E.live(NAME)) do E.kill(go) end
     tick()                        -- the engine fake raises on any call to a dead element
-    eq(host.state, "opening", "opening"); eq(host:usable(), true, "the old look does not come up")
+    eq(host.state, "opening", "opening")
     eq(host.generation, generation + 1, "the elements made are to be forgotten"); eq(host.elements, 0, "none")
     tick(50)
     eq(#E.live(NAME), 0, "not at once")
@@ -846,13 +840,12 @@ test("what an earlier script state left is destroyed before anything new is made
     eq(#E.live(NAME), SCREENS, "the new ones are there")
     ready()
     -- once: what is made later is the mod's own
-    E.late(host.close, host)
     local later = E.other(NAME)
     E.late(host.sweep, host)
     eq(later.dead, nil, "swept once only")
 end)
 
-test("the sweep alone, for a mod that draws by imgui, waits for a scene", function()
+test("the sweep waits for a scene", function()
     world()
     local left = E.other(NAME)
     local scene = E.scene
@@ -883,11 +876,12 @@ test("a reset hides the screen from anywhere and never raises", function()
     host:hide()
 end)
 
-test("closing destroys everything; opened again it is as new", function()
+test("a failure destroys everything; opened again it is as new", function()
     world()
     ready()
-    E.late(host.close, host)
-    eq(host.state, "off", "off"); eq(#E.live(), 0, "nothing left"); eq(host.elements, 0, "no elements")
+    host:fail("x")
+    tick()
+    eq(host.state, "failed", "failed"); eq(#E.live(), 0, "nothing left"); eq(host.elements, 0, "no elements")
     ready()
     eq(#E.live(NAME), SCREENS, "there again")
 end)
@@ -1078,7 +1072,7 @@ test("a look whose screen the game had not loaded when it was asked for comes wi
     world()
     E.unloaded[GLOW], E.unloaded[GUILD] = true, true
     ready()
-    eq(host.waited < 2, true, "ready before anything else draws")
+    eq(host.age < 2, true, "ready within two seconds")
     local early, base = object_of(GLOW), object_of(BASE)
     tick(60)
     E.unloaded = {}
@@ -1598,7 +1592,7 @@ test("a screen that could not be asked whether it is there is found by its name 
     tick(70)
     eq(stray.dead, true, "by the next opening as well, though nothing was unsure")
     ready()
-    -- the same as the host fails: imgui draws, and nothing of the mod's stands beside it
+    -- the same as the host fails: nothing of the mod's is left over
     E.late(host.show, host, true)
     host:fail("x")
     E.unsure = true
@@ -1638,7 +1632,7 @@ test("a game that takes the screen again and again: the fourth time within a min
     end
     taken()
     tick(150)
-    eq(#E.live(NAME), 0, "not after two"); eq(host:usable(), false, "imgui draws meanwhile")
+    eq(#E.live(NAME), 0, "not after two")
     tick(1000)
     eq(#E.live(NAME), 0, "nor after eighteen"); eq(host.state, "opening", "and that is no failure")
     tick(200)

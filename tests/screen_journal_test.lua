@@ -60,7 +60,7 @@ local function draw(what, m, at, o)
     rec.width = Bounds.width
     add_screen_calls(rec)
     local kit = Kit.new({ dl = rec.window, x = x, y = y, w = 1920 * u, h = 1080 * u })
-    local pen = Pen.new(kit, u, sign_of, {})
+    local pen = Pen.new(kit, u, sign_of)
     local shot = { calls = {}, hits = {}, u = u }
     local ok, err = pcall(function()
         for _, fn in ipairs(what) do

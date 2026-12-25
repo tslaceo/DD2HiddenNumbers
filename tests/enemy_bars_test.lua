@@ -66,7 +66,7 @@ test("the six formats, with i18n's numbers and percent", function()
     eq(text("all", 12240, 18000), "12 240 / 18 000 · 68%", "the same in English")
 end)
 
-test("the settings window's names of the formats are what the formats draw", function()
+test("the settings' names of the formats are what the formats draw", function()
     for _, lang in ipairs({ "ru", "en" }) do
         i18n.set(lang)
         for _, format in ipairs({ "current", "current_max", "percent", "current_percent", "all" }) do

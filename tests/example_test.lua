@@ -26,8 +26,8 @@ local function box_of(c, u)
         local middle, size = c.y + c.px * 0.485, c.px * 1.2
         return c.x, middle - 0.47 * size, c.x + Gfx.number_width(c.text, c.px, c.style), middle + 0.55 * size
     end
-    if c.fn == "rule" or c.fn == "vine" then
-        local h = c.h or Skin[c.fn:upper()].h * u
+    if c.fn == "rule" then
+        local h = c.h or Skin.RULE.h * u
         return c.x0, c.y - h / 2, c.x1, c.y + h / 2
     end
     local x0, y0, x1, y1 = Bounds.box(c)

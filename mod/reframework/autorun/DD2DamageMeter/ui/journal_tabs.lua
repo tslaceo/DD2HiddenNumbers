@@ -21,7 +21,7 @@ local LABEL_PX, TOTAL_PX, PARTY_PX, TEXT_PX = 17, 29, 20, 18
 
 -- Where the columns of the pen's page are, by their right ends unless said. The places are the design's on a page
 -- WIDE wide, drawn out to the pen's.
-local WIDE = Pen.RIGHT - Pen.LEFT
+local WIDE = 1412
 
 local function places(p)
     if p.places then return p.places end
@@ -38,18 +38,10 @@ local function places(p)
     z.BOSS_TIME = z.HALF - 306
     -- the card of an enemy: where its table starts and the texts beside its medallion, which is `medal` large with its
     -- corner at medal_x, medal_y; the table's numbers stay by its right side
-    local A
-    if p.screen then
-        A = L + p.list_w + 57
-        z.B, z.medal, z.medal_x, z.medal_y = A + 158, 156, A - 14, TOP + 1
-        z.HITS, z.DAMAGE, z.PERCENT, z.AVERAGE = R - 482, R - 332, R - 250, R - 125
-        z.card_y, z.bar_y, z.bar_h = TOP + 11, 346, 1
-    else
-        A = L + p.list_w + 70
-        z.B, z.medal, z.medal_x, z.medal_y = A + 146, 136, A - 8, TOP - 10
-        z.HITS, z.DAMAGE, z.PERCENT, z.AVERAGE = R - 452, R - 322, R - 242, R - 122
-        z.card_y, z.bar_y, z.bar_h = TOP, 341, 1.9
-    end
+    local A = L + p.list_w + 57
+    z.B, z.medal, z.medal_x, z.medal_y = A + 158, 156, A - 14, TOP + 1
+    z.HITS, z.DAMAGE, z.PERCENT, z.AVERAGE = R - 482, R - 332, R - 250, R - 125
+    z.card_y, z.bar_y = TOP + 11, 346
     z.A, z.NAME_X, z.THREAD_X, z.SKILL_X = A, A + 50, A + 17, A + 46
     -- the defense's: the armor, the health lost, where the heals start
     z.ARMOR, z.LOST = out(430), out(700)
@@ -97,7 +89,7 @@ local function person_row(p, m, y, h)
     local ty, crest = y + 6 - 4 * tight, math.min(54, h - 4)
     local crested = p:crest(m, z.L, y + 2, crest)
     local left = p:number(z.DEALT, ty, m.dealt, 22, C.white, 160)
-    local x = p:text(z.L + 72, ty, m.name, 22, p:name_color(m), left - GAP - (z.L + 72))
+    local x = p:text(z.L + 72, ty, m.name, 22, C.white, left - GAP - (z.L + 72))
     if m.job_label then vocation(p, x + GAP, ty + 3, m.job_label, left - GAP - (x + GAP), crested) end
     p:right(z.SHARE, ty + 3, m.share, TEXT_PX, C.sand)
     p:number(z.PER_SEC, ty, m.per_sec, 22, C.white, 180)
@@ -149,7 +141,7 @@ local function highlights(p, m, y)
         local ends = p:text(z.MID, y, t.label, TEXT_PX, C.sand, room * 0.6)
         local most = crest - GAP - ends - GAP
         local px = p:px_in(t.name, TEXT_PX, LEAST_PX, most)
-        p:right(crest - GAP, y + (TEXT_PX - px) * TEXT_MIDDLE, t.name, px, p:name_color(t, C.sand), most)
+        p:right(crest - GAP, y + (TEXT_PX - px) * TEXT_MIDDLE, t.name, px, C.sand, most)
         y = y + TOP_H
     end
 end
@@ -207,7 +199,7 @@ local function session_row(p, m, y, h)
     local ty, crest = y + 6 - 4 * tight, math.min(54, h - 4)
     local crested = p:crest(m, z.L, y + 2, crest)
     local left = p:number(z.FOUGHT, ty + 2, m.time, 19, C.sand, 120)
-    local x = p:text(z.L + 72, ty, m.name, 22, p:name_color(m), left - GAP - (z.L + 72))
+    local x = p:text(z.L + 72, ty, m.name, 22, C.white, left - GAP - (z.L + 72))
     if m.job_label then vocation(p, x + GAP, ty + 3, m.job_label, left - GAP - (x + GAP), crested) end
     p:number(z.RATE, ty, m.per_sec, 22, C.white, 156)
     p:right(z.PART, ty + 2, m.share, 19, C.sand)
@@ -266,12 +258,12 @@ end
 local SEGMENT_GAP = 3
 local PEOPLE_Y, PEOPLE_END, ATTACKS_Y = 414, 884, 895
 local PERSON_H, LINE_H, AIR, LEAST_AIR = 35, 28, 22, 10
-local ROOMY = 31               -- a line of the full screen's table where all of them have room so
+local ROOMY = 31               -- a line of the table where all of them have room so
 
 local function list_rows(rows)
     local out = {}
     for i, r in ipairs(rows) do
-        out[i] = { name = r.name, times = r.times, under = r.hp, note = r.status, badge = r.badge }
+        out[i] = { name = r.name, times = r.times, under = r.hp, note = r.status }
     end
     return out
 end
@@ -348,7 +340,7 @@ local function mults_line(p, mults, x, y)
     end
 end
 
--- Without a picture (none of this enemy, or the old look) the texts start at the card's left edge.
+-- Without a picture of this enemy the texts start at the card's left edge.
 local function card_top(p, c)
     local z = places(p)
     local x = c.badge and p:badge(c.badge, z.medal_x, z.medal_y, z.medal) and z.B or z.A
@@ -374,13 +366,13 @@ local function health_bar(p, parts)
         local wide = w * part.share
         local shown = math.max(1, wide - SEGMENT_GAP)
         if part.grey then
-            p:bar(x, z.bar_y, shown, C.rest, 1, z.bar_h)
+            p:bar(x, z.bar_y, shown, C.rest, 1)
         else
-            p:share(x, z.bar_y, shown, part, 1, z.bar_h)
+            p:share(x, z.bar_y, shown, part, 1)
         end
         x = x + wide
     end
-    if z.R - x > SEGMENT_GAP then p:bar(x, z.bar_y, z.R - x, C.rest, 0, z.bar_h) end
+    if z.R - x > SEGMENT_GAP then p:bar(x, z.bar_y, z.R - x, C.rest, 0) end
 end
 
 -- The cells of a table's row; whole: with the hits, the average and the maximum (of the sums only what a line has).
@@ -408,8 +400,8 @@ end
 local function person_block(p, m, y, lines, line_h)
     local z = places(p)
     p:crest(m, z.A, y - 2, 38)
-    local left = cells(p, y, m, 21, C.white, C.white, p.screen and C.white)
-    p:text(z.NAME_X, y, m.name, 21, p:name_color(m), left - GAP - z.NAME_X)
+    local left = cells(p, y, m, 21, C.white, C.white, C.white)
+    p:text(z.NAME_X, y, m.name, 21, C.white, left - GAP - z.NAME_X)
     local from, n = y + 38, #m.skills
     y = y + PERSON_H
     for i = 1, lines do
@@ -423,9 +415,9 @@ local function person_block(p, m, y, lines, line_h)
 end
 
 -- How many of the people are shown, the air between them, the lines each has and how high one is: the people first,
--- then the lines of the others, then the skills. The people stand closer when two lines each (a skill and "N more")
--- need it. roomy: higher lines are tried first, and the people stand closer before a line of theirs is left out.
-local function plan(people, others, roomy)
+-- then the lines of the others, then the skills. Higher lines are tried first, and the people stand closer before a line
+-- of theirs is left out, or when two lines each (a skill and "N more") need it.
+local function plan(people, others)
     local n, skills, two = #people, 0, 0
     for _, m in ipairs(people) do
         skills, two = skills + #m.skills, two + math.min(2, #m.skills)
@@ -435,8 +427,7 @@ local function plan(people, others, roomy)
         return room - count * (PERSON_H + air) + (others == 0 and air or 0)
     end
     local line_h, air = LINE_H, nil
-    for _, try in ipairs(roomy and { { ROOMY, AIR }, { ROOMY, LEAST_AIR }, { LINE_H, AIR }, { LINE_H, LEAST_AIR } }
-        or {}) do
+    for _, try in ipairs({ { ROOMY, AIR }, { ROOMY, LEAST_AIR }, { LINE_H, AIR }, { LINE_H, LEAST_AIR } }) do
         if air == nil and left_with(n, try[2], try[1]) >= skills * try[1] then line_h, air = try[1], try[2] end
     end
     air = air or left_with(n, AIR, line_h) >= two * line_h and AIR or LEAST_AIR
@@ -450,7 +441,7 @@ end
 local function people_table(p, c)
     local z = places(p)
     headings(p, PEOPLE_Y - 33)
-    local n, air, lines, line_h = plan(c.people, #c.others, p.screen)
+    local n, air, lines, line_h = plan(c.people, #c.others)
     local y = PEOPLE_Y
     for i = 1, n do y = person_block(p, c.people[i], y, lines[i], line_h) + air end
     if n < #c.people then
@@ -519,7 +510,7 @@ local function skill_row(p, r, y)
     local room = p:number(z.HITS, y, r.hits, 20, C.sand, 100) - GAP - z.SKILL_X
     -- the skill's name first, his gives way
     local who = r.who and math.min(p:width(r.who, 17), 110) + GAP or 0
-    local x = p:text(z.SKILL_X, y, r.skill, 20, p:name_color(r), room - who)
+    local x = p:text(z.SKILL_X, y, r.skill, 20, C.white, room - who)
     if r.who then p:text(x + GAP, y + 2, r.who, 17, C.sand, z.SKILL_X + room - x - GAP) end
     p:share(z.SKILL_X, y + 31, z.R - z.SKILL_X, r, r.fill, 0.8)
 end
@@ -568,14 +559,14 @@ local function heal(p, s, y)
     local z = places(p)
     p:crest(s, z.RIGHT_HALF, y - 1, 27)
     local x, left = z.RIGHT_HALF + 38, p:number(z.R, y, s.value, TEXT_PX, C.sand, 160)
-    p:text(x, y, s.name, TEXT_PX, p:name_color(s, C.sand), left - GAP - x)
+    p:text(x, y, s.name, TEXT_PX, C.sand, left - GAP - x)
 end
 
 local function member(p, m, y, shown)
     local z = places(p)
     p:crest(m, z.L, y - 2, 42)
     local left = m.armor and p:right(z.ARMOR, y + 2, m.armor, TEXT_PX, C.sand) or z.ARMOR
-    p:text(z.TEXT_X, y, m.name, 21, p:name_color(m), left - GAP - z.TEXT_X)
+    p:text(z.TEXT_X, y, m.name, 21, C.white, left - GAP - z.TEXT_X)
     p:number(z.LOST, y, m.taken, 21, C.white, 200)
     p:share(z.TEXT_X, y + 31, z.LOST - z.TEXT_X, m, m.taken_fill)
     if m.healed then

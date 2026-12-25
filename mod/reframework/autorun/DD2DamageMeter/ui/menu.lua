@@ -1,6 +1,6 @@
 -- The mod's part of REFramework's own window, and the key capture of the mod's key settings. The settings themselves
--- are in the mod's own window (ui/settings_window.lua); REFramework's window keeps a collapsing header with a line
--- that says so and names its key, a button that opens it, and the settings key's button (a way back when that key
+-- are on the mod's own screen (ui/screen_settings.lua); REFramework's window keeps a collapsing header with a line
+-- that says so and names their key, a button that opens it, and the settings key's button (a way back when that key
 -- clashes with something). Under it, whether the header is folded or not, one line while something of the mod cannot be
 -- seen: the game's screen it is drawn on cannot be had (Gfx.state), or a part of it is switched off after errors
 -- (main/draw_failed.lua). Called from re.on_draw_ui; a change goes through settings:set, which validates it (the caller
@@ -13,8 +13,8 @@
 -- Menu.TITLE      the mod's name as players see it: this header and the line REFramework's log gets at a load. Files,
 --                 folders, data paths, window ids and require paths keep DD2DamageMeter.
 -- The key capture: one wait at a time for the next key press, for one of the key settings, started by the settings
--- key's button here ("menu") or by the settings window ("window"). Whoever started it polls it: Menu.draw a wait of
--- the menu's (and drops it when the menu was closed or the header folded), the settings window its own.
+-- key's button here ("menu") or by the settings on the mod's screen ("window"). Whoever started it polls it: Menu.draw
+-- a wait of the menu's (and drops it when the menu was closed or the header folded), the screen its own.
 -- Menu.capture(key, by)      starts waiting for setting `key` (a wait already running ends); keys held now count
 --                            only once let go
 -- Menu.cancel()              ends the wait

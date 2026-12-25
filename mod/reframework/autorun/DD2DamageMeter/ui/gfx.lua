@@ -76,8 +76,6 @@
 --                   and looks of the game that were not found or refused, reasons[name]: why; limit: nil, or the most
 --                   elements there can be once a frame needed more
 --   Gfx.state() -> state, error, n, limit   the same without a table, for each frame; n: how many names lost has
---   Gfx.available() -> boolean    whether the game and REFramework have what the screen stands on (asked once);
---                   without it Gfx.tick has nothing to do
 --
 -- For the tests:
 --   Gfx.fake(t)     until Gfx.fake(nil): native() is true, the lists are t.window and t.back, the page, its readiness
@@ -409,10 +407,6 @@ function Gfx.follow(place)
     if ok then return nil end
     follows = false
     return tostring(err)
-end
-
-function Gfx.available()
-    return host:check() == nil
 end
 
 function Gfx.scene_changed()

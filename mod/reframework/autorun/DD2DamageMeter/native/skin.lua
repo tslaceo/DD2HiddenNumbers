@@ -96,9 +96,7 @@ Skin.BACK = { color = 0xA611110F, border = 67.5 }                  -- the soft d
 Skin.LEATHER = { edge = 37.5, border = 60, color = 0xE60A0806 }    -- its soft dark edge: how far out, at 1080
 Skin.SELECT = { border = 18 }                                      -- at 1080
 Skin.STRIP = { color = 0xFF6A726E, alpha = 0.5 }  -- the same as the game has it under a chosen row: dim grey
-Skin.CORNERS = { size = 172.5, out = 4.5, top_left = 4, bottom_right = 5 } -- the vines: size, how far out, at 1080
 Skin.RULE = { pattern = 12, h = 11.25 }                            -- the ornamental line; height at 1080
-Skin.VINE = { pattern = 15, h = 15 }                               -- a vine that thins out to the right, the same way
 -- An item's picture whose time runs out (Canvas's `dial`). Under it the soft dark disc that the game has under its own
 -- signs, as large as the picture's square, and a thin light rim; size, line: how wide the rim is and how thick, shares
 -- of that square (what is drawn of the picture fills 0.55 to 0.64 of it). The pictures are dark at this size: a copy of

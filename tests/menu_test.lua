@@ -96,7 +96,7 @@ test("the menu holds only the line, the open button and the settings key button"
     end
     i18n.set("ru")
     eq(i18n.t("settings_in_window", "F8"), "Настройки — в окне мода, клавиша F8", "the line in Russian")
-    -- the line names the key the settings window has
+    -- the line names the key the settings have
     local s = fresh("ru")
     s:set("settings_key", F9)
     draw(s)
@@ -139,7 +139,7 @@ test("one line under the header while the game's screen cannot be had or a part 
     Gfx.state = real
 end)
 
-test("the open button asks for the settings window", function()
+test("the open button asks for the settings", function()
     local s = fresh()
     ui.press("dd2dm_open_settings")
     local actions = draw(s)
@@ -319,7 +319,7 @@ test("a key another setting has is not taken", function()
     eq(Menu.capturing(), false, "the wait is over")
 end)
 
-test("a wait the settings window started: polled by it, not by the menu", function()
+test("a wait the mod's screen started: polled by it, not by the menu", function()
     local s = fresh()
     draw(s)
     ui.keys_down[0x0D] = true -- the Enter that started it

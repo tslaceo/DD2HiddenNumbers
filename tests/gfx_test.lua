@@ -122,7 +122,6 @@ end)
 
 test("what the game's screen stands on is missing: nothing is drawn, it says why and goes on trying", function()
     world({ engine = false })
-    eq(Gfx.available(), false, "not available")
     frame(function()
         eq(Gfx.native(), false, "nothing draws"); eq(Gfx.seen(), false, "nothing is seen")
         draw_some()
@@ -601,7 +600,6 @@ test("a REFramework without add_ref_permanent: nothing is made for the screen", 
     frame()
     eq(Gfx.native(), false, "nothing draws"); eq(Gfx.state(), "waiting", "waiting")
     eq(select(2, Gfx.state()), "add_ref_permanent is missing", "why"); eq(#E.objects, 0, "nothing made")
-    eq(Gfx.available(), false, "known from now on")
 end)
 
 test("a frame with more than there is room for: said, apart from what was not found", function()

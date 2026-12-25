@@ -161,7 +161,6 @@ local function ornament(name, h, middle)
     }
 end
 ornament("rule", Skin.RULE.h, true)
-ornament("vine", Skin.VINE.h, true)
 ornament("line", Skin.LINE.h, false)
 
 CALLS.seam = {

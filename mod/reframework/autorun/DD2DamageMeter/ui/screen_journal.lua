@@ -183,7 +183,7 @@ local function person(p, m, y, h, right)
     local tight = (FULL - h) / (FULL - LEAST)
     local crest = CREST - 5 * tight
     local crested = p:crest(m, CREST / 2 - 4.5 - crest / 2, y + 1.5 - crest / 2, crest)
-    local x = put(p, PERSON_X, y, m.name, PERSON_PX, p:name_color(m), right - GAP - PERSON_X)
+    local x = put(p, PERSON_X, y, m.name, PERSON_PX, C.white, right - GAP - PERSON_X)
     local room = right - GAP - (x + GAP)
     if m.job_label and room > 40 then
         local px = p:px_in(m.job_label, JOB_PX, LEAST_JOB_PX, room)

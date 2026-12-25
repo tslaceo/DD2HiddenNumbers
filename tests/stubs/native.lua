@@ -124,15 +124,7 @@ local CALLS = {
         box(r, x0, y0, x1, y1)
         r.alpha = maybe(alpha, "alpha")
     end,
-    corners = function(r, _, x0, y0, x1, y1, size, alpha)
-        box(r, x0, y0, x1, y1)
-        r.size, r.alpha = maybe(size, "size"), maybe(alpha, "alpha")
-    end,
     rule = function(r, _, x0, x1, y, h, alpha)
-        r.x0, r.x1, r.y = num(x0, "x0"), num(x1, "x1"), num(y, "y")
-        r.h, r.alpha = maybe(h, "h"), maybe(alpha, "alpha")
-    end,
-    vine = function(r, _, x0, x1, y, h, alpha)
         r.x0, r.x1, r.y = num(x0, "x0"), num(x1, "x1"), num(y, "y")
         r.h, r.alpha = maybe(h, "h"), maybe(alpha, "alpha")
     end,

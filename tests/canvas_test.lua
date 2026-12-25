@@ -391,8 +391,6 @@ test("a number with a tie goes where it is told after the frame is shown, and no
         canvas:follow(host, place)
     end
     eq(asked, 0, "nothing asked")
-    canvas:clear()
-    eq(canvas:tied(), false, "no frame any more")
 end)
 
 test("a number with a tie whose element is not made, or is gone with its screen, is not touched", function()
@@ -856,11 +854,6 @@ test("a host that lost its elements gets all of them anew, with every property",
     host.log = {}
     eq(canvas:apply(host), true, "the last frame is shown again without a new one")
     eq(#host.made, 1, "made anew"); eq(seen("Text")[1].p.Message[1], "a", "with its text")
-    canvas:clear()
-    eq(canvas:has_frame(), false, "no frame any more")
-    canvas:forget()
-    canvas:apply(host)
-    eq(#host.made, 1, "nothing shown without a frame")
 end)
 
 test("an outline is four thin rectangles inside its edges", function()
@@ -937,11 +930,10 @@ test("the soft backing: nine pieces that meet, reaching half their border outsid
     eq(#seen(), 0, "none without a width")
 end)
 
-test("leather over its soft edge, vines in two corners, the rule and the line, by the display's height", function()
+test("leather over its soft edge, the rule and the line, by the display's height", function()
     world(720)
     frame(function(dl)
         dl:leather(100, 100, 900, 600)
-        dl:corners(100, 100, 900, 600)
         dl:rule(100, 900, 150, 8, 0.5)
         dl:line(100, 900, 200)
     end)
@@ -950,10 +942,8 @@ test("leather over its soft edge, vines in two corners, the rule and the line, b
     local leather = seen("Copy")[1]
     at(leather, 100, 100, 800, 500, "leather"); eq(leather.art, "leather", "the donor's look")
     eq(leather.p.Priority[1] > panel.p.Priority[1], true, "over its edge")
-    at(pics[1], 97, 97, 115, 115, "top left"); eq(pics[1].p.Pattern[2], 4, "its vine")
-    at(pics[2], 788, 488, 115, 115, "bottom right"); eq(pics[2].p.Pattern[2], 5, "its vine")
-    at(pics[3], 100, 146, 800, 8, "rule"); eq(pics[3].p.Pattern[2], 12, "pattern")
-    eq(pics[3].p.Color[1], 0x80FFFFFF, "a")
+    at(pics[1], 100, 146, 800, 8, "rule"); eq(pics[1].art, "line", "its sheet")
+    eq(pics[1].p.Pattern[2], 12, "pattern"); eq(pics[1].p.Color[1], 0x80FFFFFF, "a")
     at(line, 100, 200, 800, 1, "line"); eq(line.p.Color[1], 0xFF2C3A4A, "bronze")
 end)
 
@@ -1042,18 +1032,6 @@ test("a line of the game's that cannot be made after all is a plain strip in the
     eq(#seen("Copy"), 1, "the other screen's is there"); eq(#seen("Rect"), 0, "it was to be the game's")
     frame(draw)
     eq(#seen("Rect"), 1, "a strip"); eq(#seen("Copy"), 1, "the other screen's is left alone")
-end)
-
-test("the vine under a title is another picture of the line's sheet", function()
-    world(720)
-    frame(function(dl)
-        dl:vine(100, 500, 200)
-        dl:vine(100, 500, 300, 12, 0.5)
-    end)
-    local pics = seen("Texture")
-    eq(pics[1].art, "line", "the sheet"); eq(pics[1].p.Pattern[2], 15, "its picture")
-    at(pics[1], 100, 195, 400, 10, "its height goes with the display's, y is its middle")
-    at(pics[2], 100, 294, 400, 12, "the asked height"); eq(pics[2].p.Color[1], 0x80FFFFFF, "faded")
 end)
 
 test("the strip of a chosen row: the light on what is selected, in dim grey", function()
@@ -1655,8 +1633,8 @@ test("a frame drawn faint: every piece has its share of what it was, what comes 
     local STRONG = 0xCCFFFFFF
     -- every call of a list, on both lists
     local function draw(dl, back)
-        back:back(100, 200, 1000, 800, 1); back:leather(100, 200, 1000, 800, 1); back:corners(1, 2, 300, 400, 20, 1)
-        back:rule(1, 200, 5, 4, 1); back:vine(1, 200, 5, 20, 1)
+        back:back(100, 200, 1000, 800, 1); back:leather(100, 200, 1000, 800, 1)
+        back:rule(1, 200, 5, 4, 1)
         dl:line(1, 200, 5, 1); dl:seam("items_line", 1, 5, 200, 5, 1)
         dl:select(1, 2, 30, 40, 1); dl:strip(1, 2, 30, 40, 1)
         dl:text(1, 2, STRONG, "a", 20, "scene"); dl:number(1, 2, STRONG, "12", 20, "scene")

@@ -215,12 +215,11 @@ local function brush(state, hits)
     if w == nil then return nil end
     local k = math.min(w / W, h / H)
     local x, y, dl = (w - W * k) / 2, (h - H * k) / 2, imgui.get_window_draw_list()
-    local kit = Kit.new({ dl = dl, x = x, y = y, w = W * k, h = H * k, scale = k })
-    local missing = {}
+    local kit = Kit.new({ dl = dl, x = x, y = y, scale = k })
     return setmetatable({
         k = k, x = x, y = y, w = w, h = h, dl = dl, kit = kit, hits = hits, motion = state.motion or {}, t = state.t,
-        quiet = state.at.dialog ~= nil, pen = Pen.new(kit, k, asked(state.sign), missing),
-        key_pen = Pen.new(kit, k, state.key_sign or state.sign, missing),
+        quiet = state.at.dialog ~= nil, pen = Pen.new(kit, k, asked(state.sign)),
+        key_pen = Pen.new(kit, k, state.key_sign or state.sign),
     }, Brush)
 end
 

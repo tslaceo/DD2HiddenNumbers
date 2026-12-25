@@ -7,8 +7,8 @@
 --     state = { sign = function(vk) -> tag | nil, name (what the signs of the keys are now), meter = nil or { x0, y0,
 --               x1, y1 }, where the meter is, in pixels of the picture, frames = 0..1, how much of the two frames is
 --               to be seen (nil: none) }
--- The line stands over the bars, in the middle; while the meter is there, in the first free one of its other places. The game's HUD is in the
--- middle 16:9 of the picture and so are the frames.
+-- The line stands over the bars, in the middle; while the meter is there, in the first free one of its other places. The
+-- game's HUD is in the middle 16:9 of the picture and so are the frames.
 local i18n = require("DD2DamageMeter/i18n")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local SceneText = require("DD2DamageMeter/ui/scene_text")

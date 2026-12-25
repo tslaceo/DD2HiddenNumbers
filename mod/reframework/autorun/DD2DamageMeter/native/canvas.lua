@@ -29,7 +29,6 @@
 --   canvas:tied() -> boolean   whether the frame handed over last has a number with a `tie` (list:number)
 --   canvas:follow(host, place)   moves those numbers, after apply: place(tie) -> x, y gives where list:number would be
 --                          asked for it now, nothing: it stays where it is. Only its place is written
---   canvas:clear()         no frame is there to be shown any more (another renderer draws)
 --   canvas:forget()        the elements are gone: the next apply makes them anew
 --
 -- The lists' calls. Colours are ImU32 (0xAABBGGRR), places and sizes screen pixels, points { x, y } tables whose
@@ -52,9 +51,7 @@
 --                                               middle at cx, cy, as large as words of the size px
 --     back(x0, y0, x1, y1, alpha)               the soft dark backing, its soft edge reaching a little outside
 --     leather(x0, y0, x1, y1, alpha)            the menus' leather over a soft dark edge
---     corners(x0, y0, x1, y1, size, alpha)      vines at the top left and the bottom right
 --     rule(x0, x1, y, h, alpha)                 the ornamental line, y: its middle
---     vine(x0, x1, y, h, alpha)                 a vine that thins out to the right, y: its middle
 --     line(x0, x1, y, alpha)                    a thin bronze line, y: its top
 --     seam(art, x0, y0, x1, y1, alpha)          a line between the rows of a block of the game's, its own (art:
 --                                               "items_line" or "guild_line", Skin.DONORS), its middle to be seen from
@@ -360,22 +357,9 @@ function List:leather(x0, y0, x1, y1, alpha)
     picture(self, "leather", 0, 0, x0, y0, x1 - x0, y1 - y0, faded(WHITE, alpha))
 end
 
-function List:corners(x0, y0, x1, y1, size, alpha)
-    local V = Skin.CORNERS
-    size = size or at_1080(self, V.size)
-    local out, color = at_1080(self, V.out), faded(WHITE, alpha)
-    picture(self, "line", 0, V.top_left, x0 - out, y0 - out, size, size, color)
-    picture(self, "line", 0, V.bottom_right, x1 + out - size, y1 + out - size, size, size, color)
-end
-
 function List:rule(x0, x1, y, h, alpha)
     h = h or at_1080(self, Skin.RULE.h)
     picture(self, "line", 0, Skin.RULE.pattern, x0, y - h / 2, x1 - x0, h, faded(WHITE, alpha))
-end
-
-function List:vine(x0, x1, y, h, alpha)
-    h = h or at_1080(self, Skin.VINE.h)
-    picture(self, "line", 0, Skin.VINE.pattern, x0, y - h / 2, x1 - x0, h, faded(WHITE, alpha))
 end
 
 function List:line(x0, x1, y, alpha)
@@ -1239,10 +1223,6 @@ end
 
 function Canvas:has_frame()
     return self.framed == true
-end
-
-function Canvas:clear()
-    self.framed = false
 end
 
 function Canvas:forget()
