@@ -1,5 +1,6 @@
--- The game's app.TalkEventManager, laid over tests/stubs/reframework.lua: whether the player is in a talk for which the
--- game has taken the camera, as read in the game on 2026-12-26.
+-- The game's app.TalkEventManager, laid over tests/stubs/reframework.lua: whether the player is in a talk, as read in
+-- the game on 2026-12-26: one for which the game takes the camera, or the lines a boss says in a fight. Whether the
+-- game's HUD goes with it is the test's to say; a world without a HUD counts as one where it is gone.
 --
 --   R.new(); local K = require("stubs/talks").install(R)
 --
