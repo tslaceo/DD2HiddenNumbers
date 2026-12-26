@@ -226,7 +226,7 @@ The tabs:
    Pact counts too), and how much the party's and the enemies' armor absorbed.
 2. Enemies - on the left the fight's enemies, one row each; enemies with the same name, health and weaknesses share a row
    ("Goblin ×5"). On the right the chosen one:
-   - when it was killed and by whom, or how much health it had left;
+   - when it was killed, if it was not the only enemy, or how much health it had left;
    - a table of how much of each type of damage it takes, from the game's own numbers: "×1.2" is a fifth more than usual,
      "×0.5" half, "×0.0" nothing. A row for its weak point (or its head), one for its body, and "Toughest Part" when some
      part of it takes clearly less than the body; the game does not say which part that is. More rows follow for an enemy
@@ -238,7 +238,7 @@ The tabs:
      than it has health, or if its health is not known, they are of the damage it took;
    - under the bar each party member with hits, damage and share, and their skills with the average and the largest hit;
      then allies, falls and the rest;
-   - at the bottom what the enemy itself dealt, and to whom.
+   - at the bottom the damage it did to your party, and to whom.
 3. Skills - the skills of the whole party, or of the member you choose on the left: hits, damage, share, average and
    largest hit, with a bar against the best one.
 4. Defense - for each of you, the one who took the most first: on the left what your armor absorbed, the damage taken
