@@ -6194,9 +6194,9 @@ test("the time of what is on him: over each of its signs, gone in every case his
     gone("the screen black")
     W.fade_ex, W.paused = false, true
     gone("paused")
-    W.paused, W.talk.on = false, true
+    W.paused, W.talk.on, h.drawn = false, true, false
     gone("in a talk")
-    W.talk.on = false
+    W.talk.on, h.drawn = false, true
     press(F7)
     gone("the journal open")
     press(F7)
@@ -8632,13 +8632,15 @@ test("with debug on, the first time a screen's panel is placed by an anchor with
     eq(M.info().errors, 0, "no error caught")
 end)
 
--- A talk for which the game takes the camera (W.talk.on, stubs/talks.lua) ------------------------------------------
+-- A talk for which the game takes the camera and hides its HUD (W.talk.on, stubs/talks.lua). A world without a
+-- player_hud has none to stay: every talk there is such a one -------------------------------------------------------
 
-test("in a talk nothing is drawn over the scene nor read for it; the fight is counted, after it all is back", function()
+test("in a talk without the HUD nothing is drawn over the scene nor read for it; the fight goes on, then all is back",
+    function()
     local M, w = signs_scene({ signs_status = "all", meal_time = "number" })
     gui_manager()
     R.state.project = function(p) return { x = p.x, y = p.y } end
-    player_hud()
+    local h = player_hud()
     eat()
     signs_at()
     local function dealt() return M.state.fight:snapshot(W.t).actors[mod("game/actors").of(W.casca).key].dealt end
@@ -8657,10 +8659,14 @@ test("in a talk nothing is drawn over the scene nor read for it; the fight is co
     frame()
     there("before", "2 990 / 3 000 · 100%", true)
     -- from the first line on, in that very frame
-    W.talk.on = true
+    W.talk.on, h.drawn = true, false
     local on_player = calls_on({ W.player.methods.get_Hit(), W.player.methods.get_StaminaManager() })
-    local meals = W.meal_reads
-    eq(read_in(w, 5), "", "nothing read for the numbers and the hints")
+    local meals, on_lines, from = W.meal_reads, calls_on(h.lines), #R.calls
+    eq(read_in(w, 5), "bars", "nothing read for the numbers and the hints")
+    for i = from + 1, #R.calls do
+        if R.calls[i].sig == "get_DrawSelf" then eq(R.calls[i].this, h.go, "of the bars his HUD alone is asked") end
+    end
+    eq(on_lines(), 0, "whether it is there, no more")
     eq(on_player() + W.meal_reads - meals, 0, "nor for the player's")
     for _ = 1, 3 do
         frame()
@@ -8673,7 +8679,7 @@ test("in a talk nothing is drawn over the scene nor read for it; the fight is co
     eq(M.state.mode .. " " .. dealt(), "live 20", "the fight goes on, its hits are counted")
     eq(M.state.paused, false, "the world too")
     -- the last line is said
-    W.talk.on = false
+    W.talk.on, h.drawn = false, true
     frame()
     there("after", "2 980 / 3 000 · 99%", false)
     eq(M.info().errors, 0, "no error caught")
@@ -8876,6 +8882,254 @@ test("the mod's own screen comes in a talk as ever, and nothing of the meter bef
     eq(overlay_shown(), true, "the summary after the talk")
     eq(M.info().errors, 0, "no error caught")
 end)
+
+-- The game has the lines a boss says in a fight for such a talk too, but he fights on and its HUD stays.
+do
+    -- A fight with everything of the mod there: signs_scene, his HUD, a meal and a silence on him.
+    local function boss_fight(o)
+        o = o or {}
+        o.signs_status, o.meal_time, o.ailment_time = o.signs_status or "all", o.meal_time or "number",
+            o.ailment_time or "number"
+        local M, w = signs_scene(o)
+        gui_manager()
+        R.state.project = function(p) return { x = p.x, y = p.y } end
+        local h = player_hud()
+        eat()
+        afflict({ [11] = 47 })
+        signs_at()
+        W.mode = 2
+        frame()
+        return M, w, h
+    end
+
+    -- What of all that this frame has, "" only when nothing at all was drawn.
+    local function there()
+        local list, over, his = {}, numbers(), "|" .. player_numbers() .. "|"
+        for _, part in ipairs({ { "meter", overlay_shown() }, { "enemy", over:find(" / 3 000", 1, true) },
+            { "boss", over:find("40 000 / 90 000", 1, true) }, { "hints", buildup_text() ~= "" },
+            { "his", his:find("|" .. BOTH .. "|", 1, true) }, { "meal", his:find("|12m|", 1, true) },
+            { "silence", his:find("|47|", 1, true) }, { "damage", Drawn.scene_text("10") } }) do
+            if part[2] then list[#list + 1] = part[1] end
+        end
+        return #list == 0 and #W.rec.calls > 0 and "something" or table.concat(list, " ")
+    end
+    local OVER, ALL = "meter enemy boss hints", "meter enemy boss hints his meal silence"
+
+    local function fades(h, w) h.scale = { x = 1, y = 1, z = 1, w = w } end
+
+    -- How often his HUD was asked whether it is drawn, in ten frames.
+    local function asks(h)
+        local from, n = #R.calls, 0
+        for _ = 1, 10 do frame() end
+        for i = from + 1, #R.calls do
+            if R.calls[i].sig == "get_DrawSelf" and R.calls[i].this == h.go then n = n + 1 end
+        end
+        return n
+    end
+
+    test("a boss speaks in a fight and the game's HUD stays: so does all of the mod, in every frame", function()
+        local M, w = boss_fight()
+        eq(there(), ALL, "before")
+        for line = 1, 3 do
+            for _, on in ipairs({ true, false }) do
+                W.talk.on = on
+                for i = 0, 99 do
+                    if i % 10 == 0 then hit(W.casca, w.goblin, 10, w.goblin.hp - 10, at(800, 500)) end
+                    frame(0.05)
+                    eq(there(), ALL .. " damage", (on and "line " or "after line ") .. line .. ", frame " .. i)
+                end
+            end
+        end
+        eq(M.info().errors, 0, "no error caught")
+    end)
+
+    test("the HUD fades out in the middle of a talk: the mod goes with the last of it, and is back with either end",
+        function()
+        local M, _, h = boss_fight()
+        W.talk.on = true
+        for _, w in ipairs({ 1, 0.7, 0.3, 0.01 }) do
+            fades(h, w)
+            frame()
+            eq(there(), ALL, "a HUD at " .. w)
+        end
+        for _, gone in ipairs({ { true, 0 }, { false, 0 }, { false, 1 } }) do
+            h.drawn = gone[1]
+            fades(h, gone[2])
+            for _ = 1, 100 do
+                frame(0.05)
+                eq(there(), "", "none of it left: drawn " .. tostring(gone[1]) .. " at " .. gone[2])
+            end
+        end
+        -- the HUD is there again before the last word
+        h.drawn = true
+        for _, w in ipairs({ 0.01, 0.5, 1 }) do
+            fades(h, w)
+            frame()
+            eq(there(), ALL, "the HUD back at " .. w)
+        end
+        -- the last word before the HUD is
+        h.drawn = false
+        frame()
+        eq(there(), "", "gone again")
+        W.talk.on = false
+        frame()
+        eq(there(), OVER, "all that does not stand at his bars")
+        h.drawn = true
+        frame()
+        eq(there(), ALL, "and that too"); eq(M.info().errors, 0, "no error caught")
+    end)
+
+    test("the HUD gone without a talk hides nothing but what stands at its bars", function()
+        local M, _, h = boss_fight()
+        h.drawn = false
+        for _ = 1, 100 do
+            frame(0.05)
+            eq(there(), OVER, "not drawn")
+        end
+        h.drawn = true
+        fades(h, 0)
+        frame()
+        eq(there():sub(1, #OVER), OVER, "drawn, with nothing of it to be seen")
+        eq(M.info().errors, 0, "no error caught")
+    end)
+
+    test("a HUD that cannot be found or read is none: the mod is hidden in every talk", function()
+        for _, case in ipairs({
+            { "no such screen", function() table.remove(W.guis) end },
+            { "no scene", function() R.method("via.SceneManager", "get_CurrentScene", function() end, STATIC) end },
+            { "destroyed", function(h) h.go.poison = true end },
+            { "it does not say", function(h) h.go.methods.get_DrawSelf = function() end end },
+            { "the reader raises", function() mod("game/gauges").player = function() error("reader broke") end end,
+                errors = true },
+        }) do
+            local M, _, h = boss_fight()
+            frame()
+            case[2](h)
+            mod("game/gauges").forget()
+            W.talk.on = true
+            for _ = 1, 50 do
+                frame(0.05)
+                eq(there(), "", case[1])
+            end
+            W.talk.on = false
+            frame()
+            eq(overlay_shown(), true, case[1] .. ": the meter after it")
+            eq(M.info().errors > 0, case.errors == true, case[1] .. ": errors, " .. tostring(M.info().last_error))
+        end
+        -- found again by the next look, it counts again
+        local M, _, h = boss_fight()
+        W.talk.on, h.go.poison = true, true
+        frame()
+        eq(there(), "", "gone since the look")
+        h.go.poison = false
+        frame(1)
+        eq(there(), ALL, "there"); eq(M.info().errors, 0, "no error caught")
+    end)
+
+    test("with nothing else that wants his HUD it is asked for in a talk alone, and is known in its first frame",
+        function()
+        local none = { player_numbers = "off", meal_time = "off", ailment_time = "off" }
+        for what, over in pairs({ ["his numbers and timers off"] = {}, ["the meter alone"] = no_hints({
+            enemy_hp_numbers = "off", boss_hp_numbers = "off", damage_numbers = false, journal = false }) }) do
+            local o = {}
+            for _, from in ipairs({ none, over }) do for k, v in pairs(from) do o[k] = v end end
+            local M, _, h = boss_fight(o)
+            local usual = there()
+            eq(usual, over.journal == nil and OVER or "meter", what)
+            -- a second line comes within the second of the last look, and long after it
+            for _, quiet in ipairs({ 0.02, 0.3, 30 }) do
+                eq(asks(h), 0, what .. ": not asked without a talk")
+                frame(quiet)
+                W.talk.on = true
+                frame()
+                eq(there(), usual, what .. ": the first frame of a boss's line")
+                eq(asks(h), 10, what .. ": once a frame"); eq(there(), usual, what .. ": and on")
+                W.talk.on = false
+                frame()
+                eq(there(), usual, what .. ": after it")
+                -- somebody for whom the HUD goes
+                W.talk.on, h.drawn = true, false
+                frame()
+                eq(there(), "", what .. ": the first frame of a talk")
+                eq(asks(h), 10, what .. ": once a frame in it"); eq(there(), "", what .. ": and on")
+                W.talk.on, h.drawn = false, true
+                frame()
+                eq(there(), usual, what .. ": over")
+            end
+            -- nothing to hide, or hidden already
+            W.talk.on, W.warp.step = true, 3
+            eq(asks(h), 0, what .. ": a ferrystone"); eq(there(), "")
+            W.warp.step, W.paused = 0, true
+            eq(asks(h), 0, what .. ": paused")
+            W.paused = false
+            if usual == "meter" then
+                press(F6)
+                eq(asks(h), 0, what .. ": the meter closed")
+            end
+            eq(M.info().errors, 0, "no error caught")
+        end
+    end)
+
+    test("a summary seen while a boss speaks has its time run, one hidden in a talk waits", function()
+        world({ settings = { summary_autohide = 5 } })
+        bars_scene()
+        local M = load()
+        local h = player_hud()
+        fight(strike)
+        frame(1)
+        W.talk.on = true
+        frame(1)
+        eq(overlay_shown(), true, "two seconds of it seen")
+        h.drawn = false
+        frame(0)
+        for _ = 1, 10 do
+            frame(5)
+            eq(overlay_shown() or M.state.hidden, false, "waits unseen")
+        end
+        h.drawn = true
+        frame()
+        eq(overlay_shown(), true, "there again")
+        frame(2.8)
+        eq(overlay_shown(), true, "to its last moment")
+        frame(0.3)
+        eq(overlay_shown() or not M.state.hidden, false, "gone, he still speaks")
+        eq(M.info().errors, 0, "no error caught")
+    end)
+
+    test("the mod's own screen opened while a boss speaks: the meter goes once and comes back once", function()
+        local M, _, h = boss_fight()
+        -- the game's HUD as the hold of the screen hides it and gives it back (stubs/pauses.lua)
+        h.go.methods.get_DrawSelf = function() return W.G.hud() > 0 end
+        h.view.methods.get_ColorScale = function() return { x = 1, y = 1, z = 1, w = W.G.hud() } end
+        W.talk.on = true
+        frame()
+        local was, turns = true, {}
+        local function on(frames)
+            for _ = 1, frames do
+                frame()
+                if overlay_shown() ~= was then
+                    was = not was
+                    turns[#turns + 1] = was and "comes" or "goes"
+                end
+            end
+        end
+        ui.keys_down[F7] = true
+        on(1)
+        ui.keys_down[F7] = nil
+        on(60)
+        eq(screen_shown(), "journal", "open")
+        for _ = 1, 3 do
+            ui.keys_down[ESC] = true
+            on(1)
+            ui.keys_down[ESC] = nil
+            on(1)
+        end
+        on(200)
+        eq(M.state.window.phase, nil, "closed")
+        eq(table.concat(turns, " "), "goes comes", "the meter"); eq(there(), ALL, "with all the rest")
+        eq(M.info().errors, 0, "no error caught")
+    end)
+end
 
 test("whether he talks is read once in a frame that would draw something over the scene, and in no other", function()
     world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = "off",

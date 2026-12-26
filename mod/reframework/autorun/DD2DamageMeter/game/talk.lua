@@ -1,8 +1,11 @@
--- Whether the player is in a talk for which the game has taken the camera and hidden its HUD (an innkeeper, a merchant,
--- a quest): app.TalkEventManager's field _IsExclusiveTalkingManualPlayer, read-only, under Safe. As read in the game on
--- 2026-12-26 it is false while he stands beside somebody, true from the first line to the last, in the menu of choices
--- too, and false right after. Its _IsTalkingAny is up while others chat as well, the HUD's hide bits (game/hold.lua)
--- are not set in a talk, and a talk is no pause (game/pause.lua): the world goes on.
+-- Whether the game has the player in a talk: app.TalkEventManager's field _IsExclusiveTalkingManualPlayer, read-only,
+-- under Safe. As read in the game on 2026-12-26 it is false while he stands beside an innkeeper, true from the first
+-- line to the last, in the menu of choices too, and false right after. For such a talk the game takes the camera and
+-- hides its HUD, but the field alone does not say so: by recordings of fights it is true as well while a boss speaks in
+-- one, when the player fights on and the HUD stays, and from a dragon's death on, some seconds before the HUD goes.
+-- Whoever wants to know whether the scene is the game's alone asks for the HUD too (gauges.player). The manager's
+-- _IsTalkingAny is up while others chat as well, the HUD's hide bits (game/hold.lua) are not set in a talk, and a talk
+-- is no pause (game/pause.lua): the world goes on.
 --
 --   Talk.look() -> boolean, why    true only when the game says so; whatever cannot be read (no manager, no such field,
 --     a lookup or a read that raises, an answer that is not a boolean) is no talk, and why says for the log what it
