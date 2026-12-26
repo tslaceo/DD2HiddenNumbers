@@ -1,6 +1,6 @@
--- A boss's status buildup and poise, for the buildup bars under the boss bar (ui/buildup_bars.lua): how far it is from
--- a stagger and a knock-down, and for each status that can work on it, how far its buildup is from setting the status
--- off, or, once set off, how long it still lasts.
+-- A boss's status buildup and poise, for the buildup bars under the boss bar (ui/buildup_bars.lua) and the one status
+-- in the row of signs (signs_model.lua): how far it is from a stagger and a knock-down, and for each status that can
+-- work on it, how far its buildup is from setting the status off, or, once set off, how long it still lasts.
 -- Read-only, every game access under Safe, no hooks (the readings below as measured in game: the buildup, the
 -- poise and the durations).
 --
@@ -16,7 +16,9 @@
 --     EnchantIce, EnchantThunder...: an enemy's own elemental aura, in effect a whole fight); one with no name
 --     is shown. None either for a status the boss is immune to: its bit 1 << id is clear in the controller's
 --     EnableStatusConditionFlag (read once a read, by Safe.enum, as game/enemies.lua does); an unreadable
---     flag hides nothing, and an id outside 0..62 has no bit and is shown. A building row is
+--     flag hides nothing, and an id outside 0..62 has no bit and is shown. Nor for one that lasts less than STATE s
+--     in all, building or in effect: the electric shock, which every lightning hit sets off, is a jolt of half a
+--     second, no state of the boss; one whose duration is not known is shown. A building row is
 --     { id, name, value, max, duration, resistance, immunity }, its active, remain and at nil:
 --       id: its app.StatusConditionDef.StatusConditionEnum value (get_StatusConditionId); name: that value's member
 --         name (names_game.enum_name: "Faint", "FireSpread"...), nil when the enum has none;
@@ -58,6 +60,7 @@ local MAX_PARAMS = 8     -- action params looked through for EnduranceMax and Ac
 local ENUM = "app.StatusConditionDef.StatusConditionEnum"
 local ENCHANT = "Enchant" -- the start of an enchant's enum name: an enemy's own, no row
 local MAX_BIT = 62        -- the highest status id with a bit tested in EnableStatusConditionFlag
+local STATE = 1           -- s: a status that lasts less in all is no state of the boss, no row
 -- The poise: each row's id, the getter of its points and getNextThreshold's first argument.
 local THRESHOLD = "getNextThreshold(System.Boolean, System.Int32)"
 local POISE = {
@@ -132,9 +135,9 @@ local function off(enabled, id)
     return enabled ~= nil and id >= 0 and id <= MAX_BIT and (enabled >> id) & 1 == 0
 end
 
--- A status's row, nil when it is neither building nor in effect with time left, an enemy's own enchant or a status
--- the boss is immune to. Second: whether the entry could be read (its id, and its value or its time left; an enchant's
--- or an immune status's id alone).
+-- A status's row, nil when it is neither building nor in effect with time left, an enemy's own enchant, a status the
+-- boss is immune to or one that lasts less than STATE. Second: whether the entry could be read (its id, and its value
+-- or its time left; an enchant's or an immune status's id alone).
 local function status_row(info, t, enabled)
     local id = Safe.enum(Safe.call(info, "get_StatusConditionId"))
     if id == nil then return nil, false end
@@ -145,7 +148,9 @@ local function status_row(info, t, enabled)
     if value == nil and left == nil then return nil, false end
     if left == nil and value <= 0 then return nil, true end
     local max, frames = params(info)
-    local row = { id = id, name = name, duration = frames and frames / 60,
+    local duration = frames and frames / 60
+    if duration and duration < STATE then return nil, true end
+    local row = { id = id, name = name, duration = duration,
         resistance = finite(Safe.call(info, "get_ResistanceRate")),
         immunity = finite(Safe.call(info, "get_ImmunityLevel")) }
     if left then

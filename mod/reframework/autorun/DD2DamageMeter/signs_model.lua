@@ -28,8 +28,7 @@
 --     least time left: remain = the seconds left at t, share = remain / its duration (1 without one); with none in
 --     effect, the one building that is nearest to its threshold and at least FROM of the way there: share = value /
 --     max, at most 1. Of equal ones the first. A status without a threshold is none, nor is the poise ("lean",
---     "blown"), nor one that lasts less than STATE s in all: the electric shock is a jolt of half a second. name is nil
---     for a status the game's enum does not name. read = its row of `buildup`.
+--     "blown"). name is nil for a status the game's enum does not name. read = its row of `buildup`.
 --   SignsModel.drain(signs, t) -> boolean   the time left of the status in effect, and its share, brought to t in the
 --     same tables, for the frames between two reads (all statuses in effect drain alike: it stays the one with the
 --     least left); false once it is over, and then the signs are to be built again
@@ -46,7 +45,6 @@ local ELEMENTS = { "Fire", "Ice", "Thunder", "Light", best = 1.2, worst = 0.75, 
 local WEAPONS = { "Slash", "Blow", "Shoot", best = 1.4, worst = 0.5, most = 1 }
 local NEAR = 0.01    -- the game keeps its values as floats: so far off a limit still counts as on it
 local FROM = 0.3     -- a status that builds is worth a look from this share of its threshold on
-local STATE = 1      -- s: a status that lasts less is no state of the boss
 SignsModel.FROM = FROM
 
 local POISE = { lean = true, blown = true }
@@ -172,7 +170,7 @@ end
 local function status_of(buildup, t)
     local best, left, share
     for _, r in ipairs(list(buildup)) do
-        if type(r) == "table" and not POISE[r.id or 0] and not (finite(r.duration) and r.duration < STATE) then
+        if type(r) == "table" and not POISE[r.id or 0] then
             local s = time_left(r, t)
             if s ~= nil then
                 if left == nil or s < left then best, left = r, s end
