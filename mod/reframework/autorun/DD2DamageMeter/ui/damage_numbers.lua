@@ -44,10 +44,12 @@ local GOLD = 0xFF4CB8E6                           -- ImU32, 0xAABBGGRR
 local SHOWN = 0.5                                 -- the least amount i18n.num does not show as 0
 -- How bright a party member's colour is made (its largest channel), and how far it goes from there towards white; × the
 -- size asked: from a mark to what is after it, the line's top under the text's, its height, and how far it reaches past
--- the marks and the text at both ends.
+-- the marks and the text at both ends (LINE_OUT). That is about 0.12 past what is seen: a digit has some 0.06 of room at
+-- its sides, and of the white sword only the end of its hilt is so far to the left. Before a mark that is seen from its
+-- very left edge on the line itself goes so far (FULL_OUT).
 local BRIGHT, LIFT = 0.94, 0.16
 local MARK_GAP = 0.165
-local LINE_TOP, LINE_H, LINE_OUT = 0.951, 0.158, 0.19
+local LINE_TOP, LINE_H, LINE_OUT, FULL_OUT = 0.951, 0.158, 0.06, 0.12
 -- Where a number goes when it would overlap: up one box height, down, left, right, the diagonals, two up, two down.
 local SPOTS = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 0, -2 },
     { 0, 2 } }
@@ -55,10 +57,11 @@ local SPOTS = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { -1, -1 }, { 1, -1 },
 DamageNumbersUI.GOLD, DamageNumbersUI.LIFE = GOLD, LIFE
 
 -- The marks a number can have, from the left: what of it says so (of), the lists' name of the game's sign (name), how
--- high what is seen of that is, × the size asked (high), the colour.
+-- high what is seen of that is, × the size asked (high), the colour, whether it is seen from its very left edge on
+-- (full; measured on a picture of the game). The diamond that stands in for a mark is.
 local MARKS = {
     { of = "weak", name = "sword", high = 1.25, color = SceneText.HUD.text },
-    { of = "crit", name = "swords", high = 0.95, color = GOLD },
+    { of = "crit", name = "swords", high = 0.95, color = GOLD, full = true },
 }
 
 local taken = { n = 0 } -- the boxes of the numbers drawn this frame (reused)
@@ -145,11 +148,12 @@ end
 local function seen(color) return SceneText.seen(color, SceneText.HIT_OPACITY) end
 
 -- For a number at the font size px, how wide each of its marks is (nil: it has it not) and how high, and whether it is
--- a diamond: `row`, filled anew for each. -> what they take before the number, and how high the highest is, × px
+-- a diamond: `row`, filled anew for each. -> what they take before the number, how high the highest is, × px, and how
+-- far a line under it all reaches past its left, × px
 local row = { {}, {} }
 
 local function marks_room(dl, n, px)
-    local lead, highest = 0, 0
+    local lead, highest, out = 0, 0, LINE_OUT
     for i, mark in ipairs(MARKS) do
         local it = row[i]
         it.w = nil
@@ -158,10 +162,11 @@ local function marks_room(dl, n, px)
             it.w = dl:mark(mark.name, 0, 0, it.h, 0) -- of no colour: only asked for
             it.plain = it.w == nil
             if it.plain then it.w, it.h = 2 * SceneText.diamond_r(px), 2 * SceneText.diamond_r(px) end
+            if lead == 0 and (it.plain or mark.full) then out = FULL_OUT end
             lead, highest = lead + it.w + MARK_GAP * px, math.max(highest, it.plain and 0 or mark.high)
         end
     end
-    return lead, highest
+    return lead, highest, out
 end
 
 -- Draws them from x on, `middle` the middle of each.
@@ -204,7 +209,7 @@ local function draw_one(dl, n, x, y, t, unit, by_line)
     local rest = FONT * f
     local k = n.crit and DamageNumbersUI.pop(t - (n.crit_t or n.t)) or 1
     local px, text = rest * k, text_of(n)
-    local lead, highest = marks_room(dl, n, px)
+    local lead, highest, out = marks_room(dl, n, px)
     local w = lead + SceneText.size(text, px, nil, rest)
     local bw, bh = round(w / k + 2 * PAD_X * f), round(rest + 2 * PAD_Y * f)
     -- the marks are level with the digits' middle, which is not quite the text's, and have their dark edge above them;
@@ -217,8 +222,8 @@ local function draw_one(dl, n, x, y, t, unit, by_line)
     x0, y0 = round(x0 + (bw - w) / 2), round(y0 + (bh - px) / 2)
     local ink, white = DamageNumbersUI.ink(n), SceneText.HUD.text
     if by_line then
-        local out, top = LINE_OUT * px, round(y0 + LINE_TOP * px)
-        rect(dl, round(x0 - out), top, round(x0 + w + out), top + math.max(1, round(LINE_H * px)),
+        local top = round(y0 + LINE_TOP * px)
+        rect(dl, round(x0 - out * px), top, round(x0 + w + LINE_OUT * px), top + math.max(1, round(LINE_H * px)),
             SceneText.faded(seen(ink), alpha))
     end
     draw_marks(dl, x0, y0 + SceneText.MIDDLE * px, px, alpha)
