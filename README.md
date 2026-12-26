@@ -120,7 +120,8 @@ its own in the settings.
   and F7 and F8 open nothing until then. Nor do they, or L1 + R3, while you choose the meat at a campfire or while the
   game loads.
 - While you talk to an innkeeper, a merchant or somebody else for whom the game takes the camera and hides its HUD, what
-  the mod draws over the scene is hidden too. The time after which the summary hides itself stands still meanwhile.
+  the mod draws over the scene is hidden too, and so it is while a Ferrystone takes you away. The time after which the
+  summary hides itself stands still meanwhile.
 - The journal and the settings are one full screen, made like the game's own System screen. While it is open the mod
   pauses the game and hides its HUD, so you can read in the middle of a fight; close the screen and the game goes on.
   The screen is never open over a game that runs: if the pause cannot be had, or something takes it away, it closes.
