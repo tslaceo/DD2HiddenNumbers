@@ -409,13 +409,17 @@ local function card_lines(p, c, stand)
     return at
 end
 
--- at: card_lines. Without a picture of this enemy the texts start at the card's left edge.
+-- at: card_lines. Without a picture of this enemy the texts start at the card's left edge; with nothing to say in the
+-- right corner the name has the line to the card's side.
 local function card_top(p, c, at)
     local z = places(p)
     local name_y = z.card_y - 2
     local x = c.badge and p:badge(c.badge, z.medal_x, z.medal_y, z.medal) and z.B or z.A
-    local left = p:right(z.R, name_y + on_line(CARD_PX, TEXT_PX), c.status, TEXT_PX, C.sand, (z.R - z.B) * 0.6)
-    p:counted(x, name_y, c.name, c.times, CARD_PX, C.white, left - 2 * GAP - x)
+    local ends = z.R
+    if c.status then
+        ends = p:right(z.R, name_y + on_line(CARD_PX, TEXT_PX), c.status, TEXT_PX, C.sand, (z.R - z.B) * 0.6) - 2 * GAP
+    end
+    p:counted(x, name_y, c.name, c.times, CARD_PX, C.white, ends - x)
     if c.takes then takes_table(p, c.takes, x, at.takes, at.stand) end
     if c.signs then signs_line(p, c.signs, x, at.signs) end
     if c.immune then immune_line(p, c.immune, x, at.immune) end

@@ -227,10 +227,9 @@ local JOURNAL_TEXTS = {
     jalive_left = { "жив, %s", "alive, %s" },
     jalive_hp = { "жив, %s из %s здоровья", "alive, %s of %s HP" },
     jfull_hp = { "%s здоровья", "%s HP" },
-    jkilled_at = { "убит на %s", "killed at %s" }, jkilled_by = { "добил %s", "killed by %s" },
-    jkilled_at_by = { "убит на %s, добил %s", "killed at %s, by %s" }, jupto = { "до %s", "up to %s" },
+    jkilled_at = { "убит на %s", "killed at %s" }, jupto = { "до %s", "up to %s" },
     jimmune = { "Не действует", "No Effect" }, jother_enemies = { "Другие враги", "Other Enemies" },
-    jattacks = { "Сам нанёс", "Dealt by It" }, no_data = { "Нет данных", "No Data" },
+    jattacks = { "Урон по отряду", "Damage to Party" }, no_data = { "Нет данных", "No Data" },
     jno_hits = { "Ударов не было", "No Hits" }, jno_damage = { "Урона не было", "No Damage" },
     -- the highlights
     jtop = { "Главное", "Highlights" }, jtop_hit = { "Самый сильный удар", "Strongest Hit" },
@@ -335,9 +334,9 @@ end)
 
 test("t formats its arguments", function()
     i18n.set("en")
-    eq(i18n.t("jkilled_at_by", "3:48", "Alex"), "killed at 3:48, by Alex", "en")
+    eq(i18n.t("jalive_hp", "300", "1 000"), "alive, 300 of 1 000 HP", "en")
     i18n.set("ru")
-    eq(i18n.t("jkilled_at_by", "3:48", "Alex"), "убит на 3:48, добил Alex", "ru")
+    eq(i18n.t("jalive_hp", "300", "1 000"), "жив, 300 из 1 000 здоровья", "ru")
     i18n.set("en")
 end)
 
