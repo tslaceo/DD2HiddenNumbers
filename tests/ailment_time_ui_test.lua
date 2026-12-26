@@ -3,16 +3,16 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
-local Bounds = require("window_bounds")
 local HUD = require("timer_fixture")
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local AilmentTimeUI = require("DD2DamageMeter/ui/ailment_time")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
+local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local rec = require("stubs/native").install()
-rec.width = Bounds.width -- its texts about as wide as in the game's font
+rec.width = HUD.width -- its texts as wide as in the game's font
 Gfx.fake(rec)
 
 local FHD = { 1920, 1080 }
@@ -163,6 +163,85 @@ test("as the meal's number: its line, its size, its look, faded with the HUD", f
     end
     local rings, texts = draw({ 47 }, { alpha = 0 })
     eq(#rings + #texts, 0, "an alpha of 0: nothing")
+end)
+
+test("all numbers are equally high and on one line, seconds and minutes, on every display, in both languages",
+    function()
+    -- 77 is the widest number of two digits
+    local LEFTS = { 540, 1440, 4620, 77, 36, 9 }
+    local WORDS = { ru = "18м|9м|24м|77м|77|36|9", en = "18m|9m|24m|77m|77|36|9" }
+    for lang, want in pairs(WORDS) do
+        local widest = HUD.width(want:match("77[^|]+"), 1)
+        for _, d in ipairs(HUD.DISPLAYS) do
+            local unit = d[2] / 1080
+            for _, size in ipairs({ 0.5, 1, 1.5 }) do
+                local what = string.format("%s, %dx%d, size %g", lang, d[1], d[2], size)
+                local _, texts, earlier = draw(LEFTS, { d = d, lang = lang, numbers = true,
+                    values = { enemy_hp_size = size }, meal = { left = 1080, gone = 0.25, picture = 38 } })
+                local hp, meal
+                for _, c in ipairs(earlier) do
+                    if c.text then hp, meal = hp or c, c end
+                end
+                table.insert(texts, 1, meal)
+                eq(words(texts), want, what)
+                -- the HP numbers' size, 9.75 units of digits, the widest minutes in 23 units with 0.8 of their width
+                local px = math.min(hp.px, 9.75 / 0.83 * unit, 23 * unit / 0.8 / widest)
+                for _, c in ipairs(texts) do
+                    near(c.px, px, 1e-9, what .. ": how high " .. c.text .. " is")
+                    eq(c.y, texts[1].y, what .. ": the line of " .. c.text)
+                    if c.fn == "text" then near(c.narrow, 0.9, 0.1 + 1e-9, what .. ": the letters of " .. c.text) end
+                    local _, _, _, foot = HUD.digits(c)
+                    eq(985 * unit - foot >= 1, true, what .. ": a whole pixel over the ring at least, " .. c.text)
+                end
+            end
+        end
+    end
+end)
+
+test("\"Health Number Size\" makes the numbers smaller, not larger", function()
+    for _, left in ipairs({ 47, 900 }) do
+        local px = {}
+        for i, size in ipairs({ 0.5, 0.6, 1, 1.5, 3 }) do
+            local _, texts = draw({ left }, { values = { enemy_hp_size = size }, numbers = true })
+            px[i] = texts[1].px
+        end
+        near(px[1], 7.5, 1e-9, "as the HP numbers at 50 %"); near(px[2], 9, 1e-9, "and at 60 %")
+        eq(px[3] > px[2], true, "larger at 100 %"); eq(px[4], px[3], "no more at 150 %")
+        eq(px[5], px[3], "nor at 300 %")
+    end
+end)
+
+test("three digits of minutes have no room at that size: they alone are smaller, on the same line", function()
+    for _, lang in ipairs({ "en", "ru" }) do
+        local _, texts = draw({ 47, 6000, 900 }, { lang = lang })
+        eq(texts[2].text:match("%d+"), "100", lang)
+        near(texts[3].px, texts[1].px, 1e-9, lang .. ": the others as ever")
+        eq(texts[2].px < texts[1].px, true, lang .. ": smaller"); near(texts[2].narrow, 0.8, 1e-9, lang .. ": narrow")
+        eq(HUD.over(texts[2], middle(2, 3, FHD), FHD), nil, lang)
+    end
+end)
+
+test("the size is measured once, and again for another size, language, display or font", function()
+    local size_of, measured = SceneText.number_size, 0
+    SceneText.number_size = function(text, px)
+        if text:find("00%a") or text == "00м" then measured = measured + 1 end
+        return size_of(text, px)
+    end
+    local ok, err = pcall(function()
+        local o = { d = { 2560, 1440 }, lang = "en", meal = { left = 1080, gone = 0.25, picture = 38 } }
+        local function costs(n, what)
+            measured = 0
+            for _ = 1, 3 do draw({ 47, 900, 12 }, o) end
+            eq(measured, n, what)
+        end
+        costs(1, "the first frames"); costs(0, "the next ones")
+        o.lang = "ru"; costs(1, "another language")
+        o.values = { enemy_hp_size = 0.5 }; costs(1, "another size")
+        o.d = { 3840, 2160 }; costs(1, "another display")
+        Gfx.fake(rec); costs(1, "widths learned"); costs(0, "and on")
+    end)
+    SceneText.number_size = size_of
+    if not ok then error(err, 0) end
 end)
 
 test("nothing moves while the seconds change, and the last nine are no larger", function()

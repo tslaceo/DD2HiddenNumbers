@@ -5,9 +5,13 @@
 --
 -- All sizes are in units of the HUD, the display's height / GUI_H px each. The signs' line is at 996 and their middles
 -- are STEP apart: two rings do not meet, and end above the HP bar, which begins at 1010. The numbers stand on one line
--- over the rings and reach up to 972, where the game's subtitles end; each has the width of its own sign. So they are
--- as large as the HP numbers only where those are smaller than that. A number too wide for its sign has narrower
--- letters first and is smaller then, as the game does it (SceneText.fitted).
+-- over the rings and reach up to 972.75, where the last line of the game's subtitles stands (972.8, measured in the
+-- game); each has the width of its own sign.
+--
+-- All numbers have one size, seconds and minutes: the HP numbers', but no larger than there is room for under the
+-- subtitles, and than the widest two digits of minutes have over a sign with their letters as narrow as the game makes
+-- them (SceneText.fitted). The minutes have narrower letters as far as each needs it; only one still too wide, of three
+-- digits, is smaller than the others.
 --
 --   TimeRing.STEP
 --   TimeRing.begin(bars, settings, px) -> f | nil   what a frame's timers are drawn with; bars: gauges.player's answer
@@ -34,8 +38,9 @@ local TimeRing = {}
 local GUI_H = 1080
 TimeRing.STEP = 24
 local ACROSS = 22          -- the ring, what is seen of it
-local FOOT = 12.25         -- from the signs' line up to where the digits end: 1.25 over the ring
-local HIGH = 11.75         -- the digits, at most
+local FOOT = 13.5          -- from the signs' line up to where the digits end: 2.5 over the ring, or the round ones,
+                           -- which reach a little lower, would touch it on a small display
+local HIGH = 9.75          -- the digits, at most: up to 972.75
 local WIDE = 23            -- a number, at most
 local DIGIT_H = 2 * (SceneText.FOOT - SceneText.MIDDLE) -- how high a digit is, × the size asked
 
@@ -47,13 +52,27 @@ local function round(v)
     return math.floor(v + 0.5)
 end
 
+-- The size of all numbers where they are to be no larger than px, and what it was measured for: once, as every frame
+-- asks for it.
+local fit = {}
+
+local function fitted(px, unit)
+    local lang, epoch = i18n.lang(), Gfx.epoch()
+    if fit.px ~= px or fit.unit ~= unit or fit.lang ~= lang or fit.epoch ~= epoch then
+        -- as a number: each digit as wide as the widest one
+        local widest = SceneText.number_size(i18n.t("timer_minutes", "00"), px)
+        fit = { px = px, unit = unit, lang = lang, epoch = epoch, size = (SceneText.fitted(px, widest, WIDE * unit)) }
+    end
+    return fit.size
+end
+
 function TimeRing.begin(bars, settings, px)
     if type(bars) ~= "table" then return nil end
     local alpha = finite(bars.alpha) and math.min(1, bars.alpha) or 1
     local dw, dh = Gfx.display()
     if alpha <= 0 or not dw then return nil end
     local unit = dh / GUI_H
-    px = math.min(px or PlayerNumbers.font_px(settings), HIGH / DIGIT_H * unit)
+    px = fitted(math.min(px or PlayerNumbers.font_px(settings), HIGH / DIGIT_H * unit), unit)
     return { dl = imgui.get_background_draw_list(), unit = unit, alpha = alpha, px = px, dw = dw, dh = dh }
 end
 
@@ -77,17 +96,16 @@ end
 
 function TimeRing.number(f, cx, cy, left, minutes_from)
     local text, minutes = TimeRing.text(left, minutes_from)
-    local px, room, foot = f.px, WIDE * f.unit, cy - FOOT * f.unit
+    local px, foot = f.px, cy - FOOT * f.unit
     if minutes then
         local narrow
-        px, narrow = SceneText.fitted(px, SceneText.size(text, px), room)
+        px, narrow = SceneText.fitted(px, SceneText.size(text, px), WIDE * f.unit)
         local w = SceneText.size(text, px, nil, nil, narrow)
         SceneText.draw(f.dl, round(cx - w / 2), round(foot - SceneText.FOOT * px), text, SceneText.HUD.text, px,
             f.alpha, nil, nil, narrow)
         return
     end
-    -- by two digits, so that the last nine seconds are no larger than the ones before them
-    px = math.min(px, px * room / SceneText.number_size("00", px))
+    -- two digits at most, which have room wherever two and the letter have it
     local w = SceneText.number_size(text, px)
     SceneText.number(f.dl, round(cx - w / 2), round(foot - SceneText.FOOT * px), text, px, f.alpha)
 end

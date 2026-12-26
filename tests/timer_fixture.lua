@@ -6,6 +6,8 @@
 --   Fixture.hud(d, width) -> bars       as gauges.player gives them on the display d
 --   Fixture.signs(n, d) -> { { x, y } } the middles of `n` signs, from the left, as gauges.signs and gauges.icons do
 --   Fixture.VITALS
+--   Fixture.width(s, px) -> number      a text's width: the digits and the letters of the minutes as the game's face
+--                                       has them, the rest as Bounds.width; for rec.width
 --   Fixture.digits(c) -> x0, y0, x1, y1 where the digits of a text drawn (stubs/native.lua's record) are, in px
 --   Fixture.over(c, cx, d) -> nil | what is wrong with the number `c` over the sign whose middle is at cx px
 local Bounds = require("window_bounds")
@@ -33,8 +35,24 @@ function Fixture.signs(n, d)
     return list
 end
 
+-- Read in the game, in Russian, on 2026-12-25, in font sizes.
+local FACE = { ["0"] = 0.5976, ["1"] = 0.504, ["2"] = 0.5511, ["3"] = 0.5202, ["4"] = 0.4965, ["5"] = 0.5809,
+    ["6"] = 0.589, ["7"] = 0.5996, ["8"] = 0.5515, ["9"] = 0.5733, m = 0.9741, ["м"] = 0.6866 }
+local FONT_K = 1.2 -- the font size of a text asked at 1 px
+
+function Fixture.width(s, px)
+    local w = 0
+    for _, cp in utf8.codes(s) do
+        local c = utf8.char(cp)
+        w = w + (FACE[c] and FACE[c] * px * FONT_K or Bounds.width(c, px))
+    end
+    return w
+end
+
 function Fixture.digits(c)
-    return c.x, c.y + 0.07 * c.px, c.x + Bounds.width(c.text, c.px) * (c.narrow or 1), c.y + 0.9 * c.px
+    -- a number has its digits in cells as wide as the widest one
+    local text = c.fn == "number" and c.text:gsub("%d", "7") or c.text
+    return c.x, c.y + 0.07 * c.px, c.x + Fixture.width(text, c.px) * (c.narrow or 1), c.y + 0.9 * c.px
 end
 
 function Fixture.over(c, cx, d)
@@ -42,8 +60,8 @@ function Fixture.over(c, cx, d)
     local x0, y0, x1, y1 = Fixture.digits(c)
     local gap = 985 * unit - y1                       -- from the ring's top
     if math.abs((x0 + x1) / 2 - cx) > 0.51 then return "not in the middle" end
-    if gap < unit - 0.51 or gap > 2 * unit + 0.51 then return "not right over the ring: " .. gap / unit end
-    if y0 < 972 * unit - 0.51 then return "too high: " .. y0 / unit end
+    if gap < 1 or math.abs(gap - 2.5 * unit) > 0.51 then return "not right over the ring: " .. gap / unit end
+    if y0 < 972.75 * unit - 0.51 then return "too high: " .. y0 / unit end
     if x1 - x0 > 24 * unit then return "too wide: " .. (x1 - x0) / unit end
     return nil
 end

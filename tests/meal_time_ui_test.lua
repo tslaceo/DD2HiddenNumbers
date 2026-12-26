@@ -3,7 +3,6 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
-local Bounds = require("window_bounds")
 local HUD = require("timer_fixture")
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
@@ -11,7 +10,7 @@ local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local rec = require("stubs/native").install()
-rec.width = Bounds.width -- its texts about as wide as in the game's font
+rec.width = HUD.width -- its texts as wide as in the game's font
 Gfx.fake(rec)
 
 local FHD = { 1920, 1080 }
@@ -163,15 +162,19 @@ test("the number looks as the HP numbers do: their style, their colour, their fa
     end
     local dial, ring = draw(meal(1080), { alpha = 0.5 })
     eq(dial.alpha, 0.5, "the picture too"); eq(ring.alpha, 0.5, "and the ring")
-    -- the seconds are 17 px of the game's font at 100 %, however large the HP numbers are; the minutes, which have a
-    -- letter, a little smaller and narrower
-    for _, size in ipairs({ 1, 1.5, 3 }) do
-        local _, _, seconds = draw(meal(42), { values = show("number", { enemy_hp_size = size }), numbers = true })
-        near(seconds.px * 1.2, 17, 0.05, size .. ": the seconds")
-        eq(seconds.fn, "number", "each digit in its place")
-        local _, _, minutes = draw(meal(1080), { values = show("number", { enemy_hp_size = size }), numbers = true })
-        eq(minutes.px <= seconds.px and minutes.px > 0.7 * seconds.px, true, size .. ": the minutes " .. minutes.px)
-        near(minutes.narrow, 0.8, 0.2, "no narrower than the game has it")
+    -- 14.1 px of the game's font at 100 % in Russian, 13.2 in English, whose letter is wider, however large the HP
+    -- numbers are; the minutes as large as the seconds, only narrower
+    for lang, px in pairs({ ru = 14.1, en = 13.2 }) do
+        for _, size in ipairs({ 1, 1.5, 3 }) do
+            local o = { lang = lang, values = show("number", { enemy_hp_size = size }), numbers = true }
+            local what = lang .. ", " .. size
+            local _, _, seconds = draw(meal(42), o)
+            near(seconds.px * 1.2, px, 0.05, what .. ": the seconds")
+            eq(seconds.fn, "number", "each digit in its place")
+            local _, _, minutes = draw(meal(1080), o)
+            near(minutes.px, seconds.px, 1e-9, what .. ": the minutes")
+            near(minutes.narrow, 0.9, 0.1 + 1e-9, what .. ": no narrower than the game has it")
+        end
     end
     local _, _, one = draw(meal(7))
     local _, _, two = draw(meal(42))

@@ -108,7 +108,7 @@ test("each thing goes by its own size, and by no other one's", function()
     for _, thing in ipairs(THINGS) do
         local as_new = shown(thing, {})
         for _, key in ipairs(SIZES) do
-            for _, size in ipairs({ 0.8, not thing[5] and 1.4 or nil }) do
+            for _, size in ipairs({ 0.7, not thing[5] and 1.4 or nil }) do -- the timers' have no room at 0.8 either
                 eq(shown(thing, { [key] = size }) ~= as_new, key == thing[2] or key == thing[4],
                     thing[1] .. " by " .. key .. " " .. size)
             end
