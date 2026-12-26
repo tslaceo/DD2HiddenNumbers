@@ -50,8 +50,8 @@ end
 
 local function text_width(s, px) return utf8.len(s) * px * 0.5 end
 
--- What the row shows, from the left: { what, x0, x1, y0, y1, call }, `what` a sign's name in <>, a text, "*" for the
--- diamond or "=" for the status's gauge. The signs only asked for (a colour of no alpha: nothing is seen) are left out.
+-- What the row shows, from the left: { what, x0, x1, y0, y1, call }, `what` a sign's name in <>, a text or "=" for the
+-- status's gauge. The signs only asked for (a colour of no alpha: nothing is seen) are left out.
 local function seen_now()
     local out = {}
     for _, c in ipairs(rec.calls) do
@@ -64,8 +64,6 @@ local function seen_now()
             out[#out + 1] = { c.text, c.x, c.x + text_width(c.text, c.px), c.y, c.y + c.px, c }
         elseif c.fn == "gauge" then
             out[#out + 1] = { "=", c.x, c.x + c.w, c.y, c.y + c.h, c }
-        elseif c.fn == "add_quad_filled" then
-            out[#out + 1] = { "*", c.points[4].x, c.points[2].x, c.points[1].y, c.points[3].y, c }
         else
             error("unexpected call: " .. c.fn)
         end
@@ -90,18 +88,14 @@ test("the row at 1440p, to the pixel", function()
     local s = fresh()
     draw(signs(HEAD, { "Light" }, { "Thunder" }, FAINT), BAR, s)
     local seen = seen_now()
-    eq(told(seen), "* Голова ×1,5 <Light> <Thunder> <Faint> =", "from the left")
+    eq(told(seen), "Голова ×1,5 <Light> <Thunder> <Faint> =", "from the left")
     for _, c in ipairs(rec.calls) do eq(c.layer, "back", "on the background list") end
-    local place, light, thunder, faint, gauge = seen[2][6], seen[3][6], seen[4][6], seen[5][6], seen[6][6]
-    -- the diamond: that of a damage number of this size, the middle of its height that of the text's
-    near(seen[1][2], LEFT, 0.01, "the diamond begins at the bar's end"); eq(seen[1][6].color, WHITE, "white")
-    near(seen[1][3] - seen[1][2], 2 * 0.336 * place.px, 0.01, "as large as before a damage number")
-    near((seen[1][4] + seen[1][5]) / 2, 212, 0.01, "its middle")
-    near(place.x, seen[1][3] + 11, 0.01, "the word after it")
-    eq(place.color, word_in(WHITE), "in the same white, 60 % opaque")
+    local place, light, thunder, faint, gauge = seen[1][6], seen[2][6], seen[3][6], seen[4][6], seen[5][6]
+    near(place.x, LEFT - 0.04 * place.px, 0.01, "its first letter at the bar's end, the empty edge before it outside")
+    eq(place.color, word_in(WHITE), "white, 60 % opaque")
     near(place.px * Skin.FONT_K, 26, 1e-9, "26 px in the game's font"); eq(place.style, "scene", "style")
     near(place.y + 0.485 * place.px, 212, 0.01, "on the signs' middle")
-    near(light.x, seen[2][3] + 34, 0.01, "the green sign after it"); near(light.y, 187, 0.01, "top")
+    near(light.x, seen[1][3] + 34, 0.01, "the green sign after it"); near(light.y, 187, 0.01, "top")
     near(light.size, 50, 1e-9, "50 px"); eq(light.color, GREEN, "green")
     near(thunder.x, light.x + 50 + 20, 0.01, "the red one"); eq(thunder.color, RED, "red")
     near(faint.x, RIGHT - 288, 0.01, "the status's sign"); near(faint.y, 187, 0.01, "level with the others")
@@ -156,12 +150,12 @@ test("the place's words and its number, in both languages", function()
         draw(signs(place), BAR, s)
         return told(seen_now())
     end
-    eq(said(HEAD, "ru"), "* Голова ×1,5", "a head"); eq(said(HEAD, "en"), "* Head ×1.5", "a head")
-    eq(said({ kind = "heart", times = 10 }, "ru"), "* Сердце ×10", "the heart, whole")
-    eq(said({ kind = "heart", times = 10.0 }, "en"), "* Heart ×10", "the heart, whole")
-    eq(said(SPOT, "ru"), "* Слабое место ×2,5", "any other")
-    eq(said(SPOT, "en"), "* Weak Point ×2.5", "any other")
-    eq(said({ kind = "spot", times = 2.0 }, "ru"), "* Слабое место ×2", "no «,0»")
+    eq(said(HEAD, "ru"), "Голова ×1,5", "a head"); eq(said(HEAD, "en"), "Head ×1.5", "a head")
+    eq(said({ kind = "heart", times = 10 }, "ru"), "Сердце ×10", "the heart, whole")
+    eq(said({ kind = "heart", times = 10.0 }, "en"), "Heart ×10", "the heart, whole")
+    eq(said(SPOT, "ru"), "Слабое место ×2,5", "any other")
+    eq(said(SPOT, "en"), "Weak Point ×2.5", "any other")
+    eq(said({ kind = "spot", times = 2.0 }, "ru"), "Слабое место ×2", "no «,0»")
     i18n.set("ru")
 end)
 
@@ -177,22 +171,22 @@ test("the signs without words: green, then red; two of one colour side by side",
     near(seen[2][2] - seen[1][3], 0, 0.01, "of one colour"); near(seen[4][2] - seen[3][3], 0, 0.01, "of the other")
     near(seen[3][2] - seen[2][3], 20, 0.01, "the red ones a little apart")
     eq(row(nil, nil, { "Fire" }), "<Fire>", "nothing good"); near(seen_now()[1][2], LEFT - 6, 0.01, "there")
-    eq(row(SPOT, nil, { "Fire" }), "* Слабое место ×2,5 <Fire>", "the place, then what is bad")
+    eq(row(SPOT, nil, { "Fire" }), "Слабое место ×2,5 <Fire>", "the place, then what is bad")
     seen = seen_now()
-    near(seen[3][2] - seen[2][3], 34, 0.01, "as far from the place as a green one")
+    near(seen[2][2] - seen[1][3], 34, 0.01, "as far from the place as a green one")
 end)
 
 test("a weapon is a word: the good one before the green signs, the bad one after the red ones", function()
     local s = fresh()
     draw(signs(HEAD, { { "Thunder", "Light" }, "Blow" }, { { "Fire", "Ice" }, "Shoot" }), BAR, s)
     local seen = seen_now()
-    eq(told(seen), "* Голова ×1,5 Дробящий <Thunder> <Light> <Fire> <Ice> Стрелковый",
+    eq(told(seen), "Голова ×1,5 Дробящий <Thunder> <Light> <Fire> <Ice> Стрелковый",
         "the Cyclops in a rage")
-    eq(seen[3][6].color, word_in(GREEN), "green"); eq(seen[8][6].color, word_in(RED), "red")
-    near(seen[3][6].px * Skin.FONT_K, 26, 1e-9, "as large as the other words")
-    near(seen[3][2] - seen[2][3], 34, 0.01, "after the place")
-    near(seen[4][2] - seen[3][3], 12, 0.01, "its signs close to it")
-    near(seen[8][2] - seen[7][3], 12, 0.01, "close to its signs")
+    eq(seen[2][6].color, word_in(GREEN), "green"); eq(seen[7][6].color, word_in(RED), "red")
+    near(seen[2][6].px * Skin.FONT_K, 26, 1e-9, "as large as the other words")
+    near(seen[2][2] - seen[1][3], 34, 0.01, "after the place")
+    near(seen[3][2] - seen[2][3], 12, 0.01, "its signs close to it")
+    near(seen[7][2] - seen[6][3], 12, 0.01, "close to its signs")
     draw(signs(nil, { {}, "Blow" }, { {}, "Shoot" }), BAR, s)
     seen = seen_now()
     eq(told(seen), "Дробящий Стрелковый", "words alone")
@@ -231,7 +225,7 @@ test("each status by its sign or word, in its colour; an unclear one marked, an 
     eq(told(seen_now()), "42 =", "the game has no name for it")
 end)
 
-test("every word is 60 % opaque, the diamond, the signs and the gauge are whole; read at each draw", function()
+test("every word is 60 % opaque, the signs and the gauge are whole; read at each draw", function()
     local s, SceneText = fresh(), require("DD2DamageMeter/ui/scene_text")
     local usual = SceneText.OPACITY
     for _, icons in ipairs({ {}, NO_SIGNS }) do
@@ -260,14 +254,14 @@ test("where the game has no signs all are words, two of one colour with a dot be
     rec.icons = NO_SIGNS
     draw(signs(HEAD, { "Fire" }, { "Thunder" }, FAINT), BAR, s)
     local seen = seen_now()
-    eq(told(seen), "* Голова ×1,5 Огонь Молния Обморок =", "from the left")
-    eq(seen[3][6].color, word_in(GREEN), "green"); eq(seen[4][6].color, word_in(RED), "red")
-    for i = 2, 5 do near((seen[i][4] + 0.485 * seen[i][6].px), 212, 1e-6, "on the row's middle: " .. seen[i][1]) end
+    eq(told(seen), "Голова ×1,5 Огонь Молния Обморок =", "from the left")
+    eq(seen[2][6].color, word_in(GREEN), "green"); eq(seen[3][6].color, word_in(RED), "red")
+    for i = 1, 4 do near((seen[i][4] + 0.485 * seen[i][6].px), 212, 1e-6, "on the row's middle: " .. seen[i][1]) end
     draw(signs(nil, { { "Fire", "Ice" }, "Blow" }, { { "Thunder" }, "Slash" }), BAR, s)
     eq(told(seen_now()), "Дробящий · Огонь · Лёд Молния · Режущий", "as two lists")
     i18n.set("en")
     draw(signs(HEAD, { "Fire" }, { { "Ice" }, "Slash" }), BAR, s)
-    eq(told(seen_now()), "* Head ×1.5 Fire Ice · Slash", "English")
+    eq(told(seen_now()), "Head ×1.5 Fire Ice · Slash", "English")
     i18n.set("ru")
 end)
 
@@ -368,7 +362,8 @@ test("nothing overlaps and nothing leaves the bar's ends: every size, display, l
     local checked = 0
     local function check(seen, k, left, right, slack, what)
         for i, s in ipairs(seen) do
-            local edge = s[1]:sub(1, 1) == "<" and 6 * k or 0 -- a sign's picture has an empty edge
+            -- a sign's picture has an empty edge, the first letter a narrow one
+            local edge = s[1]:sub(1, 1) == "<" and 6 * k or i == 1 and s[6].px and 0.04 * s[6].px or 0
             eq(s[2] >= left - edge - slack, true, what .. ": left of the bar: " .. s[1])
             eq(s[3] <= right + slack, true, what .. ": right of the bar: " .. s[1])
             local after = seen[i + 1]
@@ -410,7 +405,7 @@ test("the largest size keeps the place beside the status, by its number", functi
     local what = signs(SPOT, { "Fire", "Ice" }, { "Thunder" }, { id = 14, name = "WetElectric", share = 0.3 })
     draw(what, BAR, fresh({ enemy_plate_size = 3 }))
     local seen = seen_now()
-    eq(seen[1][1] .. " " .. seen[2][1], "* ×2,5", "the diamond and the number")
+    eq(seen[1][1], "×2,5", "the number without its word")
     eq(seen[#seen - 1][1]:find("^Оц.*…$") ~= nil, true, "the status's long word cut: " .. seen[#seen - 1][1])
     -- alone, the status's word has the whole bar
     draw(signs(nil, nil, nil, { id = 14, name = "WetElectric", share = 0.3 }), BAR, fresh())
