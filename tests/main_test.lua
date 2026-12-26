@@ -4457,7 +4457,7 @@ do -- the meter's header and the boss bar
 -- Satanachia: for each of his two phases the game makes another character, with the same full HP; the first is never
 -- killed.
 local function satanachia()
-    return char("ch261001_00", { name = "Satanachia", hostile = true, hp = 427330, max_hp = 427330 })
+    return char("ch261001_00", { name = "Satanachia", chara_id = 2610, hostile = true, hp = 427330, max_hp = 427330 })
 end
 
 -- The boss bar `b` goes over to `c`.
@@ -4507,11 +4507,21 @@ test("the meter's header goes over to the boss of the second phase, the one the 
     b.drawn = true
     frame(0.5)
     eq(header().key, key_of(second), "the bar back")
-    -- killed under the bar: the other one as big
+    -- killed, and the bar gone: he heads the window till the fight ends, not the first one, who is there still
     hit(W.casca, second, second.hp, 0)
     frame(0.2)
-    eq(header().key, key_of(first), "the living one")
-    end_battle()
+    eq(header().hp_text, "0 / 427 330", "killed")
+    b.drawn = false
+    for _ = 1, 10 do
+        frame(0.5)
+        eq(header().key, key_of(second), "still him"); eq(Drawn.has("0 / 427 330"), true, "at 0")
+    end
+    W.mode = 0
+    frame()
+    frame(2.5)
+    eq(header().hp_text, "0 / 427 330", "to the last")
+    frame(0.6)
+    eq(M.state.fight, nil, "the fight is over")
     eq(M.state.summary_model.enemies[1].times, "×2", "both on the summary's one row")
     eq(M.info().errors, 0, "no error caught")
 end)

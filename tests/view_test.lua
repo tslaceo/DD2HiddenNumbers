@@ -696,6 +696,60 @@ test("header: of living enemies as big, the one the game's boss bar is on", func
     eq(look(16, small.key), none, "nobody alive: the biggest, whatever the bar is on")
 end)
 
+test("header: a living enemy is passed over once another of its kind, as big and hit later, is killed", function()
+    local function boss(n, id, base)
+        local m = mob(base or "ch261001_00", n, 427330)
+        m.chara_id = id
+        return m
+    end
+    local first, second, small = boss(1, 2610), boss(2, 2610), goblin(1)
+    local f, strike
+    local function begin()
+        f = Fight.new(0)
+        strike = striker(f)
+    end
+    local function header(shown, bar)
+        return View.live(f:snapshot(20), 20, ctx(), nil, { header = { key = shown } }, bar).header
+    end
+    begin()
+    strike(GUTS, first, "N_軽", 47006, { t = 1 })
+    strike(GUTS, second, "N_軽", 400000, { t = 2 })
+    eq(header(first.key).key, first.key, "both alive: as ever")
+    strike(GUTS, second, "N_軽", 27330, { t = 3 })
+    -- nobody else alive: the one killed, whatever was shown before and with the bar on him or on nobody
+    for _, shown in ipairs({ first.key, second.key, "nobody" }) do
+        for _, bar in ipairs({ second.key, "nobody" }) do
+            local h = header(shown, bar)
+            eq(h.key, second.key, "the killed one"); eq(h.hp_text, "0 / 427 330", "at 0")
+        end
+    end
+    eq(header(first.key, first.key).key, first.key, "the bar on the living one: he is back, not hit yet")
+    strike(GUTS, small, "N_軽", 10, { t = 4 })
+    eq(header(second.key, second.key).key, small.key, "a smaller one alive: that one")
+    strike(GUTS, first, "N_軽", 10, { t = 5 })
+    eq(header(small.key, second.key).key, first.key, "hit again: he counts as before")
+    -- one blow on both: the killed one, though the living one took more
+    begin()
+    strike(GUTS, first, "N_軽", 427000, { t = 1 })
+    strike(GUTS, second, "N_軽", 427330, { t = 2 })
+    strike(GUTS, first, "N_軽", 10, { t = 2 })
+    f.actors[first.key].taken = 900000
+    eq(header(first.key).hp_text, "0 / 427 330", "hit last in one frame")
+    -- nothing known of the kind, or of the last hit, and another kind: the living one
+    for what, two in pairs({ ["no kind"] = { boss(1), boss(2) }, ["two kinds"] = { boss(1, 2610), boss(2, 2611) } }) do
+        begin()
+        strike(GUTS, two[1], "N_軽", 10, { t = 1 })
+        strike(GUTS, two[2], "N_軽", 427330, { t = 2 })
+        eq(header(two[2].key).key, two[1].key, what)
+    end
+    for _, e in ipairs({ { 0, 5 }, { nil, 5 }, { 5, nil }, { "1", 5 }, {} }) do
+        local snap = snapshot({ stats(first), stats(second) }, { enemies = {
+            [first.key] = foe(first, { hp = 100, last_hit = e[1] }),
+            [second.key] = foe(second, { hp = 0, killed = true, last_hit = e[2] }) } })
+        eq(View.live(snap, 10, ctx()).header.key, first.key, "no time of a hit: not passed over")
+    end
+end)
+
 test("header: the key of the enemy it is about; View.header_hp makes its HP text from an enemy entry", function()
     local g = goblin(1)
     local snap = snapshot({ stats(g), stats(CHIMERA) }, {
