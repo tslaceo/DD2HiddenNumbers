@@ -34,9 +34,9 @@ absorbed is a recalculation.
 - Damage numbers where a hit lands on an enemy: the damage the meter counts for it, shown there for a second and a
   half. Quick hits of one attacker's skill add up into one number. "Damage Numbers" in the settings is a choice of
   Colored (the default), the number in the attacker's colour, Underlined, a white number with a line of that colour
-  under it, or Off. A hit is marked when the game adds a bonus for the enemy's state (a downed enemy, for example):
-  bigger, with a gold diamond before it. Buffs such as the Trickster's incense or a jump attack are not marked. A
-  weak-point hit has a small white diamond. "Damage Number Size" sets their size.
+  under it, or Off. A hit is marked when the game adds a bonus for the enemy's state (it is down, off balance or not
+  expecting the attack): bigger, with a gold diamond before it. Buffs such as the Trickster's incense or a jump attack
+  are not marked. A weak-point hit has a small white diamond. "Damage Number Size" sets their size.
 - History. The last 100 fights can be paged with the arrows in the summary's header and in the journal. If you want,
   they are kept in a file and are still there after a restart of the game.
 - The whole session. A page of the journal adds up every fight of your character since you started the game: who did how
@@ -97,11 +97,10 @@ switches off the weak part and what is green, "Resistances" what is red. "Hint S
 Set "Debilitations" there to All to see everything that builds up on the boss, as gauges under the row in place of the
 one status at its end. First how far the boss is from a stagger and from a knock-down (Stagger "41 841 / 65 000",
 Knockdown), then a row for each status building on it (Blighted, Caught Fire, Unconscious...; not an enemy's own
-elemental aura, nor a status it is immune to): its name, the one the game uses, how far it is ("1 800 / 5 000") and about
-how many more hits set it off ("≈ 7 hits", from its last rises), over a thin bar in its colour as wide as the boss's bar.
-Once a status sets off, its row shows how long it still lasts ("8 s left") on a bar that drains. Each trigger makes the
-boss resist that status more, and its row then says how much ("resistance 20%", then 50% and 80%); the hits estimate
-starts anew. A row goes when it is back to 0 (the boss staggered, the status worn off or over).
+elemental aura, nor a status it is immune to): its name, the one the game uses, and how far it is ("1 800 / 5 000"), over
+a thin bar in its colour as wide as the boss's bar. Once a status sets off, its row shows how long it still lasts ("8 s
+left") on a bar that drains. Each trigger makes the boss resist that status more, and its row then says how much
+("resistance 20%", then 50% and 80%). A row goes when it is back to 0 (the boss staggered, the status worn off or over).
 
 What each type of damage does to an enemy, ordinary ones too, is in the journal after the fight: a table on its page under
 Enemies.
@@ -426,12 +425,14 @@ Damage Meter (more in "The look of the meter" below):
 | Move Meter | `window_x`, `window_y` | `40`, `20` | See below. In the file: pixels from the left and the top edge of the game's picture (the defaults are those at 1920x1080, in proportion at higher resolutions) |
 
 "Move Meter" leads out of the screen and back to the game, which stays paused, with its HUD or frames in the places of
-it, so that you see where the map, your bars and the button hints are. You move the meter of the fight going on, or an
-example of it when there is none, with the arrows or the D-pad, the longer you hold the faster, two at once go diagonally; or drag it with the mouse. F or
-Enter (Cross) keeps the place, Backspace or the right mouse button (Circle) puts the meter back where it was, and
-either way you are back in the settings. The meter cannot leave the game's picture. A place that is off the screen
-later, for example after you switch to a smaller resolution, is kept, but the meter is shown at the edge until you
-move it or go back to the larger one.
+it, so that you see where the map, your bars, the button hints and the lines of what you picked up are. One more frame
+goes with the meter: the room it takes when it is at its largest, with four in the party and every block you have on. It
+can go on under the lower edge; then a long meter will too. You move the meter of the fight going on, or an example of
+it when there is none, with the arrows or the D-pad, the longer you hold the faster, two at once go diagonally; or drag
+it with the mouse. F or Enter (Cross) keeps the place, Backspace or the right mouse button (Circle) puts the meter back
+where it was, and either way you are back in the settings. While you move it, the meter you see cannot leave the game's
+picture. A place that is off the screen later, for example after you switch to a smaller resolution, is kept, but the
+meter is shown at the edge until you move it or go back to the larger one.
 
 Meter Sections: a table with a row per block of the meter and two columns, "During Fight" and "After Fight" (the
 summary); "—" means that there is no such block then. A block or rows that are off are not built or drawn; the mod
@@ -504,7 +505,8 @@ of the meter, a block's own total and rate over those of its rows. The per-secon
 twice a second, the totals and the bars at once. Each block has a title of its own colour: orange for damage to
 enemies, light purple for damage to the party, green for healing.
 
-Everything the mod writes over the scene, here and by the health bars, is as see-through as the game's own button hints.
+Everything the mod writes over the scene, here and by the health bars, is as see-through as the game's own button hints;
+only the damage numbers, which are there for a moment, are more solid.
 The meter stands straight over the scene, without a background. For bright scenes (snow, the sky) you can turn on a soft
 dark backdrop behind the text: "Background Opacity" under "Damage Meter" in the settings.
 

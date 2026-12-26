@@ -29,9 +29,9 @@
   journal always has them.
 - The health numbers are as large as the game's own button hints: yours, those over enemies and the boss's. "Health
   Number Size" still makes them larger or smaller; yours stop growing where they would reach the subtitles.
-- Everything the mod writes over the scene, the meter, the damage and health numbers and the hints under a boss's bar,
-  is as see-through as the game's own button hints. The bars and the signs are not. If the meter is hard to read on
-  bright ground, turn on "Background Opacity" under "Damage Meter".
+- Everything the mod writes over the scene, the meter, the health numbers and the hints under a boss's bar, is as
+  see-through as the game's own button hints; the damage numbers are a little more solid. The bars and the signs are not
+  see-through. If the meter is hard to read on bright ground, turn on "Background Opacity" under "Damage Meter".
 - Your own health and stamina numbers can do without the part in brackets. "Your Health and Stamina" under "On-Screen
   Numbers" is a choice now: Off, "1 240 / 1 500", or "1 240 / 1 500 (1 800)" with the full maximum in brackets while a
   part of it is lost, as they were. The one you have set stays.
@@ -95,8 +95,9 @@
     boss", "Enemy Health" was "Over enemies".
   - Enemy Weaknesses: "Debilitations" set to All was "Status buildup".
 - "Move Meter": the screen steps aside, and you move the meter over the paused game with the arrows, the D-pad or the
-  mouse, with the game's HUD there, so that you see what it would cover. Without a fight you see an example of it. F
-  keeps the place, the right mouse button puts the meter back.
+  mouse, with the game's HUD there, so that you see what it would cover. Without a fight you see an example of it, and a
+  frame shows how much room the meter takes when it is at its largest. F keeps the place, the right mouse button puts
+  the meter back.
 - "Reset Selected" (R) puts the chosen setting back to its default, "Reset All" (Del, in the list of sections) all of
   them, the keys and the meter's place too, after a question. The language, the fight journal and its fights stay.
 - The meter no longer has a dark panel to choose, and its setting "Style" is gone. If you had the panel, the soft dark
@@ -120,6 +121,8 @@
 - New settings under "Enemy Weaknesses": a switch each for "Weak Point/Weaknesses" and "Resistances", and "Debilitations":
   One, the status at the end of the row; All, the rows of the status buildup, with stagger and knock-down; or Off.
   If you had both the enemy plate and the status buildup off, all three are off after the update.
+- The rows of the status buildup no longer guess how many more hits it takes: in a fight of four the guess could jump
+  from 24 to 105 within a second. Their words and numbers are larger, the size of the boss's health.
 - Debilitations are called what the game calls them: Caught Fire, Torched, Tarred, Blighted, Unconscious,
   Ice-Bound and so on. The status buildup had words of the mod's own for them.
 - When you change the game's language, the names of enemies change with it, in the fights already kept too.
