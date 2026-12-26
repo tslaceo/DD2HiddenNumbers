@@ -57,6 +57,7 @@ local function meter(fields)
         local _, e = Overlay.draw(fields, s)
         if e then return nil, e end
         rec.clear()
+        ui.clear_calls()
         return Overlay.draw(fields, s)
     end
 end
@@ -137,12 +138,13 @@ local function moving(s, picture)
     end
     for _, signs in ipairs({ KEYS, WAYS }) do
         for _, corner in ipairs(STANDS) do
-            for _ = 1, 4 do                    -- it knows by then how large it may be on a low display
+            local full_left, full_right, full_down
+            for _ = 1, 5 do                    -- frames: it knows by then how large it may be on a low display
+                ui.clear_calls()
                 meter_at(0, 0)
-                Overlay.measure(full, s)
+                full_left, full_right, full_down = Overlay.measure(full, s)
             end
             local left, right, down = Overlay.extent()
-            local full_left, full_right, full_down = Overlay.measure(full, s)
             local x = math.ceil(left + corner[1] * math.max(0, math.floor(ui.display.x - right) - left))
             local y = math.floor(corner[2] * math.max(0, ui.display.y - down))
             for n = 1, 2 do -- the line knows how wide it is once it was drawn
@@ -240,7 +242,10 @@ local function picture(d)
         p.left, p.top = math.min(p.left, x0 / d[1]), math.min(p.top, y0 / d[2])
         p.right, p.bottom = math.max(p.right, x1 / d[1]), math.max(p.bottom, y1 / d[2])
     end
-    p.clear = rec.clear
+    function p.clear() -- a new frame
+        rec.clear()
+        ui.clear_calls()
+    end
     function p.take()
         local texts = {}
         for _, c in ipairs(rec.calls) do
@@ -511,6 +516,7 @@ test("the sizes follow a display that changes while the game runs, at the next f
             local function size(w, h)
                 ui.display = { x = w, y = h }
                 rec.clear()
+                ui.clear_calls()
                 case[2](s)
                 for _, c in ipairs(rec.calls) do
                     if c.text and c.px then return c.px end

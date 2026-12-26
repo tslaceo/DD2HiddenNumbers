@@ -636,6 +636,37 @@ test("the frame is where the largest meter is drawn after it, also where that ha
     end
 end)
 
+test("the frame is as high as the higher one of the fight's meter and the summary's, in every frame", function()
+    local few = { summary_enemies = false, summary_damage = false, summary_heal = false, summary_armor = false }
+    local ways = {
+        { "the summary is higher", { window_y = 208, live_taken = false, live_other = false, summary_enemies = false },
+            "summary" },
+        { "the fight's is", few, "live" },
+        { "the summary is, larger", { meter_size = 1.2, live_taken = false }, "summary" },
+    }
+    for _, way in ipairs(ways) do
+        for _, display in ipairs({ { 3440, 1440 }, { 1920, 1080 } }) do
+            local what = way[1] .. ", " .. display[1] .. "x" .. display[2]
+            moving({ settings = way[2], display = display })
+            local downs = {}
+            for _, view in ipairs(W.S.move.largest) do -- each in a frame of its own
+                ui.clear_calls()
+                local _, _, down, err = mod("ui/overlay").measure(view, W.S.settings)
+                eq(err, nil, what)
+                downs[view.mode] = down
+            end
+            local high = math.max(downs.live, downs.summary)
+            eq(downs[way[3]], high, what .. ": that one"); eq(downs.live ~= downs.summary, true, what .. ": by some")
+            for i = 1, 30 do
+                frame()
+                local f = frame_of_largest()
+                eq(f.open, nil, what .. ": it ends in the picture"); near(f[4] - f[2], high, 1e-6, what .. ": " .. i)
+            end
+            eq(Run.errors(), "0 nil", what)
+        end
+    end
+end)
+
 test("the frame goes by the settings: the blocks, the sizes, and whether there is a summary at all", function()
     local function high(settings, o)
         o = o or {}
