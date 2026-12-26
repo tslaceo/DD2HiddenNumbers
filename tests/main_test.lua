@@ -1954,6 +1954,7 @@ test("an enemy that burns to death after the battle was killed at the fight's en
     eq(e.killed, true, "it died in this fight"); eq(at > snap.duration + 1, true, "after the end it was given")
     eq(e.killed_at, snap.duration, "the time told")
     local ctx = { names = mod("names").new({}), i18n = mod("i18n") }
+    snap.enemies.other = { actor = { key = "other", name = "x", kind = "enemy" } } -- of an only enemy no time is told
     local status, whole = mod("journal").enemies(snap, ctx, 1).card.status, mod("view").summary(snap, ctx).time
     eq(status:find(whole, 1, true) ~= nil, true, "its card has the fight's length: " .. status)
     eq(M.info().errors, 0, "no error caught")

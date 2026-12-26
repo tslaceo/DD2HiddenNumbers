@@ -48,7 +48,8 @@
 --     key = the key of its first enemy, by which the row is found again when the names, and so the rows, are others;
 --     sel = the row that has the enemy `key`, else sel clamped to 1..#rows (1 when there are none); card = the card of
 --     rows[sel]
---     Card = { name, times, badge, status = "убит на 3:48, добил Alex" | "убито 20 из 23" | "жив, 21 982 из 22 400 HP",
+--     Card = { name, times, badge, status = "убит на 3:48" | "убито 20 из 23" | "жив, 21 982 из 22 400 здоровья" | nil
+--                (the only enemy of the fight, killed: its row and the fight's line say all there is to say),
 --              takes | nil = { heads = { the names of the types }, rows = { { label, weak = true | nil, cells = { {
 --                text = "×1,2", tone = "bad" | "good" | "none" (takes nothing) | nil (as it is), best = true | nil (the
 --                most of its row, unless more than half of it is that) } } } } }: how much of each type its places take
@@ -71,7 +72,8 @@
 --     Line = { name, hits, value, share, avg|nil, max|nil }
 --     others: the allies (one by name, several in one line), Falls and Environment, Other (also the health gone unseen,
 --       from half a percent on), other enemies
---     attacks: what they did to each friend, the most first; nil when nothing
+--     attacks: the damage they did to the party, by member, the most first; nil when none. What an ally outside the
+--       party took is not told
 --     empty: the one line in place of bar and table: no_data without the detail, jno_hits when nothing hit it,
 --       jno_damage when hits did but took nothing
 --     No line shows a value of 0 (Journal.shows_zero), except a multiplier of a type that does not work at all.
@@ -381,7 +383,8 @@ end
 
 local hp_of = View.health -- of an enemy entry
 
--- When and by whom it was killed, or the health it has left; of several how many are killed.
+-- When it was killed, or the health it has left; of several how many are killed. Nothing of the fight's only enemy once
+-- it is killed: the row beside the card says that it is, the fight's line how long it took.
 local function status_text(snap, g, ctx)
     local i18n, n, e = ctx.i18n, #g.members, g.members[1].e
     if n > 1 then
@@ -391,13 +394,8 @@ local function status_text(snap, g, ctx)
         local left, max = hp_of(e)
         return max > 0 and i18n.t("jalive_hp", i18n.num(left), i18n.num(max)) or i18n.t("jalive")
     end
-    local at = finite(e.killed_at) and i18n.time(e.killed_at) or nil
-    -- only somebody finishes an enemy: a fall and damage of nobody known do not
-    local s = e.killer ~= nil and snap.actors and snap.actors[e.killer] or nil
-    local by = s and s.actor.kind ~= "other" and View.actor_name(s.actor, ctx) or nil
-    if at and by then return i18n.t("jkilled_at_by", at, by) end
-    if at then return i18n.t("jkilled_at", at) end
-    return by and i18n.t("jkilled_by", by) or i18n.t("killed")
+    if next(snap.enemies, (next(snap.enemies))) == nil then return nil end
+    return finite(e.killed_at) and i18n.t("jkilled_at", i18n.time(e.killed_at)) or i18n.t("killed")
 end
 
 -- A status by the game's message (a tutorial page title, «Недуг: отравление»: the part after the first ": "),
@@ -713,13 +711,16 @@ local function others_of(snap, d, ctx)
     return lines
 end
 
--- What the enemies did to each friend, the most first; nil when nothing.
+-- What the enemies did to each of the party, the most first; nil when nothing. The fight keeps what the allies took too.
 local function attacks_of(snap, foe, ctx)
     local list, total = {}, 0
     for key, a in pairs(foe and foe.attacks or {}) do
-        total = total + a.dealt
-        if not shows_zero(a.dealt) then
-            list[#list + 1] = { key = key, name = name_of(snap, key, ctx), value = a.dealt }
+        local s = snap.actors and snap.actors[key]
+        if s and PARTY[s.actor.kind] then
+            total = total + a.dealt
+            if not shows_zero(a.dealt) then
+                list[#list + 1] = { key = key, name = name_of(snap, key, ctx), value = a.dealt }
+            end
         end
     end
     if #list == 0 then return nil end

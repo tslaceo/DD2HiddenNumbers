@@ -954,6 +954,93 @@ test("fight: every line of the party's table is there while it has room, and hig
     near(high, 28 * 0.902, 0.01, "closer in a crowd")
 end)
 
+test("fight: with nothing in the card's corner the name has the whole line, and nothing else moves", function()
+    local LONG_NAME = LONG .. " " .. LONG .. " " .. LONG
+    for _, lang in ipairs({ "ru", "en" }) do
+        for _, d in ipairs(DISPLAYS) do
+            for _, badge in ipairs({ 21, false }) do
+                for _, times in ipairs({ "×23", false }) do
+                    local where = string.format("%s, %dx%d, %s, %s: ", lang, d[1], d[2], badge, times)
+                    local function card_with(status, name)
+                        local m = model({ tab = "enemies", snap = F.chart, lang = lang })
+                        local c = m.body.card
+                        c.badge, c.name, c.times, c.status = badge or nil, name, times or nil, status
+                        return draw({ "fight" }, m, at(3, 1, "enemies"), { display = d })
+                    end
+                    -- the texts of the name's line, by the left edge
+                    local function line(shot)
+                        local out, name = {}, nil
+                        for _, c in ipairs(texts(shot)) do
+                            if c.x > 640 and c.text:sub(1, 6) == LONG:sub(1, 6) then name = c end
+                        end
+                        for _, c in ipairs(texts(shot)) do
+                            if c.x > 640 and math.abs(c.middle - name.middle) < 8 then out[#out + 1] = c end
+                        end
+                        table.sort(out, function(a, b) return a.x < b.x end)
+                        return out
+                    end
+                    local with, without = card_with("status", LONG_NAME), card_with(nil, LONG_NAME)
+                    local a, b = line(with), line(without)
+                    eq(#a, times and 3 or 2, where .. "the name and the corner")
+                    eq(#b, #a - 1, where .. "the name alone")
+                    eq(b[1].text:sub(-3), "…", where .. "too long for the line too")
+                    near(b[1].x, a[1].x, 0.01, where .. "it starts where it did")
+                    local ends, letter = b[#b].x1, b[1].px * 1.3
+                    eq(ends <= 1822.6 and ends > 1822.5 - letter, true, where .. "to the page's side: " .. ends)
+                    eq(#texts(without), #texts(with) - 1, where .. "no other text is gone or new")
+                    local short = line(card_with(nil, LONG))
+                    eq(short[1].text, LONG, where .. "one with room is whole")
+                    local function places(shot, but)
+                        local out = {}
+                        for _, c in ipairs(shot.calls) do
+                            local its = false
+                            for _, one in ipairs(but) do its = its or one == c end
+                            if not its then
+                                local x, y = c.x or c.x0 or 0, c.y or c.y0 or 0
+                                out[#out + 1] = table.concat({ c.fn, c.text or "", x, y }, " ")
+                            end
+                        end
+                        return table.concat(out, "\n")
+                    end
+                    eq(places(without, b), places(with, a), where .. "all the rest is where it was")
+                end
+            end
+        end
+    end
+end)
+
+test("fight: what an enemy dealt, to four of the party in numbers of six digits: whole, or how many more", function()
+    local total, folded, whole = "3 333 333", 0, 0
+    for _, lang in ipairs({ "ru", "en" }) do
+        for _, names in ipairs({ { "Alex", "Victor", "Casca", "Rook" },
+            { "Gustave Константинович", "Alexandrina-Marie", "Broderick the Elder", "Grigory-Rook" } }) do
+            local m = model({ tab = "enemies", snap = F.chart, lang = lang })
+            local rows = {}
+            for i, name in ipairs(names) do rows[i] = { name = name, value = "888 88" .. i } end
+            m.body.card.attacks = { total = total, rows = rows }
+            local shot = draw({ "fight" }, m, at(3, 1, "enemies"))
+            local label = find(shot, i18n.t("jattacks"))
+            near(find(shot, total).x, label.x1 + 10 * 0.902, 0.01, "the sum right after the words")
+            local n, right = 0, 0
+            for _, c in ipairs(texts(shot)) do
+                if c.x > 640 and math.abs(c.middle - label.middle) < 1 then right = math.max(right, c.x1) end
+            end
+            for _, r in ipairs(rows) do
+                eq(find(shot, r.name) ~= nil, find(shot, r.value) ~= nil, r.name .. ": with his number")
+                if find(shot, r.name) then n = n + 1 end
+            end
+            eq(right <= 1822.6, true, lang .. ", " .. names[1] .. ": inside")
+            if n < 4 then
+                folded = folded + 1
+                eq(find(shot, i18n.t("jmore_kinds", 4 - n)) ~= nil, true, lang .. ": how many more")
+            else
+                whole = whole + 1
+            end
+        end
+    end
+    eq(whole > 0 and folded > 0, true, "both: " .. whole .. ", " .. folded)
+end)
+
 -- The card's table as it is drawn: { [heading] = its call }, and by the rows' labels their cells, left to right.
 local function takes_drawn(shot, takes)
     local heads, rows = {}, {}

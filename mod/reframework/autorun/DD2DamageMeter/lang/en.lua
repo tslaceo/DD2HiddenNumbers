@@ -412,8 +412,6 @@ return {
     jalive_all = "alive", -- several in one row, none killed
     jalive_hp = "alive, %s of %s HP",
     jkilled_at = "killed at %s", -- fight time, e.g. "4:12"
-    jkilled_by = "killed by %s", -- who dealt the killing blow, the time not known
-    jkilled_at_by = "killed at %s, by %s",
     jfull_hp = "%s HP", -- under an enemy's name in the list of the Enemies tab: its full HP, a number or jupto
     jupto = "up to %s", -- the full HP of the largest of several enemies
     jimmune = "No Effect", -- before the statuses that cannot work on it
@@ -426,7 +424,7 @@ return {
     jstate_Rampage = "Enraged", -- as Angry: no enemy met so far has both
     jstate_Serious = "2nd Phase", -- of the last boss of the expansion
     jother_enemies = "Other Enemies", -- the damage enemies did to it
-    jattacks = "Dealt by It", -- the damage it did, before its amount
+    jattacks = "Damage to Party", -- by the enemy, before its amount; allies outside the party not counted
     no_data = "No Data",
     jno_hits = "No Hits",
     jno_damage = "No Damage", -- hits that took no HP

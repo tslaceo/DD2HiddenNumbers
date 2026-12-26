@@ -297,7 +297,7 @@ test("list: the largest health first; one kind of one full HP is one row, of two
     eq(field(m.rows, "under"), "80 000 здоровья | 15 000 здоровья | 11 000 здоровья | 9 000 здоровья | ",
         "the line under the name says of what")
     eq(field(m.rows, "status"), "убит | 2 из 2 | 2 из 3 | жив | жив", "killed, how many, alive")
-    eq(m.card.status, "убит на 0:06, добил Guts", "when and by whom is on the card")
+    eq(m.card.status, "убит на 0:06", "when is on the card")
     m = Journal.enemies(snap, plain_ctx("en"), 1)
     eq(m.rows[3].status, "2 of 3", "English")
     eq(field(m.rows, "under"), "80 000 HP | 15 000 HP | 11 000 HP | 9 000 HP | ", "English")
@@ -507,7 +507,7 @@ test("list: none killed of several is «живы»; a kill without a time is the
     local snap = f:snapshot(5, true)
     snap.enemies[F.OGRE.key].killed_at = nil
     local m = Journal.enemies(snap, F.ctx("ru"), 1)
-    eq(field(m.rows, "status"), "убит | живы", "ru"); eq(m.card.status, "добил Guts", "its card")
+    eq(field(m.rows, "status"), "убит | живы", "ru"); eq(m.card.status, "убит", "its card")
 end)
 
 test("list: the badge of a kind that has a picture, asked with its id", function()
@@ -542,26 +542,54 @@ end)
 
 -- The card -----------------------------------------------------------------------------------------------------------
 
-test("card: when it was killed and by whom, or the health it has left", function()
-    eq(card(F.snap, 1).status, "убит на 4:12, добил Torinald", "ogre")
-    eq(card(F.snap, 1, "en").status, "killed at 4:12, by Torinald", "English")
+test("card: when it was killed, whoever did it, or the health it has left", function()
+    eq(card(F.snap, 1).status, "убит на 4:12", "ogre")
+    eq(card(F.snap, 1, "en").status, "killed at 4:12", "English")
     eq(card(F.snap, 2).status, "убито 1 из 2", "two of a kind")
     eq(card(F.snap, 2, "en").status, "killed 1 of 2", "English")
     local _, snap = F.build()
     local e = snap.enemies[F.OGRE.key]
-    e.killed_at = nil
-    eq(card(snap, 1).status, "добил Torinald", "the time not kept")
-    e.killer = nil
-    eq(card(snap, 1).status, "убит", "nor the killer")
-    e.killed_at, e.killer = 5, "other"
-    eq(card(snap, 1).status, "убит на 0:05", "nobody known finished it")
-    e.killer = "env"
-    eq(card(snap, 1).status, "убит на 0:05", "nor does a fall")
+    e.killed_at = 5
+    for _, killer in ipairs({ F.TORI.key, F.LEO.key, "other", "env", "nobody" }) do
+        e.killer = killer
+        eq(card(snap, 1).status, "убит на 0:05", "finished by " .. killer)
+    end
+    e.killed_at, e.killer = nil, F.TORI.key
+    eq(card(snap, 1).status, "убит", "the time not kept"); eq(card(snap, 1, "en").status, "killed", "English")
     e.killed, e.hp = false, 21982.4
     eq(card(snap, 1).status, "жив, 21 982 из 75 000 здоровья", "alive")
     eq(card(snap, 1, "en").status, "alive, 21 982 of 75 000 HP", "English")
     e.max_hp, e.hp = 0, nil
     eq(card(snap, 2).status, "жив", "health not known: the last row")
+end)
+
+test("card: of the only enemy of a fight, killed, nothing is said: the list and the outcome have it", function()
+    -- the ogre with `others` more enemies beside it
+    local function fought(left, others)
+        local f = Fight.new(0)
+        F.hit(f, 3, F.GUTS, F.OGRE, 75000, left)
+        for i, e in ipairs(others or {}) do F.hit(f, 3 + i, F.GUTS, e, 7600, 0) end
+        f:finish(20, "win")
+        return f:snapshot(20, true)
+    end
+    local alone = fought(0)
+    for _, lang in ipairs({ "ru", "en" }) do
+        local m = Journal.enemies(alone, F.ctx(lang), 1)
+        eq(m.card.status, nil, lang); eq(m.rows[1].status, i18n.t("killed"), "the list says so")
+    end
+    alone.enemies[F.OGRE.key].killed_at = nil
+    eq(card(alone, 1).status, nil, "the time not kept")
+    eq(card(fought(100), 1, "en").status, "alive, 100 of 75 000 HP", "it lives")
+    local snap = fought(0, { F.LIZ1 })
+    eq(card(snap, 1).status, "убит на 0:03", "two of two kinds: when"); eq(card(snap, 2).status, "убит на 0:04", "each")
+    eq(card(fought(0, { F.LIZ1, F.LIZ2 }), 2).status, "убито 2 из 2", "two alike")
+    local small = enemy("small", "ch2300", 40000)
+    snap = fought(0, { small })
+    eq(#Journal.enemies(snap, F.ctx("ru"), 1).rows, 2, "of one kind, of two sizes")
+    eq(card(snap, 1).status, "убит на 0:03", "when, too")
+    snap = fought(0)
+    snap.enemies[F.LIZ1.key] = { actor = F.LIZ1, max_hp = 0 }
+    eq(card(snap, 1).status, "убит на 0:03", "one that nobody hit counts too")
 end)
 
 test("card: the statuses that cannot work, by the game's names with a capital, without the unclear one", function()
@@ -882,6 +910,29 @@ test("card: what it dealt, to whom", function()
     eq(field(a.rows, "name"), "Torinald | Guts", "the most first, nobody with 0"); eq(a.total, "2 100", "total")
 end)
 
+test("card: what it dealt is the party's alone, in the rows and in the total", function()
+    local function hurt(victims)
+        local f = Fight.new(0)
+        F.hit(f, 1, F.GUTS, F.OGRE, 75000, 74000)
+        for i, v in ipairs(victims) do F.hit(f, 1 + i, F.OGRE, v[1], v[1].max_hp, v[1].max_hp - v[2]) end
+        return f:snapshot(20, true)
+    end
+    local snap = hurt({ { F.LEO, 800 }, { F.TORI, 300 } })
+    local a = card(snap, 1).attacks
+    eq(field(a.rows, "name"), "Torinald", "the pawn, not the escort"); eq(a.rows[1].value, "300", "his")
+    eq(a.total, "300", "nor in the total")
+    local record = snap.detail.foes[F.OGRE.key].attacks
+    eq(record[F.LEO.key].dealt, 800, "the fight's record has it all the same")
+    eq(card(hurt({ { F.LEO, 800 } }), 1).attacks, nil, "only the escort: no line")
+    eq(card(hurt({ { F.LEO, 800 }, { F.TORI, 0 } }), 1).attacks, nil, "a blocked blow beside it: none either")
+    a = card(hurt({ { F.TORI, 300 }, { F.GUTS, 500 }, { F.LEO, 800 } }), 1).attacks
+    eq(field(a.rows, "name"), "Guts | Torinald", "the player and the pawn"); eq(a.total, "800", "of both")
+    -- another enemy, and one that the fight does not know
+    record[F.LIZ1.key], record.nobody = { dealt = 50, hits = 1, types = {} }, { dealt = 70, hits = 1, types = {} }
+    snap.actors[F.LIZ1.key] = { actor = F.LIZ1 }
+    eq(card(snap, 1).attacks.total, "300", "nobody else either")
+end)
+
 test("card: an enemy nobody hit says so once; hits that took nothing; a fight without the detail", function()
     local f = F.build()
     local wolf = enemy("a13", "ch2211", 3000)
@@ -902,7 +953,7 @@ test("card: an enemy nobody hit says so once; hits that took nothing; a fight wi
         c = card(snap, sel)
         eq(c.empty, "Нет данных", "no detail"); eq(c.attacks, nil, "nothing known"); eq(c.immune, nil, "nor this")
     end
-    eq(card(snap, 1).status, "убит на 4:12, добил Torinald", "the enemy's own entry still tells its death")
+    eq(card(snap, 1).status, "убит на 4:12", "the enemy's own entry still tells its death")
 end)
 
 test("card: the counters of one skill used on several of a kind are summed", function()
@@ -925,7 +976,7 @@ test("who_of: the name, kind, job and shade of an actor key; the party's shades 
     w = Journal.who_of(F.snap, nil, ctx, cache)
     eq(w.name, "Прочее", "no key"); eq(w.kind, "other", "Other")
     eq(Journal.who_of(F.snap, F.LEO.key, ctx, {}).kind, "ally", "an ally")
-    -- a card builds the party's shades once (who dealt what, whom it hit and the killer share them)
+    -- a card builds the party's shades once (all who dealt it damage share them)
     local shades, calls = View.shades, 0
     View.shades = function(snap) calls = calls + 1; return shades(snap) end
     local ok, err = pcall(Journal.enemies, F.snap, ctx, 1)
