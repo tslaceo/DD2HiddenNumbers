@@ -108,6 +108,8 @@
 - While you talk to an innkeeper, a merchant or somebody else for whom the game takes the camera and hides its HUD, the
   meter and the numbers over the scene are hidden too, and come back after it. The same while a Ferrystone takes you
   away.
+- The meter and the summary no longer stay on the black screen when you return to the title, nor before the picture is
+  there after a load.
 - In the game's own menus F7 and F8 no longer open anything. Nor do they while the game loads, or while you choose the
   meat at a campfire.
 - If a part of the mod keeps failing, for example after a game update, only that part is switched off, until you load a
@@ -126,7 +128,7 @@
 - The rows of the status buildup no longer guess how many more hits it takes: in a fight of four the guess could jump
   from 24 to 105 within a second. Their words and numbers are larger, the size of the boss's health.
 - Debilitations are called what the game calls them: Caught Fire, Torched, Tarred, Blighted, Unconscious,
-  Ice-Bound and so on. The status buildup had words of the mod's own for them.
+  Ice-Bound and so on. The status buildup had words of the mod's own for them, and called poison "Start".
 - When you change the game's language, the names of enemies change with it, in the fights already kept too.
 - "Bar Thickness" under "Damage Meter" is a percent now (100% to start with) instead of pixels. "Shadow" and "Outline"
   are gone: the game's own text does not use them.
