@@ -358,15 +358,16 @@ test("the meter is as large as in a fight, and looks the same", function()
     end
 end)
 
-test("the texts of what stands over a fight are as opaque as there, 60 %; those on the game's menus are not touched",
-    function()
-    local usual = SceneText.OPACITY
+test("the texts of what stands over a fight are as opaque as there, the damage numbers 80 %, all else 60 %; those on "
+    .. "the game's menus are not touched", function()
     for kind in pairs(Example.KINDS) do
-        local at = {}
-        for _, opacity in ipairs({ 0.6, 0.3 }) do
-            SceneText.OPACITY = opacity
+        local at, which = {}, kind == "hits" and "HIT_OPACITY" or "OPACITY"
+        local usual = SceneText[which]
+        eq(usual, kind == "hits" and 0.8 or 0.6, kind)
+        for _, opacity in ipairs({ usual, 0.3 }) do
+            SceneText[which] = opacity
             local ok, shot = pcall(draw, kind)
-            SceneText.OPACITY = usual
+            SceneText[which] = usual
             if not ok then error(shot, 0) end
             local colors = {}
             for _, c in ipairs(shot.calls) do
@@ -380,7 +381,7 @@ test("the texts of what stands over a fight are as opaque as there, 60 %; those 
             eq(#colors > 0, true, kind .. " has texts")
             at[opacity] = table.concat(colors, " ")
         end
-        eq(at[0.6] == at[0.3], Example.on_leather(kind), kind)
+        eq(at[usual] == at[0.3], Example.on_leather(kind), kind)
     end
 end)
 
@@ -983,6 +984,7 @@ test("it is laid out once and drawn as it lies, until something it is made of ch
         changed("the display", function() ui.display = { x = 2560, y = 1440 } end)
         changed("the widths of the letters", function() Gfx.fake(rec) end)
         changed("the texts' opacity", function() SceneText.OPACITY = 0.8 end)
+        changed("that of the damage numbers", function() SceneText.HIT_OPACITY = 0.7 end)
         -- one that fails is tried anew
         Overlay.draw = function() error("no meter") end
         settings.values.bar_size = 1
@@ -990,7 +992,7 @@ test("it is laid out once and drawn as it lies, until something it is made of ch
         Overlay.draw = own
         eq(select(3, frame()), nil, "there again")
     end)
-    Overlay.draw, SceneText.OPACITY = own, 0.6
+    Overlay.draw, SceneText.OPACITY, SceneText.HIT_OPACITY = own, 0.6, 0.8
     i18n.set("en")
     rec.remove()
     if not ok then error(err, 0) end

@@ -1,11 +1,13 @@
 -- Text straight over the scene, in the white and the soft shade of the pawns' speech, on leather without a shade. Drawn
 -- by all that stands by the game's own bars, heads and screens; no game access, no texts of its own.
 --
---   SceneText.OPACITY   how opaque a text over the scene is at most (0..1), the same for all of them: as the game's
---     control hints, which also stand on the screen all the time. Read at each draw. What is on the game's menus and on
---     the mod's own screen does not go by it
---   SceneText.seen(color) -> ImU32   the colour as it is over the scene: no more opaque than OPACITY, itself when it is
---     fainter. For a text that is not drawn by the two below, and for what is to look like the text beside it
+--   SceneText.OPACITY   how opaque a text over the scene is at most (0..1), the same for all of them but the numbers at
+--     the hits: as the game's control hints, which also stand on the screen all the time. Read at each draw. What is on
+--     the game's menus and on the mod's own screen does not go by it
+--   SceneText.HIT_OPACITY   the same of the numbers at the hits (ui/damage_numbers.lua)
+--   SceneText.seen(color, opacity) -> ImU32   the colour as it is over the scene: no more opaque than `opacity` (default
+--     OPACITY), itself when it is fainter. For a text that is not drawn by the two below, and for what is to look like
+--     the text beside it
 --   SceneText.draw(dl, x, y, text, color, px, alpha, style, rest, narrow)   the text in `color`, its top left at (x, y),
 --     on the draw list dl, px high; alpha (0..1, default 1) fades it; style: "scene" unless given, its colour then as
 --     SceneText.seen has it, or "menu"; rest: the size one whose size is animated comes to rest at; narrow: how much of
@@ -37,6 +39,7 @@ local SceneText = {}
 
 SceneText.HUD = { text = 0xFFF3FBFF, dim = 0xB3F0FBFF, faint = 0x99F0FBFF, label = 0xFFB6D6EC, heading = 0x99B6D6EC }
 SceneText.OPACITY = 0.6    -- the control hints' colour is 0x99F3FBFF
+SceneText.HIT_OPACITY = 0.8 -- they are there for a moment, over the busiest part of the picture
 SceneText.MIDDLE, SceneText.FOOT = 0.485, 0.9
 local STYLE = "scene"      -- of a text unless it is given
 local DIAMOND_R = 0.336    -- × the font size
@@ -49,8 +52,8 @@ function SceneText.faded(color, alpha)
     return (color & 0x00FFFFFF) | (a << 24)
 end
 
-function SceneText.seen(color)
-    local most = math.max(0, math.floor(255 * SceneText.OPACITY + 0.5))
+function SceneText.seen(color, opacity)
+    local most = math.max(0, math.floor(255 * (opacity or SceneText.OPACITY) + 0.5))
     if (color >> 24) <= most then return color end
     return (color & 0x00FFFFFF) | (most << 24)
 end

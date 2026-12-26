@@ -89,6 +89,23 @@ test("the one opacity of the texts over the scene: read at each draw, a fainter 
     end
 end)
 
+test("the numbers at the hits have an opacity of their own, which no other text goes by", function()
+    eq(SceneText.HIT_OPACITY, 0.8, "80 %: they are there for a moment, over the busiest part of the picture")
+    for _, case in ipairs({ { 1, 0xFF, 0xB3 }, { 0.8, 0xCC, 0xB3 }, { 0.3, 0x4D, 0x4D }, { 0, 0, 0 } }) do
+        eq(SceneText.seen(0xFFF3FBFF, case[1]), 0xF3FBFF | case[2] << 24, "seen at " .. case[1])
+        eq(SceneText.seen(0xB3F0FBFF, case[1]), 0xF0FBFF | case[3] << 24, "a fainter one at " .. case[1])
+    end
+    local usual = SceneText.HIT_OPACITY
+    SceneText.HIT_OPACITY = 0.1
+    local ok, err = pcall(recorded, function(rec)
+        SceneText.draw(rec.back, 0, 0, "a", 0xFFF3FBFF, 15)
+        SceneText.number(rec.back, 0, 0, "1", 15)
+        for i = 1, 2 do eq(rec.calls[i].color, 0x99F3FBFF, "60 % still") end
+    end)
+    SceneText.HIT_OPACITY = usual
+    if not ok then error(err, 0) end
+end)
+
 test("a text is measured in the style it is drawn in, at the size it comes to rest at", function()
     recorded(function(rec)
         local asked = {}

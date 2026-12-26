@@ -227,7 +227,8 @@ function Drawn.right(c) return c.x + utf8.len(c.text) * c.px / 2 end
 
 -- A party member's colour in the damage numbers.
 function Drawn.ink(kind, job, shade)
-    return mod("ui/scene_text").seen(mod("ui/damage_numbers").ink({ kind = kind, job = job, shade = shade }))
+    local S = mod("ui/scene_text")
+    return S.seen(mod("ui/damage_numbers").ink({ kind = kind, job = job, shade = shade }), S.HIT_OPACITY)
 end
 
 local function shown()

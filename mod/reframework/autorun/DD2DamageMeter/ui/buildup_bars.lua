@@ -4,7 +4,7 @@
 -- signs where there is one (ui/boss_signs.lua): the row's word on the left in the warm white of the pawns' speech and
 -- its numbers on the right in the dimmer white, both BuildupBars.FONT_SIZE px high, the digits staying where they are
 -- while they change ("1 800 / 5 000"; a status in effect: "ещё 12 с"; after either, the resistance earlier triggers
--- raised: " · устойчивость 20%"), all of it as opaque as every text over the scene (SceneText.seen); and under them the
+-- raised: " · устойчивость 20%"), all of it as opaque as the texts over the scene (SceneText.seen); and under them the
 -- bar the game has by a pawn's name, BAR_PX px high, in the row's colour, filled value / threshold, or for a status in
 -- effect, full when it is set off and drained to empty over its duration, every frame. All px are × `enemy_plate_size`
 -- × Gfx.factor(). On the background draw list (under every window). Everything stays between the boss bar's two ends,

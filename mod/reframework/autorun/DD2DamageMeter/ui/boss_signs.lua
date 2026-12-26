@@ -8,7 +8,7 @@
 --
 -- An element and a status are the game's own signs, tinted; an element's is a sword of that tint and the element beside
 -- it in its own colour (native/skin.lua). What the game has no sign for (a slash, a blow, an arrow, some statuses) is
--- its word in the same colour, only as opaque as every text over the scene (ui/scene_text.lua); the signs, the diamond
+-- its word in the same colour, only as opaque as the texts over the scene (ui/scene_text.lua); the signs, the diamond
 -- and the gauge are whole.
 --
 -- Sizes are GUI units, as the bar's: × the display's height / GUI_H × the setting `enemy_plate_size` (the bar itself
