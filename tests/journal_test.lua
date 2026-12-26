@@ -910,6 +910,29 @@ test("card: what it dealt, to whom", function()
     eq(field(a.rows, "name"), "Torinald | Guts", "the most first, nobody with 0"); eq(a.total, "2 100", "total")
 end)
 
+test("card: what it dealt is the party's alone, in the rows and in the total", function()
+    local function hurt(victims)
+        local f = Fight.new(0)
+        F.hit(f, 1, F.GUTS, F.OGRE, 75000, 74000)
+        for i, v in ipairs(victims) do F.hit(f, 1 + i, F.OGRE, v[1], v[1].max_hp, v[1].max_hp - v[2]) end
+        return f:snapshot(20, true)
+    end
+    local snap = hurt({ { F.LEO, 800 }, { F.TORI, 300 } })
+    local a = card(snap, 1).attacks
+    eq(field(a.rows, "name"), "Torinald", "the pawn, not the escort"); eq(a.rows[1].value, "300", "his")
+    eq(a.total, "300", "nor in the total")
+    local record = snap.detail.foes[F.OGRE.key].attacks
+    eq(record[F.LEO.key].dealt, 800, "the fight's record has it all the same")
+    eq(card(hurt({ { F.LEO, 800 } }), 1).attacks, nil, "only the escort: no line")
+    eq(card(hurt({ { F.LEO, 800 }, { F.TORI, 0 } }), 1).attacks, nil, "a blocked blow beside it: none either")
+    a = card(hurt({ { F.TORI, 300 }, { F.GUTS, 500 }, { F.LEO, 800 } }), 1).attacks
+    eq(field(a.rows, "name"), "Guts | Torinald", "the player and the pawn"); eq(a.total, "800", "of both")
+    -- another enemy, and one that the fight does not know
+    record[F.LIZ1.key], record.nobody = { dealt = 50, hits = 1, types = {} }, { dealt = 70, hits = 1, types = {} }
+    snap.actors[F.LIZ1.key] = { actor = F.LIZ1 }
+    eq(card(snap, 1).attacks.total, "300", "nobody else either")
+end)
+
 test("card: an enemy nobody hit says so once; hits that took nothing; a fight without the detail", function()
     local f = F.build()
     local wolf = enemy("a13", "ch2211", 3000)

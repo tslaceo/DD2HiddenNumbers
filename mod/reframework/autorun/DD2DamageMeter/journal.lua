@@ -72,7 +72,8 @@
 --     Line = { name, hits, value, share, avg|nil, max|nil }
 --     others: the allies (one by name, several in one line), Falls and Environment, Other (also the health gone unseen,
 --       from half a percent on), other enemies
---     attacks: what they did to each friend, the most first; nil when nothing
+--     attacks: the damage they did to the party, by member, the most first; nil when none. What an ally outside the
+--       party took is not told
 --     empty: the one line in place of bar and table: no_data without the detail, jno_hits when nothing hit it,
 --       jno_damage when hits did but took nothing
 --     No line shows a value of 0 (Journal.shows_zero), except a multiplier of a type that does not work at all.
@@ -710,13 +711,16 @@ local function others_of(snap, d, ctx)
     return lines
 end
 
--- What the enemies did to each friend, the most first; nil when nothing.
+-- What the enemies did to each of the party, the most first; nil when nothing. The fight keeps what the allies took too.
 local function attacks_of(snap, foe, ctx)
     local list, total = {}, 0
     for key, a in pairs(foe and foe.attacks or {}) do
-        total = total + a.dealt
-        if not shows_zero(a.dealt) then
-            list[#list + 1] = { key = key, name = name_of(snap, key, ctx), value = a.dealt }
+        local s = snap.actors and snap.actors[key]
+        if s and PARTY[s.actor.kind] then
+            total = total + a.dealt
+            if not shows_zero(a.dealt) then
+                list[#list + 1] = { key = key, name = name_of(snap, key, ctx), value = a.dealt }
+            end
         end
     end
     if #list == 0 then return nil end

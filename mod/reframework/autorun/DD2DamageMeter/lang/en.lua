@@ -424,7 +424,7 @@ return {
     jstate_Rampage = "Enraged", -- as Angry: no enemy met so far has both
     jstate_Serious = "2nd Phase", -- of the last boss of the expansion
     jother_enemies = "Other Enemies", -- the damage enemies did to it
-    jattacks = "Damage to Party", -- what the enemy dealt, before its amount
+    jattacks = "Damage to Party", -- by the enemy, before its amount; allies outside the party not counted
     no_data = "No Data",
     jno_hits = "No Hits",
     jno_damage = "No Damage", -- hits that took no HP
