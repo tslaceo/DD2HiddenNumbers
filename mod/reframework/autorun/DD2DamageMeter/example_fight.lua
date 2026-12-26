@@ -25,6 +25,8 @@
 --   ExampleFight.VITALS                               the player's, as game/player_vitals.lua reads them: a part of the
 --             maximum is lost
 --   ExampleFight.MEAL                                 a campfire meal as game/meal_time.lua reads it, a part of it over
+--   ExampleFight.AILMENTS = { { sign, left, gone }, ... }   a debilitation of the player's and an enchantment of his
+--             weapon: the sign's name (native/skin.lua), and its time as game/ailment_time.lua has it
 --   ExampleFight.BOSS_TABLE                           that boss's weak and strong sides, as game/enemy_table.lua reads
 --             them
 --   ExampleFight.buildup(t) -> { Row }                game/buildup.lua's rows of him: the poise, a status that builds
@@ -58,6 +60,8 @@ ExampleFight.BOSS = { hp = 12340, full = 18000 }
 ExampleFight.ENEMY = { hp = 1260, full = 2400 }
 ExampleFight.VITALS = { hp = 1240, hp_max = 1500, hp_full = 1800, sp = 1290, sp_max = 1290, sp_full = 1290 }
 ExampleFight.MEAL = { left = 1080, gone = 0.4, picture = 37 }
+ExampleFight.AILMENTS = { { sign = "Silence", left = 47, gone = 13 / 60 },
+    { sign = "EnchantFire", left = 15, gone = 25 / 40 } }
 
 -- Fire works best on the boss and ice worst, a blow best and a slash worst, his head takes twice as much.
 ExampleFight.BOSS_TABLE = { state = "Normal",

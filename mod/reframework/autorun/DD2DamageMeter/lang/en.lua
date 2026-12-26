@@ -107,6 +107,7 @@ return {
     setting_hidden_food = "Food and Potions",
     setting_hidden_camp = "Camp Meal",
     setting_meal_time = "Camp Meal Timer",
+    setting_ailment_time = "Debilitation Timer",
     sgroup_keys = "Key Bindings",
     setting_toggle_key = "Toggle Meter",
     setting_journal_key = "Open Journal",
@@ -134,6 +135,10 @@ return {
     meal_time_number = "Number",
     meal_time_both = "Both",
     meal_time_off = "Off",
+    ailment_time_picture = "Circle",
+    ailment_time_number = "Number",
+    ailment_time_both = "Both",
+    ailment_time_off = "Off",
     switch_on = "On",
     switch_off = "Off",
     svalue_pct = "%d%%",
@@ -215,6 +220,8 @@ return {
     setting_help_hidden_camp = "Toggle the display of a meal's exact values and duration when selecting ingredients at "
         .. "camp.",
     setting_help_meal_time = "Select how the time left on a camp meal is displayed beside the status icons.",
+    setting_help_ailment_time = "Select how the time left on your debilitations and weapon enchantments is displayed "
+        .. "on the status icons.",
     setting_help_toggle_key = "Change the key that shows and hides the meter. Press Confirm, then the new key.",
     setting_help_journal_key = "Change the key that opens and closes the fight journal. Press Confirm, then the new "
         .. "key.",

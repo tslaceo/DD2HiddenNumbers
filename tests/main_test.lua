@@ -6132,6 +6132,149 @@ test("a new world forgets the meal, and a read of it that raises does not break 
     eq(augments, 1, "read anew after a new world"); eq(player_numbers(), BOTH .. "|12m", "there again")
 end)
 
+-- The time of the debilitations on him ----------------------------------------------------------------------
+
+-- What is on the player: W.ailing = { [status] = the seconds left } (a test changes it), of silence, his weapon's fire
+-- and the virulent poison; the game's signs of them stand in a row from 936 on. W.ailing_reads: how often his statuses
+-- were asked for, W.icon_reads: how often the signs.
+local function afflict(on)
+    W.ailing, W.ailing_reads, W.icon_reads = on, 0, 0
+    local ALL_OF_THEM = { { 11, 7, 60 }, { 15, 22, 40 }, { 7, 5, 900 } } -- status, sign, how long the game has it
+    local infos = {}
+    for i, s in ipairs(ALL_OF_THEM) do
+        local param = R.object("app.StatusConditionActionParam", { ActiveTimerMaxFrame = s[3] * 60.0 })
+        local res = R.object("app.StatusConditionParamRes", { _ActionParamList = R.list({ param }) })
+        infos[i] = R.object("app.StatusConditionInfo", {}, {
+            get_StatusConditionId = function() return s[1] end,
+            get_IsActive = function() return W.ailing[s[1]] ~= nil end,
+            get_ActiveRemainTime = function() return (W.ailing[s[1]] or -1) * 60.0 end,
+            get_ParamRes = function() return res end,
+        })
+    end
+    local ctrl = R.object("app.StatusConditionCtrl", { StatusConditionInfoList = R.list(infos) })
+    W.player.methods.get_StatusConditionCtrl = function()
+        W.ailing_reads = W.ailing_reads + 1
+        return ctrl
+    end
+    mod("game/gauges").icons = function()
+        W.icon_reads = W.icon_reads + 1
+        local icons = {}
+        for _, s in ipairs(ALL_OF_THEM) do
+            if W.ailing[s[1]] then icons[#icons + 1] = { condition = s[2], x = 936 + 24 * #icons, y = 996 } end
+        end
+        return icons
+    end
+end
+
+test("the time of what is on him: over each of its signs, gone in every case his numbers go", function()
+    world({ settings = { ailment_time = "number" } })
+    bars_scene()
+    pause_manager()
+    gui_manager()
+    local M = load()
+    local h = player_hud()
+    afflict({ [11] = 47, [7] = 840 })
+    signs_at()
+    frame()
+    eq(player_numbers(), BOTH .. "|47|14m", "silence and the poison")
+    for text, x in pairs({ ["47"] = 936, ["14m"] = 960 }) do
+        local c = Drawn.scene_text(text)
+        near((c.x + Drawn.right(c)) / 2, x, 1, text .. ": over its sign")
+    end
+    local function gone(what)
+        frame(0.5)
+        eq(player_numbers(), "", what .. ": none")
+    end
+    h.drawn = false
+    gone("the HUD hidden")
+    h.drawn, W.fade_ex = true, true
+    gone("the screen black")
+    W.fade_ex, W.paused = false, true
+    gone("paused")
+    W.paused, W.talk.on = false, true
+    gone("in a talk")
+    W.talk.on = false
+    press(F7)
+    gone("the journal open")
+    press(F7)
+    frame(0.5)
+    eq(player_numbers(), BOTH .. "|47|14m", "back")
+    eat()
+    W.ailing = { [15] = 12.5 }
+    frame(0.5)
+    eq(player_numbers(), BOTH .. "|12m|13", "a meal and the fire of his weapon")
+    W.ailing = {}
+    frame(0.5)
+    eq(player_numbers(), BOTH .. "|12m", "nothing on him")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the debilitations' time has a switch of its own: off nothing is read for it, nor the HUD with none on him",
+    function()
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = "off",
+        hidden_camp = false, meal_time = "off", ailment_time = "off" }) })
+    bars_scene()
+    local M = load()
+    local h = player_hud()
+    afflict({ [11] = 47 })
+    local on_hud = calls_on(h.lines)
+    for _ = 1, 10 do frame(0.5) end
+    eq(W.ailing_reads, 0, "off: his statuses are not read"); eq(W.icon_reads, 0, "nor the signs")
+    eq(bar_reads(), 0, "nor the HUD"); eq(on_hud(), 0, "nor its lines")
+    screen_set("ailment_time", "number")
+    frame()
+    eq(player_numbers(), "47", "the time alone: no numbers of his")
+    local reads = W.ailing_reads
+    for _ = 1, 60 do frame(1 / 60) end
+    eq(W.ailing_reads - reads <= 10, true, "read at most ten times a second: " .. W.ailing_reads - reads)
+    W.ailing = {}
+    frame(0.5)
+    local before, icons = bar_reads(), W.icon_reads
+    for _ = 1, 10 do frame(0.5) end
+    eq(bar_reads(), before, "nothing on him: the HUD is left alone"); eq(W.icon_reads, icons, "and its signs")
+    W.ailing = { [11] = 30 }
+    frame(0.5)
+    eq(player_numbers(), "30", "silenced again")
+    local resets, reset = 0, mod("game/gauges").reset
+    mod("game/gauges").reset = function()
+        resets = resets + 1
+        return reset()
+    end
+    screen_set("ailment_time", "off")
+    eq(resets, 1, "off again: what was found is forgotten")
+    reads = W.ailing_reads
+    for _ = 1, 5 do frame(0.5) end
+    eq(W.ailing_reads, reads, "not read"); eq(player_numbers(), "", "not drawn")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a read of his debilitations that raises does not break the frame, and a new world forgets them", function()
+    world({ settings = { ailment_time = "number" } })
+    bars_scene()
+    local M = load()
+    player_hud()
+    afflict({ [11] = 47 })
+    signs_at()
+    frame()
+    eq(player_numbers(), BOTH .. "|47", "there")
+    local AilmentTime = mod("game/ailment_time")
+    local read, resets, reset = AilmentTime.read, 0, AilmentTime.reset
+    AilmentTime.read = function() error("reader broke") end
+    frame()
+    eq(M.info().errors, 1, "caught"); eq(player_numbers(), BOTH, "his numbers all the same")
+    AilmentTime.read = read
+    local BarsFrame = mod("main/bars_frame")
+    BarsFrame.forget_ailments = function()
+        resets = resets + 1
+        return reset()
+    end
+    R.method("app.CharacterManager", "get_ManualPlayer", function() return nil end)
+    scene_change()
+    R.method("app.CharacterManager", "get_ManualPlayer", function() return W.player end)
+    frame()
+    eq(resets > 0, true, "forgotten"); eq(player_numbers(), BOTH .. "|47", "there again")
+end)
+
 test("a GuiManager that is missing, raises or gives no answer: the player's numbers as before", function()
     world()
     bars_scene()
@@ -8733,7 +8876,7 @@ end)
 
 test("whether he talks is read once in a frame that would draw something over the scene, and in no other", function()
     world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = "off",
-        meal_time = "off" }) })
+        meal_time = "off", ailment_time = "off" }) })
     bars_scene()
     pause_manager()
     R.state.project = function(p) return { x = p.x, y = p.y } end
@@ -8769,7 +8912,7 @@ test("whether he talks is read once in a frame that would draw something over th
     frame(2)
     costs("that is over", 0)
     for key, on in pairs({ enemy_hp_numbers = "all", boss_hp_numbers = "all", player_numbers = "current_max",
-        meal_time = "both", signs_weak = true, signs_resist = true, signs_status = "one" }) do
+        meal_time = "both", ailment_time = "picture", signs_weak = true, signs_resist = true, signs_status = "one" }) do
         local off = v[key]
         v[key] = on
         costs(key, 10)
@@ -9346,7 +9489,7 @@ end)
 
 test("the party listing is read once a frame, shared by the world read, the HP poll and the skill states",
         function()
-    world()
+    world({ settings = { ailment_time = "off" } }) -- it asks for the player ten times a second by itself
     R.enum("app.HumanCustomSkillID", { None = 0, Job03_FullRecover = 210 })
     local M = load()
     frame()
@@ -9637,6 +9780,10 @@ local PARTS = {
         mod("game/gauges").player = function() return {} end
         mod("game/meal_time").read = function() return { left = 720, gone = 0.5, picture = 38 } end
     end },
+    { "ailment time", "ui/ailment_time", "draw", ready = function()
+        mod("game/gauges").player = function() return {} end
+        mod("game/ailment_time").read = function() return { [7] = { left = 47, gone = 0.2 } } end
+    end },
     { "damage numbers", "ui/damage_numbers", "draw" },
     { "hidden stats", "ui/hidden_stats", "draw", ready = function()
         hidden_screens()
@@ -9765,6 +9912,42 @@ test("the meal drawn by the game: the meat's own picture, greying; with a number
     game_frame(E, 0.5); game_frame(E); game_frame(E)
     eq(game_shows(E, "12m"), true, "the number in its place")
     eq(M.info().renderer.state, "ready", "the game goes on drawing"); eq(M.info().renderer.lost[1], "item", "told")
+end)
+
+test("the rings about the game's signs drawn by the game: each its own part gone, the sign dark in it", function()
+    local E = gui_world({ settings = { ailment_time = "picture" } })
+    local M = load()
+    mod("game/gauges").player = function()
+        return { hp = { x = 570, y = 1010, width = 780, height = 7 }, alpha = 1 }
+    end
+    afflict({ [11] = 60, [7] = 900 })
+    signs_at()
+    until_ready(E, M)
+    game_frame(E, 0.2)
+    W.ailing = { [11] = 15, [7] = 450 }
+    game_frame(E, 0.2); game_frame(E); game_frame(E)
+    local told = {}
+    for _, panel in ipairs(gui_screen(E).gui.view.children) do
+        local ring, left, dark
+        for _, el in ipairs(panel.props.Visible ~= false and panel.children or {}) do
+            local sheet = el.props.UVSequence and tostring(el.props.UVSequence.path) or ""
+            if sheet:find("UVS_ui010401_02", 1, true) then ring = el end
+            if el.class == "Circle" and el.props.MaskType == 2 then left = el.props.ArcAngle end
+            if el.class == "Circle" and el.props.MaskType ~= 2 then dark = el.props.ArcAngle end
+        end
+        if ring then
+            told[#told + 1] = string.format("%.0f: %.0f-%.0f, dark %.0f-%.0f", (panel.props.Position.x
+                + ring.props.Size.w / 2) * 0.75, left.x, left.y, dark.x, dark.y)
+        end
+    end
+    table.sort(told)
+    eq(table.concat(told, "|"), "936: 270-360, dark 0-270|960: 180-360, dark 0-180",
+        "where they are, what is bright, what is dark")
+    eq(game_shows(E, "15"), false, "no number")
+    eq(M.info().errors, 0, "no error caught: " .. tostring(M.info().last_error))
+    M.state.settings:set("ailment_time", "number")
+    game_frame(E, 0.5); game_frame(E)
+    eq(game_shows(E, "15"), true, "the number, when it is asked for"); eq(game_shows(E, "8m"), true, "in minutes")
 end)
 
 test("his numbers drawn by the game keep clear of its signs, with a meal or without", function()

@@ -24,7 +24,8 @@ local WANT = {
     { "numbers", "hit_numbers(damage_numbers damage_numbers_style) damage_numbers_size boss_hp_numbers "
         .. "enemy_hp_numbers player_numbers enemy_hp_size" },
     { "enemy", "signs_weak signs_resist signs_status enemy_plate_size" },
-    { "hidden_stats", "hidden_augments hidden_skills hidden_rings hidden_gear hidden_food hidden_camp meal_time" },
+    { "hidden_stats", "hidden_augments hidden_skills hidden_rings hidden_gear hidden_food hidden_camp meal_time "
+        .. "ailment_time" },
     { "keys", "toggle_key journal_key settings_key pad_open" },
 }
 
@@ -41,7 +42,7 @@ local CELLS = {
 
 local KINDS = {
     choice = "language fight_journal when_shown boss_hp_numbers enemy_hp_numbers hit_numbers signs_status "
-        .. "pad_open meal_time player_numbers",
+        .. "pad_open meal_time ailment_time player_numbers",
     key = "toggle_key journal_key settings_key",
     action = "move_meter",
     number = "summary_autohide backdrop meter_size bar_size enemy_hp_size damage_numbers_size enemy_plate_size",
@@ -96,7 +97,7 @@ test("pages and rows in order, every setting once: a row, a cell of the table or
         end
         eq(table.concat(rows, " "), want[2], "the rows of " .. want[1])
     end
-    eq(#SettingsView.ROWS, n, "the rows are the pages' rows"); eq(n, 37, "that many of them")
+    eq(#SettingsView.ROWS, n, "the rows are the pages' rows"); eq(n, 38, "that many of them")
     for key in pairs(Settings.DEFAULTS) do
         eq(seen[key], true, key .. " is on the screen")
         seen[key] = nil
@@ -152,7 +153,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
         "Слабости врагов: Слабое место и слабости Включено, Устойчивость Включено, Недуги Один, "
             .. "Размер подсказок 100%",
         "Скрытые числа: Усилители Включено, Навыки Включено, Кольца Включено, Оружие и броня Включено, "
-            .. "Еда и зелья Включено, Походная еда Включено, Таймер еды Значок и число",
+            .. "Еда и зелья Включено, Походная еда Включено, Таймер еды Значок и число, "
+            .. "Таймер недугов Круг и число",
         "Управление: Показать или скрыть метр F6, Открыть журнал F7, Открыть настройки F8, Журнал с геймпада L1 + R3",
     })
     s:set("summary_autohide", 0); s:set("live_heal", false); s:set("signs_status", "all"); s:set("halo", false)
@@ -167,7 +169,7 @@ test("the model: names, values with their units, switches, keys, the table's cel
             .. "Your Health and Stamina 1 240 / 1 500 (1 800), Health Number Size 100%",
         "Enemy Weaknesses: Weak Point/Weaknesses On, Resistances On, Debilitations All, Hint Size 100%",
         "Hidden Stats: Augments On, Skills On, Rings On, Weapons and Armor On, Food and Potions On, Camp Meal On, "
-            .. "Camp Meal Timer Both",
+            .. "Camp Meal Timer Both, Debilitation Timer Both",
         "Key Bindings: Toggle Meter F6, Open Journal F7, Open Settings F8, Journal on Controller L1 + R3",
     })
     -- what goes with the values
@@ -196,6 +198,8 @@ test("the model: names, values with their units, switches, keys, the table's cel
     eq(value("language", "ru"), "Russian", "a language")
     eq(value("meal_time", "picture"), "Icon", "the meal"); eq(value("meal_time", "number"), "Number", "in numbers")
     eq(value("meal_time", "off"), "Off", "nor that")
+    eq(value("ailment_time", "picture"), "Circle", "the debilitations")
+    eq(value("ailment_time", "both"), "Both", "with the number")
     eq(value("toggle_key", 0xC0), "0xC0", "a key without a name")
 end)
 
@@ -320,14 +324,15 @@ test("only the rows that do something now are there", function()
         eq(rows_of("meter", { meter_in_fight = a == "true", summary_after_fight = b == "true" })
             :find("summary_autohide", 1, true) ~= nil, there, "a time for the summary with " .. pair)
     end
-    -- the damage numbers' size; the health numbers' size: theirs, the player's and the meal timer's
+    -- the damage numbers' size; the health numbers' size: theirs, the player's and the timers'
     local all = "hit_numbers damage_numbers_size boss_hp_numbers enemy_hp_numbers player_numbers enemy_hp_size"
     eq(rows_of("numbers", {}), all, "all of them")
     eq(rows_of("numbers", { damage_numbers = false }), (all:gsub("damage_numbers_size ", "")), "no damage numbers")
-    local none = { boss_hp_numbers = "off", enemy_hp_numbers = "off", player_numbers = "off", meal_time = "off" }
+    local none = { boss_hp_numbers = "off", enemy_hp_numbers = "off", player_numbers = "off", meal_time = "off",
+        ailment_time = "off" }
     eq(rows_of("numbers", none), (all:gsub(" enemy_hp_size", "")), "nothing has it")
     for key, value in pairs({ boss_hp_numbers = "percent", enemy_hp_numbers = "all", player_numbers = "current_max",
-                              meal_time = "number" }) do
+                              meal_time = "number", ailment_time = "picture" }) do
         local was = none[key]
         none[key] = value
         eq(rows_of("numbers", none), all, key .. " has it")
@@ -389,6 +394,7 @@ test("the help of every row, in both languages, in words a player knows", functi
     eq(help("when_shown"):find("Клавиша M покажет", 1, true) ~= nil, true, "the key it is")
     eq(help("meal_time"):find("слева от значков", 1, true) ~= nil, true, "where the timer is")
     eq(row_of(build(s, "en"), "meal_time").help:find("beside the status icons", 1, true) ~= nil, true, "too")
+    eq(help("ailment_time"):find("у значков", 1, true) ~= nil, true, "where the other timer is")
     -- what each value of the debilitations gives, by its name
     for lang, names in pairs({ ru = { "Один: ", "Все: " }, en = { "One: ", "All: " } }) do
         local words = row_of(build(s, lang), "signs_status").help
@@ -506,13 +512,15 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
             eq(step(s, key, -1), order[(i - 2) % #order + 1], value .. " <- the previous")
         end
     end
-    -- the player's go round their three, the meal's timer its four
+    -- the player's go round their three, the timers their four
     eq(step(s, "player_numbers", 1), "off", "with the full max -> off (round)")
     eq(step(s, "player_numbers", -1), "current_max", "<- with the max")
     s:set("player_numbers", "off")
     eq(step(s, "player_numbers", 1), "current_max", "off -> with the max")
     eq(step(s, "player_numbers", -1), "current_max_full", "off <- with the full max (round)")
     eq(step(s, "meal_time", 1), "off", "both -> off"); eq(step(s, "meal_time", -1), "number", "both <- the number")
+    eq(step(s, "ailment_time", 1), "off", "both -> off")
+    eq(step(s, "ailment_time", -1), "number", "both <- the number")
     -- a key row has no step: a confirm waits for a key
     eq(step(s, "toggle_key", 1), nil, "a key"); eq(step(s, "settings_key", -1), nil, "the settings key")
     -- every step from every row is something the settings take
@@ -560,8 +568,8 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
     local other = { language = "ru", toggle_key = 0x41, journal_key = 0x42, settings_key = 0x43, summary_autohide = 5,
         window_x = 900, window_y = 800, opacity = 0.5, meter_size = 1.5, pad_open = "off",
         bar_size = 2.0, enemy_hp_numbers = "off", boss_hp_numbers = "percent", enemy_hp_size = 2.0, meal_time = "off",
-        damage_numbers_style = "plates", damage_numbers_size = 2.0, signs_status = "off", enemy_plate_size = 2.0,
-        player_numbers = "off" }
+        ailment_time = "off", damage_numbers_style = "plates", damage_numbers_size = 2.0, signs_status = "off",
+        enemy_plate_size = 2.0, player_numbers = "off" }
     for key, default in pairs(Settings.DEFAULTS) do
         if type(default) == "boolean" then other[key] = not default end
     end
@@ -581,6 +589,7 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
             summary_autohide = "summary_autohide 0", backdrop = "halo false, opacity 0.78", bar_size = "bar_size 1.0",
             move_meter = "window_x 53, window_y 27", hit_numbers = "damage_numbers true, damage_numbers_style rise",
             signs_status = "signs_status one", hidden_rings = "hidden_rings true", meal_time = "meal_time both",
+            ailment_time = "ailment_time both",
             toggle_key = "toggle_key 117", settings_key = "settings_key 119", pad_open = "pad_open l1_r3" }) do
         eq(sets(s, key), want, key); eq(sets(s, key), "", key .. ": nothing more to do")
     end

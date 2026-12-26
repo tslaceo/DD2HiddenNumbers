@@ -107,7 +107,8 @@ test("every row of every section has the example the design names, or none", fun
         enemy_hp_numbers = "enemy_bar", player_numbers = "player_bars", enemy_hp_size = "all_bars",
         signs_weak = "signs", signs_resist = "signs", signs_status = "signs", enemy_plate_size = "signs",
         hidden_augments = "augment", hidden_skills = "skill", hidden_rings = "ring", hidden_gear = "gear",
-        hidden_food = "food", hidden_camp = "camp", meal_time = "meal", hidden_stats_size = false,
+        hidden_food = "food", hidden_camp = "camp", meal_time = "meal", ailment_time = "ailment",
+        hidden_stats_size = false,
         toggle_key = false, journal_key = false, settings_key = false, pad_open = false,
     }
     local settings = settings_with()
@@ -161,6 +162,7 @@ local function all_of_them(fn)
         signs = { {}, { focus = "signs_weak" }, { focus = "signs_resist" }, { set = ALL }, { set = ALONE },
             { set = NO_HINTS }, { set = ALL, focus = "signs_weak" } },
         meal = { {}, { set = { meal_time = "number" } }, { set = { meal_time = "picture" } } },
+        ailment = { {}, { set = { ailment_time = "number" } }, { set = { ailment_time = "picture" } } },
     }
     local sizes = { 0.3, 0.5, 1, 1.25, 1.5, 2, 3 }
     for kind in pairs(Example.KINDS) do
@@ -197,7 +199,7 @@ test("every example has something to see at every size", function()
         local texts = 0
         for _, c in ipairs(shot.calls) do texts = texts + (c.text and 1 or 0) end
         -- the picture alone, and the bar alone, have none
-        if o.set ~= NO_HINTS and o.set ~= ALONE and kind ~= "meal" and size <= 2 then
+        if o.set ~= NO_HINTS and o.set ~= ALONE and kind ~= "meal" and kind ~= "ailment" and size <= 2 then
             eq(texts > 0, true, what .. ": texts")
         end
         eq(#shot.calls > 0, true, what)
@@ -467,7 +469,7 @@ local GAME_BARS = {
     { "all_bars", { BOSS, HP, SP, ENEMY }, cut = "left", whole = 4 },
     { "signs", { BOSS }, cut = "right", focus = "signs_weak" },
     { "signs", { BOSS }, cut = "right", focus = "signs_resist" },
-    { "meal", { HP, SP }, cut = "right" },
+    { "meal", { HP, SP }, cut = "right" }, { "ailment", { HP, SP }, cut = "right" },
     { "enemy_bar", { ENEMY } }, { "signs", { BOSS } }, { "signs", { BOSS }, set = ALL },
     { "signs", { BOSS }, set = ALONE }, { "signs", { BOSS }, set = NO_HINTS },
 }
@@ -550,7 +552,7 @@ test("the boss's bar is as far down in the box as on the screen, in its middle w
 end)
 
 test("the player's bars are as far from the box's lower edge as from the screen's", function()
-    for _, kind in ipairs({ "player_bars", "meal", "all_bars" }) do
+    for _, kind in ipairs({ "player_bars", "meal", "ailment", "all_bars" }) do
         each_shot(kind, nil, function(shot, what)
             local bars, b = shot.of("gauge"), shot.box
             for i, y in ipairs({ 1010 + 7 / 2, 1026.6 + 7 / 2 }) do
@@ -997,6 +999,31 @@ test("it is laid out once and drawn as it lies, until something it is made of ch
     i18n.set("en")
     rec.remove()
     if not ok then error(err, 0) end
+end)
+
+test("the debilitation timer: silence and a fire enchantment by the bars, their time by the value", function()
+    local WANT = { picture = { 2, "" }, number = { 0, "47|15" }, both = { 2, "47|15" }, off = { 0, "" } }
+    for value, want in pairs(WANT) do
+        each_shot("ailment", { set = { ailment_time = value } }, function(shot, what)
+            what = value .. " " .. what
+            local signs, rings = shot.of("icon"), shot.of("ring")
+            eq(#signs, 2, what .. ": the signs"); eq(#shot.of("gauge"), 2, what .. ": the bars")
+            eq(signs[1].raw[1] .. " " .. signs[2].raw[1], "Silence EnchantFire", what)
+            eq(#rings, want[1], what .. ": the rings"); eq(words(shot), want[2], what .. ": the numbers")
+            near(signs[2].x0 - signs[1].x0, 24 * shot.u, 0.01, what .. ": a step of the game's")
+            for i, ring in ipairs(rings) do
+                near((ring.x0 + ring.x1) / 2, (signs[i].x0 + signs[i].x1) / 2, 0.01, what .. ": about its sign")
+                near((ring.y0 + ring.y1) / 2, (signs[i].y0 + signs[i].y1) / 2, 0.01, what .. ": about its sign")
+                eq(ring.y1 < shot.of("gauge")[1].y0, true, what .. ": over the bar")
+                eq(ring.raw.dark, true, what .. ": the sign goes dark")
+            end
+            local numbers = shot.of("number")
+            for i, n in ipairs(numbers) do
+                near((n.x0 + n.x1) / 2, (signs[i].x0 + signs[i].x1) / 2, 1, what .. ": over its sign")
+                eq(n.y0 + 0.9 * n.raw.px < signs[i].y0, true, what .. ": above it")
+            end
+        end, { 0.5, 1, 1.5 })
+    end
 end)
 
 test("an item's picture that the game does not have yet is asked for again", function()

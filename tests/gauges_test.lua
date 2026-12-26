@@ -688,7 +688,7 @@ end
 -- h.sp_panel (PNL_Sp's spec: its name is read live, o.sp_name gives it another at first), h.lines (every element of
 -- the tree), and o's values live. The view's get_ColorScale gives o.scale, by default (1, 1, 1, 1) as in play
 -- (the probe saw (1, 1, 1, 0.484949) on the black of a wake-up's fade-in); a function is called (it may raise), false
--- gives nil.
+-- gives nil. o.icons: the entries of its app.ui020901 component's DispIcon (none: no such component).
 local function hud(o)
     o = o or {}
     if o.drawn == nil then o.drawn = true end
@@ -753,6 +753,11 @@ local function hud(o)
     h.go = R.object("via.GameObject", {}, {
         get_Name = function() return o.name or "ui020901" end,
         get_DrawSelf = function() return o.drawn end,
+        [GET_COMPONENT] = function(_, t)
+            if o.icons == nil or t == nil or t.runtime_type ~= "app.ui020901" then return nil end
+            h.comp = h.comp or R.object("app.ui020901", { DispIcon = R.list(o.icons) })
+            return h.comp
+        end,
     })
     h.gui = R.object("via.gui.GUI", {}, {
         get_GameObject = function() return h.go end,
@@ -868,6 +873,122 @@ test("signs that cannot be read cost the HUD nothing", function()
     gauges.player(3)
     near(gauges.signs(3).right.x, 977.86, 1e-9, "the one before it")
     near(gauges.signs(3).left.x, 942.14, 1e-9, "at the other end the one after it")
+end)
+
+-- The entries of DispIcon for the first of these places, in the order of the game: { condition, state } each (state: 1
+-- unless given), no_panel: one without its Pnl.
+local function icon_infos(places, list)
+    R.type("app.ui020901")
+    local infos = {}
+    for i, o in ipairs(list) do
+        infos[i] = R.object("app.ui020901.IconInfo", { Condition = o[1], State = o[2] or 1 })
+        setmetatable(infos[i].fields, { __index = function(_, name)
+            if name == "Pnl" and not o.no_panel then return places[i].el end -- made with the tree
+        end })
+    end
+    return infos
+end
+
+-- What gauges.icons gives, "condition x,y" each.
+local function icons_told(gauges, t)
+    local list = gauges.icons(t)
+    if list == nil then return "none" end
+    local out = {}
+    for i, icon in ipairs(list) do out[i] = string.format("%d %g,%g", icon.condition, icon.x, icon.y) end
+    return table.concat(out, " | ")
+end
+
+test("each sign over the player's HP bar by the number the game has it for, at its middle", function()
+    local gauges = fresh()
+    local row, places = sign_row(3)
+    places[1].sign.pos, places[2].sign.pos, places[3].sign.pos = { 984, 996 }, { 960, 996 }, { 936, 996 }
+    local infos = icon_infos(places, { { 7 }, { 22 }, { 12 } })
+    hud({ signs = row, icons = infos })
+    eq(icons_told(gauges, 1), "none", "nothing without the HUD")
+    gauges.player(1)
+    eq(icons_told(gauges, 1), "7 984,996 | 22 960,996 | 12 936,996", "all three")
+    infos[2].fields.State = 2
+    gauges.player(2)
+    eq(icons_told(gauges, 2), "7 984,996 | 12 936,996", "one that fades out is none any more")
+    places[3].sign.shown = false
+    gauges.player(3)
+    eq(icons_told(gauges, 3), "7 984,996", "nor one that is not drawn")
+    places[1].sign.pos = { 0 / 0, 996 }
+    gauges.player(4)
+    eq(icons_told(gauges, 4), "none", "nor one without a place")
+    places[1].sign.pos, infos[1].fields.Condition = { 984, 996 }, nil
+    gauges.player(5)
+    eq(icons_told(gauges, 5), "none", "nor one the game says nothing of")
+end)
+
+test("the signs' numbers are read ten times a second at most, their elements looked for once", function()
+    local gauges = fresh()
+    local row, places = sign_row(2)
+    hud({ signs = row, icons = icon_infos(places, { { 7 }, { 22 } }) })
+    local function asked() return #R.calls_of("get_ActualVisible") end
+    gauges.player(1)
+    local list = gauges.icons(1)
+    eq(asked(), 2, "those the game shows alone")
+    local walked = walks()
+    for i = 1, 5 do
+        gauges.player(1 + i / 60)
+        eq(gauges.icons(1 + i / 60), list, "the same answer")
+    end
+    eq(asked(), 2, "not in between")
+    places[1].sign.pos = { 1000, 996 }
+    gauges.player(1.125)
+    eq(gauges.icons(1.125)[1].x, 1000, "where it is a tenth of a second later")
+    eq(walks(), walked, "not looked for again")
+    gauges.player(2.5); gauges.icons(2.5)
+    eq(walks(), walked, "nor after the next look, for the same HUD")
+end)
+
+test("signs whose numbers cannot be read cost the HUD and the row nothing", function()
+    -- no such component (another version of the game)
+    local gauges = fresh()
+    R.type("app.ui020901")
+    hud({ signs = (sign_row(2)) })
+    eq(gauges.player(1).hp.width, 780, "the HP bar")
+    eq(icons_told(gauges, 1), "none", "no component"); eq(gauges.signs(1) ~= nil, true, "the row is there")
+    gauges = fresh()
+    hud({ signs = (sign_row(2)), icons = {} })
+    gauges.player(1)
+    eq(icons_told(gauges, 1), "none", "no such type")
+    -- one without a panel, one with nothing in it that the mod knows
+    gauges = fresh()
+    local row, places = sign_row(3)
+    places[2].sign.name = "PNL_Other"
+    hud({ signs = row, icons = icon_infos(places, { { 7, no_panel = true }, { 22 }, { 23 } }) })
+    gauges.player(1)
+    eq(icons_told(gauges, 1):match("^%d+"), "23", "the one that can be read")
+    -- a sign the game destroyed
+    gauges = fresh()
+    row, places = sign_row(2)
+    hud({ signs = row, icons = icon_infos(places, { { 7 }, { 22 } }) })
+    gauges.player(1); gauges.icons(1)
+    places[1].sign.raises = true
+    eq(gauges.player(1.3).hp.width, 780, "the HP bar")
+    eq(icons_told(gauges, 1.3), "none", "none of them"); eq(gauges.gone(), 1, "counted as gone")
+    local asked = #R.calls_of("get_ActualVisible")
+    gauges.player(1.6)
+    eq(icons_told(gauges, 1.6), "none", "till the next look"); eq(#R.calls_of("get_ActualVisible"), asked, "not asked")
+    places[1].sign.raises = nil
+    gauges.player(2)
+    eq(icons_told(gauges, 2):match("^%d+"), "7", "there again")
+    eq(require("DD2DamageMeter/game/hook").info().errors, 0, "no error of the mod's")
+end)
+
+test("nothing is kept of the signs over a scene change", function()
+    local gauges = fresh()
+    local row, places = sign_row(1)
+    hud({ signs = row, icons = icon_infos(places, { { 7 } }) })
+    for _, drop in ipairs({ gauges.forget, gauges.reset }) do
+        gauges.player(1)
+        eq(icons_told(gauges, 1), "7 960,996")
+        drop()
+        local from = #R.calls
+        eq(icons_told(gauges, 1), "none"); eq(#R.calls, from, "no game call")
+    end
 end)
 
 test("the player's HUD: each bar's full-length background, its left end, top and size", function()
@@ -1540,6 +1661,7 @@ test("what is kept of the game's objects is held so that Lua cannot free it mean
             gauges.boss(t)
             gauges.player(t)
             gauges.signs(t)
+            gauges.icons(t)
             eq(table.concat(K.collect(), " "), "", what)
         end
         return gauges.boss(t), gauges.player(t)
@@ -1547,7 +1669,9 @@ test("what is kept of the game's objects is held so that Lua cannot free it mean
     reads("asked for, nothing there")
     -- found long before they are drawn: their elements are looked for later than they are
     bar()
-    local b, h = boss({ drawn = false }), hud({ drawn = false, signs = (sign_row(5)) })
+    local row, places = sign_row(5)
+    local b = boss({ drawn = false })
+    local h = hud({ drawn = false, signs = row, icons = icon_infos(places, { { 7 }, { 22 }, { 12 } }) })
     reads("found, not drawn", 3, 1)
     b.o.drawn, h.o.drawn = true, true
     local shown, player = reads("drawn")

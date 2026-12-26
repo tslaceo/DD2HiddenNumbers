@@ -19,6 +19,7 @@
 -- made very large by hand or the card of a thing on a display of 4:3, is drawn as large as fits. What was laid out is
 -- kept, and drawn again as it lies, until a setting, the box, the display, the language, the width of a letter or
 -- SceneText.OPACITY or .HIT_OPACITY is another.
+local AilmentTimeUI = require("DD2DamageMeter/ui/ailment_time")
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local DamageNumbers = require("DD2DamageMeter/damage_numbers")
@@ -50,7 +51,7 @@ local OF = {
     player_numbers = "player_bars", enemy_hp_size = "all_bars",
     signs_status = "signs", enemy_plate_size = "signs",
     hidden_augments = "augment", hidden_skills = "skill", hidden_rings = "ring", hidden_gear = "gear",
-    hidden_food = "food", hidden_camp = "camp", meal_time = "meal",
+    hidden_food = "food", hidden_camp = "camp", meal_time = "meal", ailment_time = "ailment",
 }
 
 function Example.of(settings, key, col)
@@ -778,13 +779,28 @@ function EXAMPLES.camp(settings)
     end } }
 end
 
--- The first of the game's signs over the player's bars, from their left end and as they are on the screen.
-local FIRST_SIGN, SIGN_Y = 235, 996
+-- The first of the game's signs over the player's bars, from their left end and as they are on the screen; from one to
+-- the next, and how large they are.
+local FIRST_SIGN, SIGN_Y, SIGN_STEP, SIGN_SIZE, SIGN_COLOR = 235, 996, 24, 17.6, 0xFFFFFFFF
 
 function EXAMPLES.meal()
     return { { side = "bar", high = "drawn", draw = function(s, F, back)
         local bars, up = own(F, back, 0)
         return MealTimeUI.draw(ExampleFight.MEAL, place(F, FIRST_SIGN, SIGN_Y + up), bars, nil, s)
+    end } }
+end
+
+function EXAMPLES.ailment()
+    return { { side = "bar", high = "drawn", draw = function(s, F, back)
+        local bars, up = own(F, back, 0)
+        local icons, times = {}, {}
+        for i, one in ipairs(ExampleFight.AILMENTS) do
+            local x, y = FIRST_SIGN + (i - 1) * SIGN_STEP, SIGN_Y + up
+            back:icon(one.sign, (x - SIGN_SIZE / 2) * F.u, (y - SIGN_SIZE / 2) * F.u, SIGN_SIZE * F.u, SIGN_COLOR)
+            icons[i], times[i] = place(F, x, y), one
+            icons[i].condition = i
+        end
+        return AilmentTimeUI.draw(icons, times, bars, nil, s)
     end } }
 end
 

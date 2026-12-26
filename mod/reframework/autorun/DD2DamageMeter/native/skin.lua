@@ -166,6 +166,8 @@ local SIGNS = {
     FireSpread = { 0, 0 }, OilSpread = { 0, 1 }, Frostbite = { 0, 2 }, Freeze = { 0, 3 }, Faint = { 0, 4 },
     Poison = { 0, 5 }, VirulentPoison = { 0, 5 }, Sleep = { 0, 6 }, Silence = { 0, 7 }, Stone = { 0, 8 },
     Wet = { 0, 10 },
+    -- a weapon with fire on it, as the game has it over the player's bar: all white
+    EnchantFire = { 0, 22 },
 }
 
 -- The four elements' signs are a sword with the element in the top left corner (CORNER: how much of the picture's width

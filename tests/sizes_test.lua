@@ -15,6 +15,7 @@ local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local ExampleFight = require("DD2DamageMeter/example_fight")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
+local AilmentTimeUI = require("DD2DamageMeter/ui/ailment_time")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local Overlay = require("DD2DamageMeter/ui/overlay")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
@@ -53,6 +54,11 @@ local THINGS = {
     { "the number of the meal's timer", "enemy_hp_size", function(s)
         s.values.meal_time = "number"
         return MealTimeUI.draw({ left = 42, gone = 0.97, picture = 1009 }, { x = 640, y = 996 }, HUD, nil, s)
+    end, nil, true },
+    { "the number of the debilitation timer", "enemy_hp_size", function(s)
+        s.values.ailment_time = "number"
+        return AilmentTimeUI.draw({ { condition = 7, x = 640, y = 996 } }, { [7] = { left = 42, gone = 0.3 } }, HUD,
+            nil, s)
     end, nil, true },
     { "the row of signs", "enemy_plate_size", function(s)
         return BossSigns.draw({ place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = { "Thunder" } },

@@ -71,6 +71,14 @@
 --     probed: the places themselves are visible always, and what an empty one says of its position is old; the signs
 --     are not in the order of the places). They are looked for the first time and kept as the bars' backgrounds. A sign
 --     that raises leaves the HUD kept: only the row is dropped until the next look.
+--   gauges.icons(t) -> { { condition, x, y } } | nil   the same signs, each with the number the game has it for
+--     (condition: a app.GUIBase.ConditionIconRef.ConditionEnum) and its middle in GUI space; nil when there is none.
+--     For a frame in which gauges.player gave the HUD, as gauges.signs, but read at most every ICONS_EVERY seconds.
+--     They are the entries of the list DispIcon of the HUD's app.ui020901 component (app.ui020901.IconInfo: Condition;
+--     State; Pnl, its place in the row, whose PNL_Statuseffect tells the rest, as above). One that fades out (State 2),
+--     is not drawn or cannot be read is left out. The component is asked for once, each place's PNL_Statuseffect
+--     looked for once, and both are kept as the bars' backgrounds; one that raises drops these alone until the next
+--     look.
 --   gauges.gone() -> the number of kept bars dropped because a game call on them raised, since the mod was loaded
 --   gauges.invalid() -> the number of kept bars dropped because their GameObject's get_Valid gave false, since the
 --     mod was loaded
@@ -104,6 +112,8 @@ local MAX_HUD_ELEMENTS = 1024 -- the HUD's elements looked at for each name of a
                               -- met PNL_Sp at its 424th element and PNL_Hp at its 446th, of 469
 local MAX_SIGNS = 64     -- places for signs looked at (the game has 20)
 local SIGNS_EVERY = 0.25 -- seconds between two reads of the signs
+local ICONS_EVERY = 0.1  -- the same of what each of them is for
+local FADING_OUT = 2     -- a sign's State
 local MAX_DEPTH = 5      -- levels under All (the probe walked five), or under the element a chain's name is looked
                          -- for under (each of the HUD's names is right under the one before it)
 
@@ -112,9 +122,11 @@ local last_id = 0        -- the id given last
 local boss = nil         -- { go, comp, addr, base } of the boss bar; base: its element, false when not found, nil
                          -- when not looked for yet
 local boss_wanted = false -- gauges.boss was called since the last reset: the looks take the boss bar
-local player = nil       -- { gui, go, addr, view, all, hp, sp, signs, read_at, ends } of the player's HUD; view: its
-                         -- GUI's view, all: its PNL_All, hp, sp: its bars' backgrounds, each as base above; signs: its
-                         -- PNL_Statuseffects, read at read_at with ends as what gauges.signs gives
+local player = nil       -- { gui, go, addr, view, all, hp, sp, signs, read_at, ends, comp, marks, icons_at, icons } of
+                         -- the player's HUD; view: its GUI's view, all: its PNL_All, hp, sp: its bars' backgrounds,
+                         -- each as base above; signs: its PNL_Statuseffects, read at read_at with ends as what
+                         -- gauges.signs gives; comp: its app.ui020901, as base above, marks: the PNL_Statuseffect of
+                         -- each Pnl by that one's address, icons: what gauges.icons gave at icons_at
 local player_wanted = false -- gauges.player was called since the last reset: the looks take the player's HUD
 local looked_at = nil    -- t of the last look
 local gone = 0           -- kept objects dropped because a game call on them raised
@@ -345,22 +357,59 @@ local function find_signs(view)
     return #signs > 0 and signs
 end
 
+-- Where the sign of this PNL_Statuseffect is now: x, y; nil when none is drawn there.
+local function sign_place(sign)
+    if get(sign, "get_ActualVisible") ~= true then return nil end
+    local pos = get(sign, "get_GlobalPosition")
+    local x, y = pos and pos.x, pos and pos.y
+    if finite(x) and finite(y) then return x, y end
+    return nil
+end
+
 local function read_signs(p)
     if p.signs == nil then p.signs = p.view and find_signs(p.view.it) or false end
     if not p.signs then return nil end
     local left, right = nil, nil
     for _, sign in ipairs(p.signs) do
-        if get(sign.it, "get_ActualVisible") == true then
-            local pos = get(sign.it, "get_GlobalPosition")
-            local x, y = pos and pos.x, pos and pos.y
-            if finite(x) and finite(y) then
-                local at = { x = x, y = y }
-                if left == nil or x < left.x then left = at end
-                if right == nil or x > right.x then right = at end
-            end
+        local x, y = sign_place(sign.it)
+        if x ~= nil then
+            local at = { x = x, y = y }
+            if left == nil or x < left.x then left = at end
+            if right == nil or x > right.x then right = at end
         end
     end
     return left and { left = left, right = right } or nil
+end
+
+-- One entry of DispIcon as gauges.icons gives it, nil when there is nothing to give.
+local function read_icon(p, info)
+    local condition = Safe.enum(field(info, "Condition"))
+    if condition == nil or Safe.enum(field(info, "State")) == FADING_OUT then return nil end
+    local panel = field(info, "Pnl")
+    local address = Safe.address(panel)
+    if address == nil then return nil end
+    local mark = p.marks[address]
+    if mark == nil then
+        mark = Safe.hold(find_element(panel, SIGN_NAME, MAX_ELEMENTS))
+        if mark == nil then return nil end
+        p.marks[address] = mark
+    end
+    local x, y = sign_place(mark.it)
+    return x ~= nil and { condition = condition, x = x, y = y } or nil
+end
+
+local function read_icons(p)
+    if p.comp == nil then
+        local hud_type = Safe.try(sdk.typeof, "app.ui020901")
+        p.comp = hud_type ~= nil and Safe.hold(Safe.call(p.go, GET_COMPONENT, hud_type)) or false
+        p.marks = {}
+    end
+    if not p.comp then return nil end
+    local icons = {}
+    for _, info in ipairs(Safe.list(field(p.comp.it, "DispIcon"), MAX_SIGNS)) do
+        if info then icons[#icons + 1] = read_icon(p, info) end
+    end
+    return #icons > 0 and icons or nil
 end
 
 -- What a look found (`found`), or the object kept (`kept`) when the look found its GameObject again; then the kept
@@ -383,7 +432,7 @@ local function refresh(t)
     local found, b, p = look()
     bars = found
     boss = keep(b, kept_boss, { "base" })
-    player = keep(p, kept_player, { "view", "all", "hp", "sp", "signs" })
+    player = keep(p, kept_player, { "view", "all", "hp", "sp", "signs", "comp" })
 end
 
 -- A kept object whose read raised: no longer valid, gone since the look, or the mod's own error (counted).
@@ -472,6 +521,21 @@ function Gauges.signs(t)
     end
     p.ends = ends
     return ends
+end
+
+function Gauges.icons(t)
+    local p = player
+    if p == nil then return nil end
+    if p.icons_at ~= nil and t >= p.icons_at and t - p.icons_at < ICONS_EVERY then return p.icons end
+    p.icons_at = t
+    local ok, icons = pcall(read_icons, p)
+    if not ok then
+        p.comp = false
+        dropped(icons)
+        icons = nil
+    end
+    p.icons = icons
+    return icons
 end
 
 function Gauges.gone()

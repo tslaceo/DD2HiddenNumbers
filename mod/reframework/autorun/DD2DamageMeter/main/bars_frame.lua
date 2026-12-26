@@ -2,9 +2,10 @@
 -- header tells what each shows and when): one frame's read of the bars, the enemy HP numbers over the bars over heads
 -- and by the boss bar (ui/enemy_bars.lua), the HP they read to the open fight and the live window's enemy line, the
 -- hints under the boss bar: the row of signs (ui/boss_signs.lua) and the status buildup bars under it
--- (ui/buildup_bars.lua), the player's own numbers by his HUD bars (ui/player_numbers.lua) and the time left of his meal
--- from the campfire (game/meal_time.lua, ui/meal_time.lua). The functions work on the entry file's state S and
--- settings, and what they keep is kept in S (S.full_told, S.full_told_n, S.signs), as when they were in that file.
+-- (ui/buildup_bars.lua), the player's own numbers by his HUD bars (ui/player_numbers.lua), the time left of his meal
+-- from the campfire (game/meal_time.lua, ui/meal_time.lua) and of the debilitations on him and the enchantment on his
+-- weapon (game/ailment_time.lua, ui/ailment_time.lua). The functions work on the entry file's state S and settings, and
+-- what they keep is kept in S (S.full_told, S.full_told_n, S.signs), as when they were in that file.
 --
 --   BarsFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
 --     log_line (the entry file's debug.log line), player_character (the entry file's: the player's character now, or
@@ -13,7 +14,7 @@
 --   BarsFrame.boss_bar_frame(bar),
 --   BarsFrame.meter_hp(bars, boss), BarsFrame.note_boss(bar), BarsFrame.hints_on(), BarsFrame.signs_frame(t, bar),
 --   BarsFrame.buildup_frame(t), BarsFrame.forget_signs(), BarsFrame.meal(t), BarsFrame.forget_meal(),
---   BarsFrame.player_frame(t, bars, meal)   below
+--   BarsFrame.ailments(t), BarsFrame.forget_ailments(), BarsFrame.player_frame(t, bars, meal, ailments)   below
 local i18n = require("DD2DamageMeter/i18n")
 local View = require("DD2DamageMeter/view")
 local SignsModel = require("DD2DamageMeter/signs_model")
@@ -25,12 +26,14 @@ local Safe = require("DD2DamageMeter/game/safe")
 local PlayerVitals = require("DD2DamageMeter/game/player_vitals")
 local fade = require("DD2DamageMeter/game/fade")
 local gauges = require("DD2DamageMeter/game/gauges")
+local AilmentTime = require("DD2DamageMeter/game/ailment_time")
 local MealTime = require("DD2DamageMeter/game/meal_time")
 local HiddenScreens = require("DD2DamageMeter/game/hidden_screens")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local BossSigns = require("DD2DamageMeter/ui/boss_signs")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
+local AilmentTimeUI = require("DD2DamageMeter/ui/ailment_time")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local draw_failed = require("DD2DamageMeter/main/draw_failed")
@@ -239,26 +242,39 @@ end
 -- character; none while the game's screen fade is up (game/fade.lua): on waking from a sleep the game draws its HUD
 -- again while the screen is still black, and the numbers would stand alone on the black. Drawn at the HUD's alpha, so
 -- that they come in with its bars once the fade is over, and clear of the game's signs over the same bars. Then `meal`,
--- the time of his meal (BarsFrame.meal, nil without one), left of those signs. The signs are read only for these two.
-local function player_frame(t, bars, meal)
+-- the time of his meal (BarsFrame.meal, nil without one), left of those signs, and `ailments`, the times of what the
+-- signs themselves are for (BarsFrame.ailments, nil without any), at each of them. Where the row ends is read only for
+-- the first two, which signs are in it only for the last.
+local function player_frame(t, bars, meal, ailments)
     if fade.up() then return end
     local mine = settings.values.player_numbers ~= "off" and not draw_failed.off("player numbers")
     local timed = meal ~= nil and not draw_failed.off("meal time")
-    if not mine and not timed then return end
-    local signs, px = gauges.signs(t), nil
+    local ailing = ailments ~= nil and not draw_failed.off("ailment time")
+    if not mine and not timed and not ailing then return end
+    local signs, px = (mine or timed) and gauges.signs(t) or nil, nil
     if mine then
         draw_failed.note("player numbers",
             PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings, signs and signs.right))
         px = PlayerNumbers.px()
     end
-    if not timed then return end
-    draw_failed.note("meal time", MealTimeUI.draw(meal, signs and signs.left, bars, px, settings))
+    if timed then
+        draw_failed.note("meal time", MealTimeUI.draw(meal, signs and signs.left, bars, px, settings))
+    end
+    if ailing then
+        draw_failed.note("ailment time", AilmentTimeUI.draw(gauges.icons(t), ailments, bars, px, settings))
+    end
 end
 
 -- The player's meal now, nil without one and with the setting off: nothing is read of the game then.
 local function meal(t)
     if settings.values.meal_time == "off" then return nil end
     return MealTime.read(t, player_character, HiddenScreens.player_augments)
+end
+
+-- The times of what the signs over the player's HP bar are for, nil without any and with the setting off, likewise.
+local function ailments(t)
+    if settings.values.ailment_time == "off" then return nil end
+    return AilmentTime.read(t, player_character)
 end
 
 function BarsFrame.init(env)
@@ -272,10 +288,11 @@ end
 BarsFrame.read_gauge, BarsFrame.enemy_bars_frame, BarsFrame.boss_bar_frame = read_gauge, enemy_bars_frame,
     boss_bar_frame
 BarsFrame.follow_bars = follow_bars
-BarsFrame.meter_hp, BarsFrame.buildup_frame, BarsFrame.player_frame, BarsFrame.meal = meter_hp, buildup_frame,
-    player_frame, meal
+BarsFrame.meter_hp, BarsFrame.buildup_frame, BarsFrame.player_frame = meter_hp, buildup_frame, player_frame
+BarsFrame.meal, BarsFrame.ailments = meal, ailments
 BarsFrame.note_boss = note_boss
 BarsFrame.hints_on, BarsFrame.signs_frame = hints_on, signs_frame
 BarsFrame.forget_signs, BarsFrame.forget_meal = forget_signs, MealTime.reset
+BarsFrame.forget_ailments = AilmentTime.reset
 
 return BarsFrame

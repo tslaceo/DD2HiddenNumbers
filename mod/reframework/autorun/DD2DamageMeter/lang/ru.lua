@@ -102,6 +102,7 @@ return {
     setting_hidden_food = "Еда и зелья",
     setting_hidden_camp = "Походная еда",
     setting_meal_time = "Таймер еды",
+    setting_ailment_time = "Таймер недугов",
     sgroup_keys = "Управление",
     setting_toggle_key = "Показать или скрыть метр",
     setting_journal_key = "Открыть журнал",
@@ -129,6 +130,10 @@ return {
     meal_time_number = "Число",
     meal_time_both = "Значок и число",
     meal_time_off = "Выключено",
+    ailment_time_picture = "Круг",
+    ailment_time_number = "Число",
+    ailment_time_both = "Круг и число",
+    ailment_time_off = "Выключено",
     switch_on = "Включено",
     switch_off = "Выключено",
     svalue_pct = "%d%%",
@@ -200,6 +205,8 @@ return {
     setting_help_hidden_food = "Показывает, сколько восстанавливают и насколько усиливают еда, зелья и экстракты.",
     setting_help_hidden_camp = "Показывает, что даёт походная еда и на сколько её хватит.",
     setting_help_meal_time = "Сколько ещё действует походная еда: слева от значков состояния над вашей шкалой "
+        .. "здоровья.",
+    setting_help_ailment_time = "Сколько ещё действуют недуги и чары на оружии: у значков состояния над вашей шкалой "
         .. "здоровья.",
     setting_help_toggle_key = "Показывает и скрывает метр. Чтобы сменить клавишу, подтвердите и нажмите новую.",
     setting_help_journal_key = "Открывает и закрывает журнал боёв, если он не выключен. Чтобы сменить клавишу, "

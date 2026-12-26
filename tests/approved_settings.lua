@@ -171,6 +171,10 @@ return {
         { row = "meal_time",
           en = "Select how the time left on a camp meal is displayed beside the status icons.",
           ru = "Сколько ещё действует походная еда: слева от значков состояния над вашей шкалой здоровья." },
+        { row = "ailment_time",
+          en = "Select how the time left on your debilitations and weapon enchantments is displayed on the status "
+            .. "icons.",
+          ru = "Сколько ещё действуют недуги и чары на оружии: у значков состояния над вашей шкалой здоровья." },
         { row = "toggle_key",
           en = "Change the key that shows and hides the meter. Press Confirm, then the new key.",
           ru = "Показывает и скрывает метр. Чтобы сменить клавишу, подтвердите и нажмите новую." },

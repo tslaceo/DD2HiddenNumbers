@@ -150,6 +150,11 @@ test("the health numbers are possible ones", function()
     eq(v.hp < v.hp_max and v.hp_max < v.hp_full, true, "wounded, a part of the maximum lost")
     eq(v.sp <= v.sp_max, true)
     eq(ExampleFight.MEAL.left > 0 and ExampleFight.MEAL.gone > 0 and ExampleFight.MEAL.gone < 1, true)
+    -- in the game a silence lasts 60 s and an enchantment 40 s
+    for i, want in ipairs({ { "Silence", 60 }, { "EnchantFire", 40 } }) do
+        local one = ExampleFight.AILMENTS[i]
+        eq(one.sign, want[1]); T.near(one.left / (1 - one.gone), want[2], 1e-9, want[1])
+    end
 end)
 
 test("the boss has a weak and a strong side, and a status that builds up", function()

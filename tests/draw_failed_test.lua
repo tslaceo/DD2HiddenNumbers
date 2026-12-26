@@ -130,6 +130,7 @@ local function bars_frame()
         as_large_as = px
         return stand_in("meal time")()
     end
+    require("DD2DamageMeter/ui/ailment_time").draw = stand_in("ailment time")
     require("DD2DamageMeter/ui/buildup_bars").draw = stand_in("buildup bars")
     require("DD2DamageMeter/ui/boss_signs").draw = stand_in("boss signs")
     require("DD2DamageMeter/game/actors").health = function() return 50, 100 end
@@ -141,6 +142,7 @@ local function bars_frame()
     local gauges = require("DD2DamageMeter/game/gauges")
     gauges.mark = function() return "mark" end
     gauges.signs = function() return { left = 1, right = 2 } end
+    gauges.icons = function() return {} end
     local BarsFrame = require("DD2DamageMeter/main/bars_frame")
     values.player_numbers, values.signs_status = "on", "all"
     BarsFrame.init({ S = S, settings = { values = values }, log_line = function() end,
@@ -154,14 +156,15 @@ local function bars_frame()
         eq(BAR.hp, 50, "the boss's too")
         BarsFrame.signs_frame(1, BAR)
         BarsFrame.buildup_frame(1)
-        BarsFrame.player_frame(1, {}, { left = 60 })
+        BarsFrame.player_frame(1, {}, { left = 60 }, {})
     end
     return frame, draws, broken, function() return as_large_as end
 end
 
 test("a part over the game's bars that raises is drawn three times, the others go on; a loaded save has it back",
     function()
-    local PARTS = { "enemy bars", "boss bar", "buildup bars", "boss signs", "player numbers", "meal time" }
+    local PARTS = { "enemy bars", "boss bar", "buildup bars", "boss signs", "player numbers", "meal time",
+        "ailment time" }
     for _, bad in ipairs(PARTS) do
         local frame, draws, broken = bars_frame()
         broken[bad] = "boom"

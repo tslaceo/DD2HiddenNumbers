@@ -42,6 +42,10 @@
 --     answer and nothing read. nil when neither the poise nor any entry of the status list can be read (no character,
 --     no controller, no list...); never raises.
 --   Buildup.reset()   forgets the last answer (a new world)
+--   Buildup.left(info) -> seconds | nil, active   what is left of one status, an entry of anybody's
+--     StatusConditionInfoList (game/ailment_time.lua reads the player's so): nil when it is not in effect or has
+--     no time; active: what get_IsActive gave, nil when it cannot be read
+--   Buildup.whole(info) -> seconds | nil   how long it lasts in all, as a row's duration
 --   Buildup.READ_EVERY (0.1 s)
 local Safe = require("DD2DamageMeter/game/safe")
 local names_game = require("DD2DamageMeter/game/names_game")
@@ -95,8 +99,19 @@ end
 
 -- The frames left of a status in effect (get_ActiveRemainTime, 60 a second), nil when it is not or none are left.
 local function frames_left(info)
-    if Safe.call(info, "get_IsActive") ~= true then return nil end
-    return above_0(Safe.call(info, "get_ActiveRemainTime"))
+    local active = Safe.call(info, "get_IsActive")
+    if active ~= true then return nil, active end
+    return above_0(Safe.call(info, "get_ActiveRemainTime")), true
+end
+
+function Buildup.left(info)
+    local frames, active = frames_left(info)
+    return frames and frames / 60, active
+end
+
+function Buildup.whole(info)
+    local _, frames = params(info)
+    return frames and frames / 60
 end
 
 -- A poise's points and threshold at the first index that gives a number; nil without one.
@@ -126,7 +141,7 @@ local function status_row(info, t, enabled)
     local name = names_game.enum_name(ENUM, id)
     if name and name:sub(1, #ENCHANT) == ENCHANT or off(enabled, id) then return nil, true end
     local value = finite(Safe.call(info, "getEnduranceValue"))
-    local left = frames_left(info)
+    local left = (frames_left(info))
     if value == nil and left == nil then return nil, false end
     if left == nil and value <= 0 then return nil, true end
     local max, frames = params(info)

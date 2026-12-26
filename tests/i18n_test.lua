@@ -126,6 +126,7 @@ local SETTINGS_TEXTS = {
     setting_hidden_food = { "Еда и зелья", "Food and Potions" },
     setting_hidden_camp = { "Походная еда", "Camp Meal" },
     setting_meal_time = { "Таймер еды", "Camp Meal Timer" },
+    setting_ailment_time = { "Таймер недугов", "Debilitation Timer" },
     sgroup_keys = { "Управление", "Key Bindings" },
     setting_toggle_key = { "Показать или скрыть метр", "Toggle Meter" },
     setting_journal_key = { "Открыть журнал", "Open Journal" },
@@ -148,6 +149,10 @@ local SETTINGS_TEXTS = {
     meal_time_number = { "Число", "Number" },
     meal_time_both = { "Значок и число", "Both" },
     meal_time_off = { "Выключено", "Off" },
+    ailment_time_picture = { "Круг", "Circle" },
+    ailment_time_number = { "Число", "Number" },
+    ailment_time_both = { "Круг и число", "Both" },
+    ailment_time_off = { "Выключено", "Off" },
     svalue_pct = { "%d%%", "%d%%" },
     svalue_sec = { "%d с", "%d s" },
     svalue_never = { "Никогда", "Never" },
@@ -432,7 +437,7 @@ end
 
 -- Keys that reach i18n.t in a variable, from a table or a parameter: all the texts in quotes that begin so.
 local HELD = { "jcol_", "jtop_", "own_", "hpnum_", "mynum_", "lang_", "debil_", "dnum_", "hs_",
-    "pad_open_", "keep_", "shown_", "meal_time_", "setting_help_" }
+    "pad_open_", "keep_", "shown_", "meal_time_", "ailment_time_", "setting_help_" }
 
 test("every text the code asks for is there in both languages", function()
     local asked, prefixes, n = {}, {}, 0

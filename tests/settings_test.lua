@@ -15,6 +15,7 @@ local KEYS = {
     "damage_numbers", "damage_numbers_style", "damage_numbers_size",
     "enemy_plate_size",
     "hidden_augments", "hidden_skills", "hidden_rings", "hidden_gear", "hidden_food", "hidden_camp", "meal_time",
+    "ailment_time",
     "meter_in_fight", "summary_after_fight",
     "signs_weak", "signs_resist", "signs_status",
 }
@@ -563,6 +564,15 @@ test("meal_time: the picture and the number by default, one of four", function()
     local s = Settings.load(memory_store(nil))
     eq(s:set("meal_time", "both"), true, "set"); eq(s:set("meal_time", "circle"), false, "refused")
     eq(s.values.meal_time, "both", "the last good value stays")
+end)
+
+test("ailment_time: the ring and the number by default, one of four", function()
+    local function load(t) return Settings.load(memory_store(t)).values.ailment_time end
+    eq(load(nil), "both", "without a file"); eq(load({ meal_time = "off" }), "both", "whatever the meal's is")
+    for _, value in ipairs({ "picture", "number", "both", "off" }) do
+        eq(load({ ailment_time = value }), value, value)
+    end
+    for _, bad in ipairs({ "circle", true, 1 }) do eq(load({ ailment_time = bad }), "both", "not one of them") end
 end)
 
 test("enemy_hp_size: 1 by default, a factor from 0.5 to 3, clamped", function()
@@ -1129,7 +1139,8 @@ test("a reset: everything as a new install has it on this display, but the langu
     local other = { language = "ru", toggle_key = 0x77, journal_key = 0x75, settings_key = 0x76, summary_autohide = 5,
         window_x = 900, window_y = 800, opacity = 0.5, meter_size = 1.5, pad_open = "off",
         bar_size = 2.0, enemy_hp_numbers = "off", boss_hp_numbers = "percent", enemy_hp_size = 2.0,
-        meal_time = "off", damage_numbers_style = "plates", damage_numbers_size = 2.0, signs_status = "all",
+        meal_time = "off", ailment_time = "off", damage_numbers_style = "plates", damage_numbers_size = 2.0,
+        signs_status = "all",
         enemy_plate_size = 2.0, player_numbers = "off" }
     for key, default in pairs(Settings.DEFAULTS) do
         if type(default) == "boolean" then other[key] = not default end

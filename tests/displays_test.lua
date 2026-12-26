@@ -19,6 +19,7 @@ local MoveHints = require("DD2DamageMeter/ui/move_hints")
 local ExampleFight = require("DD2DamageMeter/example_fight")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
+local AilmentTimeUI = require("DD2DamageMeter/ui/ailment_time")
 local MealTimeUI = require("DD2DamageMeter/ui/meal_time")
 local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 local HiddenStatsUI = require("DD2DamageMeter/ui/hidden_stats")
@@ -174,9 +175,10 @@ local SIGNS = { place = { kind = "head", times = 1.5 }, weak = { "Light" }, resi
     status = { id = 3, name = "Faint", share = 0.82 } }
 
 -- The time of the player's meal beside his numbers, with `n` of the game's signs over his HP bar, which stands in the
--- middle of any display: its places across are squeezed by a wide one.
-local function meal_case(n, choice, left)
-    return { string.format("%d signs, a meal's %s, %d s", n, choice, left), function(s)
+-- middle of any display: its places across are squeezed by a wide one. timed: each of the signs has as much time left.
+local function meal_case(n, choice, left, timed)
+    return { string.format("%d signs%s, a meal's %s, %d s", n, timed and " with their time" or "", choice, left),
+        function(s)
         local squeeze = (1920 / 1080) / (ui.display.x / ui.display.y)
         local x = 960 - 390 * squeeze
         local bars = { hp = { x = x, y = 1010, width = 780, height = 7 },
@@ -184,15 +186,24 @@ local function meal_case(n, choice, left)
         s.values.meal_time = choice
         local first, last = { x = 960 - (n - 1) * 12 * squeeze, y = 996 }, { x = 960 + (n - 1) * 12 * squeeze, y = 996 }
         local err = PlayerNumbers.draw(bars, VITALS, s, last)
-        return nil, err or MealTimeUI.draw({ left = left, gone = 1 - left / 1440, picture = 1009 }, first, bars,
+        err = err or MealTimeUI.draw({ left = left, gone = 1 - left / 1440, picture = 1009 }, first, bars,
             PlayerNumbers.px(), s)
+        if err or not timed then return nil, err end
+        local icons, times = {}, {}
+        for i = 1, n do
+            icons[i] = { condition = i, x = first.x + (i - 1) * 24 * squeeze, y = 996 }
+            times[i] = { left = left / i, gone = 0.25 }
+        end
+        s.values.ailment_time = choice
+        return nil, AilmentTimeUI.draw(icons, times, bars, PlayerNumbers.px(), s)
     end, roomy = true } -- smaller for want of room, as the weapon's stats below
 end
 
 local function scene_cases()
     return {
         meal_case(1, "picture", 1080), meal_case(5, "both", 1080), meal_case(20, "both", 42),
-        meal_case(20, "number", 1080),
+        meal_case(20, "number", 1080), meal_case(1, "both", 900, true), meal_case(3, "number", 99, true),
+        meal_case(5, "both", 900, true),
         { "enemy numbers", function(s) return nil, EnemyBars.draw(HEADS, s) end },
         { "boss numbers", function(s) return nil, EnemyBars.draw_boss(BOSS, s) end },
         { "player numbers", function(s) return nil, PlayerNumbers.draw(HUD, VITALS, s) end, roomy = true },

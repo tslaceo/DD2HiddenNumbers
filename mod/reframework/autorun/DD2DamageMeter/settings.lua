@@ -49,8 +49,12 @@ Settings.DEFAULTS = {
     -- (now / max), "current_max_full" (now / max (full max), the brackets only while the max is cut)
     player_numbers = "current_max_full",
     -- the time left of the player's meal from the campfire, by the game's signs over his HP bar: "picture" (the meat's,
-    -- greying; the last minute as a number too), "number" (sized by enemy_hp_size), "both", "off"
+    -- greying in a ring; the last minute as a number too), "number" (sized by enemy_hp_size as far as there is room),
+    -- "both", "off"
     meal_time = "both",
+    -- the time left of the debilitations on the player and of the enchantment on his weapon, at the game's signs of
+    -- them there: "picture" (a ring about each, the sign going dark in it), "number", "both", "off"
+    ailment_time = "both",
     -- the damage of each hit on an enemy at the point it landed: shown or not, "rise" (coloured numbers) or "plates"
     -- (white ones with a coloured line under them), their size
     damage_numbers = true,
@@ -105,6 +109,7 @@ local RULES = {
     enemy_hp_size = { min = 0.5, max = 3 },
     player_numbers = { values = { off = true, current_max = true, current_max_full = true } },
     meal_time = { values = { picture = true, number = true, both = true, off = true } },
+    ailment_time = { values = { picture = true, number = true, both = true, off = true } },
     damage_numbers_style = { values = { rise = true, plates = true } },
     damage_numbers_size = { min = 0.5, max = 3 },
     signs_status = { values = { off = true, one = true, all = true } },

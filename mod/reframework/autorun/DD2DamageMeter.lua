@@ -163,6 +163,11 @@
 -- in the row of the game's signs over the same HP bar (gauges.signs), in the same frames as those numbers and after
 -- them. The meal is read first, at most 4 times a second, and the HUD for it only while there is one. Off, nothing is
 -- read for it and what was found is forgotten.
+-- The time left of the debilitations on the player and of the enchantment on his weapon (ui/ailment_time.lua, its
+-- reader game/ailment_time.lua; the setting `ailment_time`: a ring about the game's sign of it that fades clockwise,
+-- the sign going dark with it, a number over it, both or nothing), at those signs themselves (gauges.icons), in the
+-- same frames and after the meal. The statuses are read first, at most 10 times a second, and the HUD for them only
+-- while one of them has a time. Off, as the meal.
 -- The hidden-stats panel (ui/hidden_stats.lua; its model hidden_stats_model.lua, its rows hidden_stats_rows.lua,
 -- its reads game/hidden_screens.lua, game/hidden_stats.lua and game/hidden_food.lua; a switch for each part,
 -- Settings.HIDDEN_PARTS): on the guild's augments screen, the item screen and the equipment screen, by the game's
@@ -203,7 +208,7 @@
 -- the pause's end.
 -- While the player is in a talk for which the game takes the camera (an innkeeper, a merchant, a quest; game/talk.lua),
 -- it hides its whole HUD, and nothing of the mod is drawn over the scene either (in_talk): neither the meter, live, the
--- summary or opened by the toggle key, nor the enemy HP numbers, the player's numbers with his meal's time, the hints
+-- summary or opened by the toggle key, nor the enemy HP numbers, the player's numbers and the timers there, the hints
 -- and the damage numbers; the game's bars are not read for them. Unlike a cutscene and a menu a talk is no pause: the
 -- pause tells nothing of it, and the world goes on: the fight and its time are counted, and the toggle key does what it
 -- does, seen when the talk is over. Only the summary's auto-hide stands still while the talk hides it (S.talk_at,
@@ -786,6 +791,7 @@ local function reset_world()
     S.numbers:clear()
     BarsFrame.forget_signs()
     BarsFrame.forget_meal()
+    BarsFrame.forget_ailments()
     HiddenFrame.reset()
     -- what failed three frames running may well go in the new world
     draw_failed.reset()
@@ -1119,9 +1125,9 @@ local function apply_changes(changed)
         elseif key == "player_numbers" then
             -- off: the bars found are forgotten, as when the HP numbers go off
             if settings.values.player_numbers == "off" then gauges.reset() end
-        elseif key == "meal_time" then
-            if settings.values.meal_time == "off" then
-                BarsFrame.forget_meal()
+        elseif key == "meal_time" or key == "ailment_time" then
+            if settings.values[key] == "off" then
+                if key == "meal_time" then BarsFrame.forget_meal() else BarsFrame.forget_ailments() end
                 gauges.reset()
             end
         elseif HiddenFrame.SWITCHES[key] then
@@ -1159,7 +1165,8 @@ end
 -- The numbers and the hints in the world. The enemy numbers first, then the player's numbers, then the hints under the
 -- boss bar, then the damage numbers over them: the background list draws in call order, so the meter's backdrop, drawn
 -- after all this, is in front of them. The game's bars are read once for the HP numbers, the hints and (the boss bar,
--- in a fight) the journal, only when one wants them; the player's HUD only for his numbers and while he has a meal.
+-- in a fight) the journal, only when one wants them; the player's HUD only for his numbers and while he has a meal or
+-- a sign with a time.
 local function world_parts(t)
     local v, hints = settings.values, BarsFrame.hints_on()
     local over, at_boss = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off"
@@ -1167,7 +1174,8 @@ local function world_parts(t)
     local noted = v.journal and S.fight ~= nil  -- which fights are with a boss, for the journal's session
     local boss = (at_boss or hints or noted) and BarsFrame.read_gauge("boss bar", gauges.boss, t) or nil
     local meal = BarsFrame.read_gauge("meal time", BarsFrame.meal, t)
-    local hud = (v.player_numbers ~= "off" or meal)
+    local ailments = BarsFrame.read_gauge("ailment time", BarsFrame.ailments, t)
+    local hud = (v.player_numbers ~= "off" or meal or ailments)
         and BarsFrame.read_gauge("player bars", gauges.player, t) or nil
     DebugLog.note_bars_gone()
     if bars then guard("enemy bars", BarsFrame.enemy_bars_frame, bars) end
@@ -1177,7 +1185,7 @@ local function world_parts(t)
         guard("meter hp", BarsFrame.meter_hp, bars, at_boss and boss or nil)
     end
     if noted and boss then guard("boss of the fight", BarsFrame.note_boss, boss) end
-    if hud then guard("player numbers", BarsFrame.player_frame, t, hud, meal) end
+    if hud then guard("player numbers", BarsFrame.player_frame, t, hud, meal, ailments) end
     if hints then
         guard("boss signs", BarsFrame.signs_frame, t, boss)
         guard("buildup bars", BarsFrame.buildup_frame, t)
@@ -1192,7 +1200,7 @@ local function in_talk(parts)
     local v = settings.values
     local meter = S.move == nil and not S.hidden and S.mode ~= "idle"
     if not meter and not (parts and (v.enemy_hp_numbers ~= "off" or v.boss_hp_numbers ~= "off"
-            or v.player_numbers ~= "off" or v.meal_time ~= "off" or BarsFrame.hints_on()
+            or v.player_numbers ~= "off" or v.meal_time ~= "off" or v.ailment_time ~= "off" or BarsFrame.hints_on()
             or v.damage_numbers and next(S.numbers.items) ~= nil)) then
         return false
     end

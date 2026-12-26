@@ -77,7 +77,7 @@ SettingsView.GROUPS = {
         "player_numbers", "enemy_hp_size" } },
     { id = "enemy", keys = { "signs_weak", "signs_resist", "signs_status", "enemy_plate_size" } },
     { id = "hidden_stats", keys = { "hidden_augments", "hidden_skills", "hidden_rings", "hidden_gear", "hidden_food",
-        "hidden_camp", "meal_time" } },
+        "hidden_camp", "meal_time", "ailment_time" } },
     { id = "keys", keys = { "toggle_key", "journal_key", "settings_key", "pad_open" } },
 }
 
@@ -125,7 +125,7 @@ local WORKS = {
     damage_numbers_size = function(v) return v.damage_numbers end,
     enemy_hp_size = function(v)
         return v.boss_hp_numbers ~= "off" or v.enemy_hp_numbers ~= "off" or v.player_numbers ~= "off"
-            or v.meal_time ~= "off"
+            or v.meal_time ~= "off" or v.ailment_time ~= "off"
     end,
     enemy_plate_size = function(v) return v.signs_weak or v.signs_resist or v.signs_status ~= "off" end,
 }
@@ -153,6 +153,8 @@ local CHOICES = {
     signs_status = { values = { "off", "one", "all" }, labels = { "switch_off", "debil_one", "debil_all" } },
     meal_time = { values = { "picture", "number", "both", "off" },
         labels = { "meal_time_picture", "meal_time_number", "meal_time_both", "meal_time_off" } },
+    ailment_time = { values = { "picture", "number", "both", "off" },
+        labels = { "ailment_time_picture", "ailment_time_number", "ailment_time_both", "ailment_time_off" } },
 }
 
 local SIZE_STEP = Settings.SIZE_STEP
