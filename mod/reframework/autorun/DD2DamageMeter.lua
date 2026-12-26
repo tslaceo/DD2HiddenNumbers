@@ -132,9 +132,9 @@
 -- (meter_hp in main/bars_frame.lua); with both off the line goes by the counted hits alone, built every LIVE_EVERY s.
 -- That line is about the biggest enemy alive; of several as big, about the one the game's boss bar was on when it was
 -- last read (S.bar_enemy, note_boss there), whichever of the numbers, the hints and the journal it is read for. With
--- all of these off it is not read, and the line stays with the one it is about. Once a boss is killed the line stays
--- at his 0, or goes to a smaller enemy, but not to a character of an earlier phase of his that was never killed
--- (view.lua).
+-- all of these off it is not read, and the line stays with the one it is about. Once the boss of the bar is killed the
+-- line stays at his 0, or goes to a smaller enemy, but not to a character of an earlier phase of his that was never
+-- killed (view.lua).
 -- The damage numbers (damage_numbers.lua, ui/damage_numbers.lua; the settings `damage_numbers`, `damage_numbers_style`,
 -- `damage_numbers_size`): each hit on an enemy that the open fight counts becomes the HP it counted, at the hit's point
 -- (read by game/hits.lua only while they are on, the mod's screen is closed, the game is not paused and a fight is

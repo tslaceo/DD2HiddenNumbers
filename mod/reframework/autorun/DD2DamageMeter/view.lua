@@ -16,8 +16,8 @@
 -- alive and as big it is the one the game's boss bar is on (`boss`, its key; nil while not known): for a boss's second
 -- phase the game can put another character there, with the same full HP, and never kill the first. Without that one it
 -- is the one the header was about before, as it would jump from one to another with the hits. What there was before is
--- told by `shown`, the fight's model that View.live gave the last time. The one such a boss left behind is no enemy
--- alive to the header once the other is killed (left_behind).
+-- told by `shown`, the fight's model that View.live gave the last time. Once the boss of the bar is killed, the one his
+-- first phase left alive is passed over (left_behind).
 --   View.header_hp(e, i18n) -> "31 200 / 80 000" | nil   a snapshot's (or the fight's) enemy entry { max_hp, hp,
 --     killed }: its HP left (0 once killed, its full HP while not known) / its full HP; nil without a full HP
 --     (main/bars_frame.lua puts the HP its HP numbers read into the header between two builds of the live window)
@@ -318,30 +318,31 @@ local function header_hp(e, i18n)
 end
 View.header_hp = header_hp
 
--- Whether the living enemy `e` of View.enemies' `list` may be only what a boss left behind as another character took
--- his place: one of its kind and full HP is killed, and the party's side hit that one last. Of two real ones it is so
--- until the living one is hit again. A hit on both in one frame counts as on the killed one last, or the HP of a phase
--- long over could come back. Without a CharaID or the time of a hit nothing is known: no.
-local function left_behind(e, list)
+-- Whether the living enemy `e` may be only what the boss the bar was last on, now killed (`boss`, an entry of
+-- View.enemies; nil without one), left behind as he took its place: of his kind and full HP, and the party's side hit
+-- him last. Of two real bosses the other one is so until it is hit again or the bar is on it. A hit on both in one
+-- frame counts as on the killed one last, or the HP of a phase long over could come back. Without a CharaID or the
+-- time of a hit nothing is known: no.
+local function left_behind(e, boss)
     local id = e.actor.chara_id
-    if id == nil or e.last_hit <= 0 then return false end
-    for _, k in ipairs(list) do
-        local same = k.max_hp == e.max_hp and k.actor.chara_id == id
-        if k.killed and same and k.last_hit >= e.last_hit then return true end
-    end
-    return false
+    return boss ~= nil and id ~= nil and boss.actor.chara_id == id and boss.max_hp == e.max_hp
+        and e.last_hit > 0 and boss.last_hit >= e.last_hit
 end
 
 local function header_enemy(snap, shown, boss)
-    local main, kept, dead
     local list = View.enemies(snap)
+    local main, kept, dead, dead_boss
     for _, e in ipairs(list) do
         if e.killed then
             dead = dead or e
-        elseif main == nil or e.max_hp == main.max_hp then
-            if e.key == boss then return e end
-            if not left_behind(e, list) then
-                main = main or e
+            if e.key == boss then dead_boss = e end
+        end
+    end
+    for _, e in ipairs(list) do
+        if not e.killed and not left_behind(e, dead_boss) then
+            main = main or e
+            if e.max_hp == main.max_hp then
+                if e.key == boss then return e end
                 if e.key == shown then kept = e end
             end
         end

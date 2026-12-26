@@ -4516,12 +4516,13 @@ test("the meter's header goes over to the boss of the second phase, the one the 
         frame(0.5)
         eq(header().key, key_of(second), "still him"); eq(Drawn.has("0 / 427 330"), true, "at 0")
     end
+    eq(M.state.bar_enemy, key_of(second), "the bar was last on him")
     W.mode = 0
     frame()
     frame(2.5)
     eq(header().hp_text, "0 / 427 330", "to the last")
     frame(0.6)
-    eq(M.state.fight, nil, "the fight is over")
+    eq(M.state.fight, nil, "the fight is over"); eq(M.state.bar_enemy, nil, "and he is forgotten")
     eq(M.state.summary_model.enemies[1].times, "×2", "both on the summary's one row")
     eq(M.info().errors, 0, "no error caught")
 end)
