@@ -12,9 +12,11 @@
 -- its lines has its facts apart, for the window to put in columns: enemies = View.enemies_row of each, armor = { label,
 -- value = "≈ 1 032", share = "88%" }.
 -- The live window's header = { title, time, key, hp_text }: key is the actor key of the enemy it is about (nil without
--- one), hp_text that enemy's View.header_hp. That is the biggest enemy alive, or the biggest once none is: of several
--- as big the one the header was about before, as it would jump from one to another with the hits. What there was before
--- is told by `shown`, the fight's model that View.live gave the last time.
+-- one), hp_text that enemy's View.header_hp. That is the biggest enemy alive, or the biggest once none is. Of several
+-- alive and as big it is the one the game's boss bar is on (`boss`, its key; nil while not known): for a boss's second
+-- phase the game can put another character there, with the same full HP, and never kill the first. Without that one it
+-- is the one the header was about before, as it would jump from one to another with the hits. What there was before is
+-- told by `shown`, the fight's model that View.live gave the last time.
 --   View.header_hp(e, i18n) -> "31 200 / 80 000" | nil   a snapshot's (or the fight's) enemy entry { max_hp, hp,
 --     killed }: its HP left (0 once killed, its full HP while not known) / its full HP; nil without a full HP
 --     (main/bars_frame.lua puts the HP its HP numbers read into the header between two builds of the live window)
@@ -315,20 +317,23 @@ local function header_hp(e, i18n)
 end
 View.header_hp = header_hp
 
-local function header_enemy(snap, shown)
-    local list, main = View.enemies(snap), nil
+local function header_enemy(snap, shown, boss)
+    local list, main, kept = View.enemies(snap), nil, nil
     for _, e in ipairs(list) do
         if not e.killed then
             main = main or e
-            if e.key == shown and e.max_hp == main.max_hp then return e end
+            if e.max_hp == main.max_hp then
+                if e.key == boss then return e end
+                if e.key == shown then kept = e end
+            end
         end
     end
-    return main or list[1]
+    return kept or main or list[1]
 end
 
-local function header_model(snap, duration, ctx, shown)
+local function header_model(snap, duration, ctx, shown, boss)
     local i18n = ctx.i18n
-    local main = header_enemy(snap, shown)
+    local main = header_enemy(snap, shown, boss)
     local header = { title = "", time = i18n.time(duration) }
     if main then
         header.title, header.key = actor_name(main.actor, ctx), main.key
@@ -547,12 +552,13 @@ end
 
 -- Live window: header, damage (party, then the grey rows: the allies, the enemies' own damage, Other), what the party
 -- took, healing (party, then Other).
--- A block `show` switches off is left out. `shown`: the model of this fight before, nil for none.
-function View.live(snap, now, ctx, show, shown)
+-- A block `show` switches off is left out. `shown`: the model of this fight before, nil for none. `boss`: the key of
+-- the enemy the game's boss bar is on, nil while not known.
+function View.live(snap, now, ctx, show, shown, boss)
     local i18n = ctx.i18n
     local duration = duration_of(snap, now)
     shown = shown or {}
-    local m = { header = header_model(snap, duration, ctx, shown.header and shown.header.key) }
+    local m = { header = header_model(snap, duration, ctx, shown.header and shown.header.key, boss) }
     if wanted(show, "damage") then
         local party, grey, dealt = damage_rows(snap, ctx, duration, show, shown.damage)
         for _, row in ipairs(grey) do party[#party + 1] = row end

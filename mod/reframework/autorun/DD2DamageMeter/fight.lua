@@ -54,7 +54,9 @@
 --   fight:note_hp(key, hp, full) -> enemy key, its entry | nil[, refused]   the HP character `key` has now as the game
 --          shows it (read outside the hits): the fight's enemy it counts as takes it as its HP left; refused =
 --          { key, name, max_hp } when only `full` kept it out (see the function)
---   fight:enemy(key) -> its entry | nil   the enemy of the fight that character `key` is or counts as
+--   fight:enemy(key[, full]) -> its entry | nil   the enemy of the fight that character `key` is or counts as; with
+--          the character's full HP none when that is not the enemy's: another character, at an address the game gave
+--          anew
 --   fight:note_boss(key, full)   the game shows its boss bar for character `key`, whose full HP is `full`: the enemy it
 --          counts as is a boss from now on
 --   fight.enemies[key].hit_hp: the HP the last counted hit on that enemy left (nil before one; note_hp never sets
@@ -638,14 +640,16 @@ local function another(actor, full)
     return finite(full) and finite(known) and known > 0 and full ~= known
 end
 
-function Fight:enemy(key)
+function Fight:enemy(key, full)
     local to = kept_as(self, key)
-    return self.enemies[to and to.key or key]
+    local e = self.enemies[to and to.key or key]
+    if e ~= nil and another(e.actor, full) then return nil end
+    return e
 end
 
 function Fight:note_boss(key, full)
-    local e = self:enemy(key)
-    if e ~= nil and not another(e.actor, full) then e.boss = true end
+    local e = self:enemy(key, full)
+    if e ~= nil then e.boss = true end
 end
 
 -- The HP character `key` has now, as the game shows it, read outside the hits (main/bars_frame.lua: the HP numbers'

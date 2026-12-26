@@ -5,16 +5,17 @@
 -- (ui/buildup_bars.lua), the player's own numbers by his HUD bars (ui/player_numbers.lua), the time left of his meal
 -- from the campfire (game/meal_time.lua, ui/meal_time.lua) and of the debilitations on him and the enchantment on his
 -- weapon (game/ailment_time.lua, ui/ailment_time.lua). The functions work on the entry file's state S and settings, and
--- what they keep is kept in S (S.full_told, S.full_told_n, S.signs), as when they were in that file.
+-- what they keep is kept in S (S.full_told, S.full_told_n, S.signs, S.bar_enemy), as when they were in that file.
 --
 --   BarsFrame.init(env)   at each load of the entry file, before anything else here is called. env = { S, settings,
 --     log_line (the entry file's debug.log line), player_character (the entry file's: the player's character now, or
 --     nil) }
 --   BarsFrame.read_gauge(where, read, t), BarsFrame.enemy_bars_frame(bars), BarsFrame.follow_bars(),
 --   BarsFrame.boss_bar_frame(bar),
---   BarsFrame.meter_hp(bars, boss), BarsFrame.note_boss(bar), BarsFrame.hints_on(), BarsFrame.signs_frame(t, bar),
---   BarsFrame.buildup_frame(t), BarsFrame.forget_signs(), BarsFrame.meal(t), BarsFrame.forget_meal(),
---   BarsFrame.ailments(t), BarsFrame.forget_ailments(), BarsFrame.player_frame(t, bars, meal, ailments)   below
+--   BarsFrame.meter_hp(bars, boss), BarsFrame.note_boss(bar, journal), BarsFrame.hints_on(),
+--   BarsFrame.signs_frame(t, bar), BarsFrame.buildup_frame(t), BarsFrame.forget_signs(), BarsFrame.meal(t),
+--   BarsFrame.forget_meal(), BarsFrame.ailments(t), BarsFrame.forget_ailments(),
+--   BarsFrame.player_frame(t, bars, meal, ailments)   below
 local i18n = require("DD2DamageMeter/i18n")
 local View = require("DD2DamageMeter/view")
 local SignsModel = require("DD2DamageMeter/signs_model")
@@ -140,15 +141,21 @@ local function meter_hp(bars, boss)
     if boss then take(boss) end
 end
 
--- The open fight's enemy the game shows its boss bar for (gauges.boss) is noted as a boss (Fight:note_boss), for the
--- journal's page of the whole session. Its full HP, which tells it from another character at a reused address, is read
--- only until then.
-local function note_boss(bar)
+-- The open fight's enemy the game shows its boss bar for (gauges.boss). Its key is kept, S.bar_enemy, for the live
+-- window's enemy line, which is about that one of several as big (View.live): also while the bar is away, until it is
+-- on another enemy of the fight or the fight ends (the entry file forgets it then). It is no part of the fight, whose
+-- snapshots are saved. With `journal` the enemy is also noted as a boss (Fight:note_boss), for the journal's page of
+-- the whole session. Its full HP, which tells it from another character at a reused address, is the one the HP numbers
+-- read this frame; without them it is read here, only until both are done.
+local function note_boss(bar, journal)
     local fight, actor = S.fight, actors.cached(bar.character)
     local e = actor ~= nil and fight:enemy(actor.key) or nil
-    if e == nil or e.boss then return end
-    local _, full = actors.health(bar.character)
-    fight:note_boss(actor.key, full)
+    if e == nil or (e.actor.key == S.bar_enemy and (e.boss or not journal)) then return end
+    local full = bar.full
+    if full == nil then full = select(2, actors.health(bar.character)) end
+    if fight:enemy(actor.key, full) == nil then return end
+    S.bar_enemy = e.actor.key
+    if journal then fight:note_boss(actor.key, full) end
 end
 
 -- The hints under the boss bar start afresh: nothing is held of the last one.

@@ -661,6 +661,41 @@ test("header: among equals it stays with the one it is about until that dies or 
     eq(look(13), CHIMERA.key, "a key of no enemy")
 end)
 
+test("header: of living enemies as big, the one the game's boss bar is on", function()
+    -- a boss of two phases: the game puts another character there for the second, and the first is never killed
+    local first, second = mob("ch261001_00", 1, 427330), mob("ch261001_00", 2, 427330)
+    local f = Fight.new(0)
+    local strike = striker(f)
+    local shown
+    local function look(t, boss)
+        shown = View.live(f:snapshot(t), t, ctx(), nil, shown, boss)
+        return shown.header.key
+    end
+    strike(GUTS, first, "N_軽", 47006, { t = 1 })
+    eq(look(1, first.key), first.key, "the first phase")
+    strike(GUTS, second, "N_軽", 1000, { t = 2 })
+    eq(look(2, first.key), first.key, "the bar still on the first")
+    eq(look(3, second.key), second.key, "the bar goes over: so does the header")
+    eq(shown.header.hp_text, "426 330 / 427 330", "with that one's HP")
+    for t = 4, 9 do
+        strike(GUTS, t % 2 == 0 and first or second, "N_軽", 10, { t = t })
+        eq(look(t, second.key), second.key, "it does not jump with the hits: " .. t)
+    end
+    -- no bar known, or one on nobody of this fight: as without it, the one shown
+    eq(look(10, nil), second.key, "no bar"); eq(look(11, "ch999999_00_1"), second.key, "a key of no enemy")
+    -- a smaller one under the bar does not head the window, nor does one that is dead
+    local small = goblin(1)
+    strike(GUTS, small, "N_軽", 10, { t = 12 })
+    eq(look(12, small.key), second.key, "the largest all the same")
+    f.enemies[second.key].killed = true
+    eq(look(13, second.key), first.key, "killed under the bar: the other one as big")
+    f.enemies[first.key].killed = true
+    eq(look(14, second.key), small.key, "both dead: the next")
+    f.enemies[small.key].killed = true
+    local none = look(15, nil)
+    eq(look(16, small.key), none, "nobody alive: the biggest, whatever the bar is on")
+end)
+
 test("header: the key of the enemy it is about; View.header_hp makes its HP text from an enemy entry", function()
     local g = goblin(1)
     local snap = snapshot({ stats(g), stats(CHIMERA) }, {

@@ -130,6 +130,9 @@
 -- setting switched off forgets the bars found. The HP they read in a frame is also the open fight's enemy's under
 -- that bar (Fight:note_hp) and, when the live window's enemy line is about that enemy, that line's in the same frame
 -- (meter_hp in main/bars_frame.lua); with both off the line goes by the counted hits alone, built every LIVE_EVERY s.
+-- That line is about the biggest enemy alive; of several as big, about the one the game's boss bar was on when it was
+-- last read (S.bar_enemy, note_boss there), whichever of the numbers, the hints and the journal it is read for. With
+-- all of these off it is not read, and the line stays with the one it is about.
 -- The damage numbers (damage_numbers.lua, ui/damage_numbers.lua; the settings `damage_numbers`, `damage_numbers_style`,
 -- `damage_numbers_size`): each hit on an enemy that the open fight counts becomes the HP it counted, at the hit's point
 -- (read by game/hits.lua only while they are on, the mod's screen is closed, the game is not paused and a fight is
@@ -563,7 +566,7 @@ local function continue_fight(last, R, victim, enemy_key)
     fight:reopen(opened.t0)
     fight:alias(victim.key, enemy_key)
     S.fight, S.fight_real, S.continued, S.last_kept = fight, true, last.snap, nil
-    S.live_model, S.live_at = nil, nil
+    S.live_model, S.live_at, S.bar_enemy = nil, nil, nil
     log_line(string.format("fight continued after %.1fs by a returning %s", gap, tostring(victim.name)))
     for i = 1, R.n do
         local x = R[i]
@@ -636,7 +639,7 @@ end
 local function finish_fight(ev)
     local fight, continued = S.fight, S.continued
     S.fight = nil                     -- from here on hits and heals have nowhere to go
-    S.continued, S.returning = nil, nil
+    S.continued, S.returning, S.bar_enemy = nil, nil, nil
     if fight == nil then return end
     -- a fight the battle mode never confirmed (ev.at: when its end was decided) ends at its last hit: the last hit
     -- between the party and an enemy (ev.t), or a later hit with an enemy in it that the fight counted (fight.last_hit:
@@ -950,7 +953,7 @@ local function build_models(t, mode)
         if fight and (S.models_dirty or t - (S.live_at or -math.huge) >= LIVE_EVERY) then
             S.live_at, S.models_dirty = t, false
             local snap = fight:snapshot(t)
-            S.live_model = View.live(snap, t, ctx, live_show(), S.live_model)
+            S.live_model = View.live(snap, t, ctx, live_show(), S.live_model, S.bar_enemy)
             S.details_model = details_of(snap)
         end
     elseif mode == "summary" and S.models_dirty then
@@ -1172,8 +1175,8 @@ end
 -- The numbers and the hints in the world. The enemy numbers first, then the player's numbers, then the hints under the
 -- boss bar, then the damage numbers over them: the background list draws in call order, so the meter's backdrop, drawn
 -- after all this, is in front of them. The game's bars are read once for the HP numbers, the hints and (the boss bar,
--- in a fight) the journal, only when one wants them; the player's HUD only for his numbers and while he has a meal or
--- a sign with a time.
+-- in a fight) the journal, only when one wants them, and what the boss bar is on is then the meter's to know too; the
+-- player's HUD only for his numbers and while he has a meal or a sign with a time.
 local function world_parts(t)
     local v, hints = settings.values, BarsFrame.hints_on()
     local over, at_boss = v.enemy_hp_numbers ~= "off", v.boss_hp_numbers ~= "off"
@@ -1191,7 +1194,7 @@ local function world_parts(t)
     if S.fight ~= nil and (bars or (at_boss and boss)) then
         guard("meter hp", BarsFrame.meter_hp, bars, at_boss and boss or nil)
     end
-    if noted and boss then guard("boss of the fight", BarsFrame.note_boss, boss) end
+    if boss and S.fight ~= nil then guard("boss of the fight", BarsFrame.note_boss, boss, v.journal) end
     if hud then guard("player numbers", BarsFrame.player_frame, t, hud, meal, ailments) end
     if hints then
         guard("boss signs", BarsFrame.signs_frame, t, boss)
