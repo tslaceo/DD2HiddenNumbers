@@ -6,8 +6,8 @@
   settings and every number over the scene. The look before 2.0, drawn by REFramework, is gone, and with it the
   settings that were for that look alone.
 - The mod speaks as the game does, in English and in Russian: its words for the same things, its way of naming a
-  setting and of saying what it does. "Damage to enemies" is "Damage Dealt", "Damage to party" is "Damage Taken", the
-  weak spot is the weak point, blunt is strike.
+  setting and of saying what it does. "Damage to enemies", in the summary "Dealt", is "Damage Dealt" in both, "Damage
+  to party" is "Damage Taken", the weak spot is the weak point, blunt is strike.
 - Weapon skills have hidden stats at the vocation guild. At the end of the line with the skill's name is its price, for
   the form you look at: "130 Stamina", "30 Stamina, then 60 per second", "80% Stamina, at least 700". Where the
   description keeps a number to itself that matters, it stands in a few rows under the text. "Skills" under "Hidden
@@ -113,7 +113,7 @@
 - If a part of the mod keeps failing, for example after a game update, only that part is switched off, until you load a
   save, and a line in REFramework's menu says so. Your fights are counted either way.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
-  fight went on.
+  fight went on, and in the second phase of some bosses on the health left in the first.
 - A cleaner fight. A boss now has one row of signs under its health bar. "Head ×1.5" says where to hit it and how many
   times more a melee hit does there than on the body. A green sword is an element that works best on it, a red sword
   one that works worst; the sign beside the sword is the element. At the right end is the status in effect or closest

@@ -18,7 +18,8 @@ absorbed is a recalculation.
 - During a fight, a window over the game with three blocks: Damage Dealt (total, per second, and a bar for
   everyone who hit an enemy: damage, per second, share), Damage Taken (the same for each party member who was hurt; who
   did it is in the journal, under Defense) and Healing (total, per second, a bar for everyone who healed). The header
-  shows the biggest enemy that is still alive with its health ("31 200 / 80 000") and the fight timer.
+  shows the biggest enemy that is still alive with its health ("31 200 / 80 000"), a boss in his second phase too, and
+  the fight timer.
 - After a fight the window turns into a summary: the enemies with their full health and what became of them (killed, or
   alive and with how much health, and of several alike how many were killed); how much each character dealt and
   healed, with healing by items counted for whoever used the item; and under "Absorbed" what the enemies' armor took off
@@ -121,7 +122,7 @@ its own in the settings.
   game loads.
 - While you talk to an innkeeper, a merchant or somebody else for whom the game takes the camera and hides its HUD, what
   the mod draws over the scene is hidden too, and so it is while a Ferrystone takes you away. The time after which the
-  summary hides itself stands still meanwhile.
+  summary hides itself stands still meanwhile. When a boss speaks in the middle of a fight, everything stays.
 - The journal and the settings are one full screen, made like the game's own System screen. While it is open the mod
   pauses the game and hides its HUD, so you can read in the middle of a fight; close the screen and the game goes on.
   The screen is never open over a game that runs: if the pause cannot be had, or something takes it away, it closes.
