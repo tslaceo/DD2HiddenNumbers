@@ -88,11 +88,12 @@ test("a method that only makes it look better may be missing", function()
 end)
 
 -- An item's picture on a panel, cut by a part of a circle, as the canvas makes it: the panel, the picture, the circle.
-local function wedge(number)
+-- Without a number a picture of the sheet `art`.
+local function wedge(number, art)
     return E.late(function()
         local panel = host:add("Panel")
-        local pic, circle = host:add("Texture", "item", panel), host:add("Circle", nil, panel)
-        host:set(pic, "ItemIcon", number)
+        local pic, circle = host:add("Texture", art or "item", panel), host:add("Circle", nil, panel)
+        if number then host:set(pic, "ItemIcon", number) end
         if circle then host:set(circle, "Arc", 90, 360) end
         return panel, pic, circle
     end)
@@ -112,11 +113,21 @@ test("an item's picture: put by the game itself, grey by its panel, cut by a par
     eq(p.ArcStart, 270.0, "from twelve o'clock"); eq(p.ArcAngle.x, 90.0, "from here")
     eq(p.ArcAngle.y, 360.0, "to here")
     eq(p.InnerRatio, 0.0, "no hole"); eq(p.Subdiv, 100, "round"); eq(circle.obj.parent, panel.obj, "on the panel")
-    E.late(host.set, host, circle, "Ring", 0.9)
-    eq(p.ArcAngle.x .. " " .. p.ArcAngle.y, "0.0 360.0", "a ring: all around")
-    near(p.InnerRatio, 0.9, 1e-6, "with a hole"); eq(p.Subdiv, 100, "as round")
     E.late(host.set, host, pic, "Blend", 1)
     eq(pic.obj.props.BlendType, 1, "a picture whose light is added to what is under it")
+end)
+
+test("a picture of a sheet cut by a part of a circle: the ring of a timer", function()
+    world()
+    eq(host:has("Wedge", "ring"), false, "not before it is open")
+    ready()
+    eq(host:has("Wedge", "ring"), true, "it can be made")
+    eq(host:has("Wedge", "none"), false, "of a sheet that is there")
+    local panel, pic, circle = wedge(nil, "ring")
+    eq(pic.obj.props.UVSequence.path, "Gui/ui01/ui0104/UVS_ui010401_02.uvs", "of its sheet")
+    eq(pic.obj.item, nil, "the game puts none"); eq(circle.obj.parent, panel.obj, "on the panel")
+    E.late(host.set, host, pic, "MaskType", 0)
+    eq(pic.obj.props.MaskType, 0, "cut by the mask")
 end)
 
 test("a game that cannot add a picture's light goes without", function()
@@ -153,9 +164,17 @@ test("without a part of what an item's picture needs there is none, and nothing 
         ready()
         tick(700)
         eq(host:has("Wedge", "item"), false, what .. ": none"); eq(host.state, "ready", what .. ": ready")
+        eq(host:has("Wedge", "ring"), what == "icons" or what == "sheet", what .. ": the ring needs no item")
         eq(host:has("Texture", "status"), true, what .. ": the signs")
         eq(host.lost[1], what == "sheet" and "item" or nil, what .. ": lost")
     end
+    world()
+    E.missing[Skin.SHEETS.ring] = true
+    ready()
+    tick(700)
+    eq(host:has("Wedge", "ring"), false, "without its sheet no ring")
+    eq(host:has("Wedge", "item"), true, "the pictures")
+    eq(host.lost[1], "ring", "told")
 end)
 
 test("an item's picture or a circle that the game refuses: no more of them on this screen, and that is told", function()
@@ -166,6 +185,7 @@ test("an item's picture or a circle that the game refuses: no more of them on th
     eq(pic.obj.props.Visible, false, "hidden"); eq(host.state, "ready", "it goes on")
     eq(host:has("Wedge", "item"), false, "no more"); eq(host.lost[1], "item", "told")
     eq(host.reasons.item:find("setItemIconUV raised", 1, true) ~= nil, true, "why: " .. host.reasons.item)
+    eq(host:has("Wedge", "ring"), true, "a ring is no item's")
     E.no_icons = nil
     tick(1000)
     eq(host:has("Wedge", "item"), false, "not tried again")
@@ -176,6 +196,7 @@ test("an item's picture or a circle that the game refuses: no more of them on th
     E.no_instance = "via.gui.Circle"
     local _, _, circle = wedge(36)
     eq(circle, nil, "no circle"); eq(host.state, "ready", "it goes on"); eq(host:has("Wedge", "item"), false, "no more")
+    eq(host:has("Wedge", "ring"), false, "nor a ring"); eq(table.concat(host.lost, " "), "item ring", "both told")
 end)
 
 test("it opens over several ticks: hidden, over every menu, its units the display's pixels", function()

@@ -76,6 +76,7 @@ Skin.SHEETS = {
     badge = "Gui/ui01/Common/pawnbadge/UVS_paenbadge.uvs",
     item = "Gui/ui01/Common/item/c00/UVS_ui01c00.uvs",
     disc = "Gui/ui01/Common/statuseffect/UVS_statuseffect_03.uvs", -- what the signs over the player's health lie on
+    ring = "Gui/ui01/ui0104/UVS_ui010401_02.uvs", -- a ragged ring, orange, of the game's loading screen
     -- of the System screen: the ornament of its header, the slider, the arrows beside a value, the dark band under its
     -- hints; and the strip behind the Status screen's headings, of the same file as the ornamental line
     header = "Gui/ui01/ui0137/ui013701/TEX_ui010801.uvs",
@@ -113,13 +114,16 @@ Skin.SELECT = { border = 18 }                                      -- at 1080
 Skin.STRIP = { color = 0xFF6A726E, alpha = 0.5 }  -- the same as the game has it under a chosen row: dim grey
 Skin.RULE = { pattern = 12, h = 11.25 }                            -- the ornamental line; height at 1080
 -- An item's picture whose time runs out (Canvas's `dial`). Under it the soft dark disc that the game has under its own
--- signs, as large as the picture's square, and a thin light rim; size, line: how wide the rim is and how thick, shares
--- of that square (what is drawn of the picture fills 0.55 to 0.64 of it). The pictures are dark at this size: a copy of
--- each adds so much of its light to it, and less to the grey one.
-Skin.DIAL = {
-    disc = { pattern = 0, color = 0x99121212 },
-    rim = { size = 19.5 / 28, line = 0.825 / 28, color = 0xFF80A0B0 },
-    light = 0.7, grey_light = 0.275,
+-- signs, as large as the picture's square (what is drawn of the picture fills 0.55 to 0.64 of it). The pictures are
+-- dark at this size: a copy of each adds so much of its light to it, and less to the grey one.
+Skin.DIAL = { disc = { pattern = 0, color = 0x99121212 }, light = 0.7, grey_light = 0.275 }
+-- The ring about a sign whose time runs out (Canvas's `ring`). seen: how much of its picture's width it fills; white:
+-- without the picture's own colour, which is orange; left, gone: how strong it is where time is left and where it is
+-- gone. A picture without its colour is darker: a copy adds the share `light` of its light to what is left. dark: what
+-- is laid over the sign where the time is gone, by the ring's size: it ends under the ring.
+Skin.RING = {
+    pattern = 0, seen = 95 / 128, white = true, left = 0.7, gone = 0.12, light = 0.35,
+    dark = { size = 21 / 22, color = 0xE0121212 },
 }
 Skin.LINE = { color = 0xFF2C3A4A, h = 1.5 }                        -- the thin bronze line; height at 1080
 Skin.HOLLOW = 0xE611110F                                           -- the inside of a diamond drawn as an outline
@@ -259,7 +263,7 @@ Skin.PAGE = {
     -- from one column to the next
     stock = { text_menu = 330, cells_menu = 12, text_scene = 20, cells_scene = 30, rect = 30, row = 27, slider = 36,
         job = 22, gauge = 20, across = 68, badge = 16, status = 8, items_line = 8, corner = 4, turned = 4, top = 3,
-        upright = 2, arrows = 2, down = 4, track = 3, frieze = 3, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1,
+        upright = 2, arrows = 2, down = 4, track = 3, frieze = 3, cursor = 1, plate = 1, line = 1, disc = 1, ring = 2,
         grey = 1, wedge = 1 },
     -- the still behind the examples, darker than the game has it, so that they are read on it: h: its rows of points,
     -- seen: those above the black ones at its lower edge, up to the middle of the last, or some of the black would show

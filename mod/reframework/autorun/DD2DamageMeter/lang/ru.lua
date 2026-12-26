@@ -200,7 +200,7 @@ return {
     setting_help_hidden_food = "Показывает, сколько восстанавливают и насколько усиливают еда, зелья и экстракты.",
     setting_help_hidden_camp = "Показывает, что даёт походная еда и на сколько её хватит.",
     setting_help_meal_time = "Сколько ещё действует походная еда: слева от значков состояния над вашей шкалой "
-        .. "здоровья. Значок сереет по часовой стрелке.",
+        .. "здоровья.",
     setting_help_toggle_key = "Показывает и скрывает метр. Чтобы сменить клавишу, подтвердите и нажмите новую.",
     setting_help_journal_key = "Открывает и закрывает журнал боёв, если он не выключен. Чтобы сменить клавишу, "
         .. "подтвердите и нажмите новую.",
@@ -300,6 +300,8 @@ return {
     hs_minutes_seconds = "%s мин %s с",
     hs_seconds = "%s с",
     hs_one_day = "день",
+    -- the minutes left over the signs at the player's HP bar, where there is no room for a word (ui/time_ring.lua)
+    timer_minutes = "%sм",
     -- a camp meal's numbers in the game's own rows (camp_model.lua): less stamina spent, less max health lost
     camp_use = "расход %s",
     camp_loss = "потеря %s",

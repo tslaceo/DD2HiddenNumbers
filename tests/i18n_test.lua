@@ -49,6 +49,7 @@ local HS_TEXTS = {
     hs_minutes_seconds = { "%s мин %s с", "%s min %s s" },
     hs_seconds = { "%s с", "%s s" },
     hs_one_day = { "день", "1 day" },
+    timer_minutes = { "%sм", "%sm" },
     camp_use = { "расход %s", "cost %s" },
     camp_loss = { "потеря %s", "loss gauge %s" },
     camp_length = { "Длительность", "Duration" },

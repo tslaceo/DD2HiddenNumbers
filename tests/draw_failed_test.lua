@@ -123,11 +123,11 @@ local function bars_frame()
     local PlayerNumbers = require("DD2DamageMeter/ui/player_numbers")
     EnemyBars.draw, EnemyBars.draw_boss = stand_in("enemy bars"), stand_in("boss bar")
     PlayerNumbers.draw = stand_in("player numbers")
-    PlayerNumbers.box = function() return { "box" } end
+    PlayerNumbers.px = function() return 15 end
     local MealTime = require("DD2DamageMeter/ui/meal_time")
-    local clear_of
-    MealTime.draw = function(_, _, _, numbers)
-        clear_of = numbers
+    local as_large_as
+    MealTime.draw = function(_, _, _, px)
+        as_large_as = px
         return stand_in("meal time")()
     end
     require("DD2DamageMeter/ui/buildup_bars").draw = stand_in("buildup bars")
@@ -156,7 +156,7 @@ local function bars_frame()
         BarsFrame.buildup_frame(1)
         BarsFrame.player_frame(1, {}, { left = 60 })
     end
-    return frame, draws, broken, function() return clear_of end
+    return frame, draws, broken, function() return as_large_as end
 end
 
 test("a part over the game's bars that raises is drawn three times, the others go on; a loaded save has it back",
@@ -174,13 +174,13 @@ test("a part over the game's bars that raises is drawn three times, the others g
     end
 end)
 
-test("the time of the meal keeps clear of the player's numbers only while they are drawn", function()
-    local frame, _, broken, clear_of = bars_frame()
+test("the time of the meal goes by the size of the player's numbers only while they are drawn", function()
+    local frame, _, broken, as_large_as = bars_frame()
     frame()
-    eq(clear_of()[1], "box", "of their place")
+    eq(as_large_as(), 15, "theirs")
     broken["player numbers"] = "boom"
     for _ = 1, 4 do frame() end
-    eq(clear_of(), nil, "they are off: of nothing")
+    eq(as_large_as(), nil, "they are off: none")
 end)
 
 T.finish()

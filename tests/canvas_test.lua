@@ -19,7 +19,7 @@ local function new_host()
         assert(self:has(kind, art), "made without its art")
         if self.fails and self.fails(kind, art) then
             self.lacks[art or kind] = true    -- as the host: not there any more, till it is found again
-            if kind == "Circle" or art == "item" then self.lacks.Wedge = true end
+            if kind == "Circle" or art == "item" or art == "ring" then self.lacks.Wedge = true end
             return nil
         end
         local el = { kind = kind, art = art, parent = parent, p = { Visible = { true } }, n = #self.made + 1 }
@@ -1296,16 +1296,12 @@ local function dial_parts(panel)
     end
     return pic, mask, light
 end
--- What lies under them on the screen itself: the dark disc and the rim.
+-- What lies under them on the screen itself: the dark disc.
 local function dial_ground()
-    local disc, rim
     for _, el in ipairs(seen("Texture")) do
-        if el.art == "disc" and not el.parent then disc = el end
+        if el.art == "disc" then return el end
     end
-    for _, el in ipairs(seen("Circle")) do
-        if not el.parent then rim = el end
-    end
-    return disc, rim
+    return nil
 end
 
 test("an item's picture that greys: a grey one, over it one in its colours that a part of a circle cuts", function()
@@ -1327,29 +1323,22 @@ test("an item's picture that greys: a grey one, over it one in its colours that 
     eq(mask.p.Arc[1], 90, "the coloured part begins where the time is"); eq(mask.p.Arc[2], 360, "and ends at twelve")
 end)
 
-test("under an item's picture the disc of the game's own signs and a thin light rim", function()
+test("under an item's picture the disc of the game's own signs", function()
     world()
     frame(function(dl) dl:dial(1009, 700, 500, 56, 90) end)
-    local disc, rim = dial_ground()
+    local disc = dial_ground()
     local grey, bright = table.unpack(seen("Panel"))
     eq(Skin.SHEETS.disc, "Gui/ui01/Common/statuseffect/UVS_statuseffect_03.uvs", "the sheet of the game's")
     eq(disc.p.Pattern[1] .. ":" .. disc.p.Pattern[2], "0:0", "its picture"); eq(disc.p.Color[1], 0x99121212, "dark")
     at(disc, 672, 472, 56, 56, "as large as the picture's square")
-    eq(rim.p.ControlPoint[1], 5, "by its middle"); at(rim, 700, 500, 39, 39, "the rim, inside of the disc")
-    eq(rim.p.Color[1], 0xFF80A0B0, "light"); near(rim.p.Ring[1], 1 - 1.65 / 19.5, 1e-9, "thin")
-    eq(rim.p.MaskType[1], 1, "it cuts nothing")
-    eq(disc.p.Priority[1] < rim.p.Priority[1] and rim.p.Priority[1] < grey.p.Priority[1]
-        and grey.p.Priority[1] < bright.p.Priority[1], true, "the disc, the rim, then the picture")
-    -- on a small display still a pixel of it
-    frame(function(dl) dl:dial(1009, 700, 500, 18, 90) end)
-    disc, rim = dial_ground()
-    near(rim.p.Ring[1], 1 - 1 / (18 * 19.5 / 56), 1e-9, "a pixel thick")
+    eq(disc.p.Priority[1] < grey.p.Priority[1] and grey.p.Priority[1] < bright.p.Priority[1], true,
+        "the disc, then the picture")
+    eq(#seen("Circle"), 0, "no line about it: that is the ring's")
     -- without the disc's sheet the rest is there
     world()
     host.lacks.disc = true
     frame(function(dl) eq(dl:dial(1009, 700, 500, 56, 90), true, "drawn") end)
-    disc, rim = dial_ground()
-    eq(disc, nil, "no disc"); eq(rim ~= nil, true, "the rim"); eq(#seen("Panel"), 2, "the picture")
+    eq(dial_ground(), nil, "no disc"); eq(#seen("Panel"), 2, "the picture")
 end)
 
 test("an item's picture is lighter than its sheet has it: a copy over it adds its light, less on the grey one",
@@ -1399,8 +1388,7 @@ test("a dial writes only what differs; nothing gone is not grey, all gone is onl
     eq(#seen("Panel"), 1, "the grey one")
     frame(function(dl) dl:dial(item, 700, 500, 64, 90, 0.5) end)
     local grey, bright = table.unpack(seen("Panel"))
-    local disc, rim = dial_ground()
-    eq(disc.p.Color[1], 0x4D121212, "faded: the disc"); eq(rim.p.Color[1], 0x8080A0B0, "the rim")
+    eq(dial_ground().p.Color[1], 0x4D121212, "faded: the disc")
     eq(dial_parts(grey).p.Color[1], 0x80FFFFFF, "the grey one"); eq(dial_parts(bright).p.Color[1], 0x80FFFFFF, "both")
     eq(select(3, dial_parts(bright)).p.Color[1], 0x5AFFFFFF, "and the light on it")
     frame(function() end)
@@ -1416,7 +1404,7 @@ test("a dial as small as the game's signs: whole pixels and one middle for all o
         frame(function(dl) eq(dl:dial(38, cx, cy, size, 137), true, "drawn") end)
         local grey, bright = table.unpack(seen("Panel"))
         local pic, mask, light = dial_parts(bright)
-        local disc, rim = dial_ground()
+        local disc = dial_ground()
         at(dial_parts(grey), 0, 0, side, side, h .. ": the grey one"); at(pic, 0, 0, side, side, h .. ": the other")
         at(light, 0, 0, side, side, h .. ": its light")
         for i, middle in ipairs({ cx, cy }) do
@@ -1425,8 +1413,6 @@ test("a dial as small as the game's signs: whole pixels and one middle for all o
             near(bright.p.Position[i] + side / 2, middle, 0.75, h .. ": its middle")
             eq(disc.p.Position[i], bright.p.Position[i], h .. ": the disc under it")
             eq(disc.p.Size[i], side, h .. ": as large")
-            eq(rim.p.Position[i], bright.p.Position[i] + side / 2, h .. ": the rim about the same middle")
-            near(rim.p.Size[i], 19.5 / 28 * side, 1e-9, h .. ": all of it on the disc")
             eq(mask.p.Position[i], side / 2, h .. ": what greys turns about it")
             eq(mask.p.Size[i] >= side * math.sqrt(2), true, h .. ": and reaches the corners")
         end
@@ -1461,6 +1447,158 @@ test("a dial that the game cannot draw is refused and nothing is drawn; one refu
     world()
     eq(pcall(canvas.window.dial, canvas.window, "38", 1, 2, 3, 4), false, "a number is needed")
     eq(pcall(canvas.window.dial, canvas.window, 38, 0 / 0, 2, 3, 4), false, "and a place")
+end)
+
+-- What a timer's ring has on its panel, by the priorities: the dark over the sign, the whole ring faint, what is left
+-- of it bright, the copy that adds its light, the mask that cuts these two.
+local function ring_parts(panel)
+    local r, names = {}, { [10] = "dark", [20] = "gone", [40] = "left", [41] = "light", [50] = "mask" }
+    for _, p in ipairs(parts(panel)) do r[names[p.p.Priority[1]]] = p end
+    return r
+end
+
+test("a timer's ring: all of it faint, over that what is left of it bright, cut by a part of a circle", function()
+    world()
+    frame(function(dl) eq(dl:ring(700, 500, 44, 90), true, "drawn") end)
+    local panel = seen("Panel")[1]
+    local r = ring_parts(panel)
+    local side = math.floor(44 * 128 / 95 + 0.5)
+    eq(#seen(), 1, "one panel"); eq(#parts(panel), 4, "four on it"); eq(panel.p.Saturation[1], 0, "white, not orange")
+    eq(Skin.SHEETS.ring, "Gui/ui01/ui0104/UVS_ui010401_02.uvs", "the sheet of the game's")
+    for _, name in ipairs({ "gone", "left", "light" }) do
+        eq(r[name].art, "ring", name .. ": of its sheet"); at(r[name], 0, 0, side, side, name)
+        eq(table.concat(r[name].p.Pattern, ":"), "0:0", name .. ": its picture")
+    end
+    near(panel.p.Position[1] + side / 2, 700, 0.5, "about the middle"); near(panel.p.Position[2] + side / 2, 500, 0.5)
+    eq(r.gone.p.MaskType[1], 1, "the faint one is whole"); eq(r.left.p.MaskType[1], 0, "the bright one is cut by")
+    eq(r.light.p.MaskType[1], 0, "with its light"); eq(r.mask.p.MaskType[1], 2, "the mask")
+    eq(r.light.p.Blend[1], 1, "whose light is added"); eq(r.left.p.Blend, nil, "to it")
+    eq(r.mask.p.ControlPoint[1], 5, "by its middle"); at(r.mask, side / 2, side / 2, side * 1.5, side * 1.5, "past it")
+    eq(table.concat(r.mask.p.Arc, " "), "90 360", "from where the time is to twelve")
+    eq(r.left.p.Color[1], 0xB3FFFFFF, "0.7 of it"); eq(r.gone.p.Color[1], 0x1FFFFFFF, "faint")
+    eq(r.light.p.Color[1], 0x59FFFFFF, "so much more light")
+end)
+
+test("the sign in a timer's ring goes dark where the time is gone, no farther than the ring", function()
+    world()
+    local dark = true
+    local function draw(dl) dl:ring(700, 500, 44, 90, nil, dark) end
+    frame(draw)
+    local panel = seen("Panel")[1]
+    local r = ring_parts(panel)
+    eq(#parts(panel), 5, "one more"); eq(r.dark.kind, "Circle", "a part of a circle")
+    eq(table.concat(r.dark.p.Arc, " "), "0 90", "from twelve to where the time is")
+    eq(r.dark.p.MaskType[1], 1, "the ring's mask does not cut it"); eq(r.dark.p.Color[1], 0xE0121212, "dark")
+    local middle = r.mask.p.Position[1]
+    local across = 2 * middle * 95 / 128 * 21 / 22
+    near(across, 42, 0.5, "a little smaller than the ring"); at(r.dark, middle, middle, across, across, "the dark")
+    dark = nil
+    frame(draw)
+    eq(r.dark.p.Visible[1], false, "not over a picture that greys of itself"); eq(#parts(panel), 5, "kept")
+    dark = true
+    frame(draw)
+    eq(r.dark.p.Visible[1], true, "there again"); eq(#host.log, 1, "one write")
+end)
+
+test("a timer's ring writes only what differs; nothing gone is not dark, all gone is only faint", function()
+    world()
+    local gone, alpha = 0, 1
+    local function draw(dl) dl:ring(700, 500, 44, gone, alpha, true) end
+    frame(draw)
+    local r = ring_parts(seen("Panel")[1])
+    eq(r.dark, nil, "nothing gone"); eq(table.concat(r.mask.p.Arc, " "), "0 360", "all of it bright")
+    frame(draw)
+    eq(#host.log, 0, "nothing is written again")
+    gone = 1
+    frame(draw)
+    r = ring_parts(seen("Panel")[1])
+    eq(r.dark ~= nil, true, "a degree")
+    gone = 2
+    frame(draw)
+    eq(#host.log, 2, "two writes")
+    for _, w in ipairs(host.log) do eq(w[2], "Arc", "the dark's and the mask's") end
+    gone = 360
+    frame(draw)
+    for _, name in ipairs({ "left", "light" }) do eq(r[name].p.Visible[1], false, name .. ": nothing left") end
+    eq(table.concat(r.dark.p.Arc, " "), "0 360", "all dark")
+    gone, alpha = 90, 0.5
+    frame(draw)
+    eq(r.left.p.Visible[1], true, "there again")
+    eq(r.left.p.Color[1], 0x5AFFFFFF, "faded: what is left"); eq(r.gone.p.Color[1], 0x0FFFFFFF, "what is gone")
+    eq(r.dark.p.Color[1], 0x70121212, "the dark"); eq(r.light.p.Color[1], 0x2DFFFFFF, "the light")
+    alpha = 0
+    frame(function(dl) eq(dl:ring(700, 500, 44, 90, 0, true), true, "it could be drawn") end)
+    eq(#seen(), 0, "gone")
+end)
+
+test("a timer's ring in the picture's own colour is a matter of one constant", function()
+    local was = Skin.RING.white
+    Skin.RING.white = false
+    world()
+    frame(function(dl) dl:ring(700, 500, 44, 90) end)
+    Skin.RING.white = was
+    local panel = seen("Panel")[1]
+    eq(panel.p.Saturation, nil, "its colour is left to it"); eq(ring_parts(panel).light, nil, "it is light enough")
+end)
+
+test("a timer's ring that the game cannot draw is refused, one that there is no room for too", function()
+    world()
+    local answers
+    local function draw(dl, back)
+        answers = {}
+        for i = 1, 5 do answers[i] = tostring((i % 2 == 0 and dl or back):ring(100 * i, 500, 44, 90, 1, true)) end
+        dl:text(1, 2, WHITE, "after", 20, "scene")
+    end
+    local function told() return table.concat(answers, " ") end
+    host.lacks.Wedge = true
+    frame(draw); frame(draw)
+    eq(told(), "false false false false false", "refused"); eq(#seen("Panel"), 0, "nothing")
+    eq(#seen("Text"), 1, "what is after")
+    host.lacks = {}
+    frame(draw); frame(draw)
+    eq(told(), "true true true true true", "there again"); eq(#seen("Panel"), 5, "all of them")
+    -- a panel and five on it each
+    world()
+    host.limit = 2 * 6 + 5
+    frame(draw); frame(draw)
+    eq(told(), "true true false false false", "there is room for two, on both lists together")
+    eq(#seen("Panel"), 2, "two"); eq(#seen("Text"), 1, "what is after")
+    for _, panel in ipairs(seen("Panel")) do eq(#parts(panel), 5, "each of them whole") end
+    -- the sheet or the circle goes just when it is wanted
+    for _, gone in ipairs({ "Texture", "Circle" }) do
+        world()
+        host.fails = function(kind) return kind == gone end
+        frame(draw)
+        eq(#seen("Text"), 1, gone .. ": what is after")
+        for _, panel in ipairs(seen("Panel")) do
+            local r = ring_parts(panel)
+            eq(r.left == nil or r.mask ~= nil, true, gone .. ": no whole bright ring")
+        end
+        frame(draw)
+        eq(told(), "false false false false false", gone .. ": refused the next time")
+    end
+    world()
+    eq(pcall(canvas.window.ring, canvas.window, 0 / 0, 2, 3, 4), false, "a place is needed")
+end)
+
+test("a timer's ring as small as the game's signs: whole pixels, a sign's distance apart", function()
+    for _, h in ipairs({ 720, 768, 1080, 1440, 2160 }) do
+        world(h)
+        local unit = h / 1080
+        local cx, cy = 640.3 * unit, 996 * unit
+        frame(function(dl)
+            dl:ring(cx, cy, 22 * unit, 137, 1, true)
+            dl:ring(cx + 24 * unit, cy, 22 * unit, 137, 1, true)
+        end)
+        local first, second = table.unpack(seen("Panel"))
+        local side = ring_parts(first).gone.p.Size[1]
+        near(side * 95 / 128, 22 * unit, 0.75, h .. ": as large as asked")
+        for i, middle in ipairs({ cx, cy }) do
+            eq(math.type(first.p.Position[i]), "integer", h .. ": on whole pixels")
+            near(first.p.Position[i] + side / 2, middle, 0.75, h .. ": about the middle")
+        end
+        eq(second.p.Position[1] - first.p.Position[1] > side * 95 / 128, true, h .. ": two do not meet")
+    end
 end)
 
 -- A gauge's parts by what they are: marks = the marks at its ends, from the left; plain_base, plain_glow = the strips

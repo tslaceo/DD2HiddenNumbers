@@ -159,10 +159,10 @@
 -- the hints; none while the mod's screen is open. Off, neither the HUD, the fade nor the numbers are read, nothing is
 -- drawn, and the bars found are forgotten.
 -- The time left of the player's meal from the campfire (ui/meal_time.lua, its reader game/meal_time.lua; the setting
--- `meal_time`: the picture of the meat, greying clockwise, a number, both or nothing): left of the game's signs over
--- the same HP bar (gauges.signs), in the same frames as those numbers and after them, clear of them. The meal is read
--- first, at most 4 times a second, and the HUD for it only while there is one. Off, nothing is read for it and what was
--- found is forgotten.
+-- `meal_time`: the picture of the meat in a ring, both fading clockwise, a number over it, both or nothing): the first
+-- in the row of the game's signs over the same HP bar (gauges.signs), in the same frames as those numbers and after
+-- them. The meal is read first, at most 4 times a second, and the HUD for it only while there is one. Off, nothing is
+-- read for it and what was found is forgotten.
 -- The hidden-stats panel (ui/hidden_stats.lua; its model hidden_stats_model.lua, its rows hidden_stats_rows.lua,
 -- its reads game/hidden_screens.lua, game/hidden_stats.lua and game/hidden_food.lua; a switch for each part,
 -- Settings.HIDDEN_PARTS): on the guild's augments screen, the item screen and the equipment screen, by the game's

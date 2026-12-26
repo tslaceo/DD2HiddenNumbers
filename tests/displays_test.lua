@@ -185,7 +185,7 @@ local function meal_case(n, choice, left)
         local first, last = { x = 960 - (n - 1) * 12 * squeeze, y = 996 }, { x = 960 + (n - 1) * 12 * squeeze, y = 996 }
         local err = PlayerNumbers.draw(bars, VITALS, s, last)
         return nil, err or MealTimeUI.draw({ left = left, gone = 1 - left / 1440, picture = 1009 }, first, bars,
-            PlayerNumbers.box(), s)
+            PlayerNumbers.px(), s)
     end, roomy = true } -- smaller for want of room, as the weapon's stats below
 end
 

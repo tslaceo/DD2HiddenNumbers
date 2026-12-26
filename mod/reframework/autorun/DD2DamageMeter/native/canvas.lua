@@ -76,8 +76,13 @@
 --                                               square of `size` with its middle at cx, cy, grey clockwise from twelve
 --                                               o'clock as far as `gone` (whole degrees, 0..360), the rest in its own
 --                                               colours, both lighter than on their sheet; under it a soft dark disc as
---                                               large as the square with a thin light rim in it (Skin.DIAL). false: the
---                                               game cannot do that (now), and nothing is drawn
+--                                               large as the square (Skin.DIAL). false: the game cannot do that (now),
+--                                               and nothing is drawn
+--     ring(cx, cy, size, gone, alpha, dark) -> boolean    the game's ragged ring, `size` across what is seen of it, its
+--                                               middle at cx, cy, faint clockwise from twelve o'clock as far as `gone`
+--                                               (as above), the rest bright (Skin.RING); dark: what is drawn in it so
+--                                               far, by the game too, goes dark as far. false: the game cannot do that
+--                                               (now), or has no room for one more, and nothing is drawn
 --   For the mod's full screen, with looks of the game's System screen and menus (Skin.DONORS, page); a unit is a
 --   1080th of the display's height, or as large as the page was told last. Without the game's look a plain piece stands
 --   in, but for the arrow:
@@ -442,15 +447,23 @@ function List:dial(item, cx, cy, size, gone, alpha)
     local x, y, side = round(cx - size / 2), round(cy - size / 2), max(1, round(size))
     if color >> 24 == 0 or not (size > 0) then return true end
     picture(self, "disc", 0, D.disc.pattern, x, y, side, side, faded(D.disc.color, alpha))
-    -- the rim, a pixel thick at least
-    local across = side * D.rim.size
-    local rim = add_box(self, "ring", x + side / 2, y + side / 2, across, across, faded(D.rim.color, alpha))
-    rim.inner = max(0, 1 - 2 * max(1, side * D.rim.line) / across)
     if gone > 0 then add_box(self, "grey", x, y, side, side, color).item = item end
     if gone < 360 then
         local c = add_box(self, "wedge", x, y, side, side, color)
         c.item, c.gone = item, gone
     end
+    return true
+end
+
+function List:ring(cx, cy, size, gone, alpha, dark)
+    local canvas, color = self.canvas, faded(WHITE, alpha)
+    if canvas.rings >= canvas.most_rings then return false end
+    local side = max(1, round(size / Skin.RING.seen))
+    local x, y = round(cx - side / 2), round(cy - side / 2)
+    if color >> 24 == 0 or not (size > 0) then return true end
+    canvas.rings = canvas.rings + 1
+    local c = add_box(self, "ring", x, y, side, side, color)
+    c.gone, c.dark = max(0, min(360, round(gone))), dark == true
     return true
 end
 
@@ -823,25 +836,6 @@ function CORNER.write(host, p, c)
     paint(host, p.copy, c.color)
 end
 
--- A ring by its middle. A circle can be made while an item's picture can.
-local RING = { parts = 1, kind = "Wedge", art = "item" }
-
-function RING.make(host)
-    local el = host:add("Circle")
-    if el == nil then return nil end
-    host:set(el, "ControlPoint", 5)
-    host:set(el, "MaskType", 1)
-    return el
-end
-
-function RING.write(host, el, c)
-    if el.inner ~= c.inner then
-        el.inner = c.inner
-        host:set(el, "Ring", c.inner)
-    end
-    write_box(host, el, c)
-end
-
 -- The picture of an item on a panel: the panel is all grey for the time gone, and over it is one in the picture's own
 -- colours that a part of a circle cuts. The mask reaches past the picture's corners.
 local MASK_SIZE = 1.5
@@ -911,6 +905,74 @@ function WEDGE.write(host, p, c)
         host:set(p.mask, "Arc", c.gone, 360)
     end
     item_picture(host, p, c, Skin.DIAL.light, true)
+end
+
+-- The ring of a timer, all of it on one panel, which takes its colour away: the dark over what is in it, the whole ring
+-- faint, and what is left of it bright, with a copy that adds its light, both cut by the mask.
+local RING = { parts = 6, kind = "Wedge", art = "ring" }
+-- Its parts: MaskType, 1: the mask does not cut it.
+local RING_PARTS = {
+    dark = { kind = "Circle", order = 10, mask = 1 },
+    gone = { kind = "Texture", order = 20, mask = 1 },
+    left = { kind = "Texture", order = 40, mask = 0 },
+    light = { kind = "Texture", order = 41, mask = 0 },
+    mask = { kind = "Circle", order = 50, mask = 2 },
+}
+
+function RING.make(host)
+    local p = host:add("Panel")
+    if Skin.RING.white then host:set(p, "Saturation", 0) end
+    return p
+end
+
+-- The part `name` of the ring c in this colour, made when it is not there and can be; nil: there is none.
+local function ring_part(host, p, name, c, color)
+    local el, spec = p[name], RING_PARTS[name]
+    local circle = spec.kind == "Circle"
+    if el == nil then
+        if not host:has("Wedge", "ring") or host:room() < 1 then return nil end
+        el = host:add(spec.kind, not circle and "ring" or nil, p)
+        if el == nil then return nil end
+        p[name] = el
+        order(host, el, spec.order)
+        host:set(el, "MaskType", spec.mask)
+        if circle then host:set(el, "ControlPoint", 5) else pattern(host, el, 0, Skin.RING.pattern) end
+        if name == "light" then host:set(el, "Blend", 1) end
+    end
+    if circle then
+        local across = c.w * (name == "mask" and MASK_SIZE or Skin.RING.seen * Skin.RING.dark.size)
+        box(host, el, c.w / 2, c.h / 2, across, across)
+    else
+        box(host, el, 0, 0, c.w, c.h)
+    end
+    paint(host, el, color)
+    see(host, el, true)
+    return el
+end
+
+function RING.write(host, p, c)
+    local R, some, whole = Skin.RING, c.gone > 0, c.gone < 360
+    place(host, p, c.x, c.y)
+    if c.dark and some then
+        local dark = ring_part(host, p, "dark", c, faded(R.dark.color, (c.color >> 24) / 255))
+        if dark then Write.once(host, dark, "Arc", 0, c.gone) end
+    elseif p.dark then
+        see(host, p.dark, false)
+    end
+    ring_part(host, p, "gone", c, faded(c.color, R.gone))
+    if not whole then
+        for _, name in ipairs({ "left", "light" }) do
+            if p[name] then see(host, p[name], false) end
+        end
+        return
+    end
+    -- the mask first: without it the whole ring would be bright
+    local mask = ring_part(host, p, "mask", c, WHITE)
+    if mask == nil then return end
+    Write.once(host, mask, "Arc", c.gone, 360)
+    if ring_part(host, p, "left", c, faded(c.color, R.left)) and R.white then
+        ring_part(host, p, "light", c, faded(c.color, R.light))
+    end
 end
 
 local function write_turned(host, el, c)
@@ -1077,7 +1139,7 @@ local function plain_button(tag) return "<ICON " .. tag .. ">" end
 function Canvas.new(o)
     local self = setmetatable({ px = o.px, width = o.width, stretch = o.stretch, epoch = o.epoch,
         button = o.button or plain_button, h = DISPLAY_H, faint = 1, faint_from = { back = 0, window = 0 },
-        pools = {}, line_up = {}, numbers = {}, n_numbers = 0, lent = {} }, Canvas)
+        pools = {}, line_up = {}, numbers = {}, n_numbers = 0, lent = {}, rings = 0, most_rings = math.huge }, Canvas)
     -- a frame's records by list, and the ones among them that have a tie
     self.taking = { back = { n = 0 }, window = { n = 0 }, ties = { n = 0 } }
     self.shown = { back = { n = 0 }, window = { n = 0 }, ties = { n = 0 } }
@@ -1250,7 +1312,7 @@ function Canvas:begin(h)
         buf.n = 0
         self[layer].buf = buf
     end
-    self.taking.ties.n = 0
+    self.taking.ties.n, self.rings = 0, 0
 end
 
 function Canvas:publish()
@@ -1482,6 +1544,8 @@ function Canvas:apply(host)
     self.no_signs, self.no_dials = not host:has("Texture", "status"), not host:has("Wedge", "item")
     for _, layer in ipairs(LAYERS) do count(self, layer) end
     for _, layer in ipairs(LAYERS) do show_layer(self, host, layer) end
+    -- as many as there are, and as there is room for: so that the next frame can do without the others
+    self.most_rings = host:has("Wedge", "ring") and there_are(self, "ring") + host:room() // RING.parts or 0
     -- last: a line may have been refused just now, and the next frame draws its strip
     for art in pairs(SEAMS) do self.lent[art] = host:has("Copy", art) end
     if self.told.lends or self.told.page then

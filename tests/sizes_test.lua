@@ -30,7 +30,8 @@ local HUD = { hp = { x = 570, y = 1010, width = 780, height = 7 },
 
 local function meter(state) return function(s) return select(2, Overlay.draw(state, s)) end end
 
--- { what, its size (false: none), how it is drawn, whether another size goes on top }
+-- { what, its size (false: none), how it is drawn, whether another size goes on top, whether it has no room to be
+-- larger than at 100 % }
 local THINGS = {
     { "the meter", "meter_size",
         meter({ mode = "live", live = ExampleFight.model({}, nil, { i18n = i18n }), fight = 1 }), "bar_size" },
@@ -51,8 +52,8 @@ local THINGS = {
     { "the player's numbers", "enemy_hp_size", function(s) return PlayerNumbers.draw(HUD, ExampleFight.VITALS, s) end },
     { "the number of the meal's timer", "enemy_hp_size", function(s)
         s.values.meal_time = "number"
-        return MealTimeUI.draw({ left = 1080, gone = 0.3, picture = 1009 }, { x = 640, y = 996 }, HUD, nil, s)
-    end },
+        return MealTimeUI.draw({ left = 42, gone = 0.97, picture = 1009 }, { x = 640, y = 996 }, HUD, nil, s)
+    end, nil, true },
     { "the row of signs", "enemy_plate_size", function(s)
         return BossSigns.draw({ place = { kind = "head", times = 1.5 }, weak = { "Light" }, resist = { "Thunder" } },
             BOSS, s)
@@ -101,7 +102,7 @@ test("each thing goes by its own size, and by no other one's", function()
     for _, thing in ipairs(THINGS) do
         local as_new = shown(thing, {})
         for _, key in ipairs(SIZES) do
-            for _, size in ipairs({ 0.8, 1.4 }) do
+            for _, size in ipairs({ 0.8, not thing[5] and 1.4 or nil }) do
                 eq(shown(thing, { [key] = size }) ~= as_new, key == thing[2] or key == thing[4],
                     thing[1] .. " by " .. key .. " " .. size)
             end
@@ -111,7 +112,7 @@ end)
 
 test("a size is worth as much as the display's: 150 % at 1920 x 1080 is as 100 % at 2880 x 1620, in letters", function()
     for _, thing in ipairs(THINGS) do
-        if thing[2] then
+        if thing[2] and not thing[5] then
             local _, large = shown(thing, { [thing[2]] = 1.5 })
             local _, on_larger = shown(thing, { [thing[2]] = 1 }, 2880, 1620)
             eq(#large, #on_larger, thing[1])
@@ -134,8 +135,8 @@ test("nothing has smaller letters at a larger size, whatever room it has: 50 to 
             for percent = 50, 200, 5 do
                 local _, letters = shown(thing, { [thing[2]] = percent / 100 }, d[1], d[2])
                 local px = math.max(table.unpack(letters))
-                eq(px >= last, true, string.format("%s at %d %% on %dx%d: %.2f px after %.2f", thing[1], percent, d[1],
-                    d[2], px, last))
+                eq(px >= last - 1e-9, true, string.format("%s at %d %% on %dx%d: %.2f px after %.2f", thing[1],
+                    percent, d[1], d[2], px, last))
                 last, first = px, first or px
             end
             eq(last > first, true, thing[1] .. " grows")

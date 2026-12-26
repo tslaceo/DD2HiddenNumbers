@@ -65,7 +65,8 @@ local function draw(kind, o)
     end
     local shot = { calls = {}, box = box, err = err, u = d[2] / 1080, rec = rec }
     for _, c in ipairs(rec.calls) do
-        if Bounds.seen(c) and not (c.fn == "dial" and c.alpha == 0) then -- such a one is only asked for
+        -- a picture and a ring with an alpha of 0 are only asked for
+        if Bounds.seen(c) and not ((c.fn == "dial" or c.fn == "ring") and c.alpha == 0) then
             local x0, y0, x1, y1 = box_of(c, shot.u)
             shot.calls[#shot.calls + 1] = { fn = c.fn, text = c.text, color = c.color, raw = c, x0 = x0, y0 = y0,
                 x1 = x1, y1 = y1 }
@@ -1003,17 +1004,21 @@ test("an item's picture that the game does not have yet is asked for again", fun
     ui.display = { x = 1920, y = 1080 }
     local settings, rec = S.settings({ meal_time = "picture" }), S.record()
     local box = { x0 = 1196, y0 = 304, x1 = 1824, y1 = 658 }
-    local function dials()
+    local function pictures()
         rec.clear()
         eq(Example.draw("meal", settings, box), nil)
-        local n = 0
-        for _, c in ipairs(rec.calls_of("dial")) do n = n + (c.drawn and c.alpha ~= 0 and 1 or 0) end
-        return n
+        local n = { dial = 0, ring = 0 }
+        for _, c in ipairs(rec.calls) do
+            if n[c.fn] and c.drawn and c.alpha ~= 0 then n[c.fn] = n[c.fn] + 1 end
+        end
+        return n.dial .. " " .. n.ring
     end
     rec.dials = false
-    eq(dials(), 0, "none"); eq(dials(), 0, "nor the next time")
-    rec.dials = nil
-    eq(dials(), 1, "as soon as it is there"); eq(dials(), 1, "and on")
+    eq(pictures(), "0 0", "none"); eq(pictures(), "0 0", "nor the next time")
+    rec.dials, rec.rings = nil, 0
+    eq(pictures(), "1 0", "as soon as it is there"); eq(pictures(), "1 0", "without its ring")
+    rec.rings = nil
+    eq(pictures(), "1 1", "and with it"); eq(pictures(), "1 1", "and on")
     rec.remove()
 end)
 

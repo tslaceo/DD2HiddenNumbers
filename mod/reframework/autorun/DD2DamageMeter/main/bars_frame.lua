@@ -239,21 +239,20 @@ end
 -- character; none while the game's screen fade is up (game/fade.lua): on waking from a sleep the game draws its HUD
 -- again while the screen is still black, and the numbers would stand alone on the black. Drawn at the HUD's alpha, so
 -- that they come in with its bars once the fade is over, and clear of the game's signs over the same bars. Then `meal`,
--- the time of his meal (BarsFrame.meal, nil without one), left of those signs and clear of the numbers. The signs are
--- read only for these two.
+-- the time of his meal (BarsFrame.meal, nil without one), left of those signs. The signs are read only for these two.
 local function player_frame(t, bars, meal)
     if fade.up() then return end
     local mine = settings.values.player_numbers ~= "off" and not draw_failed.off("player numbers")
     local timed = meal ~= nil and not draw_failed.off("meal time")
     if not mine and not timed then return end
-    local signs, numbers = gauges.signs(t), nil
+    local signs, px = gauges.signs(t), nil
     if mine then
         draw_failed.note("player numbers",
             PlayerNumbers.draw(bars, PlayerVitals.read(player_character()), settings, signs and signs.right))
-        numbers = PlayerNumbers.box()
+        px = PlayerNumbers.px()
     end
     if not timed then return end
-    draw_failed.note("meal time", MealTimeUI.draw(meal, signs and signs.left, bars, numbers, settings))
+    draw_failed.note("meal time", MealTimeUI.draw(meal, signs and signs.left, bars, px, settings))
 end
 
 -- The player's meal now, nil without one and with the setting off: nothing is read of the game then.

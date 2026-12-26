@@ -15,6 +15,7 @@
 --                             the one the text was measured in
 --   rec.icons[name] = false   dl:icon answers false for that name (else as native/skin.lua has a sign for it or not)
 --   rec.dials = false         dl:dial answers false: the game cannot draw an item's picture so
+--   rec.rings = n             dl:ring answers false from the n-th + 1 of a frame on (0: the game can draw none)
 --   rec.friezes = false       dl:frieze answers false: the strip behind a heading is not to be had
 --   rec.remove()              ends it: imgui draws again
 --
@@ -189,6 +190,12 @@ local CALLS = {
         r.item, r.cx, r.cy, r.size = int(item, "item"), num(cx, "cx"), num(cy, "cy"), num(size, "size")
         r.gone, r.alpha = int(gone, "gone"), maybe(alpha, "alpha")
         r.drawn = rec.dials ~= false
+        return r.drawn
+    end,
+    ring = function(r, rec, cx, cy, size, gone, alpha, dark)
+        r.cx, r.cy, r.size, r.gone = num(cx, "cx"), num(cy, "cy"), num(size, "size"), int(gone, "gone")
+        r.alpha, r.dark = maybe(alpha, "alpha"), dark == true
+        r.drawn = #rec.calls_of("ring") < (rec.rings or math.huge)
         return r.drawn
     end,
     gauge = function(r, _, x, y, w, h, share, color, alpha, bright)

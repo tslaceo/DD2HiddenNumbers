@@ -214,8 +214,7 @@ return {
         .. "their description in the Items menu.",
     setting_help_hidden_camp = "Toggle the display of a meal's exact values and duration when selecting ingredients at "
         .. "camp.",
-    setting_help_meal_time = "Select how the time left on a camp meal is displayed beside the status icons. The icon "
-        .. "turns gray clockwise.",
+    setting_help_meal_time = "Select how the time left on a camp meal is displayed beside the status icons.",
     setting_help_toggle_key = "Change the key that shows and hides the meter. Press Confirm, then the new key.",
     setting_help_journal_key = "Change the key that opens and closes the fight journal. Press Confirm, then the new "
         .. "key.",
@@ -318,6 +317,8 @@ return {
     hs_minutes_seconds = "%s min %s s",
     hs_seconds = "%s s",
     hs_one_day = "1 day",
+    -- the minutes left over the signs at the player's HP bar, where there is no room for a word (ui/time_ring.lua)
+    timer_minutes = "%sm",
     -- a camp meal's numbers in the game's own rows (camp_model.lua): less stamina spent, less max health lost
     camp_use = "cost %s",
     camp_loss = "loss gauge %s",

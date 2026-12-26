@@ -132,9 +132,16 @@ CALLS.icon = {
     end,
     put = function(dl, c, dx, dy) dl:icon(c[1], c[2] + dx, c[3] + dy, c[4], c[5], c[6]) end,
 }
+-- there: whether the game has it, asked of the real list with one that is not seen.
 CALLS.dial = {
     take = function(c, _, cx, cy, size) square(c, cx - size / 2, cy - size / 2, size) end,
+    there = function(dl, c) return dl:dial(c[1], c[2], c[3], c[4], c[5], 0) end,
     put = function(dl, c, dx, dy) dl:dial(c[1], c[2] + dx, c[3] + dy, c[4], c[5], c[6]) end,
+}
+CALLS.ring = {
+    take = function(c, cx, cy, size) square(c, cx - size / 2, cy - size / 2, size) end,
+    there = function(dl, c) return dl:ring(c[1], c[2], c[3], c[4], 0, c[6]) end,
+    put = function(dl, c, dx, dy) dl:ring(c[1] + dx, c[2] + dy, c[3], c[4], c[5], c[6]) end,
 }
 CALLS.gauge = {
     across = true,
@@ -296,8 +303,8 @@ local function record(calls, real)
             local c = table.pack(...)
             c.name, c.across, c.down = name, call.across, call.down
             local answer = call.take(c, ...)
-            if name == "dial" then
-                answer = real:dial(c[1], c[2], c[3], c[4], c[5], 0)
+            if call.there then
+                answer = call.there(real, c)
                 if not answer then
                     lacking = true
                     return false

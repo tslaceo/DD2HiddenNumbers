@@ -78,7 +78,6 @@ test("without the full max, when only the max is asked for: whatever is lost of 
     eq(joined(), "3 031 / 3 031|1 202 / 1 300", "no brackets")
     local hp = rec.calls[1]
     near(right_of(hp), 669.8 + 780, 0.5, "still at the bar's right end")
-    near(PlayerNumbers.box().x0, hp.x, 1e-9, "the box is the text's")
     draw(hud(), vitals({ sp_max = 1250 }), s)
     eq(joined(), "3 031 / 3 031|1 202 / 1 250", "nor the stamina's")
     s:set("player_numbers", "current_max_full")
@@ -123,24 +122,22 @@ test("HP above its bar's right end, stamina below its bar's right end, on every 
     eq(rec.calls[2].x, sp_x, "the stamina text stays")
 end)
 
-test("box: where the HP text was drawn, for what stands beside it; font_px: its size", function()
+test("px: the font size the HP text was drawn with, for what stands beside it; font_px: its size with room",
+    function()
     local s = fresh({ enemy_hp_size = 1.4 })
     ui.display = { x = 2560, y = 1440 }
     PlayerNumbers.draw(nil, nil, s)
-    eq(PlayerNumbers.box(), nil, "nothing drawn yet")
+    eq(PlayerNumbers.px(), nil, "nothing drawn yet")
     draw(hud(), vitals(), s)
-    local hp, b = rec.calls[1], PlayerNumbers.box()
-    eq(b.x0, hp.x, "its left"); eq(b.y0, hp.y, "its top")
-    near(b.x1, right_of(hp), 1e-6, "its right"); near(b.y1, hp.y + hp.px, 1e-6, "its bottom")
-    eq(PlayerNumbers.font_px(s), hp.px, "the size")
+    eq(PlayerNumbers.px(), rec.calls[1].px, "the HP text's"); eq(PlayerNumbers.font_px(s), rec.calls[1].px, "the same")
     local bars = hud()
     bars.hp = nil
     draw(bars, vitals(), s)
-    eq(#rec.calls, 1, "the stamina alone"); eq(PlayerNumbers.box(), nil, "no HP text: no box")
+    eq(#rec.calls, 1, "the stamina alone"); eq(PlayerNumbers.px(), nil, "no HP text")
     draw(hud(), vitals(), s)
-    eq(PlayerNumbers.box() ~= nil, true, "there again")
+    eq(PlayerNumbers.px() ~= nil, true, "there again")
     PlayerNumbers.draw(nil, vitals(), s)
-    eq(PlayerNumbers.box(), nil, "not kept from the frame before")
+    eq(PlayerNumbers.px(), nil, "not kept from the frame before")
 end)
 
 test("a bar without its element or its numbers gets no text; nothing at all when neither has", function()
@@ -238,7 +235,7 @@ test("at 100 % the size of the game's control hints and of the numbers over enem
             near(hp.px * 1.2, math.min(most, 18 * size * f), 1e-9, what .. ": the HP at " .. size)
             near(sp.px, hp.px, 1e-9, what .. ": the stamina as large")
             eq(PlayerNumbers.font_px(s), hp.px, "font_px")
-            eq(PlayerNumbers.box().px, hp.px, "and in the box")
+            eq(PlayerNumbers.px(), hp.px, "and px")
             eq(hp.color, 0x99F3FBFF, "60 % opaque"); eq(sp.color, hp.color, "both")
             eq(EnemyBars.draw({ { x = 960, y = 540, hp = 5, full = 10 } }, s), nil, "no error")
             eq(rec.calls[3].color, hp.color, "over an enemy too")
@@ -327,7 +324,7 @@ test("beside a long row of signs a little smaller, then without the brackets, th
                     eq(sp.text:find("(", 1, true) ~= nil, brackets, what .. ": brackets in both or in none")
                     eq(hp.text, PlayerNumbers.text(cut.hp, cut.hp_max, brackets and cut.hp_full or cut.hp_max),
                         what .. ": the numbers")
-                    eq(PlayerNumbers.box().px, px, what .. ": told to what stands beside them")
+                    eq(PlayerNumbers.px(), px, what .. ": told to what stands beside them")
                     -- what it goes by: the longest texts at this full max
                     local long, short = rec.width(with_brackets, px), rec.width(whole, px)
                     if brackets then

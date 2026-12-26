@@ -25,11 +25,9 @@
 --     faded its HUD in (taken as 1 when it is missing, not a finite number or above 1); at 0 or below nothing. A bar
 --     whose place is not all finite numbers, or whose numbers give no text, gets none. Never raises, whatever it is
 --     given: err = nil or the message of the error caught
---   PlayerNumbers.box() -> { x0, y0, x1, y1, px } | nil   where the last draw put the HP bar's text, in px (its top
---     left and bottom right), and its font size; nil when it drew none. The same table, filled anew by each draw
+--   PlayerNumbers.px() -> px | nil   the font size of the HP bar's text in the last draw, for what stands beside it;
+--     nil when it drew none
 --   PlayerNumbers.font_px(settings) -> px   the font size of these texts beside a row of signs that leaves them room
---   PlayerNumbers.number(dl, x, y, text, px, alpha)   a number in the look of these on the draw list dl, for what
---     stands beside them: its top left at (x, y), px its font size, alpha how far the HUD is faded in
 local i18n = require("DD2DamageMeter/i18n")
 local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
@@ -41,23 +39,20 @@ local PlayerNumbers = {}
 local GUI_H = 1080         -- the bars' GUI space's height: a GUI unit of size is dh / GUI_H px
 local GAP = 0.4            -- between a text and its bar, × the text's px
 local ROOM = 32            -- GUI units over the HP bar for its text and the gap: the subtitles' letters end 34 above it
-local SIGN_END = 17        -- GUI units from the middle of the last sign to where a text may begin: half a sign and 4
+local SIGN_END = 17        -- GUI units from the middle of the last sign to where a text may begin: half a sign, with
+                           -- the ring and the number of its timer (ui/time_ring.lua), and 5
 local WITH_BRACKETS, LEAST = 5 / 6, 2 / 3 -- beside a long row of signs, × the size there is without it
 
-local box, boxed = {}, false -- where the HP bar's text is, and whether there is one
+local hp_px = nil          -- the font size of the HP bar's text, nil while there is none
 
-function PlayerNumbers.box()
-    return boxed and box or nil
+function PlayerNumbers.px()
+    return hp_px
 end
 
 function PlayerNumbers.font_px(settings)
     local scale, _, dh = Gfx.factor() * settings.values.enemy_hp_size, Gfx.display()
     local px = SceneText.hud_px(EnemyBars.FONT_SIZE * scale)
     return dh and math.min(px, ROOM * dh / GUI_H / (1 + GAP)) or px
-end
-
-function PlayerNumbers.number(dl, x, y, text, px, alpha)
-    SceneText.number(dl, x, y, text, px, alpha)
 end
 
 local function finite(x)
@@ -136,19 +131,18 @@ local function draw_texts(bars, vitals, settings, sign)
     if hp then
         local w, h = SceneText.number_size(hp, px)
         local right, top = ends(bars.hp, dw, dh)
-        local x, y = round(right - w), round(top - gap - h)
-        box.x0, box.y0, box.x1, box.y1, box.px, boxed = x, y, x + w, y + h, px, true
-        PlayerNumbers.number(bg, x, y, hp, px, alpha)
+        hp_px = px
+        SceneText.number(bg, round(right - w), round(top - gap - h), hp, px, alpha)
     end
     if sp then
         local w = SceneText.number_size(sp, px)
         local right, _, bottom = ends(bars.sp, dw, dh)
-        PlayerNumbers.number(bg, round(right - w), round(bottom + gap), sp, px, alpha)
+        SceneText.number(bg, round(right - w), round(bottom + gap), sp, px, alpha)
     end
 end
 
 function PlayerNumbers.draw(bars, vitals, settings, sign)
-    boxed = false
+    hp_px = nil
     local ok, err = pcall(draw_texts, bars, vitals, settings, sign)
     return not ok and tostring(err) or nil
 end
