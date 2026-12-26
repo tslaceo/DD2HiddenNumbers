@@ -2,9 +2,6 @@
 -- arguments listed next to it, already formatted (numbers through i18n.num).
 return {
     -- window blocks and header
-    damage_to_enemies = "Damage Dealt",
-    damage_to_party = "Damage Taken",
-    healing = "Healing",
     per_sec = "/s", -- unit suffix after a number: 325/s
     allies = "Allies",
     other = "Other",
@@ -21,6 +18,7 @@ return {
     victory = "Victory",
     enemies = "Enemies",
     killed = "killed",
+    -- only in the journal, where they stand over narrow columns: the meter has setting_section_damage and _heal
     dealt = "Dealt",
     healed = "Healed",
     armor = "Absorbed", -- the damage armor took off, by whose armor: the two lines after it
@@ -81,6 +79,7 @@ return {
     scol_live = "During Fight",
     scol_summary = "After Fight",
     setting_section_enemies = "Enemies",
+    -- the next three are also the titles of these sections in the meter
     setting_section_damage = "Damage Dealt",
     setting_section_taken = "Damage Taken",
     setting_section_heal = "Healing",

@@ -8,8 +8,7 @@ local ru = require("DD2DamageMeter/lang/ru")
 
 -- Keys the mod relies on, plus the settings labels.
 local KEYS = {
-    "damage_to_enemies", "damage_to_party", "healing", "per_sec", "fight_over", "victory", "enemies",
-    "dealt", "healed", "armor", "absorbed_enemies", "absorbed_party",
+    "per_sec", "fight_over", "victory", "enemies", "armor", "absorbed_enemies", "absorbed_party",
     "allies", "other", "normal_attacks", "skill", "item", "killed", "details_hits",
     "details_total", "details_max", "type_Slash", "type_Blow", "type_Shoot", "type_Magic",
     "lang_auto", "lang_en", "lang_ru",
@@ -217,6 +216,7 @@ local JOURNAL_TEXTS = {
     jmore_skills_many = { "Ещё %s навыков", "%s more skills" },
     jmore_skills_other = { "Ещё %s навыка", "%s more skills" },
     -- the party's tables
+    dealt = { "Нанесено", "Dealt" }, healed = { "Вылечено", "Healed" }, -- short, over narrow columns
     jparty = { "Отряд", "Party" }, jcol_per_sec = { "В секунду", "Per Second" }, jcol_taken = { "Получено", "Taken" },
     jcol_armor = { "Поглощено", "Absorbed" },
     jcol_hits = { "Ударов", "Hits" }, jcol_damage = { "Урон", "Damage" },
@@ -248,8 +248,6 @@ local REDESIGN_TEXTS = {
     armor = { "Поглощено", "Absorbed" }, absorbed_enemies = { "Враги", "Enemies" },
     absorbed_party = { "Отряд", "Party" },
     unknown_skill = { "Неизвестный навык", "Unknown Skill" },
-    -- the meter keeps its own words for the damage to the party
-    damage_to_party = { "Урон по отряду", "Damage Taken" },
 }
 
 -- The buildup of statuses under the boss bar, key -> { ru, en }.
@@ -321,9 +319,9 @@ test("language defaults to English and set switches it", function()
     eq(i18n.lang(), "en", "en")
     i18n.set("ru")
     eq(i18n.lang(), "ru", "ru")
-    eq(i18n.t("healing"), ru.healing, "ru text")
+    eq(i18n.t("victory"), ru.victory, "ru text")
     i18n.set("en")
-    eq(i18n.t("healing"), en.healing, "en text")
+    eq(i18n.t("victory"), en.victory, "en text")
 end)
 
 test("an unknown language falls back to English", function()
@@ -678,7 +676,7 @@ test("Russian text lives only in lang/ru.lua", function()
     for key, text in pairs(en) do
         if type(text) == "string" then eq(text:find("[\208\209]") == nil, true, "Cyrillic in en." .. key) end
     end
-    eq(ru.healing:find("[\208\209]") ~= nil, true, "ru.healing is Russian")
+    eq(ru.victory:find("[\208\209]") ~= nil, true, "ru.victory is Russian")
 end)
 
 test("each language names itself in its own script", function()

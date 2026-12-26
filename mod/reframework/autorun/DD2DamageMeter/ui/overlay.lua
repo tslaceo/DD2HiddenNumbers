@@ -670,7 +670,7 @@ local function summary_view(c, m, v, state)
         if grey[1].kind == "ally" then
             section(c, "other", m.allies.title)
         elseif not damage then
-            section(c, "damage", m.damage and m.damage.title or i18n.t("dealt"))
+            section(c, "damage", m.damage and m.damage.title or i18n.t("setting_section_damage"))
         end
         actor_bars(c, "allies", grey, cols)
     end

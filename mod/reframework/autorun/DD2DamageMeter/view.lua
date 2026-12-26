@@ -548,6 +548,7 @@ end
 -- Live window: header, damage (party, then the grey rows: the allies, the enemies' own damage, Other), what the party
 -- took, healing (party, then Other).
 -- A block `show` switches off is left out. `shown`: the model of this fight before, nil for none.
+-- The titles of the three, here and in the summary, are what the settings call them.
 function View.live(snap, now, ctx, show, shown)
     local i18n = ctx.i18n
     local duration = duration_of(snap, now)
@@ -557,21 +558,21 @@ function View.live(snap, now, ctx, show, shown)
         local party, grey, dealt = damage_rows(snap, ctx, duration, show, shown.damage)
         for _, row in ipairs(grey) do party[#party + 1] = row end
         m.damage = {
-            title = i18n.t("damage_to_enemies"), rows = party,
+            title = i18n.t("setting_section_damage"), rows = party,
             total = i18n.num(dealt), per_sec = i18n.num(per_second(dealt, duration)) .. i18n.t("per_sec"),
         }
     end
     if wanted(show, "taken") then
         local hurt, taken = taken_rows(snap, ctx, duration)
         m.taken = {
-            title = i18n.t("damage_to_party"), rows = hurt,
+            title = i18n.t("setting_section_taken"), rows = hurt,
             total = i18n.num(taken), per_sec = i18n.num(per_second(taken, duration)) .. i18n.t("per_sec"),
         }
     end
     if wanted(show, "heal") then
         local heal, healed = heal_rows(snap, ctx, duration, show, shown.heal)
         m.heal = {
-            title = i18n.t("healing"), rows = heal,
+            title = i18n.t("setting_section_heal"), rows = heal,
             total = i18n.num(healed), per_sec = i18n.num(per_second(healed, duration)) .. i18n.t("per_sec"),
         }
     end
@@ -587,12 +588,14 @@ function View.summary(snap, ctx, show)
     local grey_wanted = wanted(show, "allies") or wanted(show, "other")
     if wanted(show, "damage") or grey_wanted then
         local party, grey, dealt = damage_rows(snap, ctx, nil, show)
-        if wanted(show, "damage") then m.damage = { title = i18n.t("dealt"), rows = party, total = i18n.num(dealt) } end
+        if wanted(show, "damage") then
+            m.damage = { title = i18n.t("setting_section_damage"), rows = party, total = i18n.num(dealt) }
+        end
         if grey_wanted then m.allies = { title = i18n.t("allies"), rows = grey } end
     end
     if wanted(show, "heal") then
         local heal, healed = heal_rows(snap, ctx, nil, show)
-        m.heal = { title = i18n.t("healed"), rows = heal, total = i18n.num(healed) }
+        m.heal = { title = i18n.t("setting_section_heal"), rows = heal, total = i18n.num(healed) }
     end
     if wanted(show, "armor") then m.armor = armor_rows(snap, ctx) end
     return m
