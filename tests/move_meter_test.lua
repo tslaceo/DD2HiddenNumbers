@@ -333,23 +333,27 @@ test("with a summary to show the example stands in for it, by the switches of th
     eq(Run.errors(), "0 nil")
 end)
 
-test("in a talk it is moved as ever, and is not seen again before the talk is over", function()
-    moving({ fights = 1, ready = function() W.talk.on = true end })
-    eq(stands(), "40 20", "there to be moved")
-    press(RIGHT)
-    frame()
-    eq(stands(), "41 20", "moved")
-    press(F)
-    until_phase("open")
-    Run.leave()
-    for _ = 1, 300 do
+test("in a talk, and while a ferrystone takes him away, it is moved as ever, and is not seen again before that is over",
+    function()
+    for what, set in pairs({ ["a talk"] = function(on) W.talk.on = on end,
+            ["a ferrystone"] = function(on) W.warp.step = on and 1 or 0 end }) do
+        moving({ fights = 1, ready = function() set(true) end })
+        eq(stands(), "40 20", what .. ": there to be moved")
+        press(RIGHT)
         frame()
-        eq(stands(), nil, "back in the talk: none")
+        eq(stands(), "41 20", what .. ": moved")
+        press(F)
+        until_phase("open")
+        Run.leave()
+        for _ = 1, 300 do
+            frame()
+            eq(stands(), nil, "back in " .. what .. ": none")
+        end
+        eq(Run.phase(), nil, "the screen is gone")
+        set(false)
+        frame()
+        eq(stands(), "41 20", what .. ": the summary, at its new place"); eq(Run.errors(), "0 nil")
     end
-    eq(Run.phase(), nil, "the screen is gone")
-    W.talk.on = false
-    frame()
-    eq(stands(), "41 20", "the summary, at its new place"); eq(Run.errors(), "0 nil")
 end)
 
 test("left where it was the meter keeps a place that this display has no room for", function()
