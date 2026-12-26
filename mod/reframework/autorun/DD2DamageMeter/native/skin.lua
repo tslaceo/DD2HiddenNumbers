@@ -11,6 +11,7 @@
 --   Skin.raster(style, px, h) -> integer    the size the glyphs of a text of the font size `px` are made at on a
 --                                       display `h` px high
 --   Skin.shade(style, px) -> k          how many times as large as in Skin.STYLES the shadow of such a text is
+--   Skin.mark_edge(h) -> px             how wide the dark edge of a mark h px high is
 --   Skin.badge(number) -> boolean       whether the sheet of the pawns' badges has a picture of this one
 local Skin = {}
 
@@ -170,6 +171,21 @@ local SIGNS = {
 Skin.CORNER = { w = 0.45, h = 0.5 }
 local TINTS = { Fire = 0xFF288CFF, Ice = 0xFFFFC878, Thunder = 0xFF46DCFF, Light = 0xFFB4F0FF }
 
+-- The marks before the damage numbers (Canvas's `mark`), signs of the same sheet. A picture is CELL points wide and
+-- high; x, y, w, h: what of it is seen, the rest is its empty edge. There is no single sword but those with an element,
+-- so one of these is shown without its corner: hole: how far that goes from the picture's left top, to a point where
+-- neither the element nor the sword is. Of the four it is the star of Light that is clear of the sword.
+Skin.CELL = 96
+Skin.MARKS = {
+    sword = { seq = 1, pat = 3, x = 16, y = 18, w = 67, h = 66, hole = { 44.5, 48 } },
+    swords = { seq = 0, pat = 12, x = 6, y = 12, w = 83, h = 72 },
+}
+local MARK_EDGE = 1 / 30
+
+-- How far the dark copy under a mark h px high goes past it, to the left and up: whole pixels, at least one. The hole
+-- of the sword takes a notch out of a wider edge.
+function Skin.mark_edge(h) return math.max(1, math.floor(h * MARK_EDGE + 0.5)) end
+
 function Skin.icon(name)
     local sign = name ~= nil and SIGNS[name] or nil
     if sign == nil then return nil end
@@ -260,7 +276,7 @@ Skin.PAGE = {
     stock = { text_menu = 330, cells_menu = 12, text_scene = 20, cells_scene = 30, rect = 30, row = 27, slider = 36,
         job = 22, gauge = 20, across = 68, badge = 16, status = 8, items_line = 8, corner = 4, turned = 4, top = 3,
         upright = 2, arrows = 2, down = 4, track = 3, frieze = 3, cursor = 1, plate = 1, line = 1, disc = 1, ring = 1,
-        grey = 1, wedge = 1 },
+        grey = 1, wedge = 1, holed = 2, mark = 2 },
     -- the still behind the examples, darker than the game has it, so that they are read on it: h: its rows of points,
     -- seen: those above the black ones at its lower edge, up to the middle of the last, or some of the black would show
     still = { h = 444, seen = 440.5, color = 0xFF808080 },

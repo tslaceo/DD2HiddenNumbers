@@ -653,16 +653,16 @@ test("the damage numbers are on the monster's leg, none on the warrior or on ano
                 end
                 -- larger ones may be wider than the leg: they are still about it
                 local out = in_box(shot, size) < 1.01 and 0 or 0.05
+                if c.text or c.fn == "mark" then numbers[#numbers + 1] = c end
                 eq(x0 >= LEG[1] - out and x1 <= LEG[3] + out and y0 >= LEG[2] and y1 <= LEG[4] + out / 2, true,
                     of .. " is on the leg")
-                if c.text then numbers[#numbers + 1] = c end
             end
-            eq(#numbers, 4, what)
+            eq(#numbers, 5 + 4, what .. ": five numbers, one with each mark and one with both")
             for i, one in ipairs(numbers) do
                 for j = i + 1, #numbers do
                     local other = numbers[j]
                     eq(one.x1 < other.x0 or one.x0 > other.x1 or one.y1 < other.y0 or one.y0 > other.y1, true,
-                        what .. ": " .. one.text .. " and " .. other.text)
+                        what .. ": " .. (one.text or one.raw.name) .. " and " .. (other.text or other.raw.name))
                 end
             end
         end
@@ -996,6 +996,27 @@ test("it is laid out once and drawn as it lies, until something it is made of ch
     i18n.set("en")
     rec.remove()
     if not ok then error(err, 0) end
+end)
+
+test("a mark that the game cannot draw now is a diamond in the example too, and asked for again", function()
+    ui.reset()
+    ui.display = { x = 1920, y = 1080 }
+    local settings, rec = S.settings(), S.record()
+    local box = { x0 = 1196, y0 = 304, x1 = 1824, y1 = 658 }
+    local function look()
+        rec.clear()
+        eq(Example.draw("hits", settings, box), nil)
+        eq(#rec.calls_of("text"), 5, "every number")
+        return #rec.calls_of("mark") .. " " .. #rec.calls_of("add_quad_filled")
+    end
+    eq(look(), "4 0", "the game's signs"); eq(look(), "4 0", "and on")
+    rec.marks.sword = false
+    eq(look(), "2 2", "in what was laid out before"); eq(look(), "2 2", "and on")
+    settings.values.damage_numbers_size = 1.1
+    eq(look(), "2 2", "and laid out anew"); eq(look(), "2 2", "and on")
+    rec.marks.sword = nil
+    eq(look(), "4 0", "as soon as it is there")
+    rec.remove()
 end)
 
 test("an item's picture that the game does not have yet is asked for again", function()

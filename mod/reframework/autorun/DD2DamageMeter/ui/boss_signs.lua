@@ -1,15 +1,14 @@
 -- The row of signs under the game's boss bar (what it says: signs_model.lua). From the bar's left end: where to hit the
--- boss, a white diamond as before a damage number on a weak part, the part's word and how many times as much a hit does
--- there; in green the weapon and the elements that work best on him; in red the elements and the weapon that work
--- worst. With the setting `signs_status` at "one", at the bar's right end the status in effect on him, or the one
--- nearest to setting off, with a small gauge; at "all" they are under the row instead (ui/buildup_bars.lua). One line
--- under the segment marks the game draws under the bar, on the background list (under every window). No game access;
--- the texts from i18n and the journal's names of the types.
+-- boss, in white the part's word and how many times as much a hit does there; in green the weapon and the elements that
+-- work best on him; in red the elements and the weapon that work worst. With the setting `signs_status` at "one", at
+-- the bar's right end the status in effect on him, or the one nearest to setting off, with a small gauge; at "all" they
+-- are under the row instead (ui/buildup_bars.lua). One line under the segment marks the game draws under the bar, on
+-- the background list (under every window). No game access; the texts from i18n and the journal's names of the types.
 --
 -- An element and a status are the game's own signs, tinted; an element's is a sword of that tint and the element beside
 -- it in its own colour (native/skin.lua). What the game has no sign for (a slash, a blow, an arrow, some statuses) is
--- its word in the same colour, only as opaque as the texts over the scene (ui/scene_text.lua); the signs, the diamond
--- and the gauge are whole.
+-- its word in the same colour, only as opaque as the texts over the scene (ui/scene_text.lua); the signs and the gauge
+-- are whole.
 --
 -- Sizes are GUI units, as the bar's: × the display's height / GUI_H × the setting `enemy_plate_size` (the bar itself
 -- grows with the height alone, and so do the row's distance from it and its ends).
@@ -17,7 +16,7 @@
 -- there is one or not (with `signs_status` at "one"), so that it stays as it is when one comes or goes; a status
 -- whose word is longer than what is left has it cut with "…". When there is no room for the whole row the second
 -- elements of each colour go first, then the weapons, then what is red, then what is green, then the place's word; its
--- diamond and number go last. The gauge takes at most GAUGE_SHARE of the bar.
+-- number goes last. The gauge takes at most GAUGE_SHARE of the bar.
 --
 --   BossSigns.draw(signs, bar, settings) -> err   signs = SignsModel.build's answer; bar = { x, y, width } of the
 --     boss bar as game/gauges.lua gives it (where the game has the bar when they cannot be read). Nothing without signs
@@ -41,7 +40,7 @@ local TOP_GAP = 12.75    -- between the segment marks (BuildupBars.MARKS_BELOW) 
 local SIGN = 37.5        -- a sign's picture, a square
 local SIGN_EDGE = 4.5    -- its empty edge, which may lie outside the bar's left end
 local TEXT = 19.5        -- the words, and those in place of a sign
-local DIAMOND_GAP = 8.25 -- between the diamond and the place's word
+local TEXT_EDGE = 0.04   -- × the size asked: the empty edge before a letter, which may lie outside there too
 local MIXED_GAP = 9      -- between a sign and a word of one colour
 local COLOR_GAP = 15     -- between the green signs and the red ones (their empty edges come on top)
 local GROUP_GAP = 25.5   -- after the place, between words of two colours, and at least before the status
@@ -72,7 +71,7 @@ end
 
 -- The frame's measures (measure below), the place and the signs taken from the model, and the laid out pieces: tables
 -- filled anew by each draw. An item: { picture, what (the sign's name or the word), w, nth (the how many-th element it
--- is, nil for a weapon) }; a piece: { kind = "icon" | "text" | "diamond", what, x, color }.
+-- is, nil for a weapon) }; a piece: { kind = "icon" | "text", what, x, color }.
 local F = {}
 local PLACE = {}
 local WEAK, RESIST = { n = 0 }, { n = 0 }
@@ -102,7 +101,6 @@ local function take_place(place)
     if place == nil then return end
     PLACE.times = "×" .. i18n.dec(place.times)
     PLACE.text = i18n.t("signs_place_" .. place.kind) .. " " .. PLACE.times
-    PLACE.r = SceneText.diamond_r(F.px)
 end
 
 local function take(signs)
@@ -125,8 +123,7 @@ end
 
 local function lay_place(x, level)
     local text = level.word and PLACE.text or PLACE.times
-    x = put("diamond", nil, 2 * PLACE.r, x, TEXT_INK)
-    return put("text", text, width(text), x + DIAMOND_GAP * F.k, TEXT_INK)
+    return put("text", text, width(text), x - TEXT_EDGE * F.px, TEXT_INK)
 end
 
 -- The signs of one colour after x, as `level` has them; `last`: the sign of the other colour before them, nil when
@@ -206,8 +203,6 @@ end
 local function draw_piece(kind, what, x, color)
     if kind == "icon" then
         F.bg:icon(what, x, F.middle - F.sign / 2, F.sign, color)
-    elseif kind == "diamond" then
-        SceneText.diamond(F.bg, x + PLACE.r, F.middle, PLACE.r, color)
     else
         SceneText.draw(F.bg, x, F.middle - SceneText.MIDDLE * F.px, what, color, F.px)
     end

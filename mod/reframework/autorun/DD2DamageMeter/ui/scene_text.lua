@@ -31,8 +31,8 @@
 --   SceneText.on_line(px, small) -> how much lower a text of the size `small` is asked for than one of px, to stand on
 --     the same lower line, as the game has texts of two sizes beside each other
 --   SceneText.diamond(dl, cx, cy, r, color)   a filled diamond centred at (cx, cy), r from its centre to each corner
---   SceneText.diamond_r(px) -> px   that r for the small one that stands for a weak part beside a text of the font size
---     px
+--   SceneText.diamond_r(px) -> px   that r for the small one beside a damage number of the font size px, where the game
+--     cannot draw the number's mark (ui/damage_numbers.lua)
 local Gfx = require("DD2DamageMeter/ui/gfx")
 
 local SceneText = {}

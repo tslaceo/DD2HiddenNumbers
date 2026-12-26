@@ -55,6 +55,8 @@ function Bounds.box(c, width)
         return c.x, middle - 4 * u, c.x + c.w, middle + 4 * u
     elseif c.fn == "crest" or c.fn == "icon" or c.fn == "badge" then
         return c.x, c.y, c.x + c.size, c.y + c.size
+    elseif c.fn == "mark" then
+        return c.x, c.y, c.x + c.w, c.y + c.h
     elseif c.fn == "dial" then              -- its rim: the picture is inside, the disc fades out around it
         local half = require("DD2DamageMeter/native/skin").DIAL.rim.size / 2 * c.size
         return c.cx - half, c.cy - half, c.cx + half, c.cy + half
