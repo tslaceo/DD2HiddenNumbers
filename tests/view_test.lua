@@ -138,6 +138,24 @@ test("shares and order", function()
     eq(m.damage.total, "103 428", "party total")
 end)
 
+-- The names the settings have for the sections of the meter, by the language.
+local SECTIONS = {
+    en = { damage = "Damage Dealt", taken = "Damage Taken", heal = "Healing" },
+    ru = { damage = "Нанесённый урон", taken = "Полученный урон", heal = "Лечение" },
+}
+
+test("a section has one name: in the settings, in a fight and in the summary after it", function()
+    for lang, names in pairs(SECTIONS) do
+        local c = ctx(lang)
+        local live, summary = View.live(party_snap(), 318.5, c), View.summary(party_snap(), c)
+        for id, name in pairs(names) do
+            eq(i18n.t("setting_section_" .. id), name, lang .. ": in the settings")
+            eq(live[id].title, name, lang .. ": in a fight")
+            eq(summary[id] and summary[id].title, id ~= "taken" and name or nil, lang .. ": in the summary")
+        end
+    end
+end)
+
 test("character rows carry the actor's roster order", function()
     local snap = snapshot({
         stats(CASCA, { dealt = 21235, hits = 100, heal_done = 100 }),
@@ -731,7 +749,7 @@ test("heal rows", function()
     f:add_heal({ t = 7, target = YVES, healer = YVES, amount = 40, effective = 0, source = { kind = "skill" } })
 
     local m = View.live(f:snapshot(318.5), 318.5, ctx("ru"))
-    eq(m.heal.title, i18n.t("healing"), "title")
+    eq(m.heal.title, "Лечение", "title")
     eq(#m.heal.rows, 4, "three healers: Torinald, Casca, Guts, then the Other row")
     eq(m.heal.rows[4].name, i18n.t("other"), "healing nobody can be blamed for: Other, last")
     eq(m.heal.rows[4].kind, "other", "marked as Other"); eq(m.heal.rows[4].value, "50", "its value")
@@ -801,7 +819,7 @@ test("summary: title, time, shares and no per-second values", function()
     snap.outcome = "win"; snap.t1 = 318.5
     local s = View.summary(snap, ctx())
     eq(s.title, "Victory", "the biggest enemy killed"); eq(s.time, "5:18", "time")
-    eq(s.damage.title, "Dealt", "damage title")
+    eq(s.damage.title, "Damage Dealt", "damage title")
     eq(names_of(s.damage.rows), "Guts,Torinald,Casca,Yves", "order")
     eq(s.damage.rows[1].share, "43%", "share"); eq(s.damage.rows[1].value, "44 463", "value")
     eq(s.damage.rows[1].fill, 1, "fill"); eq(s.damage.rows[1].key, GUTS.key, "key")
@@ -825,7 +843,7 @@ test("summary heal rows carry shares", function()
     f:add_heal({ t = 1, target = GUTS, healer = TORI, amount = 750, effective = 750, source = { kind = "skill" } })
     f:add_heal({ t = 2, target = GUTS, amount = 250, effective = 250, source = { kind = "item", item_id = 38 } })
     local s = View.summary(f:snapshot(20), ctx("ru"))
-    eq(s.heal.title, i18n.t("healed"), "title")
+    eq(s.heal.title, "Лечение", "title")
     eq(s.heal.rows[1].name, "Torinald", "order"); eq(s.heal.rows[1].share, "75%", "share")
     eq(s.heal.rows[2].name, "Guts (пилюли)", "his item heal"); eq(s.heal.rows[2].share, "25%", "share")
     eq(s.heal.rows[1].per_sec, nil, "no rate"); eq(s.heal.total, "1 000", "total")

@@ -71,7 +71,7 @@ local function summary_model()
             { name = "Goblin", times = "×3", hp = "3 700", status = "2 of 3", killed = false },
         },
         damage = {
-            title = "Dealt", total = "103 428",
+            title = "Damage Dealt", total = "103 428",
             rows = {
                 { key = "ch000000_00", name = "Guts", kind = "player", order = 0, job = WARRIOR, shade = 1, value = "44 463", fill = 1, share = "43%" },
                 { key = "ch111007_00", name = "Torinald", kind = "pawn", order = 2, job = FIGHTER, shade = 1, value = "31 494", fill = 0.71, share = "30%" },
@@ -83,7 +83,7 @@ local function summary_model()
             rows = { { key = "ch300659_00", name = "Guard", kind = "ally", value = "908", fill = 0.02 } },
         },
         heal = {
-            title = "Healed", total = "8 243",
+            title = "Healing", total = "8 243",
             rows = { { key = "ch111002_00", name = "Yves", kind = "pawn", order = 3, job = MAGE, shade = 2, value = "7 012", fill = 1, share = "85%" } },
         },
         armor = { { label = "Party", value = "≈ 68 640", share = "88%" } },
@@ -578,7 +578,7 @@ test("details replace the bars", function()
     draw({ mode = "summary", summary = summary_model(), details = m, history_index = 1, history_count = 1 }, s)
     eq(has_text(i18n.t("details_perfect")), false, "perfect column left out")
     eq(has_text("Wild Fury"), true, "details also open from the summary")
-    eq(has_text("Dealt"), false, "the summary blocks are gone")
+    eq(has_text("Damage Dealt"), false, "the summary blocks are gone")
 
     -- details of an older model (no kind, no job): no crest, no error
     local old = details_model()
@@ -621,7 +621,7 @@ test("summary draws the summary blocks", function()
     draw({ mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, s)
     eq(ui.balanced(), true, "balanced")
     local list = texts()
-    local dealt, healed = "Dealt", "Healed"
+    local dealt, healed = "Damage Dealt", "Healing"
     for _, t in ipairs({ "Victory", "5:18", "Chimera", "80 000", "killed", "Goblin ×3", "3 700", "2 of 3",
         dealt, "Guts", "44 463", "43%", "Allies", "Guard", "908", healed, "7 012", "85%",
         "Party", "≈ 68 640", "88%" }) do
@@ -743,7 +743,7 @@ test("the summary's Other rows: with the allies, alone, and without party damage
     local list = texts()
     eq(index_of(list, "Allies") < index_of(list, "Guard") and index_of(list, "Guard") < index_of(list, "Other"), true,
         "Other follows the allies rows")
-    eq(index_of(list, "Other") < index_of(list, "Healed"), true, "and comes before the healing block")
+    eq(index_of(list, "Other") < index_of(list, "Healing"), true, "and comes before the healing block")
     eq(bar_of("Other", 1).color, C.other, "grey"); eq(bar_of("Other", 2).color, C.other, "the heal row is grey too")
     eq(has_text("200"), true, "value without a share")
 
@@ -753,7 +753,7 @@ test("the summary's Other rows: with the allies, alone, and without party damage
     list = texts()
     eq(has_text("Guard"), false, "ally hidden"); eq(has_text("Allies"), false, "ally block hidden")
     eq(count_text("Other"), 2, "both Other rows stay")
-    eq(index_of(list, "Dealt") < index_of(list, "Other") and index_of(list, "Other") < index_of(list, "Healed"),
+    eq(index_of(list, "Damage Dealt") < index_of(list, "Other") and index_of(list, "Other") < index_of(list, "Healing"),
         true, "Other sits between the damage and healing blocks")
     eq(bar_of("Other", 1).color, C.other, "still grey")
     s:set("show_allies", false)
@@ -770,7 +770,7 @@ test("the summary's Other rows: with the allies, alone, and without party damage
     s:set("summary_allies", false)
     draw(state, s)
     eq(has_text("Allies"), false, "nothing of the block is left"); eq(has_text("Guard"), false, "no ally")
-    eq(has_text("Dealt"), true, "the party's damage stays"); eq(has_text("Guts"), true, "party")
+    eq(has_text("Damage Dealt"), true, "the party's damage stays"); eq(has_text("Guts"), true, "party")
     s:set("summary_other", true)
     s:set("summary_allies", false)
 
@@ -779,19 +779,20 @@ test("the summary's Other rows: with the allies, alone, and without party damage
     m.damage.rows, m.damage.total = {}, "0"
     m.allies.rows = { other_row("200", 1) }
     draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
-    eq(has_text("Dealt"), true, "heading without a total"); eq(has_text("Allies"), false, "no allies heading")
+    eq(has_text("Damage Dealt"), true, "heading without a total"); eq(has_text("Allies"), false, "no allies heading")
     eq(count_text("Other"), 1, "the row")
-    eq(index_of(texts(), "Dealt") < index_of(texts(), "Other"), true, "under the heading")
+    eq(index_of(texts(), "Damage Dealt") < index_of(texts(), "Other"), true, "under the heading")
     -- allies shown and no party damage: the Allies heading, as before
     s:set("summary_allies", true)
     m.allies.rows = { { key = "ch300659_00", name = "Guard", kind = "ally", value = "908", fill = 1 }, other_row("200", 0.2) }
     draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
-    eq(has_text("Allies"), true, "Allies heading"); eq(has_text("Dealt"), false, "no empty damage block")
+    eq(has_text("Allies"), true, "Allies heading"); eq(has_text("Damage Dealt"), false, "no empty damage block")
     -- nothing to show at all: no heading
     s:set("summary_allies", false)
     m.allies.rows = { { key = "ch300659_00", name = "Guard", kind = "ally", value = "908", fill = 1 } }
     draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
-    eq(has_text("Allies"), false, "only a hidden ally: no heading"); eq(has_text("Dealt"), false, "and no damage heading")
+    eq(has_text("Allies"), false, "only a hidden ally: no heading")
+    eq(has_text("Damage Dealt"), false, "and no damage heading")
 end)
 
 test("an Other row is not a button: it has no details", function()
@@ -865,7 +866,7 @@ end)
 test("switched-off summary blocks are not drawn", function()
     local s = fresh()
     local state = { mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }
-    local dealt, healed = "Dealt", "Healed"
+    local dealt, healed = "Damage Dealt", "Healing"
 
     s:set("summary_enemies", false)
     draw(state, s)
@@ -921,8 +922,8 @@ test("switched-off summary blocks are not drawn", function()
     m.allies.rows = { other_row("200", 0.5) }
     draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
     eq(has_text("Allies"), false, "no allies heading"); eq(count_text("Other"), 1, "the Other row")
-    eq(has_text("Dealt"), true, "under the damage heading")
-    eq(index_of(texts(), "Dealt") < index_of(texts(), "Other"), true, "above it")
+    eq(has_text("Damage Dealt"), true, "under the damage heading")
+    eq(index_of(texts(), "Damage Dealt") < index_of(texts(), "Other"), true, "above it")
 end)
 
 test("no damage types in the summary", function()
@@ -934,7 +935,7 @@ test("no damage types in the summary", function()
     eq(err, nil, "no error")
     eq(has_text("Damage types"), false, "no «Damage types» title")
     eq(has_text("Slash") or has_text("Magic") or has_text("78%"), false, "no type rows")
-    eq(has_text("Healed"), true, "the rest of the summary is there")
+    eq(has_text("Healing"), true, "the rest of the summary is there")
     i18n.set("ru")
     draw({ mode = "summary", summary = m, history_index = 1, history_count = 1 }, s)
     eq(has_text("Типы урона"), false, "nor in Russian")
@@ -2462,7 +2463,7 @@ local function full_summary(lang)
     m.title, m.time = t("fight_over"), "125:48"
     m.enemies = { foes(who[1], 1, 1, 240000, 240000), foes(who[2], 2, 1, 130000, 240000),
         foes(who[3], 23, 20, 8000, 8000), foes(who[4], 12, 0, 15000, 22400), foes(nil, 16, 15, 11000, 56000) }
-    m.damage.title, m.heal.title, m.allies.title = t("dealt"), t("healed"), t("allies")
+    m.damage.title, m.heal.title, m.allies.title = t("setting_section_damage"), t("setting_section_heal"), t("allies")
     m.damage.total, m.damage.rows[1].value = "1 706 259", "1 256 073"
     m.allies.rows[2] = other_row("1 000", 0.1)
     m.armor = { { label = t("absorbed_enemies"), value = "≈ 1 580 037", share = "42%" },
@@ -2609,6 +2610,25 @@ test("the summary: a block's title that is too long is cut before its total", fu
         none_over_another(list)
         is_cut(list, "Dealt"); at(list, "12 345 678")
         is_cut(list, "Healed"); at(list, "10 456 789")
+    end)
+end)
+
+test("the sections' names are whole beside totals of millions, with a column of rates and without", function()
+    in_each_language(function(lines)
+        for _, n in ipairs({ { "1 320 230", "4 126" }, { "12 345 678", "38 580" } }) do
+            local live, summary = live_model(), summary_model()
+            for _, id in ipairs({ "damage", "taken", "heal" }) do
+                local name = i18n.t("setting_section_" .. id)
+                live[id].title, live[id].total, live[id].per_sec = name, n[1], n[2] .. i18n.t("per_sec")
+                if summary[id] then summary[id].title, summary[id].total = name, n[1] end
+            end
+            local list = lines({ mode = "live", live = live })
+            none_over_another(list)
+            for _, id in ipairs({ "damage", "taken", "heal" }) do at(list, live[id].title) end
+            list = lines({ mode = "summary", summary = summary, history_index = 1, history_count = 1 })
+            none_over_another(list)
+            for _, id in ipairs({ "damage", "heal" }) do at(list, summary[id].title) end
+        end
     end)
 end)
 

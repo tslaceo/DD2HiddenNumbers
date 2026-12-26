@@ -266,9 +266,9 @@ end)
 
 test("the block of the chosen row is seen, from its title on", function()
     local titles = {
-        meter = { section_damage = "Урон по врагам", section_taken = "Урон по отряду", section_heal = "Лечение",
+        meter = { section_damage = "Нанесённый урон", section_taken = "Полученный урон", section_heal = "Лечение",
             section_allies = "Союзник", section_other = "Падения и среда" },
-        summary = { section_enemies = "Враги", section_damage = "Нанесено", section_heal = "Вылечено",
+        summary = { section_enemies = "Враги", section_damage = "Нанесённый урон", section_heal = "Лечение",
             section_armor = "Поглощено", section_allies = "Союзники", section_other = "Падения и среда" },
     }
     for kind, blocks in pairs(titles) do
@@ -306,9 +306,9 @@ end)
 
 test("a block that is switched off is gone, and the example stays where it was", function()
     local shot = draw("meter", { focus = "section_heal", set = { live_heal = false } })
-    eq(shot.text("Лечение"), nil); eq(shot.text("Урон по отряду") ~= nil, true, words(shot))
+    eq(shot.text("Лечение"), nil); eq(shot.text("Полученный урон") ~= nil, true, words(shot))
     shot = draw("summary", { focus = "section_armor", set = { summary_armor = false } })
-    eq(shot.text("Поглощено"), nil); eq(shot.text("Вылечено") ~= nil, true, words(shot))
+    eq(shot.text("Поглощено"), nil); eq(shot.text("Лечение") ~= nil, true, words(shot))
     for _, s in ipairs({ "live_damage", "live_taken", "live_heal", "show_allies", "live_other" }) do
         eq(#draw("meter", { focus = "section_heal", set = { [s] = false } }).calls > 0, true, s)
     end
@@ -353,7 +353,7 @@ test("the meter is as large as in a fight, and looks the same", function()
                     eq(real[as] ~= nil, true, "the same in a fight: " .. as)
                 end
             end
-            for _, s in ipairs({ "Урон по врагам", "Восставший" }) do
+            for _, s in ipairs({ "Нанесённый урон", "Восставший" }) do
                 near(shot.text(s).raw.x - real[s].x, dx, 1e-6, s); near(shot.text(s).raw.y - real[s].y, dy, 1e-6, s)
             end
             eq(dx % 1 == 0 and dy % 1 == 0 or math.abs(dx - math.floor(dx + 0.5)) < 1e-6, true, "moved by whole pixels")

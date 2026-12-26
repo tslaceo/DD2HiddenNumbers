@@ -1,9 +1,6 @@
 -- Russian texts: key -> string, the same keys and format arguments as lang/en.lua.
 return {
     -- window blocks and header
-    damage_to_enemies = "Урон по врагам",
-    damage_to_party = "Урон по отряду",
-    healing = "Лечение",
     per_sec = "/с",
     allies = "Союзники",
     other = "Прочее",
@@ -19,7 +16,7 @@ return {
     victory = "Победа",
     enemies = "Враги",
     killed = "убит",
-    dealt = "Нанесено",
+    dealt = "Нанесено", -- this and the next: the journal's, see lang/en.lua
     healed = "Вылечено",
     armor = "Поглощено",
     absorbed_enemies = "Враги",
