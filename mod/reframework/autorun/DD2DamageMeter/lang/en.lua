@@ -200,7 +200,8 @@ return {
     setting_help_boss_hp_numbers = "Select the numbers displayed to the right of the boss's Health gauge. Now: %s.",
     setting_help_enemy_hp_numbers = "Select the numbers displayed above enemies' heads. Now: %s.",
     setting_help_player_numbers = "Select the numbers displayed at your Health and Stamina gauges. Now: %s.",
-    setting_help_enemy_hp_size = "Adjust the size of Health numbers and the camp meal timer's number.",
+    setting_help_enemy_hp_size = "Adjust the size of Health numbers and the numbers of the camp meal and "
+        .. "debilitation timers.",
     setting_help_signs_weak = "Toggle the display of the boss's weak point and how many times more damage a melee hit "
         .. "deals to it than to the body. Green: the elements and weapons that work best.",
     setting_help_signs_resist = "Toggle the display of the elements and weapons that work worst on the boss, in red.",

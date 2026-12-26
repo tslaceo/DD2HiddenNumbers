@@ -128,8 +128,8 @@ return {
           ru = "Цифры у ваших шкал здоровья и выносливости. Сейчас: сколько есть и максимум, а в скобках полный "
             .. "максимум, если часть его потеряна." },
         { row = "enemy_hp_size",
-          en = "Adjust the size of Health numbers and the camp meal timer's number.",
-          ru = "Размер цифр здоровья и числа в таймере еды." },
+          en = "Adjust the size of Health numbers and the numbers of the camp meal and debilitation timers.",
+          ru = "Размер цифр здоровья и чисел в таймерах еды и недугов." },
         { row = "signs_weak",
           en = "Toggle the display of the boss's weak point and how many times more damage a melee hit deals to it "
             .. "than to the body. Green: the elements and weapons that work best.",
