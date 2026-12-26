@@ -38,7 +38,8 @@
 - A damage number stays where the hit landed instead of rising. "Damage Numbers" under "On-Screen
   Numbers" is a choice of Colored, the number in the attacker's colour, Underlined, a white number with a line of that
   colour under it, or Off. The one you have set stays: Colored used to be called Rise, Underlined Plates. A hit with a
-  bonus for the enemy's state has a gold diamond before it instead of the "!" after it, a weak-point hit a white one.
+  bonus for the enemy's state has two crossed gold swords before it instead of the "!" after it, a weak-point hit one
+  white sword.
 - The journal opens on a list of your last 100 fights, the newest first, with the summary of the one you stand on beside
   it. F opens the fight: four tabs instead of seven, Summary, Enemies, Skills and Defense, each on one page. Nothing has
   pages to turn any more.
@@ -112,10 +113,10 @@
   save, and a line in REFramework's menu says so. Your fights are counted either way.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
   fight went on.
-- A cleaner fight. A boss now has one row of signs under its health bar. A white diamond with "Head ×1.5" says where to
-  hit it and how many times more a melee hit does there than on the body. A green sword is an element that works best on
-  it, a red sword one that works worst; the sign beside the sword is the element. At the right end is the status in effect
-  or closest to setting off (from 30% on).
+- A cleaner fight. A boss now has one row of signs under its health bar. "Head ×1.5" says where to hit it and how many
+  times more a melee hit does there than on the body. A green sword is an element that works best on it, a red sword
+  one that works worst; the sign beside the sword is the element. At the right end is the status in effect or closest
+  to setting off (from 30% on).
 - The enemy plate, the table of the enemies around you, is gone from the fight. What it said is in the journal, on each
   enemy's page.
 - New settings under "Enemy Weaknesses": a switch each for "Weak Point/Weaknesses" and "Resistances", and "Debilitations":
@@ -172,8 +173,11 @@
 - At the campfire the game's list of effects now says how much a meal gives, beside the game's pluses, and how long it
   lasts. With an Orienteer in the party these are the stronger numbers.
 - After the campfire you see how much longer the meal works, to the left of the signs over your health bar: the picture
-  of the meat, on a dark disc with a thin light rim, turns grey as the time runs out, and beside it are the minutes
-  left. "Camp Meal Timer" under "Hidden Stats" leaves only the icon, only the number, or nothing.
+  of the meat turns grey and the white circle around it runs out, and above it are the minutes left. "Camp Meal Timer"
+  under "Hidden Stats" leaves only the icon, only the number, or nothing.
+- The signs of your own debilitations and weapon enchantments over your health bar show how much longer they last: a
+  circle that runs out around the sign, the sign darkening with it, and the seconds left above. "Debilitation Timer"
+  under "Hidden Stats" leaves only the circle, only the number, or nothing.
 - The hidden stats have a switch for each part instead of one for all: Augments, Skills, Rings, Weapons and Armor, Food
   and Potions, Camp Meal. If you had them off, all of these are off.
 - Hidden stats: the lines that were guesses were settled by reading the game's code, and none of them is marked any

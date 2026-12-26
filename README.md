@@ -35,8 +35,9 @@ absorbed is a recalculation.
   half. Quick hits of one attacker's skill add up into one number. "Damage Numbers" in the settings is a choice of
   Colored (the default), the number in the attacker's colour, Underlined, a white number with a line of that colour
   under it, or Off. A hit is marked when the game adds a bonus for the enemy's state (it is down, off balance or not
-  expecting the attack): bigger, with a gold diamond before it. Buffs such as the Trickster's incense or a jump attack
-  are not marked. A weak-point hit has a small white diamond. "Damage Number Size" sets their size.
+  expecting the attack): bigger, with two crossed gold swords before it. Buffs such as the Trickster's incense or a jump
+  attack are not marked. A weak-point hit has one white sword; a hit that is both has both marks. "Damage Number Size"
+  sets their size.
 - History. The last 100 fights can be paged with the arrows in the summary's header and in the journal. If you want,
   they are kept in a file and are still there after a restart of the game.
 - The whole session. A page of the journal adds up every fight of your character since you started the game: who did how
@@ -74,11 +75,11 @@ How a fight is counted:
 
 A boss fight shows one row of signs under the boss's health bar. From the left:
 
-- where to hit it: a white diamond (the one a weak-point hit has in the damage numbers), a word and a number. "Head
-  ×1.5" means that a melee hit on its head does one and a half times the damage of the same hit on its body. The word is
-  Head, Heart (the open heart of a dragon) or Weak Point: the game marks such a part but has no name for it, so the mod
-  cannot tell you where it is. If slash and strike differ, the number is the smaller one. With several such parts under
-  one word, the number is the smallest of them. A boss without a part worth at least ×1.2 has none of this;
+- where to hit it: a word and a number. "Head ×1.5" means that a melee hit on its head does one and a half times the
+  damage of the same hit on its body. The word is Head, Heart (the open heart of a dragon) or Weak Point: the game
+  marks such a part but has no name for it, so the mod cannot tell you where it is. If slash and strike differ, the
+  number is the smaller one. With several such parts under one word, the number is the smallest of them. A boss without
+  a part worth at least ×1.2 has none of this;
 - green swords: the elements that work best on it, at most two. Red swords: the elements that work worst, at most two.
   Fire, ice, lightning and holy are compared with each other, on its body and on that weak part: against a boss that
   takes all four alike there are no swords;
@@ -292,9 +293,14 @@ lasts is in the empty row under them. With an Orienteer among your pawns they ar
 gives; the game's pluses stay the same.
 
 While your meal works, the picture of the meat stands to the left of the game's signs over your health bar, as large as
-they are, on a dark disc with a thin light rim. It turns grey clockwise as the time runs out, and to the left of it are
-the minutes left, in the last one the seconds. "Camp Meal Timer" in the settings leaves only the icon (it still counts
-the seconds of the last minute), only the number, or nothing.
+they are, on a dark disc with a ragged white circle around it. The circle runs out and the picture turns grey clockwise
+as the time passes, and above it are the minutes left, in the last one the seconds. "Camp Meal Timer" in the settings
+leaves only the icon (it still counts the seconds of the last minute), only the number, or nothing.
+
+The same circle runs out around the game's own signs there while you suffer from a debilitation or your weapon is
+enchanted: the sign darkens with it, and above it are the seconds left, from 100 seconds on the minutes. Signs of other
+effects, such as more attack or defense, have no time: the mod does not know when those end. "Debilitation Timer" leaves
+only the circle, only the number, or nothing.
 
 The rows are one more part of the game's own block, with its lines and letters: under the last line of the thing's card
 on the item and equipment screens, and at the guild a table of their own right above the header of the augments in use,
@@ -457,7 +463,7 @@ On-Screen Numbers, described at the top of this page:
 | Boss Health | `boss_hp_numbers` | `all` | The numbers to the right of the boss's bar, by an example of what they show: "12 340" (`current`), "12 340 / 18 000" (`current_max`), "69%" (`percent`), "12 340 · 69%" (`current_percent`), "12 340 / 18 000 · 69%" (`all`), or Off (`off`) |
 | Enemy Health | `enemy_hp_numbers` | `all` | The same above the enemies' heads |
 | Your Health and Stamina | `player_numbers` | `current_max_full` | The numbers at your own bars, by an example of what they show: "1 240 / 1 500" (`current_max`), "1 240 / 1 500 (1 800)" (`current_max_full`), with the full maximum in brackets while a part of it is lost, or Off (`off`). `true` and `false` from an older version count as `current_max_full` and `off` |
-| Health Number Size | `enemy_hp_size` | `1.0` | The size of the three above and of the camp meal timer's number |
+| Health Number Size | `enemy_hp_size` | `1.0` | The size of the three above; also of the two timers' numbers, but no larger than there is room for over the signs |
 
 Enemy Weaknesses, what the mod tells about the enemies while you fight them (see "Weaknesses and buildup" above):
 
@@ -478,7 +484,8 @@ Hidden Stats (see "Hidden stats" above):
 | Weapons and Armor | `hidden_gear` | `true` | What the card of a weapon or a piece of armor leaves out, on the same two screens |
 | Food and Potions | `hidden_food` | `true` | The numbers of food, potions and extracts, on the item screen |
 | Camp Meal | `hidden_camp` | `true` | What a meal gives and how long it lasts, where you choose the meat at a campfire |
-| Camp Meal Timer | `meal_time` | `both` | How much longer your camp meal works, by the signs over your health bar: `picture` (Icon), `number` (Number), `both` (Both), `off` (Off). "Health Number Size" sets the size of the number |
+| Camp Meal Timer | `meal_time` | `both` | How much longer your camp meal works, by the signs over your health bar: `picture` (Icon), `number` (Number), `both` (Both), `off` (Off). "Health Number Size" makes the number smaller, but not larger |
+| Debilitation Timer | `ailment_time` | `both` | How much longer your debilitations and weapon enchantments last, on their signs over your health bar: `picture` (Circle), `number` (Number), `both` (Both), `off` (Off) |
 
 Key Bindings:
 
