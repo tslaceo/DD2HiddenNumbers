@@ -1485,6 +1485,17 @@ test("an alias counts a new object's hits and heals as the enemy it continues", 
     near(snap.detail.foes[DEMON.key].attacks[PL.key].dealt, 300, 1e-9, "the card has its attack")
 end)
 
+test("enemy: with a full HP, only when it can be that enemy's", function()
+    local f = Fight.new(0)
+    f:add_hit(hit(PL, MINO, { hp0 = 55000, hp1 = 54900 }))
+    local e = f.enemies[MINO.key]
+    eq(f:enemy(MINO.key), e, "asked without one"); eq(f:enemy(MINO.key, 55000), e, "its own")
+    eq(f:enemy(MINO.key, 9000), nil, "another character at its address")
+    eq(f:enemy(MINO.key, 0 / 0), e, "no number: not compared")
+    f:alias(DEMON2.key, MINO.key)
+    eq(f:enemy(DEMON2.key, 55000), e, "by the enemy it counts as"); eq(f:enemy(DEMON2.key, 260000), nil, "likewise")
+end)
+
 test("note_boss: a linked body or a returning enemy's new object marks the enemy it counts as", function()
     local f = Fight.new(0)
     f:add_hit(hit(PL, EYE_A, { hp0 = 650000, hp1 = 649000, final = 1000, frame = 5 }))

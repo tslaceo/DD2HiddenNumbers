@@ -4452,6 +4452,243 @@ test("the meter's enemy line stays with one of two equal enemies, and goes to th
     eq(M.info().errors, 0, "no error caught")
 end)
 
+do -- the meter's header and the boss bar
+
+-- Satanachia: for each of his two phases the game makes another character, with the same full HP; the first is never
+-- killed.
+local function satanachia()
+    return char("ch261001_00", { name = "Satanachia", chara_id = 2610, hostile = true, hp = 427330, max_hp = 427330 })
+end
+
+-- The boss bar `b` goes over to `c`.
+local function bar_to(b, c)
+    b.comp.fields.Target, b.comp.fields.TargetHitCtrl = c.go, c.hc
+end
+
+local function key_of(c) return mod("game/actors").of(c).key end
+local function header() return DD2DM.state.live_model.header end
+
+test("the meter's header goes over to the boss of the second phase, the one the game's boss bar is on", function()
+    world({ settings = no_hints({ enemy_hp_numbers = "off" }) })
+    bars_scene()
+    local M = load()
+    local first, second = satanachia(), satanachia()
+    local b = boss_bar(first)
+    W.mode = 2
+    frame()
+    hit(W.casca, first, 47006, 380324)
+    frame(0.2)
+    eq(header().key, key_of(first), "the first phase"); eq(header().hp_text, "380 324 / 427 330", "his HP")
+    -- the second phase: from the first build after a hit made him an enemy of the fight
+    bar_to(b, second)
+    hit(W.casca, second, 7330, 420000)
+    frame(0.2)
+    eq(header().key, key_of(second), "the second phase"); eq(header().hp_text, "420 000 / 427 330", "his HP")
+    -- and with the bar's HP in every frame
+    second.hp = 39711
+    frame()
+    eq(numbers(), "39 711 / 427 330 · 9%", "the boss bar's numbers")
+    eq(Drawn.has("39 711 / 427 330"), true, "the header's in the same frame")
+    eq(Drawn.has("380 324 / 427 330"), false, "not the first one's")
+    -- both hit in turn: it is about the one under the bar
+    for i = 1, 4 do
+        local c = i % 2 == 0 and second or first
+        hit(W.casca, c, 10, c.hp - 10)
+        frame(0.2)
+        eq(header().key, key_of(second), "no jump, " .. i)
+    end
+    -- the bar gone for a while: the one shown, whoever is hit; then back
+    b.drawn = false
+    for _ = 1, 3 do
+        hit(W.casca, first, 10, first.hp - 10)
+        frame(0.5)
+        eq(header().key, key_of(second), "no bar: it stays")
+    end
+    b.drawn = true
+    frame(0.5)
+    eq(header().key, key_of(second), "the bar back")
+    -- killed, and the bar gone: he heads the window till the fight ends, not the first one, who is there still
+    hit(W.casca, second, second.hp, 0)
+    frame(0.2)
+    eq(header().hp_text, "0 / 427 330", "killed")
+    b.drawn = false
+    for _ = 1, 10 do
+        frame(0.5)
+        eq(header().key, key_of(second), "still him"); eq(Drawn.has("0 / 427 330"), true, "at 0")
+    end
+    eq(M.state.bar_enemy, key_of(second), "the bar was last on him")
+    W.mode = 0
+    frame()
+    frame(2.5)
+    eq(header().hp_text, "0 / 427 330", "to the last")
+    frame(0.6)
+    eq(M.state.fight, nil, "the fight is over"); eq(M.state.bar_enemy, nil, "and he is forgotten")
+    eq(M.state.summary_model.enemies[1].times, "×2", "both on the summary's one row")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the header goes by the boss bar whatever it is read for, and stays where it was when nothing reads it", function()
+    for _, case in ipairs({ { "the HP numbers", "boss_hp_numbers", "all", true },
+                            { "the journal", "journal", true, true }, { "the hints", "signs_weak", true, true },
+                            { "nothing", "journal", false, false } }) do
+        local what, follows = case[1], case[4]
+        local o = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = "off",
+            journal = false })
+        o[case[2]] = case[3]
+        world({ settings = o })
+        bars_scene()
+        local M = load()
+        local first, second = satanachia(), satanachia()
+        local b = boss_bar(first)
+        W.mode = 2
+        frame()
+        hit(W.casca, first, 47006, 380324)
+        frame(0.2)
+        eq(header().key, key_of(first), what .. ": the first phase")
+        bar_to(b, second)
+        hit(W.casca, second, 7330, 420000)
+        frame(0.2)
+        eq(header().key, key_of(follows and second or first), what .. ": the second phase")
+        -- his full HP is read once for it (the numbers read theirs each frame)
+        local from, n = #R.calls, 0
+        for _ = 1, 5 do frame() end
+        for i = from + 1, #R.calls do
+            local call = R.calls[i]
+            if call.this == second and call.sig == "get_OriginalMaxHp" then n = n + 1 end
+        end
+        eq(n, case[2] == "boss_hp_numbers" and 5 or 0, what .. ": the reads of his full HP in five frames")
+        -- the mark of a boss is the journal's alone
+        end_battle()
+        for _, e in pairs(M.state.history:get(1).enemies) do
+            eq(e.boss, case[3] == true and case[2] == "journal" or nil, what .. ": the mark kept with the fight")
+        end
+        eq(M.info().errors, 0, what .. ": no error caught")
+    end
+end)
+
+test("the header: a boss bar over a smaller enemy, or over another character at a reused address, moves nothing",
+    function()
+    for _, format in ipairs({ "all", "off" }) do -- read for its numbers, or for the journal alone
+        world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = format }) })
+        bars_scene()
+        local M = load()
+        local ogre = char("ch230001_00_1", { name = "Ogre", hostile = true, hp = 9000, max_hp = 9000 })
+        local cyclops = char("ch230002_00_1", { name = "Cyclops", hostile = true, hp = 9000, max_hp = 9000 })
+        local b = boss_bar(W.goblin)
+        W.mode = 2
+        frame()
+        hit(W.casca, ogre, 100, 8900)
+        frame(0.2)
+        hit(W.casca, cyclops, 100, 8900)
+        strike()
+        frame(0.2)
+        eq(header().title, "Ogre", "the bar over the goblin: the largest, the one shown")
+        -- the cyclops goes, alive, and the game gives its address to a boss of another full HP
+        local boss = char("ch250000_00", { name = "Griffin", hostile = true, hp = 40000, max_hp = 90000 })
+        boss.addr = cyclops.addr
+        bar_to(b, boss)
+        frame(0.2)
+        eq(mod("game/actors").cached(boss).key, key_of(cyclops), "known by the cyclops's Actor")
+        eq(header().title, "Ogre", "the ogre's still"); eq(header().hp_text, "8 900 / 9 000", "with its HP")
+        bar_to(b, cyclops)
+        frame(0.2)
+        eq(header().title, "Cyclops", "the bar over the cyclops itself")
+        eq(M.info().errors, 0, "no error caught")
+    end
+end)
+
+test("the header: a boss bar over a returning enemy's new character, or a linked body, is on the enemy it counts as",
+    function()
+    world({ settings = no_hints({ enemy_hp_numbers = "off" }) })
+    bars_scene()
+    local M = load()
+    frame()
+    local other
+    local d1 = demon_fight(nil, function(d)
+        hit(W.player, d, 237388, 22612)
+        other = demon(200000, 8)
+        hit(W.casca, other, 1000, 199000)
+    end)
+    local d2 = demon(22612)
+    boss_bar(d2)
+    frame_at(115.5)
+    hit(W.player, d2, 1000, 21612)
+    frame()
+    M.state.live_model = nil -- nothing shown yet
+    hit(W.casca, other, 1000, 198000)
+    frame(0.2)
+    eq(M.state.fight:snapshot(M.state.t).enemies[key_of(d2)], nil, "he goes on as the demon of before")
+    eq(header().key, key_of(d1), "the header's"); eq(header().hp_text, "21 612 / 260 000", "his HP")
+    eq(M.info().errors, 0, "no error caught")
+
+    world({ settings = no_hints({ enemy_hp_numbers = "off" }) })
+    bars_scene()
+    M = load()
+    local function eye() return char("ch256000_00", { name = "Evil Eye", chara_id = 9, hostile = true, hp = 650000,
+        max_hp = 650000 }) end
+    local a, body, third = eye(), eye(), eye()
+    boss_bar(body)
+    W.mode = 2
+    frame()
+    hit(W.casca, a, 1000, 649000)
+    hit(W.casca, body, 2000, 647000)
+    frame(0.2)
+    eq(header().key, key_of(body), "two enemies so far: the one under the bar")
+    -- a hit on the one that the other mirrors: one enemy from now on, the one the party hit first
+    local fight, actors = M.state.fight, mod("game/actors")
+    local t, n = M.state.t, M.state.frame
+    fight:add_hit({ t = t, attacker = actors.of(W.casca), victim = actors.of(a), skill = {}, final = 500, hp0 = 647000,
+        hp1 = 646500, frame = n })
+    fight:add_hit({ t = t, victim = actors.of(body), skill = {}, final = 500, hp0 = 647000, hp1 = 646500, mirror = true,
+        frame = n })
+    eq(fight.enemies[key_of(body)], nil, "linked")
+    body.hp = 646500
+    frame()
+    hit(W.casca, third, 1000, 649000)
+    frame(0.2)
+    eq(header().key, key_of(a), "the enemy it counts as"); eq(header().hp_text, "646 500 / 650 000", "its HP")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the enemy the boss bar was on is forgotten with its fight, and with the world", function()
+    world({ settings = no_hints({ enemy_hp_numbers = "off" }) })
+    bars_scene()
+    local M = load()
+    local ogre = char("ch230001_00_1", { name = "Ogre", hostile = true, hp = 9000, max_hp = 9000 })
+    local cyclops = char("ch230002_00_1", { name = "Cyclops", hostile = true, hp = 9000, max_hp = 9000 })
+    local b = boss_bar(cyclops)
+    local function both()
+        hit(W.casca, cyclops, 10, cyclops.hp - 10)
+        frame()
+        M.state.live_model = nil -- nothing shown yet
+        hit(W.casca, ogre, 10, ogre.hp - 10)
+        frame(0.2)
+        return header().title
+    end
+    W.mode = 2
+    frame()
+    eq(both(), "Cyclops", "the one under the bar, though the ogre was hit last")
+    end_battle()
+    b.drawn = false
+    W.mode = 2
+    frame()
+    eq(both(), "Ogre", "another fight, no bar: the one hit last")
+    b.drawn = true
+    frame(0.5)
+    eq(header().title, "Cyclops", "the bar again")
+    -- the world goes with the fight open
+    R.method("app.CharacterManager", "get_ManualPlayer", function() return nil end)
+    scene_change()
+    eq(M.state.fight, nil, "no fight")
+    b.drawn = false
+    R.method("app.CharacterManager", "get_ManualPlayer", function() return W.player end)
+    frame(1)
+    eq(both(), "Ogre", "in the next world: the one hit last")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+end
+
 test("boss HP numbers off, or the journal open: the boss bar is neither read nor drawn", function()
     -- the hints, the player's numbers and the journal off too: they read the game's bars for themselves
     world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = false,

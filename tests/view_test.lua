@@ -679,6 +679,119 @@ test("header: among equals it stays with the one it is about until that dies or 
     eq(look(13), CHIMERA.key, "a key of no enemy")
 end)
 
+test("header: of living enemies as big, the one the game's boss bar is on", function()
+    -- a boss of two phases: the game puts another character there for the second, and the first is never killed
+    local first, second = mob("ch261001_00", 1, 427330), mob("ch261001_00", 2, 427330)
+    local f = Fight.new(0)
+    local strike = striker(f)
+    local shown
+    local function look(t, boss)
+        shown = View.live(f:snapshot(t), t, ctx(), nil, shown, boss)
+        return shown.header.key
+    end
+    strike(GUTS, first, "N_軽", 47006, { t = 1 })
+    eq(look(1, first.key), first.key, "the first phase")
+    strike(GUTS, second, "N_軽", 1000, { t = 2 })
+    eq(look(2, first.key), first.key, "the bar still on the first")
+    eq(look(3, second.key), second.key, "the bar goes over: so does the header")
+    eq(shown.header.hp_text, "426 330 / 427 330", "with that one's HP")
+    for t = 4, 9 do
+        strike(GUTS, t % 2 == 0 and first or second, "N_軽", 10, { t = t })
+        eq(look(t, second.key), second.key, "it does not jump with the hits: " .. t)
+    end
+    -- no bar known, or one on nobody of this fight: as without it, the one shown
+    eq(look(10, nil), second.key, "no bar"); eq(look(11, "ch999999_00_1"), second.key, "a key of no enemy")
+    -- a smaller one under the bar does not head the window, nor does one that is dead
+    local small = goblin(1)
+    strike(GUTS, small, "N_軽", 10, { t = 12 })
+    eq(look(12, small.key), second.key, "the largest all the same")
+    f.enemies[second.key].killed = true
+    eq(look(13, second.key), first.key, "killed under the bar: the other one as big")
+    f.enemies[first.key].killed = true
+    eq(look(14, second.key), small.key, "both dead: the next")
+    f.enemies[small.key].killed = true
+    local none = look(15, nil)
+    eq(look(16, small.key), none, "nobody alive: the biggest, whatever the bar is on")
+end)
+
+test("header: the boss of the bar killed, a living one of his kind, as big and hit before him, is passed over",
+    function()
+    local function boss(n, id, base)
+        local m = mob(base or "ch261001_00", n, 427330)
+        m.chara_id = id
+        return m
+    end
+    local first, second, small = boss(1, 2610), boss(2, 2610), goblin(1)
+    local f, strike
+    local function begin()
+        f = Fight.new(0)
+        strike = striker(f)
+    end
+    local function header(shown, bar)
+        return View.live(f:snapshot(20), 20, ctx(), nil, { header = { key = shown } }, bar).header
+    end
+    begin()
+    strike(GUTS, first, "N_軽", 47006, { t = 1 })
+    strike(GUTS, second, "N_軽", 400000, { t = 2 })
+    eq(header(first.key).key, first.key, "both alive: as ever")
+    strike(GUTS, second, "N_軽", 27330, { t = 3 })
+    -- nobody else alive: the one killed, whatever was shown before
+    for _, shown in ipairs({ first.key, second.key, "nobody" }) do
+        local h = header(shown, second.key)
+        eq(h.key, second.key, "the killed one"); eq(h.hp_text, "0 / 427 330", "at 0")
+    end
+    eq(header(second.key).key, first.key, "the bar never read: the living one")
+    eq(header(first.key, first.key).key, first.key, "the bar on the living one: he is back, not hit yet")
+    strike(GUTS, small, "N_軽", 10, { t = 4 })
+    eq(header(second.key, second.key).key, small.key, "a smaller one alive: that one")
+    strike(GUTS, first, "N_軽", 10, { t = 5 })
+    eq(header(small.key, second.key).key, first.key, "hit again: he counts as before")
+    -- one blow on both: the killed one, though the living one took more
+    begin()
+    strike(GUTS, first, "N_軽", 427000, { t = 1 })
+    strike(GUTS, second, "N_軽", 427330, { t = 2 })
+    strike(GUTS, first, "N_軽", 10, { t = 2 })
+    f.actors[first.key].taken = 900000
+    eq(header(first.key, second.key).hp_text, "0 / 427 330", "hit last in one frame")
+    -- nothing known of the kind, or of the last hit, and another kind: the living one
+    for what, two in pairs({ ["no kind"] = { boss(1), boss(2) }, ["two kinds"] = { boss(1, 2610), boss(2, 2611) } }) do
+        begin()
+        strike(GUTS, two[1], "N_軽", 10, { t = 1 })
+        strike(GUTS, two[2], "N_軽", 427330, { t = 2 })
+        eq(header(two[2].key, two[2].key).key, two[1].key, what)
+    end
+    for _, e in ipairs({ { 0, 5 }, { nil, 5 }, { 5, nil }, { "1", 5 }, {} }) do
+        local snap = snapshot({ stats(first), stats(second) }, { enemies = {
+            [first.key] = foe(first, { hp = 100, last_hit = e[1] }),
+            [second.key] = foe(second, { hp = 0, killed = true, last_hit = e[2] }) } })
+        local h = View.live(snap, 10, ctx(), nil, nil, second.key).header
+        eq(h.key, first.key, "no time of a hit: not passed over")
+    end
+end)
+
+test("header: one of a pack killed, the header is about a living one at once", function()
+    local function one(n)
+        local g = goblin(n)
+        g.chara_id = 2200
+        return g
+    end
+    local a, b, c, ogre, small = one(1), one(2), one(3), mob("ch230001_00", 1, 192000), wolf(1, 900)
+    local f = Fight.new(0)
+    local strike = striker(f)
+    local function key(bar)
+        return View.live(f:snapshot(9), 9, ctx(), nil, { header = { key = c.key } }, bar).header.key
+    end
+    strike(GUTS, small, "N_軽", 900, { t = 1 })
+    strike(GUTS, a, "N_軽", 10, { t = 2 })
+    strike(GUTS, b, "N_軽", 10, { t = 3 })
+    strike(GUTS, c, "N_軽", 3700, { t = 4 })
+    eq(key(), b.key, "no boss bar"); eq(key(small.key), b.key, "the bar was on another one, killed")
+    strike(GUTS, ogre, "N_軽", 10, { t = 1 })
+    eq(key(ogre.key), ogre.key, "a bigger one under the bar, alive")
+    strike(GUTS, ogre, "N_軽", 191990, { t = 5 })
+    eq(key(ogre.key), b.key, "and killed")
+end)
+
 test("header: the key of the enemy it is about; View.header_hp makes its HP text from an enemy entry", function()
     local g = goblin(1)
     local snap = snapshot({ stats(g), stats(CHIMERA) }, {
