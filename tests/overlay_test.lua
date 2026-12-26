@@ -1337,6 +1337,7 @@ test("a meter measured is as large as once it is drawn: at any size, on any disp
                     local left, right, down, err
                     for _ = 1, 8 do                -- on a low display it settles as the window does
                         rec.clear()
+                        ui.clear_calls()
                         left, right, down, err = Overlay.measure(state, s)
                         eq(err, nil, where); eq(#rec.calls, 0, where .. ": nothing is drawn")
                         eq(ui.balanced(), true, where)
@@ -1355,6 +1356,35 @@ test("a meter measured is as large as once it is drawn: at any size, on any disp
     local s = fresh()
     eq(Overlay.measure({ mode = "hidden", live = live_model() }, s), nil, "nothing to be drawn has no size")
     eq(Overlay.measure({ mode = "summary" }, s), nil)
+end)
+
+test("what is measured does not depend on what was measured before it in the same frame, itself or another, or "
+    .. "one that raised", function()
+    local broken = live_model()
+    broken.taken.rows[1].name = {}                 -- it raises half way down
+    local live, summary, error_in = { mode = "live", live = live_model() },
+        { mode = "summary", summary = summary_model() }, { mode = "live", live = broken }
+    for _, open in ipairs({ false, true }) do
+        local s = fresh()
+        ui.drawing_ui = open
+        local function size(state)
+            local left, right, down, err = Overlay.measure(state, s)
+            return string.format("%s %s %s %s", left, right, down, err)
+        end
+        local function alone(state)
+            ui.clear_calls()
+            return size(state)
+        end
+        local of_live, of_summary = alone(live), alone(summary)
+        eq(of_live ~= of_summary, true, "two sizes")
+        ui.clear_calls()
+        eq(size(live), of_live); eq(size(summary), of_summary, "after another one")
+        eq(size(summary), of_summary, "after itself"); eq(size(live), of_live, "after them all")
+        eq(size(error_in):find("nil nil nil", 1, true), 1, "it raises")
+        eq(size(live), of_live, "after one that raised"); eq(size(summary), of_summary)
+        eq(ui.balanced(), true)
+        ui.drawing_ui = false
+    end
 end)
 
 test("the meter that is there knows nothing of another one that is measured", function()

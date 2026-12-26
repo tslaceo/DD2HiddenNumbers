@@ -55,8 +55,9 @@
 -- each side (left: 0 or more), and that place, also while the mouse has the window; nil before anything was drawn.
 -- Overlay.measure(state, settings) -> left, right, down | nil, nil, nil, err: the same of what draw would draw for this
 -- `state` now: laid out by the same code, in an unseen window of its own, and nothing of it drawn. What is drawn knows
--- nothing of it. On a low display a large one takes a few calls to come to its size, as the window takes a few frames.
--- nil where there is nothing to draw, or with the message of an error. Never raises.
+-- nothing of it, nor does one measured after it in the same frame. On a low display a large one takes a few calls to
+-- come to its size, as the window takes a few frames. nil where there is nothing to draw, or with the message of an
+-- error. Never raises.
 -- Overlay.WIDTH: the width of the window's content at meter_size 1 on a display of 1920 x 1080 (imgui's padding comes
 -- on each side; the details of a character can be wider).
 -- Overlay.COLORS = { vocation = { colour by app.Character.JobEnum }, unknown, ally, other, enemy, enemy_label }   ImU32
@@ -912,6 +913,7 @@ local function ended(fn, ...)
     local ok, err = pcall(fn, started, ...)
     -- innermost first; a failing end must not hide the first error
     if started.colour then pcall(imgui.pop_style_color, 1) end
+    if started.top then pcall(imgui.set_cursor_screen_pos, { started.top.x, started.top.y }) end
     if started.window then pcall(imgui.end_window) end
     return (not ok) and tostring(err) or nil
 end
@@ -937,13 +939,16 @@ local function draw_window(started, state, settings, actions)
     keep_inside(v, st.right, st.down, held)
 end
 
--- `size`: takes how far it reaches.
+-- `size`: takes how far it reaches. Several are measured in one frame, and imgui goes on with a window begun again in
+-- the same frame where its cursor was left, not at its top: so that each begins at the top, the cursor is put back there
+-- before the window is ended (started.top).
 local function measure_window(started, state, settings, size)
     local view = pick_view(state)
     if not view then return end
     if epoch ~= Gfx.epoch() then forget_epoch() end
     imgui.set_next_window_pos({ 0, 0 }, COND_ALWAYS, { 0, 0 })
     begin(started, "DD2DamageMeter overlay, measured", false)
+    started.top = imgui.get_cursor_screen_pos()
     local wp = imgui.get_window_pos()
     size[1], size[2], size[3] = reach(wp, draw_view(view, state, settings.values, false, {}, wp, true))
 end

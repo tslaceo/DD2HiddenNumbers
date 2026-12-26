@@ -8,6 +8,8 @@
 --   ui.inputs["Opacity"] = 0.5                  -- the next widget with that label reports a change
 --   ui.places["name"] = { x = 1, y = 2 }        -- the mouse has taken that window there: each stays where it was left;
 --                                                  ui.window_pos = { x, y } does it to the next one begun
+--   ui.clear_calls()                            -- a new frame. As with ImGui, a window begun again under its name
+--                                                  before that goes on under what is in it already
 --
 -- Only calls that the mod uses and that exist in REFramework's imgui binding
 -- are faked; calling anything else fails like it would in the game (nil).
@@ -83,6 +85,10 @@ function imgui.begin_window(name, open, flags)
     end
     ui.line_x = ui.window_pos.x + PAD
     ui.cursor = { x = ui.line_x, y = ui.window_pos.y + PAD }
+    local before = ui.ended[name]
+    if before then -- it goes on where it ended, and moves along when it was put elsewhere
+        ui.cursor = { x = before.x + ui.window_pos.x, y = before.y + ui.window_pos.y }
+    end
     rec("begin_window", name, open, flags)
     return true
 end
@@ -90,6 +96,7 @@ end
 function imgui.end_window()
     if ui.window_stack == 0 then error("end_window without begin_window", 2) end
     ui.window_stack = ui.window_stack - 1
+    ui.ended[ui.window.name] = { x = ui.cursor.x - ui.window_pos.x, y = ui.cursor.y - ui.window_pos.y }
     rec("end_window")
 end
 
@@ -335,6 +342,7 @@ function ui.reset()
     ui.keys_down = {}          -- vk -> true
     ui.window_pos, ui.last_pos, ui.places = { x = 0, y = 0 }, nil, {}
     ui.window_size = nil       -- set by set_next_window_size
+    ui.ended = {}              -- the windows of this frame: where in each the cursor was left
     ui.display = { x = 1920, y = 1080 } -- imgui.get_display_size()
     ui.header_open = true      -- collapsing_header result
     ui.hovered = {}            -- button id -> true
@@ -351,10 +359,12 @@ function ui.reset()
     ui.next_size = nil
 end
 
--- Forgets the calls recorded so far but keeps the simulated state (window position, mouse...).
+-- A new frame: forgets the calls recorded so far but keeps the simulated state (window position, mouse...). Whatever
+-- drives the mod by frames calls it before each.
 function ui.clear_calls()
     ui.calls = {}
     ui.items = {}
+    ui.ended = {}
 end
 
 function ui.calls_of(fn)
