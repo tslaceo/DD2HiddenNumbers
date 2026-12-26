@@ -460,10 +460,11 @@ test("plates: the number white, under it a line of the attacker's colour, as lar
         eq(t.color, WHITE, "white"); near(t.px, 18 * size, 1e-9, "its size")
         eq(line.color & 0xFFFFFF, UI.ink(list.items[1]) & 0xFFFFFF, "the line in the attacker's colour")
         near(line.color >> 24, 204 * t.alpha, 0.5, "80 % opaque and fading with it")
-        -- 5 px under a text of the game's font size 38, 6 px longer at both ends, 46 px under its box's top
+        -- 5 px under a text of the game's font size 38, 46 px under its box's top
         local k = t.px * 1.2 / 38
-        near(line.y1 - line.y0, 5 * k, 0.5, "as thick"); near(line.x0, t.x - 6 * k, 1, "longer on the left")
-        near(line.x1, t.x + 5 * t.px / 2 + 6 * k, 1, "and on the right")
+        near(line.y1 - line.y0, 5 * k, 0.5, "as thick")
+        near(line.x0, t.x - 0.06 * t.px, 0.51, "a little longer on the left")
+        near(line.x1, t.x + 5 * t.px / 2 + 0.06 * t.px, 1, "and on the right")
         local top = require("DD2DamageMeter/native/skin").TEXT_TOP
         near(line.y0, t.y - t.px * top + 46 * k, 1, "under the digits")
     end
@@ -475,16 +476,18 @@ test("plates: the number white, under it a line of the attacker's colour, as lar
     draw(list, s, 0.1)
     local upper, lower = rec.calls_of("add_rect_filled")[2], rec.calls_of("text")[1]
     eq(upper.y1 <= lower.y, true, "the upper one's line over the lower one")
-    -- the line goes from the first mark on, under all of them
+    -- the line goes from the first mark on, under all of them; farther before one that is seen from its left edge on
+    local before = { sword = 0.06, swords = 0.12, diamond = 0.12 }
     for can in pairs(CAN) do
-        for _, bonus in ipairs({ 0, 0.5 }) do
+        for _, o in ipairs({ { true, 0 }, { true, 0.5 }, { false, 0.5 } }) do
             rec.marks = CAN[can]
             list:clear()
-            list:add(hit(CASCA, GOB, { weak_damage = true, target_bonus = bonus }), 100, 0, 1)
+            list:add(hit(CASCA, GOB, { weak_damage = o[1], target_bonus = o[2] }), 100, 0, 1)
             draw(list, s, 0.3)
             local under, t = rec.calls_of("add_rect_filled")[1], rec.calls_of("text")[1]
-            near(under.x0, marks()[1].x - 0.19 * t.px, 0.51, can .. ": from it on")
-            near(under.x1, t.x + 3 * t.px / 2 + 0.19 * t.px, 1, can .. ": to the number's end")
+            local first = marks()[1]
+            near(under.x0, first.x - before[first.name] * t.px, 0.51, can .. ": from it on, " .. first.name)
+            near(under.x1, t.x + 3 * t.px / 2 + 0.06 * t.px, 1, can .. ": to the number's end")
             eq(rec.calls[1], under, "what overlaps it lies over it")
         end
     end
@@ -496,6 +499,30 @@ test("plates: the number white, under it a line of the attacker's colour, as lar
     draw(list, s, 0.1)
     local line = rec.calls_of("add_rect_filled")[1]
     eq(line.y1 - line.y0, 1, "never less than a pixel")
+end)
+
+test("plates: no mark and no digit reaches past the line's ends, at any size", function()
+    local s = fresh({ damage_numbers_style = "plates" })
+    rec.width = function(text, px) return #text * 0.61 * 1.2 * px end -- the digits of the game's font
+    local ok, err = pcall(function()
+        for _, display in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } }) do
+            ui.display = { x = display[1], y = display[2] }
+            for size = 0.5, 3, 0.05 do
+                s.values.damage_numbers_size = size
+                for i, o in ipairs({ {}, { weak = true }, { crit = true }, { weak = true, crit = true } }) do
+                    for _, t in ipairs(o.crit and { 0, 0.07, 0.3 } or { 0.3 }) do   -- a crit pops
+                        local c, m = shown(s, 257, o, t, "257")
+                        local line, what = rec.calls_of("add_rect_filled")[1], display[2] .. " " .. size .. " " .. i
+                        -- a mark is drawn on whole pixels: up to half a one to the left of where it is asked for
+                        eq(line.x0 <= (m[1] and m[1].x - 0.5 or c.x), true, what .. ": on the left")
+                        eq(line.x1 >= c.x + rec.width("257", c.px), true, what .. ": on the right")
+                    end
+                end
+            end
+        end
+    end)
+    rec.width = nil
+    if not ok then error(err, 0) end
 end)
 
 test("a crit is larger with its mark in gold, a weak hit has a white one, in both styles, whoever hit", function()
