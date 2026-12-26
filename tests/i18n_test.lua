@@ -24,9 +24,8 @@ local KEYS = {
     "dialog_reset", "dialog_start_over", "dialog_yes", "dialog_no", "journal_empty", "journal_off_where",
     -- the enemies' own damage, a party member's own damage and heals by source
     "env", "own_blood_pact", "own_self", "own_lifesteal", "own_regen",
-    -- the status buildup bars under the boss bar: the hits left in every plural form
-    "buildup_hits_one", "buildup_hits_few", "buildup_hits_many", "buildup_hits_other", "status_WetElectric",
-    "buildup_lean", "buildup_blown",
+    -- the status buildup bars under the boss bar
+    "status_WetElectric", "buildup_lean", "buildup_blown",
     -- an active status's time left and the resistance
     "buildup_left", "buildup_resist",
     -- the hidden-stats panel's own texts
@@ -249,9 +248,6 @@ local REDESIGN_TEXTS = {
 
 -- The buildup of statuses under the boss bar, key -> { ru, en }.
 local BUILDUP_TEXTS = {
-    -- the hits left: ru «удар / удара / ударов», en "hit / hits"
-    buildup_hits_one = { "≈ %s удар", "≈ %s hit" }, buildup_hits_few = { "≈ %s удара", "≈ %s hits" },
-    buildup_hits_many = { "≈ %s ударов", "≈ %s hits" }, buildup_hits_other = { "≈ %s удара", "≈ %s hits" },
     -- a wet enemy's shock, built up as a status of its own
     status_WetElectric = { "Оцепенение (мокрый)", "Shock (Wet)" },
     -- the poise rows
@@ -546,10 +542,13 @@ test("the redesign's texts, word for word; «Эффект» is gone", function()
     eq(ru.jcol_effect, nil, "ru: no effect column"); eq(en.jcol_effect, nil, "en: no effect column")
 end)
 
-test("the buildup's texts, word for word", function()
+test("the buildup's texts, word for word; none tells how many hits are left", function()
     for key, text in pairs(BUILDUP_TEXTS) do
         eq(ru[key], text[1], "ru." .. key)
         eq(en[key], text[2], "en." .. key)
+    end
+    for _, texts in ipairs({ ru, en }) do
+        for key in pairs(texts) do eq(key:find("^buildup_hits"), nil, key) end
     end
 end)
 

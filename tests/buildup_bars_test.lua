@@ -53,24 +53,34 @@ local function said(color)
     return table.concat(out, "|")
 end
 
-local FAINT = { id = 3, name = "Faint", value = 313, max = 1400, hits = 11 }
-local FIRE = { id = 5, name = "FireSpread", value = 1800, max = 5000, hits = 7 }
+-- fn(px) with the rows' texts of that size, px at 100 % on 1920 x 1080.
+local function with_font(px, fn)
+    local usual = BuildupBars.FONT_SIZE
+    BuildupBars.FONT_SIZE = px
+    local ok, err = pcall(fn, px)
+    BuildupBars.FONT_SIZE = usual
+    if not ok then error(px .. " px: " .. tostring(err), 0) end
+end
 
-test("the texts: the status word; value / threshold and ≈ hits, the plural forms", function()
+-- With each they may get: the page has to be right with all.
+local function each_font(fn)
+    for _, px in ipairs({ 14, 16, 18 }) do with_font(px, fn) end
+end
+
+local FAINT = { id = 3, name = "Faint", value = 313, max = 1400 }
+local FIRE = { id = 5, name = "FireSpread", value = 1800, max = 5000 }
+
+test("the texts: the status word; value / threshold and nothing about hits", function()
     i18n.set("ru")
     eq(BuildupBars.label(FAINT), "Обморок", "the journal's status word")
     eq(BuildupBars.label({ id = 14, name = "WetElectric" }), "Оцепенение (мокрый)", "WetElectric's own word")
-    eq(BuildupBars.numbers(FIRE), "1 800 / 5 000 · ≈ 7 ударов", "7: ударов")
-    for n, word in pairs({ [1] = "удар", [2] = "удара", [4] = "удара", [5] = "ударов", [11] = "ударов",
-        [21] = "удар", [22] = "удара" }) do
-        eq(BuildupBars.numbers({ value = 10, max = 100, hits = n }), "10 / 100 · ≈ " .. n .. " " .. word, "ru " .. n)
-    end
-    eq(BuildupBars.numbers({ value = 313.4, max = 1400 }), "313 / 1 400", "before the first rise: no hits")
+    eq(BuildupBars.numbers(FIRE), "1 800 / 5 000", "value / threshold")
+    eq(BuildupBars.numbers({ value = 313.4, max = 1400 }), "313 / 1 400", "whole numbers")
+    eq(BuildupBars.numbers({ value = 10, max = 100, hits = 7 }), "10 / 100", "no hits, whoever would give them")
     eq(BuildupBars.numbers({ value = 313 }), "313", "no threshold: the value alone")
     i18n.set("en")
     eq(BuildupBars.label(FAINT), "Unconscious", "en")
-    eq(BuildupBars.numbers({ value = 10, max = 100, hits = 1 }), "10 / 100 · ≈ 1 hit", "en 1")
-    eq(BuildupBars.numbers({ value = 10, max = 100, hits = 2 }), "10 / 100 · ≈ 2 hits", "en 2")
+    eq(BuildupBars.numbers(FIRE), "1 800 / 5 000", "en")
     eq(BuildupBars.label({ id = 14, name = "WetElectric" }), "Shock (Wet)", "WetElectric's word in English")
     -- a status with no word: its enum name, else its number
     eq(BuildupBars.label({ id = 99, name = "Stun" }), "Stun", "no word: the enum name")
@@ -79,7 +89,7 @@ test("the texts: the status word; value / threshold and ≈ hits, the plural for
 end)
 
 test("Blind's row: its word with « ?» after it, in both languages; another status's without", function()
-    local BLIND = { id = 23, name = "Blind", value = 40, max = 100, hits = 3 }
+    local BLIND = { id = 23, name = "Blind", value = 40, max = 100 }
     i18n.set("ru")
     eq(BuildupBars.label(BLIND), "Ослепление ?", "ru")
     eq(BuildupBars.label(FAINT), "Обморок", "Faint unmarked")
@@ -102,7 +112,7 @@ test("the colour of each status, any other grey", function()
     local bars = rec.calls_of("gauge")
     eq(bars[1].color, abgr(0xD8D070), "Faint's bar"); eq(bars[2].color, abgr(0xF0A050), "burning's")
     eq(said(WHITE), "Обморок|Воспламенение", "the words")
-    eq(said(DIM), "313 / 1 400 · ≈ 11 ударов|1 800 / 5 000 · ≈ 7 ударов", "the numbers")
+    eq(said(DIM), "313 / 1 400|1 800 / 5 000", "the numbers")
 end)
 
 test("a row is its word, its numbers and the boss's bar in the status's colour, between the bar's ends", function()
@@ -111,11 +121,12 @@ test("a row is its word, its numbers and the boss's bar in the status's colour, 
     local word, numbers, gauge = rec.calls[1], rec.calls[2], rec.calls[3]
     for _, c in ipairs(rec.calls) do eq(c.layer, "back", "on the background list") end
     eq(word.text, "Обморок", "the word"); eq(word.color, WHITE, "warm white"); eq(word.style, "scene", "style")
-    near(word.px, 14 / 1.2, 1e-9, "the game's font 14 px high"); eq(word.x, 564, "from the bar's left end")
-    eq(numbers.text, "313 / 1 400 · ≈ 11 ударов", "the numbers"); eq(numbers.color, DIM, "in the dimmer white")
-    near(numbers.px, word.px * 0.92, 1e-9, "a little smaller"); eq(numbers.style, "scene", "style")
+    eq(BuildupBars.FONT_SIZE, 18, "px"); near(word.px, BuildupBars.FONT_SIZE / 1.2, 1e-9, "the game's font so high")
+    eq(word.x, 564, "from the bar's left end")
+    eq(numbers.text, "313 / 1 400", "the numbers"); eq(numbers.color, DIM, "in the dimmer white")
+    eq(numbers.px, word.px, "as large as the word"); eq(numbers.style, "scene", "style")
     near(numbers.x + text_width(numbers), 1340, 1e-6, "to the bar's right end")
-    near(numbers.y + 0.9 * numbers.px, word.y + 0.9 * word.px, 1e-6, "on the word's lower line")
+    eq(numbers.y, word.y, "on the word's line")
     eq(gauge.fn, "gauge", "the bar"); eq(gauge.color, abgr(0xD8D070), "in the status's colour")
     eq(gauge.x, 564, "as wide as the boss's"); eq(gauge.w, 776, "")
     near(gauge.h, 3.5, 1e-9, "thinner than the meter's")
@@ -149,18 +160,17 @@ test("the bar's share: value / threshold, at most all of it; none without a thre
     eq(rec.calls_of("gauge")[1].share, 0, "no threshold: only the track"); eq(said(DIM), "313", "the value alone")
 end)
 
-test("the poise rows: «Пошатнуть» and «Сбить с ног», their colours, their numbers with the hits", function()
+test("the poise rows: «Пошатнуть» and «Сбить с ног», their colours, their numbers", function()
     i18n.set("ru")
     eq(BuildupBars.label({ id = "lean" }), "Пошатнуть", "stagger")
     eq(BuildupBars.label({ id = "blown" }), "Сбить с ног", "knock down")
-    eq(BuildupBars.numbers({ id = "lean", value = 41841, max = 65000, hits = 24 }), "41 841 / 65 000 · ≈ 24 удара",
-        "value / threshold · hits")
+    eq(BuildupBars.numbers({ id = "lean", value = 41841, max = 65000 }), "41 841 / 65 000", "value / threshold")
     eq(BuildupBars.color_of("lean"), abgr(0xD8D8D8), "lean's colour"); eq(BuildupBars.color_of("blown"),
         abgr(0xE07B6A), "blown's")
     i18n.set("en")
     eq(BuildupBars.label({ id = "lean" }), "Stagger", "en"); eq(BuildupBars.label({ id = "blown" }), "Knockdown", "en")
     i18n.set("ru")
-    draw(FULL_HD, { { id = "lean", value = 41841, max = 65000, hits = 24 },
+    draw(FULL_HD, { { id = "lean", value = 41841, max = 65000 },
         { id = "blown", value = 41841, max = 195000 }, FAINT }, fresh())
     eq(said(WHITE), "Пошатнуть|Сбить с ног|Обморок", "in the order given: the poise first")
     local lean, blown = rec.calls_of("gauge")[1], rec.calls_of("gauge")[2]
@@ -191,7 +201,8 @@ test("nothing at all without a boss bar or a building status", function()
 end)
 
 test("nothing drawn outside the bar's two ends: long texts at large sizes are cut, the word first", function()
-    local rows = { { id = 3, name = "Faint", value = 12345, max = 100000, hits = 1234 }, FIRE }
+    local rows = { { id = 3, name = "Faint", value = 12345, max = 100000, resistance = 0.2, immunity = 1 },
+        FIRE }
     for _, bar in ipairs({ FULL_HD, { x = 564, y = 109.5, width = 150 } }) do
         for _, size in ipairs({ 1, 1.5, 2, 3 }) do
             local what = "size " .. size .. ", " .. bar.width
@@ -203,27 +214,31 @@ test("nothing drawn outside the bar's two ends: long texts at large sizes are cu
             end
         end
     end
-    -- numbers wider than the bar: the hits go, then they are cut; the word goes
+    -- numbers wider than the bar: the resistance goes, then they are cut; the word goes
     draw({ x = 564, y = 109.5, width = 200 }, rows, fresh({ enemy_plate_size = 3 }))
     eq(said(WHITE), "", "no room for the words")
     local numbers = texts_in(DIM)[1].text
-    eq(numbers:find("≈", 1, true), nil, "the hits left out: " .. numbers)
+    eq(numbers:find("·", 1, true), nil, "the resistance left out: " .. numbers)
     eq(numbers:sub(-#"…"), "…", "and cut")
 end)
 
-test("the numbers stand on the word's lower line, whatever their sizes", function()
-    for _, size in ipairs({ 0.5, 1, 2 }) do
-        draw(FULL_HD, { FAINT }, fresh({ enemy_plate_size = size }))
-        local word, numbers = rec.calls[1], rec.calls[2]
-        eq(numbers.px < word.px, true, "smaller than the word")
-        near(numbers.y + 0.9 * numbers.px, word.y + 0.9 * word.px, 1e-6, "on its line at " .. size)
-    end
+test("the word and its numbers are of one size, which is one number, on one line", function()
+    each_font(function(font)
+        for _, size in ipairs({ 0.5, 1, 2 }) do
+            draw(FULL_HD, { FAINT, FIRE }, fresh({ enemy_plate_size = size }))
+            for i = 1, 4, 3 do
+                local word, numbers = rec.calls[i], rec.calls[i + 1]
+                near(word.px, font * size / 1.2, 1e-9, "the word at " .. size)
+                eq(numbers.px, word.px, "its numbers"); eq(numbers.y, word.y, "on its line")
+            end
+        end
+    end)
 end)
 
 test("all of it follows enemy_plate_size, the hints' own, and the display", function()
     draw(FULL_HD, { FAINT }, fresh({ enemy_plate_size = 1.5 }))
     local word, bar = rec.calls[1], rec.calls[3]
-    near(word.px * 1.2, 21, 1e-9, "14 px × 1.5")
+    near(word.px * 1.2, BuildupBars.FONT_SIZE * 1.5, 1e-9, "its px × 1.5")
     eq(word.y, 152, "16.5 px × 1.5 under the marks: round(127.5 + 24.75)")
     near(bar.h, 5.25, 1e-9, "3.5 px × 1.5")
     -- 3440 × 1440: the bar's ends where EnemyBars has them
@@ -267,7 +282,7 @@ end)
 test("the row of signs, the gauges under it, the bar's marks and the boss's numbers: none meets another", function()
     local SIGNS = { place = { kind = "spot", times = 2.5 }, weak = { "Fire", "Ice" }, weak_weapon = "Blow",
         resist = { "Thunder" }, resist_weapon = "Shoot" }
-    local rows = { { id = "lean", value = 1800, max = 5000, hits = 7 }, { id = "blown", value = 100, max = 195000 },
+    local rows = { { id = "lean", value = 1800, max = 5000 }, { id = "blown", value = 100, max = 195000 },
         FAINT, FIRE, { id = 14, name = "WetElectric", active = true, remain = 5, duration = 20, at = 0,
             immunity = 2, resistance = 0.5 }, { id = 7, name = "VirulentPoison", value = 12345, max = 100000 } }
     -- how far a text's letters are from the place it is asked at, × the size asked
@@ -290,8 +305,21 @@ test("the row of signs, the gauges under it, the bar's marks and the boss's numb
         end
         return top, bottom, right
     end
-    for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 }, { 2560, 1080 },
-        { 3440, 1440 }, { 1024, 768 }, { 1600, 1200 } }) do
+    -- the rows alone: each text clear of its own bar and of the bar above it
+    local function apart(what)
+        local above = -math.huge
+        for i = 1, #rec.calls, 3 do
+            local word, numbers, bar = rec.calls[i], rec.calls[i + 1], rec.calls[i + 2]
+            for _, c in ipairs({ word, numbers }) do
+                eq(c.y + OVER * c.px > above, true, what .. ": «" .. c.text .. "» under the bar before it")
+                eq(c.y + UNDER * c.px < bar.y, true, what .. ": «" .. c.text .. "» over its bar")
+            end
+            above = bar.y + bar.h
+        end
+        eq(#rec.calls, 18, what .. ": six rows")
+    end
+    each_font(function() for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 },
+        { 2560, 1080 }, { 3440, 1440 }, { 1024, 768 }, { 1280, 1024 }, { 1600, 1200 } }) do
         for size = 0.5, 2, 0.25 do
             for _, lang in ipairs({ "ru", "en" }) do
                 local s = fresh({ enemy_plate_size = size, signs_status = "all" })
@@ -309,22 +337,28 @@ test("the row of signs, the gauges under it, the bar's marks and the boss's numb
                 local top, _, right = ends()
                 eq(top >= row_bottom, true, what .. ": the gauges under the row")
                 eq(math.max(right, row_right) <= numbers + 1e-6, true, what .. ": left of the numbers")
+                if size <= 1.5 then apart(what .. " " .. lang) end
                 draw(FULL_HD, rows, s, 1)
                 eq(ends() > marks, true, what .. ": without the row under the marks")
             end
         end
-    end
+    end end)
 end)
 
 test("the bar has the room it takes, also where it is as thin as it can be", function()
     local G = require("DD2DamageMeter/native/skin").GAUGE
-    for _, size in ipairs({ 0.5, 1, 1.4, 2 }) do
-        draw(FULL_HD, { FAINT, FIRE }, fresh({ enemy_plate_size = size }))
-        local word, gauge, below = rec.calls[1], rec.calls[3], rec.calls[4]
-        local base, middle = G.base.h * math.max(G.MIN_U, gauge.h / G.HEIGHT), gauge.y + gauge.h / 2
-        near(middle - base / 2, word.y + word.px + 5.4 * size, 1e-6, "under the text at " .. size)
-        near(below.y, middle + base / 2 + 11.6 * size, 1e-6, "above the next row at " .. size)
-    end
+    each_font(function()
+        for _, size in ipairs({ 0.5, 1, 1.4, 2 }) do
+            draw(FULL_HD, { FAINT, FIRE }, fresh({ enemy_plate_size = size }))
+            local word, gauge, below = rec.calls[1], rec.calls[3], rec.calls[4]
+            local base, middle = G.base.h * math.max(G.MIN_U, gauge.h / G.HEIGHT), gauge.y + gauge.h / 2
+            near(middle - base / 2, word.y + word.px + 6 * size, 1e-6, "under the text at " .. size)
+            near(below.y, middle + base / 2 + 12.5 * size, 1e-6, "above the next row at " .. size)
+            -- a text is nearer to its own bar than to the one above it, by its lower line and the top of its digits
+            local own = middle - (word.y + 0.9 * word.px)
+            eq(below.y + 0.095 * below.px - middle > 1.4 * own, true, "whose text it is at " .. size)
+        end
+    end)
 end)
 
 -- fn() with texts as wide as `width` says.
@@ -338,13 +372,6 @@ local function measured(width, fn)
 end
 
 test("the numbers end at the bar's right end, whatever the widths of their letters", function()
-    -- of these 14 and 12 px letters the smaller are a tenth wider than their size says
-    local function wide(text, px) return utf8.len(text) * px / 2 * (px < 14 / 1.2 - 0.01 and 1.1 or 1) end
-    measured(wide, function()
-        draw(FULL_HD, { FAINT }, fresh())
-        local numbers = rec.calls[2]
-        near(numbers.x + wide(numbers.text, numbers.px), 1340, 1e-6, "small ones are wider for their size")
-    end)
     -- digits of different widths: each has a cell of the widest
     measured(function(text, px)
         local w = 0
@@ -380,7 +407,7 @@ test("draw never raises, whatever it is given", function()
     eq(type(err), "string", "the error comes back")
     eq(type(BuildupBars.draw(FULL_HD, { FAINT }, nil)), "string", "no settings")
     for _, rows in ipairs({ {}, { {} }, { 5 }, { { value = 0, max = 0 } }, { { value = 1, max = 0 } },
-        { { value = 1e18, max = 1e-9, hits = 1e18 } } }) do
+        { { value = 1e18, max = 1e-9 } } }) do
         for _, bar in ipairs({ FULL_HD, {}, { x = 1e9, y = -1e9, width = 0 }, { x = 0, y = 0, width = -5 } }) do
             eq(BuildupBars.draw(bar, rows, s, 0), nil, "odd and huge rows, a bar that could not be read")
         end
@@ -453,41 +480,47 @@ end)
 
 test("the resistance after the numbers at immunity 1 and above; none at 0", function()
     i18n.set("ru")
-    local building = { id = 3, name = "Faint", value = 313, max = 1400, hits = 11, resistance = 0.2, immunity = 1 }
-    eq(BuildupBars.numbers(building), "313 / 1 400 · ≈ 11 ударов · устойчивость 20%", "a building row, 20 %")
+    local building = { id = 3, name = "Faint", value = 313, max = 1400, resistance = 0.2, immunity = 1 }
+    eq(BuildupBars.numbers(building), "313 / 1 400 · устойчивость 20%", "a building row, 20 %")
     eq(BuildupBars.numbers(ogre({ resistance = 0.8, immunity = 3 })), "ещё 8 с · устойчивость 80%",
         "an active row, 80 %")
     eq(BuildupBars.numbers(ogre({ resistance = 0.5, immunity = 2 })), "ещё 8 с · устойчивость 50%", "50 %")
-    eq(BuildupBars.numbers({ value = 313, max = 1400, hits = 11, resistance = 0, immunity = 0 }),
-        "313 / 1 400 · ≈ 11 ударов", "immunity 0: none")
+    eq(BuildupBars.numbers({ value = 313, max = 1400, resistance = 0, immunity = 0 }), "313 / 1 400",
+        "immunity 0: none")
     eq(BuildupBars.numbers({ value = 313, max = 1400, resistance = 0.2, immunity = 0 }), "313 / 1 400",
         "immunity 0, a rate notwithstanding: none")
     eq(BuildupBars.numbers({ value = 313, max = 1400, resistance = 0, immunity = 1 }), "313 / 1 400",
         "a rate of 0: none")
     eq(BuildupBars.numbers({ value = 313, resistance = 0.2, immunity = 1 }), "313 · устойчивость 20%",
         "no threshold: after the value")
-    eq(BuildupBars.numbers(building, nil, true), "313 / 1 400 · устойчивость 20%", "without the hits")
-    eq(BuildupBars.numbers(building, nil, true, true), "313 / 1 400", "without the hits and the resistance")
+    eq(BuildupBars.numbers(building, nil, true), "313 / 1 400", "without the resistance")
     i18n.set("en")
-    eq(BuildupBars.numbers(building), "313 / 1 400 · ≈ 11 hits · resistance 20%", "en")
+    eq(BuildupBars.numbers(building), "313 / 1 400 · resistance 20%", "en")
     i18n.set("ru")
     -- drawn on both kinds of rows
     draw(FULL_HD, { building, ogre({ resistance = 0.2, immunity = 1 }) }, fresh(), 10)
-    eq(said(DIM), "313 / 1 400 · ≈ 11 ударов · устойчивость 20%|ещё 8 с · устойчивость 20%", "drawn")
+    eq(said(DIM), "313 / 1 400 · устойчивость 20%|ещё 8 с · устойчивость 20%", "drawn")
 end)
 
-test("room short: the hits go first, then the resistance, before the numbers are cut", function()
-    local building = { id = 3, name = "Faint", value = 313, max = 1400, hits = 11, resistance = 0.2, immunity = 1 }
+test("room short: the resistance goes before the word loses a letter, then the word is cut, then the numbers",
+    function()
+    local building = { id = 3, name = "Faint", value = 313, max = 1400, resistance = 0.2, immunity = 1 }
     local active = ogre({ resistance = 0.2, immunity = 1 })
-    -- a letter is 16.1 px wide (42 px × 0.92 / 1.2 / 2): the whole 46 (741 px), without the hits 32 (515 px), the
-    -- numbers alone 11 (177 px); the active row's 28 (451 px) and 7 (113 px)
+    -- a letter is 22.5 px wide (54 px / 1.2 / 2): the word 157.5 px and the 12 px after it, the numbers whole 675 px,
+    -- without the resistance 247.5 px; the active row's 585 px and 157.5 px
     local s = fresh({ enemy_plate_size = 3 })
-    for _, case in ipairs({ { 760, "313 / 1 400 · ≈ 11 ударов · устойчивость 20%|ещё 8 с · устойчивость 20%" },
-        { 600, "313 / 1 400 · устойчивость 20%|ещё 8 с · устойчивость 20%" },
-        { 460, "313 / 1 400|ещё 8 с · устойчивость 20%" }, { 300, "313 / 1 400|ещё 8 с" } }) do
-        draw({ x = 564, y = 109.5, width = case[1] }, { building, active }, s, 10)
-        eq(said(DIM), case[2], case[1] .. " px")
-    end
+    local BOTH = "Обморок|Обморок"
+    with_font(18, function()
+        for _, case in ipairs({ { 846, "313 / 1 400 · устойчивость 20%|ещё 8 с · устойчивость 20%", BOTH },
+            { 843, "313 / 1 400|ещё 8 с · устойчивость 20%", BOTH },
+            { 756, "313 / 1 400|ещё 8 с · устойчивость 20%", BOTH },
+            { 753, "313 / 1 400|ещё 8 с", BOTH }, { 418, "313 / 1 400|ещё 8 с", BOTH },
+            { 415, "313 / 1 400|ещё 8 с", "Обмор…|Обморок" }, { 250, "313 / 1 400|ещё 8 с", "Об…" },
+            { 200, "313 / 1…|ещё 8 с", "" } }) do
+            draw({ x = 564, y = 109.5, width = case[1] }, { building, active }, s, 10)
+            eq(said(DIM), case[2], case[1] .. " px"); eq(said(WHITE), case[3], case[1] .. " px: the words")
+        end
+    end)
 end)
 
 test("active rows count too: seven active statuses give six rows", function()

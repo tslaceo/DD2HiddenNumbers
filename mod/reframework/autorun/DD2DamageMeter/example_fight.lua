@@ -175,8 +175,8 @@ end
 
 function ExampleFight.buildup(t)
     return {
-        { id = "lean", name = "lean", value = 1800, max = 5000, hits = 7, at = t },
-        { id = 5, name = "FireSpread", value = 3150, max = 5000, hits = 4, at = t },
+        { id = "lean", name = "lean", value = 1800, max = 5000, at = t },
+        { id = 5, name = "FireSpread", value = 3150, max = 5000, at = t },
     }
 end
 

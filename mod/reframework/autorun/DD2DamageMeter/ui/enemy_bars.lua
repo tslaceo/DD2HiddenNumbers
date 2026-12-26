@@ -5,7 +5,7 @@
 -- middle on the bar's. Both FONT_SIZE px high, all these px × the setting `enemy_hp_size` × Gfx.factor(), but
 -- BOSS_GAP no more than at 100 %: there is little room right of that bar. On the background draw list (under every
 -- window), in one fixed look, whatever the meter's settings: the warm white and the shade of the pawns' speech, as
--- opaque as every text over the scene; the digits in cells of one width, so that one that changes does not move the
+-- opaque as the texts over the scene; the digits in cells of one width, so that one that changes does not move the
 -- others (ui/scene_text.lua). No game access and no texts of its own: the numbers come from i18n.
 --
 --   EnemyBars.text(format, hp, full) -> text | nil   the numbers of one bar: "current" «12 340», "current_max"

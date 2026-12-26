@@ -266,14 +266,10 @@ return {
     status_Blind = "Ослепление",
     status_WetElectric = "Оцепенение (мокрый)",
 
-    -- the status buildup bars under the boss bar (ui/buildup_bars.lua): about how many more hits set a status off;
-    -- the boss's poise rows, how far it is from a stagger and from a knock-down
+    -- the status buildup bars under the boss bar (ui/buildup_bars.lua): the boss's poise rows, how far it is from a
+    -- stagger and from a knock-down
     buildup_lean = "Пошатнуть",
     buildup_blown = "Сбить с ног",
-    buildup_hits_one = "≈ %s удар",
-    buildup_hits_few = "≈ %s удара",
-    buildup_hits_many = "≈ %s ударов",
-    buildup_hits_other = "≈ %s удара",
     -- a status set off: how long it still lasts; the resistance earlier triggers raised
     buildup_left = "ещё %s с",
     buildup_resist = "устойчивость %s%%",
