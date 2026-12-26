@@ -109,6 +109,7 @@ local function declare_game()
     R.singleton(BM, R.object(BM))
     W.G = Pauses.install(R)                    -- the game's pause and HUD, which the mod's screen holds
     W.talk = require("stubs/talks").install(R) -- whether the player is in a talk
+    W.warp = require("stubs/warps").install(R) -- whether a ferrystone takes him away
     W.gui = R.object(GM)
     W.im = R.object(IM)
     W.player = char("ch000000_00", { name = "Guts", chara_id = 2891076981, hp = 1913.991, max_hp = 2400 })
@@ -8975,6 +8976,266 @@ test("a game that does not say whether he talks: all is drawn as ever, and one l
     W.talk.on = true
     frame()
     eq(overlay_shown(), false, "a talk"); eq(M.info().errors, 0, "no error caught")
+end)
+
+-- A ferrystone takes him away (W.warp.step, stubs/warps.lua) -------------------------------------------------------
+
+test("while a ferrystone takes him away nothing is drawn over the scene nor read for it, but at the fade in", function()
+    local M, w = signs_scene({ signs_status = "all", meal_time = "number" })
+    gui_manager()
+    R.state.project = function(p) return { x = p.x, y = p.y } end
+    player_hud()
+    eat()
+    signs_at()
+    W.mode = 2
+    frame()
+    for step = 0, 9 do
+        local name, hp = W.warp.STEPS[step], w.goblin.hp - 10
+        W.warp.step = 0
+        hit(W.casca, w.goblin, 10, hp, at(800, 500))
+        frame()
+        eq(overlay_shown() and Drawn.scene_text("10") ~= nil, true, name .. ": the meter and a number before it")
+        -- from that very frame on
+        W.warp.step = step
+        local on_player = calls_on({ W.player.methods.get_Hit(), W.player.methods.get_StaminaManager() })
+        local meals = W.meal_reads
+        frame()
+        if W.warp.shown(step) then
+            eq(overlay_shown(), true, name .. ": the meter")
+            eq(Drawn.scene_text("10") ~= nil, true, name .. ": the damage number")
+            eq(numbers():find("|40 000 / 90 000 · 44%", 1, true) ~= nil, true, name .. ": the enemies' " .. numbers())
+            eq(buildup_text():find("Head ×2 Fire Ice | " .. GAUGES, 1, true) ~= nil, true, name .. ": the hints")
+            eq(player_numbers(), BOTH .. "|12m", name .. ": the player's numbers and his meal's")
+        else
+            eq(#W.rec.calls, 0, name .. ": nothing drawn at all"); eq(overlay_shown(), false, name .. ": no meter")
+            eq(read_in(w, 5), "", name .. ": nothing read for the numbers and the hints")
+            eq(on_player() + W.meal_reads - meals, 0, name .. ": nor for the player's")
+            M.on_late_updated()
+            eq(#W.rec.calls, 0, name .. ": nor when the game has moved its bars")
+            eq(M.state.mode .. " " .. tostring(M.state.paused), "live false", name .. ": the fight goes on")
+        end
+        frame(1.6)
+    end
+    eq(M.state.fight:snapshot(W.t).actors[mod("game/actors").of(W.casca).key].dealt, 100, "every hit is counted")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the meter does not flash up on the way: the player gone, the world changed, the game paused in it", function()
+    for _, case in ipairs({
+        { "all of them", scene = true, paused = { [4] = true, [5] = true } },
+        { "paused to the last frame he is gone", scene = true, paused = { [3] = true, [4] = true } },
+        { "no pause", scene = true, paused = {} },
+        { "another area of the same world", paused = { [4] = true } },
+        { "without a pause too", paused = {} },
+    }) do
+        world({ settings = { summary_autohide = 5 } })
+        pause_manager()
+        local M = load()
+        local player, what = W.player, case[1]
+        W.mode = 2
+        frame()
+        strike()
+        frame()
+        eq(overlay_shown(), true, what .. ": the fight's meter")
+        local function goes(step, there)
+            W.warp.step, W.paused = step, case.paused[step] == true
+            if (W.player ~= nil) ~= there then
+                W.player = there and player or nil
+                if case.scene then
+                    W.mode = 0
+                    scene_change()
+                end
+            end
+            for _ = 1, 20 do
+                frame(0.5)
+                eq(#W.rec.calls, 0, what .. ", " .. W.warp.STEPS[step] .. ": nothing drawn")
+                eq(overlay_shown(), false, what .. ", " .. W.warp.STEPS[step] .. ": no meter")
+            end
+        end
+        goes(9, true); goes(1, true); goes(2, true)
+        goes(3, false); goes(4, false); goes(5, false)
+        goes(5, true)
+        W.warp.step, W.paused = 6, false
+        frame()
+        eq(overlay_shown(), true, what .. ": the meter is back with the HUD")
+        if case.scene then
+            -- the change of the world ended the fight, as without a ferrystone
+            eq(M.state.mode .. " " .. M.state.history:count(), "summary 1", what .. ": the fight's summary")
+            frame(4.9)
+            eq(overlay_shown(), true, what .. ": for as long as ever")
+            frame(0.2)
+            eq(overlay_shown(), false, what .. ": and no longer")
+        else
+            eq(M.state.mode .. " " .. M.state.history:count(), "live 0", what .. ": the fight goes on")
+        end
+        W.warp.step = 0
+        eq(M.info().errors, 0, what .. ": no error caught")
+    end
+end)
+
+test("the time a summary has left stands still while a ferrystone takes him away, the player gone or not", function()
+    world({ settings = { summary_autohide = 5 } })
+    pause_manager()
+    local M = load()
+    local player = W.player
+    fight(strike)
+    frame(1)
+    eq(overlay_shown(), true, "a second of it")
+    for step = 1, 5 do
+        W.warp.step = step
+        W.player = step < 3 and player or nil
+        frame(0)
+        for _ = 1, 4 do
+            frame(5)
+            eq(overlay_shown() or M.state.hidden, false, W.warp.STEPS[step] .. ": not seen, nor gone")
+        end
+    end
+    W.warp.step, W.player = 6, player
+    frame()
+    eq(overlay_shown(), true, "there again")
+    frame(3.9)
+    eq(overlay_shown(), true, "to its last moment")
+    frame(0.2)
+    eq(overlay_shown() or not M.state.hidden, false, "and gone")
+    -- a pause on the way: from its end the time counts anew, as after any pause, and stands still again
+    press(F6)
+    frame(3)
+    for _, paused in ipairs({ false, true, false }) do
+        W.warp.step, W.paused = 4, paused
+        frame(0)
+        for _ = 1, 4 do
+            frame(5)
+            eq(overlay_shown() or M.state.hidden, false, "not seen, nor gone")
+        end
+    end
+    W.warp.step = 0
+    frame()
+    frame(4.9)
+    eq(overlay_shown(), true, "all of its time")
+    frame(0.2)
+    eq(overlay_shown(), false, "and no more")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the ferrystone is asked for once in a frame that would draw something over the scene, and in no other", function()
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", player_numbers = "off",
+        meal_time = "off", ailment_time = "off" }) })
+    bars_scene()
+    pause_manager()
+    local lookups, lookup = 0, sdk.get_managed_singleton
+    sdk.get_managed_singleton = function(name)
+        if name == W.warp.TYPE then lookups = lookups + 1 end
+        return lookup(name)
+    end
+    local M = load()
+    frame()
+    local function costs(what, n, talks)
+        local r, l, t = W.warp.reads, lookups, W.talk.reads
+        for _ = 1, 10 do frame() end
+        eq(W.warp.reads - r, n, what .. ": the reads"); eq(lookups - l, n, what .. ": the controller looked up")
+        eq(W.talk.reads - t, talks or n, what .. ": the talk's")
+    end
+    costs("no meter, nothing else on", 0)
+    W.mode = 2
+    frame()
+    costs("the meter", 10)
+    W.warp.step = 3
+    costs("on the way: whether he talks is not asked", 10, 0)
+    W.paused = true
+    costs("paused", 0)
+    W.warp.step, W.paused = 0, false
+    open_screen("journal")
+    costs("the journal open", 0)
+    close_screen()
+    local player = W.player
+    W.player = nil
+    frame()
+    costs("no player character: no talk either", 10, 0)
+    W.player = player
+    press(F6)
+    costs("the meter closed", 0)
+    M.state.settings.values.enemy_hp_numbers = "all"
+    costs("the enemies' numbers", 10)
+    W.player = nil
+    frame()
+    costs("no player character: no numbers", 0)
+    W.player = player
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("a game that does not say whether a ferrystone takes him away: all is drawn, debug.log says why", function()
+    for _, case in ipairs({
+        { "is not there", function() W.warp.gone() end },
+        { "cannot be read", function() W.warp.manager.poison = true end },
+        { "cannot be read", function() W.warp.step = "Teleport" end },
+        { "cannot be read", function() W.warp.step = 3.5 end },
+        { "the game has no ", function() sdk.find_type_definition(W.warp.TYPE).fields = {} end },
+        { "the game has no ", function() R.undeclare(W.warp.TYPE) end },
+    }) do
+        world({ settings = { debug = true } })
+        bars_scene()
+        local M = load()
+        gauge(W.goblin)
+        W.warp.step = 3
+        case[2]()
+        W.mode = 2
+        frame()
+        strike()
+        for _ = 1, 30 do
+            frame()
+            eq(overlay_shown() and numbers() ~= "", true, case[1] .. ": the meter and the numbers")
+        end
+        local function told()
+            return lines_with(R.files[LOG_FILE], case[1]) .. lines_with(R.files[LOG_FILE], "warp: ")
+        end
+        eq(told(), "11", case[1] .. ": one line")
+        -- the talk is told of all the same
+        W.talk.on = true
+        frame()
+        eq(overlay_shown(), false, case[1] .. ": a talk")
+        W.talk.on = false
+        screen_set("debug", false)
+        screen_set("debug", true)
+        frame()
+        eq(told(), "22", "told again when it is switched on again")
+        eq(M.info().errors, 0, "no error caught")
+    end
+    -- the controller comes back: the scene is known again
+    world()
+    local M = load()
+    W.warp.gone()
+    fight(strike)
+    W.warp.step = 3
+    frame()
+    eq(overlay_shown(), true, "not known")
+    W.warp.renew()
+    frame()
+    eq(overlay_shown(), false, "known"); eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the mod's own screen comes on the way as ever, and nothing of the meter before or after it", function()
+    world()
+    local M = load()
+    fight(strike)
+    W.warp.step = 1
+    frame()
+    ui.keys_down[F7] = true
+    for _ = 1, 60 do
+        frame()
+        ui.keys_down[F7] = nil
+        eq(overlay_shown(), false, "no meter as it comes")
+    end
+    eq(screen_shown(), "journal", "there"); eq(#W.rec.calls > 0, true, "and drawn")
+    press_out()
+    for _ = 1, 200 do
+        frame()
+        eq(overlay_shown(), false, "no meter as it goes")
+    end
+    eq(M.state.window.phase, nil, "gone")
+    W.warp.step = 0
+    frame()
+    eq(overlay_shown(), true, "the summary after it")
+    eq(M.info().errors, 0, "no error caught")
 end)
 
 -- The hidden-stats evidence -------------------------------------------------------------------------------------------
