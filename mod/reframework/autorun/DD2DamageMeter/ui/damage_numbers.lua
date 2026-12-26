@@ -6,9 +6,10 @@
 -- `damage_numbers_style` is how it says who dealt it:
 --   "rise"    the number in the attacker's colour, lifted to read over the scene (ink)
 --   "plates"  a white number over a line of that colour
--- A crit is CRIT × bigger, with a gold diamond before it, and pops from POP × its size to its size over POP_S s; a DoT
--- tick is DOT × smaller; a weak-point number has a white diamond before it. The number, its diamond and its line are
--- more opaque than the other texts over the scene, SceneText.HIT_OPACITY, × the fade.
+-- A weak-point number has a white sword before it. A crit is CRIT × bigger, with two crossed swords in gold before it,
+-- and pops from POP × its size to its size over POP_S s. One that is both has both marks, the white one first. A mark
+-- the game cannot draw is a small diamond of its colour. A DoT tick is DOT × smaller. The number, its marks and its
+-- line are more opaque than the other texts over the scene, SceneText.HIT_OPACITY, × the fade.
 -- Sizes in px are × `damage_numbers_size` × Gfx.factor(); the colours are the meter's (Kit.actor_color). It keeps
 -- on each number what it worked out for it: its colour, its text, its offset. No game access but the projection, no
 -- texts of its own (the number from i18n).
@@ -22,7 +23,7 @@
 --   DamageNumbersUI.place(box, taken, gap) -> dx, dy   box = { x0, y0, x1, y1 }, taken = { box... } (taken.n of them
 --     when set): (0, 0) when box overlaps none of them, else the first offset of SPOTS (in box widths and heights,
 --     plus gap) where it overlaps none, else (0, 0)
---   DamageNumbersUI.GOLD   the ImU32 of a crit's diamond
+--   DamageNumbersUI.GOLD   the ImU32 of a crit's swords
 --   DamageNumbersUI.ink(n) -> ImU32   the attacker's colour as the number n has it, kept on n
 local i18n = require("DD2DamageMeter/i18n")
 local Kit = require("DD2DamageMeter/ui/kit")
@@ -41,16 +42,23 @@ local POP, POP_S = 1.35, 0.25
 local GOLD = 0xFF4CB8E6                           -- ImU32, 0xAABBGGRR
 local SHOWN = 0.5                                 -- the least amount i18n.num does not show as 0
 -- How bright a party member's colour is made (its largest channel), and how far it goes from there towards white; × the
--- size asked: from the diamond to the number, the line's top under the text's, its height, and how far it reaches past
--- the text at both ends.
+-- size asked: from a mark to what is after it, the line's top under the text's, its height, and how far it reaches past
+-- the marks and the text at both ends.
 local BRIGHT, LIFT = 0.94, 0.16
-local DIAMOND_GAP = 0.165
+local MARK_GAP = 0.165
 local LINE_TOP, LINE_H, LINE_OUT = 0.951, 0.158, 0.19
 -- Where a number goes when it would overlap: up one box height, down, left, right, the diagonals, two up, two down.
 local SPOTS = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 0, -2 },
     { 0, 2 } }
 
 DamageNumbersUI.GOLD, DamageNumbersUI.LIFE = GOLD, LIFE
+
+-- The marks a number can have, from the left: what of it says so (of), the lists' name of the game's sign (name), how
+-- high what is seen of that is, × the size asked (high), the colour.
+local MARKS = {
+    { of = "weak", name = "sword", high = 1.25, color = SceneText.HUD.text },
+    { of = "crit", name = "swords", high = 0.95, color = GOLD },
+}
 
 local taken = { n = 0 } -- the boxes of the numbers drawn this frame (reused)
 
@@ -133,11 +141,42 @@ local function size_factor(n)
     return 1
 end
 
--- For a number at the font size px: half its diamond's height, and what the diamond takes before it; 0 and 0 without.
-local function diamond_room(n, px)
-    if not (n.weak or n.crit) then return 0, 0 end
-    local r = SceneText.diamond_r(px)
-    return r, 2 * r + DIAMOND_GAP * px
+local function seen(color) return SceneText.seen(color, SceneText.HIT_OPACITY) end
+
+-- For a number at the font size px, how wide each of its marks is (nil: it has it not) and how high, and whether it is
+-- a diamond: `row`, filled anew for each. -> what they take before the number, and how high the highest is, × px
+local row = { {}, {} }
+
+local function marks_room(dl, n, px)
+    local lead, highest = 0, 0
+    for i, mark in ipairs(MARKS) do
+        local it = row[i]
+        it.w = nil
+        if n[mark.of] then
+            it.h = mark.high * px
+            it.w = dl:mark(mark.name, 0, 0, it.h, 0) -- of no colour: only asked for
+            it.plain = it.w == nil
+            if it.plain then it.w, it.h = 2 * SceneText.diamond_r(px), 2 * SceneText.diamond_r(px) end
+            lead, highest = lead + it.w + MARK_GAP * px, math.max(highest, it.plain and 0 or mark.high)
+        end
+    end
+    return lead, highest
+end
+
+-- Draws them from x on, `middle` the middle of each.
+local function draw_marks(dl, x, middle, px, alpha)
+    for i, mark in ipairs(MARKS) do
+        local it = row[i]
+        if it.w then
+            local color = SceneText.faded(seen(mark.color), alpha)
+            if it.plain then
+                SceneText.diamond(dl, x + it.w / 2, middle, it.w / 2, color)
+            else
+                dl:mark(mark.name, x, middle - it.h / 2, it.h, color)
+            end
+            x = x + it.w + MARK_GAP * px
+        end
+    end
 end
 
 -- Where the box of a number goes, w × h about (x, y): beside the boxes drawn before it (place), and there
@@ -155,10 +194,8 @@ local function stand(n, x, y, w, h, unit)
     return x0, y0
 end
 
-local function seen(color) return SceneText.seen(color, SceneText.HIT_OPACITY) end
-
--- One number. Its box has room for the line, and is as large as it comes to rest at: one that pops does it about its
--- middle.
+-- One number. Its box has room for the line and the marks, and is as large as it comes to rest at: one that pops does
+-- it about its middle.
 local function draw_one(dl, n, x, y, t, unit, by_line)
     local alpha = DamageNumbersUI.alpha(math.max(0, t - n.t))
     if alpha <= 0 then return end
@@ -166,21 +203,20 @@ local function draw_one(dl, n, x, y, t, unit, by_line)
     local rest = FONT * f
     local k = n.crit and DamageNumbersUI.pop(t - (n.crit_t or n.t)) or 1
     local px, text = rest * k, text_of(n)
-    local r, lead = diamond_room(n, px)
+    local lead, highest = marks_room(dl, n, px)
     local w = lead + SceneText.size(text, px, nil, rest)
     local bw, bh = round(w / k + 2 * PAD_X * f), round(rest + 2 * PAD_Y * f)
+    -- the marks are level with the digits' middle, which is not quite the text's; a pixel for the rounding
+    if highest > 0 then bh = math.max(bh, math.ceil((highest + 1 - 2 * SceneText.MIDDLE) * rest) + 1) end
     local x0, y0 = stand(n, x, y, bw, bh, unit)
     x0, y0 = round(x0 + (bw - w) / 2), round(y0 + (bh - px) / 2)
     local ink, white = DamageNumbersUI.ink(n), SceneText.HUD.text
-    if r > 0 then
-        local color = SceneText.faded(seen(n.crit and GOLD or white), alpha)
-        SceneText.diamond(dl, x0 + r, y0 + SceneText.MIDDLE * px, r, color)
-    end
     if by_line then
         local out, top = LINE_OUT * px, round(y0 + LINE_TOP * px)
         rect(dl, round(x0 - out), top, round(x0 + w + out), top + math.max(1, round(LINE_H * px)),
             SceneText.faded(seen(ink), alpha))
     end
+    draw_marks(dl, x0, y0 + SceneText.MIDDLE * px, px, alpha)
     dl:text(x0 + round(lead), y0, seen(by_line and white or ink), text, px, "scene", alpha, rest)
 end
 

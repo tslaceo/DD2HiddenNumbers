@@ -27,7 +27,33 @@ local function make_settings(over)
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
 
+-- The marks drawn, from the left: { name ("diamond": the plain one), x, w, middle, h, color }.
+local function marks()
+    local out = {}
+    for _, c in ipairs(rec.calls) do
+        if c.fn == "mark" then
+            out[#out + 1] = { name = c.name, x = c.x, w = c.w, middle = c.y + c.h / 2, h = c.h, color = c.color }
+        elseif c.fn == "add_quad_filled" then
+            local p = c.points
+            near(p[1].x, p[3].x, 1e-9, "top and bottom on one line"); near(p[2].y, p[4].y, 1e-9, "left and right")
+            out[#out + 1] = { name = "diamond", x = p[4].x, w = p[2].x - p[4].x, middle = p[2].y, h = p[3].y - p[1].y,
+                color = c.color }
+        end
+    end
+    return out
+end
+
+local function names(list)
+    local out = {}
+    for i, m in ipairs(list) do out[i] = m.name end
+    return table.concat(out, " ")
+end
+
+-- What the game can draw: both marks, neither (an old game, no sheet), only the one that needs no mask.
+local CAN = { all = {}, none = { sword = false, swords = false }, no_masks = { sword = false } }
+
 local function fresh(over)
+    rec.marks = {}
     ui.reset()
     i18n.set("ru")
     project = on_screen
@@ -132,20 +158,101 @@ test("a crit is 1.4 × bigger and pops from 1.35 × to its size within 0.25 s, f
     near(rec.find_text("2 910").px, 18 * 1.4 * 1.35, 1e-9, "the sum, popping since then")
 end)
 
-test("a weak point: a diamond as large as its number asks for before it, both centred on the point", function()
-    local s = fresh()
+-- A number `text` with those of its hits' properties, as it is at rest or at `t`. -> its call, its marks
+local function shown(s, amount, o, t, text)
     local list = DamageNumbers.new()
-    list:add(hit(CASCA, GOB, { weak_damage = true }), 2710, 0, 1)
-    draw(list, s, 0)
-    local c, quads = rec.find_text("2 710"), rec.calls_of("add_quad_filled")
-    eq(c.px, 18, "not bigger"); eq(#quads, 1, "one diamond")
-    local p = quads[1].points
-    near(p[1].x, p[3].x, 1e-9, "top and bottom on one line"); near(p[2].y, p[4].y, 1e-9, "left and right on one")
-    eq(p[2].x < c.x, true, "before the number")
-    near((p[4].x + c.x + 5 * c.px / 2) / 2, 800, 1, "centred together")
+    list:add(hit(CASCA, GOB, { weak_damage = o.weak, target_bonus = o.crit and 0.5 or 0 }), amount, 0, 1)
+    draw(list, s, t or 0.3)
+    return rec.find_text(text), marks()
+end
+
+test("a weak point: one white sword before the number, larger than its letters, both centred on the point", function()
+    local s = fresh()
+    local c, m = shown(s, 2710, { weak = true }, 0, "2 710")
+    eq(c.px, 18, "not bigger"); eq(names(m), "sword", "one mark"); eq(m[1].color, WHITE, "white, 80 % opaque")
+    near(m[1].h, 1.25 * 18, 1e-9, "its height"); near(m[1].middle, c.y + 0.485 * 18, 1e-6, "level with the digits")
+    near(c.x - m[1].x - m[1].w, 0.165 * 18, 0.51, "what is seen of it stands as near as the diamond did")
+    near((m[1].x + c.x + 5 * c.px / 2) / 2, 800, 1, "centred together")
 end)
 
-test("a DoT tick: 0.8 × smaller, no pop, no diamond", function()
+test("the enemy's state: two crossed swords in gold; with a weak point too the white one comes first", function()
+    local s = fresh()
+    local c, m = shown(s, 1213, { crit = true }, 0.3, "1 213")
+    local px = 18 * 1.4
+    near(c.px, px, 1e-9, "larger"); eq(names(m), "swords", "one mark"); eq(m[1].color, drawn(UI.GOLD), "gold")
+    near(m[1].h, 0.95 * px, 1e-9, "its height"); near(m[1].middle, c.y + 0.485 * px, 1e-6, "level with the digits")
+    near(c.x - m[1].x - m[1].w, 0.165 * px, 0.51, "as near")
+    for _, t in ipairs({ 0, 0.1, 0.3, 1.3 }) do       -- popping, at rest, fading
+        local n, both = shown(s, 985, { crit = true, weak = true }, t, "985")
+        eq(names(both), "sword swords", "both, in this order, at " .. t)
+        near(both[1].h, 1.25 * n.px, 1e-9, "the sword as large as its number"); near(both[2].h, 0.95 * n.px, 1e-9, "")
+        near(both[2].x - both[1].x - both[1].w, 0.165 * n.px, 1e-6, "between them the same gap")
+        near(n.x - both[2].x - both[2].w, 0.165 * n.px, 0.51, "and before the number")
+        near((both[1].x + n.x + 3 * n.px / 2) / 2, 800, 1, "all of it on the point")
+        near(both[1].middle, both[2].middle, 1e-9, "level")
+        eq(both[1].color & 0xFFFFFF, WHITE & 0xFFFFFF, "white")
+        eq(both[2].color & 0xFFFFFF, UI.GOLD & 0xFFFFFF, "gold")
+        near(both[1].color >> 24, 204 * n.alpha, 0.5, "80 % opaque, and fading with it")
+        eq(both[2].color >> 24, both[1].color >> 24, "both alike")
+    end
+end)
+
+test("a mark the game cannot draw is a diamond of its colour, never nothing", function()
+    for can, want in pairs({ none = { "diamond", "diamond", "diamond diamond" },
+            no_masks = { "diamond", "swords", "diamond swords" }, all = { "sword", "swords", "sword swords" } }) do
+        for style in pairs({ rise = 1, plates = 1 }) do
+            local s = fresh({ damage_numbers_style = style })
+            rec.marks = CAN[can]
+            for i, o in ipairs({ { weak = true }, { crit = true }, { weak = true, crit = true } }) do
+                local c, m = shown(s, 985, o, 0.3, "985")
+                eq(names(m), want[i], can .. " " .. style)
+                local colors = { o.weak and WHITE or nil, o.crit and drawn(UI.GOLD) or nil }
+                if not o.weak then colors = { drawn(UI.GOLD) } end
+                for j, mark in ipairs(m) do
+                    eq(mark.color, colors[j], can .. ": its colour")
+                    near(mark.middle, c.y + 0.485 * c.px, 1e-6, "level with the digits")
+                    if mark.name == "diamond" then
+                        near(mark.w, 2 * 0.336 * c.px, 1e-6, "as large as its number asks for")
+                        near(mark.h, mark.w, 1e-6, "as high as wide")
+                    end
+                    local next_x = m[j + 1] and m[j + 1].x or c.x
+                    near(next_x - mark.x - mark.w, 0.165 * c.px, 0.51, "the gap after it")
+                end
+                near((m[1].x + c.x + 3 * c.px / 2) / 2, 800, 1, "centred together")
+            end
+        end
+    end
+end)
+
+test("numbers one over the other keep clear of each other's marks", function()
+    for _, size in ipairs({ 0.5, 1, 1.75, 3 }) do
+        for style in pairs({ rise = 1, plates = 1 }) do
+            local s = fresh({ damage_numbers_style = style, damage_numbers_size = size })
+            local list = DamageNumbers.new()
+            for i, who in ipairs({ GUTS, CASCA, ALLY, OGRE, actor("a", "pawn", 3), actor("b", "pawn", 4) }) do
+                list:add(hit(who, GOB, { weak_damage = i ~= 2, target_bonus = i % 3 == 0 and 0.5 or 0 }), 100 + i, 0, 1)
+            end
+            draw(list, s, 0.4)
+            local m, boxes = marks(), {}
+            eq(#m, 5 + 2, "every mark")
+            for _, one in ipairs(m) do
+                boxes[#boxes + 1] = { one.x, one.middle - one.h / 2, one.x + one.w, one.middle + one.h / 2, one.name }
+            end
+            for _, c in ipairs(rec.calls_of("text")) do
+                boxes[#boxes + 1] = { c.x, c.y, c.x + 3 * c.px / 2, c.y + c.px, c.text }
+            end
+            for i, a in ipairs(boxes) do
+                for j = i + 1, #boxes do
+                    local b = boxes[j]
+                    eq(a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4], false,
+                        style .. " " .. size .. ": " .. a[5] .. " over " .. b[5])
+                end
+            end
+        end
+    end
+end)
+
+test("a DoT tick: 0.8 × smaller, no pop, no mark", function()
     local s = fresh()
     local list = DamageNumbers.new()
     list:add(hit(nil, GOB, { status = "FireSpread", skill = { status = "FireSpread" }, target_bonus = 0.5 }), 41, 0)
@@ -326,10 +433,11 @@ test("a crit that pops does it about its middle, its glyphs and widths those of 
         list.items[1].crit = true
         for _, t in ipairs({ 0, 0.05, 0.1, 0.24, 0.5 }) do
             draw(list, s, t)
-            local c, d = rec.calls_of("text")[1], rec.calls_of("add_quad_filled")[1]
+            local c, d = rec.calls_of("text")[1], marks()[1]
             eq(c.px > 18 * 1.4, t < 0.25, "larger while it pops, at " .. t)
             near(c.rest, 18 * 1.4, 1e-9, "its resting size, at " .. t); near(measured, 18 * 1.4, 1e-9, "measured")
-            near((d.points[4].x + c.x + 3 * c.px / 2) / 2, 800, 1, "the diamond and it on the point, at " .. t)
+            near((d.x + c.x + 3 * c.px / 2) / 2, 800, 1, "the mark and it on the point, at " .. t)
+            near(d.h, 0.95 * c.px, 1e-9, "the mark pops with it, at " .. t)
             near(c.y + c.px / 2, 500, 1, "its middle there too")
         end
     end)
@@ -364,11 +472,20 @@ test("plates: the number white, under it a line of the attacker's colour, as lar
     draw(list, s, 0.1)
     local upper, lower = rec.calls_of("add_rect_filled")[2], rec.calls_of("text")[1]
     eq(upper.y1 <= lower.y, true, "the upper one's line over the lower one")
-    -- the line goes from the diamond on
-    list:clear()
-    list:add(hit(CASCA, GOB, { weak_damage = true }), 100, 0, 1)
-    draw(list, s, 0.1)
-    eq(rec.calls_of("add_rect_filled")[1].x0 < rec.calls_of("add_quad_filled")[1].points[4].x, true, "from it on")
+    -- the line goes from the first mark on, under all of them
+    for can in pairs(CAN) do
+        for _, bonus in ipairs({ 0, 0.5 }) do
+            rec.marks = CAN[can]
+            list:clear()
+            list:add(hit(CASCA, GOB, { weak_damage = true, target_bonus = bonus }), 100, 0, 1)
+            draw(list, s, 0.3)
+            local under, t = rec.calls_of("add_rect_filled")[1], rec.calls_of("text")[1]
+            near(under.x0, marks()[1].x - 0.19 * t.px, 0.51, can .. ": from it on")
+            near(under.x1, t.x + 3 * t.px / 2 + 0.19 * t.px, 1, can .. ": to the number's end")
+            eq(rec.calls[1], under, "what overlaps it lies over it")
+        end
+    end
+    rec.marks = {}
     -- a tiny one has a line still
     s.values.damage_numbers_size = 0.25
     list:clear()
@@ -378,7 +495,7 @@ test("plates: the number white, under it a line of the attacker's colour, as lar
     eq(line.y1 - line.y0, 1, "never less than a pixel")
 end)
 
-test("a crit is larger with a gold diamond, a weak hit has a white one, in both styles, whoever hit", function()
+test("a crit is larger with its mark in gold, a weak hit has a white one, in both styles, whoever hit", function()
     for style, want in pairs(STYLES) do
         local s = fresh({ damage_numbers_style = style })
         -- an Archer's own colour is nearly the gold: his weak hits are no crits
@@ -389,22 +506,22 @@ test("a crit is larger with a gold diamond, a weak hit has a white one, in both 
             local own, color = UI.ink(n), color_in(style, n)
             draw(list, s, 0.3)
             local plain = rec.calls_of("text")[1]
-            eq(plain.color, color, style .. ": its number"); eq(#rec.calls_of("add_quad_filled"), 0, "no diamond")
+            eq(plain.color, color, style .. ": its number"); eq(#marks(), 0, "no mark")
             n.weak = true
             draw(list, s, 0.3)
-            eq(rec.calls_of("add_quad_filled")[1].color, WHITE, style .. ": a weak hit's diamond")
+            eq(marks()[1].color, WHITE, style .. ": a weak hit's mark")
             eq(rec.calls_of("text")[1].color, color, "the number as before")
             -- it becomes a crit, weak or not
             n.crit = true
             for _, weak in ipairs({ true, false }) do
                 n.weak = weak
                 draw(list, s, 0.3)
-                local d, t = rec.calls_of("add_quad_filled")[1], rec.calls_of("text")[1]
+                local m, t = marks(), rec.calls_of("text")[1]
+                local d = m[#m]
                 near(t.px, plain.px * 1.4, 1e-9, style .. ": larger"); eq(t.color, color, "the number as before")
-                eq(t.text, "100", style .. ": no «!»"); eq(d.color, drawn(UI.GOLD), "a gold diamond")
-                eq(d.points[2].x < t.x, true, "before the number, not touching it")
-                near((d.points[1].y + d.points[3].y) / 2, t.y + 0.485 * t.px, 1e-6, "level with the digits' middle")
-                eq(#rec.calls_of("add_quad_filled"), 1, "one diamond, no dark one under it")
+                eq(t.text, "100", style .. ": no «!»"); eq(d.color, drawn(UI.GOLD), "gold")
+                eq(d.x + d.w < t.x, true, "before the number, not touching it")
+                eq(names(m), weak and "sword swords" or "swords", "a weak one has both")
                 eq(#rec.calls_of("add_rect_filled"), want.lines, "the line or none")
             end
             eq(UI.ink(n), own, "his colour stays")
@@ -416,21 +533,21 @@ test("a crit is larger with a gold diamond, a weak hit has a white one, in both 
     list:add(hit(CASCA, GOB), 100, 0, 1)
     list.items[1].crit = true
     draw(list, s, 1.3)
-    near(rec.calls_of("add_quad_filled")[1].color >> 24, 102, 0.5, "fading")
+    near(marks()[1].color >> 24, 102, 0.5, "fading")
     near(rec.calls_of("text")[1].alpha, 0.5, 1e-9, "as the number does")
 end)
 
-test("the number, its diamond and its line are as opaque as their own constant says, × the fade", function()
+test("the number, its marks and its line are as opaque as their own constant says, × the fade", function()
     local usual, others = SceneText.HIT_OPACITY, SceneText.OPACITY
     for _, opacity in ipairs({ 1, 0.8, 0.6, 0.3 }) do
         SceneText.HIT_OPACITY, SceneText.OPACITY = opacity, 0.1 -- that of the other texts is not theirs
         local ok, err = pcall(function()
             for style, want in pairs(STYLES) do
                 local s, list = fresh({ damage_numbers_style = style }), DamageNumbers.new()
-                list:add(hit(CASCA, GOB, { weak_damage = true }), 100, 0, 1)
+                list:add(hit(CASCA, GOB, { weak_damage = true, target_bonus = 0.5 }), 100, 0, 1)
                 for t, fade in pairs({ [0.5] = 1, [1.3] = 0.5, [1.4] = 0.25 }) do
                     draw(list, s, t)
-                    eq(#rec.calls, 2 + want.lines, "all of it")
+                    eq(#rec.calls, 3 + want.lines, "all of it")
                     for _, c in ipairs(rec.calls) do
                         near((c.color >> 24) * (c.alpha or 1), 255 * opacity * fade, 1,
                             style .. " " .. c.fn .. " at " .. opacity .. ", " .. t .. " s")
@@ -457,15 +574,15 @@ test("nothing raises for no number, no vocation, none and huge amounts", functio
     end
 end)
 
-test("a diamond that fails is an error for the caller", function()
+test("a mark that fails is an error for the caller", function()
     for _, style in ipairs({ "rise", "plates" }) do
         local s = fresh({ damage_numbers_style = style })
         local list = DamageNumbers.new()
         list:add(hit(CASCA, GOB, { weak_damage = true }), 100, 0, 1)
-        local quad = rec.back.add_quad_filled
-        rec.back.add_quad_filled = function() error("the element is gone") end
+        local mark = rec.back.mark
+        rec.back.mark = function() error("the element is gone") end
         local err, where = UI.draw(list, s, 0)
-        rec.back.add_quad_filled = quad
+        rec.back.mark = mark
         eq(type(err) == "string" and err:find("the element is gone", 1, true) ~= nil, true, style .. ": the error")
         eq(where, nil, "a fault of the drawing")
     end

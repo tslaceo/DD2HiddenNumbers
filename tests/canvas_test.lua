@@ -1288,6 +1288,195 @@ test("a sign whose corner cannot be made has one colour, and the row goes on", f
     end
 end)
 
+-- What a single sword has on its panel: the mask, the sign and the copy that adds its light.
+local function sword_parts(panel)
+    local mask, sign, light
+    for _, p in ipairs(parts(panel)) do
+        if p.kind == "Rect" then mask = p elseif p.p.Blend then light = p else sign = p end
+    end
+    return mask, sign, light
+end
+
+local GOLD = 0xCC4CB8E6
+local SWORD, SWORDS = Skin.MARKS.sword, Skin.MARKS.swords
+
+-- Where the point px, py of a sign's picture is on the screen, `el` the picture as it lies on `panel` (nil: itself).
+local function point_of(panel, el, px, py)
+    local x, y = el.p.Position[1], el.p.Position[2]
+    if panel then x, y = x + panel.p.Position[1], y + panel.p.Position[2] end
+    return x + px / 96 * el.p.Size[1], y + py / 96 * el.p.Size[2]
+end
+
+test("a mark of two swords: what is seen of the picture is where it was asked, a copy adds its light", function()
+    for _, h in ipairs({ 12, 17.1, 24, 31.9, 71.8 }) do
+        world()
+        local wide
+        eq(frame(function(dl) wide = dl:mark("swords", 100, 50, h, GOLD) end), true, "whole at once")
+        near(wide, h * 83 / 72, 1e-9, "as wide as it is seen")
+        local two = seen("Texture")
+        eq(#two, 2, "the picture and its light"); eq(#host.made, 2, "nothing else")
+        for i, el in ipairs(two) do
+            eq(el.art, "status", "the sheet"); eq(el.p.Pattern[1], 0, "sequence"); eq(el.p.Pattern[2], 12, "pattern")
+            eq(el.p.Color[1], GOLD, "in the colour asked"); eq(el.p.Blend and el.p.Blend[1], i == 2 and 1 or nil)
+            local x0, y0 = point_of(nil, el, SWORDS.x, SWORDS.y)
+            local x1, y1 = point_of(nil, el, SWORDS.x + SWORDS.w, SWORDS.y + SWORDS.h)
+            near(x0, 100, 1, "left at " .. h); near(y0, 50, 1, "top"); near(x1, 100 + wide, 1, "right")
+            near(y1, 50 + h, 1, "bottom")
+        end
+    end
+end)
+
+test("a mark of one sword: a sign of the game's without its corner, cut out on whole pixels at every size and place",
+    function()
+    local hx, hy = SWORD.hole[1], SWORD.hole[2]
+    local rng = 7
+    local function some(from, to)
+        rng = (rng * 16807) % 2147483647
+        return from + (to - from) * rng / 2147483647
+    end
+    for i = 1, 400 do
+        world()
+        local x, y, h = some(-50, 3000), some(-50, 1500), i < 10 and 22.5 or some(6, 200)
+        local wide
+        frame(function(dl) wide = dl:mark("sword", x, y, h, GOLD) end)
+        near(wide, h * 67 / 66, 1e-9, "as wide as it is seen")
+        local panel = seen()[1]
+        eq(#seen(), 1, "one"); eq(panel.kind, "Panel", "a panel"); eq(#host.made, 4, "elements in all")
+        eq(panel.p.MaskMode[1], 2, "whose mask is a hole")
+        local mask, sign, light = sword_parts(panel)
+        eq(mask.p.MaskType[1], 2, "the mask")
+        eq(mask.p.Priority[1] < sign.p.Priority[1] and sign.p.Priority[1] < light.p.Priority[1], true, "in this order")
+        for _, v in ipairs({ panel.p.Position[1], panel.p.Position[2], mask.p.Position[1], mask.p.Position[2],
+                mask.p.Size[1], mask.p.Size[2] }) do eq(v, math.floor(v), "on whole pixels") end
+        for _, el in ipairs({ sign, light }) do
+            eq(el.art, "status", "the sheet"); eq(el.p.Pattern[1], 1, "sequence"); eq(el.p.Pattern[2], 3, "pattern")
+            eq(el.p.MaskType[1], 0, "cut by it"); eq(el.p.Color[1], GOLD, "in the colour asked")
+            -- the empty point between the element and the sword is the hole's corner, and the hole covers all before it
+            local at_x, at_y = point_of(nil, el, hx, hy)
+            near(at_x, mask.p.Position[1] + mask.p.Size[1], 1e-6, "the hole ends right of the element")
+            near(at_y, mask.p.Position[2] + mask.p.Size[2], 1e-6, "and under it")
+            eq(el.p.Position[1] >= mask.p.Position[1] and el.p.Position[2] >= mask.p.Position[2], true, "from its edge")
+            local x0, y0 = point_of(panel, el, SWORD.x, SWORD.y)
+            local x1, y1 = point_of(panel, el, SWORD.x + SWORD.w, SWORD.y + SWORD.h)
+            near(x0, x, 0.51, "left"); near(y0, y, 0.51, "top"); near(x1, x + wide, 0.51, "right")
+            near(y1, y + h, 0.51, "bottom")
+        end
+        eq(light.p.Blend[1], 1, "it adds"); eq(sign.p.Blend, nil, "the sign itself does not")
+    end
+end)
+
+test("a mark that moves writes its place alone, one that stands nothing; it fades with its colour", function()
+    world()
+    local x, color, alpha = 100, WHITE, nil
+    local function draw(dl)
+        dl:mark("sword", x, 40, 22.5, color, alpha)
+        dl:mark("swords", 200, 40, 17.1, color, alpha)
+        dl:text(230, 40, WHITE, "970", 18, "scene")
+    end
+    frame(draw)
+    local made = #host.made
+    frame(draw)
+    eq(#host.log, 0, "nothing written")
+    x = 133
+    frame(draw)
+    eq(#host.log, 1, "one setter"); eq(host.log[1][2], "Position", "the panel's place")
+    alpha = 0.5
+    frame(draw)
+    local _, sign, light = sword_parts(seen("Panel")[1])
+    eq(sign.p.Color[1] >> 24, 0x80, "faded"); eq(light.p.Color[1] >> 24, 0x80, "its light too")
+    for _, el in ipairs(seen("Texture")) do eq(el.p.Color[1] >> 24, 0x80, "the two swords") end
+    local order = seen()
+    eq(order[1].kind .. order[2].kind .. order[3].kind .. order[4].kind, "PanelTextureTextureText", "in their order")
+    eq(#host.made, made, "nothing made again")
+    -- a whole window that fades
+    canvas:begin(1440)
+    canvas:fade(0.5)
+    alpha = nil
+    draw(canvas.window)
+    canvas:publish()
+    canvas:apply(host)
+    eq(sign.p.Color[1] >> 24, 0x80, "with the window"); eq(light.p.Color[1] >> 24, 0x80, "")
+end)
+
+test("a mark of no colour is only asked for; a name the skin does not have is an error", function()
+    world()
+    frame(function(dl)
+        near(dl:mark("sword", 0, 0, 66, 0x00FFFFFF), 67, 1e-9, "it can be had, and so wide it would be")
+        near(dl:mark("swords", 0, 0, 72, 0), 83, 1e-9, "the other")
+        near(dl:mark("swords", 0, 0, 72, WHITE, 0), 83, 1e-9, "faded out")
+        eq(pcall(dl.mark, dl, "axe", 0, 0, 10, WHITE), false, "no such mark")
+        eq(pcall(dl.mark, dl, "sword", 0 / 0, 0, 10, WHITE), false, "no place")
+        eq(pcall(dl.mark, dl, "swords", 0, 0, 0 / 0, WHITE), false, "no size")
+    end)
+    eq(#host.made, 0, "nothing is drawn")
+end)
+
+test("where the game cannot draw a mark it says so, and the caller draws another", function()
+    -- what is lacking, and which mark is still to be had without it
+    for lacking, there in pairs({ status = {}, Mask = { swords = true }, MaskMode = { swords = true } }) do
+        world()
+        host.lacks[lacking] = true
+        frame(function() end)                  -- it is known from the first frame shown on
+        local before = #host.made
+        frame(function(dl)
+            for _, name in ipairs({ "sword", "swords" }) do
+                eq(dl:mark(name, 0, 0, 20, 0) ~= nil, there[name] == true, lacking .. ": asked for " .. name)
+                eq(dl:mark(name, 0, 0, 20, WHITE) ~= nil, there[name] == true, lacking .. ": " .. name)
+            end
+        end)
+        eq(#host.made - before, there.swords and 2 or 0, lacking .. ": what is made")
+        host.lacks = {}
+        frame(function() end)
+        frame(function(dl) eq(dl:mark("sword", 0, 0, 20, WHITE) ~= nil, true, lacking .. ": it is there again") end)
+        eq(#seen("Panel"), 1, "and seen")
+    end
+end)
+
+test("a hole the game refuses leaves no element's corner behind", function()
+    world()
+    local set = host.set
+    function host:set(el, name, ...)
+        if name == "MaskMode" then self.lacks.MaskMode = true return end -- as the host: not written any more
+        set(self, el, name, ...)
+    end
+    local function draw(dl) return dl:mark("sword", 10, 10, 20, WHITE) end
+    frame(draw)
+    eq(#seen("Texture"), 0, "nothing of the picture")
+    for _, el in ipairs(host.made) do eq(el.art, nil, "nor on a panel") end
+    frame(function(dl) eq(draw(dl), nil, "and it is told") end)
+end)
+
+test("marks take no elements when few are left: the numbers beside them need theirs", function()
+    world()
+    local n, numbers = 0, 0
+    local function draw(dl)
+        n = 0
+        for i = 1, numbers do
+            local name = i % 3 == 0 and "swords" or "sword"
+            if dl:mark(name, 10 * i, 10, 20, WHITE) then
+                n = n + 1
+            else
+                dl:add_quad_filled({ 5, 0 }, { 10, 5 }, { 5, 10 }, { 0, 5 }, WHITE)
+            end
+            dl:text(10 * i, 40, WHITE, tostring(i), 18, "scene")
+        end
+    end
+    host.limit = 200
+    for i = 1, 40 do                       -- as many as there can be, one more each frame
+        numbers = i
+        eq(frame(draw), true, "whole with " .. i)
+        eq(#seen("Text"), i, "every number is there")
+        eq(#seen("Panel") + #seen("Texture") // 2 + #seen("Rect"), i, "each with a mark: " .. i)
+    end
+    eq(n > 10 and n < 40, true, "not all have a sword: " .. n); eq(host.was_full, nil, "there was always room")
+    local kept = n
+    for _ = 1, 5 do frame(draw) end
+    eq(n, kept, "the same ones go on having them")
+    -- a sword whose elements are there is drawn although no more can be made
+    frame(function() end)
+    frame(function(dl) eq(dl:mark("sword", 0, 0, 20, WHITE) ~= nil, true, "its own elements serve it") end)
+end)
+
 -- What a dial has on its panels: its picture, a copy that adds its light and, on the one in colours, the mask.
 local function dial_parts(panel)
     local pic, mask, light

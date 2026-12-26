@@ -72,6 +72,13 @@
 --     icon(name, x, y, size, color, alpha) -> boolean    the sign of a damage type or a status; false: there is none.
 --                                               An element's has a second colour of its own in its corner
 --                                               (Skin.CORNER), where the game can do that
+--     mark(name, x, y, h, color, alpha) -> w | nil    a mark before a damage number, "sword" or "swords" (Skin.MARKS):
+--                                               what is seen of the sign, not its picture's empty edge, is `h` high
+--                                               with its left top at x, y; w: how wide it is then. The pictures are of
+--                                               a dull grey: a copy over each adds its light once more, so that it
+--                                               comes out about as bright as `color`. Of no colour it is only asked
+--                                               for. nil: the game cannot draw it (now), or few elements are left and
+--                                               it has none yet: nothing is drawn
 --     dial(item, cx, cy, size, gone, alpha) -> boolean    the picture of an item (its number: the item's _IconNo) in a
 --                                               square of `size` with its middle at cx, cy, grey clockwise from twelve
 --                                               o'clock as far as `gone` (whole degrees, 0..360), the rest in its own
@@ -120,6 +127,8 @@ Canvas.__index = Canvas
 local MAKE_A_TICK = 60
 local MAKE_IN_THE_DARK = 240   -- the same while the cover is black: nobody sees how long the tick was (making an
                                -- element takes the game 0.1 to 0.3 ms)
+local MARKS_LEAVE = 120        -- elements the host has to have left when a mark's are made: as many as all the damage
+                               -- numbers there can be (40) need with a line and a plain diamond each
 local STOCK_LEAVES = 400       -- elements the host has to have left for all the others when the stock is made
 local DISPLAY_H = 1080         -- the height the skin's sizes are for, and the display's until it is known
 local LAYERS = { "back", "window" }
@@ -432,6 +441,45 @@ function List:icon(name, x, y, size, color, alpha)
     picture(self, "status", seq, pat, x, y, size, size, color)
     if tint then picture(self, "corner", seq, pat, x, y, size, size, tint & 0xFFFFFF | color & 0xFF000000) end
     return true
+end
+
+-- Whether one more mark, a record of that kind, can have its elements: when few are left, only one whose are there.
+local function can_have(canvas, kind)
+    if canvas.room == nil or canvas.room >= MARKS_LEAVE then return true end
+    local n = 0
+    for _, layer in ipairs(LAYERS) do
+        local buf, pool = canvas.taking[layer], canvas.pools[layer][kind]
+        for i = 1, buf.n do
+            if buf[i].kind == kind then n = n + 1 end
+        end
+        n = n - (pool and #pool or 0)
+    end
+    return n < 0
+end
+
+function List:mark(name, x, y, h, color, alpha)
+    local M, canvas = Skin.MARKS[name], self.canvas
+    if M == nil then error("no mark " .. tostring(name), 2) end
+    round(x + y + h)                      -- raises when one of them is no finite number
+    if canvas.no_marks or M.hole and canvas.no_holes or not can_have(canvas, M.hole and "holed" or "status") then
+        return nil
+    end
+    local k = h / M.h                     -- pixels a point of the picture
+    color = faded(color, alpha)
+    if color >> 24 == 0 or not (h > 0) then return M.w * k end
+    local side = Skin.CELL * k
+    if M.hole == nil then
+        picture(self, "status", M.seq, M.pat, x - M.x * k, y - M.y * k, side, side, color)
+        picture(self, "shine", M.seq, M.pat, x - M.x * k, y - M.y * k, side, side, color)
+        return M.w * k
+    end
+    -- the hole ends on whole pixels, and the picture lies so that the point between the element and the sword is there
+    local across, down = M.hole[1] * k, M.hole[2] * k
+    local hole_w, hole_h = ceil(across), ceil(down)
+    local c = add_box(self, "holed", round(x - M.x * k + across) - hole_w, round(y - M.y * k + down) - hole_h, side,
+        side, color)
+    c.seq, c.pat, c.hole_w, c.hole_h, c.in_x, c.in_y = M.seq, M.pat, hole_w, hole_h, hole_w - across, hole_h - down
+    return M.w * k
 end
 
 function List:dial(item, cx, cy, size, gone, alpha)
@@ -823,6 +871,66 @@ function CORNER.write(host, p, c)
     paint(host, p.copy, c.color)
 end
 
+-- A copy of a sign that adds its light to it.
+local SHINE = {
+    parts = 1, kind = "Texture", art = "status",
+    make = function(host)
+        local el = host:add("Texture", "status")
+        if el ~= nil then host:set(el, "Blend", 1) end
+        return el
+    end,
+    write = write_picture,
+}
+
+-- A sign without its corner: on a panel whose mask is a hole in all that is on it, as in the leather of the full screen
+-- (native/page.lua), the mask over that corner, the sign and the copy that adds its light.
+local HOLED = { parts = 4, kind = "Mask", art = "status" }
+local HOLED_PICTURES = { "sign", "light" }
+
+-- What is not there yet, as far as the host makes it: the mask first, without it the corner would be seen.
+local function fill_holed(host, p)
+    if p.mask == nil then
+        if host:room() < 1 then return end
+        p.mask = host:add("Rect", nil, p)
+        order(host, p.mask, 0)
+        host:set(p.mask, "MaskType", 2)
+        paint(host, p.mask, WHITE)
+    end
+    for i, name in ipairs(HOLED_PICTURES) do
+        if p[name] == nil and host:has("Mask", "status") and host:room() > 0 then
+            local el = host:add("Texture", "status", p)
+            if el == nil then return end
+            p[name] = el
+            order(host, el, i)
+            host:set(el, "MaskType", 0)
+            if name == "light" then host:set(el, "Blend", 1) end
+        end
+    end
+end
+
+function HOLED.make(host)
+    if not host:has("MaskMode") then return nil end
+    local p = host:add("Panel")
+    host:set(p, "MaskMode", 2)
+    if not host:has("MaskMode") then return nil end     -- refused just now: only the corner would be seen
+    fill_holed(host, p)
+    return p
+end
+
+function HOLED.write(host, p, c)
+    place(host, p, c.x, c.y)
+    if p.light == nil then fill_holed(host, p) end
+    if p.mask then box(host, p.mask, 0, 0, c.hole_w, c.hole_h) end
+    for _, name in ipairs(HOLED_PICTURES) do
+        local el = p[name]
+        if el ~= nil then
+            pattern(host, el, c.seq, c.pat)
+            box(host, el, c.in_x, c.in_y, c.w, c.h)
+            paint(host, el, c.color)
+        end
+    end
+end
+
 -- A ring by its middle. A circle can be made while an item's picture can.
 local RING = { parts = 1, kind = "Wedge", art = "item" }
 
@@ -1058,7 +1166,7 @@ local KINDS = {
         make = function(host) return host:add("Copy", "leather") end,
         write = write_box,
     },
-    gauge = GAUGE, corner = CORNER, ring = RING, grey = GREY, wedge = WEDGE,
+    gauge = GAUGE, corner = CORNER, shine = SHINE, holed = HOLED, ring = RING, grey = GREY, wedge = WEDGE,
     slider = turned_picture_kind("slider"), arrows = turned_picture_kind("arrows"),
     cursor = CURSOR, track = TRACK, plate = PLATE, frieze = FRIEZE,
 }
@@ -1482,7 +1590,10 @@ function Canvas:apply(host)
     self.no_signs, self.no_dials = not host:has("Texture", "status"), not host:has("Wedge", "item")
     for _, layer in ipairs(LAYERS) do count(self, layer) end
     for _, layer in ipairs(LAYERS) do show_layer(self, host, layer) end
-    -- last: a line may have been refused just now, and the next frame draws its strip
+    -- last: a line may have been refused just now, and the next frame draws its strip; so with the marks
+    self.no_marks = not host:has("Texture", "status")
+    self.no_holes = self.no_marks or not (host:has("Mask", "status") and host:has("MaskMode"))
+    self.room = host:room()
     for art in pairs(SEAMS) do self.lent[art] = host:has("Copy", art) end
     if self.told.lends or self.told.page then
         for art, kind in pairs(PAGE_LOOKS) do self.lent[art] = host:has(kind, art) end
