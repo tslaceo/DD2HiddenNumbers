@@ -5706,7 +5706,7 @@ local LEAN, BLOWN = "getDmgReactionLeanPoint(System.Int32)", "getDmgReactionBlow
 local THRESHOLD = "getNextThreshold(System.Boolean, System.Int32)"
 
 local function building_boss(statuses, poise)
-    R.enum(STATUS_ENUM, { Poison = 1, Faint = 3, FireSpread = 5 })
+    R.enum(STATUS_ENUM, { Poison = 1, Faint = 3, FireSpread = 5, Electric = 13 })
     local c = char("ch250000_00", { name = "Griffin", hostile = true, hp = 40000, max_hp = 90000, chara_id = 1303 })
     -- its hit controller's poise: poise = { lean, blown } its points, Fimbul's thresholds 65 000 and 195 000
     if poise then
@@ -5839,6 +5839,54 @@ test("a status set off drains every frame, between the reads: the frame's t reac
     eq(buildup_reads(1), reads, "0.05 s later: not read again")
     eq(buildup_text(), "Unconscious 7 s left", "but drawn at the frame's t: 6.96 s")
     eq(M.info().errors, 0, "no error caught")
+end)
+
+-- The electric shock: set off by every lightning hit, half a second in all.
+local function shock(remain)
+    return { id = 13, value = 0, max = 1, active = remain ~= nil, remain = remain, frames = 30 }
+end
+
+test("the shock, a jolt of half a second, has no row at All: the others close up and take its place", function()
+    world({ settings = { signs_status = "all" } })
+    bars_scene()
+    local M = load()
+    local jolt, faint = shock(28), { id = 3, value = 313, max = 1400 }
+    -- a status after it in the order of the ids, of a name the enum does not have; with the poise six rows, the most
+    -- there are
+    boss_bar(building_boss({ { id = 1, value = 20, max = 100 }, faint, { id = 5, value = 30, max = 100 }, jolt,
+        { id = 42, value = 40, max = 100 } }, { lean = 41841, blown = 41841 }))
+    local ROWS = "Stagger 41 841 / 65 000 | Knockdown 41 841 / 195 000 | Blighted 20 / 100 | Unconscious 313 / 1 400 | "
+        .. "Caught Fire 30 / 100 | 42 40 / 100"
+    frame()
+    eq(buildup_text(), ROWS, "in effect: the six others")
+    jolt.active, jolt.remain, jolt.value = false, -1, 0.6
+    frame(0.15)
+    eq(buildup_text(), ROWS, "while it builds")
+    jolt.value = 0
+    frame(0.15)
+    eq(buildup_text(), ROWS, "at rest: nothing moved")
+    eq(M.info().errors, 0, "no error caught")
+end)
+
+test("the shock alone: nothing under the boss bar, at All and at One; beside another status, that one", function()
+    for _, choice in ipairs({ "all", "one" }) do
+        world({ settings = { signs_status = choice } })
+        bars_scene()
+        local M = load()
+        setmetatable(W.rec.icons, { __index = function() return false end }) -- the sign in words, to be read
+        local burning = { id = 5, value = 0, max = 5000, frames = 900 }
+        boss_bar(building_boss({ burning, shock(28) }))
+        frame()
+        eq(buildup_text(), "", choice .. ": the shock alone")
+        burning.active, burning.remain = true, 540
+        frame(0.15)
+        eq(buildup_text(), choice == "all" and "Caught Fire 9 s left" or "Caught Fire", choice .. ": burning too")
+        burning.active, burning.remain, burning.value = false, -1, 2000
+        frame(0.15)
+        eq(buildup_text(), choice == "all" and "Caught Fire 2 000 / 5 000" or "Caught Fire",
+            choice .. ": the burning builds")
+        eq(M.info().errors, 0, "no error caught")
+    end
 end)
 
 test("nothing is read for the buildup bars while paused, with the journal open, or with the setting off", function()

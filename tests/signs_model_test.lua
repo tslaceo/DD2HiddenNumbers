@@ -319,15 +319,8 @@ test("status: one that builds shows from 30 % of its threshold on, one in effect
     eq(SignsModel.build(nil, { building(3, "Faint", 29, 100) }, 0, ON), nil, "no row for it")
 end)
 
-test("status: one that lasts less than a second is a jolt, not a state: the next one stands there", function()
-    local jolt = active(13, "Electric", 0.4, 0.5, 50)
-    eq(status({ active(5, "FireSpread", 9, 15, 50), jolt }, 50).name, "FireSpread", "the burning stays")
-    eq(status({ building(1, "Poison", 40, 100), jolt }, 50).name, "Poison", "or the one that builds")
-    eq(status({ jolt }, 50), nil, "alone: none")
-    local loading = building(13, "Electric", 0.9, 1)
-    loading.duration = 0.5
-    eq(status({ loading, building(1, "Poison", 40, 100) }).name, "Poison", "nor while it builds")
-    eq(status({ active(3, "Faint", 0.4, 1, 50) }, 50).name, "Faint", "a second is enough, however little is left")
+test("status: one in effect is shown however little is left of it", function()
+    eq(status({ active(3, "Faint", 0.4, 1, 50) }, 50).name, "Faint", "less than half a second of one")
     eq(status({ active(3, "Faint", 0.4, nil, 50) }, 50).name, "Faint", "one whose duration is not known is shown")
 end)
 

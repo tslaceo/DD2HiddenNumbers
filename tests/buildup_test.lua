@@ -347,6 +347,48 @@ test("the other rows of a read with enchants are unaffected", function()
         "the poise, Faint in effect, burning building and the nameless status; no enchant")
 end)
 
+-- A jolt -------------------------------------------------------------------------------------------------
+
+-- The electric shock as read in the game: a threshold of 1, set off by every lightning hit, 30 frames in all.
+local function shock(o)
+    return { id = 13, value = o.value or 0, max = 1, active = o.remain ~= nil, remain = o.remain, timer = { 3, 30 },
+        resist = 0.2, level = 1 }
+end
+
+test("a status that lasts less than a second in all is a jolt: no row, in effect or building", function()
+    world()
+    local burning = { id = 5, value = 1800, max = 5000 }
+    local after = { id = 42, value = 5, max = 100 }
+    eq(text(Buildup.read(boss({ burning, shock({ remain = 28 }), after }), 1)), "FireSpread 1800/5000 | 42 5/100",
+        "in effect between two others: theirs alone, one after the other")
+    eq(text(Buildup.read(boss({ shock({ remain = 28 }) }, "ch250001_00"), 1)), "", "alone: read, no row")
+    eq(text(Buildup.read(boss({ burning, shock({ value = 0.6 }) }, "ch250002_00"), 1)), "FireSpread 1800/5000",
+        "while it builds")
+    eq(text(Buildup.read(boss({ shock({ remain = 28 }) }, "ch250003_00"), 1, hit_ctrl({ lean = 900, blown = 900 }))),
+        "lean 900/65000 | blown 900/195000", "the poise rows stay")
+end)
+
+test("what counts is how long a status lasts in all, not its name nor how much is left of it", function()
+    world()
+    local function row(o, go) return text(Buildup.read(boss({ o }, go), 1)) end
+    eq(row({ id = 3, value = 0, active = true, remain = 58, timer = { 3, 59 } }, "ch250000_00"), "",
+        "59 frames: none, whichever it is")
+    eq(row({ id = 3, value = 0, active = true, remain = 30, timer = { 3, 60 } }, "ch250001_00"),
+        "Faint active 0.5/1.0", "a whole second: a row, with half of it left too")
+    eq(row({ id = 3, value = 70, max = 1400, timer = { 3, 60 } }, "ch250002_00"), "Faint 70/1400", "and building")
+    eq(row({ id = 13, value = 0, active = true, remain = 600, timer = { 3, 900 } }, "ch250003_00"),
+        "Electric active 10.0/15.0", "a shock of 15 s would have one")
+    eq(row({ id = 13, value = 0, active = true, remain = 30 }, "ch250004_00"), "Electric active 0.5/nil",
+        "no duration known: shown")
+end)
+
+test("Buildup.left and Buildup.whole tell of a jolt too: they are of one entry, not of the rows", function()
+    world()
+    local entry = info(shock({ remain = 15 }))
+    local left, active = Buildup.left(entry)
+    eq(left, 0.25, "what is left"); eq(active, true, "in effect"); eq(Buildup.whole(entry), 0.5, "in all")
+end)
+
 -- A status the boss is immune to -------------------------------------------------------------------------
 
 local BARBATOS = 8392704 -- bits 12 and 23 (read in the game): no buildup status enabled
