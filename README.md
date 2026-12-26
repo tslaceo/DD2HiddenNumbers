@@ -86,8 +86,7 @@ A boss fight shows one row of signs under the boss's health bar. From the left:
   takes all four alike there are no swords;
 - Slash, Strike or Ranged in green or red, only when that weapon type does far more or far less than the other two;
 - on the right, one status with a small bar: the one in effect on the boss (the bar drains until it is over), or else
-  the one closest to setting off (the bar fills up), from 30% on: one that has only begun to build is not shown. A
-  status that lasts less than a second in all, such as Shock, is left out.
+  the one closest to setting off (the bar fills up), from 30% on: one that has only begun to build is not shown.
 
 The signs are the game's own: a sword with the element beside it in the element's own colour. A status the game has no
 sign for (Tarred, Blindness...) is written as a word. When the bar is too narrow for the whole row, the second swords of
@@ -98,11 +97,13 @@ switches off the weak part and what is green, "Resistances" what is red. "Hint S
 
 Set "Debilitations" there to All to see everything that builds up on the boss, as gauges under the row in place of the
 one status at its end. First how far the boss is from a stagger and from a knock-down (Stagger "41 841 / 65 000",
-Knockdown), then a row for each status building on it (Blighted, Caught Fire, Unconscious...; not an enemy's own
-elemental aura, nor a status it is immune to): its name, the one the game uses, and how far it is ("1 800 / 5 000"), over
-a thin bar in its colour as wide as the boss's bar. Once a status sets off, its row shows how long it still lasts ("8 s
+Knockdown), then a row for each status building on it (Blighted, Caught Fire, Unconscious...): its name, the one the game
+uses, and how far it is ("1 800 / 5 000"), over a thin bar in its colour as wide as the boss's bar. Once a status sets off, its row shows how long it still lasts ("8 s
 left") on a bar that drains. Each trigger makes the boss resist that status more, and its row then says how much
 ("resistance 20%", then 50% and 80%). A row goes when it is back to 0 (the boss staggered, the status worn off or over).
+
+Neither One nor All shows an enemy's own elemental aura, a status it is immune to, or one that lasts less than a second,
+such as Shock: every lightning hit sets that off.
 
 What each type of damage does to an enemy, ordinary ones too, is in the journal after the fight: a table on its page under
 Enemies.
