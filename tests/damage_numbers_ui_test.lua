@@ -224,7 +224,8 @@ test("a mark the game cannot draw is a diamond of its colour, never nothing", fu
     end
 end)
 
-test("numbers one over the other keep clear of each other's marks", function()
+test("numbers one over the other keep clear of each other's marks and of their dark edges", function()
+    local Skin = require("DD2DamageMeter/native/skin")
     for _, size in ipairs({ 0.5, 1, 1.75, 3 }) do
         for style in pairs({ rise = 1, plates = 1 }) do
             local s = fresh({ damage_numbers_style = style, damage_numbers_size = size })
@@ -235,8 +236,10 @@ test("numbers one over the other keep clear of each other's marks", function()
             draw(list, s, 0.4)
             local m, boxes = marks(), {}
             eq(#m, 5 + 2, "every mark")
-            for _, one in ipairs(m) do
-                boxes[#boxes + 1] = { one.x, one.middle - one.h / 2, one.x + one.w, one.middle + one.h / 2, one.name }
+            for _, one in ipairs(m) do             -- with its dark edge
+                local edge = Skin.mark_edge(one.h)
+                boxes[#boxes + 1] = { one.x - edge, one.middle - one.h / 2 - edge, one.x + one.w,
+                    one.middle + one.h / 2, one.name }
             end
             for _, c in ipairs(rec.calls_of("text")) do
                 boxes[#boxes + 1] = { c.x, c.y, c.x + 3 * c.px / 2, c.y + c.px, c.text }

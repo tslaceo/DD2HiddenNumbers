@@ -29,6 +29,7 @@ local i18n = require("DD2DamageMeter/i18n")
 local Kit = require("DD2DamageMeter/ui/kit")
 local SceneText = require("DD2DamageMeter/ui/scene_text")
 local Gfx = require("DD2DamageMeter/ui/gfx")
+local Skin = require("DD2DamageMeter/native/skin")
 local imgui, draw = Gfx.imgui, Gfx.draw
 
 local DamageNumbersUI = {}
@@ -206,8 +207,12 @@ local function draw_one(dl, n, x, y, t, unit, by_line)
     local lead, highest = marks_room(dl, n, px)
     local w = lead + SceneText.size(text, px, nil, rest)
     local bw, bh = round(w / k + 2 * PAD_X * f), round(rest + 2 * PAD_Y * f)
-    -- the marks are level with the digits' middle, which is not quite the text's; a pixel for the rounding
-    if highest > 0 then bh = math.max(bh, math.ceil((highest + 1 - 2 * SceneText.MIDDLE) * rest) + 1) end
+    -- the marks are level with the digits' middle, which is not quite the text's, and have their dark edge above them;
+    -- a pixel for the rounding
+    if highest > 0 then
+        local edge = Skin.mark_edge(highest * rest)
+        bh = math.max(bh, math.ceil((highest + 1 - 2 * SceneText.MIDDLE) * rest) + 2 * edge + 1)
+    end
     local x0, y0 = stand(n, x, y, bw, bh, unit)
     x0, y0 = round(x0 + (bw - w) / 2), round(y0 + (bh - px) / 2)
     local ink, white = DamageNumbersUI.ink(n), SceneText.HUD.text
