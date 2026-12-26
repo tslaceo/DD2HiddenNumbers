@@ -4752,7 +4752,9 @@ test("damage numbers: the style and the size from the settings; a crit and a wea
     eq(texts_in(first), "380", "a crit, larger")
     eq(texts_in(Drawn.ink("player", 1, 1)), "220", "the incense: none")
     near(Drawn.scene_text("380").px / Drawn.scene_text("220").px, 1.4 * 1.35, 0.1, "and popping")
-    eq(#W.rec.calls_of("add_quad_filled", "back"), 1, "its diamond, and none by the other")
+    local marks = W.rec.calls_of("mark", "back")
+    eq(#marks, 2, "its marks, and none by the other")
+    eq(marks[1].name .. " " .. marks[2].name, "sword swords", "a weak point, a downed enemy")
     -- underlined
     on_row("hit_numbers", RIGHT)
     eq(M.state.settings.values.damage_numbers_style, "plates", "rise -> plates")

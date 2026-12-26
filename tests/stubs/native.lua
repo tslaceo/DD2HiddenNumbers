@@ -6,7 +6,8 @@
 --   ... draw ...
 --   rec.calls                 every call on the two lists, in order: { fn = "gauge", layer = "window" | "back", ... },
 --                             the arguments under the names of the contract (see CALLS) and by position (r[1]...); a
---                             text's narrow is 1 when none was given
+--                             text's narrow is 1 when none was given. A mark that is only asked for (of no colour), or
+--                             that cannot be had, is not among them
 --   rec.calls_of(fn[, layer]) -> { call }   the ones of one kind (of one list)
 --   rec.texts() -> { string } every text drawn, in order (add_text, text and number)
 --   rec.find_text(s) -> call | nil   the first text drawn that is `s`
@@ -14,6 +15,7 @@
 --   rec.width = function(s, px, style) -> number   another text width than half the font size a character; style:
 --                             the one the text was measured in
 --   rec.icons[name] = false   dl:icon answers false for that name (else as native/skin.lua has a sign for it or not)
+--   rec.marks[name] = false   the same for dl:mark, which answers nil then
 --   rec.dials = false         dl:dial answers false: the game cannot draw an item's picture so
 --   rec.rings = n             dl:ring answers false from the n-th + 1 of a frame on (0: the game can draw none)
 --   rec.friezes = false       dl:frieze answers false: the strip behind a heading is not to be had
@@ -186,6 +188,16 @@ local CALLS = {
         r.job, r.x, r.y, r.size = job, num(x, "x"), num(y, "y"), num(size, "size")
         r.alpha = maybe(alpha, "alpha")
     end,
+    mark = function(r, rec, name, x, y, h, color, alpha)
+        local M = require("DD2DamageMeter/native/skin").MARKS[str(name, "name")]
+        if M == nil then error("no mark " .. name, 3) end
+        r.name, r.x, r.y, r.h = name, num(x, "x"), num(y, "y"), num(h, "h")
+        r.color, r.alpha = int(color, "color"), maybe(alpha, "alpha")
+        r.w = r.h * M.w / M.h
+        r.unseen = rec.marks[name] == false or r.color >> 24 == 0
+        if rec.marks[name] == false then return nil end
+        return r.w
+    end,
     dial = function(r, rec, item, cx, cy, size, gone, alpha)
         r.item, r.cx, r.cy, r.size = int(item, "item"), num(cx, "cx"), num(cy, "cy"), num(size, "size")
         r.gone, r.alpha = int(gone, "gone"), maybe(alpha, "alpha")
@@ -219,7 +231,7 @@ local function list(rec, layer)
             local r = table.pack(...)
             r.fn, r.layer = fn, layer
             local answer = take(r, rec, ...)
-            rec.calls[#rec.calls + 1] = r
+            if not r.unseen then rec.calls[#rec.calls + 1] = r end
             return answer
         end
     end
@@ -231,7 +243,7 @@ end
 
 function M.install()
     local Gfx = require("DD2DamageMeter/ui/gfx")
-    local rec = { calls = {}, icons = {}, px = Gfx.px }
+    local rec = { calls = {}, icons = {}, marks = {}, px = Gfx.px }
     rec.window, rec.back = list(rec, "window"), list(rec, "back")
 
     function rec.calls_of(fn, layer)

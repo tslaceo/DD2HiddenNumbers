@@ -55,6 +55,8 @@ function Bounds.box(c, width)
         return c.x, middle - 4 * u, c.x + c.w, middle + 4 * u
     elseif c.fn == "crest" or c.fn == "icon" or c.fn == "badge" then
         return c.x, c.y, c.x + c.size, c.y + c.size
+    elseif c.fn == "mark" then
+        return c.x, c.y, c.x + c.w, c.y + c.h
     elseif c.fn == "dial" or c.fn == "ring" then -- the disc under an item's picture fades out around it
         local half = c.size / 2 * (c.fn == "dial" and 0.64 or 1)
         return c.cx - half, c.cy - half, c.cx + half, c.cy + half

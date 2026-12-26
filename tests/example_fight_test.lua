@@ -132,16 +132,17 @@ test("the switches of the summary's blocks work on it", function()
     eq(m.heal, nil); eq(m.armor, nil); eq(m.enemies, nil); eq(m.damage, nil)
 end)
 
-test("the four damage numbers are of the kinds the game shows, new ones each time", function()
+test("the damage numbers are of the kinds the game shows, new ones each time", function()
     local a, b = ExampleFight.hits(), ExampleFight.hits()
-    eq(#a, 4); eq(a[1] ~= b[1], true, "whoever draws them writes into them")
-    local crit, weak, pawn = 0, 0, 0
+    eq(#a, 5); eq(a[1] ~= b[1], true, "whoever draws them writes into them")
+    local crit, weak, both, pawn = 0, 0, 0, 0
     for _, n in ipairs(a) do
         eq(n.at[1] > 0 and n.at[1] < 1 and n.at[2] > 0 and n.at[2] < 1, true, "inside of its room")
         eq(n.amount > 0 and n.age > 0, true)
         crit, weak, pawn = crit + (n.crit and 1 or 0), weak + (n.weak and 1 or 0), pawn + (n.kind == "pawn" and 1 or 0)
+        both = both + (n.crit and n.weak and 1 or 0)
     end
-    eq(crit, 1); eq(weak, 1); eq(pawn, 2)
+    eq(crit, 2); eq(weak, 2); eq(both, 1, "one with each mark, one with both"); eq(pawn, 3)
 end)
 
 test("the health numbers are possible ones", function()

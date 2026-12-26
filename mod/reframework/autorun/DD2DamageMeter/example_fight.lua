@@ -17,10 +17,10 @@
 --             of enemies than the summary has lines for, and what the armor of both sides took. No allies, no falls and
 --             nothing that nobody did: most fights have none, and there is no telling how many allies can come. The
 --             switches are View.live's and View.summary's. For its size (Overlay.measure): nobody sees its numbers
---   ExampleFight.hits() -> { Number }     four damage numbers (damage_numbers.lua's, new ones each time): one of the
---             player's, a crit, one on a weak point, a pawn's; `at`: { x, y }, where each stands, as shares of the
---             example's room: on the monster's leg in the picture behind it, so far from each other and from the
---             warrior that they do not meet with both of their sizes at 150 %; `age`: how many seconds old it is
+--   ExampleFight.hits() -> { Number }     five damage numbers (damage_numbers.lua's, new ones each time): one of the
+--             player's, a pawn's, a crit, one on a weak point and one that is both; `at`: { x, y }, where each stands,
+--             as shares of the example's room: on the monster's leg in the picture behind it, so far from each other
+--             and from the warrior that they do not meet with their size at 150 %; `age`: how many seconds old it is
 --   ExampleFight.BOSS, .ENEMY = { hp, full }          the health of a boss and of an enemy
 --   ExampleFight.VITALS                               the player's, as game/player_vitals.lua reads them: a part of the
 --             maximum is lost
@@ -170,10 +170,11 @@ end
 
 function ExampleFight.hits()
     return {
-        { at = { 0.47, 0.66 }, age = 0.5, amount = 86, kind = "player", job = JOBS[1] },
-        { at = { 0.475, 0.17 }, age = 0.45, amount = 142, kind = "pawn", job = JOBS[2] },
-        { at = { 0.57, 0.488 }, age = 0.4, amount = 1208, kind = "player", job = JOBS[1], crit = true },
-        { at = { 0.58, 0.316 }, age = 0.35, amount = 257, kind = "pawn", job = JOBS[3], weak = true },
+        { at = { 0.47, 0.67 }, age = 0.5, amount = 86, kind = "player", job = JOBS[1] },
+        { at = { 0.475, 0.07 }, age = 0.45, amount = 142, kind = "pawn", job = JOBS[2] },
+        { at = { 0.55, 0.36 }, age = 0.4, amount = 1208, kind = "player", job = JOBS[1], crit = true },
+        { at = { 0.58, 0.205 }, age = 0.35, amount = 257, kind = "pawn", job = JOBS[3], weak = true },
+        { at = { 0.53, 0.52 }, age = 0.4, amount = 985, kind = "pawn", job = JOBS[4], crit = true, weak = true },
     }
 end
 

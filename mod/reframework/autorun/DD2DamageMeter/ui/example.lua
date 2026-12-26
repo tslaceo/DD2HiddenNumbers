@@ -133,6 +133,14 @@ CALLS.icon = {
     end,
     put = function(dl, c, dx, dy) dl:icon(c[1], c[2] + dx, c[3] + dy, c[4], c[5], c[6]) end,
 }
+CALLS.mark = {
+    take = function(c, _, x, y, h) c.x0, c.y0, c.x1, c.y1 = x, y, x + c.w, y + h end, -- c.w: record
+    -- the game may have drawn it when it was laid out and cannot now: a diamond in its place, never a number without
+    put = function(dl, c, dx, dy)
+        if dl:mark(c[1], c[2] + dx, c[3] + dy, c[4], c[5], c[6]) then return end
+        SceneText.diamond(dl, (c.x0 + c.x1) / 2 + dx, (c.y0 + c.y1) / 2 + dy, 0.3 * c[4], c[5])
+    end,
+}
 -- there: whether the game has it, asked of the real list with one that is not seen.
 CALLS.dial = {
     take = function(c, _, cx, cy, size) square(c, cx - size / 2, cy - size / 2, size) end,
@@ -303,7 +311,12 @@ local function record(calls, real)
             if name == "icon" and select(5, ...) >> 24 == 0 then return real:icon(...) end
             local c = table.pack(...)
             c.name, c.across, c.down = name, call.across, call.down
-            local answer = call.take(c, ...)
+            if name == "mark" then
+                c.w = real:mark(c[1], 0, 0, c[4], 0)
+                if c.w == nil then lacking = true end
+                if c.w == nil or c[5] >> 24 == 0 then return c.w end
+            end
+            local answer = call.take(c, ...) or c.w
             if call.there then
                 answer = call.there(real, c)
                 if not answer then
