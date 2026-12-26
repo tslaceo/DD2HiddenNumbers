@@ -1143,7 +1143,8 @@ local function apply_changes(changed)
 end
 
 -- The mod's screen, and the meter moved from it (main/screen_frame.lua, main/move_meter.lua).
-MoveMeter.init({ S = S, settings = settings, guard = guard, ctx = ctx, live_show = live_show, sign = ScreenFrame.sign })
+MoveMeter.init({ S = S, settings = settings, guard = guard, ctx = ctx, live_show = live_show,
+    summary_show = summary_show, sign = ScreenFrame.sign })
 ScreenFrame.init({ S = S, settings = settings, ctx = ctx, guard = guard, keep_ended = keep_ended,
     apply_changes = apply_changes, show_by_settings = show_by_settings })
 

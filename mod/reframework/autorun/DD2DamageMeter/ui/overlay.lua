@@ -51,8 +51,12 @@
 -- `down` below.
 -- Overlay.mouse() -> down, dragged: whether the mouse's button is down now (it counts only while the REFramework menu
 -- is open), and whether a drag of the window is not told yet (actions.moved, in the frame it is let go).
--- Overlay.extent() -> left, right, down | nil: how far what was drawn last reaches from that place to each side (left:
--- 0 or more); nil before anything was.
+-- Overlay.extent() -> left, right, down, x, y | nil: how far what was drawn last reaches from the window's place to
+-- each side (left: 0 or more), and that place, also while the mouse has the window; nil before anything was drawn.
+-- Overlay.measure(state, settings) -> left, right, down | nil, nil, nil, err: the same of what draw would draw for this
+-- `state` now: laid out by the same code, in an unseen window of its own, and nothing of it drawn. What is drawn knows
+-- nothing of it. On a low display a large one takes a few calls to come to its size, as the window takes a few frames.
+-- nil where there is nothing to draw, or with the message of an error. Never raises.
 -- Overlay.WIDTH: the width of the window's content at meter_size 1 on a display of 1920 x 1080 (imgui's padding comes
 -- on each side; the details of a character can be wider).
 -- Overlay.COLORS = { vocation = { colour by app.Character.JobEnum }, unknown, ally, other, enemy, enemy_label }   ImU32
@@ -209,9 +213,10 @@ local HIDE = { id = "hide", glyph = "×" }
 local BACK = { id = "back", glyph = "‹" }
 
 -- Where the window is, for which place of the settings, and whether a drag is under way (place_window, follow_drag,
--- keep_inside), how large what is in it is (Overlay.extent) and how high each view was when it was drawn last, in px by
--- its scale (st.high), and while the player moves it which place was asked for last (st.at) and where it stood before
--- (st.stood), and after that whether the mouse may still hold it (st.let_go);
+-- keep_inside), how large what is in it is and where that was (Overlay.extent) and how high each view was when it was
+-- drawn last (st.high) and when it was only measured (st.high_measured), in px by its scale, and while the player
+-- moves it which place was asked for last (st.at) and where it stood before (st.stood), and after that whether the
+-- mouse may still hold it (st.let_go);
 -- what was measured of each model drawn (weak keys, so a model that is gone takes its widths with it) and Gfx.epoch()
 -- as of that; what is kept of a view from one frame to the next (keep_view).
 local st
@@ -228,7 +233,7 @@ local function forget_epoch()
 end
 
 function Overlay.reset()
-    st = { x = nil, y = nil, dragging = false, look = false, high = {} }
+    st = { x = nil, y = nil, dragging = false, look = false, high = {}, high_measured = {} }
     kept = {}
     forget_epoch()
 end
@@ -758,9 +763,9 @@ end
 -- How many times the sizes above `view` is drawn. The texts are as many pixels on a low display as on a higher one, so
 -- a large meter could be higher than it: there it is only as large as it may be for the height it had last, by whole
 -- percents, or it would be another size with every frame. It is never smaller than at 100 %.
-local function scale_of(view, state, v)
+local function scale_of(view, state, v, high)
     local usual = Gfx.factor()
-    local scale, high = usual * v.meter_size, st.high[view]
+    local scale = usual * v.meter_size
     local _, h = Gfx.display()
     if scale > usual and high ~= nil and h ~= nil and h < FULL_H and not state.any_height then
         scale = math.max(usual, math.min(scale, math.floor(100 * (h - FREE) / high) / 100))
@@ -768,16 +773,22 @@ local function scale_of(view, state, v)
     return LARGER * scale
 end
 
--- Returns the window's left, right and lower end: what is drawn and imgui's padding.
-local function draw_view(view, state, v, interactive, actions, wp)
-    local scale = scale_of(view, state, v)
+-- The list of a view that is only measured: whatever is drawn on it is not.
+local function nothing() end
+local NOWHERE = setmetatable({}, { __index = function() return nothing end })
+
+-- Returns the window's left, right and lower end: what is drawn and imgui's padding. nowhere: it is only measured.
+local function draw_view(view, state, v, interactive, actions, wp, nowhere)
+    local highs = nowhere and st.high_measured or st.high
+    local scale = scale_of(view, state, v, highs[view])
     local px = SceneText.hud_px(FONT_SIZE * scale)
     local model = state[view]
     local origin = imgui.get_cursor_screen_pos()
     local base_h = math.max(GAUGE.MIN_U * GAUGE.base.h, BAR * scale * (v.bar_size or 1)) -- nil: an older load's
     local row_h = (BAR_TOP + ROW_END) * scale + base_h
     local c = {
-        scale = scale, interactive = interactive, actions = actions, dl = imgui.get_window_draw_list(),
+        scale = scale, interactive = interactive, actions = actions,
+        dl = nowhere and NOWHERE or imgui.get_window_draw_list(),
         memo = measure_at(model, px), px = px, ink = INK, live = view == "live", first_block = true,
         w = WIDTH * scale, pad = PADDING * scale, btn_w = BUTTON_WIDTH * scale, header_h = HEADER * scale,
         line_h = LINE * scale, bar_row_h = row_h, base_h = base_h, gauge_h = base_h / GAUGE.base.h * GAUGE.HEIGHT,
@@ -794,9 +805,9 @@ local function draw_view(view, state, v, interactive, actions, wp)
         summary_view(c, state.summary, v, state)
     end
     if type(state.notice) == "string" and state.notice ~= "" then plain_line(c, state.notice) end
-    backdrop(c, v, origin)
+    if not nowhere then backdrop(c, v, origin) end
     local side, bottom = math.max(origin.x - wp.x, RULE_OUT * scale), c.bottom + origin.y - wp.y
-    if not state.any_height then st.high[view] = (bottom - wp.y) / (scale / LARGER) end
+    if not state.any_height then highs[view] = (bottom - wp.y) / (scale / LARGER) end
     return origin.x - side, origin.x + c.w + side, bottom
 end
 
@@ -884,9 +895,34 @@ local function follow_drag(actions, interactive)
     return wp, held
 end
 
--- A frame of the window. Notes in `started` what it has begun, so the caller can end it again if anything raises half
--- way.
-local function draw_window(state, settings, actions, started)
+-- A window of the meter's, without a border either; Begin reads that colour, so it can be popped right after it. Notes
+-- in `started` what it has begun, for `ended`.
+local function begin(started, name, interactive)
+    imgui.push_style_color(COL_BORDER, 0)
+    started.colour = true
+    imgui.begin_window(name, nil, WINDOW_FLAGS | (interactive and 0 or CLICK_THROUGH_FLAGS))
+    started.window = true
+    imgui.pop_style_color(1)
+    started.colour = false
+end
+
+-- Runs fn(started, ...) and ends what it began, also when it raised half way -> nil | the message of the error
+local function ended(fn, ...)
+    local started = {}
+    local ok, err = pcall(fn, started, ...)
+    -- innermost first; a failing end must not hide the first error
+    if started.colour then pcall(imgui.pop_style_color, 1) end
+    if started.window then pcall(imgui.end_window) end
+    return (not ok) and tostring(err) or nil
+end
+
+-- How far a view that ends at `left`, `right`, `bottom` reaches from its window's place wp.
+local function reach(wp, left, right, bottom)
+    return math.max(0, wp.x - left), right - wp.x, bottom - wp.y
+end
+
+-- A frame of the window.
+local function draw_window(started, state, settings, actions)
     local view = pick_view(state)
     if not view then return end
     local v = settings.values
@@ -894,17 +930,22 @@ local function draw_window(state, settings, actions, started)
     if epoch ~= Gfx.epoch() then forget_epoch() end
 
     place_window(v, state.at)
-    -- no border either; Begin reads the colour, so it can be popped right after it
-    imgui.push_style_color(COL_BORDER, 0)
-    started.colour = true
-    imgui.begin_window("DD2DamageMeter overlay", nil, WINDOW_FLAGS | (interactive and 0 or CLICK_THROUGH_FLAGS))
-    started.window = true
-    imgui.pop_style_color(1)
-    started.colour = false
+    begin(started, "DD2DamageMeter overlay", interactive)
     local wp, held = follow_drag(actions, interactive)
-    local left, right, bottom = draw_view(view, state, v, interactive and st.at == nil, actions, wp)
-    st.left, st.right, st.down = math.max(0, wp.x - left), right - wp.x, bottom - wp.y
+    st.left, st.right, st.down = reach(wp, draw_view(view, state, v, interactive and st.at == nil, actions, wp))
+    st.seen_x, st.seen_y = wp.x, wp.y
     keep_inside(v, st.right, st.down, held)
+end
+
+-- `size`: takes how far it reaches.
+local function measure_window(started, state, settings, size)
+    local view = pick_view(state)
+    if not view then return end
+    if epoch ~= Gfx.epoch() then forget_epoch() end
+    imgui.set_next_window_pos({ 0, 0 }, COND_ALWAYS, { 0, 0 })
+    begin(started, "DD2DamageMeter overlay, measured", false)
+    local wp = imgui.get_window_pos()
+    size[1], size[2], size[3] = reach(wp, draw_view(view, state, settings.values, false, {}, wp, true))
 end
 
 function Overlay.place(settings)
@@ -919,17 +960,21 @@ function Overlay.mouse()
 end
 
 function Overlay.extent()
-    return st.left, st.right, st.down
+    return st.left, st.right, st.down, st.seen_x, st.seen_y
+end
+
+function Overlay.measure(state, settings)
+    local size, of_the_window = {}, kept
+    kept = {}
+    local err = ended(measure_window, state, settings, size)
+    kept = of_the_window
+    if err then return nil, nil, nil, err end
+    return size[1], size[2], size[3]
 end
 
 function Overlay.draw(state, settings)
     local actions = { history = 0, hide = false, back = false }
-    local started = {}
-    local ok, err = pcall(draw_window, state, settings, actions, started)
-    -- end what was begun, innermost first; a failing end must not hide the first error
-    if started.colour then pcall(imgui.pop_style_color, 1) end
-    if started.window then pcall(imgui.end_window) end
-    return actions, (not ok) and tostring(err) or nil
+    return actions, ended(draw_window, state, settings, actions)
 end
 
 return Overlay

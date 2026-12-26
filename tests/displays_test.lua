@@ -111,10 +111,10 @@ local function sections(s, picture)
     for _, g in ipairs(SettingsView.GROUPS) do show(3, g) end
 end
 
--- The meter moved by hand, with its example and the line of the keys: in each corner of the display and in the middle
--- of its sides, as far as all of it is seen there; with the signs of the keyboard and of the gamepad. Not where the
--- meter leaves the line no place at all: at the largest size on 1280 x 720 it is nearly as high as the display, and in
--- the middle the line lies over it, on its own dark backdrop.
+-- The meter moved by hand, with its example, the frames and the line of the keys: in each corner of the display and in
+-- the middle of its sides, as far as all of it is seen there; with the signs of the keyboard and of the gamepad. Not
+-- where the meter leaves the line no place at all: at the largest size on 1280 x 720 it is nearly as high as the
+-- display, and in the middle the line lies over it, on its own dark backdrop.
 local WAYS = { [0x25] = "POV_L", [0x26] = "POV_U", [0x27] = "POV_R", [0x28] = "POV_D", [0x0D] = "R_D", [0x08] = "R_R" }
 local KEYS = { [0x25] = "ARROW_L", [0x26] = "ARROW_U", [0x27] = "ARROW_R", [0x28] = "ARROW_D", [0x0D] = "ENTER_L",
     [0x08] = "BACK" }
@@ -129,21 +129,28 @@ local function moving(s, picture)
         party[i] = { key = i, name = name, kind = i == 1 and "player" or "pawn", job = i, order = i - 1 }
     end
     local live = ExampleFight.model(party, nil, { i18n = i18n })
+    local full = { mode = "live", live = (ExampleFight.largest(nil, nil, { i18n = i18n })) }
     local function meter_at(x, y)
         local _, e = Overlay.draw({ mode = "live", live = live, fight = "example", at = { x = x, y = y } }, s)
         if e then error(e) end
     end
     for _, signs in ipairs({ KEYS, WAYS }) do
         for _, corner in ipairs(STANDS) do
-            for _ = 1, 4 do meter_at(0, 0) end -- it knows by then how large it may be on a low display
+            for _ = 1, 4 do                    -- it knows by then how large it may be on a low display
+                meter_at(0, 0)
+                Overlay.measure(full, s)
+            end
             local left, right, down = Overlay.extent()
+            local full_left, full_right, full_down = Overlay.measure(full, s)
             local x = math.ceil(left + corner[1] * math.max(0, math.floor(ui.display.x - right) - left))
             local y = math.floor(corner[2] * math.max(0, ui.display.y - down))
             for n = 1, 2 do -- the line knows how wide it is once it was drawn
                 picture.clear()
                 meter_at(x, y)
                 local e = MoveHints.draw({ sign = function(vk) return signs[vk], "key " .. vk end,
-                    meter = { x - left, y, x + right, y + down }, frames = 1 })
+                    meter = { x - left, y, x + right, y + down },
+                    largest = { x - math.max(left, full_left), y, x + math.max(right, full_right),
+                        y + math.max(down, full_down) }, frames = 1 })
                 if e then error(e) end
                 local free = corner[1] ~= 0.5 or math.max(y, ui.display.y - y - down) >= LINE * ui.display.y
                 if n == 2 and free then picture.take() end

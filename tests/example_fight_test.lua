@@ -73,6 +73,32 @@ test("the party is only read", function()
     end
 end)
 
+-- The largest meter -------------------------------------------------------------------------------------
+
+test("the largest meter: all four in each block, both armors, as many enemies as a summary has", function()
+    local View, F = require("DD2DamageMeter/view"), require("journal_fixture")
+    for _, lang in ipairs({ "en", "ru" }) do
+        i18n.set(lang)
+        local live, after = ExampleFight.largest(nil, nil, { i18n = i18n })
+        eq(#live.damage.rows, 4, lang .. ": who dealt"); eq(#live.taken.rows, 4, "who was hurt")
+        eq(#live.heal.rows, 4, "who healed")
+        eq(#after.damage.rows, 4); eq(#after.heal.rows, 4); eq(#after.armor, 2)
+        eq(#after.allies.rows, 0, "no ally, no fall, nothing that nobody did")
+        eq(#after.enemies, #View.summary(F.crowd(), F.crowd_ctx(lang)).enemies, "a crowd has no more lines")
+        for _, block in ipairs({ live.damage, live.taken, live.heal, after.damage, after.heal }) do
+            for _, r in ipairs(block.rows) do eq(r.kind == "player" or r.kind == "pawn", true, r.name) end
+        end
+    end
+    i18n.set("en")
+end)
+
+test("the largest meter has the blocks that are switched on", function()
+    local live, after = ExampleFight.largest({ damage = true, taken = false, heal = false },
+        { enemies = false, damage = true, heal = false, armor = false }, { i18n = i18n })
+    eq(#live.damage.rows, 4); eq(live.taken, nil); eq(live.heal, nil)
+    eq(#after.damage.rows, 4); eq(after.enemies, nil); eq(after.heal, nil); eq(after.armor, nil)
+end)
+
 -- The examples beside the settings ---------------------------------------------------------------------
 
 test("the summary of the example has every block, in both languages", function()

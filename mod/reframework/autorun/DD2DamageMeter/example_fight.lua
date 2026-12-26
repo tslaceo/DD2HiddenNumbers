@@ -12,6 +12,11 @@
 --     ctx     { i18n, badge } as for the other models; its names are not asked
 --   ExampleFight.summary(party, show, ctx) -> model   the same as View.summary makes it: the enemy killed and others
 --             with it, so that every block of the summary has something
+--   ExampleFight.largest(live_show, summary_show, ctx) -> live, summary   the models of a fight that makes the meter as
+--             high as it can get but in few fights: four in the party, each of whom dealt, took and healed, more sorts
+--             of enemies than the summary has lines for, and what the armor of both sides took. No allies, no falls and
+--             nothing that nobody did: most fights have none, and there is no telling how many allies can come. The
+--             switches are View.live's and View.summary's. For its size (Overlay.measure): nobody sees its numbers
 --   ExampleFight.hits() -> { Number }     four damage numbers (damage_numbers.lua's, new ones each time): one of the
 --             player's, a crit, one on a weak point, a pawn's; `at`: { x, y }, where each stands, as shares of the
 --             example's room: on the monster's leg in the picture behind it, so far from each other and from the
@@ -46,6 +51,7 @@ local JOBS = { 1, 3, 2, 4 }                    -- the vocations of those that ca
 -- before it and after it, of a blow on the enemy and of one on the party.
 local SMALL_HP, SMALL = 1800, 4
 local ENEMY_ARMOR, PARTY_ARMOR = { 100, 62 }, { 100, 45 }
+local SORTS = 12                               -- of the enemies of the largest meter: more than a summary tells apart
 
 -- The boss's and the player's as the values of the settings' rows have them.
 ExampleFight.BOSS = { hp = 12340, full = 18000 }
@@ -136,6 +142,26 @@ end
 
 function ExampleFight.summary(party, show, ctx)
     return View.summary(fought(party, ctx.i18n, true), models_ctx(ctx), show)
+end
+
+function ExampleFight.largest(live_show, summary_show, ctx)
+    local fight, members = Fight.new(0), {}
+    for i = 1, #DEALT do members[i] = member(nil, i, ctx.i18n) end
+    for i = 1, SORTS do
+        local enemy = { key = "example enemy " .. i, kind = "enemy", max_hp = ENEMY_HP + i }
+        for _, one in ipairs(members) do
+            fight:add_hit({ t = 1, attacker = one, victim = enemy, final = 1, hp0 = enemy.max_hp,
+                hp1 = enemy.max_hp - 1, before = ENEMY_ARMOR[1], after = ENEMY_ARMOR[2] })
+            fight:add_hit({ t = 1, attacker = enemy, victim = one, final = HURT, hp0 = 2000, hp1 = 2000 - HURT,
+                before = PARTY_ARMOR[1], after = PARTY_ARMOR[2] })
+        end
+    end
+    for _, one in ipairs(members) do
+        fight:add_heal({ t = 1, target = members[1], healer = one, amount = HEALED, effective = HEALED,
+            source = { kind = "skill" } })
+    end
+    local snap, own = fight:snapshot(LASTED), models_ctx(ctx)
+    return View.live(snap, LASTED, own, live_show), View.summary(snap, own, summary_show)
 end
 
 function ExampleFight.hits()
