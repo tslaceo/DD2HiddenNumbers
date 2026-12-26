@@ -927,6 +927,18 @@ test("enum_value: a member's value by name", function()
     eq(names_game.enum_value("app.HumanCustomSkillID", nil), nil, "no name")
 end)
 
+test("a value with two names: the first is its name, and each name has the value", function()
+    -- the stub gives the fields in the order of their names; the game has Poison second and Start last
+    for _, containers in ipairs({ false, true }) do
+        world({ containers = containers })
+        R.enum("app.Twice", { Invalid = 0, Poison = 1, Sleep = 2, Start = 1 })
+        eq(names_game.enum_name("app.Twice", 1), "Poison", "the first of the two")
+        eq(names_game.enum_name("app.Twice", 2), "Sleep", "a value with one name")
+        eq(names_game.enum_value("app.Twice", "Poison"), 1, "the first one's value")
+        eq(names_game.enum_value("app.Twice", "Start"), 1, "the last one's value")
+    end
+end)
+
 test("enum maps read the game's field container (sol userdata, not a plain table)", function()
     world({ containers = true })
     eq(type(sdk.find_type_definition("app.HumanCustomSkillID"):get_fields()), "userdata", "as in the game")

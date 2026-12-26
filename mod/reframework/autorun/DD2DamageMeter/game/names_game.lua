@@ -47,7 +47,9 @@ local function f_static(f) return f:is_static() end
 local function f_data(f) return f:get_data(nil) end
 local function t_fields(td) return td:get_fields() end
 
--- Names and values of an enum's members, nil when the type cannot be read (remembered until reset).
+-- Names and values of an enum's members, nil when the type cannot be read (remembered until reset). A value with
+-- several names goes by the first: app.StatusConditionDef.StatusConditionEnum has Poison and, as its last member,
+-- Start, both 1.
 local function enum_map(type_name)
     local map = enum_maps[type_name]
     if map ~= nil then return map or nil end
@@ -59,7 +61,8 @@ local function enum_map(type_name)
         if Safe.try(f_static, f) == true then
             local name, value = Safe.try(f_name, f), Safe.try(f_data, f)
             if type(name) == "string" and type(value) == "number" then
-                by_name[name], by_value[value] = value, name
+                by_name[name] = value
+                if by_value[value] == nil then by_value[value] = name end
                 count = count + 1
             end
         end
@@ -73,7 +76,8 @@ local function enum_map(type_name)
     return map
 end
 
--- The member name of an enum value ("Job05_IndomitableLash" for app.HumanCustomSkillID 58), nil when unknown.
+-- The member name of an enum value ("Job05_IndomitableLash" for app.HumanCustomSkillID 58), the first one of several;
+-- nil when unknown.
 function NamesGame.enum_name(type_name, value)
     if type(value) ~= "number" or value ~= value then return nil end
     local map = enum_map(type_name)

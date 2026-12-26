@@ -6,6 +6,9 @@ local R = require("stubs/reframework")
 local Keepers = require("stubs/keepers")
 local names_game = require("DD2DamageMeter/game/names_game")
 local Buildup = require("DD2DamageMeter/game/buildup")
+local i18n = require("DD2DamageMeter/i18n")
+local Skin = require("DD2DamageMeter/native/skin")
+local BuildupBars = require("DD2DamageMeter/ui/buildup_bars")
 
 local ENUM = "app.StatusConditionDef.StatusConditionEnum"
 
@@ -139,6 +142,23 @@ test("the resistance and immunity level are read with the row; the name is nil f
         { id = 42, value = 5, max = 100 } }), 1)
     eq(rows[1].resistance, 0.2, "ResistanceRate"); eq(rows[1].immunity, 1, "ImmunityLevel")
     eq(rows[2].id, 42, "an id the enum has no member for"); eq(rows[2].name, nil, "no name")
+end)
+
+test("poison's row is poison's: the enum's last member, Start, has the same value", function()
+    world()
+    -- the whole enum as the game has it (build 26256634)
+    R.enum(ENUM, { Invalid = 0, Poison = 1, Sleep = 2, Faint = 3, Wet = 4, FireSpread = 5, OilSpread = 6,
+        VirulentPoison = 7, Frostbite = 8, Freeze = 9, Oil = 10, Silence = 11, Stone = 12, Electric = 13,
+        WetElectric = 14, EnchantFire = 15, EnchantIce = 16, EnchantThunder = 17, Original1 = 18, Original2 = 19,
+        Original3 = 20, Brainwash = 21, Takeover = 22, Blind = 23, Cold = 24, EnchantLight = 25, End = 26, Start = 1 })
+    local rows = Buildup.read(boss({ { id = 1, value = 20, max = 100 } }), 1)
+    eq(text(rows), "Poison 20/100", "its name")
+    i18n.set("ru")
+    eq(BuildupBars.label(rows[1]), "Отравление", "its word")
+    i18n.set("en")
+    eq(BuildupBars.label(rows[1]), "Blighted", "its word in English")
+    eq(table.concat({ Skin.icon(rows[1].name) }, " "), "0 5", "its sign")
+    eq(BuildupBars.color_of(rows[1].name), 0xFF6AD18F, "its colour, green")
 end)
 
 test("unreadable: nil without raising; reset forgets the last answer", function()
