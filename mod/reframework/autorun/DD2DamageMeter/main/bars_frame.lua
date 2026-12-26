@@ -25,7 +25,6 @@ local Buildup = require("DD2DamageMeter/game/buildup")
 local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 local Safe = require("DD2DamageMeter/game/safe")
 local PlayerVitals = require("DD2DamageMeter/game/player_vitals")
-local fade = require("DD2DamageMeter/game/fade")
 local gauges = require("DD2DamageMeter/game/gauges")
 local AilmentTime = require("DD2DamageMeter/game/ailment_time")
 local MealTime = require("DD2DamageMeter/game/meal_time")
@@ -246,14 +245,13 @@ local function buildup_frame(t)
 end
 
 -- The player's own HP and stamina by the HUD bars the game draws now (gauges.player), read from the player's
--- character; none while the game's screen fade is up (game/fade.lua): on waking from a sleep the game draws its HUD
--- again while the screen is still black, and the numbers would stand alone on the black. Drawn at the HUD's alpha, so
--- that they come in with its bars once the fade is over, and clear of the game's signs over the same bars. Then `meal`,
--- the time of his meal (BarsFrame.meal, nil without one), left of those signs, and `ailments`, the times of what the
--- signs themselves are for (BarsFrame.ailments, nil without any), at each of them. Where the row ends is read only for
--- the first two, which signs are in it only for the last.
+-- character. Not called while the game's screen fade is up (camera_taken in the entry file): on waking from a sleep the
+-- game draws its HUD again while the screen is still black, and the numbers would stand alone on the black. Drawn at
+-- the HUD's alpha, so that they come in with its bars once the fade is over, and clear of the game's signs over the
+-- same bars. Then `meal`, the time of his meal (BarsFrame.meal, nil without one), left of those signs, and `ailments`,
+-- the times of what the signs themselves are for (BarsFrame.ailments, nil without any), at each of them. Where the row
+-- ends is read only for the first two, which signs are in it only for the last.
 local function player_frame(t, bars, meal, ailments)
-    if fade.up() then return end
     local mine = settings.values.player_numbers ~= "off" and not draw_failed.off("player numbers")
     local timed = meal ~= nil and not draw_failed.off("meal time")
     local ailing = ailments ~= nil and not draw_failed.off("ailment time")

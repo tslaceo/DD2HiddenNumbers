@@ -6191,19 +6191,21 @@ test("the player's numbers: none while the game's screen fade is up, then faded 
     eq(M.info().errors, 0, "no error caught")
 end)
 
-test("the screen fade is read only while the player's numbers are on and the HUD drawn: a lookup, at most two calls",
+test("the screen fade is asked for once, last, in a frame that would draw something over the scene, and in no other",
     function()
-    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off" }) })
+    world({ settings = no_hints({ enemy_hp_numbers = "off", boss_hp_numbers = "off", meal_time = "off",
+        ailment_time = "off" }) })
     bars_scene()
     pause_manager()
     gui_manager()
+    R.state.project = function(p) return { x = p.x, y = p.y } end
     local lookups = 0
     local lookup = sdk.get_managed_singleton
     sdk.get_managed_singleton = function(name)
         if name == GM then lookups = lookups + 1 end
         return lookup(name)
     end
-    load()
+    local M = load()
     local h = player_hud()
     frame()
     local function reads() return #R.calls_of("isFadeDispAny()") + #R.calls_of("isFadeDispExAny()") end
@@ -6217,9 +6219,6 @@ test("the screen fade is read only while the player's numbers are on and the HUD
     W.fade_ex = true
     costs("isFadeDispExAny up", 10, 10)
     W.fade_ex = false
-    h.drawn = false
-    costs("the HUD not drawn", 0, 0)
-    h.drawn = true
     W.paused = true
     costs("paused", 0, 0)
     W.paused = false
@@ -6227,10 +6226,36 @@ test("the screen fade is read only while the player's numbers are on and the HUD
     costs("the journal open", 0, 10)        -- looked up to see that the HUD is still hidden, not for the fade
     close_screen()
     screen_set("player_numbers", "off")
-    costs("the setting off", 0, 0)
+    costs("nothing on, no meter", 0, 0)
+    -- the meter alone
+    W.mode = 2
+    frame()
+    costs("the meter", 20, 10)
+    W.talk.on = true
+    costs("somebody speaks, the HUD stays", 20, 10)
+    h.drawn = false
+    costs("a talk without the HUD hides it already", 0, 0)
+    W.talk.on, h.drawn = false, true
+    W.warp.step = 3
+    costs("and so does a ferrystone", 0, 0)
+    W.warp.step = 0
+    local player = W.player
+    W.player = nil
+    frame()
+    costs("and the player who is gone", 0, 0)
+    W.player = player
+    press(F6)
+    costs("the meter closed", 0, 0)
+    hit(W.casca, W.goblin, 10, W.goblin.hp - 10, at(800, 500))
+    costs("a damage number", 20, 10)
+    frame(2)
+    costs("that is over", 0, 0)
     screen_set("player_numbers", "current_max_full")
-    costs("on again", 20, 10)
+    costs("his numbers on again", 20, 10)
     eq(player_numbers(), BOTH, "shown")
+    h.drawn = false
+    costs("whether his HUD is drawn or not, which is asked for later", 20, 10)
+    eq(M.info().errors, 0, "no error caught")
 end)
 
 -- The time of the player's meal -----------------------------------------------------------------------------
@@ -9777,6 +9802,293 @@ test("the mod's own screen comes on the way as ever, and nothing of the meter be
     eq(overlay_shown(), true, "the summary after it")
     eq(M.info().errors, 0, "no error caught")
 end)
+
+-- The way to the title and back, and the game's screen fade ----------------------------------------------------------
+
+do
+    -- As measured in the running game (build 26256634), from the closing of the pause menu ("Save and Return to
+    -- Title") to the picture of the save loaded at the title: { the second it begins, what, W.paused, W.fade_ex,
+    -- W.fade_any, whether the player character is there }. Neither the pause nor the fade alone is up all the time.
+    local WAY = {
+        { 0, "the menu closed", false, true, true, false },
+        { 0.11, "still black, no fade", false, false, false, false },
+        { 1.29, "the title", false, true, true, false },
+        { 8.6, "a save loads", true, true, true, false },
+        { 9.8, "its player is there", true, true, true, true },
+        { 10.9, "still black, the pause over", false, true, false, true },
+        { 11.9, "the picture is back", false, false, false, true },
+    }
+
+    -- All of that but the picture, `each(what, i)` after every frame, i the frame of its step. The scene changes as
+    -- the world is torn down and as the save is loaded, which has another player character.
+    local function there_and_back(each)
+        local his = W.player.methods -- the numbers of player_hud, the next one's too
+        for n = 1, #WAY - 1 do
+            local at, what = WAY[n][1], WAY[n][2]
+            W.paused, W.fade_ex, W.fade_any = WAY[n][3], WAY[n][4], WAY[n][5]
+            if not WAY[n][6] then
+                W.player = nil
+            elseif W.player == nil then
+                W.player = char("ch000000_00", { name = "Guts", chara_id = 2891076981, hp = 2000, max_hp = 2400 })
+                W.player.methods.get_Hit, W.player.methods.get_StaminaManager = his.get_Hit, his.get_StaminaManager
+            end
+            local frames = math.floor((WAY[n + 1][1] - at) / 0.05 + 0.5)
+            for i = 1, frames do
+                if n == 2 and i == 3 or n == 4 and i == 5 then
+                    W.mode = 0
+                    scene_change()
+                end
+                frame(0.05)
+                each(what, i)
+            end
+        end
+        W.paused, W.fade_ex, W.fade_any = WAY[#WAY][3], WAY[#WAY][4], WAY[#WAY][5]
+    end
+
+    local function nothing(what)
+        eq(#W.rec.calls, 0, what .. ": nothing drawn")
+        eq(overlay_shown(), false, what .. ": no meter")
+    end
+
+    -- A fight with a boss under his bar, the player's HUD and all of the mod there, then the pause menu.
+    local function in_the_menu(o)
+        local M, w = signs_scene(o)
+        gui_manager()
+        R.state.project = function(p) return { x = p.x, y = p.y } end
+        player_hud()
+        W.mode = 2
+        frame()
+        hit(W.casca, w.goblin, 10, w.goblin.hp - 10, at(800, 500))
+        frame()
+        eq(overlay_shown() and Drawn.scene_text("10") ~= nil and numbers() ~= "" and buildup_text() ~= "", true,
+            "the fight")
+        eq(player_numbers(), "3 031 / 3 031 (3 100)|1 202 / 1 300", "and his numbers")
+        W.paused, W.fade_ex, W.fade_any = true, true, true
+        for _ = 1, 20 do
+            frame(0.05)
+            nothing("the pause menu")
+        end
+        return M, w
+    end
+
+    test("out of a fight to the title and into a save: nothing is drawn until the picture is back", function()
+        for _, autohide in ipairs({ 5, 0 }) do
+            local M, w = in_the_menu({ signs_status = "all", summary_autohide = autohide })
+            there_and_back(function(what, i)
+                nothing(what .. ", frame " .. i)
+                M.on_late_updated()
+                eq(#W.rec.calls, 0, what .. ": nor when the game has moved its bars")
+            end)
+            eq(M.state.history:count() .. " " .. M.state.history:get(1).outcome, "1 abandoned", "the fight is kept")
+            eq(M.state.mode, "summary", "and over")
+            frame()
+            eq(numbers() ~= "" and buildup_text() ~= "" and player_numbers() ~= "", true,
+                "the picture is back: the numbers and the hints")
+            -- one that goes by itself went at the title; one that never does is there, as ever
+            eq(overlay_shown(), autohide == 0, "the summary of the fight that was left, " .. autohide .. " s")
+            W.mode = 2
+            frame()
+            hit(W.casca, w.goblin, 10, w.goblin.hp - 10, at(800, 500))
+            frame()
+            eq(M.state.mode .. " " .. tostring(overlay_shown()), "live true", "the next fight has its meter")
+            eq(Drawn.scene_text("10") ~= nil, true, "and its damage numbers")
+            eq(M.info().errors, 0, "no error caught")
+        end
+    end)
+
+    test("a fight that opens on the black after a load is seen with the picture, not before", function()
+        local M, w = in_the_menu({ signs_status = "all" })
+        there_and_back(function(what, i)
+            if what == "still black, the pause over" and i == 15 then
+                W.mode = 2
+                hit(W.casca, w.goblin, 10, w.goblin.hp - 10, at(800, 500))
+            end
+            nothing(what .. ", frame " .. i)
+        end)
+        eq(M.state.mode .. " " .. #M.state.numbers.items, "live 1", "the fight and its damage number are there")
+        frame()
+        eq(overlay_shown() and Drawn.scene_text("10") ~= nil, true, "seen now")
+        eq(M.info().errors, 0, "no error caught")
+    end)
+
+    test("the toggle key opens no meter at the title, nor on the black before and after it", function()
+        -- the step and its frame the key is pressed in, whether it opens the meter, whether that is there afterwards
+        for _, case in ipairs({
+            { "the menu closed", 1, false, false }, { "still black, no fade", 10, false, false },
+            { "the title", 1, false, false }, { "the title", 120, true, true }, -- the summary's 5 seconds are over
+            { "still black, the pause over", 1, true, true },
+        }) do
+            local M = in_the_menu({ summary_autohide = 5 })
+            local name = case[1] .. ", frame " .. case[2]
+            there_and_back(function(what, i)
+                nothing(what .. ", frame " .. i)
+                if what ~= case[1] then return end
+                if i == case[2] then
+                    eq(M.state.hidden, case[3], name .. ": before the key")
+                    ui.keys_down[F6] = true
+                elseif i == case[2] + 1 then
+                    ui.keys_down[F6] = nil
+                    eq(M.state.hidden, not case[3], name .. ": the key does what it does")
+                end
+            end)
+            frame()
+            eq(overlay_shown(), case[4], name .. ": the meter with the picture")
+            eq(M.info().errors, 0, "no error caught")
+        end
+    end)
+
+    -- The summary shown, from now on, for so many seconds and no longer.
+    local function lasts(M, seconds, what)
+        frame(0)
+        eq(overlay_shown(), true, what .. ": there")
+        frame(seconds - 0.1)
+        eq(overlay_shown(), true, what .. ": to its last moment")
+        frame(0.2)
+        eq(overlay_shown() or not M.state.hidden, false, what .. ": and gone")
+    end
+
+    -- A second of the summary of a fight seen, with an auto-hide of 5.
+    local function a_second_of_it()
+        world({ settings = { summary_autohide = 5 } })
+        gui_manager()
+        local M = load()
+        fight(strike)
+        frame(1)
+        eq(overlay_shown(), true, "a second of it")
+        return M
+    end
+
+    local function unseen(M, seconds, what)
+        frame(0)
+        for _ = 1, 4 do
+            frame(seconds / 4)
+            eq(overlay_shown(), false, what .. ": not seen")
+        end
+        return M.state.hidden
+    end
+
+    test("the time a summary has left stands still under the game's screen fade while the player is there", function()
+        for _, fade in ipairs({ "fade_ex", "fade_any" }) do
+            local M = a_second_of_it()
+            for _ = 1, 2 do
+                W[fade] = true
+                eq(unseen(M, 20, fade), false, fade .. ": nor gone")
+                W[fade] = false
+                frame(0)
+                eq(overlay_shown(), true, fade .. ": there again")
+            end
+            lasts(M, 4, fade)
+            -- a fight that ends under it has all of its summary's time
+            W.mode = 2
+            frame()
+            strike()
+            W[fade] = true
+            end_battle()
+            eq(unseen(M, 20, fade), false, fade .. ": it waits")
+            W[fade] = false
+            lasts(M, 5, "ended under " .. fade)
+            eq(M.info().errors, 0, "no error caught")
+        end
+    end)
+
+    test("while the player is gone without a ferrystone the time a summary has left runs on", function()
+        local M = a_second_of_it()
+        local player = W.player
+        W.player = nil
+        eq(unseen(M, 3, "gone"), false, "a second is left")
+        W.player = player
+        lasts(M, 1, "he is back")
+        -- it runs out while he is gone, under a fade as well
+        for _, fade in ipairs({ false, true }) do
+            M = a_second_of_it()
+            player = W.player
+            W.player, W.fade_ex = nil, fade
+            eq(unseen(M, 5, "gone"), true, "gone with him")
+            W.player, W.fade_ex = player, false
+            frame()
+            eq(overlay_shown(), false, "and does not come back")
+        end
+        -- a fade before he goes and after he is back takes nothing, what is between them does
+        M = a_second_of_it()
+        player = W.player
+        W.fade_ex = true
+        unseen(M, 8, "fading out")
+        W.player = nil
+        unseen(M, 2, "gone")
+        W.player = player
+        unseen(M, 8, "fading in")
+        W.fade_ex = false
+        lasts(M, 2, "after both")
+        -- in the middle of a ferrystone's scene it stands still, whatever the fade
+        M = a_second_of_it()
+        player = W.player
+        for _, fade in ipairs({ false, true }) do
+            W.warp.step, W.player, W.fade_ex = 5, nil, fade
+            eq(unseen(M, 20, "a ferrystone"), false, "nor gone")
+        end
+        W.warp.step, W.player, W.fade_ex = 6, player, false
+        lasts(M, 4, "at the new place")
+        eq(M.info().errors, 0, "no error caught")
+    end)
+
+    test("a GuiManager that is missing, raises or gives no answer: the meter while the player is there", function()
+        world()
+        local M = load()
+        W.mode = 2
+        frame()
+        strike()
+        local player, lookup = W.player, sdk.get_managed_singleton
+        local function as_ever(what)
+            frame()
+            eq(overlay_shown(), true, what .. ": there")
+            W.player = nil
+            frame()
+            eq(overlay_shown(), false, what .. ": not without him")
+            W.player = player
+        end
+        R.singleton(GM, nil)
+        as_ever("no GuiManager")
+        local manager = gui_manager()
+        W.fade_any, W.fade_ex = true, true
+        manager.poison = true
+        as_ever("its calls raise")
+        manager.poison = false
+        W.fade_any, W.fade_ex = 1, "true"
+        as_ever("odd answers")
+        W.fade_any, W.fade_ex = nil, nil
+        as_ever("no answers")
+        W.fade_ex = true
+        sdk.get_managed_singleton = function(name)
+            if name == GM then error("no singleton") end
+            return lookup(name)
+        end
+        as_ever("its lookup raises")
+        sdk.get_managed_singleton = lookup
+        frame()
+        eq(overlay_shown(), false, "it answers again: hidden")
+        eq(M.info().errors, 0, "no error caught")
+    end)
+
+    test("a game that never says who the player is keeps the meter: it cannot tell when he is gone", function()
+        for what, broken in pairs({
+            ["no such method"] = function() R.undeclare("app.CharacterManager") end,
+            ["no manager"] = function() R.singleton("app.CharacterManager", nil) end,
+            ["it raises"] = function()
+                R.method("app.CharacterManager", "get_ManualPlayer", function() error("Invoke threw an exception") end)
+            end,
+        }) do
+            world()
+            broken()
+            local M = load()
+            W.mode = 2
+            for _ = 1, 10 do
+                frame()
+                eq(overlay_shown(), true, what .. ": the battle music's meter")
+            end
+            eq(M.info().errors, 0, "no error caught")
+        end
+    end)
+end
 
 -- The hidden-stats evidence -------------------------------------------------------------------------------------------
 

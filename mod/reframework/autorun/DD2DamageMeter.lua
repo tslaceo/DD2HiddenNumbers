@@ -158,11 +158,10 @@
 -- bottom of the screen (gauges.player: each bar's full length, not its fill), the HP now / its max as cut by damage
 -- (with "current_max_full" the full max in brackets while it is cut) above the HP bar's right end, the same for the
 -- stamina under its bar's right end; only the player's own character, no pawn's. The player's numbers are read only in
--- a frame the game draws its HUD and its screen fade is not up (game/fade.lua: app.GuiManager, looked up by name in
--- each such frame, as the pause manager; on waking from a sleep the HUD is drawn again on the black), and drawn at the
--- HUD's alpha (its view's, gauges.player), so that they fade in with its bars; after the enemies' HP numbers and before
--- the hints; none while the mod's screen is open. Off, neither the HUD, the fade nor the numbers are read for them,
--- nothing is drawn, and the bars found are forgotten.
+-- a frame the game draws its HUD and its screen fade is not up (camera_taken; on waking from a sleep the HUD is drawn
+-- again on the black), and drawn at the HUD's alpha (its view's, gauges.player), so that they fade in with its bars;
+-- after the enemies' HP numbers and before the hints; none while the mod's screen is open. Off, neither the HUD, the
+-- fade nor the numbers are read for them, nothing is drawn, and the bars found are forgotten.
 -- The time left of the player's meal from the campfire (ui/meal_time.lua, its reader game/meal_time.lua; the setting
 -- `meal_time`: the picture of the meat in a ring, both fading clockwise, a number over it, both or nothing): the first
 -- in the row of the game's signs over the same HP bar (gauges.signs), in the same frames as those numbers and after
@@ -232,6 +231,13 @@
 -- there or not, a talk only with him. What the change of the world does (a fight ends, the bars are dropped) and what a
 -- pause on the way does (from its end the summary's auto-hide counts anew) stays as it is. A game that does not say it:
 -- note_warp there.
+-- Nor is anything of the mod's drawn over the scene on the black of the way to the title, of a load and of a sleep
+-- (camera_taken too). The meter, live, the summary or opened by the toggle key, goes with the player character: between
+-- the pause menu and the title the screen is black for a second with neither a pause nor a fade to tell it. With him
+-- there all of it goes while the game's screen fade is up (game/fade.lua): after a load the pause is over a second
+-- before the picture is back. The summary's auto-hide stands still under the fade, as in a talk, but goes on while he
+-- is gone, so that one whose time runs out at the title is not there again in the save loaded next. One that has time
+-- left then, or never goes by itself, is: a new world ends the fight, but leaves the meter to its summary.
 -- No game object kept from one frame to a later one is used once a scene change may have destroyed it (a game
 -- method called on such an object can fault inside the game and leave it hung). The objects kept are the
 -- hidden-stats panel's screens with their elements and the game's bars (the overhead ones, the boss bar, the player's
@@ -291,6 +297,7 @@ local EnemyTable = require("DD2DamageMeter/game/enemy_table")
 local Badges = require("DD2DamageMeter/game/badges")
 local Talk = require("DD2DamageMeter/game/talk")
 local Warp = require("DD2DamageMeter/game/warp")
+local Fade = require("DD2DamageMeter/game/fade")
 local Buildup = require("DD2DamageMeter/game/buildup")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Overlay = require("DD2DamageMeter/ui/overlay")
@@ -855,15 +862,17 @@ local frame_party = nil
 -- (app.CharacterManager:get_ManualPlayer()). Without one the world is going or gone (the title screen, a load, a save
 -- being quit): in the first such frame the objects kept are dropped (drop_kept), and while it lasts they are not read
 -- (window_frame), nor is the debug evidence taken; when he is back they are looked for again, the party is read in
--- that frame, and the evidence waits STAT_AFTER_PAUSE s (a load is setting the new world up). With
--- `debug` on, each change after the first frame is one debug.log line: "world: no player character at frame N: the
--- screens and bars kept dropped" / "world: player character back at frame N".
+-- that frame, and the evidence waits STAT_AFTER_PAUSE s (a load is setting the new world up). S.player_seen: he was
+-- there at least once, so the game does tell when he is gone (camera_taken). With `debug` on, each change after the
+-- first frame is one debug.log line: "world: no player character at frame N: the screens and bars kept dropped" /
+-- "world: player character back at frame N".
 local function world_frame(t)
     local now = actors.listed()
     frame_party = now
     local here = next(now) ~= nil
     local was = S.world
     S.world = here
+    if here then S.player_seen = true end
     if here == was then return end
     if not here then drop_kept() end
     if was == nil then return end -- the first frame of this Lua state: nothing changed
@@ -1211,14 +1220,18 @@ local function world_parts(t)
     if v.damage_numbers then guard("damage numbers", damage_numbers_frame, t) end
 end
 
--- Whether the scene is the game's alone in this frame: a ferrystone takes the player away (game/warp.lua; he may be
--- gone meanwhile), or he is in a talk (game/talk.lua; only while he is there: `world`) and nothing is left of the
--- game's own HUD: a boss's lines in a fight are a talk as well, but the fight and the HUD go on. The HUD is asked for
--- here in a talk alone, whatever the settings want of it. It is gone when it is not drawn or has faded out to nothing
--- (till then what the mod draws at its bars fades with it), and one that cannot be found or read counts as gone. All
--- this is asked only while the meter would be there or, with `parts`, something of world_parts may be: what the
--- settings want by the game's bars, or a damage number that is live. The meter that is being moved is the mod's
--- screen's, whatever he does.
+-- Whether the scene is the game's alone in this frame, and whether the time a summary has left stands still meanwhile:
+--   a ferrystone takes the player away (game/warp.lua; he may be gone meanwhile): it does;
+--   he is not there (`world`) for another reason, on the way to the title, at it or in a load: it goes on. A game that
+--     never said who he is (S.player_seen) does not tell this either, and has the meter all the same;
+--   he is in a talk (game/talk.lua) and nothing is left of the game's own HUD: it stands still. A boss's lines in a
+--     fight are a talk as well, but the fight and the HUD go on. The HUD is asked for here in a talk alone, whatever
+--     the settings want of it. It is gone when it is not drawn or has faded out to nothing (till then what the mod
+--     draws at its bars fades with it), and one that cannot be found or read counts as gone;
+--   the game's screen fade is up (game/fade.lua), with him there: it stands still, for the player sees nothing of it.
+-- They are asked in this order, none after the first that holds, and only while the meter would be there or, with
+-- `parts`, something of world_parts may be: what the settings want by the game's bars, or a damage number that is live.
+-- The meter that is being moved is the mod's screen's, whatever he does.
 local function camera_taken(t, parts, world)
     local v = settings.values
     local meter = S.move == nil and not S.hidden and S.mode ~= "idle"
@@ -1229,12 +1242,16 @@ local function camera_taken(t, parts, world)
     end
     local on, why = Warp.look()
     DebugLog.note_warp(why)
-    if on or not world then return on end
+    if on then return true, true end
+    if not world then return S.player_seen == true, false end
     on, why = Talk.look()
     DebugLog.note_talk(why)
-    if not on then return false end
-    local hud = BarsFrame.read_gauge("player bars", gauges.player, t)
-    return hud == nil or hud.alpha <= 0
+    if on then
+        local hud = BarsFrame.read_gauge("player bars", gauges.player, t)
+        if hud == nil or hud.alpha <= 0 then return true, true end
+    end
+    on = Fade.up()
+    return on, on
 end
 
 -- The hidden-stats panel, paused or not (the item and equipment screens pause the game): over those, under the meter's
@@ -1249,7 +1266,7 @@ local function hidden_stats_frame(world)
     end
 end
 
--- The meter: hidden by the player, while the game is paused in a menu or has taken the camera (`taken`), but always
+-- The meter: hidden by the player, while the game is paused in a menu or has the scene to itself (`taken`), but always
 -- there while it is moved, with the line of the keys over it. An error of its own ends the moving, for its place could
 -- not be seen.
 local function meter_frame(t, taken)
@@ -1285,8 +1302,9 @@ local function toggle_key(t, waiting)
     S.key_vk, S.key_down = vk, down
 end
 
--- The time a summary has left stands still from one frame to the next when a talk or a ferrystone hid it in the first
--- (S.camera_taken_at, that frame's time); one that came since, or was opened, has all of its own.
+-- The time a summary has left stands still from one frame to the next when a talk, a ferrystone or the game's screen
+-- fade hid it in the first (S.camera_taken_at, that frame's time); one that came since, or was opened, has all of its
+-- own.
 local function summary_waits(t)
     if S.camera_taken_at ~= nil and S.summary_at ~= nil then
         S.summary_at = math.min(t, S.summary_at + math.max(0, t - S.camera_taken_at))
@@ -1323,11 +1341,12 @@ local function window_frame(t)
     if phase == "move" then
         Windows.draw("moving the meter", meter_frame, t)
     elseif phase == nil or phase == "dark" or phase == "light" then
-        -- what is over the scene goes in a menu, a talk without the game's HUD and a ferrystone's scene, what is on the
-        -- game's screens stays
+        -- what is over the scene goes in a menu, a talk without the game's HUD, a ferrystone's scene, under the game's
+        -- fade and without the player, what is on the game's screens stays
         local parts = world and not paused and not on_hold
-        local taken = not paused and camera_taken(t, parts, world)
-        if taken then S.camera_taken_at = t end
+        local taken, waits = false, false
+        if not paused then taken, waits = camera_taken(t, parts, world) end
+        if waits then S.camera_taken_at = t end
         if parts and not taken then world_parts(t) end
         hidden_stats_frame(world)
         meter_frame(t, taken)

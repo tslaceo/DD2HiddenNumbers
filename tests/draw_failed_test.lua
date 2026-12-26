@@ -137,7 +137,6 @@ local function bars_frame()
     require("DD2DamageMeter/game/actors").cached = function() return nil end
     require("DD2DamageMeter/game/buildup").read = function() return nil end
     require("DD2DamageMeter/game/player_vitals").read = function() return {} end
-    require("DD2DamageMeter/game/fade").up = function() return false end
     require("DD2DamageMeter/signs_model").build = function() return {} end
     local gauges = require("DD2DamageMeter/game/gauges")
     gauges.mark = function() return "mark" end
