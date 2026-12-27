@@ -54,8 +54,9 @@ test("defaults when the file is missing", function()
     eq(v.language, "auto", "language")
     eq(v.toggle_key, 0x75, "toggle_key")
     eq(v.summary_autohide, 0, "summary_autohide")
-    eq(v.window_x, 40, "window_x")
-    eq(v.window_y, 20, "window_y")
+    eq(v.window_x, 1454, "window_x")
+    eq(v.window_y, 310, "window_y")
+    eq(s.placed, false, "but no player has put the meter there")
     near(v.opacity, 0.78, 1e-12, "opacity")
     near(v.meter_size, 1.0, 1e-12, "meter_size")
     eq(v.show_allies, true, "show_allies")
@@ -1183,46 +1184,85 @@ end)
 test("a reset before the display is known, and twice", function()
     local s = Settings.load(memory_store({ window_x = 900, meter_size = 1.5 }))
     s:reset(nil)
-    eq(s.values.window_x, 40, "the default for now"); eq(s.values.meter_size, 1.0, "of both")
-    eq(s:follow_display(factor(3840, 2160)), true, "it gets known"); eq(s.values.window_x, 80, "in proportion")
+    eq(s.placed, false, "the meter where it is by default"); eq(s.values.meter_size, 1.0, "of both")
+    eq(s:follow_display(factor(3840, 2160)), true, "it gets known"); eq(s.placed, false, "still")
     eq(#s:reset(factor(3840, 2160)), 0, "again: nothing changes")
     eq(s:set("toggle_key", 0x78), true, "a key is free to be chosen as ever")
     -- the old size that was still to go into the others goes with them, also when it is all there was to reset
     for _, f in ipairs({ 0, factor(3840, 2160) }) do
         local store = memory_store({ scale = 2 })
         s = Settings.load(store)
-        eq(#s:reset(f > 0 and f or nil), f > 0 and 2 or 0, "the place, on a display")
+        eq(#s:reset(f > 0 and f or nil), 0, "no other value changes")
         eq(s:flush(), true, "to be saved"); eq(store.data.scale, nil, "the old one is gone")
         s:follow_display(factor(3840, 2160))
         eq(sizes(s.values), "1 1 1 1", "as in a new install")
     end
 end)
 
-test("the meter's place: the default one is of the display too, a saved or a chosen one stays", function()
+-- The place in the settings and whether it is the player's, and what the file has of it.
+local function placed(s) return string.format("%s %d %d", s.placed, s.values.window_x, s.values.window_y) end
+local function filed(store) return tostring(store.data.window_x) .. " " .. tostring(store.data.window_y) end
+local NOT_HIS = "false 1454 310"               -- the numbers of 1920 x 1080: the overlay goes by the display
+
+test("the meter's place: none before the player has moved it, on any display; a saved or a chosen one stays", function()
     local store = memory_store(nil)
     local s = Settings.load(store)
-    eq(s:follow_display(factor(3840, 2160)), true, "something to save")
-    eq(s.values.window_x, 80, "x at 4K"); eq(s.values.window_y, 40, "y at 4K")
-    eq(math.type(s.values.window_y), "integer", "whole pixels")
+    eq(placed(s), NOT_HIS, "a new install")
+    eq(s:follow_display(factor(3840, 2160)), false, "nothing to save"); eq(placed(s), NOT_HIS, "at 4K")
+    s:set("debug", true)
     s:flush()
+    eq(filed(store), "nil nil", "none in the file")
     local again = Settings.load(store)
-    eq(again:follow_display(factor(1920, 1080)), false, "once")
-    eq(again.values.window_y, 40, "saved by now: it stays")
-    s = Settings.load(memory_store(nil))
-    s:follow_display(factor(1280, 720))
-    eq(s.values.window_x, 40, "x at 720"); eq(s.values.window_y, 20, "y at 720: as many pixels as at 1080")
+    again:follow_display(factor(1920, 1080))
+    eq(placed(again), NOT_HIS, "nor after a start on another display")
+    -- a saved one
+    s = Settings.load(memory_store({ window_x = 900, window_y = 80 }))
+    eq(s:follow_display(factor(3840, 2160)), false); eq(placed(s), "true 900 80", "as it was saved")
     s = Settings.load(memory_store({ window_x = 900 }))
-    s:follow_display(factor(3840, 2160))
-    eq(s.values.window_x, 900, "a saved one stays"); eq(s.values.window_y, 20, "whole")
-    s = Settings.load(memory_store(nil))
-    s:set("window_y", 310)
-    s:follow_display(factor(3840, 2160))
-    eq(s.values.window_x, 40, "one chosen before the display is known"); eq(s.values.window_y, 310, "stays")
+    eq(placed(s), "true 900 310", "half of one is one")
+    -- a chosen one, before and after the display is known
+    for _, known in ipairs({ false, true }) do
+        store = memory_store(nil)
+        s = Settings.load(store)
+        if known then s:follow_display(factor(3840, 2160)) end
+        eq(s:set("window_x", 700.4), true); eq(s:set("window_y", 310), true)
+        eq(placed(s), "true 700 310", "his"); eq(math.type(s.values.window_x), "integer", "whole pixels")
+        s:follow_display(factor(3840, 2160))
+        eq(placed(s), "true 700 310", "it stays"); eq(s:flush(), true); eq(filed(store), "700 310", "saved")
+        eq(placed(Settings.load(store)), "true 700 310", "then too")
+    end
+    -- the very place of the default, chosen: it is his all the same, and goes with no display
+    store = memory_store(nil)
+    s = Settings.load(store)
+    s:set("window_x", 1454); s:set("window_y", 310)
+    eq(placed(s), "true 1454 310"); eq(s:flush(), true, "to be saved"); eq(filed(store), "1454 310")
+    eq(s:set("window_x", 0 / 0), false, "no number"); eq(s:set("window_x", "left"), false); eq(s.dirty, false)
+end)
+
+test("a place that is taken back: the meter is where a new install has it, and the file has none", function()
+    for _, f in ipairs({ 0, 1, 2 }) do
+        for what, back in pairs({ ["by its row"] = function(s)
+                eq(s:set("window_x", nil), true); eq(s:set("window_y", nil), true)
+            end, ["with all the others"] = function(s) s:reset(f > 0 and f or nil) end }) do
+            for _, place in ipairs({ { 900, 800 }, { 1454, 310 }, { 40, 300 } }) do
+                local store = memory_store({ window_x = place[1], window_y = place[2] })
+                local s = Settings.load(store)
+                if f > 0 then s:follow_display(f) end
+                eq(s.placed, true)
+                back(s)
+                eq(placed(s), NOT_HIS, what); eq(s:flush(), true, what .. ": to be saved")
+                eq(filed(store), "nil nil", what); eq(placed(Settings.load(store)), NOT_HIS, what .. ": and after it")
+                back(s)
+                eq(s.dirty, false, what .. ": twice is nothing new")
+            end
+        end
+    end
+    eq(Settings.load(memory_store(nil)):set("opacity", nil), false, "no other setting can go without a value")
 end)
 
 test("saved before the display is known: a place no player has put the meter at is not in the file", function()
     -- the place in the file after a start of the game that was left at its title, with something else changed there and
-    -- the one the meter gets in the world of the next start, at 4K
+    -- the one the meter has in the world of the next start, at 4K
     local function left(saved, change)
         local store = memory_store(saved)
         for start = 1, 2 do
@@ -1233,29 +1273,22 @@ test("saved before the display is known: a place no player has put the meter at 
         end
         local s = Settings.load(store)
         s:follow_display(factor(3840, 2160))
-        return string.format("%s %s, then %d %d", store.data.window_x, store.data.window_y, s.values.window_x,
-            s.values.window_y)
+        return filed(store) .. ", then " .. placed(s)
     end
-    eq(left(nil), "nil nil, then 80 40", "a new install")
-    eq(left({ opacity = 0.5 }), "nil nil, then 80 40", "a file without one")
-    eq(left({ window_x = 900 }), "900 20, then 900 20", "a saved one")
-    eq(left({ window_x = 40, window_y = 20 }), "40 20, then 40 20", "also where the default is")
-    eq(left(nil, function(s) s:set("window_y", 310) end), "40 310, then 40 310", "a chosen one")
-    eq(left({ window_x = 900 }, function(s) s:reset(nil) end), "nil nil, then 80 40", "after a reset")
+    eq(left(nil), "nil nil, then " .. NOT_HIS, "a new install")
+    eq(left({ opacity = 0.5 }), "nil nil, then " .. NOT_HIS, "a file without one")
+    eq(left({ window_x = 900, window_y = 20 }), "900 20, then true 900 20", "a saved one")
+    eq(left({ window_x = 1454, window_y = 310 }), "1454 310, then true 1454 310", "also where the default is")
+    eq(left(nil, function(s) s:set("window_x", 40); s:set("window_y", 310) end), "40 310, then true 40 310",
+        "a chosen one")
+    eq(left({ window_x = 900 }, function(s) s:reset(nil) end), "nil nil, then " .. NOT_HIS, "after a reset")
     -- of an older file: where the default was then
-    eq(left({ window_x = 40, window_y = 300, scale = 1 }), "nil nil, then 80 40", "of 1.0.2")
-    eq(left({ window_x = 41, window_y = 300, scale = 1 }), "41 300, then 41 300", "of 1.0.2, moved")
-    -- once the display is known it is in the file, wherever that is
-    local store = memory_store(nil)
-    local s = Settings.load(store)
-    s:follow_display(factor(1920, 1080))
-    s:set("debug", true)
-    s:flush()
-    eq(store.data.window_x, 40, "x"); eq(store.data.window_y, 20, "y")
+    eq(left({ window_x = 40, window_y = 300, scale = 1 }), "nil nil, then " .. NOT_HIS, "of 1.0.2")
+    eq(left({ window_x = 41, window_y = 300, scale = 1 }), "41 300, then true 41 300", "of 1.0.2, moved")
 end)
 
-test("the meter's old default place gives way to the new one, any other stays", function()
-    -- where the meter is after the file `saved` was read on a display
+test("the meter's old default place is none, any other stays", function()
+    -- the meter's place after the file `saved` was read on a display
     local function place(saved, w, h)
         local store = memory_store(saved)
         local s = Settings.load(store)
@@ -1266,49 +1299,47 @@ test("the meter's old default place gives way to the new one, any other stays", 
         -- the next start leaves it there
         local again = Settings.load(store)
         again:follow_display(factor(w, h))
-        eq(again.values.window_x, s.values.window_x, "then too: x"); eq(again.values.window_y, s.values.window_y, "y")
-        return s.values.window_x .. " " .. s.values.window_y
+        eq(placed(again), placed(s), "then too")
+        eq(filed(store), s.placed and s.values.window_x .. " " .. s.values.window_y or "nil nil", "the file")
+        return placed(s)
     end
     -- 1.0.2 had it in pixels, whatever the display
-    eq(place({ window_x = 40, window_y = 300, scale = 1, bar_px = 3 }, 1920, 1080), "40 20", "1.0.2 at 1080")
-    eq(place({ window_x = 40, window_y = 300, scale = 1, bar_px = 3 }, 3840, 2160), "80 40", "1.0.2 at 4K")
-    eq(place({ window_x = 40, window_y = 300, scale = 1.43 }, 3440, 1440), "53 27", "by the scale's missing mark alone")
+    eq(place({ window_x = 40, window_y = 300, scale = 1, bar_px = 3 }, 1920, 1080), NOT_HIS, "1.0.2 at 1080")
+    eq(place({ window_x = 40, window_y = 300, scale = 1, bar_px = 3 }, 3840, 2160), NOT_HIS, "1.0.2 at 4K")
+    eq(place({ window_x = 40, window_y = 300, scale = 1.43 }, 3440, 1440), NOT_HIS, "by the scale's missing mark alone")
     -- later in proportion to it
     local function later(x, y)
         return { window_x = x, window_y = y, scale = 1, scale_by_display = true, renderer = "native" }
     end
-    eq(place(later(40, 300), 1920, 1080), "40 20", "at 1080"); eq(place(later(53, 400), 3440, 1440), "53 27", "at 1440")
-    eq(place(later(80, 600), 3840, 2160), "80 40", "at 4K"); eq(place(later(40, 300), 1280, 720), "40 20", "at 720")
+    eq(place(later(40, 300), 1920, 1080), NOT_HIS, "at 1080"); eq(place(later(53, 400), 3440, 1440), NOT_HIS, "at 1440")
+    eq(place(later(80, 600), 3840, 2160), NOT_HIS, "at 4K"); eq(place(later(40, 300), 1280, 720), NOT_HIS, "at 720")
+    -- the file is mended at once, not only when something else is saved
+    local s = Settings.load(memory_store({ window_x = 40, window_y = 300, renderer = "native" }))
+    eq(s:follow_display(1), true, "to be saved")
     -- moved, by however little
     for _, p in ipairs({ { 53, 401 }, { 54, 400 }, { 53, 27 }, { 2805, 693 }, { 53, 20 } }) do
-        eq(place(later(p[1], p[2]), 3440, 1440), p[1] .. " " .. p[2], "a place of its own")
+        eq(place(later(p[1], p[2]), 3440, 1440), "true " .. p[1] .. " " .. p[2], "a place of its own")
     end
-    eq(place({ window_x = 41, window_y = 300, scale = 1 }, 1920, 1080), "41 300", "1.0.2, moved")
-    -- a file of this version, or of one before it that had this place already: the player put it there
-    eq(place({ window_x = 40, window_y = 300, meter_size = 1 }, 1920, 1080), "40 300",
+    eq(place({ window_x = 41, window_y = 300, scale = 1 }, 1920, 1080), "true 41 300", "1.0.2, moved")
+    -- a file of this version, or of one before it that had another default already: the player put it there
+    eq(place({ window_x = 40, window_y = 300, meter_size = 1 }, 1920, 1080), "true 40 300",
         "where the old default was, but chosen")
-    eq(place({ window_x = 40, window_y = 300, scale = 1, scale_by_display = true }, 1920, 1080), "40 300", "so too")
+    eq(place({ window_x = 40, window_y = 300, scale = 1, scale_by_display = true }, 1920, 1080), "true 40 300", "so too")
 end)
 
-test("what a new install has of one setting, on the display that was told last", function()
+test("what a new install has of one setting", function()
     local s = Settings.load(memory_store({ meter_size = 1.3, window_x = 900, toggle_key = 0x78 }))
-    eq(Settings.as_new(s, "window_x"), 40, "no display known: as on 1920 x 1080")
-    for _, key in ipairs(SIZES) do eq(Settings.as_new(s, key), 1, key .. " too") end
-    eq(Settings.as_new(s, "toggle_key"), 0x75, "a key"); eq(Settings.as_new(s, "language"), "auto", "the language too")
     s:follow_display(factor(3840, 2160))
-    eq(Settings.as_new(s, "window_x"), 80, "the place at 4K"); eq(Settings.as_new(s, "window_y"), 40, "both")
+    for _, key in ipairs(SIZES) do eq(Settings.as_new(key), 1, "at 100 % on every display: " .. key) end
+    eq(Settings.as_new("toggle_key"), 0x75, "a key"); eq(Settings.as_new("language"), "auto", "the language too")
     eq(s:follow_display(factor(1280, 720)), false, "another display turns nothing")
-    eq(s.values.meter_size, 1.3, "indeed")
-    eq(Settings.as_new(s, "window_x"), 40, "but it is that one's now")
-    for _, key in ipairs(SIZES) do eq(Settings.as_new(s, key), 1, "at 100 %: " .. key) end
-    eq(s.values.window_x, 900, "asking changes nothing"); eq(s.dirty, false, "at all")
+    eq(s.values.meter_size, 1.3, "indeed"); eq(s.values.window_x, 900, "nor the place"); eq(s.dirty, false, "at all")
+    -- the display told last is known to who asks the settings for it
+    eq(s.factor, 1)
     s:reset(factor(3840, 2160))
-    eq(Settings.as_new(s, "window_x"), 80, "a reset tells the display too")
+    eq(s.factor, 2, "a reset tells the display too")
     s:reset(nil)
-    eq(Settings.as_new(s, "window_x"), 80, "one that does not know it leaves what was told")
-    s = Settings.load(memory_store({ window_x = 900 }))
-    eq(Settings.as_new(s, "window_x", factor(3840, 2160)), 80, "a display named by who asks")
-    eq(s.factor, nil, "and not kept: the settings have not been turned to it yet")
+    eq(s.factor, 2, "one that does not know it leaves what was told")
 end)
 
 T.finish()

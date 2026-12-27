@@ -238,19 +238,18 @@ test("the reset of what is chosen: of one row, of one cell; not in the list of t
         { click("row:meter_size"), "settings 3 meter > meter_size", "enter" },
         { RESET, "settings 3 meter > meter_size", "enter meter_size=1.0" },
         { BACK, "settings 2 meter", "back" }, { click("row:move_meter"), "settings 3 meter > move_meter", "enter" },
-        { RESET, "settings 3 meter > move_meter", "enter window_x=40 window_y=20" } })
+        { RESET, "settings 3 meter > move_meter", "enter window_x=nil window_y=nil" } })
     walk(ctx, at, { { click("page:sections"), "settings 2 sections", "back" },
         { click("cell:section_damage:2"), "settings 3 sections > section_damage 2", "enter" },
         { RESET, "settings 3 sections > section_damage 2", "enter summary_damage=true" } })
+    eq(ctx.settings.placed, false, "the meter is where a new install has it")
     eq(ctx.settings.values.live_damage, false, "the other cell stays")
     walk(ctx, at, { { click("page:keys"), "settings 2 keys", "back" },
         { ENTER, "settings 3 keys > toggle_key", "enter" },
         { RESET, "settings 3 keys > toggle_key", "enter toggle_key=117" } })
-    -- the display is told by who asks
-    ctx.factor = 2
     walk(ctx, at, { { click("page:meter"), "settings 2 meter", "back" },
         { ENTER, "settings 3 meter > move_meter", "enter" },
-        { RESET, "settings 3 meter > move_meter", "enter window_x=80 window_y=40" },
+        { RESET, "settings 3 meter > move_meter", "stop" },        -- it was not moved since
         { click("page:keys"), "settings 2 keys", "back" } })
     -- nor anywhere in the first column
     walk(ctx, at, { { ENTER, "settings 3 keys > toggle_key", "enter" }, { BACK, "settings 2 keys", "back" },
@@ -444,7 +443,7 @@ test("what the file says stays as it is: a number between two marks, past the la
     local ctx, at = make({ fights = 1, saved = { bar_px = 4, shadow = 0.5, outline = false, scale = 1.43, window_x = 40,
         window_y = 300, hidden_stats = false, hidden_stats_size = 1.4, damage_numbers_style = "old" } })
     ctx.settings:follow_display(4 / 3)
-    near(ctx.settings.values.meter_size, 1.1, 1e-12, "its size"); eq(ctx.settings.values.window_y, 27, "its place")
+    near(ctx.settings.values.meter_size, 1.1, 1e-12, "its size"); eq(ctx.settings.placed, false, "its place")
     ScreenView.open(at, "settings")
     local seen = 0
     for _ = 1, #SettingsView.GROUPS do

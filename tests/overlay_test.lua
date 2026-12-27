@@ -110,7 +110,7 @@ local function fresh()
     Overlay.reset()
     i18n.set("en")
     local s = make_settings()
-    s.values.window_x, s.values.window_y = 40, 300
+    s:set("window_x", 40); s:set("window_y", 300)
     return s
 end
 
@@ -1110,7 +1110,7 @@ end)
 
 test("a large meter is no higher than a low display, but never smaller than at 100 %", function()
     local s = fresh()
-    s.values.window_y = 20
+    s:set("window_y", 20)
     local views = { { mode = "live", live = live_model() }, { mode = "summary", summary = summary_model() } }
     local function drawn(state, display, size, frames)
         ui.display = display
@@ -1270,7 +1270,7 @@ test("a saved place that is off the display: the window goes where all of it is 
     end
     local s = fresh()
     ui.display = { x = 1920, y = 1080 }
-    s.values.window_x, s.values.window_y = 2800, 700
+    s:set("window_x", 2800); s:set("window_y", 700)
     local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
     draw(state, s)
     eq(draw(state, s).moved, nil, "no drag of the player's")
@@ -1314,7 +1314,7 @@ test("a saved place that is off the display: the window goes where all of it is 
     eq(ui.window_pos.x, 1800, "as the settings say")
     -- one that fits is left alone, on a start and on another display
     Overlay.reset()
-    s.values.window_x, s.values.window_y = 100, 200
+    s:set("window_x", 100); s:set("window_y", 200)
     for _ = 1, 3 do draw(state, s) end
     ui.display = { x = 2560, y = 1440 }
     for _ = 1, 3 do draw(state, s) end
@@ -1326,7 +1326,7 @@ test("a place given with the state is the window's while it is given; then it is
     local s = fresh()
     ui.display, ui.drawing_ui = { x = 1920, y = 1080 }, true
     eq(Overlay.extent(), nil, "no size before it was drawn")
-    s.values.window_x, s.values.window_y = 2900, 300
+    s:set("window_x", 2900); s:set("window_y", 300)
     local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
     eq(table.concat({ Overlay.place(s) }, " "), "2900 300", "where it will be")
     for _ = 1, 3 do draw(state, s) end
@@ -1365,7 +1365,8 @@ test("a place given with the state is the window's while it is given; then it is
     eq(where(), home, "back")
     state.at = { x = 10, y = 20 }
     draw(state, s)
-    s.values.window_x, s.values.window_y, state.at = 11, 21, nil
+    s:set("window_x", 11); s:set("window_y", 21)
+    state.at = nil
     draw(state, s)
     eq(where(), "11 21", "where new settings say")
     ui.drawing_ui = false

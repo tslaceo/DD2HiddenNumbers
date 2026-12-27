@@ -23,13 +23,17 @@
 -- once. The summary's enemies and the armor are lines of a name and two facts (fact_line), the armor's in the columns
 -- of the totals and the percents. Where a line has no room for all of it the name is cut.
 --
--- The window stands at window_x, window_y. When the size of the game's picture (Gfx.display) gets known or changes and
--- part of the window would be out of it there, it is put where all of it is seen (as far as it fits); the settings keep
--- the place, and in a picture that is large enough the window is back there. Where the player drags or sets it, it
--- stays, but not over the left or the upper edge, and with black beside the picture over none: then the place at the
--- edge is its place. While he moves it by the keys (state.at, main/move_meter.lua) it stands there and nowhere else,
--- and the mouse can take it anywhere: it has no buttons then. After that it is where the settings say, or, when they
--- say what they said, where it stood; a mouse that still holds it then has no hold on it until the button was up.
+-- The window stands at window_x, window_y once the player has put it there (Settings: `placed`); until then at the
+-- right of the picture, by its size and that of the meter alone, whatever comes and goes in a fight (HOME), and it
+-- follows both. When the size of the game's picture (Gfx.display) gets known or changes and part of the window would be
+-- out of it there, it is put where all of it is seen (as far as it fits); the settings keep the place, and in a picture
+-- that is large enough the window is back there. Where the player drags or sets it, it stays, but not over the left or
+-- the upper edge, and with black beside the picture over none: then the place at the edge is its place. While he moves
+-- it by the keys (state.at, main/move_meter.lua) it stands there and nowhere else, and the mouse can take it anywhere:
+-- it has no buttons then. After that it is where the settings say, or, when they say what they said, where it stood; a
+-- mouse that still holds it then has no hold on it until the button was up.
+-- A character's details can be wider and higher than the meter: where a part of them would be out of the picture they
+-- are drawn as far to the left and up as it takes, and after them the meter is where it stood.
 -- Its sizes follow the display (full_size): on one smaller than 1920 x 1080 all of it is smaller, by a fifth at most. On
 -- a display lower than FULL_H a size above 100 % is no larger than all of the window has room for (scale_of).
 --
@@ -46,7 +50,8 @@
 --   err     = nil, or the message of an error caught while drawing. draw never raises:
 --             whatever it had started (window, colour) is ended again, and the
 --             actions gathered up to the failure are returned.
--- Overlay.place(settings) -> x, y: where the window stands, or will as soon as it is drawn; not where state.at has it.
+-- Overlay.place(settings) -> x, y: where the window of a fight stands, or will as soon as it is drawn; not where
+-- state.at has it, or a character's details that had no room there.
 -- Overlay.inside(x, y, left, right, down) -> x, y: the place nearest to (x, y) where all of the window is in the
 -- picture, as far as it fits; what is seen of it reaches `left` to the left of its place, `right` to the right and
 -- `down` below.
@@ -102,6 +107,14 @@ local LARGER = 1.25
 local FULL_W, FULL_H = 1920, 1080 -- the display they are given for;
 local SMALLEST = 0.8        -- 100 % on a smaller one, at least: there LARGER is undone, smaller texts could not be read;
 local FREE = 40             -- on a lower one what a large meter leaves of it, over and under
+-- Where a meter that no player has moved stands, on 1920 x 1080; on another display as much larger or smaller as the
+-- game's HUD: its right end is `side` from the picture's, however large it is, so that a larger one grows to the left;
+-- its top is at `top`, under the game's lines of experience, but higher where the largest meter, with a row for each of
+-- four in every block of the summary, would end less than `under` over the picture's lower edge, and at least `over`
+-- from the upper one. That meter is `high` px × its size (LARGER is in it) and `gaps` px that no size changes, imgui's
+-- between its lines and around them; meter_place_test.lua holds them against ExampleFight.largest.
+local HOME = { side = 20, top = 310, over = 20, under = 10, high = 663.25, gaps = 96 }
+local PAD = 8               -- what imgui leaves free at a window's sides, until one was seen
 local FONT_SIZE = 14        -- the rows' names
 local WIDTH = 340
 Overlay.WIDTH = LARGER * WIDTH
@@ -215,11 +228,12 @@ local CLICK = {
 local HIDE = { id = "hide", glyph = "×" }
 local BACK = { id = "back", glyph = "‹" }
 
--- Where the window is, for which place of the settings, and whether a drag is under way (place_window, follow_drag,
--- keep_inside), how large what is in it is and where that was (Overlay.extent) and how high each view was when it was
--- drawn last (st.high) and when it was only measured (st.high_measured), in px by its scale, and while the player
--- moves it which place was asked for last (st.at) and where it stood before (st.stood), and after that whether the
--- mouse may still hold it (st.let_go);
+-- Where the window is, for which place of the settings or by default (st.for_x, st.for_y), and whether a drag is under
+-- way (place_window, follow_drag, keep_inside), how large what is in it is and where that was (Overlay.extent) and how
+-- high each view was when it was drawn last (st.high) and when it was only measured (st.high_measured), in px by its
+-- scale, and while the player moves it which place was asked for last (st.at) and where it stood before (st.stood), and
+-- after that whether the mouse may still hold it (st.let_go); while a character's details had no room there, where it
+-- stood before them (st.back);
 -- what was measured of each model drawn (weak keys, so a model that is gone takes its widths with it) and Gfx.epoch()
 -- as of that; what is kept of a view from one frame to the next (keep_view).
 local st
@@ -784,6 +798,20 @@ local function scale_of(view, state, v, high)
     return LARGER * scale
 end
 
+-- Where the window with `view` belongs: where the player has put it, else the place of HOME. Its right end is by the
+-- size that the view is drawn at in this frame, its top by the one that is asked for: a fight changes neither.
+local function home(settings, view, state)
+    local v = settings.values
+    if settings.placed then return v.window_x, v.window_y end
+    local w, h = Gfx.display()
+    if w == nil then return st.for_x or v.window_x, st.for_y or v.window_y end
+    local k, scale, pad = math.min(w / FULL_W, h / FULL_H), scale_of(view, state, v, st.high[view]), st.pad or PAD
+    local right = pad + WIDTH * scale + math.max(pad, RULE_OUT * scale)
+    local high = HOME.high * full_size() * v.meter_size + HOME.gaps
+    return math.floor(w - HOME.side * k - right),
+        math.floor(math.max(HOME.over * k, math.min(HOME.top * k, h - HOME.under * k - high)))
+end
+
 -- The list of a view that is only measured: whatever is drawn on it is not.
 local function nothing() end
 local NOWHERE = setmetatable({}, { __index = function() return nothing end })
@@ -817,17 +845,21 @@ local function draw_view(view, state, v, interactive, actions, wp, nowhere)
     end
     if type(state.notice) == "string" and state.notice ~= "" then plain_line(c, state.notice) end
     if not nowhere then backdrop(c, v, origin) end
-    local side, bottom = math.max(origin.x - wp.x, RULE_OUT * scale), c.bottom + origin.y - wp.y
+    st.pad = origin.x - wp.x
+    local side, bottom = math.max(st.pad, RULE_OUT * scale), c.bottom + origin.y - wp.y
     if not state.any_height then highs[view] = (bottom - wp.y) / (scale / LARGER) end
     return origin.x - side, origin.x + c.w + side, bottom
 end
 
--- Puts the window, before it begins, where the settings say when they say another place than it was last put or left at
--- for them (first frame, a change in the menu, a drag the settings refused), or where keep_inside wants it; with `at`
--- there, whenever that is another place than the last time, and when it is no more, back where it stood.
-local function place_window(v, at)
+-- Puts the window, before it begins, where it belongs (home_x, home_y) when that is another place than it was last put
+-- or left at for it (first frame, a change of the settings or of the display, a drag the settings refused), or where
+-- keep_inside wants it; with `at` there, whenever that is another place than the last time, and when it is no more, back
+-- where it stood. `details`: { right, down }, how far a character's details reach from its place: they are put where
+-- all of them is seen, and when they are gone, the window back where it stood.
+local function place_window(home_x, home_y, at, details)
     local x, y = st.to_x, st.to_y
     st.to_x, st.to_y = nil, nil
+    if st.back ~= nil and details == nil then x, y, st.back = st.back.x, st.back.y, nil end
     -- imgui keeps it where it is in the game's window: when the picture goes elsewhere in that, it is put anew
     local cx, cy = Gfx.corner()
     if cx ~= st.corner_x or cy ~= st.corner_y then
@@ -849,9 +881,16 @@ local function place_window(v, at)
         end
         st.at, st.stood = nil, nil
     end
-    if at == nil and (st.for_x ~= v.window_x or st.for_y ~= v.window_y) then
-        st.for_x, st.for_y = v.window_x, v.window_y
-        x, y = v.window_x, v.window_y
+    if at == nil and not st.dragging and (st.for_x ~= home_x or st.for_y ~= home_y) then
+        st.for_x, st.for_y = home_x, home_y
+        x, y, st.back = home_x, home_y, nil
+    end
+    if details ~= nil and not st.dragging then
+        local now_x, now_y = x or st.x, y or st.y
+        local from = st.back or { x = now_x, y = now_y }
+        local to_x, to_y = Overlay.inside(from.x, from.y, 0, details[1], details[2])
+        st.back = (to_x ~= from.x or to_y ~= from.y) and from or nil
+        if to_x ~= now_x or to_y ~= now_y then x, y = to_x, to_y end
     end
     if x == nil then return end
     imgui.set_next_window_pos({ x, y }, COND_ALWAYS, { 0, 0 })
@@ -864,17 +903,17 @@ function Overlay.inside(x, y, left, right, down)
     return math.max(math.ceil(left), math.min(x, math.floor(w - right))), math.max(0, math.min(y, math.floor(h - down)))
 end
 
--- The settings' place is looked at once when the size of the picture gets known and whenever it changes, as soon as the
--- window is drawn (`right`, `down`: its size) and no drag goes on: the next frame has it where all of it is in the
--- picture. Not while the player moves it, but after that.
-local function keep_inside(v, right, down, held)
+-- The place it belongs at is looked at once when the size of the picture gets known and whenever it changes, as soon as
+-- the window is drawn (`right`, `down`: its size) and no drag goes on: the next frame has it where all of it is in the
+-- picture. Not while the player moves it or a character's details are there, but after that.
+local function keep_inside(home_x, home_y, right, down, held, details)
     local w, h = Gfx.display()
     if w ~= nil and (w ~= st.display_w or h ~= st.display_h) then
         st.display_w, st.display_h, st.look = w, h, true
     end
-    if not st.look or w == nil or held or st.dragging or st.at ~= nil then return end
+    if not st.look or w == nil or held or st.dragging or st.at ~= nil or details ~= nil then return end
     st.look = false
-    local x, y = Overlay.inside(v.window_x, v.window_y, 0, right, down)
+    local x, y = Overlay.inside(home_x, home_y, 0, right, down)
     if x ~= st.x or y ~= st.y then st.to_x, st.to_y = x, y end
 end
 
@@ -899,7 +938,7 @@ local function follow_drag(actions, interactive)
                 x, y = Overlay.inside(st.x, st.y, st.left, st.right, st.down)
             end
             if x ~= st.x or y ~= st.y then st.x, st.y, st.to_x, st.to_y = x, y, x, y end
-            st.look, st.for_x, st.for_y = false, st.x, st.y
+            st.look, st.for_x, st.for_y, st.back = false, st.x, st.y, nil
         end
         actions.moved = { x = st.x, y = st.y }
     end
@@ -941,12 +980,18 @@ local function draw_window(started, state, settings, actions)
     local interactive = reframework:is_drawing_ui()
     if epoch ~= Gfx.epoch() then forget_epoch() end
 
-    place_window(v, state.at)
+    local home_x, home_y = home(settings, view, state)
+    local details = nil
+    if view == "details" then
+        local _, right, down = Overlay.measure(state, settings)
+        details = right and { right, down }
+    end
+    place_window(home_x, home_y, state.at, details)
     begin(started, "DD2DamageMeter overlay", interactive)
     local wp, held = follow_drag(actions, interactive)
     st.left, st.right, st.down = reach(wp, draw_view(view, state, v, interactive and st.at == nil, actions, wp))
     st.seen_x, st.seen_y = wp.x, wp.y
-    keep_inside(v, st.right, st.down, held)
+    keep_inside(home_x, home_y, st.right, st.down, held, details)
 end
 
 -- `size`: takes how far it reaches. Several are measured in one frame, and imgui goes on with a window begun again in
@@ -964,9 +1009,9 @@ local function measure_window(started, state, settings, size)
 end
 
 function Overlay.place(settings)
-    local v = settings.values
-    if st.for_x ~= v.window_x or st.for_y ~= v.window_y then return v.window_x, v.window_y end
-    local at = st.stood or st
+    local x, y = home(settings, "live", {})
+    if st.for_x ~= x or st.for_y ~= y then return x, y end
+    local at = st.stood or st.back or st
     return at.x, at.y
 end
 

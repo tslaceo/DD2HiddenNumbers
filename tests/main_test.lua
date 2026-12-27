@@ -3714,12 +3714,12 @@ test("the one size of an older file, in pixels, goes into the others once, in th
     near(v.meter_size, 1.1, 1e-12, "nor at the next start"); eq(v.window_x, 2900, "nor the place")
     eq(M.info().errors, 0, "no error caught")
 
-    -- no file on 1920 x 1080: nothing to turn, nothing written; on a larger display the window's place is
+    -- no file: nothing to turn, nothing written on any display
     start(nil, 1920, 1080)
     eq(R.json_files[SETTINGS_FILE], nil, "no file made")
     M, v = start(nil, 3840, 2160)
-    near(v.meter_size, 1, 1e-12, "100 %"); eq(v.window_x, 80, "x"); eq(v.window_y, 40, "y")
-    eq(R.json_files[SETTINGS_FILE].window_y, 40, "saved")
+    near(v.meter_size, 1, 1e-12, "100 %"); eq(M.state.settings.placed, false, "no place of the player's")
+    eq(R.json_files[SETTINGS_FILE], nil, "nothing to save")
     -- a file with a broken value, and a display that cannot be asked
     M, v = start({ scale = "big", window_x = {} }, 3440, 1440)
     near(v.meter_size, 1, 1e-12, "the default for what cannot be read")
@@ -3743,7 +3743,7 @@ test("the one size of an older file, in pixels, goes into the others once, in th
     M, v = start({ scale = 1.25 }, 1280, 720)
     near(v.meter_size, 1.3, 1e-12, "that size, to the nearest step")
     M, v = start(nil, 1280, 720)
-    near(v.meter_size, 1, 1e-12, "100 % for a new install"); eq(v.window_x, 40, "at the default place")
+    near(v.meter_size, 1, 1e-12, "100 % for a new install"); eq(M.state.settings.placed, false, "at the default place")
     eq(R.json_files[SETTINGS_FILE], nil, "nothing to save")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -3766,8 +3766,8 @@ test("a new install whose settings are changed at the title gets the meter's pla
     frame()
     local v = M.state.settings.values
     eq(v.settings_key, 0x79, "as it was set")
-    eq(v.window_x .. " " .. v.window_y, "80 40", "in proportion to the display")
-    eq(R.json_files[SETTINGS_FILE].window_x, 80, "and saved")
+    eq(M.state.settings.placed, false, "no player has moved the meter")
+    eq(table.concat({ mod("ui/overlay").place(M.state.settings) }, " "), "2917 620", "in the place of this display")
     eq(M.info().errors, 0, "no error caught")
 end)
 

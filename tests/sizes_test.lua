@@ -86,7 +86,7 @@ local function shown(thing, set, dw, dh)
     Gfx.fake(rec)
     Overlay.reset()
     local s = Settings.load({ read = function() return set end, write = function() end })
-    s.values.window_x, s.values.window_y = 40, 40
+    s:set("window_x", 40); s:set("window_y", 40)
     rec.clear()
     eq(thing[3](s), nil, thing[1])
     local calls, letters = {}, {}

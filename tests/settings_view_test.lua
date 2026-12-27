@@ -536,7 +536,7 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     end
 end)
 
-test("a row reset before the settings were turned to the display is as on that display, and stays so", function()
+test("a row reset before the settings were turned to the display is as in a new install, and stays so", function()
     local files = {
         ["of this version"] = { meter_size = 1.2, window_x = 900, window_y = 500 },
         ["of 1.0.2"] = { scale = 1, window_x = 900, window_y = 500 },
@@ -550,13 +550,14 @@ test("a row reset before the settings were turned to the display is as on that d
             what = what .. " at " .. f
             local s = make_settings(file)
             for _, key in ipairs({ "move_meter", not file.scale and "meter_size" or nil }) do
-                for _, x in ipairs(SettingsView.reset_row(s, key, nil, f)) do eq(s:set(x[1], x[2]), true, x[1]) end
-                eq(#SettingsView.reset_row(s, key, nil, f), 0, what .. ": " .. key .. " is as new")
+                for _, x in ipairs(SettingsView.reset_row(s, key)) do eq(s:set(x[1], x[2]), true, x[1]) end
+                eq(#SettingsView.reset_row(s, key), 0, what .. ": " .. key .. " is as new")
             end
             for _, when in ipairs({ "at once", "in the world" }) do
                 for _, key in ipairs({ "window_x", "window_y", not file.scale and "meter_size" or nil }) do
                     eq(s.values[key], new.values[key], what .. ", " .. when .. ": " .. key)
                 end
+                eq(s.placed, false, what .. ", " .. when .. ": no place of the player's")
                 s:follow_display(f)
             end
             eq(s.followed, true, what .. ": it has had its turn")
@@ -587,7 +588,7 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
             fight_journal = "journal true, history_file false",
             when_shown = "meter_in_fight true, summary_after_fight true",
             summary_autohide = "summary_autohide 0", backdrop = "halo false, opacity 0.78", bar_size = "bar_size 1.0",
-            move_meter = "window_x 53, window_y 27", hit_numbers = "damage_numbers true, damage_numbers_style rise",
+            move_meter = "window_x nil, window_y nil", hit_numbers = "damage_numbers true, damage_numbers_style rise",
             signs_status = "signs_status one", hidden_rings = "hidden_rings true", meal_time = "meal_time both",
             ailment_time = "ailment_time both",
             toggle_key = "toggle_key 117", settings_key = "settings_key 119", pad_open = "pad_open l1_r3" }) do
@@ -606,9 +607,10 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
     local new = make_settings()
     new:follow_display(4 / 3)
     for key, value in pairs(new.values) do eq(s.values[key], value, key .. ": as a new install has it") end
-    -- only what is not so already
-    s:set("window_y", 500)
-    eq(sets(s, "move_meter"), "window_y 27", "half of the place")
+    eq(s.placed, false, "the meter where nobody has put it")
+    -- a meter the player has moved is another thing than a new install has, wherever it is
+    s:set("window_x", new.values.window_x); s:set("window_y", new.values.window_y)
+    eq(sets(s, "move_meter"), "window_x nil, window_y nil", "also at the same place"); eq(s.placed, false)
     -- a key another one has now cannot be taken back: that would be a second row
     s:set("toggle_key", 0x41); s:set("journal_key", 0x75)
     eq(sets(s, "toggle_key"), "", "F6 is the journal's"); eq(s.values.toggle_key, 0x41, "as it was")
