@@ -10954,6 +10954,39 @@ test("the mod's screen failing again and again switches off no part, nor itself:
     eq(M.info().errors, 5, "and now it comes")
 end)
 
+test("the mod's screen that the game refused as often as it is tried opens again once a save is loaded", function()
+    local E = gui_world()
+    local M = load()
+    until_ready(E, M)
+    local set_message = sdk.find_type_definition("via.gui.Text"):get_method("set_Message")
+    local call = set_message.call
+    local function opens()
+        press(F8)
+        for _ = 1, 200 do
+            if M.state.window.phase == nil or M.state.window.phase == "open" then break end
+            game_frame(E)
+        end
+        return M.state.window.phase == "open"
+    end
+    for i = 1, 3 do
+        eq(opens(), true, "try " .. i)
+        rawset(set_message, "call", function() error("no message") end)
+        press(F7)                         -- the journal: other texts, and the game takes none
+        for _ = 1, 5 do game_frame(E) end
+        rawset(set_message, "call", call)
+        eq(M.state.window.phase, nil, "it closed itself")
+        for _ = 1, 400 do                 -- what the game draws is opened anew, each time later
+            if M.info().renderer.state == "ready" then break end
+            game_frame(E)
+        end
+        eq(M.info().renderer.state, "ready", "and the rest is drawn again")
+    end
+    eq(opens(), false, "refused")
+    load_a_save()
+    until_ready(E, M)
+    eq(opens(), true, "a save loaded: it is there again")
+end)
+
 -- A boss under its bar with a weak head, fire good against it, arrows and ice wasted on it, the settings those of a
 -- new install but for `over`.
 local function boss_with_signs(over)

@@ -29,7 +29,8 @@
 --     people = { a member + { armor|nil, taken, taken_fill, hurts, hurts_rest, healed|nil, healed_fill, heals,
 --              heals_rest } }: by the health lost, the most first (ties in party order). Both fills are on one scale,
 --              the largest of all the losses and heals.
---     hurts = { { name, times|nil, value } }: what took it, the most first: enemies of one name ("Скелет", "×4"),
+--     hurts = { { name, times|nil, value } }: what took it, the most first: enemies of one name ("Скелет", "×4"; a
+--              boss of several phases is one, Fight.phases),
 --              another character by name, his own damage by its source (View.own_name: Blood Pact, Self), Other
 --     heals = { { name, value, healer, kind, job, shade } }: what gave him health, the most first, each source by who
 --              healed: the healing spot by the game's message, a skill by its name, an item, a member's own heal by its
@@ -49,6 +50,7 @@
 --     people_rest[n] = { name = "Ещё 3", dealt }, bosses_rest[n] = { name, time, per_sec }: what stands for the n-th
 --              and those after it
 --     top    = the first three lines of the summary's
+local Fight = require("DD2DamageMeter/fight")
 local Journal = require("DD2DamageMeter/journal")
 local View = require("DD2DamageMeter/view")
 
@@ -168,7 +170,9 @@ end
 -- know): { { id, name, times|nil, value: number } }, the most first.
 local function hurts_of(snap, m, ctx)
     local i18n, by, list = ctx.i18n, {}, {}
-    for akey, amount in pairs(m.stats.taken_from or {}) do
+    local phases, met = Fight.phases(snap), {}
+    for from, amount in pairs(m.stats.taken_from or {}) do
+        local akey = phases[from] or from
         local own = View.own_name(akey, i18n)
         local s = not own and akey ~= "other" and snap.actors[akey] or nil
         local actor = s and s.actor
@@ -182,8 +186,11 @@ local function hurts_of(snap, m, ctx)
             list[#list + 1] = g
         end
         g.value = g.value + amount
-        -- only those that took health; in a session's sum one key stands for all of a kind (session.lua)
-        if enemy and amount > 0 then g.enemies = g.enemies + (m.stats.taken_by and m.stats.taken_by[akey] or 1) end
+        -- only those that took health, each once; in a session's sum one key stands for all of a kind (session.lua)
+        if enemy and amount > 0 and not met[akey] then
+            met[akey] = true
+            g.enemies = g.enemies + (m.stats.taken_by and m.stats.taken_by[akey] or 1)
+        end
     end
     local shown = {}
     for _, g in ipairs(list) do

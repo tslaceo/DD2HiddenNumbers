@@ -119,6 +119,23 @@ test("round trip keeps who was a boss, in the same format; an entry of an older 
     eq(back.enemies[GOB.key].boss, true, "marked"); eq(HistoryFile.FORMAT, 2, "the format of before")
 end)
 
+test("round trip keeps when a boss was hit first; an entry of an older file has no such time", function()
+    local f = Fight.new(36500.5)
+    for i, t in ipairs({ 36512.125, 36518.25 }) do
+        f:add_hit({ t = t, attacker = CASCA, victim = GOB, skill = { attack = "x" }, final = 10, hp0 = 3010 - 10 * i,
+            hp1 = 3000 - 10 * i })
+    end
+    f:note_boss(GOB.key, 3000)
+    f:finish(36520, "end")
+    local text = HistoryFile.encode_fight(f:snapshot(36520))
+    local e = HistoryFile.unpack({ json_decode(text) })[1].enemies[GOB.key]
+    near(e.first_hit, 36512.125, 1e-9, "the first"); near(e.last_hit, 36518.25, 1e-9, "the last")
+    local old = json_decode(text)
+    old.enemies[GOB.key].first_hit = nil
+    local loaded = HistoryFile.unpack({ old })
+    eq(#loaded, 1, "it loads"); eq(loaded[1].enemies[GOB.key].first_hit, nil, "no time")
+end)
+
 test("round trip keeps the constant names of the player and of a pawn; an older file without them loads", function()
     local snap = sample_snapshot()
     local kinds = {}

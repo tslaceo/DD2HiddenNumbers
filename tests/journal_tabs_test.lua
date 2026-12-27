@@ -418,6 +418,45 @@ test("a counter that is not a number counts as 0, damaged tables as empty ones: 
     end
 end)
 
+test("a boss of two phases is one enemy in the counts, and no total changes for it", function()
+    local _, snap = F.phases()
+    local _, two = F.phases({ unmarked = true })
+    local ctx = F.ctx("ru")
+    local m, was = JournalTabs.summary(snap, ctx), JournalTabs.summary(two, ctx)
+    eq(m.killed, "убито 3 из 4"); eq(was.killed, "убито 3 из 5", "told as two enemies")
+    eq(JournalTabs.summary(snap, F.ctx("en")).killed, "killed 3 of 4", "English")
+    ctx = F.ctx("ru")
+    eq(field(m.rows, "name"), "Демон | Ящер | Волк"); eq(field(m.rows, "times"), "nil | ×2 | nil")
+    eq(m.rest[1].name .. " " .. m.rest[1].status, "Ещё 4 3 из 4", "the row for all of them")
+    eq(m.top[3].name .. " " .. m.top[3].value, "Демон 130", "what took the most of anybody's health")
+    eq(was.top[3].name .. " " .. was.top[3].value, "Демон ×2 130")
+    eq(lines(JournalTabs.defense(snap, ctx).people[1].hurts), "Демон 130"); eq(m.taken, "190", "the party's loss")
+    -- the numbers are the same to the last digit
+    for _, k in ipairs({ "dealt", "per_sec", "taken", "healed" }) do eq(m[k], was[k], k) end
+    for _, k in ipairs({ "name", "dealt", "share", "per_sec", "taken" }) do
+        eq(field(m.people, k), field(was.people, k), "people's " .. k)
+    end
+    for _, sel in ipairs({ 1, 2, 3 }) do
+        local a, b = JournalTabs.skills(snap, ctx, sel).rows, JournalTabs.skills(two, ctx, sel).rows
+        for _, k in ipairs({ "skill", "hits", "value", "max" }) do eq(field(a, k), field(b, k), "skills' " .. k) end
+    end
+    for key, s in pairs(snap.actors) do
+        for k, v in pairs(s) do
+            if type(v) == "number" then eq(v, two.actors[key][k], key .. "." .. k) end
+        end
+    end
+end)
+
+test("a boss who took health in one phase alone is one; two bosses hit in turn stay two", function()
+    local f = F.phases()
+    F.hit(f, 51, F.DEMON, F.LEO, 1800, 1790)
+    F.hit(f, 52, F.LIZ1, F.TORI, 2340, 2335)
+    local snap = f:snapshot(55, true)
+    eq(lines(JournalTabs.defense(snap, F.ctx("ru")).people[2].hurts), "Демон 60 | Ящер 5", "Torinald's")
+    _, snap = F.phases({ again = true })
+    eq(lines(JournalTabs.defense(snap, F.ctx("ru")).people[1].hurts), "Демон ×2 130")
+end)
+
 test("a fight read back from history.json gives the same models; they leave the snapshot as it is", function()
     local lines_of
     local function dump(v, at)

@@ -74,6 +74,8 @@
 --                      killed_at = seconds since t0, without the pause, at most `duration` | nil,
 --                      killer = actor key | "env" | "other" | nil,
 --                      last_hit = t of the latest hit on it by the party or an ally (the clock of t0) | nil,
+--                      first_hit = t of the earliest one | nil, of a boss alone (what Fight.phases goes by; none in a
+--                      fight kept by an older version),
 --                      boss = true | nil (note_boss) }
 --     detail: only with `full` (see ledger.lua)
 --     actors[key].taken_from: attacker key | "env" | "other" | "self:<own>" -> HP lost; heal_sources: "skill" |
@@ -81,6 +83,8 @@
 --   Fight.kind_key(actor) -> "c" .. chara_id, else "b:" .. (base_id or key): what makes two enemies one kind
 --   Fight.victory(snap) -> boolean   whether a snapshot's fight is titled a victory: its biggest enemy was killed
 --          (wildlife does not count)
+--   Fight.phases(snap) -> table<enemy key, enemy key>   the living enemies of a snapshot that are only an earlier phase
+--          of a boss who was killed, each with that boss's key; empty nearly always
 local Ledger = require("DD2DamageMeter/ledger")
 
 local Fight = {}
@@ -318,11 +322,12 @@ local function count_one(self, hit)
     if not opposite_sides(attacker, victim) then return removed end
     if attacker.kind == "enemy" then enemy_entry(self, attacker) end
     -- a hit of the party's side on an enemy (the side the damage-to-enemies block counts): of two enemies with the
-    -- same full HP, the one hit last is the one the party fights now
+    -- same full HP, the one hit last is the one the party fights now; one hit first only after that is his next phase
     local t = hit.t or self.t0
     if victim.kind == "enemy" and t then
         local e = self.enemies[victim.key]
         e.last_hit = math.max(e.last_hit or t, t)
+        e.first_hit = math.min(e.first_hit or t, t)
     end
 
     a.dealt = a.dealt + removed
@@ -379,6 +384,7 @@ local function fold(self, from, keep)
         if et.hit_hp == nil or (ef.hit_hp ~= nil and ef.hit_hp < et.hit_hp) then et.hit_hp = ef.hit_hp end
         if ef.killed and not et.killed then et.killed, et.killed_at, et.killer = true, ef.killed_at, ef.killer end
         if ef.last_hit and (et.last_hit == nil or ef.last_hit > et.last_hit) then et.last_hit = ef.last_hit end
+        if ef.first_hit and (et.first_hit == nil or ef.first_hit < et.first_hit) then et.first_hit = ef.first_hit end
         et.boss = et.boss or ef.boss
         self.enemies[from] = nil
     end
@@ -709,6 +715,7 @@ function Fight:snapshot(now, full)
         enemies[k] = copy_flat(e)
         enemies[k].actor = copy_flat(e.actor)
         enemies[k].hit_hp = nil
+        if not e.boss then enemies[k].first_hit = nil end
         -- a burn can kill after the end the fight was given (the 3 s in which the battle may come back)
         if e.killed_at then enemies[k].killed_at = math.min(e.killed_at, duration) end
     end
@@ -719,6 +726,36 @@ function Fight:snapshot(now, full)
         actors = actors, enemies = enemies, types = copy_flat(self.types),
         detail = full and self.ledger:snapshot() or nil,
     }
+end
+
+-- The killed boss that the living one `e` became; nil for none. Of two such the one hit first.
+local function became(enemies, e)
+    local id, full, last = e.actor.chara_id, e.max_hp, e.last_hit
+    if id == nil or not (finite(full) and full > 0 and finite(last)) then return nil end
+    local boss, since
+    for key, k in pairs(enemies) do
+        local t = k.first_hit or k.last_hit
+        if k.killed and k.boss == true and k.actor.chara_id == id and k.max_hp == full and finite(t) and t >= last
+                and (boss == nil or t < since or (t == since and key < boss)) then
+            boss, since = key, t
+        end
+    end
+    return boss
+end
+
+-- For a boss's next phase the game can put another character in his place, with the same full HP, and never kill the
+-- first: he would be two enemies, one of them left alive. The one left is an earlier phase of a killed one when they
+-- are of one kind and full HP, the game showed its boss bar for both, and the party's side hit it last before it hit
+-- the killed one at all (in one frame counts as before): of two real bosses the one that got away is another enemy as
+-- soon as both were hit in turn. A fight kept without the first hits goes by the killed one's last. With more phases
+-- all are the killed one's. Worked out from the snapshot and not kept in it, as the victory is; nothing of the snapshot
+-- is changed, so who counts or names its enemies has to ask.
+function Fight.phases(snap)
+    local phases, enemies = {}, snap.enemies or {}
+    for key, e in pairs(enemies) do
+        if e.boss == true and not e.killed then phases[key] = became(enemies, e) end
+    end
+    return phases
 end
 
 return Fight

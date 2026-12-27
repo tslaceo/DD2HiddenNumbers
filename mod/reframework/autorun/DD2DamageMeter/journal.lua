@@ -32,10 +32,10 @@
 --     new language of the game. A damaged fight (a history.json that a hand has been in) has a line like one without an
 --     enemy, a session that cannot be summed up has none: the others are there
 --   Journal.groups(snap, ctx, apart|nil) -> { Group }   the fight's enemies, those that look the same together
---     (View.look, and one medallion or none), whatever their kinds, in the order of View.enemies; apart(kind key, kind
+--     (View.look, and one medallion or none), whatever their kinds, in the order of View.foes; apart(kind key, kind
 --     key) -> boolean: two kinds that may not be together for all that, each is in the first group of its look where it
 --     may. Group = { key, chara_id = its first one's, kinds = { their kind keys }, members = { { key, e =
---     snap.enemies entry } } (Journal.by_death), max_hp (0 unknown), killed = how many }
+--     snap.enemies entry, phases = View.foes' | nil } } (Journal.by_death), max_hp (0 unknown), killed = how many }
 --   Journal.row(group, ctx) -> Row = View.enemies_row of the group and { badge }   badge = the number of its
 --     medallion, nil without a picture
 --   Journal.rest(groups, ctx) -> { Row }   rest[i] is the row that stands for groups[i] and all after it: "Ещё 4",
@@ -45,7 +45,8 @@
 --     them, another table (WeaknessRows.differ), or other signs where one of them has no table. What is not known of a
 --     kind (one that was never hit) tells it from no other;
 --     under = the row's full health in words, for a line of its own: "до 22 400 здоровья", "" when it is not known;
---     key = the key of its first enemy, by which the row is found again when the names, and so the rows, are others;
+--     key = the key of its first enemy, by which the row is found again when the names, and so the rows, are others
+--     (a boss also by those of his earlier phases);
 --     sel = the row that has the enemy `key`, else sel clamped to 1..#rows (1 when there are none); card = the card of
 --     rows[sel]
 --     Card = { name, times, badge, status = "убит на 3:48" | "убито 20 из 23" | "жив, 21 982 из 22 400 здоровья" | nil
@@ -63,9 +64,9 @@
 --              bar = { { share = 0..1, grey | kind, job, shade } }, people = { Person }, others = { Line },
 --              attacks | nil = { total, rows = { { name, value } } } }
 --     Every share is of the health of all the card's enemies together: of the damage they took when that is more (they
---     healed) or when their health is not known. bar: the party members' shares, the largest first, then one grey part
---     for everybody else and for the health that is gone without the mod having seen how; what is left of 1 is the
---     health they still have.
+--     healed, or a boss had more than one phase) or when their health is not known. bar: the party members' shares,
+--     the largest first, then one grey part for everybody else and for the health that is gone without the mod having
+--     seen how; what is left of 1 is the health they still have.
 --     Person = { key, name, kind, job, order, shade, hits, value, share, skills = { Line }, rest }: a party member who
 --       took health off, the most first; rest[n] = the Line "Ещё 3" that stands for skills[n] and those after it
 --       (n >= 1)
@@ -243,14 +244,14 @@ function Journal.groups(snap, ctx, apart)
         by_look[seen] = by_look[seen] or {}
         return seen .. "\0" .. group_of(by_look[seen], Fight.kind_key(e.actor), apart)
     end
-    for i, list in ipairs(View.alike(View.enemies(snap), look)) do
+    for i, list in ipairs(View.alike(View.foes(snap), look)) do
         local first, has = list[1], {}
         local g = { key = first.key, kinds = {}, chara_id = whole(first.actor.chara_id), members = {},
             max_hp = first.max_hp, killed = 0 }
         for n, e in ipairs(list) do
             local kind = Fight.kind_key(e.actor)
             if not has[kind] then g.kinds[#g.kinds + 1], has[kind] = kind, true end
-            g.members[n] = { key = e.key, e = snap.enemies[e.key] }
+            g.members[n] = { key = e.key, e = snap.enemies[e.key], phases = e.phases }
             if e.killed then g.killed = g.killed + 1 end
         end
         table.sort(g.members, Journal.by_death)
@@ -282,7 +283,7 @@ end
 -- The enemies of a fight by name, the biggest first: { { name, chara_id = the biggest one's, n = how many } }.
 local function names_of(snap, ctx)
     local names = {}
-    for i, list in ipairs(View.alike(View.enemies(snap), function(e) return View.actor_name(e.actor, ctx) end)) do
+    for i, list in ipairs(View.alike(View.foes(snap), function(e) return View.actor_name(e.actor, ctx) end)) do
         local first = list[1].actor
         names[i] = { name = View.actor_name(first, ctx), chara_id = whole(first.chara_id), n = #list }
     end
@@ -383,9 +384,9 @@ end
 
 local hp_of = View.health -- of an enemy entry
 
--- When it was killed, or the health it has left; of several how many are killed. Nothing of the fight's only enemy once
--- it is killed: the row beside the card says that it is, the fight's line how long it took.
-local function status_text(snap, g, ctx)
+-- When it was killed, or the health it has left; of several how many are killed. Nothing of the fight's only enemy
+-- (`alone`) once it is killed: the row beside the card says that it is, the fight's line how long it took.
+local function status_text(g, alone, ctx)
     local i18n, n, e = ctx.i18n, #g.members, g.members[1].e
     if n > 1 then
         return g.killed > 0 and i18n.t("jkilled_count", g.killed, n) or i18n.t("jalive_all")
@@ -394,7 +395,7 @@ local function status_text(snap, g, ctx)
         local left, max = hp_of(e)
         return max > 0 and i18n.t("jalive_hp", i18n.num(left), i18n.num(max)) or i18n.t("jalive")
     end
-    if next(snap.enemies, (next(snap.enemies))) == nil then return nil end
+    if alone then return nil end
     return finite(e.killed_at) and i18n.t("jkilled_at", i18n.time(e.killed_at)) or i18n.t("killed")
 end
 
@@ -521,13 +522,23 @@ local function takes_of(rows, i18n)
     return takes
 end
 
+-- The actor keys of what the members did and took: their own, and those of a boss's earlier phases.
+local function keys_of(members)
+    local keys = {}
+    for _, m in ipairs(members) do
+        keys[#keys + 1] = m.key
+        for _, key in ipairs(m.phases or {}) do keys[#keys + 1] = key end
+    end
+    return keys
+end
+
 -- The Foes (ledger.lua) of the members that the detail has.
 local function foes_of(snap, members)
     local foes = type(snap.detail) == "table" and snap.detail.foes
     local list = {}
     if type(foes) ~= "table" then return list end
-    for _, m in ipairs(members) do
-        if type(foes[m.key]) == "table" then list[#list + 1] = foes[m.key] end
+    for _, key in ipairs(keys_of(members)) do
+        if type(foes[key]) == "table" then list[#list + 1] = foes[key] end
     end
     return list
 end
@@ -546,7 +557,7 @@ local function new_by() return { dealt = 0, hits = 0, skills = {} } end
 local function new_skill() return { hits = 0, total = 0, max = 0, before = 0, after = 0, types = {} } end
 local function new_attack() return { dealt = 0, hits = 0, types = {} } end
 
--- One Foe for several enemies: their counters summed; a skill entry keeps the ref of its part with the most hits.
+-- One Foe for several: their counters summed; a skill entry keeps the ref of its part with the most hits.
 local function merge_foes(list)
     if #list <= 1 then return list[1] end
     local out = { types = {}, by = {}, attacks = {} }
@@ -632,8 +643,8 @@ end
 -- What the group's enemies did to one another and to it is in the ledger of nobody: it is told by what they lost.
 local function from_enemies(snap, g)
     local sum = 0
-    for _, m in ipairs(g.members) do
-        local s = snap.actors and snap.actors[m.key]
+    for _, of in ipairs(keys_of(g.members)) do
+        local s = snap.actors and snap.actors[of]
         for key, amount in pairs(s and s.taken_from or {}) do
             local by = snap.actors[key]
             if by and by.actor.kind == "enemy" then sum = sum + amount end
@@ -730,12 +741,12 @@ local function attacks_of(snap, foe, ctx)
     return { total = ctx.i18n.num(total), rows = rows }
 end
 
--- `weak` = what weaknesses_of gives of the row's kinds.
-local function card_of(snap, g, row, weak, ctx)
+-- `weak` = what weaknesses_of gives of the row's kinds; `alone`: the fight has no other enemy.
+local function card_of(snap, g, row, weak, alone, ctx)
     local i18n = ctx.i18n
     local foe = merge_foes(foes_of(snap, g.members))
     local card = {
-        name = row.name, times = row.times, badge = row.badge, status = status_text(snap, g, ctx),
+        name = row.name, times = row.times, badge = row.badge, status = status_text(g, alone, ctx),
         takes = weak.rows and takes_of(weak.rows, i18n), attacks = attacks_of(snap, foe, ctx),
         immune = weak.immune and #weak.immune > 0 and weak.immune or nil,
     }
@@ -766,14 +777,15 @@ function Journal.enemies(snap, ctx, sel, key)
         local row = Journal.row(g, ctx)
         row.under, row.key = row.hp ~= "" and ctx.i18n.t("jfull_hp", row.hp) or "", g.key
         rows[i] = row
-        for _, m in ipairs(g.members) do
-            if m.key == key then sel = i end
+        for _, one in ipairs(keys_of(g.members)) do
+            if one == key then sel = i end
         end
     end
     local i = type(sel) == "number" and math.tointeger(sel) or 1
     i = math.max(1, math.min(i, #rows))
     local g = groups[i]
-    return { rows = rows, sel = i, card = g and card_of(snap, g, rows[i], weaknesses_of(g.kinds, known), ctx) or nil }
+    return { rows = rows, sel = i,
+        card = g and card_of(snap, g, rows[i], weaknesses_of(g.kinds, known), #groups == 1, ctx) or nil }
 end
 
 return Journal

@@ -32,7 +32,8 @@
 --     detail.heals as ledger.lua's, by row ids
 --   Row = { actor (its key the row id) } of anybody but a party member; a member's has also the sums of the Stats'
 --     numbers, skills (ref: of the fight with the most hits of it), taken_from (by row ids; "self:<own>" stays),
---     taken_by = table<row id, how many of them took health, each fight's counted>, and
+--     taken_by = table<row id, how many of them took health, each fight's counted, a boss of several phases as one
+--     (Fight.phases)>, and
 --     session = { time, party, boss = { time, dealt }, rest = { time, dealt } }: the seconds of the fights he was in
 --       and the whole party's damage in those; of the fights with a boss and of the rest his time and his damage
 --   Sums = { fights, time, dealt, boss = { fights, time, dealt }, rest = { fights, time, dealt },
@@ -167,16 +168,20 @@ local function add_skill(skills, raw, sk)
     s.hits, s.total, s.max = s.hits + sk.hits, s.total + sk.total, math.max(s.max, sk.max)
 end
 
--- What a member did and took in one fight; ids: actor key of the fight -> row id.
-local function add_stats(r, stats, ids)
+-- What a member did and took in one fight; ids: actor key of the fight -> row id; phases: the fight's Fight.phases.
+local function add_stats(r, stats, ids, phases)
     for k, v in pairs(stats) do
         if type(v) == "number" then add_to(r, k, v) end
     end
     for raw, sk in pairs(stats.skills) do add_skill(r.skills, raw, sk) end
+    local met = {}
     for key, amount in pairs(stats.taken_from) do
-        local id = ids[key] or key
+        local id, one = ids[key] or key, phases[key] or key
         add_to(r.taken_from, id, amount)
-        if amount > 0 then add_to(r.taken_by, id, 1) end
+        if amount > 0 and not met[one] then
+            met[one] = true
+            add_to(r.taken_by, id, 1)
+        end
     end
 end
 
@@ -196,11 +201,12 @@ end
 local function add(sum, fight)
     local snap = fight.snap
     local time, ids, here, dealt = math.max(LEAST_TIME, snap.duration), {}, {}, 0
+    local phases = Fight.phases(snap)
     for key, stats in pairs(snap.actors) do ids[key] = row_id(stats.actor) end
     for key, stats in pairs(snap.actors) do
         local actor, id = stats.actor, ids[key]
         if PARTY[actor.kind] then
-            add_stats(member_row(sum, id, actor), stats, ids)
+            add_stats(member_row(sum, id, actor), stats, ids, phases)
             here[id], dealt = (here[id] or 0) + stats.dealt, dealt + stats.dealt
         elseif sum.actors[id] == nil then
             sum.actors[id] = { actor = named(actor, id) }

@@ -144,8 +144,9 @@ end
 -- window's enemy line, which is about that one of several as big (View.live): also while the bar is away or he is
 -- killed, until it is on another enemy of the fight or the fight ends (the entry file forgets it then). It is no part
 -- of the fight, whose snapshots are saved. With `journal` the enemy is also noted as a boss (Fight:note_boss), for the
--- journal's page of the whole session. Its full HP, which tells it from another character at a reused address, is the
--- one the HP numbers read this frame; without them it is read here, only until both are done.
+-- journal's page of the whole session and for a boss of several phases to be one enemy of the lists (Fight.phases). Its
+-- full HP, which tells it from another character at a reused address, is the one the HP numbers read this frame;
+-- without them it is read here, only until both are done.
 local function note_boss(bar, journal)
     local fight, actor = S.fight, actors.cached(bar.character)
     local e = actor ~= nil and fight:enemy(actor.key) or nil

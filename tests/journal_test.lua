@@ -1028,6 +1028,100 @@ test("a fight read back from history.json gives the same models", function()
     eq(all(back), all(snap), "the same")
 end)
 
+-- A boss of two phases ------------------------------------------------------------------------------------------------
+
+-- What the lists say of the enemies: the header's fullest line, the line in the list of the fights, the rows.
+local function lists(snap, lang)
+    local ctx, history, rows = F.ctx(lang), History.new(5), {}
+    history:push(snap)
+    local l = Journal.list(history, nil, ctx)[1]
+    for i, r in ipairs(Journal.enemies(snap, ctx, 1).rows) do
+        rows[i] = table.concat({ r.name, r.times or "-", r.status }, " ")
+    end
+    return Journal.header(snap, ctx, 1, 1).names[1] .. " / " .. l.name .. " " .. (l.times or "-") .. " / "
+        .. table.concat(rows, " | ")
+end
+
+test("a boss of two phases is one enemy of the fight, killed", function()
+    local _, snap = F.phases()
+    eq(lists(snap, "ru"), "Демон, Ящер ×2, Волк / Демон - / Демон - убит | Ящер ×2 2 из 2 | Волк - жив")
+    eq(lists(snap, "en"), "Демон, Ящер ×2, Волк / Демон - / Демон - killed | Ящер ×2 2 of 2 | Волк - alive")
+    local c = card(snap, 1)
+    eq(c.times, nil, "one"); eq(c.status, "убит на 0:50", "when the last phase was")
+    local g = Journal.groups(snap, F.ctx("ru"))[1]
+    eq(#g.members .. " " .. g.members[1].key .. " " .. g.killed, "1 a30 1", "the killed one")
+    _, snap = F.phases({ third = true })
+    eq(lists(snap, "ru"), "Демон, Ящер ×2, Волк / Демон - / Демон - убит | Ящер ×2 2 из 2 | Волк - жив", "three")
+    -- kept by an older version, without the first hits
+    for _, e in pairs(snap.enemies) do e.first_hit = nil end
+    eq(lists(snap, "ru"), "Демон, Ящер ×2, Волк / Демон - / Демон - убит | Ящер ×2 2 из 2 | Волк - жив", "older")
+end)
+
+test("two bosses of one kind stay two: hit in turn, one never under the bar, or none of them killed", function()
+    local _, snap = F.phases({ again = true })
+    eq(lists(snap, "ru"), "Демон ×2, Ящер ×2, Волк / Демон ×2 / Демон ×2 1 из 2 | Ящер ×2 2 из 2 | Волк - жив")
+    eq(card(snap, 1).status, "убито 1 из 2", "the card")
+    _, snap = F.phases({ unmarked = true })
+    eq(lists(snap, "ru"), "Демон ×2, Ящер ×2, Волк / Демон ×2 / Демон ×2 1 из 2 | Ящер ×2 2 из 2 | Волк - жив")
+    _, snap = F.phases({ fled = true })
+    eq(lists(snap, "ru"), "Демон ×2, Ящер ×2, Волк / Демон ×2 / Демон ×2 живы | Ящер ×2 2 из 2 | Волк - жив")
+end)
+
+test("card: a boss of two phases has the damage of both, his and to him, and nothing of him is left", function()
+    -- the same fight told as two enemies: their one card has all there is
+    local function said(o)
+        local _, snap = F.phases(o)
+        local c, out = card(snap, 1), {}
+        for _, p in ipairs(c.people) do
+            out[#out + 1] = p.name .. " " .. p.hits .. " " .. p.value
+            for _, s in ipairs(p.skills) do
+                out[#out + 1] = table.concat({ s.name, s.hits, s.value, s.avg, s.max }, " ")
+            end
+        end
+        for _, l in ipairs(c.others) do out[#out + 1] = l.name .. " " .. l.hits .. " " .. l.value end
+        for _, m in ipairs(c.mults) do out[#out + 1] = m.label .. " " .. m.mult end
+        out[#out + 1] = c.attacks.total
+        for _, r in ipairs(c.attacks.rows) do out[#out + 1] = r.name .. " " .. r.value end
+        return table.concat(out, ", "), c
+    end
+    local both, c = said()
+    eq(both, "Torinald 3 36 500, Обычные атаки 3 36 500 12 167 30 000, Guts 2 7 000, Мороз 2 7 000 3 500 6 000, "
+        .. "Leo 2 900, Прочее 1 100, 190, Guts 130, Torinald 60")
+    eq(both, (said({ unmarked = true })), "not a hit less than of the two")
+    eq(said({ third = true }), (said({ third = true, unmarked = true })), "nor with three")
+    -- 44 500 taken of 40 000 full HP: more than a health bar, so the shares are of the damage
+    eq(field(c.people, "share"), "82% | 16%"); near(c.bar[1].share, 36500 / 44500, 1e-9)
+    local sum = 0
+    for _, s in ipairs(c.bar) do sum = sum + s.share end
+    near(sum, 1, 1e-9, "no dark part")
+end)
+
+test("card: what other enemies took off a boss's earlier phase is his too", function()
+    local f = F.phases()
+    F.hit(f, 7, F.WOLF, F.DEMON, 35500, 35300)
+    eq(line(card(f:snapshot(55, true), 1).others[3]), "Другие враги:  200 0% - -")
+end)
+
+test("card: of a boss of two phases alone in the fight nothing is said, as of any only enemy", function()
+    local f = Fight.new(0)
+    F.hit(f, 1, F.GUTS, F.DEMON, 40000, 39000)
+    F.hit(f, 2, F.GUTS, F.DEMON2, 40000, 0)
+    for _, e in ipairs({ F.DEMON, F.DEMON2 }) do f:note_boss(e.key, 40000) end
+    eq(card(f:snapshot(5, true), 1).status, nil)
+end)
+
+test("list: a boss chosen in his first phase stays chosen once he is killed in his second", function()
+    local _, snap = F.phases()
+    eq(Journal.enemies(snap, F.ctx("ru"), 3, F.DEMON.key).sel, 1, "by the key he had")
+    eq(Journal.enemies(snap, F.ctx("ru"), 3, F.DEMON2.key).sel, 1, "by the one he has")
+end)
+
+test("a boss of two phases read back from history.json is one as well", function()
+    local _, snap = F.phases()
+    local back = HistoryFile.unpack({ json_decode(HistoryFile.encode_fight(snap)) })[1]
+    eq(lists(back, "ru"), lists(snap, "ru"))
+end)
+
 test("type labels, tabs and the game's statuses", function()
     i18n.set("ru")
     local want = { Slash = "Режущий", Blow = "Дробящий", Shoot = "Стрелковый", Fire = "Огонь", Ice = "Лёд",
@@ -1066,6 +1160,10 @@ test("the models do not modify the snapshot", function()
     Journal.header(F.snap, F.ctx("ru"), 1, 1)
     for sel = 1, 2 do Journal.enemies(F.snap, F.ctx("ru"), sel) end
     eq(table.concat(dump(F.snap, {}), ";"), before, "snapshot is untouched")
+    local _, snap = F.phases()
+    before = table.concat(dump(snap, {}), ";")
+    lists(snap, "ru")
+    eq(table.concat(dump(snap, {}), ";"), before, "that of a boss of two phases too")
 end)
 
 T.finish()

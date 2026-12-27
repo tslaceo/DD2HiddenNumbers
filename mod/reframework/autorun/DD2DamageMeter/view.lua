@@ -44,6 +44,9 @@
 --     every list of them keeps, a row of several where its first one stands: by full HP, the largest first and an
 --     unknown one (0) last, then the one the party's side hit last, then the one that took the most damage. last_hit =
 --     0 for never (or not kept)
+--   View.foes(snap) -> the same list for whatever names or counts the enemies: a boss of several phases is one of them
+--     (Fight.phases), the one killed, his entry with phases = { the keys of the characters he was before }. What was
+--     done to those and by them is his too. The live window's header has a rule of its own (left_behind)
 --   View.skill_groups(skills, ctx) -> { { key, ref, hits, value, max, perfect, before, after, types } }
 --     skill entries (raw key -> { ref, hits, total, max[, before, after, types] }) merged into skills, best first
 local Fight = require("DD2DamageMeter/fight")
@@ -309,6 +312,24 @@ function View.enemies(snap)
     return list
 end
 
+function View.foes(snap)
+    local list, phases = View.enemies(snap), Fight.phases(snap)
+    if next(phases) == nil then return list end
+    local foes, by_key = {}, {}
+    for _, e in ipairs(list) do
+        by_key[e.key] = e
+        if phases[e.key] == nil then foes[#foes + 1] = e end
+    end
+    for _, e in ipairs(list) do
+        local boss = by_key[phases[e.key]]
+        if boss ~= nil then
+            boss.phases = boss.phases or {}
+            boss.phases[#boss.phases + 1] = e.key
+        end
+    end
+    return foes
+end
+
 -- "31 200 / 80 000": an enemy entry's HP left (0 once killed, its full HP while not known) and full HP; nil without a
 -- full HP.
 local function header_hp(e, i18n)
@@ -431,7 +452,7 @@ local MAX_ROWS = 4 -- of enemies that look the same, before the row of the other
 -- over counted in one row; a lone leftover enemy is named instead.
 local function enemy_rows(snap, ctx)
     local rows, rest = {}, {}
-    for i, group in ipairs(View.alike(View.enemies(snap), function(e) return View.look(e, ctx) end)) do
+    for i, group in ipairs(View.alike(View.foes(snap), function(e) return View.look(e, ctx) end)) do
         if i <= MAX_ROWS then
             rows[i] = row_of(group, ctx)
         else
