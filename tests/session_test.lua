@@ -450,6 +450,24 @@ test("what took health is by kind, how many of them counted; his own damage and 
     eq(e.actor.kind .. " " .. e.actor.base_id .. " " .. e.actor.key, "enemy ch1 c1", "the kind, to name it by")
 end)
 
+test("a boss of two phases took health as one, and the sums are those of the two", function()
+    local _, snap = F.phases()
+    local _, two = F.phases({ unmarked = true })
+    local one, was = session_of(snap):total(), session_of(two):total()
+    local g, h = one.actors["player:2"], was.actors["player:2"]
+    eq(g.taken_from.c2610, 130, "of both phases"); eq(g.taken_by.c2610, 1, "one demon"); eq(h.taken_by.c2610, 2, "two")
+    local _, three = F.phases({ third = true })
+    eq(session_of(three):total().actors["player:2"].taken_by.c2610, 1, "of three phases")
+    for id, row in pairs(one.actors) do
+        for k, v in pairs(row) do
+            if type(v) == "number" then eq(v, was.actors[id][k], id .. "." .. k) end
+        end
+    end
+    eq(one.session.dealt, was.session.dealt, "the party's damage"); eq(one.session.time, was.session.time, "the time")
+    local b = one.session.bosses.c2610
+    eq(b.fights .. " " .. b.dealt .. " " .. b.time, "1 58800 55", "one fight with him, with all of the damage")
+end)
+
 test("heals by who healed whom with what, over the fights; an ally by name", function()
     local function heal(target, healer, amount, source)
         return { t = 1, target = target, healer = healer, amount = amount, effective = amount, source = source }

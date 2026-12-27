@@ -7,6 +7,7 @@ local Names = require("DD2DamageMeter/names")
 local Fight = require("DD2DamageMeter/fight")
 local View = require("DD2DamageMeter/view")
 local Journal = require("DD2DamageMeter/journal")
+local F = require("journal_fixture")
 
 local GUTS = { key = "ch000000_00", name = "Guts", kind = "player", base_id = "ch000000_00", max_hp = 2400 }
 local CASCA = { key = "ch100000_00", name = "Casca", kind = "pawn", base_id = "ch100000_00", max_hp = 2500, order = 1 }
@@ -1031,6 +1032,26 @@ test("summary: at most three group rows, the other kinds go to the rest row", fu
     eq(told(s.enemies[3]), "Гоблин | 3 700 | alive, 3 700", "one enemy has no count, and its place all the same")
     eq(told(s.enemies[4]), "Волк ×2 | 3 000 | alive", "more of them, but smaller")
     eq(told(s.enemies[5]), "2 more | up to 1 200 | 0 of 2", "the two kinds that did not make it, none killed")
+end)
+
+test("summary: a boss of two phases is one enemy, killed, also among those left over", function()
+    local _, snap = F.phases()
+    local function rows(s, lang)
+        local out = {}
+        for i, e in ipairs(View.summary(s, F.ctx(lang)).enemies) do out[i] = told(e) end
+        return table.concat(out, " / ")
+    end
+    eq(rows(snap, "ru"), "Демон | 40 000 | убит / Ящер ×2 | 7 600 | 2 из 2 / Волк | 1 000 | жив, 900")
+    eq(rows(snap, "en"), "Демон | 40 000 | killed / Ящер ×2 | 7 600 | 2 of 2 / Волк | 1 000 | alive, 900")
+    local _, turns = F.phases({ again = true })
+    eq(rows(turns, "ru"), "Демон ×2 | 40 000 | 1 из 2 / Ящер ×2 | 7 600 | 2 из 2 / Волк | 1 000 | жив, 900", "two")
+    -- the meter's header has a rule of its own, by the boss bar
+    eq(View.live(snap, 55, F.ctx("ru")).header.key, F.DEMON.key, "the bar never read: the living one")
+    for i = 1, 4 do
+        local big = mob("ch230000_00", i, 50000 * i)
+        snap.enemies[big.key] = foe(big)
+    end
+    eq(rows(snap, "ru"):match("[^/]+$"), " Ещё 4 | до 40 000 | 3 из 4", "all but four ogres")
 end)
 
 test("summary: a lone leftover enemy is named", function()

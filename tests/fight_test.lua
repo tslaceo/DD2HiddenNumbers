@@ -1516,4 +1516,98 @@ test("note_boss: a linked body or a returning enemy's new object marks the enemy
     eq(f:enemy(DEMON.key).boss, true, "the enemy it continues")
 end)
 
+test("a boss keeps the time of the first hit on it by the party or an ally, no other enemy does", function()
+    local f = Fight.new(0)
+    local function first(key) return f:snapshot(50).enemies[key].first_hit end
+    f:add_hit(hit(MINO, PL, { t = 1, hp0 = 2400, hp1 = 2300 }))     -- its blow is no hit on it
+    f:note_boss(MINO.key, 55000)
+    f:add_hit({ t = 2, victim = MINO, skill = { status = "burn" }, final = 10, hp0 = 55000, hp1 = 54990,
+        status = "burn" })
+    eq(first(MINO.key), nil, "a tick nobody applied: not the party's side")
+    f:add_hit(hit(ALLY, MINO, { t = 3, hp0 = 54990, hp1 = 54900 }))
+    f:add_hit(hit(PL, MINO, { t = 5, hp0 = 54900, hp1 = 54800 }))
+    eq(first(MINO.key), 3, "an ally's"); eq(f:snapshot(50).enemies[MINO.key].last_hit, 5, "beside the last one")
+    f:add_hit(hit(PL, MINO, { t = 2.5, hp0 = 54800, hp1 = 54700 }))
+    eq(first(MINO.key), 2.5, "one timed before it")
+    f:add_hit(hit(PL, GOB, { t = 6 }))
+    eq(first(GOB.key), nil, "no boss")
+    f:note_boss(GOB.key, 3700)
+    eq(first(GOB.key), 6, "the bar seen after the hit")
+    -- the time of a hit that waited for the party
+    f:add_hit(hit(ALLY2, GOB2, { t = 7, hp0 = 500, hp1 = 450 }))
+    f:add_hit(hit(P2, GOB2, { t = 9, hp0 = 450, hp1 = 400 }))
+    f:note_boss(GOB2.key)
+    eq(first(GOB2.key), 7, "the ally's, before the party's")
+end)
+
+test("a body folded into another one: the earlier first hit of the two", function()
+    for _, t in ipairs({ { 3, 5 }, { 5, 3 } }) do
+        local f = Fight.new(0)
+        f:add_hit(hit(PL, EYE_A, { t = t[1], hp0 = 650000, hp1 = 649000, final = 1000, frame = 5 }))
+        f:add_hit(hit(PL, EYE_B, { t = t[2], hp0 = 649000, hp1 = 648000, final = 1000, frame = 100 }))
+        f:note_boss(EYE_A.key, 650000)
+        f:add_hit(hit(PL, EYE_A, { t = 8, hp0 = 648000, hp1 = 647500, final = 500, frame = 200 }))
+        f:add_hit({ t = 8, victim = EYE_B, skill = {}, final = 500, hp0 = 648000, hp1 = 647500, mirror = true,
+            frame = 200 })
+        eq(f:snapshot(9).enemies[EYE_B.key], nil, "one enemy"); eq(f:snapshot(9).enemies[EYE_A.key].first_hit, 3)
+    end
+end)
+
+-- A snapshot's enemies by hand: a boss of kind 7 with 1 000 full HP, alive and hit last at 10, but for what is given.
+local function bosses(list)
+    local enemies = {}
+    for key, o in pairs(list) do
+        local e = { actor = { key = key, kind = "enemy", base_id = "ch7", chara_id = 7 }, max_hp = 1000, hp = 900,
+            killed = false, boss = true, last_hit = 10 }
+        for k, v in pairs(o) do e[k] = v end
+        if o.chara_id ~= nil then e.actor.chara_id, e.chara_id = o.chara_id or nil, nil end
+        for k, v in pairs(e) do if v == "none" then e[k] = nil end end
+        enemies[key] = e
+    end
+    local out = {}
+    for key, of in pairs(Fight.phases({ enemies = enemies })) do out[#out + 1] = key .. ">" .. of end
+    table.sort(out)
+    return table.concat(out, " ")
+end
+
+local function killed(first, last)
+    return { killed = true, hp = 0, first_hit = first or "none", last_hit = last or 90 }
+end
+
+test("phases: a living boss is an earlier phase of the killed one that was hit first only after his last hit",
+    function()
+    eq(bosses({ a = {}, b = killed(12) }), "a>b", "the first phase left alive")
+    eq(bosses({ a = {}, b = killed(10) }), "a>b", "in one frame")
+    eq(bosses({ a = {}, b = killed(9) }), "", "hit again after the first hit on the other: two")
+    eq(bosses({ a = { last_hit = 95 }, b = killed(12) }), "", "or after the other's last")
+    eq(bosses({ a = {}, b = { first_hit = 12, last_hit = 90 } }), "", "nobody killed")
+    eq(bosses({ a = killed(1, 10), b = killed(12) }), "", "both killed")
+    eq(bosses({ a = {}, h = killed(12), g = killed(12), f = killed(12), e = killed(12), d = killed(12), c = killed(12),
+        b = killed(12) }), "a>b", "always the same one of several alike")
+    eq(bosses({ a = {}, b = killed(60), c = killed(12) }), "a>c", "of two killed ones the one who came next")
+end)
+
+test("phases: not without the kind, the full HP, the boss bar of both or the time of a hit", function()
+    eq(bosses({ a = { chara_id = false }, b = { chara_id = false, killed = true, first_hit = 12 } }), "", "no CharaID")
+    eq(bosses({ a = { chara_id = 8 }, b = killed(12) }), "", "another kind")
+    eq(bosses({ a = { max_hp = 999 }, b = killed(12) }), "", "another full HP")
+    for _, full in ipairs({ 0, "none", 0 / 0 }) do
+        eq(bosses({ a = { max_hp = full }, b = { max_hp = full, killed = true, first_hit = 12 } }), "", "not known")
+    end
+    eq(bosses({ a = { boss = "none" }, b = killed(12) }), "", "no bar for the living one")
+    eq(bosses({ a = {}, b = { boss = "none", killed = true, first_hit = 12 } }), "", "none for the killed one")
+    eq(bosses({ a = { last_hit = "none" }, b = killed(12) }), "", "the living one was never hit")
+    eq(bosses({ a = {}, b = { killed = true, last_hit = "none" } }), "", "the killed one neither")
+    eq(next(Fight.phases({})), nil, "no enemies at all")
+end)
+
+test("phases: a fight kept before the first hit was: the killed one's last hit stands in for it", function()
+    eq(bosses({ a = {}, b = killed(nil, 90) }), "a>b", "hit before that")
+    eq(bosses({ a = { last_hit = 91 }, b = killed(nil, 90) }), "", "after it")
+end)
+
+test("phases: more than two: all of them are the killed one's", function()
+    eq(bosses({ a = {}, b = { first_hit = 12, last_hit = 30 }, c = killed(31) }), "a>c b>c", "three")
+end)
+
 T.finish()

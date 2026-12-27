@@ -9,6 +9,12 @@
 --                                     sizes, all but the last killed. Fixture.skeletons_ctx(told, badges|nil) the ctx
 --                                     (Russian) in which `told` gives the names by the enemy's id, as F.SKELETONS has
 --                                     them, and badges the medallions by the CharaID
+--   Fixture.phases(o|nil) -> fight, snap   a won fight with a demon of two phases, two lizards killed and a wolf alive:
+--                                     for the second phase another character (DEMON2) takes the place of the first
+--                                     (DEMON), who is left alive with most of its health. o: unmarked = true: the boss
+--                                     bar was seen for the second alone; again = true: the first is hit once more after
+--                                     the second was; fled = true: the second is not killed; third = true: a character
+--                                     more, DEMON0, a phase before them. FIRST_HIT: when the second was hit first
 --   Fixture.crowd(people) -> snap     a fight as full as they come: 36 enemies of 14 kinds, `people` (4) party members,
 --                                     an ally, falls, heals of every kind, long names and numbers of seven digits;
 --                                     Fixture.crowd_ctx(lang) the ctx with its names, some kinds with a badge;
@@ -21,7 +27,7 @@
 --   Fixture.ctx(lang) -> ctx          { names, i18n } with the language set (default "ru")
 --   Fixture.hit(fight, t, attacker, victim, hp0, hp1, o)   one more hit (o: Hit fields such as skill, region, element)
 --   Fixture.region(before, after, part) -> Hit.region
---   Fixture.GUTS, TORI, LEO, OGRE, LIZ1, LIZ2, NORMAL, OGRE_FOE
+--   Fixture.GUTS, TORI, LEO, OGRE, LIZ1, LIZ2, WOLF, DEMON0, DEMON, DEMON2, NORMAL, OGRE_FOE
 local i18n = require("DD2DamageMeter/i18n")
 local Names = require("DD2DamageMeter/names")
 local Fight = require("DD2DamageMeter/fight")
@@ -35,11 +41,16 @@ F.LEO = { key = "a3", name = "Leo", kind = "ally", base_id = "ch300000_00", max_
 F.OGRE = { key = "a10", name = "ch230000_00", kind = "enemy", base_id = "ch230000_00", chara_id = 2300, max_hp = 75000 }
 F.LIZ1 = { key = "a11", name = "ch221002_00", kind = "enemy", base_id = "ch221002_00", chara_id = 2210, max_hp = 7600 }
 F.LIZ2 = { key = "a12", name = "ch221002_00", kind = "enemy", base_id = "ch221002_00", chara_id = 2210, max_hp = 7600 }
+F.WOLF = { key = "a13", name = "ch221001_00", kind = "enemy", base_id = "ch221001_00", chara_id = 2211, max_hp = 1000 }
+local function demon(key)
+    return { key = key, name = "ch261001_00", kind = "enemy", base_id = "ch261001_00", chara_id = 2610, max_hp = 40000 }
+end
+F.DEMON0, F.DEMON, F.DEMON2 = demon("a32"), demon("a31"), demon("a30")
 
 F.NORMAL = { attack = "N_連斬_1", normal = true }
 F.OGRE_FOE = { chara_id = 2300, weak = 130, resist = 32, defence = 250, magic_defence = 180, enabled = 8395888 }
 
-local ENEMIES = { ch230000_00 = "Огр", ch221002_00 = "Ящер", ch221001_00 = "Волк" }
+local ENEMIES = { ch230000_00 = "Огр", ch221002_00 = "Ящер", ch221001_00 = "Волк", ch261001_00 = "Демон" }
 local SKILLS = { Job02_ThreefoldArrow = "Дождь стрел", Job03_Frigor = "Мороз", Job02_Explosive = "Взрывная стрела",
                  Job04_Cutthroat = "Перерезать горло", Job04_Pilfer = "Кража", Job04_Shadow = "Тень",
                  Job03_FullRecover = "Серебряный тоник" }
@@ -103,6 +114,38 @@ function F.build()
         { skill = F.NORMAL, region = region({ Slash = 72800 }, { Slash = 72800 }, "body") })
     f:finish(255, "win")
     return f, f:snapshot(255, true)
+end
+
+F.FIRST_HIT = 21
+
+function F.phases(o)
+    o = o or {}
+    local hit, GUTS, TORI, LEO, D1, D2 = F.hit, F.GUTS, F.TORI, F.LEO, F.DEMON, F.DEMON2
+    local f, frigor = Fight.new(0), { skill = { id = "Job03_Frigor" } }
+    if o.third then
+        hit(f, 0.5, TORI, F.DEMON0, 40000, 38000, { skill = F.NORMAL })
+        hit(f, 0.6, F.DEMON0, GUTS, 2000, 1995, { types = { Blow = 5 } })
+        f:note_boss(F.DEMON0.key, 40000)
+    end
+    hit(f, 1, TORI, D1, 40000, 37000, { skill = F.NORMAL })
+    if not o.unmarked then f:note_boss(D1.key, 40000) end
+    hit(f, 2, GUTS, D1, 37000, 36000, frigor)
+    hit(f, 3, LEO, D1, 36000, 35600, { skill = F.NORMAL })
+    hit(f, 4, nil, D1, 35600, 35500, { status = "Poison", skill = { status = "Poison" } })
+    hit(f, 5, D1, GUTS, 2000, 1900, { types = { Blow = 100 } })
+    hit(f, 6, D1, TORI, 2400, 2340, { types = { Slash = 60 } })
+    hit(f, 10, GUTS, F.LIZ1, 7600, 0, { skill = F.NORMAL })
+    hit(f, 11, TORI, F.LIZ2, 7600, 0, { skill = F.NORMAL })
+    hit(f, 12, GUTS, F.WOLF, 1000, 900, { skill = F.NORMAL })
+    hit(f, 20, D2, GUTS, 1900, 1870, { types = { Blow = 30 } })
+    hit(f, F.FIRST_HIT, TORI, D2, 40000, 10000, { skill = F.NORMAL })
+    f:note_boss(D2.key, 40000)
+    hit(f, 22, GUTS, D2, 10000, 4000, frigor)
+    if o.again then hit(f, 23, GUTS, D1, 35500, 35000, frigor) end
+    hit(f, 24, LEO, D2, 4000, 3500, { skill = F.NORMAL })
+    if not o.fled then hit(f, 50, TORI, D2, 3500, 0, { skill = F.NORMAL }) end
+    f:finish(55, "win")
+    return f, f:snapshot(55, true)
 end
 
 -- By the party's sums: normal attacks 5 000 (Torinald 4 000, Guts 1 000), Перерезать горло 3 500, Дождь стрел 3 000,
