@@ -4,7 +4,8 @@ local Settings = {}
 Settings.__index = Settings
 
 -- The full key list; a key not here does not exist. The type of a value is the type of its default. Each size is of
--- one thing alone, a factor of all the px of it, its letters, gaps and bars, which go by the display too (Gfx.factor).
+-- one thing alone, a factor of all the px of it, its letters, gaps and bars, which go by the display too (Gfx.factor;
+-- the meter's own rule for a small one is in ui/overlay.lua).
 Settings.DEFAULTS = {
     language = "auto",      -- "auto" follows the game's language
     toggle_key = 0x75,      -- virtual-key code, F6

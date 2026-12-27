@@ -397,8 +397,10 @@ test("a meter wider than the box is made as large as fits, and no smaller", func
                 if c.text or c.fn == "gauge" then right, left = math.max(right, c.x1), math.min(left, c.x0) end
             end
             local wide = shot.box.x1 - shot.box.x0
-            eq(right - left <= wide and right - left > 0.85 * wide, true, d[1] .. "x" .. d[2] .. " " .. size .. ": "
-                .. (right - left) / wide)
+            -- at 100 % the one of a small display fits as it is there
+            local real = Overlay.WIDTH * size * math.max(0.8, math.min(d[1] / 1920, d[2] / 1080))
+            eq(right - left <= wide and right - left > math.min(0.85 * wide, real - 1), true, d[1] .. "x" .. d[2] .. " "
+                .. size .. ": " .. (right - left) / wide)
         end
     end
     -- however often it was drawn before, on a display that is too low for a window that large

@@ -30,7 +30,8 @@
 -- edge is its place. While he moves it by the keys (state.at, main/move_meter.lua) it stands there and nowhere else,
 -- and the mouse can take it anywhere: it has no buttons then. After that it is where the settings say, or, when they
 -- say what they said, where it stood; a mouse that still holds it then has no hold on it until the button was up.
--- On a display lower than FULL_H a size above 100 % is no larger than all of the window has room for (scale_of).
+-- Its sizes follow the display (full_size): on one smaller than 1920 x 1080 all of it is smaller, by a fifth at most. On
+-- a display lower than FULL_H a size above 100 % is no larger than all of the window has room for (scale_of).
 --
 -- Overlay.draw(state, settings) -> actions, err
 --   state   = { mode = "live"|"summary"|"hidden", live, fight, summary, details, history_index, history_count,
@@ -96,10 +97,11 @@ local WINDOW_FLAGS = WIN_NO_TITLE_BAR | WIN_NO_RESIZE | WIN_NO_SCROLLBAR | WIN_N
 -- go straight to the game.
 local CLICK_THROUGH_FLAGS = WIN_NO_MOUSE_INPUTS | WIN_NO_NAV
 
--- The meter is drawn this many times the sizes below, which are in px, × `meter_size` × Gfx.factor().
+-- The meter is drawn this many times the sizes below, which are in px, × `meter_size` × what 100 % is on the display.
 local LARGER = 1.25
-local FULL_H = 1080         -- the height of the display they are given for;
-local FREE = 40             -- on a lower one what a large meter leaves of it, half of that over the default place
+local FULL_W, FULL_H = 1920, 1080 -- the display they are given for;
+local SMALLEST = 0.8        -- 100 % on a smaller one, at least: there LARGER is undone, smaller texts could not be read;
+local FREE = 40             -- on a lower one what a large meter leaves of it, over and under
 local FONT_SIZE = 14        -- the rows' names
 local WIDTH = 340
 Overlay.WIDTH = LARGER * WIDTH
@@ -761,11 +763,19 @@ local function pick_view(state)
     return nil
 end
 
--- How many times the sizes above `view` is drawn. The texts are as many pixels on a low display as on a higher one, so
--- a large meter could be higher than it: there it is only as large as it may be for the height it had last, by whole
--- percents, or it would be another size with every frame. It is never smaller than at 100 %.
+-- What 100 % is on this display, 1 on 1920 x 1080: as Gfx.factor has it, but on a smaller display the meter is smaller
+-- too, or it would take the room of the boss's bar. The last one known while the display is not.
+local function full_size()
+    local w, h = Gfx.display()
+    if w ~= nil then st.full_size = math.max(SMALLEST, math.min(w / FULL_W, h / FULL_H)) end
+    return st.full_size or 1
+end
+
+-- How many times the sizes above `view` is drawn. The meter does not get as much smaller as a low display is, so a large
+-- one could be higher than it: there it is only as large as it may be for the height it had last, by whole percents, or
+-- it would be another size with every frame. It is never smaller than at 100 %.
 local function scale_of(view, state, v, high)
-    local usual = Gfx.factor()
+    local usual = full_size()
     local scale = usual * v.meter_size
     local _, h = Gfx.display()
     if scale > usual and high ~= nil and h ~= nil and h < FULL_H and not state.any_height then

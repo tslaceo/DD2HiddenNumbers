@@ -699,6 +699,18 @@ test("the frame goes by the settings: the blocks, the sizes, and whether there i
     eq(Run.errors(), "0 nil")
 end)
 
+test("on a small display the frame is as much smaller as the meter", function()
+    moving()
+    local f = frame_of_largest()
+    local wide, high = f[3] - f[1], f[4] - f[2]
+    moving({ display = { 1280, 720 } })
+    local small, m = frame_of_largest(), meter_now()
+    near(small[1], m[1], 1e-6, "from the meter's left end"); near(small[3], m[3], 1e-6, "to its right one")
+    eq(small[3] - small[1] < 0.82 * wide and small[3] - small[1] > 0.79 * wide, true, "a fifth narrower")
+    eq(small.open, nil, "all of it in the picture"); eq(small[4] - small[2] < 0.84 * high, true, "and lower")
+    eq(Run.errors(), "0 nil")
+end)
+
 test("moved during a fight the frame is there as well; an error of its own takes only the frame away", function()
     W = Run.world()
     Run.battle(true)
