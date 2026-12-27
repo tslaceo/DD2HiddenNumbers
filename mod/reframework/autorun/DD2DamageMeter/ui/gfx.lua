@@ -40,8 +40,9 @@
 --                   its width or its height, whichever leaves less room, so that the sizes follow a changed display at
 --                   the next frame; never less than 1: smaller texts could not be read. While Gfx.display() is nil
 --                   (known: false) f is the last one known, before that 1. Every size in px is drawn times it and the
---                   setting of the element's own size. Whatever is placed or sized by the display's height already
---                   (what goes with the game's own bars) does not take it
+--                   setting of the element's own size, but the meter's, which on a small display is a little smaller
+--                   (ui/overlay.lua). Whatever is placed or sized by the display's height already (what goes with the
+--                   game's own bars) does not take it
 --   Gfx.fade(k)               everything drawn on the lists from now on, until the next Gfx.fade or the end of the
 --                   frame, is `k` (0..1) of itself: a window that comes or goes
 --   Gfx.empty()               what this frame has drawn on the lists so far is dropped

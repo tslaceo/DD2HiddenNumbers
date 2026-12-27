@@ -23,12 +23,13 @@ local function drawn(color) return color & 0xFFFFFF | 0x99000000 end
 local NO_TITLE_BAR, NO_MOVE, NO_BACKGROUND, NO_MOUSE_INPUTS, NO_FOCUS_ON_APPEARING, NO_NAV = 1, 4, 128, 512, 4096, 196608
 local NO_BRING_TO_FRONT_ON_FOCUS = 8192
 local COND_ALWAYS = 1
+local FULL_HD = { 1920, 1080 }
 
 -- app.Character.JobEnum
 local FIGHTER, MAGE, WARRIOR, TRICKSTER = 1, 3, 5, 9
 
 local function make_settings(over)
-    local saved = over or {}
+    local saved = require("every_part")(over)
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
 
@@ -109,7 +110,7 @@ local function fresh()
     Overlay.reset()
     i18n.set("en")
     local s = make_settings()
-    s.values.window_x, s.values.window_y = 40, 300
+    s:set("window_x", 40); s:set("window_y", 300)
     return s
 end
 
@@ -863,6 +864,34 @@ test("switched-off live blocks are not drawn", function()
     eq(err, nil, "a model with the header only draws"); eq(has_text("Chimera"), true, "the header")
 end)
 
+test("a new install: the blocks that are on, one right under the other, the first where the first one always is",
+    function()
+    local function at(text) return text_call(text).y end
+    for _, w in ipairs({ { { mode = "live", live = live_model() }, "Damage Dealt", { "Damage Taken" },
+                { "Damage Dealt", "Healing" } },
+            { { mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, "Enemies",
+                { "Enemies", "Falls and Environment" }, { "Damage Dealt", "Healing", i18n.t("armor") } } }) do
+        local all = fresh()
+        show(w[1], all)
+        local first, title = at(w[2]), rec.texts()[1]
+        local _, _, high = Overlay.extent()
+        local step = at("Healing") - at("Damage Dealt")
+        local new = fresh()
+        new:reset(1)
+        new:set("window_x", 40); new:set("window_y", 300)
+        show(w[1], new)
+        eq(rec.texts()[1], title, "the header"); near(at(w[4][1]), first, 1e-6, "the first block right under it")
+        for _, text in ipairs(w[3]) do eq(has_text(text), false, text .. ": off") end
+        local last = first
+        for i = 2, #w[4] do
+            eq(at(w[4][i]) > last, true, w[4][i] .. ": under the one before"); last = at(w[4][i])
+        end
+        eq(at("Healing") - at("Damage Dealt") <= step, true, "no gap where a block is not")
+        local _, _, low = Overlay.extent()
+        eq(low < high, true, "lower than with all of them")
+    end
+end)
+
 test("switched-off summary blocks are not drawn", function()
     local s = fresh()
     local state = { mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }
@@ -1035,6 +1064,67 @@ test("the size of the meter at 100 %: its letters, bars, gaps and width", functi
     near(back.x1, 485.5, 1e-3, "its right end"); near(back.y1, 848.0833, 1e-3, "its lower end")
 end)
 
+test("on a display smaller than 1920 x 1080 the meter is smaller, by a fifth at most: all of it, whatever it shows",
+    function()
+    -- the display and how large 100 % is there against 1920 x 1080
+    local DISPLAYS = { { 1920, 1080, 1 }, { 1600, 900, 900 / 1080 }, { 1680, 1050, 1680 / 1920 }, { 1440, 900, 0.8 },
+        { 1366, 768, 0.8 }, { 1280, 800, 0.8 }, { 1280, 720, 0.8 }, { 1024, 768, 0.8 }, { 1920, 800, 0.8 },
+        { 1920, 1200, 1 }, { 2560, 1440, 4 / 3 }, { 3440, 1440, 4 / 3 }, { 3840, 2160, 2 } }
+    local STATES = { live = { mode = "live", live = live_model() },
+        summary = { mode = "summary", summary = summary_model() },
+        details = { mode = "summary", summary = summary_model(), details = details_model() } }
+    -- every px the frame drew, but for the places: they have imgui's gaps in them, which no size changes
+    local function sizes(state, d, size)
+        local s = fresh()
+        ui.display = { x = d[1], y = d[2] }
+        s:set("meter_size", size)
+        show(state, s)
+        local out = {}
+        for i, c in ipairs(rec.calls) do
+            out[i] = { c.fn .. " " .. tostring(c.text), c.px or c.size or c.h or 0, c.x1 and c.x1 - c.x0 or c.w or 0 }
+        end
+        local left, right = Overlay.extent()
+        local _, measured = Overlay.measure(state, s)
+        near(measured, right, 1e-9, "measured as it is drawn")
+        return out, left + right
+    end
+    for name, state in pairs(STATES) do
+        for _, size in ipairs({ 0.6, 1 }) do
+            local usual, wide = sizes(state, FULL_HD, size)
+            for _, d in ipairs(DISPLAYS) do
+                local where = string.format("%s x%g on %dx%d: ", name, size, d[1], d[2])
+                local here, across = sizes(state, d, size)
+                eq(#here, #usual, where .. "all of it is there")
+                for i, c in ipairs(here) do
+                    eq(c[1], usual[i][1], where .. i)
+                    -- a small meter's bars are as thin as a bar can be, and its rows are by them
+                    if size == 1 or not (c[1]:find("^crest") or c[1]:find("^gauge")) then
+                        near(c[2], d[3] * usual[i][2], 1e-6, where .. "how high: " .. c[1])
+                        near(c[3], d[3] * usual[i][3], 1e-6, where .. "how wide: " .. c[1])
+                    end
+                end
+                if d[3] < 1 then eq(across < wide, true, where .. "the window too") end
+            end
+        end
+    end
+end)
+
+test("on a small display a size above 100 % is what it is there, as far as there is room for all of the meter", function()
+    local s = fresh()
+    ui.display = { x = 1280, y = 720 }
+    local state = { mode = "live", live = live_model() }
+    for i = 2, #state.live.damage.rows do state.live.damage.rows[i] = nil end
+    state.live.taken, state.live.heal = nil, nil
+    show(state, s)
+    local px = text_call("Guts").px
+    near(px, 0.8 * 14.5833, 1e-3, "100 %")
+    for _, size in ipairs({ 1.2, 1.5, 2 }) do
+        s:set("meter_size", size)
+        for _ = 1, 3 do show(state, s) end
+        near(text_call("Guts").px, size * px, 1e-9, "a low meter as large as it is asked: " .. size)
+    end
+end)
+
 test("the size comes from the settings", function()
     local s = fresh()
     local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
@@ -1048,7 +1138,7 @@ end)
 
 test("a large meter is no higher than a low display, but never smaller than at 100 %", function()
     local s = fresh()
-    s.values.window_y = 20
+    s:set("window_y", 20)
     local views = { { mode = "live", live = live_model() }, { mode = "summary", summary = summary_model() } }
     local function drawn(state, display, size, frames)
         ui.display = display
@@ -1066,21 +1156,22 @@ test("a large meter is no higher than a low display, but never smaller than at 1
             end
             return { mode = mode, [mode] = m }
         end
-        local usual = drawn(model(4), high, 1, 2)
-        eq(drawn(model(4), low, 1, 2), usual, mode .. ": as many pixels as on 1920 x 1080")
-        local asked, asked_down = drawn(model(4), high, 1.5, 2)
+        local usual = 0.8 * drawn(model(8), high, 1, 2) -- 100 % there
+        near(drawn(model(8), low, 1, 2), usual, 1e-9, mode .. ": at 100 %")
+        local asked = 1.5 * usual
+        local _, asked_down = drawn(model(8), high, 1.2, 2)
         eq(asked_down > 720, true, mode .. ": it would be higher than the display: " .. asked_down)
-        local px, now = drawn(model(4), low, 1.5, 6)
+        local px, now = drawn(model(8), low, 1.5, 6)
         eq(px > usual and px < asked, true, mode .. ": larger than at 100 %, but not that large")
         eq(now <= 680 and now > 660, true, mode .. ": all the display has room for: " .. now)
-        for _ = 1, 5 do eq(drawn(model(4), low, 1.5, 1), px, mode .. ": and it stays as large") end
-        eq(drawn(model(12), low, 1.5, 6), usual, mode .. ": higher than the display at 100 % too: not smaller")
-        eq(drawn(model(1), low, 1.2, 6), usual * 1.2, mode .. ": a low one is as large as it is asked")
+        for _ = 1, 5 do eq(drawn(model(8), low, 1.5, 1), px, mode .. ": and it stays as large") end
+        near(drawn(model(18), low, 1.5, 6), usual, 1e-9, mode .. ": higher than the display at 100 % too: not smaller")
+        near(drawn(model(1), low, 1.2, 6), usual * 1.2, 1e-9, mode .. ": a low one is as large as it is asked")
         -- the example beside the settings is as large as it is asked, and leaves the window's height alone
-        local example = model(12)
+        local example = model(18)
         example.any_height = true
-        eq(drawn(example, low, 1.5, 3), asked, mode .. ": any height")
-        eq(drawn(model(1), low, 1.2, 1), usual * 1.2, mode .. ": the window is as it was")
+        near(drawn(example, low, 1.5, 3), asked, 1e-9, mode .. ": any height")
+        near(drawn(model(1), low, 1.2, 1), usual * 1.2, 1e-9, mode .. ": the window is as it was")
     end
 end)
 
@@ -1207,7 +1298,7 @@ test("a saved place that is off the display: the window goes where all of it is 
     end
     local s = fresh()
     ui.display = { x = 1920, y = 1080 }
-    s.values.window_x, s.values.window_y = 2800, 700
+    s:set("window_x", 2800); s:set("window_y", 700)
     local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
     draw(state, s)
     eq(draw(state, s).moved, nil, "no drag of the player's")
@@ -1251,7 +1342,7 @@ test("a saved place that is off the display: the window goes where all of it is 
     eq(ui.window_pos.x, 1800, "as the settings say")
     -- one that fits is left alone, on a start and on another display
     Overlay.reset()
-    s.values.window_x, s.values.window_y = 100, 200
+    s:set("window_x", 100); s:set("window_y", 200)
     for _ = 1, 3 do draw(state, s) end
     ui.display = { x = 2560, y = 1440 }
     for _ = 1, 3 do draw(state, s) end
@@ -1263,7 +1354,7 @@ test("a place given with the state is the window's while it is given; then it is
     local s = fresh()
     ui.display, ui.drawing_ui = { x = 1920, y = 1080 }, true
     eq(Overlay.extent(), nil, "no size before it was drawn")
-    s.values.window_x, s.values.window_y = 2900, 300
+    s:set("window_x", 2900); s:set("window_y", 300)
     local state = { mode = "live", live = live_model(), history_index = 1, history_count = 0 }
     eq(table.concat({ Overlay.place(s) }, " "), "2900 300", "where it will be")
     for _ = 1, 3 do draw(state, s) end
@@ -1302,7 +1393,8 @@ test("a place given with the state is the window's while it is given; then it is
     eq(where(), home, "back")
     state.at = { x = 10, y = 20 }
     draw(state, s)
-    s.values.window_x, s.values.window_y, state.at = 11, 21, nil
+    s:set("window_x", 11); s:set("window_y", 21)
+    state.at = nil
     draw(state, s)
     eq(where(), "11 21", "where new settings say")
     ui.drawing_ui = false
@@ -2280,7 +2372,7 @@ test("the bar follows its own size, the meter's and the display's; the row and i
         near((shown(1, 1)), d[3], 1e-6, "on " .. d[1] .. "x" .. d[2])
     end
     ui.display = { x = 1280, y = 720 }
-    near((shown(1, 1)), 9.375, 1e-6, "on a smaller display as on 1920x1080")
+    near((shown(1, 1)), 0.8 * 9.375, 1e-6, "on a smaller display with the meter")
 end)
 
 test("the buttons are the rows drawn; under the mouse the menus' selection light, as large as the button",

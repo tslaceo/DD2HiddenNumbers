@@ -132,7 +132,8 @@ local function declare_game()
     R.method(HC, "get_CachedCharacter", function() return nil end)
 end
 
--- A fresh game and Lua state. opts.settings: the saved settings.json; opts.game = false: no game types at all.
+-- A fresh game and Lua state. opts.settings: what the saved settings.json says beside every part of the mod switched on
+-- (every_part.lua); opts.file: the file itself, false for none, a new install; opts.game = false: no game types at all.
 -- The mod's clock is W.t; the callbacks it registers are kept in W (W.entries: before a stage of the game's frame,
 -- W.after: after one).
 local function world(opts)
@@ -153,7 +154,8 @@ local function world(opts)
         return on_frame(fn)
     end
     re.on_draw_ui = function(fn) W.draw_ui[#W.draw_ui + 1] = fn end
-    if opts.settings then R.json_files[SETTINGS_FILE] = opts.settings end
+    if opts.file == nil then R.json_files[SETTINGS_FILE] = require("every_part")(opts.settings) end
+    if opts.file then R.json_files[SETTINGS_FILE] = opts.file end
     if opts.game ~= false then declare_game() end
     DD2DM = { clock = function() return W.t end }
     return W
@@ -1510,7 +1512,7 @@ test("a missing method shows a one-line notice in the window, the rest keeps wor
 end)
 
 test("the language follows the game; the settings change it at once and the save waits", function()
-    world()
+    world({ file = false })
     R.method("via.gui.GUISystem", "get_MessageLanguage", function() return 6 end, STATIC)
     load()
     local i18n = mod("i18n")
@@ -1570,6 +1572,50 @@ test("the summary hides itself after summary_autohide seconds", function()
     ui.keys_down[F6] = nil
     frame(5.1)
     eq(shown(), false, "and it hides again")
+end)
+
+test("a new install: the main blocks in the fight and after it, a summary for 10 s, F6 has it back for as long",
+    function()
+    world({ file = false })
+    local M = load()
+    frame()
+    ui.display = { x = 1920, y = 1080 }
+    W.mode = 2
+    frame()
+    hit(W.player, W.goblin, 500, 2147.901)
+    hit(W.goblin, W.player, 50, 900)
+    frame(1)
+    local t = mod("i18n").t
+    local function titles()
+        local on = {}
+        for _, key in ipairs({ "damage", "taken", "enemies", "armor", "heal" }) do
+            on[#on + 1] = Drawn.has(t("setting_section_" .. key)) and key or nil
+        end
+        return table.concat(on, " ")
+    end
+    eq(titles():find("damage") ~= nil, true); eq(titles():find("taken"), nil, "who was hurt is the journal's")
+    eq(M.state.live_model.taken, nil, "nor is it built")
+    eq(#W.rec.calls_of("back") > 0, true, "on the backdrop")
+    end_battle()
+    eq(M.state.mode, "summary"); eq(titles():find("enemies"), nil, "the enemies neither")
+    eq(titles():find("damage") ~= nil, true); eq(M.state.summary_model.enemies, nil, "not built")
+    frame(9.8)
+    eq(shown(), true, "just under 10 s")
+    frame(0.4)
+    eq(shown(), false, "10 s")
+    press(F6)
+    eq(shown(), true, "by its key")
+    frame(9.8)
+    eq(shown(), true, "from there"); frame(0.4); eq(shown(), false, "10 s more")
+    -- the screen, over the world, stops the count
+    press(F6)
+    frame(5)
+    open_screen("settings")
+    frame(60)
+    close_screen()
+    eq(shown(), true, "a minute in the settings does not count")
+    frame(10.5)
+    eq(shown(), false, "10 s after them"); eq(M.info().errors, 0)
 end)
 
 test("window actions: history, details, back, hide and move", function()
@@ -3683,7 +3729,7 @@ end)
 
 test("the one size of an older file, in pixels, goes into the others once, in the world, and is saved then", function()
     local function start(saved, w, h, player)
-        world({ settings = saved })
+        world({ file = saved or false })
         ui.display = { x = w, y = h }
         local me = W.player
         if player == false then W.player = nil end
@@ -3714,12 +3760,12 @@ test("the one size of an older file, in pixels, goes into the others once, in th
     near(v.meter_size, 1.1, 1e-12, "nor at the next start"); eq(v.window_x, 2900, "nor the place")
     eq(M.info().errors, 0, "no error caught")
 
-    -- no file on 1920 x 1080: nothing to turn, nothing written; on a larger display the window's place is
+    -- no file: nothing to turn, nothing written on any display
     start(nil, 1920, 1080)
     eq(R.json_files[SETTINGS_FILE], nil, "no file made")
     M, v = start(nil, 3840, 2160)
-    near(v.meter_size, 1, 1e-12, "100 %"); eq(v.window_x, 80, "x"); eq(v.window_y, 40, "y")
-    eq(R.json_files[SETTINGS_FILE].window_y, 40, "saved")
+    near(v.meter_size, 1, 1e-12, "100 %"); eq(M.state.settings.placed, false, "no place of the player's")
+    eq(R.json_files[SETTINGS_FILE], nil, "nothing to save")
     -- a file with a broken value, and a display that cannot be asked
     M, v = start({ scale = "big", window_x = {} }, 3440, 1440)
     near(v.meter_size, 1, 1e-12, "the default for what cannot be read")
@@ -3743,7 +3789,7 @@ test("the one size of an older file, in pixels, goes into the others once, in th
     M, v = start({ scale = 1.25 }, 1280, 720)
     near(v.meter_size, 1.3, 1e-12, "that size, to the nearest step")
     M, v = start(nil, 1280, 720)
-    near(v.meter_size, 1, 1e-12, "100 % for a new install"); eq(v.window_x, 40, "at the default place")
+    near(v.meter_size, 1, 1e-12, "100 % for a new install"); eq(M.state.settings.placed, false, "at the default place")
     eq(R.json_files[SETTINGS_FILE], nil, "nothing to save")
     eq(M.info().errors, 0, "no error caught")
 end)
@@ -3766,8 +3812,8 @@ test("a new install whose settings are changed at the title gets the meter's pla
     frame()
     local v = M.state.settings.values
     eq(v.settings_key, 0x79, "as it was set")
-    eq(v.window_x .. " " .. v.window_y, "80 40", "in proportion to the display")
-    eq(R.json_files[SETTINGS_FILE].window_x, 80, "and saved")
+    eq(M.state.settings.placed, false, "no player has moved the meter")
+    eq(table.concat({ mod("ui/overlay").place(M.state.settings) }, " "), "2917 620", "in the place of this display")
     eq(M.info().errors, 0, "no error caught")
 end)
 

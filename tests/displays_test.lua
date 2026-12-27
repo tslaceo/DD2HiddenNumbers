@@ -3,7 +3,8 @@ package.path = "mod/reframework/autorun/?.lua;tests/?.lua;" .. package.path
 -- The same picture on every display: what the meter, the sections of the settings, the line of the keys while the meter
 -- is moved and the numbers and signs by the game's bars draw on each is held against what they draw on 1920 x 1080, in
 -- both languages, at the default size and at the largest: on a smaller display, where the letters are as many pixels
--- as there, the largest of the sliders. The journal's crowds are in screen_journal_test.lua.
+-- as there and only the meter's a little smaller, the largest of the sliders. The journal's crowds are in
+-- screen_journal_test.lua.
 local T = require("testlib")
 local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui").install()
@@ -31,12 +32,15 @@ local rec = require("stubs/native").install() -- the game's lists
 -- What keeps something from one frame to the next.
 local MODULES = { Overlay }
 
--- { width, height, what the sizes are drawn times }
+-- { width, height, what the sizes are drawn times, but for the meter's (meter_scale) }
 local FULL_HD = { 1920, 1080, 1 }
 local DISPLAYS = { { 1280, 720, 1 }, { 1280, 800, 1 }, { 1920, 800, 1 }, { 1600, 900, 1 }, FULL_HD, { 1920, 1200, 1 },
     { 2560, 1440, 4 / 3 }, { 3440, 1440, 4 / 3 }, { 3840, 2160, 2 }, { 5120, 1440, 4 / 3 } }
 
 local function is_small(d) return d[1] < FULL_HD[1] or d[2] < FULL_HD[2] end
+
+-- The meter alone is smaller on a small display, by a fifth at most.
+local function meter_scale(d) return math.max(0.8, math.min(d[1] / FULL_HD[1], d[2] / FULL_HD[2])) end
 
 local function rows(kind, names, first)
     local out = {}
@@ -89,7 +93,7 @@ local function meter_cases()
     local details = { key = "pawn4", name = "Yves", kind = "pawn", order = 4, job = 4, shade = 1, rows = skills,
         extra = { { label = t("details_full_damage"), value = "55 000" },
             { label = t("details_armor_saved"), value = "≈ 1 032", share = "88%" } } }
-    return { -- tall: no higher than a low display when it is large
+    return { -- tall: the meter's, no higher than a low display when it is large
         { "meter", meter({ mode = "live", live = live }), tall = true },
         { "summary", meter({ mode = "summary", summary = summary }), tall = true },
         { "a crowd's summary", meter({ mode = "summary", summary = crowd }), tall = true },
@@ -342,13 +346,13 @@ test("a text is as high on every display, against the display's height or, where
                 sizes[t.text][#sizes[t.text] + 1] = t.px
             end
         end
-        local f = case.by_height and d[2] / 1080 or d[3]
+        local f = case.by_height and d[2] / 1080 or case.tall and meter_scale(d) or d[3]
         -- the page and the line of the keys are of the picture's size, also on a small display
         local k = case.pages and math.min(d[1] / 1920, d[2] / 1080) or f
         -- and with little room there, a text is smaller than asked, but no more than the display is; the meter only
-        -- where it is larger than at 100 %
-        local least = is_small(d) and (case.roomy or case.tall and where:find("x1.5", 1, true))
-            and math.min(d[1] / 1920, d[2] / 1080) * 0.99
+        -- where it is larger than at 100 %, and never smaller than that
+        local least = is_small(d) and (case.roomy and math.min(d[1] / 1920, d[2] / 1080) * 0.99
+            or case.tall and where:find("x1.5", 1, true) and f / 1.5 * 0.99)
         for _, page in ipairs(p.pages) do
             for _, t in ipairs(page) do
                 local same = sizes[t.text] == nil

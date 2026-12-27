@@ -7,6 +7,7 @@ local test, eq, near = T.test, T.eq, T.near
 local i18n = require("DD2DamageMeter/i18n")
 local Settings = require("DD2DamageMeter/settings")
 local SettingsView = require("DD2DamageMeter/settings_view")
+local every_part = require("every_part")
 
 local function make_settings(saved)
     saved = saved or {}
@@ -132,8 +133,8 @@ local function said(m)
 end
 
 test("the model: names, values with their units, switches, keys, the table's cells", function()
-    local s = make_settings({ window_x = 2935, summary_autohide = 10, meter_size = 1.05, history_file = true,
-        damage_numbers_style = "plates", enemy_hp_numbers = "current_max", halo = true })
+    local s = make_settings(every_part({ window_x = 2935, summary_autohide = 10, meter_size = 1.05, history_file = true,
+        damage_numbers_style = "plates", enemy_hp_numbers = "current_max", halo = true }))
     local function values(lang, want)
         local m = build(s, lang)
         eq(m.title, lang == "ru" and "Настройки" or "Settings", "the title")
@@ -259,6 +260,16 @@ test("two settings as one row: every pair in the file reads as what it does, and
         end
     end)
 
+test("the model of a new install: what differs from every part of the mod", function()
+    local text = table.concat(said(build(make_settings(), "en")), "\n")
+    for _, want in ipairs({ "Hide Summary After 10 s, Background Opacity 60%", "Enemies -/Off, Damage Dealt On/On, "
+            .. "Damage Taken Off/-, Healing On/On, Absorbed by Armor -/On, Allies Outside the Party On/On, "
+            .. "Falls and Other Off/Off", "Boss Health 12 340 · 69%, Enemy Health 12 340 · 69%, "
+            .. "Your Health and Stamina 1 240 / 1 500, " }) do
+        eq(text:find(want, 1, true) ~= nil, true, want .. " in " .. text)
+    end
+end)
+
 test("the backdrop and how dark it is, one row: off, 10 to 100 %; a confirm switches it, as dark as it was", function()
     local at = { page = "meter", inside = true, rows = { meter = "backdrop" } }
     local function did(s, a)
@@ -281,7 +292,7 @@ test("the backdrop and how dark it is, one row: off, 10 to 100 %; a confirm swit
             eq(row_of(build(s), "backdrop").value, halo and "Off" or shown, "as dark as it was")
         end
     end
-    local s = make_settings()
+    local s = make_settings({ halo = false })
     eq(did(s, { step = -1 }), "", "off: nothing under it")
     eq(did(s, { step = 1 }), "halo true, opacity 0.1", "the least")
     eq(did(s, { step = 1 }), "halo true, opacity 0.2", "a mark more")
@@ -431,13 +442,13 @@ test("the sliders: eleven marks, 100 % of a size in the middle, the backdrop's f
         eq(where, 10, key .. " 300 %: at the right end"); eq(value, most, "as far as the file may go")
         near(at(key, { [key] = math.huge }), 10, 1e-9, "endless")
     end
-    for _, x in ipairs({ { 0.1, 1 }, { 0.5, 5 }, { 0.78, 7.8 }, { 1, 10 }, { 7, 10 }, { 0, 1 }, { "abc", 7.8 } }) do
+    for _, x in ipairs({ { 0.1, 1 }, { 0.5, 5 }, { 0.78, 7.8 }, { 1, 10 }, { 7, 10 }, { 0, 1 }, { "abc", 6 } }) do
         local where = at("backdrop", { halo = true, opacity = x[1] })
         near(where, x[2], 1e-9, "the backdrop at " .. tostring(x[1]))
         eq(at("backdrop", { halo = false, opacity = x[1] }), 0, "off: at the left end")
     end
     -- the rows have them, and no others
-    local m = build(make_settings({ halo = true }))
+    local m = build(make_settings({ halo = true, opacity = 0.78 }))
     for _, page in ipairs(m.pages) do
         for _, r in ipairs(page.rows) do
             local want = r.key == "backdrop"
@@ -478,7 +489,7 @@ test("a step of a slider goes to the nearest mark that way; the file's own numbe
 end)
 
 test("Left/Right: a switch flips, a choice wraps round, a number steps within its limits", function()
-    local s = make_settings()
+    local s = make_settings(every_part())
     local step = SettingsView.step
     -- switches
     eq(step(s, "debug", 1), true, "off: Right turns it on"); eq(step(s, "debug", -1), true, "and Left")
@@ -536,7 +547,7 @@ test("Left/Right: a switch flips, a choice wraps round, a number steps within it
     end
 end)
 
-test("a row reset before the settings were turned to the display is as on that display, and stays so", function()
+test("a row reset before the settings were turned to the display is as in a new install, and stays so", function()
     local files = {
         ["of this version"] = { meter_size = 1.2, window_x = 900, window_y = 500 },
         ["of 1.0.2"] = { scale = 1, window_x = 900, window_y = 500 },
@@ -550,13 +561,14 @@ test("a row reset before the settings were turned to the display is as on that d
             what = what .. " at " .. f
             local s = make_settings(file)
             for _, key in ipairs({ "move_meter", not file.scale and "meter_size" or nil }) do
-                for _, x in ipairs(SettingsView.reset_row(s, key, nil, f)) do eq(s:set(x[1], x[2]), true, x[1]) end
-                eq(#SettingsView.reset_row(s, key, nil, f), 0, what .. ": " .. key .. " is as new")
+                for _, x in ipairs(SettingsView.reset_row(s, key)) do eq(s:set(x[1], x[2]), true, x[1]) end
+                eq(#SettingsView.reset_row(s, key), 0, what .. ": " .. key .. " is as new")
             end
             for _, when in ipairs({ "at once", "in the world" }) do
                 for _, key in ipairs({ "window_x", "window_y", not file.scale and "meter_size" or nil }) do
                     eq(s.values[key], new.values[key], what .. ", " .. when .. ": " .. key)
                 end
+                eq(s.placed, false, what .. ", " .. when .. ": no place of the player's")
                 s:follow_display(f)
             end
             eq(s.followed, true, what .. ": it has had its turn")
@@ -586,10 +598,11 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
     for key, want in pairs({ meter_size = "meter_size 1.0", language = "language auto", debug = "debug false",
             fight_journal = "journal true, history_file false",
             when_shown = "meter_in_fight true, summary_after_fight true",
-            summary_autohide = "summary_autohide 0", backdrop = "halo false, opacity 0.78", bar_size = "bar_size 1.0",
-            move_meter = "window_x 53, window_y 27", hit_numbers = "damage_numbers true, damage_numbers_style rise",
+            summary_autohide = "summary_autohide 10", backdrop = "halo true, opacity 0.6", bar_size = "bar_size 1.0",
+            move_meter = "window_x nil, window_y nil", hit_numbers = "damage_numbers true, damage_numbers_style rise",
             signs_status = "signs_status one", hidden_rings = "hidden_rings true", meal_time = "meal_time both",
-            ailment_time = "ailment_time both",
+            ailment_time = "ailment_time both", enemy_hp_numbers = "enemy_hp_numbers current_percent",
+            boss_hp_numbers = "boss_hp_numbers current_percent", player_numbers = "player_numbers current_max",
             toggle_key = "toggle_key 117", settings_key = "settings_key 119", pad_open = "pad_open l1_r3" }) do
         eq(sets(s, key), want, key); eq(sets(s, key), "", key .. ": nothing more to do")
     end
@@ -597,8 +610,9 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
     eq(sets(s, "section_damage", 2), "summary_damage true", "the second"); eq(s.values.live_damage, false, "alone")
     eq(sets(s, "section_damage", 1), "live_damage true", "the first")
     eq(sets(s, "section_heal"), "live_heal true", "none told: the first")
-    eq(sets(s, "section_taken", 2), "live_taken true", "only in a fight")
-    eq(sets(s, "section_enemies", 1), "summary_enemies true", "only after it")
+    eq(sets(s, "section_taken", 2), "live_taken false", "only in a fight")
+    eq(sets(s, "section_enemies", 1), "summary_enemies false", "only after it")
+    eq(sets(s, "section_other", 1), "live_other false"); eq(sets(s, "section_other", 2), "summary_other false")
     -- the rest of them, until all is as new
     for _, row in ipairs(SettingsView.ROWS) do
         for col = 1, 2 do sets(s, row.key, col) end
@@ -606,9 +620,10 @@ test("the reset of one row: what a new install has, of a table's row the chosen 
     local new = make_settings()
     new:follow_display(4 / 3)
     for key, value in pairs(new.values) do eq(s.values[key], value, key .. ": as a new install has it") end
-    -- only what is not so already
-    s:set("window_y", 500)
-    eq(sets(s, "move_meter"), "window_y 27", "half of the place")
+    eq(s.placed, false, "the meter where nobody has put it")
+    -- a meter the player has moved is another thing than a new install has, wherever it is
+    s:set("window_x", new.values.window_x); s:set("window_y", new.values.window_y)
+    eq(sets(s, "move_meter"), "window_x nil, window_y nil", "also at the same place"); eq(s.placed, false)
     -- a key another one has now cannot be taken back: that would be a second row
     s:set("toggle_key", 0x41); s:set("journal_key", 0x75)
     eq(sets(s, "toggle_key"), "", "F6 is the journal's"); eq(s.values.toggle_key, 0x41, "as it was")
@@ -691,7 +706,7 @@ test("the chosen row stays as rows below it come and go; one that goes gives way
 end)
 
 test("left, right and confirm on a value: a switch, a choice, a number, a key", function()
-    local s = make_settings()
+    local s = make_settings(every_part())
     local function on(page, key) return { page = page, inside = true, rows = { [page] = key } } end
     eq(act(s, on("general", "debug"), RIGHT), "general > debug : debug = true", "a switch by an arrow")
     eq(act(s, on("general", "debug"), ENTER), "general > debug : debug = true", "and by confirm")
@@ -714,7 +729,7 @@ test("left, right and confirm on a value: a switch, a choice, a number, a key", 
 end)
 
 test("the table: left and right choose the column, confirm flips it, a section without one is passed", function()
-    local s = make_settings()
+    local s = make_settings(every_part())
     local at = { page = "sections", inside = true }
     eq(act(s, at), "sections > section_enemies 2", "only after a fight")
     eq(act(s, at, ENTER), "sections > section_enemies 2 : summary_enemies = false", "its switch")
@@ -730,7 +745,7 @@ test("the table: left and right choose the column, confirm flips it, a section w
 end)
 
 test("the mouse: a page, a row, a cell, an arrow, from the pages and among the rows", function()
-    local s = make_settings()
+    local s = make_settings(every_part())
     local at = {}
     eq(act(s, at, { page = page_of("numbers") }), "numbers | hit_numbers", "a page is chosen")
     eq(act(s, at, { page = page_of("numbers") }), "numbers > hit_numbers", "the chosen one is gone into")

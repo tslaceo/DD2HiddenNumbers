@@ -8,6 +8,7 @@ local test, eq, near = T.test, T.eq, T.near
 local json_decode = require("json_decode")
 local Run = require("running_mod")
 local ui, R, B = Run.ui, Run.R, Run.B
+local every_part = require("every_part")
 local HELD, FREE = Run.HELD, Run.FREE
 local frame, frames, press, until_phase = Run.frame, Run.frames, Run.press, Run.until_phase
 
@@ -29,12 +30,27 @@ local function stands()
     return string.format("%.0f %.0f", p.x, p.y)
 end
 
+-- Where the meter is that was drawn last, { x0, y0, x1, y1 }.
+local function meter_now()
+    local left, right, down, x, y = mod("ui/overlay").extent()
+    return { x - left, y, x + right, y + down }
+end
+
 local function example() return Run.has("Example") end
 local function line() return Run.text("Done") ~= nil and Run.text("Cancel") ~= nil and Run.text("Move") ~= nil end
 
--- A world with the screen open on the meter's row, and the confirm on it.
+-- The options of a world with the meter where the player has put it, with room on all its sides: at 40, 20.
+local function his(o)
+    o = o or {}
+    o.settings = o.settings or {}
+    o.settings.window_x, o.settings.window_y = o.settings.window_x or 40, o.settings.window_y or 20
+    return o
+end
+
+-- A world with the screen open on the meter's row, and the confirm on it. o.unmoved: no player has put the meter
+-- anywhere, else it is `his`.
 local function moving(o)
-    W = Run.open("settings", o)
+    W = Run.open("settings", o and o.unmoved and o or his(o))
     if o and o.ready then o.ready() end
     W.S.screen.at.settings = { page = "meter", inside = true, rows = { meter = "move_meter" } }
     W.S.screen.at.depth = 3
@@ -61,7 +77,7 @@ local function known()
 end
 
 test("out into the paused world and back onto the same row; the arrows move it, a confirm keeps it", function()
-    W = Run.open("settings")
+    W = Run.open("settings", his())
     local before = known()
     W.S.screen.at.settings, W.S.screen.at.depth = { page = "meter", inside = true, rows = { meter = "move_meter" } }, 3
     frame()
@@ -188,7 +204,7 @@ test("whatever ends the moving: the meter where it belongs, the keys and the gam
         for _, o in ipairs(OUTS) do
             if not (engine and o.errors) then
                 local what = (engine and "drawn by the game: " or "") .. o[1] .. ": "
-                W = Run.open("settings", { engine = engine })
+                W = Run.open("settings", his({ engine = engine }))
                 W.S.screen.at.settings = { page = "meter", inside = true, rows = { meter = "move_meter" } }
                 W.S.screen.at.depth = 3
                 frame()
@@ -241,7 +257,7 @@ test("Esc in the black on the way to the meter closes the screen, and nothing is
         end,
     }
     for what, go in pairs(ways) do
-        W = Run.open("settings")
+        W = Run.open("settings", his())
         W.S.screen.at.settings = { page = "meter", inside = true, rows = { meter = "move_meter" } }
         W.S.screen.at.depth = 3
         frame()
@@ -309,7 +325,8 @@ test("moved during a fight the meter is the fight's own window; the fight stands
 end)
 
 test("with a summary to show the example stands in for it, by the switches of the live window", function()
-    W = Run.world({ settings = { live_heal = false, show_allies = false, live_other = false, history_file = true } })
+    W = Run.world({ settings = { live_heal = false, show_allies = false, live_other = false, live_taken = true,
+        history_file = true, summary_autohide = 0 } })
     frames(3)
     Run.fight(1)
     eq(Run.has("Fight Over"), true, "its summary in the world")
@@ -368,6 +385,94 @@ test("left where it was the meter keeps a place that this display has no room fo
         press(out)
         until_phase("open")
         eq(kept(), "3000 1300", "the settings' place is the same")
+    end
+end)
+
+-- { width, height, where the meter of a new install stands }
+local BY_DEFAULT = { { 1280, 720, "908 86" }, { 1920, 1080, "1454 310" }, { 2560, 1440, "1942 413" },
+    { 3440, 1440, "2822 413" }, { 3840, 2160, "2917 620" } }
+
+-- The line of the keys, { x0, y0, x1, y1 }: its backing has the game's colour, the meter's backdrop its own.
+local function line_box()
+    for _, c in ipairs(W.rec.calls) do
+        if c.fn == "back" and c.color == nil then return { c.x0, c.y0, c.x1, c.y1 } end
+    end
+end
+
+test("a meter no player has moved: moved from its default place, or left there by a confirm it goes on by the display",
+    function()
+    for _, d in ipairs(BY_DEFAULT) do
+        local what = d[1] .. "x" .. d[2]
+        moving({ unmoved = true, display = d })
+        eq(stands(), d[3], what .. ": from there")
+        local l, m = line_box(), meter_now()
+        eq(l ~= nil and l[1] >= 0 and l[3] <= m[1] and l[3] <= d[1], true, what .. ": the line of the keys is clear of it")
+        press(F)
+        until_phase("open")
+        eq(W.S.settings.placed, false, what .. ": confirmed where it was, it is nobody's place")
+        frames(400)
+        eq(R.json_files[SETTINGS_FILE].window_x, nil, what .. ": nor in the file")
+        press(ENTER)                           -- the same row again
+        until_phase("move")
+        frames(5)
+        press(LEFT)
+        local x, y = stands():match("(%d+) (%d+)")
+        press(BACK)
+        until_phase("open")
+        eq(W.S.settings.placed, false, what .. ": cancelled")
+        press(ENTER)
+        until_phase("move")
+        frames(5)
+        eq(stands(), d[3], what .. ": there again")
+        press(LEFT)
+        press(F)
+        until_phase("open")
+        eq(W.S.settings.placed, true, what .. ": confirmed elsewhere it is his"); eq(kept(), x .. " " .. y)
+        frames(400)
+        eq(R.json_files[SETTINGS_FILE].window_x, tonumber(x), what .. ": saved")
+        eq(Run.errors(), "0 nil", what)
+    end
+end)
+
+test("the default place in the world: after a reset, on another display and at the next start", function()
+    -- the meter of a fight, as it stands in the world
+    local function in_the_world()
+        Run.battle(true)
+        Run.blow(100)
+        frames(5)
+        return stands()
+    end
+    for _, d in ipairs(BY_DEFAULT) do
+        local what = d[1] .. "x" .. d[2]
+        ui.reset()
+        W = Run.world({ display = d })
+        frames(3)
+        eq(in_the_world(), d[3], what)
+        for _, other in ipairs(BY_DEFAULT) do
+            ui.display = { x = other[1], y = other[2] }
+            frames(3)
+            eq(stands(), other[3], what .. ", then " .. other[1])
+        end
+        eq(Run.errors(), "0 nil", what)
+    end
+    -- his own place, given up by the reset of its row (R) or of all (Del, Yes)
+    for _, all in ipairs({ false, true }) do
+        W = Run.open("settings", his())
+        W.S.screen.at.settings = { page = "meter", inside = true, rows = { meter = "move_meter" } }
+        W.S.screen.at.depth = 3
+        frame()
+        if all then press(BACK) press(0x2E) press(UP) press(F) else press(0x52) end
+        eq(W.S.settings.placed, false, "given up")
+        Run.leave()
+        until_phase("closed")
+        eq(in_the_world(), "1454 310", "at once")
+        frames(400)
+        local file = R.json_files[SETTINGS_FILE]
+        eq(tostring(file.window_x) .. " " .. tostring(file.window_y), "nil nil", "none in the file")
+        W = Run.reload("new")
+        ui.display = { x = 3840, y = 2160 }
+        frames(3)
+        eq(in_the_world(), "2917 620", "the next start, on another display"); eq(Run.errors(), "0 nil")
     end
 end)
 
@@ -494,7 +599,7 @@ test("at every edge all of it is to be seen, its ornament too", function()
 end)
 
 test("the gamepad alone: its cross moves it; what is held on moves nothing after it", function()
-    W = Run.open("settings")
+    W = Run.open("settings", his())
     Run.pad(B.down)
     Run.pad(B.cross)
     for _ = 1, 10 do
@@ -538,12 +643,6 @@ local function frame_of_largest()
     return { f.x0, f.y0, f.x1, f.y1, open = open or nil }
 end
 
--- Where the meter is that was drawn last, as the frame is given.
-local function meter_now()
-    local left, right, down, x, y = mod("ui/overlay").extent()
-    return { x - left, y, x + right, y + down }
-end
-
 local function around(f, m, what)
     eq(f ~= nil, true, what .. ": a frame")
     eq(f[1] <= m[1] + 1e-6 and f[2] <= m[2] + 1e-6 and f[3] >= m[3] - 1e-6 and (f.open or f[4] >= m[4] - 1e-6), true,
@@ -551,7 +650,7 @@ local function around(f, m, what)
 end
 
 test("a frame around the largest meter goes with it: by the arrows and by the mouse, from the first moment", function()
-    W = Run.open("settings")
+    W = Run.open("settings", his())
     W.S.screen.at.settings, W.S.screen.at.depth = { page = "meter", inside = true, rows = { meter = "move_meter" } }, 3
     frame()
     eq(frame_of_largest(), nil, "none on the screen")
@@ -613,8 +712,8 @@ end
 
 test("the frame is where the largest meter is drawn after it, also where that has no room above the lower edge",
     function()
-    -- without the blocks that these stubs have nothing for
-    local settings = { live_heal = false, summary_heal = false, summary_armor = false }
+    -- every block but those that these stubs have nothing for
+    local settings = every_part({ live_heal = false, summary_heal = false, summary_armor = false })
     for _, y in ipairs({ 100, 5000 }) do
         local at_edge = y > 1080
         moving({ settings = settings })
@@ -699,6 +798,18 @@ test("the frame goes by the settings: the blocks, the sizes, and whether there i
     eq(Run.errors(), "0 nil")
 end)
 
+test("on a small display the frame is as much smaller as the meter", function()
+    moving()
+    local f = frame_of_largest()
+    local wide, high = f[3] - f[1], f[4] - f[2]
+    moving({ display = { 1280, 720 } })
+    local small, m = frame_of_largest(), meter_now()
+    near(small[1], m[1], 1e-6, "from the meter's left end"); near(small[3], m[3], 1e-6, "to its right one")
+    eq(small[3] - small[1] < 0.82 * wide and small[3] - small[1] > 0.79 * wide, true, "a fifth narrower")
+    eq(small.open, nil, "all of it in the picture"); eq(small[4] - small[2] < 0.84 * high, true, "and lower")
+    eq(Run.errors(), "0 nil")
+end)
+
 test("moved during a fight the frame is there as well; an error of its own takes only the frame away", function()
     W = Run.world()
     Run.battle(true)
@@ -733,7 +844,7 @@ test("where the game does not show its HUD under the pause its places are framed
         return n - 1
     end
     -- the bars are there: no frame ever
-    W = Run.open("settings")
+    W = Run.open("settings", his())
     local gauges = mod("game/gauges")
     gauges.player = function() return { alpha = 1 } end
     W.S.screen.at.settings, W.S.screen.at.depth = { page = "meter", inside = true, rows = { meter = "move_meter" } }, 3

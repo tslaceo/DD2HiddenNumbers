@@ -34,7 +34,7 @@ local function fresh(over)
     rec.width = nil
     Gfx.fake(rec)
     i18n.set("ru")
-    local saved = over or {}
+    local saved = require("every_part")(over)
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
 

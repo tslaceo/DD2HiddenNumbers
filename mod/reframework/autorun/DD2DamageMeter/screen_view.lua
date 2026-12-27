@@ -20,14 +20,15 @@
 --           tabs = function(id) -> boolean: whether the page chosen has this tab, rows = function(tab) -> n: how many
 --           rows its list has (nil: it has no list, or that is not known yet); both are asked about the fight that
 --           at.fight says when they are called; waiting = whether a row waits for its new key: nothing else is done and
---           offered then; factor = the display's (Gfx.factor), by which a row is reset, nil while it is not known }
+--           offered then }
 --
 --   ScreenView.new() -> at       a screen that was not opened yet
 --   ScreenView.open(at, root)    it comes up on this one, or changes to it: the settings where the player left them,
 --                                the journal always on the newest fight. No question is up
 --   ScreenView.act(ctx, at, a) -> { set, wait, run, reset_all, start_over, leave, sound }
 --       moves `at` and says what else is to be done, each field nil when it is not:
---         set = { { key, value } } settings of the file; wait = the setting that waits for a key; run = "move_meter";
+--         set = { { key, value } } settings of the file, as Settings.set takes them; wait = the setting that waits for
+--         a key; run = "move_meter";
 --         reset_all, start_over = true (the player has said yes); leave = true: the screen is to go; sound = the game's
 --         sound for it: "move" from row to row and from value to value, "enter" further in and every confirm, "back",
 --         "close" with leave, "stop" where it goes no further. A key that has no meaning in this place does nothing
@@ -210,7 +211,7 @@ local function reset(ctx, at)
     if at.root == "settings" then
         if at.depth ~= 3 then return nil end
         local _, key, col = SettingsView.place(ctx.settings, at.settings)
-        local set = SettingsView.reset_row(ctx.settings, key, col, ctx.factor)
+        local set = SettingsView.reset_row(ctx.settings, key, col)
         if #set == 0 then return { sound = "stop" } end
         return { set = set, sound = "enter" }
     end

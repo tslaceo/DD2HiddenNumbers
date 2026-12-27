@@ -1026,8 +1026,8 @@ local function save_settings()
 end
 
 -- The settings are told the display's size, now and whenever it changes: once, in the first frame that the player stands
--- in the world, the sizes of an older file and the meter's default place are made for it (Settings.follow_display);
--- before that the game may still be setting its window up.
+-- in the world, the sizes of an older file are made for it, and where that has the meter in the default place of then it
+-- has none (Settings.follow_display); before that the game may still be setting its window up.
 local function follow_display()
     if S.world ~= true and not settings.followed then return end
     local f, known = Gfx.factor()

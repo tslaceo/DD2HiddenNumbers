@@ -547,9 +547,9 @@ local CHANGED = { toggle_key = F7, journal_key = F6, meter_size = 1.5, window_x 
 
 local function is_reset(W)
     for key, default in pairs(mod("settings").DEFAULTS) do
-        if key:find("^window_") then default = math.floor(default * ui.display.y / 1080 + 0.5) end
         if key ~= "language" and key ~= "history_file" then eq(W.v[key], default, key) end
     end
+    eq(W.S.settings.placed, false, "the meter is where nobody has put it")
     eq(W.v.language, "en", "the language stays"); eq(W.v.history_file, true, "the fights go on being saved")
 end
 
@@ -575,7 +575,7 @@ test("the reset of all: a question that starts on No; then every setting is as n
         eq(R.files[HISTORY_FILE], file, "and their file")
         close()
         seconds(6)
-        eq(saved("toggle_key"), F6, "saved")
+        eq(saved("toggle_key"), F6, "saved"); eq(saved("window_x"), nil, "with no place of the meter")
         -- the keys are the first ones again
         open("journal")
         eq(Run.at(), "journal 2 fight 1", "the journal by F7")
@@ -590,7 +590,7 @@ test("after a reset the fights are there at the next start too; a journal that i
     local W = Run.open("settings", { fights = 1, settings = CHANGED })
     W.S.settings:set("journal", false)
     press(DEL) press(UP) press(F)
-    eq(W.v.window_x, 40, "reset"); eq(W.v.journal, false, "but for the journal")
+    eq(W.S.settings.placed, false, "reset"); eq(W.v.journal, false, "but for the journal")
     close()
     seconds(6)
     local text = R.files[HISTORY_FILE]
@@ -600,7 +600,7 @@ test("after a reset the fights are there at the next start too; a journal that i
     -- the file has the enemy's kind, its name is the game's
     mod("game/names_game").remember_enemy("ch220001_00", "Goblin")
     frames(5)
-    eq(W.v.window_x, 40, "the settings of the reset")
+    eq(W.S.settings.placed, false, "the settings of the reset"); eq(W.v.meter_size, 1, "all of them")
     W.S.settings:set("journal", true)
     frame()
     open("journal")

@@ -298,7 +298,6 @@ end
 local function there()
     local c = X.ctx
     c.fights, c.session, c.waiting = S.history:count(), total() ~= nil, X.waits ~= nil
-    c.factor = display_factor()
     return c
 end
 

@@ -18,7 +18,7 @@ local function rows(W)
 end
 
 test("a small grey row the meter has stays until there is clearly less than a hundredth of it", function()
-    local W = Run.world()
+    local W = Run.world({ settings = { live_other = true } })
     Run.frames(3)
     local function falls(amount)
         Run.frame(5)                          -- long after the last blow, or it is that one's
