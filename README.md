@@ -230,11 +230,12 @@ The tabs:
 2. Enemies - on the left the fight's enemies, one row each; enemies with the same name, health and weaknesses share a row
    ("Goblin ×5"). On the right the chosen one:
    - when it was killed, if it was not the only enemy, or how much health it had left;
-   - a table of how much of each type of damage it takes, from the game's own numbers: "×1.2" is a fifth more than usual,
-     "×0.5" half, "×0.0" nothing. A row for its weak point (or its head), one for its body, and "Toughest Part" when some
-     part of it takes clearly less than the body; the game does not say which part that is. More rows follow for an enemy
-     whose numbers change in the fight: "Weak Point, Enraged", "Head, Wounded", "Head, 2nd Phase". What stands out as
-     best in a row is underlined. A fight saved by an earlier version shows the table once you have fought that enemy again;
+   - a table of how much of each type of damage it takes, from the game's own numbers: "×1.2" is a fifth more than
+     usual, "×0.5" half, "×0.0" nothing. A row for its weak point (or its head), the best of them when it has several,
+     one for its body, and "Toughest Part" when some part of it takes clearly less than the body; the game does not say
+     which part that is. More rows follow for an enemy whose numbers change in the fight: "Weak Point, Enraged", "Head,
+     Wounded", "Head, 2nd Phase". What stands out as best in a row is underlined. A fight saved by an earlier version
+     shows the table once you have fought that enemy again;
    - "No Effect": the status conditions that do not work on it;
    - one bar: its whole health, split by who took it, each in the colour of their vocation. Grey is what others took,
      and what is dark was left. The percentages on this page are of that health. If it healed and took more damage
@@ -439,11 +440,11 @@ Damage Meter (more in "The look of the meter" below):
 it, so that you see where the map, your bars, the button hints and the lines of what you picked up are. One more frame
 goes with the meter: the room it takes when it is at its largest, with four in the party and every block you have on. It
 can go on under the lower edge; then a long meter will too. You move the meter of the fight going on, or an example of
-it when there is none, with the arrows or the D-pad, the longer you hold the faster, two at once go diagonally; or drag
-it with the mouse. F or Enter (Cross) keeps the place, Backspace or the right mouse button (Circle) puts the meter back
-where it was, and either way you are back in the settings. While you move it, the meter you see cannot leave the game's
-picture. A place that is off the screen later, for example after you switch to a smaller resolution, is kept, but the
-meter is shown at the edge until you move it or go back to the larger one.
+it when there is none, with the arrows or the D-pad, the longer you hold the faster, two at once go diagonally. F or
+Enter (Cross) keeps the place, Backspace or the right mouse button (Circle) puts the meter back where it was, and either
+way you are back in the settings. While you move it, the meter you see cannot leave the game's picture. A place that is
+off the screen later, for example after you switch to a smaller resolution, is kept, but the meter is shown at the edge
+until you move it or go back to the larger one.
 
 Meter Sections: a table with a row per block of the meter and two columns, "During Fight" and "After Fight" (the
 summary); "—" means that there is no such block then. A block or rows that are off are not built or drawn; the mod
@@ -684,10 +685,10 @@ part of the mod that fails.
   [docs/archive](https://github.com/gigvit/Pawn-Hybrid-Vocations-AI/tree/main/docs/archive) of his Pawn Hybrid
   Vocations AI repository on GitHub) were read to learn which game methods report a hit and a status condition. No
   code of theirs is used.
-- The hidden stats were checked against
-  [Clear Effect Descriptions 2.0](https://www.nexusmods.com/dragonsdogma2/mods/314) by Filipe Ramos and
-  [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) by xyzkljl1. Where both read a
-  number the same way and I read it differently, the mod takes their reading. No code or text of theirs is used.
+- The hidden stats were checked against [Clear Effect Descriptions
+  2.0](https://www.nexusmods.com/dragonsdogma2/mods/314) by Filipe Ramos and [Better Better Item
+  Description](https://www.nexusmods.com/dragonsdogma2/mods/338) by xyzkljl1. Where the game's code did not settle it
+  and both read a number the same way, the mod takes their reading. No code or text of theirs is used.
 
 ## AI disclosure
 
@@ -696,8 +697,8 @@ of tslaceo, who chose what it does, tested it in the game and decided what ships
 
 ## License
 
-MIT - see [LICENSE](LICENSE). The mod ships no extracted game data or assets, and every name of a character, enemy,
-skill or item it shows is read from the running game. Written into it are the names of the debilitations, the
-vocations and the food that other food turns into. The code holds a few fragments of the game's internal Japanese
-attack names, used only to recognise attacks (in `names.lua`, `game\hits.lua`, `view.lua` and `journal_tabs.lua` in
-`reframework\autorun\DD2DamageMeter`).
+MIT - see [LICENSE](LICENSE). The mod ships no extracted game data or assets, and the names of characters, enemies,
+skills and items it shows are read from the running game. Written into it are the names of the debilitations, the
+vocations, the food that other food turns into, the enemies some rings and weapons work on, and Blood Pact. The code
+holds a few fragments of the game's internal Japanese attack names, used only to recognise attacks (in `names.lua`,
+`game\hits.lua`, `view.lua` and `journal_tabs.lua` in `reframework\autorun\DD2DamageMeter`).

@@ -85,8 +85,8 @@
   Size" are as before, and "Hint Size" sets the hints under a boss's health bar. The one size of
   everything, which was multiplied with the others, is gone. What you had set for it is moved into the first three.
 - The settings are put together by what you see on the screen, and their names say what they change, in the game's own
-  words where it has them. Everything you have set is kept but the thickness of the bars. Where to find what has a new
-  name:
+  words where it has them. Everything you have set is kept but the thickness of the bars and, unless both were off, the
+  switches of the enemy plate and the status buildup. Where to find what has a new name:
   - General: "Debug Log" was "Debug", and "Fight Journal" (Off, Until You Quit, Saved to
     Disk) is "Keep a journal" and "Save between sessions" in one.
   - Damage Meter: "Show Meter" was "Meter opens in a fight", "Bar Thickness" was "Bars", "Background Opacity" is "Halo"
@@ -95,8 +95,8 @@
   - On-Screen Numbers: "Damage Numbers" is "Show" and "Style" of the damage numbers in one, "Boss Health" was "At the
     boss", "Enemy Health" was "Over enemies".
   - Enemy Weaknesses: "Debilitations" set to All was "Status buildup".
-- "Move Meter": the screen steps aside, and you move the meter over the paused game with the arrows, the D-pad or the
-  mouse, with the game's HUD there, so that you see what it would cover. Without a fight you see an example of it, and a
+- "Move Meter": the screen steps aside, and you move the meter over the paused game with the arrows or the D-pad,
+  with the game's HUD there, so that you see what it would cover. Without a fight you see an example of it, and a
   frame shows how much room the meter takes when it is at its largest. F keeps the place, the right mouse button puts
   the meter back.
 - "Reset Selected" (R) puts the chosen setting back to its default, "Reset All" (Del, in the list of sections) all of
@@ -124,11 +124,13 @@
   enemy's page.
 - New settings under "Enemy Weaknesses": a switch each for "Weak Point/Weaknesses" and "Resistances", and "Debilitations":
   One, the status at the end of the row; All, the rows of the status buildup, with stagger and knock-down; or Off.
-  If you had both the enemy plate and the status buildup off, all three are off after the update.
+  If you had both the enemy plate and the status buildup off, all three are off after the update. Otherwise all three
+  are on, with "Debilitations" at One; All brings the rows of the buildup back.
 - The rows of the status buildup no longer guess how many more hits it takes: in a fight of four the guess could jump
   from 24 to 105 within a second. Their words and numbers are larger, the size of the boss's health.
 - Debilitations are called what the game calls them: Caught Fire, Torched, Tarred, Blighted, Unconscious,
   Ice-Bound and so on. The status buildup had words of the mod's own for them, and called poison "Start".
+  Shock has no row any more: every lightning hit sets it off, and it is over in less than a second.
 - When you change the game's language, the names of enemies change with it, in the fights already kept too.
 - "Bar Thickness" under "Damage Meter" is a percent now (100% to start with) instead of pixels. "Shadow" and "Outline"
   are gone: the game's own text does not use them.
