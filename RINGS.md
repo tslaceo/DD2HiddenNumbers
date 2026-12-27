@@ -4,7 +4,7 @@ Every ring and augment Hidden Numbers knows (90 rings, 52 augments), the 68 weap
 
 What each number does was settled one of four ways: a developers' note or a field name in the game's data; a check in the game; [Clear Effect Descriptions](https://www.nexusmods.com/dragonsdogma2/mods/314) and [Better Better Item Description](https://www.nexusmods.com/dragonsdogma2/mods/338) both reading it the same way; or, for the lines that used to carry ≈ or ? here and for several that turned out wrong, the game's own code, read at the same version to see what it does with the number. Read from the code is not the same as tried in a fight. Checked in the game: the Ring of Quickening, the Ring of Reversal's drain, the Ring of Enervation's return and, by the clock, the poison of rotten food. Fortuity's chances of extra gold and meat, the steps of the Ring of Brawn and the Ring of Proximity, the Ring of Disfavor's attention, Detection's distances and the numbers of the weapons, the armor and the food were read in the running game. An Aged Beast-Steak was cooked: the game then had its +15% attack and defense, -15% stamina cost and +30 chilled resistance, and its time ran by the clock.
 
-If the game does something else than a line here says, [tell me](https://github.com/tslaceo/DD2HiddenNumbers#help-check-the-hidden-stats).
+If the game does something else than a line here says, [tell me](https://github.com/tslaceo/DD2HiddenNumbers#report-a-bug).
 
 ## What the lines leave out
 

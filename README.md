@@ -344,11 +344,10 @@ is in; for one in the storage chest, the character selected on the left.
 - A ring whose numbers depend on the vocation is read for that character's vocation; for a Warfarer the game goes by the
   weapon in hand, and so do the rows.
 
-## Help check the hidden stats
+## Where the numbers come from
 
-Every number is settled now, the last ones by reading the game's code. Reading is not the same as trying: only a few
-were also checked in the game.
-If you see a ring, an augment, a weapon, a piece of armor, food or a meal do something else than its rows say, tell me.
+The numbers are read from the game's own data and, where the data does not say what a number does, from the game's code
+at version 4.2.0.0. Reading is not the same as trying: only a few were also checked in the game.
 
 [RINGS.md](https://github.com/tslaceo/DD2HiddenNumbers/blob/main/RINGS.md) lists every ring and augment and
 the weapons, armor and food that get rows, with what each does in whole sentences, the camp meals, and the details the
@@ -361,36 +360,11 @@ after the skill). The poison of rotten food was timed by the clock: a hit every 
 gold and meat, the steps of the rings of Brawn and Proximity, the Ring of Disfavor's attention and Detection's distances
 were read in the running game.
 
-A row that changes your own numbers takes a minute to check:
+If something in the game does not do what its rows say, [report it](#report-a-bug) like any other bug: what it was, what
+you did and what you saw.
 
-1. Turn on "Debug Log" in the settings (F8, under General).
-2. Change one augment at a vocation guild, or one ring on the equipment screen.
-3. Go back to the game for a couple of seconds.
-4. Zip `reframework\data\DD2DamageMeter\collect.jsonl` (GitHub does not take a .jsonl file as it is) and attach the
-   zip to a [Hidden stats check](https://github.com/tslaceo/DD2HiddenNumbers/issues/new?template=hidden_stats_check.yml)
-   on GitHub, or post a link to it in the Bugs tab of the mod's Nexus page. Its `stat_check` lines are enough.
-
-You do not need to open the status screen. While that log is on and the game is not paused, the mod notes your numbers
-every two seconds: strength, defense, magick, magick defense, knockdown power and knockdown resistance with every part
-the game keeps of them (the number in brackets and what is added to it), max health, stamina and carry weight, and
-your gear's resistances. When your augments or equipment change and your numbers change with them, it writes one
-`stat_check` line with what came in, what went out and every number that changed. Change one thing at a time: two
-changes in one visit to a menu end up in one line. A level up or a meal changes your numbers but not your equipment,
-so it writes nothing.
-
-Other rows change nothing the status screen shows and need a fight or a stopwatch. If you try one of these, tell me
-what you saw:
-
-- The Ring of Gallantry: the damage you take from hits from the front and from behind. Take the same enemy's attack
-  both ways, each in a fight of its own; the journal's Defense tab says how much you took from it.
-- The Ring of Derision: whether every hit of yours really deals 1.
-- The Ring of Benevolence: whether your health climbs by itself below a quarter, and how fast.
-- The Ring of Imperception: whether the hit that finds you below 30% deals nothing.
-- The Ring of Reversal: how much an enemy's hit heals you.
-
-The hints at the boss mark Blindness with ? too, and the journal leaves it out. The game keeps a
-flag for it with each enemy, but nothing I tried builds it up: a censer, Warfarer skills, items, pawns, enemies. If you
-play a Trickster and see Blindness rising under a boss's bar, tell me.
+The hints at the boss mark Blindness with ? too, and the journal leaves it out. The game keeps a flag for it with each
+enemy, but nothing I tried builds it up: a censer, Warfarer skills, items, pawns, enemies.
 
 ## Settings
 
@@ -563,9 +537,9 @@ part of the mod that fails.
   its enchant, each attack that got the game's bonus for the enemy's state, each kind of hit on an enemy that had no
   source (a fall, a slam, a burn nobody can be blamed for), each bone of a weak part or a head your party hit (the game
   has no names for the weak parts), every time the game recreates a party member's character, and every change of your
-  augments or equipment that changed your numbers (a `stat_check` line, at most 300 a game session; see "Help check the
-  hidden stats"). A thing already written comes again only in a later game session. It is kept across game sessions: new
-  lines go at the end, and it stops growing at 200 MB (`debug.log` then says so). You can delete it at any time.
+  augments or equipment that changed your numbers (a `stat_check` line, at most 300 a game session). A thing already
+  written comes again only in a later game session. It is kept across game sessions: new lines go at the end, and it
+  stops growing at 200 MB (`debug.log` then says so). You can delete it at any time.
 - `history.json` - only with "Fight Journal" set to "Saved to Disk": the kept fights, newest first, with everything the
   journal shows. It is written again after every kept fight and when you switch the setting on, and read once per
   game session (when the game starts, or when you switch the setting on); its fights come after the ones of this
