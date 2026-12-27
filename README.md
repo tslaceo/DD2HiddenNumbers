@@ -1,8 +1,11 @@
-# Hidden Numbers - Damage Meter, Boss and Enemy HP, Weaknesses, Augment Stats
+# Hidden Numbers - Damage Numbers, Boss HP, Ring and Augment Stats, DPS Meter
 
-Shows the numbers Dragon's Dogma 2 keeps to itself: enemy HP, what each enemy is weak to, boss stagger and
-debilitation buildup, a damage meter for your party, what your weapon skills cost, and what augments, rings, weapons,
-armor and food really give. It does not touch damage, healing or your saves.
+Hidden Numbers is a mod for Dragon's Dogma 2 that adds real numbers to the game's own descriptions: what rings, augments,
+weapons, armor and food really give and what your weapon skills cost. In a fight it shows damage numbers, the HP of
+enemies and bosses, their weaknesses, stagger and debilitation buildup, and a damage meter (DPS) for your party. It does
+not touch damage, healing or your saves.
+
+On Nexus Mods: https://www.nexusmods.com/dragonsdogma2/mods/2512
 
 A REFramework Lua mod. It watches what the game reports and reads the game's own tables. To draw itself, it adds a
 screen of its own to the game's interface. It does one thing to the game itself: while the mod's screen, with the fight

@@ -1,6 +1,21 @@
 # Hidden Numbers - Changelog
 
-## Unreleased
+## 2.0.0
+
+The short version:
+
+- The game itself draws the mod now, with its own font, bars and key signs, so it looks like a part of the game.
+- Weapon skills, weapons, armor, food, potions and camp meals show their numbers too, next to the game's own text. Rings
+  and augments have theirs there as well, in place of the separate panel.
+- A boss has one clean row under its health bar: where to hit it, and which elements work best and worst.
+- The journal and the settings are one full screen that pauses the game, works with a gamepad and shows an example of
+  each setting.
+- The journal keeps your last 100 fights and has a page for the whole session.
+- Everything is the same size at 1080p, 1440p and 4K, and has its right shape on ultrawide screens.
+- Several rings had wrong numbers. They were read again from the game's own code.
+- Your settings and your saved fights stay. To update, install 2.0.0 the way you installed the mod before.
+
+Everything that changed:
 
 - The game itself now draws the mod: its own font, crests, bars and key signs, for the meter, the journal, the
   settings and every number over the scene. The look before 2.0, drawn by REFramework, is gone, and with it the
@@ -27,8 +42,8 @@
   brackets. After an update nothing of this changes: you see what you have set, and what was the default before.
 - A character's details no longer end behind the edge of the screen: where there is no room, the table moves over.
 - The numbers of the meter stay in place while they change: totals, damage per second and percent stand in columns, the
-  same ones for all of its blocks, and the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are orange for
-  damage dealt, light purple for damage taken and green for healing.
+  same ones for all of its blocks, and the last two are updated twice a second (totals and bars at once). The titles of
+  the meter's blocks are orange for damage dealt, light purple for damage taken and green for healing.
 - "Damage Taken" in the meter has one row for each party member, with the amount, the damage per second and the share,
   in place of the pairs "Goblin ×4 → Guts", of which a large fight had more than the screen could hold. Who did it is in
   the journal, under Defense.
