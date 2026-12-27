@@ -15,20 +15,22 @@ absorbed is a recalculation.
 
 ### Damage meter and journal
 
-- During a fight, a window over the game with three blocks: Damage Dealt (total, per second, and a bar for
-  everyone who hit an enemy: damage, per second, share), Damage Taken (the same for each party member who was hurt; who
-  did it is in the journal, under Defense) and Healing (total, per second, a bar for everyone who healed). The header
-  shows the biggest enemy that is still alive with its health ("31 200 / 80 000"), a boss in his second phase too, and
-  the fight timer.
-- After a fight the window turns into a summary: the enemies with their full health and what became of them (killed, or
-  alive and with how much health, and of several alike how many were killed); how much each character dealt and
-  healed, with healing by items counted for whoever used the item; and under "Absorbed" what the enemies' armor took off
-  your hits and your party's off theirs: the health it saved ("≈ 1 032") and its share of the damage. The summary stays
-  until you hide it, or until it hides itself (see Settings).
+- During a fight, a window over the game with two blocks: Damage Dealt (total, per second, and a bar for everyone who
+  hit an enemy: damage, per second, share) and Healing (total, per second, a bar for everyone who healed). A third,
+  Damage Taken (the same for each party member who was hurt; who did it is in the journal, under Defense), can be
+  switched on under "Meter Sections" in the settings. The header shows the biggest enemy that is still alive with its
+  health ("31 200 / 80 000"), a boss in his second phase too, and the fight timer. The window stands at the right of the
+  screen until you move it.
+- After a fight the window turns into a summary: how much each character dealt and healed, with healing by items counted
+  for whoever used the item; and under "Absorbed" what the enemies' armor took off your hits and your party's off
+  theirs: the health it saved ("≈ 1 032") and its share of the damage. The enemies, with their full health and what
+  became of them (killed, or alive and with how much health, and of several alike how many were killed), can be switched
+  on under "Meter Sections" too. The summary hides itself after 10 seconds, or when you choose (see Settings), and F6
+  hides it at once.
 - Character details. With REFramework's menu open, click a character in the window: a table of its skills, standard
   attacks (one row) and debilitation damage (burning, poison, shock, frost) with hits, total, max, share and
   perfect-timing hits, then the full damage with overkill, what the enemies absorbed of it, what the character's own
-  armor absorbed and what the shield blocked.
+  armor absorbed and what the shield blocked. At the edge of the screen the table moves over, so that all of it is seen.
 - The fight journal (F7): the list of your last fights on the mod's own full screen, and four tabs about each of them:
   the summary with its highlights, every enemy with where to hit it and who took how much of its health with which
   skill, the skills of the whole party, and what each of you took and was healed by. See "The journal" below.
@@ -58,19 +60,18 @@ How a fight is counted:
 
 ### Health numbers
 
-- Over enemies: above the game's health bar over an enemy's head, "12 340 / 18 000 · 69%". At a boss: to the right of
-  the boss's health bar at the top of the screen. "Enemy Health" and "Boss Health" pick what each shows or switch it
-  off, and "Health Number Size" sets the size of both. At 100% they are as large as the game's own button hints.
-- Your own health and stamina: above the right end of your health bar at the bottom of the screen (where the whole
-  bar ends, so the numbers stay put while it empties), your health and its max ("3 031 / 3 031"); while damage has cut
-  the max, the full max follows in brackets ("3 031 / 3 031 (3 100)"). The same for your stamina under the right end
-  of its bar ("1 202 / 1 300"). Only yours, not your pawns', and only while the game shows its own bars. They are
-  hidden while the screen is black or fading (when you wake up after sleeping, for one) and fade in with the bars.
-  They are as large as the game's button hints. "Your Health and Stamina" leaves out the part in
-  brackets or switches them off; "Health Number Size" sets their size. They stop growing where they would reach the
-  subtitles, at about 150%.
-  They are smaller while the game's row of signs over your health bar is so long that it would reach
-  them, and beside a very long one without the part in brackets.
+- Over enemies: above the game's health bar over an enemy's head, the health it has left, "12 340 · 69%". At a boss: to
+  the right of the boss's health bar at the top of the screen. "Enemy Health" and "Boss Health" pick what each shows or
+  switch it off, and "Health Number Size" sets the size of both. At 100% they are as large as the game's own button
+  hints.
+- Your own health and stamina: above the right end of your health bar at the bottom of the screen (where the whole bar
+  ends, so the numbers stay put while it empties), your health and its max ("3 031 / 3 031"). The same for your stamina
+  under the right end of its bar ("1 202 / 1 300"). Only yours, not your pawns', and only while the game shows its own
+  bars. They are hidden while the screen is black or fading (when you wake up after sleeping, for one) and fade in with
+  the bars. They are as large as the game's button hints. "Your Health and Stamina" can add the full max in brackets
+  while damage has cut it ("3 031 / 3 031 (3 100)"), or switches them off; "Health Number Size" sets their size. They
+  stop growing where they would reach the subtitles, at about 150%. They are smaller while the game's row of signs over
+  your health bar is so long that it would reach them, and beside a very long one the brackets are left out.
 
 ### Weaknesses and buildup
 
@@ -402,8 +403,9 @@ size of numbers that are off, is not listed. The keys are under "Keys and mouse"
 
 Sizes and the backdrop are on a slider: a press is one mark, 10%. Sizes go from 50 to 150% there, with 100% in the
 middle. Each size changes one thing: the meter, the damage numbers, the health numbers, the hints about enemies. They
-go with the screen: 100% looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p the text stays as large as
-at 1080p, or it would be too small to read, and a meter set above 100% grows no higher than the screen.
+go with the screen: 100% looks the same at 1080p, 1440p and 4K. On a screen smaller than 1080p the text stays as large
+as at 1080p, or it would be too small to read; only the meter gets smaller there, by a fifth at most. A meter set above
+100% grows no higher than the screen.
 
 Changes apply at once and are saved to `reframework\data\DD2DamageMeter\settings.json` when the screen closes (and
 REFramework's menu, if it is open), or every 5 seconds while it is open; switching on "Debug Log" or "Saved to Disk"
@@ -430,21 +432,24 @@ Damage Meter (more in "The look of the meter" below):
 | Setting | Key in settings.json | Default | What it does |
 |---|---|---|---|
 | Show Meter | `meter_in_fight`, `summary_after_fight` | `true`, `true` | When the window comes up by itself. During and After Fights: in a fight and, with the summary, after it. During Fights: it hides as the fight ends, and F6 shows the summary. After Fights: only the summary. By Key Only: never (the end of a fight leaves it as F6 left it). F6 shows and hides it at any time; the next fight goes by this setting again. If you hid it with F6 during a fight, no summary comes up after that one. The data are collected either way |
-| Hide Summary After | `summary_autohide` | `0` (Never) | The summary hides itself this many seconds after it appears or after you last used it (0 to 600); it waits while REFramework's menu or the mod's screen is open, and while you talk to somebody |
-| Background Opacity | `halo`, `opacity` | `false`, `0.78` | A soft dark patch behind the text that fades out at its edges, for bright scenes: off, or how dark it is (10 to 100%, which is nearly black) |
+| Hide Summary After | `summary_autohide` | `10` | The summary hides itself this many seconds after it appears or after you last used it (0 to 600, 0 is Never); it waits while REFramework's menu or the mod's screen is open, and while you talk to somebody |
+| Background Opacity | `halo`, `opacity` | `true`, `0.6` | A soft dark patch behind the text that fades out at its edges, for bright scenes: off, or how dark it is (10 to 100%, which is nearly black) |
 | Meter Size | `meter_size` | `1.0` | Size of the meter and of the summary after a fight |
 | Bar Thickness | `bar_size` | `1.0` | How thick the meter's bars are ("Meter Size" makes them thicker too). The game's bar has a least thickness, so low values may look the same |
-| Move Meter | `window_x`, `window_y` | `40`, `20` | See below. In the file: pixels from the left and the top edge of the game's picture (the defaults are those at 1920x1080, in proportion at higher resolutions) |
+| Move Meter | `window_x`, `window_y` | none | See below. In the file: pixels from the left and the top edge of the game's picture. The file has them only once you have moved the meter |
+
+Until you move it, the meter stands at the right of the screen, whatever the size of the screen is. "Reset Selected" on
+"Move Meter" puts it back there.
 
 "Move Meter" leads out of the screen and back to the game, which stays paused, with its HUD or frames in the places of
 it, so that you see where the map, your bars, the button hints and the lines of what you picked up are. One more frame
-goes with the meter: the room it takes when it is at its largest, with four in the party and every block you have on. It
-can go on under the lower edge; then a long meter will too. You move the meter of the fight going on, or an example of
-it when there is none, with the arrows or the D-pad, the longer you hold the faster, two at once go diagonally. F or
-Enter (Cross) keeps the place, Backspace or the right mouse button (Circle) puts the meter back where it was, and either
-way you are back in the settings. While you move it, the meter you see cannot leave the game's picture. A place that is
-off the screen later, for example after you switch to a smaller resolution, is kept, but the meter is shown at the edge
-until you move it or go back to the larger one.
+goes with the meter: the room it takes when it is at its largest, with four in the party and every block you have on.
+It can go on under the lower edge; then a long meter will too. You move the meter of the fight going on, or an example
+of it when there is none, with the arrows or the D-pad, the longer you hold the faster, two at once go diagonally. F or
+Enter (Cross) keeps the place, Backspace or the right mouse button (Circle) puts the meter back where it was, and
+either way you are back in the settings. While you move it, the meter you see cannot leave the game's picture. A place
+of yours that is off the screen later, for example after you switch to a smaller resolution, is kept, but the meter is
+shown at the edge until you move it or go back to the larger one.
 
 Meter Sections: a table with a row per block of the meter and two columns, "During Fight" and "After Fight" (the
 summary); "—" means that there is no such block then. A block or rows that are off are not built or drawn; the mod
@@ -452,13 +457,13 @@ still collects everything, and the journal shows it.
 
 | Row | During Fight (key, default) | After Fight (key, default) | What it shows |
 |---|---|---|---|
-| Enemies | — | `summary_enemies`, `true` | The enemies of the fight with their health |
+| Enemies | — | `summary_enemies`, `false` | The enemies of the fight with their health |
 | Damage Dealt | `live_damage`, `true` | `summary_damage`, `true` | How much each party member dealt |
-| Damage Taken | `live_taken`, `true` | — | How much each party member took, their own damage to themselves too |
+| Damage Taken | `live_taken`, `false` | — | How much each party member took, their own damage to themselves too |
 | Healing | `live_heal`, `true` | `summary_heal`, `true` | Who healed how much |
 | Absorbed by Armor | — | `summary_armor`, `true` | How much damage armor absorbed: the enemies' and the party's |
 | Allies Outside the Party | `show_allies`, `true` | `summary_allies`, `true` | Grey rows for people on your side who are not in your party, such as a guard. They are not in the totals or shares |
-| Falls and Other | `live_other`, `true` | `summary_other`, `true` | The grey "Other" rows (status damage and healing with no known source) and "Falls and Environment" (damage enemies did to themselves that nobody on your side caused in the 3 seconds before). Each of them is there only when it comes to 1% or more of the party's damage (or healing); the journal always has them |
+| Falls and Other | `live_other`, `false` | `summary_other`, `false` | The grey "Other" rows (status damage and healing with no known source) and "Falls and Environment" (damage enemies did to themselves that nobody on your side caused in the 3 seconds before). Each of them is there only when it comes to 1% or more of the party's damage (or healing); the journal always has them |
 
 On-Screen Numbers, described at the top of this page:
 
@@ -466,9 +471,9 @@ On-Screen Numbers, described at the top of this page:
 |---|---|---|---|
 | Damage Numbers | `damage_numbers`, `damage_numbers_style` | `true`, `rise` | The damage of each hit where it landed: Off, Colored (`rise`) or Underlined (`plates`) |
 | Damage Number Size | `damage_numbers_size` | `1.0` | Their size |
-| Boss Health | `boss_hp_numbers` | `all` | The numbers to the right of the boss's bar, by an example of what they show: "12 340" (`current`), "12 340 / 18 000" (`current_max`), "69%" (`percent`), "12 340 · 69%" (`current_percent`), "12 340 / 18 000 · 69%" (`all`), or Off (`off`) |
-| Enemy Health | `enemy_hp_numbers` | `all` | The same above the enemies' heads |
-| Your Health and Stamina | `player_numbers` | `current_max_full` | The numbers at your own bars, by an example of what they show: "1 240 / 1 500" (`current_max`), "1 240 / 1 500 (1 800)" (`current_max_full`), with the full maximum in brackets while a part of it is lost, or Off (`off`). `true` and `false` from an older version count as `current_max_full` and `off` |
+| Boss Health | `boss_hp_numbers` | `current_percent` | The numbers to the right of the boss's bar, by an example of what they show: "12 340" (`current`), "12 340 / 18 000" (`current_max`), "69%" (`percent`), "12 340 · 69%" (`current_percent`), "12 340 / 18 000 · 69%" (`all`), or Off (`off`) |
+| Enemy Health | `enemy_hp_numbers` | `current_percent` | The same above the enemies' heads |
+| Your Health and Stamina | `player_numbers` | `current_max` | The numbers at your own bars, by an example of what they show: "1 240 / 1 500" (`current_max`), "1 240 / 1 500 (1 800)" (`current_max_full`), with the full maximum in brackets while a part of it is lost, or Off (`off`). `true` and `false` from an older version count as `current_max_full` and `off` |
 | Health Number Size | `enemy_hp_size` | `1.0` | The size of the three above; also of the two timers' numbers, but no larger than there is room for over the signs |
 
 Enemy Weaknesses, what the mod tells about the enemies while you fight them (see "Weaknesses and buildup" above):
@@ -520,8 +525,8 @@ enemies, light purple for damage to the party, green for healing.
 
 Everything the mod writes over the scene, here and by the health bars, is as see-through as the game's own button hints;
 only the damage numbers, which are there for a moment, are more solid.
-The meter stands straight over the scene, without a background. For bright scenes (snow, the sky) you can turn on a soft
-dark backdrop behind the text: "Background Opacity" under "Damage Meter" in the settings.
+Behind the text of the meter is a soft dark patch that fades out at its edges, for bright scenes (snow, the sky).
+"Background Opacity" under "Damage Meter" in the settings makes it darker or lighter, or switches it off.
 
 The colour of a bar tells who it is. Your party's bars, for damage and for healing, have the colour of each
 character's vocation, like its crest: Fighter red, Archer gold, Mage light blue, Thief green, Warrior dark red,

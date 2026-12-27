@@ -18,7 +18,14 @@
   something, with the game's own signs. It makes the game's own menu sounds. Esc goes one step back, as in the game's
   menus, and closes the screen from the first column.
 - The meter is a quarter larger than before at the same size in the settings, so that its small letters are as large as
-  those of the game's HUD. In a new install, and if you never moved it, it stands higher, at the top left.
+  those of the game's HUD. On a screen smaller than 1920x1080 it is up to a fifth smaller than that.
+- The meter stands at the right of the screen now, whatever the size of the screen is, in a new install and if you never
+  moved it. Where you have put it yourself it stays.
+- A new install shows the main things, and the settings add the rest. In a fight the meter has "Damage Dealt" and
+  "Healing", after it the summary has these two and "Absorbed" and hides itself after 10 seconds. The soft dark backdrop
+  behind the text is on. The health over enemies and at the boss's bar is "12 340 · 69%", your own has no part in
+  brackets. After an update nothing of this changes: you see what you have set, and what was the default before.
+- A character's details no longer end behind the edge of the screen: where there is no room, the table moves over.
 - The numbers of the meter stay in place while they change: totals, damage per second and percent stand in columns, the
   same ones for all of its blocks, and the last two are updated twice a second (totals and bars at once). The titles of the meter's blocks are orange for
   damage dealt, light purple for damage taken and green for healing.
@@ -31,7 +38,8 @@
   Number Size" still makes them larger or smaller; yours stop growing where they would reach the subtitles.
 - Everything the mod writes over the scene, the meter, the health numbers and the hints under a boss's bar, is as
   see-through as the game's own button hints; the damage numbers are a little more solid. The bars and the signs are not
-  see-through. If the meter is hard to read on bright ground, turn on "Background Opacity" under "Damage Meter".
+  see-through. If the meter is hard to read on bright ground after the update, turn on "Background Opacity" under
+  "Damage Meter".
 - Your own health and stamina numbers can do without the part in brackets. "Your Health and Stamina" under "On-Screen
   Numbers" is a choice now: Off, "1 240 / 1 500", or "1 240 / 1 500 (1 800)" with the full maximum in brackets while a
   part of it is lost, as they were. The one you have set stays.
@@ -116,6 +124,8 @@
   save, and a line in REFramework's menu says so. Your fights are counted either way.
 - The meter's header names the biggest enemy that is still alive. It used to stay on a dead boss while the rest of the
   fight went on, and in the second phase of some bosses on the health left in the first.
+- A boss with two phases is one enemy in the summary and in the journal. The game puts a new one in his place for the
+  second phase, and the lists had both.
 - A cleaner fight. A boss now has one row of signs under its health bar. "Head ×1.5" says where to hit it and how many
   times more a melee hit does there than on the body. A green sword is an element that works best on it, a red sword
   one that works worst; the sign beside the sword is the element. At the right end is the status in effect or closest
@@ -135,10 +145,10 @@
 - "Bar Thickness" under "Damage Meter" is a percent now (100% to start with) instead of pixels. "Shadow" and "Outline"
   are gone: the game's own text does not use them.
 - The size of everything the mod draws now goes with the screen, so that 100% looks the same at 1080p, 1440p and 4K;
-  until now the text was small at 1440p and tiny at 4K. On a screen smaller than 1080p it stays as large as it was. The
-  size you have set is converted once, the next time you load into the world: only the numbers in the settings change
-  (for example, 145% at 1440p becomes 110%), rounded to 10%. A small size at 4K (less than 100%) or 1440p (less than
-  65%) becomes 50%, the smallest there is, and is larger than it was.
+  until now the text was small at 1440p and tiny at 4K. On a screen smaller than 1080p nothing gets smaller than it
+  was. The size you have set is converted once, the next time you load into the world: only the numbers in the settings
+  change (for example, 145% at 1440p becomes 110%), rounded to 10%. A small size at 4K (less than 100%) or 1440p (less
+  than 65%) becomes 50%, the smallest there is, and is larger than it was.
 - Black bars around the game's picture no longer put the mod out of place, for example at 2560x1440 in borderless mode
   on an ultrawide screen: the numbers are at their health bars, everything has its right shape, and the meter stays in
   the picture. The place you gave the meter now counts from the picture's edge, not from the screen's.
