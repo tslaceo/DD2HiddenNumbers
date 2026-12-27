@@ -7,6 +7,8 @@ The short version:
 - The game itself draws the mod now, with its own font, bars and key signs, so it looks like a part of the game.
 - Weapon skills, weapons, armor, food, potions and camp meals show their numbers too, next to the game's own text. Rings
   and augments have theirs there as well, in place of the separate panel.
+- Timers on the status icons over your health bar: how much longer your camp meal, debilitations and weapon enchantments
+  last.
 - A boss has one clean row under its health bar: where to hit it, and which elements work best and worst.
 - The journal and the settings are one full screen that pauses the game, works with a gamepad and shows an example of
   each setting.
