@@ -270,7 +270,7 @@
 --                   screen: the phase the mod's screen is in ("dark", "wait", "come", "open", "go", "light", "move"),
 --                   nil while it is closed; renderer: how it stands with the game's GUI the mod is drawn on,
 --                   Gfx.status of ui/gfx.lua
-local VERSION = "1.0.2"
+local VERSION = "2.0.0"
 
 local Fight = require("DD2DamageMeter/fight")
 local Clock = require("DD2DamageMeter/clock")
@@ -1524,7 +1524,7 @@ if log then
     if #S.missing > 0 then
         pcall(log.warn, "[DD2DamageMeter] game methods not found: " .. table.concat(S.missing, ", "))
     end
-    -- "[DD2DamageMeter] Hidden Numbers 1.0.2 loaded (load 1), hooks: 12, missing: 0": the README tells a player who
+    -- "[DD2DamageMeter] Hidden Numbers 2.0.0 loaded (load 1), hooks: 12, missing: 0": the README tells a player who
     -- reports a bug to look for "Hidden Numbers" in REFramework's log; the tag is the files' name, as in the line above
     pcall(log.info, string.format("[DD2DamageMeter] %s %s loaded (load %d), hooks: %d, missing: %d", Menu.TITLE,
         VERSION, S.loads, S.hooks_n, #S.missing))
