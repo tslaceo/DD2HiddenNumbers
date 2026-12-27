@@ -94,7 +94,7 @@ test("no file, an empty one, a good one: nothing is kept and nothing is said", f
         local W = start(text or nil, { display = { 2560, 1440 } })
         Run.frames(5)
         eq(R.files[COPY], nil, what); eq(told("settings.json"), 0, what)
-        eq(W.v.opacity, what == "good" and 0.5 or 0.78, what)
+        eq(W.v.opacity, what == "good" and 0.5 or 0.6, what)
         eq(Run.errors(), "0 nil", what)
     end
 end)

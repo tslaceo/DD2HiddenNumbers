@@ -8,6 +8,7 @@ local test, eq, near = T.test, T.eq, T.near
 local json_decode = require("json_decode")
 local Run = require("running_mod")
 local ui, R, B = Run.ui, Run.R, Run.B
+local every_part = require("every_part")
 local HELD, FREE = Run.HELD, Run.FREE
 local frame, frames, press, until_phase = Run.frame, Run.frames, Run.press, Run.until_phase
 
@@ -324,7 +325,8 @@ test("moved during a fight the meter is the fight's own window; the fight stands
 end)
 
 test("with a summary to show the example stands in for it, by the switches of the live window", function()
-    W = Run.world({ settings = { live_heal = false, show_allies = false, live_other = false, history_file = true } })
+    W = Run.world({ settings = { live_heal = false, show_allies = false, live_other = false, live_taken = true,
+        history_file = true, summary_autohide = 0 } })
     frames(3)
     Run.fight(1)
     eq(Run.has("Fight Over"), true, "its summary in the world")
@@ -390,10 +392,10 @@ end)
 local BY_DEFAULT = { { 1280, 720, "908 86" }, { 1920, 1080, "1454 310" }, { 2560, 1440, "1942 413" },
     { 3440, 1440, "2822 413" }, { 3840, 2160, "2917 620" } }
 
--- The line of the keys, { x0, y0, x1, y1 }.
+-- The line of the keys, { x0, y0, x1, y1 }: its backing has the game's colour, the meter's backdrop its own.
 local function line_box()
     for _, c in ipairs(W.rec.calls) do
-        if c.fn == "back" then return { c.x0, c.y0, c.x1, c.y1 } end
+        if c.fn == "back" and c.color == nil then return { c.x0, c.y0, c.x1, c.y1 } end
     end
 end
 
@@ -710,8 +712,8 @@ end
 
 test("the frame is where the largest meter is drawn after it, also where that has no room above the lower edge",
     function()
-    -- without the blocks that these stubs have nothing for
-    local settings = { live_heal = false, summary_heal = false, summary_armor = false }
+    -- every block but those that these stubs have nothing for
+    local settings = every_part({ live_heal = false, summary_heal = false, summary_armor = false })
     for _, y in ipairs({ 100, 5000 }) do
         local at_edge = y > 1080
         moving({ settings = settings })

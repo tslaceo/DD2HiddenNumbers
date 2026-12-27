@@ -7,6 +7,7 @@ local test, eq, near = T.test, T.eq, T.near
 local ui = require("stubs/ui")
 ui.install()
 local S = require("screen_fixture")
+local every_part = require("every_part")
 local Bounds = require("window_bounds")
 local Example = require("DD2DamageMeter/ui/example")
 local ExampleFight = require("DD2DamageMeter/example_fight")
@@ -41,7 +42,8 @@ local function box_of(c, u)
     return x0, y0, x1, y1
 end
 
--- One example in the box the screen gives it. o = { lang, display, set, sizes, focus, edge (in units) }
+-- One example in the box the screen gives it, with every part of the mod on. o = { lang, display, set, sizes, focus,
+-- edge (in units), new = with the settings of a new install instead }
 -- -> { calls = { { fn, text, x0, y0, x1, y1, raw } } in pixels, box, err, u (pixels of a unit of the display's height),
 --      text(s) -> call | nil, of(fn) -> { call }, rec }
 local function draw(kind, o)
@@ -50,7 +52,9 @@ local function draw(kind, o)
     ui.reset()
     ui.display = { x = d[1], y = d[2] }
     i18n.set(o.lang or "ru")
-    local settings = S.settings(o.set)
+    local set = o.set
+    if not o.new then set = every_part(set) end
+    local settings = S.settings(set)
     for k, v in pairs(o.sizes or {}) do settings.values[k] = v end
     local k = math.min(d[1] / 1920, d[2] / 1080)
     local x, y = (d[1] - 1920 * k) / 2, (d[2] - 1080 * k) / 2
@@ -314,6 +318,34 @@ test("a block that is switched off is gone, and the example stays where it was",
     end
 end)
 
+test("a new install: its blocks alone, no gap where the others would be; one switched on is seen in its row",
+    function()
+    local ON = { meter = { section_damage = "Нанесённый урон", section_heal = "Лечение", section_allies = "Союзник" },
+        summary = { section_damage = "Нанесённый урон", section_heal = "Лечение", section_armor = "Поглощено",
+            section_allies = "Союзники" } }
+    local OFF = { meter = { section_taken = { "Полученный урон", "live_taken" },
+            section_other = { "Падения и среда", "live_other" } },
+        summary = { section_enemies = { "Враг", "summary_enemies" }, -- the enemy: the title is a row's name as well
+            section_other = { "Падения и среда", "summary_other" } } }
+    for kind, blocks in pairs(ON) do
+        for _, size in ipairs({ 0.5, 1, 1.5 }) do
+            for focus, title in pairs(blocks) do
+                local shot = draw(kind, { new = true, focus = focus, sizes = { meter_size = size } })
+                eq(shot.text(title) ~= nil, true, kind .. " " .. focus .. size .. ": " .. words(shot))
+            end
+            for focus, block in pairs(OFF[kind]) do
+                local what = kind .. " " .. focus .. size
+                local shot = draw(kind, { new = true, focus = focus, sizes = { meter_size = size } })
+                eq(shot.text(block[1]), nil, what .. ": off " .. words(shot))
+                eq(#shot.of("gauge") > 0, true, what .. ": the others are there")
+                shot = draw(kind, { new = true, focus = focus, set = { [block[2]] = true },
+                    sizes = { meter_size = size } })
+                eq(shot.text(block[1]) ~= nil, true, what .. ": switched on: " .. words(shot))
+            end
+        end
+    end
+end)
+
 test("with every block switched off there is no error", function()
     draw("meter", { focus = "section_heal", set = { live_damage = false, live_taken = false, live_heal = false,
         show_allies = false, live_other = false } })
@@ -330,7 +362,7 @@ test("the meter is as large as in a fight, and looks the same", function()
             ui.reset()
             ui.display = { x = d[1], y = d[2] }
             i18n.set("ru")
-            local settings = S.settings()
+            local settings = S.settings(every_part())
             settings.values.meter_size = size
             local rec = S.record()
             local m = ExampleFight.model({}, nil, { i18n = i18n })

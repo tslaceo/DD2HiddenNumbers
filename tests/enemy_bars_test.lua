@@ -13,7 +13,7 @@ local rec = require("stubs/native").install() -- the game's lists; a letter is h
 local WHITE = 0x99F3FBFF -- 60 % opaque
 
 local function make_settings(over)
-    local saved = over or {}
+    local saved = require("every_part")(over)
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
 
@@ -102,7 +102,7 @@ test("above the bar: the text's right edge at the bar's right edge, its bottom 3
         ui.display = { x = display[1], y = display[2] }
         draw({ { x = 960, y = 400, hp = 12340, full = 18000 }, { x = 300, y = 700, hp = 50, full = 100 } }, s)
         eq(#rec.calls, 2, "one text per bar, drawn once")
-        eq(rec.calls[1].text, "12 340 / 18 000 · 69%", "the default: all")
+        eq(rec.calls[1].text, "12 340 / 18 000 · 69%", "all of it")
         eq(rec.calls[2].text, "50 / 100 · 50%", "the second bar")
         for i, bar in ipairs({ { 960, 400 }, { 300, 700 } }) do
             local right, top = EnemyBars.anchor(bar[1], bar[2], display[1], display[2])
@@ -322,7 +322,7 @@ test("right of the boss bar: the text begins 13 px after its right end, less onl
         draw_boss(boss(place), s)
         eq(#rec.calls, 1, "one text at " .. what)
         local c = rec.calls[1]
-        eq(c.text, "40 000 / 90 000 · 44%", "all by default at " .. what)
+        eq(c.text, "40 000 / 90 000 · 44%", "all of it at " .. what)
         look(c, 18 * size, "at " .. what)
         local right, middle = EnemyBars.boss_anchor(place, w, h)
         near(c.x, right + gap, 0.5, "the left edge that far after the bar at " .. what)

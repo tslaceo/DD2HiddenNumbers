@@ -53,11 +53,11 @@ test("defaults when the file is missing", function()
     local v = s.values
     eq(v.language, "auto", "language")
     eq(v.toggle_key, 0x75, "toggle_key")
-    eq(v.summary_autohide, 0, "summary_autohide")
+    eq(v.summary_autohide, 10, "summary_autohide")
     eq(v.window_x, 1454, "window_x")
     eq(v.window_y, 310, "window_y")
     eq(s.placed, false, "but no player has put the meter there")
-    near(v.opacity, 0.78, 1e-12, "opacity")
+    near(v.opacity, 0.6, 1e-12, "opacity")
     near(v.meter_size, 1.0, 1e-12, "meter_size")
     eq(v.show_allies, true, "show_allies")
     eq(v.debug, false, "debug")
@@ -68,8 +68,8 @@ test("defaults when the file is missing", function()
     eq(#store.writes, 0, "loading does not write")
     -- values are the caller's own copy, not the shared defaults
     v.opacity = 0.3
-    near(Settings.DEFAULTS.opacity, 0.78, 1e-12, "DEFAULTS untouched")
-    near(Settings.load(memory_store(nil)).values.opacity, 0.78, 1e-12, "a second load starts from the defaults")
+    near(Settings.DEFAULTS.opacity, 0.6, 1e-12, "DEFAULTS untouched")
+    near(Settings.load(memory_store(nil)).values.opacity, 0.6, 1e-12, "a second load starts from the defaults")
 end)
 
 test("values from the file override", function()
@@ -85,8 +85,8 @@ test("values from the file override", function()
     local p = Settings.load(memory_store({ language = "en", meter_size = 2 })).values
     eq(p.language, "en", "language from the file")
     near(p.meter_size, 2, 1e-12, "meter_size from the file")
-    eq(p.summary_autohide, 0, "summary_autohide default")
-    near(p.opacity, 0.78, 1e-12, "opacity default")
+    eq(p.summary_autohide, 10, "summary_autohide default")
+    near(p.opacity, 0.6, 1e-12, "opacity default")
     eq(p.show_allies, true, "show_allies default")
 end)
 
@@ -102,8 +102,8 @@ test("wrong type falls back", function()
     -- a string that is not one of the languages, and nan, are as wrong as a wrong type
     local w = Settings.load(memory_store({ language = "de", opacity = 0 / 0, summary_autohide = 0 / 0 })).values
     eq(w.language, "auto", "unknown language")
-    near(w.opacity, 0.78, 1e-12, "nan opacity")
-    eq(w.summary_autohide, 0, "nan summary_autohide")
+    near(w.opacity, 0.6, 1e-12, "nan opacity")
+    eq(w.summary_autohide, 10, "nan summary_autohide")
     -- a missing, unreadable or non-table file is a missing file
     local broken_reads = {
         function() return "not a table" end,
@@ -295,7 +295,7 @@ test("a failing store does not break settings", function()
         read = function() error("disk gone") end,
         write = function() error("disk full") end,
     })
-    eq(s.values.summary_autohide, 0, "defaults after a failed read")
+    eq(s.values.summary_autohide, 10, "defaults after a failed read")
     eq(s:set("summary_autohide", 20), true, "set does not touch the store")
     eq(s.values.summary_autohide, 20, "the value is live for this session")
     eq(s:flush(), false, "flush survives a failed write and reports it")
@@ -368,12 +368,12 @@ test("LIMITS exports the numeric ranges read-only", function()
     eq(n, 12, "twelve numeric settings")
 end)
 
-test("the backdrop: off by default, a switch", function()
-    eq(Settings.load(memory_store(nil)).values.halo, false, "no backdrop by default")
+test("the backdrop: on by default, a switch", function()
+    eq(Settings.load(memory_store(nil)).values.halo, true, "a backdrop by default")
     eq(Settings.load(memory_store({ halo = true })).values.halo, true, "on")
-    eq(Settings.load(memory_store({ halo = "yes" })).values.halo, false, "a text falls back")
+    eq(Settings.load(memory_store({ halo = "yes" })).values.halo, true, "a text falls back")
     local s = Settings.load(memory_store(nil))
-    eq(s:set("halo", true), true, "set"); eq(s:set("halo", 1), false, "a number is not a boolean")
+    eq(s:set("halo", false), true, "set"); eq(s:set("halo", 1), false, "a number is not a boolean")
 end)
 
 test("the settings of the look that went: read without a word, gone from the file with the next write", function()
@@ -421,15 +421,16 @@ test("a file whose meter stood on a dark panel turns the backdrop on, once, and 
     eq(Settings.load(memory_store({ halo = true, style = "frameless" })).values.halo, true, "one that was on stays on")
 end)
 
-test("0.2 defaults", function()
+test("the blocks a new install shows, and its journal", function()
     local store = memory_store(nil)
     local v = Settings.load(store).values
     for _, k in ipairs({
-        "live_damage", "live_taken", "live_heal", "live_other",
-        "summary_enemies", "summary_damage", "summary_armor", "summary_heal", "summary_allies", "summary_other",
-        "journal",
+        "live_damage", "live_heal", "summary_damage", "summary_armor", "summary_heal", "summary_allies", "journal",
     }) do
         eq(v[k], true, k .. " is on")
+    end
+    for _, k in ipairs({ "live_taken", "live_other", "summary_enemies", "summary_other" }) do
+        eq(v[k], false, k .. " is off")
     end
     eq(v.show_allies, true, "show_allies stays on")
     eq(v.journal_key, 0x76, "the journal key is F7")
@@ -449,20 +450,99 @@ test("0.2 defaults", function()
     eq(f.journal, false, "journal from the file")
     eq(f.history_file, true, "history_file from the file")
     eq(f.live_heal, true, "a number is no switch")
-    eq(f.summary_other, true, "a string is no switch")
+    eq(f.summary_other, false, "a string is no switch")
     local s = Settings.load(memory_store(nil))
-    eq(s:set("live_taken", false), true, "a switch is set")
+    eq(s:set("live_taken", true), true, "a switch is set")
     eq(s:set("journal", 1), false, "a number is not a boolean")
-    eq(s.values.live_taken, false, "live_taken off")
+    eq(s.values.live_taken, true, "live_taken on")
     eq(s.values.journal, true, "journal unchanged after a refusal")
 end)
 
-test("enemy_hp_numbers: all by default, one of six values, anything else refused", function()
+-- What 1.0.0, 1.0.1 and 1.0.2 had where a new install has something else now.
+local WAS = { live_taken = true, live_other = true, summary_enemies = true, summary_other = true,
+    enemy_hp_numbers = "all", boss_hp_numbers = "all", player_numbers = true, summary_autohide = 0, halo = false,
+    opacity = 0.78 }
+-- The same, as it is now: the switch of the player's numbers was the choice with the brackets.
+local STILL = { player_numbers = "current_max_full" }
+for key, value in pairs(WAS) do if STILL[key] == nil then STILL[key] = value end end
+-- And the new ones.
+local NEW = { live_taken = false, live_other = false, summary_enemies = false, summary_other = false,
+    enemy_hp_numbers = "current_percent", boss_hp_numbers = "current_percent", player_numbers = "current_max",
+    summary_autohide = 10, halo = true, opacity = 0.6 }
+
+-- Every setting that `want` has.
+local function has(s, want, what)
+    for key, value in pairs(want) do eq(s.values[key], value, what .. ": " .. key) end
+end
+
+-- The file as those versions wrote it, all of it each time, with the changes of `o`; NONE: the key is not there.
+local NONE = {}
+local function file_of_then(o)
+    local t = { language = "auto", toggle_key = 0x75, history_size = 10, window_x = 40, window_y = 300, scale = 1,
+        show_allies = true, debug = false, live_damage = true, live_heal = true, summary_damage = true,
+        summary_armor = true, summary_heal = true, summary_allies = true, journal = true, journal_key = 0x76,
+        settings_key = 0x77, history_file = false, style = "frameless", bar_px = 3, outline = true, shadow = 0.8,
+        enemy_hp_size = 1, buildup_bars = true, damage_numbers = true, damage_numbers_style = "rise",
+        damage_numbers_size = 1, enemy_plate = true, enemy_plate_size = 1, hidden_stats = true, hidden_stats_size = 1 }
+    for key, value in pairs(WAS) do t[key] = value end
+    for key, value in pairs(o or {}) do
+        if value == NONE then t[key] = nil else t[key] = value end
+    end
+    return t
+end
+
+test("a new install shows the main things; whoever has a file of an older version sees what he saw", function()
+    has(Settings.load(memory_store(nil)), NEW, "a new install")
+    -- the whole file, as each of them wrote it
+    for what, o in pairs({ ["1.0.2"] = { meter_in_fight = true }, ["1.0.0"] = {} }) do
+        local store = memory_store(file_of_then(o))
+        local s = Settings.load(store)
+        has(s, STILL, what); eq(s.dirty, false, "nothing written by loading")
+        s:follow_display(factor(1920, 1080))
+        s:flush()
+        eq(store.data.scale, nil, what .. ": a file of now")
+        has(Settings.load(store), STILL, what .. ", the start after it")
+    end
+    -- one of the keys not there, or not to be read: what that version had then
+    for key in pairs(WAS) do
+        for _, bad in ipairs({ NONE, "?", {} }) do
+            local s = Settings.load(memory_store(file_of_then({ [key] = bad })))
+            has(s, STILL, "without " .. key)
+        end
+    end
+    local bare = Settings.load(memory_store({ scale = 1 }))
+    has(bare, STILL, "a file with little else")
+    -- what he had chosen himself
+    local own = { live_taken = false, live_other = false, summary_enemies = false, summary_other = true,
+        enemy_hp_numbers = "off", boss_hp_numbers = "percent", player_numbers = false, summary_autohide = 25,
+        halo = true, opacity = 0.4 }
+    local s = Settings.load(memory_store(file_of_then(own)))
+    own.player_numbers = "off"
+    has(s, own, "his own")
+    eq(Settings.load(memory_store(file_of_then({ style = "panel" }))).values.halo, true, "the panel is the backdrop")
+    eq(Settings.load(memory_store(file_of_then({ style = "panel", halo = NONE }))).values.halo, true, "so too")
+    -- a file of now without them: as a new install; the numbers' switch is of then wherever it is
+    has(Settings.load(memory_store({ meter_size = 1.2, damage_numbers = true })), NEW, "a file of this version")
+    eq(Settings.load(memory_store({ player_numbers = true })).values.player_numbers, "current_max_full", "the switch")
+    -- a reset gives the new ones to all of them
+    for _, saved in ipairs({ file_of_then(), { scale = 1 }, own, {} }) do
+        local store = memory_store(saved)
+        s = Settings.load(store)
+        s:follow_display(1)
+        s:reset(1)
+        has(s, NEW, "after a reset")
+        s:flush()
+        has(Settings.load(store), NEW, "and at the next start")
+    end
+    for key, value in pairs(NEW) do eq(Settings.as_new(key), value, "the reset of its row: " .. key) end
+end)
+
+test("enemy_hp_numbers: health and percent by default, one of six values, anything else refused", function()
     local values = { "off", "current", "current_max", "percent", "current_percent", "all" }
     local store = memory_store(nil)
     local s = Settings.load(store)
-    eq(Settings.DEFAULTS.enemy_hp_numbers, "all", "the default")
-    eq(s.values.enemy_hp_numbers, "all", "loaded without a file")
+    eq(Settings.DEFAULTS.enemy_hp_numbers, "current_percent", "the default")
+    eq(s.values.enemy_hp_numbers, "current_percent", "loaded without a file")
     eq(Settings.LIMITS.enemy_hp_numbers, nil, "a choice, no range")
     for _, value in ipairs(values) do
         eq(s:set("enemy_hp_numbers", value), true, value .. " accepted")
@@ -471,27 +551,27 @@ test("enemy_hp_numbers: all by default, one of six values, anything else refused
     end
     for _, wrong in ipairs({ "max", "ALL", "", 1, true }) do
         eq(s:set("enemy_hp_numbers", wrong), false, tostring(wrong) .. " refused")
-        eq(Settings.load(memory_store({ enemy_hp_numbers = wrong })).values.enemy_hp_numbers, "all",
+        eq(Settings.load(memory_store({ enemy_hp_numbers = wrong })).values.enemy_hp_numbers, "current_percent",
             tostring(wrong) .. " in the file falls back")
     end
     eq(s.values.enemy_hp_numbers, "all", "the last good value stays")
 end)
 
-test("boss_hp_numbers: all by default, the same six values as the numbers over enemies, set apart from them", function()
+test("boss_hp_numbers: health and percent by default, the same six values as the numbers over enemies, set apart from them", function()
     local values = { "off", "current", "current_max", "percent", "current_percent", "all" }
     local s = Settings.load(memory_store(nil))
-    eq(Settings.DEFAULTS.boss_hp_numbers, "all", "the default")
-    eq(s.values.boss_hp_numbers, "all", "loaded without a file")
+    eq(Settings.DEFAULTS.boss_hp_numbers, "current_percent", "the default")
+    eq(s.values.boss_hp_numbers, "current_percent", "loaded without a file")
     eq(Settings.LIMITS.boss_hp_numbers, nil, "a choice, no range")
     for _, value in ipairs(values) do
         eq(s:set("boss_hp_numbers", value), true, value .. " accepted")
         eq(s.values.boss_hp_numbers, value, value .. " kept")
-        eq(s.values.enemy_hp_numbers, "all", value .. ": the numbers over enemies keep theirs")
+        eq(s.values.enemy_hp_numbers, "current_percent", value .. ": the numbers over enemies keep theirs")
         eq(Settings.load(memory_store({ boss_hp_numbers = value })).values.boss_hp_numbers, value, value .. " loads")
     end
     for _, wrong in ipairs({ "max", "ALL", "", 1, true }) do
         eq(s:set("boss_hp_numbers", wrong), false, tostring(wrong) .. " refused")
-        eq(Settings.load(memory_store({ boss_hp_numbers = wrong })).values.boss_hp_numbers, "all",
+        eq(Settings.load(memory_store({ boss_hp_numbers = wrong })).values.boss_hp_numbers, "current_percent",
             tostring(wrong) .. " in the file falls back")
     end
     eq(s.values.boss_hp_numbers, "all", "the last good value stays")
@@ -499,7 +579,7 @@ test("boss_hp_numbers: all by default, the same six values as the numbers over e
     eq(s.values.boss_hp_numbers, "all", "the numbers over enemies off: the boss's stay")
 end)
 
-test("player_numbers: off, with the max or with the full max too, that by default; a file with the switch it was",
+test("player_numbers: off, with the max, that by default, or with the full max too; a file with the switch it was",
     function()
     local function load(t)
         local store = memory_store(t)
@@ -507,21 +587,21 @@ test("player_numbers: off, with the max or with the full max too, that by defaul
         eq(s.dirty, false, "loading writes nothing"); eq(#store.writes, 0, "nor by itself")
         return s.values.player_numbers
     end
-    eq(load(nil), "current_max_full", "without a file")
+    eq(load(nil), "current_max", "without a file")
     for _, value in ipairs({ "off", "current_max", "current_max_full" }) do
         eq(load({ player_numbers = value }), value, value)
     end
     eq(load({ player_numbers = false }), "off", "the switch off"); eq(load({ player_numbers = true }),
         "current_max_full", "the switch on: they had the brackets")
     for _, bad in ipairs({ "all", "", 1 }) do
-        eq(load({ player_numbers = bad }), "current_max_full", tostring(bad) .. " falls back")
+        eq(load({ player_numbers = bad }), "current_max", tostring(bad) .. " falls back")
     end
     local s = Settings.load(memory_store({ player_numbers = false }))
     eq(Settings.LIMITS.player_numbers, nil, "no range")
-    eq(s:set("player_numbers", "current_max"), true, "set"); eq(s:set("player_numbers", true), false, "no switch")
+    eq(s:set("player_numbers", "current_max_full"), true, "set"); eq(s:set("player_numbers", true), false, "no switch")
     eq(s:set("player_numbers", "percent"), false, "nor another format")
-    eq(s.values.player_numbers, "current_max", "the last good value stays")
-    eq(s:flush(), true, "written"); eq(s.store.data.player_numbers, "current_max", "as its name")
+    eq(s.values.player_numbers, "current_max_full", "the last good value stays")
+    eq(s:flush(), true, "written"); eq(s.store.data.player_numbers, "current_max_full", "as its name")
 end)
 
 test("meter_in_fight: on by default, a switch, saved and read back", function()
@@ -1192,7 +1272,7 @@ test("a reset before the display is known, and twice", function()
     for _, f in ipairs({ 0, factor(3840, 2160) }) do
         local store = memory_store({ scale = 2 })
         s = Settings.load(store)
-        eq(#s:reset(f > 0 and f or nil), 0, "no other value changes")
+        eq(#s:reset(f > 0 and f or nil), count_keys(NEW), "the defaults that were others then, and no other value")
         eq(s:flush(), true, "to be saved"); eq(store.data.scale, nil, "the old one is gone")
         s:follow_display(factor(3840, 2160))
         eq(sizes(s.values), "1 1 1 1", "as in a new install")

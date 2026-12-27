@@ -29,7 +29,7 @@ local FULL_HD = { 1920, 1080 }
 local FIGHTER, MAGE, WARRIOR, TRICKSTER = 1, 3, 5, 9
 
 local function make_settings(over)
-    local saved = over or {}
+    local saved = require("every_part")(over)
     return Settings.load({ read = function() return saved end, write = function(t) saved = t end })
 end
 
@@ -862,6 +862,34 @@ test("switched-off live blocks are not drawn", function()
     m.damage = nil
     _, err = draw({ mode = "live", live = m, history_index = 1, history_count = 0 }, s)
     eq(err, nil, "a model with the header only draws"); eq(has_text("Chimera"), true, "the header")
+end)
+
+test("a new install: the blocks that are on, one right under the other, the first where the first one always is",
+    function()
+    local function at(text) return text_call(text).y end
+    for _, w in ipairs({ { { mode = "live", live = live_model() }, "Damage Dealt", { "Damage Taken" },
+                { "Damage Dealt", "Healing" } },
+            { { mode = "summary", summary = summary_model(), history_index = 1, history_count = 1 }, "Enemies",
+                { "Enemies", "Falls and Environment" }, { "Damage Dealt", "Healing", i18n.t("armor") } } }) do
+        local all = fresh()
+        show(w[1], all)
+        local first, title = at(w[2]), rec.texts()[1]
+        local _, _, high = Overlay.extent()
+        local step = at("Healing") - at("Damage Dealt")
+        local new = fresh()
+        new:reset(1)
+        new:set("window_x", 40); new:set("window_y", 300)
+        show(w[1], new)
+        eq(rec.texts()[1], title, "the header"); near(at(w[4][1]), first, 1e-6, "the first block right under it")
+        for _, text in ipairs(w[3]) do eq(has_text(text), false, text .. ": off") end
+        local last = first
+        for i = 2, #w[4] do
+            eq(at(w[4][i]) > last, true, w[4][i] .. ": under the one before"); last = at(w[4][i])
+        end
+        eq(at("Healing") - at("Damage Dealt") <= step, true, "no gap where a block is not")
+        local _, _, low = Overlay.extent()
+        eq(low < high, true, "lower than with all of them")
+    end
 end)
 
 test("switched-off summary blocks are not drawn", function()

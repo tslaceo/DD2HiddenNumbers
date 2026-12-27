@@ -132,7 +132,8 @@ local function declare_game()
     R.method(HC, "get_CachedCharacter", function() return nil end)
 end
 
--- A fresh game and Lua state. opts.settings: the saved settings.json; opts.game = false: no game types at all.
+-- A fresh game and Lua state. opts.settings: what the saved settings.json says beside every part of the mod switched on
+-- (every_part.lua); opts.file: the file itself, false for none, a new install; opts.game = false: no game types at all.
 -- The mod's clock is W.t; the callbacks it registers are kept in W (W.entries: before a stage of the game's frame,
 -- W.after: after one).
 local function world(opts)
@@ -153,7 +154,8 @@ local function world(opts)
         return on_frame(fn)
     end
     re.on_draw_ui = function(fn) W.draw_ui[#W.draw_ui + 1] = fn end
-    if opts.settings then R.json_files[SETTINGS_FILE] = opts.settings end
+    if opts.file == nil then R.json_files[SETTINGS_FILE] = require("every_part")(opts.settings) end
+    if opts.file then R.json_files[SETTINGS_FILE] = opts.file end
     if opts.game ~= false then declare_game() end
     DD2DM = { clock = function() return W.t end }
     return W
@@ -1510,7 +1512,7 @@ test("a missing method shows a one-line notice in the window, the rest keeps wor
 end)
 
 test("the language follows the game; the settings change it at once and the save waits", function()
-    world()
+    world({ file = false })
     R.method("via.gui.GUISystem", "get_MessageLanguage", function() return 6 end, STATIC)
     load()
     local i18n = mod("i18n")
@@ -1570,6 +1572,50 @@ test("the summary hides itself after summary_autohide seconds", function()
     ui.keys_down[F6] = nil
     frame(5.1)
     eq(shown(), false, "and it hides again")
+end)
+
+test("a new install: the main blocks in the fight and after it, a summary for 10 s, F6 has it back for as long",
+    function()
+    world({ file = false })
+    local M = load()
+    frame()
+    ui.display = { x = 1920, y = 1080 }
+    W.mode = 2
+    frame()
+    hit(W.player, W.goblin, 500, 2147.901)
+    hit(W.goblin, W.player, 50, 900)
+    frame(1)
+    local t = mod("i18n").t
+    local function titles()
+        local on = {}
+        for _, key in ipairs({ "damage", "taken", "enemies", "armor", "heal" }) do
+            on[#on + 1] = Drawn.has(t("setting_section_" .. key)) and key or nil
+        end
+        return table.concat(on, " ")
+    end
+    eq(titles():find("damage") ~= nil, true); eq(titles():find("taken"), nil, "who was hurt is the journal's")
+    eq(M.state.live_model.taken, nil, "nor is it built")
+    eq(#W.rec.calls_of("back") > 0, true, "on the backdrop")
+    end_battle()
+    eq(M.state.mode, "summary"); eq(titles():find("enemies"), nil, "the enemies neither")
+    eq(titles():find("damage") ~= nil, true); eq(M.state.summary_model.enemies, nil, "not built")
+    frame(9.8)
+    eq(shown(), true, "just under 10 s")
+    frame(0.4)
+    eq(shown(), false, "10 s")
+    press(F6)
+    eq(shown(), true, "by its key")
+    frame(9.8)
+    eq(shown(), true, "from there"); frame(0.4); eq(shown(), false, "10 s more")
+    -- the screen, over the world, stops the count
+    press(F6)
+    frame(5)
+    open_screen("settings")
+    frame(60)
+    close_screen()
+    eq(shown(), true, "a minute in the settings does not count")
+    frame(10.5)
+    eq(shown(), false, "10 s after them"); eq(M.info().errors, 0)
 end)
 
 test("window actions: history, details, back, hide and move", function()
@@ -3683,7 +3729,7 @@ end)
 
 test("the one size of an older file, in pixels, goes into the others once, in the world, and is saved then", function()
     local function start(saved, w, h, player)
-        world({ settings = saved })
+        world({ file = saved or false })
         ui.display = { x = w, y = h }
         local me = W.player
         if player == false then W.player = nil end

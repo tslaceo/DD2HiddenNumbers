@@ -9,7 +9,7 @@ Settings.__index = Settings
 Settings.DEFAULTS = {
     language = "auto",      -- "auto" follows the game's language
     toggle_key = 0x75,      -- virtual-key code, F6
-    summary_autohide = 0,   -- seconds, 0 = never
+    summary_autohide = 10,  -- seconds, 0 = never
     meter_in_fight = true,  -- a new fight shows the meter window; off: it starts hidden, the toggle key shows it
     summary_after_fight = true, -- the end of a fight shows its summary; off: see hides_after_fight
     -- where the player has put the meter, in pixels from the picture's upper left corner; it is drawn where all of it
@@ -17,20 +17,21 @@ Settings.DEFAULTS = {
     -- place and the meter goes by the display and its size (ui/overlay.lua); these are then the numbers of 1920 x 1080
     window_x = 1454,
     window_y = 310,
-    opacity = 0.78,
+    opacity = 0.6,
     show_allies = true,     -- the fight window's allies
     debug = false,
-    -- the blocks of the fight window and of the summary; a block that is off is not built or drawn
+    -- the blocks of the fight window and of the summary; a block that is off is not built or drawn. A new install shows
+    -- the main ones: the journal has all of them
     live_damage = true,
-    live_taken = true,
+    live_taken = false,
     live_heal = true,
-    live_other = true,
-    summary_enemies = true,
+    live_other = false,
+    summary_enemies = false,
     summary_damage = true,
     summary_armor = true,
     summary_heal = true,
     summary_allies = true,
-    summary_other = true,
+    summary_other = false,
     -- the fight journal
     journal = true,
     journal_key = 0x76,     -- virtual-key code, F7
@@ -39,17 +40,17 @@ Settings.DEFAULTS = {
     pad_open = "l1_r3",
     history_file = false,   -- keep the finished fights in history.json
     -- the look of the meter
-    halo = false,           -- the backdrop: a soft dark patch behind the text (as dark as `opacity`)
+    halo = true,            -- the backdrop: a soft dark patch behind the text (as dark as `opacity`)
     meter_size = 1.0,       -- the size of the meter and of the summary
     bar_size = 1.0,         -- how thick the bars are, on top of meter_size
     -- the numbers over the game's HP bar above an enemy's head: "off", "current", "current_max", "percent",
     -- "current_percent", "all" (current / full · percent)
-    enemy_hp_numbers = "all",
-    boss_hp_numbers = "all", -- the same, right of the game's boss bar at the top of the screen
+    enemy_hp_numbers = "current_percent",
+    boss_hp_numbers = "current_percent", -- the same, right of the game's boss bar at the top of the screen
     enemy_hp_size = 1.0,    -- the size of both, and of the player's numbers below
     -- the player's own HP and stamina numbers by the game's HUD bars, sized by enemy_hp_size: "off", "current_max"
     -- (now / max), "current_max_full" (now / max (full max), the brackets only while the max is cut)
-    player_numbers = "current_max_full",
+    player_numbers = "current_max",
     -- the time left of the player's meal from the campfire, by the game's signs over his HP bar: "picture" (the meat's,
     -- greying in a ring; the last minute as a number too), "number" (sized by enemy_hp_size as far as there is room),
     -- "both", "off"
@@ -190,6 +191,11 @@ end
 local GONE = { "renderer", "bar_px", "outline", "shadow", "hidden_stats_size" }
 local OLD_X, OLD_Y = 40, 300
 
+-- The defaults of those versions that are others now: what such a file shows where it does not say.
+local WAS = { live_taken = true, live_other = true, summary_enemies = true, summary_other = true,
+    enemy_hp_numbers = "all", boss_hp_numbers = "all", player_numbers = "current_max_full", summary_autohide = 0,
+    halo = false, opacity = 0.78 }
+
 local function is_old(saved)
     if saved.scale ~= nil and saved.scale_by_display ~= true then return true end
     for _, key in ipairs(GONE) do
@@ -219,6 +225,8 @@ end
 -- `store.read()` returns the saved table or nil; `store.write(table)` saves the whole table.
 -- A store that fails never breaks the mod: an unreadable file counts as missing, a failed
 -- write leaves the new value live (and the settings dirty, to be written by a later flush).
+-- What the file does not have, or not so that it can be read, is as in a new install; in a file of a version before the
+-- full screen as it was then (WAS): an update changes nothing of what is seen.
 -- Seven things are mended while loading, without writing: a file from before the summary had its own
 -- allies switch gives it the saved show_allies; one from before the summary's own switch gives it the
 -- saved meter_in_fight (a meter kept out of fights is not to come after them, unasked for, with an
@@ -233,9 +241,10 @@ end
 function Settings.load(store)
     local ok, saved = pcall(store.read)
     if not ok or type(saved) ~= "table" then saved = {} end
-    local values = {}
+    local values, old = {}, is_old(saved)
     for key, default in pairs(Settings.DEFAULTS) do
         local value = normalize(key, saved[key])
+        if value == nil and old then value = WAS[key] end
         if value == nil then value = default end
         values[key] = value
     end
@@ -252,7 +261,9 @@ function Settings.load(store)
             if normalize(key, saved[key]) == nil then values[key] = false end
         end
     end
-    if saved.player_numbers == false then values.player_numbers = "off" end -- and true is the default
+    if type(saved.player_numbers) == "boolean" then
+        values.player_numbers = saved.player_numbers and WAS.player_numbers or "off"
+    end
     old_hints(saved, values)
     local placed = normalize("window_x", saved.window_x) ~= nil or normalize("window_y", saved.window_y) ~= nil
     local taken = {}
@@ -268,7 +279,7 @@ function Settings.load(store)
         taken[values[key]] = true
     end
     return setmetatable({ values = values, store = store, dirty = false, unscaled = old_scale(saved),
-        placed = placed, old = placed and is_old(saved), followed = false }, Settings)
+        placed = placed, old = placed and old, followed = false }, Settings)
 end
 
 -- A size to the nearest step of its slider.

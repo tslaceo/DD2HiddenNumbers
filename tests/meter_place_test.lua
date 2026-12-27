@@ -15,6 +15,7 @@ local EnemyBars = require("DD2DamageMeter/ui/enemy_bars")
 local Gfx = require("DD2DamageMeter/ui/gfx")
 local Overlay = require("DD2DamageMeter/ui/overlay")
 local Bounds = require("window_bounds")
+local every_part = require("every_part")
 local rec = require("stubs/native").install()
 
 local OVERLAY = "DD2DamageMeter overlay"
@@ -97,7 +98,7 @@ test("the largest meter ends in the picture; where it is that which holds the to
         for _, case in ipairs({ { 1, DISPLAYS }, { 1.1, { { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } } } }) do
             for _, d in ipairs(case[2]) do
                 local where = string.format("%s, %s x%g: ", lang, name_of(d), case[1])
-                local s = fresh(d, { meter_size = case[1] })
+                local s = fresh(d, every_part({ meter_size = case[1] }))
                 local live, summary = largest()
                 frame(summary, s)
                 local k, box = unit(d), seen()
@@ -143,14 +144,17 @@ end)
 
 test("nothing that comes or goes in a fight moves it, nor do the blocks and the thickness of the bars", function()
     for _, d in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 3440, 1440 } }) do
-        local s = fresh(d)
+        local s = fresh(d, every_part())
         local live, summary = largest()
         local state = example()
         frame(state, s)
         local place = stands()
+        frame(state, fresh(d))
+        eq(stands(), place, "a new install, which shows less of it")
+        frame(state, s)
         for _, step in ipairs({ state, live, summary, state }) do
             for _, set in ipairs({ {}, { live_taken = false, live_heal = false, summary_enemies = false },
-                    { bar_size = 1.5 }, { bar_size = 1, live_taken = true, live_heal = true } }) do
+                    { bar_size = 1.5 }, { bar_size = 1, live_taken = true, live_heal = true, summary_enemies = true } }) do
                 for key, value in pairs(set) do s:set(key, value) end
                 frame(step, s)
                 eq(stands(), place, name_of(d)); eq(#ui.calls_of("set_next_window_pos"), 0, "not put anew")
@@ -238,10 +242,11 @@ test("where it stands by default it meets neither the boss's bar, nor his health
     for _, lang in ipairs({ "en", "ru" }) do
         i18n.set(lang)
         for _, d in ipairs(DISPLAYS) do
-            local s = fresh(d, { signs_status = "one", boss_hp_numbers = "all" })
+            local s = fresh(d, every_part({ signs_status = "one", halo = true }))
             for _, state in ipairs({ largest() }) do
                 frame(state, s)
-                local m = seen()
+                local m, back = seen(), rec.calls_of("back")[1]
+                m[1], m[2] = math.min(m[1], back.x0), math.min(m[2], back.y0) -- with its backdrop
                 for _, p in ipairs(boss_parts(d, s)) do
                     eq(p[2] >= m[3] or p[4] <= m[1] or p[3] >= m[4] or p[5] <= m[2], true,
                         string.format("%s %s: %s ends at %.0f, the meter begins at %.0f", lang, name_of(d), p[1], p[5],

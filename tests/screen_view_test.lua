@@ -209,7 +209,7 @@ test("the settings' rows: a value by the arrows, a switch, a key, the meter's pl
         { ENTER, "settings 3 meter > move_meter", "enter run move_meter" },
         { RIGHT, "settings 3 meter > move_meter", "stop" },
         { click("row:backdrop"), "settings 3 meter > backdrop", "move" },
-        { ENTER, "settings 3 meter > backdrop", "enter halo=true" } })
+        { ENTER, "settings 3 meter > backdrop", "enter halo=false" } })
     walk(ctx, at, { { click("page:keys"), "settings 2 keys", "back" },
         { ENTER, "settings 3 keys > toggle_key", "enter" },
         { ENTER, "settings 3 keys > toggle_key", "enter wait toggle_key" },
