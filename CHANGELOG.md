@@ -2,6 +2,8 @@
 
 ## 2.0.0
 
+Released 2026-12-27.
+
 The short version:
 
 - The game itself draws the mod now, with its own font, bars and key signs, so it looks like a part of the game.
